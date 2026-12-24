@@ -45,7 +45,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S1 Frame library:** built (`doc/erhe/geometry.md` "Corner frames"). For S4: `Frame_carry::capture()` runs while the mesh has its positions from before the move, once per drag. The corner sets need `process_flag_build_edges`.
 - **S2 Operation and MCP:** built (`doc/editor/operations.md` "Corner frame edits"). `make_set_corner_frames_operation()` is the entry point for S7, S9 and S10. For S4: `Move_mesh_vertices_operation` still reads its before state when it is made, not at its first execute.
 - **S3 Curvature debug shader:** built (`doc/erhe/shader_variants.md` "Normal curvature"). Its live-edit check is part of S7. Open: Metal, and the headset view on a device.
-- **S4 Vertex moves keep frames:** `move_mesh_vertices_operation.*`, `mesh_component_transform.cpp`. Check: a held box vertex drag matches the committed result, and hard edges stay.
+- **S4 Vertex moves keep frames:** built (`doc/editor/transform.md`, `doc/erhe/geometry.md` "Corner frames"). For S7: `Live_vertex_writer` writes every drawn vertex copy, and `Geometry_edit` joins the groups on one Geometry. Open: the OpenGL, Metal and null forms of `upload_regions_to_buffer()` are not compiled; `facet_centroid` is not recomputed by a move, so centroid points stay behind.
 - **S5 Modes and corner selection:** the mode buttons, a corner mode, picking one corner among several at a point, overlay, spreadsheet and MCP. Check: `--only corner` plus the affected `mesh_modeling_verify.py` sections.
 - **S5b Weld and Unweld:** library functions in `corner_frame.*`, buttons beside the modes and in the Operations window, `Geometry.Normals.Weld` / `.Unweld` commands, MCP, the welded and hard-edge display. Check: `Corner_frame.*` cases and `--only weld` for all four modes, one undo entry each, and a vertex move that keeps welded and hard edges.
 - **S6 Vector display:** new `tools/mesh_frame_overlay.*`. The line list is rebuilt only on change. The current line API still copies it each frame, so S6 measures that cost and sets the cap from it.
@@ -59,9 +59,9 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 ## Risks
 
 - Corner mode touches many places in the large selection tool, so S5 reruns its existing checks.
-- S4 changes every vertex move; the S1 tests pin smooth meshes to today's result.
 - Instances of one brush at one scale share the brush's Geometry and Primitive. An in-place edit changes every instance in the scene, and the brush's Geometry without rebuilding the brush's own Primitive, so later instances draw stale buffers. S7 forks shared geometry the way a component move does, and its check includes a brush instance.
 - A graph output is replaced at every new evaluation, and a kit piece on a parameter change and at scene load; hand edits are then lost without a message (ruling Q8).
+- Corners whose normals agree count as welded, so a vertex pulled out of a flat subdivided face shades smooth until its corners are unwelded.
 
 ## Harness
 

@@ -166,7 +166,9 @@ adjacent facets) clear and fill a caller-owned vector.
 `update(mesh)` computes the result from that state and the current positions,
 and `write(attributes, state)` stores the `after` or the `before` values. A
 drag captures once and updates each step, so nothing accumulates; the object
-keeps its buffers and `update()` allocates nothing. The work covers the
+keeps its buffers and `update()` allocates nothing.
+`get_changed_before_values()` extracts the before values that differ, a compact
+`Stored_frame_values` for an undo entry. The work covers the
 facets with a moved vertex, the vertices of those facets, and all corners of
 those vertices. The rules:
 
@@ -174,6 +176,13 @@ those vertices. The rules:
   unit facet normals before the move to that of the sum after it. Each
   corner counts its facet once, the weighting of
   `compute_mesh_vertex_normal_smooth()`.
+- To that arc it adds the twist about the direction after the move that best
+  fits the edges of those facets (least squares, weighted by edge length), so
+  a facet turned about its normal, or a mesh turned as a whole, takes its
+  tangents, bitangents and tilted normals with it exactly. A translation or a
+  uniform scale adds none (an angle under 1e-5 radians is rounding), nor do
+  edges that agree on no turn. A shear in the surface adds the turn that fits
+  it best.
 - Corners of a vertex whose stored normals agree within 0.1 degrees form a
   fan, and the sum is over the fan's own facets. A smooth vertex gets the
   smooth normal, and each side of a hard edge follows its own facets.

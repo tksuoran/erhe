@@ -6,6 +6,7 @@
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/graphics_log.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 
@@ -37,6 +38,29 @@ auto Buffer_transfer_queue::enqueue(const Buffer* buffer, const std::size_t offs
     return ticket;
 }
 
+auto Buffer_transfer_queue::enqueue_regions(
+    const Buffer*                               buffer,
+    const std::span<const Buffer_upload_region> regions,
+    const std::span<const uint8_t>              data
+) -> Ticket
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+
+    if (regions.empty()) {
+        return m_next_ticket - 1;
+    }
+    Region_storage storage;
+    if (!m_free_region_storage.empty()) {
+        storage = std::move(m_free_region_storage.back());
+        m_free_region_storage.pop_back();
+    }
+    storage.regions.assign(regions.begin(), regions.end());
+    storage.data   .assign(data.begin(), data.end());
+    const Ticket ticket = m_next_ticket++;
+    m_queued.emplace_back(buffer, std::move(storage.regions), std::move(storage.data), ticket);
+    return ticket;
+}
+
 void Buffer_transfer_queue::flush(Command_buffer& command_buffer)
 {
     ERHE_PROFILE_FUNCTION();
@@ -49,8 +73,17 @@ void Buffer_transfer_queue::flush(Command_buffer& command_buffer)
         command_buffer.upload_to_buffer(*entry.target, entry.target_offset, entry.data.data(), entry.data.size());
     }
     m_retry.clear();
+    for (Region_storage& storage : m_free_region_storage) {
+        ++storage.idle_flush_count;
+    }
+    std::erase_if(m_free_region_storage, [](const Region_storage& storage) { return storage.idle_flush_count > c_region_storage_idle_flushes; });
     for (std::size_t i = m_drain_position, end = m_queued.size(); i < end; ++i) {
-        const Transfer_entry& entry = m_queued[i];
+        Transfer_entry& entry = m_queued[i];
+        if (!entry.regions.empty()) {
+            command_buffer.upload_regions_to_buffer(*entry.target, entry.regions, entry.data);
+            m_free_region_storage.push_back(Region_storage{.regions = std::move(entry.regions), .data = std::move(entry.data)});
+            continue;
+        }
         SPDLOG_LOGGER_TRACE(
             log_buffer,
             "buffer upload {} {} transfer offset = {} size = {}",
@@ -149,6 +182,7 @@ auto Buffer_transfer_queue::flush_budgeted(
     std::size_t recorded_byte_count = 0;
     Ticket      recorded_watermark  = 0;
     for (const Transfer_entry& entry : m_drain_batch) {
+        ERHE_VERIFY(entry.regions.empty()); // enqueue_regions() is for a queue drained by flush()
         const bool recorded = command_buffer.try_upload_to_buffer(
             *entry.target, entry.target_offset, entry.data.data(), entry.data.size(), staging_capacity_byte_count
         );
@@ -210,6 +244,16 @@ auto Buffer_transfer_queue::get_watermark() const -> Ticket
 {
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
     return m_watermark;
+}
+
+auto Buffer_transfer_queue::get_free_region_storage_byte_count() const -> std::size_t
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    std::size_t byte_count = 0;
+    for (const Region_storage& storage : m_free_region_storage) {
+        byte_count += storage.data.capacity() + (storage.regions.capacity() * sizeof(Buffer_upload_region));
+    }
+    return byte_count;
 }
 
 auto Buffer_transfer_queue::get_queued_byte_count() const -> std::size_t

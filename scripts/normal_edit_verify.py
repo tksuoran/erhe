@@ -7,11 +7,15 @@ Launches a headless editor, makes a scene with a box (corner_normals) and two in
 Groups (--only <group>, repeatable; default: all):
     numeric   set_mesh_corner_frames / get_mesh_corner_frames: values, GPU bytes, undo / redo, addressing,
               normal style change, shared geometry, refused input, glTF scene save and open
+    move      vertex moves (doc/editor/transform.md "Live vertex writes"): the bytes of every GPU vertex copy held in a
+              drag against the committed ones, undo / redo / cancel, hard edges, a tilted normal, smooth, point_normals
+              and polygon_normals primitives, a face turned about its normal, extrude, slide, edits queued in one frame, two
+              instances of one Geometry edited together
     curvature the Normal Curvature shader debug mode (doc/erhe/shader_variants.md "Normal curvature"): linear images
               of spheres, a plane, a box and an inward-facing sphere, the range argument, an edit and its undo
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only curvature]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature]
 
 Exit code 0 when every check passes.
 """
@@ -33,7 +37,16 @@ from prepared_asset_verify import add_editor_arguments, editor_client  # noqa: E
 BOX    = "ne_box"
 SPHERE = "ne_sphere"
 TWIN   = "ne_sphere_twin"  # second instance of the sphere brush: the same Geometry
+SMOOTH  = "ne_smooth"   # a sphere whose corners store the smooth normals
+SHARED  = "ne_shared"   # as SMOOTH, with a second instance
+SHARED_TWIN = "ne_shared_twin"
+POLYGON = "ne_polygon"  # polygon_normals
 OUTPUT = os.path.join("logs", "normal_edit_verify")
+
+EDGE_LINE_ATTRIBUTES = [
+    {"usage": "position", "usage_index": 0, "offset": 0, "size": 16},
+    {"usage": "normal", "usage_index": 1, "offset": 16, "size": 16}
+]
 
 NORMAL_CURVATURE = 44    # erhe::scene_renderer::Shader_debug::normal_curvature
 IMAGE_SIZE       = 256
@@ -105,15 +118,28 @@ class Editor:
 
     def gpu(self, node):
         """Every vertex stream of the node's base build: (layout, bytes) per stream."""
+        return self.gpu_copies(node, ("vertex",))["vertex"]
+
+    def gpu_copies(self, node, copies=("vertex", "expanded_vertex", "edge_line")):
+        """The base build's streams, by copy: fill vertices, the solid wireframe vertices, the edge line endpoints."""
         info = self.scene_call("get_mesh_buffer_info", {"node_name": node, "variant": "original"})
-        streams = []
-        for stream in info["vertex_streams"]:
-            data = self.scene_call("get_mesh_buffer_data", {
-                "node_name": node, "variant": "original", "buffer": "vertex",
+        layouts = {
+            "vertex":          info["vertex_streams"],
+            "expanded_vertex": info["expanded_vertex_streams"],
+            "edge_line":       [dict(info["edge_line_range"], stream=0, attributes=EDGE_LINE_ATTRIBUTES, stride=32)]
+        }
+        return {copy: [
+            (stream, base64.b64decode(self.scene_call("get_mesh_buffer_data", {
+                "node_name": node, "variant": "original", "buffer": copy,
                 "stream": stream["stream"], "element_count": stream["count"]
-            })
-            streams.append((stream, base64.b64decode(data["data"])))
-        return streams
+            })["data"])) for stream in layouts[copy]
+        ] for copy in copies}
+
+    def positions(self, node, vertices=None):
+        """{vertex: position} of the Geometry."""
+        indices = list(range(self.counts(node)["vertices"])) if vertices is None else vertices
+        elements = self.scene_call("get_mesh_attribute_values", {"node_name": node, "domain": "vertex", "indices": indices, "attributes": ["position"]})["elements"]
+        return {element["index"]: element["position"] for element in elements}
 
     def undo_entries(self):
         return [entry["description"] for entry in self.call("get_undo_redo_stack")["undo"]]
@@ -421,6 +447,336 @@ def run_numeric(e):
     group_save_open(e)
 
 
+class Mesh_view:
+    """Topology of a node's mesh, and its normals recomputed here from the positions."""
+
+    def __init__(self, editor, node):
+        self.e, self.node = editor, node
+        self.vertex_count = editor.counts(node)["vertices"]
+        self.facets = editor.scene_call("get_mesh_attribute_values", {
+            "node_name": node, "domain": "facet", "indices": list(range(editor.counts(node)["facets"])), "attributes": ["none"]
+        })["elements"]
+        self.corner_vertex = {c: v for facet in self.facets for c, v in zip(facet["corners"], facet["vertices"])}
+        self.corner_facet = {c: facet["index"] for facet in self.facets for c in facet["corners"]}
+
+    def positions(self, streams):
+        return {vertex: gpu_vertex(streams, "position", corner) for corner, vertex in self.corner_vertex.items()}
+
+    def facet_normals(self, streams):
+        """Unit Newell normals."""
+        p = self.positions(streams)
+        result = {}
+        for facet in self.facets:
+            ring = [p[v] for v in facet["vertices"]]
+            n = [0.0, 0.0, 0.0]
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                n = [x + y for x, y in zip(n, (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]))]
+            result[facet["index"]] = normalized(n)
+        return result
+
+    def smooth_normals(self, streams):
+        """Per vertex, the direction of the sum of the unit normals of its facets."""
+        sums = {}
+        flat = self.facet_normals(streams)
+        for corner, vertex in self.corner_vertex.items():
+            sums[vertex] = [x + y for x, y in zip(sums.get(vertex, (0.0, 0.0, 0.0)), flat[self.corner_facet[corner]])]
+        return {vertex: normalized(total) for vertex, total in sums.items()}
+
+    def flat_error(self, streams):
+        flat = self.facet_normals(streams)
+        return max(angle(gpu_vertex(streams, "normal", c), flat[f]) for c, f in self.corner_facet.items())
+
+    def smooth_error(self, streams):
+        smooth = self.smooth_normals(streams)
+        return max(angle(gpu_vertex(streams, "normal", c), smooth[v]) for c, v in self.corner_vertex.items())
+
+    def tangent_error(self, streams):
+        """The largest cosine between a corner's normal and tangent."""
+        return max(abs(dot(gpu_vertex(streams, "normal", c), gpu_vertex(streams, "tangent", c)[:3])) for c in self.corner_vertex)
+
+
+def angle(a, b):
+    """Degrees, exact also for small angles."""
+    a, b = normalized(a), normalized(b)
+    return math.degrees(2.0 * math.asin(min(1.0, 0.5 * math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b))))))
+
+
+class Component_drag:
+    """A mesh component move held over MCP, as a drag holds it: transform_selection with end_edit false. A step is a
+    translation, or a turn (rotation_xyzw) about the selection's center."""
+
+    def __init__(self, editor, node, mode, transform_mode="move", **components):
+        self.e = editor
+        editor.call("set_transform_mode", {"mode": transform_mode})
+        editor.scene_call("select_mesh_components", dict({"node_name": node, "mode": mode}, **components))
+        editor.call("wait_frames", {"frames": 2})
+        self.start = editor.call("get_transform_state")["anchor_frame"]["translation"]
+
+    def step(self, offset, **args):
+        edit = {"rotation_xyzw": offset} if len(offset) == 4 else {"translation": [a + b for a, b in zip(self.start, offset)]}
+        self.e.call("transform_selection", dict(edit, end_edit=False, **args) if "end_edit" not in args else dict(edit, **args))
+        self.e.call("wait_frames", {"frames": 2})
+
+    def commit(self, offset, **args):
+        self.step(offset, **dict(args, end_edit=True))
+        self.e.settle()
+
+    def cancel(self):
+        self.e.call("cancel_component_edit")
+        self.e.settle()
+
+
+def changed_by_copy(before, after):
+    """{copy: attributes whose bytes differ}, without the copies that agree."""
+    changed = {copy: sorted({entry[1:] for entry in changed_gpu_values(before[copy], after[copy])}) for copy in before}
+    return {copy: usages for copy, usages in changed.items() if usages}
+
+
+def check_drag(e, label, node, mode, offsets, transform_mode="move", in_place=True, commit_only=(), **components):
+    """Holds, commits, undoes, redoes and cancels one drag; returns the committed copies."""
+    start, attributes, entries = e.gpu_copies(node), e.attributes(node), e.undo_entries()
+    drag = Component_drag(e, node, mode, transform_mode, **components)
+    for offset in offsets:
+        drag.step(offset)
+    held = e.gpu_copies(node)
+    if in_place:
+        changed = changed_by_copy(start, held)
+        check_true(f"{label}: the held step changes the normals of every copy",
+                   all(any(usage == "normal" for usage, _ in changed.get(copy, ())) for copy in held), str(changed))
+    drag.commit(offsets[-1])
+    committed, committed_attributes = e.gpu_copies(node), e.attributes(node)
+    differs = {copy: [usage for usage in usages if usage[0] not in commit_only] for copy, usages in changed_by_copy(held, committed).items()}
+    differs = {copy: usages for copy, usages in differs.items() if usages}
+    check_true(f"{label}: held bytes equal committed bytes (fill, solid wireframe, edge lines)", not differs, str(differs))
+    check_true(f"{label}: one undo entry", len(e.undo_entries()) == len(entries) + 1)
+    e.undo()
+    check_true(f"{label}: undo restores bytes and attributes", not changed_by_copy(start, e.gpu_copies(node)) and (e.attributes(node) == attributes))
+    e.redo()
+    check_true(f"{label}: redo reapplies them", not changed_by_copy(committed, e.gpu_copies(node)) and (e.attributes(node) == committed_attributes))
+    e.undo()
+    drag = Component_drag(e, node, mode, transform_mode, **components)
+    drag.step(offsets[0])
+    drag.cancel()
+    check_true(f"{label}: cancel restores bytes and attributes", not changed_by_copy(start, e.gpu_copies(node)) and (e.attributes(node) == attributes))
+    check_true(f"{label}: cancel adds no undo entry", e.undo_entries() == entries)
+    e.redo()
+    return committed
+
+
+MOVE       = [0.3, 0.45, 0.2]
+MOVE_STEPS = [[-0.6, 0.1, 0.7], [0.0, 0.0, 0.0], MOVE]  # away, back to the start, to the end: a step must not build on another
+
+
+def move_box(e):
+    print("\n[move] box: hard edges, tangents, undo, cancel")
+    view = Mesh_view(e, BOX)
+    committed = check_drag(e, "box vertex", BOX, "vertex", MOVE_STEPS, vertices=[7])["vertex"]
+    check_true("box vertex: every corner has its facet's normal", view.flat_error(committed) < 0.01, f"{view.flat_error(committed):.4f} degrees")
+    normals = {}
+    for corner, vertex in view.corner_vertex.items():
+        normals.setdefault(vertex, []).append(gpu_vertex(committed, "normal", corner))
+    closest = min(angle(a, b) for corners in normals.values() for i, a in enumerate(corners) for b in corners[:i])
+    check_true("box vertex: hard edges stay split", closest > 20.0, f"closest two corners of a vertex {closest:.1f} degrees")
+    check_true("box vertex: tangents square to the normals", view.tangent_error(committed) < 1e-5, f"{view.tangent_error(committed):.1e}")
+    e.undo()
+
+    print("\n[move] box: a tilted normal keeps its angle")
+    corner = next(c for c, v in view.corner_vertex.items() if v == 7)
+    flat = view.facet_normals(e.gpu(BOX))[view.corner_facet[corner]]
+    e.set_frames(BOX, corners=[corner], normal=normalized([n + t for n, t in zip(flat, (0.31, 0.23, 0.17))]))
+
+    def tilt(streams):
+        return angle(gpu_vertex(streams, "normal", corner), view.facet_normals(streams)[view.corner_facet[corner]])
+
+    before = tilt(e.gpu(BOX))
+    committed = check_drag(e, "tilted corner", BOX, "vertex", MOVE_STEPS, vertices=[7])["vertex"]
+    check_true("tilted corner: same angle to the surface", (before > 5.0) and (abs(tilt(committed) - before) < 0.01), f"{before:.3f} -> {tilt(committed):.3f} degrees")
+    check_true("tilted corner: tangents square to the normals", view.tangent_error(committed) < 1e-5, f"{view.tangent_error(committed):.1e}")
+    e.undo()
+    e.undo()
+
+
+def quaternion(axis, degrees):
+    half = math.radians(degrees) / 2.0
+    return [math.sin(half) * a for a in axis] + [math.cos(half)]
+
+
+def rotated(q, v):
+    x, y, z, w = q
+    t = [2.0 * c for c in (y * v[2] - z * v[1], z * v[0] - x * v[2], x * v[1] - y * v[0])]
+    return [v[0] + w * t[0] + y * t[2] - z * t[1], v[1] + w * t[1] + z * t[0] - x * t[2], v[2] + w * t[2] + x * t[1] - y * t[0]]
+
+
+def move_face_turn(e):
+    print("\n[move] box: a face turned about its normal")
+    view = Mesh_view(e, BOX)
+    before = e.gpu(BOX)
+    facet, axis = 2, view.facet_normals(before)[2]
+    corners = [c for c, f in view.corner_facet.items() if f == facet]
+    committed = check_drag(e, "face turn", BOX, "face", [quaternion(axis, 80.0), quaternion(axis, 0.0), quaternion(axis, 45.0)], facets=[facet])["vertex"]
+    turn = quaternion(axis, 45.0)
+    for usage in ("normal", "tangent"):
+        largest = max(angle(gpu_vertex(committed, usage, c)[:3], rotated(turn, gpu_vertex(before, usage, c)[:3])) for c in corners)
+        check_true(f"face turn: the {usage}s of the face turn 45 degrees with it", largest < 0.01, f"off by {largest:.4f} degrees")
+    e.undo()
+
+
+def move_shared(e):
+    print("\n[move] two instances of one Geometry, different vertices of one face")
+    mode = e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "shared"})
+    check_true("shared: edit mode set", mode["geometry_edit_mode"] == "shared", str(mode))
+    try:
+        for node, normals in ((SPHERE, "point"), (SHARED, "corner")):
+            twin = TWIN if node == SPHERE else SHARED_TWIN
+            view = Mesh_view(e, node)
+            ring = next(f["vertices"] for f in view.facets if len(f["vertices"]) == 4)
+            start = {n: (e.gpu_copies(n), e.attributes(n), e.positions(n)) for n in (node, twin)}
+            entries = e.undo_entries()
+
+            def is_state(state):
+                return all(not changed_by_copy(state[n][0], e.gpu_copies(n)) and (state[n][1] == e.attributes(n)) and (state[n][2] == e.positions(n))
+                           for n in (node, twin))
+
+            def hold():
+                e.scene_call("select_mesh_components", {"node_name": twin, "mode": "vertex", "vertices": ring[2:]})
+                # One anchor for both: the second selection extends the first.
+                drag = Component_drag(e, node, "vertex", vertices=ring[:2], extend=True)
+                drag.step([-0.2, 0.1, 0.3])
+                drag.step(MOVE)
+                return drag
+
+            drag = hold()
+            held = {n: (e.gpu_copies(n), e.attributes(n), e.positions(n)) for n in (node, twin)}
+            moved = sorted(v for v, p in held[node][2].items() if p != start[node][2][v])
+            check_true(f"shared {normals} normals: both selections move the one Geometry",
+                       (moved == sorted(ring)) and (held[node][2] == held[twin][2]), str(moved))
+            check_true(f"shared {normals} normals: smooth from all moved vertices", view.smooth_error(held[node][0]["vertex"]) < 0.05,
+                       f"{view.smooth_error(held[node][0]['vertex']):.4f} degrees")
+            drag.commit(MOVE)
+            check_true(f"shared {normals} normals: held equals committed, both instances", is_state(held),
+                       str({n: changed_by_copy(held[n][0], e.gpu_copies(n)) for n in (node, twin)}))
+            check_true(f"shared {normals} normals: one undo entry", len(e.undo_entries()) == len(entries) + 1)
+            e.undo()
+            check_true(f"shared {normals} normals: undo restores both", is_state(start))
+            e.redo()
+            check_true(f"shared {normals} normals: redo reapplies both", is_state(held))
+            e.undo()
+            hold().cancel()
+            check_true(f"shared {normals} normals: cancel restores both", is_state(start))
+    finally:
+        e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})
+
+
+def move_styles(e):
+    print("\n[move] smooth, point_normals, polygon_normals")
+    vertices = [10, 11, 12, 20]
+    for node, style in ((SMOOTH, "corner_normals"), (SPHERE, "point_normals")):
+        view = Mesh_view(e, node)
+        check_true(f"{style} sphere: style", e.frames(node, corners=[0])["normal_style"] == style)
+        before = view.smooth_error(e.gpu(node))
+        committed = check_drag(e, f"{style} sphere", node, "vertex", MOVE_STEPS, vertices=vertices)["vertex"]
+        check_true(f"{style} sphere: smooth normals before and after", (before < 0.05) and (view.smooth_error(committed) < 0.05),
+                   f"{before:.4f} -> {view.smooth_error(committed):.4f} degrees")
+        e.undo()
+    view = Mesh_view(e, POLYGON)
+    check_true("polygon_normals: style", e.frames(POLYGON, corners=[0])["normal_style"] == "polygon_normals")
+    committed = check_drag(e, "polygon_normals", POLYGON, "vertex", MOVE_STEPS, vertices=[0])["vertex"]
+    check_true("polygon_normals: every corner has its facet's normal", view.flat_error(committed) < 0.01, f"{view.flat_error(committed):.4f} degrees")
+    e.undo()
+
+
+def move_extrude_and_slide(e):
+    print("\n[move] extrude, slide")
+    check_drag(e, "box face extrude", BOX, "face", MOVE_STEPS, "extrude", in_place=False, facets=[2])
+    view = Mesh_view(e, BOX)
+    check_true("box face extrude: flat walls and cap", view.flat_error(e.gpu(BOX)) < 0.01)
+    e.undo()
+    for node in (SMOOTH, SPHERE):
+        check_drag(e, f"{node} face extrude", node, "face", MOVE_STEPS, "extrude_group_normal", in_place=False, facets=[12, 13])
+        e.undo()
+    check_drag(e, "box vertex slide", BOX, "vertex", [[0.2, 0.0, 0.0], [0.0, 0.3, 0.0]], "vertex_slide", commit_only=("tex_coord",), vertices=[7])
+    e.undo()
+    e.call("set_transform_mode", {"mode": "move"})
+
+
+def move_queued(e):
+    print("\n[move] edits queued in one frame")
+
+    def position(node, vertex, value):
+        return "set_mesh_attribute_values", {"node_name": node, "attribute": "position", "elements": [vertex], "values": [value]}
+
+    def frame(node, corner, normal):
+        return "set_mesh_corner_frames", {"node_name": node, "corners": [corner], "normal": normal}
+
+    far_corner = max(e.positions(BOX, [7]).values())
+    a, b = position(BOX, 7, [x + y for x, y in zip(far_corner, MOVE)]), position(BOX, 5, [0.9, -0.8, 0.7])
+    cases = [
+        ("two positions", BOX, (a, b)),
+        ("position, then frame", BOX, (a, frame(BOX, 0, [0.3, 0.4, 1.0]))),
+        ("frame, then position", BOX, (frame(BOX, 0, [0.3, 0.4, 1.0]), a)),
+        ("frame that changes the style, then position", SPHERE, (frame(SPHERE, 40, [0.0, 0.0, 1.0]), position(SPHERE, 10, [0.4, 1.3, 0.2]))),
+    ]
+    for label, node, edits in cases:
+        start, attributes, positions = e.gpu_copies(node), e.attributes(node), e.positions(node)
+        for tool, args in edits:
+            e.scene_call(tool, args)
+            e.settle()
+        expected, expected_attributes, expected_positions = e.gpu_copies(node), e.attributes(node), e.positions(node)
+        e.undo()
+        e.undo()
+        e.call("batch", {"entries": "each", "calls": [{"tool": tool, "arguments": dict(args, scene_name=e.scene)} for tool, args in edits]})
+        e.settle()
+
+        def is_expected():
+            return not changed_by_copy(expected, e.gpu_copies(node)) and (e.attributes(node) == expected_attributes) and (e.positions(node) == expected_positions)
+
+        check_true(f"{label}: queued together equals one after the other", is_expected(), str(changed_by_copy(expected, e.gpu_copies(node))))
+        e.undo()
+        e.undo()
+        check_true(f"{label}: two undos restore the start",
+                   not changed_by_copy(start, e.gpu_copies(node)) and (e.attributes(node) == attributes) and (e.positions(node) == positions))
+        e.redo()
+        e.redo()
+        check_true(f"{label}: two redos reapply both", is_expected())
+        e.undo()
+        e.undo()
+
+
+def make_smooth(e):
+    """SPHERE stores the smooth normals on its vertices, SMOOTH on its corners."""
+    view = Mesh_view(e, SPHERE)
+    normals = view.smooth_normals(e.gpu(SPHERE))
+    e.scene_call("set_mesh_attribute_values", {
+        "node_name": SPHERE, "attribute": "vertex_normal", "elements": sorted(normals), "values": [normals[v] for v in sorted(normals)]
+    })
+    corners = sorted(view.corner_vertex)
+    for node in (SMOOTH, SHARED):
+        e.set_frames(node, corners=corners, frames=[{"normal": normals[view.corner_vertex[c]]} for c in corners])
+
+
+def run_move(e):
+    before = e.scene_names()
+    e.call("create_scene")
+    e.scene = e.wait_new_scene(before)
+    ball = {"shape": "uv_sphere", "slice_count": 12, "stack_count": 8, "motion_mode": "none"}
+    e.scene_call("create_shape", {"shape": "box", "name": BOX, "steps": [0, 0, 0], "motion_mode": "none"})
+    e.scene_call("create_shape", dict(ball, name=SPHERE, add_brush=True, position=[3.0, 0.0, 0.0]))
+    e.scene_call("create_shape", dict(ball, name=SHARED, add_brush=True, position=[3.0, 0.0, 4.0]))
+    e.settle()
+    e.scene_call("place_brush", {"brush_name": SPHERE, "name": TWIN, "position": [6.0, 0.0, 4.0]})
+    e.scene_call("place_brush", {"brush_name": SHARED, "name": SHARED_TWIN, "position": [9.0, 0.0, 4.0]})
+    e.scene_call("create_shape", dict(ball, name=SMOOTH, position=[6.0, 0.0, 0.0]))
+    e.scene_call("place_brush", {"brush_name": "dodecahedron", "name": POLYGON, "position": [9.0, 0.0, 0.0], "motion_mode": "none"})
+    e.settle()
+    make_smooth(e)
+    move_box(e)
+    move_face_turn(e)
+    move_styles(e)
+    move_extrude_and_slide(e)
+    move_queued(e)
+    move_shared(e)
+
+
 def read_curvature(path):
     """The covered pixels of a linear Normal Curvature image: {(x, y): t}, where t = red - blue (NaN: no surface)."""
     with open(path, "rb") as handle:
@@ -564,6 +920,7 @@ def run_curvature(e):
 
 GROUPS = {
     "numeric": run_numeric,
+    "move": run_move,
     "curvature": run_curvature,
 }
 

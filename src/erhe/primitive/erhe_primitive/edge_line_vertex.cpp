@@ -1,5 +1,11 @@
 #include "erhe_primitive/edge_line_vertex.hpp"
 
+#include "erhe_geometry/geometry.hpp"
+
+#include <geogram/mesh/mesh.h>
+
+#include <optional>
+
 namespace erhe::primitive {
 
 namespace {
@@ -66,6 +72,44 @@ void write_edge_line_endpoints(
     for (std::size_t i = 0; i < 2 * edge_line_vertex_float_count; ++i) {
         out[i] = data[i];
     }
+}
+
+void write_mesh_edge_line_endpoints(
+    const GEO::Mesh&                       mesh,
+    const erhe::geometry::Mesh_attributes& attributes,
+    const GEO::index_t                     edge,
+    const Edge_line_facet&                 facet_a,
+    const Edge_line_facet&                 facet_b,
+    float* const                           out
+)
+{
+    const auto to_glm = [](const GEO::vec3f& v) -> glm::vec3 { return glm::vec3{v.x, v.y, v.z}; };
+    const auto get_fallback_normal = [&attributes](const GEO::index_t vertex) -> GEO::vec3f {
+        const std::optional<GEO::vec3f> smooth_normal = attributes.vertex_normal_smooth.try_get(vertex);
+        return smooth_normal.has_value() ? smooth_normal.value() : attributes.vertex_normal.try_get(vertex).value_or(GEO::vec3f{0.0f, 1.0f, 0.0f});
+    };
+    const auto make_face = [&mesh, &to_glm](const Edge_line_facet& facet) -> Edge_line_face {
+        return Edge_line_face{
+            .normal       = to_glm(GEO::normalize(erhe::geometry::mesh_facet_normalf(mesh, facet.facet))),
+            .center       = to_glm(erhe::geometry::mesh_facet_centerf(mesh, facet.facet)),
+            .walks_a_to_b = facet.walks_a_to_b
+        };
+    };
+    const GEO::index_t   vertex_a   = mesh.edges.vertex(edge, 0);
+    const GEO::index_t   vertex_b   = mesh.edges.vertex(edge, 1);
+    const bool           has_face_a = (facet_a.facet != GEO::NO_INDEX);
+    const bool           has_face_b = has_face_a && (facet_b.facet != GEO::NO_INDEX);
+    const Edge_line_face face_a     = has_face_a ? make_face(facet_a) : Edge_line_face{};
+    const Edge_line_face face_b     = has_face_b ? make_face(facet_b) : Edge_line_face{};
+    write_edge_line_endpoints(
+        to_glm(erhe::geometry::get_pointf(mesh.vertices, vertex_a)),
+        to_glm(erhe::geometry::get_pointf(mesh.vertices, vertex_b)),
+        has_face_a ? &face_a : nullptr,
+        has_face_b ? &face_b : nullptr,
+        to_glm(get_fallback_normal(vertex_a)),
+        to_glm(get_fallback_normal(vertex_b)),
+        out
+    );
 }
 
 } // namespace erhe::primitive

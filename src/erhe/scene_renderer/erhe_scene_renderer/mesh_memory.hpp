@@ -220,6 +220,14 @@ public:
     void enqueue_vertex_data         (const erhe::primitive::Buffer_range& buffer_range, std::vector<uint8_t>&& data) override;
     void vertex_writer_ready         (erhe::primitive::Vertex_buffer_writer& writer)                                  override;
 
+    // One upload of scattered pieces into the pool buffer that `buffer_range` names; the regions' target offsets are
+    // offsets into that buffer. Copies both spans, so the caller keeps its buffers.
+    void enqueue_vertex_data_regions(
+        const erhe::primitive::Buffer_range&                    buffer_range,
+        std::span<const erhe::graphics::Buffer_upload_region>   regions,
+        std::span<const uint8_t>                                data
+    );
+
     // Implements erhe::primitive::Index_buffer_sink
     auto allocate_index_buffer_range(const erhe::dataformat::Format index_format, std::size_t index_count) -> erhe::primitive::Buffer_sink_allocation override;
     void enqueue_index_data         (const erhe::primitive::Buffer_range& buffer_range, std::vector<uint8_t>&& data) override;

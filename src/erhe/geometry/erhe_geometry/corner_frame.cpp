@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 
 namespace erhe::geometry {
@@ -14,6 +15,8 @@ namespace {
 
 constexpr float       c_min_direction_length = 1.0e-5f; // a shorter sum of unit normals has no direction
 constexpr float       c_same_normal_error    = 3.0e-6f; // squared distance of unit vectors 0.1 degrees apart
+constexpr double      c_min_twist            = 1.0e-5;  // radians; a smaller fit is the rounding of the positions
+constexpr double      c_min_twist_fit        = 1.0e-2;  // a smaller part of the edges that agrees names no twist
 constexpr std::size_t c_no_index             = std::numeric_limits<std::size_t>::max();
 constexpr std::size_t c_no_fan               = c_no_index;     // Fan::partner: the fan's own facets alone
 constexpr std::size_t c_all_tilted           = c_no_index - 1; // Fan::partner: and the facets of every tilted fan
@@ -91,6 +94,13 @@ void ortho_basis_pixar_r1(const GEO::vec3f N, GEO::vec4f& T, GEO::vec3f& B)
     // The second pass removes the rounding the first one leaves at small angles.
     const GEO::vec3f first = GEO::normalize(square);
     return GEO::normalize(first - GEO::dot(first, unit_normal) * unit_normal);
+}
+
+[[nodiscard]] auto get_edge_vector(const GEO::Mesh& mesh, const GEO::index_t from, const GEO::index_t to) -> glm::dvec3
+{
+    const GEO::vec3f a = get_pointf(mesh.vertices, from);
+    const GEO::vec3f b = get_pointf(mesh.vertices, to);
+    return glm::dvec3{b.x, b.y, b.z} - glm::dvec3{a.x, a.y, a.z};
 }
 
 void sort_unique(std::vector<GEO::index_t>& values)
@@ -303,6 +313,7 @@ void Frame_carry::clear()
     m_vertices      .clear();
     m_facets        .clear();
     m_context_facets.clear();
+    m_facet_edges   .clear();
     m_supports      .clear();
     m_support_facets.clear();
 }
@@ -547,6 +558,7 @@ void Frame_carry::capture(const Geometry& geometry, const std::span<const GEO::i
         context_facet.facet  = facet;
         context_facet.before = GEO::normalize(mesh_facet_normalf(mesh, facet));
         context_facet.after  = context_facet.before;
+        add_facet_edges(mesh, context_facet);
         if ((moved_element < m_facets.size()) && (m_facets[moved_element].index == facet)) {
             context_facet.moved_element = moved_element;
             m_facets[moved_element].support = add_facet_support(m_context_facets.size() - 1, m_facets[moved_element].before.normal.value_or(GEO::vec3f{}));
@@ -558,6 +570,51 @@ void Frame_carry::capture(const Geometry& geometry, const std::span<const GEO::i
         capture_vertex(geometry, vertex);
     }
     update(mesh);
+}
+
+void Frame_carry::add_facet_edges(const GEO::Mesh& mesh, Context_facet& context_facet)
+{
+    context_facet.first_edge = m_facet_edges.size();
+    for (const GEO::index_t corner : mesh.facets.corners(context_facet.facet)) {
+        const GEO::index_t from   = mesh.facet_corners.vertex(corner);
+        const GEO::index_t to     = mesh.facet_corners.vertex(mesh.facets.next_corner_around_facet(context_facet.facet, corner));
+        m_facet_edges.push_back(Facet_edge{.from = from, .to = to, .before = get_edge_vector(mesh, from, to)});
+    }
+    context_facet.edge_count = m_facet_edges.size() - context_facet.first_edge;
+    update_edges(mesh, context_facet);
+}
+
+void Frame_carry::update_edges(const GEO::Mesh& mesh, Context_facet& context_facet) const
+{
+    context_facet.edge_products       = glm::dmat3{0.0};
+    context_facet.edge_length_product = 0.0;
+    for (std::size_t i = context_facet.first_edge, end = context_facet.first_edge + context_facet.edge_count; i < end; ++i) {
+        const Facet_edge& edge  = m_facet_edges[i];
+        const glm::dvec3  after = get_edge_vector(mesh, edge.from, edge.to);
+        context_facet.edge_products       += glm::outerProduct(edge.before, after);
+        context_facet.edge_length_product += glm::length(edge.before) * glm::length(after);
+    }
+}
+
+// The least squares angle about `axis` from the support's edges before, turned by `arc`, to its edges after.
+auto Frame_carry::get_twist(const Support& support, const glm::dquat& arc, const glm::dvec3& axis) const -> double
+{
+    glm::dmat3 products{0.0};
+    double     length_product = 0.0;
+    for (std::size_t i = support.first, end = support.first + support.count; i < end; ++i) {
+        const Context_facet& context_facet = m_context_facets[m_support_facets[i]];
+        products       += context_facet.edge_products;
+        length_product += context_facet.edge_length_product;
+    }
+    const glm::dmat3 turned = glm::mat3_cast(arc) * products; // turned[j][i]: component i before, j after
+    const glm::dvec3 cross{turned[2][1] - turned[1][2], turned[0][2] - turned[2][0], turned[1][0] - turned[0][1]};
+    const double     sine   = glm::dot(axis, cross);
+    const double     cosine = turned[0][0] + turned[1][1] + turned[2][2] - glm::dot(axis, turned * axis);
+    if (std::hypot(sine, cosine) <= (c_min_twist_fit * length_product)) {
+        return 0.0;
+    }
+    const double angle = std::atan2(sine, cosine);
+    return (std::abs(angle) < c_min_twist) ? 0.0 : angle;
 }
 
 void Frame_carry::turn(Element& element) const
@@ -588,6 +645,7 @@ void Frame_carry::update(const GEO::Mesh& mesh)
     for (Context_facet& context_facet : m_context_facets) {
         if (context_facet.moved_element.has_value()) {
             context_facet.after = GEO::normalize(mesh_facet_normalf(mesh, context_facet.facet));
+            update_edges(mesh, context_facet);
         }
     }
 
@@ -596,9 +654,18 @@ void Frame_carry::update(const GEO::Mesh& mesh)
         for (std::size_t i = support.first, end = support.first + support.count; i < end; ++i) {
             support.after_sum += m_context_facets[m_support_facets[i]].after;
         }
-        const GEO::vec3f& from = has_direction(support.before_sum) ? support.before_sum : support.reference;
-        support.is_turned = !is_equal(support.before_sum, support.after_sum) && has_direction(support.after_sum);
-        support.rotation  = (support.is_turned && has_direction(from)) ? get_shortest_arc(from, support.after_sum) : glm::dquat{1.0, 0.0, 0.0, 0.0};
+        support.is_turned = false;
+        support.rotation  = glm::dquat{1.0, 0.0, 0.0, 0.0};
+        if (!has_direction(support.after_sum)) {
+            continue;
+        }
+        const GEO::vec3f& from      = has_direction(support.before_sum) ? support.before_sum : support.reference;
+        const bool        is_swung  = !is_equal(support.before_sum, support.after_sum);
+        const glm::dquat  arc       = (is_swung && has_direction(from)) ? get_shortest_arc(from, support.after_sum) : support.rotation;
+        const glm::dvec3  direction = glm::normalize(glm::dvec3{support.after_sum.x, support.after_sum.y, support.after_sum.z});
+        const double      twist     = get_twist(support, arc, direction);
+        support.rotation  = (twist != 0.0) ? (glm::angleAxis(twist, direction) * arc) : arc;
+        support.is_turned = is_swung || (twist != 0.0);
     }
 
     for (Element& element : m_corners) {
@@ -651,6 +718,82 @@ void Frame_carry::write(Mesh_attributes& attributes, const Frame_carry_state sta
             attributes.vertex_normal_smooth.unset(element.index);
         }
     }
+}
+
+template <typename Self, typename F>
+void Stored_frame_values::for_each(Self& self, F&& f)
+{
+    f(self.m_corner_normal,        &Mesh_attributes::corner_normal);
+    f(self.m_corner_tangent,       &Mesh_attributes::corner_tangent);
+    f(self.m_corner_bitangent,     &Mesh_attributes::corner_bitangent);
+    f(self.m_facet_normal,         &Mesh_attributes::facet_normal);
+    f(self.m_facet_tangent,        &Mesh_attributes::facet_tangent);
+    f(self.m_facet_bitangent,      &Mesh_attributes::facet_bitangent);
+    f(self.m_vertex_normal,        &Mesh_attributes::vertex_normal);
+    f(self.m_vertex_tangent,       &Mesh_attributes::vertex_tangent);
+    f(self.m_vertex_bitangent,     &Mesh_attributes::vertex_bitangent);
+    f(self.m_vertex_normal_smooth, &Mesh_attributes::vertex_normal_smooth);
+}
+
+void Frame_carry::get_changed_before_values(Stored_frame_values& out_values) const
+{
+    out_values.clear();
+    const auto add = []<typename T>(Stored_frame_values::Values<T>& out, const GEO::index_t element, const std::optional<T>& before, const std::optional<T>& after) {
+        if (before.has_value() && (!after.has_value() || (std::memcmp(&before.value(), &after.value(), sizeof(T)) != 0))) {
+            out.elements.push_back(element);
+            out.values  .push_back(before.value());
+        }
+    };
+    for (const Element& element : m_corners) {
+        add(out_values.m_corner_normal,    element.index, element.before.normal,    element.after.normal);
+        add(out_values.m_corner_tangent,   element.index, element.before.tangent,   element.after.tangent);
+        add(out_values.m_corner_bitangent, element.index, element.before.bitangent, element.after.bitangent);
+    }
+    for (const Element& element : m_facets) {
+        add(out_values.m_facet_normal,    element.index, element.before.normal,    element.after.normal);
+        add(out_values.m_facet_tangent,   element.index, element.before.tangent,   element.after.tangent);
+        add(out_values.m_facet_bitangent, element.index, element.before.bitangent, element.after.bitangent);
+    }
+    for (const Vertex_element& element : m_vertices) {
+        add(out_values.m_vertex_normal,        element.index, element.before.normal,    element.after.normal);
+        add(out_values.m_vertex_tangent,       element.index, element.before.tangent,   element.after.tangent);
+        add(out_values.m_vertex_bitangent,     element.index, element.before.bitangent, element.after.bitangent);
+        add(out_values.m_vertex_normal_smooth, element.index, element.smooth_before,    element.smooth_after);
+        if (!element.smooth_before.has_value() && element.smooth_after.has_value()) {
+            out_values.m_absent_vertex_normal_smooth.push_back(element.index);
+        }
+    }
+    Stored_frame_values::for_each(out_values, [](auto& values, auto) {
+        values.elements.shrink_to_fit();
+        values.values  .shrink_to_fit();
+    });
+    out_values.m_absent_vertex_normal_smooth.shrink_to_fit();
+}
+
+void Stored_frame_values::restore(Mesh_attributes& attributes) const
+{
+    for_each(*this, [&attributes](const auto& values, const auto attribute) {
+        for (std::size_t i = 0, end = values.elements.size(); i < end; ++i) {
+            (attributes.*attribute).set(values.elements[i], values.values[i]);
+        }
+    });
+    for (const GEO::index_t vertex : m_absent_vertex_normal_smooth) {
+        attributes.vertex_normal_smooth.unset(vertex);
+    }
+}
+
+void Stored_frame_values::clear()
+{
+    *this = Stored_frame_values{};
+}
+
+auto Stored_frame_values::get_byte_count() const -> std::size_t
+{
+    std::size_t byte_count = m_absent_vertex_normal_smooth.capacity() * sizeof(GEO::index_t);
+    for_each(*this, [&byte_count](const auto& values, const auto) {
+        byte_count += (values.elements.capacity() * sizeof(values.elements[0])) + (values.values.capacity() * sizeof(values.values[0]));
+    });
+    return byte_count;
 }
 
 } // namespace erhe::geometry

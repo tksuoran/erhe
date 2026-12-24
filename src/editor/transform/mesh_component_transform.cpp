@@ -48,6 +48,17 @@ namespace editor {
 
 namespace {
 
+[[nodiscard]] auto position_of(const GEO::Mesh& mesh, const GEO::index_t vertex) -> glm::vec3
+{
+    const GEO::vec3f p = get_pointf(mesh.vertices, vertex);
+    return glm::vec3{p.x, p.y, p.z};
+}
+
+void write_vertex(erhe::geometry::Geometry& geometry, const GEO::index_t vertex, const glm::vec3& position)
+{
+    set_pointf(geometry.get_mesh().vertices, vertex, GEO::vec3f{position.x, position.y, position.z});
+}
+
 // Map the captured transform mode to how the extrude builder fills move_directions:
 // the two normal modes slide along stored per-vertex normals, everything else uses the
 // raw gizmo delta.
@@ -259,13 +270,9 @@ void apply_corner_texcoords(erhe::geometry::Geometry& geometry, const std::vecto
 // fork or extrude. Same rule as Weight_paint_tool::end_stroke.
 auto make_rebuild_build_info(
     erhe::scene_renderer::Mesh_memory& mesh_memory,
-    const erhe::geometry::Geometry&    geometry
+    const erhe::scene::Mesh&           mesh
 ) -> erhe::primitive::Build_info
 {
-    const GEO::AttributesManager& vertex_attrs = geometry.get_mesh().vertices.attributes();
-    const bool skinned =
-        vertex_attrs.is_defined(erhe::geometry::c_joint_indices_0) &&
-        vertex_attrs.is_defined(erhe::geometry::c_joint_weights_0);
     return erhe::primitive::Build_info{
         .primitive_types = {
             .fill_triangles          = true,
@@ -274,7 +281,7 @@ auto make_rebuild_build_info(
             .corner_points           = true,
             .centroid_points         = true
         },
-        .buffer_info = skinned
+        .buffer_info = mesh.skin
             ? mesh_memory.make_skinned_primitive_buffer_info()
             : mesh_memory.make_primitive_buffer_info()
     };
@@ -283,6 +290,7 @@ auto make_rebuild_build_info(
 auto Mesh_component_transform::gather(App_context& context, const Scalar_topology_step* const topology_step) -> bool
 {
     m_groups.clear();
+    m_geometry_edits.clear();
 
     Mesh_component_selection* selection = context.mesh_component_selection;
     if (selection == nullptr) {
@@ -474,6 +482,7 @@ void Mesh_component_transform::begin(App_context& context)
             m_scalar = false;
             m_active = false;
             m_groups.clear();
+            m_geometry_edits.clear();
             return;
         }
     }
@@ -506,6 +515,7 @@ auto Mesh_component_transform::begin_scalar(
     if (!build_scalar(context, kind, topology_step)) {
         m_scalar = false;
         m_groups.clear();
+        m_geometry_edits.clear();
         return false;
     }
     capture_start();
@@ -606,7 +616,7 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
     // Doing the whole fleet up front (rather than lazily inside the move loop) lets the
     // extrude-normal amount below see every group's per-vertex move directions.
     const bool along_normal = (to_extrude_normal_mode(m_transform_mode) != Extrude_normal_mode::none);
-    if (moved) {
+    if (moved && m_geometry_edits.empty()) {
         if (m_extrude) {
             for (Group& group : m_groups) {
                 const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
@@ -623,6 +633,10 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
         } else {
             fork_shared_groups(context);
         }
+        begin_live_writes(context);
+    }
+    if (m_geometry_edits.empty()) {
+        return; // nothing has moved yet
     }
 
     // Extrude (Group/Vertex Normal): the gizmo no longer transforms the vertices directly.
@@ -680,18 +694,11 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
                 }
                 local_after = glm::vec3{group.node_from_world * glm::vec4{world_after, 1.0f}};
             }
-            write_vertex(context, group, vertex, local_after);
+            write_vertex(*group.geometry.get(), vertex, local_after);
         }
-
-        // Refresh the involved faces' normals from the new positions so shading is valid
-        // live (and so extrude's brand-new faces get valid normals at all). Only when the
-        // gizmo actually moved - an identity delta leaves positions and normals unchanged.
-        if (moved) {
-            update_group_normals(context, group, Normal_source::live_positions);
-        }
-        // Once per group per apply: the bounds consumers re-read the grown box.
-        notify_group_bounds(group);
     }
+    // At the start position the stored frames come back exactly.
+    write_live_state(context, moved ? erhe::geometry::Frame_carry_state::after : erhe::geometry::Frame_carry_state::before);
 }
 
 void Mesh_component_transform::commit(App_context& context)
@@ -724,6 +731,7 @@ void Mesh_component_transform::commit(App_context& context)
     }
 
     std::vector<std::shared_ptr<Operation>> operations;
+    std::vector<bool>                       is_operation_made(m_geometry_edits.size(), false);
     for (Group& group : m_groups) {
         const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
         if (!mesh || !group.geometry || group.vertices.empty()) {
@@ -766,13 +774,12 @@ void Mesh_component_transform::commit(App_context& context)
             }
         }
 
-        // Per group: the vertex format follows this group's geometry (skinned
-        // meshes keep their joint attributes through the rebuild).
-        const erhe::primitive::Build_info build_info = make_rebuild_build_info(*context.mesh_memory, *group.geometry);
+        // Per group: a skinned mesh keeps its joint streams through the rebuild.
+        const erhe::primitive::Build_info build_info = make_rebuild_build_info(*context.mesh_memory, *mesh);
 
         // Extruded group: the topology changed, so an in-place vertex move can't be
-        // undone back to the original. Finalize normals from the now-final positions,
-        // rebuild a clean primitive, and queue a primitive swap (before = original
+        // undone back to the original. The live writes left the final positions and frames
+        // in the geometry: rebuild a clean primitive, and queue a primitive swap (before = original
         // geometry, after = extruded geometry) - undo removes the extrusion entirely.
         if (group.extruded) {
             if (rebuilt) {
@@ -781,11 +788,12 @@ void Mesh_component_transform::commit(App_context& context)
             } else if (topology_step) {
                 // A slide after a topology step (loop cut): the corner
                 // texcoords around the slid vertices are re-sampled into the
-                // geometry itself, and the normals follow the final positions
-                // only when something moved (an unmoved cut keeps the normals
-                // the step interpolated).
+                // geometry itself. An unmoved cut keeps the normals the step
+                // interpolated.
                 std::vector<Corner_texcoord_change> corner_texcoords;
-                collect_corrected_texcoords(group, corner_texcoords);
+                if (group.geometry_edit.has_value()) {
+                    collect_corrected_texcoords(m_geometry_edits[group.geometry_edit.value()], corner_texcoords);
+                }
                 apply_corner_texcoords(*group.geometry, corner_texcoords);
                 if (has_moved_vertex(group)) {
                     finalize_extrude_normals(*group.geometry);
@@ -835,45 +843,46 @@ void Mesh_component_transform::commit(App_context& context)
             );
         }
 
-        GEO::Mesh&             geo_mesh = group.geometry->get_mesh();
-        std::vector<glm::vec3> after_local;
-        after_local.reserve(group.vertices.size());
-        for (const GEO::index_t vertex : group.vertices) {
-            const GEO::vec3f p = get_pointf(geo_mesh.vertices, vertex);
-            after_local.push_back(glm::vec3{p.x, p.y, p.z});
-        }
-
-        // Queue the move only if the group actually moved (a forked-but-unmoved group
-        // still records its Fork op above). A slide also carries the corner texcoords
-        // re-interpolated at the slid positions (doc/editor/transform.md "Scalar edits").
-        if (after_local != group.before_local) {
-            std::vector<Corner_texcoord_change> corner_texcoords;
-            std::string                         description;
-            if (scalar) {
-                collect_corrected_texcoords(group, corner_texcoords);
-                description = (m_scalar_kind == Scalar_edit_kind::edge_slide) ? "Edge Slide" : "Vertex Slide";
+        // One operation per Geometry: its first group makes it.
+        if (group.geometry_edit.has_value() && !is_operation_made[group.geometry_edit.value()]) {
+            const Geometry_edit& edit = m_geometry_edits[group.geometry_edit.value()];
+            is_operation_made[group.geometry_edit.value()] = true;
+            std::vector<glm::vec3> after_local;
+            after_local.reserve(edit.vertices.size());
+            for (const GEO::index_t vertex : edit.vertices) {
+                after_local.push_back(position_of(edit.geometry->get_mesh(), vertex));
             }
-            // The operation applies the move; its undo restores the primitive
-            // as it was before the drag, so the drag's writes into it go back first.
-            revert_live_writes(context, group);
-            operations.push_back(
-                std::make_shared<Move_mesh_vertices_operation>(
-                    Move_mesh_vertices_operation::Parameters{
-                        .mesh             = mesh,
-                        .primitive_index  = group.primitive_index,
-                        .geometry         = group.geometry,
-                        .vertices         = group.vertices,
-                        .before_positions = group.before_local,
-                        .after_positions  = after_local,
-                        .build_info       = build_info,
-                        .normal_style     = primitive.render_shape->get_normal_style(),
-                        .corner_texcoords = std::move(corner_texcoords),
-                        .description      = std::move(description)
-                    }
-                )
-            );
+            // Queue the move only if something actually moved (a forked-but-unmoved group
+            // still records its Fork op above). A slide also carries the corner texcoords
+            // re-interpolated at the slid positions (doc/editor/transform.md "Scalar edits").
+            if (after_local != edit.before_local) {
+                std::vector<Corner_texcoord_change> corner_texcoords;
+                std::string                         description;
+                if (scalar) {
+                    collect_corrected_texcoords(edit, corner_texcoords);
+                    description = (m_scalar_kind == Scalar_edit_kind::edge_slide) ? "Edge Slide" : "Vertex Slide";
+                }
+                operations.push_back(
+                    std::make_shared<Move_mesh_vertices_operation>(
+                        Move_mesh_vertices_operation::Parameters{
+                            .mesh             = mesh,
+                            .primitive_index  = group.primitive_index,
+                            .geometry         = edit.geometry,
+                            .vertices         = edit.vertices,
+                            .after_positions  = std::move(after_local),
+                            .build_info       = build_info,
+                            .corner_texcoords = std::move(corner_texcoords),
+                            .description      = std::move(description)
+                        }
+                    )
+                );
+            }
         }
     }
+
+    // The operations apply the moves; their undo restores the primitives as they
+    // were before the drag, so the drag's writes into them go back first.
+    revert_live_writes(context);
 
     if (operations.empty()) {
         return;
@@ -889,362 +898,98 @@ void Mesh_component_transform::commit(App_context& context)
     }
 }
 
-void Mesh_component_transform::enqueue_gpu_position(App_context& context, const Group& group, const GEO::index_t vertex, const glm::vec3& local_position)
+namespace {
+
+[[nodiscard]] auto get_render_shape(const std::weak_ptr<erhe::scene::Mesh>& weak_mesh, const std::size_t primitive_index) -> std::shared_ptr<erhe::primitive::Primitive_render_shape>
 {
-    const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
+    const std::shared_ptr<erhe::scene::Mesh> mesh = weak_mesh.lock();
     if (!mesh) {
-        return;
+        return {};
     }
-    erhe::scene_renderer::Mesh_memory& mesh_memory = *context.mesh_memory;
-
     const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
-    if ((group.primitive_index >= primitives.size()) || !primitives[group.primitive_index].primitive) {
+    if ((primitive_index >= primitives.size()) || !primitives[primitive_index].primitive) {
+        return {};
+    }
+    return primitives[primitive_index].primitive->render_shape;
+}
+
+} // anonymous namespace
+
+void Mesh_component_transform::begin_live_writes(App_context& context)
+{
+    if (!m_geometry_edits.empty()) {
         return;
     }
-    const erhe::primitive::Primitive& primitive = *primitives[group.primitive_index].primitive.get();
-    if (!primitive.render_shape) {
-        return;
-    }
-
-    // The optimized variant was dropped when begin() took the edit's
-    // optimization hold; while the hold is live no variant can be published,
-    // so this write always lands beside a base-only primitive.
-
-    // GPU vertex edits always address the per-corner original buffer: the
-    // element mappings only describe that variant, and an optimized variant is
-    // invalidated by the edit rather than written through.
-    const erhe::primitive::Buffer_mesh&             buffer_mesh      = primitive.render_shape->get_renderable_mesh();
-    const erhe::scene_renderer::Vertex_input_entry& vertex_input     = mesh_memory.get_vertex_input(buffer_mesh.vertex_input_key);
-    const erhe::dataformat::Vertex_format&          vertex_format    = vertex_input.vertex_format;
-    const erhe::dataformat::Attribute_stream        attribute_stream = vertex_format.find_attribute(erhe::dataformat::Vertex_attribute_usage::position, 0);
-    if ((attribute_stream.attribute == nullptr) || (attribute_stream.stream == nullptr)) {
-        return;
-    }
-
-    const erhe::primitive::Element_mappings& element_mappings = primitive.render_shape->get_element_mappings();
-    const std::size_t                        stream_index     = static_cast<std::size_t>(attribute_stream.stream - vertex_format.streams.data());
-    if (stream_index >= buffer_mesh.vertex_buffer_ranges.size()) {
-        return;
-    }
-    const erhe::primitive::Buffer_range stream_vertex_buffer_range = buffer_mesh.vertex_buffer_ranges.at(stream_index);
-    const erhe::dataformat::Format       format = attribute_stream.attribute->format;
-
-    // Update every GPU vertex that maps to this geometry vertex (one per corner when
-    // corner normals split the vertex), matching Paint_tool Point mode.
-    for (const GEO::index_t corner : group.geometry->get_vertex_corners(vertex)) {
-        if (corner >= element_mappings.mesh_corner_to_vertex_buffer_index.size()) {
+    for (Group& group : m_groups) {
+        if (!group.geometry || (group.before_local.size() != group.vertices.size())) {
             continue;
         }
-        const uint32_t    vertex_id     = element_mappings.mesh_corner_to_vertex_buffer_index[corner];
-        const std::size_t vertex_offset = vertex_id * attribute_stream.stream->stride + attribute_stream.attribute->offset;
-
-        const erhe::primitive::Buffer_range vertex_buffer_update_range{
-            .count        = 1,
-            .element_size = erhe::dataformat::get_format_size_bytes(format),
-            .byte_offset  = stream_vertex_buffer_range.byte_offset + vertex_offset,
-            .pool_id      = stream_vertex_buffer_range.pool_id,
-            .buffer_id    = stream_vertex_buffer_range.buffer_id
-        };
-
-        std::vector<std::uint8_t> buffer;
-        if (format == erhe::dataformat::Format::format_32_vec3_float) {
-            // The base variant's position is float3 by construction (position
-            // quantization applies only to the optimized variant, which this
-            // edit dropped above), so any dragged position is representable -
-            // no AABB clamp, ever.
-            buffer.resize(sizeof(float) * 3);
-            auto* const ptr = reinterpret_cast<float*>(buffer.data());
-            ptr[0] = local_position.x;
-            ptr[1] = local_position.y;
-            ptr[2] = local_position.z;
-        } else if (format == erhe::dataformat::Format::format_32_vec4_float) {
-            buffer.resize(sizeof(float) * 4);
-            auto* const ptr = reinterpret_cast<float*>(buffer.data());
-            ptr[0] = local_position.x;
-            ptr[1] = local_position.y;
-            ptr[2] = local_position.z;
-            ptr[3] = 1.0f;
-        } else {
+        const auto i = std::find_if(
+            m_geometry_edits.begin(), m_geometry_edits.end(),
+            [&group](const Geometry_edit& edit) { return edit.geometry == group.geometry; }
+        );
+        group.geometry_edit = static_cast<std::size_t>(i - m_geometry_edits.begin());
+        Geometry_edit& edit = (i != m_geometry_edits.end()) ? *i : m_geometry_edits.emplace_back();
+        edit.geometry    = group.geometry;
+        edit.is_extruded = edit.is_extruded || group.extruded;
+        edit.vertices.insert(edit.vertices.end(), group.vertices.begin(), group.vertices.end());
+    }
+    for (Geometry_edit& edit : m_geometry_edits) {
+        std::sort(edit.vertices.begin(), edit.vertices.end());
+        edit.vertices.erase(std::unique(edit.vertices.begin(), edit.vertices.end()), edit.vertices.end());
+        edit.before_local.reserve(edit.vertices.size());
+        for (const GEO::index_t vertex : edit.vertices) {
+            edit.before_local.push_back(position_of(edit.geometry->get_mesh(), vertex));
+        }
+        edit.frames.capture(*edit.geometry.get(), edit.vertices);
+    }
+    for (Group& group : m_groups) {
+        const std::shared_ptr<erhe::primitive::Primitive_render_shape> render_shape = get_render_shape(group.mesh, group.primitive_index);
+        const bool is_written = std::any_of(m_groups.begin(), m_groups.end(), [&render_shape](const Group& other) { return other.live_render_shape == render_shape; });
+        if (!group.geometry_edit.has_value() || !render_shape || is_written) {
             continue;
         }
-        mesh_memory.enqueue_vertex_data(vertex_buffer_update_range, std::move(buffer));
+        // The optimized variant is dropped while begin()'s hold lives, so the original build is what is drawn.
+        const Geometry_edit& edit = m_geometry_edits[group.geometry_edit.value()];
+        group.live_render_shape = render_shape;
+        group.vertex_writer.begin(*context.mesh_memory, *edit.geometry.get(), *render_shape.get(), edit.frames, edit.vertices);
     }
 }
 
-void Mesh_component_transform::enqueue_gpu_edge_line_positions(App_context& context, const Group& group, const GEO::index_t vertex, const glm::vec3& local_position)
+void Mesh_component_transform::write_frames(Geometry_edit& edit, const erhe::geometry::Frame_carry_state state)
 {
-    const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
-    if (!mesh) {
-        return;
+    erhe::geometry::Mesh_attributes& attributes = edit.geometry->get_attributes();
+    if (state == erhe::geometry::Frame_carry_state::after) {
+        edit.frames.update(edit.geometry->get_mesh());
     }
-    const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
-    if ((group.primitive_index >= primitives.size()) || !primitives[group.primitive_index].primitive) {
-        return;
-    }
-    const erhe::primitive::Primitive& primitive = *primitives[group.primitive_index].primitive.get();
-    if (!primitive.render_shape) {
-        return;
-    }
-    const erhe::primitive::Buffer_mesh&  buffer_mesh = primitive.render_shape->get_renderable_mesh();
-    const erhe::primitive::Buffer_range& edge_range  = buffer_mesh.edge_line_vertex_buffer_range;
-    if (edge_range.count == 0) {
-        return; // primitive built without edge lines
-    }
-
-    // The content wide-line renderer reads edge_line_vertex_buffer_range (a separate
-    // buffer), not the main vertex buffer enqueue_gpu_position() patches. Each geometry
-    // edge contributes two consecutive 8-float entries (vec4 position + vec4 normal),
-    // in mesh.edges index order, so edge e local-endpoint w is at entry (2*e + w). Patch
-    // the position (first 3 floats) of every entry referencing this moved vertex so the
-    // wide lines follow the drag live. Normals stay as built until commit rebuilds.
-    const GEO::Mesh&                   geo_mesh    = group.geometry->get_mesh();
-    const std::size_t                  entry_size  = 8 * sizeof(float);
-    erhe::scene_renderer::Mesh_memory& mesh_memory = *context.mesh_memory;
-
-    for (const GEO::index_t edge : group.geometry->get_vertex_edges(vertex)) {
-        for (GEO::index_t which = 0; which < 2; ++which) {
-            if (geo_mesh.edges.vertex(edge, which) != vertex) {
-                continue;
+    edit.frames.write(attributes, state);
+    // Extrude cut the selected faces off the vertices around them: a turned vertex normal
+    // would keep the cut-off faces' share, so the vertices take the smooth normal.
+    if (m_extrude && edit.is_extruded && (state == erhe::geometry::Frame_carry_state::after)) {
+        for (const erhe::geometry::Frame_carry::Vertex_element& element : edit.frames.get_vertices()) {
+            const std::optional<GEO::vec3f> smooth_normal = attributes.vertex_normal_smooth.try_get(element.index);
+            if (attributes.vertex_normal.has(element.index) && smooth_normal.has_value()) {
+                attributes.vertex_normal.set(element.index, smooth_normal.value());
             }
-            const std::size_t entry_index = (static_cast<std::size_t>(edge) * 2) + which;
-            const erhe::primitive::Buffer_range update_range{
-                .count        = 1,
-                .element_size = 3 * sizeof(float),
-                .byte_offset  = edge_range.byte_offset + (entry_index * entry_size),
-                .pool_id      = edge_range.pool_id,
-                .buffer_id    = edge_range.buffer_id
-            };
-            std::vector<std::uint8_t> buffer(3 * sizeof(float));
-            auto* const ptr = reinterpret_cast<float*>(buffer.data());
-            ptr[0] = local_position.x;
-            ptr[1] = local_position.y;
-            ptr[2] = local_position.z;
-            mesh_memory.enqueue_vertex_data(update_range, std::move(buffer));
         }
     }
 }
 
-void Mesh_component_transform::update_group_normals(App_context& context, Group& group, const Normal_source source)
+void Mesh_component_transform::write_live_state(App_context& context, const erhe::geometry::Frame_carry_state state)
 {
-    const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
-    if (!mesh || !group.geometry) {
-        return;
+    for (Geometry_edit& edit : m_geometry_edits) {
+        write_frames(edit, state);
     }
-    const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
-    if ((group.primitive_index >= primitives.size()) || !primitives[group.primitive_index].primitive) {
-        return;
-    }
-    const erhe::primitive::Primitive& primitive = *primitives[group.primitive_index].primitive.get();
-    if (!primitive.render_shape) {
-        return;
-    }
-    const erhe::primitive::Buffer_mesh&             buffer_mesh      = primitive.render_shape->get_renderable_mesh();
-    const erhe::primitive::Element_mappings&        element_mappings = primitive.render_shape->get_element_mappings();
-    const erhe::primitive::Normal_style             normal_style     = primitive.render_shape->get_normal_style();
-    erhe::scene_renderer::Mesh_memory&              mesh_memory      = *context.mesh_memory;
-    const erhe::scene_renderer::Vertex_input_entry& vertex_input     = mesh_memory.get_vertex_input(buffer_mesh.vertex_input_key);
-    const erhe::dataformat::Vertex_format&          vertex_format    = vertex_input.vertex_format;
-
-    // Resolve the two per-corner normal attribute streams: content normal (location 0,
-    // shading) and smooth normal (location 1, wide-line depth bias).
-    class Stream_target
-    {
-    public:
-        bool                     valid     {false};
-        std::size_t              base_offset{0};
-        std::size_t              pool_id    {0};
-        std::size_t              buffer_id  {0};
-        std::size_t              stride     {0};
-        std::size_t              offset     {0};
-        erhe::dataformat::Format format     {};
-    };
-    const auto resolve = [&](const std::size_t attribute_index) -> Stream_target {
-        Stream_target target;
-        const erhe::dataformat::Attribute_stream stream = vertex_format.find_attribute(erhe::dataformat::Vertex_attribute_usage::normal, attribute_index);
-        if ((stream.attribute == nullptr) || (stream.stream == nullptr)) {
-            return target;
+    for (Group& group : m_groups) {
+        if (!group.geometry_edit.has_value()) {
+            continue;
         }
-        const std::size_t stream_index = static_cast<std::size_t>(stream.stream - vertex_format.streams.data());
-        if (stream_index >= buffer_mesh.vertex_buffer_ranges.size()) {
-            return target;
+        const Geometry_edit& edit = m_geometry_edits[group.geometry_edit.value()];
+        if (group.live_render_shape) {
+            group.vertex_writer.write(*context.mesh_memory, *edit.geometry.get(), *group.live_render_shape.get());
+            update_group_bounds(group, edit);
         }
-        const erhe::primitive::Buffer_range& range = buffer_mesh.vertex_buffer_ranges[stream_index];
-        target.valid       = true;
-        target.base_offset = range.byte_offset;
-        target.pool_id     = range.pool_id;
-        target.buffer_id   = range.buffer_id;
-        target.stride      = stream.stream->stride;
-        target.offset      = stream.attribute->offset;
-        target.format      = stream.attribute->format;
-        return target;
-    };
-    const Stream_target normal_target = resolve(erhe::dataformat::normal_attribute);
-    const Stream_target smooth_target = resolve(erhe::dataformat::normal_attribute_smooth);
-    if (!normal_target.valid && !smooth_target.valid) {
-        return;
-    }
-
-    erhe::geometry::Geometry&              geometry   = *group.geometry;
-    const erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
-    const GEO::Mesh&                       geo_mesh   = geometry.get_mesh();
-
-    // Affected facets = facets incident to the moved vertices (each face whose shape
-    // changed). Dedup with sort+unique on the persistent scratch vector.
-    m_normal_scratch_facets.clear();
-    for (const GEO::index_t vertex : group.vertices) {
-        for (const GEO::index_t corner : geometry.get_vertex_corners(vertex)) {
-            m_normal_scratch_facets.push_back(geometry.get_corner_facet(corner));
-        }
-    }
-    std::sort(m_normal_scratch_facets.begin(), m_normal_scratch_facets.end());
-    m_normal_scratch_facets.erase(std::unique(m_normal_scratch_facets.begin(), m_normal_scratch_facets.end()), m_normal_scratch_facets.end());
-
-    const auto facet_normal = [&](const GEO::index_t facet) -> glm::vec3 {
-        const GEO::vec3f n = erhe::geometry::mesh_facet_normalf(geo_mesh, facet);
-        const glm::vec3  v{n.x, n.y, n.z};
-        const float      len = glm::length(v);
-        return (len > 1e-8f) ? (v / len) : glm::vec3{0.0f, 0.0f, 0.0f};
-    };
-    // Smooth vertex normal: normalize each incident facet normal, then sum and
-    // normalize (matching compute_mesh_vertex_normal_smooth). Cached per vertex so a
-    // vertex shared by several affected facets is computed once.
-    m_normal_smooth_cache.clear();
-    const auto smooth_normal = [&](const GEO::index_t vertex) -> glm::vec3 {
-        const auto it = m_normal_smooth_cache.find(vertex);
-        if (it != m_normal_smooth_cache.end()) {
-            return it->second;
-        }
-        glm::vec3 sum{0.0f};
-        for (const GEO::index_t corner : geometry.get_vertex_corners(vertex)) {
-            sum += facet_normal(geometry.get_corner_facet(corner));
-        }
-        const float     len    = glm::length(sum);
-        const glm::vec3 result = (len > 1e-8f) ? (sum / len) : glm::vec3{0.0f, 1.0f, 0.0f};
-        m_normal_smooth_cache.emplace(vertex, result);
-        return result;
-    };
-
-    const auto write_stream = [&](const Stream_target& target, const GEO::index_t corner, const glm::vec3& value) {
-        if (!target.valid) {
-            return;
-        }
-        if (corner >= element_mappings.mesh_corner_to_vertex_buffer_index.size()) {
-            return;
-        }
-        const uint32_t    vertex_id   = element_mappings.mesh_corner_to_vertex_buffer_index[corner];
-        const std::size_t byte_offset = target.base_offset + (static_cast<std::size_t>(vertex_id) * target.stride) + target.offset;
-
-        std::vector<std::uint8_t> buffer;
-        if (target.format == erhe::dataformat::Format::format_32_vec3_float) {
-            buffer.resize(sizeof(float) * 3);
-            auto* const ptr = reinterpret_cast<float*>(buffer.data());
-            ptr[0] = value.x;
-            ptr[1] = value.y;
-            ptr[2] = value.z;
-        } else if (target.format == erhe::dataformat::Format::format_32_vec4_float) {
-            buffer.resize(sizeof(float) * 4);
-            auto* const ptr = reinterpret_cast<float*>(buffer.data());
-            ptr[0] = value.x;
-            ptr[1] = value.y;
-            ptr[2] = value.z;
-            ptr[3] = 0.0f; // direction, w = 0
-        } else {
-            return;
-        }
-        const erhe::primitive::Buffer_range update_range{
-            .count        = 1,
-            .element_size = erhe::dataformat::get_format_size_bytes(target.format),
-            .byte_offset  = byte_offset,
-            .pool_id      = target.pool_id,
-            .buffer_id    = target.buffer_id
-        };
-        mesh_memory.enqueue_vertex_data(update_range, std::move(buffer));
-    };
-
-    // Write per-corner normals for every affected facet. The content normal must match
-    // exactly what the commit's make_renderable_mesh would select per corner, so there is
-    // no shading pop on release. The commit recomputes facet normals, recomputes smooth
-    // vertex normals, and collapses any PRESENT corner_normal / vertex_normal to the
-    // smooth normal; make_renderable_mesh then picks per the mesh's normal style:
-    //   polygon_normals -> flat facet normal.
-    //   corner_normals  -> corner_normal (collapsed to smooth) if present, else facet.
-    //   point_normals   -> vertex_normal (collapsed to smooth) if present, else facet.
-    //   none            -> +Y.
-    // So: use the smooth normal only where the geometry actually carries the matching
-    // per-corner / per-vertex normal attribute; otherwise use the flat facet normal
-    // (matching the fallback). New extrude faces carry no such attribute, so they render
-    // flat - consistent with how the commit builds them.
-    // Cancel: write exactly what the primitive builder wrote from the geometry's
-    // normal attributes (which the drag never changes), so the restored buffers
-    // match the build (Build_context::build_tangent_frame / build_vertex_normal).
-    if (source == Normal_source::stored_attributes) {
-        const auto to_glm = [](const GEO::vec3f& v) -> glm::vec3 { return glm::vec3{v.x, v.y, v.z}; };
-        for (const GEO::index_t facet : m_normal_scratch_facets) {
-            const std::optional<GEO::vec3f> stored_facet_n = attributes.facet_normal.try_get(facet);
-            const glm::vec3                 facet_n        = stored_facet_n.has_value() ? to_glm(stored_facet_n.value()) : facet_normal(facet);
-            for (const GEO::index_t corner : geo_mesh.facets.corners(facet)) {
-                const GEO::index_t              vertex        = geo_mesh.facet_corners.vertex(corner);
-                const std::optional<GEO::vec3f> corner_n      = attributes.corner_normal.try_get(corner);
-                const std::optional<GEO::vec3f> vertex_n      = attributes.vertex_normal.try_get(vertex);
-                const std::optional<GEO::vec3f> vertex_smooth = attributes.vertex_normal_smooth.try_get(vertex);
-                glm::vec3 content_n{0.0f, 1.0f, 0.0f};
-                switch (normal_style) {
-                    case erhe::primitive::Normal_style::corner_normals: {
-                        content_n =
-                            corner_n.has_value()       ? to_glm(corner_n.value()) :
-                            stored_facet_n.has_value() ? facet_n                  :
-                            vertex_n.has_value()       ? to_glm(vertex_n.value()) : facet_n;
-                        break;
-                    }
-                    case erhe::primitive::Normal_style::point_normals: {
-                        content_n = vertex_n.has_value() ? to_glm(vertex_n.value()) : facet_n;
-                        break;
-                    }
-                    case erhe::primitive::Normal_style::polygon_normals: {
-                        content_n = facet_n;
-                        break;
-                    }
-                    case erhe::primitive::Normal_style::none:
-                    default: {
-                        break;
-                    }
-                }
-                const glm::vec3 smooth_n = vertex_smooth.has_value() ? to_glm(vertex_smooth.value()) : glm::vec3{0.0f, 1.0f, 0.0f};
-                write_stream(normal_target, corner, content_n);
-                write_stream(smooth_target, corner, smooth_n);
-            }
-        }
-        return;
-    }
-
-    for (const GEO::index_t facet : m_normal_scratch_facets) {
-        const glm::vec3 facet_n = facet_normal(facet);
-        for (const GEO::index_t corner : geo_mesh.facets.corners(facet)) {
-            const GEO::index_t vertex   = geo_mesh.facet_corners.vertex(corner);
-            const glm::vec3    smooth_n = smooth_normal(vertex);
-            glm::vec3          content_n;
-            switch (normal_style) {
-                case erhe::primitive::Normal_style::corner_normals: {
-                    content_n = attributes.corner_normal.has(corner) ? smooth_n : facet_n;
-                    break;
-                }
-                case erhe::primitive::Normal_style::point_normals: {
-                    content_n = attributes.vertex_normal.has(vertex) ? smooth_n : facet_n;
-                    break;
-                }
-                case erhe::primitive::Normal_style::polygon_normals: {
-                    content_n = facet_n;
-                    break;
-                }
-                case erhe::primitive::Normal_style::none:
-                default: {
-                    content_n = glm::vec3{0.0f, 1.0f, 0.0f};
-                    break;
-                }
-            }
-            write_stream(normal_target, corner, content_n);
-            write_stream(smooth_target, corner, smooth_n);
-        }
+        notify_group_bounds(group);
     }
 }
 
@@ -1304,7 +1049,7 @@ void Mesh_component_transform::fork_group(App_context& context, Group& group)
     std::shared_ptr<erhe::geometry::Geometry> fork_geometry = std::make_shared<erhe::geometry::Geometry>(old_geometry->get_name() + " (fork)");
     fork_geometry->copy_with_transform(*old_geometry, GEO::create_scaling_matrix(1.0f));
 
-    const erhe::primitive::Build_info build_info = make_rebuild_build_info(*context.mesh_memory, *fork_geometry);
+    const erhe::primitive::Build_info build_info = make_rebuild_build_info(*context.mesh_memory, *mesh);
     std::shared_ptr<erhe::primitive::Primitive> fork_primitive = std::make_shared<erhe::primitive::Primitive>(fork_geometry);
     fork_primitive->lod_settings = shared_mesh_primitive.primitive->lod_settings; // the fork keeps the LOD request
     const bool renderable_ok = fork_primitive->make_renderable_mesh(build_info, normal_style);
@@ -1385,7 +1130,7 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     }
 
     const erhe::primitive::Normal_style normal_style = original_mesh_primitive.primitive->render_shape->get_normal_style();
-    const erhe::primitive::Build_info   build_info   = make_rebuild_build_info(*context.mesh_memory, *extrude.geometry);
+    const erhe::primitive::Build_info   build_info   = make_rebuild_build_info(*context.mesh_memory, *mesh);
     std::shared_ptr<erhe::primitive::Primitive> extrude_primitive = std::make_shared<erhe::primitive::Primitive>(extrude.geometry);
     extrude_primitive->lod_settings = original_mesh_primitive.primitive->lod_settings; // the edit keeps the LOD request
     const bool renderable_ok = extrude_primitive->make_renderable_mesh(build_info, normal_style);
@@ -1462,12 +1207,6 @@ auto c_str(const Scalar_edit_kind kind) -> const char*
 }
 
 namespace {
-
-[[nodiscard]] auto position_of(const GEO::Mesh& mesh, const GEO::index_t vertex) -> glm::vec3
-{
-    const GEO::vec3f p = get_pointf(mesh.vertices, vertex);
-    return glm::vec3{p.x, p.y, p.z};
-}
 
 [[nodiscard]] auto transform_point(const glm::mat4& m, const glm::vec3& p) -> glm::vec3
 {
@@ -1752,32 +1491,23 @@ constexpr float c_rail_epsilon = 1e-12f;
 
 } // anonymous namespace
 
-void Mesh_component_transform::write_vertex(App_context& context, const Group& group, const GEO::index_t vertex, const glm::vec3& local_position)
+void Mesh_component_transform::update_group_bounds(const Group& group, const Geometry_edit& edit)
 {
-    GEO::Mesh& geo_mesh = group.geometry->get_mesh();
-    set_pointf(geo_mesh.vertices, vertex, GEO::vec3f{local_position.x, local_position.y, local_position.z});
-    enqueue_gpu_position(context, group, vertex, local_position);
-    enqueue_gpu_edge_line_positions(context, group, vertex, local_position);
-    // The primitive's bounds follow the written position: Primitive::
+    // The primitive's bounds follow the written positions: Primitive::
     // get_bounding_box() is what Mesh::get_aabb_world(), the shadow fit,
     // framing and the draw-list entry AABB derive from, and the commit swaps
     // in a rebuilt primitive with exact bounds. The box only grows during
     // the drag; the bounding sphere stays as built until the rebuild.
-    const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
-    if (!mesh) {
-        return;
-    }
-    const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
-    if ((group.primitive_index >= primitives.size()) || !primitives[group.primitive_index].primitive || !primitives[group.primitive_index].primitive->render_shape) {
-        return;
-    }
-    erhe::primitive::Buffer_mesh& buffer_mesh = primitives[group.primitive_index].primitive->render_shape->get_mutable_renderable_mesh();
-    buffer_mesh.bounding_box.include(local_position);
-    // A skinned mesh is bounded per joint (the posed bounds of the shadow
-    // map cache and Mesh::get_aabb_world()): the joints the vertex follows
-    // grow with it, until the commit's rebuild computes them exactly.
-    if (!buffer_mesh.joint_bounding_boxes.empty()) {
-        erhe::primitive::include_vertex_in_joint_bounding_boxes(buffer_mesh, group.geometry->get_attributes(), vertex, local_position);
+    erhe::primitive::Buffer_mesh& buffer_mesh = group.live_render_shape->get_mutable_renderable_mesh();
+    for (const GEO::index_t vertex : edit.vertices) {
+        const glm::vec3 position = position_of(edit.geometry->get_mesh(), vertex);
+        buffer_mesh.bounding_box.include(position);
+        // A skinned mesh is bounded per joint (the posed bounds of the shadow
+        // map cache and Mesh::get_aabb_world()): the joints the vertex follows
+        // grow with it, until the commit's rebuild computes them exactly.
+        if (!buffer_mesh.joint_bounding_boxes.empty()) {
+            erhe::primitive::include_vertex_in_joint_bounding_boxes(buffer_mesh, edit.geometry->get_attributes(), vertex, position);
+        }
     }
 }
 
@@ -2404,8 +2134,12 @@ void Mesh_component_transform::apply_scalar(App_context& context, const Scalar_i
     }
     const bool flipped = input.even && input.flipped;
     const bool moved   = (amount != 0.0f) || flipped;
-    if (moved) {
+    if (moved && m_geometry_edits.empty()) {
         fork_shared_groups(context);
+        begin_live_writes(context);
+    }
+    if (m_geometry_edits.empty()) {
+        return; // nothing has moved yet
     }
 
     // Even: the distance is the factor times the active vertex's rail length
@@ -2456,18 +2190,22 @@ void Mesh_component_transform::apply_scalar(App_context& context, const Scalar_i
                 }
                 local_after = transform_point(group.node_from_world, world_after);
             }
-            write_vertex(context, group, group.vertices[i], local_after);
+            write_vertex(*group.geometry.get(), group.vertices[i], local_after);
         }
-        // At the start position the built normals come back exactly; otherwise
-        // the involved faces' normals follow the new positions.
-        update_group_normals(context, group, moved ? Normal_source::live_positions : Normal_source::stored_attributes);
-        notify_group_bounds(group);
     }
+    // At the start position the stored frames come back exactly.
+    write_live_state(context, moved ? erhe::geometry::Frame_carry_state::after : erhe::geometry::Frame_carry_state::before);
 }
 
 void Mesh_component_transform::apply_inset(App_context& context, const Scalar_input& input)
 {
     const bool moved = (input.factor != 0.0f) || (input.depth != 0.0f);
+    if (moved) {
+        begin_live_writes(context);
+    }
+    if (m_geometry_edits.empty()) {
+        return; // nothing has moved yet
+    }
     for (Group& group : m_groups) {
         const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
         if (!mesh || !group.geometry || (group.before_local.size() != group.vertices.size())) {
@@ -2480,11 +2218,10 @@ void Mesh_component_transform::apply_inset(App_context& context, const Scalar_in
             if (moved) {
                 local_after += (input.factor * m_inset_directions[slide_index]) + (input.depth * m_inset_depth_directions[slide_index]);
             }
-            write_vertex(context, group, group.vertices[i], local_after);
+            write_vertex(*group.geometry.get(), group.vertices[i], local_after);
         }
-        update_group_normals(context, group, moved ? Normal_source::live_positions : Normal_source::stored_attributes);
-        notify_group_bounds(group);
     }
+    write_live_state(context, moved ? erhe::geometry::Frame_carry_state::after : erhe::geometry::Frame_carry_state::before);
 }
 
 void Mesh_component_transform::cancel(App_context& context)
@@ -2498,6 +2235,7 @@ void Mesh_component_transform::cancel(App_context& context)
     m_has_topology_step = false;
     m_topology_rebuild  = {};
 
+    revert_live_writes(context);
     for (Group& group : m_groups) {
         const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
         if (mesh && (group.extruded || group.forked)) {
@@ -2510,8 +2248,6 @@ void Mesh_component_transform::cancel(App_context& context)
                 primitives[group.primitive_index] = group.extruded ? group.extrude_before : group.fork_before;
                 swap_mesh_primitives(mesh, primitives);
             }
-        } else if (mesh && group.geometry && (group.before_local.size() == group.vertices.size())) {
-            revert_live_writes(context, group);
         }
 
         // Release the hold begin() took (transferred by fork / extrude). The
@@ -2523,7 +2259,7 @@ void Mesh_component_transform::cancel(App_context& context)
             group.held_primitive.reset();
         }
         if (mesh && group.geometry) {
-            const erhe::primitive::Build_info build_info = make_rebuild_build_info(*context.mesh_memory, *group.geometry);
+            const erhe::primitive::Build_info build_info = make_rebuild_build_info(*context.mesh_memory, *mesh);
             if (
                 build_info.buffer_info.optimize_meshes &&
                 (context.graphics_device != nullptr) &&
@@ -2536,6 +2272,7 @@ void Mesh_component_transform::cancel(App_context& context)
     // Drop the edit's references (a fork / extrude copy and its primitive) so
     // the dormant selection entry keyed on the copy expires.
     m_groups.clear();
+    m_geometry_edits.clear();
 
     // A topology step switched the mode (loop cut: to edge mode) after its
     // swap, so the pre-step entry was never converted: with the before
@@ -2546,26 +2283,38 @@ void Mesh_component_transform::cancel(App_context& context)
     }
 }
 
-void Mesh_component_transform::revert_live_writes(App_context& context, Group& group)
+void Mesh_component_transform::revert_live_writes(App_context& context)
 {
-    const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
-    if (!mesh) {
-        return;
+    // The geometries first: they go back whether or not a mesh still shows them.
+    for (Geometry_edit& edit : m_geometry_edits) {
+        if (edit.is_extruded) {
+            continue;
+        }
+        for (std::size_t i = 0, end = edit.vertices.size(); i < end; ++i) {
+            write_vertex(*edit.geometry.get(), edit.vertices[i], edit.before_local[i]);
+        }
+        write_frames(edit, erhe::geometry::Frame_carry_state::before);
     }
-    for (std::size_t i = 0, end = group.vertices.size(); i < end; ++i) {
-        write_vertex(context, group, group.vertices[i], group.before_local[i]);
+    for (Group& group : m_groups) {
+        if (!group.geometry_edit.has_value() || m_geometry_edits[group.geometry_edit.value()].is_extruded) {
+            continue;
+        }
+        if (group.live_render_shape) {
+            group.vertex_writer.write(*context.mesh_memory, *group.geometry.get(), *group.live_render_shape.get());
+            // The primitive's box and its per-joint boxes, grown by the drag, go back
+            // to what they were at begin(); the bounds notification carries the
+            // change to the draw lists (and the shadow map cache's posed bounds).
+            erhe::primitive::Buffer_mesh& buffer_mesh = group.live_render_shape->get_mutable_renderable_mesh();
+            buffer_mesh.bounding_box = group.before_bounding_box;
+            buffer_mesh.joint_bounding_boxes.assign(group.before_joint_bounding_boxes.begin(), group.before_joint_bounding_boxes.end());
+        }
+        notify_group_bounds(group);
     }
-    update_group_normals(context, group, Normal_source::stored_attributes);
-    // The primitive's box and its per-joint boxes, grown by the drag, go back
-    // to what they were at begin(); the bounds notification carries the
-    // change to the draw lists (and the shadow map cache's posed bounds).
-    const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
-    if ((group.primitive_index < primitives.size()) && primitives[group.primitive_index].primitive && primitives[group.primitive_index].primitive->render_shape) {
-        erhe::primitive::Buffer_mesh& buffer_mesh = primitives[group.primitive_index].primitive->render_shape->get_mutable_renderable_mesh();
-        buffer_mesh.bounding_box = group.before_bounding_box;
-        buffer_mesh.joint_bounding_boxes.assign(group.before_joint_bounding_boxes.begin(), group.before_joint_bounding_boxes.end());
+    m_geometry_edits.clear();
+    for (Group& group : m_groups) {
+        group.geometry_edit.reset();
+        group.live_render_shape.reset();
     }
-    notify_group_bounds(group);
 }
 
 auto Mesh_component_transform::has_moved_vertex(const Group& group) const -> bool
@@ -2613,12 +2362,9 @@ auto Mesh_component_transform::references_item_host(const erhe::Item_host* const
     return false;
 }
 
-void Mesh_component_transform::collect_corrected_texcoords(const Group& group, std::vector<Corner_texcoord_change>& out)
+void Mesh_component_transform::collect_corrected_texcoords(const Geometry_edit& edit, std::vector<Corner_texcoord_change>& out)
 {
-    if (!group.geometry || (group.before_local.size() != group.vertices.size())) {
-        return;
-    }
-    const erhe::geometry::Geometry&        geometry   = *group.geometry;
+    const erhe::geometry::Geometry&        geometry   = *edit.geometry;
     const erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
     if (!geometry.has_connectivity()) {
         return;
@@ -2631,8 +2377,8 @@ void Mesh_component_transform::collect_corrected_texcoords(const Group& group, s
     };
 
     m_texcoord_lookup.clear();
-    for (std::size_t i = 0, end = group.vertices.size(); i < end; ++i) {
-        m_texcoord_lookup.emplace_back(group.vertices[i], i);
+    for (std::size_t i = 0, end = edit.vertices.size(); i < end; ++i) {
+        m_texcoord_lookup.emplace_back(edit.vertices[i], i);
     }
     std::sort(m_texcoord_lookup.begin(), m_texcoord_lookup.end());
     // The pre-slide position of a vertex: its captured start when it slid.
@@ -2642,15 +2388,15 @@ void Mesh_component_transform::collect_corrected_texcoords(const Group& group, s
             std::pair<GEO::index_t, std::size_t>{vertex, 0}
         );
         if ((i != m_texcoord_lookup.end()) && (i->first == vertex)) {
-            return group.before_local[i->second];
+            return edit.before_local[i->second];
         }
         return position_of(geo_mesh, vertex);
     };
 
-    for (std::size_t i = 0, end = group.vertices.size(); i < end; ++i) {
-        const GEO::index_t vertex = group.vertices[i];
+    for (std::size_t i = 0, end = edit.vertices.size(); i < end; ++i) {
+        const GEO::index_t vertex = edit.vertices[i];
         const glm::vec3    after  = position_of(geo_mesh, vertex);
-        if (after == group.before_local[i]) {
+        if (after == edit.before_local[i]) {
             continue;
         }
         for (const GEO::index_t corner : geometry.get_vertex_corners(vertex)) {
@@ -2715,7 +2461,6 @@ void Mesh_component_transform::collect_corrected_texcoords(const Group& group, s
                     out.push_back(Corner_texcoord_change{
                         .corner = corner,
                         .set    = set,
-                        .before = glm::vec2{before.x, before.y},
                         .after  = value
                     });
                 }

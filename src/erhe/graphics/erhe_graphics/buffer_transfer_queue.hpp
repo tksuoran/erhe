@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_graphics/buffer_upload_region.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_utility/memory_budget.hpp"
 
@@ -7,6 +8,7 @@
 #include <cstdint>
 #include <deque>
 #include <mutex>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -35,6 +37,14 @@ public:
         {
         }
 
+        Transfer_entry(const Buffer* target, std::vector<Buffer_upload_region>&& regions, std::vector<uint8_t>&& data, const std::uint64_t ticket)
+            : target {target}
+            , data   {std::move(data)}
+            , regions{std::move(regions)}
+            , ticket {ticket}
+        {
+        }
+
         Transfer_entry(Transfer_entry&) = delete;
         void operator=(Transfer_entry&) = delete;
 
@@ -42,6 +52,7 @@ public:
             : target       {other.target}
             , target_offset{other.target_offset}
             , data         {std::move(other.data)}
+            , regions      {std::move(other.regions)}
             , ticket       {other.ticket}
         {
         }
@@ -51,6 +62,7 @@ public:
         const Buffer*        target       {nullptr};
         std::size_t          target_offset{0};
         std::vector<uint8_t> data;
+        std::vector<Buffer_upload_region> regions; // not empty: where the data goes, instead of target_offset
         std::uint64_t        ticket       {0};
     };
 
@@ -85,6 +97,11 @@ public:
 
     auto enqueue(const Buffer* buffer, std::size_t offset, std::vector<uint8_t>&& data) -> Ticket;
 
+    // One transfer of scattered pieces, copied from the caller's buffers; the target ranges do not overlap.
+    // Only for a queue drained by flush(): flush_budgeted() verifies that it meets none. flush() keeps the storage for
+    // the next call, so a repeated upload allocates nothing, and frees what c_region_storage_idle_flushes flushes left unused.
+    auto enqueue_regions(const Buffer* buffer, std::span<const Buffer_upload_region> regions, std::span<const uint8_t> data) -> Ticket;
+
     // Highest ticket enqueued so far. A builder snapshots this after
     // enqueuing everything one mesh needs; the mesh may be drawn once
     // get_watermark() has reached that value.
@@ -94,6 +111,11 @@ public:
     [[nodiscard]] auto get_watermark() const -> Ticket;
 
     [[nodiscard]] auto get_queued_byte_count() const -> std::size_t;
+
+    static constexpr std::uint32_t c_region_storage_idle_flushes = 120;
+
+    // Bytes of emptied region storage kept for reuse.
+    [[nodiscard]] auto get_free_region_storage_byte_count() const -> std::size_t;
 
     // Keeps `lease` until every upload enqueued so far has been recorded
     // (the watermark reaches the last ticket issued at this call), then
@@ -112,6 +134,15 @@ private:
     ERHE_PROFILE_MUTEX(std::mutex, m_drain_mutex);
     mutable ERHE_PROFILE_MUTEX(std::mutex, m_mutex);
     std::vector<Transfer_entry>    m_queued;
+    // Emptied storage of recorded region entries, for the next enqueue_regions().
+    class Region_storage
+    {
+    public:
+        std::vector<Buffer_upload_region> regions;
+        std::vector<uint8_t>              data;
+        std::uint32_t                     idle_flush_count{0};
+    };
+    std::vector<Region_storage>    m_free_region_storage;
     // flush_budgeted's batch, moved out of m_queued under m_mutex and
     // recorded outside it. Cleared after each drain, capacity kept.
     std::vector<Transfer_entry>    m_drain_batch;

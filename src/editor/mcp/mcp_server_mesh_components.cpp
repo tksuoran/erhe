@@ -14,6 +14,7 @@
 #include "app_settings.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "config/generated/item_placement_mode.hpp"
+#include "config/generated/geometry_edit_mode.hpp"
 #include "config/generated/mesh_transform_mode.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "operations/item_insert_remove_operation.hpp"
@@ -2340,11 +2341,19 @@ auto Mcp_server::action_set_transform_mode(const json& args) -> std::string
     if (!::from_string(mode_str, mode)) {
         return make_error_content("Invalid mode: " + mode_str + " (move, extrude, extrude_group_normal, extrude_vertex_normal, edge_slide, vertex_slide)");
     }
-    m_context.editor_settings->transform_mode = mode;
+    Geometry_edit_mode geometry_edit_mode = m_context.editor_settings->geometry_edit_mode;
+    if (args.contains("geometry_edit_mode")) {
+        const json& value = args.at("geometry_edit_mode");
+        if (!value.is_string() || !::from_string(value.get<std::string>(), geometry_edit_mode)) {
+            return make_error_content("Invalid geometry_edit_mode: " + value.dump() + " (shared, fork)");
+        }
+    }
+    m_context.editor_settings->transform_mode     = mode;
+    m_context.editor_settings->geometry_edit_mode = geometry_edit_mode;
     if (m_context.app_settings != nullptr) {
         m_context.app_settings->settings_store().touch();
     }
-    return make_json_content(json{{"mode", std::string{::to_string(mode)}}}).dump();
+    return make_json_content(json{{"mode", std::string{::to_string(mode)}}, {"geometry_edit_mode", std::string{::to_string(geometry_edit_mode)}}}).dump();
 }
 
 auto Mcp_server::action_set_item_placement_mode(const json& args) -> std::string
@@ -2928,30 +2937,36 @@ auto Mcp_server::query_mesh_buffer_info(const json& args) -> std::string
 
     const erhe::dataformat::Vertex_format& vertex_format = mesh_memory->get_vertex_input(buffer_mesh->vertex_input_key).vertex_format;
 
-    json streams = json::array();
-    for (std::size_t stream_index = 0, end = buffer_mesh->vertex_buffer_ranges.size(); stream_index < end; ++stream_index) {
-        const erhe::primitive::Buffer_range& range = buffer_mesh->vertex_buffer_ranges[stream_index];
-        json stream_json = buffer_range_json(range);
-        stream_json["stream"]      = stream_index;
-        stream_json["base_vertex"] = buffer_mesh->base_vertex(stream_index);
-        json attributes = json::array();
-        if (stream_index < vertex_format.streams.size()) {
-            const erhe::dataformat::Vertex_stream& stream = vertex_format.streams[stream_index];
-            stream_json["binding"] = stream.binding;
-            stream_json["stride"]  = stream.stride;
-            for (const erhe::dataformat::Vertex_attribute& attribute : stream.attributes) {
-                attributes.push_back({
-                    {"usage",       erhe::dataformat::c_str(attribute.usage_type)},
-                    {"usage_index", attribute.usage_index},
-                    {"format",      erhe::dataformat::c_str(attribute.format)},
-                    {"offset",      attribute.offset},
-                    {"size",        erhe::dataformat::get_format_size_bytes(attribute.format)}
-                });
+    const auto streams_json = [](const std::vector<erhe::primitive::Buffer_range>& ranges, const erhe::dataformat::Vertex_format& format) -> json {
+        json streams = json::array();
+        for (std::size_t stream_index = 0, end = ranges.size(); stream_index < end; ++stream_index) {
+            const erhe::primitive::Buffer_range& range = ranges[stream_index];
+            json stream_json = buffer_range_json(range);
+            stream_json["stream"]      = stream_index;
+            stream_json["base_vertex"] = static_cast<uint32_t>(range.byte_offset / range.element_size);
+            json attributes = json::array();
+            if (stream_index < format.streams.size()) {
+                const erhe::dataformat::Vertex_stream& stream = format.streams[stream_index];
+                stream_json["binding"] = stream.binding;
+                stream_json["stride"]  = stream.stride;
+                for (const erhe::dataformat::Vertex_attribute& attribute : stream.attributes) {
+                    attributes.push_back({
+                        {"usage",       erhe::dataformat::c_str(attribute.usage_type)},
+                        {"usage_index", attribute.usage_index},
+                        {"format",      erhe::dataformat::c_str(attribute.format)},
+                        {"offset",      attribute.offset},
+                        {"size",        erhe::dataformat::get_format_size_bytes(attribute.format)}
+                    });
+                }
             }
+            stream_json["attributes"] = attributes;
+            streams.push_back(stream_json);
         }
-        stream_json["attributes"] = attributes;
-        streams.push_back(stream_json);
-    }
+        return streams;
+    };
+    json expanded_streams = buffer_mesh->expanded_vertex_buffer_ranges.empty()
+        ? json::array()
+        : streams_json(buffer_mesh->expanded_vertex_buffer_ranges, mesh_memory->get_vertex_input(buffer_mesh->expanded_vertex_input_key).vertex_format);
 
     // The affine the vertex shader applies to a snorm16x3 position, the one
     // the build stored on the Buffer_mesh - so a caller reading the bytes can
@@ -2969,7 +2984,9 @@ auto Mcp_server::query_mesh_buffer_info(const json& args) -> std::string
         {"variant",          variant_name},
         {"has_optimized",    primitive->has_renderable_mesh(erhe::primitive::Mesh_variant::optimized)},
         {"vertex_input_key", buffer_mesh->vertex_input_key},
-        {"vertex_streams",   streams},
+        {"vertex_streams",   streams_json(buffer_mesh->vertex_buffer_ranges, vertex_format)},
+        {"expanded_vertex_streams", expanded_streams},
+        {"edge_line_range",  buffer_range_json(buffer_mesh->edge_line_vertex_buffer_range)},
         {"index_range",      index_range},
         {"index_ranges", {
             {"triangle_fill",     index_range_json(buffer_mesh->triangle_fill_indices)},
@@ -3007,9 +3024,10 @@ auto Mcp_server::query_mesh_buffer_data(const json& args) -> std::string
         return make_error_content("variant must be original or optimized");
     }
     const std::string buffer_kind = args.value("buffer", "vertex");
-    if ((buffer_kind != "vertex") && (buffer_kind != "index")) {
-        return make_error_content("buffer must be vertex or index");
+    if ((buffer_kind != "vertex") && (buffer_kind != "expanded_vertex") && (buffer_kind != "edge_line") && (buffer_kind != "index")) {
+        return make_error_content("buffer must be vertex, expanded_vertex, edge_line or index");
     }
+    const bool has_streams = (buffer_kind == "vertex") || (buffer_kind == "expanded_vertex");
     const std::string encoding = args.value("encoding", "base64");
     if ((encoding != "base64") && (encoding != "hex")) {
         return make_error_content("encoding must be base64 or hex");
@@ -3029,13 +3047,20 @@ auto Mcp_server::query_mesh_buffer_data(const json& args) -> std::string
     const std::size_t                    stream_index = args.value("stream", std::size_t{0});
     erhe::graphics::Buffer*              source_buffer{nullptr};
     const erhe::primitive::Buffer_range* range        {nullptr};
-    if (buffer_kind == "vertex") {
-        if (stream_index >= buffer_mesh->vertex_buffer_ranges.size()) {
+    if (has_streams) {
+        const std::vector<erhe::primitive::Buffer_range>& ranges = (buffer_kind == "vertex") ? buffer_mesh->vertex_buffer_ranges : buffer_mesh->expanded_vertex_buffer_ranges;
+        if (stream_index >= ranges.size()) {
             return make_error_content(
-                "stream out of range (this build has " + std::to_string(buffer_mesh->vertex_buffer_ranges.size()) + " vertex streams)"
+                "stream out of range (this build has " + std::to_string(ranges.size()) + " " + buffer_kind + " streams)"
             );
         }
-        range         = &buffer_mesh->vertex_buffer_ranges[stream_index];
+        range         = &ranges[stream_index];
+        source_buffer = mesh_memory->get_vertex_buffer(*range);
+    } else if (buffer_kind == "edge_line") {
+        range = &buffer_mesh->edge_line_vertex_buffer_range;
+        if (range->count == 0) {
+            return make_error_content("Buffer range is empty");
+        }
         source_buffer = mesh_memory->get_vertex_buffer(*range);
     } else {
         range         = &buffer_mesh->index_buffer_range;
@@ -3093,7 +3118,7 @@ auto Mcp_server::query_mesh_buffer_data(const json& args) -> std::string
         {"encoding",        encoding},
         {"data",            (encoding == "base64") ? encode_base64(bytes) : encode_hex(bytes)}
     };
-    if (buffer_kind == "vertex") {
+    if (has_streams) {
         result["stream"] = stream_index;
     }
     return make_json_content(result).dump();

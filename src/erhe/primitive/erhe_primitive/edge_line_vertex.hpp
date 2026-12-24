@@ -1,9 +1,13 @@
 #pragma once
 
+#include <geogram/basic/numeric.h>
 #include <glm/glm.hpp>
 
 #include <cstddef>
 #include <cstdint>
+
+namespace GEO            { class Mesh; }
+namespace erhe::geometry { class Mesh_attributes; }
 
 namespace erhe::primitive {
 
@@ -50,6 +54,25 @@ void write_edge_line_endpoints(
     const glm::vec3&      fallback_normal_a,
     const glm::vec3&      fallback_normal_b,
     float*                out
+);
+
+// A facet at an edge of a GEO::Mesh; NO_INDEX when the edge has none.
+class Edge_line_facet
+{
+public:
+    GEO::index_t facet       {GEO::NO_INDEX};
+    bool         walks_a_to_b{false}; // from vertex 0 of the edge to vertex 1
+};
+
+// write_edge_line_endpoints() for a mesh edge at the current positions. facet_a and facet_b are the edge's first two
+// distinct facets, ascending. The rule of Build_context::build_edge_lines(), which a live vertex edit repeats.
+void write_mesh_edge_line_endpoints(
+    const GEO::Mesh&                       mesh,
+    const erhe::geometry::Mesh_attributes& attributes,
+    GEO::index_t                           edge,
+    const Edge_line_facet&                 facet_a,
+    const Edge_line_facet&                 facet_b,
+    float*                                 out
 );
 
 } // namespace erhe::primitive

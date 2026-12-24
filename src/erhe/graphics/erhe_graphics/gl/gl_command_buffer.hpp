@@ -1,10 +1,12 @@
 #pragma once
 
+#include "erhe_graphics/buffer_upload_region.hpp"
 #include "erhe_utility/debug_label.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace erhe::dataformat {
     enum class Format : unsigned int;
@@ -58,6 +60,7 @@ public:
     void wait_for_cpu_completion_of  (Command_buffer& producer);
 
     void upload_to_buffer         (const Buffer& buffer, std::size_t offset, const void* data, std::size_t length);
+    void upload_regions_to_buffer (const Buffer& buffer, std::span<const Buffer_upload_region> regions, std::span<const std::uint8_t> data);
     [[nodiscard]] auto try_upload_to_buffer(const Buffer& buffer, std::size_t offset, const void* data, std::size_t length, std::size_t staging_capacity_byte_count) -> bool;
     void upload_to_texture        (const Texture& texture, int level, int x, int y, int width, int height, erhe::dataformat::Format pixelformat, const void* data, int row_stride);
     void clear_texture            (const Texture& texture, std::array<double, 4> clear_value);

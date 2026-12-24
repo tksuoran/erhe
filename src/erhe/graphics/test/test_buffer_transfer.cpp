@@ -2,6 +2,7 @@
 
 #include "erhe_graphics/blit_command_encoder.hpp"
 #include "erhe_graphics/buffer.hpp"
+#include "erhe_graphics/buffer_transfer_queue.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/enums.hpp"
@@ -50,6 +51,66 @@ TEST_F(Gpu_test, buffer_upload_download)
         }
     }
     EXPECT_EQ(mismatches, 0) << mismatches << " of " << n << " uploaded words differed after readback";
+}
+
+// Buffer_transfer_queue::enqueue_regions: scattered pieces land at their target offsets, in enqueue order with whole
+// uploads, and a flush leaves the queue usable for the next set.
+TEST_F(Gpu_test, buffer_upload_regions)
+{
+    constexpr std::size_t bytes = 256;
+    const std::shared_ptr<erhe::graphics::Buffer> target = std::make_shared<erhe::graphics::Buffer>(
+        device(),
+        erhe::graphics::Buffer_create_info{
+            .capacity_byte_count               = bytes,
+            .usage                             = erhe::graphics::Buffer_usage::transfer_dst | erhe::graphics::Buffer_usage::transfer_src,
+            .required_memory_property_bit_mask = erhe::graphics::Memory_property_flag_bit_mask::device_local,
+            .debug_label                       = "upload_regions"
+        }
+    );
+    const std::shared_ptr<erhe::graphics::Buffer> readback = make_host_buffer(bytes, erhe::graphics::Buffer_usage::transfer_dst, "upload_regions readback");
+
+    erhe::graphics::Buffer_transfer_queue queue{device()};
+    std::vector<std::uint8_t> expected(bytes, 0x11);
+    for (std::uint8_t round = 0; round < 2; ++round) {
+        std::vector<std::uint8_t> data(24);
+        for (std::size_t i = 0; i < data.size(); ++i) {
+            data[i] = static_cast<std::uint8_t>(0x40 + (0x40 * round) + i);
+        }
+        const std::vector<erhe::graphics::Buffer_upload_region> regions{
+            {.source_offset = 0,  .target_offset = 100, .byte_count = 8},
+            {.source_offset = 8,  .target_offset = 4,   .byte_count = 12},
+            {.source_offset = 20, .target_offset = 252, .byte_count = 4}
+        };
+        if (round == 0) {
+            queue.enqueue(target.get(), 0, std::vector<std::uint8_t>(expected));
+        }
+        queue.enqueue_regions(target.get(), regions, data);
+        for (const erhe::graphics::Buffer_upload_region& region : regions) {
+            std::memcpy(expected.data() + region.target_offset, data.data() + region.source_offset, region.byte_count);
+        }
+        submit_and_wait([&](erhe::graphics::Command_buffer& command_buffer) { queue.flush(command_buffer); });
+        submit_and_wait(
+            [&](erhe::graphics::Command_buffer& command_buffer) {
+                erhe::graphics::Blit_command_encoder blit = device().make_blit_command_encoder(command_buffer);
+                blit.copy_from_buffer(target.get(), 0, readback.get(), 0, bytes);
+            }
+        );
+        const std::vector<std::byte> raw = read_buffer(*readback, bytes);
+        EXPECT_EQ(std::memcmp(raw.data(), expected.data(), bytes), 0) << "round " << static_cast<int>(round);
+    }
+
+    // The storage outlives a pause in the uploads and is freed after a long one.
+    EXPECT_GT(queue.get_free_region_storage_byte_count(), 0u);
+    submit_and_wait(
+        [&](erhe::graphics::Command_buffer& command_buffer) {
+            for (std::uint32_t i = 0; i < erhe::graphics::Buffer_transfer_queue::c_region_storage_idle_flushes; ++i) {
+                queue.flush(command_buffer);
+            }
+            EXPECT_GT(queue.get_free_region_storage_byte_count(), 0u);
+            queue.flush(command_buffer);
+        }
+    );
+    EXPECT_EQ(queue.get_free_region_storage_byte_count(), 0u);
 }
 
 // Blit_command_encoder::copy_from_buffer (buffer -> buffer). Host-write the

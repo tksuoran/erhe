@@ -1,11 +1,13 @@
 #pragma once
 
+#include "erhe_graphics/buffer_upload_region.hpp"
 #include "erhe_utility/debug_label.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 
 namespace erhe::dataformat {
     enum class Format : unsigned int;
@@ -116,6 +118,8 @@ public:
     // submit it via Device::submit_command_buffers (or batch it
     // with other cbs that the caller submits).
     void upload_to_buffer         (const Buffer& buffer, std::size_t offset, const void* data, std::size_t length);
+    // Scattered upload as one transfer; the target ranges of the regions do not overlap.
+    void upload_regions_to_buffer (const Buffer& buffer, std::span<const Buffer_upload_region> regions, std::span<const std::uint8_t> data);
     // Like upload_to_buffer, for uploads that may wait a frame: host-visible
     // staging, when the backend needs any, comes from
     // Device::allocate_upload_staging with the given cap. Returns false and

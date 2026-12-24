@@ -34,6 +34,7 @@ erhe_target_sources_grouped(
     erhe_graphics/buffer.hpp
     erhe_graphics/buffer_transfer_queue.cpp
     erhe_graphics/buffer_transfer_queue.hpp
+    erhe_graphics/buffer_upload_region.hpp
     erhe_graphics/command_buffer.hpp
     erhe_graphics/command_encoder.cpp
     erhe_graphics/command_encoder.hpp

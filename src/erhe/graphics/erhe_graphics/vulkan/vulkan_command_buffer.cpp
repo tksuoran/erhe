@@ -22,8 +22,11 @@
 
 #include "vk_mem_alloc.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <span>
+#include <vector>
 
 namespace erhe::graphics {
 
@@ -332,19 +335,22 @@ void Command_buffer_impl::pre_submit_wait()
 // try_upload_to_buffer: source_buffer holds the staged bytes at
 // source_offset.
 void Command_buffer_impl::record_buffer_upload_copy(
-    const VkBuffer     source_buffer,
-    const std::size_t  source_offset,
-    Buffer_impl&       impl,
-    const std::size_t  offset,
-    const std::size_t  length
+    const VkBuffer                      source_buffer,
+    Buffer_impl&                        impl,
+    const std::span<const VkBufferCopy> copy_regions
 )
 {
-    const VkBufferCopy copy_region{
-        .srcOffset = source_offset,
-        .dstOffset = offset,
-        .size      = length
-    };
-    vkCmdCopyBuffer(m_vk_command_buffer, source_buffer, impl.get_vk_buffer(), 1, &copy_region);
+    if (copy_regions.empty()) {
+        return;
+    }
+    vkCmdCopyBuffer(m_vk_command_buffer, source_buffer, impl.get_vk_buffer(), static_cast<uint32_t>(copy_regions.size()), copy_regions.data());
+
+    VkDeviceSize written_begin = copy_regions.front().dstOffset;
+    VkDeviceSize written_end   = written_begin;
+    for (const VkBufferCopy& copy_region : copy_regions) {
+        written_begin = std::min(written_begin, copy_region.dstOffset);
+        written_end   = std::max(written_end,   copy_region.dstOffset + copy_region.size);
+    }
 
     // Chain the transfer write to the precise consumer stages this buffer
     // was created for, so downstream readers don't need their own
@@ -368,8 +374,8 @@ void Command_buffer_impl::record_buffer_upload_copy(
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .buffer              = impl.get_vk_buffer(),
-        .offset              = static_cast<VkDeviceSize>(offset),
-        .size                = static_cast<VkDeviceSize>(length)
+        .offset              = written_begin,
+        .size                = written_end - written_begin
     };
     const VkDependencyInfo post_copy_dep_info{
         .sType                    = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
@@ -418,13 +424,12 @@ auto Command_buffer_impl::try_upload_to_buffer(
     std::memcpy(range.get_span().data(), data, length);
     range.bytes_written(length);
     range.close();
-    record_buffer_upload_copy(
-        range.get_buffer()->get_buffer()->get_impl().get_vk_buffer(),
-        range.get_byte_start_offset_in_buffer(),
-        impl,
-        offset,
-        length
-    );
+    const VkBufferCopy copy_region{
+        .srcOffset = range.get_byte_start_offset_in_buffer(),
+        .dstOffset = offset,
+        .size      = length
+    };
+    record_buffer_upload_copy(range.get_buffer()->get_buffer()->get_impl().get_vk_buffer(), impl, std::span<const VkBufferCopy>{&copy_region, 1});
     range.release();
     return true;
 }
@@ -447,6 +452,47 @@ void Command_buffer_impl::upload_to_buffer(const Buffer& buffer, const std::size
         }
     }
 
+    const VkBufferCopy copy_region{
+        .srcOffset = 0,
+        .dstOffset = offset,
+        .size      = length
+    };
+    upload_staged(impl, std::span<const VkBufferCopy>{&copy_region, 1}, data, length);
+}
+
+void Command_buffer_impl::upload_regions_to_buffer(const Buffer& buffer, const std::span<const Buffer_upload_region> regions, const std::span<const std::uint8_t> data)
+{
+    ERHE_VERIFY(m_device_impl != nullptr);
+    ERHE_VERIFY(m_vk_command_buffer != VK_NULL_HANDLE);
+
+    Buffer_impl& impl = const_cast<Buffer_impl&>(buffer.get_impl());
+    if (impl.is_host_visible()) {
+        for (const Buffer_upload_region& region : regions) {
+            upload_to_buffer(buffer, region.target_offset, data.data() + region.source_offset, region.byte_count);
+        }
+        return;
+    }
+    if (regions.empty()) {
+        return;
+    }
+
+    static thread_local std::vector<VkBufferCopy> copy_regions;
+    copy_regions.clear();
+    for (const Buffer_upload_region& region : regions) {
+        ERHE_VERIFY((region.byte_count > 0) && ((region.source_offset + region.byte_count) <= data.size()));
+        copy_regions.push_back(
+            VkBufferCopy{
+                .srcOffset = region.source_offset,
+                .dstOffset = region.target_offset,
+                .size      = region.byte_count
+            }
+        );
+    }
+    upload_staged(impl, copy_regions, data.data(), data.size());
+}
+
+void Command_buffer_impl::upload_staged(Buffer_impl& impl, const std::span<const VkBufferCopy> copy_regions, const void* data, const std::size_t length)
+{
     Device_impl& device_impl = *m_device_impl;
     VmaAllocator allocator   = device_impl.get_allocator();
 
@@ -482,7 +528,7 @@ void Command_buffer_impl::upload_to_buffer(const Buffer& buffer, const std::size
     std::memcpy(staging_allocation_info.pMappedData, data, length);
     vmaFlushAllocation(allocator, staging_allocation, 0, length);
 
-    record_buffer_upload_copy(staging_buffer, 0, impl, offset, length);
+    record_buffer_upload_copy(staging_buffer, impl, copy_regions);
 
     // Defer staging buffer destruction until the GPU has consumed this
     // frame. add_completion_handler queues against the calling role's

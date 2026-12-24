@@ -633,6 +633,175 @@ TEST(Corner_frame, tangents_turn_with_the_surface)
     }
 }
 
+using Move = glm::dvec3 (*)(const glm::dvec3&);
+
+const glm::dquat c_skew_turn = glm::angleAxis(2.1, glm::normalize(glm::dvec3{0.3, -0.7, 0.5}));
+
+[[nodiscard]] auto turn(const glm::dquat& rotation, const GEO::vec3f& v) -> GEO::vec3f
+{
+    const glm::dvec3 result = rotation * glm::dvec3{v.x, v.y, v.z};
+    return GEO::vec3f{static_cast<float>(result.x), static_cast<float>(result.y), static_cast<float>(result.z)};
+}
+
+template <typename F>
+void place_vertices(Geometry& geometry, const std::vector<GEO::index_t>& vertices, F&& f)
+{
+    for (const GEO::index_t vertex : vertices) {
+        const GEO::vec3f p = get_pointf(geometry.get_mesh().vertices, vertex);
+        const glm::dvec3 q = f(glm::dvec3{p.x, p.y, p.z});
+        set_pointf(geometry.get_mesh().vertices, vertex, GEO::vec3f{static_cast<float>(q.x), static_cast<float>(q.y), static_cast<float>(q.z)});
+    }
+}
+
+[[nodiscard]] auto get_all_vertices(const Geometry& geometry) -> std::vector<GEO::index_t>
+{
+    std::vector<GEO::index_t> vertices;
+    for (const GEO::index_t vertex : geometry.get_mesh().vertices) {
+        vertices.push_back(vertex);
+    }
+    return vertices;
+}
+
+[[nodiscard]] auto get_stored_frames(const Geometry& geometry) -> std::vector<Raw_corner_frame>
+{
+    std::vector<Raw_corner_frame> frames;
+    for (const GEO::index_t corner : geometry.get_mesh().facet_corners) {
+        frames.push_back(Raw_corner_frame{
+            .normal    = geometry.get_attributes().corner_normal   .get(corner),
+            .tangent   = geometry.get_attributes().corner_tangent  .get(corner),
+            .bitangent = geometry.get_attributes().corner_bitangent.get(corner)
+        });
+    }
+    return frames;
+}
+
+void expect_frame(const Geometry& geometry, const GEO::index_t corner, const Raw_corner_frame& before, const glm::dquat& rotation, const float epsilon)
+{
+    const Mesh_attributes& attributes = geometry.get_attributes();
+    expect_vector(attributes.corner_normal.get(corner),       turn(rotation, before.normal), epsilon);
+    expect_vector(xyz(attributes.corner_tangent.get(corner)), turn(rotation, xyz(before.tangent)), epsilon);
+    expect_vector(attributes.corner_bitangent.get(corner),    turn(rotation, before.bitangent), epsilon);
+}
+
+TEST(Corner_frame, a_facet_turned_about_its_normal_takes_its_frames_with_it)
+{
+    Geometry geometry{"box"};
+    make_box(geometry, 1);
+    for (const GEO::index_t corner : geometry.get_mesh().facet_corners) {
+        static_cast<void>(erhe::geometry::materialize_corner_frame(geometry, corner, Normal_style::corner_normals));
+    }
+    std::vector<GEO::index_t> top;
+    for (const GEO::index_t vertex : geometry.get_mesh().vertices) {
+        if (get_pointf(geometry.get_mesh().vertices, vertex).y > 0.0f) {
+            top.push_back(vertex);
+        }
+    }
+    ASSERT_EQ(top.size(), 4u);
+    GEO::index_t top_facet = GEO::NO_INDEX;
+    for (const GEO::index_t facet : geometry.get_mesh().facets) {
+        if (GEO::normalize(erhe::geometry::mesh_facet_normalf(geometry.get_mesh(), facet)).y > 0.9f) {
+            top_facet = facet;
+        }
+    }
+    ASSERT_NE(top_facet, GEO::NO_INDEX);
+    tilt(geometry, geometry.get_mesh().facets.corner(top_facet, 0), 0.4f);
+
+    const std::vector<Raw_corner_frame> before = get_stored_frames(geometry);
+    Frame_carry                         frame_carry;
+    frame_carry.capture(geometry, top);
+    // Four steps of the same drag: each is the whole turn from the start.
+    double angle = 0.0;
+    for (int step = 0; step < 4; ++step) {
+        const glm::dquat rotation = glm::angleAxis(0.7853981633974483, glm::dvec3{0.0, 1.0, 0.0});
+        place_vertices(geometry, top, [&rotation](const glm::dvec3& p) { return rotation * p; });
+        angle += 0.7853981633974483;
+        frame_carry.update(geometry.get_mesh());
+        frame_carry.write(geometry.get_attributes(), Frame_carry_state::after);
+        for (const GEO::index_t corner : geometry.get_mesh().facets.corners(top_facet)) {
+            expect_frame(geometry, corner, before[corner], glm::angleAxis(angle, glm::dvec3{0.0, 1.0, 0.0}), c_epsilon);
+        }
+    }
+    frame_carry.write(geometry.get_attributes(), Frame_carry_state::before);
+    for (const GEO::index_t corner : geometry.get_mesh().facet_corners) {
+        expect_frame(geometry, corner, before[corner], glm::dquat{1.0, 0.0, 0.0, 0.0}, 0.0f);
+    }
+}
+
+TEST(Corner_frame, a_mesh_turned_as_a_whole_takes_its_frames_with_it)
+{
+    for (const bool is_box : {true, false}) {
+        Geometry geometry{"mesh"};
+        if (is_box) {
+            make_box(geometry, 2);
+            for (const GEO::index_t corner : geometry.get_mesh().facet_corners) {
+                static_cast<void>(erhe::geometry::materialize_corner_frame(geometry, corner, Normal_style::corner_normals));
+            }
+        } else {
+            make_sphere(geometry, Sphere_normals::uniform);
+        }
+        tilt(geometry, 17, 0.5f);
+        const std::vector<Raw_corner_frame> before   = get_stored_frames(geometry);
+        const std::vector<GEO::index_t>     vertices = get_all_vertices(geometry);
+        Frame_carry                         frame_carry;
+        frame_carry.capture(geometry, vertices);
+        place_vertices(geometry, vertices, [](const glm::dvec3& p) { return (c_skew_turn * p) + glm::dvec3{3.0, -2.0, 1.0}; });
+        frame_carry.update(geometry.get_mesh());
+        frame_carry.write(geometry.get_attributes(), Frame_carry_state::after);
+        for (const GEO::index_t corner : geometry.get_mesh().facet_corners) {
+            expect_frame(geometry, corner, before[corner], c_skew_turn, c_epsilon);
+        }
+    }
+}
+
+TEST(Corner_frame, translation_and_uniform_scale_add_no_twist)
+{
+    const std::array<Move, 2> moves{
+        [](const glm::dvec3& p) { return p + glm::dvec3{0.7, -1.3, 2.1}; },
+        [](const glm::dvec3& p) { return 1.7 * p; }
+    };
+    for (const Move move : moves) {
+        Geometry geometry{"sphere"};
+        make_sphere(geometry, Sphere_normals::uniform);
+        const std::vector<Raw_corner_frame> before   = get_stored_frames(geometry);
+        const std::vector<GEO::index_t>     vertices = get_all_vertices(geometry);
+        Frame_carry                         frame_carry;
+        frame_carry.capture(geometry, vertices);
+        place_vertices(geometry, vertices, move);
+        frame_carry.update(geometry.get_mesh());
+        frame_carry.write(geometry.get_attributes(), Frame_carry_state::after);
+        for (const GEO::index_t corner : geometry.get_mesh().facet_corners) {
+            expect_frame(geometry, corner, before[corner], glm::dquat{1.0, 0.0, 0.0, 0.0}, 1.0e-6f);
+        }
+    }
+}
+
+TEST(Corner_frame, changed_before_values_restore_exactly)
+{
+    Geometry geometry{"sphere"};
+    make_sphere(geometry, Sphere_normals::uniform);
+    Mesh_attributes& attributes = geometry.get_attributes();
+    attributes.vertex_normal_smooth.unset(25);
+    const std::vector<Raw_corner_frame> before = get_stored_frames(geometry);
+    const std::vector<GEO::index_t>     vertices{25, 26};
+    Frame_carry                         frame_carry;
+    frame_carry.capture(geometry, vertices);
+    move_vertex(geometry, 25, GEO::vec3f{0.3f, 0.4f, -0.2f});
+    frame_carry.update(geometry.get_mesh());
+    frame_carry.write(attributes, Frame_carry_state::after);
+    EXPECT_TRUE(attributes.vertex_normal_smooth.has(25));
+
+    erhe::geometry::Stored_frame_values values;
+    frame_carry.get_changed_before_values(values);
+    EXPECT_GT(values.get_byte_count(), 0u);
+    values.restore(attributes);
+    EXPECT_FALSE(attributes.vertex_normal_smooth.has(25));
+    for (const GEO::index_t corner : geometry.get_mesh().facet_corners) {
+        expect_frame(geometry, corner, before[corner], glm::dquat{1.0, 0.0, 0.0, 0.0}, 0.0f);
+    }
+    values.clear();
+    EXPECT_EQ(values.get_byte_count(), 0u);
+}
+
 TEST(Corner_frame, degenerate_and_inverted_facets)
 {
     Geometry geometry{"grid"};

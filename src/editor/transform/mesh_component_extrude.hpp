@@ -57,9 +57,8 @@ public:
 // moves them with the gizmo. Original vertex / facet indices are preserved, so the
 // caller's `selected_facets` stay valid on the result. Returns an invalid result
 // (is_valid() == false) when there is nothing to extrude. The result geometry has its
-// connectivity / edges / centroids rebuilt; normals are deferred to
-// finalize_extrude_normals() once the move is final (positions are coincident here, so
-// the new faces are degenerate).
+// connectivity / edges / centroids rebuilt. Positions are coincident here, so the new
+// faces are degenerate: they store a zero facet normal, which the live move recomputes.
 //
 // When `normal_mode` is `group`, the selection is additionally partitioned into disjoint
 // connected subsets (face: facets joined across shared selected edges; edge: edges
@@ -78,10 +77,8 @@ public:
     Extrude_normal_mode             normal_mode
 ) -> Extrude_result;
 
-// Recompute facet / smooth vertex normals (and collapse them into the stored
-// vertex_normal / corner_normal attributes, like Move_mesh_vertices_operation does)
-// for an extruded geometry after the move is final. Degenerate facets (e.g. the
-// vertex-extrude 2-gons, or zero-length walls) are skipped so no NaN normals leak in.
+// After the move: stores the facet normal on the corners that carry no normal (the new
+// walls), which is what they show. Degenerate facets are skipped.
 void finalize_extrude_normals(erhe::geometry::Geometry& geometry);
 
 }

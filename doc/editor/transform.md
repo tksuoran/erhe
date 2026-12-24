@@ -32,15 +32,52 @@ Transform gizmo system for interactive translate, rotate, and scale operations.
 
 - **`Rotation_inspector`** -- The Transform window's Rotation group: the rotation shown and edited as a quaternion, a matrix, axis-angle, or Euler angles in any of the 12 axis orders. The Euler angles are read from and written to the quaternion directly (`erhe_math/euler_angles.hpp`, see [../erhe/math.md](../erhe/math.md)), so they cover the quaternion's double cover: q and -q show different angles, and editing an angle keeps the node's quaternion in the hemisphere the angles name. While the angles shown still give nearly the node's quaternion (within 30 degrees, sign-aware) - after an edit in the row ends, or while the gizmo turns the node - reading the rotation back picks, of every angle triple that gives the quaternion, the one nearest to the angles shown (`quaternion_to_euler_angles_near()`), so angles dragged or typed anywhere in (-360, 360] degrees stay as edited and gizmo rotation moves them continuously; a rotation that jumped (selection change, undo) is shown in the canonical ranges; MCP `get_transform_rotation` reports the angles shown. `scripts/rotation_inspector_smoke_test.py` checks this in a headless editor by typing into the Euler fields.
 
+## Live vertex writes
+
+Every step of a mesh component edit shows what its commit leaves: moved
+positions, and stored normals and tangents turned with the surface
+(`doc/erhe/geometry.md` "Corner frames"), so hard edges stay hard, smooth
+meshes stay smooth and hand-set normals keep their angle.
+
+- The first step that moves something captures one
+  `erhe::geometry::Frame_carry` per Geometry, at the start positions and after a
+  fork or an extrude. Meshes that share a Geometry (edit mode Shared) are one
+  capture over the vertices any of them moves, and one operation at the commit;
+  a vertex that two of them move goes where the last one puts it. Each step
+  writes every position first, then computes the frames from that capture and
+  writes them into the Geometry; a step back at the start writes the captured
+  frames.
+- `Live_vertex_writer` (`transform/live_vertex_writer.hpp`) then writes, from
+  the Geometry and through the rules of the primitive build, every GPU copy of
+  the original build that holds them: position, normal, tangent and smooth
+  normal of the fill vertices; the same in the expanded vertices solid
+  wireframe draws; the centroid points; and the edge line endpoints with their
+  face normals. The optimized build and its levels of detail are dropped at the
+  drag start and rebuilt after the commit. No shader reads the smooth normal;
+  it is written so that the streams equal a rebuild.
+- The bytes of one step go out as one scattered upload per vertex stream
+  (`Mesh_memory::enqueue_vertex_data_regions()`), with buffers that keep their
+  capacity.
+- The held bytes are those of the commit's rebuild, except where the commit
+  computes more than the step: a slide re-samples its corner texcoords only at
+  the commit, and inset and bevel run their operation again with the final
+  values.
+- Extrude: the faces an extrude adds store a zero facet normal until they have
+  an area, and show their facet normal. The moved faces keep their corner
+  frames, turned with the drag. A vertex normal at the cut takes the smooth
+  normal. The commit stores the facet normals on the corners of the new faces.
+
+`scripts/normal_edit_verify.py --only move` checks the held bytes against the
+committed ones, undo, redo and cancel.
+
 ## Scalar edits
 
 `Mesh_component_transform` has, beside its gizmo-matrix path, a scalar path
 for the modeling operations driven by one number (`doc/plans/mesh_modeling.md`
 D4, section 4.6): `begin_scalar(context, Scalar_edit_kind)` builds the slide
 data of the live mesh component selection, `apply_scalar(context,
-Scalar_input)` places the vertices for one factor (geometry, GPU vertex and
-edge-line buffers and live normals, through the same per-vertex write as the
-matrix path), `commit()` queues the edit and `cancel()` restores its start.
+Scalar_input)` places the vertices for one factor (through the same live
+writes as the matrix path, "Live vertex writes" below), `commit()` queues the edit and `cancel()` restores its start.
 The slide data is persistent scratch on the transform (`Slide_vertex`: the
 vertex, its world-space start and the world-space offsets to its two rail
 ends), cleared and refilled per edit. Fork mode forks a shared geometry on
@@ -117,8 +154,7 @@ the first step that moves a vertex, as for a move.
   unclamps. While the drag runs the gizmo drag, the component click, box and
   paint gestures and the loop select stand down.
 - **Cancel**: `Mesh_component_transform::cancel()` writes the start
-  positions back (with the normals the primitive build wrote from the
-  geometry's attributes) or, for an extruded or forked group, swaps the
+  positions and the stored frames back or, for an extruded or forked group, swaps the
   before primitive back, which also makes the pre-edit selection entry live
   again; it releases the optimization holds, queues the re-optimization of
   the restored primitive and queues no operation.

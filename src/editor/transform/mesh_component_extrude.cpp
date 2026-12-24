@@ -483,75 +483,36 @@ auto extrude_mesh_components(
     }
 
     // Rebuild editor-side connectivity (for get_vertex_corners() during the live drag)
-    // and edges / centroids for rendering. No normals here: positions are still
-    // coincident, so the new faces are degenerate - normals come later via
-    // finalize_extrude_normals() once the gizmo has moved.
+    // and edges / centroids for rendering. Positions are still coincident, so
+    // the new faces are degenerate.
     result.geometry->process({.flags =
         Geometry::process_flag_build_edges |
         Geometry::process_flag_compute_facet_centroids
     });
+
+    // A stored facet normal is what the live move recomputes (Frame_carry).
+    erhe::geometry::Mesh_attributes& result_attributes = result.geometry->get_attributes();
+    for (GEO::index_t facet = source.get_mesh().facets.nb(), end = mesh.facets.nb(); facet < end; ++facet) {
+        result_attributes.facet_normal.set(facet, GEO::vec3f{0.0f, 0.0f, 0.0f});
+    }
 
     return result;
 }
 
 void finalize_extrude_normals(Geometry& geometry)
 {
-    GEO::Mesh&                       mesh       = geometry.get_mesh();
+    const GEO::Mesh&                 mesh       = geometry.get_mesh();
     erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
 
-    // Smooth vertex normals accumulated from non-degenerate facet normals.
-    std::vector<GEO::vec3f> smooth(mesh.vertices.nb(), GEO::vec3f{0.0f, 0.0f, 0.0f});
-    for (GEO::index_t facet = 0, facet_end = mesh.facets.nb(); facet < facet_end; ++facet) {
-        const GEO::vec3f n     = mesh_facet_normalf(mesh, facet);
-        const float      len2  = (n.x * n.x) + (n.y * n.y) + (n.z * n.z);
-        if (len2 < 1e-20f) {
-            attributes.facet_normal.set(facet, GEO::vec3f{0.0f, 0.0f, 0.0f});
-            continue; // degenerate (e.g. a vertex-extrude 2-gon): skip in smoothing
-        }
-        const float      inv = 1.0f / std::sqrt(len2);
-        const GEO::vec3f normalized{n.x * inv, n.y * inv, n.z * inv};
-        attributes.facet_normal.set(facet, normalized);
-        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
-            const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
-            smooth[vertex] = smooth[vertex] + normalized;
-        }
-    }
-    for (GEO::index_t vertex = 0, vertex_end = mesh.vertices.nb(); vertex < vertex_end; ++vertex) {
-        GEO::vec3f  s    = smooth[vertex];
-        const float len2 = (s.x * s.x) + (s.y * s.y) + (s.z * s.z);
-        if (len2 < 1e-20f) {
-            s = GEO::vec3f{0.0f, 1.0f, 0.0f}; // dangling / degenerate: sane default
-        } else {
-            const float inv = 1.0f / std::sqrt(len2);
-            s = GEO::vec3f{s.x * inv, s.y * inv, s.z * inv};
-        }
-        attributes.vertex_normal_smooth.set(vertex, s);
-        if (attributes.vertex_normal.try_get(vertex).has_value()) {
-            attributes.vertex_normal.set(vertex, s);
-        }
-    }
-    // Corner normals: preserve the unmodified region and keep the new walls hard.
-    //
-    // The result geometry began as a copy of the source, so every ORIGINAL face
-    // corner already carries the source's per-corner normal (present). Those
-    // faces are either untouched (the surrounding surface) or a pure translation
-    // of the selected facets (the extruded cap); a translation does not change a
-    // normal, so their flat shading must be left exactly as copied - overwriting
-    // them with a smooth average is what rounded the whole mesh.
-    //
-    // The newly created side-wall / cap faces were built with set_vertex only, so
-    // their corners have no stored normal yet. Give each such corner its facet's
-    // hard normal, so a wall reads as a crisp flat face with a hard crease against
-    // both the cap and the surrounding surface (the expected look of an extrusion).
-    // Degenerate new faces (e.g. the vertex-extrude 2-gons) are left without a
-    // corner normal so they fall back to the renderer's facet/derived normal.
-    for (GEO::index_t facet = 0, facet_end = mesh.facets.nb(); facet < facet_end; ++facet) {
+    // A new wall reads as a flat face with a hard crease. A degenerate new
+    // face (the vertex-extrude 2-gons) stays without a corner normal.
+    for (const GEO::index_t facet : mesh.facets) {
         const std::optional<GEO::vec3f> facet_normal = attributes.facet_normal.try_get(facet);
         if (!facet_normal.has_value() || (length2(facet_normal.value()) < 1e-20f)) {
             continue;
         }
         for (const GEO::index_t corner : mesh.facets.corners(facet)) {
-            if (!attributes.corner_normal.try_get(corner).has_value()) {
+            if (!attributes.corner_normal.has(corner)) {
                 attributes.corner_normal.set(corner, facet_normal.value());
             }
         }

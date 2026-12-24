@@ -1906,71 +1906,24 @@ void Build_context::build_edge_lines()
         index_writer.write_edge(vertex_index_a, vertex_index_b);
 
         if (has_edge_line_vertex_buffer) {
-            const GEO::vec3f pos_a = get_pointf(root.mesh.vertices, mesh_vertex_a);
-            const GEO::vec3f pos_b = get_pointf(root.mesh.vertices, mesh_vertex_b);
-
-            // Per-edge surface frame for the tent wide-line method. Endpoint 0
-            // carries face A's geometric normal plus the interior-tangent sign
-            // (in normal.w); endpoint 1 carries face B's normal. Both normals are
-            // object-local; content_line_ribbon.vert lifts them to world
-            // and builds the edge quad. Boundary edge (one facet)
-            // -> normal_b = normal_a (single-plane hug). Facet-less edge -> fall
-            // back to the smooth/vertex normal so the (toggle-off) simple-quad
-            // path still has a usable normal. Mirrors compute_edge_surface_frame()
-            // in mesh_component_selection_tool.cpp.
-            const GEO::vec3f fallback_normal{0.0f, 1.0f, 0.0f};
-            const std::optional<GEO::vec3f> vertex_normal_a = mesh_attributes.vertex_normal.try_get(mesh_vertex_a);
-            const std::optional<GEO::vec3f> vertex_normal_b = mesh_attributes.vertex_normal.try_get(mesh_vertex_b);
-            const std::optional<GEO::vec3f> smooth_normal_a = mesh_attributes.vertex_normal_smooth.try_get(mesh_vertex_a);
-            const std::optional<GEO::vec3f> smooth_normal_b = mesh_attributes.vertex_normal_smooth.try_get(mesh_vertex_b);
-            const GEO::vec3f fb_normal_a = smooth_normal_a.has_value() ? smooth_normal_a.value() : vertex_normal_a.has_value() ? vertex_normal_a.value() : fallback_normal;
-            const GEO::vec3f fb_normal_b = smooth_normal_b.has_value() ? smooth_normal_b.value() : vertex_normal_b.has_value() ? vertex_normal_b.value() : fallback_normal;
-
+            // Per-edge surface frame for the tent wide-line method: each endpoint carries a face's geometric normal
+            // (write_mesh_edge_line_endpoints()). Mirrors compute_edge_surface_frame() in
+            // mesh_component_selection_tool.cpp.
             const GEO::index_t edge_lo   = (mesh_vertex_a < mesh_vertex_b) ? mesh_vertex_a : mesh_vertex_b;
             const GEO::index_t edge_hi   = (mesh_vertex_a < mesh_vertex_b) ? mesh_vertex_b : mesh_vertex_a;
             const uint64_t     edge_key  = (static_cast<uint64_t>(edge_lo) << 32) | static_cast<uint64_t>(edge_hi);
-            GEO::index_t       facet_a   = GEO::NO_INDEX;
-            GEO::index_t       facet_b   = GEO::NO_INDEX;
-            bool               fwd_a     = false;
-            bool               fwd_b     = false;
+            erhe::primitive::Edge_line_facet facet_a{};
+            erhe::primitive::Edge_line_facet facet_b{};
             const auto         facets_it = edge_to_facets.find(edge_key);
             if (facets_it != edge_to_facets.end()) {
-                facet_a = facets_it->second.facet[0];
-                facet_b = facets_it->second.facet[1];
-                fwd_a   = facets_it->second.forward[0];
-                fwd_b   = facets_it->second.forward[1];
-            }
-            // forward[] is lo -> hi; the SSBO endpoint order is
-            // mesh_vertex_a -> mesh_vertex_b, which is lo -> hi iff
-            // mesh_vertex_a < mesh_vertex_b.
-            const bool a_to_b_is_lo_to_hi = (mesh_vertex_a < mesh_vertex_b);
-            const auto make_face = [&](const GEO::index_t facet, const bool forward) -> erhe::primitive::Edge_line_face {
-                const GEO::vec3f normal = GEO::normalize(mesh_facet_normalf(root.mesh, facet));
-                const GEO::vec3f center = mesh_facet_centerf(root.mesh, facet);
-                return erhe::primitive::Edge_line_face{
-                    .normal       = glm::vec3{normal.x, normal.y, normal.z},
-                    .center       = glm::vec3{center.x, center.y, center.z},
-                    .walks_a_to_b = (forward == a_to_b_is_lo_to_hi)
-                };
-            };
-            erhe::primitive::Edge_line_face face_a{};
-            erhe::primitive::Edge_line_face face_b{};
-            if (facet_a != GEO::NO_INDEX) {
-                face_a = make_face(facet_a, fwd_a);
-            }
-            if ((facet_a != GEO::NO_INDEX) && (facet_b != GEO::NO_INDEX)) {
-                face_b = make_face(facet_b, fwd_b);
+                // forward[] is lo -> hi; the endpoint order is mesh_vertex_a -> mesh_vertex_b.
+                const bool         a_to_b_is_lo_to_hi = (mesh_vertex_a < mesh_vertex_b);
+                const Edge_facets& facets             = facets_it->second;
+                facet_a = erhe::primitive::Edge_line_facet{.facet = facets.facet[0], .walks_a_to_b = (facets.forward[0] == a_to_b_is_lo_to_hi)};
+                facet_b = erhe::primitive::Edge_line_facet{.facet = facets.facet[1], .walks_a_to_b = (facets.forward[1] == a_to_b_is_lo_to_hi)};
             }
             float endpoints[2 * erhe::primitive::edge_line_vertex_float_count];
-            erhe::primitive::write_edge_line_endpoints(
-                glm::vec3{pos_a.x, pos_a.y, pos_a.z},
-                glm::vec3{pos_b.x, pos_b.y, pos_b.z},
-                (facet_a != GEO::NO_INDEX) ? &face_a : nullptr,
-                ((facet_a != GEO::NO_INDEX) && (facet_b != GEO::NO_INDEX)) ? &face_b : nullptr,
-                glm::vec3{fb_normal_a.x, fb_normal_a.y, fb_normal_a.z},
-                glm::vec3{fb_normal_b.x, fb_normal_b.y, fb_normal_b.z},
-                endpoints
-            );
+            erhe::primitive::write_mesh_edge_line_endpoints(root.mesh, mesh_attributes, mesh_edge, facet_a, facet_b, endpoints);
             memcpy(edge_line_vertex_data.data() + edge_vertex_write_offset, endpoints, 2 * vertex_element_size);
             edge_vertex_write_offset += 2 * vertex_element_size;
         }

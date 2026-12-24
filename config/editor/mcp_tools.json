@@ -10673,7 +10673,7 @@
     "name": "set_paint_brush_settings"
   },
   {
-    "description": "Describe a primitive's GPU vertex / index buffer ranges without reading them: per stream the pool id, buffer id, byte offset, element count, stride and base_vertex; the index range and its per-mode sub-ranges (triangle fill, edge lines, corner points, polygon centroids); the vertex format's attributes with their offsets and formats; and the primitive's AABB with the position encoding and the exact scale / offset the vertex shader applies to a snorm16x3 position. Use this before get_mesh_buffer_data: it is what says which stream and byte offset to read, and how to decode what comes back.",
+    "description": "Describe a primitive's GPU vertex / index buffer ranges without reading them: per stream the pool id, buffer id, byte offset, element count, stride and base_vertex; the same for the expanded vertex streams solid wireframe draws from, and the edge line vertex range (two 32-byte endpoints per edge); the index range and its per-mode sub-ranges (triangle fill, edge lines, corner points, polygon centroids); the vertex format's attributes with their offsets and formats; and the primitive's AABB with the position encoding and the exact scale / offset the vertex shader applies to a snorm16x3 position. Use this before get_mesh_buffer_data: it is what says which stream and byte offset to read, and how to decode what comes back.",
     "inputSchema": {
       "properties": {
         "node_id": {
@@ -10713,9 +10713,11 @@
     "inputSchema": {
       "properties": {
         "buffer": {
-          "description": "Which buffer to read (default vertex)",
+          "description": "Which buffer to read (default vertex): vertex and expanded_vertex (the solid wireframe copy) read one stream, edge_line the edge line endpoints",
           "enum": [
             "vertex",
+            "expanded_vertex",
+            "edge_line",
             "index"
           ],
           "type": "string"
@@ -10753,7 +10755,7 @@
           "type": "string"
         },
         "stream": {
-          "description": "Vertex stream index (default 0; stream 0 carries the position at attribute offset 0). Ignored when buffer is index.",
+          "description": "Vertex stream index (default 0; stream 0 carries the position at attribute offset 0). Ignored when buffer is index or edge_line.",
           "type": "integer"
         },
         "variant": {
@@ -11929,6 +11931,14 @@
     "description": "Set what the transform tool does to a mesh-component (vertex/edge/face) selection when the gizmo is dragged: move (translate/rotate/scale in place), extrude (duplicate the selection boundary, bridge it with new faces, then move along the gizmo delta), extrude_group_normal (same topology, but each disjoint selection subset slides along its own average normal by an amount derived from the drag), extrude_vertex_normal (same topology, but each vertex slides along its own normal), edge_slide (the selected edge loops slide along their rails; the gizmo translation projected on the first slide vertex's rail is the factor) or vertex_slide (each selected vertex slides toward the neighbour the translation points at; the translation projected on the first vertex's chosen edge is the factor). Persisted in editor settings; applies to subsequent component edits.",
     "inputSchema": {
       "properties": {
+        "geometry_edit_mode": {
+          "description": "What a component edit does to a Geometry other meshes share: shared (all of them change) or fork (only the edited mesh, on a copy). Default: keep the setting; the reply gives it",
+          "enum": [
+            "shared",
+            "fork"
+          ],
+          "type": "string"
+        },
         "mode": {
           "description": "Mesh transform mode",
           "enum": [

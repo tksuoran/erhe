@@ -295,9 +295,9 @@ clamps silently inside the float-to-snorm16 conversion.
   distance.
 - `vertex_format_edge_line` stays `format_32_vec4_float`. It is a separate
   SSBO-consumed stream whose `position.w` already carries payload, and the
-  wide-line compute backend reads positions from it and decodes nothing. This
-  also keeps `enqueue_gpu_edge_line_positions()` (7) working unchanged - do
-  not let that format drift without revisiting that write-back.
+  wide-line compute backend reads positions from it and decodes nothing. A live
+  mesh component edit writes whole endpoints into it (7), with
+  `write_mesh_edge_line_endpoints()`, the function the primitive build uses.
 
 ## 5. Shader decode
 
@@ -479,13 +479,13 @@ would then put half the ranges on a `2 mod 4` address, and the instance
 records hand that address to a buffer reference declared
 `buffer_reference_align = 4`.
 
-**Mesh component editing write-back.** `enqueue_gpu_position()` writes
-individual vertex positions back into the GPU stream. It addresses the base
-variant, which is float3, so no encode is involved in the shipped
-configuration; the snorm16 case clamps, warns once per drag, and lets the
-commit rebuild. `Move_mesh_vertices_operation` constructs a fresh `Primitive`
-from the geometry, which recomputes the AABB, so a committed result is exact
-and only a live drag preview could pin a vertex to the box face.
+**Mesh component editing write-back.** `Live_vertex_writer`
+(`doc/editor/transform.md` "Live vertex writes") writes the moved positions
+into the base variant, whose formats store float3, so no encode is involved
+and any position is representable; it verifies that format. The drag drops the
+optimized variant at its start. `Move_mesh_vertices_operation` constructs a
+fresh `Primitive` from the geometry, which recomputes the AABB the optimized
+variant is encoded against.
 
 **CPU ray trace / picking** (`bvh_geometry.cpp`, `tinybvh_geometry.cpp`,
 `embree_geometry.cpp`) read a separate float3 `Cpu_buffer` build and are

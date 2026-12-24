@@ -78,6 +78,42 @@ enum class Frame_carry_state : unsigned int
     after  = 1
 };
 
+// The stored values a vertex move changes, as they were before it: what an undo writes back.
+class Stored_frame_values
+{
+public:
+    void restore(Mesh_attributes& attributes) const;
+    void clear  (); // frees
+
+    [[nodiscard]] auto get_byte_count() const -> std::size_t;
+
+private:
+    friend class Frame_carry;
+
+    template <typename T>
+    class Values
+    {
+    public:
+        std::vector<GEO::index_t> elements;
+        std::vector<T>            values; // parallel to elements
+    };
+
+    template <typename Self, typename F>
+    static void for_each(Self& self, F&& f); // f(values, member of Mesh_attributes)
+
+    Values<GEO::vec3f>        m_corner_normal;
+    Values<GEO::vec4f>        m_corner_tangent;
+    Values<GEO::vec3f>        m_corner_bitangent;
+    Values<GEO::vec3f>        m_facet_normal;
+    Values<GEO::vec4f>        m_facet_tangent;
+    Values<GEO::vec3f>        m_facet_bitangent;
+    Values<GEO::vec3f>        m_vertex_normal;
+    Values<GEO::vec4f>        m_vertex_tangent;
+    Values<GEO::vec3f>        m_vertex_bitangent;
+    Values<GEO::vec3f>        m_vertex_normal_smooth;
+    std::vector<GEO::index_t> m_absent_vertex_normal_smooth;
+};
+
 // Carries stored frames through a vertex move. Keep one object: its buffers keep their capacity and update() allocates nothing.
 class Frame_carry
 {
@@ -107,6 +143,9 @@ public:
     void write(Mesh_attributes& attributes, Frame_carry_state state) const;
     void clear();
 
+    // The before values that differ from the after ones.
+    void get_changed_before_values(Stored_frame_values& out_values) const;
+
     [[nodiscard]] auto get_corners () const -> std::span<const Element>;        // of the affected vertices
     [[nodiscard]] auto get_vertices() const -> std::span<const Vertex_element>; // of the moved facets
     [[nodiscard]] auto get_facets  () const -> std::span<const Element>;        // with a moved vertex
@@ -120,6 +159,18 @@ private:
         std::optional<std::size_t>  moved_element; // in m_facets
         GEO::vec3f                  before;        // unit, zero for a degenerate facet
         GEO::vec3f                  after;
+        std::size_t                 first_edge{0}; // in m_facet_edges
+        std::size_t                 edge_count{0};
+        glm::dmat3                  edge_products{0.0};     // sum of (edge before) * transpose(edge after)
+        double                      edge_length_product{0.0}; // sum of the products of their lengths
+    };
+
+    class Facet_edge
+    {
+    public:
+        GEO::index_t from{GEO::NO_INDEX};
+        GEO::index_t to  {GEO::NO_INDEX};
+        glm::dvec3   before{0.0};
     };
 
     // The facets whose summed normals turn a set of frames.
@@ -165,12 +216,16 @@ private:
     void               capture_vertex    (const Geometry& geometry, GEO::index_t vertex);
     void               find_fans         (const Mesh_attributes& attributes);
     void               choose_fan_facets ();
+    void               add_facet_edges   (const GEO::Mesh& mesh, Context_facet& context_facet);
+    void               update_edges      (const GEO::Mesh& mesh, Context_facet& context_facet) const;
+    [[nodiscard]] auto get_twist         (const Support& support, const glm::dquat& arc, const glm::dvec3& axis) const -> double;
     void               turn              (Element& element) const;
 
     std::vector<Element>        m_corners;
     std::vector<Vertex_element> m_vertices;
     std::vector<Element>        m_facets;
     std::vector<Context_facet>  m_context_facets; // ascending facets
+    std::vector<Facet_edge>     m_facet_edges;
     std::vector<Support>        m_supports;
     std::vector<std::size_t>    m_support_facets; // indices of m_context_facets
 

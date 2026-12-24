@@ -185,19 +185,15 @@ auto make_geometry_attribute_operation(
     const erhe::primitive::Build_info   build_info   = make_geometry_edit_build_info(context, *mesh);
 
     if (attribute == c_position_attribute) {
-        std::vector<glm::vec3> before_positions;
         std::vector<glm::vec3> after_positions;
-        before_positions.reserve(elements.size());
-        after_positions .reserve(elements.size());
+        after_positions.reserve(elements.size());
         for (std::size_t i = 0, end = elements.size(); i < end; ++i) {
             if (!after_values[i].present) {
                 out_error = "a vertex position cannot be cleared";
                 return {};
             }
-            const std::array<double, 4> b = read_geometry_attribute(*geometry.get(), attribute, elements[i]).value().components;
             const std::array<double, 4>& a = after_values[i].components;
-            before_positions.emplace_back(static_cast<float>(b[0]), static_cast<float>(b[1]), static_cast<float>(b[2]));
-            after_positions .emplace_back(static_cast<float>(a[0]), static_cast<float>(a[1]), static_cast<float>(a[2]));
+            after_positions.emplace_back(static_cast<float>(a[0]), static_cast<float>(a[1]), static_cast<float>(a[2]));
         }
         return std::make_shared<Move_mesh_vertices_operation>(
             Move_mesh_vertices_operation::Parameters{
@@ -205,10 +201,8 @@ auto make_geometry_attribute_operation(
                 .primitive_index  = primitive_index,
                 .geometry         = geometry,
                 .vertices         = elements,
-                .before_positions = std::move(before_positions),
                 .after_positions  = std::move(after_positions),
-                .build_info       = build_info,
-                .normal_style     = primitive.render_shape->get_normal_style()
+                .build_info       = build_info
             }
         );
     }

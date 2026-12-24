@@ -149,7 +149,7 @@ Implements the undo/redo operation system and all concrete editor operations.
     (`doc/editor/navigation.md` "Job").
 
 - **In-place vertex edits** (NOT `Mesh_operation`: they mutate and reuse the SAME `Geometry` object so `Mesh_component_selection` entries keyed on the Geometry pointer survive, then rebuild one `Primitive` and share it across every mesh referencing the Geometry):
-  - `Move_mesh_vertices_operation` -- moves a vertex set of one primitive (mesh-component transform commit) and, for a slide, sets the corner texcoords the slide re-interpolated (`doc/editor/transform.md` "Scalar edits"); refreshes normals, rebuilds static physics. Undo restores the primitives, normals and physics from before it ("Undo of an in-place edit" below).
+  - `Move_mesh_vertices_operation` -- moves a vertex set of one primitive (mesh-component transform commit) and, for a slide, sets the corner texcoords the slide re-interpolated (`doc/editor/transform.md` "Scalar edits"); turns the stored normals and tangents with the surface (`erhe::geometry::Frame_carry`, `doc/erhe/geometry.md` "Corner frames"), so hard edges, smooth meshes and hand-set normals keep their look; keeps the normal style; rebuilds static physics. Each execute reads the before positions, texcoords and frames from the state it finds, earlier queued operations included. Undo restores the primitives, frames and physics from before it ("Undo of an in-place edit" below).
   - `Set_geometry_attribute_operation` -- writes values of any number of attributes, each on its own elements, with the normal style of the rebuilt primitive; one rebuild. Its first execute reads the before values and the style from the state it finds, earlier queued operations included, and undo and redo reapply what it read and wrote. A Geometry Spreadsheet or `set_mesh_attribute_values` edit is one attribute; a corner frame edit is several ("Corner frame edits" below).
   - `Paint_weights_operation` -- rewrites `vertex_joint_indices_0` / `vertex_joint_weights_0` of a vertex set (one `Weight_paint_tool` stroke); no physics or normal work (positions unchanged), but the primitive rebuild refreshes the solid-wireframe / edge-line streams that carry their own copy of the joint data.
 
@@ -202,21 +202,21 @@ to the keys it had (doc/editor/prepared_assets.md "Keys"):
   (the raytrace brackets of `swap_mesh_primitives()`, the per-mesh step,
   `Mesh_geometry_changed_message`).
 - `Move_mesh_vertices_operation` holds, from execute to undo, the retained
-  primitives, each mesh's physics (`Mesh_operation::capture_physics()`) and
-  the Geometry's four normal attributes as stored
-  (`Geometry_normals_snapshot`: facet, vertex, smooth vertex and corner
-  normals, value and present flag per element). Undo writes the before
-  positions and texcoords, restores the normals and the primitives - the
-  original soup, prepared data and GPU buffers, not a rebuild - and the
-  physics, then drops what it held; redo runs the edit again. A primitive
+  primitives, each mesh's physics (`Mesh_operation::capture_physics()`), the
+  before positions and texcoords, and the normals, tangents and bitangents the
+  move changed as stored before it (`erhe::geometry::Stored_frame_values`).
+  Undo writes them back, restores the primitives - the original soup, prepared
+  data and GPU buffers, not a rebuild - and the physics, then drops what it
+  held; redo runs the edit again from the restored state. A primitive
   that lost its optimized variant (a live drag) gets the background
   re-optimization.
 - `Set_geometry_attribute_operation` holds the retained primitives the same
   way and restores them after writing the before values and present flags of
   every attribute it changed; the retained primitives carry the normal style
   from before the edit.
-- A mesh component drag writes positions, GPU positions, normals and bounds
-  into the edited primitive while it runs; its commit puts them back
+- A mesh component drag writes positions, stored frames, GPU vertices and
+  bounds into the edited Geometry and primitive while it runs
+  (`doc/editor/transform.md` "Live vertex writes"); its commit puts them back
   (`Mesh_component_transform::revert_live_writes()`, also its cancel) before
   queueing the `Move_mesh_vertices_operation`, so the primitive the
   operation retains is the one before the drag.

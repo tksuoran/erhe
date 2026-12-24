@@ -1374,6 +1374,8 @@ erhe_target_sources_grouped(
     transform/ik_drag.hpp
     transform/ik_solver.cpp
     transform/ik_solver.hpp
+    transform/live_vertex_writer.cpp
+    transform/live_vertex_writer.hpp
     transform/mesh_component_transform.cpp
     transform/mesh_component_transform.hpp
     transform/move_tool.cpp

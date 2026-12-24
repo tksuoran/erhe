@@ -727,6 +727,23 @@ void Mesh_memory::enqueue_vertex_data(const erhe::primitive::Buffer_range& buffe
     enqueue_vertex_data_to(m_buffer_transfer_queue, buffer_range, std::move(data));
 }
 
+void Mesh_memory::enqueue_vertex_data_regions(
+    const erhe::primitive::Buffer_range&                        buffer_range,
+    const std::span<const erhe::graphics::Buffer_upload_region> regions,
+    const std::span<const uint8_t>                              data
+)
+{
+    check_interactive_upload_order(data.size());
+    log_mesh_memory->trace(
+        "Enqueue vertex data regions for pool_id = {}, buffer_id = {}, region_count = {}, byte_count = {}",
+        buffer_range.pool_id,
+        buffer_range.buffer_id,
+        regions.size(),
+        data.size()
+    );
+    static_cast<void>(m_buffer_transfer_queue.enqueue_regions(get_vertex_buffer(buffer_range), regions, data));
+}
+
 void Mesh_memory::vertex_writer_ready_to(
     erhe::graphics::Buffer_transfer_queue& queue,
     erhe::primitive::Vertex_buffer_writer& writer

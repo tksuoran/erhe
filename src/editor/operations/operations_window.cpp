@@ -3585,7 +3585,6 @@ auto Operations::smooth_vertices(const erhe::geometry::operation::Smooth_vertice
 
         const GEO::Mesh&          geo_mesh = geometry->get_mesh();
         std::vector<GEO::index_t> vertices;
-        std::vector<glm::vec3>    before_positions;
         std::vector<glm::vec3>    after_positions;
         std::size_t               slot = 0;
         for (const GEO::index_t vertex : vertex_set) {
@@ -3598,8 +3597,7 @@ auto Operations::smooth_vertices(const erhe::geometry::operation::Smooth_vertice
                 continue;
             }
             vertices.push_back(vertex);
-            before_positions.emplace_back(before.x, before.y, before.z);
-            after_positions .emplace_back(after.x, after.y, after.z);
+            after_positions.emplace_back(after.x, after.y, after.z);
         }
         if (vertices.empty()) {
             continue;
@@ -3624,10 +3622,8 @@ auto Operations::smooth_vertices(const erhe::geometry::operation::Smooth_vertice
                     .primitive_index  = entry.primitive_index,
                     .geometry         = geometry,
                     .vertices         = std::move(vertices),
-                    .before_positions = std::move(before_positions),
                     .after_positions  = std::move(after_positions),
                     .build_info       = build_info,
-                    .normal_style     = primitive->render_shape->get_normal_style(),
                     .description      = "Smooth Vertices"
                 }
             )

@@ -65,8 +65,8 @@ public:
 
 // The single entry point for numeric attribute edits (Geometry Spreadsheet,
 // MCP set_mesh_attribute_values): validates the edit and returns the undoable
-// operation - Move_mesh_vertices_operation for positions (it refreshes the
-// baked normals and the collision shape), Set_geometry_attribute_operation
+// operation - Move_mesh_vertices_operation for positions (it turns the stored
+// frames with the surface and rebuilds the collision shape), Set_geometry_attribute_operation
 // otherwise. `after` is parallel to `elements`, or one value for all of them.
 // Returns null with out_error set when the edit is invalid.
 [[nodiscard]] auto make_geometry_attribute_operation(

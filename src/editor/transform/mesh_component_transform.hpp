@@ -1,5 +1,8 @@
 #pragma once
 
+#include "transform/live_vertex_writer.hpp"
+
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_math/aabb.hpp"
 #include "erhe_scene/mesh.hpp"
 
@@ -10,8 +13,8 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -24,7 +27,7 @@ namespace erhe::geometry { class Geometry; }
 enum class Mesh_transform_mode : unsigned int;
 
 namespace erhe::scene_renderer { class Mesh_memory; }
-namespace erhe::primitive      { class Build_info; }
+namespace erhe::primitive      { class Build_info; class Primitive_render_shape; }
 
 namespace editor {
 
@@ -116,12 +119,10 @@ public:
     std::function<std::shared_ptr<erhe::geometry::Geometry>(const Scalar_input&)> rebuild{};
 };
 
-// Build_info for rebuilding a primitive of `geometry`, choosing the packed
-// vertex format from the geometry's own joint attributes (a skinned mesh keeps
-// its joint streams).
+// Build_info for rebuilding a primitive of `mesh`: a skinned mesh keeps its joint streams.
 [[nodiscard]] auto make_rebuild_build_info(
     erhe::scene_renderer::Mesh_memory& mesh_memory,
-    const erhe::geometry::Geometry&    geometry
+    const erhe::scene::Mesh&           mesh
 ) -> erhe::primitive::Build_info;
 
 // Drives the transform gizmo when a mesh component selection (vertex/edge/face) is
@@ -134,8 +135,8 @@ public:
 //   - update_anchor(): each idle frame, recompute the affected vertices + combined
 //     centroid and place the gizmo anchor (sets Transform_tool_shared::component_mode).
 //   - begin()/apply()/commit(): during a drag or numeric edit, snapshot each group's
-//     vertices once (begin), poke moved positions into the geometry + GPU vertex buffer
-//     each update (apply, like Paint_tool - visual feedback only), and on release queue a
+//     vertices once (begin), write moved positions and the frames turned with them into
+//     the geometry + GPU vertex buffers each update (apply), and on release queue a
 //     Move_mesh_vertices_operation per group (wrapped in a Compound_operation when more
 //     than one) that does the authoritative rebuild and provides undo/redo (commit).
 //
@@ -211,9 +212,15 @@ private:
         // geometry); cancel of an in-place edit restores this.
         erhe::math::Aabb                          before_bounding_box;
         // The renderable mesh's per-joint boxes at begin() (skinned meshes;
-        // write_vertex() grows them with the dragged vertices), restored with
+        // update_group_bounds() grows them with the dragged vertices), restored with
         // before_bounding_box on cancel. Assigned at begin(), capacity kept.
         std::vector<erhe::math::Aabb>             before_joint_bounding_boxes;
+
+        // Live writes: the index of the group's entry in m_geometry_edits and the build it
+        // writes (null: an earlier group writes the same one, or there is none).
+        std::optional<std::size_t>                               geometry_edit;
+        std::shared_ptr<erhe::primitive::Primitive_render_shape> live_render_shape;
+        Live_vertex_writer                                       vertex_writer;
 
         // The Primitive begin() bracketed with an optimization hold (null when
         // none was taken). Released via release_optimization_hold() on exactly
@@ -244,6 +251,18 @@ private:
         // Scalar path: this group's slide vertices are
         // m_slide_vertices[slide_offset + i], parallel to `vertices`.
         std::size_t                   slide_offset{0};
+    };
+
+    // The live state of one Geometry, for every group on it, made by the first step that moves
+    // something. The frames are captured once, so no step builds on the result of another.
+    class Geometry_edit
+    {
+    public:
+        std::shared_ptr<erhe::geometry::Geometry> geometry;
+        std::vector<GEO::index_t>                 vertices;     // of its groups, ascending, each once
+        std::vector<glm::vec3>                    before_local; // parallel to vertices
+        erhe::geometry::Frame_carry               frames;
+        bool                                      is_extruded{false}; // built by an extrude or a topology step
     };
 
     // One vertex of a scalar edit. Edge slide: side[0] / side[1] are the
@@ -291,17 +310,23 @@ private:
 
     // Fork-on-first-move of every group whose geometry is shared (fork mode).
     void fork_shared_groups(App_context& context);
-    // Writes one vertex position into the geometry and the GPU buffers.
-    void write_vertex(App_context& context, const Group& group, GEO::index_t vertex, const glm::vec3& local_position);
+    // Makes m_geometry_edits and finds the GPU vertices of every group. No-op after the first call.
+    void begin_live_writes(App_context& context);
+    // After the positions of every group are in the geometry: writes the frames of `state` into it,
+    // then positions and frames into every GPU copy, as the commit's rebuild would.
+    void write_live_state(App_context& context, erhe::geometry::Frame_carry_state state);
+    void write_frames    (Geometry_edit& edit, erhe::geometry::Frame_carry_state state);
+    // Grows the bounds of the group's build with the vertices of its geometry edit.
+    static void update_group_bounds(const Group& group, const Geometry_edit& edit);
     // The group's mesh re-reads its primitive bounds (Mesh::notify_primitive_bounds_changed).
     static void notify_group_bounds(const Group& group);
-    // Re-samples the corner texcoords of the facets around this group's slid
-    // vertices at their new positions (section 4.6 "correct UVs") into out.
-    void collect_corrected_texcoords(const Group& group, std::vector<Corner_texcoord_change>& out);
+    // Re-samples the corner texcoords of the facets around the slid vertices at
+    // their new positions (section 4.6 "correct UVs") into out.
+    void collect_corrected_texcoords(const Geometry_edit& edit, std::vector<Corner_texcoord_change>& out);
+    // Puts the positions, frames, GPU vertices and bounds the drag wrote back to their state at begin().
+    // An extruded geometry is left as it is: cancel drops it and the commit keeps it.
+    void revert_live_writes(App_context& context);
     // True when a vertex of the group is off its captured start position.
-    // Puts the vertex positions, GPU positions and normals, and bounds the drag
-    // wrote into the edited primitive back to their state at begin().
-    void revert_live_writes(App_context& context, Group& group);
     [[nodiscard]] auto has_moved_vertex(const Group& group) const -> bool;
 
     // True if any mesh OTHER than `mesh` references `geometry` in the scene.
@@ -319,22 +344,7 @@ private:
     // per-vertex normals) so apply() can slide each vertex along its own normal.
     void extrude_group(App_context& context, Group& group);
 
-    void enqueue_gpu_position(App_context& context, const Group& group, GEO::index_t vertex, const glm::vec3& local_position);
-
-    // Patch the edge-line vertex buffer endpoints for the edges incident to this moved
-    // vertex, so the content wide-line renderer (which reads that separate buffer, not
-    // the main vertex buffer) follows the drag live instead of snapping only on commit.
-    void enqueue_gpu_edge_line_positions(App_context& context, const Group& group, GEO::index_t vertex, const glm::vec3& local_position);
-
-    // Recompute and re-upload the content + smooth normal attributes for the faces
-    // incident to this group's moved vertices, so involved faces (and the new faces
-    // created by extrude) are shaded with valid normals during the active drag, matching
-    // what the commit rebuild produces (so there is no shading pop on release).
-    // Normal_source::stored_attributes instead writes what the primitive builder
-    // wrote from the geometry's normal attributes: cancel() restores the built state.
-    enum class Normal_source : unsigned int { live_positions = 0, stored_attributes = 1 };
-    void update_group_normals(App_context& context, Group& group, Normal_source source);
-
+    std::vector<Geometry_edit> m_geometry_edits; // empty until something moves
     std::vector<Group>  m_groups;        // persistent scratch, cleared per gather()
     bool                m_active{false};
     bool                m_extrude{false};       // captured at begin(): mode is any Extrude (plain / group / vertex)
@@ -368,11 +378,6 @@ private:
     std::vector<std::pair<GEO::index_t, std::size_t>>  m_texcoord_lookup;       // (vertex, index in group), sorted
     std::vector<glm::vec2>                             m_texcoord_polygon;
     std::vector<float>                                 m_texcoord_weights;
-
-    // Per-frame scratch for update_group_normals(), kept across frames so the live
-    // normal update performs no steady-state heap allocation (cleared, capacity kept).
-    std::vector<GEO::index_t>                 m_normal_scratch_facets;
-    std::unordered_map<GEO::index_t, glm::vec3> m_normal_smooth_cache;
 };
 
 }

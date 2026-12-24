@@ -81,6 +81,10 @@ void Command_buffer_impl::upload_to_buffer(const Buffer& /*buffer*/, std::size_t
 {
 }
 
+void Command_buffer_impl::upload_regions_to_buffer(const Buffer& /*buffer*/, std::span<const Buffer_upload_region> /*regions*/, std::span<const std::uint8_t> /*data*/)
+{
+}
+
 auto Command_buffer_impl::try_upload_to_buffer(const Buffer& /*buffer*/, std::size_t /*offset*/, const void* /*data*/, std::size_t /*length*/, std::size_t /*staging_capacity_byte_count*/) -> bool
 {
     return true;

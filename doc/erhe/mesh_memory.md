@@ -202,6 +202,9 @@ Geometry build code calls into the sinks via `Buffer_info`:
   via `pool_id` and enqueue the upload through `m_buffer_transfer_queue`.
 - `vertex_writer_ready` / `index_writer_ready` -- same path for the writer
   flow that drains a `Vertex_buffer_writer` / `Index_buffer_writer`.
+- `enqueue_vertex_data_regions` -- scattered pieces of one vertex buffer as one
+  interactive upload, copied from the caller's buffers; a live vertex edit uses
+  it once per vertex stream and step.
 
 `flush(command_buffer)` drains the INTERACTIVE transfer queue in full, and
 also applies pending pool frees (below). Entries are recorded in enqueue

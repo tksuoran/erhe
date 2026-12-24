@@ -24,6 +24,7 @@
 #include "erhe_scene/scene.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 
 #include <algorithm>
@@ -35,96 +36,6 @@ using erhe::geometry::make_convex_hull;
 
 namespace editor {
 
-namespace {
-
-// A vertex move leaves the geometry's baked normal attributes (facet_normal,
-// corner_normal, vertex_normal, vertex_normal_smooth) stale, and the primitive
-// builder prefers those stored attributes over computing from positions. Recompute
-// them from the moved positions so shading follows the new surface. Only attributes
-// that already exist are refreshed (preserving which attributes the mesh carries);
-// per-corner hard-edge shading is collapsed to smooth - a known limitation.
-void refresh_geometry_normals(erhe::geometry::Geometry& geometry)
-{
-    GEO::Mesh&                       mesh       = geometry.get_mesh();
-    erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
-
-    erhe::geometry::compute_facet_normals          (mesh, attributes);
-    erhe::geometry::compute_mesh_vertex_normal_smooth(mesh, attributes);
-
-    for (GEO::index_t vertex = 0, end = mesh.vertices.nb(); vertex < end; ++vertex) {
-        if (attributes.vertex_normal.try_get(vertex).has_value()) {
-            attributes.vertex_normal.set(vertex, attributes.vertex_normal_smooth.get(vertex));
-        }
-    }
-    for (GEO::index_t corner = 0, end = mesh.facet_corners.nb(); corner < end; ++corner) {
-        if (attributes.corner_normal.try_get(corner).has_value()) {
-            const GEO::index_t vertex = mesh.facet_corners.vertex(corner);
-            attributes.corner_normal.set(corner, attributes.vertex_normal_smooth.get(vertex));
-        }
-    }
-}
-
-} // anonymous namespace
-
-namespace {
-
-template <typename T>
-void capture_attribute(const erhe::geometry::Attribute_present<T>& attribute, const GEO::index_t count, std::vector<T>& values, std::vector<bool>& present)
-{
-    values.resize(count);
-    present.resize(count);
-    for (GEO::index_t i = 0; i < count; ++i) {
-        const bool has = attribute.has(i);
-        present[i] = has;
-        values [i] = has ? attribute.attribute[i] : T{};
-    }
-}
-
-template <typename T>
-void restore_attribute(erhe::geometry::Attribute_present<T>& attribute, const std::vector<T>& values, const std::vector<bool>& present)
-{
-    for (GEO::index_t i = 0, end = static_cast<GEO::index_t>(values.size()); i < end; ++i) {
-        if (present[i]) {
-            attribute.set(i, values[i]);
-        } else {
-            attribute.unset(i);
-        }
-    }
-}
-
-} // anonymous namespace
-
-void Geometry_normals_snapshot::capture(const erhe::geometry::Geometry& geometry)
-{
-    const GEO::Mesh&                       mesh       = geometry.get_mesh();
-    const erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
-    capture_attribute(attributes.facet_normal,         mesh.facets.nb(),        m_facet_normal,         m_facet_normal_present);
-    capture_attribute(attributes.vertex_normal,        mesh.vertices.nb(),      m_vertex_normal,        m_vertex_normal_present);
-    capture_attribute(attributes.vertex_normal_smooth, mesh.vertices.nb(),      m_vertex_normal_smooth, m_vertex_normal_smooth_present);
-    capture_attribute(attributes.corner_normal,        mesh.facet_corners.nb(), m_corner_normal,        m_corner_normal_present);
-}
-
-void Geometry_normals_snapshot::restore(erhe::geometry::Geometry& geometry) const
-{
-    erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
-    restore_attribute(attributes.facet_normal,         m_facet_normal,         m_facet_normal_present);
-    restore_attribute(attributes.vertex_normal,        m_vertex_normal,        m_vertex_normal_present);
-    restore_attribute(attributes.vertex_normal_smooth, m_vertex_normal_smooth, m_vertex_normal_smooth_present);
-    restore_attribute(attributes.corner_normal,        m_corner_normal,        m_corner_normal_present);
-}
-
-void Geometry_normals_snapshot::clear()
-{
-    m_facet_normal                = {};
-    m_facet_normal_present        = {};
-    m_vertex_normal               = {};
-    m_vertex_normal_present       = {};
-    m_vertex_normal_smooth        = {};
-    m_vertex_normal_smooth_present = {};
-    m_corner_normal               = {};
-    m_corner_normal_present       = {};
-}
-
 Move_mesh_vertices_operation::Move_mesh_vertices_operation(Parameters&& parameters)
     : m_parameters{std::move(parameters)}
 {
@@ -135,19 +46,72 @@ Move_mesh_vertices_operation::Move_mesh_vertices_operation(Parameters&& paramete
     );
 }
 
-void Move_mesh_vertices_operation::write_geometry(const State state)
+auto Move_mesh_vertices_operation::capture() -> bool
 {
-    const std::vector<glm::vec3>& positions = (state == State::after) ? m_parameters.after_positions : m_parameters.before_positions;
-    GEO::Mesh& geo_mesh = m_parameters.geometry->get_mesh();
-    for (std::size_t i = 0, end = m_parameters.vertices.size(); i < end; ++i) {
-        const glm::vec3& p = positions[i];
-        set_pointf(geo_mesh.vertices, m_parameters.vertices[i], GEO::vec3f{p.x, p.y, p.z});
+    erhe::geometry::Geometry& geometry = *m_parameters.geometry.get();
+    const GEO::Mesh&          geo_mesh = geometry.get_mesh();
+    m_before_positions.clear();
+    m_before_positions.reserve(m_parameters.vertices.size());
+    for (const GEO::index_t vertex : m_parameters.vertices) {
+        if (vertex >= geo_mesh.vertices.nb()) {
+            set_refused(fmt::format("vertex {} out of range", vertex));
+            return false;
+        }
+        m_before_positions.push_back(get_pointf(geo_mesh.vertices, vertex));
     }
-    erhe::geometry::Mesh_attributes& attributes = m_parameters.geometry->get_attributes();
+    m_before_texcoords.clear();
+    m_before_texcoords.reserve(m_parameters.corner_texcoords.size());
     for (const Corner_texcoord_change& change : m_parameters.corner_texcoords) {
-        const glm::vec2& texcoord = (state == State::after) ? change.after : change.before;
-        attributes.corner_texcoord(change.set).set(change.corner, GEO::vec2f{texcoord.x, texcoord.y});
+        if (change.corner >= geo_mesh.facet_corners.nb()) {
+            set_refused(fmt::format("corner {} out of range", change.corner));
+            return false;
+        }
+        m_before_texcoords.push_back(geometry.get_attributes().corner_texcoord(change.set).try_get(change.corner));
     }
+    if (!geometry.has_connectivity()) {
+        geometry.update_connectivity();
+    }
+    return true;
+}
+
+void Move_mesh_vertices_operation::apply_move()
+{
+    erhe::geometry::Geometry&        geometry   = *m_parameters.geometry.get();
+    erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
+    erhe::geometry::Frame_carry      frames; // large, so it does not stay on the undo stack
+    frames.capture(geometry, m_parameters.vertices);
+    for (std::size_t i = 0, end = m_parameters.vertices.size(); i < end; ++i) {
+        const glm::vec3& after = m_parameters.after_positions[i];
+        set_pointf(geometry.get_mesh().vertices, m_parameters.vertices[i], GEO::vec3f{after.x, after.y, after.z});
+    }
+    for (const Corner_texcoord_change& change : m_parameters.corner_texcoords) {
+        attributes.corner_texcoord(change.set).set(change.corner, GEO::vec2f{change.after.x, change.after.y});
+    }
+    frames.update(geometry.get_mesh());
+    frames.write(attributes, erhe::geometry::Frame_carry_state::after);
+    frames.get_changed_before_values(m_before_frames);
+}
+
+void Move_mesh_vertices_operation::restore_geometry()
+{
+    erhe::geometry::Geometry&        geometry   = *m_parameters.geometry.get();
+    erhe::geometry::Mesh_attributes& attributes = geometry.get_attributes();
+    for (std::size_t i = 0, end = m_parameters.vertices.size(); i < end; ++i) {
+        set_pointf(geometry.get_mesh().vertices, m_parameters.vertices[i], m_before_positions[i]);
+    }
+    for (std::size_t i = 0, end = m_parameters.corner_texcoords.size(); i < end; ++i) {
+        const Corner_texcoord_change&                  change   = m_parameters.corner_texcoords[i];
+        erhe::geometry::Attribute_present<GEO::vec2f>& texcoord = attributes.corner_texcoord(change.set);
+        if (m_before_texcoords[i].has_value()) {
+            texcoord.set(change.corner, m_before_texcoords[i].value());
+        } else {
+            texcoord.unset(change.corner);
+        }
+    }
+    m_before_frames.restore(attributes);
+    m_before_frames.clear();
+    m_before_positions = {};
+    m_before_texcoords = {};
 }
 
 void Move_mesh_vertices_operation::execute(App_context& context)
@@ -156,7 +120,7 @@ void Move_mesh_vertices_operation::execute(App_context& context)
         set_error("Move_mesh_vertices_operation: mesh or geometry is null");
         return;
     }
-    if ((m_parameters.after_positions.size() != m_parameters.vertices.size()) || (m_parameters.before_positions.size() != m_parameters.vertices.size())) {
+    if (m_parameters.after_positions.size() != m_parameters.vertices.size()) {
         set_error("Move_mesh_vertices_operation: position count mismatch");
         return;
     }
@@ -171,16 +135,24 @@ void Move_mesh_vertices_operation::execute(App_context& context)
     // throws "resource deadlock would occur".
     std::unique_lock<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{item_host->item_host_mutex};
 
-    if (m_parameters.primitive_index >= m_parameters.mesh->get_primitives().size()) {
-        set_error("Move_mesh_vertices_operation: primitive index out of range");
+    const std::vector<erhe::scene::Mesh_primitive>& primitives = m_parameters.mesh->get_primitives();
+    const std::size_t                               index      = m_parameters.primitive_index;
+    if (
+        (index >= primitives.size()) || !primitives[index].primitive || !primitives[index].primitive->render_shape ||
+        (primitives[index].primitive->render_shape->get_geometry_const() != m_parameters.geometry)
+    ) {
+        set_refused(fmt::format("mesh '{}' primitive {} has another geometry than the move was made for", m_parameters.mesh->get_name(), index));
+        return;
+    }
+    // Of the primitive this execute replaces: an earlier queued frame edit may have changed it.
+    const erhe::primitive::Normal_style normal_style = primitives[index].primitive->render_shape->get_normal_style();
+    if (!capture()) {
         return;
     }
 
     // Topology is unchanged: no connect, which would renumber corners and
     // invalidate the stored component indices.
-    m_before_normals.capture(*m_parameters.geometry);
-    write_geometry(State::after);
-    refresh_geometry_normals(*m_parameters.geometry);
+    apply_move();
 
     // One new Primitive for the (unchanged) Geometry object, shared across
     // every mesh that references it. With worker contexts the optimized
@@ -196,7 +168,7 @@ void Move_mesh_vertices_operation::execute(App_context& context)
     std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
     // The rebuilt primitive keeps the LOD request of the one it replaces.
     new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
-    const bool renderable_ok = new_primitive->make_renderable_mesh(build_info, m_parameters.normal_style);
+    const bool renderable_ok = new_primitive->make_renderable_mesh(build_info, normal_style);
     const bool raytrace_ok   = new_primitive->make_raytrace();
     ERHE_VERIFY(renderable_ok && raytrace_ok);
 
@@ -272,8 +244,7 @@ void Move_mesh_vertices_operation::undo(App_context& context)
     }
     std::unique_lock<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{item_host->item_host_mutex};
 
-    write_geometry(State::before);
-    m_before_normals.restore(*m_parameters.geometry);
+    restore_geometry();
     restore_mesh_primitives(
         context,
         m_before_primitives,
@@ -296,7 +267,6 @@ void Move_mesh_vertices_operation::undo(App_context& context)
     // The restored primitives are live again; redo captures them anew.
     m_before_primitives.clear();
     m_before_physics.clear();
-    m_before_normals.clear();
 
     const bool background_optimize =
         lost_optimized_variant &&
