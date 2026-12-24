@@ -236,4 +236,4 @@ erhe_target_settings(${_target} "erhe/tests")
 
 add_dependencies(erhe_tests ${_target})
 
-erhe_add_test(${_target} SHARDS 10)
+erhe_add_test(${_target} SHARDS 24)
