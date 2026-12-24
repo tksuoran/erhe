@@ -68,6 +68,10 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
   - Typing the first corner's value into a "mixed" Properties component is no edit, so the other corners keep theirs.
   - `prepare_geometry_buffer_mesh()` makes the Geometry before its early returns, and returns false for a complete shape without one.
   - Not reviewed: list building, `assign_gizmos()` and drawing of `mesh_frame_overlay.cpp`, `corner_mark.cpp`, `protractor.cpp`, the line shaders, the sphere math of the tip drag.
+- **S11c Restore Last Selection:** after S11b, coded by Opus (ruling "Restore selection").
+  - A command on Shift+Escape and Edit > Restore Last Selection brings back what `Selection::deselect_all()` last removed: the items with the active item, the mesh components with their mode, and the points of a curve or lattice. A click on empty space and Alt+A count too, since they lose a selection the same way; a deselect of nothing keeps what is remembered.
+  - It is no undo entry. What is gone or changed since is left out: removed items, closed scenes, and components of a mesh whose Geometry was replaced (`Mesh_component_selection::is_live()`). What is remembered holds no item alive.
+  - It is refused as Escape is, during a drag and while another window has the edit focus.
 - **S12 Final pass:** documentation, changelog and the full test runs below.
 
 ## Risks
@@ -109,3 +113,4 @@ The user, 2026-12-24: "proceed as recommended".
 - **Checks wait** (the user, 2026-12-24): "Skip your verification runs until I am happy with how the gizmo looks and feels". Steps are built and handed over for a try; the skipped checks run once the user approves the gizmo, before review R3. The user approved the gizmo the same day: "Looks good now".
 - **Hover ray** (the user, 2026-12-24): "The hover ray is now in the way when editing normals. It gets very thick close to surface." It has settings for line width, in pixels or scaled with 3D, and for the mesh hit and grid hit colors.
 - **Escape** (the user, 2026-12-24): "Also make it so that pressing Esc deselects everything".
+- **Restore selection** (the user, 2026-12-24, told that a deselect is not undoable and offered a command that brings the selection back): "Restore last selection command is ok". The key and the menu entry are the agent's choice.
