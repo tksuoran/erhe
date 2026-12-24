@@ -10297,6 +10297,149 @@
     "name": "set_mesh_attribute_values"
   },
   {
+    "description": "Read the tangent frames of mesh corners (doc/erhe/geometry.md \"Corner frames\"). Address them with exactly one of corners, vertices, facets or edges (at most 4096 corners per call). Each corner reports corner, vertex, facet, the orthonormal frame it shows under the primitive's normal_style (normal, tangent, handedness, bitangent) and stored: which of the three values the corner carries itself.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "scene_name": {
+          "type": "string",
+          "description": "Name of the scene"
+        },
+        "node_id": {
+          "type": "integer",
+          "description": "Node ID (preferred over node_name when both given)"
+        },
+        "node_name": {
+          "type": "string",
+          "description": "Node name (used when node_id is absent)"
+        },
+        "primitive_index": {
+          "type": "integer",
+          "description": "Mesh primitive index (default 0)"
+        },
+        "corners": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Corner indices"
+        },
+        "vertices": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Vertex indices: every corner of each"
+        },
+        "facets": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Facet indices: every corner of each"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "description": "[v0, v1] vertex pairs: the corners at both end vertices in the edge's adjacent facets"
+        }
+      },
+      "required": [
+        "scene_name"
+      ]
+    },
+    "name": "get_mesh_corner_frames"
+  },
+  {
+    "description": "Set the normals or whole tangent frames of mesh corners as one undoable operation (doc/editor/operations.md \"Corner frame edits\"). Address the corners as for get_mesh_corner_frames and give either normal (optionally with tangent and handedness) for all of them, or frames with one entry per corner. A primitive of another normal style becomes corner_normals, keeping the normals of the other corners, in the same undo entry. Skinned and locked meshes and meshes without a geometry are refused. The operation is queued and runs on the next frame.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "scene_name": {
+          "type": "string",
+          "description": "Name of the scene"
+        },
+        "node_id": {
+          "type": "integer",
+          "description": "Node ID (preferred over node_name when both given)"
+        },
+        "node_name": {
+          "type": "string",
+          "description": "Node name (used when node_id is absent)"
+        },
+        "primitive_index": {
+          "type": "integer",
+          "description": "Mesh primitive index (default 0)"
+        },
+        "corners": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Corner indices"
+        },
+        "vertices": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Vertex indices: every corner of each"
+        },
+        "facets": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Facet indices: every corner of each"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "description": "[v0, v1] vertex pairs: the corners at both end vertices in the edge's adjacent facets"
+        },
+        "normal": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Normal for every addressed corner; alone, each corner keeps its tangent made square to it"
+        },
+        "tangent": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Tangent for every addressed corner; with normal and handedness"
+        },
+        "handedness": {
+          "type": "number",
+          "description": "+1 or -1; with tangent"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "One {normal} or {normal, tangent, handedness} per addressed corner, in the order get_mesh_corner_frames lists them"
+        }
+      },
+      "required": [
+        "scene_name"
+      ]
+    },
+    "name": "set_mesh_corner_frames"
+  },
+  {
     "description": "Paint one channel of a mesh primitive's vertex color (corner_color_0) with one channel brush stroke (doc/editor/tools.md \"Channel painting\"): a dab at each world-space center, in order. A dab blends each vertex within radius (node world transform applied) from its value before the stroke toward target by alpha = strength * falloff, falloff 3p^2 - 2p^3 with p = 1 - distance / radius; mix: target * alpha + before * (1 - alpha), add: before + target * alpha, subtract: before - target * alpha, clamped to [0, 1]. The stroke keeps per vertex the greatest alpha its dabs reached and blends only where a dab exceeds it, so overlapping dabs converge to the target. Every corner of a changed vertex takes the vertex's value (its first corner's value before the stroke) in the channel; the other three channels keep their values. One undo entry (a Paint colors operation), queued and run on the next frame. A primitive without a Geometry is refused. Read values back with get_mesh_attribute_values domain=corner attributes=[\"corner_color_0\"].",
     "inputSchema": {
       "properties": {

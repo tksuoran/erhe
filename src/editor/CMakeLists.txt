@@ -799,6 +799,8 @@ erhe_target_sources_grouped(
     operations/merge_operation.hpp
     operations/merge_static_subtree_operation.cpp
     operations/merge_static_subtree_operation.hpp
+    operations/corner_frame_edit.cpp
+    operations/corner_frame_edit.hpp
     operations/mesh_primitive_swap.cpp
     operations/mesh_primitive_swap.hpp
     operations/mesh_operation.cpp

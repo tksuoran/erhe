@@ -96,7 +96,9 @@ Core-payload contract when this extension is present:
 
 Presence on a primitive rebuilds `erhe::geometry::Geometry` from the rings
 and attribute dump; the dump is applied verbatim (bit-exact) and
-`Geometry::process()` runs only for genuinely missing derived data.
+`Geometry::process()` runs only for genuinely missing derived data. The
+connectivity tables (corners of a vertex, facet of a corner, facets of an
+edge) are not stored: the reader rebuilds them from the rings and edges.
 Absence keeps the plain triangle-soup import path. Detection is
 per-primitive: one glTF mesh may mix geometry-normative and soup-only
 primitives.

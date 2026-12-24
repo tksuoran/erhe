@@ -35,7 +35,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 ## Steps
 
 - **S1 Frame library:** built (`doc/erhe/geometry.md` "Corner frames"). For S4: `Frame_carry::capture()` runs while the mesh has its positions from before the move, once per drag. The corner sets need `process_flag_build_edges`.
-- **S2 Operation and MCP:** `Set_geometry_attribute_operation` handles several attributes in one undo entry; MCP tools get and set corner frames. First usable editing, by script. Check: new `scripts/normal_edit_verify.py --only numeric`, covering GPU bytes, undo and glTF scene save / open.
+- **S2 Operation and MCP:** built (`doc/editor/operations.md` "Corner frame edits"). `make_set_corner_frames_operation()` is the entry point for S7, S9 and S10. For S4: `Move_mesh_vertices_operation` still reads its before state when it is made, not at its first execute.
 - **S3 Curvature debug shader:** see below; independent of S1 and S2 apart from its live-edit check, which runs after S7.
 - **S4 Vertex moves keep frames:** `move_mesh_vertices_operation.*`, `mesh_component_transform.cpp`. Check: a held box vertex drag matches the committed result, and hard edges stay.
 - **S5 Corner selection:** a corner mode, picking one corner among several at a point, overlay, spreadsheet and MCP. Check: `--only corner` plus the affected `mesh_modeling_verify.py` sections.
@@ -60,7 +60,8 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 
 - Corner mode touches many places in the large selection tool, so S5 reruns its existing checks.
 - S4 changes every vertex move; the S1 tests pin smooth meshes to today's result.
-- Not yet traced: how brush instances share geometry, and when graph and kit meshes regenerate. S2 settles both before the gizmo work.
+- Instances of one brush at one scale share the brush's Geometry and Primitive. An in-place edit changes every instance in the scene, and the brush's Geometry without rebuilding the brush's own Primitive, so later instances draw stale buffers. S7 forks shared geometry the way a component move does, and its check includes a brush instance.
+- A graph output is replaced at every new evaluation, and a kit piece on a parameter change and at scene load; hand edits are then lost without a message (ruling Q8).
 
 ## Harness
 

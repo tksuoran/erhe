@@ -13,7 +13,6 @@ namespace erhe::geometry {
 namespace {
 
 constexpr float       c_min_direction_length = 1.0e-5f; // a shorter sum of unit normals has no direction
-constexpr float       c_min_tangent_sine     = 1.0e-2f; // a tangent closer to the normal is near parallel
 constexpr float       c_same_normal_error    = 3.0e-6f; // squared distance of unit vectors 0.1 degrees apart
 constexpr std::size_t c_no_index             = std::numeric_limits<std::size_t>::max();
 constexpr std::size_t c_no_fan               = c_no_index;     // Fan::partner: the fan's own facets alone

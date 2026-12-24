@@ -616,6 +616,8 @@ private:
     auto query_mesh_geometry_info             (const nlohmann::json& args) -> std::string;
     auto query_mesh_attribute_values          (const nlohmann::json& args) -> std::string;
     auto action_set_mesh_attribute_values     (const nlohmann::json& args) -> std::string;
+    auto query_mesh_corner_frames             (const nlohmann::json& args) -> std::string;
+    auto action_set_mesh_corner_frames        (const nlohmann::json& args) -> std::string;
     auto action_paint_vertex_channel          (const nlohmann::json& args) -> std::string;
     auto action_fill_vertex_channel           (const nlohmann::json& args) -> std::string;
     auto action_invert_vertex_channel         (const nlohmann::json& args) -> std::string;

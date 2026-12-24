@@ -116,6 +116,24 @@ auto read_geometry_attribute(
     return result;
 }
 
+auto make_geometry_edit_build_info(App_context& context, const erhe::scene::Mesh& mesh) -> erhe::primitive::Build_info
+{
+    return erhe::primitive::Build_info{
+        .primitive_types = {
+            .fill_triangles          = true,
+            .fill_triangles_expanded = true,
+            .edge_lines              = true,
+            .corner_points           = true,
+            .centroid_points         = true
+        },
+        // Skinned meshes must rebuild into the skinned vertex format or the
+        // GPU streams silently lose their joints.
+        .buffer_info = mesh.skin
+            ? context.mesh_memory->make_skinned_primitive_buffer_info()
+            : context.mesh_memory->make_primitive_buffer_info()
+    };
+}
+
 auto make_geometry_attribute_operation(
     App_context&                                 context,
     const std::shared_ptr<erhe::scene::Mesh>&    mesh,
@@ -154,35 +172,17 @@ auto make_geometry_attribute_operation(
         return {};
     }
 
-    std::vector<Geometry_attribute_value> before_values;
     std::vector<Geometry_attribute_value> after_values;
-    before_values.reserve(elements.size());
-    after_values .reserve(elements.size());
+    after_values.reserve(elements.size());
     for (std::size_t i = 0, end = elements.size(); i < end; ++i) {
-        const std::optional<Geometry_attribute_value> before = read_geometry_attribute(*geometry.get(), attribute, elements[i]);
-        if (!before.has_value()) {
+        if (!read_geometry_attribute(*geometry.get(), attribute, elements[i]).has_value()) {
             out_error = fmt::format("unknown attribute '{}' or element {} out of range", attribute, elements[i]);
             return {};
         }
-        before_values.push_back(before.value());
         after_values.push_back((after.size() == 1) ? after.front() : after[i]);
     }
 
-    const erhe::primitive::Build_info build_info{
-        .primitive_types = {
-            .fill_triangles          = true,
-            .fill_triangles_expanded = true,
-            .edge_lines              = true,
-            .corner_points           = true,
-            .centroid_points         = true
-        },
-        // Skinned meshes must rebuild into the skinned vertex format or the
-        // GPU streams silently lose their joints.
-        .buffer_info = mesh->skin
-            ? context.mesh_memory->make_skinned_primitive_buffer_info()
-            : context.mesh_memory->make_primitive_buffer_info()
-    };
-    const erhe::primitive::Normal_style normal_style = primitive.render_shape->get_normal_style();
+    const erhe::primitive::Build_info   build_info   = make_geometry_edit_build_info(context, *mesh);
 
     if (attribute == c_position_attribute) {
         std::vector<glm::vec3> before_positions;
@@ -194,7 +194,7 @@ auto make_geometry_attribute_operation(
                 out_error = "a vertex position cannot be cleared";
                 return {};
             }
-            const std::array<double, 4>& b = before_values[i].components;
+            const std::array<double, 4> b = read_geometry_attribute(*geometry.get(), attribute, elements[i]).value().components;
             const std::array<double, 4>& a = after_values[i].components;
             before_positions.emplace_back(static_cast<float>(b[0]), static_cast<float>(b[1]), static_cast<float>(b[2]));
             after_positions .emplace_back(static_cast<float>(a[0]), static_cast<float>(a[1]), static_cast<float>(a[2]));
@@ -208,22 +208,29 @@ auto make_geometry_attribute_operation(
                 .before_positions = std::move(before_positions),
                 .after_positions  = std::move(after_positions),
                 .build_info       = build_info,
-                .normal_style     = normal_style
+                .normal_style     = primitive.render_shape->get_normal_style()
             }
         );
     }
 
+    std::vector<Geometry_attribute_change> changes;
+    changes.push_back(
+        Geometry_attribute_change{
+            .attribute     = std::string{attribute},
+            .elements      = elements,
+            .before_values = {},
+            .after_values  = std::move(after_values)
+        }
+    );
     return std::make_shared<Set_geometry_attribute_operation>(
         Set_geometry_attribute_operation::Parameters{
             .mesh            = mesh,
             .primitive_index = primitive_index,
             .geometry        = geometry,
-            .attribute       = std::string{attribute},
-            .elements        = elements,
-            .before_values   = std::move(before_values),
-            .after_values    = std::move(after_values),
+            .changes         = std::move(changes),
             .build_info      = build_info,
-            .normal_style    = normal_style
+            .normal_style    = {},
+            .description     = fmt::format("Set {} on {} elements", attribute, elements.size())
         }
     );
 }
@@ -231,27 +238,66 @@ auto make_geometry_attribute_operation(
 Set_geometry_attribute_operation::Set_geometry_attribute_operation(Parameters&& parameters)
     : m_parameters{std::move(parameters)}
 {
-    set_description(fmt::format("Set {} on {} elements", m_parameters.attribute, m_parameters.elements.size()));
+    set_description(std::string{m_parameters.description});
+}
+
+void Set_geometry_attribute_operation::complete_changes(
+    const erhe::geometry::Geometry&,
+    erhe::primitive::Normal_style,
+    std::vector<Geometry_attribute_change>&
+) const
+{
+}
+
+auto Set_geometry_attribute_operation::capture() -> bool
+{
+    const std::vector<erhe::scene::Mesh_primitive>& primitives = m_parameters.mesh->get_primitives();
+    const std::size_t                               index      = m_parameters.primitive_index;
+    if (
+        (index >= primitives.size()) || !primitives[index].primitive || !primitives[index].primitive->render_shape ||
+        (primitives[index].primitive->render_shape->get_geometry_const() != m_parameters.geometry)
+    ) {
+        set_refused(fmt::format("mesh '{}' primitive {} has another geometry than the edit was made for", m_parameters.mesh->get_name(), index));
+        return false;
+    }
+    m_normal_style_before = primitives[index].primitive->render_shape->get_normal_style();
+    m_normal_style_after  = m_parameters.normal_style.value_or(m_normal_style_before);
+    complete_changes(*m_parameters.geometry.get(), m_normal_style_before, m_parameters.changes);
+
+    for (Geometry_attribute_change& change : m_parameters.changes) {
+        if (change.after_values.size() != change.elements.size()) {
+            set_refused(fmt::format("attribute '{}': value count mismatch", change.attribute));
+            return false;
+        }
+        change.before_values.clear();
+        change.before_values.reserve(change.elements.size());
+        for (const GEO::index_t element : change.elements) {
+            const std::optional<Geometry_attribute_value> before = read_geometry_attribute(*m_parameters.geometry.get(), change.attribute, element);
+            if (!before.has_value()) {
+                set_refused(fmt::format("unknown attribute '{}' or element {} out of range", change.attribute, element));
+                return false;
+            }
+            change.before_values.push_back(before.value());
+        }
+    }
+    m_is_captured = true;
+    return true;
 }
 
 void Set_geometry_attribute_operation::execute(App_context& context)
 {
-    apply(context, m_parameters.after_values, Step::edit);
+    apply(context, Step::edit);
 }
 
 void Set_geometry_attribute_operation::undo(App_context& context)
 {
-    apply(context, m_parameters.before_values, Step::undo);
+    apply(context, Step::undo);
 }
 
-void Set_geometry_attribute_operation::apply(App_context& context, const std::vector<Geometry_attribute_value>& values, const Step step)
+void Set_geometry_attribute_operation::apply(App_context& context, const Step step)
 {
     if (!m_parameters.mesh || !m_parameters.geometry) {
         set_error("Set_geometry_attribute_operation: mesh or geometry is null");
-        return;
-    }
-    if (values.size() != m_parameters.elements.size()) {
-        set_error("Set_geometry_attribute_operation: value count mismatch");
         return;
     }
     erhe::scene::Node* node      = m_parameters.mesh.get();
@@ -265,29 +311,40 @@ void Set_geometry_attribute_operation::apply(App_context& context, const std::ve
     // (Paint_colors_operation::apply).
     std::unique_lock<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{item_host->item_host_mutex};
 
-    const bool found = visit_attribute(
-        *m_parameters.geometry.get(),
-        m_parameters.attribute,
-        [&]<typename T>(erhe::geometry::Attribute_present<T>& attribute_present, const std::size_t element_count) {
-            for (std::size_t i = 0, end = m_parameters.elements.size(); i < end; ++i) {
-                const GEO::index_t element = m_parameters.elements[i];
-                ERHE_VERIFY(element < element_count);
-                if (values[i].present) {
-                    attribute_present.set(element, to_attribute_value<T>(values[i]));
-                } else {
-                    attribute_present.unset(element);
+    if (!m_is_captured && !capture()) {
+        return;
+    }
+
+    bool feeds_render_stream = (m_normal_style_before != m_normal_style_after);
+    for (const Geometry_attribute_change& change : m_parameters.changes) {
+        const std::vector<Geometry_attribute_value>& values = (step == Step::edit) ? change.after_values : change.before_values;
+        const bool found = visit_attribute(
+            *m_parameters.geometry.get(),
+            change.attribute,
+            [&]<typename T>(erhe::geometry::Attribute_present<T>& attribute_present, const std::size_t element_count) {
+                for (std::size_t i = 0, end = change.elements.size(); i < end; ++i) {
+                    const GEO::index_t element = change.elements[i];
+                    ERHE_VERIFY(element < element_count);
+                    if (values[i].present) {
+                        attribute_present.set(element, to_attribute_value<T>(values[i]));
+                    } else {
+                        attribute_present.unset(element);
+                    }
                 }
             }
+        );
+        if (!found) {
+            set_error(fmt::format("Set_geometry_attribute_operation: unknown attribute '{}'", change.attribute));
+            return;
         }
-    );
-    if (!found) {
-        set_error(fmt::format("Set_geometry_attribute_operation: unknown attribute '{}'", m_parameters.attribute));
-        return;
+        if (change.attribute != erhe::geometry::c_edge_sharpness) {
+            feeds_render_stream = true;
+        }
     }
 
     // The crease sharpness feeds no render stream: nothing to rebuild, only
     // announce the in-place change.
-    if (m_parameters.attribute == erhe::geometry::c_edge_sharpness) {
+    if (!feeds_render_stream) {
         scene_lock.unlock();
         context.app_message_bus->mesh_geometry_changed.send_message(
             Mesh_geometry_changed_message{.mesh = m_parameters.mesh}
@@ -315,7 +372,7 @@ void Set_geometry_attribute_operation::apply(App_context& context, const std::ve
     std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
     // The rebuilt primitive keeps the LOD request of the one it replaces.
     new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
-    const bool renderable_ok = new_primitive->make_renderable_mesh(build_info, m_parameters.normal_style);
+    const bool renderable_ok = new_primitive->make_renderable_mesh(build_info, m_normal_style_after);
     const bool raytrace_ok   = new_primitive->make_raytrace();
     ERHE_VERIFY(renderable_ok && raytrace_ok);
 

@@ -175,6 +175,12 @@ The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `scripts/texture_graph_node_verify.py`, `scripts/texture_graph_smoke_test.py`) launch their headless editor through
 `prepared_asset_verify.Editor`.
 
+`scripts/normal_edit_verify.py` checks normal and tangent frame editing
+(`doc/editor/operations.md` "Corner frame edits"); `--only numeric` covers the
+MCP tools: Geometry values, GPU vertex bytes, undo and redo, addressing, the
+normal style change on a shared Geometry, refused input and a glTF scene save
+and open. It launches through `prepared_asset_verify.editor_client()`.
+
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,
 body poses and both ways to end a play (`doc/editor/physics.md` "Controls").
 Use `--only-gate` for operations and background work held during play,

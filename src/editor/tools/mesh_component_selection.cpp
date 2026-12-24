@@ -38,6 +38,20 @@ auto is_mesh_component_mode(const Mesh_component_mode mode) -> bool
            (mode == Mesh_component_mode::face);
 }
 
+auto get_component_edit_block(const erhe::scene::Mesh& mesh) -> Component_edit_block
+{
+    if (mesh.skin) {
+        return Component_edit_block::skinned;
+    }
+    if (mesh.is_lock_edit()) {
+        return Component_edit_block::edit_locked;
+    }
+    if (find_locking_kit_layout(mesh)) {
+        return Component_edit_block::locked_layout;
+    }
+    return Component_edit_block::none;
+}
+
 auto make_edge_key(const GEO::index_t a, const GEO::index_t b) -> Mesh_edge_key
 {
     return (a <= b) ? Mesh_edge_key{a, b} : Mesh_edge_key{b, a};
@@ -130,7 +144,7 @@ auto append_mesh_component_targets(
     if (!erhe::utility::test_bit_set(mesh->get_flag_bits(), erhe::Item_flags::content)) {
         return 0;
     }
-    if (mesh->skin || mesh->is_lock_edit() || find_locking_kit_layout(*mesh)) {
+    if (get_component_edit_block(*mesh) != Component_edit_block::none) {
         return 0;
     }
     std::size_t count = 0;

@@ -50,9 +50,21 @@ public:
     GEO::index_t                    element
 ) -> std::optional<Geometry_attribute_value>;
 
+// New values of one attribute on some of its elements.
+class Geometry_attribute_change
+{
+public:
+    std::string                           attribute;     // Mesh_attributes member name
+    std::vector<GEO::index_t>             elements;
+    std::vector<Geometry_attribute_value> before_values; // parallel to elements; the operation reads them
+    std::vector<Geometry_attribute_value> after_values;  // parallel to elements
+};
+
+// The build a rebuild after an in-place attribute edit uses.
+[[nodiscard]] auto make_geometry_edit_build_info(App_context& context, const erhe::scene::Mesh& mesh) -> erhe::primitive::Build_info;
+
 // The single entry point for numeric attribute edits (Geometry Spreadsheet,
-// MCP set_mesh_attribute_values): validates the edit, captures the before
-// values from the primitive's current Geometry and returns the undoable
+// MCP set_mesh_attribute_values): validates the edit and returns the undoable
 // operation - Move_mesh_vertices_operation for positions (it refreshes the
 // baked normals and the collision shape), Set_geometry_attribute_operation
 // otherwise. `after` is parallel to `elements`, or one value for all of them.
@@ -67,14 +79,17 @@ public:
     std::string&                                 out_error
 ) -> std::shared_ptr<Operation>;
 
-// Undoable edit of one Mesh_attributes attribute on a set of elements of one
-// Geometry. Like Paint_colors_operation it writes into the same Geometry
-// object (Mesh_component_selection entries keyed on it survive), rebuilds one
+// Undoable edit of Mesh_attributes values of one Geometry, any number of
+// attributes in one undo entry (doc/editor/operations.md). Like
+// Paint_colors_operation it writes into the same Geometry object
+// (Mesh_component_selection entries keyed on it survive), rebuilds one
 // Primitive and shares it across every mesh that references the Geometry, and
 // announces Mesh_geometry_changed_message; undo writes the values back and
 // restores the primitives the meshes held before. edge_sharpness feeds no render
-// stream (doc/erhe/subdivision_crease_edges.md), so its edit skips the
-// rebuild and only announces the change.
+// stream (doc/erhe/subdivision_crease_edges.md), so an edit of it alone skips
+// the rebuild and only announces the change.
+// The first execute reads the before values and the normal style from the state
+// it finds (earlier queued operations included); undo and redo reapply them.
 class Set_geometry_attribute_operation : public Operation
 {
 public:
@@ -84,12 +99,10 @@ public:
         std::shared_ptr<erhe::scene::Mesh>        mesh;
         std::size_t                               primitive_index{0};
         std::shared_ptr<erhe::geometry::Geometry> geometry;
-        std::string                               attribute;     // Mesh_attributes member name
-        std::vector<GEO::index_t>                 elements;
-        std::vector<Geometry_attribute_value>     before_values; // parallel to elements
-        std::vector<Geometry_attribute_value>     after_values;  // parallel to elements
+        std::vector<Geometry_attribute_change>    changes;
         erhe::primitive::Build_info               build_info;
-        erhe::primitive::Normal_style             normal_style{erhe::primitive::Normal_style::corner_normals};
+        std::optional<erhe::primitive::Normal_style> normal_style; // of the rebuilt primitive; empty keeps it
+        std::string                               description;
     };
 
     explicit Set_geometry_attribute_operation(Parameters&& parameters);
@@ -98,11 +111,25 @@ public:
     void execute(App_context& context) override;
     void undo   (App_context& context) override;
 
+protected:
+    // Called once, by the first execute under the scene lock: completes the after values from the state it finds.
+    virtual void complete_changes(
+        const erhe::geometry::Geometry&         geometry,
+        erhe::primitive::Normal_style           normal_style_before,
+        std::vector<Geometry_attribute_change>& changes
+    ) const;
+
 private:
+    // False refuses the operation; nothing has been written then.
+    [[nodiscard]] auto capture() -> bool;
+
     enum class Step : unsigned int { edit = 0, undo };
-    void apply(App_context& context, const std::vector<Geometry_attribute_value>& values, Step step);
+    void apply(App_context& context, Step step);
 
     Parameters                            m_parameters;
+    bool                                  m_is_captured        {false};
+    erhe::primitive::Normal_style         m_normal_style_before{erhe::primitive::Normal_style::corner_normals};
+    erhe::primitive::Normal_style         m_normal_style_after {erhe::primitive::Normal_style::corner_normals};
     // Held from execute to undo: the primitives the rebuild replaced.
     std::vector<Retained_mesh_primitives> m_before_primitives;
 };

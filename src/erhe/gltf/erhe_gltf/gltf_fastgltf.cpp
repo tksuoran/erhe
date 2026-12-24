@@ -6400,6 +6400,12 @@ private:
         // Recomputing would overwrite the dump and break the bit-exact
         // round-trip; processing runs only for genuinely missing data
         // (finalize_imported_meshes gates on missing edges).
+        // The connectivity tables are derived and not in the dump; without edges, finalize's build_edges() makes them.
+        geometry->update_connectivity();
+        if ((geometry->get_mesh().edges.nb() > 0) && !geometry->restore_edge_connectivity()) {
+            log_gltf->warn("ERHE_geometry: primitive '{}' edges do not match its facets - falling back to triangles", name);
+            return {};
+        }
         return std::make_shared<erhe::primitive::Primitive>(geometry);
     }
 

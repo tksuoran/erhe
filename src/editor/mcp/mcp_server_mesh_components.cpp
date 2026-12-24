@@ -6,6 +6,8 @@
 #include "level/kit_layout.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "operations/corner_frame_edit.hpp"
+#include "parsers/gltf_extensions_names.hpp"
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
@@ -38,6 +40,7 @@
 #include "transform/transform_tool.hpp"
 #include "transform/transform_tool_settings.hpp"
 
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/operation/dissolve.hpp"
 #include "erhe_geometry/operation/lattice_deform.hpp"
@@ -987,6 +990,276 @@ auto Mcp_server::action_set_mesh_attribute_values(const json& args) -> std::stri
         {"queued",    true},
         {"operation", description},
         {"elements",  elements.size()}
+    }).dump();
+}
+
+namespace {
+
+constexpr std::size_t c_max_addressed_corners = 4096;
+
+[[nodiscard]] auto parse_index(const json& value, const GEO::index_t count, const char* what, GEO::index_t& out_index, std::string& out_error) -> bool
+{
+    if (!value.is_number_unsigned() || (value.get<uint64_t>() >= count)) {
+        out_error = fmt::format("{} index {} out of range ({} count {})", what, value.dump(), what, count);
+        return false;
+    }
+    out_index = value.get<GEO::index_t>();
+    return true;
+}
+
+// The corners named by exactly one of corners / vertices / facets / edges; a corner named twice by elements is listed once.
+[[nodiscard]] auto parse_addressed_corners(
+    const json&                     args,
+    const erhe::geometry::Geometry& geometry,
+    std::vector<GEO::index_t>&      out_corners,
+    std::string&                    out_error
+) -> bool
+{
+    const GEO::Mesh& mesh = geometry.get_mesh();
+    const char* key       = nullptr;
+    int         key_count = 0;
+    for (const char* candidate : {"corners", "vertices", "facets", "edges"}) {
+        if (args.contains(candidate)) {
+            key = candidate;
+            ++key_count;
+        }
+    }
+    if ((key_count != 1) || !args[key].is_array() || args[key].empty()) {
+        out_error = "give exactly one non-empty array of corners, vertices, facets or edges ([v0, v1] pairs)";
+        return false;
+    }
+    const std::string_view kind{key};
+    if (!geometry.has_connectivity() || ((kind == "edges") && !geometry.has_edge_connectivity())) {
+        out_error = "the geometry has no connectivity";
+        return false;
+    }
+    const json& elements = args[key];
+    if (elements.size() > c_max_addressed_corners) {
+        out_error = fmt::format("too many {} (max {} per call)", kind, c_max_addressed_corners);
+        return false;
+    }
+
+    std::vector<bool>         is_listed(mesh.facet_corners.nb(), false);
+    std::vector<GEO::index_t> element_corners;
+    for (const json& element : elements) {
+        GEO::index_t index{0};
+        if (kind == "corners") {
+            if (!parse_index(element, mesh.facet_corners.nb(), "corner", index, out_error)) {
+                return false;
+            }
+            out_corners.push_back(index);
+            continue;
+        }
+        if (kind == "vertices") {
+            if (!parse_index(element, mesh.vertices.nb(), "vertex", index, out_error)) {
+                return false;
+            }
+            erhe::geometry::get_corners_of_vertex(geometry, index, element_corners);
+        } else if (kind == "facets") {
+            if (!parse_index(element, mesh.facets.nb(), "facet", index, out_error)) {
+                return false;
+            }
+            erhe::geometry::get_corners_of_facet(geometry, index, element_corners);
+        } else {
+            GEO::index_t v0{0};
+            GEO::index_t v1{0};
+            if (!element.is_array() || (element.size() != 2)) {
+                out_error = "each edge must be a [v0, v1] vertex-index pair";
+                return false;
+            }
+            if (!parse_index(element[0], mesh.vertices.nb(), "vertex", v0, out_error) || !parse_index(element[1], mesh.vertices.nb(), "vertex", v1, out_error)) {
+                return false;
+            }
+            const GEO::index_t edge = (v0 != v1) ? geometry.get_edge(v0, v1) : GEO::NO_EDGE;
+            if (edge == GEO::NO_EDGE) {
+                out_error = fmt::format("no such edge: [{}, {}]", v0, v1);
+                return false;
+            }
+            erhe::geometry::get_corners_of_edge(geometry, edge, element_corners);
+        }
+        for (const GEO::index_t corner : element_corners) {
+            if (!is_listed[corner]) {
+                is_listed[corner] = true;
+                out_corners.push_back(corner);
+            }
+        }
+    }
+    if (out_corners.empty()) {
+        out_error = fmt::format("the {} have no corners", kind);
+        return false;
+    }
+    return true;
+}
+
+[[nodiscard]] auto parse_vec3f(const json& object, const char* key, GEO::vec3f& out_value) -> bool
+{
+    const json& value = object[key];
+    if (!value.is_array() || (value.size() != 3) || !value[0].is_number() || !value[1].is_number() || !value[2].is_number()) {
+        return false;
+    }
+    out_value = GEO::vec3f{value[0].get<float>(), value[1].get<float>(), value[2].get<float>()};
+    return true;
+}
+
+[[nodiscard]] auto parse_corner_frame_request(const json& object, Corner_frame_edit& out_request, std::string& out_error) -> bool
+{
+    if (!object.is_object() || !object.contains("normal") || !parse_vec3f(object, "normal", out_request.normal)) {
+        out_error = "normal is required, an array of 3 numbers";
+        return false;
+    }
+    const float normal_length = GEO::length(out_request.normal);
+    if (!(normal_length > 0.0f) || !std::isfinite(normal_length)) {
+        out_error = "normal must be a finite, non-zero vector";
+        return false;
+    }
+    if (!object.contains("tangent") && !object.contains("handedness")) {
+        out_request.frame.reset();
+        return true;
+    }
+    GEO::vec3f tangent{};
+    if (!object.contains("tangent") || !object.contains("handedness") || !parse_vec3f(object, "tangent", tangent) || !object["handedness"].is_number()) {
+        out_error = "a frame takes both tangent (3 numbers) and handedness (+1 or -1)";
+        return false;
+    }
+    const double handedness = object["handedness"].get<double>();
+    out_request.frame = ((handedness == 1.0) || (handedness == -1.0))
+        ? make_corner_frame(out_request.normal, tangent, static_cast<float>(handedness))
+        : std::nullopt;
+    if (!out_request.frame.has_value()) {
+        out_error = "tangent must be a finite, non-zero vector not parallel to the normal, and handedness +1 or -1";
+        return false;
+    }
+    return true;
+}
+
+} // anonymous namespace
+
+auto Mcp_server::query_mesh_corner_frames(const json& args) -> std::string
+{
+    const std::string scene_name = args.value("scene_name", "");
+    Scene_root* sr = find_scene(scene_name);
+    if (sr == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*sr, args, "node_id", "node_name");
+    if (!node) {
+        return make_error_content("Node not found (give node_id or node_name)");
+    }
+    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    std::shared_ptr<erhe::scene::Mesh>        mesh;
+    std::shared_ptr<erhe::geometry::Geometry> geometry;
+    if (!resolve_mesh_geometry(node, primitive_index, mesh, geometry)) {
+        return make_error_content("Node has no mesh geometry at primitive_index " + std::to_string(primitive_index) + ": " + node->get_name());
+    }
+    std::vector<GEO::index_t> corners;
+    std::string               error;
+    if (!parse_addressed_corners(args, *geometry, corners, error)) {
+        return make_error_content("get_mesh_corner_frames: " + error);
+    }
+    if (corners.size() > c_max_addressed_corners) {
+        return make_error_content(fmt::format("get_mesh_corner_frames: {} corners addressed (max {} per call)", corners.size(), c_max_addressed_corners));
+    }
+
+    const erhe::primitive::Normal_style     normal_style = mesh->get_primitives()[primitive_index].primitive->render_shape->get_normal_style();
+    const GEO::Mesh&                        geo_mesh     = geometry->get_mesh();
+    const erhe::geometry::Mesh_attributes&  attributes   = geometry->get_attributes();
+    const auto vec3_json = [](const GEO::vec3f& v) -> json { return json::array({v.x, v.y, v.z}); };
+
+    json entries = json::array();
+    for (const GEO::index_t corner : corners) {
+        const erhe::geometry::Corner_frame frame = erhe::geometry::resolve_corner_frame(*geometry, corner, normal_style);
+        entries.push_back({
+            {"corner",     corner},
+            {"vertex",     geo_mesh.facet_corners.vertex(corner)},
+            {"facet",      geometry->get_corner_facet(corner)},
+            {"normal",     vec3_json(frame.normal)},
+            {"tangent",    vec3_json(frame.tangent)},
+            {"handedness", frame.handedness},
+            {"bitangent",  vec3_json(frame.get_bitangent())},
+            {"stored", {
+                {"normal",    attributes.corner_normal   .has(corner)},
+                {"tangent",   attributes.corner_tangent  .has(corner)},
+                {"bitangent", attributes.corner_bitangent.has(corner)}
+            }}
+        });
+    }
+
+    return make_json_content({
+        {"node",            node->get_name()},
+        {"node_id",         node->get_id()},
+        {"primitive_index", primitive_index},
+        {"normal_style",    normal_style_name(normal_style)},
+        {"corners",         entries}
+    }).dump();
+}
+
+auto Mcp_server::action_set_mesh_corner_frames(const json& args) -> std::string
+{
+    if (m_context.operation_stack == nullptr) {
+        return make_error_content("Operation stack not available");
+    }
+    const std::string scene_name = args.value("scene_name", "");
+    Scene_root* sr = find_scene(scene_name);
+    if (sr == nullptr) {
+        return make_error_content("Scene not found: " + scene_name);
+    }
+    const std::shared_ptr<erhe::scene::Node> node = find_node_in_scene(*sr, args, "node_id", "node_name");
+    if (!node) {
+        return make_error_content("Node not found (give node_id or node_name)");
+    }
+    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    std::shared_ptr<erhe::scene::Mesh>        mesh;
+    std::shared_ptr<erhe::geometry::Geometry> geometry;
+    if (!resolve_mesh_geometry(node, primitive_index, mesh, geometry)) {
+        return make_error_content("Node has no mesh geometry at primitive_index " + std::to_string(primitive_index) + ": " + node->get_name());
+    }
+
+    const auto refuse = [](const std::string& reason) -> std::string {
+        return make_error_content("set_mesh_corner_frames: " + reason + "; nothing was changed");
+    };
+    std::vector<GEO::index_t> corners;
+    std::string               error;
+    if (!parse_addressed_corners(args, *geometry, corners, error)) {
+        return refuse(error);
+    }
+
+    const bool per_corner = args.contains("frames");
+    if (per_corner && (args.contains("normal") || args.contains("tangent") || args.contains("handedness"))) {
+        return refuse("give either frames or normal / tangent / handedness");
+    }
+    std::vector<Corner_frame_edit> requests;
+    if (per_corner) {
+        if (!args["frames"].is_array() || (args["frames"].size() != corners.size())) {
+            return refuse(fmt::format("frames must be an array with one entry per addressed corner ({})", corners.size()));
+        }
+        requests.resize(corners.size());
+        for (std::size_t i = 0, end = corners.size(); i < end; ++i) {
+            if (!parse_corner_frame_request(args["frames"][i], requests[i], error)) {
+                return refuse(fmt::format("frames[{}]: {}", i, error));
+            }
+        }
+    } else {
+        Corner_frame_edit request{};
+        if (!parse_corner_frame_request(args, request, error)) {
+            return refuse(error);
+        }
+        requests.assign(corners.size(), request);
+    }
+
+    for (std::size_t i = 0, end = corners.size(); i < end; ++i) {
+        requests[i].corner = corners[i];
+    }
+
+    const std::shared_ptr<Operation> operation = make_set_corner_frames_operation(m_context, mesh, primitive_index, requests, error);
+    if (!operation) {
+        return refuse(error);
+    }
+    const std::string description = operation->describe();
+    m_context.operation_stack->queue(operation);
+    return make_json_content({
+        {"queued",    true},
+        {"operation", description},
+        {"corners",   corners.size()}
     }).dump();
 }
 

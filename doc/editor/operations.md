@@ -150,6 +150,7 @@ Implements the undo/redo operation system and all concrete editor operations.
 
 - **In-place vertex edits** (NOT `Mesh_operation`: they mutate and reuse the SAME `Geometry` object so `Mesh_component_selection` entries keyed on the Geometry pointer survive, then rebuild one `Primitive` and share it across every mesh referencing the Geometry):
   - `Move_mesh_vertices_operation` -- moves a vertex set of one primitive (mesh-component transform commit) and, for a slide, sets the corner texcoords the slide re-interpolated (`doc/editor/transform.md` "Scalar edits"); refreshes normals, rebuilds static physics. Undo restores the primitives, normals and physics from before it ("Undo of an in-place edit" below).
+  - `Set_geometry_attribute_operation` -- writes values of any number of attributes, each on its own elements, with the normal style of the rebuilt primitive; one rebuild. Its first execute reads the before values and the style from the state it finds, earlier queued operations included, and undo and redo reapply what it read and wrote. A Geometry Spreadsheet or `set_mesh_attribute_values` edit is one attribute; a corner frame edit is several ("Corner frame edits" below).
   - `Paint_weights_operation` -- rewrites `vertex_joint_indices_0` / `vertex_joint_weights_0` of a vertex set (one `Weight_paint_tool` stroke); no physics or normal work (positions unchanged), but the primitive rebuild refreshes the solid-wireframe / edge-line streams that carry their own copy of the joint data.
 
 - **`Operations`** window -- ImGui window providing buttons for all geometry operations. Its "Components" section holds the delete and dissolve buttons, each enabled in the component mode whose set it reads (Delete Vertices and Dissolve Vertices in vertex mode; Delete Edges, Delete Only Edges and Faces and Dissolve Edges in edge mode; Delete Faces, Delete Only Faces and Dissolve Faces in face mode; Limited Dissolve with a component or a mesh selection), and the dissolve options as widgets; the options are `Operations` members read by the buttons and the `Geometry.Dissolve.*` commands. The commands are `Geometry.Delete.Vertices` / `.Edges` / `.Faces` / `.OnlyEdgesAndFaces` / `.OnlyFaces`, `Geometry.Dissolve.Faces` / `.Edges` / `.Vertices` / `.Limited`, and the mode-dispatching `Geometry.Delete.Selected` (Delete) and `Geometry.Dissolve.Selected` (Ctrl+X) of `doc/editor/mesh_component_selection.md`. The same section holds the merge buttons - Merge at Center, at Cursor, at First, at Last, Collapse (enabled with a selection in vertex, edge or face mode) and Merge by Distance (with a component or a mesh selection) - with the UVs checkbox and the by-distance threshold, centroid and include-unselected widgets as `Operations` members; the commands are `Geometry.Merge.AtCenter` (M) / `.AtCursor` / `.AtFirst` / `.AtLast` / `.Collapse` / `.ByDistance`. `Geometry.Merge.AtCursor` logs and does nothing when no content point is hovered. The Subdivide Edges button (enabled with a selection in vertex, edge or face mode) comes with the cuts, smoothness and only-quads widgets as `Operations` members; its command is `Geometry.Subdivide.Edges` (no key: Blender reaches it from a menu). The Split and Separate buttons (enabled with a selection in vertex, edge or face mode) and the Rip button (vertex or edge mode) run `Geometry.Split.Selected` (Y), `Geometry.Separate.Selection` (P) and `Geometry.Rip.Selected` (V; toward the component tool's last hovered content point); each declines without a live selection in a mode it reads. The Fill button (vertex, edge or face mode) and the Connect button (vertex or edge mode) run `Geometry.Fill.Selected` (F) and `Geometry.Connect.Selected` (J). The Bridge Edge Loops button (vertex, edge or face mode) comes with the connect loops combo (open loop, closed loop, loop pairs), the merge checkbox, merge factor, twist and cuts widgets (`Operations::m_bridge_loops_options`); its command is `Geometry.Bridge.Loops` (no key: Blender reaches it from a menu). The Flip Normals button (vertex, edge or face mode) runs `Geometry.Normals.Flip`; Recalculate Outside and Recalculate Inside (a component selection, or a mesh selection in object mode) run `Geometry.Normals.RecalculateOutside` (Shift+N) and `Geometry.Normals.RecalculateInside`. The Smooth Vertices button (vertex, edge or face mode) comes with the smoothing factor and repeat widgets (`Operations::m_smooth_vertices_options`); its command `Geometry.Smooth.Vertices` computes the positions with `smooth_vertices()` on the main thread and queues one `Move_mesh_vertices_operation` "Smooth Vertices" per affected primitive (a `Compound_operation` for several), which edits the Geometry in place, so the component selection survives; it is not a `Mesh_operation`. Every command and button of the section that acts on the component selection goes through one guard (`has_component_mode_selection()` in `operations_window.cpp`): it declines without a live selection in a mode the command reads and while a modal component edit (slide, loop cut, inset, bevel, knife) runs. The Inset button (enabled with a face mode selection) comes with the thickness and depth drags and the boundary, even offset, relative offset, edge rail, outset, individual and interpolate checkboxes (`Operations::m_inset_options`); it runs the numeric inset `Mesh_component_selection_tool::inset()` (one `Fork_geometry_operation` "Inset", `doc/editor/mesh_modeling.md`), not a `Mesh_operation`. The Bevel button (enabled with an edge or vertex mode selection) comes with the amount drag, the offset type combo (offset, width) and the loop slide checkbox (`Operations::m_bevel_options`); it runs the numeric bevel `Mesh_component_selection_tool::bevel()` (one `Fork_geometry_operation` "Bevel", `doc/editor/mesh_modeling.md`), not a `Mesh_operation`.
@@ -211,7 +212,9 @@ to the keys it had (doc/editor/prepared_assets.md "Keys"):
   that lost its optimized variant (a live drag) gets the background
   re-optimization.
 - `Set_geometry_attribute_operation` holds the retained primitives the same
-  way and restores them after writing the before values.
+  way and restores them after writing the before values and present flags of
+  every attribute it changed; the retained primitives carry the normal style
+  from before the edit.
 - A mesh component drag writes positions, GPU positions, normals and bounds
   into the edited primitive while it runs; its commit puts them back
   (`Mesh_component_transform::revert_live_writes()`, also its cancel) before
@@ -220,6 +223,33 @@ to the keys it had (doc/editor/prepared_assets.md "Keys"):
 - `Paint_colors_operation` and `Paint_weights_operation` rebuild on undo: a
   paint stroke writes into the primitive's GPU buffers as it runs and the
   stroke end leaves them painted.
+
+## Corner frame edits
+
+`make_set_corner_frames_operation()` (`operations/corner_frame_edit.hpp`) is the
+one way to give corners new tangent frames (`doc/erhe/geometry.md` "Corner
+frames"). It checks the input, changes nothing, and returns one
+`Set_geometry_attribute_operation` that writes the `corner_normal`,
+`corner_tangent` and `corner_bitangent` values of the edited corners. A
+`Corner_frame_edit` is a whole frame, or a normal that `set_normal()` applies to
+the frame the corner shows when the operation first executes. Corner values show only
+under `Normal_style::corner_normals`: for a primitive of another style the
+operation also stores on every other corner the normal it shows under the old
+style and makes the style `corner_normals`, so only the edited corners change
+on screen. It refuses what component editing refuses (`get_component_edit_block()`:
+skinned, edit-locked, locked kit layout), read-only parts, meshes outside scene
+content and primitives without a Geometry.
+`make_corner_frame()` turns typed normal, tangent and handedness into a frame
+and refuses zero, non-finite and parallel input.
+
+MCP `get_mesh_corner_frames` and `set_mesh_corner_frames` address corners by
+exactly one of `corners`, `vertices`, `facets` or `edges` (vertex pairs); a
+corner named by two elements is listed once, and `frames` of a set follows the
+order the get lists. A get reports at most 4096 corners: per corner the
+orthonormal frame it shows and which of the three values it stores. A set takes
+`normal` alone (each corner keeps its tangent, `set_normal()`), or `normal`,
+`tangent` and `handedness`, as one value or one per corner in `frames`.
+`scripts/normal_edit_verify.py` checks both.
 
 ## Threading and re-entrancy
 

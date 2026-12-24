@@ -15,6 +15,9 @@
 
 namespace erhe::geometry {
 
+// A tangent whose sine to the unit normal is below this is near parallel: no frame is made from the pair.
+inline constexpr float c_min_tangent_sine = 1.0e-2f;
+
 // The vectors a primitive build uses for a corner, as stored: neither unit length nor square is guaranteed.
 class Raw_corner_frame
 {

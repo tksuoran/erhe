@@ -66,6 +66,8 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 - `erhe::window`: `show_start_failure(configuration, reason)` (`start_failure.hpp`) shows a person in a message box why the program cannot start (SDL).
 - `erhe::file`: `get_enter_failure()` gives the reason when `enter_program_directories()` fails.
+- `erhe::geometry`: `c_min_tangent_sine` in `corner_frame.hpp`, the sine below which a tangent counts as parallel to the
+  normal.
 - `erhe::geometry`: `corner_frame.hpp`: `Corner_frame` with corner sets of vertices, facets and edges, `resolve_raw_corner_frame()` (the frame a primitive build uses for a corner), `materialize_corner_frame()`, `set_normal()`, `rotate_frame()` and `flip_handedness()`; `Frame_carry` turns stored normals and tangents with the surface through a vertex move (`doc/erhe/geometry.md` "Corner frames").
 - `erhe::window`: `Window_configuration::display_fraction` opens a window at a part of the display without its panels, in place of `size` (SDL).
 - `erhe::imgui`: `Imgui_window::is_visible_at_start()` tells whether a window opens at the start, by the saved window state or its default visibility.

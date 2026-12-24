@@ -62,6 +62,16 @@ enum class Mode_conversion : unsigned int {
 
 [[nodiscard]] auto c_str(Mode_conversion conversion) -> const char*;
 
+// Why component selection and component edits leave a mesh alone.
+enum class Component_edit_block : unsigned int {
+    none          = 0,
+    skinned       = 1, // deforms on the GPU: its Geometry is not what is shown
+    edit_locked   = 2,
+    locked_layout = 3  // a child of a locked kit layout node
+};
+
+[[nodiscard]] auto get_component_edit_block(const erhe::scene::Mesh& mesh) -> Component_edit_block;
+
 // Canonical undirected edge key: (min vertex, max vertex), so the same edge
 // reached from either adjacent facet maps to a single entry.
 using Mesh_edge_key = std::pair<GEO::index_t, GEO::index_t>;
