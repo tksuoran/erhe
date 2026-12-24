@@ -896,6 +896,15 @@ def check_curve_viewport(editor, image_path):
     check("curve tool: Escape during a held gizmo drag restores the curve and records nothing",
           (held[0] > 2.1) and (local_points(get_curve(editor, scene, curve_id)) == before) and (undo_depth(editor) == depth),
           f"held {held}, undo {depth} -> {undo_depth(editor)}")
+    points_after_cancel = editor.call("get_curve_point_selection")
+    editor.call("key_press", {"key": "escape"})
+    settle(editor)
+    points_after_escape = editor.call("get_curve_point_selection")
+    check("curve tool: the Escape that cancels keeps the selected point, the next one deselects the point and the curve",
+          (len(points_after_cancel["points"]) == 1) and (points_after_escape["curve"] is None) and not points_after_escape.get("points"),
+          f"{json.dumps(points_after_cancel)} {json.dumps(points_after_escape)}")
+    editor.call("select_curve_points", {"scene_name": scene, "curve_id": curve_id, "points": [{"index": 1}]})
+    settle(editor)
 
     # Handle drags: a smooth point keeps its handles aligned; Alt frees the dragged side. The pointer first rests
     # off the gizmo, so no hovered handle keeps the back-facing +X arrow (over the out handle end) pickable.

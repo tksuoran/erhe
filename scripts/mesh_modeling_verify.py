@@ -376,6 +376,18 @@ def run_loop_select_clicks(e):
     e.call("set_mesh_component_mode", {"mode": "vertex"})
     e.call("clear_mesh_component_selection")
     expect("Alt+click in vertex mode -> a plain click, one vertex", counts_of(click(["menu"]), BOX), (1, 0, 0))
+    # Escape deselects the components and the items, in any mode.
+    for mode in ["vertex", "object"]:
+        e.call("select_items", {"scene_name": e.scene, "paths": [BOX]})
+        selected = len(e.call("get_selection")["items"])
+        e.key("escape", [])
+        selection = e.call("get_mesh_component_selection")
+        expect(f"Escape in {mode} mode deselects everything and keeps the mode",
+               (selected, len(e.call("get_selection")["items"]), counts_of(selection, BOX), selection["mode"]), (1, 0, (0, 0, 0), mode))
+        if mode == "vertex":
+            click([])
+            e.call("set_mesh_component_mode", {"mode": "object"})
+    e.call("set_mesh_component_mode", {"mode": "vertex"})
     e.call("clear_mesh_component_selection")
 
     # An open mesh: a one-sided rectangle, 4 boundary edges with valence-2
