@@ -4,6 +4,7 @@
 #include "mcp/mcp_server.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "preview/preview_texture_pool.hpp"
+#include "level/kit_leaf_arc.hpp"
 #include "level/kit_part_list.hpp"
 #include "level/kit_profile.hpp"
 #include "level/kit_layout.hpp"
@@ -220,6 +221,9 @@ namespace {
     }
     if (const std::shared_ptr<const Kit_profile> profile = payload.get_profile(); profile) {
         return json{{"type", "profile"}, {"point_count", profile->points.size()}};
+    }
+    if (const std::shared_ptr<const Kit_leaf_arc> arc = payload.get_leaf_arc(); arc) {
+        return json{{"type", "leaf_arc"}, {"length", arc->length}};
     }
     if (!payload.has_value()) {
         return json{{"type", "empty"}};

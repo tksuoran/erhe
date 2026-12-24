@@ -25,6 +25,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_geometry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_graph_shape.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_leaf.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_leaf_arc.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_light.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_mesh_builder.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_handle_readout.cpp
@@ -131,6 +132,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/lathe_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/loft_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/outline_pieces.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/leaf_arc_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/nature_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/terrain_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/part_nodes.cpp

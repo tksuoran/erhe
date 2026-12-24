@@ -3569,8 +3569,7 @@ the tip or edge. The plants' and the blades' helpers (`Blade::tip_x`,
 way; 0 there marks a dead part.
 
 Generator helpers that build a part along a curve (`add_kit_sweep()` and
-`Kit_leaf`, the plants' ribbons and fronds on a `Leaf_arc`, the blades on a
-`Blade_arc`) take a `Kit_branch_w1`: `from_scope` (the default) gives their
+`Kit_leaf`, `add_kit_tube()`, the ribbons and fronds on a `Kit_leaf_arc`) take a `Kit_branch_w1`: `from_scope` (the default) gives their
 vertices the scope's current w1, for a part attached to a branch at one
 point or a part outside any branch; `by_arc_length` gives each station its
 arc length share along the part's centreline (`Kit_arc_length`, the

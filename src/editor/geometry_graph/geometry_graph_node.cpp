@@ -65,6 +65,7 @@ auto get_geometry_pin_color(const std::size_t key) -> ImU32
         case Geometry_pin_key::sdf_function: return IM_COL32(222,  82, 120, 255); // raspberry
         case Geometry_pin_key::part:        return IM_COL32(196, 148,  84, 255); // timber
         case Geometry_pin_key::profile:     return IM_COL32(150, 176, 118, 255); // sage
+        case Geometry_pin_key::leaf_arc:    return IM_COL32( 74, 150,  58, 255); // fern
         case Geometry_pin_key::kit_connector:    return IM_COL32(240, 176,  48, 255); // amber
         case Geometry_pin_key::kit_handle:       return IM_COL32( 64, 170, 255, 255); // sky blue
         case Geometry_pin_key::kit_supply:       return IM_COL32(172, 124,  92, 255); // clay

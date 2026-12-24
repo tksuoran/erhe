@@ -33,8 +33,8 @@ texture graph).
 carrying `shared_ptr<erhe::geometry::Geometry>`, float, `glm::vec3`,
 `glm::vec4`, `glm::mat4`, int, bool, `shared_ptr<erhe::primitive::Material>`,
 `Point_cloud` (parallel position and normal arrays), `Geometry_instances`
-(entries of shared source geometry plus per-instance transforms), an SDF grid
-and an SDF function (see "SDF" below). Each payload
+(entries of shared source geometry plus per-instance transforms), the arc of a leaf
+(`leaf_arc`), an SDF grid and an SDF function (see "SDF" below). Each payload
 type has its own pin key, and `erhe::graph::Graph::connect()` enforces key
 equality, so a geometry pin only connects to a geometry pin.
 
@@ -613,6 +613,7 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Faces and weld**: `faces` makes a part of facets over a list of points, and
   `weld` makes one skin of several parts ("Faces" below).
 - **Nature**: `trunk`, `limb`, `foliage_clump`, `foliage_tier`, `leaf`, `leaf_shell`,
+  `stem`, `tube`, `leaf_arc`, `ribbon`, `frond`, `pointed_leaf`,
   `rock_piece`, `stone`, `wind_branch` and `leaf_coordinate` ("Trees, leaves, rocks and wind" below);
   `rock_shaft`, `rock_face`, `grid_solid`, `loft_lengths`, `loft_slope`, `hex_lattice` and `limit_rise`
   ("Rock faces, ground and lattices" below).
@@ -819,6 +820,8 @@ make no solid, or one that is inside out, give no part and a warning.
   - `along` is the mean step from ring to ring (`middle`), the longest cell of each
     band, on a loop scaled to whole tiles, or the length along the points of
     `profile`.
+  - `ring weights` is a list whose x is the wind weight of each ring on its branch (`wind_branch` by place), as a cane
+    has it by its length.
   - `profile` has a point for each ring, on a loop the first again at the end; its
     slots are those of the bands that end at the rings, whatever `along` is. A
     finer one, with k steps to each band, measures a curve closer than its rings
@@ -932,20 +935,36 @@ the block keeps the form. All take a `frame` and a `slot`.
 | `foliage_tier` | one skirt of a conifer, each side a wind branch of its own from `phase` on | `add_kit_foliage_tier()` |
 | `leaf` | a leaf or blade along a cubic curve, its section `flat`, `folded` or `thick` | `add_leaf()` |
 | `leaf_shell` | a thin closed leaf over `points`: the hub, then the rim | `add_leaf_shell()` |
+| `stem` | an uneven stem on the ground through `stations`, rows of (height share, radius share, flare), up to a point | `add_kit_stem()` |
+| `tube` | a smooth round sweep along a cubic curve, as thick as its `taper` profile says | `add_kit_tube()` |
+| `ribbon` | a blade, a stalk or a rolled leaf along an `arc`, pointed at both ends, through `stations` | `add_kit_ribbon()` |
+| `frond` | a midrib along an `arc` with pairs of `leaflets` | `add_kit_frond()` |
+| `pointed_leaf` | a small leaf of six facets with a keel, such as a bamboo's | `add_kit_pointed_leaf()` |
 | `rock_piece` | one rock of uneven sides through `stations`, rows of (scale, height share) | `add_kit_rock_piece()` |
 | `stone` | a rock whose corners are cut by chamfers, so it shades round; `tilt` lays it on others | `add_kit_stone()` |
 
-- **Draws**: `trunk`, `foliage_clump`, `foliage_tier`, `rock_piece` and `stone` draw a run of numbers
+- **`leaf_arc`** gives the midrib that `ribbon` and `frond` follow, `Kit_leaf_arc` (`kit_leaf_arc.hpp`): a curve
+  in the upright plane of its `azimuth` whose direction turns from one elevation to another. With `fall` `over_lowest`
+  its descents are scaled so that the tip stays over `lowest`. `root` and `tip` are for the `wind_branch` of the leaf.
+  `place`, `frame`, `weight` and `reach` are of the share `at` of its length: a leaf at the end of a stalk stands in
+  that frame, on the stalk's branch, with that weight (`weights` `one`).
+- **Rows of a `ribbon`** are two points each: (share of the arc, half width, lift of the edges) and (depth of the keel, slot
+  from there on, 0), in units of `scale`; the slot -1 is the part's. A row of a `frond` is one point: (share of the
+  arc, length, angle toward the tip). Its leaflets are `leaflet width` wide on each side at the root.
+- **`leaf_shell`** with `ground` `over_floor` scales the heights of its points about the hub so that none is under
+  `floor`, in the frame of the shape. `image from`, `image to` and `image half width` state the rectangle its
+  texture shows, for a leaf whose image is not to follow its count of points. `flutter` is the leaf coordinate at the farthest of the rim.
+- **Draws**: `trunk`, `stem`, `foliage_clump`, `foliage_tier`, `rock_piece` and `stone` draw a run of numbers
   inside. They take a `seed`, the `first draw`, and in `stream` the name of the stream (empty
   for the seed's own one). The output `next draw` is the first draw after the run. A run is 8 draws for
-  a trunk, 51 for a clump and 55 for a tier, whatever the other values. A rock with n stations and k sides takes
+  a trunk, 51 for a clump, 55 for a tier and one for each side of a stem, whatever the other values. A rock with n stations and k sides takes
   `8 + n + k * (6 + n)`, and 2 more with a `crown`, and a stone `9 + 7 * k + (n + 1) * (1 + k)`; k is
   `least sides + draw_int(seed, first draw, side choices)`. So the first draw of piece i in a
   for-each group is a carried row of a `formula_points` or `formula_profile`.
 - **`wind_branch`** puts parts on one level 1 wind branch from `root` to `tip`, with its
   `phase` in turns and its `flexibility` (`doc/editor/level_tools.md` "Wind data"). With
   `weights` `by_place` the weight of a point is its place along the branch, from 0 to 1, but
-  where the block states it: a `limb` or a `leaf` whose `weight` is `along` gives each ring its
+  where the block states it: a `limb`, or a `leaf`, `tube`, `ribbon` or `frond` whose `weight` is `along` gives each ring its
   share of the length. `one` gives all other points the `weight` of the node, for a clump at the end of a limb.
   `ends` gives every point 0 up to the middle of the branch and 1 past it, for a beam whose end faces move as a whole.
 - **`leaf_coordinate`** makes parts flutter as leaves: 0 out to `inner` beyond the point
@@ -1834,10 +1853,11 @@ src/editor/geometry_graph/
         join_geometry_node
         loft_nodes                        -- loft, sweep, bored plate and ring wall, as kit parts
         outline_pieces                    -- the convex pieces of a concave outline, of extrusion and loft
+        leaf_arc_nodes                    -- leaf arc, and the ribbon, frond and pointed leaf
         lattice_node                      -- doc/editor/lattice_deform_geometry_node.md
         math_node
         mesh_box_node, mesh_cone_node, mesh_disc_node, mesh_sphere_node, mesh_torus_node
-        nature_nodes                      -- trunk, limb, clump, tier, leaf, leaf shell, rock piece, wind branch, leaf coordinate
+        nature_nodes                      -- trunk, limb, clump, tier, leaf, leaf shell, stem, tube, rock piece, wind branch, leaf coordinate
         passthrough_node
         sdf_curve_profile_node            -- sdf2d_from_curve: a scene curve as a 2D profile
         sdf_function_from_grid_node       -- sdf grid -> SDF function; ERHE_VOXEL_LIBRARY=openvdb only

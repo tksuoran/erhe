@@ -2,6 +2,7 @@
 #include "level/kit_blocks.hpp"
 #include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
+#include "level/kit_leaf_arc.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_rock.hpp"
 
@@ -703,266 +704,40 @@ void generate_stepped_platform(const Kit_parameter_values& values, GEO::Mesh& me
 }
 
 //
-// Blades: the leaves of the succulent and the grass tuft. A blade is rings of three or four points along an arc.
+// Blades: the leaves of the succulent and the grass tuft, ribbons along an arc (kit_leaf_arc.hpp).
 //
 
-// A blade's midrib: an arc in the vertical plane of `out` whose direction turns from elevation_0 at its base to
-// elevation_1 at its tip; where it descends it descends by the share `descent`, which fit_blade_arc() sets.
-class Blade_arc
-{
-public:
-    glm::vec3 base       {0.0f};
-    glm::vec3 out        {1.0f, 0.0f, 0.0f}; // unit, horizontal
-    float     length     {1.0f};
-    float     elevation_0{0.0f};             // radians above the horizontal
-    float     elevation_1{0.0f};
-    float     power      {1.0f};             // above 1 the base stays straight and the end bends
-    float     roll       {0.0f};             // radians the section turns about the midrib
-    float     descent    {1.0f};
-    Kit_branch_w1 w1     {Kit_branch_w1::from_scope}; // by_arc_length: the blade on the arc is a branch
-};
-
-class Blade_frame
-{
-public:
-    glm::vec3 center;
-    glm::vec3 along;
-    glm::vec3 up;
-    glm::vec3 side; // up x along
-};
-
-// The arc's direction of travel at s before normalization, (outward, upward).
-[[nodiscard]] auto blade_velocity(const Blade_arc& arc, const float s) -> glm::vec2
-{
-    const float elevation = arc.elevation_0 + ((arc.elevation_1 - arc.elevation_0) * std::pow(s, arc.power));
-    const float rise      = std::sin(elevation);
-    return glm::vec2{std::cos(elevation), std::max(rise, 0.0f) + (arc.descent * std::min(rise, 0.0f))};
-}
-
-[[nodiscard]] auto blade_frame(const Blade_arc& arc, const float s) -> Blade_frame
-{
-    constexpr int steps = 10;
-    const float ds = s / static_cast<float>(steps);
-    glm::vec2 reach{0.0f};
-    for (int k = 0; k < steps; ++k) {
-        reach += (ds * arc.length) * blade_velocity(arc, (static_cast<float>(k) + 0.5f) * ds);
-    }
-    const glm::vec2 heading   = glm::normalize(blade_velocity(arc, s));
-    const glm::vec3 along     = (heading.x * arc.out) + (heading.y * kit_y_axis);
-    const glm::vec3 flat_up   = (-heading.y * arc.out) + (heading.x * kit_y_axis);
-    const glm::vec3 flat_side = glm::cross(kit_y_axis, arc.out);
-    const float     c         = std::cos(arc.roll);
-    const float     t         = std::sin(arc.roll);
-    return Blade_frame{
-        .center = arc.base + (reach.x * arc.out) + (reach.y * kit_y_axis),
-        .along  = along,
-        .up     = (c * flat_up) - (t * flat_side),
-        .side   = (c * flat_side) + (t * flat_up)
-    };
-}
-
-// Sets the arc's descent so it ends no lower than lowest: the largest share that keeps it, a min of continuous terms.
-void fit_blade_arc(Blade_arc& arc, const float lowest)
-{
-    constexpr int steps = 20;
-    float ascent = 0.0f;
-    float fall   = 0.0f;
-    arc.descent = 1.0f;
-    for (int k = 0; k < steps; ++k) {
-        const float rise = blade_velocity(arc, (static_cast<float>(k) + 0.5f) / static_cast<float>(steps)).y;
-        ascent += std::max(rise, 0.0f);
-        fall   += std::max(-rise, 0.0f);
-    }
-    ascent *= arc.length / static_cast<float>(steps);
-    fall   *= arc.length / static_cast<float>(steps);
-    const float room = std::max((arc.base.y + ascent) - lowest, 0.02f * arc.length);
-    arc.descent = std::min(1.0f, room / std::max(fall, 1.0e-6f));
-}
-
-[[nodiscard]] auto make_blade_arc_length(const Blade_arc& arc) -> Kit_arc_length
-{
-    return Kit_arc_length{[&arc](const float s) -> glm::vec3 { return blade_frame(arc, s).center; }};
-}
+constexpr int blade_arc_steps = 10;
 
 // The level 1 branch along a blade's arc, from its base to its tip; the phase from the shape's wind stream.
-[[nodiscard]] auto make_blade_branch(const Blade_arc& arc, Kit_random& wind_random, const float flexibility) -> Kit_wind_branch
+[[nodiscard]] auto make_blade_branch(const Kit_leaf_arc& arc, Kit_random& wind_random, const float flexibility) -> Kit_wind_branch
 {
-    return Kit_wind_branch{.root = blade_frame(arc, 0.0f).center, .tip = blade_frame(arc, 1.0f).center, .phase = wind_random.next_unit(), .flexibility = flexibility};
+    return Kit_wind_branch{.root = arc.get_frame(0.0f).center, .tip = arc.get_frame(1.0f).center, .phase = wind_random.next_unit(), .flexibility = flexibility};
 }
-
-// A ring of a blade: where on the arc, and its section in shares of the blade's half width.
-class Blade_station
-{
-public:
-    float at;
-    float half_width;
-    float lift;  // of the two edges over the midrib
-    float depth; // of the keel under the midrib
-};
-
-enum class Blade_section : unsigned int {
-    thin = 0, // the two edges and the keel
-    thick     // the two edges, the midrib and the keel
-};
-
-enum class Blade_foot : unsigned int {
-    on_arc = 0, // the blade closes at its arc's base
-    on_ground   // the blade closes on the ground under its arc's base
-};
 
 class Blade
 {
 public:
-    Blade_arc                      arc;
-    std::span<const Blade_station> stations;
-    Blade_section                  section   {Blade_section::thin};
-    Blade_foot                     foot      {Blade_foot::on_arc};
-    float                          half_width{0.05f};
-    uint32_t                       slot      {0};
-    uint32_t                       tip_slot  {0};
-    std::size_t                    tip_from  {0}; // the bands from this one on and the tip are the tip slot's
-    float                          detail    {1.0f}; // the detail factor (get_kit_detail_factor()) the stations follow
-    int                            least_stations{3}; // the fewest stations at a low detail; the table's count keeps its shape
-    float                          tip_x     {0.0f}; // the leaf coordinate at the tip, 0 at the root station: 0 for a cane or a stalk
+    Kit_ribbon ribbon{.arc = Kit_leaf_arc{.steps = blade_arc_steps}};
+    uint32_t   slot    {0};
+    uint32_t   tip_slot{0};
+    int        tip_from{c_max_kit_part_segments}; // the bands from this station on and the tip are the tip slot's
+    float      tip_x   {0.0f}; // the leaf coordinate at the tip, 0 at the root station: 0 for a cane or a stalk
 };
 
-// The blade's stations at its detail: the table at the factor 1; more by interpolating between the table's stations
-// (each gap taking a share by its length), fewer by keeping the first, the last and evenly spaced others. tip_from
-// becomes the index of the first station at or past the table's tip station.
-void get_blade_stations(const Blade& blade, std::vector<Blade_station>& out_stations, std::size_t& out_tip_from)
-{
-    const std::span<const Blade_station> table = blade.stations;
-    const int own   = static_cast<int>(table.size());
-    const int count = kit_detail_count(blade.detail, own, std::min(blade.least_stations, own), 2 * own);
-    out_stations.clear();
-    if (count == own) {
-        out_stations.assign(table.begin(), table.end());
-    } else if (count < own) {
-        for (int i = 0; i < count; ++i) {
-            out_stations.push_back(table[static_cast<std::size_t>(std::lround(static_cast<float>(i * (own - 1)) / static_cast<float>(count - 1)))]);
-        }
-    } else {
-        const float length = table.back().at - table.front().at;
-        const int   extra  = count - own;
-        int         placed = 0;
-        for (int g = 0; (g + 1) < own; ++g) {
-            const Blade_station& a = table[static_cast<std::size_t>(g)];
-            const Blade_station& b = table[static_cast<std::size_t>(g + 1)];
-            // Stations placed up to the end of this gap, by the gaps' lengths.
-            const int until = ((g + 2) == own) ? extra : static_cast<int>(std::lround(static_cast<float>(extra) * (b.at - table.front().at) / length));
-            out_stations.push_back(a);
-            const int inserts = until - placed;
-            for (int k = 1; k <= inserts; ++k) {
-                const float t = static_cast<float>(k) / static_cast<float>(inserts + 1);
-                out_stations.push_back(Blade_station{
-                    .at         = a.at + (t * (b.at - a.at)),
-                    .half_width = a.half_width + (t * (b.half_width - a.half_width)),
-                    .lift       = a.lift + (t * (b.lift - a.lift)),
-                    .depth      = a.depth + (t * (b.depth - a.depth))
-                });
-            }
-            placed = until;
-        }
-        out_stations.push_back(table.back());
-    }
-    out_tip_from = out_stations.size();
-    if (blade.tip_from < table.size()) {
-        const float tip_at = table[blade.tip_from].at;
-        for (std::size_t r = 0; r < out_stations.size(); ++r) {
-            if (out_stations[r].at >= tip_at) {
-                out_tip_from = r;
-                break;
-            }
-        }
-    }
-}
-
-// A loft of rings of three or four points, fans to the base and the tip, mapped fitted (v 1 at the base, 0 at the tip).
-// By arc length, it leaves the scope's w1 at 1 (its tip): a part added after it in the scope states its own.
 void add_blade(Kit_mesh_builder& builder, const Blade& blade)
 {
-    std::vector<Blade_station> stations;
-    std::size_t                tip_from = 0;
-    get_blade_stations(blade, stations, tip_from);
-    const uint32_t    n          = (blade.section == Blade_section::thick) ? 4u : 3u;
-    const std::size_t ring_count = stations.size();
-    std::optional<Kit_arc_length> length;
-    if (blade.arc.w1 == Kit_branch_w1::by_arc_length) {
-        length.emplace(make_blade_arc_length(blade.arc));
+    Kit_ribbon                      ribbon = blade.ribbon;
+    std::vector<Kit_ribbon_station> stations{ribbon.stations.begin(), ribbon.stations.end()};
+    for (std::size_t r = 0; r < stations.size(); ++r) {
+        stations[r].slot = static_cast<int>((static_cast<int>(r) >= blade.tip_from) ? blade.tip_slot : blade.slot);
     }
-    std::vector<glm::vec3> points;
-    std::vector<float>     ring_w1;
-    std::vector<float>     ring_t;
-    points.reserve(ring_count * n);
-    for (std::size_t r = 0; r < ring_count; ++r) {
-        const Blade_station& station = stations[r];
-        const Blade_frame    frame   = blade_frame(blade.arc, station.at);
-        const glm::vec3      edge    = (blade.half_width * station.half_width) * frame.side;
-        const glm::vec3      lift    = (blade.half_width * station.lift) * frame.up;
-        points.push_back(frame.center + edge + lift);
-        if (blade.section == Blade_section::thick) {
-            points.push_back(frame.center);
-        }
-        points.push_back(frame.center - edge + lift);
-        points.push_back(frame.center - ((blade.half_width * station.depth) * frame.up));
-        ring_t.push_back(1.0f - station.at);
-        if (length.has_value()) {
-            ring_w1.push_back((r == 0) ? 0.0f : length->get_share(station.at)); // the whole first ring at the root
-        }
-    }
-    const Blade_station& first_station = stations.front();
-    const Blade_frame    start         = blade_frame(blade.arc, first_station.at);
-    const glm::vec3      behind        = start.center
-        - ((0.4f * blade.half_width * first_station.half_width) * start.along)
-        - ((0.3f * blade.half_width * first_station.depth) * start.up);
-    const glm::vec3      under{blade.arc.base.x, 0.0f, blade.arc.base.z};
-    const glm::vec3      foot_point = (blade.foot == Blade_foot::on_ground) ? under : behind;
-    // The foot's point past the root station by its distance over the blade's length, the tip at v = 0 (neither
-    // follows the stations, which follow the detail).
-    const float                blade_length = std::max(make_blade_arc_length(blade.arc).get_length(), 1.0e-6f);
-    const std::array<float, 2> end_t{(1.0f - first_station.at) + (glm::length(foot_point - start.center) / blade_length), 0.0f};
-    const std::array<float, 3> thin_s {0.0f, 1.0f, 0.5f};
-    const std::array<float, 4> thick_s{0.0f, 0.5f, 1.0f, 0.5f};
-    std::vector<uint32_t> band_slots;
-    for (std::size_t r = 0; (r + 1) < ring_count; ++r) {
-        band_slots.push_back((r >= tip_from) ? blade.tip_slot : blade.slot);
-    }
-    const std::array<uint32_t, 2> end_slots{blade.slot, (((ring_count - 1) >= tip_from) ? blade.tip_slot : blade.slot)};
-    const uint32_t first = add_loft(builder, Kit_loft{
-        .points      = points,
-        .point_count = static_cast<int>(n),
-        .first_end   = Kit_loft_end::fan,
-        .last_end    = Kit_loft_end::fan,
-        .first_point = foot_point,
-        .last_point  = blade_frame(blade.arc, 1.0f).center,
-        .cell        = Kit_loft_cell::diagonal_a,
-        .band_slots  = band_slots,
-        .end_slots   = end_slots,
-        .ring_w1     = ring_w1,
-        .map         = Kit_loft_map::fitted,
-        .point_s     = (n == 4u) ? std::span<const float>{thick_s} : std::span<const float>{thin_s},
-        .ring_t      = ring_t,
-        .end_t       = end_t
-    });
-    const uint32_t base_cap = first + (static_cast<uint32_t>(ring_count) * n);
-    const uint32_t tip      = base_cap + 1;
-    const uint32_t last     = first + (static_cast<uint32_t>(ring_count - 1) * n);
-    if (length.has_value()) {
-        builder.set_vertex_w1(tip, 1.0f);
-        builder.set_wind_w1(1.0f);
-    }
-    // The blade's two edges are sharp from the base to the tip; its faces shade round between them.
-    for (const uint32_t j : {0u, n - 2u}) {
-        builder.add_hard_edge(base_cap, first + j);
-        for (uint32_t r = 0; (r + 1) < static_cast<uint32_t>(ring_count); ++r) {
-            builder.add_hard_edge(first + (r * n) + j, first + ((r + 1) * n) + j);
-        }
-        builder.add_hard_edge(last + j, tip);
-    }
+    ribbon.stations = stations;
+    const uint32_t first = add_kit_ribbon(builder, ribbon);
     if (blade.tip_x > 0.0f) {
         // Rising along the blade and toward its edges by the distance from the root station's center.
-        const float root_radius = blade.half_width * std::max(first_station.half_width, first_station.depth);
-        builder.set_leaf_x_by_distance(first, start.center, root_radius, blade.tip_x);
+        const float root_radius = ribbon.scale * std::max(stations.front().half_width, stations.front().depth);
+        builder.set_leaf_x_by_distance(first, ribbon.arc.get_frame(stations.front().at).center, root_radius, blade.tip_x);
     }
 }
 
@@ -1014,13 +789,13 @@ constexpr uint32_t succulent_foliage_slot = 0;
 constexpr uint32_t succulent_bark_slot    = 1; // a yucca's trunk and dead leaves, the leaves' dry points
 constexpr uint32_t succulent_shoot_slot   = 2; // the youngest leaves
 
-constexpr std::array<Blade_station, 5> agave_stations{{
+constexpr std::array<Kit_ribbon_station, 5> agave_stations{{
     {0.00f, 0.60f, 0.28f, 0.50f}, {0.18f, 0.86f, 0.36f, 0.48f}, {0.42f, 1.00f, 0.36f, 0.36f}, {0.72f, 0.60f, 0.28f, 0.24f}, {0.92f, 0.13f, 0.06f, 0.12f}
 }};
-constexpr std::array<Blade_station, 5> aloe_stations{{
+constexpr std::array<Kit_ribbon_station, 5> aloe_stations{{
     {0.00f, 0.92f, 0.16f, 0.62f}, {0.22f, 1.00f, 0.22f, 0.60f}, {0.52f, 0.76f, 0.22f, 0.46f}, {0.78f, 0.44f, 0.16f, 0.28f}, {0.91f, 0.20f, 0.08f, 0.14f}
 }};
-constexpr std::array<Blade_station, 4> yucca_stations{{
+constexpr std::array<Kit_ribbon_station, 4> yucca_stations{{
     {0.00f, 0.55f, 0.30f, 0.50f}, {0.30f, 1.00f, 0.40f, 0.42f}, {0.68f, 0.80f, 0.32f, 0.30f}, {0.93f, 0.22f, 0.10f, 0.12f}
 }};
 
@@ -1078,10 +853,10 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
         const glm::vec3 out        = get_kit_around_y(azimuth);
         const float     outer      = std::pow(1.0f - rank, 0.8f); // 1 for the outermost leaf
         Blade blade;
-        blade.section  = Blade_section::thick;
-        blade.detail   = detail;
-        blade.arc.out  = out;
-        blade.arc.roll = roll;
+        blade.ribbon.section  = Kit_ribbon_section::ridged;
+        blade.ribbon.detail   = detail;
+        blade.ribbon.arc.out  = out;
+        blade.ribbon.arc.roll = roll;
         blade.slot     = (k >= (blades - young)) ? succulent_shoot_slot : succulent_foliage_slot;
         blade.tip_slot = succulent_bark_slot;
         if (yucca) {
@@ -1089,13 +864,13 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
             const bool  is_dead  = (k < dead);
             const float live     = (blades > (dead + 1)) ? (static_cast<float>(k - dead) / static_cast<float>(blades - dead - 1)) : 1.0f;
             const float from_top = glm::radians(6.0f) + ((spread + glm::radians(40.0f)) * std::pow(std::max(1.0f - live, 0.0f), 0.8f));
-            blade.section         = Blade_section::thin;
-            blade.stations        = yucca_stations;
-            blade.arc.length      = (is_dead ? 0.36f : 0.44f) * size * length_var;
-            blade.arc.elevation_0 = is_dead ? (glm::radians(-56.0f - (9.0f * static_cast<float>(k % 3))) + lean_var) : ((0.5f * kit_pi) - from_top + lean_var);
-            blade.arc.elevation_1 = blade.arc.elevation_0 - glm::radians(is_dead ? 10.0f : 6.0f);
-            blade.arc.base        = crown + ((0.7f * core_radius) * ((std::cos(blade.arc.elevation_0) * out) + (std::sin(blade.arc.elevation_0) * kit_y_axis)));
-            blade.half_width      = 0.055f * blade.arc.length;
+            blade.ribbon.section         = Kit_ribbon_section::keeled;
+            blade.ribbon.stations        = yucca_stations;
+            blade.ribbon.arc.length      = (is_dead ? 0.36f : 0.44f) * size * length_var;
+            blade.ribbon.arc.elevation_0 = is_dead ? (glm::radians(-56.0f - (9.0f * static_cast<float>(k % 3))) + lean_var) : ((0.5f * kit_pi) - from_top + lean_var);
+            blade.ribbon.arc.elevation_1 = blade.ribbon.arc.elevation_0 - glm::radians(is_dead ? 10.0f : 6.0f);
+            blade.ribbon.arc.base        = crown + ((0.7f * core_radius) * ((std::cos(blade.ribbon.arc.elevation_0) * out) + (std::sin(blade.ribbon.arc.elevation_0) * kit_y_axis)));
+            blade.ribbon.scale           = 0.055f * blade.ribbon.arc.length;
             blade.tip_from        = 3;
             if (is_dead) {
                 blade.slot     = succulent_bark_slot;
@@ -1103,33 +878,33 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
             }
         } else {
             const float from_top = glm::radians(7.0f) + (std::max(spread - glm::radians(7.0f), 0.0f) * outer);
-            blade.arc.elevation_0 = (0.5f * kit_pi) - from_top + lean_var;
-            blade.arc.base        = glm::vec3{0.0f, size * (0.05f + (0.035f * rank)), 0.0f} + ((core_radius * (0.8f - (0.6f * rank))) * out);
+            blade.ribbon.arc.elevation_0 = (0.5f * kit_pi) - from_top + lean_var;
+            blade.ribbon.arc.base        = glm::vec3{0.0f, size * (0.05f + (0.035f * rank)), 0.0f} + ((core_radius * (0.8f - (0.6f * rank))) * out);
             if (agave) {
                 // Broad channelled leaves ending in a dark spine; the outer ones bend back a little.
-                blade.stations        = agave_stations;
-                blade.arc.length      = 0.5f * size * (1.0f - (0.32f * rank)) * length_var;
-                blade.arc.elevation_1 = blade.arc.elevation_0 - glm::radians(6.0f + (16.0f * outer));
-                blade.arc.power       = 1.6f;
-                blade.half_width      = 0.14f * blade.arc.length;
+                blade.ribbon.stations        = agave_stations;
+                blade.ribbon.arc.length      = 0.5f * size * (1.0f - (0.32f * rank)) * length_var;
+                blade.ribbon.arc.elevation_1 = blade.ribbon.arc.elevation_0 - glm::radians(6.0f + (16.0f * outer));
+                blade.ribbon.arc.power       = 1.6f;
+                blade.ribbon.scale           = 0.14f * blade.ribbon.arc.length;
                 blade.tip_from        = 4;
             } else {
                 // Aloe: thick tapering leaves curving up and in, their ends dry.
-                blade.stations        = aloe_stations;
-                blade.arc.length      = 0.5f * size * (0.78f + (0.22f * std::sin(kit_pi * rank))) * length_var;
-                blade.arc.elevation_1 = std::min(blade.arc.elevation_0 + glm::radians(16.0f + (22.0f * outer)), glm::radians(86.0f));
-                blade.arc.power       = 1.3f;
-                blade.half_width      = 0.105f * blade.arc.length;
+                blade.ribbon.stations        = aloe_stations;
+                blade.ribbon.arc.length      = 0.5f * size * (0.78f + (0.22f * std::sin(kit_pi * rank))) * length_var;
+                blade.ribbon.arc.elevation_1 = std::min(blade.ribbon.arc.elevation_0 + glm::radians(16.0f + (22.0f * outer)), glm::radians(86.0f));
+                blade.ribbon.arc.power       = 1.3f;
+                blade.ribbon.scale           = 0.105f * blade.ribbon.arc.length;
                 blade.tip_from        = 4;
             }
         }
-        fit_blade_arc(blade.arc, floor_y + (0.6f * blade.half_width));
+        blade.ribbon.arc.fit(floor_y + (0.6f * blade.ribbon.scale));
         // A live leaf is a stiff branch from the crown; a yucca's dead ones lie on its trunk, level 0.
         std::optional<Kit_wind_branch_scope> branch;
         if (!(yucca && (k < dead))) {
-            blade.arc.w1  = Kit_branch_w1::by_arc_length;
+            blade.ribbon.w1      = Kit_branch_w1::by_arc_length;
             blade.tip_x   = succulent_leaf_tip_x;
-            branch.emplace(builder, make_blade_branch(blade.arc, wind_random, yucca ? succulent_sword_flexibility : succulent_leaf_flexibility));
+            branch.emplace(builder, make_blade_branch(blade.ribbon.arc, wind_random, yucca ? succulent_sword_flexibility : succulent_leaf_flexibility));
         }
         add_blade(builder, blade);
     }
@@ -1166,12 +941,12 @@ void generate_succulent(const Kit_parameter_values& values, GEO::Mesh& mesh)
 constexpr uint32_t grass_blade_slot = 0;
 constexpr uint32_t grass_plume_slot = 1; // ears, panicles and plumes
 
-constexpr std::array<Blade_station, 5> grass_stations{{{0.00f, 0.60f, 0.20f, 0.40f}, {0.25f, 1.00f, 0.25f, 0.35f}, {0.50f, 0.90f, 0.22f, 0.30f}, {0.74f, 0.62f, 0.16f, 0.22f}, {0.92f, 0.26f, 0.08f, 0.12f}}};
-constexpr std::array<Blade_station, 3> cane_stations {{{0.00f, 1.00f, 0.00f, 1.00f}, {0.50f, 0.85f, 0.00f, 0.85f}, {0.96f, 0.55f, 0.00f, 0.55f}}};
+constexpr std::array<Kit_ribbon_station, 5> grass_stations{{{0.00f, 0.60f, 0.20f, 0.40f}, {0.25f, 1.00f, 0.25f, 0.35f}, {0.50f, 0.90f, 0.22f, 0.30f}, {0.74f, 0.62f, 0.16f, 0.22f}, {0.92f, 0.26f, 0.08f, 0.12f}}};
+constexpr std::array<Kit_ribbon_station, 3> cane_stations {{{0.00f, 1.00f, 0.00f, 1.00f}, {0.50f, 0.85f, 0.00f, 0.85f}, {0.96f, 0.55f, 0.00f, 0.55f}}};
 // A stalk whose end swells into an ear or a plume.
-constexpr std::array<Blade_station, 5> ear_stations    {{{0.00f, 1.00f, 0.00f, 1.00f}, {0.70f, 0.80f, 0.00f, 0.80f}, {0.75f, 2.80f, 0.00f, 2.80f}, {0.87f, 3.00f, 0.00f, 3.00f}, {0.96f, 1.30f, 0.00f, 1.30f}}};
-constexpr std::array<Blade_station, 5> plume_stations  {{{0.00f, 1.00f, 0.00f, 1.00f}, {0.56f, 0.80f, 0.00f, 0.80f}, {0.66f, 5.00f, 0.00f, 4.00f}, {0.80f, 4.40f, 0.00f, 3.40f}, {0.93f, 2.20f, 0.00f, 1.80f}}};
-constexpr std::array<Blade_station, 4> panicle_stations{{{0.00f, 0.60f, 0.00f, 0.60f}, {0.25f, 2.60f, 0.00f, 2.20f}, {0.62f, 2.00f, 0.00f, 1.60f}, {0.90f, 0.80f, 0.00f, 0.70f}}};
+constexpr std::array<Kit_ribbon_station, 5> ear_stations    {{{0.00f, 1.00f, 0.00f, 1.00f}, {0.70f, 0.80f, 0.00f, 0.80f}, {0.75f, 2.80f, 0.00f, 2.80f}, {0.87f, 3.00f, 0.00f, 3.00f}, {0.96f, 1.30f, 0.00f, 1.30f}}};
+constexpr std::array<Kit_ribbon_station, 5> plume_stations  {{{0.00f, 1.00f, 0.00f, 1.00f}, {0.56f, 0.80f, 0.00f, 0.80f}, {0.66f, 5.00f, 0.00f, 4.00f}, {0.80f, 4.40f, 0.00f, 3.40f}, {0.93f, 2.20f, 0.00f, 1.80f}}};
+constexpr std::array<Kit_ribbon_station, 4> panicle_stations{{{0.00f, 0.60f, 0.00f, 0.60f}, {0.25f, 2.60f, 0.00f, 2.20f}, {0.62f, 2.00f, 0.00f, 1.60f}, {0.90f, 0.80f, 0.00f, 0.70f}}};
 constexpr std::array<glm::vec2, 2>     tussock_rings   {{{0.0f, 1.0f}, {0.55f, 0.8f}}};
 
 // What a tuft's blades share.
@@ -1197,23 +972,23 @@ void add_tuft_blade(Kit_mesh_builder& builder, Kit_random& random, Kit_random& w
     const float     swing   = 0.35f * draw_kit_signed(random);
     const glm::vec3 out     = get_kit_around_y(azimuth);
     Blade blade;
-    blade.stations        = grass_stations;
-    blade.detail          = tuft.detail;
-    blade.foot            = Blade_foot::on_ground;
-    blade.arc.out         = get_kit_around_y(azimuth + swing);
-    blade.arc.base        = ((reach * std::sqrt(share)) * out) + glm::vec3{0.0f, 0.02f * tuft.height, 0.0f};
-    blade.arc.length      = length * (1.05f - (0.35f * share)) * grow;
-    blade.arc.elevation_0 = (0.5f * kit_pi) - lean;
-    blade.arc.elevation_1 = blade.arc.elevation_0 - bend;
-    blade.arc.power       = 1.5f;
-    blade.arc.roll        = roll;
-    blade.half_width      = 0.022f * length;
+    blade.ribbon.stations        = grass_stations;
+    blade.ribbon.detail          = tuft.detail;
+    blade.ribbon.foot            = Kit_ribbon_foot::on_ground;
+    blade.ribbon.arc.out         = get_kit_around_y(azimuth + swing);
+    blade.ribbon.arc.base        = ((reach * std::sqrt(share)) * out) + glm::vec3{0.0f, 0.02f * tuft.height, 0.0f};
+    blade.ribbon.arc.length      = length * (1.05f - (0.35f * share)) * grow;
+    blade.ribbon.arc.elevation_0 = (0.5f * kit_pi) - lean;
+    blade.ribbon.arc.elevation_1 = blade.ribbon.arc.elevation_0 - bend;
+    blade.ribbon.arc.power       = 1.5f;
+    blade.ribbon.arc.roll        = roll;
+    blade.ribbon.scale           = 0.022f * length;
     blade.slot            = grass_blade_slot;
     blade.tip_slot        = grass_blade_slot;
     blade.tip_x           = 1.0f;
-    fit_blade_arc(blade.arc, 0.02f * tuft.height);
-    blade.arc.w1          = Kit_branch_w1::by_arc_length;
-    const Kit_wind_branch_scope branch{builder, make_blade_branch(blade.arc, wind_random, 1.0f)};
+    blade.ribbon.arc.fit(0.02f * tuft.height);
+    blade.ribbon.w1              = Kit_branch_w1::by_arc_length;
+    const Kit_wind_branch_scope branch{builder, make_blade_branch(blade.ribbon.arc, wind_random, 1.0f)};
     add_blade(builder, blade);
 }
 
@@ -1227,7 +1002,7 @@ void add_tuft_stalk(
     const float                          reach,
     const float                          half_width,
     const float                          bow, // how many times its lean the stalk's end bows over
-    const std::span<const Blade_station> stations
+    const std::span<const Kit_ribbon_station> stations
 )
 {
     const float     azimuth = tuft.turn + 1.0f + (kit_golden_angle * static_cast<float>(k)) + (0.3f * draw_kit_signed(random));
@@ -1237,24 +1012,24 @@ void add_tuft_stalk(
     const float     away    = 0.3f + (0.5f * random.next_unit());
     const glm::vec3 out     = get_kit_around_y(azimuth);
     Blade blade;
-    blade.stations        = stations;
-    blade.detail          = tuft.detail;
-    blade.least_stations  = static_cast<int>(stations.size()); // the ear's or the plume's swell
-    blade.section         = Blade_section::thick;
-    blade.foot            = Blade_foot::on_ground;
-    blade.arc.out         = out;
-    blade.arc.base        = ((reach * away) * out) + glm::vec3{0.0f, 0.02f * tuft.height, 0.0f};
-    blade.arc.length      = tuft.height * grow;
-    blade.arc.elevation_0 = (0.5f * kit_pi) - (0.5f * lean);
-    blade.arc.elevation_1 = (0.5f * kit_pi) - (bow * lean);
-    blade.arc.power       = 2.0f;
-    blade.arc.roll        = roll;
-    blade.half_width      = half_width;
+    blade.ribbon.stations        = stations;
+    blade.ribbon.detail          = tuft.detail;
+    blade.ribbon.least_stations  = static_cast<int>(stations.size()); // the ear's or the plume's swell
+    blade.ribbon.section         = Kit_ribbon_section::ridged;
+    blade.ribbon.foot            = Kit_ribbon_foot::on_ground;
+    blade.ribbon.arc.out         = out;
+    blade.ribbon.arc.base        = ((reach * away) * out) + glm::vec3{0.0f, 0.02f * tuft.height, 0.0f};
+    blade.ribbon.arc.length      = tuft.height * grow;
+    blade.ribbon.arc.elevation_0 = (0.5f * kit_pi) - (0.5f * lean);
+    blade.ribbon.arc.elevation_1 = (0.5f * kit_pi) - (bow * lean);
+    blade.ribbon.arc.power       = 2.0f;
+    blade.ribbon.arc.roll        = roll;
+    blade.ribbon.scale           = half_width;
     blade.slot            = grass_blade_slot;
     blade.tip_slot        = grass_plume_slot;
     blade.tip_from        = 1;
-    blade.arc.w1          = Kit_branch_w1::by_arc_length;
-    const Kit_wind_branch_scope branch{builder, make_blade_branch(blade.arc, wind_random, 1.0f)};
+    blade.ribbon.w1              = Kit_branch_w1::by_arc_length;
+    const Kit_wind_branch_scope branch{builder, make_blade_branch(blade.ribbon.arc, wind_random, 1.0f)};
     add_blade(builder, blade);
 }
 
@@ -1262,7 +1037,7 @@ void add_tuft_stalk(
 class Reed_cane
 {
 public:
-    Blade_arc       arc;
+    Kit_leaf_arc    arc;
     Kit_wind_branch branch;
     Kit_arc_length  length;
 };
@@ -1277,41 +1052,41 @@ public:
     const float     droop   = random.next_range(0.0f, kit_two_pi);
     const glm::vec3 out     = get_kit_around_y(azimuth);
     Blade cane;
-    cane.stations        = cane_stations;
-    cane.detail          = tuft.detail;
-    cane.section         = Blade_section::thick;
-    cane.foot            = Blade_foot::on_ground;
-    cane.arc.out         = out;
-    cane.arc.base        = ((reach * std::sqrt(share)) * out) + glm::vec3{0.0f, 0.02f * tuft.height, 0.0f};
-    cane.arc.length      = tuft.height * grow;
-    cane.arc.elevation_0 = (0.5f * kit_pi) - (0.5f * lean);
-    cane.arc.elevation_1 = (0.5f * kit_pi) - (1.5f * lean);
-    cane.half_width      = 0.0075f * tuft.height;
+    cane.ribbon.stations        = cane_stations;
+    cane.ribbon.detail          = tuft.detail;
+    cane.ribbon.section         = Kit_ribbon_section::ridged;
+    cane.ribbon.foot            = Kit_ribbon_foot::on_ground;
+    cane.ribbon.arc.out         = out;
+    cane.ribbon.arc.base        = ((reach * std::sqrt(share)) * out) + glm::vec3{0.0f, 0.02f * tuft.height, 0.0f};
+    cane.ribbon.arc.length      = tuft.height * grow;
+    cane.ribbon.arc.elevation_0 = (0.5f * kit_pi) - (0.5f * lean);
+    cane.ribbon.arc.elevation_1 = (0.5f * kit_pi) - (1.5f * lean);
+    cane.ribbon.scale           = 0.0075f * tuft.height;
     cane.slot            = grass_blade_slot;
     cane.tip_slot        = grass_blade_slot;
-    cane.arc.w1          = Kit_branch_w1::by_arc_length;
-    const Kit_wind_branch       cane_branch = make_blade_branch(cane.arc, wind_random, 1.0f);
-    const Kit_arc_length        cane_length = make_blade_arc_length(cane.arc);
+    cane.ribbon.w1              = Kit_branch_w1::by_arc_length;
+    const Kit_wind_branch       cane_branch = make_blade_branch(cane.ribbon.arc, wind_random, 1.0f);
+    const Kit_arc_length        cane_length = cane.ribbon.arc.get_arc_length();
     Kit_wind_branch_scope       branch{builder, cane_branch};
     add_blade(builder, cane);
 
     Blade panicle;
-    panicle.stations        = panicle_stations;
-    panicle.detail          = tuft.detail;
-    panicle.least_stations  = static_cast<int>(panicle_stations.size());
-    panicle.section         = Blade_section::thick;
-    panicle.arc.out         = get_kit_around_y(droop);
-    panicle.arc.base        = blade_frame(cane.arc, 0.95f).center;
-    panicle.arc.length      = 0.17f * tuft.height;
-    panicle.arc.elevation_0 = glm::radians(78.0f);
-    panicle.arc.elevation_1 = glm::radians(15.0f);
-    panicle.half_width      = 0.011f * tuft.height;
+    panicle.ribbon.stations        = panicle_stations;
+    panicle.ribbon.detail          = tuft.detail;
+    panicle.ribbon.least_stations  = static_cast<int>(panicle_stations.size());
+    panicle.ribbon.section         = Kit_ribbon_section::ridged;
+    panicle.ribbon.arc.out         = get_kit_around_y(droop);
+    panicle.ribbon.arc.base        = cane.ribbon.arc.get_frame(0.95f).center;
+    panicle.ribbon.arc.length      = 0.17f * tuft.height;
+    panicle.ribbon.arc.elevation_0 = glm::radians(78.0f);
+    panicle.ribbon.arc.elevation_1 = glm::radians(15.0f);
+    panicle.ribbon.scale           = 0.011f * tuft.height;
     panicle.slot            = grass_plume_slot;
     panicle.tip_slot        = grass_plume_slot;
     panicle.tip_x           = 1.0f;
     branch.set_w1(cane_length.get_share(0.95f)); // the panicle follows the cane where it stands
     add_blade(builder, panicle);
-    return Reed_cane{.arc = cane.arc, .branch = cane_branch, .length = cane_length};
+    return Reed_cane{.arc = cane.ribbon.arc, .branch = cane_branch, .length = cane_length};
 }
 
 void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -1339,25 +1114,25 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
         for (int k = 0; k < tuft.blades; ++k) {
             const Reed_cane& reed    = reed_canes[static_cast<std::size_t>(k % canes)];
-            const Blade_arc& cane    = reed.arc;
+            const Kit_leaf_arc& cane = reed.arc;
             const float      level   = (static_cast<float>(k / canes) + 0.5f + (0.3f * draw_kit_signed(random))) / static_cast<float>(levels);
             const float      azimuth = (kit_golden_angle * static_cast<float>(k)) + (0.4f * draw_kit_signed(random));
             const float      grow    = random.next_range(0.8f, 1.0f);
             Blade leaf;
-            leaf.stations        = grass_stations;
-            leaf.detail          = tuft.detail;
-            leaf.arc.out         = get_kit_around_y(azimuth);
+            leaf.ribbon.stations        = grass_stations;
+            leaf.ribbon.detail          = tuft.detail;
+            leaf.ribbon.arc.out         = get_kit_around_y(azimuth);
             const float      on_cane = 0.2f + (0.6f * level);
-            leaf.arc.base        = blade_frame(cane, on_cane).center;
-            leaf.arc.length      = 0.36f * tuft.height * grow;
-            leaf.arc.elevation_0 = glm::radians(66.0f);
-            leaf.arc.elevation_1 = glm::radians(66.0f - (40.0f + (60.0f * tuft.spread)));
-            leaf.arc.power       = 1.5f;
-            leaf.half_width      = 0.02f * tuft.height;
+            leaf.ribbon.arc.base        = cane.get_frame(on_cane).center;
+            leaf.ribbon.arc.length      = 0.36f * tuft.height * grow;
+            leaf.ribbon.arc.elevation_0 = glm::radians(66.0f);
+            leaf.ribbon.arc.elevation_1 = glm::radians(66.0f - (40.0f + (60.0f * tuft.spread)));
+            leaf.ribbon.arc.power       = 1.5f;
+            leaf.ribbon.scale           = 0.02f * tuft.height;
             leaf.slot            = grass_blade_slot;
             leaf.tip_slot        = grass_blade_slot;
             leaf.tip_x           = 1.0f;
-            fit_blade_arc(leaf.arc, 0.03f * tuft.height);
+            leaf.ribbon.arc.fit(0.03f * tuft.height);
             // The leaf follows its cane where it leaves it.
             Kit_wind_branch_scope branch{builder, reed.branch};
             branch.set_w1(reed.length.get_share(on_cane));

@@ -2,6 +2,7 @@
 #include "level/kit_blocks.hpp"
 #include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
+#include "level/kit_leaf_arc.hpp"
 #include "level/kit_mesh_builder.hpp"
 
 #include <fmt/format.h>
@@ -455,38 +456,6 @@ public:
     float     phase {0.0f};
 };
 
-// A leaf from the base along `out`: a flat top over a keel, pointed at both ends; mapped fitted.
-void add_bamboo_leaf(Kit_mesh_builder& builder, const glm::vec3& base, const glm::vec3& out, const float length, const float width, const float lift, const float droop)
-{
-    const glm::vec3 left        = glm::normalize(glm::cross(kit_y_axis, out));
-    const glm::vec3 middle      = base + ((0.42f * length) * out) + ((lift * length) * kit_y_axis);
-    const glm::vec3 tip         = base + (length * out) + (((lift - droop) * length) * kit_y_axis);
-    const uint32_t  first_facet = builder.get_facet_count();
-    const uint32_t b = builder.add_vertex(base);
-    const uint32_t l = builder.add_vertex(middle + ((0.5f * width) * left));
-    const uint32_t r = builder.add_vertex(middle - ((0.5f * width) * left));
-    const uint32_t k = builder.add_vertex(middle - ((0.22f * width) * kit_y_axis));
-    const uint32_t t = builder.add_vertex(tip);
-    // The leaf coordinate: 0 at the base on the twig, 1 at the tip.
-    builder.set_vertex_leaf_x(b, 0.0f);
-    builder.set_vertex_leaf_x(l, 0.5f);
-    builder.set_vertex_leaf_x(r, 0.5f);
-    builder.set_vertex_leaf_x(k, 0.42f);
-    builder.set_vertex_leaf_x(t, 1.0f);
-    builder.add_triangle(b, r, l);
-    builder.add_triangle(t, l, r);
-    builder.add_triangle(b, l, k);
-    builder.add_triangle(b, k, r);
-    builder.add_triangle(t, k, l);
-    builder.add_triangle(t, r, k);
-    // The outline is sharp; the top bends across l - r and the underside over its keel.
-    for (const std::array<uint32_t, 2>& edge : {std::array<uint32_t, 2>{b, l}, {l, t}, {t, r}, {r, b}}) {
-        builder.add_hard_edge(edge[0], edge[1]);
-    }
-    // Across toward the right edge, so the upper face is the top (cross(attachment - tip, across) is up).
-    builder.map_fitted(first_facet, Kit_leaf_frame{.attachment = base, .tip = tip, .across = (-0.5f * width) * left});
-}
-
 // A twig from the anchor to the tip: a level triangle under a point, an extrusion to an apex; the outline is the
 // foot seen from below, so the base faces down.
 void add_bamboo_twig(Kit_mesh_builder& builder, const glm::vec3& anchor, const glm::vec3& tip, const float radius, const float turn)
@@ -577,7 +546,7 @@ void add_bamboo_cane(Kit_mesh_builder& builder, const Bamboo_cane& cane, const B
             const float     size   = leaf_length * random.next_range(0.75f, 1.15f);
             const float     lift   = random.next_range(0.0f, 0.25f);
             const float     droop  = random.next_range(0.25f, 0.55f);
-            add_bamboo_leaf(builder, anchor + (share * (tip - anchor)), out, size, 0.24f * size, lift, droop);
+            add_kit_pointed_leaf(builder, Kit_pointed_leaf{.base = anchor + (share * (tip - anchor)), .out = out, .length = size, .width = 0.24f * size, .lift = lift, .droop = droop});
         }
     }
 }

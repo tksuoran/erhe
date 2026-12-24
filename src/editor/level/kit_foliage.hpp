@@ -8,6 +8,7 @@
 
 #include <array>
 #include <string>
+#include <vector>
 
 // The pieces of trees and bushes, blocks of the level kit (doc/editor/level_kit_shapes.md "Building blocks").
 
@@ -63,6 +64,30 @@ public:
 constexpr int c_kit_trunk_draw_count = 8;
 void add_kit_trunk(Kit_mesh_builder& builder, const Kit_frame& frame, Kit_random& random, const Kit_trunk& trunk);
 
+class Kit_stem_station
+{
+public:
+    float t     {0.0f}; // share of the height
+    float radius{1.0f}; // share of the stem's
+    float flare {0.0f}; // share of it that the root lobes take
+};
+
+// Rings through stations from the ground at the origin up to a low point; scales move the points of a ring out and in by turns.
+class Kit_stem
+{
+public:
+    [[nodiscard]] auto get_top() const -> glm::vec3 { return glm::vec3{lean.x, height, lean.z}; }
+
+    std::vector<Kit_stem_station> stations;
+    int                           sides {7}; // at the default detail, one draw each
+    float                         radius{0.1f};
+    float                         height{1.0f};
+    glm::vec3                     lean  {0.0f}; // the top's horizontal drift, which grows with the square of the height
+    float                         scales{0.0f}; // share of the radius
+    float                         detail{1.0f};
+};
+void add_kit_stem(Kit_mesh_builder& builder, const Kit_frame& frame, Kit_random& random, const Kit_stem& stem);
+
 // A tapered closed tube through three centers, pointed at its end.
 class Kit_limb
 {
@@ -83,6 +108,7 @@ void add_kit_limb(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_l
 [[nodiscard]] auto check_kit_foliage(const Kit_foliage_clump& clump) -> std::string;
 [[nodiscard]] auto check_kit_foliage(const Kit_foliage_tier& tier) -> std::string;
 [[nodiscard]] auto check_kit_foliage(const Kit_trunk& trunk) -> std::string;
+[[nodiscard]] auto check_kit_foliage(const Kit_stem& stem) -> std::string;
 [[nodiscard]] auto check_kit_foliage(const Kit_limb& limb) -> std::string;
 
 // One of the pieces above with the state of its draws.

@@ -110,6 +110,12 @@ auto Geometry_payload::get_profile() const -> std::shared_ptr<const Kit_profile>
     return (profile != nullptr) ? *profile : std::shared_ptr<const Kit_profile>{};
 }
 
+auto Geometry_payload::get_leaf_arc() const -> std::shared_ptr<const Kit_leaf_arc>
+{
+    const std::shared_ptr<const Kit_leaf_arc>* arc = std::get_if<std::shared_ptr<const Kit_leaf_arc>>(&value);
+    return (arc != nullptr) ? *arc : std::shared_ptr<const Kit_leaf_arc>{};
+}
+
 auto are_geometry_pin_keys_compatible(const std::size_t source_key, const std::size_t sink_key) -> bool
 {
     return

@@ -20,6 +20,13 @@ constexpr int c_min_kit_part_segments = 3;
 constexpr int c_max_kit_part_segments = 256;
 constexpr int c_last_kit_part_slot    = 15;
 
+// Of the pins that take a factor of get_kit_detail_factor(); empty when a count can follow it.
+[[nodiscard]] auto check_kit_detail_factor(float factor) -> std::string;
+
+// Of a width or a length of a piece whose points are up to reach from the origin; empty when its points stay apart.
+[[nodiscard]] auto get_kit_reach(std::span<const glm::vec3> points) -> float; // the greatest coordinate
+[[nodiscard]] auto check_kit_piece_size(const char* name, float size, float reach) -> std::string;
+
 // The most points of a list in space: the rings of a loft, the stations of a sweep.
 constexpr std::size_t c_max_kit_points = 4096;
 
@@ -183,6 +190,7 @@ public:
     std::vector<float>                 point_s;            // when given: each point's share of the way around, in place of around's
     std::vector<float>                 ring_t;             // when given: each ring's metres along, a loop's closing one too, in place of along's
     std::vector<float>                 end_t;              // with ring_t: those of the points of the two ends
+    std::vector<float>                 ring_w1;            // when given: each ring's w1 on a wind branch, 0 to 1; a point of an end has that of its ring
     std::vector<int>                   cell_slots;         // when given: per cell, band after band, then per cell of the ends in a point
     int                                seam_point   {c_kit_loft_seam_by_rule};
     int                                first_slot   {c_kit_part_own_slot}; // own: that of the band beside the end
@@ -361,6 +369,11 @@ public:
     float           thickness{0.01f};
     Kit_shell_rim   rim      {Kit_shell_rim::closed};
     Kit_shell_folds folds    {Kit_shell_folds::none};
+    // Where the image lies along the direction from the hub, and how far to each side; without a half width it bounds the points.
+    float           image_from      {0.0f};
+    float           image_to        {0.0f};
+    float           image_half_width{0.0f};
+    float           tip_x           {0.0f}; // the leaf coordinate at the farthest point of the rim, 0 at the hub
 };
 [[nodiscard]] auto check_kit_leaf_shell(const std::vector<glm::vec3>& points, const Kit_leaf_shell_shape& shape) -> std::string;
 

@@ -2,6 +2,7 @@
 
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_field_reader.hpp"
+#include "level/kit_leaf_arc.hpp"
 #include "level/kit_part_blocks.hpp"
 #include "level/kit_part_list.hpp"
 
@@ -30,6 +31,7 @@ constexpr std::size_t c_part_output = 0;
         case Block_input_type::part:    return Geometry_pin_key::part;
         case Block_input_type::profile: return Geometry_pin_key::profile;
         case Block_input_type::points:  return Geometry_pin_key::points;
+        case Block_input_type::arc:     return Geometry_pin_key::leaf_arc;
         case Block_input_type::number:  return Geometry_pin_key::float_value;
         case Block_input_type::count:   return Geometry_pin_key::int_value;
         default:                        return Geometry_pin_key::vec3_value;
@@ -191,6 +193,11 @@ void Block_part_node::make_shown(Shown& out) const
             case Block_input_type::points: {
                 const std::shared_ptr<Point_cloud> points = get_input(row).get_points();
                 text = points ? fmt::format("{} points", points->positions.size()) : std::string{"none"};
+                break;
+            }
+            case Block_input_type::arc: {
+                const std::shared_ptr<const Kit_leaf_arc> arc = get_input(row).get_leaf_arc();
+                text = arc ? fmt::format("{:.3g} m", arc->length) : std::string{"none"};
                 break;
             }
             default: {

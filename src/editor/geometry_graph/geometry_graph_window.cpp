@@ -1443,11 +1443,17 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "hex_lattice",     .label = "Hex Lattice"},
                 Palette_entry{.type_name = "limit_rise",      .label = "Limit Rise"},
                 Palette_entry{.type_name = "trunk",           .label = "Trunk"},
+                Palette_entry{.type_name = "stem",            .label = "Stem"},
+                Palette_entry{.type_name = "tube",            .label = "Tube"},
                 Palette_entry{.type_name = "limb",            .label = "Limb"},
                 Palette_entry{.type_name = "foliage_clump",   .label = "Foliage Clump"},
                 Palette_entry{.type_name = "foliage_tier",    .label = "Foliage Tier"},
                 Palette_entry{.type_name = "leaf",            .label = "Leaf"},
                 Palette_entry{.type_name = "leaf_shell",      .label = "Leaf Shell"},
+                Palette_entry{.type_name = "leaf_arc",        .label = "Leaf Arc"},
+                Palette_entry{.type_name = "ribbon",          .label = "Ribbon"},
+                Palette_entry{.type_name = "frond",           .label = "Frond"},
+                Palette_entry{.type_name = "pointed_leaf",    .label = "Pointed Leaf"},
                 Palette_entry{.type_name = "wind_branch",     .label = "Wind Branch"},
                 Palette_entry{.type_name = "leaf_coordinate", .label = "Leaf Coordinate"}
             }

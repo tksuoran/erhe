@@ -25,6 +25,8 @@ public:
 
 // The columns of the matrix, to the bit; its last row is not read.
 [[nodiscard]] auto make_kit_frame        (const glm::mat4& matrix) -> Kit_frame;
+// The frame without its scale, the length of its x, for a block that is made at that size and then placed.
+[[nodiscard]] auto take_kit_frame_scale  (const Kit_frame& frame, float& out_scale) -> Kit_frame;
 // Turned about the upright through the origin: local +X toward `direction` (unit, level).
 [[nodiscard]] auto make_kit_frame_turned (const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame;
 // Upright but leaning: a local point moves by `lean` (x, z) for each metre of its height.

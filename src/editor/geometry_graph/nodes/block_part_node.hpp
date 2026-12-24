@@ -21,6 +21,7 @@ enum class Block_input_type : unsigned int {
     part,
     profile,
     points,
+    arc,
     number,   // from here on an input has a constant
     count,
     vector

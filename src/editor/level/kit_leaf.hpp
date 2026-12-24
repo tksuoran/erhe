@@ -68,6 +68,33 @@ private:
     Kit_leaf m_leaf;
 };
 
+// A tube of a regular section along a Bezier curve, with flat ends or a last radius of 0: a trunk, a nut.
+class Kit_tube
+{
+public:
+    std::vector<glm::vec3> spine;         // the control points: a line has two
+    int                    sides {6};
+    float                  radius{0.1f};
+    std::vector<glm::vec2> taper;         // (t, share of the radius), t rising from 0 to 1
+    int                    steps {8};
+    float                  widest{0.0f};  // the share of the radius whose length around the texture has; 0: the widest of the taper
+    float                  around{0.0f};  // that length at the share 1, meters; 0: that of the circle
+    Kit_branch_w1          w1    {Kit_branch_w1::from_scope};
+};
+void add_kit_tube(Kit_mesh_builder& builder, const Kit_tube& tube, GEO::Mesh& scratch);
+[[nodiscard]] auto check_kit_tube(const Kit_tube& tube) -> std::string;
+
+// add_kit_tube() with the spine placed by the frame.
+class Kit_tube_part : public Kit_part_block
+{
+public:
+    explicit Kit_tube_part(Kit_tube&& tube);
+    void add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement& placement) const override;
+
+private:
+    Kit_tube m_tube;
+};
+
 // Sweeps into the scratch mesh and adds it to the builder, mapped as wood; by_arc_length gives each station its arc
 // length share as w1. around_length and widest_scale state the profile's size from the dimensions, 0 to measure it.
 void add_kit_sweep(

@@ -8,6 +8,7 @@
 #include "level/kit_geometry.hpp"
 #include "level/kit_grid_solid.hpp"
 #include "level/kit_leaf.hpp"
+#include "level/kit_leaf_arc.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_part_list.hpp"
 #include "level/kit_profile.hpp"
@@ -805,5 +806,318 @@ TEST(Nature_nodes, values_that_make_no_rock_or_list_are_refused)
         test.graph.evaluate();
         ASSERT_EQ(stone.get_warnings().size(), 1u) << message;
         EXPECT_NE(stone.get_warnings().front().find(message), std::string::npos) << stone.get_warnings().front();
+    }
+}
+
+namespace {
+
+const json c_blade_rows{"i / 4; 0.5 + 0.5 * i; 0.25", "0.5; eq(i, 2) - 1; 0"};
+const json c_arc{{"base", {0.5f, 1.0f, 0.25f}}, {"azimuth", 0.5f}, {"length", 2.0f}, {"elevation", 1.0f}, {"end_elevation", -1.0f}, {"power", 1.5f}, {"roll", 0.25f}, {"twist", 0.5f}, {"lowest", 1.5f}, {"steps", 10}, {"fall", "over_lowest"}};
+
+[[nodiscard]] auto make_arc() -> editor::Kit_leaf_arc
+{
+    editor::Kit_leaf_arc arc{
+        .base = {0.5f, 1.0f, 0.25f}, .out = {std::cos(0.5f), 0.0f, -std::sin(0.5f)}, .length = 2.0f, .elevation_0 = 1.0f, .elevation_1 = -1.0f, .power = 1.5f, .roll = 0.25f, .twist = 0.5f, .steps = 10
+    };
+    arc.fit(1.5f);
+    return arc;
+}
+
+} // anonymous namespace
+
+TEST(Nature_nodes, leaves_on_an_arc_are_their_blocks)
+{
+    const editor::Kit_leaf_arc arc = make_arc();
+    EXPECT_NEAR(arc.get_frame(1.0f).center.y, 1.5f, 0.01f); // the sums of the fit and of a point differ in their steps
+    const std::vector<editor::Kit_ribbon_station> stations{
+        {.at = 0.0f, .half_width = 0.5f, .lift = 0.25f, .depth = 0.5f}, {.at = 0.25f, .half_width = 1.0f, .lift = 0.25f, .depth = 0.5f}, {.at = 0.5f, .half_width = 1.5f, .lift = 0.25f, .depth = 0.5f, .slot = 0}
+    };
+    for (const auto& [section, section_value] : {std::pair{"keeled", editor::Kit_ribbon_section::keeled}, std::pair{"ridged", editor::Kit_ribbon_section::ridged}}) {
+        for (const auto& [skin, skin_value] : {std::pair{"leaf", editor::Kit_ribbon_skin::leaf}, std::pair{"creased", editor::Kit_ribbon_skin::creased}, std::pair{"round", editor::Kit_ribbon_skin::round}}) {
+            for (const auto& [foot, foot_value] : {std::pair{"tapered", editor::Kit_ribbon_foot::tapered}, std::pair{"blunt", editor::Kit_ribbon_foot::blunt}, std::pair{"on_ground", editor::Kit_ribbon_foot::on_ground}}) {
+                for (const float detail : {0.5f, 1.0f, 1.5f}) {
+                    Nature_graph         test;
+                    Geometry_graph_node& rows   = test.add("formula_points", {{"rows", c_blade_rows}, {"count", 3}});
+                    Geometry_graph_node& midrib = test.add("leaf_arc", c_arc);
+                    Geometry_graph_node& ribbon = test.add("ribbon", {{"scale", 0.125f}, {"detail", detail}, {"least_stations", 2}, {"section", section}, {"skin", skin}, {"foot", foot}, {"slot", 2}});
+                    test.connect(rows, ribbon, "stations");
+                    test.connect(midrib, ribbon, "arc");
+                    const std::shared_ptr<erhe::geometry::Geometry> geometry = test.run(ribbon);
+                    ASSERT_TRUE(geometry) << section << " " << skin << " " << foot;
+                    const editor::Kit_mesh_report report = editor::check_kit_mesh(geometry->get_mesh());
+                    EXPECT_TRUE(report.is_valid()) << section << " " << skin << " " << foot << " " << detail << ": " << editor::describe_kit_mesh_problem(report);
+                    const editor::Kit_ribbon expected{
+                        .arc = arc, .stations = stations, .section = section_value, .skin = skin_value, .foot = foot_value, .scale = 0.125f, .detail = detail, .least_stations = 2
+                    };
+                    EXPECT_EQ(editor::kit_test::get_mesh_bits(geometry->get_mesh()), build([&expected](Kit_mesh_builder& builder) {
+                        builder.set_slot(2);
+                        static_cast<void>(editor::add_kit_ribbon(builder, expected));
+                    })) << section << " " << skin << " " << foot << " " << detail;
+                }
+            }
+        }
+    }
+    Nature_graph         test;
+    Geometry_graph_node& midrib   = test.add("leaf_arc", c_arc);
+    Geometry_graph_node& leaflets = test.add("formula_points", {{"rows", {"0.25 + 0.25 * i; 0.5 - 0.125 * i; 0.25"}}, {"count", 3}});
+    Geometry_graph_node& frond    = test.add("frond", {{"rachis_width", 0.03125f}, {"leaflet_width", 0.125f}, {"rise", 0.25f}, {"sag", 0.125f}, {"flutter", 0.5f}});
+    test.connect(midrib, frond, "arc");
+    test.connect(leaflets, frond, "leaflets");
+    const std::vector<editor::Kit_leaflet_pair> pairs{{0.25f, 0.5f, 0.25f}, {0.5f, 0.375f, 0.25f}, {0.75f, 0.25f, 0.25f}};
+    EXPECT_EQ(editor::kit_test::get_mesh_bits(test.run(frond)->get_mesh()), build([&](Kit_mesh_builder& builder) {
+        editor::add_kit_frond(builder, editor::Kit_frond{.arc = arc, .leaflets = pairs, .rachis_width = 0.03125f, .leaflet_width = 0.125f, .rise = 0.25f, .sag = 0.125f, .tip_x = 0.5f});
+    }));
+    Geometry_graph_node& leaf = test.add("pointed_leaf", {{"base", {1.0f, 2.0f, 3.0f}}, {"azimuth", 0.5f}, {"length", 0.5f}, {"width", 0.125f}, {"lift", 0.25f}, {"droop", 0.5f}});
+    EXPECT_EQ(editor::kit_test::get_mesh_bits(test.run(leaf)->get_mesh()), build([&](Kit_mesh_builder& builder) {
+        editor::add_kit_pointed_leaf(builder, editor::Kit_pointed_leaf{.base = {1.0f, 2.0f, 3.0f}, .out = arc.out, .length = 0.5f, .width = 0.125f, .lift = 0.25f, .droop = 0.5f});
+    }));
+}
+
+TEST(Nature_nodes, a_stem_and_a_tube_are_their_blocks_in_the_frame)
+{
+    Nature_graph         test;
+    Geometry_graph_node& frame = test.add("frame", c_turned_frame);
+    Geometry_graph_node& rows  = test.add("formula_points", {{"rows", {"i / 2; 1.5 - 0.25 * i; 0.25 * eq(i, 0)"}}, {"count", 3}});
+    Geometry_graph_node& stem  = test.add("stem", {{"height", 2.0f}, {"radius", 0.25f}, {"sides", 8}, {"lean", {0.5f, 0.0f, 0.25f}}, {"scales", 0.125f}, {"detail", 1.5f}, {"seed", 7}, {"first_draw", 3}});
+    test.connect(rows, stem, "stations");
+    test.connect(frame, stem, "frame");
+    const editor::Kit_stem expected{
+        .stations = {{0.0f, 1.5f, 0.25f}, {0.5f, 1.25f, 0.0f}, {1.0f, 1.0f, 0.0f}}, .sides = 8, .radius = 0.25f, .height = 2.0f, .lean = {0.5f, 0.0f, 0.25f}, .scales = 0.125f, .detail = 1.5f
+    };
+    Kit_random random{7};
+    random.skip(3);
+    EXPECT_EQ(editor::kit_test::get_mesh_bits(test.run(stem)->get_mesh()), build([&](Kit_mesh_builder& builder) { editor::add_kit_stem(builder, c_turned, random, expected); }));
+    Kit_random next{7};
+    next.skip(static_cast<uint64_t>(stem.get_output(1).get_int(-1)));
+    EXPECT_EQ(next.next_u32(), random.next_u32());
+
+    Geometry_graph_node& taper = test.add("profile", {{"rows", {{0.0f, 1.0f}, {0.5f, 1.25f}, {1.0f, 0.0f}}}});
+    Geometry_graph_node& tube  = test.add("tube", {{"start_handle", {0.0f, 0.5f, 0.0f}}, {"end_handle", {0.0f, 1.0f, 0.25f}}, {"end", {0.0f, 1.5f, 0.5f}}, {"radius", 0.25f}, {"sides", 7}, {"steps", 4}, {"widest", 1.5f}});
+    test.connect(taper, tube, "taper");
+    const editor::Kit_tube kit_tube{
+        .spine = {{0.0f, 0.0f, 0.0f}, {0.0f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.25f}, {0.0f, 1.5f, 0.5f}}, .sides = 7, .radius = 0.25f, .taper = {{0.0f, 1.0f}, {0.5f, 1.25f}, {1.0f, 0.0f}}, .steps = 4, .widest = 1.5f
+    };
+    const std::shared_ptr<erhe::geometry::Geometry> standing = test.run(tube);
+    EXPECT_EQ(editor::kit_test::get_mesh_bits(standing->get_mesh()), build([&](Kit_mesh_builder& builder) {
+        GEO::Mesh scratch{3, true};
+        editor::add_kit_tube(builder, kit_tube, scratch);
+    }));
+    // Twice the size has twice the texture lengths.
+    Geometry_graph_node& large = test.add("transform_part", {{"scale", {2.0f, 2.0f, 2.0f}}});
+    test.connect(tube, large, "in");
+    editor::Kit_tube twice = kit_tube;
+    twice.radius *= 2.0f;
+    for (glm::vec3& point : twice.spine) {
+        point *= 2.0f;
+    }
+    EXPECT_EQ(editor::kit_test::get_mesh_bits(test.run(large)->get_mesh()), build([&](Kit_mesh_builder& builder) {
+        GEO::Mesh scratch{3, true};
+        editor::add_kit_tube(builder, twice, scratch);
+    }));
+}
+
+// The arc is the branch: a ring has its share of the length, and a pair of leaflets that of the rachis where it leaves it.
+TEST(Nature_nodes, leaves_on_an_arc_state_their_weights)
+{
+    Nature_graph         test;
+    Geometry_graph_node& midrib   = test.add("leaf_arc", {{"length", 2.0f}, {"elevation", 0.5f}, {"end_elevation", 0.5f}, {"at", 0.75f}});
+    Geometry_graph_node& rows     = test.add("formula_points", {{"rows", {"i / 4; 0.125; 0", "0.125; -1; 0"}}, {"count", 3}});
+    Geometry_graph_node& ribbon   = test.add("ribbon", {{"weight", "along"}});
+    Geometry_graph_node& leaflets = test.add("formula_points", {{"rows", {"0.625; 0.5; 0"}}});
+    Geometry_graph_node& frond    = test.add("frond", {{"weight", "along"}, {"flutter", 0.5f}});
+    Geometry_graph_node& branch   = test.add("wind_branch", {{"root", {0.0f, 0.0f, 0.0f}}, {"tip", {0.0f, 2.0f, 0.0f}}});
+    test.connect(rows, ribbon, "stations");
+    test.connect(midrib, ribbon, "arc");
+    test.connect(midrib, frond, "arc");
+    test.connect(leaflets, frond, "leaflets");
+    test.connect(ribbon, branch, "part");
+    test.connect(frond, branch, "part");
+    const std::vector<Wind> winds = get_wind(test.run(branch)->get_mesh());
+    ASSERT_EQ(winds.size(), static_cast<std::size_t>((3 * 3) + 2 + (3 * 5) + 2 + (2 * 4)));
+    for (std::size_t v = 0; v < 9; ++v) {
+        EXPECT_NEAR(winds[v].origin.w, 0.25f * static_cast<float>(v / 3), 1e-5f) << v;
+    }
+    EXPECT_EQ(winds[9].origin.w, 0.0f);
+    EXPECT_EQ(winds[10].origin.w, 1.0f);
+    for (std::size_t v = 28; v < 36; ++v) {
+        EXPECT_NEAR(winds[v].origin.w, 0.625f, 1e-5f) << v;
+    }
+    EXPECT_NEAR(midrib.get_output(5).get_float(), 0.75f, 1e-5f);
+    EXPECT_NEAR(midrib.get_output(6).get_float(), 1.5f, 1e-5f);
+    const glm::vec3 place = midrib.get_output(3).get_vec3();
+    EXPECT_LT(glm::distance(place, 1.5f * glm::vec3{std::cos(0.5f), std::sin(0.5f), 0.0f}), 1e-5f);
+    const glm::mat4 frame = midrib.get_output(4).get_mat4();
+    EXPECT_GT(glm::determinant(frame), 0.99f);
+    EXPECT_EQ(glm::vec3{frame[3]}, place);
+
+    // A loft with a weight for each ring.
+    Geometry_graph_node& rings   = test.add("formula_points", {{"rows", {"cos(pi * j / 2); i; -sin(pi * j / 2)"}}, {"count", 3}, {"around", 4}});
+    Geometry_graph_node& weights = test.add("formula_points", {{"rows", {"i * i / 4; 0; 0"}}, {"count", 3}});
+    Geometry_graph_node& loft    = test.add("loft");
+    Geometry_graph_node& swaying = test.add("wind_branch", {{"root", {0.0f, 0.0f, 0.0f}}, {"tip", {0.0f, 2.0f, 0.0f}}});
+    test.connect(rings, loft, "points");
+    test.connect(weights, loft, "ring weights");
+    test.connect(loft, swaying, "part");
+    const std::vector<Wind> ring_winds = get_wind(test.run(swaying)->get_mesh());
+    ASSERT_EQ(ring_winds.size(), 12u);
+    for (std::size_t v = 0; v < 12; ++v) {
+        EXPECT_EQ(ring_winds[v].origin.w, 0.25f * static_cast<float>((v / 4) * (v / 4))) << v;
+    }
+    weights.read_parameters({{"count", 2}});
+    test.graph.evaluate();
+    EXPECT_EQ(loft.get_warnings(), std::vector<std::string>{"There are 2 ring weights for 3 rings"});
+}
+
+TEST(Nature_nodes, a_leaf_shell_stays_over_its_floor_and_has_a_stated_image)
+{
+    Nature_graph         test;
+    Geometry_graph_node& frame  = test.add("frame", c_turned_frame); // at the height 0.5
+    Geometry_graph_node& hub    = test.add("formula_points", {{"rows", {"0; 0; 0"}}});
+    Geometry_graph_node& points = test.add("formula_points", {{"rows", {"a = pi * (i / 4 - 0.5)", "cos(a); -0.5 * i; -sin(a)"}}, {"count", 5}});
+    Geometry_graph_node& shell  = test.add("leaf_shell", {{"rim", "open"}, {"ground", "over_floor"}, {"floor", 0.125f}, {"thickness", 0.0625f}, {"image_from", 0.0f}, {"image_to", 2.0f}, {"image_half_width", 2.0f}, {"flutter", 0.5f}});
+    test.connect(hub, points, "before");
+    test.connect(points, shell, "points");
+    test.connect(frame, shell, "frame");
+    GEO::Mesh& mesh = test.run(shell)->get_mesh();
+    const std::vector<Wind> winds = get_wind(mesh);
+    ASSERT_EQ(winds.size(), 12u);
+    EXPECT_EQ(winds[0].leaf.x, 0.0f);
+    EXPECT_NEAR(winds[5].leaf.x, 0.5f, 0.02f); // the lowest point of the rim is the farthest, on the upper or the under side
+    float lowest = 1.0f;
+    for (GEO::index_t v = 0; v < (mesh.vertices.nb() / 2); ++v) { // the upper side
+        const GEO::vec3f p = erhe::geometry::get_pointf(mesh.vertices, v);
+        lowest = std::min(lowest, p.y);
+        EXPECT_NEAR(p.y, 0.5f - ((v == 0) ? 0.0f : (0.375f * static_cast<float>(v - 1) / 4.0f)), 1e-6f);
+    }
+    EXPECT_NEAR(lowest, 0.125f, 1e-6f);
+    const erhe::geometry::Attribute_present<GEO::vec2f> texcoord{mesh.facet_corners.attributes(), Attribute_descriptors::s_texcoord_0};
+    float least = 1.0f; // the rim reaches half the length of the image: v is 1 at the hub and 0.5 there
+    for (GEO::index_t corner = 0; corner < 3; ++corner) {
+        least = std::min(least, texcoord.get(mesh.facets.corner(3, corner)).y);
+    }
+    EXPECT_NEAR(least, 0.5f, 1e-5f);
+    shell.read_parameters({{"floor", 0.75f}});
+    test.graph.evaluate();
+    EXPECT_EQ(shell.get_warnings(), std::vector<std::string>{"The hub is at the height 0.5, not over the floor at 0.75"});
+}
+
+TEST(Nature_nodes, a_wrong_value_of_a_leaf_ends_in_a_message)
+{
+    class Case
+    {
+    public:
+        const char* type;
+        json        parameters;
+        json        list;
+        const char* message;
+    };
+    const json blade{"i / 4; 1; 0", "1; -1; 0"};
+    const json pair{"0.5; 1; 0"};
+    const json stem{"i / 2; 1; 0"};
+    for (const Case& entry : {
+        Case{"leaf_arc",     {{"length", 0.0f}},             {},    "The length is 0"},
+        Case{"leaf_arc",     {{"power", 0.0f}},              {},    "the power 0"},
+        Case{"leaf_arc",     {{"steps", 2000000000}},        {},    "The steps are 2000000000"},
+        Case{"leaf_arc",     {{"at", 1.5f}},                 {},    "is at 1.5"},
+        Case{"leaf_arc",     {{"length", 3.0e38f}, {"base", {3.0e38f, 0.0f, 0.0f}}, {"elevation", 0.0f}}, {}, "The piece reaches inf"},
+        Case{"ribbon",       {{"scale", 0.0f}},              blade, "The scale is 0"},
+        Case{"ribbon",       {{"detail", 1.0e9f}},           blade, "The detail is 1e+09"},
+        Case{"ribbon",       {{"detail", -1.0f}},            blade, "The detail is -1"},
+        Case{"ribbon",       {{"least_stations", 1}},        blade, "The least stations are 1"},
+        Case{"ribbon",       json::object(),                 {"0.5; 1; 0", "1; 0; 0"}, "The station 1 is at 0.5"},
+        Case{"ribbon",       json::object(),                 {"i / 2; 1; 0", "1; 0; 0"}, "The station 2 is at 1"},
+        Case{"ribbon",       json::object(),                 {"i / 4; 1; -1", "1; 0; 0"}, "the lift -1"},
+        Case{"ribbon",       json::object(),                 {"i / 4; 0; 0", "1; 0; 0"}, "the half width 0"},
+        Case{"ribbon",       json::object(),                 {"i / 4; 1; 0", "1; 16; 0"}, "The slot of the station 0"},
+        Case{"ribbon",       json::object(),                 {"i / 4; 1; 0"}, "3 points are no stations"},
+        Case{"frond",        {{"rachis_width", 0.0f}},       pair,  "width is 0"},
+        Case{"frond",        {{"flutter", 2.0f}},            pair,  "The leaf coordinate 2"},
+        Case{"frond",        json::object(),                 {"1.5; 1; 0"}, "is at 1.5"},
+        Case{"frond",        json::object(),                 {"0.5; 0; 0"}, "the length 0"},
+        Case{"frond",        json::object(),                 {"0.5; 1; pi / 2"}, "along the rachis"},
+        Case{"pointed_leaf", {{"length", 0.0f}},             {},    "The length is 0"},
+        Case{"stem",         {{"radius", 0.0f}},             stem,  "The stem has no size"},
+        Case{"stem",         {{"sides", 1000000000}},        stem,  "1000000000 sides"},
+        Case{"stem",         {{"scales", 1.0f}},             stem,  "The scales are 1"},
+        Case{"stem",         {{"detail", 1.0e9f}},           stem,  "The detail is 1e+09"},
+        Case{"stem",         json::object(),                 {"i / 4; 1; 0"}, "from the height share 0 to 1"},
+        Case{"stem",         json::object(),                 {"i / 2; 1; 1"}, "the flare 1"},
+        Case{"tube",         {{"radius", 0.0f}},             {},    "The radius is 0"},
+        Case{"tube",         {{"steps", 2000000000}},        {},    "2000000000 steps"},
+        Case{"tube",         {{"start_handle", {0.0f, 0.0f, 0.0f}}}, {}, "no direction at an end"},
+        Case{"trunk",        {{"detail", 1.0e9f}},           {},    "The detail is 1e+09"}
+    }) {
+        Nature_graph         test;
+        Geometry_graph_node& node = test.add(entry.type, entry.parameters);
+        if (!entry.list.empty()) {
+            const std::string_view type{entry.type};
+            test.connect(test.add("formula_points", {{"rows", entry.list}, {"count", 3}}), node, (type == "frond") ? "leaflets" : "stations");
+            if (type != "stem") {
+                test.connect(test.add("leaf_arc"), node, "arc");
+            }
+        }
+        test.graph.evaluate();
+        const std::string what = std::string{entry.type} + ": " + entry.message;
+        ASSERT_EQ(node.get_warnings().size(), 1u) << what;
+        EXPECT_NE(node.get_warnings().front().find(entry.message), std::string::npos) << what << ", not " << node.get_warnings().front();
+    }
+    // No value of an input makes a fault: each ends in a mesh or in a message.
+    for (const auto& [type, pin, rows] : {
+        std::tuple{"leaf_arc", "", json{}}, std::tuple{"ribbon", "stations", blade}, std::tuple{"frond", "leaflets", pair}, std::tuple{"pointed_leaf", "", json{}}, std::tuple{"stem", "stations", stem},
+        std::tuple{"tube", "", json{}}, std::tuple{"leaf", "", json{}}, std::tuple{"limb", "", json{}}, std::tuple{"trunk", "", json{}}, std::tuple{"foliage_clump", "", json{}}, std::tuple{"foliage_tier", "", json{}},
+        std::tuple{"leaf_shell", "points", json{"cos(i); 0; -sin(i)"}}
+    }) {
+        const std::shared_ptr<Geometry_graph_node> given = editor::make_geometry_graph_node(editor::test::get_empty_context(), type);
+        json parameters = json::object();
+        given->write_parameters(parameters);
+        for (const auto& [key, constant] : parameters.items()) {
+            for (const float value : {0.0f, -1.0f, 1.0e30f, 1.0e-30f, -1.0e30f}) {
+                json change = constant;
+                if (constant.is_array()) {
+                    change = json{value, value, value};
+                } else if (constant.is_number_float()) {
+                    change = value;
+                } else if (constant.is_number_integer() && (std::abs(value) == std::round(std::abs(value))) && (std::abs(value) < 2.0f) && given->refuse_parameters({{key, static_cast<int>(value)}}).empty()) {
+                    change = static_cast<int>(value);
+                } else {
+                    continue;
+                }
+                Nature_graph         test;
+                Geometry_graph_node& node = test.add(type, {{key, change}});
+                if (!rows.is_null()) {
+                    test.connect(test.add("formula_points", {{"rows", rows}, {"count", (std::string_view{type} == "frond") ? 1 : 3}}), node, pin);
+                }
+                for (const erhe::graph::Pin& input : node.get_input_pins()) {
+                    if (input.get_name() == "arc") {
+                        test.connect(test.add("leaf_arc"), node, "arc");
+                        break;
+                    }
+                }
+                if (!node.get_output_pins().empty() && (node.get_output_pins()[0].get_name() == "part")) {
+                    test.connect(node, test.add("part_to_geometry"), "part");
+                }
+                test.graph.evaluate();
+            }
+        }
+    }
+    // Nor does an arc of such values on a leaf.
+    const std::shared_ptr<Geometry_graph_node> given_arc = editor::make_geometry_graph_node(editor::test::get_empty_context(), "leaf_arc");
+    json arc_parameters = json::object();
+    given_arc->write_parameters(arc_parameters);
+    for (const auto& [key, constant] : arc_parameters.items()) {
+        if (!constant.is_array() && !constant.is_number_float()) {
+            continue;
+        }
+        for (const float value : {0.0f, -1.0f, 1.0e30f, 1.0e5f, 1.0e-4f, 1.0e-30f, -1.0e30f}) {
+            Nature_graph         test;
+            Geometry_graph_node& arc = test.add("leaf_arc", {{key, constant.is_array() ? json{value, value, value} : json(value)}});
+            for (const auto& [type, pin, rows, count] : {std::tuple{"ribbon", "stations", blade, 3}, std::tuple{"frond", "leaflets", pair, 1}}) {
+                Geometry_graph_node& leaf = test.add(type);
+                test.connect(test.add("formula_points", {{"rows", rows}, {"count", count}}), leaf, pin);
+                test.connect(arc,  leaf, "arc");
+                test.connect(leaf, test.add("part_to_geometry"), "part");
+            }
+            test.graph.evaluate();
+        }
     }
 }

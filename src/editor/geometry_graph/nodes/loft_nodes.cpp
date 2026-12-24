@@ -38,6 +38,7 @@ constexpr std::size_t c_loft_along_length_slot  = 9;
 constexpr std::size_t c_loft_cell_slots_slot    = 10;
 constexpr std::size_t c_loft_point_places_slot  = 11;
 constexpr std::size_t c_loft_ring_places_slot   = 12;
+constexpr std::size_t c_loft_ring_weights_slot  = 13;
 
 constexpr std::size_t c_sweep_frame_slot      = 0;
 constexpr std::size_t c_sweep_centers_slot    = 1;
@@ -188,6 +189,7 @@ Loft_part_node::Loft_part_node()
     make_input_pin(Geometry_pin_key::points,      "cell slots");
     make_input_pin(Geometry_pin_key::points,      "point places");
     make_input_pin(Geometry_pin_key::points,      "ring places");
+    make_input_pin(Geometry_pin_key::points,      "ring weights");
     make_output_pin(Geometry_pin_key::part, "part");
 }
 
@@ -224,7 +226,7 @@ auto Loft_part_node::make_lists(const std::size_t point_count, Kit_loft_shape& i
     if (std::string refusal = m_pieces.make(m, get_input(c_loft_piece_count_slot).get_int(m_piece_count), io_shape.pieces); !refusal.empty()) {
         return refusal;
     }
-    for (const std::size_t slot : {c_loft_cell_slots_slot, c_loft_point_places_slot, c_loft_ring_places_slot}) {
+    for (const std::size_t slot : {c_loft_cell_slots_slot, c_loft_point_places_slot, c_loft_ring_places_slot, c_loft_ring_weights_slot}) {
         const std::shared_ptr<const Point_cloud> list = get_input(slot).get_points();
         if (!list && !is_linked(get_input_pins()[slot])) {
             continue;
@@ -235,6 +237,8 @@ auto Loft_part_node::make_lists(const std::size_t point_count, Kit_loft_shape& i
         for (const glm::vec3& point : list->positions) {
             if (slot == c_loft_cell_slots_slot) {
                 io_shape.cell_slots.push_back(((point.x >= -1.0f) && (point.x <= static_cast<float>(c_last_kit_part_slot)) && (point.x == std::round(point.x))) ? static_cast<int>(point.x) : -2);
+            } else if (slot == c_loft_ring_weights_slot) {
+                io_shape.ring_w1.push_back(point.x);
             } else {
                 ((slot == c_loft_point_places_slot) ? io_shape.point_s : io_shape.ring_t).push_back(point.x);
             }
@@ -304,11 +308,11 @@ void Loft_part_node::evaluate(Geometry_graph&)
 
 void Loft_part_node::make_shown(Shown& out) const
 {
-    out.inputs.resize(c_loft_ring_places_slot + 1);
+    out.inputs.resize(c_loft_ring_weights_slot + 1);
     out.inputs[c_loft_frame_slot]   = is_linked(get_input_pins()[c_loft_frame_slot]) ? "linked" : "identity";
     out.inputs[c_loft_points_slot]  = get_point_text(std::shared_ptr<const Point_cloud>{get_input(c_loft_points_slot).get_points()}, "none");
     out.inputs[c_loft_profile_slot] = get_point_text(get_input(c_loft_profile_slot).get_profile(), "none");
-    for (const std::size_t slot : {c_loft_cell_slots_slot, c_loft_point_places_slot, c_loft_ring_places_slot}) {
+    for (const std::size_t slot : {c_loft_cell_slots_slot, c_loft_point_places_slot, c_loft_ring_places_slot, c_loft_ring_weights_slot}) {
         out.inputs[slot] = get_point_text(std::shared_ptr<const Point_cloud>{get_input(slot).get_points()}, "none");
     }
     show_part_refusal(get_output(0).get_part(), out.warnings);
@@ -351,6 +355,8 @@ void Loft_part_node::imgui()
     }
     show_input_text(c_loft_ring_places_slot);
     ImGui::SetItemTooltip("%s", "In place of Along: the x of each is the length in meters up to a ring, on a loop up to the first again; then, if there are two more, up to the points of the first and the last end");
+    show_input_text(c_loft_ring_weights_slot);
+    ImGui::SetItemTooltip("%s", "On a wind branch: the x of each is how far a ring follows its tip, 0 to 1. Without them a point goes by its place along the branch");
     is_changed = graph_input_row(
         get_input_pins()[c_loft_seam_point_slot], "seam point", m_shape.seam_point, shape.seam_point,
         Graph_drag{.speed = 0.05f, .min_value = static_cast<float>(c_kit_loft_seam_by_rule), .max_value = static_cast<float>(c_max_kit_part_segments - 1), .flags = ImGuiSliderFlags_AlwaysClamp}

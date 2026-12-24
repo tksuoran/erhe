@@ -281,6 +281,69 @@ void add_kit_trunk(Kit_mesh_builder& builder, const Kit_frame& frame, Kit_random
     add_rounded_solid(builder, points, sides, frame.at(glm::vec3{0.0f}), frame.at(top), glm::length(frame.x) * (kit_two_pi * trunk.radius * stations.front().radius), base_ring);
 }
 
+void add_kit_stem(Kit_mesh_builder& builder, const Kit_frame& frame, Kit_random& random, const Kit_stem& stem)
+{
+    const std::vector<Kit_stem_station>& stations = stem.stations;
+    const float height = stem.height;
+    const float radius = stem.radius;
+    const float scales = stem.scales;
+    std::vector<float> own_roots(static_cast<std::size_t>(stem.sides));
+    for (float& root : own_roots) {
+        root = draw_kit_signed(random);
+    }
+    const int sides = kit_detail_count(stem.detail, stem.sides, 4, 2 * stem.sides);
+    std::vector<float> roots(static_cast<std::size_t>(sides));
+    for (int i = 0; i < sides; ++i) {
+        roots[static_cast<std::size_t>(i)] = own_roots[static_cast<std::size_t>((i * stem.sides) / sides)];
+    }
+    std::vector<glm::vec3> points;
+    // Along from the dimensions: each band at its longest cell over the columns the draws can make, toward
+    // the lean and away from it, the scale in and out and the root lobe at either end of its range.
+    std::vector<glm::vec3> profile;
+    profile.reserve(stations.size() * 8);
+    const float lean_reach = glm::length(glm::vec2{stem.lean.x, stem.lean.z});
+    points.reserve(stations.size() * static_cast<std::size_t>(sides));
+    float widest = 0.0f;
+    for (std::size_t r = 0; r < stations.size(); ++r) {
+        const Kit_stem_station& station = stations[r];
+        const glm::vec3         center{stem.lean.x * station.t * station.t, station.t * height, stem.lean.z * station.t * station.t};
+        const float             turn = ((r % 2) == 0) ? scales : -scales; // a column's scale alternates ring by ring
+        for (const float side : {1.0f, -1.0f}) {
+            for (const float scale : {turn, -turn}) {
+                for (const float root : {1.0f, -1.0f}) {
+                    const float reach = radius * station.radius * (1.0f + scale) * (1.0f + (station.flare * root));
+                    profile.push_back(glm::vec3{(lean_reach * station.t * station.t) + (side * reach), station.t * height, 0.0f});
+                }
+            }
+        }
+        widest = std::max(widest, station.radius);
+        for (int i = 0; i < sides; ++i) {
+            const glm::vec2 circle = get_kit_circle_point(i, sides);
+            const float     scale  = 1.0f + (((((static_cast<std::size_t>(i) + r) % 2) == 0) ? scales : -scales));
+            const float     reach  = radius * station.radius * scale * (1.0f + (station.flare * roots[static_cast<std::size_t>(i)]));
+            points.push_back(frame.at(center + glm::vec3{reach * circle.x, 0.0f, reach * circle.y}));
+        }
+    }
+    const float        size = glm::length(frame.x);
+    std::vector<float> ring_t;
+    get_kit_longest_cell_t(profile, 8, ring_t);
+    for (float& t : ring_t) {
+        t *= size;
+    }
+    static_cast<void>(add_loft(builder, Kit_loft{
+        .points        = points,
+        .point_count   = sides,
+        .first_end     = Kit_loft_end::fan,
+        .last_end      = Kit_loft_end::fan,
+        .first_point   = frame.at(glm::vec3{0.0f}),
+        .last_point    = frame.at(stem.get_top() + glm::vec3{0.0f, 0.5f * radius * stations.back().radius, 0.0f}),
+        .cell          = Kit_loft_cell::diagonal_a,
+        .around_length = size * (kit_two_pi * radius * widest), // from the dimensions: sides follow the detail
+        .ring_t        = ring_t,
+        .seam_point    = get_kit_loft_texture_seam_point(points, sides)
+    }));
+}
+
 auto get_kit_limb_side(const glm::vec3& start, const glm::vec3& end) -> glm::vec3
 {
     const glm::vec3 side{end.z - start.z, 0.0f, start.x - end.x};
@@ -324,7 +387,14 @@ void add_kit_limb(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_l
 
 auto check_kit_foliage(const Kit_foliage_clump& clump) -> std::string
 {
-    return ((clump.radii.x > 0.0f) && (clump.radii.y > 0.0f) && (clump.radii.z > 0.0f)) ? std::string{} : std::string{"The clump has no size"};
+    if (!(clump.radii.x > 0.0f) || !(clump.radii.y > 0.0f) || !(clump.radii.z > 0.0f)) {
+        return "The clump has no size";
+    }
+    const float reach = get_kit_reach(std::array{clump.center}) + get_kit_reach(std::array{clump.radii});
+    if (std::string refusal = check_kit_piece_size("size", std::min({clump.radii.x, clump.radii.y, clump.radii.z}), reach); !refusal.empty()) {
+        return refusal;
+    }
+    return check_kit_detail_factor(clump.detail);
 }
 
 auto check_kit_foliage(const Kit_foliage_tier& tier) -> std::string
@@ -335,12 +405,61 @@ auto check_kit_foliage(const Kit_foliage_tier& tier) -> std::string
     if (tier.droop < 0.0f) {
         return fmt::format("The droop is {}", tier.droop);
     }
-    return ((tier.phase >= 0.0f) && (tier.phase < 1.0f)) ? std::string{} : fmt::format("The phase is {}; it takes 0 to below 1", tier.phase);
+    if (std::string refusal = check_kit_piece_size("size", std::min(tier.radius, tier.height), get_kit_reach(std::array{tier.base}) + tier.radius + tier.height + tier.droop); !refusal.empty()) {
+        return refusal;
+    }
+    return ((tier.phase >= 0.0f) && (tier.phase < 1.0f)) ? check_kit_detail_factor(tier.detail) : fmt::format("The phase is {}; it takes 0 to below 1", tier.phase);
 }
 
 auto check_kit_foliage(const Kit_trunk& trunk) -> std::string
 {
-    return ((trunk.radius > 0.0f) && (trunk.height > 0.0f)) ? std::string{} : std::string{"The trunk has no size"};
+    if (!(trunk.radius > 0.0f) || !(trunk.height > 0.0f)) {
+        return "The trunk has no size";
+    }
+    if (std::string refusal = check_kit_piece_size("size", std::min(trunk.radius, trunk.height), get_kit_reach(std::array{trunk.center(1.0f)}) + (2.0f * trunk.radius)); !refusal.empty()) {
+        return refusal;
+    }
+    return check_kit_detail_factor(trunk.detail);
+}
+
+auto check_kit_foliage(const Kit_stem& stem) -> std::string
+{
+    if (!(stem.radius > 0.0f) || !(stem.height > 0.0f)) {
+        return "The stem has no size";
+    }
+    if ((stem.sides < c_min_kit_part_segments) || (stem.sides > c_max_kit_part_segments)) {
+        return fmt::format("The stem has {} sides; it takes {} to {}", stem.sides, c_min_kit_part_segments, c_max_kit_part_segments);
+    }
+    if (!(std::abs(stem.scales) < 1.0f)) {
+        return fmt::format("The scales are {}; they take below 1", stem.scales);
+    }
+    if ((stem.stations.size() < 2) || (stem.stations.size() > static_cast<std::size_t>(c_max_kit_part_segments))) {
+        return fmt::format("The stem has {} stations; it takes 2 to {}", stem.stations.size(), c_max_kit_part_segments);
+    }
+    if ((stem.stations.front().t != 0.0f) || (stem.stations.back().t != 1.0f)) {
+        return "The stations of the stem go from the height share 0 to 1";
+    }
+    float widest = 1.0f;
+    for (const Kit_stem_station& station : stem.stations) {
+        widest = std::max(widest, station.radius);
+    }
+    const float reach = get_kit_reach(std::array{stem.get_top()}) + (4.0f * widest * stem.radius); // the scales and the roots less than double it each
+    if (std::string refusal = check_kit_piece_size("height", stem.height, reach); !refusal.empty()) {
+        return refusal;
+    }
+    for (std::size_t r = 0; r < stem.stations.size(); ++r) {
+        const Kit_stem_station& station = stem.stations[r];
+        if ((station.radius > 0.0f) && !check_kit_piece_size("radius", station.radius * stem.radius, reach).empty()) {
+            return fmt::format("The station {} has the radius {} of {}", r, station.radius, stem.radius);
+        }
+        if ((r > 0) && !(station.t > stem.stations[r - 1].t)) {
+            return fmt::format("The station {} is at {} of the height, not over the one below", r, station.t);
+        }
+        if (!(station.radius > 0.0f) || !std::isfinite(station.radius) || !(std::abs(station.flare) < 1.0f)) {
+            return fmt::format("The station {} has the radius {} and the flare {}; a radius is above 0 and a flare below 1", r, station.radius, station.flare);
+        }
+    }
+    return check_kit_detail_factor(stem.detail);
 }
 
 auto check_kit_foliage(const Kit_limb& limb) -> std::string
@@ -350,6 +469,10 @@ auto check_kit_foliage(const Kit_limb& limb) -> std::string
     }
     if (!std::ranges::all_of(limb.radii, [](const float radius) { return radius > 0.0f; })) {
         return "The limb has no radius";
+    }
+    const float reach = get_kit_reach(limb.centers) + std::ranges::max(limb.radii);
+    if (std::string refusal = check_kit_piece_size("radius", std::ranges::min(limb.radii), reach); !refusal.empty()) {
+        return refusal;
     }
     for (std::size_t k = 0; k < 2; ++k) {
         if (!(glm::length(limb.centers[k + 1] - limb.centers[k]) > 0.0f)) {
@@ -383,6 +506,8 @@ void Kit_foliage_part<Piece>::add_to(Kit_mesh_builder& builder, const Kit_frame&
         add_kit_foliage_tier(builder, frame, random, m_piece);
     } else if constexpr (std::is_same_v<Piece, Kit_trunk>) {
         add_kit_trunk(builder, frame, random, m_piece);
+    } else if constexpr (std::is_same_v<Piece, Kit_stem>) {
+        add_kit_stem(builder, frame, random, m_piece);
     } else {
         add_kit_limb(builder, frame, m_piece);
     }
@@ -397,6 +522,7 @@ auto Kit_foliage_part<Piece>::has_wind_branch() const -> bool
 template class Kit_foliage_part<Kit_foliage_clump>;
 template class Kit_foliage_part<Kit_foliage_tier>;
 template class Kit_foliage_part<Kit_trunk>;
+template class Kit_foliage_part<Kit_stem>;
 template class Kit_foliage_part<Kit_limb>;
 
 } // namespace editor

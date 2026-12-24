@@ -388,7 +388,11 @@ may be sheared and scaled) says where a part stands; the makers
 - `add_kit_trunk()`, `add_kit_limb()`, `add_kit_foliage_clump()` and `add_kit_foliage_tier()`
   (`kit_foliage.hpp`) are the pieces of the tree and the bush, the clump of the hill too. The drawing ones take a
   fixed count of draws (`c_kit_trunk_draw_count` and so on). The caller states the wind branch of a limb and
-  of the clump on it; a tier puts each of its sides on a branch of its own.
+  of the clump on it; a tier puts each of its sides on a branch of its own. `add_kit_stem()` is the stem of the leaf
+  plant and the palm shrub, with one draw for each side.
+- `Kit_leaf_arc`, `add_kit_ribbon()`, `add_kit_frond()` and `add_kit_pointed_leaf()` (`kit_leaf_arc.hpp`) are the
+  leaves of the plants, the grass, the succulent and the bamboo ("Plant parts" below), and `add_kit_tube()`
+  (`kit_leaf.hpp`) the trunk, the crownshaft and the nuts of the palms.
 
 Each of the rocks, the shaft, the grid solid, the foliage pieces and the leaves is a `Kit_part_block` too, with a check that says why values
 make no piece; the nodes of `doc/editor/geometry_nodes.md` "Trees, leaves, rocks and wind" and "Rock faces, ground and lattices" use them.
@@ -2231,10 +2235,10 @@ The leaf plant and the palm shrub share their parts, all closed, overlapping
 solids:
 
 - a leaf's midrib is an arc in a vertical plane whose direction turns from
-  one elevation to another (`Leaf_arc`). `fit_leaf_arc()` scales the arc's
+  one elevation to another (`Kit_leaf_arc`). `fit()` scales the arc's
   descents by the largest share that keeps its tip above a given height, so a
   drooping leaf rests above the ground at every value;
-- a ribbon (`add_ribbon()`, `add_blade()`): at each station the two edges, the
+- a ribbon (`add_kit_ribbon()`, `add_blade()`): at each station the two edges, the
   midrib and the keel under it, pointed at both ends; the edges' lift over the
   midrib is the leaf's fold. A blade is a stalk widening into an oblong blade,
   its edges, midrib and keel hard edges, so each face is flat across and
@@ -2244,13 +2248,13 @@ solids:
   pleated fan leaf (`add_fan_leaf()`) is one too, its pleats the heights of
   its rim points. A palm's fan (`add_fan()`) has fingers that
   are ridges from the hub to their tips between dropped clefts; a taro's blade
-  (`add_heart()`) is a closed rim of ten points. `flatten_above()` scales a
+  (`add_heart()`) is a closed rim of ten points. `flatten_kit_points()` scales a
   shell's heights about its hub (one affine map) where it would reach the
   ground. The rims of both faces are hard edges, and so are a fan's spokes
   (its pleats) and a heart's midrib;
-- a frond (`add_frond()`): a three-sided rachis and pairs of leaflets, each a
+- a frond (`add_kit_frond()`): a three-sided rachis and pairs of leaflets, each a
   low tetrahedron whose ridge folds it, every edge a hard edge;
-- a stem (`add_stem()`): rings from the ground up, the base a fan about a
+- a stem (`add_kit_stem()`): rings from the ground up, the base a fan about a
   vertex on the origin, mapped around.
 
 Texture coordinates: a blade and

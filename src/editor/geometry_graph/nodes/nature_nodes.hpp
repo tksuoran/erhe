@@ -57,6 +57,26 @@ private:
     [[nodiscard]] auto make() const -> Made override;
 };
 
+// add_kit_stem(): rings through stations up to a low point.
+class Stem_node : public Block_part_node
+{
+public:
+    Stem_node();
+
+private:
+    [[nodiscard]] auto make() const -> Made override;
+};
+
+// add_kit_tube(): a tube along a curve.
+class Tube_node : public Block_part_node
+{
+public:
+    Tube_node();
+
+private:
+    [[nodiscard]] auto make() const -> Made override;
+};
+
 // add_kit_limb(): a tapered tube through three points.
 class Limb_node : public Block_part_node
 {

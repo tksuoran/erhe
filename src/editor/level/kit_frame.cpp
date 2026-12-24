@@ -9,6 +9,12 @@ auto make_kit_frame(const glm::mat4& matrix) -> Kit_frame
     return Kit_frame{.origin = glm::vec3{matrix[3]}, .x = glm::vec3{matrix[0]}, .y = glm::vec3{matrix[1]}, .z = glm::vec3{matrix[2]}};
 }
 
+auto take_kit_frame_scale(const Kit_frame& frame, float& out_scale) -> Kit_frame
+{
+    out_scale = glm::length(frame.x);
+    return Kit_frame{.origin = frame.origin, .x = frame.x / out_scale, .y = frame.y / out_scale, .z = frame.z / out_scale};
+}
+
 auto make_kit_frame_turned(const glm::vec3& origin, const glm::vec3& direction) -> Kit_frame
 {
     return Kit_frame{.origin = origin, .x = direction, .y = kit_y_axis, .z = glm::cross(direction, kit_y_axis)};

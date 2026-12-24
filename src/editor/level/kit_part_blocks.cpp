@@ -207,6 +207,35 @@ void get_profile_lengths(const Kit_profile& profile, const std::size_t station_c
 
 } // anonymous namespace
 
+auto check_kit_detail_factor(const float factor) -> std::string
+{
+    constexpr float c_most = 16.0f;
+    return ((factor > 0.0f) && (factor <= c_most)) ? std::string{} : fmt::format("The detail is {}; it takes above 0 to {}", factor, c_most);
+}
+
+auto get_kit_reach(const std::span<const glm::vec3> points) -> float
+{
+    float reach = 0.0f;
+    for (const glm::vec3& point : points) {
+        for (const float coordinate : {point.x, point.y, point.z}) {
+            if (!(std::abs(coordinate) <= reach)) { // takes a NaN, which the size check refuses
+                reach = std::abs(coordinate);
+            }
+        }
+    }
+    return reach;
+}
+
+auto check_kit_piece_size(const char* const name, const float size, const float reach) -> std::string
+{
+    constexpr float c_most_reach = 1.0e6f;
+    if (!(reach <= c_most_reach)) {
+        return fmt::format("The piece reaches {} m; it takes up to {}", reach, c_most_reach);
+    }
+    const float least = c_kit_near_miss_distance * std::max(1.0f, reach);
+    return ((size > least) && (size <= c_most_reach)) ? std::string{} : fmt::format("The {} is {}; it is above {} for a piece that reaches {} m", name, size, least, reach);
+}
+
 auto c_str(const Kit_map_space space) -> const char*
 {
     switch (space) {
@@ -507,6 +536,14 @@ namespace {
             return fmt::format("The point places go from {} to {}; they are shares of one way around", shape.point_s.front(), shape.point_s.back());
         }
     }
+    if (!shape.ring_w1.empty()) {
+        if (shape.ring_w1.size() != rings) {
+            return fmt::format("There are {} ring weights for {} rings", shape.ring_w1.size(), rings);
+        }
+        if (!std::ranges::all_of(shape.ring_w1, [](const float w1) { return (w1 >= 0.0f) && (w1 <= 1.0f); })) {
+            return "A ring weight is not in 0 to 1";
+        }
+    }
     if (!shape.ring_t.empty()) {
         const std::size_t stations = shape.is_loop() ? (rings + 1) : rings;
         if (shape.ring_t.size() != stations) {
@@ -681,6 +718,9 @@ void Kit_loft_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, co
     }
     loft.points     = points;
     loft.ring_t     = ring_t;
+    if (builder.is_in_wind_branch()) {
+        loft.ring_w1 = m_shape.ring_w1;
+    }
     loft.point_s    = point_s;
     loft.band_slots = band_slots;
     loft.end_slots  = end_slots;
@@ -845,11 +885,21 @@ auto check_kit_leaf_shell(const std::vector<glm::vec3>& points, const Kit_leaf_s
     if ((points.size() < least) || (points.size() > (c_max_kit_part_segments + 1))) {
         return fmt::format("The leaf has {} points; it takes {} to {}", points.size(), least, c_max_kit_part_segments + 1);
     }
-    if (!(shape.thickness > 0.0f)) {
-        return "The leaf has no thickness";
+    const float reach = get_kit_reach(points);
+    if (std::string refusal = check_kit_piece_size("thickness", shape.thickness, reach); !refusal.empty()) {
+        return refusal;
+    }
+    if ((shape.image_half_width > 0.0f) && !check_kit_piece_size("image", std::min(shape.image_half_width, shape.image_to - shape.image_from), reach + get_kit_reach(std::array{glm::vec3{shape.image_from, shape.image_to, shape.image_half_width}})).empty()) {
+        return fmt::format("The image is from {} to {} with the half width {}", shape.image_from, shape.image_to, shape.image_half_width);
     }
     if (!(glm::length(glm::cross(shape.direction, shape.normal)) > 0.0f)) {
         return "The normal of the leaf is along its direction, or one of them has no length";
+    }
+    if (!(shape.image_half_width >= 0.0f) || ((shape.image_half_width > 0.0f) && !(shape.image_to > shape.image_from))) {
+        return fmt::format("The image is from {} to {} with the half width {}", shape.image_from, shape.image_to, shape.image_half_width);
+    }
+    if (!(shape.tip_x >= 0.0f) || !(shape.tip_x <= 1.0f)) {
+        return fmt::format("The leaf coordinate {} is not in 0 to 1", shape.tip_x);
     }
     const std::size_t rim_count = points.size() - 1;
     for (std::size_t i = 0, end = is_open ? (rim_count - 1) : rim_count; i < end; ++i) {
@@ -884,13 +934,24 @@ void Kit_leaf_shell_part::add_to(Kit_mesh_builder& builder, const Kit_frame& fra
     for (std::size_t i = 0; i < fold_count; ++i) {
         folds.push_back(static_cast<uint32_t>(i + 1));
     }
-    static_cast<void>(add_leaf_shell(builder, Kit_leaf_shell{
+    const float          scale     = glm::length(up);
+    const Kit_leaf_frame image     = (m_shape.image_half_width > 0.0f)
+        ? Kit_leaf_frame{
+            .attachment = points.front() + ((scale * m_shape.image_from) * direction),
+            .tip        = points.front() + ((scale * m_shape.image_to) * direction),
+            .across     = (scale * m_shape.image_half_width) * glm::cross(direction, normal)
+        }
+        : make_kit_leaf_frame(points, points.front(), direction, normal);
+    const uint32_t first = add_leaf_shell(builder, Kit_leaf_shell{
         .top    = points,
         .offset = -m_shape.thickness * up,
         .rim    = m_shape.rim,
         .folds  = folds,
-        .frame  = make_kit_leaf_frame(points, points.front(), direction, normal)
-    }));
+        .frame  = image
+    });
+    if (m_shape.tip_x > 0.0f) {
+        builder.set_leaf_x_by_distance(first, points.front(), scale * m_shape.thickness, m_shape.tip_x);
+    }
 }
 
 Kit_mesh_part::Kit_mesh_part(Kit_mesh_copy&& mesh)

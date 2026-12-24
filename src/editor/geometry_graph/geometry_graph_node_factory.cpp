@@ -19,6 +19,7 @@
 #include "geometry_graph/nodes/instance_nodes.hpp"
 #include "geometry_graph/nodes/join_geometry_node.hpp"
 #include "geometry_graph/nodes/lathe_nodes.hpp"
+#include "geometry_graph/nodes/leaf_arc_nodes.hpp"
 #include "geometry_graph/nodes/loft_nodes.hpp"
 #include "geometry_graph/nodes/math_node.hpp"
 #include "geometry_graph/nodes/mesh_box_node.hpp"
@@ -136,11 +137,17 @@ constexpr Node_type c_node_types[] = {
     { "hex_lattice",             &make_node<Hex_lattice_node> },
     { "limit_rise",              &make_node<Limit_rise_node> },
     { "trunk",                   &make_node<Trunk_node> },
+    { "stem",                    &make_node<Stem_node> },
+    { "tube",                    &make_node<Tube_node> },
     { "limb",                    &make_node<Limb_node> },
     { "foliage_clump",           &make_node<Foliage_clump_node> },
     { "foliage_tier",            &make_node<Foliage_tier_node> },
     { "leaf",                    &make_node<Leaf_node> },
     { "leaf_shell",              &make_node<Leaf_shell_node> },
+    { "leaf_arc",                &make_node<Leaf_arc_node> },
+    { "ribbon",                  &make_node<Ribbon_node> },
+    { "frond",                   &make_node<Frond_node> },
+    { "pointed_leaf",            &make_node<Pointed_leaf_node> },
     { "wind_branch",             &make_node<Wind_branch_node> },
     { "leaf_coordinate",         &make_node<Leaf_coordinate_node> },
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },

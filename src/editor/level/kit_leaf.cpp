@@ -1,6 +1,8 @@
 #include "level/kit_leaf.hpp"
 #include "level/kit_blocks.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_blocks.hpp"
+#include "level/kit_shapes.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/shapes/sweep.hpp"
@@ -16,6 +18,8 @@
 #include <cmath>
 #include <cstdint>
 #include <span>
+#include <utility>
+#include <vector>
 
 namespace editor {
 
@@ -23,6 +27,7 @@ namespace {
 
 constexpr int c_most_leaf_steps  = 64;
 constexpr int c_most_leaf_across = 16;
+constexpr int c_most_tube_steps  = 256;
 
 // A thin lens from a to b in the section plane, counter-clockwise (outward walls).
 void make_lens(const glm::vec2 a, const glm::vec2 b, const float thickness, std::vector<glm::vec2>& out_profile)
@@ -458,6 +463,82 @@ void add_kit_sweep(
     }
 }
 
+void add_kit_tube(Kit_mesh_builder& builder, const Kit_tube& tube, GEO::Mesh& scratch)
+{
+    erhe::geometry::shapes::Sweep_parameters sweep;
+    for (int i = 0; i < tube.sides; ++i) {
+        const float angle = kit_two_pi * static_cast<float>(i) / static_cast<float>(tube.sides);
+        sweep.profile.emplace_back(tube.radius * std::cos(angle), tube.radius * std::sin(angle));
+    }
+    sweep.spine       = tube.spine;
+    sweep.spine_steps = tube.steps;
+    sweep.taper       = tube.taper;
+    add_kit_sweep(builder, sweep, scratch, tube.w1, (tube.around > 0.0f) ? tube.around : (kit_two_pi * tube.radius), tube.widest);
+}
+
+auto check_kit_tube(const Kit_tube& tube) -> std::string
+{
+    if ((tube.spine.size() < 2) || (tube.spine[0] == tube.spine[1]) || (tube.spine[tube.spine.size() - 2] == tube.spine.back())) {
+        return "The tube has no direction at an end: a handle is at the start or at the end";
+    }
+    if (!(tube.radius > 0.0f) || !(tube.widest >= 0.0f)) {
+        return fmt::format("The radius is {} and the widest {}; a radius is above 0 and the widest 0 or more", tube.radius, tube.widest);
+    }
+    float widest = std::max(1.0f, tube.widest);
+    for (const glm::vec2& key : tube.taper) {
+        widest = std::max(widest, key.y);
+    }
+    const float reach = get_kit_reach(tube.spine) + (widest * tube.radius);
+    if (std::string refusal = check_kit_piece_size("radius", tube.radius, reach); !refusal.empty()) {
+        return refusal;
+    }
+    if ((tube.widest > 0.0f) && !check_kit_piece_size("widest", tube.widest * tube.radius, reach).empty()) {
+        return fmt::format("The widest is {} of the radius {}", tube.widest, tube.radius);
+    }
+    if ((tube.sides < c_min_kit_part_segments) || (tube.sides > c_max_kit_part_segments) || (tube.steps < 1) || (tube.steps > c_most_tube_steps)) {
+        return fmt::format("The tube has {} sides and {} steps; it takes {} to {} and 1 to {}", tube.sides, tube.steps, c_min_kit_part_segments, c_max_kit_part_segments, c_most_tube_steps);
+    }
+    for (std::size_t i = 0; i < tube.taper.size(); ++i) {
+        const glm::vec2& key     = tube.taper[i];
+        const bool       is_last = (i + 1) == tube.taper.size();
+        if (!(key.x >= 0.0f) || !(key.x <= 1.0f) || ((i > 0) && !(key.x > tube.taper[i - 1].x))) {
+            return fmt::format("The point {} of the taper is at {}; they rise from 0 to 1", i, key.x);
+        }
+        if ((key.y > 0.0f) && !check_kit_piece_size("taper", key.y * tube.radius, reach).empty()) {
+            return fmt::format("The point {} of the taper is {} of the radius {}", i, key.y, tube.radius);
+        }
+        if (!((key.y > 0.0f) || (is_last && (key.y == 0.0f) && (key.x == 1.0f))) || !std::isfinite(key.y)) {
+            return fmt::format("The point {} of the taper is {}; it is above 0, or 0 at the end of the tube", i, key.y);
+        }
+    }
+    return {};
+}
+
+Kit_tube_part::Kit_tube_part(Kit_tube&& tube)
+    : m_tube{std::move(tube)}
+{
+}
+
+void Kit_tube_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, const Kit_part_placement&) const
+{
+    // Made in the coordinates of the tube, as a leaf is.
+    float           scale = 1.0f;
+    const Kit_frame place = take_kit_frame_scale(frame, scale);
+    const uint32_t  first = static_cast<uint32_t>(builder.get_positions().size());
+    GEO::Mesh       scratch{3, true};
+    Kit_tube        tube = m_tube;
+    for (glm::vec3& point : tube.spine) {
+        point *= scale;
+    }
+    tube.radius *= scale;
+    tube.around *= scale;
+    if (!builder.is_in_wind_branch()) {
+        tube.w1 = Kit_branch_w1::from_scope; // it is on no branch
+    }
+    add_kit_tube(builder, tube, scratch);
+    builder.place_from(first, place, tube.w1);
+}
+
 auto c_str(const Kit_leaf_section section) -> const char*
 {
     switch (section) {
@@ -478,6 +559,12 @@ auto check_kit_leaf(const Kit_leaf& leaf) -> std::string
     }
     if (!(leaf.base_width > 0.0f) || (leaf.fold < 0.0f)) {
         return "The base width of a leaf is above 0, and its fold 0 or more";
+    }
+    const float reach = get_kit_reach(leaf.spine) + ((1.0f + leaf.base_width + leaf.fold) * leaf.width) + leaf.thickness;
+    for (const auto& [name, size] : {std::pair{"width", leaf.width}, std::pair{"base width", leaf.base_width * leaf.width}, std::pair{"thickness", leaf.thickness}, std::pair{"length", glm::distance(leaf.spine[0], leaf.spine[3])}}) {
+        if (std::string refusal = check_kit_piece_size(name, size, reach); !refusal.empty()) {
+            return refusal;
+        }
     }
     if ((leaf.steps < 1) || (leaf.steps > c_most_leaf_steps) || (leaf.across < 1) || (leaf.across > c_most_leaf_across)) {
         return fmt::format("A leaf takes 1 to {} steps and 1 to {} segments across", c_most_leaf_steps, c_most_leaf_across);

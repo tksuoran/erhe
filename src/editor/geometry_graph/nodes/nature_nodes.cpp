@@ -1,7 +1,9 @@
 #include "geometry_graph/nodes/nature_nodes.hpp"
 
+#include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_foliage.hpp"
 #include "level/kit_leaf.hpp"
+#include "level/kit_leaf_arc.hpp"
 #include "level/kit_part_blocks.hpp"
 #include "level/kit_part_list.hpp"
 #include "level/kit_rock.hpp"
@@ -108,6 +110,18 @@ constexpr Block_input c_trunk_inputs[] = {
     {.name = "detail", .key = "detail", .type = Block_input_type::number, .tooltip = c_detail_tooltip, .value = glm::vec3{1.0f}}
 };
 
+enum Stem_row : std::size_t { stem_frame = 0, stem_stations, stem_height, stem_radius, stem_sides, stem_lean, stem_scales, stem_detail };
+constexpr Block_input c_stem_inputs[] = {
+    c_frame,
+    {.name = "stations", .key = nullptr,  .type = Block_input_type::points, .tooltip = "A point for each ring, bottom to top: its share of the height, 0 to 1, its share of the radius, and how far the roots reach out or in there, a share of it"},
+    {.name = "height",   .key = "height", .type = Block_input_type::number, .tooltip = "To the last ring; a low point is over it", .value = glm::vec3{1.0f}},
+    {.name = "radius",   .key = "radius", .type = Block_input_type::number, .tooltip = "Of a station with the share 1", .value = glm::vec3{0.1f}},
+    {.name = "sides",    .key = "sides",  .type = Block_input_type::count,  .tooltip = "Points of a ring at the detail 1, one draw each", .value = glm::vec3{7.0f}},
+    {.name = "lean",     .key = "lean",   .type = Block_input_type::vector, .tooltip = "How far the top drifts, in x and z: at the share t of the height the axis is t * t of it off"},
+    {.name = "scales",   .key = "scales", .type = Block_input_type::number, .tooltip = "The points stand out and in by turns, by this share of the radius: scales of old leaves"},
+    {.name = "detail",   .key = "detail", .type = Block_input_type::number, .tooltip = c_detail_tooltip, .value = glm::vec3{1.0f}}
+};
+
 enum Limb_row : std::size_t { limb_frame = 0, limb_start, limb_elbow, limb_end, limb_start_radius, limb_elbow_radius, limb_end_radius, limb_sides };
 constexpr Block_input c_limb_inputs[] = {
     c_frame,
@@ -120,6 +134,20 @@ constexpr Block_input c_limb_inputs[] = {
     {.name = "sides",        .key = "sides",        .type = Block_input_type::count,  .tooltip = "Points of a ring; the limb shades round however few they are", .value = glm::vec3{5.0f}}
 };
 constexpr Block_choice c_limb_choices[] = {{.key = "weight", .label = "Wind weight", .tooltip = c_weight_tooltip, .names = c_weights}};
+
+enum Tube_row : std::size_t { tube_frame = 0, tube_start, tube_start_handle, tube_end_handle, tube_end, tube_taper, tube_radius, tube_sides, tube_steps, tube_widest };
+constexpr Block_input c_tube_inputs[] = {
+    c_frame,
+    {.name = "start",        .key = "start",        .type = Block_input_type::vector,  .tooltip = "Where the axis, a cubic Bezier curve, begins"},
+    {.name = "start handle", .key = "start_handle", .type = Block_input_type::vector,  .tooltip = "The axis leaves the start toward this point", .value = glm::vec3{0.0f, 0.5f, 0.0f}},
+    {.name = "end handle",   .key = "end_handle",   .type = Block_input_type::vector,  .tooltip = "The axis comes to the end from this point", .value = glm::vec3{0.0f, 1.0f, 0.0f}},
+    {.name = "end",          .key = "end",          .type = Block_input_type::vector,  .tooltip = "Where the axis ends", .value = glm::vec3{0.0f, 1.5f, 0.0f}},
+    {.name = "taper",        .key = nullptr,        .type = Block_input_type::profile, .tooltip = "Points of a place along the axis, rising from 0 to 1, and the share of the radius there; a last share of 0 makes a point. Without it the tube has one radius"},
+    {.name = "radius",       .key = "radius",       .type = Block_input_type::number,  .tooltip = "Where the taper is 1", .value = glm::vec3{0.1f}},
+    {.name = "sides",        .key = "sides",        .type = Block_input_type::count,   .tooltip = "Points of a ring", .value = glm::vec3{6.0f}},
+    {.name = "steps",        .key = "steps",        .type = Block_input_type::count,   .tooltip = "Bands along the tube", .value = glm::vec3{8.0f}},
+    {.name = "widest",       .key = "widest",       .type = Block_input_type::number,  .tooltip = "The share of the radius that the texture has its length around from, for one that does not follow the taper; 0: the widest of the taper"}
+};
 
 enum Leaf_row : std::size_t {
     leaf_frame = 0, leaf_base, leaf_base_handle, leaf_tip_handle, leaf_tip, leaf_width, leaf_thickness, leaf_base_width, leaf_widest_at, leaf_widest_end, leaf_fold, leaf_roll,
@@ -150,19 +178,28 @@ constexpr Block_choice c_leaf_choices[]  = {
     {.key = "flutters",    .label = "Flutters",    .tooltip = "none - a stalk, a stiff or a dead leaf\nalong - more from the base to the tip\nacross - more from the midrib to the edges", .names = c_leaf_flutters}
 };
 
-enum Shell_row : std::size_t { shell_frame = 0, shell_points, shell_direction, shell_normal, shell_thickness };
+enum Shell_row : std::size_t {
+    shell_frame = 0, shell_points, shell_direction, shell_normal, shell_thickness, shell_floor, shell_image_from, shell_image_to, shell_image_half_width, shell_flutter
+};
 constexpr Block_input c_shell_inputs[] = {
     c_frame,
     {.name = "points",    .key = nullptr,     .type = Block_input_type::points, .tooltip = "The hub, where the leaf is held, then its rim, counter-clockwise seen from the upper side"},
     {.name = "direction", .key = "direction", .type = Block_input_type::vector, .tooltip = "From the hub toward the tip, in the leaf", .value = glm::vec3{1.0f, 0.0f, 0.0f}},
     {.name = "normal",    .key = "normal",    .type = Block_input_type::vector, .tooltip = "Of the upper side", .value = glm::vec3{0.0f, 1.0f, 0.0f}},
-    {.name = "thickness", .key = "thickness", .type = Block_input_type::number, .tooltip = "The under side is so far below the points", .value = glm::vec3{0.01f}}
+    {.name = "thickness", .key = "thickness", .type = Block_input_type::number, .tooltip = "The under side is so far below the points", .value = glm::vec3{0.01f}},
+    {.name = "floor",     .key = "floor",     .type = Block_input_type::number, .tooltip = "With 'over_floor': the height that no point of the leaf is under, outside its frame"},
+    {.name = "image from",       .key = "image_from",       .type = Block_input_type::number, .tooltip = "With a half width: where the image begins along the direction, from the hub"},
+    {.name = "image to",         .key = "image_to",         .type = Block_input_type::number, .tooltip = "And where it ends"},
+    {.name = "image half width", .key = "image_half_width", .type = Block_input_type::number, .tooltip = "How far the image goes to each side, for one that does not follow the count of the points; 0: the image bounds the points"},
+    {.name = "flutter",   .key = "flutter",   .type = Block_input_type::number, .tooltip = "The leaf coordinate at the farthest point of the rim, 0 to 1; it is 0 at the hub"}
 };
 constexpr const char*  c_shell_rims[]    = {"closed", "open"};        // Kit_shell_rim
+constexpr const char*  c_shell_grounds[] = {"free", "over_floor"};
 constexpr const char*  c_shell_folds[]   = {"none", "all", "first"};  // Kit_shell_folds
 constexpr Block_choice c_shell_choices[] = {
     {.key = "rim",   .label = "Rim",   .tooltip = "closed - the rim goes around the hub\nopen - a fan from the first point of the rim to the last", .names = c_shell_rims},
-    {.key = "folds", .label = "Folds", .tooltip = "Which lines from the hub to a point of the rim are sharp", .names = c_shell_folds}
+    {.key = "folds", .label = "Folds", .tooltip = "Which lines from the hub to a point of the rim are sharp", .names = c_shell_folds},
+    {.key = "ground", .label = "Ground", .tooltip = "free - the points are as given\nover_floor - the leaf is flattened about its hub until none is under the floor", .names = c_shell_grounds}
 };
 
 enum Branch_row : std::size_t { branch_part = 0, branch_root, branch_tip, branch_phase, branch_flexibility, branch_weight };
@@ -338,6 +375,55 @@ auto Trunk_node::make() const -> Made
     return Made{.block = make_foliage(trunk, get_random()), .refusal = check_kit_foliage(trunk), .draw_count = c_kit_trunk_draw_count};
 }
 
+Stem_node::Stem_node()
+    : Block_part_node{"Stem", Block_table{.inputs = c_stem_inputs, .draws = Block_draws::of_a_seed}}
+{
+}
+
+auto Stem_node::make() const -> Made
+{
+    const std::shared_ptr<const Point_cloud> stations = get_input(stem_stations).get_points();
+    if (!stations) {
+        return Made{.refusal = "The stem has no stations"};
+    }
+    Kit_stem stem{
+        .sides  = get_count(stem_sides),
+        .radius = get_number(stem_radius),
+        .height = get_number(stem_height),
+        .lean   = get_vector(stem_lean),
+        .scales = get_number(stem_scales),
+        .detail = get_number(stem_detail)
+    };
+    for (const glm::vec3& point : stations->positions) {
+        stem.stations.push_back(Kit_stem_station{.t = point.x, .radius = point.y, .flare = point.z});
+    }
+    return Made{.block = make_foliage(stem, get_random()), .refusal = check_kit_foliage(stem), .draw_count = stem.sides};
+}
+
+Tube_node::Tube_node()
+    : Block_part_node{"Tube", Block_table{.inputs = c_tube_inputs, .choices = c_limb_choices}}
+{
+}
+
+auto Tube_node::make() const -> Made
+{
+    const std::shared_ptr<const Kit_profile> taper = get_input(tube_taper).get_profile();
+    if (!taper && is_linked(get_input_pins()[tube_taper])) {
+        return Made{.refusal = "The taper has no output"};
+    }
+    Kit_tube tube{
+        .spine  = {get_vector(tube_start), get_vector(tube_start_handle), get_vector(tube_end_handle), get_vector(tube_end)},
+        .sides  = get_count(tube_sides),
+        .radius = get_number(tube_radius),
+        .taper  = taper ? taper->points : std::vector<glm::vec2>{},
+        .steps  = get_count(tube_steps),
+        .widest = get_number(tube_widest),
+        .w1     = get_choice<Kit_branch_w1>(0)
+    };
+    std::string refusal = check_kit_tube(tube);
+    return Made{.block = std::make_shared<const Kit_tube_part>(std::move(tube)), .refusal = std::move(refusal)};
+}
+
 Limb_node::Limb_node()
     : Block_part_node{"Limb", Block_table{.inputs = c_limb_inputs, .choices = c_limb_choices}}
 {
@@ -399,12 +485,31 @@ auto Leaf_shell_node::make() const -> Made
         .normal    = get_vector(shell_normal),
         .thickness = get_number(shell_thickness),
         .rim       = get_choice<Kit_shell_rim>(0),
-        .folds     = get_choice<Kit_shell_folds>(1)
+        .folds     = get_choice<Kit_shell_folds>(1),
+        .image_from       = get_number(shell_image_from),
+        .image_to         = get_number(shell_image_to),
+        .image_half_width = get_number(shell_image_half_width),
+        .tip_x            = get_number(shell_flutter)
     };
-    return Made{
-        .block   = std::make_shared<const Kit_leaf_shell_part>(std::shared_ptr<const std::vector<glm::vec3>>{points, &points->positions}, shape),
-        .refusal = check_kit_leaf_shell(points->positions, shape)
-    };
+    std::shared_ptr<const std::vector<glm::vec3>> positions{points, &points->positions};
+    if ((get_choice<int>(2) == 1) && !positions->empty()) {
+        const glm::mat4        frame = get_input(shell_frame).get_mat4();
+        std::vector<glm::vec3> flat;
+        for (const glm::vec3& point : *positions) {
+            flat.push_back(glm::vec3{frame * glm::vec4{point, 1.0f}});
+        }
+        const float hub_y = flat.front().y;
+        if (!(hub_y > get_number(shell_floor))) {
+            return Made{.refusal = fmt::format("The hub is at the height {}, not over the floor at {}", hub_y, get_number(shell_floor))};
+        }
+        flatten_kit_points(flat, hub_y, get_number(shell_floor));
+        const glm::dmat4 back = glm::inverse(glm::dmat4{frame});
+        for (glm::vec3& point : flat) {
+            point = glm::vec3{back * glm::dvec4{point, 1.0}};
+        }
+        positions = std::make_shared<const std::vector<glm::vec3>>(std::move(flat));
+    }
+    return Made{.block = std::make_shared<const Kit_leaf_shell_part>(positions, shape), .refusal = check_kit_leaf_shell(*positions, shape)};
 }
 
 Wind_branch_node::Wind_branch_node()

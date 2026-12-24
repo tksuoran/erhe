@@ -16,6 +16,7 @@ namespace erhe::voxel     { class Grid; }
 
 namespace editor {
 
+class Kit_leaf_arc;
 class Kit_part_list;
 class Kit_profile;
 
@@ -38,16 +39,17 @@ public:
     static constexpr std::size_t sdf_function = 12;
     static constexpr std::size_t part         = 13;
     static constexpr std::size_t profile      = 14;
+    static constexpr std::size_t leaf_arc     = 15;
     // The members of a kit shape: the link alone counts, no value flows.
-    static constexpr std::size_t kit_connector    = 15;
-    static constexpr std::size_t kit_handle       = 16;
-    static constexpr std::size_t kit_supply       = 17;
-    static constexpr std::size_t kit_property     = 18;
-    static constexpr std::size_t kit_detail_count = 19;
+    static constexpr std::size_t kit_connector    = 16;
+    static constexpr std::size_t kit_handle       = 17;
+    static constexpr std::size_t kit_supply       = 18;
+    static constexpr std::size_t kit_property     = 19;
+    static constexpr std::size_t kit_detail_count = 20;
     // Of a group_input with a seed rule: an int, on a kind of its own so that a canvas can hide the seed links alone.
-    static constexpr std::size_t kit_seed         = 20;
-    static constexpr std::size_t kit_check        = 21; // members of a kit shape, as 15 to 19
-    static constexpr std::size_t kit_light_frame  = 22;
+    static constexpr std::size_t kit_seed         = 21;
+    static constexpr std::size_t kit_check        = 22; // members of a kit shape, as 16 to 20
+    static constexpr std::size_t kit_light_frame  = 23;
 };
 
 // Points on "points" pins, scattered on a surface or by formulas; normals are parallel to them, or empty.
@@ -98,7 +100,8 @@ public:
         std::shared_ptr<erhe::voxel::Grid>,
         std::shared_ptr<const erhe::sdf::Sdf_function>,
         std::shared_ptr<const Kit_part_list>,
-        std::shared_ptr<const Kit_profile>
+        std::shared_ptr<const Kit_profile>,
+        std::shared_ptr<const Kit_leaf_arc>
     >;
 
     [[nodiscard]] auto has_value    () const -> bool;
@@ -118,6 +121,7 @@ public:
     [[nodiscard]] auto get_sdf_function() const -> std::shared_ptr<const erhe::sdf::Sdf_function>;
     [[nodiscard]] auto get_part     () const -> std::shared_ptr<const Kit_part_list>;
     [[nodiscard]] auto get_profile  () const -> std::shared_ptr<const Kit_profile>;
+    [[nodiscard]] auto get_leaf_arc () const -> std::shared_ptr<const Kit_leaf_arc>;
 
     // Accumulation used when multiple links feed one input pin:
     // - empty += x adopts x
@@ -127,10 +131,10 @@ public:
     // - SDF grids union into a newly allocated grid (matching voxel sizes only)
     // - SDF functions union into a new tree node referencing both trees
     // - part lists join in link order, sharing both lists
-    // - materials and profiles keep the first connected value
+    // - materials, profiles and leaf arcs keep the first connected value
     auto operator+=(const Geometry_payload& rhs) -> Geometry_payload&;
 
-    // Meshes, points, instances, grids, functions, part lists, profiles and materials are equal when they are the same object.
+    // Meshes, points, instances, grids, functions, part lists, profiles, leaf arcs and materials are equal when they are the same object.
     [[nodiscard]] auto operator==(const Geometry_payload& rhs) const -> bool = default;
 
     Variant value{};

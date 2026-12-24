@@ -548,7 +548,7 @@ def section_part_nodes():
     S = "part-nodes"
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
     expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "point_at": "Values", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "ring_wall": "Parts", "faces": "Parts", "weld": "Parts", "geometry_part": "Parts",
-                "rock_piece": "Nature", "stone": "Nature", "rock_shaft": "Nature", "rock_face": "Nature", "grid_solid": "Nature", "loft_lengths": "Nature", "loft_slope": "Nature", "hex_lattice": "Nature", "limit_rise": "Nature", "trunk": "Nature", "limb": "Nature", "foliage_clump": "Nature", "foliage_tier": "Nature", "leaf": "Nature", "leaf_shell": "Nature", "wind_branch": "Nature", "leaf_coordinate": "Nature", "switch_part": "Switch", "switch_profile": "Switch"}
+                "rock_piece": "Nature", "stone": "Nature", "rock_shaft": "Nature", "rock_face": "Nature", "grid_solid": "Nature", "loft_lengths": "Nature", "loft_slope": "Nature", "hex_lattice": "Nature", "limit_rise": "Nature", "trunk": "Nature", "limb": "Nature", "stem": "Nature", "tube": "Nature", "leaf_arc": "Nature", "ribbon": "Nature", "frond": "Nature", "pointed_leaf": "Nature", "foliage_clump": "Nature", "foliage_tier": "Nature", "leaf": "Nature", "leaf_shell": "Nature", "wind_branch": "Nature", "leaf_coordinate": "Nature", "switch_part": "Switch", "switch_profile": "Switch"}
     check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
 
     def bounds(scene, carrier):
@@ -706,6 +706,29 @@ def section_part_nodes():
     check(S, "a group of the pieces and their wind gives the same mesh", geometry_counts(grown) == whole, str(geometry_counts(grown)))
     ungroup(instance["id"])
     check(S, "Ungroup gives the pieces back", graph_shape() == before, first_difference(graph_shape(), before))
+    # Leaves on one arc, a stem and a tube; an arc that goes into a group.
+    fresh_graph()
+    arc, ribbon, frond, small, stem, tube = pieces = [add_node(name)["id"] for name in ("leaf_arc", "ribbon", "frond", "pointed_leaf", "stem", "tube")]
+    stations, leaflets, rings, branch, grown = [add_node(name)["id"] for name in ("formula_points", "formula_points", "formula_points", "wind_branch", "part_to_geometry")]
+    check(S, "a ribbon without an arc and a stem without stations are told", "no arc" in str(warnings(ribbon)) and "no stations" in str(warnings(stem)), f"{warnings(ribbon)}, {warnings(stem)}")
+    set_param(arc, {"length": 2.0, "elevation": 1.2, "end_elevation": -0.5, "at": 0.5})
+    set_param(stations, {"rows": ["i / 5; 0.1; 0", "0.05; -1; 0"], "count": 4})
+    set_param(leaflets, {"rows": ["0.2 + 0.2 * i; 0.4; 0.3"], "count": 4})
+    set_param(rings, {"rows": ["i / 2; 1 - 0.2 * i; 0"], "count": 3})
+    for source, output, sink, pin in ((arc, 0, ribbon, 1), (stations, 0, ribbon, 2), (arc, 0, frond, 1), (leaflets, 0, frond, 2), (rings, 0, stem, 1), (ribbon, 0, branch, 0), (frond, 0, branch, 0),
+                                      (arc, 1, branch, 1), (arc, 2, branch, 2), (arc, 3, small, 1), (branch, 0, grown, 0), (small, 0, grown, 0), (stem, 0, grown, 0), (tube, 0, grown, 0)):
+        connect(source, output, sink, pin)
+    whole = geometry_counts(grown)
+    check(S, "leaves on an arc, a stem and a tube are one mesh", whole[0] > 80 and not any(warnings(node_id) for node_id in (*pieces, branch)), f"{whole}, {[warnings(node_id) for node_id in pieces]}")
+    payload = node_by_id(get_graph(), arc)["output_payloads"][0]
+    check(S, "an arc tells its length", payload.get("type") == "leaf_arc" and payload.get("length") == 2.0, str(payload))
+    for node_id, field, value in ((arc, "fall", "up"), (ribbon, "skin", "bark"), (frond, "weight", "two"), (tube, "steps", 2.5), (stem, "first_draw", -1)):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {field: value}})
+        check(S, f"{field} {value} is refused", error is not None, str(error))
+    inner = group_selected([ribbon, stations])["id"]
+    check(S, "an arc goes into a group", geometry_counts(grown) == whole, str(geometry_counts(grown)))
+    group_selected([arc, inner, frond, small, stem, tube, leaflets, rings, branch])
+    check(S, "a group of them all gives the same mesh", geometry_counts(grown) == whole, str(geometry_counts(grown)))
     # A shaft whose next draws a stone goes on from, a wall of a rock face, and prisms' places on a lattice.
     fresh_graph()
     shaft, shaft_rows, stone, stations = [add_node(name)["id"] for name in ("rock_shaft", "formula_points", "stone", "profile")]

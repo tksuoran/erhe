@@ -408,6 +408,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/material_node.hpp
     geometry_graph/nodes/lathe_nodes.cpp
     geometry_graph/nodes/lathe_nodes.hpp
+    geometry_graph/nodes/leaf_arc_nodes.cpp
+    geometry_graph/nodes/leaf_arc_nodes.hpp
     geometry_graph/nodes/loft_nodes.cpp
     geometry_graph/nodes/loft_nodes.hpp
     geometry_graph/nodes/outline_pieces.cpp
@@ -564,6 +566,8 @@ erhe_target_sources_grouped(
     level/kit_layout_values.hpp
     level/kit_leaf.cpp
     level/kit_leaf.hpp
+    level/kit_leaf_arc.cpp
+    level/kit_leaf_arc.hpp
     level/kit_light.cpp
     level/kit_light.hpp
     level/kit_blocks.cpp
