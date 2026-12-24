@@ -83,7 +83,7 @@ one support carrying 1,000 items.
   `logs/foliage_final_fixes_report.md`). Then the user's windowed test
   and rulings (`doc/plans/foliage_paint_tool.md` "For the user to rule
   on"), then the push.
-- **52.** Level kit shapes as geometry graphs, 46 of 104 remain: read
+- **52.** Level kit shapes as geometry graphs, 44 of 104 remain: read
   `doc/plans/level_kit_graph_shapes.md` "Porting the remaining shapes" first and
   go on with "Next steps". The user's windowed test and decisions of the
   schematic are in `doc/plans/schematic_view_and_graph_shapes.md`.

@@ -46,7 +46,7 @@ from schematic_verify import Schematic, add_value, difference, drag, item_center
 
 REPO_ROOT = pav.REPO_ROOT
 SHAPE = "basic.block"
-CODE_SHAPE, CODE_LABEL = "architecture.arch", "Arch"  # any shape without a file
+CODE_SHAPE, CODE_LABEL = "nature.rock", "Rock"  # any shape that stays in C++
 OPENING_WALL = "architecture.opening_wall"
 GEAR = "machine.gear"
 MEMBER_TYPES = ("handle", "map_property", "detail_count")

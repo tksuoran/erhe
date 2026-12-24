@@ -1,0 +1,1428 @@
+{
+    "groups": [
+        {
+            "asset": {
+                "label": "Steps",
+                "links": [
+                    {
+                        "sink_node": 1,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "i",
+                        "sink_slot": 0,
+                        "source_node": 9,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "step_rise",
+                        "sink_slot": 1,
+                        "source_node": 3,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "angle",
+                        "sink_slot": 2,
+                        "source_node": 4,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "thickness",
+                        "sink_slot": 3,
+                        "source_node": 5,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "newel",
+                        "sink_slot": 4,
+                        "source_node": 6,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "radius",
+                        "sink_slot": 5,
+                        "source_node": 7,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "side",
+                        "sink_slot": 6,
+                        "source_node": 8,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 11,
+                        "sink_pin": "front",
+                        "sink_slot": 2,
+                        "source_node": 10,
+                        "source_pin": "front",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 11,
+                        "sink_pin": "back",
+                        "sink_slot": 3,
+                        "source_node": 10,
+                        "source_pin": "back",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 11,
+                        "sink_pin": "newel",
+                        "sink_slot": 4,
+                        "source_node": 6,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 11,
+                        "sink_pin": "radius",
+                        "sink_slot": 5,
+                        "source_node": 7,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 11,
+                        "sink_pin": "side",
+                        "sink_slot": 6,
+                        "source_node": 8,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "outline",
+                        "sink_slot": 1,
+                        "source_node": 11,
+                        "source_pin": "profile",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "front",
+                        "sink_slot": 2,
+                        "source_node": 10,
+                        "source_pin": "top",
+                        "source_slot": 2
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "back",
+                        "sink_slot": 3,
+                        "source_node": 10,
+                        "source_pin": "bottom",
+                        "source_slot": 3
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "axis": "y",
+                            "back": -0.5,
+                            "back_slot": 0,
+                            "end": "flat",
+                            "front": 0.5,
+                            "front_slot": 1,
+                            "map": "around",
+                            "map_space": "part",
+                            "piece_count": 1,
+                            "pieces": [],
+                            "point": [
+                                0.0,
+                                0.0
+                            ],
+                            "slot": 0
+                        },
+                        "type": "extrusion",
+                        "x": 1500.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "part",
+                            "order": 0,
+                            "type": "part"
+                        },
+                        "type": "group_output",
+                        "x": 264.0,
+                        "y": 400.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "count",
+                            "order": 0,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "step_rise",
+                            "order": 1,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "angle",
+                            "order": 2,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "thickness",
+                            "order": 3,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 510.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "newel",
+                            "order": 4,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 680.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "radius",
+                            "order": 5,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 850.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "side",
+                            "order": 6,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1020.0
+                    },
+                    {
+                        "parameters": {},
+                        "type": "for_each_index",
+                        "x": 0.0,
+                        "y": 1190.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "i",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "step_rise",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "angle",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "thickness",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "newel",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "radius",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "side",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "front = (i - 0.12) * angle",
+                                "back = (i + 1.1) * angle",
+                                "top = step_rise * (i + 1)",
+                                "bottom = max(top - thickness, 0)"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 340.0,
+                        "x": 340.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "count": 5,
+                            "inputs": [
+                                {
+                                    "name": "front",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "back",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "newel",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "radius",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "side",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "int k = select(lt(side, 0), 4 - i, i)",
+                                "r = select(or(eq(k, 0), eq(k, 4)), 0.5 * newel, radius)",
+                                "a = select(lt(k, 2), front, select(eq(k, 2), 0.5 * (front + back), back))",
+                                "side * r * cos(a); -r * sin(a)"
+                            ]
+                        },
+                        "type": "formula_profile",
+                        "width": 460.0,
+                        "x": 900.0,
+                        "y": 800.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_9e8d89e813562868"
+        }
+    ],
+    "label": "Spiral stairs",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "rise",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "radius",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "limit",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "turn",
+            "sink_slot": 3,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "newel_width",
+            "sink_slot": 4,
+            "source_node": 5,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "count",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "steps",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "step_rise",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "step_rise",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "angle",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "angle",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "thickness",
+            "sink_slot": 3,
+            "source_node": 7,
+            "source_pin": "thickness",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "newel",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "newel",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "radius",
+            "sink_slot": 5,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "side",
+            "sink_slot": 6,
+            "source_node": 7,
+            "source_pin": "side",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "radius",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "newel",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "high y",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "shaft_top",
+            "source_slot": 9
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "radius",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "plinth_radius",
+            "source_slot": 11
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "high y",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "plinth",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "radius",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "collar_radius",
+            "source_slot": 12
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "low y",
+            "sink_slot": 3,
+            "source_node": 7,
+            "source_pin": "collar_low",
+            "source_slot": 10
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "high y",
+            "sink_slot": 4,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 9,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 12,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "position",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "bottom",
+            "source_slot": 17
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 13,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "position",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "top",
+            "source_slot": 18
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "outward",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "top_out",
+            "source_slot": 19
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 14,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "angle",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "angle",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "newel",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "newel",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "step_rise",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "step_rise",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "agent_radius",
+            "sink_slot": 3,
+            "source_node": 15,
+            "source_pin": "radius",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 17,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "counted",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "c",
+            "sink_slot": 2,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "d",
+            "sink_slot": 3,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 18,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 19,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "step_rise",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 15,
+            "source_pin": "max climb",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 20,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 16,
+            "source_pin": "slope",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 15,
+            "source_pin": "max slope",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 21,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "clear",
+            "source_slot": 13
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 15,
+            "source_pin": "clear width",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 22,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "headroom",
+            "source_slot": 14
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 15,
+            "source_pin": "clear height",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 23,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 24,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "only if",
+            "sink_slot": 5,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 25,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 25,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 25,
+            "sink_pin": "only if",
+            "sink_slot": 5,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "high_y": 1.0,
+                "low_y": 0.0,
+                "phase": "point",
+                "radius": 0.5,
+                "segments": 10,
+                "slot": 0
+            },
+            "type": "prism",
+            "x": 1100.0,
+            "y": 900.0
+        },
+        {
+            "parameters": {
+                "default": 1.0,
+                "default_scale": "wall_heights",
+                "derive": {
+                    "max": 1.5,
+                    "min": 0.5,
+                    "step": 0.05
+                },
+                "description": "Total height climbed",
+                "max": 12.0,
+                "min": 0.2,
+                "name": "rise",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 1.25,
+                "derive": {
+                    "max": 1.6,
+                    "min": 1.15,
+                    "step": 0.05
+                },
+                "description": "Radius of the steps' outer edge",
+                "max": 4.0,
+                "min": 0.6,
+                "name": "radius",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 0.2,
+                "description": "Highest allowed single step",
+                "max": 0.4,
+                "min": 0.05,
+                "name": "step_rise_limit",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 0,
+                "derive": {},
+                "description": "The way the stairs turn going up",
+                "labels": [
+                    "left",
+                    "right"
+                ],
+                "name": "turn",
+                "order": 3,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "default": 0.3,
+                "derive": {
+                    "max": 0.4,
+                    "min": 0.25,
+                    "step": 0.05
+                },
+                "description": "Width of the newel",
+                "max": 1.0,
+                "min": 0.1,
+                "name": "newel_width",
+                "order": 4,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 5,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "radius",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "limit",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "turn",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "newel_width",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "int counted = max(1, ceil(single(single(rise / limit) - single(1e-4))))",
+                    "int steps = min(counted, 96)",
+                    "step_rise = rise / steps",
+                    "angle = single(single(single(2 * pi) * single(step_rise)) / single(2.4))",
+                    "thickness = 1.35 * step_rise",
+                    "newel = 0.5 * newel_width",
+                    "side = select(eq(turn, 1), -1, 1)",
+                    "plinth = min(0.12, 0.3 * rise)",
+                    "collar = min(0.10, 0.25 * rise)",
+                    "shaft_top = rise - 0.5 * collar",
+                    "collar_low = rise - collar",
+                    "plinth_radius = 1.3 * newel",
+                    "collar_radius = 1.22 * newel",
+                    "clear = radius - newel",
+                    "headroom = single(single(2.4) - single(single(1.35) * single(step_rise)))",
+                    "middle = 0.5 * (newel + radius)",
+                    "climbed = angle * steps",
+                    "vec3 bottom = side * middle; 0; 0",
+                    "vec3 top = side * middle * cos(climbed); rise; -middle * sin(climbed)",
+                    "vec3 top_out = -side * sin(climbed); 0; -cos(climbed)"
+                ]
+            },
+            "type": "formulas",
+            "width": 620.0,
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "for_each": true,
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "count",
+                            "type": "int"
+                        },
+                        {
+                            "name": "step_rise",
+                            "type": "float"
+                        },
+                        {
+                            "name": "angle",
+                            "type": "float"
+                        },
+                        {
+                            "name": "thickness",
+                            "type": "float"
+                        },
+                        {
+                            "name": "newel",
+                            "type": "float"
+                        },
+                        {
+                            "name": "radius",
+                            "type": "float"
+                        },
+                        {
+                            "name": "side",
+                            "type": "float"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "part",
+                            "type": "part"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_9e8d89e813562868",
+            "x": 1100.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "high_y": 1.0,
+                "low_y": 0.0,
+                "phase": "side",
+                "radius": 0.5,
+                "segments": 10,
+                "slot": 0
+            },
+            "type": "prism",
+            "x": 1100.0,
+            "y": 1300.0
+        },
+        {
+            "parameters": {
+                "high_y": 1.0,
+                "low_y": 0.0,
+                "phase": "side",
+                "radius": 0.5,
+                "segments": 10,
+                "slot": 0
+            },
+            "type": "prism",
+            "x": 1100.0,
+            "y": 1700.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "triangle_mesh",
+                "default_shading": "smooth",
+                "description": "Medieval spiral stairs about a newel at the origin: a wedge of stone for each step, lapping the one below, the treads slot trim; the newel stands on a plinth under a collar. The first riser lies along X and the steps rise toward -Z, turning left or right, 2.4 m to the turn at every step rise.",
+                "display_name": "Spiral stairs",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "architecture.spiral_stairs",
+                "kit": "architecture",
+                "material_slots": [
+                    "stone",
+                    "trim"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "base_contains_origin",
+                "seam_sides": [],
+                "tags": [
+                    "walkable",
+                    "stairs",
+                    "medieval",
+                    "size:3xNx3"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 2800.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "bottom",
+                "order": 0,
+                "outward": [
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 2450.0,
+            "y": 400.0
+        },
+        {
+            "parameters": {
+                "name": "top",
+                "order": 1,
+                "outward": [
+                    1.0,
+                    0.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    1.0,
+                    0.0
+                ]
+            },
+            "type": "connector",
+            "x": 2450.0,
+            "y": 610.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 2,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 2450.0,
+            "y": 820.0
+        },
+        {
+            "parameters": {},
+            "type": "agent",
+            "x": 340.0,
+            "y": 1400.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "angle",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "newel",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "step_rise",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "agent_radius",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "rise_of = single(step_rise)",
+                    "tread = single(angle * single(newel + agent_radius))",
+                    "slope = atan2(rise_of, tread) * 180 / pi"
+                ]
+            },
+            "type": "formulas",
+            "width": 460.0,
+            "x": 700.0,
+            "y": 1400.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 96.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "greater",
+                "kind": "combination",
+                "message": "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
+                "order": 0
+            },
+            "type": "check",
+            "x": 2450.0,
+            "y": 1100.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "greater",
+                "kind": "combination",
+                "message": "'newel_width' {a} m is more than 'radius' {b} m, which leaves less than half the radius for the steps",
+                "order": 1
+            },
+            "type": "check",
+            "x": 2450.0,
+            "y": 1400.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "greater",
+                "kind": "walkability",
+                "message": "step rise {a} m is higher than the agent's climb {b} m",
+                "order": 2
+            },
+            "type": "check",
+            "x": 2450.0,
+            "y": 1700.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "greater",
+                "kind": "walkability",
+                "message": "slope {a} degrees is steeper than the agent's {b} degrees",
+                "order": 3
+            },
+            "type": "check",
+            "x": 2450.0,
+            "y": 2000.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "less",
+                "kind": "walkability",
+                "message": "'width' {a} m is narrower than the agent's {b} m",
+                "order": 4
+            },
+            "type": "check",
+            "x": 2450.0,
+            "y": 2300.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "less",
+                "kind": "walkability",
+                "message": "headroom {a} m under the turn above is lower than the agent's {b} m",
+                "order": 5
+            },
+            "type": "check",
+            "x": 2450.0,
+            "y": 2600.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 0,
+                "side": "+y",
+                "span": "from_base"
+            },
+            "type": "handle",
+            "x": 2450.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "from_origin",
+                        "value": 0.07999999821186066
+                    },
+                    {
+                        "unit": "from_origin",
+                        "value": 0.0
+                    }
+                ],
+                "condition_values": [
+                    "left"
+                ],
+                "kind": "face",
+                "order": 1,
+                "side": "+x",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 2450.0,
+            "y": 120.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "from_origin",
+                        "value": 0.07999999821186066
+                    },
+                    {
+                        "unit": "from_origin",
+                        "value": 0.0
+                    }
+                ],
+                "condition_values": [
+                    "right"
+                ],
+                "kind": "face",
+                "order": 2,
+                "side": "-x",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 2450.0,
+            "y": 240.0
+        }
+    ],
+    "version": 1
+}

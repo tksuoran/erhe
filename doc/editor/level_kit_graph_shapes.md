@@ -296,9 +296,9 @@ by its reach along 26 directions and its point count (`hull_reach` and `hull_poi
 of `level_get_pieces`), not by the count of points it was made of, which depends on
 the last bit of points that nearly coincide.
 
-`architecture.battlement`, `architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`,
+`architecture.arch`, `architecture.battlement`, `architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`,
 `architecture.entablature`, `architecture.pediment`, `architecture.pillar`, `architecture.railing`,
-`architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`,
+`architecture.spiral_stairs`, `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`,
 `architecture.wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.crane`,
 `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`, `industrial.pipe`,
 `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
@@ -424,6 +424,13 @@ The wedge and the bolt (a round head on a helical thread), measured the same way
 |---|---|---|
 | wedge | 1.22 | 1.30 |
 | bolt | 13.4 | 16.8 |
+
+The arch and the spiral stairs, the mean of two runs:
+
+| Shape | C++ | File |
+|---|---|---|
+| spiral stairs | 10.3 | 11.6 |
+| arch | 16.1 | 26.2 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

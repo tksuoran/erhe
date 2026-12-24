@@ -1033,7 +1033,8 @@ the rise).
   and its keystone the `stone` slot, so both slots have facets at every
   segment count.
 
-516 triangles at 12 segments, at most 1476 (48 segments).
+516 triangles at 12 segments, at most 1476 (48 segments). Built from
+`res/editor/kit_shapes/architecture.arch.json`.
 
 ### Column
 
@@ -1599,7 +1600,8 @@ Derive ranges: `rise` 0.5 - 1.5 wall heights (0.05), `radius` 1.15 - 1.6 m
 (0.05), `turn` both values, `newel_width` 0.25 - 0.4 m (0.05).
 
 At the defaults (15 steps, 1.25 turns) it has 348 triangles (budget 360); the
-most is 1644 (96 steps).
+most is 1644 (96 steps). Built from
+`res/editor/kit_shapes/architecture.spiral_stairs.json`.
 
 ### Bridge deck
 

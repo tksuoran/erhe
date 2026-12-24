@@ -12,9 +12,10 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
   IndexError in the jobs' 1536 x 960 window on an edited `config/editor`
   (developer mode on among the edits), and passes on the committed one.
 - `level_tools_verify.py --only-walkable`: "under a kit layout node the Create
-  menu's layout entries are disabled" fails, with and without the newest shape
-  files; `Level_kits::find_layout_parent_refusal` still refuses. The check
-  prints the entry it found.
+  menu's layout entries are disabled" fails when the script runs in a working tree
+  with an edited `config/editor`, and passes from a scratch directory;
+  `Level_kits::find_layout_parent_refusal` still refuses. Which setting does it is
+  not traced. The check prints the entry it found.
 - Injected clicks in a windowed editor: a click at the last injected position
   sends no pointer move (`mcp_server_ui.cpp`, the `m_pointer_known` test), so it
   misses its item after the real cursor moved or left the window.

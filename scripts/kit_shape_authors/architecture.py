@@ -2557,4 +2557,308 @@ def author_stairs_with_walls(editor):
     return shape
 
 
-AUTHORS = {"architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}
+def author_arch(editor):
+    shape = Shape_author(editor, "Arch", part="weld")
+    shape.image_zoom = 0.3
+    span = shape.length((0, 0), "span", "Clear width of the opening at the base", 2.0, (0.3, 32.0), (2.0, 4.0, 0.25))
+    rise = shape.length((0, 420), "rise", "Clear height of the opening", 0.8, (0.2, 32.0), (0.8, 1.2, 0.05), scale="wall_heights")
+    depth = shape.length((0, 840), "depth", "Size along Z", 0.5, (0.05, 16.0), (0.3, 1.0, 0.05))
+    thickness = shape.length((0, 1260), "thickness", "Thickness of the ring", 0.3, (0.05, 8.0), (0.2, 0.5, 0.05), scale="meters")
+    segments = shape.input((0, 1680), name="segments", type="int", default=12, description="Segments along the curve", unit="count", min=2, max=48)
+    shape.seed((-300, 0))
+
+    # The stones: a springer at each foot, voussoirs that lie back, the keystone. A segment is fpu fine steps of the angle from a
+    # foot to the crown; joints are 2 fpu apart from the springer's end.
+    sizes = shape.formulas((340, 0), {"span": span, "rise": rise, "depth": depth, "thickness": thickness, "segments": ("int", segments)}, [
+        "half_span = 0.5 * span",
+        "half_depth = 0.5 * depth",
+        "recess = single(0.05) * thickness",                    # the voussoirs' intrados outside the opening's curve
+        "drop = single(0.16) * thickness",                      # their extrados inside the envelope
+        "inset = min(single(0.16) * half_depth, 0.5 * thickness)",
+        "groove = min(single(0.09) * thickness, single(0.24) * half_depth)",
+        "int fpu = max(1, floor((15 + segments) / segments))",
+        "int rest = segments - 1",
+        "int springer = select(eq(rest, 1), 1, select(eq(rest % 2, 0), 2, 3))",  # in half segments
+        "int v = (rest - springer) / 2",                # voussoirs of a half
+        "int fc = segments * fpu",                      # fine steps to the crown
+        "fine = single(0.5 * single(pi)) / fc",
+        "int j0 = springer * fpu",
+        "int period = 2 * fpu",
+        "int n0 = 3 * (fc + 1)",                        # section slots of the right half: three to a fine step
+        "int slots = 3 * (2 * fc + 1)",
+        "int cells = 2 * slots",
+        "int sum_count = n0 + slots",
+        "int foot_slot = gt(v, 0)",
+        "int last_point = 8 * (slots - 1)",
+        "end_x = half_span + thickness",
+        "start_x = -end_x",
+        "top_y = rise + thickness"
+    ], width=620)
+
+    # Section slot g: the right half from the foot by fine step and part, then the left half from the crown. A joint between
+    # unlike stones is a step (two sections), one between like stones a groove (three, the middle one cut back).
+    # single(): a step is a face 0.05 of the thickness high, whose planar map turns one bit of a point into 1e-4 of a tile.
+    decode = [
+        "bool right = lt(g, n0)",
+        "int f = select(right, floor(g / 3), fc - 1 - floor((g - n0) / 3))",
+        "int sub = select(right, g % 3, 2 - (g - n0) % 3)",
+        "int jm = floor((f - j0) / period)",
+        "bool joint = and(and(ge(f, j0), eq((f - j0) % period, 0)), lt(f, fc))",
+        "bool jstep = and(joint, and(gt(v, 0), or(eq(jm, 0), eq(jm, v))))"
+    ]
+    geometry = decode + [
+        "int k = select(gt(f, j0), floor((f - j0 - 1) / period) + 1, 0)",   # stones before the step
+        "int stone = select(joint, jm + jstep * sub, k)",
+        "bool back = and(ge(stone, 1), le(stone, v))",                       # a voussoir
+        "bool cut = and(joint, and(not(jstep), eq(sub, 1)))",
+        "at = single(fine * f)",
+        "c0 = select(eq(f, fc), 0, single(cos(at)))",
+        "s0 = single(sin(at))",
+        "speed = single(sqrt(single(single(single(single(half_span * half_span) * s0) * s0) + single(single(single(rise * rise) * c0) * c0))))",
+        "delta = min(single(single(single(0.6) * groove) / speed), single(single(0.4) * fine))",
+        "turn = select(and(joint, not(jstep)), sub - 1, 0) * delta",
+        "angle = single(at + turn)",
+        "c = select(eq(turn, 0), c0, single(cos(angle)))",
+        "s = select(eq(turn, 0), s0, single(sin(angle)))",
+        "io = single(back * recess + cut * groove)",
+        "oo = single(single(thickness - back * drop) - cut * groove)",
+        "hd = single(single(half_depth - back * inset) - cut * groove)",
+        "nx = single(rise * c)",
+        "ny = single(half_span * s)",
+        "inv = single(1 / single(sqrt(single(single(nx * nx) + single(ny * ny)))))",
+        "mirror = select(right, 1, -1)",
+        "ix = mirror * single(single(half_span * c) + single(io * single(nx * inv)))",
+        "iy = single(single(rise * s) + single(io * single(ny * inv)))",
+        "ox = mirror * single(single(half_span * c) + single(oo * single(nx * inv)))",
+        "oy = single(single(rise * s) + single(oo * single(ny * inv)))"
+    ]
+    shared = {"rise": rise, **sizes.take("half_span", "half_depth", "recess", "drop", "inset", "groove", "fine", v="int", fc="int", j0="int",
+                                         period="int", n0="int"), "thickness": thickness}
+
+    # Eight points to a section, one for each face's own use of a corner: intrados IF IB, front OF IF, back IB OB, extrados OF OB.
+    # The weld makes them the four corners, in the order IF IB OF OB.
+    points = shape.formula_points((1100, 0), shared, ["int g = i"] + geometry + [
+        "ix; iy; hd", "ix; iy; -hd", "ox; oy; hd", "ix; iy; hd", "ix; iy; -hd", "ox; oy; -hd", "ox; oy; hd", "ox; oy; -hd"
+    ], count=sizes["slots"], width=1300)
+
+    # The texture: s along the face's measured edge, summed from the right foot through the sections that are there (a first run
+    # over the right half sums the half length, which the back face measures from), t across.
+    texture = shape.formula_points((1100, 1600), {**shared, "slots": ("int", sizes["slots"])}, [
+        "bool summing = lt(i, n0)",
+        "int g = select(summing, i, i - n0)"
+    ] + geometry + [
+        "bool present = lt(sub, 1 + joint * (2 - jstep))",
+        "bool restart = or(eq(i, 0), eq(i, n0))",
+        "d_in = sqrt((ix - last_in.x) * (ix - last_in.x) + (iy - last_in.y) * (iy - last_in.y) + (hd - last_in.z) * (hd - last_in.z))",
+        "d_out = sqrt((ox - last_out.x) * (ox - last_out.x) + (oy - last_out.y) * (oy - last_out.y) + (hd - last_out.z) * (hd - last_out.z))",
+        "si = select(restart, 0, si + select(present, d_in, 0))",
+        "so = select(restart, 0, so + select(present, d_out, 0))",
+        "vec3 last_in = select(present, ix, last_in.x); select(present, iy, last_in.y); select(present, hd, last_in.z)",
+        "vec3 last_out = select(present, ox, last_out.x); select(present, oy, last_out.y); select(present, hd, last_out.z)",
+        "half = select(and(summing, eq(g, 3 * fc)), so, half)",
+        "if not(summing): si; half_depth + hd; 0",
+        "if not(summing): si; half_depth - hd; 0",
+        "if not(summing): so; oo; 0",
+        "if not(summing): so; io; 0",
+        "if not(summing): 2 * half - so; io; 0",
+        "if not(summing): 2 * half - so; oo; 0",
+        "if not(summing): so; half_depth - hd; 0",
+        "if not(summing): so; half_depth + hd; 0"
+    ], count=sizes["sum_count"], width=1300)
+
+    # A cell runs from section slot g to the next section that is there.
+    cell = ["int face = floor(i / slots)", "int g = i % slots"] + decode + [
+        "int parts = 1 + joint * (2 - jstep)",
+        "int jm_low = floor((f - 1 - j0) / period)",
+        "int parts_low = 1 + and(ge(f - 1, j0), eq((f - 1 - j0) % period, 0)) * (2 - and(gt(v, 0), or(eq(jm_low, 0), eq(jm_low, v))))",
+        "int jm_top = floor((fc - 1 - j0) / period)",
+        "int parts_top = 1 + and(ge(fc - 1, j0), eq((fc - 1 - j0) % period, 0)) * (2 - and(gt(v, 0), or(eq(jm_top, 0), eq(jm_top, v))))",
+        "int to = select(right, select(lt(sub, parts - 1), g + 1, select(lt(f, fc), 3 * f + 3, n0 + 3 - parts_top)), select(gt(sub, 0), g + 1, n0 + 3 * (fc - f) + 3 - parts_low))",
+        "bool cell = and(lt(sub, parts), lt(g, slots - 1))",
+        "bool inner = select(right, lt(sub, parts - 1), gt(sub, 0))",     # both sections of one joint
+        "bool stepped = and(inner, jstep)",
+        "bool grooved = and(inner, not(jstep))",
+        # The accent slot: the keystone, and the springers where voussoirs lie between (else the springers are the ring).
+        "int between = select(right, select(ge(f, j0), floor((f - j0) / period) + 1, 0), select(gt(f, j0), floor((f - j0 - 1) / period) + 1, 0))",
+        "int low = select(right, sub, sub - 1)",
+        "int stone = select(stepped, jm, select(grooved, jm + low, between))",
+        "bool accent = or(gt(stone, v), and(eq(stone, 0), gt(v, 0)))",
+        "bool accent_next = or(gt(jm + 1, v), and(eq(jm + 1, 0), gt(v, 0)))",
+        "int slot_of = select(stepped, or(accent, accent_next), accent)",
+        "int a = 8 * g",
+        "int b = 8 * to"
+    ]
+    numbers = {"slots": ("int", sizes["slots"]), **sizes.take(v="int", fc="int", j0="int", period="int", n0="int")}
+    # Intrados, then extrados.
+    round_faces = shape.faces((2700, 0), points, numbers, cell + [
+        "int o0 = select(face, 7, 0)",
+        "int o1 = select(face, 6, 1)",
+        "if and(cell, not(stepped)): slot slot_of: a + o0; b + o0; b + o1; a + o1",
+        "if and(cell, stepped): slot slot_of: planar a + o0; b + o0; b + o1; a + o1",
+        "if cell: hard a + o0; b + o0",                        # the arrises
+        "if cell: hard a + o1; b + o1",
+        "if and(cell, inner): hard a + o0; a + o1",            # the creases across the faces at grooves and steps
+        "if and(cell, inner): hard b + o0; b + o1"
+    ], count=sizes["cells"], width=1500, map="given", edges="named", links={"texture points": texture})
+    # Front, then back; a groove's wall on them is not flat: two triangles from the joint's inner corner.
+    side_faces = shape.faces((2700, 1600), points, numbers, cell + [
+        "int o0 = 2 + 2 * face",
+        "int o1 = 3 + 2 * face",
+        "bool first = eq(sub, 1)",                           # the cell starts at the cut section
+        "if and(cell, not(inner)): slot slot_of: a + o0; b + o0; b + o1; a + o1",
+        "if and(cell, stepped): slot slot_of: planar a + o0; b + o0; b + o1; a + o1",
+        "if and(cell, grooved): slot slot_of: select(face, a + 4, a + 3); select(face, select(first, b + 5, b + 4), a + 2); select(face, a + 5, select(first, b + 2, b + 3))",
+        "if and(cell, grooved): slot slot_of: select(face, select(first, a + 4, a + 5), select(first, a + 3, a + 2)); select(face, b + 4, b + 2); select(face, b + 5, b + 3)",
+        "if and(cell, inner): hard a + o0; a + o1",
+        "if and(cell, inner): hard b + o0; b + o1"
+    ], count=sizes["cells"], width=1500, map="given", edges="named", links={"texture points": texture})
+    # The feet, with their edges.
+    feet = shape.faces((2700, 3200), points, {"foot_slot": ("int", sizes["foot_slot"]), "l": ("int", sizes["last_point"])}, [
+        "slot foot_slot: 0; 1; 7; 6",
+        "slot foot_slot: l + 6; l + 7; l + 1; l",
+        "hard 0; 1; 7; 6; 0",
+        "hard l; l + 1; l + 7; l + 6; l"
+    ], count=1, width=500, map="planar", edges="named")
+    shape.weld((3900, 0), round_faces, side_faces, feet, node=shape.part, edges="named")
+
+    # The narrowest of the opening up to the agent's head, over the segments of the curve on the +X side.
+    agent = shape.add("agent", (3900, 900))
+    opening = shape.formulas((4200, 900), {"span": span, "rise": rise, "segments": ("int", segments), "h": (agent, CLEAR_HEIGHT)}, [
+        "a = 0.5 * span",
+        "int last = floor(segments / 2)",
+        "top = single(rise * single(sin(single(single(pi) * last) / segments)))",
+        "int i0 = clamp(ceil(atan2(h, sqrt(max(rise * rise - h * h, 0))) * segments / pi) - 1, 0, last)",
+        "angle0 = single(single(single(pi) * i0) / segments)",
+        "angle1 = single(single(single(pi) * (i0 + 1)) / segments)",
+        "x0 = single(a * select(eq(2 * i0, segments), 0, single(cos(angle0))))",
+        "y0 = single(rise * select(eq(i0, 0), 0, single(sin(angle0))))",
+        "x1 = select(eq(2 * (i0 + 1), segments), 0, select(gt(2 * (i0 + 1), segments), -single(a * single(cos(single(single(single(pi) * (segments - i0 - 1)) / segments)))), single(a * single(cos(angle1)))))",
+        "y1 = single(rise * single(sin(select(gt(2 * (i0 + 1), segments), single(single(single(pi) * (segments - i0 - 1)) / segments), angle1))))",
+        "t = select(gt(y1, y0), single(single(h - y0) / single(y1 - y0)), 0)",
+        "clear = 2 * max(0, single(x0 + single(t * single(x1 - x0))))",
+        "width = select(and(gt(x0, 0), le(h, top)), clear, 0)"
+    ], width=900)   # single(): a check shows width
+
+    shape.shape_output((5200, 0), (4850, 0), shape.part,
+        id="architecture.arch", kit="architecture", display_name="Arch",
+        description="Free-standing arch ring across X with a half-elliptic opening of the span and rise, standing on its two feet; "
+                    "its faces point toward +Z and -Z.",
+        tags=["obstacle", "opening", "arch", "size:2x1"], material_slots=["trim", "stone"], normal_style="smooth_with_hard_edges",
+        hard_edge_angle=45.0, default_shading="smooth", collision="triangle_mesh", mirror_planes=["x", "z"])
+    shape.connector((4850, 700), "start", SIDES["-x"], at=("x", sizes["start_x"]))
+    shape.connector((4850, 910), "end", SIDES["+x"], at=("x", sizes["end_x"]))
+    shape.connector((4850, 1120), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    shape.connector((4850, 1330), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", sizes["top_y"]))
+    shape.check((5200, 900), "walkability", "less", "opening width {a} m is narrower than the agent's {b} m", opening["width"], (agent, CLEAR_WIDTH))
+    shape.check((5200, 1200), "walkability", "less", "opening height {a} m is lower than the agent's {b} m", rise, (agent, CLEAR_HEIGHT))
+    for side in ("+x", "-x"):
+        shape.handle(span, side, kind="line", at=(0.5, 0.0, 1.0))
+    shape.from_base_handle(rise, "+y", at=(0.5, 0.5, 1.0))
+    shape.from_base_handle(thickness, "+y", at=(0.5, 0.5, 1.0), starts_at=rise)
+    for side in ("+z", "-z"):
+        shape.handle(depth, side, at=(0.05, 0.1, 0.5))            # on a foot
+    return shape
+
+
+def author_spiral_stairs(editor):
+    shape = Shape_author(editor, "Spiral stairs", part="prism")
+    shape.image_zoom = 0.4
+    rise = shape.length((0, 0), "rise", "Total height climbed", 1.0, (0.2, 12.0), (0.5, 1.5, 0.05), scale="wall_heights")
+    radius = shape.length((0, 420), "radius", "Radius of the steps' outer edge", 1.25, (0.6, 4.0), (1.15, 1.6, 0.05), scale="meters")
+    limit = shape.input((0, 840), name="step_rise_limit", type="float", default=0.2, description="Highest allowed single step", unit="m",
+                        min=0.05, max=0.4, default_scale="meters")
+    turn = shape.choice((0, 1260), "turn", "The way the stairs turn going up", ("left", "right"))
+    newel_width = shape.length((0, 1680), "newel_width", "Width of the newel", 0.3, (0.1, 1.0), (0.25, 0.4, 0.05), scale="meters")
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"rise": rise, "radius": radius, "limit": limit, "turn": ("int", turn), "newel_width": newel_width}, [
+        # single(): a count from a length
+        "int counted = max(1, ceil(single(single(rise / limit) - single(1e-4))))",
+        "int steps = min(counted, 96)",
+        "step_rise = rise / steps",
+        # single(): the angles add up over the steps, and a check shows the slope they give.
+        "angle = single(single(single(2 * pi) * single(step_rise)) / single(2.4))",   # of a step: 2.4 m are climbed in a turn
+        "thickness = 1.35 * step_rise",
+        "newel = 0.5 * newel_width",             # its radius
+        "side = select(eq(turn, 1), -1, 1)",     # a right turn is the mirror image of a left one across x = 0
+        "plinth = min(0.12, 0.3 * rise)",
+        "collar = min(0.10, 0.25 * rise)",
+        "shaft_top = rise - 0.5 * collar",
+        "collar_low = rise - collar",
+        "plinth_radius = 1.3 * newel",
+        "collar_radius = 1.22 * newel",
+        "clear = radius - newel",
+        "headroom = single(single(2.4) - single(single(1.35) * single(step_rise)))",   # single(): a check shows it
+        # The connectors stand at the middle of the steps' width, at the first riser and over the last step.
+        "middle = 0.5 * (newel + radius)",
+        "climbed = angle * steps",
+        "vec3 bottom = side * middle; 0; 0",
+        "vec3 top = side * middle * cos(climbed); rise; -middle * sin(climbed)",
+        "vec3 top_out = -side * sin(climbed); 0; -cos(climbed)"
+    ], width=620)
+
+    # One step: a wedge from the newel to the radius, lapping the step below, extruded from its top down.
+    with shape.for_each((1100, 0), "Steps", "extrusion", sizes["steps"], step_rise=sizes["step_rise"], angle=sizes["angle"], thickness=sizes["thickness"],
+                        newel=sizes["newel"], radius=radius, side=sizes["side"]) as each:
+        v = each.inputs
+        at = each.formulas([
+            "front = (i - 0.12) * angle",
+            "back = (i + 1.1) * angle",
+            "top = step_rise * (i + 1)",
+            "bottom = max(top - thickness, 0)"
+        ])
+        # Counter-clockwise seen from above, which a mirror image turns around: (radius r, angle a) of each corner.
+        outline = shape.formula_profile((900, 800), {"front": at["front"], "back": at["back"], "newel": v["newel"], "radius": v["radius"], "side": v["side"]}, [
+            "int k = select(lt(side, 0), 4 - i, i)",
+            "r = select(or(eq(k, 0), eq(k, 4)), 0.5 * newel, radius)",
+            "a = select(lt(k, 2), front, select(eq(k, 2), 0.5 * (front + back), back))",
+            "side * r * cos(a); -r * sin(a)"
+        ], count=5)
+        shape.widths[outline] = 460
+        shape.part_node("extrusion", (1500, 340), {"outline": outline, "front": at["top"], "back": at["bottom"]}, node=each.part, axis="y", front_slot=1,
+                        back_slot=0)
+    steps = each.node
+
+    # The newel, its plinth and its collar.
+    shaft = shape.part_node("prism", (1100, 900), {"radius": sizes["newel"], "high y": sizes["shaft_top"]}, node=shape.part, segments=10, low_y=0.0)
+    plinth = shape.part_node("prism", (1100, 1300), {"radius": sizes["plinth_radius"], "high y": sizes["plinth"]}, segments=10, low_y=0.0, phase="side")
+    collar = shape.part_node("prism", (1100, 1700), {"radius": sizes["collar_radius"], "low y": sizes["collar_low"], "high y": rise}, segments=10, phase="side")
+
+    shape.shape_output(
+        (2800, 0), (2450, 0), steps,
+        id="architecture.spiral_stairs", kit="architecture", display_name="Spiral stairs",
+        description="Medieval spiral stairs about a newel at the origin: a wedge of stone for each step, lapping the one below, "
+                    "the treads slot trim; the newel stands on a plinth under a collar. The first riser lies along X and the steps "
+                    "rise toward -Z, turning left or right, 2.4 m to the turn at every step rise.",
+        tags=["walkable", "stairs", "medieval", "size:3xNx3"], material_slots=["stone", "trim"], default_shading="smooth",
+        collision="triangle_mesh", origin_rule="base_contains_origin"
+    )
+    shape.show_parts(shaft, plinth, collar)
+    shape.connector((2450, 400), "bottom", SIDES["+z"], at=("position", sizes["bottom"]))
+    top = shape.connector((2450, 610), "top", SIDES["+x"], at=("position", sizes["top"]))
+    shape.link(sizes["top_out"], top, "outward")
+    shape.connector((2450, 820), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    agent = shape.add("agent", (340, 1400))
+    # The going on the line the agent's center walks closest to the newel.
+    walk = shape.formulas((700, 1400), {"angle": sizes["angle"], "newel": sizes["newel"], "step_rise": sizes["step_rise"], "agent_radius": (agent, "radius")}, [
+        # single(): a check shows the slope to eight digits
+        "rise_of = single(step_rise)",
+        "tread = single(angle * single(newel + agent_radius))",
+        "slope = atan2(rise_of, tread) * 180 / pi"    # degrees
+    ], width=460)
+    shape.check((2450, 1100), "combination", "greater", "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
+                sizes["counted"], 96.0, rise, limit)
+    shape.check((2450, 1400), "combination", "greater", "'newel_width' {a} m is more than 'radius' {b} m, which leaves less than half the radius for the steps",
+                newel_width, radius)
+    shape.check((2450, 1700), "walkability", "greater", "step rise {a} m is higher than the agent's climb {b} m", sizes["step_rise"], (agent, "max climb"))
+    shape.check((2450, 2000), "walkability", "greater", "slope {a} degrees is steeper than the agent's {b} degrees", walk["slope"], (agent, "max slope"))
+    shape.check((2450, 2300), "walkability", "less", "'width' {a} m is narrower than the agent's {b} m", sizes["clear"], (agent, CLEAR_WIDTH))
+    shape.check((2450, 2600), "walkability", "less", "headroom {a} m under the turn above is lower than the agent's {b} m", sizes["headroom"],
+                (agent, CLEAR_HEIGHT))
+    shape.handle(rise, "+y", "from_base")
+    for side, label in (("+x", "left"), ("-x", "right")):                        # on the first step
+        shape.handle(radius, side, "proportional", at=(0.5, (0.08, None), (0.0, None)), only_if=(turn, [label]))
+    return shape
+
+
+AUTHORS = {"architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}

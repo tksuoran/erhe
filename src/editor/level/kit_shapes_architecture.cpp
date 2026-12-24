@@ -431,6 +431,17 @@ auto Arch_form::get_speed(const float angle_cos, const float angle_sin) const ->
     return std::sqrt((half_span * half_span * angle_sin * angle_sin) + (rise * rise * angle_cos * angle_cos));
 }
 
+// In double, rounded once: a graph shape's formulas round the same way.
+[[nodiscard]] auto cos_in_double(const float angle) -> float
+{
+    return static_cast<float>(std::cos(static_cast<double>(angle)));
+}
+
+[[nodiscard]] auto sin_in_double(const float angle) -> float
+{
+    return static_cast<float>(std::sin(static_cast<double>(angle)));
+}
+
 // The right half's sections from the foot (+X) to the crown; the `segments` value counts the stones (level_tools.md).
 auto make_arch_half(const Arch_form& form, const int segments) -> std::vector<Arch_section>
 {
@@ -452,8 +463,8 @@ auto make_arch_half(const Arch_form& form, const int segments) -> std::vector<Ar
         const bool            foot    = (fine == 0);
         const bool            crown   = (fine == fine_count);
         const float           angle   = fine_angle * static_cast<float>(fine);
-        const float           c       = crown ? 0.0f : (foot ? 1.0f : std::cos(angle));
-        const float           s       = foot ? 0.0f : (crown ? 1.0f : std::sin(angle));
+        const float           c       = crown ? 0.0f : (foot ? 1.0f : cos_in_double(angle));
+        const float           s       = foot ? 0.0f : (crown ? 1.0f : sin_in_double(angle));
         const bool            ring    = (stone >= 1) && (stone <= voussoirs);
         const Arch_profile profile = ring ? Arch_profile::ring : Arch_profile::proud;
         if ((fine != stone_end) || crown) {
@@ -477,11 +488,11 @@ auto make_arch_half(const Arch_form& form, const int segments) -> std::vector<Ar
         // A groove: the joint cut back between two sections of the stones' profile.
         const float           delta = std::min((0.6f * form.groove) / form.get_speed(c, s), 0.4f * fine_angle);
         const Arch_profile cut   = ring ? Arch_profile::ring_joint : Arch_profile::proud_joint;
-        sections.push_back(form.make_section(std::cos(angle - delta), std::sin(angle - delta), profile, station++));
+        sections.push_back(form.make_section(cos_in_double(angle - delta), sin_in_double(angle - delta), profile, station++));
         sections.back().accent = accent_before;
         sections.push_back(form.make_section(c, s, cut, station++));
         sections.back().accent = true;
-        sections.push_back(form.make_section(std::cos(angle + delta), std::sin(angle + delta), profile, station++));
+        sections.push_back(form.make_section(cos_in_double(angle + delta), sin_in_double(angle + delta), profile, station++));
         sections.back().accent = is_accent(stone);
     }
     return sections;
