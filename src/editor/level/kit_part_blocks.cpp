@@ -836,6 +836,29 @@ namespace {
     return ((s_period > 0.0f) && !((high - low) < (0.5f * s_period))) ? fmt::format("spans {} m of the s period {} m; it takes less than half", high - low, s_period) : std::string{};
 }
 
+// The first hard edge that no facet has; null: none.
+[[nodiscard]] auto find_loose_hard_edge(const Kit_facet_list& facets) -> const Kit_hard_edge*
+{
+    if (facets.hard_edges.empty()) {
+        return nullptr;
+    }
+    const auto get_key = [](const uint32_t a, const uint32_t b) { return (static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b); };
+    static thread_local std::vector<uint64_t> facet_edges;
+    facet_edges.clear();
+    for (const Kit_facet& facet : facets.facets) {
+        for (uint32_t c = 0; c < facet.corner_count; ++c) {
+            facet_edges.push_back(get_key(facets.corners[facet.first_corner + c], facets.corners[facet.first_corner + ((c + 1) % facet.corner_count)]));
+        }
+    }
+    std::ranges::sort(facet_edges);
+    for (const Kit_hard_edge& edge : facets.hard_edges) {
+        if (!std::ranges::binary_search(facet_edges, get_key(edge.a, edge.b))) {
+            return &edge;
+        }
+    }
+    return nullptr;
+}
+
 [[nodiscard]] auto describe(const Kit_facet_source& source, const std::string_view what, const std::string_view problem) -> std::string
 {
     return fmt::format("The {} of the row {} at i = {}, j = {} {}", what, source.row + 1, source.i, source.j, problem);
@@ -888,6 +911,9 @@ auto check_kit_faces(const std::vector<glm::vec3>& points, const std::vector<glm
         if (edge.a == edge.b) {
             return describe(edge.source, "hard edge", fmt::format("has the point {} twice", edge.a));
         }
+    }
+    if (const Kit_hard_edge* const edge = find_loose_hard_edge(facets); edge != nullptr) {
+        return describe(edge->source, "hard edge", fmt::format("goes from the point {} to {}, which is no edge of a facet", edge->a, edge->b));
     }
     return {};
 }
@@ -955,9 +981,7 @@ void Kit_faces_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, c
     }
     builder.set_slot(part_slot);
     for (const Kit_hard_edge& edge : m_facets->hard_edges) {
-        if ((vertices[edge.a] != c_unused) && (vertices[edge.b] != c_unused)) {
-            builder.add_hard_edge(vertices[edge.a], vertices[edge.b]);
-        }
+        builder.add_hard_edge(vertices[edge.a], vertices[edge.b]);
     }
     if (m_shape.edges == Kit_faces_edges::around_faces) {
         builder.add_hard_creases(first_facet, Kit_crease_rim::hard);

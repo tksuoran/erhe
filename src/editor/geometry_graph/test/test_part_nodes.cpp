@@ -6,6 +6,7 @@
 #include "level/kit_frame.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_part_blocks.hpp"
 #include "level/kit_part_list.hpp"
 #include "level/kit_profile.hpp"
 #include "level/kit_ring_wall.hpp"
@@ -21,8 +22,12 @@
 #include <nlohmann/json.hpp>
 
 #include <array>
+#include <cmath>
 #include <functional>
+#include <limits>
+#include <numbers>
 #include <optional>
+#include <random>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -1060,7 +1065,7 @@ TEST(Geometry_graph_parts, points_that_make_no_ring_wall_are_refused)
         {c_openings_slot, {"0.5; 0; 2", "0.5; 0; 1.7", "-0.5; 0.5; 2", "-0.5; 0.5; 1.7"},   nought,                               "The opening 1 does not run counter-clockwise from its first side to its second"},
         {c_openings_slot, {"-0.5; 0; 1.7", "-0.5; 0; 2", "0.5; 0.5; 1.7", "0.5; 0.5; 2"},   nought,                               "The opening 1 does not go from the outer face to the inner one"},
         {c_openings_slot, {"-0.5 + i / 2; 0; 2", "-0.5 + i / 2; 0; 1.7", "0.5 + i / 2; 0.5; 2", "0.5 + i / 2; 0.5; 1.7"}, {{"count", 2}}, "Two openings overlap on the outer face"},
-        {c_openings_slot, {"-2; 0; 2", "-1.7; 0; 1.7", "0.5; 0.5; 2", "0.5; 0.5; 1.7"},     {{"clearance", 0.0f}},                "Two points of the outer face are one"},
+        {c_openings_slot, {"-2; 0; 2", "-1.7; 0; 1.7", "0.5; 0.5; 2", "0.5; 0.5; 1.7"},     {{"clearance", 0.0f}},                ""}, // a side at a corner
         {c_openings_slot, {"1 / i; 0; 0"},                                                  nought,                               "The points of the openings have no output"},
         {c_splayed_slot,  doorway,                                                          nought,                               "The 4 points of the splayed openings are no whole number of 6"},
         {c_splayed_slot,  {"-0.5; 0; 2", "-0.5; 0; 2.5", "-0.5; 0; 1.7", "0.5; 0.5; 2", "0.5; 0.5; 1.8", "0.5; 0.5; 1.7"}, nought,  "The opening 1 has its middle point outside the wall"}
@@ -1092,6 +1097,225 @@ TEST(Geometry_graph_parts, points_that_make_no_ring_wall_are_refused)
     for (const nlohmann::json& bad : {nlohmann::json{{"slot", 16}}, nlohmann::json{{"clearance", "wide"}}, nlohmann::json{{"high y", 1.0f}}}) {
         EXPECT_FALSE(part.refuse_parameters(bad).empty()) << bad;
     }
+}
+
+namespace {
+
+using Plan = std::vector<glm::vec2>;
+
+// Seen from above, a square room of 4 m with walls 0.3 m thick, and what a case changes.
+class Wall_case
+{
+public:
+    [[nodiscard]] auto get_wall() const -> editor::Kit_ring_wall
+    {
+        return {.outer = outer, .inner = inner, .low_y = 0.0f, .high_y = high_y, .openings = openings, .clearance = clearance};
+    }
+    [[nodiscard]] auto check() const -> std::string { return editor::check_kit_ring_wall(get_wall()); }
+    // The problem of the mesh, the concave faces that the report's text names last among them.
+    [[nodiscard]] auto get_mesh_problem() const -> std::string
+    {
+        Kit_mesh_builder builder;
+        editor::add_kit_ring_wall(builder, Kit_frame{}, get_wall());
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        const editor::Kit_mesh_report report = editor::check_kit_mesh(mesh);
+        return report.is_valid() ? std::string{} : report.problems.front();
+    }
+    // Through the side at x = 2, whose first jamb is at z = 0.5; with the half width of a throat it is a slit.
+    void open(const float low_y, const float top_y, const std::optional<float> throat = {})
+    {
+        editor::Kit_wall_opening opening{.jambs = {{{.outer = {2.0f, 0.5f}, .inner = {1.7f, 0.5f}}, {.outer = {2.0f, -0.5f}, .inner = {1.7f, -0.5f}}}}, .low_y = low_y, .high_y = top_y};
+        if (throat.has_value()) {
+            opening.jambs[0].throat = glm::vec2{1.85f, throat.value()};
+            opening.jambs[1].throat = glm::vec2{1.85f, -throat.value()};
+        }
+        openings.push_back(opening);
+    }
+
+    Plan                                  outer{{2.0f, 2.0f}, {2.0f, -2.0f}, {-2.0f, -2.0f}, {-2.0f, 2.0f}};
+    Plan                                  inner{{1.7f, 1.7f}, {1.7f, -1.7f}, {-1.7f, -1.7f}, {-1.7f, 1.7f}};
+    std::vector<editor::Kit_wall_opening> openings;
+    float                                 high_y   {4.0f};
+    float                                 clearance{0.1f};
+};
+
+[[nodiscard]] auto get_plan_point(const float angle, const float distance) -> glm::vec2
+{
+    return distance * glm::vec2{std::sin(angle), std::cos(angle)};
+}
+
+} // anonymous namespace
+
+TEST(Geometry_graph_parts, a_ring_wall_that_would_not_close_is_refused)
+{
+    constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+    class Case
+    {
+    public:
+        const char*                     message;
+        std::function<void(Wall_case&)> change;
+    };
+    for (const Case& entry : {
+        Case{"",                                                       [](Wall_case& wall) { wall.open(1.0f, 2.0f, 0.1f); }},
+        Case{"The outer outline is not finite",                        [](Wall_case& wall) { wall.outer[1].x = nan; }},
+        Case{"The inner outline is not finite",                        [](Wall_case& wall) { wall.inner[3].y = nan; }},
+        Case{"The outer outline has 2 points; it takes 3 or more",     [](Wall_case& wall) { wall.outer.resize(2); wall.inner.resize(2); }},
+        Case{"The outer outline runs around the axis more than once",  [](Wall_case& wall) {
+            wall.outer.clear();
+            wall.inner.clear();
+            for (int k = 0; k < 7; ++k) {
+                wall.outer.push_back(get_plan_point(4.0f * std::numbers::pi_v<float> * static_cast<float>(k) / 7.0f, 2.0f));
+                wall.inner.push_back(0.8f * wall.outer.back());
+            }
+        }},
+        Case{"The opening 1 is not finite",                            [](Wall_case& wall) { wall.open(0.0f, 1.0f); wall.openings[0].jambs[1].outer.y = nan; }},
+        Case{"The opening 1 is not finite",                            [](Wall_case& wall) { wall.open(1.0f, 2.0f, 0.1f); wall.openings[0].jambs[0].throat->x = nan; }},
+        Case{"The outer face has 2 points; it takes 3 or more",        [](Wall_case& wall) { wall.open(0.0f, 1.0f); wall.clearance = 100.0f; }},
+        // The clearance leaves one corner, opposite a narrow opening.
+        Case{"The outer face goes around no room",                     [](Wall_case& wall) {
+            wall.outer     = {{1.0f, 1.7f}, {1.0f, -1.7f}, {-2.0f, 0.0f}};
+            wall.inner     = {{0.8f, 1.36f}, {0.8f, -1.36f}, {-1.6f, 0.0f}};
+            wall.clearance = 3.0f;
+            wall.openings  = {{.jambs = {{{.outer = {1.0f, 0.004f}, .inner = {0.8f, 0.004f}}, {.outer = {1.0f, -0.004f}, .inner = {0.8f, -0.004f}}}}, .low_y = 0.0f, .high_y = 1.0f}};
+        }},
+        Case{"The points of the inner face come in another order",     [](Wall_case& wall) {
+            // Two passages that cross in the wall.
+            wall.openings.push_back({.jambs = {{{.outer = {2.0f,  0.2f}, .inner = {1.7f, -0.1f}}, {.outer = {2.0f,  0.1f}, .inner = {1.7f, -0.2f}}}}, .low_y = 0.0f, .high_y = 1.0f});
+            wall.openings.push_back({.jambs = {{{.outer = {2.0f, -0.1f}, .inner = {1.7f,  0.2f}}, {.outer = {2.0f, -0.2f}, .inner = {1.7f,  0.1f}}}}, .low_y = 0.0f, .high_y = 1.0f});
+        }},
+        Case{"Two openings overlap on the inner face",                 [](Wall_case& wall) {
+            wall.open(0.0f, 1.0f);
+            wall.openings.push_back({.jambs = {{{.outer = {2.0f, -0.6f}, .inner = {1.7f, -0.4f}}, {.outer = {2.0f, -1.0f}, .inner = {1.7f, -1.0f}}}}, .low_y = 0.0f, .high_y = 1.0f});
+        }},
+        Case{"Two points of the outer face are one",                   [](Wall_case& wall) {
+            wall.open(0.0f, 1.0f);
+            wall.openings.push_back({.jambs = {{{.outer = {2.0f, -0.5f}, .inner = {1.7f, -0.6f}}, {.outer = {2.0f, -1.0f}, .inner = {1.7f, -1.0f}}}}, .low_y = 0.0f, .high_y = 1.0f});
+        }},
+        // An end of the wall goes on to the middle points of a slit, but not back from them.
+        Case{"",                                                       [](Wall_case& wall) { wall.open(0.0f, 1.0f, 0.1f); }},
+        Case{"",                                                       [](Wall_case& wall) { wall.open(3.0f, 4.0f, 0.1f); }},
+        Case{"",                                                       [](Wall_case& wall) { wall.open(0.0f, 4.0f, 0.1f); }},
+        Case{"",                                                       [](Wall_case& wall) { wall.open(0.0f, 1.0f, 0.1f); wall.open(3.0f, 4.0f, 0.1f); }},
+        Case{"",                                                       [](Wall_case& wall) { wall.open(1.0f, 2.0f, 0.5f); }}, // straight sides with a middle point
+        Case{"The opening 1 reaches the low or high y of the wall",    [](Wall_case& wall) { wall.open(0.0f, 1.0f, 0.5f); }},
+        Case{"The opening 1 reaches the low or high y of the wall",    [](Wall_case& wall) { wall.open(3.0f, 4.0f, 0.5f); }},
+        // Middle points in the wrong place.
+        Case{"The opening 1 has its middle points in another order",   [](Wall_case& wall) { wall.open(1.0f, 2.0f, -0.1f); }},
+        Case{"The opening 1 has a middle point that is not between",   [](Wall_case& wall) { wall.open(1.0f, 2.0f, 0.8f); }},
+        Case{"The opening 1 has a middle point that is not between",   [](Wall_case& wall) {
+            wall.open(1.0f, 2.0f, 0.1f);
+            wall.openings[0].jambs[0].throat = glm::vec2{-1.85f, -0.1f};
+            wall.openings[0].jambs[1].throat = glm::vec2{-1.85f, 0.1f};
+        }},
+        Case{"The opening 1 bends inward at a middle point",           [](Wall_case& wall) { wall.open(1.0f, 2.0f, 0.1f); wall.openings[0].jambs[0].throat = glm::vec2{1.99f, -0.05f}; }},
+        // An inner outline that is turned.
+        Case{"The inner outline is turned against the outer one: the wall folds or bends inward between the points 1 and 2", [](Wall_case& wall) {
+            wall.inner = {{1.0f, -1.0f}, {-1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}};
+        }},
+        Case{"The inner outline is turned against the outer one",      [](Wall_case& wall) { wall.inner = {{-1.0f, -1.0f}, {-1.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, -1.0f}}; }},
+        // A side in the direction of a corner, which it takes the place of.
+        Case{"",                                                       [](Wall_case& wall) {
+            wall.open(0.0f, 1.0f);
+            wall.openings[0].jambs[0] = {.outer = {2.0f, 2.0f}, .inner = {1.7f, 1.7f}};
+            wall.clearance = 0.0f;
+        }},
+        Case{"",                                                       [](Wall_case& wall) {
+            wall.open(0.0f, 1.0f);
+            wall.openings[0].jambs[1] = {.outer = {1.99f, -1.99f}, .inner = {1.69f, -1.69f}};
+            wall.clearance = 0.0f;
+        }},
+        // A side that is not on an outline.
+        Case{"The opening 1 has a point that is not on the outer outline, at (5, 0.5)", [](Wall_case& wall) { wall.open(0.0f, 1.0f); wall.openings[0].jambs[0].outer.x = 5.0f; }},
+        Case{"The opening 1 has a point that is not on the inner outline, at (1.5, -0.5)", [](Wall_case& wall) { wall.open(0.0f, 1.0f); wall.openings[0].jambs[1].inner.x = 1.5f; }}
+    }) {
+        Wall_case wall;
+        entry.change(wall);
+        const std::string problem = wall.check();
+        EXPECT_EQ(problem.empty(), std::string_view{entry.message}.empty()) << entry.message << ": " << problem;
+        EXPECT_NE(problem.find(entry.message), std::string::npos) << problem;
+        if (problem.empty()) {
+            EXPECT_EQ(wall.get_mesh_problem(), "") << entry.message;
+        }
+    }
+}
+
+// Every wall the check takes has a mesh without an open edge or a concave face.
+TEST(Geometry_graph_parts, a_ring_wall_that_is_not_refused_closes)
+{
+    constexpr float        turn = 2.0f * std::numbers::pi_v<float>;
+    constexpr unsigned int wall_count = 1500;
+    std::size_t            made_counts[2]{}; // with straight openings alone, with splayed ones
+    for (unsigned int seed = 0; seed < wall_count; ++seed) {
+        std::mt19937 random{seed};
+        const auto   draw       = [&random](const float low, const float high) { return low + ((high - low) * (static_cast<float>(random()) / 4294967296.0f)); };
+        const auto   draw_count = [&random](const unsigned int count) { return random() % count; };
+        const auto   get_reach  = [](const Plan& outline, const float angle) {
+            const glm::vec2 at = get_plan_point(angle, 1.0f);
+            for (std::size_t k = 0; k < outline.size(); ++k) {
+                const glm::vec2& a    = outline[k];
+                const glm::vec2  side = outline[(k + 1) % outline.size()] - a;
+                const float      det  = (at.x * side.y) - (at.y * side.x);
+                const float      t    = ((a.x * side.y) - (a.y * side.x)) / det;
+                const float      u    = ((a.x * at.y) - (a.y * at.x)) / det;
+                if ((t > 0.0f) && (u >= -1.0e-6f) && (u <= (1.0f + 1.0e-6f))) {
+                    return t;
+                }
+            }
+            return 0.0f;
+        };
+        Wall_case          wall;
+        const unsigned int corner_count = 3 + draw_count(8);
+        const bool         is_even      = draw_count(2) == 0;
+        const float        thickness    = draw(0.5f, 0.9f);
+        const float        start        = draw(0.0f, turn);
+        wall.outer.clear();
+        wall.inner.clear();
+        for (unsigned int k = 0; k < corner_count; ++k) {
+            const float step     = turn / static_cast<float>(corner_count);
+            const float angle    = start + (step * (static_cast<float>(k) + (is_even ? 0.0f : draw(-0.3f, 0.3f))));
+            const float distance = is_even ? 2.0f : draw(1.6f, 2.4f);
+            wall.outer.push_back(get_plan_point(angle, distance));
+            wall.inner.push_back(get_plan_point(angle + ((draw_count(4) == 0) ? (step * draw(-0.3f, 0.3f)) : 0.0f), distance * thickness * draw(0.95f, 1.0f)));
+        }
+        wall.high_y = draw(1.0f, 4.0f);
+        bool has_throats = false;
+        for (unsigned int o = draw_count(4); o > 0; --o) {
+            const float              middle    = (draw_count(6) == 0) ? (start + 0.1f) : draw(0.0f, turn); // the first corner is a side then
+            const float              half      = (draw_count(6) == 0) ? 0.1f : draw(0.03f, 0.7f);
+            const bool               is_slit   = draw_count(2) == 0;
+            editor::Kit_wall_opening opening;
+            for (const std::size_t side : {std::size_t{0}, std::size_t{1}}) {
+                const float sign        = (side == 0) ? -1.0f : 1.0f;
+                const float outer_angle = middle + (sign * half);
+                const float inner_angle = middle + (sign * half * ((draw_count(2) == 0) ? 1.0f : draw(0.7f, 1.3f)));
+                const float off         = (draw_count(3) == 0) ? draw(0.98f, 1.02f) : 1.0f;
+                opening.jambs[side].outer = get_plan_point(outer_angle, off * get_reach(wall.outer, outer_angle));
+                opening.jambs[side].inner = get_plan_point(inner_angle, off * get_reach(wall.inner, inner_angle));
+                if (is_slit) {
+                    const float angle = middle + (sign * half * draw(-0.1f, 1.2f));
+                    opening.jambs[side].throat = get_plan_point(angle, glm::mix(get_reach(wall.inner, angle), get_reach(wall.outer, angle), draw(0.2f, 0.8f)));
+                }
+            }
+            const unsigned int ends = draw_count(4); // at the low y, at the high y, at both or between them
+            opening.low_y  = ((ends == 0) || (ends == 2)) ? 0.0f        : draw(0.05f, 0.4f * wall.high_y);
+            opening.high_y = ((ends == 1) || (ends == 2)) ? wall.high_y : (opening.low_y + draw(0.1f, 0.4f * wall.high_y));
+            wall.openings.push_back(opening);
+            if ((opening.high_y < (wall.high_y - 0.3f)) && (draw_count(3) == 0)) { // another over it
+                opening.low_y  = opening.high_y + draw(-0.02f, 0.2f);
+                opening.high_y = (draw_count(2) == 0) ? wall.high_y : (opening.low_y + 0.05f);
+                wall.openings.push_back(opening);
+            }
+            has_throats = has_throats || is_slit;
+        }
+        wall.clearance = std::array{0.0f, 0.05f, 0.1f, 0.3f}[draw_count(4)];
+        if (wall.check().empty()) {
+            made_counts[has_throats ? 1 : 0] += wall.openings.empty() ? 0 : 1;
+            ASSERT_EQ(wall.get_mesh_problem(), "") << seed;
+        }
+    }
+    EXPECT_GT(made_counts[0], wall_count / 20);
+    EXPECT_GT(made_counts[1], wall_count / 20);
 }
 
 TEST(Geometry_graph_parts, points_that_make_no_solid_are_refused)
@@ -1438,6 +1662,9 @@ TEST(Geometry_graph_parts, faces_that_make_no_part_say_which_row)
         {{"0; 0; 0", "1; 0; 0", "0.2; 0.2; 0", "0; 1; 0"}, {{"rows", quad}},                                  "a corner at the point 2 that is straight or points inward"},
         {square,                                       {{"rows", rows({"0; 1; 2", "hard 0; 7"})}},                  "The hard edge of the row 2 at i = 0, j = 0 has the point 7 of 4"},
         {square,                                       {{"rows", rows({"0; 1; 2", "hard 1; 1"})}},                  "The hard edge of the row 2 at i = 0, j = 0 has the point 1 twice"},
+        {square,                                       {{"rows", rows({"0; 1; 2", "hard 2; 0"})}},                  ""},
+        {square,                                       {{"rows", rows({"0; 1; 2; 3", "hard 0; 1", "hard 1; 2; 0"})}}, "The hard edge of the row 3 at i = 0, j = 0 goes from the point 2 to 0, which is no edge of a facet"},
+        {square,                                       {{"rows", rows({"0; 1; 2", "if eq(i, 1): hard 2; 3"})}, {"count", 2}}, "The hard edge of the row 2 at i = 1, j = 0 goes from the point 2 to 3, which is no edge of a facet"},
         {square,                                       {{"rows", quad}, {"count", 0}},                        "The rows give no facet"},
         {square,                                       {{"rows", quad}, {"map", "given"}},                    "none are linked"},
         {square,                                       {{"rows", rows({"0; 1; 2", "slot i + 16: 0; 1; 2"})}},                  "the row 2 gives the slot 16"}
@@ -1492,14 +1719,24 @@ TEST(Geometry_graph_parts, faces_run_their_rows_again_only_for_other_values)
         editor::run_kit_part_list(*part.get_output(0).get_part(), builder);
         return builder.get_positions();
     };
+    // A run of the rows makes a list of its own; the parts are kept, so that no two lists have one address.
+    std::vector<std::shared_ptr<const editor::Kit_part_list>> parts;
+    const auto get_facets = [&part, &parts]() {
+        parts.push_back(part.get_output(0).get_part());
+        const editor::Kit_part_list::Part& made = std::get<editor::Kit_part_list::Part>(parts.back()->get_content());
+        return &dynamic_cast<const editor::Kit_faces_part&>(*made.block).get_facets();
+    };
     test.graph.evaluate();
+    const editor::Kit_facet_list* const facets = get_facets();
     EXPECT_EQ(get_positions(), (std::vector<glm::vec3>{{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 0.0f}}));
     wide.read_parameters({{"value", 3.0f}});
     test.graph.evaluate();
     EXPECT_EQ(get_positions(), (std::vector<glm::vec3>{{0.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f}, {3.0f, 1.0f, 0.0f}}));
+    EXPECT_EQ(get_facets(), facets);
     last.read_parameters({{"value", 3}});
     test.graph.evaluate();
     EXPECT_EQ(get_positions(), (std::vector<glm::vec3>{{0.0f, 0.0f, 0.0f}, {3.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}})); // unused points stay out
+    EXPECT_NE(get_facets(), facets);
 }
 
 // add_beam() between two points is a box in its frame.

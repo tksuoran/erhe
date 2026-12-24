@@ -272,9 +272,10 @@ kit's own.
   finds no free instance waits for one; the pool is sized so that none
   does.
 - An instance keeps its payloads between runs, so a drag of one parameter
-  runs only the nodes that depend on it, and a callback asked for the
-  values an instance last ran reads them without a run. One run serves
-  every callback of G1.
+  runs only the nodes that depend on it. The products of the value sets
+  used last are kept (`c_kept_kit_shape_products_limit`, at most 45 KB each),
+  and a callback asked for one of them reads it without a run. One run
+  serves every callback of G1.
 - The async engine is untouched: instances are no `Graph_mesh` and never
   enter its scheduler. Stored mesh bakes are not used; the kit brush
   cache holds one brush per mesh key.

@@ -143,9 +143,12 @@ empty, which `check_kit_mesh()` reports.
 
 The callbacks of the definition run detached instances of the group
 (`Kit_shape_instances`, at most `c_kit_shape_instance_limit` per shape).
-`evaluate()` works on any thread: an instance that last ran the same inputs
-gives its products without a run, else the free instance with the most equal
-inputs runs, and with none free the caller waits. The detail and the agent are
+`evaluate()` works on any thread: it gives the products of inputs that ran before
+without a run, else the free instance with the most equal inputs runs, and with
+none free the caller waits. The products of the `c_kept_kit_shape_products_limit`
+value sets used last are kept: a drag step asks for its values, for those of the
+start and for its own again, and a placement checks all its pieces twice before it
+makes the first. The detail and the agent are
 inputs of a run too, of a shape that reads them. A run calls no shape
 callback, so the wait ends. Products are immutable and shared; the generator
 runs their part list on a builder of its own. Each instance has the nested
@@ -155,7 +158,7 @@ threads share no node.
 The callbacks reach the instances through `Kit_shape_instances_holder`.
 `swap()` puts other instances in place while calls finish on the old ones.
 `Kit_shape_instances::apply()` changes a node of every instance once the runs
-of the moment have ended, and forgets the stored products but not the inputs, so the next run evaluates
+of the moment have ended, and forgets the kept products but not the inputs, so the next run evaluates
 what depends on the change.
 
 ## Shape files
@@ -279,7 +282,8 @@ collision, supply and the messages of both kinds of checks. The sweep runs the
 defaults and each other enum label, one parameter at a time, through the range
 corners, a value inside each range, multiples of each default, lengths at and one
 bit beside a multiple of another length, and sets of values spread over the
-ranges; those sets for several seeds too. Walkability is asked for the default
+ranges; those sets for several seeds too, and the insides and the sets for each pair
+of other labels of two enums. Walkability is asked for the default
 agent and for four that are stricter in one field each. Two check messages are
 equal when their texts and numbers are; numbers that both print three or more
 decimals, as many as the other, may differ by one unit of the last digit, since
@@ -291,7 +295,9 @@ meshes leaves prepared scenes valid. `scripts/kit_shape_files_verify.py` checks
 loading, failure and the switch from C++ to a file in the headless editor;
 `--shapes <id>` compares the named shapes alone, and `--measure` prints the
 drag step and placing times. A shape marked `near` there is compared
-within the tolerances and prepared anew; every other one has the bytes of its C++
+within 1e-5 m for positions and 1e-4 for texture coordinates and normals, with equal
+facets, and prepared anew; its tangents are not compared, since the algorithm that makes
+them joins corners of equal bits, so a last bit turns some of them; every other one has the bytes of its C++
 shape, and an export finds all its meshes prepared. The hull of a body is compared
 by its reach along 26 directions and its point count (`hull_reach` and `hull_points`
 of `level_get_pieces`), not by the count of points it was made of, which depends on
@@ -311,7 +317,9 @@ the last bit of points that nearly coincide.
 `traversal.ladder`, `traversal.scaffold` and `traversal.trestle`
 are files. Block, floor slab, wall, wedge and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
-a tile, so prepared scenes make their meshes anew. A handle drag step in ms (Debug, one run of two alike):
+a tile, so prepared scenes make their meshes anew. A handle drag step in ms (Debug, one run of two alike).
+The file runs its graph once at a step. The stone lantern, the arch and the tower are measured so; the other rows are of
+three runs at a step, so the file takes less than they say:
 
 | Shape | C++ | File |
 |---|---|---|
@@ -404,7 +412,7 @@ The door wall and the stone lantern, measured the same way:
 | Shape | C++ | File |
 |---|---|---|
 | door wall | 18.3 | 21.7 |
-| stone lantern | 41.8 | 45.4 |
+| stone lantern | 42.6 | 42.9 |
 
 Without the preview (`Kit_shape_timing.DISABLED_drag_step`) the door wall takes
 1.8 ms in C++ and 3.2 ms from its file, the stone lantern 4.4 ms and 6.8 ms.
@@ -431,7 +439,7 @@ The arch and the spiral stairs, the mean of two runs:
 | Shape | C++ | File |
 |---|---|---|
 | spiral stairs | 10.3 | 11.6 |
-| arch | 16.1 | 26.2 |
+| arch | 19.2 | 17.6 |
 
 The window wall (a round head), the garland (paper lanterns) and the roof (a hip
 roof), the mean of two runs or more:
@@ -447,7 +455,7 @@ The boat (a skiff) and the tower (a square one), the mean of two runs:
 | Shape | C++ | File |
 |---|---|---|
 | boat | 18.0 | 23.2 |
-| tower | 36.7 | 39.5 |
+| tower | 40.8 | 38.1 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

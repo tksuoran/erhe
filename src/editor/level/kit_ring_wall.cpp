@@ -12,8 +12,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <numbers>
+#include <tuple>
 #include <utility>
 
 namespace editor {
@@ -25,6 +27,7 @@ constexpr float       c_turn        = 2.0f * c_pi;
 constexpr float       c_key_noise   = 1.0e-5f; // radians: corners in one direction from the axis have one key
 constexpr std::size_t c_no_opening  = std::numeric_limits<std::size_t>::max();
 constexpr uint32_t    c_no_vertex   = std::numeric_limits<uint32_t>::max();
+constexpr float       c_off_outline = 1.0f / 40.0f; // of its distance from the axis, a side of an opening: a circle about 15 sides or more is within
 
 // The angle from the frame's +z toward its +x, in (-pi, pi].
 [[nodiscard]] auto get_key(const glm::vec2& point) -> float
@@ -59,6 +62,33 @@ constexpr uint32_t    c_no_vertex   = std::numeric_limits<uint32_t>::max();
         }
     }
     return 0.0f;
+}
+
+// The size check_kit_mesh() measures by.
+[[nodiscard]] auto get_extent(const Kit_ring_wall& wall) -> float
+{
+    float extent = std::max(1.0f, wall.high_y - wall.low_y);
+    for (const glm::vec2& point : wall.outer) {
+        extent = std::max({extent, 2.0f * std::abs(point.x), 2.0f * std::abs(point.y)});
+    }
+    return extent;
+}
+
+// Whether the points, counter-clockwise seen from above, make a facet check_kit_mesh() takes, with a margin for rounding.
+[[nodiscard]] auto is_convex(const std::span<const glm::vec2> points, const float extent) -> bool
+{
+    float area = 0.0f;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const glm::vec2& at     = points[i];
+        const glm::vec2  before = at - points[(i + points.size() - 1) % points.size()];
+        const glm::vec2  after  = points[(i + 1) % points.size()] - at;
+        const float      length = glm::length(after);
+        if (!(length > (c_kit_near_miss_distance * extent)) || !(get_cross(before, after) > (1.0e-5f * glm::length(before) * length))) {
+            return false;
+        }
+        area += 0.5f * get_cross(at - points[0], points[(i + 1) % points.size()] - points[0]);
+    }
+    return area > (2.0e-9f * extent * extent);
 }
 
 // The two faces of the wall.
@@ -117,6 +147,8 @@ public:
     [[nodiscard]] auto is_open (std::size_t cell, std::size_t band) const -> bool;
     // The points of the ring from the link of the cell to the next link.
     void               get_run (Ring ring, std::size_t cell, std::vector<std::size_t>& out_indices) const;
+    // Their keys, which rise along the run: past the back they go on by a turn.
+    void               get_run_keys(Ring ring, std::span<const std::size_t> run, std::vector<float>& out_keys) const;
 
     std::vector<Opening_stack> stacks;
     std::vector<Link>          links;
@@ -127,13 +159,17 @@ private:
     void               add_links   (const Kit_ring_wall& wall);
     [[nodiscard]] auto find_opening(Ring ring, float key) const -> std::size_t;
     [[nodiscard]] auto check_ring  (Ring ring) const -> std::string;
+    [[nodiscard]] auto check_cells () const -> std::string;
 
     std::array<Ring_points, 2> m_rings;
-    float                      m_least{0.0f}; // two points nearer than this are one
+    float                      m_extent;
+    float                      m_least; // two points nearer than this are one
 };
 
 Ring_wall_plan::Ring_wall_plan(const Kit_ring_wall& wall)
-    : levels{wall.low_y, wall.high_y}
+    : levels  {wall.low_y, wall.high_y}
+    , m_extent{get_extent(wall)}
+    , m_least {c_kit_near_miss_distance * m_extent}
 {
     for (const Kit_wall_opening& opening : wall.openings) {
         const std::vector<Opening_stack>::iterator known = std::ranges::find(stacks, opening.jambs, &Opening_stack::jambs);
@@ -151,11 +187,6 @@ Ring_wall_plan::Ring_wall_plan(const Kit_ring_wall& wall)
     }
     std::ranges::sort(levels);
     levels.erase(std::unique(levels.begin(), levels.end()), levels.end());
-    float extent = std::max(1.0f, wall.high_y - wall.low_y);
-    for (const glm::vec2& point : wall.outer) {
-        extent = std::max({extent, 2.0f * std::abs(point.x), 2.0f * std::abs(point.y)});
-    }
-    m_least = c_kit_near_miss_distance * extent;
     add_ring(Ring::outer, wall);
     add_ring(Ring::inner, wall);
     add_links(wall);
@@ -182,7 +213,7 @@ void Ring_wall_plan::add_ring(const Ring ring, const Kit_ring_wall& wall)
         const float outer_key = get_key(wall.outer[k]);
         const float own_key   = get_key(outline[k]);
         const float key       = (std::abs(own_key - outer_key) <= c_key_noise) ? outer_key : own_key;
-        const float margin    = wall.clearance / glm::length(outline[k]);
+        const float margin    = std::max(wall.clearance, m_least) / glm::length(outline[k]); // a corner at the jamb itself goes too
         bool        keep      = true;
         for (const Opening_stack& stack : stacks) {
             for (const float jamb_key : stack.keys[static_cast<std::size_t>(ring)]) {
@@ -273,6 +304,47 @@ void Ring_wall_plan::get_run(const Ring ring, const std::size_t cell, std::vecto
     }
 }
 
+void Ring_wall_plan::get_run_keys(const Ring ring, const std::span<const std::size_t> run, std::vector<float>& out_keys) const
+{
+    out_keys.clear();
+    for (const std::size_t index : run) {
+        out_keys.push_back(get_ring(ring).points[index].key + ((index < run.front()) ? c_turn : 0.0f));
+    }
+}
+
+// The level faces from link to link, as Ring_wall_maker::add_level_face() makes them, up and down.
+auto Ring_wall_plan::check_cells() const -> std::string
+{
+    std::array<std::vector<std::size_t>, 2> runs;
+    std::array<std::vector<float>, 2>       keys;
+    for (std::size_t cell = 0; cell < links.size(); ++cell) {
+        for (const Ring ring : c_rings) {
+            const std::size_t r = static_cast<std::size_t>(ring);
+            get_run(ring, cell, runs[r]);
+            get_run_keys(ring, runs[r], keys[r]);
+        }
+        const auto get_outer = [this, &runs](const std::size_t i) { return m_rings[0].points[runs[0][i]].position; };
+        const auto get_inner = [this, &runs](const std::size_t i) { return m_rings[1].points[runs[1][i]].position; };
+        bool       is_sound  = true;
+        const auto check     = [this, &is_sound](const std::initializer_list<glm::vec2> points) {
+            is_sound = is_sound && is_convex(std::span<const glm::vec2>{points.begin(), points.size()}, m_extent);
+        };
+        if ((runs[0].size() == 2) && (runs[1].size() == 2)) {
+            check({get_outer(0), get_outer(1), get_inner(1), get_inner(0)});
+        } else {
+            const auto check_outer = [&](const std::size_t i, const std::size_t j) { check({get_outer(i), get_outer(i + 1), get_inner(j)}); };
+            const auto check_inner = [&](const std::size_t i, const std::size_t j) { check({get_outer(i), get_inner(j + 1), get_inner(j)}); };
+            visit_kit_band(keys[0], keys[1], check_outer, check_inner);
+            visit_kit_band(keys[1], keys[0], [&](const std::size_t j, const std::size_t i) { check_inner(i, j); }, [&](const std::size_t j, const std::size_t i) { check_outer(i, j); });
+        }
+        if (!is_sound) {
+            const glm::vec2 at = get_outer(0);
+            return fmt::format("The wall folds or bends inward from ({}, {}) on: the inner points there are turned against the outer ones", at.x, at.y);
+        }
+    }
+    return {};
+}
+
 auto Ring_wall_plan::check_ring(const Ring ring) const -> std::string
 {
     const char* const              name   = (ring == Ring::outer) ? "outer" : "inner";
@@ -333,7 +405,7 @@ auto Ring_wall_plan::check() const -> std::string
     if ((links.size() < 2) || (around != inner_count)) {
         return "The points of the inner face come in another order than those of the outer one";
     }
-    return {};
+    return check_cells();
 }
 
 [[nodiscard]] auto is_finite(const glm::vec2& point) -> bool
@@ -373,6 +445,45 @@ auto Ring_wall_plan::check() const -> std::string
     if (!(inside < glm::length(throat)) || !(glm::length(throat) < outside)) {
         return "has its middle point outside the wall";
     }
+    for (const auto& [point, outline, name] : {std::tuple{jamb.outer, wall.outer, "outer"}, std::tuple{jamb.inner, wall.inner, "inner"}}) {
+        const float reach = get_reach(outline, point);
+        if (std::abs(glm::length(point) - reach) > (c_off_outline * reach)) {
+            return fmt::format("has a point that is not on the {} outline, at ({}, {})", name, point.x, point.y);
+        }
+    }
+    return {};
+}
+
+// The sides by way of their middle points: what is between them makes level faces in two halves, and where the opening
+// reaches an end of the wall, that end goes on to the middle points.
+[[nodiscard]] auto check_throats(const Kit_ring_wall& wall, const Kit_wall_opening& opening) -> std::string
+{
+    const auto& [first, last] = opening.jambs;
+    const glm::vec2 first_throat = first.throat.value();
+    const glm::vec2 last_throat  = last.throat.value();
+    if (!(get_cross(first_throat, last_throat) > 0.0f)) {
+        return "has its middle points in another order than its sides";
+    }
+    const auto is_between = [&first, &last](const glm::vec2& throat) {
+        return
+            ((get_cross(first.outer, throat) >= 0.0f) || (get_cross(first.inner, throat) >= 0.0f)) &&
+            ((get_cross(throat, last.outer) >= 0.0f) || (get_cross(throat, last.inner) >= 0.0f));
+    };
+    if (!is_between(first_throat) || !is_between(last_throat)) {
+        return "has a middle point that is not between its sides, seen from the axis";
+    }
+    const float      extent     = get_extent(wall);
+    const std::array outer_half {first.outer,  last.outer,  last_throat, first_throat};
+    const std::array inner_half {first_throat, last_throat, last.inner,  first.inner};
+    if (!is_convex(outer_half, extent) || !is_convex(inner_half, extent)) {
+        return "bends inward at a middle point";
+    }
+    const std::array first_end{first.outer, first_throat, first.inner};
+    const std::array last_end {last.inner,  last_throat,  last.outer};
+    const bool       is_at_end = (opening.low_y == wall.low_y) || (opening.high_y == wall.high_y);
+    if (is_at_end && (!is_convex(first_end, extent) || !is_convex(last_end, extent))) {
+        return "reaches the low or high y of the wall, where it takes sides that are narrower in the middle than the line from their outer to their inner points";
+    }
     return {};
 }
 
@@ -392,7 +503,7 @@ auto Ring_wall_plan::check() const -> std::string
     if (!(opening.low_y < opening.high_y) || !(opening.low_y >= wall.low_y) || !(opening.high_y <= wall.high_y)) {
         return fmt::format("goes from the height {} to {}, in a wall from {} to {}", opening.low_y, opening.high_y, wall.low_y, wall.high_y);
     }
-    return {};
+    return opening.jambs[0].throat.has_value() ? check_throats(wall, opening) : std::string{};
 }
 
 class Ring_wall_maker
@@ -409,6 +520,7 @@ private:
     void add_walls     (std::size_t cell, std::size_t band);
     void add_jamb      (std::size_t link, std::size_t band);
     void add_level_face(std::size_t cell, std::size_t level);
+    void add_throat_end(std::size_t link, std::size_t level);
 
     Kit_mesh_builder&                    m_builder;
     const Kit_frame&                     m_frame;
@@ -539,10 +651,9 @@ void Ring_wall_maker::add_level_face(const std::size_t cell, const std::size_t l
     std::array<std::vector<float>, 2>    keys;
     for (std::size_t r = 0; r < c_rings.size(); ++r) {
         m_plan.get_run(c_rings[r], cell, run);
+        m_plan.get_run_keys(c_rings[r], run, keys[r]);
         for (const std::size_t index : run) {
-            // Keys rise along the run: past the back they go on by a turn.
             vertices[r].push_back(get_vertex(c_rings[r], index, level));
-            keys[r].push_back(m_plan.get_ring(c_rings[r]).points[index].key + ((index < run.front()) ? c_turn : 0.0f));
         }
     }
     // The face up runs from the outer points to the inner ones, a face down the other way.
@@ -553,6 +664,23 @@ void Ring_wall_maker::add_level_face(const std::size_t cell, const std::size_t l
     } else {
         m_builder.add_band(vertices[first], keys[first], vertices[second], keys[second], Kit_strip_map::none);
     }
+}
+
+// The wall's base or top beside an opening that reaches it goes on from the face of the solid cell to the throat.
+void Ring_wall_maker::add_throat_end(const std::size_t link, const std::size_t level)
+{
+    const bool        is_top = (level + 1) == m_plan.levels.size();
+    const Link&       at     = m_plan.links[link];
+    const std::size_t cell   = (at.side == 0) ? link : ((link + m_plan.links.size() - 1) % m_plan.links.size());
+    if (!has_throat(link) || !m_plan.is_open(cell, is_top ? (level - 1) : 0)) {
+        return;
+    }
+    const uint32_t                outer = get_vertex(Ring::outer, at.outer, level);
+    const uint32_t                inner = get_vertex(Ring::inner, at.inner, level);
+    const uint32_t                throat = get_throat(link, level);
+    const std::array<uint32_t, 2> side  = ((at.side == 0) == is_top) ? std::array{outer, throat} : std::array{inner, throat};
+    const std::array<uint32_t, 2> point = ((at.side == 0) == is_top) ? std::array{inner, inner}  : std::array{outer, outer};
+    m_builder.add_strip(side, point, Kit_strip_path::open, Kit_strip_map::none);
 }
 
 void Ring_wall_maker::build()
@@ -572,6 +700,9 @@ void Ring_wall_maker::build()
         for (std::size_t cell = 0; cell < cell_count; ++cell) {
             const uint32_t first_facet = m_builder.get_facet_count();
             add_level_face(cell, level);
+            if ((level == 0) || ((level + 1) == m_plan.levels.size())) {
+                add_throat_end(cell, level); // the link the cell starts at
+            }
             m_builder.map_planar(first_facet, flat_frame);
         }
     }
@@ -601,6 +732,13 @@ auto check_kit_ring_wall(const Kit_ring_wall& wall) -> std::string
     for (std::size_t k = 0; k < wall.outer.size(); ++k) {
         if (!(glm::length(wall.inner[k]) < get_reach(wall.outer, wall.inner[k])) || !(get_reach(wall.inner, wall.outer[k]) < glm::length(wall.outer[k]))) {
             return fmt::format("The inner outline reaches the outer one at the point {}", k + 1);
+        }
+    }
+    const float extent = get_extent(wall);
+    for (std::size_t k = 0; k < wall.outer.size(); ++k) {
+        const std::size_t next = (k + 1) % wall.outer.size();
+        if (!is_convex(std::array{wall.outer[k], wall.outer[next], wall.inner[next], wall.inner[k]}, extent)) {
+            return fmt::format("The inner outline is turned against the outer one: the wall folds or bends inward between the points {} and {}", k + 1, next + 1);
         }
     }
     for (std::size_t i = 0; i < wall.openings.size(); ++i) {

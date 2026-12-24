@@ -878,18 +878,11 @@ void Kit_mesh_builder::add_band(
 {
     ERHE_VERIFY(map != Kit_strip_map::ruled);
     m_vertex_params_read = (map != Kit_strip_map::none);
-    std::size_t i = 0;
-    std::size_t j = 0;
-    while (((i + 1) < first.size()) || ((j + 1) < second.size())) {
-        const bool advance_first = ((j + 1) >= second.size()) || (((i + 1) < first.size()) && (first_keys[i + 1] <= second_keys[j + 1]));
-        if (advance_first) {
-            add_triangle(first[i], first[i + 1], second[j]);
-            ++i;
-        } else {
-            add_triangle(first[i], second[j + 1], second[j]);
-            ++j;
-        }
-    }
+    visit_kit_band(
+        first_keys, second_keys,
+        [this, first, second](const std::size_t i, const std::size_t j) { add_triangle(first[i], first[i + 1], second[j]); },
+        [this, first, second](const std::size_t i, const std::size_t j) { add_triangle(first[i], second[j + 1], second[j]); }
+    );
     m_vertex_params_read = true;
 }
 
@@ -1041,25 +1034,42 @@ void Kit_mesh_builder::weld_from(const uint32_t first_vertex, const uint32_t fir
 {
     ERHE_VERIFY((first_vertex <= m_positions.size()) && (first_facet <= m_facets.size()));
     const uint32_t vertex_end = static_cast<uint32_t>(m_positions.size());
-    float          extent     = 1.0f; // as check_kit_mesh() has it
-    if (first_vertex < vertex_end) {
-        glm::vec3 lo = m_positions[first_vertex];
-        glm::vec3 hi = lo;
-        for (uint32_t v = first_vertex; v < vertex_end; ++v) {
-            lo = glm::min(lo, m_positions[v]);
-            hi = glm::max(hi, m_positions[v]);
-        }
-        extent = std::max({extent, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z});
+    if (first_vertex == vertex_end) {
+        return;
     }
+    glm::vec3 lo = m_positions[first_vertex];
+    glm::vec3 hi = lo;
+    for (uint32_t v = first_vertex; v < vertex_end; ++v) {
+        lo = glm::min(lo, m_positions[v]);
+        hi = glm::max(hi, m_positions[v]);
+    }
+    const float extent   = std::max({1.0f, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z}); // as check_kit_mesh() has it
     const float distance = c_kit_near_miss_distance * extent;
 
-    // The first vertex of each place, found among the neighbors along x.
-    std::vector<uint32_t> by_x(vertex_end - first_vertex);
-    std::iota(by_x.begin(), by_x.end(), first_vertex);
-    std::sort(by_x.begin(), by_x.end(), [this](const uint32_t a, const uint32_t b) {
-        return (m_positions[a].x != m_positions[b].x) ? (m_positions[a].x < m_positions[b].x) : (a < b);
+    // The first vertex of each place, found in a grid of cells of twice the distance: near vertices are in one cell or in
+    // two neighbors. A cell's number has 21 bits for each of x, y and z from 1 on, so that the neighbors along z are the next numbers.
+    class Placed_vertex
+    {
+    public:
+        uint64_t cell  {0};
+        uint32_t vertex{0};
+    };
+    static constexpr double c_last_cell = static_cast<double>((1u << 21) - 2);
+    const double            cell_size   = 2.0 * static_cast<double>(distance);
+    const auto              get_cell    = [cell_size](const float value, const float low) -> uint64_t {
+        const double cell = 1.0 + std::floor((static_cast<double>(value) - static_cast<double>(low)) / cell_size);
+        return (cell >= 1.0) ? static_cast<uint64_t>(std::min(cell, c_last_cell)) : uint64_t{1};
+    };
+    std::vector<Placed_vertex> placed;
+    placed.reserve(vertex_end - first_vertex);
+    for (uint32_t v = first_vertex; v < vertex_end; ++v) {
+        const glm::vec3& p = m_positions[v];
+        placed.push_back(Placed_vertex{.cell = (get_cell(p.x, lo.x) << 42) | (get_cell(p.y, lo.y) << 21) | get_cell(p.z, lo.z), .vertex = v});
+    }
+    std::sort(placed.begin(), placed.end(), [](const Placed_vertex& a, const Placed_vertex& b) {
+        return (a.cell != b.cell) ? (a.cell < b.cell) : (a.vertex < b.vertex);
     });
-    std::vector<uint32_t> first_of(by_x.size());
+    std::vector<uint32_t> first_of(placed.size());
     std::iota(first_of.begin(), first_of.end(), first_vertex);
     const auto find_first = [&first_of, first_vertex](uint32_t vertex) {
         while (first_of[vertex - first_vertex] != vertex) {
@@ -1067,19 +1077,36 @@ void Kit_mesh_builder::weld_from(const uint32_t first_vertex, const uint32_t fir
         }
         return vertex;
     };
-    for (std::size_t i = 0; i < by_x.size(); ++i) {
-        const glm::vec3& p = m_positions[by_x[i]];
-        for (std::size_t j = i + 1; (j < by_x.size()) && ((m_positions[by_x[j]].x - p.x) <= distance); ++j) {
-            if (glm::distance(m_positions[by_x[j]], p) <= distance) {
-                const uint32_t a = find_first(by_x[i]);
-                const uint32_t b = find_first(by_x[j]);
-                first_of[std::max(a, b) - first_vertex] = std::min(a, b);
+    const auto join_if_near = [this, distance, first_vertex, &first_of, &find_first](const uint32_t u, const uint32_t v) {
+        if (glm::distance(m_positions[u], m_positions[v]) <= distance) {
+            const uint32_t a = find_first(u);
+            const uint32_t b = find_first(v);
+            first_of[std::max(a, b) - first_vertex] = std::min(a, b);
+        }
+    };
+    // Each pair once: the rest of the own cell and the next one along z, then the later rows of three cells along z.
+    constexpr uint64_t                     c_y = uint64_t{1} << 21;
+    constexpr uint64_t                     c_x = uint64_t{1} << 42;
+    constexpr std::array<uint64_t, 4>      c_rows{c_y - 1, c_x - c_y - 1, c_x - 1, c_x + c_y - 1};
+    std::array<std::size_t, c_rows.size()> row_begin{}; // rises with the cells, so all searches together are one pass
+    for (std::size_t i = 0; i < placed.size(); ++i) {
+        const Placed_vertex& own = placed[i];
+        for (std::size_t j = i + 1; (j < placed.size()) && (placed[j].cell <= (own.cell + 1)); ++j) {
+            join_if_near(own.vertex, placed[j].vertex);
+        }
+        for (std::size_t r = 0; r < c_rows.size(); ++r) {
+            const uint64_t row = own.cell + c_rows[r];
+            while ((row_begin[r] < placed.size()) && (placed[row_begin[r]].cell < row)) {
+                ++row_begin[r];
+            }
+            for (std::size_t j = row_begin[r]; (j < placed.size()) && (placed[j].cell <= (row + 2)); ++j) {
+                join_if_near(own.vertex, placed[j].vertex);
             }
         }
     }
 
     // The vertices that stay move down, in their order.
-    std::vector<uint32_t> new_vertex(by_x.size());
+    std::vector<uint32_t> new_vertex(placed.size());
     const std::size_t     param_count = m_vertex_params.size();
     const std::size_t     wind_count  = m_wind_vertices.size();
     uint32_t              kept        = first_vertex;

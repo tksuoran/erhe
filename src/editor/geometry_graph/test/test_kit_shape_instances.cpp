@@ -1204,6 +1204,50 @@ void expect_whole_states(Kit_shape_instances_holder& instances, const Kit_shape_
 
 } // anonymous namespace
 
+// A drag step asks for its values, those of its start and its own again; a placement checks all its pieces twice before it makes any.
+TEST(Kit_shape_instances, each_value_set_of_a_drag_and_of_a_placement_runs_once)
+{
+    std::string         refusal;
+    Kit_shape_instances instances{get_empty_context(), Block_builder{}.make(), {}, 2, refusal};
+    ASSERT_EQ(refusal, "");
+    const Kit_shape_definition shape    = make_shape(Block_builder{}, 1);
+    const auto                 evaluate = [&](const float width) { return instances.evaluate(make_values(shape, width, 1.0f, 1.0f)); };
+    constexpr std::size_t      step_count = 40;
+    bool                       is_kept    = true;
+    const std::shared_ptr<const Kit_shape_products> start = evaluate(1.0f);
+    for (std::size_t step = 1; step <= step_count; ++step) {
+        const float width = 1.0f + (0.01f * static_cast<float>(step));
+        const std::shared_ptr<const Kit_shape_products> made = evaluate(width);
+        is_kept = is_kept && (evaluate(1.0f) == start) && (evaluate(width) == made) && (made != start);
+    }
+    EXPECT_TRUE(is_kept);
+    EXPECT_EQ(instances.get_run_count(), 1 + step_count);
+
+    constexpr std::size_t piece_count = 500;
+    const std::size_t     before      = instances.get_run_count();
+    for (int round = 0; round < 3; ++round) {
+        for (std::size_t piece = 0; piece < piece_count; ++piece) {
+            static_cast<void>(evaluate(2.0f + (0.01f * static_cast<float>(piece))));
+        }
+    }
+    EXPECT_EQ(instances.get_run_count(), before + piece_count);
+
+    // The least recently used go first.
+    for (std::size_t piece = 0; piece < c_kept_kit_shape_products_limit; ++piece) {
+        static_cast<void>(evaluate(10.0f + (0.01f * static_cast<float>(piece))));
+        static_cast<void>(evaluate(2.0f));
+    }
+    const std::size_t after = instances.get_run_count();
+    EXPECT_EQ(after, before + piece_count + c_kept_kit_shape_products_limit);
+    static_cast<void>(evaluate(2.0f));
+    EXPECT_EQ(instances.get_run_count(), after);
+    static_cast<void>(evaluate(2.01f));
+    EXPECT_EQ(instances.get_run_count(), after + 1);
+    instances.apply([](const Kit_shape_instances::Find_node&) {});
+    static_cast<void>(evaluate(2.0f));
+    EXPECT_EQ(instances.get_run_count(), after + 2);
+}
+
 TEST(Kit_shape_instances, a_swap_gives_whole_states_while_two_threads_evaluate)
 {
     const Marked_block    block{4.0f}; // a scale of 1 has no callback

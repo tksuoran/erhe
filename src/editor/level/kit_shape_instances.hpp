@@ -18,6 +18,9 @@ class Embedded_group;
 class Geometry_graph_node;
 class Shape_output_node;
 
+// The value sets a shape keeps the products of: more than the pieces of a large placement, which asks for each more than once.
+inline constexpr std::size_t c_kept_kit_shape_products_limit = 512;
+
 // The detached instances of one graph shape, which its callbacks run at the values they are given
 // (doc/plans/level_kit_graph_shapes.md D1).
 class Kit_shape_instances
@@ -39,12 +42,12 @@ public:
 
     // Any thread. The inputs are the shape's first parameters, in their order, and the detail and the agent when nodes of the
     // shape read them; nothing else changes a product. Waits while every instance runs; a run calls no callback of a shape, so it always ends.
-    // Allocates nothing when an instance has the products of the values.
+    // Allocates nothing when the products of the values are kept.
     [[nodiscard]] auto evaluate(const Kit_parameter_values& values, const Kit_agent& agent = {}) -> std::shared_ptr<const Kit_shape_products>;
 
     using Find_node = std::function<Geometry_graph_node*(std::size_t asset_node_index)>; // null: the shape does not depend on it
     // Main thread. Waits until no instance runs, while evaluate() starts none, then has the change made to the nodes of
-    // each instance and drops their products: a later evaluate() gives the new state alone, running the nodes the change
+    // each instance and drops the kept products: a later evaluate() gives the new state alone, running the nodes the change
     // marked dirty and what depends on them. The change calls no evaluate().
     void apply(const std::function<void(const Find_node& find_node)>& change);
 
@@ -65,14 +68,25 @@ public:
 
 private:
     class Instance;
+    class Kept_products
+    {
+    public:
+        std::vector<Kit_parameter_value>          inputs;
+        std::shared_ptr<const Kit_shape_products> products;
+        std::uint64_t                             last_use{0};
+    };
 
     // Under the mutex. Null: not there.
-    [[nodiscard]] auto find_products     (const std::vector<Kit_parameter_value>& inputs) const -> std::shared_ptr<const Kit_shape_products>;
+    [[nodiscard]] auto find_kept         (const std::vector<Kit_parameter_value>& inputs) -> Kept_products*;
+    // Returns the least recently used products, which these displace; null: none.
+    [[nodiscard]] auto keep              (const std::vector<Kit_parameter_value>& inputs, const std::shared_ptr<const Kit_shape_products>& products) -> std::shared_ptr<const Kit_shape_products>;
     [[nodiscard]] auto find_free_instance(const std::vector<Kit_parameter_value>& inputs) const -> Instance*;
 
     mutable std::mutex                     m_mutex;
     std::condition_variable                m_state_changed; // an instance is free, or apply() is done
     std::vector<std::unique_ptr<Instance>> m_instances;
+    std::vector<Kept_products>             m_kept;
+    std::uint64_t                          m_use_count{0};
     std::size_t                            m_input_count{0};
     bool                                   m_reads_detail{false};
     bool                                   m_reads_agent {false};

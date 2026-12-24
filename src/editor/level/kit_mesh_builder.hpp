@@ -167,6 +167,25 @@ private:
     std::array<float, c_samples + 1> m_cumulative{};
 };
 
+// Calls add_first(i, j) for each triangle of the points i and i + 1 of the first row and j of the second, and
+// add_second(i, j) for each of i, j + 1 and j, from the start of both rows to their ends by rising keys.
+template <typename Add_first, typename Add_second>
+void visit_kit_band(const std::span<const float> first_keys, const std::span<const float> second_keys, Add_first&& add_first, Add_second&& add_second)
+{
+    std::size_t i = 0;
+    std::size_t j = 0;
+    while (((i + 1) < first_keys.size()) || ((j + 1) < second_keys.size())) {
+        const bool advance_first = ((j + 1) >= second_keys.size()) || (((i + 1) < first_keys.size()) && (first_keys[i + 1] <= second_keys[j + 1]));
+        if (advance_first) {
+            add_first(i, j);
+            ++i;
+        } else {
+            add_second(i, j);
+            ++j;
+        }
+    }
+}
+
 // What Kit_mesh_builder::add_hard_creases() makes of an edge that one facet alone uses.
 enum class Kit_crease_rim : unsigned int {
     open = 0, // nothing

@@ -813,18 +813,34 @@ of any plan, with doorways, windows and arrow slits through it. The node sorts t
 the sides of the openings around the axis and joins the two faces, so no formula has to.
 
 - `outer` and `inner` are profiles of (x, z) points around the frame's y, counter-clockwise
-  seen from above, with a point of the one for each of the other. An outline may be concave
-  as long as each of its points is seen from the axis. The wall goes from `low y` to `high y`.
-- `openings` is a list with four points for each opening: its first side at its low height,
-  outer point and inner point, then its second side at its high one. The second side is
-  counter-clockwise from the first, by less than half a turn.
-- `splayed openings` has six points for each: both sides go by way of a point inside the wall.
-  No corner of the outlines stays in such an opening; a corner in one of `openings` stays over
-  and under it.
-- Rows of one opening over each other are openings of the same (x, z) points.
-- Corners nearer to the side of an opening than `clearance` (0.05 m by default) are left out.
-- An opening that overlaps another, leaves the wall or runs the other way, two heights nearly
-  one, and outlines that touch give no part and a warning. A list without points is no opening.
+  seen from above and once around, with at least 3 points and as many in the one as in the
+  other. Point k of the one belongs to point k of the other: the four points of each side make
+  a convex face, so an inner outline that starts at another corner is refused. An outline may be
+  concave as long as each of its points is seen from the axis. The wall goes from `low y` to
+  `high y`.
+- `openings` is a list with four points for each opening: its first side, the outer point then
+  the inner one, at its low height, then its second side at its high one. The second side is
+  counter-clockwise from the first, by less than half a turn. The points of one side have one y.
+- `splayed openings` has six points for each: outer, middle and inner point of the first side at
+  the low height, then the same of the second side at the high one. The middle points lie inside
+  the wall, in the order of their sides and between them seen from the axis, and what is
+  between the sides is convex in both halves. No corner of the outlines stays in such an opening;
+  a corner in one of `openings` stays over and under it.
+- The points of a side lie on the outlines, to 1/40 of their distance from the axis: so a side
+  may be on the circle about a round tower of 15 sides or more. The wall goes through the
+  points of the side.
+- An opening lies within `low y` to `high y`, and may reach either. A splayed one that does has
+  middle points nearer to each other than the lines from its outer to its inner points are, as
+  the wall's base or top goes on to them.
+- Rows of one opening over each other are openings of the same (x, z) points. Openings with
+  other points cannot share a part of the turn, at whatever heights they are.
+- A corner in the direction of a side, or nearer to it than `clearance` (0.05 m by default), is
+  left out over the whole height, and so is one inside a splayed opening.
+- Everything else gives no part and a warning: also openings that overlap on one of the faces,
+  two heights or two points of a face nearly one, sides that lean over corners so that the
+  points of the two faces come in another order, and "no room", a face with a side of 0.499 of
+  its length around or more, as is left where the clearance takes the corners. A list
+  without points is no opening.
 
 ### Faces
 
@@ -838,7 +854,7 @@ wedge, a panel around an opening. Its rows run as those of `formula_points` do, 
   facet uses are not in the mesh, so one list serves several nodes.
 - `slot k: a; b; c` gives a facet the slot `k`, a formula; -1, as without it, is the
   slot of the node. With a condition it is `if condition: slot k: a; b; c`.
-- `hard a; b; c` makes hard edges from point to point; they must be edges of facets.
+- `hard a; b; c` makes hard edges from point to point; each is an edge of a facet of this node.
 - The texture coordinates are by `map`, or by a word before the points
   (`planar a; b; c`): `planar`, `projected` (from the six sides), `unrolled` and
   `first_edge` are maps of the builder (`doc/editor/level_kit_shapes.md` "Texture
@@ -855,14 +871,20 @@ wedge, a panel around an opening. Its rows run as those of `formula_points` do, 
   crease that fades out on a round form, as `add_hard_edge()` alone does in a C++ shape.
 - The rows run again only when a value they read changes. Point numbers depend on
   counts, so a drag of a length moves the points alone.
-- A row gives no part and a warning that names it, with `i` and `j`, for a point past
-  the list, a point twice in a facet, a facet without area or one that is not flat.
+- These rows give no part and a warning that names the row, most with `i` and `j`: a point
+  below 0 or past the list, or a slot past the last; a facet with a point twice, without
+  area, that is not flat, or with a corner that is straight or points inward; a facet whose
+  `given` coordinates span half of the `s period` or more; and a hard edge from a point to
+  itself or that is no edge of a facet.
+- So do points or texture points that are not finite, a period below 0, `given` without a
+  texture point for each point, rows without a facet, and a frame that mirrors or flattens.
 
 `weld` takes parts and makes one point of those at one place, the first one. A
 facet that loses points to it gets smaller or goes, so points of a ring that has
 closed may coincide before the weld. Every facet keeps its texture coordinates. Its
-`edges` is `by_angle`, where sharp edges that now reach a hard one are hard too, or `named`,
-the hard edges of the parts alone; for these the `faces` need `named` as well. It joins what needs a map or a node
+`edges` is `by_angle`, where sharp edges that now reach a hard one are hard too, also those
+inside a part of `faces` with `named`; or it is `named`, the hard edges of the parts
+alone, for which the `faces` need `named` as well. It joins what needs a map or a node
 of its own: open lofts and the plates between them, or `faces` of two maps.
 
 ## Groups

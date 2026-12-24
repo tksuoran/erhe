@@ -15,6 +15,7 @@
 #include <cmath>
 #include <iterator>
 #include <optional>
+#include <utility>
 
 namespace editor {
 
@@ -182,8 +183,7 @@ public:
     std::vector<const char*>                  light_frame_names;
     std::vector<Detail_node*>                 detail_nodes;
     std::vector<Agent_node*>                  agent_nodes;
-    std::vector<Kit_parameter_value>          inputs;   // of the last run; empty: none
-    std::shared_ptr<const Kit_shape_products> products; // null: never run, or running now
+    std::vector<Kit_parameter_value>          inputs; // of the last run; empty: none
     bool                                      is_free{true};
 };
 
@@ -212,14 +212,23 @@ Kit_shape_instances::Kit_shape_instances(
 
 Kit_shape_instances::~Kit_shape_instances() noexcept = default;
 
-auto Kit_shape_instances::find_products(const std::vector<Kit_parameter_value>& inputs) const -> std::shared_ptr<const Kit_shape_products>
+auto Kit_shape_instances::find_kept(const std::vector<Kit_parameter_value>& inputs) -> Kept_products*
 {
-    for (const std::unique_ptr<Instance>& instance : m_instances) {
-        if (instance->is_free && instance->products && (instance->inputs == inputs)) {
-            return instance->products;
-        }
+    const std::vector<Kept_products>::iterator i = std::ranges::find(m_kept, inputs, &Kept_products::inputs);
+    return (i != m_kept.end()) ? &*i : nullptr;
+}
+
+auto Kit_shape_instances::keep(const std::vector<Kit_parameter_value>& inputs, const std::shared_ptr<const Kit_shape_products>& products) -> std::shared_ptr<const Kit_shape_products>
+{
+    if (find_kept(inputs) != nullptr) {
+        return {}; // another thread ran the same values
     }
-    return {};
+    Kept_products& entry = (m_kept.size() < c_kept_kit_shape_products_limit)
+        ? m_kept.emplace_back()
+        : *std::ranges::min_element(m_kept, {}, &Kept_products::last_use);
+    entry.inputs   = inputs;
+    entry.last_use = ++m_use_count;
+    return std::exchange(entry.products, products);
 }
 
 // The one with the fewest inputs to change: a drag stays on the instance that has the rest of its values.
@@ -265,8 +274,9 @@ auto Kit_shape_instances::evaluate(const Kit_parameter_values& values, const Kit
                 m_state_changed.wait(lock);
                 continue;
             }
-            if (std::shared_ptr<const Kit_shape_products> products = find_products(inputs); products) {
-                return products;
+            if (Kept_products* const kept = find_kept(inputs); kept != nullptr) {
+                kept->last_use = ++m_use_count;
+                return kept->products;
             }
             instance = find_free_instance(inputs);
             if (instance != nullptr) {
@@ -275,14 +285,14 @@ auto Kit_shape_instances::evaluate(const Kit_parameter_values& values, const Kit
             m_state_changed.wait(lock);
         }
         instance->is_free = false;
-        instance->products.reset(); // the holders of the old ones keep them
         ++m_run_count;
     }
     const std::shared_ptr<const Kit_shape_products> products = instance->run(inputs);
+    std::shared_ptr<const Kit_shape_products> displaced; // destroyed after the lock
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
-        instance->products = products;
-        instance->is_free  = true;
+        displaced         = keep(inputs, products);
+        instance->is_free = true;
     }
     m_state_changed.notify_all(); // a waiter may want these values, an instance, or all of them
     return products;
@@ -305,9 +315,9 @@ void Kit_shape_instances::apply(const std::function<void(const Find_node& find_n
                     return (i < nodes.size()) ? nodes[i].get() : nullptr;
                 }
             );
-            instance->find_nodes(); // names and orders may be new
-            instance->products.reset(); // the inputs stay, as the input nodes hold them: the next run is of what the change marked dirty
+            instance->find_nodes(); // names and orders may be new; the inputs stay, as the input nodes hold them
         }
+        m_kept.clear();
         m_is_applying         = false;
         m_has_applied_changes = true;
     }

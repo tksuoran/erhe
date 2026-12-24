@@ -1,4 +1,5 @@
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_shape_checks.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 
@@ -6,9 +7,13 @@
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <numeric>
+#include <random>
 #include <vector>
 
 namespace {
@@ -328,6 +333,62 @@ TEST(Kit_mesh_builder_texcoords, add_mesh_and_extract_keep_texcoords)
 }
 
 } // anonymous namespace
+
+// Every pair of points within the distance is joined, whatever the points have in common: by the search of all pairs.
+TEST(Kit_mesh_builder_texcoords, a_weld_finds_every_pair)
+{
+    for (const unsigned int seed : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u}) {
+        std::mt19937     random{seed};
+        const auto       draw   = [&random](const float low, const float high) { return low + ((high - low) * (static_cast<float>(random()) / 4294967296.0f)); };
+        const float      extent = (seed % 2 == 0) ? 1.0f : 40.0f;
+        const float      least  = editor::c_kit_near_miss_distance * extent;
+        const glm::vec3  middle = (seed > 4) ? glm::vec3{100.0f, -3.0f, 7.0f} : glm::vec3{0.0f};
+        const glm::vec3  flat   = glm::vec3{(seed % 4) != 1, (seed % 4) != 2, (seed % 4) != 3};
+        std::vector<glm::vec3> points{middle, middle + glm::vec3{extent}};
+        for (int i = 0; i < 100; ++i) {
+            points.push_back(middle + (flat * glm::vec3{draw(0.0f, extent), draw(0.0f, extent), draw(0.0f, extent)}));
+            for (unsigned int k = random() % 4; k > 0; --k) { // chains among them
+                points.push_back(points.back() + (0.7f * least * glm::vec3{draw(-1.0f, 1.0f), draw(-1.0f, 1.0f), draw(-1.0f, 1.0f)}));
+            }
+        }
+        std::shuffle(points.begin(), points.end(), random);
+        std::vector<std::size_t> first(points.size());
+        std::iota(first.begin(), first.end(), std::size_t{0});
+        for (std::size_t a = 0; a < points.size(); ++a) {
+            for (std::size_t b = 0; b < a; ++b) {
+                if ((first[a] != first[b]) && (glm::distance(points[a], points[b]) <= least)) {
+                    const std::size_t from = std::max(first[a], first[b]);
+                    std::ranges::replace(first, from, std::min(first[a], first[b]));
+                }
+            }
+        }
+        std::vector<glm::vec3> expected;
+        Kit_mesh_builder       builder;
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            static_cast<void>(builder.add_vertex(points[i]));
+            if (first[i] == i) {
+                expected.push_back(points[i]);
+            }
+        }
+        builder.weld_from(0, 0);
+        EXPECT_LT(expected.size(), points.size());
+        EXPECT_EQ(builder.get_positions(), expected) << seed;
+    }
+}
+
+// Two grids at one place in a plane across x: the search along x alone took a minute for them.
+TEST(Kit_mesh_builder_texcoords, a_weld_of_a_plane_takes_no_square_of_its_points)
+{
+    constexpr int    side = 192;
+    Kit_mesh_builder builder;
+    for (int i = 0; i < (2 * side * side); ++i) {
+        static_cast<void>(builder.add_vertex(glm::vec3{0.0f, 0.01f * static_cast<float>(i % side), 0.01f * static_cast<float>((i / side) % side)}));
+    }
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+    builder.weld_from(0, 0);
+    EXPECT_LT(std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count(), 10.0);
+    EXPECT_EQ(builder.get_positions().size(), static_cast<std::size_t>(side * side));
+}
 
 // A tent whose first point is behind the weld: the ridge's two points are one, a facet of three points at two places goes,
 // and one that loses a point keeps the texture coordinates of the corners that stay.

@@ -816,7 +816,7 @@ TEST(Kit_shape_timing, DISABLED_drag_step)
     }
 }
 
-// Logs only. Each block has its own size, so a pool with one remembered value set per instance runs for each.
+// Logs only. Each block has its own size, so the first round runs for each.
 TEST(Kit_shape_timing, DISABLED_connection_round)
 {
     constexpr std::size_t piece_count = 200;
