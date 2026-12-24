@@ -65,7 +65,9 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
   - Not reviewed by R3: list building, `assign_gizmos()` and drawing of `mesh_frame_overlay.cpp`, `corner_mark.cpp`, `protractor.cpp`, the line shaders, the sphere math of the tip drag.
 - **S11c Restore Last Selection:** built (`doc/editor/selection.md` "Restoring the last selection"). Not reviewed by Fable.
   - No check: clicks on a selected tree row, bone or Layers row, the Selection window's button, the menu entry, a box drag over nothing, a Face mode brush stroke, a curve segment, a closed scene, two scenes, refusal during a drag.
-- **S12 Final pass:** the next step, coded by Sonnet: documentation, changelog and the full test runs below, at most 3 editors at a time (each takes about 2.2 GB of GPU memory). The branch starts from e70f468e5 and local `main` has moved on: rebase first, then test.
+- **S12 Final pass:** done on 6fa9dd708 with the checks listed under "Harness"; all pass on the Vulkan and USD trees.
+  - Open: a gizmo ring or disc behind the Hotbar can be pressed through it, and the release also clicks the Hotbar button there, which can switch a tool (seen in a run; not compared with `main`). `rings_escape` in `normal_edit_verify.py` presses above the Hotbar, so no check covers this.
+  - Not run: the glTF validator, Blender and usdchecker parts of `scene_roundtrip_verify.py`, and its prefab part, whose file is absent.
 
 ## Risks
 
