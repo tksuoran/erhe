@@ -842,8 +842,7 @@ def scenario_hextiles_lazy_files(executable, user, tile_sets):
             player.play(hextiles_verify.click_hex(city["location"]))
         sounds = player.view["sounds"]
         check(sounds["device"] == "open" and len(sounds["played"]) > 0, f"a sound plays on the silent device: {len(sounds['played'])} played")
-        view = hextiles_verify.toggle_marks(player, "Use SVG Icons")
-        check(view["map_window"]["marker_icons"], "the unit icons are drawn")
+        check(player.view["map_window"]["marker_icons"], "the unit icons are drawn")
         for tile_set in tile_sets:
             view = player.play({"tile_set": tile_set})
             check(view["tile_set"] == tile_set, f"the tile set {tile_set} is selected")
