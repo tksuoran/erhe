@@ -4,6 +4,7 @@
 #include "app_message_bus.hpp"
 #include "editor_log.hpp"
 
+#include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/topology.hpp"
 #include "erhe_item/item.hpp"
@@ -14,6 +15,7 @@
 
 #include <geogram/mesh/mesh.h>
 
+#include <algorithm>
 #include <set>
 #include <vector>
 
@@ -23,7 +25,8 @@ auto c_str(const Mesh_component_mode mode) -> const char*
 {
     switch (mode) {
         case Mesh_component_mode::object: return "Object";
-        case Mesh_component_mode::vertex: return "Vertex";
+        case Mesh_component_mode::vertex: return "Point";
+        case Mesh_component_mode::corner: return "Corner";
         case Mesh_component_mode::edge:   return "Edge";
         case Mesh_component_mode::face:   return "Face";
         case Mesh_component_mode::bone:   return "Bone";
@@ -32,6 +35,11 @@ auto c_str(const Mesh_component_mode mode) -> const char*
 }
 
 auto is_mesh_component_mode(const Mesh_component_mode mode) -> bool
+{
+    return is_topology_edit_mode(mode) || (mode == Mesh_component_mode::corner);
+}
+
+auto is_topology_edit_mode(const Mesh_component_mode mode) -> bool
 {
     return (mode == Mesh_component_mode::vertex) ||
            (mode == Mesh_component_mode::edge)   ||
@@ -202,17 +210,127 @@ void assign_if_changed(Component_set<Key>& target, std::set<Key>&& keys)
 [[nodiscard]] auto mode_rank(const Mesh_component_mode mode) -> int
 {
     switch (mode) {
-        case Mesh_component_mode::vertex: return 0;
-        case Mesh_component_mode::edge:   return 1;
-        case Mesh_component_mode::face:   return 2;
+        case Mesh_component_mode::corner: return 0;
+        case Mesh_component_mode::vertex: return 1;
+        case Mesh_component_mode::edge:   return 2;
+        case Mesh_component_mode::face:   return 3;
         default:                          return -1;
     }
 }
 
-// Derive the two sets other than `mode`'s from `mode`'s set.
-void flush_entry(const GEO::Mesh& mesh, const Mesh_component_mode mode, Mesh_component_entry& entry)
+// The corners `mode`'s set stands for (doc/editor/mesh_component_selection.md "The corners a selection names").
+void get_corners_of_mode(
+    const erhe::geometry::Geometry& geometry,
+    const Mesh_component_mode       mode,
+    const Mesh_component_entry&     entry,
+    std::vector<GEO::index_t>&      out_corners
+)
 {
+    static thread_local std::vector<GEO::index_t> element_corners;
+    const auto append = [&out_corners]() {
+        out_corners.insert(out_corners.end(), element_corners.begin(), element_corners.end());
+    };
+    out_corners.clear();
     switch (mode) {
+        case Mesh_component_mode::corner: {
+            out_corners.assign(entry.corners.begin(), entry.corners.end());
+            return; // ascending, each once
+        }
+        case Mesh_component_mode::vertex: {
+            if (!geometry.has_connectivity()) {
+                return;
+            }
+            for (const GEO::index_t vertex : entry.vertices) {
+                erhe::geometry::get_corners_of_vertex(geometry, vertex, element_corners);
+                append();
+            }
+            break;
+        }
+        case Mesh_component_mode::edge: {
+            for (const Mesh_edge_key& key : entry.edges) {
+                const GEO::index_t edge = (key.first != key.second) ? geometry.get_edge(key.first, key.second) : GEO::NO_EDGE;
+                if (edge != GEO::NO_EDGE) {
+                    erhe::geometry::get_corners_of_edge(geometry, edge, element_corners);
+                    append();
+                }
+            }
+            break;
+        }
+        case Mesh_component_mode::face: {
+            for (const GEO::index_t facet : entry.facets) {
+                erhe::geometry::get_corners_of_facet(geometry, facet, element_corners);
+                append();
+            }
+            break;
+        }
+        default: {
+            return;
+        }
+    }
+    std::sort(out_corners.begin(), out_corners.end());
+    out_corners.erase(std::unique(out_corners.begin(), out_corners.end()), out_corners.end());
+}
+
+void assign_corners(Mesh_component_entry& entry, const std::vector<GEO::index_t>& corners)
+{
+    assign_if_changed(entry.corners, std::set<GEO::index_t>{corners.begin(), corners.end()});
+}
+
+void flush_corners(const erhe::geometry::Geometry& geometry, const Mesh_component_mode mode, Mesh_component_entry& entry)
+{
+    std::vector<GEO::index_t> corners;
+    get_corners_of_mode(geometry, mode, entry, corners);
+    assign_corners(entry, corners);
+}
+
+// Derive the sets other than `mode`'s from `mode`'s set.
+void flush_entry(const erhe::geometry::Geometry& geometry, const Mesh_component_mode mode, Mesh_component_entry& entry)
+{
+    const GEO::Mesh& mesh = geometry.get_mesh();
+    if (mode != Mesh_component_mode::corner) {
+        flush_corners(geometry, mode, entry);
+    }
+    switch (mode) {
+        case Mesh_component_mode::corner: {
+            const std::set<GEO::index_t>& corners = entry.corners;
+            std::set<GEO::index_t>  vertices;
+            std::set<GEO::index_t>  facets;
+            std::set<Mesh_edge_key> edges;
+            for (GEO::index_t facet = 0, facet_end = mesh.facets.nb(); facet < facet_end; ++facet) {
+                const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
+                bool all_selected = true;
+                for (GEO::index_t i = 0; i < corner_count; ++i) {
+                    const GEO::index_t  vertex        = corner_vertex(mesh, facet, i);
+                    const Mesh_edge_key key           = make_edge_key(vertex, next_corner_vertex(mesh, facet, i, corner_count));
+                    const bool          selected      = corners.contains(mesh.facets.corner(facet, i));
+                    const bool          next_selected = corners.contains(mesh.facets.corner(facet, (i + 1) % corner_count));
+                    if (selected) {
+                        vertices.insert(vertex);
+                    } else {
+                        all_selected = false;
+                    }
+                    if (selected && next_selected) {
+                        edges.insert(key);
+                    }
+                }
+                if (all_selected) {
+                    facets.insert(facets.end(), facet);
+                }
+            }
+            // An edge needs both ends in every facet it is in.
+            for (GEO::index_t facet = 0, facet_end = mesh.facets.nb(); (facet < facet_end) && !edges.empty(); ++facet) {
+                const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
+                for (GEO::index_t i = 0; i < corner_count; ++i) {
+                    if (!corners.contains(mesh.facets.corner(facet, i)) || !corners.contains(mesh.facets.corner(facet, (i + 1) % corner_count))) {
+                        edges.erase(make_edge_key(corner_vertex(mesh, facet, i), next_corner_vertex(mesh, facet, i, corner_count)));
+                    }
+                }
+            }
+            assign_if_changed(entry.vertices, std::move(vertices));
+            assign_if_changed(entry.edges,    std::move(edges));
+            assign_if_changed(entry.facets,   std::move(facets));
+            break;
+        }
         case Mesh_component_mode::vertex: {
             const std::set<GEO::index_t>& vertices = entry.vertices;
             std::set<Mesh_edge_key> edges;
@@ -299,6 +417,7 @@ void expand_entry(const GEO::Mesh& mesh, const Mesh_component_mode from, const M
     }
     if (to_rank > from_rank) {
         // Going up: every element touching the selection.
+        std::set<GEO::index_t>  vertices;
         std::set<Mesh_edge_key> edges;
         std::set<GEO::index_t>  facets;
         for (GEO::index_t facet = 0, facet_end = mesh.facets.nb(); facet < facet_end; ++facet) {
@@ -308,9 +427,14 @@ void expand_entry(const GEO::Mesh& mesh, const Mesh_component_mode from, const M
                 const GEO::index_t  vertex = corner_vertex(mesh, facet, i);
                 const GEO::index_t  next   = next_corner_vertex(mesh, facet, i, corner_count);
                 const Mesh_edge_key key    = make_edge_key(vertex, next);
-                const bool edge_touches = (from == Mesh_component_mode::vertex)
-                    ? (entry.vertices.contains(vertex) || entry.vertices.contains(next))
-                    : entry.edges.contains(key);
+                const bool corner_selected = (from == Mesh_component_mode::corner) && entry.corners.contains(mesh.facets.corner(facet, i));
+                if (corner_selected) {
+                    vertices.insert(vertex);
+                }
+                const bool edge_touches =
+                    (from == Mesh_component_mode::corner) ? (corner_selected || entry.corners.contains(mesh.facets.corner(facet, (i + 1) % corner_count))) :
+                    (from == Mesh_component_mode::vertex) ? (entry.vertices.contains(vertex) || entry.vertices.contains(next)) :
+                                                            entry.edges.contains(key);
                 if (edge_touches) {
                     touches = true;
                     edges.insert(key);
@@ -320,11 +444,35 @@ void expand_entry(const GEO::Mesh& mesh, const Mesh_component_mode from, const M
                 facets.insert(facets.end(), facet);
             }
         }
-        if (to == Mesh_component_mode::edge) {
+        if (to == Mesh_component_mode::vertex) {
+            assign_if_changed(entry.vertices, std::move(vertices));
+        } else if (to == Mesh_component_mode::edge) {
             assign_if_changed(entry.edges, std::move(edges));
         } else {
             assign_if_changed(entry.facets, std::move(facets));
         }
+        return;
+    }
+
+    // To corners: a corner is part of its vertex, its facet and the two facet edges that meet at it.
+    if (to == Mesh_component_mode::corner) {
+        std::set<GEO::index_t> corners;
+        for (GEO::index_t facet = 0, facet_end = mesh.facets.nb(); facet < facet_end; ++facet) {
+            const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
+            for (GEO::index_t i = 0; i < corner_count; ++i) {
+                const GEO::index_t vertex   = corner_vertex(mesh, facet, i);
+                const GEO::index_t previous = corner_vertex(mesh, facet, (i + corner_count - 1) % corner_count);
+                const GEO::index_t next     = next_corner_vertex(mesh, facet, i, corner_count);
+                const bool surrounded =
+                    (from == Mesh_component_mode::vertex) ? entry.vertices.contains(vertex) :
+                    (from == Mesh_component_mode::face)   ? entry.facets.contains(facet) :
+                    (entry.edges.contains(make_edge_key(previous, vertex)) && entry.edges.contains(make_edge_key(vertex, next)));
+                if (surrounded) {
+                    corners.insert(corners.end(), mesh.facets.corner(facet, i));
+                }
+            }
+        }
+        assign_if_changed(entry.corners, std::move(corners));
         return;
     }
 
@@ -374,7 +522,7 @@ void expand_entry(const GEO::Mesh& mesh, const Mesh_component_mode from, const M
 #pragma region Mesh_component_entry
 auto Mesh_component_entry::is_empty() const -> bool
 {
-    return vertices.empty() && facets.empty() && edges.empty();
+    return vertices.empty() && facets.empty() && edges.empty() && corners.empty();
 }
 
 void Mesh_component_entry::clear()
@@ -382,6 +530,7 @@ void Mesh_component_entry::clear()
     vertices.clear();
     facets.clear();
     edges.clear();
+    corners.clear();
 }
 
 void Mesh_component_entry::set_owner(Mesh_component_selection* const owner)
@@ -389,6 +538,27 @@ void Mesh_component_entry::set_owner(Mesh_component_selection* const owner)
     vertices.set_owner(owner);
     facets  .set_owner(owner);
     edges   .set_owner(owner);
+    corners .set_owner(owner);
+}
+
+void Mesh_component_entry::copy_components(const Mesh_component_entry& other)
+{
+    vertices = other.vertices;
+    facets   = other.facets;
+    edges    = other.edges;
+    corners  = other.corners;
+}
+
+void Mesh_component_entry::add_corner(const GEO::index_t corner)
+{
+    corners.insert(corner);
+}
+
+void Mesh_component_entry::toggle_corner(const GEO::index_t corner)
+{
+    if (!corners.erase(corner)) {
+        corners.insert(corner);
+    }
 }
 
 void Mesh_component_entry::add_vertex(const GEO::index_t vertex)
@@ -485,11 +655,13 @@ void Mesh_component_selection::set_mode(const Mesh_component_mode mode, const Mo
                 continue;
             }
             const std::shared_ptr<erhe::geometry::Geometry> geometry = entry.geometry.lock();
-            const GEO::Mesh& geo_mesh = geometry->get_mesh();
             if (expand) {
-                expand_entry(geo_mesh, old_mode, mode, entry);
+                expand_entry(geometry->get_mesh(), old_mode, mode, entry);
+            } else if ((mode == Mesh_component_mode::corner) && is_mesh_component_mode(old_mode)) {
+                // Not every writer flushes, so the corners are read from the old mode's set.
+                flush_corners(*geometry, old_mode, entry);
             }
-            flush_entry(geo_mesh, mode, entry);
+            flush_entry(*geometry, mode, entry);
         }
     }
     // Announce after the assignment: the message carries no payload, so
@@ -553,7 +725,15 @@ void Mesh_component_selection::flush()
             continue;
         }
         const std::shared_ptr<erhe::geometry::Geometry> geometry = entry.geometry.lock();
-        flush_entry(geometry->get_mesh(), m_mode, entry);
+        flush_entry(*geometry, m_mode, entry);
+    }
+}
+
+void Mesh_component_selection::get_selected_corners(const Mesh_component_entry& entry, std::vector<GEO::index_t>& out_corners) const
+{
+    out_corners.clear();
+    if (is_live(entry)) {
+        get_corners_of_mode(*entry.geometry.lock(), m_mode, entry, out_corners);
     }
 }
 
@@ -572,6 +752,14 @@ void Mesh_component_selection::select_all(const std::span<const Mesh_component_t
                     vertices.insert(vertices.end(), vertex);
                 }
                 assign_if_changed(entry.vertices, std::move(vertices));
+                break;
+            }
+            case Mesh_component_mode::corner: {
+                std::set<GEO::index_t> corners;
+                for (GEO::index_t corner = 0, end = geo_mesh.facet_corners.nb(); corner < end; ++corner) {
+                    corners.insert(corners.end(), corner);
+                }
+                assign_if_changed(entry.corners, std::move(corners));
                 break;
             }
             case Mesh_component_mode::edge: {
@@ -598,7 +786,7 @@ void Mesh_component_selection::select_all(const std::span<const Mesh_component_t
                 break;
             }
         }
-        flush_entry(geo_mesh, m_mode, entry);
+        flush_entry(*target.geometry, m_mode, entry);
     }
 }
 
@@ -627,6 +815,16 @@ void Mesh_component_selection::invert()
                     }
                 }
                 assign_if_changed(entry.vertices, std::move(vertices));
+                break;
+            }
+            case Mesh_component_mode::corner: {
+                std::set<GEO::index_t> corners;
+                for (GEO::index_t corner = 0, end = geo_mesh.facet_corners.nb(); corner < end; ++corner) {
+                    if (!entry.corners.contains(corner)) {
+                        corners.insert(corners.end(), corner);
+                    }
+                }
+                assign_if_changed(entry.corners, std::move(corners));
                 break;
             }
             case Mesh_component_mode::edge: {
@@ -658,7 +856,7 @@ void Mesh_component_selection::invert()
                 break;
             }
         }
-        flush_entry(geo_mesh, m_mode, entry);
+        flush_entry(*geometry, m_mode, entry);
     }
 }
 
@@ -707,10 +905,13 @@ auto Mesh_component_selection::add_linked_region(
             assign_if_changed(entry.edges, std::move(edges));
             break;
         }
+        case Mesh_component_mode::corner:
         case Mesh_component_mode::face: {
             // Facets whose vertices all lie in the region: the vertex flood
-            // across non-delimit edges stands in for a facet flood.
-            std::set<GEO::index_t> facets = entry.facets;
+            // across non-delimit edges stands in for a facet flood. Corner
+            // mode takes the corners of those facets.
+            std::set<GEO::index_t> facets  = entry.facets;
+            std::set<GEO::index_t> corners = entry.corners;
             for (GEO::index_t facet = 0, facet_end = geo_mesh.facets.nb(); facet < facet_end; ++facet) {
                 const GEO::index_t corner_count = geo_mesh.facets.nb_corners(facet);
                 bool all_in_region = true;
@@ -720,11 +921,19 @@ auto Mesh_component_selection::add_linked_region(
                         break;
                     }
                 }
-                if (all_in_region) {
+                if (all_in_region && (m_mode == Mesh_component_mode::corner)) {
+                    for (GEO::index_t i = 0; i < corner_count; ++i) {
+                        corners.insert(geo_mesh.facets.corner(facet, i));
+                    }
+                } else if (all_in_region) {
                     facets.insert(facet);
                 }
             }
-            assign_if_changed(entry.facets, std::move(facets));
+            if (m_mode == Mesh_component_mode::corner) {
+                assign_if_changed(entry.corners, std::move(corners));
+            } else {
+                assign_if_changed(entry.facets, std::move(facets));
+            }
             break;
         }
         case Mesh_component_mode::object:
@@ -732,7 +941,7 @@ auto Mesh_component_selection::add_linked_region(
             break;
         }
     }
-    flush_entry(geo_mesh, m_mode, entry);
+    flush_entry(geometry, m_mode, entry);
     return true;
 }
 
@@ -757,6 +966,9 @@ void Mesh_component_selection::select_linked_from_selection(const erhe::geometry
             for (GEO::index_t i = 0, corner_count = geo_mesh.facets.nb_corners(facet); i < corner_count; ++i) {
                 m_seed_vertices.push_back(corner_vertex(geo_mesh, facet, i));
             }
+        }
+        for (const GEO::index_t corner : entry.corners) {
+            m_seed_vertices.push_back(geo_mesh.facet_corners.vertex(corner));
         }
         if (m_seed_vertices.empty()) {
             continue;
@@ -791,7 +1003,7 @@ namespace {
     if (kind == Loop_kind::face_loop) {
         return mode == Mesh_component_mode::face;
     }
-    return (mode == Mesh_component_mode::vertex) || (mode == Mesh_component_mode::edge);
+    return (mode == Mesh_component_mode::vertex) || (mode == Mesh_component_mode::corner) || (mode == Mesh_component_mode::edge);
 }
 
 } // anonymous namespace
@@ -842,6 +1054,13 @@ auto Mesh_component_selection::select_loop(
                 apply_vertex(geo_mesh.edges.vertex(element, 1));
                 break;
             }
+            case Mesh_component_mode::corner: {
+                erhe::geometry::get_corners_of_edge(*target.geometry, element, m_loop_corners);
+                for (const GEO::index_t corner : m_loop_corners) {
+                    if (add) { entry.corners.insert(corner); } else { entry.corners.erase(corner); }
+                }
+                break;
+            }
             case Mesh_component_mode::edge: {
                 const Mesh_edge_key key = make_edge_key(geo_mesh.edges.vertex(element, 0), geo_mesh.edges.vertex(element, 1));
                 if (add) { entry.edges.insert(key); } else { entry.edges.erase(key); }
@@ -857,7 +1076,7 @@ auto Mesh_component_selection::select_loop(
             }
         }
     }
-    flush_entry(geo_mesh, m_mode, entry);
+    flush_entry(*target.geometry, m_mode, entry);
     return m_loop_elements.size();
 }
 
@@ -881,6 +1100,15 @@ auto Mesh_component_selection::is_loop_selected(
             case Mesh_component_mode::vertex: {
                 if (!entry->vertices.contains(geo_mesh.edges.vertex(element, 0)) || !entry->vertices.contains(geo_mesh.edges.vertex(element, 1))) {
                     return false;
+                }
+                break;
+            }
+            case Mesh_component_mode::corner: {
+                erhe::geometry::get_corners_of_edge(*target.geometry, element, m_loop_corners);
+                for (const GEO::index_t corner : m_loop_corners) {
+                    if (!entry->corners.contains(corner)) {
+                        return false;
+                    }
                 }
                 break;
             }
@@ -1039,6 +1267,51 @@ void shrink_vertices(const erhe::geometry::Geometry& geometry, Mesh_component_en
     entry.vertices = std::move(result);
 }
 
+// The neighbours of a corner: the corners beside it in its facet and the other corners at its vertex.
+template <typename Visitor>
+void for_each_corner_neighbour(const erhe::geometry::Geometry& geometry, const GEO::index_t corner, Visitor&& visitor)
+{
+    const GEO::Mesh&   mesh         = geometry.get_mesh();
+    const GEO::index_t facet        = geometry.get_corner_facet(corner);
+    const GEO::index_t first_corner = mesh.facets.corners_begin(facet);
+    const GEO::index_t corner_count = mesh.facets.nb_corners(facet);
+    const GEO::index_t local_corner = corner - first_corner;
+    visitor(first_corner + ((local_corner + 1) % corner_count));
+    visitor(first_corner + ((local_corner + corner_count - 1) % corner_count));
+    for (const GEO::index_t vertex_corner : geometry.get_vertex_corners(mesh.facet_corners.vertex(corner))) {
+        if (vertex_corner != corner) {
+            visitor(vertex_corner);
+        }
+    }
+}
+
+void grow_corners(const erhe::geometry::Geometry& geometry, Mesh_component_entry& entry)
+{
+    std::set<GEO::index_t> result = entry.corners;
+    for (const GEO::index_t corner : entry.corners) {
+        for_each_corner_neighbour(geometry, corner, [&result](const GEO::index_t neighbour) { result.insert(neighbour); });
+    }
+    entry.corners = std::move(result);
+}
+
+void shrink_corners(const erhe::geometry::Geometry& geometry, Mesh_component_entry& entry)
+{
+    const std::set<GEO::index_t>& selected = entry.corners;
+    std::set<GEO::index_t>        result;
+    for (const GEO::index_t corner : selected) {
+        bool is_border = false;
+        for_each_corner_neighbour(
+            geometry,
+            corner,
+            [&selected, &is_border](const GEO::index_t neighbour) { is_border = is_border || !selected.contains(neighbour); }
+        );
+        if (!is_border) {
+            result.insert(result.end(), corner);
+        }
+    }
+    entry.corners = std::move(result);
+}
+
 } // anonymous namespace
 
 void Mesh_component_selection::grow()
@@ -1060,12 +1333,13 @@ void Mesh_component_selection::grow()
         }
         switch (m_mode) {
             case Mesh_component_mode::vertex: grow_vertices(*geometry, entry); break;
+            case Mesh_component_mode::corner: grow_corners (*geometry, entry); break;
             case Mesh_component_mode::edge:   grow_edges   (*geometry, entry); break;
             case Mesh_component_mode::face:   grow_facets  (*geometry, entry); break;
             case Mesh_component_mode::object: break;
             default:                          break;
         }
-        flush_entry(geometry->get_mesh(), m_mode, entry);
+        flush_entry(*geometry, m_mode, entry);
     }
 }
 
@@ -1088,12 +1362,13 @@ void Mesh_component_selection::shrink()
         }
         switch (m_mode) {
             case Mesh_component_mode::vertex: shrink_vertices(*geometry, entry); break;
+            case Mesh_component_mode::corner: shrink_corners (*geometry, entry); break;
             case Mesh_component_mode::edge:   shrink_edges   (*geometry, entry); break;
             case Mesh_component_mode::face:   shrink_facets  (*geometry, entry); break;
             case Mesh_component_mode::object: break;
             default:                          break;
         }
-        flush_entry(geometry->get_mesh(), m_mode, entry);
+        flush_entry(*geometry, m_mode, entry);
     }
 }
 #pragma endregion Grow / Shrink
@@ -1114,6 +1389,7 @@ void Mesh_component_selection::set_after_operation(
     entry.vertices = vertices;
     entry.facets   = facets;
     entry.edges    = edges;
+    flush_corners(*after_geometry, m_mode, entry); // an operation remaps no corners
 }
 
 auto Mesh_component_selection::is_empty() const -> bool
@@ -1134,6 +1410,7 @@ auto Mesh_component_selection::has_live_mode_selection() const -> bool
     for (const Mesh_component_entry& entry : m_entries) {
         const bool has_mode_set =
             ((m_mode == Mesh_component_mode::vertex) && !entry.vertices.empty()) ||
+            ((m_mode == Mesh_component_mode::corner) && !entry.corners .empty()) ||
             ((m_mode == Mesh_component_mode::edge  ) && !entry.edges   .empty()) ||
             ((m_mode == Mesh_component_mode::face  ) && !entry.facets  .empty());
         if (has_mode_set && is_live(entry)) {

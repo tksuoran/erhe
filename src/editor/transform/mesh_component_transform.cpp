@@ -297,8 +297,8 @@ auto Mesh_component_transform::gather(App_context& context, const Scalar_topolog
         return false;
     }
     const Mesh_component_mode mode = selection->get_mode();
-    if (mode == Mesh_component_mode::object) {
-        return false;
+    if (!is_topology_edit_mode(mode)) {
+        return false; // corner mode moves no points
     }
 
     selection->prune();
@@ -762,9 +762,7 @@ void Mesh_component_transform::commit(App_context& context)
                     Mesh_component_entry&       rebuilt_entry = selection->find_or_create_entry(mesh, group.primitive_index, rebuilt_geometry);
                     const Mesh_component_entry* edited        = selection->find_entry(mesh, group.primitive_index, group.geometry);
                     if (edited != nullptr) {
-                        rebuilt_entry.vertices = edited->vertices;
-                        rebuilt_entry.facets   = edited->facets;
-                        rebuilt_entry.edges    = edited->edges;
+                        rebuilt_entry.copy_components(*edited);
                     }
                 }
                 group.geometry = rebuilt_geometry;
@@ -1084,9 +1082,7 @@ void Mesh_component_transform::fork_group(App_context& context, Group& group)
         Mesh_component_entry&       fork_entry = selection->find_or_create_entry(mesh, group.primitive_index, fork_geometry);
         const Mesh_component_entry* orig       = selection->find_entry(mesh, group.primitive_index, old_geometry);
         if (orig != nullptr) {
-            fork_entry.vertices = orig->vertices;
-            fork_entry.facets   = orig->facets;
-            fork_entry.edges    = orig->edges;
+            fork_entry.copy_components(*orig);
         }
     }
 
@@ -1158,10 +1154,7 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     // post-extrude selection sets (the moved duplicates / re-pointed facets). The
     // original-geometry entry goes dormant; is_live() follows the mesh's current
     // geometry, so the selection survives the extrude and its undo.
-    Mesh_component_entry& extrude_entry = selection->find_or_create_entry(mesh, group.primitive_index, extrude.geometry);
-    extrude_entry.vertices = extrude.selection_vertices;
-    extrude_entry.edges    = extrude.selection_edges;
-    extrude_entry.facets   = extrude.selection_facets;
+    selection->set_after_operation(mesh, group.primitive_index, extrude.geometry, extrude.selection_vertices, extrude.selection_facets, extrude.selection_edges);
 
     // Redirect the group to move the extruded (duplicate + interior) vertices. They
     // start coincident with their originals; capture that as the move's start state.

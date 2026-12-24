@@ -299,7 +299,8 @@ public:
 {
     Alignment result{};
     const Mesh_component_mode mode = selection.get_mode();
-    if (mode == Mesh_component_mode::object) {
+    if (!is_topology_edit_mode(mode)) {
+        log_operations->info("Align needs Point, Edge or Face mode");
         return result;
     }
 
@@ -641,6 +642,10 @@ auto Operations::resolve_operation_items(
     if (is_component_selection_active()) {
         if (!selection_aware) {
             log_operations->info("Operation is not available while a mesh-component selection is active");
+            return false;
+        }
+        if (!is_topology_edit_mode(m_context.mesh_component_selection->get_mode()) && m_context.mesh_component_selection->has_live_mode_selection()) {
+            log_operations->info("Operation is not available in Corner mode: it needs Point, Edge or Face mode");
             return false;
         }
         // Gather the distinct nodes carrying a live component selection.
@@ -1370,7 +1375,8 @@ void Operations::imgui()
     // and stay enabled, operating on just the selected facets.
     const bool component_active     = is_component_selection_active();
     const auto has_selection_mode   = ((selected_mesh_count >= 1) && !component_active) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
-    const auto selection_aware_mode = (component_active || (selected_mesh_count >= 1)) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
+    const bool corner_mode_active   = component_active && !is_topology_edit_mode(m_context.mesh_component_selection->get_mode()) && m_context.mesh_component_selection->has_live_mode_selection();
+    const auto selection_aware_mode = (!corner_mode_active && (component_active || (selected_mesh_count >= 1))) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
 
     // Blender Select More / Select Less. Enabled only with a non-empty component
     // selection (component_active), since they grow/shrink that selection by one
@@ -1395,13 +1401,9 @@ void Operations::imgui()
         (component_selection_non_empty && (current_component_mode == Mesh_component_mode::vertex)) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
     const auto edge_component_mode =
         (component_selection_non_empty && (current_component_mode == Mesh_component_mode::edge)) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
-    // Merge reads the vertices of any component mode's set.
-    const bool is_mesh_component_mode =
-        (current_component_mode == Mesh_component_mode::vertex) ||
-        (current_component_mode == Mesh_component_mode::edge)   ||
-        (current_component_mode == Mesh_component_mode::face);
+    // Merge reads the vertices of a point, edge or face selection.
     const auto merge_component_mode =
-        (component_selection_non_empty && is_mesh_component_mode) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
+        (component_selection_non_empty && is_topology_edit_mode(current_component_mode)) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
 
     const auto attach_mode     = can_attach_to_active() ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
     const auto align_mode      = can_align()      ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
@@ -1576,7 +1578,7 @@ void Operations::imgui()
                 subdivide_edges();
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("Splits the selected edges (face mode: the facets' edges; vertex mode: the edges between selected vertices) and fills the facets");
+                ImGui::SetTooltip("Splits the selected edges (face mode: the facets' edges; point mode: the edges between selected points) and fills the facets");
             }
             ImGui::PushID("subdivide_edges");
             ImGui::SliderInt  ("Cuts",       &m_subdivide_edges_options.cuts, 1, 100);
@@ -1612,7 +1614,7 @@ void Operations::imgui()
                 bevel_edges();
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("Bevels the selected edges (vertex mode: the edges between selected vertices) by the amount below, with the segments and profile below (Ctrl+B in a viewport runs it interactively)");
+                ImGui::SetTooltip("Bevels the selected edges (point mode: the edges between selected points) by the amount below, with the segments and profile below (Ctrl+B in a viewport runs it interactively)");
             }
             ImGui::PushID("bevel");
             ImGui::DragFloat("Amount", &m_bevel_options.amount, 0.001f, 0.0f, 1000.0f, "%.4f");
@@ -1701,7 +1703,7 @@ void Operations::imgui()
                 flip_normals();
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("Reverses the winding of the selected faces (vertex / edge mode: the faces whose vertices / edges are all selected)");
+                ImGui::SetTooltip("Reverses the winding of the selected faces (point / edge mode: the faces whose points / edges are all selected)");
             }
         }
         if (visible("Recalculate Outside")) {
@@ -3164,8 +3166,8 @@ namespace {
 {
     const Mesh_component_selection* mesh_component_selection = context.mesh_component_selection;
     const Mesh_component_mode mode = (mesh_component_selection != nullptr) ? mesh_component_selection->get_mode() : Mesh_component_mode::object;
-    if ((mode != Mesh_component_mode::vertex) && (mode != Mesh_component_mode::edge) && (mode != Mesh_component_mode::face)) {
-        log_operations->info("{} needs a mesh component mode (vertex, edge or face)", operation_name);
+    if (!is_topology_edit_mode(mode)) {
+        log_operations->info("{} needs Point, Edge or Face mode", operation_name);
         return false;
     }
     if (!mesh_component_selection->has_live_mode_selection()) {
@@ -3452,7 +3454,7 @@ auto Operations::connect_vertex_path() -> bool
     const Mesh_component_selection* mesh_component_selection = m_context.mesh_component_selection;
     const Mesh_component_mode mode = (mesh_component_selection != nullptr) ? mesh_component_selection->get_mode() : Mesh_component_mode::object;
     if (mode == Mesh_component_mode::face) {
-        log_operations->info("Connect vertex path needs vertex or edge mode");
+        log_operations->info("Connect vertex path needs Point or Edge mode");
         return false;
     }
     if (!has_component_mode_selection(m_context, "Connect vertex path")) {
@@ -3662,7 +3664,7 @@ auto Operations::rip_vertices(
     const Mesh_component_selection* mesh_component_selection = m_context.mesh_component_selection;
     const Mesh_component_mode mode = (mesh_component_selection != nullptr) ? mesh_component_selection->get_mode() : Mesh_component_mode::object;
     if ((mode != Mesh_component_mode::vertex) && (mode != Mesh_component_mode::edge)) {
-        log_operations->info("Rip needs vertex or edge mode");
+        log_operations->info("Rip needs Point or Edge mode");
         return false;
     }
     if (!has_component_mode_selection(m_context, "Rip")) {

@@ -25,7 +25,7 @@ class App_message_bus;
 
 // Selection granularity for the Mesh_component_selection_tool.
 //   object - whole mesh / node selection (the existing Selection handles it)
-//   vertex - mesh vertices (points)
+//   vertex - mesh vertices ("Point" in the UI)
 //   edge   - mesh edges (vertex pairs)
 //   face   - mesh facets (polygons)
 enum class Mesh_component_mode {
@@ -37,22 +37,26 @@ enum class Mesh_component_mode {
     // so exactly one selection granularity is active at a time and a viewport
     // click has a single unambiguous owner. Mesh_component_selection_tool
     // ignores it; Bone_visualization and the object Selection handle it.
-    bone   = 4
+    bone   = 4,
+    corner = 5  // facet corners; appended, so the other values stay
 };
 
-[[nodiscard]] auto c_str(Mesh_component_mode mode) -> const char*;
+[[nodiscard]] auto c_str(Mesh_component_mode mode) -> const char*; // the UI name
 
 // True only for the granularities that address mesh sub-components
-// (vertex / edge / face). Object and bone are both "not a mesh component mode":
+// (vertex / corner / edge / face). Object and bone are both "not a mesh component mode":
 // object is handled by the object Selection, bone by the bone selection path.
 // Guards must test this rather than `== object`, or bone would fall through into
 // the mesh-component machinery.
 [[nodiscard]] auto is_mesh_component_mode(Mesh_component_mode mode) -> bool;
 
+// The modes (vertex / edge / face) whose selection moves points and feeds the topology edits; corner mode does neither.
+[[nodiscard]] auto is_topology_edit_mode(Mesh_component_mode mode) -> bool;
+
 // How a mode switch converts the selection (doc/editor/mesh_component_selection.md
 // "Flush and mode conversion").
-//   flush  - keep the new mode's set and derive the other two from it
-//   expand - going up (vertex -> edge -> face) select every element touching the
+//   flush  - keep the new mode's set and derive the others from it
+//   expand - going up (corner -> vertex -> edge -> face) select every element touching the
 //            old mode's selection; going down keep only the elements completely
 //            surrounded by it; then flush
 enum class Mode_conversion : unsigned int {
@@ -79,7 +83,7 @@ using Mesh_edge_key = std::pair<GEO::index_t, GEO::index_t>;
 
 // The walk a loop / ring select runs from a picked edge
 // (doc/plans/mesh_modeling.md section 4.1). The edge kinds yield edges and
-// apply in vertex and edge mode; face_loop yields facets and applies in face
+// apply in vertex, corner and edge mode; face_loop yields facets and applies in face
 // mode.
 enum class Loop_kind : unsigned int {
     edge_loop     = 0,
@@ -185,6 +189,7 @@ public:
     Component_set<GEO::index_t>             vertices       {};
     Component_set<GEO::index_t>             facets         {};
     Component_set<Mesh_edge_key>            edges          {};
+    Component_set<GEO::index_t>             corners        {};
 
     [[nodiscard]] auto is_empty() const -> bool;
     void               clear();
@@ -196,6 +201,10 @@ public:
     void toggle_facet (GEO::index_t facet);
     void add_edge     (GEO::index_t a, GEO::index_t b);
     void toggle_edge  (GEO::index_t a, GEO::index_t b);
+    void add_corner   (GEO::index_t corner);
+    void toggle_corner(GEO::index_t corner);
+    // The sets of another entry, whose Geometry has the same indices.
+    void copy_components(const Mesh_component_entry& other);
 };
 
 // One (mesh, primitive, Geometry) the selection commands act on (select all).
@@ -237,13 +246,10 @@ public:
     // Mode_conversion), so subscribers see the converted selection.
     void               set_mode(Mesh_component_mode mode, Mode_conversion conversion = Mode_conversion::flush);
 
-    // Derive, for every live entry, the two sets other than the current mode's
-    // from the current mode's set: vertex mode keeps the vertices, edges are
-    // those with both vertices selected, facets those with all vertices
-    // selected; edge mode keeps the edges, vertices are their end points,
-    // facets those with all edges selected; face mode keeps the facets and
-    // selects their edges and vertices. No-op outside component modes. Every
-    // selection command calls it after its write.
+    // Derive, for every live entry, the other sets from the current mode's
+    // (doc/editor/mesh_component_selection.md "Flush and mode conversion").
+    // No-op outside component modes. Every selection command calls it after
+    // its write.
     void               flush();
 
     // Select every element of every target in the current mode, then flush.
@@ -270,9 +276,9 @@ public:
     // Loop / ring select (doc/plans/mesh_modeling.md section 4.2): runs the
     // `kind` walk from edge_key on the target's Geometry and applies `action`
     // to the current mode's set of the target's entry, then flushes. Vertex
-    // mode takes the walked edges' vertices, edge mode the walked edges, face
-    // mode the walked facets; the edge kinds apply in vertex and edge mode,
-    // face_loop in face mode only. Returns the number of walked elements, 0
+    // mode takes the walked edges' vertices, corner mode their corners, edge
+    // mode the walked edges, face mode the walked facets; the edge kinds apply
+    // in vertex, corner and edge mode, face_loop in face mode only. Returns the number of walked elements, 0
     // (changing nothing) when the kind does not apply in the current mode, the
     // walk is empty, or the Geometry lacks connectivity (logged as a warning).
     auto select_loop(
@@ -291,6 +297,10 @@ public:
         erhe::geometry::Edge_loop_delimit delimit
     ) -> bool;
 
+    // The corners the selection names: those the current mode's set of the entry stands for. Clears and fills
+    // out_corners, ascending, each once; empty outside component modes and for an entry that is not live.
+    void get_selected_corners(const Mesh_component_entry& entry, std::vector<GEO::index_t>& out_corners) const;
+
     // Entry lookup keyed by (mesh, primitive_index, geometry).
     [[nodiscard]] auto find_entry(
         const std::shared_ptr<erhe::scene::Mesh>&        mesh,
@@ -305,7 +315,7 @@ public:
 
     void               clear_all();
     [[nodiscard]] auto is_empty() const -> bool;
-    // True when a mesh component mode (vertex / edge / face) is active and a
+    // True when a mesh component mode (vertex / corner / edge / face) is active and a
     // live entry has a non-empty set of that mode: the state in which the
     // component delete / dissolve commands act (Delete, Ctrl+X) and the
     // object Selection's delete / cut commands do not.
@@ -387,6 +397,7 @@ private:
 
     // Loop select scratch (cleared at use, capacity kept).
     std::vector<GEO::index_t>         m_loop_elements{};
+    std::vector<GEO::index_t>         m_loop_corners {}; // of one walked edge
 
     // Select linked scratch (cleared at use, capacity kept).
     std::vector<GEO::index_t>         m_seed_vertices  {};

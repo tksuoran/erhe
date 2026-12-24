@@ -9845,11 +9845,11 @@
     "name": "get_joint_constraint_state"
   },
   {
-    "description": "Set the selection granularity (object / vertex / edge / face / bone). vertex/edge/face are required before select_mesh_components and Align / Add Joint. bone makes skeleton bones pickable in the viewport: a click selects the joint Node the bone stands for, through the ordinary selection. Switching into vertex / edge / face converts the component selection: flush (default) keeps the new mode's elements and derives the rest; expand selects every element touching the selection going up (vertex -> edge -> face) and keeps only elements completely surrounded by it going down.",
+    "description": "Set the selection granularity (object / vertex / corner / edge / face / bone; the editor UI calls vertex mode Point, and \"point\" is accepted for it). vertex/edge/face are required before Align / Add Joint. bone makes skeleton bones pickable in the viewport: a click selects the joint Node the bone stands for, through the ordinary selection. corner selects facet corners, each with its own normal and tangent; its selection moves no points and topology edits decline. Switching into vertex / corner / edge / face converts the component selection: flush (default) keeps the new mode's elements and derives the rest; expand selects every element touching the selection going up (corner -> vertex -> edge -> face) and keeps only elements completely surrounded by it going down.",
     "inputSchema": {
       "properties": {
         "conversion": {
-          "description": "How the component selection converts when switching into vertex / edge / face: flush (default) or expand",
+          "description": "How the component selection converts when switching into vertex / corner / edge / face: flush (default) or expand",
           "enum": [
             "flush",
             "expand"
@@ -9857,10 +9857,12 @@
           "type": "string"
         },
         "mode": {
-          "description": "Selection granularity: object, vertex, edge, face, or bone (skeleton bones)",
+          "description": "Selection granularity: object, vertex (or point), corner, edge, face, or bone (skeleton bones)",
           "enum": [
             "object",
             "vertex",
+            "point",
+            "corner",
             "edge",
             "face",
             "bone"
@@ -9876,9 +9878,16 @@
     "name": "set_mesh_component_mode"
   },
   {
-    "description": "Select sub-components (vertices / edges / faces) of a node's mesh, addressed by Geogram indices into its render geometry. extend=false (default) replaces the whole component selection first; extend=true accumulates (use it to add a second node's component for Align / Add Joint). Indices are validated against the geometry. Edges are [v0, v1] vertex-index pairs. The selection is then flushed from the active mode: in face mode the facets' edges and vertices are selected too, in edge mode the edges' vertices, in vertex mode the edges and facets whose vertices are all selected (elements of another kind than the mode are replaced by the derived ones).",
+    "description": "Select sub-components (vertices / corners / edges / faces) of a node's mesh, addressed by Geogram indices into its render geometry. extend=false (default) replaces the whole component selection first; extend=true accumulates (use it to add a second node's component for Align / Add Joint). Indices are validated against the geometry. Edges are [v0, v1] vertex-index pairs. The selection is then flushed from the active mode: in face mode the facets' edges and vertices are selected too, in edge mode the edges' vertices, in vertex mode the edges and facets whose vertices are all selected, in corner mode the corners' vertices and the edges and facets whose corners are all selected; every other mode selects the corners it names (elements of another kind than the mode are replaced by the derived ones).",
     "inputSchema": {
       "properties": {
+        "corners": {
+          "description": "Facet corner indices to select (get_mesh_corner_frames lists a mesh's corners with their vertex and facet)",
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
         "edges": {
           "description": "Edges as [v0, v1] vertex-index pairs",
           "items": {
@@ -9907,6 +9916,8 @@
           "enum": [
             "object",
             "vertex",
+            "point",
+            "corner",
             "edge",
             "face"
           ],
@@ -9944,7 +9955,7 @@
     "name": "select_mesh_components"
   },
   {
-    "description": "Get the current mesh-component selection: mode plus each entry's node, primitive index, selected vertices / edges / facets, and whether it is live.",
+    "description": "Get the current mesh-component selection: mode plus each entry's node, primitive index, selected vertices / edges / facets / corners, selected_corners (the corners the selection names in the active mode, ascending: what set_mesh_corner_frames takes to edit exactly the selection; empty in object mode), and whether it is live.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -9952,7 +9963,7 @@
     "name": "get_mesh_component_selection"
   },
   {
-    "description": "Blender Select More: grow the current mesh-component selection by one border ring, in the active mode (vertex / edge / face). No-op in object mode. Returns the resulting selection (same shape as get_mesh_component_selection).",
+    "description": "Blender Select More: grow the current mesh-component selection by one border ring, in the active mode (vertex / corner / edge / face). A corner's neighbours are the corners beside it in its facet and the other corners at its vertex. No-op in object mode. Returns the resulting selection (same shape as get_mesh_component_selection).",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -9960,7 +9971,7 @@
     "name": "grow_mesh_selection"
   },
   {
-    "description": "Blender Select Less: shrink the current mesh-component selection by dropping the components on its border, in the active mode (vertex / edge / face). No-op in object mode. Returns the resulting selection (same shape as get_mesh_component_selection).",
+    "description": "Blender Select Less: shrink the current mesh-component selection by dropping the components on its border, in the active mode (vertex / corner / edge / face). No-op in object mode. Returns the resulting selection (same shape as get_mesh_component_selection).",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -9968,7 +9979,7 @@
     "name": "shrink_mesh_selection"
   },
   {
-    "description": "Select every element of the target meshes in the active mode (vertex / edge / face), then flush (edges and facets follow from vertices, vertices and edges from facets). Targets: the given node's mesh when scene_name + node_id / node_name are given; otherwise the meshes of the current component selection plus the object-selected meshes that are component-selectable (content, not skinned, not lock_edit). Errors in object mode. Returns the resulting selection (same shape as get_mesh_component_selection).",
+    "description": "Select every element of the target meshes in the active mode (vertex / corner / edge / face), then flush (edges and facets follow from vertices, vertices and edges from facets). Targets: the given node's mesh when scene_name + node_id / node_name are given; otherwise the meshes of the current component selection plus the object-selected meshes that are component-selectable (content, not skinned, not lock_edit). Errors in object mode. Returns the resulting selection (same shape as get_mesh_component_selection).",
     "inputSchema": {
       "properties": {
         "node_id": {
@@ -9989,7 +10000,7 @@
     "name": "select_all_mesh_components"
   },
   {
-    "description": "Invert the mesh-component selection of every live entry in the active mode (vertex / edge / face), then flush. Errors in object mode. Returns the resulting selection (same shape as get_mesh_component_selection).",
+    "description": "Invert the mesh-component selection of every live entry in the active mode (vertex / corner / edge / face), then flush. Errors in object mode. Returns the resulting selection (same shape as get_mesh_component_selection).",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -9997,7 +10008,7 @@
     "name": "invert_mesh_selection"
   },
   {
-    "description": "Blender Select Linked: add the connected region (flood across edges) to the selection, then flush. from_selection=true floods from the vertices of every selected element; otherwise give scene_name + node_id / node_name + vertices (seed vertex indices, e.g. a facet's vertices for 'linked under the cursor'). Face mode adds the facets whose vertices all lie in the region. delimit_crease=true does not cross crease edges (edge_sharpness > 0). Errors in object mode and when the geometry has no connectivity. Returns the resulting selection (same shape as get_mesh_component_selection).",
+    "description": "Blender Select Linked: add the connected region (flood across edges) to the selection, then flush. from_selection=true floods from the vertices of every selected element; otherwise give scene_name + node_id / node_name + vertices (seed vertex indices, e.g. a facet's vertices for 'linked under the cursor'). Face mode adds the facets whose vertices all lie in the region, corner mode the corners of those facets. delimit_crease=true does not cross crease edges (edge_sharpness > 0). Errors in object mode and when the geometry has no connectivity. Returns the resulting selection (same shape as get_mesh_component_selection).",
     "inputSchema": {
       "properties": {
         "delimit_crease": {
@@ -10037,7 +10048,7 @@
     "name": "select_linked_mesh_components"
   },
   {
-    "description": "Blender loop / ring select (Alt+click / Ctrl+Alt+click): run the kind walk from the edge [v0, v1] of one node's mesh primitive and apply action to the current mode's set, then flush. edge_loop, edge_ring and boundary_loop yield edges and apply in vertex mode (their vertices) and edge mode; face_loop yields facets and applies in face mode only. delimit_crease (default true) stops an edge loop at crease edges (edge_sharpness > 0); an edge loop always stops at outer corners. Errors in object mode, when the kind does not apply in the mode, when [v0, v1] is not an edge and when the geometry has no connectivity. Returns the resulting selection (same shape as get_mesh_component_selection) plus walked, the number of elements the walk yielded (0 changes nothing).",
+    "description": "Blender loop / ring select (Alt+click / Ctrl+Alt+click): run the kind walk from the edge [v0, v1] of one node's mesh primitive and apply action to the current mode's set, then flush. edge_loop, edge_ring and boundary_loop yield edges and apply in vertex mode (their vertices), corner mode (the corners at their ends in the facets beside them) and edge mode; face_loop yields facets and applies in face mode only. delimit_crease (default true) stops an edge loop at crease edges (edge_sharpness > 0); an edge loop always stops at outer corners. Errors in object mode, when the kind does not apply in the mode, when [v0, v1] is not an edge and when the geometry has no connectivity. Returns the resulting selection (same shape as get_mesh_component_selection) plus walked, the number of elements the walk yielded (0 changes nothing).",
     "inputSchema": {
       "properties": {
         "action": {
@@ -10106,7 +10117,7 @@
     "name": "get_id_range_mapping"
   },
   {
-    "description": "Debug/test: drive a region select (box or paint brush) over an explicit viewport-pixel rectangle, bypassing the mouse. Sets the component mode (default face). Face mode requests a GPU id-buffer scan and commits the visible faces a few frames later; vertex and edge mode project every vertex of the visible content meshes of the last hovered viewport (the first viewport when none was hovered) on the CPU and select the vertices inside the region, or the edges whose both endpoints are inside, through the mesh (no occlusion), on the next frame. Poll get_mesh_component_selection afterwards. x,y,width,height are in viewport pixels; is_brush masks to a disk of brush_radius centered in the rect.",
+    "description": "Debug/test: drive a region select (box or paint brush) over an explicit viewport-pixel rectangle, bypassing the mouse. Sets the component mode (default face). Face mode requests a GPU id-buffer scan and commits the visible faces a few frames later; vertex, corner and edge mode project every vertex (corner mode: every corner mark) of the visible content meshes of the last hovered viewport (the first viewport when none was hovered) on the CPU and select the vertices or corners inside the region, or the edges whose both endpoints are inside, through the mesh (no occlusion), on the next frame. Poll get_mesh_component_selection afterwards. x,y,width,height are in viewport pixels; is_brush masks to a disk of brush_radius centered in the rect.",
     "inputSchema": {
       "properties": {
         "brush_radius": {
@@ -10125,6 +10136,8 @@
           "description": "Component mode to select in (default face)",
           "enum": [
             "vertex",
+            "point",
+            "corner",
             "edge",
             "face"
           ],
@@ -15917,7 +15930,7 @@
     "name": "get_transform_rotation"
   },
   {
-    "description": "Report what the Geometry Spreadsheet window shows (doc/editor/geometry_spreadsheet.md): its target (node, primitive index, follow_selection or pinned), the domain tab (Vertex / Corner / Facet / Edge), the element and row counts, the sort column, the row filter (all, or selected: the \"Selected Only\" checkbox), the columns (label, whether editable, and for attribute columns the Mesh_attributes member name and component), the row ranges the list clipper drew in the last frame, and the cell text of rows exactly as the window formats it (null for an element without a value), with whether each row is selected (the mesh component selection in the Vertex / Facet / Edge tabs, the window's own corner selection in the Corner tab). Rows are addressable for imgui_click as \"row <element>\". Rows default to those drawn last frame; first_row / row_count read any range (at most 256 rows). The target is resolved at call time, so it follows the selection even while the window is hidden; drawn_ranges is empty unless the window is visible. Show the window with set_window_visibility (title \"Geometry Spreadsheet\"), pick a tab with imgui_click on the tab label.",
+    "description": "Report what the Geometry Spreadsheet window shows (doc/editor/geometry_spreadsheet.md): its target (node, primitive index, follow_selection or pinned), the domain tab (Vertex / Corner / Facet / Edge), the element and row counts, the sort column, the row filter (all, or selected: the \"Selected Only\" checkbox), the columns (label, whether editable, and for attribute columns the Mesh_attributes member name and component), the row ranges the list clipper drew in the last frame, and the cell text of rows exactly as the window formats it (null for an element without a value), with whether each row is selected (the mesh component selection). Rows are addressable for imgui_click as \"row <element>\". Rows default to those drawn last frame; first_row / row_count read any range (at most 256 rows). The target is resolved at call time, so it follows the selection even while the window is hidden; drawn_ranges is empty unless the window is visible. Show the window with set_window_visibility (title \"Geometry Spreadsheet\"), pick a tab with imgui_click on the tab label.",
     "inputSchema": {
       "properties": {
         "first_row": {

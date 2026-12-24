@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <set>
 #include <vector>
 
 namespace erhe::imgui    { class Imgui_windows; }
@@ -107,9 +106,7 @@ public:
     [[nodiscard]] auto get_row_filter     () const -> Spreadsheet_row_filter;
     void               set_row_filter     (Spreadsheet_row_filter row_filter);
 
-    // Whether `element` of the current domain is selected: the target's
-    // Mesh_component_selection entry for Vertex / Facet / Edge, the window's
-    // own corner selection for Corner.
+    // Whether `element` of the current domain is in the target's Mesh_component_selection entry.
     [[nodiscard]] auto is_element_selected(GEO::index_t element) -> bool;
 
     // The model as of the last drawn frame; call update_model() first to bring
@@ -177,7 +174,6 @@ private:
     Spreadsheet_row_filter           m_row_filter      {Spreadsheet_row_filter::all};
     bool                             m_row_filter_dirty{true};
     std::vector<GEO::index_t>        m_row_filter_scratch;
-    std::set<GEO::index_t>           m_corner_selection;   // the Corner tab's own row selection
     std::size_t                      m_anchor_row      {0}; // Shift+click range anchor, display order
     GEO::index_t                     m_hovered_element {GEO::NO_INDEX};
     Spreadsheet_domain               m_hovered_domain  {Spreadsheet_domain::vertex};

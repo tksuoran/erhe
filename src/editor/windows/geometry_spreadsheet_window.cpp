@@ -462,7 +462,7 @@ void Geometry_spreadsheet_window::imgui_table(const std::shared_ptr<erhe::scene:
     const ImVec4 absent_color = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
     std::array<char, 64> buffer{};
     // The selection entry is looked up once per frame; rows test membership.
-    const Mesh_component_entry* const entry           = (m_domain == Spreadsheet_domain::corner) ? nullptr : find_selection_entry(mesh);
+    const Mesh_component_entry* const entry           = find_selection_entry(mesh);
     const GEO::Mesh&                  geo_mesh        = m_model.get_geometry()->get_mesh();
     GEO::index_t                      hovered_element = GEO::NO_INDEX;
     std::size_t                       clicked_row     = 0;
@@ -514,7 +514,7 @@ void Geometry_spreadsheet_window::imgui_table(const std::shared_ptr<erhe::scene:
                 case Spreadsheet_domain::vertex: selected = (entry != nullptr) && entry->vertices.contains(element); break;
                 case Spreadsheet_domain::facet:  selected = (entry != nullptr) && entry->facets.contains(element); break;
                 case Spreadsheet_domain::edge:   selected = (entry != nullptr) && entry->edges.contains(make_edge_key(geo_mesh.edges.vertex(element, 0), geo_mesh.edges.vertex(element, 1))); break;
-                case Spreadsheet_domain::corner: selected = m_corner_selection.contains(element); break;
+                case Spreadsheet_domain::corner: selected = (entry != nullptr) && entry->corners.contains(element); break;
                 default: break;
             }
             ImGui::TableSetColumnIndex(0);
@@ -616,15 +616,13 @@ auto Geometry_spreadsheet_window::is_element_selected(const GEO::index_t element
     if (!geometry) {
         return false;
     }
-    if (m_domain == Spreadsheet_domain::corner) {
-        return m_corner_selection.contains(element);
-    }
     const Mesh_component_entry* entry = find_selection_entry(m_target_mesh.lock());
     if (entry == nullptr) {
         return false;
     }
     switch (m_domain) {
         case Spreadsheet_domain::vertex: return entry->vertices.contains(element);
+        case Spreadsheet_domain::corner: return entry->corners.contains(element);
         case Spreadsheet_domain::facet:  return entry->facets.contains(element);
         case Spreadsheet_domain::edge: {
             const GEO::Mesh& geo_mesh = geometry->get_mesh();
@@ -645,13 +643,12 @@ void Geometry_spreadsheet_window::update_row_filter(const std::shared_ptr<erhe::
     }
     const std::shared_ptr<erhe::geometry::Geometry>& geometry = m_model.get_geometry();
     m_row_filter_scratch.clear();
-    if (m_domain == Spreadsheet_domain::corner) {
-        m_row_filter_scratch.assign(m_corner_selection.begin(), m_corner_selection.end());
-    } else if (geometry) {
+    if (geometry) {
         const Mesh_component_entry* entry = find_selection_entry(mesh);
         if (entry != nullptr) {
             switch (m_domain) {
                 case Spreadsheet_domain::vertex: m_row_filter_scratch.assign(entry->vertices.begin(), entry->vertices.end()); break;
+                case Spreadsheet_domain::corner: m_row_filter_scratch.assign(entry->corners.begin(), entry->corners.end()); break;
                 case Spreadsheet_domain::facet:  m_row_filter_scratch.assign(entry->facets.begin(), entry->facets.end()); break;
                 case Spreadsheet_domain::edge: {
                     if (geometry->has_edge_connectivity()) {
@@ -682,35 +679,14 @@ void Geometry_spreadsheet_window::on_row_clicked(const std::shared_ptr<erhe::sce
     const std::size_t first     = std::min(std::min(m_anchor_row, row), last_row);
     const std::size_t last      = std::min(std::max(m_anchor_row, row), last_row);
 
-    if (m_domain == Spreadsheet_domain::corner) {
-        // Corners are no component kind of Mesh_component_selection; the Corner
-        // tab keeps its own row selection.
-        if (shift) {
-            for (std::size_t r = first; r <= last; ++r) {
-                m_corner_selection.insert(m_model.get_row_element(m_domain, r));
-            }
-        } else if (ctrl) {
-            if (m_corner_selection.erase(element) == 0) {
-                m_corner_selection.insert(element);
-            }
-        } else {
-            m_corner_selection.clear();
-            m_corner_selection.insert(element);
-        }
-        if (!shift) {
-            m_anchor_row = row;
-        }
-        m_row_filter_dirty = true;
-        return;
-    }
-
-    // Vertex / Facet / Edge rows are the mesh component selection: the click
+    // Rows are the mesh component selection: the click
     // switches to the matching component mode so the viewport shows it, and
     // edits the target's entry with the viewport click rules (plain click
     // replaces, Ctrl toggles; Shift adds the display-order range).
     Mesh_component_selection& selection = *m_context.mesh_component_selection;
     const Mesh_component_mode mode =
         (m_domain == Spreadsheet_domain::vertex) ? Mesh_component_mode::vertex :
+        (m_domain == Spreadsheet_domain::corner) ? Mesh_component_mode::corner :
         (m_domain == Spreadsheet_domain::facet)  ? Mesh_component_mode::face   :
                                                    Mesh_component_mode::edge;
     selection.set_mode(mode);
@@ -733,6 +709,10 @@ void Geometry_spreadsheet_window::select_element(Mesh_component_entry& entry, co
     switch (m_domain) {
         case Spreadsheet_domain::vertex: {
             if (op == Row_select_op::toggle) { entry.toggle_vertex(element); } else { entry.add_vertex(element); }
+            break;
+        }
+        case Spreadsheet_domain::corner: {
+            if (op == Row_select_op::toggle) { entry.toggle_corner(element); } else { entry.add_corner(element); }
             break;
         }
         case Spreadsheet_domain::facet: {
@@ -773,6 +753,10 @@ void Geometry_spreadsheet_window::set_hovered_element(const std::shared_ptr<erhe
             tool->set_external_hover(mesh, geometry, Mesh_component_mode::vertex, element, 0, 0);
             break;
         }
+        case Spreadsheet_domain::corner: {
+            tool->set_external_hover(mesh, geometry, Mesh_component_mode::corner, element, 0, 0);
+            break;
+        }
         case Spreadsheet_domain::facet: {
             tool->set_external_hover(mesh, geometry, Mesh_component_mode::face, element, 0, 0);
             break;
@@ -783,7 +767,6 @@ void Geometry_spreadsheet_window::set_hovered_element(const std::shared_ptr<erhe
             break;
         }
         default: {
-            // A corner is no component kind the viewport highlights.
             tool->clear_external_hover();
             break;
         }
@@ -795,16 +778,13 @@ void Geometry_spreadsheet_window::gather_selected_elements(const std::shared_ptr
 {
     out.clear();
     const std::shared_ptr<erhe::geometry::Geometry>& geometry = m_model.get_geometry();
-    if (m_domain == Spreadsheet_domain::corner) {
-        out.assign(m_corner_selection.begin(), m_corner_selection.end());
-        return;
-    }
     const Mesh_component_entry* entry = find_selection_entry(mesh);
     if (!geometry || (entry == nullptr)) {
         return;
     }
     switch (m_domain) {
         case Spreadsheet_domain::vertex: out.assign(entry->vertices.begin(), entry->vertices.end()); break;
+        case Spreadsheet_domain::corner: out.assign(entry->corners.begin(), entry->corners.end()); break;
         case Spreadsheet_domain::facet:  out.assign(entry->facets.begin(), entry->facets.end()); break;
         case Spreadsheet_domain::edge: {
             if (geometry->has_edge_connectivity()) {

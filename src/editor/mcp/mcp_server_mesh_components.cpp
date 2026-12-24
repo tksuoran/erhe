@@ -293,7 +293,7 @@ auto Mcp_server::action_set_mesh_component_mode(const json& args) -> std::string
     }
     const std::string mode_str = args.value("mode", "");
     if (!is_valid_mesh_component_mode(mode_str)) {
-        return make_error_content("mode is required (object, vertex, edge, face)");
+        return make_error_content("mode is required (object, vertex, corner, edge, face, bone)");
     }
     const std::string conversion_str = args.value("conversion", "flush");
     Mode_conversion conversion = Mode_conversion::flush;
@@ -303,7 +303,7 @@ auto Mcp_server::action_set_mesh_component_mode(const json& args) -> std::string
         return make_error_content("conversion must be flush or expand: " + conversion_str);
     }
     m_context.mesh_component_selection->set_mode(parse_mesh_component_mode(mode_str, Mesh_component_mode::object), conversion);
-    return make_json_content({{"mode", mode_str}, {"conversion", conversion_str}}).dump();
+    return make_json_content({{"mode", mesh_component_mode_lc(m_context.mesh_component_selection->get_mode())}, {"conversion", conversion_str}}).dump();
 }
 
 auto Mcp_server::action_select_mesh_components(const json& args) -> std::string
@@ -342,7 +342,7 @@ auto Mcp_server::action_select_mesh_components(const json& args) -> std::string
     if (args.contains("mode")) {
         const std::string mode_str = args.value("mode", "");
         if (!is_valid_mesh_component_mode(mode_str)) {
-            return make_error_content("Invalid mode: " + mode_str + " (object, vertex, edge, face)");
+            return make_error_content("Invalid mode: " + mode_str + " (object, vertex, corner, edge, face, bone)");
         }
         selection->set_mode(parse_mesh_component_mode(mode_str, Mesh_component_mode::object));
     }
@@ -389,8 +389,17 @@ auto Mcp_server::action_select_mesh_components(const json& args) -> std::string
             entry.add_facet(facet);
         }
     }
-    // As every selection command: derive the other two sets from the current
-    // mode's set (an edge selects its vertices, a facet its edges and vertices).
+    if (args.contains("corners") && args["corners"].is_array()) {
+        const GEO::index_t corner_count = geo_mesh.facet_corners.nb();
+        for (const auto& c : args["corners"]) {
+            const GEO::index_t corner = c.get<GEO::index_t>();
+            if (corner >= corner_count) {
+                return make_error_content("Corner index out of range: " + std::to_string(corner) + " >= " + std::to_string(corner_count));
+            }
+            entry.add_corner(corner);
+        }
+    }
+    // As every selection command: derive the other sets from the current mode's.
     selection->flush();
 
     return make_json_content({
@@ -400,7 +409,8 @@ auto Mcp_server::action_select_mesh_components(const json& args) -> std::string
         {"mode",            mesh_component_mode_lc(selection->get_mode())},
         {"vertices",        entry.vertices.size()},
         {"edges",           entry.edges.size()},
-        {"facets",          entry.facets.size()}
+        {"facets",          entry.facets.size()},
+        {"corners",         entry.corners.size()}
     }).dump();
 }
 
@@ -423,12 +433,20 @@ namespace {
         for (const Mesh_edge_key& e : entry.edges) {
             edges.push_back(json::array({e.first, e.second}));
         }
+        json corners = json::array();
+        for (const GEO::index_t corner : entry.corners) {
+            corners.push_back(corner);
+        }
+        std::vector<GEO::index_t> selected_corners;
+        selection.get_selected_corners(entry, selected_corners);
         json entry_json = {
-            {"primitive_index", entry.primitive_index},
-            {"live",            selection.is_live(entry)},
-            {"vertices",        vertices},
-            {"edges",           edges},
-            {"facets",          facets}
+            {"primitive_index",  entry.primitive_index},
+            {"live",             selection.is_live(entry)},
+            {"vertices",         vertices},
+            {"edges",            edges},
+            {"facets",           facets},
+            {"corners",          corners},
+            {"selected_corners", selected_corners}
         };
         const std::shared_ptr<erhe::scene::Mesh> mesh = entry.mesh.lock();
         if (mesh) {
@@ -487,7 +505,7 @@ auto Mcp_server::action_select_all_mesh_components(const json& args) -> std::str
         return make_error_content("Mesh component selection not available");
     }
     if (!is_mesh_component_mode(selection->get_mode())) {
-        return make_error_content("select_all_mesh_components needs a vertex, edge or face mode (set_mesh_component_mode)");
+        return make_error_content("select_all_mesh_components needs a vertex, corner, edge or face mode (set_mesh_component_mode)");
     }
     std::vector<Mesh_component_target> targets;
     if (args.contains("node_id") || args.contains("node_name")) {
@@ -520,7 +538,7 @@ auto Mcp_server::action_invert_mesh_selection(const json& args) -> std::string
         return make_error_content("Mesh component selection not available");
     }
     if (!is_mesh_component_mode(selection->get_mode())) {
-        return make_error_content("invert_mesh_selection needs a vertex, edge or face mode (set_mesh_component_mode)");
+        return make_error_content("invert_mesh_selection needs a vertex, corner, edge or face mode (set_mesh_component_mode)");
     }
     selection->invert();
     return query_mesh_component_selection(args);
@@ -533,7 +551,7 @@ auto Mcp_server::action_select_linked_mesh_components(const json& args) -> std::
         return make_error_content("Mesh component selection not available");
     }
     if (!is_mesh_component_mode(selection->get_mode())) {
-        return make_error_content("select_linked_mesh_components needs a vertex, edge or face mode (set_mesh_component_mode)");
+        return make_error_content("select_linked_mesh_components needs a vertex, corner, edge or face mode (set_mesh_component_mode)");
     }
     const erhe::geometry::Region_delimit delimit = args.value("delimit_crease", false)
         ? erhe::geometry::Region_delimit::crease
@@ -594,7 +612,7 @@ auto Mcp_server::action_select_mesh_loop(const json& args) -> std::string
         return make_error_content("Mesh component selection not available");
     }
     if (!is_mesh_component_mode(selection->get_mode())) {
-        return make_error_content("select_mesh_loop needs a vertex, edge or face mode (set_mesh_component_mode)");
+        return make_error_content("select_mesh_loop needs a vertex, corner, edge or face mode (set_mesh_component_mode)");
     }
     const std::string kind_str = args.value("kind", "edge_loop");
     Loop_kind kind = Loop_kind::edge_loop;
@@ -607,7 +625,7 @@ auto Mcp_server::action_select_mesh_loop(const json& args) -> std::string
     }
     const bool face_mode = (selection->get_mode() == Mesh_component_mode::face);
     if ((kind == Loop_kind::face_loop) != face_mode) {
-        return make_error_content("kind " + kind_str + " does not apply in " + mesh_component_mode_lc(selection->get_mode()) + " mode (face_loop: face mode; the edge kinds: vertex and edge mode)");
+        return make_error_content("kind " + kind_str + " does not apply in " + mesh_component_mode_lc(selection->get_mode()) + " mode (face_loop: face mode; the edge kinds: vertex, corner and edge mode)");
     }
     const std::string action_str = args.value("action", "replace");
     Select_action action = Select_action::replace;
@@ -736,14 +754,14 @@ auto Mcp_server::action_debug_region_select(const json& args) -> std::string
     const bool  replace      = args.value("replace", true);
     const bool  subtract     = args.value("subtract", false);
     const std::string mode_str = args.value("mode", "face");
-    if ((mode_str != "vertex") && (mode_str != "edge") && (mode_str != "face")) {
-        return make_error_content("mode must be vertex, edge or face: " + mode_str);
+    if (!is_mesh_component_mode(parse_mesh_component_mode(mode_str, Mesh_component_mode::object))) {
+        return make_error_content("mode must be vertex, corner, edge or face: " + mode_str);
     }
     if ((width <= 0) || (height <= 0)) {
         return make_error_content("width and height (viewport pixels) are required and must be > 0");
     }
-    // Face mode resolves the id-buffer scan to facets; Vertex / Edge mode
-    // projects the vertices on the CPU (doc/editor/mesh_component_selection.md
+    // Face mode resolves the id-buffer scan to facets; the other modes
+    // project the vertices or corner marks on the CPU (doc/editor/mesh_component_selection.md
     // section 7).
     m_context.mesh_component_selection->set_mode(parse_mesh_component_mode(mode_str, Mesh_component_mode::face));
     m_context.mesh_component_selection_tool->debug_region_select(x, y, width, height, is_brush, brush_radius, replace, subtract);
@@ -2384,7 +2402,7 @@ auto Mcp_server::action_slide_mesh_components(const json& args) -> std::string
     if (m_context.transform_tool == nullptr) {
         return make_error_content("Transform tool not available");
     }
-    if ((m_context.mesh_component_selection == nullptr) || !is_mesh_component_mode(m_context.mesh_component_selection->get_mode())) {
+    if ((m_context.mesh_component_selection == nullptr) || !is_topology_edit_mode(m_context.mesh_component_selection->get_mode())) {
         return make_error_content("slide_mesh_components needs a mesh component mode (vertex, edge or face) with a live selection");
     }
     const std::string kind_str = args.value("kind", std::string{"edge"});
@@ -2458,7 +2476,7 @@ auto Mcp_server::action_loop_cut_mesh(const json& args) -> std::string
     if ((selection == nullptr) || (tool == nullptr)) {
         return make_error_content("Mesh component selection not available");
     }
-    if (!is_mesh_component_mode(selection->get_mode())) {
+    if (!is_topology_edit_mode(selection->get_mode())) {
         return make_error_content("loop_cut_mesh needs a vertex, edge or face mode (set_mesh_component_mode)");
     }
     const std::string scene_name = args.value("scene_name", "");
@@ -2545,7 +2563,7 @@ auto Mcp_server::action_knife_cut_mesh(const json& args) -> std::string
     if ((selection == nullptr) || (tool == nullptr)) {
         return make_error_content("Mesh component selection not available");
     }
-    if (!is_mesh_component_mode(selection->get_mode())) {
+    if (!is_topology_edit_mode(selection->get_mode())) {
         return make_error_content("knife_cut_mesh needs a vertex, edge or face mode (set_mesh_component_mode)");
     }
     const std::string scene_name = args.value("scene_name", "");

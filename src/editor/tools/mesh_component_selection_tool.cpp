@@ -202,6 +202,85 @@ public:
     return erhe::utility::test_bit_set(mesh.get_flag_bits(), erhe::Item_flags::content);
 }
 
+// The facet of a corner, without connectivity: corners are numbered facet by facet.
+[[nodiscard]] auto find_corner_facet(const GEO::Mesh& mesh, const GEO::index_t corner) -> GEO::index_t
+{
+    GEO::index_t first = 0;
+    GEO::index_t last  = mesh.facets.nb();
+    while ((last - first) > 1) {
+        const GEO::index_t middle = first + ((last - first) / 2);
+        if (mesh.facets.corners_begin(middle) <= corner) {
+            first = middle;
+        } else {
+            last = middle;
+        }
+    }
+    return first;
+}
+
+constexpr float       c_corner_inset_marks       {3.0f};  // inset, in mark half sizes
+constexpr float       c_corner_inset_limit       {0.35f}; // of the way from the point to the facet's centre
+constexpr float       c_corner_wedge_fill        {0.7f};  // a mark's half size against the wedge at its position
+constexpr float       c_corner_min_wedge         {0.05f}; // sine of half the facet's angle at the point
+constexpr float       c_unselected_corner_scale  {0.7f};
+constexpr std::size_t c_max_unselected_corners   {4096};  // drawn per view
+
+class Corner_mark
+{
+public:
+    glm::vec3 position {0.0f}; // on the facet, in world space
+    glm::vec3 normal   {0.0f}; // of the facet, in world space; zero for a degenerate facet
+    float     half_size{0.0f};
+};
+
+// doc/editor/mesh_component_selection.md "Corner marks"
+[[nodiscard]] auto make_corner_mark(
+    const GEO::Mesh&   geo_mesh,
+    const glm::mat4&   world_from_node,
+    const GEO::index_t facet,
+    const GEO::index_t corner,
+    const glm::vec3&   camera_position,
+    const float        vertex_size
+) -> Corner_mark
+{
+    const GEO::index_t corner_begin = geo_mesh.facets.corners_begin(facet);
+    const GEO::index_t corner_count = geo_mesh.facets.nb_corners(facet);
+    const GEO::index_t local_corner = corner - corner_begin;
+    const auto world_position = [&](const GEO::index_t local) -> glm::vec3 {
+        const GEO::index_t vertex = geo_mesh.facet_corners.vertex(corner_begin + local);
+        return glm::vec3{world_from_node * glm::vec4{to_glm_vec3(get_pointf(geo_mesh.vertices, vertex)), 1.0f}};
+    };
+    const glm::vec3 point = world_position(local_corner);
+    glm::vec3       centre{0.0f};
+    glm::vec3       area  {0.0f};
+    for (GEO::index_t local = 0; local < corner_count; ++local) {
+        const glm::vec3 position = world_position(local);
+        centre += position;
+        area   += glm::cross(position - point, world_position((local + 1) % corner_count) - point);
+    }
+    centre /= static_cast<float>(corner_count);
+    const float     area_length  = glm::length(area);
+    const float     mirror_sign  = (glm::determinant(glm::mat3{world_from_node}) < 0.0f) ? -1.0f : 1.0f;
+    const glm::vec3 normal       = (area_length > 0.0f) ? ((mirror_sign / area_length) * area) : glm::vec3{0.0f};
+    const glm::vec3 to_centre    = centre - point;
+    const float     centre_reach = glm::length(to_centre);
+    const float     full_size    = vertex_size * glm::distance(camera_position, point);
+    if (!(centre_reach > 0.0f)) {
+        return Corner_mark{.position = point, .normal = normal, .half_size = full_size};
+    }
+    const glm::vec3 to_next     = world_position((local_corner + 1) % corner_count) - point;
+    const glm::vec3 to_previous = world_position((local_corner + corner_count - 1) % corner_count) - point;
+    const float     lengths     = glm::length(to_next) * glm::length(to_previous);
+    const float     cosine      = (lengths > 0.0f) ? std::clamp(glm::dot(to_next, to_previous) / lengths, -1.0f, 1.0f) : 0.0f;
+    const float     wedge       = c_corner_wedge_fill * std::max(std::sqrt(0.5f * (1.0f - cosine)), c_corner_min_wedge);
+    const float     inset       = std::min(full_size * std::max(c_corner_inset_marks, 1.0f / wedge), c_corner_inset_limit * centre_reach);
+    return Corner_mark{
+        .position  = point + ((inset / centre_reach) * to_centre),
+        .normal    = normal,
+        .half_size = std::min(full_size, wedge * inset)
+    };
+}
+
 } // anonymous namespace
 
 #pragma region Commands
@@ -1050,12 +1129,12 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
     m_mode_changed_subscription = app_message_bus.mesh_component_mode_changed.subscribe(
         [this](Mesh_component_mode_changed_message&) {
             invalidate_loop_preview();
-            // Leaving the component modes ends the loop cut mode.
-            if (m_loop_cut.active && !is_mesh_component_mode(m_mesh_component_selection.get_mode())) {
+            // Leaving the topology edit modes ends the loop cut mode.
+            if (m_loop_cut.active && !is_topology_edit_mode(m_mesh_component_selection.get_mode())) {
                 end_loop_cut();
             }
-            // Leaving the component modes ends the knife mode (nothing cut).
-            if (m_knife.active && !is_mesh_component_mode(m_mesh_component_selection.get_mode())) {
+            // Leaving the topology edit modes ends the knife mode (nothing cut).
+            if (m_knife.active && !is_topology_edit_mode(m_mesh_component_selection.get_mode())) {
                 log_selection->info("Knife cancelled: the component mode ended");
                 end_knife();
             }
@@ -1265,6 +1344,7 @@ auto Mesh_component_selection_tool::pick(Scene_view& scene_view) const -> Pick_r
     // Nearest facet-corner vertex.
     float        nearest_vertex_d2 = std::numeric_limits<float>::max();
     GEO::index_t nearest_vertex    = geo_mesh.facet_corners.vertex(corner_begin);
+    GEO::index_t nearest_corner    = corner_begin;
     for (GEO::index_t corner = corner_begin; corner < corner_end; ++corner) {
         const GEO::index_t vertex = geo_mesh.facet_corners.vertex(corner);
         const glm::vec3    p      = to_glm_vec3(get_pointf(geo_mesh.vertices, vertex));
@@ -1272,9 +1352,11 @@ auto Mesh_component_selection_tool::pick(Scene_view& scene_view) const -> Pick_r
         if (d2 < nearest_vertex_d2) {
             nearest_vertex_d2 = d2;
             nearest_vertex    = vertex;
+            nearest_corner    = corner;
         }
     }
     result.vertex = nearest_vertex;
+    result.corner = nearest_corner;
 
     // Nearest facet boundary edge (point-to-segment over consecutive corners).
     float        nearest_edge_d2 = std::numeric_limits<float>::max();
@@ -1336,7 +1418,7 @@ auto Mesh_component_selection_tool::begin_slide() -> bool
         return false;
     }
     const Mesh_component_mode mode = m_mesh_component_selection.get_mode();
-    if (!is_mesh_component_mode(mode) || (m_context.transform_tool == nullptr) || m_loop_cut.active || m_inset.active || m_bevel.active || m_knife.active) {
+    if (!is_topology_edit_mode(mode) || (m_context.transform_tool == nullptr) || m_loop_cut.active || m_inset.active || m_bevel.active || m_knife.active) {
         return false;
     }
     Scene_view* scene_view = get_hover_scene_view();
@@ -1593,7 +1675,7 @@ void Mesh_component_selection_tool::update_loop_cut_preview()
         m_loop_cut_points.clear();
     };
     Scene_view* const scene_view = get_hover_scene_view();
-    if (!m_loop_cut.active || (scene_view == nullptr) || !is_mesh_component_mode(m_mesh_component_selection.get_mode())) {
+    if (!m_loop_cut.active || (scene_view == nullptr) || !is_topology_edit_mode(m_mesh_component_selection.get_mode())) {
         clear_preview();
         return;
     }
@@ -1721,7 +1803,7 @@ auto Mesh_component_selection_tool::begin_loop_cut() -> bool
     if (m_loop_cut.active) {
         return true;
     }
-    if (!is_mesh_component_mode(m_mesh_component_selection.get_mode()) || (m_context.transform_tool == nullptr) || m_knife.active) {
+    if (!is_topology_edit_mode(m_mesh_component_selection.get_mode()) || (m_context.transform_tool == nullptr) || m_knife.active) {
         return false;
     }
     if (is_slide_active() || m_context.transform_tool->is_component_edit_active()) {
@@ -1840,8 +1922,8 @@ auto Mesh_component_selection_tool::perform_loop_cut(
 {
     Mesh_component_selection& selection   = m_mesh_component_selection;
     const Mesh_component_mode mode_before = selection.get_mode();
-    if (!is_mesh_component_mode(mode_before)) {
-        error = "loop cut needs a vertex, edge or face mode";
+    if (!is_topology_edit_mode(mode_before)) {
+        error = "loop cut needs Point, Edge or Face mode";
         return false;
     }
     const std::shared_ptr<erhe::scene::Mesh>& mesh = target.mesh;
@@ -2534,7 +2616,7 @@ auto Mesh_component_selection_tool::begin_knife() -> bool
     if (m_knife.active) {
         return true;
     }
-    if (!is_mesh_component_mode(m_mesh_component_selection.get_mode()) || (m_context.transform_tool == nullptr)) {
+    if (!is_topology_edit_mode(m_mesh_component_selection.get_mode()) || (m_context.transform_tool == nullptr)) {
         return false;
     }
     if (is_modal_active() || m_context.transform_tool->is_component_edit_active()) {
@@ -2826,8 +2908,8 @@ auto Mesh_component_selection_tool::commit_knife_cut(
 {
     result = Knife_cut_result{};
     Mesh_component_selection& selection = m_mesh_component_selection;
-    if (!is_mesh_component_mode(selection.get_mode())) {
-        error = "knife needs a vertex, edge or face mode";
+    if (!is_topology_edit_mode(selection.get_mode())) {
+        error = "knife needs Point, Edge or Face mode";
         return false;
     }
     const std::shared_ptr<erhe::scene::Mesh>& mesh = target.mesh;
@@ -3542,7 +3624,7 @@ auto Mesh_component_selection_tool::perform_bevel(
     Mesh_component_selection& selection   = m_mesh_component_selection;
     const Mesh_component_mode mode_before = selection.get_mode();
     if ((mode_before != Mesh_component_mode::edge) && (mode_before != Mesh_component_mode::vertex)) {
-        error = "bevel needs edge or vertex mode";
+        error = "bevel needs Edge or Point mode";
         return false;
     }
     const std::shared_ptr<erhe::scene::Mesh>& mesh = target.mesh;
@@ -3939,13 +4021,13 @@ auto Mesh_component_selection_tool::bevel(
     }
     const Mesh_component_mode mode = m_mesh_component_selection.get_mode();
     if ((mode != Mesh_component_mode::edge) && (mode != Mesh_component_mode::vertex)) {
-        error = "bevel needs edge or vertex mode";
+        error = "bevel needs Edge or Point mode";
         return false;
     }
     Mesh_component_target                           target;
     std::set<std::pair<GEO::index_t, GEO::index_t>> edges;
     if (!find_bevel_target(target, edges)) {
-        error = "bevel needs a live edge selection (vertex mode: selected vertices with an edge between them)";
+        error = "bevel needs a live edge selection (Point mode: selected points with an edge between them)";
         return false;
     }
     Scalar_topology_step step;
@@ -4028,6 +4110,14 @@ auto Mesh_component_selection_tool::on_select() -> bool
             }
             break;
         }
+        case Mesh_component_mode::corner: {
+            if (extend) {
+                entry.toggle_corner(pick_result.corner);
+            } else {
+                entry.add_corner(pick_result.corner);
+            }
+            break;
+        }
         case Mesh_component_mode::edge: {
             if (extend) {
                 entry.toggle_edge(pick_result.edge_v0, pick_result.edge_v1);
@@ -4097,6 +4187,68 @@ void Mesh_component_selection_tool::append_vertex_quad(
     m_scratch_indices.push_back(base + 3);
 }
 
+void Mesh_component_selection_tool::append_corner_mark(
+    const Corner_mark_view&  view,
+    const GEO::Mesh&         geo_mesh,
+    const GEO::index_t       facet,
+    const GEO::index_t       corner,
+    const float              scale,
+    const Corner_mark_facing facing
+)
+{
+    const Corner_mark mark      = make_corner_mark(geo_mesh, view.world_from_node, facet, corner, view.camera_position, view.vertex_size);
+    const float       half_size = scale * mark.half_size;
+    // Moved along the view ray, so that a facet seen at an angle does not cut the quad; one facing away keeps hiding it.
+    const glm::vec3 to_camera = view.camera_position - mark.position;
+    const float     distance  = glm::length(to_camera);
+    const float     cosine    = (distance > 0.0f) ? (glm::dot(mark.normal, to_camera) / distance) : 0.0f;
+    if (!(cosine > 0.0f)) {
+        if (facing == Corner_mark_facing::front) {
+            return;
+        }
+        append_vertex_quad(mark.position, view.camera_right, view.camera_up, half_size);
+        return;
+    }
+    const float slope = std::clamp(std::sqrt(std::max(0.0f, 1.0f - (cosine * cosine))) / cosine, 1.0f, 8.0f);
+    const float lift  = std::min(1.5f * half_size * slope / distance, 0.5f); // of the way to the camera
+    append_vertex_quad(mark.position + (lift * to_camera), view.camera_right, view.camera_up, (1.0f - lift) * half_size);
+}
+
+void Mesh_component_selection_tool::append_unselected_corner_marks(
+    const Corner_mark_view&                  view,
+    const GEO::Mesh&                         geo_mesh,
+    const Component_set<GEO::index_t>* const selected
+)
+{
+    for (GEO::index_t facet = 0, facet_end = geo_mesh.facets.nb(); facet < facet_end; ++facet) {
+        for (const GEO::index_t corner : geo_mesh.facets.corners(facet)) {
+            if ((selected == nullptr) || !selected->contains(corner)) {
+                append_corner_mark(view, geo_mesh, facet, corner, c_unselected_corner_scale, Corner_mark_facing::front);
+            }
+        }
+    }
+}
+
+void Mesh_component_selection_tool::append_unselected_corner_marks_of_facet(
+    const Corner_mark_view&                  view,
+    const erhe::geometry::Geometry&          geometry,
+    const GEO::index_t                       facet,
+    const Component_set<GEO::index_t>* const selected
+)
+{
+    if (!geometry.has_connectivity()) {
+        return;
+    }
+    const GEO::Mesh& geo_mesh = geometry.get_mesh();
+    for (const GEO::index_t facet_corner : geo_mesh.facets.corners(facet)) {
+        for (const GEO::index_t corner : geometry.get_vertex_corners(geo_mesh.facet_corners.vertex(facet_corner))) {
+            if ((selected == nullptr) || !selected->contains(corner)) {
+                append_corner_mark(view, geo_mesh, geometry.get_corner_facet(corner), corner, c_unselected_corner_scale, Corner_mark_facing::front);
+            }
+        }
+    }
+}
+
 void Mesh_component_selection_tool::tool_render(const Render_context& context)
 {
     // Desktop viewport only. viewport_scene_view is null for the headset
@@ -4145,6 +4297,23 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
         camera_right    = glm::normalize(glm::vec3{world_from_camera[0]});
         camera_up       = glm::normalize(glm::vec3{world_from_camera[1]});
     }
+
+    // The pointer hover, only in the view the pointer is over: get_hover_scene_view() is null once it leaves every
+    // viewport. A loop cut or knife draws its own preview instead.
+    Pick_result hover = (component_mode && !m_loop_cut.active && !m_knife.active && (get_hover_scene_view() == &context.scene_view))
+        ? pick(context.scene_view)
+        : Pick_result{};
+
+    // Corner mode marks: unselected ones for the meshes with a selection and the hovered mesh.
+    Corner_mark_view corner_view{
+        .camera_position = camera_position,
+        .camera_right    = camera_right,
+        .camera_up       = camera_up,
+        .vertex_size     = style.vertex_size
+    };
+    const glm::vec4 unselected_corner_color = glm::vec4{0.25f * glm::vec3{style.vertex_color}, style.vertex_color.a};
+    std::size_t     unselected_budget       = c_max_unselected_corners;
+    bool            hover_mesh_marked       = false;
 
     // Render every live entry (multi-mesh). is_live() guarantees the mesh is in
     // the scene and the primitive still carries the exact Geometry the indices
@@ -4255,6 +4424,32 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
             );
         }
 
+        // Corner mode draws its corners in place of the vertices.
+        if (mode == Mesh_component_mode::corner) {
+            corner_view.world_from_node = world_from_node;
+            const std::size_t corner_count = geo_mesh.facet_corners.nb();
+            if (corner_count <= unselected_budget) {
+                unselected_budget -= corner_count;
+                m_scratch_positions.clear();
+                m_scratch_indices.clear();
+                append_unselected_corner_marks(corner_view, geo_mesh, &entry.corners);
+                if (!m_scratch_indices.empty()) {
+                    triangle_renderer.add_triangles(glm::mat4{1.0f}, unselected_corner_color, m_scratch_positions, m_scratch_indices);
+                }
+                hover_mesh_marked = hover_mesh_marked ||
+                    ((mesh == hover.mesh) && (geometry == hover.geometry) && (entry.primitive_index == hover.primitive_index));
+            }
+            m_scratch_positions.clear();
+            m_scratch_indices.clear();
+            for (const GEO::index_t corner : entry.corners) {
+                append_corner_mark(corner_view, geo_mesh, find_corner_facet(geo_mesh, corner), corner, 1.0f, Corner_mark_facing::any);
+            }
+            if (!m_scratch_indices.empty()) {
+                triangle_renderer.add_triangles(glm::mat4{1.0f}, style.vertex_color, m_scratch_positions, m_scratch_indices);
+            }
+            continue;
+        }
+
         // Vertices (camera-facing quads, world space).
         m_scratch_positions.clear();
         m_scratch_indices.clear();
@@ -4269,17 +4464,27 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
         }
     }
 
-    // Hover highlight for the component under the pointer -- only in the view the
-    // pointer is actually over. get_hover_scene_view() is fed by the
-    // App_message_bus hover_scene_view message (subscribed in the constructor)
-    // and becomes null when the pointer leaves every viewport, so the highlight
-    // does not linger on a stale hover in the previously hovered view.
-    // The pointer hover wins; otherwise the external hover (a Geometry
-    // Spreadsheet row) is drawn, in its own component kind.
-    // The loop cut mode draws its own preview instead of the pointer hover.
-    Pick_result         hover      = (component_mode && !m_loop_cut.active && !m_knife.active && (get_hover_scene_view() == &context.scene_view))
-        ? pick(context.scene_view)
-        : Pick_result{};
+    // The unselected corners of a hovered mesh without them: all, or on a large mesh those of the hovered face's points.
+    if ((mode == Mesh_component_mode::corner) && hover.valid && !hover_mesh_marked) {
+        const Mesh_component_entry* const        entry    = m_mesh_component_selection.find_entry(hover.mesh, hover.primitive_index, hover.geometry);
+        const Component_set<GEO::index_t>* const selected = (entry != nullptr) ? &entry->corners : nullptr;
+        const GEO::Mesh&                         geo_mesh = hover.geometry->get_mesh();
+        corner_view.world_from_node = hover.mesh->world_from_node();
+        m_scratch_positions.clear();
+        m_scratch_indices.clear();
+        if (geo_mesh.facet_corners.nb() <= unselected_budget) {
+            append_unselected_corner_marks(corner_view, geo_mesh, selected);
+        } else {
+            append_unselected_corner_marks_of_facet(corner_view, *hover.geometry, hover.facet, selected);
+        }
+        if (!m_scratch_indices.empty()) {
+            triangle_renderer.add_triangles(glm::mat4{1.0f}, unselected_corner_color, m_scratch_positions, m_scratch_indices);
+        }
+    }
+
+    // Hover highlight for the component under the pointer. The pointer hover
+    // wins; otherwise the external hover (a Geometry Spreadsheet row) is
+    // drawn, in its own component kind.
     Mesh_component_mode hover_mode = mode;
     if (!hover.valid && external_hover) {
         hover      = resolve_external_hover();
@@ -4314,6 +4519,14 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
                         std::span<const erhe::renderer::Line>{m_scratch_lines},
                         std::span<const glm::vec3>{m_scratch_normals}
                     );
+                    break;
+                }
+                case Mesh_component_mode::corner: {
+                    corner_view.world_from_node = world_from_node;
+                    m_scratch_positions.clear();
+                    m_scratch_indices.clear();
+                    append_corner_mark(corner_view, geo_mesh, find_corner_facet(geo_mesh, hover.corner), hover.corner, 1.3f, Corner_mark_facing::any);
+                    triangle_renderer.add_triangles(glm::mat4{1.0f}, style.hover_color, m_scratch_positions, m_scratch_indices);
                     break;
                 }
                 case Mesh_component_mode::vertex: {
@@ -4490,6 +4703,13 @@ auto Mesh_component_selection_tool::resolve_external_hover() const -> Pick_resul
             result.vertex = m_external_hover.element;
             break;
         }
+        case Mesh_component_mode::corner: {
+            if (m_external_hover.element >= geo_mesh.facet_corners.nb()) {
+                return result;
+            }
+            result.corner = m_external_hover.element;
+            break;
+        }
         case Mesh_component_mode::face: {
             if (m_external_hover.element >= geo_mesh.facets.nb()) {
                 return result;
@@ -4521,23 +4741,36 @@ void Mesh_component_selection_tool::viewport_toolbar()
 
     Mesh_component_selection& selection = m_mesh_component_selection;
 
-    // Mode combo (Object / Vertex / Edge / Face / Bone). In a menu bar successive
-    // widgets flow horizontally, so the Clear button lands to the right.
-    int               mode_index = static_cast<int>(selection.get_mode());
-    const char* const items[]    = {"Object", "Vertex", "Edge", "Face", "Bone"};
-    if (erhe::imgui::combo_fit_width("##mesh_component_mode", &mode_index, items, IM_ARRAYSIZE(items))) {
-        // Ctrl held while choosing the mode expands the selection instead of
-        // flushing it (Blender's Ctrl+click on a mode button).
-        const Mode_conversion conversion = ImGui::GetIO().KeyCtrl ? Mode_conversion::expand : Mode_conversion::flush;
-        selection.set_mode(static_cast<Mesh_component_mode>(mode_index), conversion);
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Mesh Component Selection Mode (hold Ctrl while choosing to expand the selection)");
+    class Mode_button
+    {
+    public:
+        Mesh_component_mode mode;
+        const char*         tooltip;
+    };
+    static constexpr Mode_button mode_buttons[] = {
+        {Mesh_component_mode::object, "Object mode: select whole objects"},
+        {Mesh_component_mode::vertex, "Point mode: select mesh points\nCtrl+click: expand the selection to every point it touches, or shrink it to the points it surrounds"},
+        {Mesh_component_mode::corner, "Corner mode: select face corners, each with its own normal; the face under the pointer tells the corners of one point apart\nCtrl+click: keep only the corners the selection surrounds"},
+        {Mesh_component_mode::edge,   "Edge mode: select mesh edges\nCtrl+click: expand the selection to every edge it touches, or shrink it to the edges it surrounds"},
+        {Mesh_component_mode::face,   "Face mode: select mesh faces\nCtrl+click: expand the selection to every face it touches"},
+        {Mesh_component_mode::bone,   "Bone mode: select skeleton bones"}
+    };
+    // One mode for the whole frame: a click takes effect in the next one.
+    const Mesh_component_mode active_mode = selection.get_mode();
+    for (const Mode_button& button : mode_buttons) {
+        const erhe::imgui::Item_mode item_mode = (button.mode == active_mode) ? erhe::imgui::Item_mode::active : erhe::imgui::Item_mode::normal;
+        if (erhe::imgui::make_button(c_str(button.mode), item_mode)) {
+            // Blender's Ctrl+click on a mode button.
+            selection.set_mode(button.mode, ImGui::GetIO().KeyCtrl ? Mode_conversion::expand : Mode_conversion::flush);
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", button.tooltip);
+        }
     }
 
     // Gesture sub-mode (Click / Box / Paint). Box and Paint select the
     // components in a screen region: the id-buffer scan in Face mode, the CPU
-    // projection in Vertex / Edge mode. The B / C hotkeys switch to Box / Paint as a shortcut for this combo.
+    // projection in the other modes. The B / C hotkeys switch to Box / Paint as a shortcut for this combo.
     int               gesture_index   = static_cast<int>(m_gesture_mode);
     const char* const gesture_items[] = {"Click", "Box", "Paint"};
     if (erhe::imgui::combo_fit_width("##mesh_component_gesture", &gesture_index, gesture_items, IM_ARRAYSIZE(gesture_items))) {
@@ -4634,8 +4867,8 @@ void Mesh_component_selection_tool::viewport_toolbar()
         }
     }
 
-    // Edge loop crease delimit (Alt+click loop select in vertex and edge mode).
-    if ((selection.get_mode() == Mesh_component_mode::vertex) || (selection.get_mode() == Mesh_component_mode::edge)) {
+    // Edge loop crease delimit (Alt+click loop select in point, corner and edge mode).
+    if (is_mesh_component_mode(selection.get_mode()) && (selection.get_mode() != Mesh_component_mode::face)) {
         if (ImGui::Checkbox("Loop stops at creases", &m_loop_delimit_crease)) {
             invalidate_loop_preview();
         }
@@ -5238,7 +5471,7 @@ void Mesh_component_selection_tool::gesture_update()
     // viewport rectangle / disk and commit when it completes. Exclusive with the
     // mouse gestures below (only one is ever pending at a time).
     if (m_debug_pending && (m_mesh_component_selection.get_mode() != Mesh_component_mode::face)) {
-        // Vertex / Edge mode: the CPU projection, committed on this frame.
+        // Not Face mode: the CPU projection, committed on this frame.
         m_debug_pending = false;
         const Viewport_scene_view* viewport_scene_view = get_debug_scene_view();
         if (viewport_scene_view == nullptr) {
@@ -5506,7 +5739,7 @@ void Mesh_component_selection_tool::select_components_in_region(
 {
     Mesh_component_selection& selection = m_mesh_component_selection;
     const Mesh_component_mode mode = selection.get_mode();
-    if ((mode != Mesh_component_mode::vertex) && (mode != Mesh_component_mode::edge)) {
+    if (!is_mesh_component_mode(mode) || (mode == Mesh_component_mode::face)) {
         return;
     }
     const std::shared_ptr<Scene_root>          scene_root = viewport_scene_view.get_scene_root();
@@ -5541,31 +5774,66 @@ void Mesh_component_selection_tool::select_components_in_region(
         conventions
     );
     const glm::mat4 clip_from_world = transforms.clip_from_world.get_matrix();
+    const auto is_inside = [&](const glm::mat4& clip_from_space, const glm::vec3& position) -> bool {
+        const glm::vec4 clip = clip_from_space * glm::vec4{position, 1.0f};
+        if (!(clip.w > 0.0f)) {
+            return false; // behind the camera
+        }
+        const glm::vec3 position_in_viewport = erhe::math::project_to_screen_space<float>(
+            clip_from_space,
+            position,
+            0.0f,
+            1.0f,
+            static_cast<float>(projection_viewport.x),
+            static_cast<float>(projection_viewport.y),
+            static_cast<float>(projection_viewport.width),
+            static_cast<float>(projection_viewport.height),
+            conventions
+        );
+        return region.contains(glm::vec2{position_in_viewport});
+    };
 
     for (const Mesh_component_target& target : m_region_targets) {
+        const GEO::Mesh& geo_mesh = target.geometry->get_mesh();
+        if (mode == Mesh_component_mode::corner) {
+            // A corner is inside where its mark is.
+            const glm::vec3 camera_position = glm::vec3{camera->world_from_node()[3]};
+            const glm::mat4 world_from_node = target.mesh->world_from_node();
+            const float     vertex_size     = m_context.editor_settings->mesh_component_style.vertex_size;
+            m_region_corners.clear();
+            for (GEO::index_t facet = 0, facet_end = geo_mesh.facets.nb(); facet < facet_end; ++facet) {
+                for (const GEO::index_t corner : geo_mesh.facets.corners(facet)) {
+                    const Corner_mark mark = make_corner_mark(geo_mesh, world_from_node, facet, corner, camera_position, vertex_size);
+                    if (is_inside(clip_from_world, mark.position)) {
+                        m_region_corners.push_back(corner);
+                    }
+                }
+            }
+            if (m_region_corners.empty()) {
+                continue;
+            }
+            if (operation == Region_select_operation::subtract) {
+                Mesh_component_entry* const entry = selection.find_entry(target.mesh, target.primitive_index, target.geometry);
+                for (const GEO::index_t corner : m_region_corners) {
+                    if (entry != nullptr) {
+                        static_cast<void>(entry->corners.erase(corner));
+                    }
+                }
+            } else {
+                Mesh_component_entry& entry = selection.find_or_create_entry(target.mesh, target.primitive_index, target.geometry);
+                for (const GEO::index_t corner : m_region_corners) {
+                    entry.add_corner(corner);
+                }
+            }
+            continue;
+        }
+
         const glm::mat4    clip_from_node = clip_from_world * target.mesh->world_from_node();
-        const GEO::Mesh&   geo_mesh       = target.geometry->get_mesh();
         const GEO::index_t vertex_count   = geo_mesh.vertices.nb();
         m_region_vertex_inside.assign(vertex_count, std::uint8_t{0});
         bool any_inside = false;
         for (GEO::index_t vertex = 0; vertex < vertex_count; ++vertex) {
-            const glm::vec3 position_in_node = to_glm_vec3(get_pointf(geo_mesh.vertices, vertex));
-            const glm::vec4 clip             = clip_from_node * glm::vec4{position_in_node, 1.0f};
-            if (!(clip.w > 0.0f)) {
-                continue; // behind the camera
-            }
-            const glm::vec3 position_in_viewport = erhe::math::project_to_screen_space<float>(
-                clip_from_node,
-                position_in_node,
-                0.0f,
-                1.0f,
-                static_cast<float>(projection_viewport.x),
-                static_cast<float>(projection_viewport.y),
-                static_cast<float>(projection_viewport.width),
-                static_cast<float>(projection_viewport.height),
-                conventions
-            );
-            if (region.contains(glm::vec2{position_in_viewport})) {
+            if (is_inside(clip_from_node, to_glm_vec3(get_pointf(geo_mesh.vertices, vertex)))) {
                 m_region_vertex_inside[vertex] = 1;
                 any_inside = true;
             }

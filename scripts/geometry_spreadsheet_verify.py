@@ -340,7 +340,8 @@ def phase_3(e):
     e.click_row(6, modifiers=["ctrl"])
     s = e.sheet(first_row=0, row_count=10)
     selected = [row["element"] for row in s["rows"] if row["selected"]]
-    check_true("Corner tab keeps its own row selection", selected == [4, 6], f"{selected}")
+    selection = (selected_components(e, "corners"), e.call("get_mesh_component_selection")["mode"])
+    check_true("Corner row clicks select the corners in corner mode", (selected == [4, 6]) and (selection == ([4, 6], "corner")), f"{selected} {selection}")
     e.click("Selected Only")
     s = e.sheet(first_row=0, row_count=64)
     check_true("Selected Only, Corner tab", rows_elements(s) == [4, 6], f"{rows_elements(s)}")

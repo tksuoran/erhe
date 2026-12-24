@@ -4,7 +4,7 @@ struct("Mesh_component_style",
     reflect=True,
     version=1,
     short_desc="Mesh Component Style",
-    long_desc="Visual style for mesh component (vertex / edge / face) selection",
+    long_desc="Visual style for mesh component (point / corner / edge / face) selection",
     developer=False,
     fields=[
         field("vertex_color",    Vec4,  added_in=1, default="0.95f, 0.65f, 0.10f, 1.00f", short_desc="Vertex Color"),

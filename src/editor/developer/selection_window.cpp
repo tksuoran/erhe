@@ -45,7 +45,7 @@ void Selection_window::imgui()
         ImGui::TextUnformatted(item->get_name().c_str());
     }
 
-    // Mesh-component (vertex / edge / face) sub-selection, with the concrete
+    // Mesh-component (vertex / corner / edge / face) sub-selection, with the concrete
     // selected component IDs. Surfaced here to visually debug region (box / paint)
     // selection - the IDs shown are exactly the indices resolved from the GPU ID
     // buffer and stored in Mesh_component_selection.
@@ -53,10 +53,8 @@ void Selection_window::imgui()
     if (component_selection != nullptr) {
         const std::vector<Mesh_component_entry>& entries = component_selection->get_entries();
         if (!entries.empty()) {
-            static const char* const c_mode_names[] = {"Object", "Vertex", "Edge", "Face"};
-            const int mode_index = static_cast<int>(component_selection->get_mode());
             ImGui::SeparatorText("Mesh components");
-            ImGui::Text("Mode: %s", c_mode_names[(mode_index >= 0 && mode_index < 4) ? mode_index : 0]);
+            ImGui::Text("Mode: %s", c_str(component_selection->get_mode()));
 
             int entry_index = 0;
             for (const Mesh_component_entry& entry : entries) {
@@ -68,11 +66,12 @@ void Selection_window::imgui()
                     ImGui::TreeNodeEx(
                         "entry",
                         ImGuiTreeNodeFlags_DefaultOpen,
-                        "%s [prim %zu]%s  v:%zu e:%zu f:%zu",
+                        "%s [prim %zu]%s  v:%zu c:%zu e:%zu f:%zu",
                         mesh_name.c_str(),
                         entry.primitive_index,
                         live ? "" : " (not live)",
                         entry.vertices.size(),
+                        entry.corners.size(),
                         entry.edges.size(),
                         entry.facets.size()
                     )
@@ -92,6 +91,14 @@ void Selection_window::imgui()
                             ids += ' ';
                         }
                         ImGui::TextWrapped("Vertices: %s", ids.c_str());
+                    }
+                    if (!entry.corners.empty()) {
+                        std::string ids;
+                        for (const GEO::index_t corner : entry.corners) {
+                            ids += std::to_string(corner);
+                            ids += ' ';
+                        }
+                        ImGui::TextWrapped("Corners: %s", ids.c_str());
                     }
                     if (!entry.edges.empty()) {
                         std::string ids;

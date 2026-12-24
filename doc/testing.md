@@ -187,7 +187,14 @@ and corner normal primitives, extrude, slide, and edits queued in one frame.
 (`doc/erhe/shader_variants.md` "Normal curvature") back from linear images:
 spheres at two scales and distances and with inward faces, a plane, a box, the
 range argument, and a normal edit with its undo. A sphere's value is the median
-over the inner 90 % of its disc's radius, which leaves out the silhouette. The
+over the inner 90 % of its disc's radius, which leaves out the silhouette. `--only corner` checks the mode buttons and corner selection
+(`doc/editor/mesh_component_selection.md`): the highlighted button, clicks
+beside one point on two faces, every flush and expand between corners and the
+other kinds on a box and on a box with a face missing against sets computed
+from the topology, invert, grow, linked, ring and box select, the spreadsheet's
+Corner tab, topology tools, keys and transforms that change nothing, and the
+selection across a frame edit, a vertex move and a Catmull-Clark; it writes
+`corner_mode.png` and `point_mode.png` into `logs/normal_edit_verify/`. The
 script launches through `prepared_asset_verify.editor_client()`.
 
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,

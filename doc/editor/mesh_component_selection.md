@@ -3,27 +3,30 @@
 Stability: mostly stable
 
 Selection and viewport display of mesh sub-components -- faces (facets), edges,
-and vertices -- as a foundation for mesh editing.
+vertices and facet corners -- as a foundation for mesh editing.
 
 ## 1. Overview and scope
 
 The editor's object `Selection` (`src/editor/tools/selection_tool.*`) selects
 whole `erhe::scene::Mesh` / `Node` items. The mesh component selection feature
-adds a finer granularity: the user picks individual faces, edges, or vertices
-of a mesh in the viewport and they are drawn as overlays.
+adds a finer granularity: the user picks individual faces, edges, vertices or
+corners of a mesh in the viewport and they are drawn as overlays.
 
 Implemented scope:
 
 - Static meshes only (`erhe::scene::is_static_shape()`: no skin, no wind
   response). Picking reuses the CPU-side raytrace hover, which matches the
   rendered pose only for static geometry.
-- A Blender-style mode selector: **Object / Vertex / Edge / Face**. In a
+- One toolbar button per mode: **Object / Point / Corner / Edge / Face /
+  Bone**. Point is the UI name of vertex mode (`Mesh_component_mode::vertex`,
+  `vertex` in MCP). Corner mode selects facet corners, the elements that store
+  a normal and tangent each (`doc/erhe/geometry.md` "Corner frames"). In a
   component mode a viewport left-click selects components; Object mode leaves
   object selection unchanged.
 - Selections on several meshes at once, one entry per mesh primitive
   (section 3).
-- Faces drawn as filled translucent triangles, edges as lines, vertices as
-  camera-facing quads, plus a highlight of the component under the pointer.
+- Faces drawn as filled translucent triangles, edges as lines, vertices and
+  corners as camera-facing quads, plus a highlight of the component under the pointer.
 - Desktop viewport only (see section 6).
 
 The transform gizmo moves, rotates and scales the selection (section 8).
@@ -54,16 +57,35 @@ Plain click replaces the selection (clear, then add the picked component);
 Ctrl / Shift extend it (toggle the picked component). These mirror the object
 `Selection` modifiers (read from `App_context::input_state`).
 
-The mode combo in the viewport toolbar switches the mode with
-`Mode_conversion::flush`; holding Ctrl while choosing the mode switches with
-`Mode_conversion::expand` (section 3).
+The mode buttons in the viewport toolbar, the active one highlighted, switch
+the mode with `Mode_conversion::flush`; Ctrl+click switches with
+`Mode_conversion::expand` (section 3). No key switches the mode.
+
+### What corner mode does
+
+`is_mesh_component_mode()` holds for vertex, corner, edge and face mode: the
+selection commands and gestures work in all four. `is_topology_edit_mode()`
+holds for vertex, edge and face mode only: a corner has no position of its own,
+so in corner mode
+
+- the transform gizmo is hidden and no transform mode or slide moves a point;
+- the topology commands, keys and buttons (delete, dissolve, merge, split, rip,
+  separate, fill, connect, bridge, flip, recalculate, smooth, inset, bevel,
+  loop cut, knife, the Conway and subdivision operations, align) decline: the
+  command logs the modes it needs, the button is disabled, and an operation
+  that would run on the whole mesh is refused while a corner selection is live;
+- Delete and Ctrl+X do not reach the object selection while a corner selection
+  is live.
+
+Welding of corner normals (`doc/plans/mesh_normal_editing.md`) and the edits of
+corner frames start from `get_selected_corners()` (section 3).
 
 ### Box and paint select
 
 A second toolbar combo picks the gesture: Click, Box or Paint (B and C switch
 to Box and Paint; they consume the key only in a mesh component mode, so in
-Object and Bone mode the key falls through). Both gestures work in Vertex,
-Edge and Face mode, with the same modifiers:
+Object and Bone mode the key falls through). Both gestures work in Point,
+Corner, Edge and Face mode, with the same modifiers:
 
 - **Box** (`Component_box_select_command`, a left-button drag) draws a
   rubber-band rectangle and commits on release: plain replaces the selection,
@@ -74,8 +96,8 @@ Edge and Face mode, with the same modifiers:
   the stroke start and then adds, Shift adds, Ctrl subtracts. The mouse wheel
   resizes the brush while hovering a viewport in Paint mode.
 
-Face mode gathers the visible facets with the GPU id-buffer scan; Vertex and
-Edge mode project the vertices on the CPU (section 7).
+Face mode gathers the visible facets with the GPU id-buffer scan; the other
+modes project the vertices or corner marks on the CPU (section 7).
 
 ### Loop and ring select
 
@@ -86,15 +108,16 @@ drags (right and middle button) are unaffected:
 
 | Command | Keys | Action |
 |---------|------|--------|
-| `Mesh_component_selection.loop_select` | Alt+click, Shift+Alt+click | Edge loop (vertex and edge mode), face loop (face mode) |
-| `Mesh_component_selection.ring_select` | Ctrl+Alt+click, Shift+Ctrl+Alt+click | Edge ring (vertex and edge mode), face loop (face mode) |
+| `Mesh_component_selection.loop_select` | Alt+click, Shift+Alt+click | Edge loop (vertex, corner and edge mode), face loop (face mode) |
+| `Mesh_component_selection.ring_select` | Ctrl+Alt+click, Shift+Ctrl+Alt+click | Edge ring (vertex, corner and edge mode), face loop (face mode) |
 
 The walk starts from the picked edge, which is the facet boundary edge
 nearest to the pointer in every mode (section 4), and runs the walkers of
 `erhe_geometry/topology.hpp` (`doc/erhe/geometry.md`) through
 `Mesh_component_selection::select_loop()`. The walked elements go into the
 current mode's set: edge mode takes the walked edges, vertex mode their
-vertices, face mode the walked facets; then the selection flushes (section
+vertices, corner mode the corners at their ends in the facets beside them, face
+mode the walked facets; then the selection flushes (section
 3). A plain click replaces the selection; Shift extends it, or deselects the
 walked set when every element of it is already selected. The walk needs the
 Geometry's vertex and edge connectivity; without it the click is consumed
@@ -106,8 +129,8 @@ and a `log_selection` warning names the Geometry.
   edge loop. The tool keeps the last picked boundary edge and whether its
   click selected the boundary loop.
 - **Delimit.** The edge loop stops at outer corners (valence-2 boundary
-  vertices) and, while the toolbar checkbox "Loop stops at creases" (vertex
-  and edge mode, default on) is checked, at creases: a crease edge
+  vertices) and, while the toolbar checkbox "Loop stops at creases" (vertex,
+  corner and edge mode, default on) is checked, at creases: a crease edge
   continues only onto crease edges, a plain edge stops at a vertex with a
   crease edge.
 - **Preview.** While Alt (or Ctrl+Alt) is held over a component, the tool
@@ -256,7 +279,10 @@ skinned, not lock_edit, no separate collision shape:
 `append_mesh_component_targets()`); when both are empty, the hovered mesh.
 Select linked floods with `erhe::geometry::walk_connected_region()`
 (`doc/erhe/geometry.md`) from the seed vertices; face mode adds the facets
-whose vertices all lie in the region. The walk needs the Geometry's vertex
+whose vertices all lie in the region, corner mode the corners of those facets.
+Grow in corner mode adds each corner's neighbours (the corners beside it in its
+facet and the other corners at its vertex); shrink drops the corners with an
+unselected neighbour. The walk needs the Geometry's vertex
 and edge connectivity; an entry whose Geometry lacks it is skipped with a
 `log_selection` warning (grow and shrink skip it the same way). Every
 command ends with a flush (section 3).
@@ -266,11 +292,14 @@ command ends with a flush (section 3).
 `src/editor/mcp/mcp_server_mesh_components.cpp` (schemas in
 `config/editor/mcp_tools.json`):
 
-- `set_mesh_component_mode` - `mode`, optional `conversion` (`flush`, the
+- `set_mesh_component_mode` - `mode` (`object`, `vertex` or its UI name
+  `point`, `corner`, `edge`, `face`, `bone`), optional `conversion` (`flush`, the
   default, or `expand`).
-- `select_mesh_components` - adds vertices / edges / facets of one node's
+- `select_mesh_components` - adds vertices / corners / edges / facets of one node's
   primitive (replacing the selection unless `extend`), then flushes.
-- `get_mesh_component_selection` - mode and every entry's sets.
+- `get_mesh_component_selection` - mode and every entry's sets;
+  `selected_corners` is `get_selected_corners()`, the list
+  `set_mesh_corner_frames` takes to edit exactly the selection.
 - `select_all_mesh_components` - select all; `scene_name` + `node_id` /
   `node_name` restrict the targets to that node's mesh.
 - `invert_mesh_selection`, `grow_mesh_selection`, `shrink_mesh_selection`.
@@ -281,14 +310,14 @@ command ends with a flush (section 3).
   ([v0, v1]), `kind` (`edge_loop`, the default, `edge_ring`,
   `boundary_loop` or `face_loop`), `action` (`replace`, the default,
   `extend` or `deselect`) and `delimit_crease` (default true): loop / ring
-  select without the pointer. The edge kinds apply in vertex and edge mode,
-  `face_loop` in face mode; the result carries `walked`, the element count
+  select without the pointer. The edge kinds apply in vertex, corner and edge
+  mode, `face_loop` in face mode; the result carries `walked`, the element count
   of the walk.
 - `clear_mesh_component_selection` - select none.
 - `debug_region_select` - a box (or, with `is_brush`, a brush disk) select
-  over a rectangle in viewport pixels in `mode` (`vertex`, `edge` or `face`,
-  the default), with `replace` (default true) and `subtract`; it commits over
-  the next frames like the gesture. Vertex and Edge mode project in the last
+  over a rectangle in viewport pixels in `mode` (`vertex`, `corner`, `edge` or
+  `face`, the default), with `replace` (default true) and `subtract`; it commits over
+  the next frames like the gesture. Every mode but Face projects in the last
   hovered viewport, or the first viewport window when none was hovered.
 
 - `delete_mesh_components` - optional `context` (`vertices`, `edges`,
@@ -390,7 +419,7 @@ mirroring how `Selection` is separate from `Selection_tool`.
 It stores the current `Mesh_component_mode` and a list of
 `Mesh_component_entry`, one per (mesh, primitive index, `Geometry`) that has
 selected components. An entry holds the mesh and the `Geometry` as
-`std::weak_ptr`, and the selected vertices, facets and edges; an edge is keyed
+`std::weak_ptr`, and the selected vertices, facets, edges and corners; an edge is keyed
 by its canonical (min, max) vertex pair (`make_edge_key()`), so an edge reached
 from either adjacent facet maps to one key.
 
@@ -410,8 +439,8 @@ Liveness instead of invalidation:
 
 ### Flush and mode conversion
 
-The three sets of an entry are kept consistent with the current mode's set:
-`Mesh_component_selection::flush()` derives the other two from it for every
+The four sets of an entry are kept consistent with the current mode's set:
+`Mesh_component_selection::flush()` derives the others from it for every
 live entry, and every selection command (click, region and brush select,
 grow / shrink, select all / invert / linked, the MCP tools) calls it after its
 write.
@@ -421,16 +450,42 @@ write.
 - Edge mode keeps the edges; the vertices are their end points, the facets
   those with all edges selected.
 - Face mode keeps the facets and selects their edges and vertices.
+- These three modes select the corners they name (below).
+- Corner mode keeps the corners; the vertices are theirs, the edges those with
+  both end corners selected in every facet of the edge, the facets those with
+  all corners selected.
 
 `set_mode(mode, conversion)` converts every live entry before it sends
 `Mesh_component_mode_changed_message`. `Mode_conversion::flush` (the default)
 is the flush above for the new mode. `Mode_conversion::expand` (from one
 component mode to another) first rewrites the new mode's set from the old
-mode's: going up (vertex to edge to face) it selects every element touching
+mode's: going up (corner to vertex to edge to face) it selects every element touching
 the selection; going down it keeps only the elements completely surrounded
 by it (not part of any unselected element of the old mode); then it flushes.
-Flush and conversion read the facet corners only (an edge is two consecutive
-corners of a facet), so they need no connectivity.
+A corner is part of its vertex, its facet and the two facet edges that meet at
+it. Flush and conversion between vertices, edges and facets read the facet
+corners only (an edge is two consecutive corners of a facet), so they need no
+connectivity.
+
+### The corners a selection names
+
+`Mesh_component_selection::get_selected_corners(entry, out_corners)` clears and
+fills the corners the current mode's set stands for, ascending, each once. It
+is the one definition that corner frame edits and displays start from, and what
+flush writes into the corner set:
+
+| Mode | Corners |
+|------|---------|
+| Vertex | Every corner at the vertices |
+| Corner | The selected corners |
+| Edge | The corners at the edges' two ends, in the facets on either side |
+| Face | Every corner of the facets |
+
+The sets come from `erhe_geometry/corner_frame.hpp`, so vertex and edge mode
+name no corners on a Geometry without connectivity, which corner frame edits
+refuse too. A switch into corner mode reads the corners from the old mode's
+set. Call it at the change (an edit, `Mesh_component_selection_changed_message`,
+the mode message), never per frame.
 
 The Geometry Spreadsheet's row selection and the operations that install a
 post-operation selection (`set_after_operation()`, extrude) write their sets
@@ -438,7 +493,7 @@ as given, without a flush.
 
 ### Change announcement
 
-The three sets are `Component_set<Key>`, a `std::set`
+The four sets are `Component_set<Key>`, a `std::set`
 wrapper whose every write (insert, erase, clear, assignment of new keys)
 calls `Mesh_component_selection::on_components_changed()`, and `clear_all()` /
 `prune()` do the same for the entry list. That queues one
@@ -468,6 +523,8 @@ local space (`Node::transform_point_from_world_to_local`), then:
 - **Face**: uses `Hover_entry::facet` directly.
 - **Vertex**: nearest facet-corner vertex by squared distance (the same nearest-
   vertex logic as `Paint_tool::tool_render`).
+- **Corner**: the hovered facet's corner at that nearest vertex, so the facet
+  under the pointer tells the corners of one vertex apart.
 - **Edge**: nearest facet boundary edge by point-to-segment distance over the
   facet's consecutive corner vertex pairs (wrapping). Edges are derived from
   facet corners, so no global edge table (`Geometry::build_edges()`) is needed.
@@ -523,11 +580,36 @@ The tool draws, for the active mesh:
 - selected vertices as small camera-facing quads (two triangles, built in world
   space, sized as a fraction of the camera distance for a roughly constant on-
   screen size);
+- in corner mode the corner marks (below) in place of the vertices;
 - the hovered component (in the active mode) in a distinct highlight color.
 
 `tool_render` clears and refills persistent scratch buffers each frame
 (positions / indices / lines), so steady-state frames do not allocate (see the
 run-time allocation discipline in `AGENTS.md`).
+
+### Corner marks
+
+A corner's mark is a camera-facing quad on its facet, moved from the vertex
+toward the facet's centre, so the corners of one vertex are separate marks
+(`make_corner_mark()`, `append_corner_mark()`):
+
+- The half size is the vertex quads' (`Mesh_component_style::vertex_size` times
+  the camera distance) and the inset three times that, so both are constant on
+  screen. In a narrow facet angle the inset grows until the mark fits the
+  angle.
+- The inset ends at 0.35 of the way to the facet's centre, and the mark shrinks
+  with it: on a facet that is small on screen the marks stay apart.
+- The quad is moved along the view ray toward the camera, further on a facet
+  seen at a low angle, so the facet does not cut it. A mark on a facet that
+  faces away is not moved, so the surface hides it.
+- Selected marks have the vertex color, the hovered one the hover color at 1.3
+  times the size, unselected ones a dark shade of the vertex color at 0.7 times
+  the size.
+
+Unselected marks are drawn on facets that face the camera, for the meshes with
+a selection and the hovered mesh, up to 4096 corners per view; on a larger
+hovered mesh, the corners at the hovered facet's vertices. The marks depend on
+the camera, so they are placed when drawn, into the persistent scratch buffers.
 
 ## 6. Multiview / headset limitation
 
@@ -551,7 +633,7 @@ same way the wide-line compute path already has a multiview graphics stage.
 
 ## 7. Region and brush selection
 
-### Vertex and edge mode: CPU projection
+### Vertex, corner and edge mode: CPU projection
 
 `Mesh_component_selection_tool::select_components_in_region()` takes the
 region (the box rectangle or the brush disk, in the viewport pixels of
@@ -566,10 +648,11 @@ region (the box rectangle or the brush disk, in the viewport pixels of
    outside;
 3. in Vertex mode adds (or, with Ctrl, erases) the vertices inside the
    region; in Edge mode the edges whose both endpoints are inside, walked
-   from the facet corners;
+   from the facet corners; Corner mode projects the corner marks instead of
+   the vertices and takes the corners whose mark centre is inside;
 4. flushes (section 3).
 
-The selection goes through the mesh: vertices and edges hidden behind
+The selection goes through the mesh: vertices, corners and edges hidden behind
 other surfaces are selected too (Blender's X-ray behavior). The per-vertex
 inside flags and the target list are persistent scratch on the tool; the
 target list is emptied after each call so it holds no mesh across frames.
@@ -605,7 +688,7 @@ that dedups on the CPU; every supported GL device has compute, since OpenGL
 
 ## 8. Transforming the selection
 
-In a component mode with a live selection, the transform gizmo drives
+In vertex, edge or face mode with a live selection, the transform gizmo drives
 `Mesh_component_transform` (`src/editor/transform/mesh_component_transform.*`)
 in place of the object selection:
 
@@ -637,11 +720,11 @@ in place of the object selection:
 - Build the `editor` target on Vulkan and on OpenGL. The OpenGL non-compute
   "simple line" render path is shared by the new triangle direct path, so it
   must be exercised, not just the Vulkan compute path.
-- In the editor, open the "Mesh Components" window and, for each of Vertex /
-  Edge / Face:
+- In the editor, open the "Mesh Components" window and, for each of Point /
+  Corner / Edge / Face:
   - hover a non-skinned mesh: the component under the pointer highlights;
   - left-click: it is selected and rendered (faces filled translucent with no
-    z-fighting, edges as lines, vertices as quads); Ctrl / Shift extend, plain
+    z-fighting, edges as lines, vertices and corners as quads); Ctrl / Shift extend, plain
     click replaces;
   - switch to a different mesh: the previous component selection clears;
   - run a geometry operation (e.g. Catmull-Clark) on the active mesh: the
@@ -662,6 +745,8 @@ in place of the object selection:
   writes the editor's stderr to `logs/editor_stderr.txt`; the `Mcp_test`
   case `mesh_component_flush_and_select_all` covers the face-to-vertex flush
   and select all in CI.
+- `py -3 scripts/normal_edit_verify.py --only corner` checks the mode buttons
+  and corner mode (`doc/testing.md`).
 
 ## 10. Future work
 
@@ -671,5 +756,5 @@ in place of the object selection:
 - [plans/mesh_modeling.md](../plans/mesh_modeling.md) - the remaining
   modeling work: grid fill, the rest of bevel, knife project and bisect,
   proportional and symmetry editing, compute box select.
-- [plans/mesh_normal_editing.md](../plans/mesh_normal_editing.md) - corner
-  selection, and editing normals and tangent frames.
+- [plans/mesh_normal_editing.md](../plans/mesh_normal_editing.md) - welding
+  corner normals, and editing normals and tangent frames.

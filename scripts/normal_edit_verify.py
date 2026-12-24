@@ -13,9 +13,11 @@ Groups (--only <group>, repeatable; default: all):
               instances of one Geometry edited together
     curvature the Normal Curvature shader debug mode (doc/erhe/shader_variants.md "Normal curvature"): linear images
               of spheres, a plane, a box and an inward-facing sphere, the range argument, an edit and its undo
+    corner    the mode buttons and corner selection (doc/editor/mesh_component_selection.md): clicks, conversions, select
+              commands, box select, the Geometry Spreadsheet, declined topology edits and moves, edits under a selection
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner]
 
 Exit code 0 when every check passes.
 """
@@ -29,6 +31,8 @@ import statistics
 import struct
 import sys
 import time
+
+from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from erhe_mcp import check_close, check_true, report, wait_for_save  # noqa: E402
@@ -918,10 +922,447 @@ def run_curvature(e):
     check_true("undo restores the image exactly", file_bytes(images.render("undone", centers["ball"], front)) == original)
 
 
+class Topology:
+    """The corners, points, edges and faces of a node's mesh, and what a selection of one kind stands for in the others
+    (doc/editor/mesh_component_selection.md "Flush and mode conversion")."""
+
+    KINDS = {"vertex": "vertices", "corner": "corners", "edge": "edges", "face": "facets"}
+
+    def __init__(self, editor, node):
+        self.facets = [(f["corners"], f["vertices"]) for f in editor.scene_call("get_mesh_attribute_values", {
+            "node_name": node, "domain": "facet", "indices": list(range(editor.counts(node)["facets"])), "attributes": ["none"]
+        })["elements"]]
+        self.corner_vertex = {c: v for corners, vertices in self.facets for c, v in zip(corners, vertices)}
+        self.corner_facet  = {c: f for f, (corners, _) in enumerate(self.facets) for c in corners}
+        self.edge_corners  = {}  # edge: the corners at its ends in its faces
+        self.corner_edges  = {c: set() for c in self.corner_vertex}
+        for corners, vertices in self.facets:
+            for i, c in enumerate(corners):
+                j    = (i + 1) % len(corners)
+                edge = tuple(sorted((vertices[i], vertices[j])))
+                self.edge_corners.setdefault(edge, set()).update((c, corners[j]))
+                self.corner_edges[c].add(edge)
+                self.corner_edges[corners[j]].add(edge)
+        self.all = {"vertex": set(self.corner_vertex.values()), "corner": set(self.corner_vertex), "edge": set(self.edge_corners), "face": set(range(len(self.facets)))}
+
+    def corners_of(self, mode, element):
+        if mode == "corner":
+            return {element}
+        if mode == "vertex":
+            return {c for c, v in self.corner_vertex.items() if v == element}
+        return self.edge_corners[element] if mode == "edge" else set(self.facets[element][0])
+
+    def named(self, mode, elements):
+        return {c for element in elements for c in self.corners_of(mode, element)}
+
+    def flushed(self, corners, mode):
+        """A corner selection in another kind: every point it touches, the edges and faces it covers."""
+        if mode == "vertex":
+            return {self.corner_vertex[c] for c in corners}
+        return {element for element in self.all[mode] if self.corners_of(mode, element) <= corners}
+
+    def touched(self, corners, mode):
+        return {element for element in self.all[mode] if self.corners_of(mode, element) & corners}
+
+    def surrounded(self, mode, elements):
+        """The corners that are part of no unselected element."""
+        if mode == "edge":
+            return {c for c, edges in self.corner_edges.items() if edges <= set(elements)}
+        return self.named(mode, elements)
+
+
+class Corner_view:
+    """A box in front of the viewport camera, turned so that three faces show; clicks at points of its surface."""
+
+    def __init__(self, editor, node):
+        self.e, self.node = editor, node
+        self.viewport = editor.call("get_viewports")["viewports"][0]
+        editor.call("set_window_visibility", {"title": self.viewport["title"], "visible": True, "focus": True})
+        editor.call("wait_frames", {"frames": 3})
+        self.viewport = editor.call("get_viewports")["viewports"][0]
+        m = self.viewport["camera_world_from_camera"]
+        self.eye, self.axes = m[12:15], [normalized(m[0:3]), normalized(m[4:7]), normalized(m[8:11])]
+        self.positions = editor.positions(node)
+        self.place([-2.6 * a for a in self.axes[2]])
+
+    def place(self, offset):
+        self.translation = [a + b for a, b in zip(self.eye, offset)]
+        turn = multiplied(quaternion(self.axes[0], 32.0), quaternion(self.axes[1], 38.0))
+        self.rotation = turn
+        self.e.scene_call("set_node_transform", {"node_name": self.node, "translation": self.translation, "rotation_xyzw": turn})
+        self.e.call("wait_frames", {"frames": 3})
+
+    def world(self, local):
+        return [a + b for a, b in zip(rotated(self.rotation, local), self.translation)]
+
+    def window(self, local):
+        """Window pixel of a point of the box."""
+        d = [a - b for a, b in zip(self.world(local), self.eye)]
+        x, y, z = (dot(d, axis) for axis in self.axes)
+        view   = self.viewport
+        height = view["height"] / (2.0 * math.tan(0.5 * view["camera_fov_y"]))
+        return view["x"] + 0.5 * view["width"] + height * x / -z, view["y"] + 0.5 * view["height"] - height * y / -z
+
+    def center(self, topology, facet):
+        vertices = topology.facets[facet][1]
+        return [sum(self.positions[v][axis] for v in vertices) / len(vertices) for axis in range(3)]
+
+    def facing(self, topology, facet):
+        """How much the face of a convex body about its origin looks at the eye; below 0 it is hidden."""
+        center = self.center(topology, facet)
+        normal = rotated(self.rotation, normalized(center))
+        return dot(normal, normalized([a - b for a, b in zip(self.eye, self.world(center))]))
+
+    def near_corner(self, topology, corner, amount=0.25):
+        """The window pixel `amount` of the way from a corner's point to its face's center."""
+        point, center = self.positions[topology.corner_vertex[corner]], self.center(topology, topology.corner_facet[corner])
+        return self.window([a + amount * (b - a) for a, b in zip(point, center)])
+
+    def mark_amount(self, topology, corner):
+        """How far along near_corner() the corner's mark is drawn: 3 half sizes of 0.012 of the distance to the eye."""
+        point = self.world(self.positions[topology.corner_vertex[corner]])
+        return min(0.35, 3.0 * 0.012 * math.dist(self.eye, point) / math.dist(point, self.world(self.center(topology, topology.corner_facet[corner]))))
+
+    def click(self, pixel, *modifiers):
+        self.e.call("mouse_click", {"x": pixel[0], "y": pixel[1], "modifiers": list(modifiers)})
+        self.e.call("wait_frames", {"frames": 2})
+
+
+def multiplied(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz]
+
+
+CORNER_BOX  = "nm_box"
+CORNER_OPEN = "nm_open"  # a box without one face: a boundary
+SPREADSHEET = "Geometry Spreadsheet"
+
+
+def selection_of(e, node):
+    """{kind: set} of the node's live entry, "named" the corners the selection names, and the mode."""
+    selection = e.call("get_mesh_component_selection")
+    entry = next((x for x in selection["entries"] if x["live"] and (x["node_name"] == node)), {})
+    result = {mode: {tuple(x) if mode == "edge" else x for x in entry.get(kind, [])} for mode, kind in Topology.KINDS.items()}
+    return dict(result, named=set(entry.get("selected_corners", [])), mode=selection["mode"])
+
+
+def select(e, node, mode, elements, **args):
+    e.scene_call("select_mesh_components", dict({"node_name": node, "mode": mode, Topology.KINDS[mode]: [list(x) if mode == "edge" else x for x in sorted(elements)]}, **args))
+
+
+def corner_toolbar(e, view):
+    print("\n[corner] mode buttons")
+    window = view.viewport["title"]
+    labels = {"Object": "object", "Point": "vertex", "Corner": "corner", "Edge": "edge", "Face": "face", "Bone": "bone"}
+
+    def colors(name):
+        """Per button, the background pixel just inside its left edge."""
+        path   = os.path.join(OUTPUT, f"toolbar_{name}.png")
+        view.e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": view.viewport["x"] + 5, "y": view.viewport["y"] + view.viewport["height"] - 5, "frame": 0}]})
+        e.call("wait_frames", {"frames": 3})
+        rects  = {}
+        for label in labels:
+            item = e.call("get_imgui_item_rect", {"window": window, "label": label})
+            rects[label] = item.get("rect", item)
+        e.call("capture_screenshot", {"path": path})
+        with Image.open(path) as image:
+            image = image.convert("RGB")
+            return {label: image.getpixel((int(r["x"]) + 1, int(r["y"] + 0.5 * r["height"]))) for label, r in rects.items()}
+
+    e.call("clear_mesh_component_selection")
+    for label, mode in labels.items():
+        e.call("imgui_click", {"window": window, "label": label})
+        e.call("wait_frames", {"frames": 2})
+        shown = e.call("get_mesh_component_selection")["mode"]
+        check_true(f"button {label} switches the mode", shown == mode, shown)
+        pixels = colors(mode)
+        others = {color for other, color in pixels.items() if other != label}
+        check_true(f"button {label} alone is highlighted", (len(others) == 1) and (pixels[label] not in others), str(pixels))
+    items = e.call("get_imgui_items", {"window": window, "limit": 500})["items"]
+    check_true("the mode combo is gone", not any("mesh_component_mode" in (item.get("label") or "") for item in items))
+    select(e, CORNER_BOX, "vertex", [0])
+    e.call("imgui_click", {"window": window, "label": "Face", "modifiers": ["ctrl"]})
+    e.call("wait_frames", {"frames": 2})
+    check_true("Ctrl+click on Face expands to the 3 faces of the point", len(selection_of(e, CORNER_BOX)["face"]) == 3)
+
+
+def corner_clicks(e, view, box):
+    print("\n[corner] picking")
+    visible = [f for f in range(len(box.facets)) if view.facing(box, f) > 0.2]
+    vertex  = next(v for v in box.all["vertex"] if all(v in box.facets[f][1] for f in visible))
+    a, b, c = (next(corner for corner in box.facets[f][0] if box.corner_vertex[corner] == vertex) for f in visible)
+    e.call("set_mesh_component_mode", {"mode": "corner"})
+    e.call("clear_mesh_component_selection")
+
+    def corners():
+        return selection_of(e, CORNER_BOX)["corner"]
+
+    view.click(view.near_corner(box, a))
+    first = corners()
+    view.click(view.near_corner(box, b))
+    second = corners()
+    check_true("clicks on two faces beside one point pick that point's two corners", (first == {a}) and (second == {b}) and (a != b), f"point {vertex}: {first} {second}, expected {a} {b}")
+    view.click(view.near_corner(box, c), "ctrl")
+    check_true("Ctrl+click adds", corners() == {b, c}, str(corners()))
+    view.click(view.near_corner(box, a), "shift")
+    check_true("Shift+click adds", corners() == {a, b, c}, str(corners()))
+    view.click(view.near_corner(box, b), "ctrl")
+    check_true("Ctrl+click on a selected corner removes it", corners() == {a, c}, str(corners()))
+    view.click(view.near_corner(box, b))
+    check_true("a plain click replaces", corners() == {b}, str(corners()))
+    return a, b, c
+
+
+def corner_images(e, view, box):
+    """corner_mode.png and point_mode.png of OUTPUT: one point's three corners against its point, and another corner."""
+    shown = view_corner(view, box)
+    other = next(c for c in box.facets[box.corner_facet[shown]][0] if c != shown)
+    away  = (view.viewport["x"] + 20, view.viewport["y"] + view.viewport["height"] - 20)
+    images = {}
+    for name, mode, elements in (("none", "corner", set()), ("corner_mode", "corner", {shown, other}), ("point_mode", "vertex", {box.corner_vertex[shown], box.corner_vertex[other]})):
+        select(e, CORNER_BOX, mode, elements)
+        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": away[0], "y": away[1], "frame": 0}]})
+        e.call("wait_frames", {"frames": 3})
+        path = os.path.join(OUTPUT, f"{name}.png")
+        e.call("capture_screenshot", {"path": path})
+        with Image.open(path) as image:
+            images[name] = image.convert("RGB")
+    marks = [view.near_corner(box, c, view.mark_amount(box, c)) for c in sorted(box.named("vertex", [box.corner_vertex[shown]]))]
+    colors = [images["corner_mode"].getpixel((int(x), int(y))) for x, y in marks]
+    check_true("a point's three corners are three marks, the selected one in another color",
+               (len(set(colors)) == 2) and (sum(colors[0] == color for color in colors) in (1, 2)), str(colors))
+
+
+def corner_conversions(e, node, topology):
+    print(f"\n[corner] conversions on {node}")
+    facet   = len(topology.facets) - 1
+    corner  = topology.facets[facet][0][0]
+    shared  = [c for c in topology.corner_vertex if topology.corner_vertex[c] == topology.corner_vertex[corner]]
+    samples = {
+        "vertex": [{topology.corner_vertex[corner]}, set(topology.facets[facet][1])],
+        "edge":   [{edge} for edge in sorted(topology.edge_corners, key=lambda x: len(topology.edge_corners[x]))[::len(topology.edge_corners) - 1]]
+                  + [topology.touched(set(topology.facets[facet][0]), "edge")],
+        "face":   [{facet}, topology.all["face"] - {0}],
+        "corner": [{corner}, set(shared), set(topology.facets[facet][0]), topology.edge_corners[min(topology.corner_edges[corner])],
+                   topology.all["corner"] - {corner}, set(topology.all["corner"])]
+    }
+    for mode in ("vertex", "edge", "face"):
+        for elements in samples[mode]:
+            expected = topology.named(mode, elements)
+            select(e, node, mode, elements)
+            start = selection_of(e, node)
+            e.call("set_mesh_component_mode", {"mode": "corner"})
+            flush = selection_of(e, node)
+            select(e, node, mode, elements)
+            e.call("set_mesh_component_mode", {"mode": "corner", "conversion": "expand"})
+            expand = selection_of(e, node)["corner"]
+            check_true(f"{mode} {len(elements)} -> corner: named, flush, expand",
+                       (start["named"] == expected) and (start["corner"] == expected) and (flush["corner"] == expected) and (flush["named"] == expected)
+                       and (expand == topology.surrounded(mode, elements)), f"{len(expected)} corners, expand {len(expand)}")
+    for corners in samples["corner"]:
+        select(e, node, "corner", corners)
+        start = selection_of(e, node)
+        wrong = [kind for kind in ("vertex", "edge", "face") if start[kind] != topology.flushed(corners, kind)]
+        for mode in ("vertex", "edge", "face"):
+            select(e, node, "corner", corners)
+            e.call("set_mesh_component_mode", {"mode": mode})
+            if selection_of(e, node)[mode] != topology.flushed(corners, mode):
+                wrong.append(f"{mode} flush")
+            select(e, node, "corner", corners)
+            e.call("set_mesh_component_mode", {"mode": mode, "conversion": "expand"})
+            if selection_of(e, node)[mode] != topology.touched(corners, mode):
+                wrong.append(f"{mode} expand")
+        check_true(f"corner {len(corners)} -> vertex, edge, face: flush, expand", (start["named"] == corners) and not wrong, str(wrong))
+
+
+def corner_commands(e, view, box, open_box):
+    print("\n[corner] select all, none, invert, linked, grow, loop, box")
+    corner = box.facets[2][0][1]
+    select(e, CORNER_BOX, "corner", [corner])
+    e.call("invert_mesh_selection")
+    check_true("invert", selection_of(e, CORNER_BOX)["corner"] == box.all["corner"] - {corner})
+    e.call("invert_mesh_selection")
+    e.call("grow_mesh_selection")
+    grown = selection_of(e, CORNER_BOX)["corner"]
+    corners, i = box.facets[2][0], 1
+    expected = {corners[i - 1], corner, corners[(i + 1) % len(corners)]} | box.named("vertex", [box.corner_vertex[corner]])
+    check_true("grow: the corners beside it and at its point", grown == expected, f"{len(grown)}")
+    e.call("shrink_mesh_selection")
+    check_true("shrink: back to the corner", selection_of(e, CORNER_BOX)["corner"] == {corner})
+    e.call("select_linked_mesh_components", {"from_selection": True})
+    check_true("linked: every corner", selection_of(e, CORNER_BOX)["corner"] == box.all["corner"])
+    e.scene_call("select_all_mesh_components", {"node_name": CORNER_OPEN})
+    check_true("select all", selection_of(e, CORNER_OPEN)["corner"] == open_box.all["corner"])
+    view.click(view.near_corner(box, view_corner(view, box)))
+    e.call("key_press", {"key": "a", "modifiers": ["menu"]})
+    check_true("Alt+A selects none", not selection_of(e, CORNER_BOX)["corner"])
+    edge = min(box.edge_corners)
+    reply = e.scene_call("select_mesh_loop", {"node_name": CORNER_BOX, "edge": list(edge), "kind": "edge_ring"})
+    ring  = selection_of(e, CORNER_BOX)
+    check_true("edge ring: the corners at its 4 edges", (reply["walked"] == 4) and (len(ring["corner"]) == 16) and (len(ring["edge"]) == 4), f"{len(ring['corner'])} corners")
+
+    def box_select(center, size, **args):
+        x, y = center[0] - view.viewport["x"], center[1] - view.viewport["y"]
+        e.call("debug_region_select", dict({"mode": "corner", "x": int(x - size), "y": int(y - size), "width": int(2 * size), "height": int(2 * size)}, **args))
+        e.call("wait_frames", {"frames": 3})
+        return selection_of(e, CORNER_BOX)["corner"]
+
+    shown  = view_corner(view, box)
+    vertex = box.corner_vertex[shown]
+    pixel  = view.window(view.positions[vertex])
+    whole  = box_select(pixel, 65)
+    check_true("a box around a point selects its corners", whole == box.named("vertex", [vertex]), f"{whole}")
+    mark = view.near_corner(box, shown, view.mark_amount(box, shown))
+    alone = box_select(mark, 8)
+    check_true("a box around one mark selects that corner", alone == {shown}, f"{alone}, expected {shown}")
+    box_select(pixel, 65)
+    rest = box_select(mark, 8, replace=False, subtract=True)
+    check_true("a Ctrl box takes it away", rest == whole - {shown}, str(rest))
+
+
+def view_corner(view, topology):
+    """A corner of the point where the three shown faces meet."""
+    visible = [f for f in range(len(topology.facets)) if view.facing(topology, f) > 0.2]
+    vertex  = next(v for v in topology.all["vertex"] if all(v in topology.facets[f][1] for f in visible))
+    return next(c for c in topology.facets[visible[0]][0] if topology.corner_vertex[c] == vertex)
+
+
+def corner_spreadsheet(e, box):
+    print("\n[corner] Geometry Spreadsheet")
+    e.scene_call("select_items", {"paths": [CORNER_BOX]})
+    e.call("set_window_visibility", {"title": SPREADSHEET, "visible": True, "focus": True})
+    e.call("wait_frames", {"frames": 3})
+    e.call("imgui_click", {"window": SPREADSHEET, "label": "Corner"})
+
+    def selected_rows():
+        e.call("wait_frames", {"frames": 3})
+        return {row["element"] for row in e.call("get_geometry_spreadsheet", {"first_row": 0, "row_count": 24})["rows"] if row["selected"]}
+
+    def click_row(element, *modifiers):
+        item = e.call("get_imgui_item_rect", {"window": SPREADSHEET, "label": f"row {element}"})
+        rect = item.get("rect", item)
+        e.call("mouse_click", {"x": rect["x"] + 8.0, "y": rect["y"] + 0.5 * rect["height"], "modifiers": list(modifiers)})
+        e.call("wait_frames", {"frames": 3})
+        return selection_of(e, CORNER_BOX)
+
+    select(e, CORNER_BOX, "corner", [1, 5])
+    rows = selected_rows()
+    check_true("a corner selection shows as rows", rows == {1, 5}, str(rows))
+    select(e, CORNER_BOX, "face", [1])
+    check_true("a face selection shows its corners", selected_rows() == set(box.facets[1][0]))
+    clicked = click_row(2)
+    check_true("a row click selects the corner in corner mode", (clicked["corner"] == {2}) and (clicked["named"] == {2}) and (clicked["mode"] == "corner"), str(clicked["corner"]))
+    check_true("Ctrl adds, Shift adds the range", (click_row(4, "ctrl")["corner"] == {2, 4}) and (click_row(6, "shift")["corner"] == {2, 4, 5, 6}))
+    e.call("set_window_visibility", {"title": SPREADSHEET, "visible": False})
+
+
+def corner_declines(e, view, box):
+    print("\n[corner] topology edits and gizmo moves change nothing")
+    corner = view_corner(view, box)
+    e.scene_call("select_items", {"paths": [CORNER_BOX]})
+    select(e, CORNER_BOX, "corner", box.facets[box.corner_facet[corner]][0])
+    e.settle()
+
+    def state():
+        return e.counts(CORNER_BOX), e.positions(CORNER_BOX), e.undo_entries(), selection_of(e, CORNER_BOX), \
+            [node for node in e.scene_call("get_scene_nodes")["nodes"] if node["name"] == CORNER_BOX]
+
+    before = state()
+    edge   = list(min(box.edge_corners))
+    named  = {"scene_name": e.scene, "node_name": CORNER_BOX}
+    tools  = [
+        ("delete_mesh_components", {}), ("dissolve_mesh_components", {}), ("dissolve_limited", {}), ("merge_mesh_vertices", {}),
+        ("merge_mesh_by_distance", {"threshold": 10.0}), ("subdivide_mesh_edges", {}), ("slide_mesh_components", {"factor": 0.5}),
+        ("loop_cut_mesh", dict(named, edge=edge)), ("knife_cut_mesh", dict(named, points=[{"edge": edge, "t": 0.5}, {"facet": 0}])),
+        ("inset_mesh_faces", {}), ("bevel_mesh_edges", {}), ("split_mesh_components", {}), ("rip_mesh_vertices", {}), ("separate_mesh_selection", {}),
+        ("fill_mesh_selection", {}), ("connect_mesh_vertices", {}), ("bridge_mesh_loops", {}), ("flip_mesh_facets", {}),
+        ("recalculate_mesh_normals", {"side": "inside"}), ("smooth_mesh_vertices", {}), ("catmull_clark", {})
+    ]
+    accepted = []
+    for tool, args in tools:
+        try:
+            if e.call(tool, args).get("queued", False):
+                accepted.append(tool)
+        except RuntimeError:
+            pass
+    e.settle()
+    check_true(f"{len(tools)} topology tools", state() == before, f"replied queued: {accepted}")
+    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": view.near_corner(box, corner)[0], "y": view.near_corner(box, corner)[1], "frame": 0}]})
+    e.call("wait_frames", {"frames": 3})
+    for key, modifiers in (("delete", []), ("x", ["ctrl"]), ("m", []), ("y", []), ("v", []), ("p", []), ("j", []), ("g", []), ("i", []), ("k", []), ("r", ["ctrl"]), ("b", ["ctrl"])):
+        e.call("key_press", {"key": key, "modifiers": modifiers})
+    e.settle()
+    check_true("the topology keys", state() == before)
+    gizmo = e.call("get_transform_state")
+    check_true("no gizmo", (not gizmo["component_mode"]) and (gizmo["selected_node_count"] == 0), str(gizmo))
+    for mode in ("move", "extrude", "vertex_slide"):
+        e.call("set_transform_mode", {"mode": mode})
+        try:
+            e.call("transform_selection", {"translation": [0.5, 0.5, 0.5]})
+        except RuntimeError:
+            pass
+        e.settle()
+        check_true(f"transform mode {mode}: nothing moves", state() == before)
+    e.call("set_transform_mode", {"mode": "move"})
+
+
+def corner_edits(e, box):
+    print("\n[corner] frame edit, vertex move, topology change")
+    corners = {box.facets[0][0][0], box.facets[3][0][2]}
+    select(e, CORNER_BOX, "corner", corners)
+    before = e.all_frames(CORNER_BOX)["corners"]
+    e.set_frames(CORNER_BOX, corners=sorted(selection_of(e, CORNER_BOX)["named"]), normal=[1.0, 2.0, 3.0])
+    after = e.all_frames(CORNER_BOX)["corners"]
+    check_true("a frame edit changes exactly the selected corners", {a["corner"] for a, b in zip(after, before) if a != b} == corners)
+    check_true("the selection survives the frame edit", selection_of(e, CORNER_BOX)["corner"] == corners)
+    e.scene_call("set_mesh_attribute_values", {"node_name": CORNER_BOX, "attribute": "position", "elements": [0], "value": [0.1, 0.2, 0.3]})
+    e.settle()
+    check_true("and a vertex move", selection_of(e, CORNER_BOX)["corner"] == corners)
+    e.undo()
+    e.undo()
+    check_true("and their undo", (selection_of(e, CORNER_BOX)["corner"] == corners) and (e.all_frames(CORNER_BOX)["corners"] == before))
+    e.call("set_mesh_component_mode", {"mode": "object"})  # corner mode declines it
+    e.scene_call("catmull_clark", {"node_name": CORNER_BOX})
+    e.settle()
+    e.call("set_mesh_component_mode", {"mode": "corner"})
+    cleared = selection_of(e, CORNER_BOX)
+    check_true("a topology change clears it", (e.counts(CORNER_BOX)["facets"] == 24) and not cleared["corner"], f"{e.counts(CORNER_BOX)} {cleared['corner']}")
+    e.undo()
+    check_true("its undo brings it back", selection_of(e, CORNER_BOX)["corner"] == corners)
+
+
+def run_corner(e):
+    e.scene = e.scene_names()[0]  # the scene the first viewport shows
+    os.makedirs(OUTPUT, exist_ok=True)
+    for name in (CORNER_BOX, CORNER_OPEN):
+        e.scene_call("create_shape", {"shape": "box", "name": name, "steps": [0, 0, 0], "motion_mode": "none"})
+    e.settle()
+    e.scene_call("set_node_transform", {"node_name": CORNER_OPEN, "translation": [0.0, 200.0, 0.0]})
+    select(e, CORNER_OPEN, "face", [2])
+    e.call("delete_mesh_components")
+    e.settle()
+    box, open_box = Topology(e, CORNER_BOX), Topology(e, CORNER_OPEN)
+    check_true("the open box has a boundary", sorted(len(c) for c in open_box.edge_corners.values()) == [2] * 4 + [4] * 8)
+    view = Corner_view(e, CORNER_BOX)
+    corner_toolbar(e, view)
+    corner_clicks(e, view, box)
+    corner_images(e, view, box)
+    corner_conversions(e, CORNER_BOX, box)
+    corner_conversions(e, CORNER_OPEN, open_box)
+    corner_commands(e, view, box, open_box)
+    corner_spreadsheet(e, box)
+    corner_declines(e, view, box)
+    corner_edits(e, box)
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+
 GROUPS = {
     "numeric": run_numeric,
     "move": run_move,
     "curvature": run_curvature,
+    "corner": run_corner,
 }
 
 

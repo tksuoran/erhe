@@ -135,10 +135,9 @@ the column accessor instead took 5.0 s for the same rows.
 
 ## 5. Row selection
 
-Rows of the Vertex, Facet and Edge tabs are the mesh component selection
-(`doc/editor/mesh_component_selection.md` section 3) of the target's entry;
-the Corner tab, corners being no component kind, keeps its own row selection
-(a `std::set` in the window).
+The rows of every tab are the mesh component selection
+(`doc/editor/mesh_component_selection.md` section 3) of the target's entry. A
+viewport selection in another mode shows its corners in the Corner tab.
 
 - The index cell is a row-spanning `Selectable`, highlighted when the element
   is selected. Membership is tested per drawn row (`Component_set::contains`
@@ -146,16 +145,16 @@ the Corner tab, corners being no component kind, keeps its own row selection
   key).
 - A click edits the selection with the viewport rules: plain click replaces
   it (`clear_all()`, then add), Ctrl toggles the row, Shift adds every row
-  from the last plain / Ctrl clicked row, in display order. A Vertex / Facet /
-  Edge click also switches the component mode to vertex / face / edge so the
-  viewport shows the selection.
+  from the last plain / Ctrl clicked row, in display order. The click
+  also switches the component mode to the tab's kind (vertex / corner / face /
+  edge) so the viewport shows the selection.
 - **Selected Only** limits the rows to the selected elements through the
   model's row filter (`Geometry_spreadsheet_model::set_row_filter()`, sorted
   like any row order). The filter is gathered from the entry when
-  `Mesh_component_selection_changed_message` arrives, on a target, geometry
-  or tab change, and on a Corner-tab click; edge keys map to edge indices with
+  `Mesh_component_selection_changed_message` arrives, and on a target,
+  geometry or tab change; edge keys map to edge indices with
   `Geometry::get_edge()`.
-- The hovered Vertex / Facet / Edge row is highlighted in the viewport in the
+- The hovered row is highlighted in the viewport in the
   hover color: the window calls
   `Mesh_component_selection_tool::set_external_hover()` /
   `clear_external_hover()` only when the hovered row changes, and the tool

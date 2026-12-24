@@ -142,7 +142,7 @@ void snapshot_component_selection(
     component_selection.clear();
     if (context.mesh_component_selection != nullptr) {
         const Mesh_component_mode mode = context.mesh_component_selection->get_mode();
-        if (is_mesh_component_mode(mode)) {
+        if (is_topology_edit_mode(mode)) {
             for (const Mesh_component_entry& entry : context.mesh_component_selection->get_entries()) {
                 if (!context.mesh_component_selection->is_live(entry)) {
                     continue;

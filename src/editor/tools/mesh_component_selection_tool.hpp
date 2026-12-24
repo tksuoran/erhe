@@ -504,7 +504,7 @@ public:
 };
 
 // Blender-style mesh component selection tool. A background tool whose mode
-// (Object / Vertex / Edge / Face, held by Mesh_component_selection) controls
+// (Object / Point / Corner / Edge / Face, held by Mesh_component_selection) controls
 // whether it intercepts viewport clicks. Renders the current selection and the
 // hovered component into the desktop viewport via Primitive_renderer. Initial
 // scope: non-skinned meshes, single active mesh, no editing.
@@ -524,7 +524,7 @@ public:
     // Implements Tool
     void tool_render(const Render_context& context) override;
 
-    // Contributes the mode combo + clear button to the viewport toolbar
+    // Contributes the mode buttons + clear button to the viewport toolbar
     // (called from Viewport_scene_view::viewport_toolbar).
     void viewport_toolbar();
 
@@ -765,9 +765,9 @@ private:
 
         [[nodiscard]] auto contains(glm::vec2 position_in_viewport) const -> bool;
     };
-    // Vertex / Edge mode region select on the CPU: projects every vertex of the
+    // Region select on the CPU in every mode but Face: projects every vertex (corner mode: every corner mark) of the
     // visible, component-addressable content meshes of the view's scene and
-    // adds (or subtracts) the vertices inside the region, or the edges whose
+    // adds (or subtracts) the vertices or corners inside the region, or the edges whose
     // both endpoints are inside, then flushes. Selects through the mesh (no
     // occlusion test).
     void select_components_in_region(
@@ -800,6 +800,7 @@ private:
         GEO::index_t                              vertex         {0};
         GEO::index_t                              edge_v0        {0};
         GEO::index_t                              edge_v1        {0};
+        GEO::index_t                              corner         {0}; // of `vertex` in `facet`
     };
 
     [[nodiscard]] auto pick(Scene_view& scene_view) const -> Pick_result;
@@ -1128,6 +1129,38 @@ private:
     // Append a camera-facing quad (2 triangles, world space) for a vertex.
     void append_vertex_quad(const glm::vec3& position_in_world, const glm::vec3& camera_right, const glm::vec3& camera_up, float half_size);
 
+    // Corner marks (doc/editor/mesh_component_selection.md "Corner marks"), appended to the triangle scratch.
+    class Corner_mark_view
+    {
+    public:
+        glm::vec3 camera_position{0.0f};
+        glm::vec3 camera_right   {1.0f, 0.0f, 0.0f};
+        glm::vec3 camera_up      {0.0f, 1.0f, 0.0f};
+        glm::mat4 world_from_node{1.0f};
+        float     vertex_size    {0.0f}; // Mesh_component_style::vertex_size
+    };
+    // front: nothing for a facet that faces away, whose mark would show past the silhouette.
+    enum class Corner_mark_facing : unsigned int {
+        any   = 0,
+        front = 1
+    };
+    void append_corner_mark(
+        const Corner_mark_view& view,
+        const GEO::Mesh&        geo_mesh,
+        GEO::index_t            facet,
+        GEO::index_t            corner,
+        float                   scale,
+        Corner_mark_facing      facing
+    );
+    // The corners that are not in `selected` (null: none is), of the whole mesh or of the points of one facet.
+    void append_unselected_corner_marks(const Corner_mark_view& view, const GEO::Mesh& geo_mesh, const Component_set<GEO::index_t>* selected);
+    void append_unselected_corner_marks_of_facet(
+        const Corner_mark_view&            view,
+        const erhe::geometry::Geometry&    geometry,
+        GEO::index_t                       facet,
+        const Component_set<GEO::index_t>* selected
+    );
+
     Mesh_component_selection&                                 m_mesh_component_selection;
     erhe::message_bus::Subscription<Hover_scene_view_message> m_hover_scene_view_subscription;
     erhe::message_bus::Subscription<Hover_mesh_message>       m_hover_mesh_subscription;
@@ -1195,6 +1228,7 @@ private:
     // and one inside-the-region flag per vertex of the current target.
     std::vector<Mesh_component_target>                        m_region_targets;
     std::vector<std::uint8_t>                                 m_region_vertex_inside;
+    std::vector<GEO::index_t>                                 m_region_corners;
 
     // Gesture sub-mode + box-select state. The box is stored in
     // window coordinates (for the ImGui overlay) and converted to viewport
