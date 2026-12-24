@@ -875,7 +875,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"sweep",        {{"side", {1.0f, 0.0f, 0.0f}}, {"up", {0.0f, 0.0f, 1.0f}}, {"side_scale", -0.25f}, {"up_scale", 0.5f}, {"cell", "diagonal_b"}, {"shading", "smooth"}, {"along", "longest_cell"}, {"slot", 2}}},
         {"faces",        {{"rows", {"int s = i", "if gt(i, 0): slot s: 0; 1; k", "planar 0; k; 3", "hard 0; 1"}}, {"count", 2}, {"around", 3}, {"inputs", {{{"name", "k"}, {"type", "int"}, {"value", 2}}}},
                           {"map", "given"}, {"edges", "around_faces"}, {"map_space", "piece"}, {"s_period", 2.0f}, {"t_period", 0.5f}, {"slot", 3}}},
-        {"weld",         nlohmann::json::object()},
+        {"weld",         {{"edges", "named"}}},
         {"bored_plate",  {{"bore", 0.5f}, {"low_y", -1.0f}, {"high_y", 2.0f}, {"slot", 3}}},
         {"formulas",     {{"inputs", {{{"name", "a"}, {"value", 0.5f}}, {{"name", "b"}, {"value", 1.0f}}}}, {"rows", {"x = a", "int  n = b*2", "vec3 p = x; 0; n"}}}},
         {"extrusion",    {{"axis", "x"}, {"front", 1.0f}, {"back", -2.0f}, {"end", "point"}, {"point", {0.5f, 0.25f}}, {"piece_count", 3}, {"map", "along"}, {"map_space", "piece"},

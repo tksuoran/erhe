@@ -772,6 +772,7 @@ auto c_str(const Kit_faces_edges edges) -> const char*
     switch (edges) {
         case Kit_faces_edges::by_angle:     return "by_angle";
         case Kit_faces_edges::around_faces: return "around_faces";
+        case Kit_faces_edges::named:        return "named";
         default:                            return "?";
     }
 }
@@ -961,7 +962,9 @@ void Kit_faces_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, c
     if (m_shape.edges == Kit_faces_edges::around_faces) {
         builder.add_hard_creases(first_facet, Kit_crease_rim::hard);
     }
-    builder.add_hard_edges_by_angle(first_facet, builder.get_crease_degrees()); // the sharper edges that reach a hard one
+    if (m_shape.edges != Kit_faces_edges::named) {
+        builder.add_hard_edges_by_angle(first_facet, builder.get_crease_degrees()); // the sharper edges that reach a hard one
+    }
 }
 
 auto Kit_faces_part::get_slot_count() const -> std::size_t

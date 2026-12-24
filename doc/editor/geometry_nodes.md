@@ -810,8 +810,12 @@ wedge, a panel around an opening. Its rows run as those of `formula_points` do, 
   as `points`, in metres, with `s period` and `t period` where they close.
 - `projected` takes the side a facet faces most; between two it is that of the frame's
   x axis, then its up axis. A chamfer of 45 degrees so follows the texture frame.
-- `edges` is `by_angle`, the shape's own angle beside the rows of `hard`, or
-  `around_faces`: hard edges around every flat face, also at its rim.
+- `edges` says which edges are hard beside those of the rows of `hard`: `by_angle` those
+  sharper than the shape's hard edge angle that reach a hard one, `around_faces` also
+  the edges around every flat face, at its rim too, and `named` none.
+- With `named` a corner at a point of a hard edge averages the facets between hard edges,
+  however sharp the others are; at the other points the shape's angle decides. It is for a
+  crease that fades out on a round form, as `add_hard_edge()` alone does in a C++ shape.
 - The rows run again only when a value they read changes. Point numbers depend on
   counts, so a drag of a length moves the points alone.
 - A row gives no part and a warning that names it, with `i` and `j`, for a point past
@@ -819,8 +823,9 @@ wedge, a panel around an opening. Its rows run as those of `formula_points` do, 
 
 `weld` takes parts and makes one point of those at one place, the first one. A
 facet that loses points to it gets smaller or goes, so points of a ring that has
-closed may coincide before the weld. Every facet keeps its texture coordinates, and
-sharp edges that reach a hard one are hard too. It joins what needs a map or a node
+closed may coincide before the weld. Every facet keeps its texture coordinates. Its
+`edges` is `by_angle`, where sharp edges that now reach a hard one are hard too, or `named`,
+the hard edges of the parts alone; for these the `faces` need `named` as well. It joins what needs a map or a node
 of its own: open lofts and the plates between them, or `faces` of two maps.
 
 ## Groups

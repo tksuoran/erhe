@@ -340,7 +340,7 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const float gradient  =
         (1.5f * values.get_float("rise") / slope_run) +
         (kit_two_pi * values.get_float("undulation") / shore_wave);
-    return glm::degrees(std::atan(gradient));
+    return get_kit_slope_degrees(gradient, 1.0f);
 }
 
 void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
@@ -515,7 +515,7 @@ constexpr float dune_facets       = 0.974f; // the rings' triangles against thei
     const int   half      = values.get_int("segments") / 2;
     const float chords    = std::cos(std::numbers::pi_v<float> / static_cast<float>(2 * std::max(half - 1, 1)));
     const float rate      = dune_profile_rate * values.get_float("height") / (dune_facets * chords * distance);
-    return glm::degrees(std::atan(rate));
+    return get_kit_slope_degrees(rate, 1.0f);
 }
 
 void generate_dune(const Kit_parameter_values& values, GEO::Mesh& mesh)

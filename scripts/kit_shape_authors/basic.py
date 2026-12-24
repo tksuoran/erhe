@@ -72,6 +72,62 @@ def author_cylinder(editor):
     return shape
 
 
+def climb_connectors(shape, at):
+    """"bottom" at the front edge of the base, "top" at the back edge of the top, then "base" (stairs, wedge). at has the vec3 sources "bottom" and "top"."""
+    shape.connector((2000, 420), "bottom", SIDES["+z"], at=("position", at["bottom"]))
+    shape.connector((2000, 630), "top", SIDES["-z"], at=("position", at["top"]))
+    shape.connector((2000, 840), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+
+
+def author_wedge(editor):
+    shape = Shape_author(editor, "Wedge", part="faces")
+    run = shape.length((0, 0), "run", "Horizontal length of the slope along Z", 2.0, (0.1, 64.0), (2.0, 4.0, 0.25))
+    rise = shape.length((0, 420), "rise", "Height of the high end", 1.0, (0.05, 32.0), (0.25, 1.25, 0.25))
+    width = shape.length((0, 840), "width", "Size along X", 1.0, (0.1, 64.0), (1.0, 3.0, 0.25))
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"run": run, "rise": rise, "width": width}, [
+        "half_run = run / 2",
+        "half_x = width / 2",
+        "slope = atan2(rise, run) * 180 / pi",           # degrees
+        "vec3 bottom = 0; 0; half_run",
+        "vec3 top = 0; rise; -half_run"
+    ], width=380)
+    # The two feet, the two points of the base's back edge and the two of the top's.
+    points = shape.formula_points((900, 0), {**sizes.take("half_run", "half_x"), "rise": rise}, [
+        "-half_x; 0; half_run",
+        "half_x; 0; half_run",
+        "-half_x; 0; -half_run",
+        "half_x; 0; -half_run",
+        "-half_x; rise; -half_run",
+        "half_x; rise; -half_run"
+    ], width=300)
+    wedge = shape.faces((1300, 0), points, {}, [
+        "0; 1; 5; 4",   # slope
+        "0; 2; 3; 1",   # -y
+        "2; 4; 5; 3",   # -z
+        "0; 4; 2",      # -x
+        "1; 3; 5"       # +x
+    ], node=shape.part, map="planar")
+
+    shape.shape_output(
+        (2800, 0), (2450, 0), wedge,
+        id="basic.wedge", kit="basic", display_name="Wedge / slope",
+        description="Ramp rising toward -Z from its front edge at +Z; origin at the center of its base.",
+        tags=["walkable", "slope", "size:1x1x2"], material_slots=["stone"], mirror_planes=["x"], seam_sides=["-y", "-z"]
+    )
+    climb_connectors(shape, sizes)
+    agent = shape.add("agent", (340, 1300))
+    shape.check((1300, 900), "walkability", "greater", "slope {a} degrees is steeper than the agent's {b} degrees", sizes["slope"], (agent, "max slope"))
+    shape.check((1300, 1200), "walkability", "less", "'width' {a} m is narrower than the agent's {b} m", width, (agent, CLEAR_WIDTH))
+    for side in ("+x", "-x"):
+        shape.handle(width, side)
+    shape.handle(rise, "+y", "from_base", at=(0.5, 0.5, 0.06))  # on the high end
+    for side in ("+z", "-z"):
+        shape.handle(run, side, at=(0.5, 0.05, 0.5))           # on the low end's edge
+    return shape
+
+
 def author_stairs(editor):
     shape = Shape_author(editor, "Stairs", part="faces")
     shape.image_zoom = 0.4
@@ -87,7 +143,7 @@ def author_stairs(editor):
         "step_rise = rise / steps",
         "tread = 1.5 * step_rise",
         "run = tread * steps",
-        "slope = single(single(atan2(step_rise, tread)) * single(180 / single(pi)))",  # degrees; single(): a check shows it
+        "slope = atan2(step_rise, tread) * 180 / pi",    # degrees
         "int columns = 2 * (steps + 1)",                 # of the two sides
         "int cells = 7 * steps + 1",                     # risers and treads, the bottom, the back, the two side walls
         "int corners = 3 * steps + 1",                   # the points of a side
@@ -159,10 +215,7 @@ def author_stairs(editor):
                     "step within the step rise limit and the tread depth is 1.5 times the step rise.",
         tags=["walkable", "stairs", "size:1xNx1"], material_slots=["stone"], collision="triangle_mesh", mirror_planes=["x"], seam_sides=["-y", "-z"]
     )
-    # "bottom" at the front edge of the base, "top" at the back edge of the top, then "base".
-    shape.connector((2000, 420), "bottom", SIDES["+z"], at=("position", sizes["bottom"]))
-    shape.connector((2000, 630), "top", SIDES["-z"], at=("position", sizes["top"]))
-    shape.connector((2000, 840), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    climb_connectors(shape, sizes)
     shape.check((2450, 1300), "combination", "greater", "'rise' {c} m over 'step_rise_limit' {d} m makes {a} steps, more than {b}",
                 sizes["steps"], 128.0, rise, limit)
     agent = shape.add("agent", (340, 1500))
@@ -175,4 +228,5 @@ def author_stairs(editor):
     return shape
 
 
-AUTHORS = {"basic.block": author_block, "basic.floor_slab": author_floor_slab, "basic.cylinder": author_cylinder, "basic.stairs": author_stairs}
+AUTHORS = {"basic.block": author_block, "basic.floor_slab": author_floor_slab, "basic.cylinder": author_cylinder, "basic.stairs": author_stairs,
+    "basic.wedge": author_wedge}

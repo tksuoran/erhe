@@ -1214,6 +1214,74 @@ TEST(Geometry_graph_parts, faces_take_given_coordinates_and_words_of_their_rows)
     }));
 }
 
+// A cube with one edge named hard: by_angle hardens the sharp edges that reach it, named that one alone.
+TEST(Geometry_graph_parts, named_edges_alone_are_hard)
+{
+    const nlohmann::json sides{"int next = (i + 1) % 4", "i; next; next + 4; i + 4"};
+    const nlohmann::json ends {"if eq(i, 3): 3; 2; 1; 0", "if eq(i, 3): 4; 5; 6; 7"};
+    const nlohmann::json hard {"if eq(i, 3): hard 0; 1"};
+    const auto join = [](const std::initializer_list<nlohmann::json> lists) {
+        nlohmann::json rows = nlohmann::json::array();
+        for (const nlohmann::json& list : lists) {
+            rows.insert(rows.end(), list.begin(), list.end());
+        }
+        return rows;
+    };
+    const auto add_faces = [](Loft_case& cube, Geometry_graph_node& points, const nlohmann::json& rows, const char* const edges) -> Geometry_graph_node& {
+        Geometry_graph_node& faces = cube.test.add("faces", {{"edges", edges}, {"count", 4}, {"rows", rows}});
+        cube.test.connect(points, faces, 1);
+        return faces;
+    };
+    const auto add_points = [](Loft_case& cube) -> Geometry_graph_node& {
+        return cube.add_rings({"a = pi * (j + 0.5) / 2", "cos(a); i; -sin(a)"}, 2, 4);
+    };
+    Bits expected;
+    const auto run_faces = [&](const char* const edges) {
+        Loft_case            cube;
+        Geometry_graph_node& points = add_points(cube);
+        const Bits           bits   = cube.run(add_faces(cube, points, join({sides, ends, hard}), edges));
+        expected = build([&points](Kit_mesh_builder& builder) {
+            for (const glm::vec3& point : positions_of(points)) {
+                static_cast<void>(builder.add_vertex(point));
+            }
+            for (uint32_t i = 0; i < 4; ++i) {
+                builder.add_quad(i, (i + 1) % 4, ((i + 1) % 4) + 4, i + 4);
+            }
+            builder.add_quad(3, 2, 1, 0);
+            builder.add_quad(4, 5, 6, 7);
+            builder.map_planar(0, editor::Kit_texture_frame{});
+            builder.add_hard_edge(0, 1);
+        });
+        return bits;
+    };
+    EXPECT_EQ(run_faces("named"),        expected);
+    EXPECT_NE(run_faces("by_angle"),     expected);
+    EXPECT_NE(run_faces("around_faces"), expected);
+
+    // The same cube of two parts: the weld and its parts each add no edge.
+    const auto run_weld = [&](const char* const part_edges, const nlohmann::json& weld_parameters) {
+        Loft_case            cube;
+        Geometry_graph_node& points = add_points(cube);
+        Geometry_graph_node& weld   = cube.test.add("weld", weld_parameters);
+        cube.test.connect(add_faces(cube, points, join({sides, hard}), part_edges), weld, 0);
+        cube.test.connect(add_faces(cube, points, ends,                part_edges), weld, 0);
+        return cube.run(weld);
+    };
+    EXPECT_EQ(run_weld("named",    {{"edges", "named"}}), expected);
+    EXPECT_NE(run_weld("by_angle", {{"edges", "named"}}), expected);
+    const Bits by_angle = run_weld("named", {{"edges", "by_angle"}});
+    EXPECT_NE(by_angle, expected);
+    EXPECT_EQ(run_weld("named", nlohmann::json::object()), by_angle); // a file from before the field
+
+    Part_graph           test;
+    Geometry_graph_node& weld = test.add("weld", {{"edges", "named"}});
+    for (const nlohmann::json& edges : {nlohmann::json("around_faces"), nlohmann::json(1), nlohmann::json(nullptr)}) {
+        EXPECT_TRUE(weld.refuse_parameters({{"edges", edges}}).starts_with("'edges' must be one of by_angle, named, not ")) << edges;
+        weld.read_parameters({{"edges", edges}});
+        EXPECT_EQ(nlohmann::json::parse(weld.dump_parameters()).at("edges"), "named") << edges; // kept
+    }
+}
+
 TEST(Geometry_graph_parts, faces_that_make_no_part_say_which_row)
 {
     const auto           rows   = [](const std::initializer_list<const char*> texts) { return nlohmann::json(std::vector<std::string>{texts.begin(), texts.end()}); };
@@ -1259,6 +1327,7 @@ TEST(Geometry_graph_parts, faces_that_make_no_part_say_which_row)
         {{{"rows", rows({"0; 1; 2"})}, {"inputs", {{{"name", "planar"}, {"value", 1.0f}}}}},              "'planar' is a word of the rows"},
         {{{"rows", rows({"0; 1; 2"})}, {"inputs", {{{"name", "frame"}, {"value", 1.0f}}}}},               "'frame' is an input the node has"},
         {{{"map", "around"}},                                                      "'map' must be one of planar"},
+        {{{"edges", "sharp"}},                                                     "'edges' must be one of by_angle, around_faces, named"},
         {{{"count", 5000}},                                                        "'count' must be from 0 to 4096"},
         {{{"slot", 16}},                                                           "'slot' must be from 0 to 15"},
         {{{"no_such_field", 1}},                                                   "there is no field 'no_such_field'"}

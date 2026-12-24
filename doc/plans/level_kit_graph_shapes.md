@@ -77,7 +77,7 @@ are under "Decisions".
 
 ### Next steps
 
-56 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+58 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
 Units 0 to 6 are built (0 to 5 reviewed by Fable), and the first batch of unit 7. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
@@ -146,10 +146,8 @@ disk.
    - `faces` and `weld`: `architecture.arch` (four `faces`, the vault's coordinates `given`), `roof` (hip and pyramid `unrolled`);
    - without `faces`: the spiral stairs, and the column's orders but the one with leaves.
 7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.
-   - built: `basic.stairs`; `architecture.battlement`, `pediment`, `entablature`, `stairs`.
-   - waits, each for a part of a node or of the formulas that is missing:
-     - `machine.bolt` and `architecture.arch`: an `edges` choice of `faces` and `weld` that keeps the named hard edges alone. Both add the sharp edges that reach a hard one, so the bolt's neck ring (from a diameter of about 0.08 m) and the arch's crown (at a high rise) turn hard where the C++ shape is smooth;
-     - `basic.wedge`: `atan2f` in formulas. The formulas take the angle in double precision, and the walkability message prints the slope, which differs in its sixth decimal (run 2.5 m, rise 1 m);
+   - built: `basic.stairs`, `wedge`; `architecture.battlement`, `pediment`, `entablature`, `stairs`; `machine.bolt`, whose `faces` and `weld` have the `edges` choice `named`.
+   - waits for a decision: `architecture.arch`. Its graph matches with the `edges` choice `named`, but at two corners of the ranges (span and rise 32 m, 48 segments, a depth or thickness of 0.05 m) a normal at a groove differs by 1.2e-4, over the 1e-4 of the comparison. The C++ takes `sinf`, which rounds three of its angles to the other neighbor of the double result; a point 16 m out then moves by one bit, and a groove's wall there is 4.5 mm wide. With the sine and cosine of `make_arch_half()` in double, rounded at the end, all sizes match, but that moves points of the C++ mesh by a bit at many segment counts;
    - open: the roof, window wall, column, spiral stairs, boat, tower and the other hand-built shapes. Still missing, by the same reading:
    - `architecture.tower`: a block for its wall. It sorts the corners, door jambs and slit jambs of two rings by angle and joins rings of unequal counts by triangles; the rest are lathes, lofts, boxes and `faces`;
    - `architecture.window_wall`: a sum or a least value over the rows of a list as a number, for the length of its fine outline and the least room around it;

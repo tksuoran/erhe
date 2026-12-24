@@ -220,6 +220,10 @@ SWITCH_SHAPES = [
                  [{}, {"rise": 0.1, "width": 0.3}, {"rise": 16.0, "width": 32.0, "step_rise_limit": 1.0}, {"rise": 3.0, "step_rise_limit": 0.2},
                   {"rise": 16.0, "step_rise_limit": 0.125}, {"rise": 2.3, "width": 1.7, "step_rise_limit": 0.05}, {"seed": 17, "derive": ["rise", "width"]}, {"shading": "smooth"}],
                  {"rise": 1.5, "width": 1.75}, ("top", "bottom"), {"rise": 0.6}, "width", near=True, drag_from=1.0),
+    Switch_shape("basic.wedge",
+                 [{}, {"run": 0.1, "rise": 0.05, "width": 0.1}, {"run": 64.0, "rise": 32.0, "width": 64.0}, {"run": 0.1, "rise": 32.0}, {"run": 2.5, "rise": 0.7, "width": 1.3},
+                  {"seed": 17, "derive": ["run", "rise", "width"]}, {"shading": "smooth"}],
+                 {"run": 3.0, "rise": 0.75}, ("top", "bottom"), {"rise": 0.5}, "width"),
     Switch_shape("basic.floor_slab",
                  [{}, {"width": 0.1, "depth": 0.1, "thickness": 0.01}, {"width": 64.0, "thickness": 4.0}, {"width": 1.3, "depth": 2.7, "thickness": 0.15},
                   {"seed": 17, "derive": ["width", "depth", "thickness"]}, {"shading": "smooth"}],
@@ -370,6 +374,11 @@ SWITCH_SHAPES = [
                   {"form": "toothed", "teeth": 6, "diameter": 0.01, "thickness": 0.1}, {"seed": 17, "derive": ["form", "diameter", "thickness", "teeth"]},
                   {"shading": "faceted"}],
                  {"form": "toothed", "diameter": 0.08}, ("base", "top"), {"form": "lock"}, "diameter", near=True, drag_from=0.01),
+    Switch_shape("machine.bolt",
+                 [{}, {"head": "socket"}, {"head": "round", "turns": 30}, {"head": "countersunk", "thread_style": "rings", "length": 0.05, "diameter": 0.5}, {"head": "none", "thread": 1.0},
+                  {"diameter": 0.5, "length": 4.0, "turns": 40, "thread": 1.0}, {"diameter": 0.01, "length": 0.05, "turns": 4, "thread": 0.2}, {"thread_style": "rings", "turns": 40, "length": 4.0},
+                  {"seed": 17, "derive": ["head", "diameter", "length", "thread", "turns", "thread_style"]}, {"shading": "faceted"}],
+                 {"head": "round", "diameter": 0.08}, ("nut", "seat"), {"head": "socket"}, "diameter", near=True, drag_from=0.02),
     Switch_shape("machine.nut",
                  [{}, {"form": "square"}, {"form": "wing"}, {"form": "cap"}, {"form": "cap", "diameter": 0.5, "height": 0.005},
                   {"form": "wing", "diameter": 0.01, "height": 0.5}, {"seed": 17, "derive": ["form", "diameter", "height"]}, {"shading": "faceted"}],
@@ -554,7 +563,7 @@ def make_switch_scene(editor, shapes):
         left = 200.0 * index
         pieces = [{"shape": entry.shape, "name": f"{entry.shape} size {i}", "position": [left, 0.0, 70.0 * i], "parameters": values} for i, values in enumerate(entry.sizes)]
         pieces += [{"shape": entry.shape, "name": f"{entry.shape} {name}", "position": [left + x, 0.0, -10.0]} for name, x in (("edited", 10.0), ("dragged", 20.0), ("joined", 30.0), ("host", 40.0))]
-        pieces += [{"shape": "basic.wedge", "name": f"{entry.shape} replaced", "position": [left + 50.0, 0.0, -10.0]}]
+        pieces += [{"shape": "basic.block" if entry.shape == "basic.wedge" else "basic.wedge", "name": f"{entry.shape} replaced", "position": [left + 50.0, 0.0, -10.0]}]
         ids = {piece["name"].removeprefix(entry.shape + " "): piece["id"] for piece in editor.call("level_place_pieces", {"scene_name": scene, "pieces": pieces})["pieces"]}
         editor.wait_idle()
         steps = (

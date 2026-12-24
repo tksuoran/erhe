@@ -1429,7 +1429,201 @@ def author_worm(editor):
     return shape
 
 
-AUTHORS = {"machine.crankshaft": author_crankshaft, "machine.pillow_block": author_pillow_block, "machine.bearing": author_bearing, 
+def author_bolt(editor):
+    shape = Shape_author(editor, "Bolt", part="switch_part")
+    shape.image_zoom = 0.3
+    head = shape.choice((0, 0), "head", "Hexagon, socket, round, countersunk, or none", ("hex", "socket", "round", "countersunk", "none"))
+    diameter = shape.length((0, 420), "diameter", "Diameter of the shank", 0.06, (0.01, 0.5), (0.04, 0.08, 0.01), scale="meters")
+    length = shape.length((0, 840), "length", "From the tip to under the head", 0.3, (0.05, 4.0), (0.2, 0.5, 0.05), scale="meters")
+    share = shape.input((0, 1260), name="thread", type="float", default=0.6, description="Share of the length that is threaded", unit="ratio", min=0.2, max=1.0,
+                        derive={"min": 0.4, "max": 1.0, "step": 0.1})
+    turns = shape.seeded_int((0, 1680), "turns", "Ridges of the thread", 10, (4, 40), (8, 16))
+    style = shape.choice((0, 2100), "thread_style", "A helical thread, or rings", ("helix", "rings"))
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"head": ("int", head), "d": diameter, "length": length, "share": share, "turns": ("int", turns),
+                                      "style": ("int", style)}, [
+        "r = d / 2",
+        "minor = 0.84 * r",
+        "thread = 0.88 * share * length",
+        "turn = thread / turns",
+        # Points to a turn of the helix: fewer where the turns would pass the triangle ceiling.
+        "int per = clamp(floor(1880 / (4 * (turns + 1))), 10, 16)",
+        "int steps = (turns - 1) * per",             # the ridge's stretches
+        "int root_points = steps + per + 1",
+        "int ridge_points = steps + 1",
+        "int seam = floor((per + 1) / 4)",           # the point around that faces -Z
+        "circle = 2 * pi * r",                       # the texture around the shank
+        "int helix = eq(style, 0)",
+        "int surface = helix * steps",               # no facets for a ringed thread
+        "int ends = helix * per",
+        "half_turn = 0.5 * turn",
+        "ridge_height = r - minor",
+        "first_root = sqrt((minor - 0.7 * r) * (minor - 0.7 * r) + 0.0225 * turn * turn)",  # the profile's length from the tip to a root
+        "flank = sqrt(half_turn * half_turn + ridge_height * ridge_height)",                # and from a root up to a full ridge
+        "neck_arc = first_root + 2 * flank * steps / per + 2 * half_turn + sqrt(0.1225 * turn * turn + ridge_height * ridge_height)",
+        "top_arc = neck_arc + (length - (thread + half_turn))",
+        "neck_y = thread + half_turn",
+        "int heads = select(eq(head, 4), 0, select(eq(head, 2), 2, 1))",
+        "int head_segments = select(eq(head, 0), 6, 12)",
+        "nut_y = min(d, length)",
+        "vec3 seat = 0; length; 0",
+        "vec3 nut = 0; nut_y; 0"
+    ], width=620)
+
+    # The helix's points: the roots along it, the ridges, then around the shank the tip, the neck where the plain shank starts and
+    # the top. Its texture coordinates continue across the turns: s around, t the profile's length from the top.
+    shared = sizes.take("r", "minor", "turn", "ridge_height", per="int", steps="int")
+
+    def helix_points(position, count, extra, rows, before=None):
+        return shape.formula_points(position, {**shared, **extra}, ["angle = 2 * pi * (i % per) / per"] + rows, count=count, width=560, before=before)
+
+    roots = helix_points((1100, 0), sizes["root_points"], {}, ["minor * cos(angle); turn * i / per + 0.15 * turn; -minor * sin(angle)"])
+    ridges = helix_points((1100, 500), sizes["ridge_points"], {}, [
+        "out = clamp((i - (steps - per)) / per, 0, 1)",  # the last turn runs out
+        "radius = r - ridge_height * out",
+        "radius * cos(angle); turn * i / per + 0.65 * turn; -radius * sin(angle)"
+    ], before=roots)
+    ends_points = helix_points((1100, 1000), sizes["per"], {"length": length, "neck_y": sizes["neck_y"]}, [
+        "0.7 * r * cos(angle); 0; -0.7 * r * sin(angle)",
+        "r * cos(angle); neck_y; -r * sin(angle)",
+        "r * cos(angle); length; -r * sin(angle)"
+    ], before=ridges)
+
+    arcs = sizes.take("first_root", "flank", "half_turn", "ridge_height", "top_arc", "circle", per="int", steps="int", seam="int")
+
+    def helix_texture(position, count, extra, rows, before=None):
+        return shape.formula_points(position, {**arcs, **extra}, ["s = circle * ((i % per + per - seam) % per) / per"] + rows, count=count,
+                                    width=620, before=before)
+
+    # A root's length from the tip: along the first turn even shares of two whole flanks, then two flanks from the root a turn below.
+    arc_rows = [
+        "low = ridge_height * (1 - clamp((i - steps) / per, 0, 1))",  # the height of the ridge a turn below
+        "arc = first_root + 2 * select(lt(i, per), flank * i / per, flank * (i - per) / per + sqrt(half_turn * half_turn + low * low))"
+    ]
+    root_coords = helix_texture((1900, 0), sizes["root_points"], {}, arc_rows + ["s; top_arc - arc; 0"])
+    ridge_coords = helix_texture((1900, 500), sizes["ridge_points"], {}, arc_rows + [
+        "own = ridge_height * (1 - clamp((i - (steps - per)) / per, 0, 1))",
+        "s; top_arc - arc - sqrt(half_turn * half_turn + own * own); 0"
+    ], before=root_coords)
+    coords = helix_texture((1900, 1000), sizes["per"], {"neck_arc": sizes["neck_arc"]}, ["s; top_arc; 0", "s; top_arc - neck_arc; 0", "s; 0; 0"],
+                           before=ridge_coords)
+
+    # Point s is a root, root_points + s a ridge, and ends + 3 k the tip, the neck and the top at k around. Quads that are not flat
+    # are two triangles.
+    numbers = sizes.take(root_points="int", ridge_points="int", per="int", steps="int")
+    given = {"map": "given", "edges": "named", "links": {"texture points": coords, "s period": sizes["circle"]}}
+    turns_faces = shape.faces((2700, 0), ends_points, numbers, [
+        # Up from a root to the ridge, and from the ridge to the root of the next turn; roots and ridge are sharp.
+        "int ridge = root_points + i",
+        "int above = i + per",
+        "i; i + 1; ridge + 1",
+        "i; ridge + 1; ridge",
+        "ridge; ridge + 1; above + 1",
+        "ridge; above + 1; above",
+        "hard i; i + 1",
+        "hard above; above + 1",
+        "hard ridge; ridge + 1"
+    ], count=sizes["surface"], width=520, **given)
+    ends_faces = shape.faces((2700, 700), ends_points, numbers, [
+        # From the tip up to the first roots, from the last roots up to the neck, and the plain shank.
+        "int k = (i + 1) % per",
+        "int ends = root_points + ridge_points",
+        "int tip = ends + 3 * i",
+        "int next_tip = ends + 3 * k",
+        "int neck = tip + 1",
+        "int next_neck = next_tip + 1",
+        "int last = steps + i",
+        "tip; next_tip; i + 1",
+        "tip; i + 1; i",
+        "last; last + 1; next_neck",
+        "last; next_neck; neck",
+        "neck; next_neck; next_neck + 1; neck + 1",
+        "hard tip; next_tip"
+    ], count=sizes["ends"], width=520, **given)
+    # The thread's start and end faces in the plane of +X, the tip and the top; the last two have a row for each count of points.
+    flat_rows = [
+        "int tip = root_points + ridge_points",
+        "int neck = tip + 1",
+        "int last_root = steps + per",
+        "int last_ridge = root_points + steps",
+        "tip; 0; root_points; per",
+        "neck; last_root; last_ridge",
+        "neck; last_ridge; steps",
+        "hard tip; 0; root_points; per; tip",
+        "hard neck; last_root; last_ridge; steps; neck"
+    ]
+    for count in range(10, 17):
+        flat_rows.append(f"if eq(per, {count}): " + "; ".join(f"tip + {3 * k}" for k in reversed(range(count))))
+        flat_rows.append(f"if eq(per, {count}): " + "; ".join(f"tip + {3 * k + 2}" for k in range(count)))
+    flats = shape.faces((2700, 1400), ends_points, numbers, flat_rows, count=sizes["helix"], width=900, map="planar", edges="named")
+    helix = shape.weld((3800, 0), turns_faces, ends_faces, flats, edges="named")
+
+    # The shank in rings from its tip: a ridge to a turn, then plain up to the head. The roots, the crests and the neck are sharp.
+    profile = shape.formula_profile((2300, 2400), {**sizes.take("r", "minor", "turn", "thread", "neck_y"), "turns": ("int", turns), "length": length}, [
+        "bool first = eq(i, 0)",
+        "bool last = eq(i, turns - 1)",
+        "if first: 0.7 * r; 0",
+        "minor; turn * i + 0.15 * turn",
+        "r; turn * i + 0.65 * turn",
+        "if last: minor; thread + 0.15 * turn",
+        "if last: r; neck_y",
+        "if last: r; length"
+    ], count=turns)
+    rings = shape.formula_points((2700, 2400), {}, [
+        "angle = 2 * pi * j / m",
+        "p.x * cos(angle); p.y; -p.x * sin(angle)"
+    ], over=profile, around=10, width=420)
+    ringed = shape.part_node("loft", (3200, 2400), {"points": rings, "profile": profile, "around length": sizes["circle"]},
+                             ring_points=10, map="around", along="profile", hard_rings="and(gt(i, 0), lt(i, n - 1))", seam_point=2)
+    shank = shape.part_node("switch_part", (4200, 0), {"index": style, "option 0": helix, "option 1": ringed}, node=shape.part)
+
+    # The head: hexagon, socket and countersunk are turned with flat caps, the round head ends in a point.
+    head_inputs = {"head": ("int", head), "d": diameter, "length": length}
+    capped = shape.formula_profile((2700, 3400), head_inputs, [
+        "bool hex = eq(head, 0)",
+        "bool socket = eq(head, 1)",
+        "bool sunk = not(hex + socket)",
+        "depth = min(0.45 * d, 0.4 * length)",
+        "if hex: 0.9 * d; length",
+        "if hex: 0.9 * d; length + 0.55 * d",
+        "if hex: 0.76 * d; length + 0.65 * d",
+        "if socket: 0.75 * d; length",                        # a round head with a socket in its top
+        "if socket: 0.75 * d; length + 0.94 * d",
+        "if socket: 0.7 * d; length + d",
+        "if socket: 0.42 * d; length + d",
+        "if socket: 0.42 * d; length + 0.45 * d",
+        "if sunk: 0.52 * d; length - depth",                  # a cone that widens up to a flat top
+        "if sunk: 0.92 * d; length",
+        "if sunk: 0.92 * d; length + 0.04 * d"
+    ])
+    capped = shape.lathe((3200, 3400), capped, {"segments": sizes["head_segments"]})
+    dome = shape.formula_profile((2700, 3900), {"d": diameter, "length": length},
+                                 ["0.88 * d; length", "0.82 * d; length + 0.25 * d", "0.5 * d; length + 0.45 * d"])
+    dome_top = shape.formulas((2700, 4300), {"d": diameter, "length": length}, ["y = length + 0.52 * d"], width=300)
+    dome = shape.lathe((3200, 3900), dome, {"top y": dome_top["y"]}, segments=12, top="point")
+    chosen = shape.part_node("switch_part", (4200, 600), {"index": sizes["heads"], "option 1": capped, "option 2": dome})
+
+    machine_shape_output(
+        shape, shank, (5000, 0), (4650, 0),
+        id="machine.bolt", display_name="Bolt",
+        description="Bolt standing on its tip at the origin, its head up: a shank threaded from the tip along a helix or in "
+                    "rings, a ridge to a turn, under a hexagon head, a socket head, a round head or a countersunk head; without a head it is a "
+                    "stud. The seat connector is under the head, and a nut's bolt connector joins the nut connector, a "
+                    "diameter over the tip.",
+        tags=["decoration", "machine", "fastener", "bolt", "size:0.1x0.3"], material_slots=["steel"]
+    )
+    shape.show_parts(chosen)
+    shape.connector((4650, 700), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    for y, name in ((910, "seat"), (1120, "nut")):
+        shape.connector((4650, y), name, SIDES["-y"], up=(0.0, 0.0, 1.0), at=("position", sizes[name]))
+    shape.from_base_handle(length, "+y")
+    for side in ("+x", "-x"):
+        shape.handle(diameter, side, kind="line", at=(0.5, 0.3, 0.5))
+    return shape
+
+
+AUTHORS = {"machine.bolt": author_bolt, "machine.crankshaft": author_crankshaft, "machine.pillow_block": author_pillow_block, "machine.bearing": author_bearing,
     "machine.gear": author_gear, "machine.rack": author_rack, "machine.piston": author_piston, "machine.connecting_rod": author_connecting_rod,
     "machine.follower": author_follower, "machine.washer": author_washer, "machine.nut": author_nut,
     "machine.cam": author_cam, "machine.camshaft": author_camshaft, "machine.bevel_gear": author_bevel_gear,

@@ -370,15 +370,19 @@ class Shape_author:
         profile = self.formula_profile((position[0] - 380, position[1]), inputs, rows, count=count)
         return self.lathe(position, profile, links, node=node, **parameters)
 
-    def formula_points(self, position, inputs, rows, over=None, count=None, around=None, width=460):
-        """Points in space: rows are "x; y; z" as those of formula_profile(). Each runs for j from 0 to m, the source around (1 without it),
-        at every i: a ring. over is a profile whose points are counted in place of count; the one at i is p.x and p.y."""
+    def formula_points(self, position, inputs, rows, over=None, count=None, around=None, width=460, before=None):
+        """Points in space: rows are "x; y; z" as those of formula_profile(). Each runs for j from 0 to m, the source or number around (1
+        without it), at every i: a ring. over is a profile whose points are counted in place of count; the one at i is p.x and p.y. The
+        points follow those of the points before."""
         node = self.add_formulas("formula_points", position, inputs, rows=list(rows))
         self.widths[node] = width
         if self.is_number(count):
             self.set(node, count=count)
             count = None
-        for source, pin in ((over, "over"), (count, "count"), (around, "around")):
+        if self.is_number(around):
+            self.set(node, around=around)
+            around = None
+        for source, pin in ((over, "over"), (count, "count"), (around, "around"), (before, "before")):
             if source is not None:
                 self.link(source, node, pin)
         return node
@@ -400,9 +404,9 @@ class Shape_author:
             self.link(source, node, pin)
         return node
 
-    def weld(self, position, *parts, node=None):
+    def weld(self, position, *parts, node=None, **parameters):
         """The parts as one skin: their points at one place are one."""
-        node = self.part_node("weld", position, {}, node=node)
+        node = self.part_node("weld", position, {}, node=node, **parameters)
         for part in parts:
             self.link(part, node, "part")
         return node

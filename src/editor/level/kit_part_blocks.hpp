@@ -250,8 +250,9 @@ enum class Kit_faces_map : unsigned int {
 [[nodiscard]] auto c_str(Kit_faces_map map) -> const char*;
 
 enum class Kit_faces_edges : unsigned int {
-    by_angle = 0, // the edges stated hard alone, else by the shape's hard edge angle
-    around_faces  // each flat face has hard edges all around, also where another part goes on
+    by_angle = 0, // the edges stated hard, and the sharper ones that reach them
+    around_faces, // each flat face has hard edges all around, also where another part goes on
+    named         // the edges stated hard alone: the others shade smooth where they reach one
 };
 [[nodiscard]] auto c_str(Kit_faces_edges edges) -> const char*;
 

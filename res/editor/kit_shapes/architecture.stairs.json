@@ -10093,7 +10093,7 @@
                 "rows": [
                     "step_rise = rise / counted",
                     "tread = 1.5 * step_rise",
-                    "slope = single(single(atan2(step_rise, tread)) * single(180 / single(pi)))"
+                    "slope = atan2(step_rise, tread) * 180 / pi"
                 ]
             },
             "type": "formulas",

@@ -870,7 +870,7 @@ Z, 2 modules), `rise` (the high end's height, 1 module) and `width` (1
 module); connectors bottom (the front edge on the ground, facing +Z), top
 (the high edge, facing -Z) and base; a convex hull body; mirror plane x; tags
 `walkable` and `slope`. The triangular prism, five facets over six corners,
-8 triangles.
+8 triangles. Built from `res/editor/kit_shapes/basic.wedge.json`.
 Handles: faces of `width` (x), `run` (z) and `rise` (+y).
 
 ### Cylinder
@@ -4198,7 +4198,8 @@ default `helix`) and `seed`; slot `steel`; connectors
 base, seat (under the head, facing the tip) and nut (on the axis one
 diameter up the shank, at most the length, facing the tip); a convex hull
 body; no mirror plane (a helix has no mirror image); tags `decoration`,
-`machine`, `fastener` and `bolt`.
+`machine`, `fastener` and `bolt`. Built from
+`res/editor/kit_shapes/machine.bolt.json`.
 Handles: a line of `length` (+y, up the axis to under the head, the seat
 connector) and a nominal line of `diameter` (x, centered, 0.3 of the bounds'
 height up the shank: the thread's crest; the head is wider than the shank in

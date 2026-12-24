@@ -17,11 +17,6 @@ namespace editor {
 
 namespace {
 
-auto to_degrees(const float radians) -> float
-{
-    return radians * (180.0f / std::numbers::pi_v<float>);
-}
-
 auto check_walk_width(const std::string_view id, const char* name, const float width, const Kit_agent& agent) -> std::string
 {
     const float min_width = (2.0f * agent.radius) + kit_opening_margin;
@@ -300,8 +295,13 @@ auto get_stairs_layout(const Kit_parameter_values& values) -> Kit_stairs_layout
     layout.step_rise     = rise / static_cast<float>(layout.step_count);
     layout.tread_depth   = kit_stairs_tread_per_rise * layout.step_rise;
     layout.run           = layout.tread_depth * static_cast<float>(layout.step_count);
-    layout.slope_degrees = to_degrees(std::atan2(layout.step_rise, layout.tread_depth));
+    layout.slope_degrees = get_kit_slope_degrees(layout.step_rise, layout.tread_depth);
     return layout;
+}
+
+auto get_kit_slope_degrees(const float rise, const float run) -> float
+{
+    return static_cast<float>((std::atan2(static_cast<double>(rise), static_cast<double>(run)) * 180.0) / std::numbers::pi);
 }
 
 auto check_stairs_walkability(const std::string_view name, const float step_rise, const float tread_depth, const float width, const Kit_agent& agent) -> std::string
@@ -309,7 +309,7 @@ auto check_stairs_walkability(const std::string_view name, const float step_rise
     if (step_rise > agent.max_climb) {
         return fmt::format("{}: step rise {} m is higher than the agent's climb {} m", name, step_rise, agent.max_climb);
     }
-    const float slope_degrees = to_degrees(std::atan2(step_rise, tread_depth));
+    const float slope_degrees = get_kit_slope_degrees(step_rise, tread_depth);
     if (slope_degrees > agent.max_slope_degrees) {
         return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", name, slope_degrees, agent.max_slope_degrees);
     }
@@ -367,7 +367,7 @@ void add_basic_shapes(std::vector<Kit_shape_definition>& shapes)
         shape.get_seam_sides  = [](const Kit_parameter_values&) { return std::vector<Kit_side>{Kit_side::y_neg, Kit_side::z_neg}; };
         shape.check_walkability = [](const Kit_parameter_values& values, const Kit_agent& agent) -> std::string {
             const Kit_shape_definition& self  = *values.get_shape();
-            const float                 slope = to_degrees(std::atan2(values.get_float("rise"), values.get_float("run")));
+            const float                 slope = get_kit_slope_degrees(values.get_float("rise"), values.get_float("run"));
             if (slope > agent.max_slope_degrees) {
                 return fmt::format("{}: slope {} degrees is steeper than the agent's {} degrees", self.id, slope, agent.max_slope_degrees);
             }

@@ -513,7 +513,7 @@
                     "step_rise = rise / steps",
                     "tread = 1.5 * step_rise",
                     "run = tread * steps",
-                    "slope = single(single(atan2(step_rise, tread)) * single(180 / single(pi)))",
+                    "slope = atan2(step_rise, tread) * 180 / pi",
                     "int columns = 2 * (steps + 1)",
                     "int cells = 7 * steps + 1",
                     "int corners = 3 * steps + 1",

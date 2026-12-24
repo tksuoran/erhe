@@ -369,7 +369,7 @@ void generate_rope_bridge(const Kit_parameter_values& values, GEO::Mesh& mesh)
     if (clear < min_width) {
         return fmt::format("{}: the clear width {} m between the hand ropes is narrower than the agent's {} m", id, clear, min_width);
     }
-    const float steepest = glm::degrees(std::atan(form.get_slope(0.5f * form.span)));
+    const float steepest = get_kit_slope_degrees(form.get_slope(0.5f * form.span), 1.0f);
     if (steepest > agent.max_slope_degrees) {
         return fmt::format("{}: the deck's ends rise at {} degrees, steeper than the agent's {}", id, steepest, agent.max_slope_degrees);
     }

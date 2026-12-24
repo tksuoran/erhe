@@ -48,6 +48,13 @@ public:
     [[nodiscard]] virtual auto get_slot_count() const -> std::size_t { return 0; }
 };
 
+// The hard edges of a weld beside those its parts have.
+enum class Kit_weld_edges : unsigned int {
+    by_angle = 0, // the sharper edges that now reach a hard one
+    named         // none
+};
+[[nodiscard]] auto c_str(Kit_weld_edges edges) -> const char*;
+
 // Immutable and shared: joining, transforming and repeating make one entry that refers to the lists it is made from.
 class Kit_part_list
 {
@@ -83,6 +90,7 @@ public:
     {
     public:
         std::shared_ptr<const Kit_part_list> list;
+        Kit_weld_edges                       edges{Kit_weld_edges::by_angle};
     };
     // A part its node could not make. A run leaves it out; a sink that needs every part refuses the list.
     class Refused
@@ -120,8 +128,8 @@ constexpr std::size_t c_max_kit_part_count = 10000;
 [[nodiscard]] auto transform_kit_parts(const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& transform) -> std::shared_ptr<const Kit_part_list>;
 // The list count (at least 1) times, instance i under the step applied i times, from 0.
 [[nodiscard]] auto repeat_kit_parts   (const std::shared_ptr<const Kit_part_list>& list, const glm::mat4& step, int count) -> std::shared_ptr<const Kit_part_list>;
-// The list on one skin: parts that meet share their points, and a sharp edge that reaches a hard one there is hard too.
-[[nodiscard]] auto weld_kit_parts     (const std::shared_ptr<const Kit_part_list>& list) -> std::shared_ptr<const Kit_part_list>;
+// The list on one skin: parts that meet share their points.
+[[nodiscard]] auto weld_kit_parts     (const std::shared_ptr<const Kit_part_list>& list, Kit_weld_edges edges) -> std::shared_ptr<const Kit_part_list>;
 
 inline constexpr const char* c_kit_part_transform_refusal = "A part cannot be mirrored or flattened";
 // Finite, and neither mirrors nor flattens: a mirrored block would be inside out.

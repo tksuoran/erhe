@@ -206,11 +206,11 @@ TEST(Kit_part_list, a_weld_is_of_its_own_parts)
 {
     const List box    = make_box(lo, hi, {}, 4);
     const List pair   = join_kit_parts(box, box);
-    const List welded = weld_kit_parts(pair);
+    const List welded = weld_kit_parts(pair, Kit_weld_edges::by_angle);
     EXPECT_EQ(welded->get_part_count(), 2u);
     EXPECT_EQ(welded->get_slot_count(), 5u);
-    EXPECT_EQ(weld_kit_parts(join_kit_parts(box, make_refused_kit_part("why")))->get_refusal() != nullptr, true);
-    EXPECT_EQ(run(weld_kit_parts(box)), run(box));
+    EXPECT_EQ(weld_kit_parts(join_kit_parts(box, make_refused_kit_part("why")), Kit_weld_edges::by_angle)->get_refusal() != nullptr, true);
+    EXPECT_EQ(run(weld_kit_parts(box, Kit_weld_edges::by_angle)), run(box));
     const auto count_vertices = [](const List& list) {
         Kit_mesh_builder builder;
         run_kit_part_list(*list, builder);

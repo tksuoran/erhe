@@ -2,6 +2,7 @@
 
 #include "geometry_graph/nodes/formula_rows_node.hpp"
 #include "level/kit_part_blocks.hpp"
+#include "level/kit_part_list.hpp"
 
 #include <memory>
 #include <string>
@@ -65,6 +66,8 @@ public:
 
 private:
     void make_shown(Shown& out) const override;
+
+    Kit_weld_edges m_edges{Kit_weld_edges::by_angle};
 };
 
 } // namespace editor

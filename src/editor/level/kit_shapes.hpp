@@ -37,6 +37,9 @@ constexpr int   kit_stairs_max_steps      = 128;
 
 [[nodiscard]] auto get_stairs_layout(const Kit_parameter_values& values) -> Kit_stairs_layout;
 
+// The slope of a walkability message: in double and rounded at the end, as a formula of a graph shape computes it.
+[[nodiscard]] auto get_kit_slope_degrees(float rise, float run) -> float;
+
 // R2.10 for stairs of this step rise, tread depth and width, named in the message: empty when the agent walks them.
 [[nodiscard]] auto check_stairs_walkability(std::string_view name, float step_rise, float tread_depth, float width, const Kit_agent& agent) -> std::string;
 

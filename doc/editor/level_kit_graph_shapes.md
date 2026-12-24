@@ -299,16 +299,16 @@ the last bit of points that nearly coincide.
 `architecture.battlement`, `architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`,
 `architecture.entablature`, `architecture.pediment`, `architecture.pillar`, `architecture.railing`,
 `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`,
-`architecture.wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `harbour.crane`,
+`architecture.wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.crane`,
 `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`, `industrial.pipe`,
 `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
-`machine.bearing`, `machine.bevel_gear`, `machine.cam`, `machine.camshaft`,
+`machine.bearing`, `machine.bevel_gear`, `machine.bolt`, `machine.cam`, `machine.camshaft`,
 `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`, `machine.follower`,
 `machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
 `machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `prop.barrel`, `prop.cart`,
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `traversal.ladder`, `traversal.scaffold` and `traversal.trestle`
-are files. Block, floor slab, wall and
+are files. Block, floor slab, wall, wedge and
 `basic.cylinder` equal their C++ shape to the bit; the others within 1e-5 m and 1e-4 of
 a tile, so prepared scenes make their meshes anew. A handle drag step in ms (Debug, one run of two alike):
 
@@ -417,6 +417,13 @@ The stairs, the battlement, the pediment and the entablature, measured the same 
 | battlement | 10.1 | 11.2 |
 | pediment | 13.4 | 14.4 |
 | entablature | 33.3 | 34.7 |
+
+The wedge and the bolt (a round head on a helical thread), measured the same way:
+
+| Shape | C++ | File |
+|---|---|---|
+| wedge | 1.22 | 1.30 |
+| bolt | 13.4 | 16.8 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

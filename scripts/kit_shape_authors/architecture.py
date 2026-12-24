@@ -2543,7 +2543,7 @@ def author_stairs_with_walls(editor):
     walk = shape.formulas((4800, 3000), {"rise": rise, "counted": ("int", sizes["counted"])}, [
         "step_rise = rise / counted",
         "tread = 1.5 * step_rise",
-        "slope = single(single(atan2(step_rise, tread)) * single(180 / single(pi)))"  # degrees; single(): a check shows it
+        "slope = atan2(step_rise, tread) * 180 / pi"  # degrees
     ], width=620)
     agent = shape.add("agent", (4800, 3400))
     shape.check((5200, 3000), "walkability", "greater", "step rise {a} m is higher than the agent's climb {b} m", walk["step_rise"], (agent, "max climb"))

@@ -3,7 +3,6 @@
 #include "geometry_graph/nodes/shape_rows.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "level/kit_field_reader.hpp"
-#include "level/kit_part_list.hpp"
 #include "level/kit_profile.hpp"
 
 #include "erhe_graph/pin.hpp"
@@ -225,7 +224,7 @@ void Faces_part_node::make_shown(Shown& out) const
 void Faces_part_node::imgui()
 {
     constexpr const char* c_maps  [] = {"Planar", "Projected", "Unrolled", "First edge", "Given"};
-    constexpr const char* c_edges [] = {"By angle", "Around faces"};
+    constexpr const char* c_edges [] = {"By angle", "Around faces", "Named"};
     constexpr const char* c_spaces[] = {"Part", "Piece"};
     show_input_text(c_frame_slot);
     show_input_text(c_points_slot);
@@ -253,7 +252,13 @@ void Faces_part_node::imgui()
         ImGui::SetItemTooltip("%s", tooltip);
     }
     is_changed = graph_enum_row("Hard edges", m_fields.edges, c_edges, content_scale()) || is_changed;
-    ImGui::SetItemTooltip("%s", "Besides the rows 'hard a; b': by the shape's hard edge angle, or all around each flat face, also where another part goes on");
+    ImGui::SetItemTooltip(
+        "%s",
+        "Besides the rows 'hard a; b':\n"
+        "by_angle - the edges sharper than the shape's hard edge angle that reach a hard one\n"
+        "around_faces - also all around each flat face, where another part goes on too\n"
+        "named - none: an edge that is not named shades smooth where it reaches a hard one"
+    );
     graph_parameter_row("Slot");
     is_changed = ImGui::DragInt("##slot", &m_fields.slot, 0.05f, 0, c_last_kit_part_slot, "%d", ImGuiSliderFlags_AlwaysClamp) || is_changed;
     ImGui::SetItemTooltip("%s", "The index of the material slot; a row 'slot 1: a; b; c' has one of its own");
@@ -273,7 +278,7 @@ void Faces_part_node::imgui()
 void Faces_part_node::Fields::read(Kit_field_reader& reader)
 {
     reader.read_name  ("map",       Kit_faces_map::given, map);
-    reader.read_name  ("edges",     Kit_faces_edges::around_faces, edges);
+    reader.read_name  ("edges",     Kit_faces_edges::named, edges);
     reader.read_name  ("map_space", Kit_map_space::piece, map_space);
     reader.read_float ("s_period",  s_period);
     reader.read_float ("t_period",  t_period);
@@ -320,7 +325,7 @@ void Weld_part_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
     const std::shared_ptr<const Kit_part_list> part = get_input(0).get_part();
-    set_output(0, part ? Geometry_payload{.value = weld_kit_parts(part)} : Geometry_payload{});
+    set_output(0, part ? Geometry_payload{.value = weld_kit_parts(part, m_edges)} : Geometry_payload{});
 }
 
 void Weld_part_node::make_shown(Shown& out) const
@@ -333,16 +338,30 @@ void Weld_part_node::imgui()
 {
     show_input_text(0);
     ImGui::SetItemTooltip("%s", "The points of these parts that lie at one place become one, so that parts which meet are one skin");
+    constexpr const char* c_edges[] = {"By angle", "Named"};
+    if (graph_enum_row("Hard edges", m_edges, c_edges, content_scale())) {
+        mark_dirty();
+    }
+    ImGui::SetItemTooltip(
+        "%s",
+        "Besides the hard edges of the parts:\n"
+        "by_angle - the edges sharper than the shape's hard edge angle that reach one\n"
+        "named - none: the others shade smooth where they reach a hard one"
+    );
     graph_show_warnings(get_shown().warnings);
 }
 
-void Weld_part_node::write_parameters(nlohmann::json&) const
+void Weld_part_node::write_parameters(nlohmann::json& out) const
 {
+    out["edges"] = c_str(m_edges);
 }
 
 auto Weld_part_node::refuse_parameters(const nlohmann::json& in) const -> std::string
 {
-    return Kit_field_reader{in}.finish();
+    Kit_field_reader reader{in};
+    Kit_weld_edges   edges = m_edges;
+    reader.read_name("edges", Kit_weld_edges::named, edges);
+    return reader.finish();
 }
 
 void Weld_part_node::read_parameters(const nlohmann::json& in)
@@ -351,6 +370,8 @@ void Weld_part_node::read_parameters(const nlohmann::json& in)
         note_refused_parameters(refusal);
         return;
     }
+    Kit_field_reader reader{in};
+    reader.read_name("edges", Kit_weld_edges::named, m_edges);
     mark_dirty();
 }
 

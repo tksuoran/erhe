@@ -642,9 +642,13 @@ def section_part_nodes():
     set_param(sides, {"rows": ["i; i + 1; i + 5; i + 4"]})
     check(S, "a facet of a point past the list is told", len(warnings(sides)) == 1 and "row 1" in warnings(sides)[0], str(warnings(sides)))
     undo()
-    for field, value in (("rows", ["0; 1"]), ("rows", ["hard 1"]), ("rows", ["slot 1; 0; 1; 2"]), ("map", "round"), ("slot", 16)):
+    for field, value in (("rows", ["0; 1"]), ("rows", ["hard 1"]), ("rows", ["slot 1; 0; 1; 2"]), ("map", "round"), ("edges", "sharp"), ("slot", 16)):
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": sides, "parameters": {field: value}})
         check(S, f"{field} {value} of faces is refused", error is not None, str(error))
+    error = call_expect_error("geometry_graph_set_parameter", {"node_id": weld, "parameters": {"edges": "around_faces"}})
+    check(S, "edges of a weld around faces are refused", error is not None, str(error))
+    set_param(weld, {"edges": "named"})
+    set_param(sides, {"edges": "named"})
     before = graph_shape()
     instance = group_selected([cube, sides, ends, weld])
     check(S, "a group of faces and a weld gives the same mesh", geometry_counts(welded) == (8, 6), str(geometry_counts(welded)))
