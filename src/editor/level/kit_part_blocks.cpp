@@ -128,17 +128,23 @@ enum class Ring_path : unsigned int { open, loop }; // whether the last ring joi
     return volume;
 }
 
-// Neighbors along a ring and from ring to ring that check_kit_mesh() would take for one point; the points count from 0.
-[[nodiscard]] auto check_ring_points(const std::span<const glm::vec3> points, const std::size_t n, const Ring_path path) -> std::string
+// The greatest coordinate, at least 1: check_kit_mesh() scales its near miss distance by it.
+[[nodiscard]] auto get_extent(const std::span<const glm::vec3> points) -> float
 {
     float extent = 1.0f;
     for (const glm::vec3& point : points) {
-        if (!is_finite_point(point)) {
-            return "The points are not finite";
-        }
         extent = std::max({extent, std::abs(point.x), std::abs(point.y), std::abs(point.z)});
     }
-    const float       least = c_kit_near_miss_distance * extent;
+    return extent;
+}
+
+// Neighbors along a ring and from ring to ring that check_kit_mesh() would take for one point; the points count from 0.
+[[nodiscard]] auto check_ring_points(const std::span<const glm::vec3> points, const std::size_t n, const Ring_path path) -> std::string
+{
+    if (!std::ranges::all_of(points, is_finite_point)) {
+        return "The points are not finite";
+    }
+    const float       least = c_kit_near_miss_distance * get_extent(points);
     const std::size_t rings = points.size() / n;
     for (std::size_t r = 0; r < rings; ++r) {
         for (std::size_t i = 0; i < n; ++i) {
@@ -501,10 +507,8 @@ auto check_kit_loft(const std::vector<glm::vec3>& points, const Kit_loft_shape& 
     if ((is_first_point && !is_finite_point(shape.first_point)) || (is_last_point && !is_finite_point(shape.last_point))) {
         return "The point of an end is not finite";
     }
-    if (!shape.is_loop() && ((shape.first_end == Kit_loft_part_end::open) || (shape.last_end == Kit_loft_part_end::open))) {
-        return {}; // no solid
-    }
-    if (!(get_solid_volume(points, n, path, is_first_point ? &shape.first_point : nullptr, is_last_point ? &shape.last_point : nullptr) > 0.0)) {
+    const bool is_solid = shape.is_loop() || ((shape.first_end != Kit_loft_part_end::open) && (shape.last_end != Kit_loft_part_end::open));
+    if (is_solid && !(get_solid_volume(points, n, path, is_first_point ? &shape.first_point : nullptr, is_last_point ? &shape.last_point : nullptr) > 0.0)) {
         return "The loft encloses nothing or is inside out: its rings run counter-clockwise seen from the last ring's end";
     }
     for (const bool is_first : {true, false}) {
@@ -647,6 +651,15 @@ auto check_kit_sweep(const Kit_sweep_shape& shape, const Kit_profile* const prof
     }
     if (std::string refusal = check_pieces(shape.section, (get_doubled_kit_area(shape.section) < 0.0f) ? -1.0f : 1.0f, {}, "section"); !refusal.empty()) {
         return "The section is concave";
+    }
+    // The middle has no length where the path turns in place, and the texture of that band none either.
+    if (shape.along == Kit_along::middle) {
+        const float least = c_kit_near_miss_distance * get_extent(points);
+        for (std::size_t i = 1; i < shape.stations.size(); ++i) {
+            if (glm::distance(shape.stations[i].center, shape.stations[i - 1].center) <= least) {
+                return fmt::format("The centers {} and {} are one, counted from 0: the length along is that of the longest cell or of a profile", i - 1, i);
+            }
+        }
     }
     return check_along_profile(shape.along, profile, shape.stations.size());
 }

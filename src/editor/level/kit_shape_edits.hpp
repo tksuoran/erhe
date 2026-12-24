@@ -1,5 +1,6 @@
 #pragma once
 
+#include "level/kit_shape.hpp"
 #include "level/kit_shape_change.hpp"
 #include "level/kit_shape_home.hpp"
 
@@ -76,6 +77,9 @@ public:
     [[nodiscard]] auto refuse_edit(std::string_view id) const -> std::string;
     // Shows the Geometry Graph window with the shape's group entered. Returns the refusal, else empty.
     [[nodiscard]] auto edit(const std::string& id) -> std::string;
+
+    // The level lengths the Level Kit window shows: the previews of the graphs take the defaults at them.
+    void set_lengths(const Kit_lengths& lengths);
 
     // The nodes of an open group changed; the follow-up of the entry looks which shapes that changes.
     void note_graph_edited();
@@ -157,6 +161,7 @@ private:
     std::map<std::string, std::weak_ptr<const bool>, std::less<>>   m_deleted_ids; // since the start, and not undone; held while an undo can be
     Kit_shape_homes                                                 m_homes;
     std::optional<bool>                                             m_is_shipped_writable;
+    Kit_lengths                                                     m_lengths;
     std::optional<std::chrono::steady_clock::time_point>            m_change_begin; // of the change that is being made
     std::shared_ptr<Kit_shape_instances>                            m_made_instances; // of it, so that they are made once
     bool                                                            m_is_graph_edited     {false};

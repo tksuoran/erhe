@@ -263,6 +263,33 @@ auto Kit_shape_edits::refuse_edit(const std::string_view id) const -> std::strin
     return (m_library.find_failed_shape(id) != nullptr) ? std::string{} : m_library.explain_missing_shape(id);
 }
 
+namespace {
+
+[[nodiscard]] auto get_shape_group(const Graph_mesh& graph) -> std::shared_ptr<Group_node>
+{
+    for (const std::shared_ptr<Geometry_graph_node>& node : graph.nodes()) {
+        if (const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(node); group) {
+            return group;
+        }
+    }
+    return {};
+}
+
+} // anonymous namespace
+
+void Kit_shape_edits::set_lengths(const Kit_lengths& lengths)
+{
+    if (m_lengths == lengths) {
+        return;
+    }
+    m_lengths = lengths;
+    for (const auto& [id, graph_mesh] : m_graphs) {
+        if (const std::shared_ptr<Group_node> group = graph_mesh ? get_shape_group(*graph_mesh) : std::shared_ptr<Group_node>{}; group) {
+            group->set_shape_lengths(lengths);
+        }
+    }
+}
+
 auto Kit_shape_edits::edit(const std::string& id) -> std::string
 {
     if (std::string refusal = refuse_edit(id); !refusal.empty()) {
@@ -275,15 +302,7 @@ auto Kit_shape_edits::edit(const std::string& id) -> std::string
         return fmt::format("'{}' cannot be written here; New Shape makes a copy that can be edited", m_homes.get_file(id));
     }
     std::shared_ptr<Graph_mesh>& graph_mesh = m_graphs[id];
-    const auto get_group = [](const Graph_mesh& graph) -> std::shared_ptr<Group_node> {
-        for (const std::shared_ptr<Geometry_graph_node>& node : graph.nodes()) {
-            if (const std::shared_ptr<Group_node> group = std::dynamic_pointer_cast<Group_node>(node); group) {
-                return group;
-            }
-        }
-        return {};
-    };
-    std::shared_ptr<Group_node> group = graph_mesh ? get_group(*graph_mesh) : std::shared_ptr<Group_node>{};
+    std::shared_ptr<Group_node>  group      = graph_mesh ? get_shape_group(*graph_mesh) : std::shared_ptr<Group_node>{};
     if (!group || !group->is_open()) { // an open one is entered in a window, or holds edits a save refused
         group = std::make_shared<Group_node>(m_context);
         group->read_parameters(nlohmann::json{{"path", m_homes.get_file(id)}});
@@ -293,6 +312,7 @@ auto Kit_shape_edits::edit(const std::string& id) -> std::string
             }
         }
         group->set_name(id);
+        group->set_shape_lengths(m_lengths);
         graph_mesh = std::make_shared<Graph_mesh>("Kit Shape");
         graph_mesh->set_parameter_preview(m_drag.get());
         Geometry_graph_level{graph_mesh}.insert_node(group);

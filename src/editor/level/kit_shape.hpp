@@ -133,6 +133,8 @@ enum class Kit_mirror_plane : unsigned int {
 class Kit_lengths
 {
 public:
+    [[nodiscard]] auto operator==(const Kit_lengths&) const -> bool = default;
+
     float module     {1.0f};
     float wall_height{3.0f};
 };

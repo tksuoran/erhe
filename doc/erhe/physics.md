@@ -27,8 +27,9 @@ a specific engine.
   serialization/export: `get_shape_type()`, primitive parameters (`get_half_extents()`,
   `get_radius()`, `get_axis()`, `get_length()`, ...), wrapper `get_inner_shape()` /
   `get_scale()` / `get_offset()`, compound `get_children()`. `get_hull_reach()` of a convex hull
-  is how far it reaches along a direction, which equal hulls share whatever points they were
-  made of; the null backend keeps no hull and has none. A box collides as it is authored:
+  is how far it reaches along a direction, and `get_hull_point_count()` how many points it has;
+  equal hulls share both whatever points they were made of. The null backend keeps no hull and
+  has neither. A box collides as it is authored:
   the Jolt backend creates it with no convex radius (Jolt's default 0.05 m would round its
   edges, so two boxes that meet would leave a groove along the seam and a ledge's top edge would
   sit below its face; touching box pairs take Jolt's EPA penetration path instead of the

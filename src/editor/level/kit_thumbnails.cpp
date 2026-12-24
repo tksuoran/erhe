@@ -1,5 +1,6 @@
 #include "level/kit_thumbnails.hpp"
 
+#include "level/kit_shape_edits.hpp"
 #include "level/kit_shape_library.hpp"
 #include "level/level_kits.hpp"
 
@@ -378,6 +379,9 @@ auto Kit_thumbnails::get_render_count() const -> std::uint64_t
 void Kit_thumbnails::on_level_lengths_changed()
 {
     m_lengths_changed = true;
+    if (const std::shared_ptr<Scene_root> scene_root = m_scene.lock(); scene_root) {
+        m_level_kits.get_shape_edits().set_lengths(m_level_kits.get_lengths(*scene_root));
+    }
 }
 
 auto Kit_thumbnails::get_shape_index(const Kit_shape_definition& shape) const -> std::size_t
@@ -459,6 +463,7 @@ void Kit_thumbnails::apply_lengths(const Kit_lengths& lengths)
         return;
     }
     m_lengths = lengths;
+    m_level_kits.get_shape_edits().set_lengths(lengths);
     queue_outdated();
     log_scene->trace("Kit thumbnails: lengths {} / {}, {} queued", lengths.module, lengths.wall_height, get_queued_count());
 }

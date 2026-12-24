@@ -103,6 +103,12 @@ one support carrying 1,000 items.
 - Geometry Graph window: a node added at (320, 0) came back at (0, 0) after undo
   and redo, seen in `kit_shape_graph_verify.py --only-interface`; the cause is not
   traced.
+- An instance of a kit shape's group in an ordinary geometry graph takes the raw
+  number of a default that is scaled by a level length, so a door wall there is
+  1 m high and folded. The user decides whether it takes the lengths of the
+  scene's level; the shape's own graph and its pieces do.
+- A doubled point in the `profile` of a loft or sweep probably gives a band
+  without texture length (`check_along_profile()`); not tested.
 - Kit shapes with two vertices that almost meet at some values
   (`get_kit_near_miss_shapes()`): architecture.roof, light.garland,
   nature.bamboo, nature.palm_shrub, prop.cart, ruin.cracked_floor. Make the

@@ -18,6 +18,7 @@ public:
     [[nodiscard]] auto get_shape_type   () const -> Collision_shape_type    override { return Collision_shape_type::e_convex_hull; }
     [[nodiscard]] auto describe         () const -> std::string             override;
     [[nodiscard]] auto get_hull_reach   (glm::vec3 direction) const -> std::optional<float> override;
+    [[nodiscard]] auto get_hull_point_count() const -> std::optional<int> override;
 
 private:
     int        m_source_point_count{0};

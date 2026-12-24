@@ -710,6 +710,23 @@ auto is_kit_shape_node_type(const std::string_view type_name) -> bool
         (std::ranges::find(c_node_types, type_name) != std::ranges::end(c_node_types));
 }
 
+auto make_kit_shape_input_defaults(const std::span<const Geometry_group_pin> inputs, const Kit_lengths& lengths) -> std::map<std::string, json>
+{
+    Kit_shape_definition shape;
+    for (const Geometry_group_pin& pin : inputs) {
+        if (Kit_parameter parameter; make_parameter(pin, parameter).empty()) {
+            shape.parameters.push_back(std::move(parameter));
+        }
+    }
+    const Kit_parameter_values  values = make_default_values(shape, lengths.module, lengths.wall_height);
+    std::map<std::string, json> defaults;
+    for (std::size_t i = 0, end = shape.parameters.size(); i < end; ++i) {
+        const Kit_parameter_value& value = values.get_values()[i];
+        defaults.emplace(shape.parameters[i].name, (shape.parameters[i].type == Kit_parameter_type::float_value) ? json(value.float_value) : json(value.int_value));
+    }
+    return defaults;
+}
+
 auto find_kit_shape_output_node(const Embedded_group& group) -> std::optional<std::size_t>
 {
     const json& nodes = group.asset["nodes"];

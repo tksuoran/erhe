@@ -64,6 +64,11 @@ auto Box3d_convex_hull_collision_shape::get_hull_reach(const glm::vec3 direction
     return reach;
 }
 
+auto Box3d_convex_hull_collision_shape::get_hull_point_count() const -> std::optional<int>
+{
+    return m_hull.is_valid() ? std::optional<int>{m_hull.get()->vertexCount} : std::nullopt;
+}
+
 auto ICollision_shape::create_convex_hull_shape(
     const float* points,
     const int    point_count,

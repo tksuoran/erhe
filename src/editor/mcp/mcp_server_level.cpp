@@ -2209,11 +2209,13 @@ auto Mcp_server::query_level_pieces(const json& args) -> std::string
         }
         const std::optional<Node_physics_data> physics = read_node_physics(*node);
         const std::shared_ptr<erhe::physics::ICollision_shape> collision_shape = get_node_collision_shape(*node);
+        const std::optional<int> hull_point_count = collision_shape ? collision_shape->get_hull_point_count() : std::nullopt;
         piece["physics"] = {
             {"motion_mode",     physics.has_value() ? motion_mode_to_string(physics.value().motion_mode) : std::string{"none"}},
             {"collision_shape", collision_shape ? collision_shape->describe() : std::string{}},
             {"box",             aabb_json(get_body_box(collision_shape.get()))},
             {"hull_reach",      hull_reach_json(collision_shape.get())},
+            {"hull_points",     hull_point_count.has_value() ? json(hull_point_count.value()) : json(nullptr)},
             {"has_body",        get_node_rigid_body(*node) != nullptr}
         };
         piece["pass_through"] = (node->get_flag_bits() & Editor_item_flags::pass_through) != 0;

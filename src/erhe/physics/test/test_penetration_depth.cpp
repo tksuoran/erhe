@@ -255,5 +255,8 @@ TEST(hull_reach, is_the_farthest_point_of_a_hull)
     EXPECT_NEAR(reach(glm::vec3{-1.0f,  0.0f, 0.0f}), -9.0f, 1.0e-5f);
     EXPECT_NEAR(reach(glm::vec3{ 0.0f, -1.0f, 0.0f}),  2.0f, 1.0e-5f);
     EXPECT_NEAR(reach(glm::vec3{ 0.0f,  0.6f, 0.8f}),  3.6f, 1.0e-5f);
-    EXPECT_FALSE(ICollision_shape::create_box_shape_shared(glm::vec3{1.0f})->get_hull_reach(glm::vec3{1.0f, 0.0f, 0.0f}).has_value());
+    EXPECT_EQ(hull->get_hull_point_count(), 8);
+    const std::shared_ptr<ICollision_shape> box = ICollision_shape::create_box_shape_shared(glm::vec3{1.0f});
+    EXPECT_FALSE(box->get_hull_reach(glm::vec3{1.0f, 0.0f, 0.0f}).has_value());
+    EXPECT_FALSE(box->get_hull_point_count().has_value());
 }

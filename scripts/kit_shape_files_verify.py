@@ -78,18 +78,17 @@ def call_error(editor, tool, arguments):
     return ""
 
 
+def piece_record(node):
+    """The kit piece properties of a node of a saved scene; empty for one that is no piece."""
+    erhe_node = node.get("extensions", {}).get("ERHE_node", {})
+    return {name: value for key in ("properties", "mesh_properties") for name, value in erhe_node.get(key, {}).items() if name.startswith("Kit_piece.")}
+
+
 def saved_records(path):
-    """The kit piece properties of each node of a saved scene, by name."""
+    """The piece_record() of each piece of a saved scene, by name."""
     with open(path, encoding="utf-8") as file:
         document = json.load(file)
-    records = {}
-    for node in document["nodes"]:
-        erhe_node = node.get("extensions", {}).get("ERHE_node", {})
-        for key in ("properties", "mesh_properties"):
-            record = {name: value for name, value in erhe_node.get(key, {}).items() if name.startswith("Kit_piece.")}
-            if record:
-                records[node["name"]] = record
-    return records
+    return {node["name"]: record for node in document["nodes"] if (record := piece_record(node))}
 
 
 def wait_thumbnails(editor, timeout=120.0):
@@ -208,7 +207,7 @@ class Switch_shape:
         self.layout = {**fixed, **layout}  # the parameters of the pieces of a line layout
         self.drag = drag      # the parameter the measured pieces differ in
         self.drag_from = drag_from  # its value in the first of them
-        self.has_handles = has_handles  # without one, no drag step is measured
+        self.has_handles = has_handles  # without one, which make_switch_scene() checks, none is dragged and no drag step is measured
         self.near = near      # the graph gives the lengths of the code within c. 1e-5 m, not their bits
 
 
@@ -438,12 +437,13 @@ SWITCH_SHAPES = [
 ]
 
 
+NEAR_SHAPES = {entry.shape for entry in SWITCH_SHAPES if entry.near}
 GRAPH_SHAPES = {"architecture.opening_wall"}  # files without a code shape to compare with
 
 
 def read_meshes(path):
-    """(node name, [(attribute name, component type, bytes)], [digest of a primitive's whole data]) of each mesh of a saved scene, by the node
-    that has it. A primitive lists its positions, and its extension the other attributes of its geometry, normals among them."""
+    """(node name, [(attribute name, component type, bytes)], [digest of a primitive's whole data], shape id) of each mesh of a saved scene, by
+    the node that has it; the shape is that of its piece record, "" without one. A primitive lists its positions, and its extension the other attributes of its geometry, normals among them."""
     with open(path, encoding="utf-8") as file:
         document = json.load(file)
     buffers = []
@@ -465,13 +465,14 @@ def read_meshes(path):
 
     def primitive_digest(own, geometry):
         digest = hashlib.sha256()
-        for name, _, data in own:
+        # The lists of the topology are accessors, the attributes buffer views.
+        topology = [accessor(key, geometry[key]) for key in ("facet_vertex_counts", "facet_vertex_indices", "edge_vertices") if key in geometry]
+        for name, _, data in own + topology:
             digest.update(name.encode() + data)
-        keys = ("facet_vertex_counts", "facet_vertex_indices", "edge_vertices")
-        for name, index in [(key, geometry[key]) for key in keys] + [(f"{entry['name']} {entry['element']}", entry["buffer_view"]) for entry in geometry["attributes"]]:
-            view  = document["bufferViews"][index]
+        for entry in geometry["attributes"]:
+            view  = document["bufferViews"][entry["buffer_view"]]
             begin = view.get("byteOffset", 0)
-            digest.update(name.encode() + buffers[view["buffer"]][begin:begin + view["byteLength"]])
+            digest.update(f"{entry['name']} {entry['element']}".encode() + buffers[view["buffer"]][begin:begin + view["byteLength"]])
         return digest.digest()
 
     meshes = []
@@ -482,7 +483,7 @@ def read_meshes(path):
                 own = [accessor(name, index) for name, index in sorted(primitive["attributes"].items())] + [accessor("indices", primitive["indices"])]
                 accessors += own
                 digests.append(primitive_digest(own, primitive["extensions"]["ERHE_geometry"]))
-            meshes.append((node.get("name", ""), accessors, digests))
+            meshes.append((node.get("name", ""), accessors, digests, piece_record(node).get("Kit_piece.shape", "")))
     return meshes
 
 
@@ -506,28 +507,17 @@ def mesh_difference(a, b):
 
 def compare_meshes(expected, other):
     """The first differences of the meshes of two scenes in file order, with the shapes of the pieces; equal bytes unless the shape is near."""
-    near = tuple(entry.shape for entry in SWITCH_SHAPES if entry.near)
-    if [name for name, _, _ in expected] != [name for name, _, _ in other]:
-        return ["other nodes with a mesh"]
+    if [(name, shape) for name, _, _, shape in expected] != [(name, shape) for name, _, _, shape in other]:
+        return ["other nodes with a mesh, or of another shape"]
     differences = []
-    for (name, a, _), (_, b, _) in zip(expected, other):
-        difference = "" if a == b else (mesh_difference(a, b) if is_near_mesh(name, near) else "other bytes")
+    for (name, a, a_digests, shape), (_, b, b_digests, _) in zip(expected, other):
+        difference = mesh_difference(a, b) if shape in NEAR_SHAPES else ("" if a_digests == b_digests else "other bytes")
         if difference:
             differences.append(f"{name}: {difference}")
     return differences[:5]
 
 
-# The display names, which layout pieces have, that do not follow from the id.
-DISPLAY_NAMES = {"architecture.door_wall": "Wall with door opening", "machine.rack": "Gear rack", "machine.follower": "Cam follower"}
-
-
-def is_near_mesh(name, near):
-    labels = tuple(DISPLAY_NAMES.get(shape, shape.split(".")[1].replace("_", " ").capitalize()) for shape in near)  # of the pieces of a layout
-    flows = tuple(piece for piece, shape in FLOW_PIECES.items() if shape in near)
-    return name.startswith(near + labels + flows)
-
-
-# The pieces of make_flow(), whose names do not say their shape.
+# The pieces of make_flow() and their shapes.
 FLOW_PIECES = {"flow wall": "architecture.wall", "flow next": "architecture.wall", "flow railing": "architecture.railing"}
 
 
@@ -554,6 +544,9 @@ def make_switch_scene(editor, shapes):
         for tool, arguments in steps:
             editor.call(tool, {"scene_name": scene, **arguments})
             editor.wait_idle()
+        handles = editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": ids["dragged"]})["handles"]
+        if bool(handles) != entry.has_handles:
+            raise RuntimeError(f"{entry.shape} has {len(handles)} handles; its Switch_shape says has_handles={entry.has_handles}")
         all_ids[entry.shape] = ids
     make_flow(editor, scene)
     return scene, all_ids
@@ -588,11 +581,12 @@ def describe_scene(editor, scene):
             return {key: without_ids(entry) for key, entry in value.items() if not key.endswith("id") and not key.endswith("ids") and key not in session}
         return [without_ids(entry) for entry in value] if isinstance(value, list) else value
 
-    # The hull is compared by its reach along 26 directions; which equal points it was made of is no matter of the shape.
+    # The hull is compared by its point count and its reach along 26 directions; which equal points it was made of is no matter of the shape.
     for piece in pieces:
-        piece["physics"]["collision_shape"] = re.sub(r"source points = \d+, ", "", piece["physics"]["collision_shape"])
-        if "convex_hull" in piece["physics"]["collision_shape"] and piece["physics"]["hull_reach"] is None and "hull vertices = 0" not in piece["physics"]["collision_shape"]:
-            raise RuntimeError(f"no reach of the hull of '{piece['name']}': {piece['physics']['collision_shape']}")
+        physics = piece["physics"]
+        physics["collision_shape"] = re.sub(r"source points = \d+, ", "", physics["collision_shape"])
+        if piece["collision"] == "convex_hull" and physics["hull_reach"] is None and "hull vertices = 0" not in physics["collision_shape"]:
+            raise RuntimeError(f"no reach of the hull of '{piece['name']}': {physics['collision_shape']}")
 
     order = lambda entry: json.dumps(entry, sort_keys=True)
     handles = [without_ids(editor.call("level_get_piece_handles", {"scene_name": scene, "node_id": piece["id"]})) for piece in pieces if piece["name"].endswith((" edited", " dragged"))]
@@ -677,6 +671,13 @@ def run_code(exe, workdir, path, shapes, is_measured):
     return run, loaded_scene
 
 
+def near_nodes(editor, scene):
+    """The ids of the pieces of the near shapes, a layout for its own pieces."""
+    layouts = {child["id"]: layout["id"] for layout in editor.call("level_get_layouts", {"scene_name": scene})["layouts"] for child in layout["children"]}
+    pieces = editor.call("level_get_pieces", {"scene_name": scene})["pieces"]
+    return sorted({layouts.get(piece["id"], piece["id"]) for piece in pieces if piece["shape"] in NEAR_SHAPES})
+
+
 def run_switch(exe, work, shapes, is_measured):
     code_workdir, _ = make_workdir(work, "code")
     file_workdir = pav.make_workdir(work, "file")
@@ -696,12 +697,19 @@ def run_switch(exe, work, shapes, is_measured):
     loaded = editor.load(code_path)
     loaded_scene = describe_scene(editor, loaded)
     status = editor.status(loaded)
-    near = tuple(entry.shape for entry in SWITCH_SHAPES if entry.near)
-    near_count = len({digest for name, _, digests in read_meshes(code_path) if is_near_mesh(name, near) for digest in digests})
-    exported = editor.export(loaded)
-    counts = exported["export"]["counts"]
-    check("an export with the file makes the meshes and BVHs of the near shapes alone",
-          all(counts[kind]["made"] <= near_count and counts[kind]["present"] > 0 for kind in ("local_mesh", "raytrace_bvh")), json.dumps([near_count, counts, status])[:900])
+    near = near_nodes(editor, loaded)
+    missing = editor.status(loaded)["kinds"]
+    if near:
+        editor.call("delete_nodes", {"scene_name": loaded, "ids": near})
+    kept = editor.status(loaded)["kinds"]
+    check("the prepared meshes and BVHs of the shapes that give the bits of the code are all present with the file",
+          all(kept[kind]["missing"] == 0 and kept[kind]["present"] > 0 for kind in ("local_mesh", "raytrace_bvh")), json.dumps(kept)[:900])
+    if near:
+        editor.call("undo")
+        editor.wait_idle()
+    counts = editor.export(loaded)["export"]["counts"]
+    check("an export with the file makes the meshes and BVHs that are missing",
+          all(counts[kind]["made"] == missing[kind]["missing"] and counts[kind]["present"] > 0 for kind in ("local_mesh", "raytrace_bvh")), json.dumps([missing, counts])[:900])
     editor.save(loaded, loaded_path)
     editor.stop()
     code, file = runs["code"], runs["file"]

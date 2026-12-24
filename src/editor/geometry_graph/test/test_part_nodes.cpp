@@ -975,6 +975,10 @@ TEST(Geometry_graph_parts, points_that_make_no_solid_are_refused)
         Case{"loft",  {"1; 0; -1", "-1; i; -1", "-1; i; 1", "1; i; 1"}, nought,                        "The point 0 of the rings 0 and 1 is one"},
         Case{"loft",  {"1; i; -1", "0; i; 0", "-1; i; 1", "1; i; 1"},   {{"seam_point", 4}},           "The seam is at the point 4 of 4"},
         Case{"loft",  {"0.9; i; 0", "1; i; -1", "-1; i; 0", "1; i; 1"}, nought,                        "The first ring is concave"},
+        Case{"loft",  {"0.9; i; 0", "1; i; -1", "-1; i; 0", "1; i; 1"}, {{"last_end", "open"}},        "The first ring is concave"},
+        Case{"loft",  {"0.9; i; 0", "1; i; -1", "-1; i; 0", "1; i; 1"}, {{"first_end", "open"}},       "The last ring is concave"},
+        Case{"loft",  {"0.9; i; 0", "1; i; -1", "-1; i; 0", "1; i; 1"}, {{"first_end", "open"}, {"last_end", "open"}}, ""},
+        Case{"loft",  {"1; i; 1", "-1; i; 1", "-1; i; -1", "1; i; -1"}, {{"last_end", "open"}},        ""},
         Case{"loft",  box,                                        {{"pieces", {{0, 1, 2}}}},           "The pieces do not cover the first ring once"},
         Case{"loft",  box,                                        {{"pieces", {{0, 1, 4}}}},           "The piece 1 has the point 4 of 4"},
         Case{"loft",  box,                                        {{"around_length", -1.0f}},          "The length around is -1"},
@@ -1041,6 +1045,46 @@ TEST(Geometry_graph_parts, points_that_make_no_solid_are_refused)
         EXPECT_FALSE(loft.refuse_parameters(bad).empty()) << bad;
     }
     EXPECT_FALSE(sweep.refuse_parameters({{"cell", "mirrored"}}).empty());
+}
+
+TEST(Geometry_graph_parts, a_linked_profile_without_an_output_is_refused)
+{
+    constexpr std::size_t c_centers_slot = 1;
+    for (const auto& [type, rows, profile_slot] : {
+        std::tuple{"loft",  nlohmann::json{"1; i; -1", "-1; i; -1", "-1; i; 1", "1; i; 1"}, std::size_t{3}},
+        std::tuple{"sweep", nlohmann::json{"i; 0; 0"},                                      std::size_t{7}}
+    }) {
+        Part_graph           test;
+        Geometry_graph_node& points  = test.add("formula_points", {{"rows", rows}, {"count", 2}});
+        Geometry_graph_node& profile = test.add("formula_profile", {{"rows", {"1 / i; 0"}}, {"count", 2}});
+        Geometry_graph_node& part    = test.add(type, (std::string_view{type} == "sweep") ? nlohmann::json{{"side_scale", -0.1f}} : nlohmann::json::object());
+        test.connect(points,  part, c_centers_slot);
+        test.connect(profile, part, profile_slot);
+        test.graph.evaluate();
+        EXPECT_FALSE(profile.get_output(0).has_value());
+        EXPECT_EQ(part.get_warnings(), std::vector<std::string>{"The profile has no output"}) << type;
+        EXPECT_EQ(part.get_output(0).get_part()->get_part_count(), 0u);
+    }
+}
+
+// A turn in place: the section goes on, its center does not, so the middle gives the texture no length.
+TEST(Geometry_graph_parts, a_sweep_that_turns_in_place_does_not_measure_its_middle)
+{
+    for (const auto& [along, message] : {std::pair{"middle", "The centers 1 and 2 are one, counted from 0"}, std::pair{"longest_cell", ""}}) {
+        Part_graph           test;
+        Geometry_graph_node& centers = test.add("formula_points",  {{"rows", {"0; 0; max(1 - i, 0)"}},        {"count", 5}});
+        Geometry_graph_node& sides   = test.add("formula_points",  {{"rows", {"cos(i / 4); 0; -sin(i / 4)"}}, {"count", 5}});
+        Geometry_graph_node& section = test.add("formula_profile", {{"rows", {"1; -1", "1; 1", "2; 1", "2; -1"}}});
+        Geometry_graph_node& part    = test.add("sweep", {{"up", {0.0f, 1.0f, 0.0f}}, {"along", along}});
+        test.connect(centers, part, 1);
+        test.connect(sides,   part, 2);
+        test.connect(section, part, 4);
+        test.graph.evaluate();
+        const std::vector<std::string> warnings = part.get_warnings();
+        EXPECT_EQ(warnings.empty(), std::string_view{message}.empty()) << along;
+        EXPECT_TRUE(warnings.empty() || warnings.front().starts_with(message)) << warnings.front();
+        EXPECT_EQ(part.get_output(0).get_part()->get_part_count(), warnings.empty() ? 1u : 0u);
+    }
 }
 
 // Relief of a panel: a grid of 3 by 3 points, front and back in turn, whose middle lies behind the face.

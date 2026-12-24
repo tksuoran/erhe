@@ -1369,6 +1369,54 @@ TEST(Kit_shape_instances, two_threads_get_the_meshes_of_one_definition)
     return names;
 }
 
+// The graph of a shape shows what a new piece has: the inputs run with the defaults of make_default_values().
+TEST(Kit_graph_shape, the_inputs_of_an_open_shape_run_with_the_defaults_of_a_piece)
+{
+    editor::test::Group_builder builder;
+    const auto add_input = [&builder](const char* const name, const json& fields) {
+        json parameters{{"name", name}, {"type", "float"}, {"default", 1.0f}, {"min", 0.0f}, {"max", 100.0f}};
+        parameters.update(fields);
+        return builder.add_node("group_input", parameters);
+    };
+    const std::size_t width  = add_input("width",  {{"order", 0}, {"default_scale", "modules"}});
+    const std::size_t height = add_input("height", {{"order", 1}, {"default_scale", "wall_heights"}});
+    const std::size_t depth  = add_input("depth",  {{"order", 2}, {"default_scale", "modules"}, {"derive", {{"min", 1.0f}, {"max", 9.0f}, {"step", 0.5f}, {"by_default", true}}}});
+    const std::size_t plain  = add_input("plain",  {{"order", 3}});
+    static_cast<void>(add_input("seed", {{"order", 4}, {"type", "int"}, {"default", 5}, {"min", 0}, {"max", 100}}));
+    builder.add_seed_links();
+    Group_instance instance{builder.make("defaults")};
+    Group_node&    node = instance.get_node();
+    const auto get = [&instance](const std::size_t index) { return instance.get_inner_nodes()[index]->get_output(0).get_float(); };
+    instance.evaluate();
+    EXPECT_FLOAT_EQ(get(height), 1.0f) << "an ordinary group takes the number";
+
+    node.set_shape_lengths(editor::Kit_lengths{.module = 2.0f, .wall_height = 3.5f});
+    EXPECT_TRUE(node.is_dirty());
+    instance.evaluate();
+    const editor::Kit_parameter derived{
+        .name = "depth", .default_scale = editor::Kit_default_scale::modules, .float_max = 100.0f, .derive = editor::Kit_derive::derivable,
+        .derive_float_min = 1.0f, .derive_float_max = 9.0f, .derive_float_step = 0.5f
+    };
+    EXPECT_FLOAT_EQ(get(width),  2.0f);
+    EXPECT_FLOAT_EQ(get(height), 3.5f);
+    EXPECT_FLOAT_EQ(get(depth),  derive_parameter_value(derived, 5, 2.0f, 3.5f).float_value);
+    EXPECT_FLOAT_EQ(get(plain),  1.0f);
+
+    // An edit of a default that is in no definition yet, other lengths, and a value of the instance.
+    instance.get_inner_nodes()[height]->read_parameters({{"default", 2.0f}});
+    instance.evaluate();
+    EXPECT_FLOAT_EQ(get(height), 7.0f);
+    node.set_shape_lengths(editor::Kit_lengths{.module = 2.0f, .wall_height = 4.0f});
+    instance.evaluate();
+    EXPECT_FLOAT_EQ(get(height), 8.0f);
+    instance.set_values({{"height", 6.0f}});
+    instance.evaluate();
+    EXPECT_FLOAT_EQ(get(height), 6.0f);
+    const std::vector<std::uint64_t> revisions = instance.get_revisions();
+    instance.evaluate();
+    EXPECT_EQ(instance.get_revisions(), revisions) << "equal values ran again";
+}
+
 TEST(Shape_mesh_output, an_instance_gives_the_mesh_of_the_parts_of_the_shape)
 {
     Block_builder block = make_full_block();

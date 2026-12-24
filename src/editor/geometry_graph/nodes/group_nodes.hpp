@@ -4,6 +4,7 @@
 #include "geometry_graph/geometry_graph.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "geometry_graph/geometry_group_file.hpp"
+#include "level/kit_shape.hpp"
 #include "operations/operation.hpp"
 
 // Group_node holds a Geometry_graph by value; its links vector needs the
@@ -15,6 +16,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -256,6 +258,8 @@ public:
     [[nodiscard]] auto get_group_pins     () const -> const Geometry_group_interface&;
     // The value of an unlinked value-typed input: the instance's, else the definition's default.
     [[nodiscard]] auto get_input_value    (const Geometry_group_pin& pin) const -> const nlohmann::json&;
+    // The group is a kit shape: inputs without a value run with the defaults the shape has at these lengths.
+    void               set_shape_lengths  (const Kit_lengths& lengths);
     // Not empty: the definition is missing, refused or does not fit the node, which keeps its pins, links and values.
     [[nodiscard]] auto get_definition_error() const -> const std::string&;
     // Not empty: a reload was refused, the node works with the definition it had before.
@@ -360,6 +364,7 @@ private:
 
     // On the shadow, after pull_inputs(): what the subgraph gets, and from where.
     [[nodiscard]] auto make_input_payload(std::size_t slot) const -> Geometry_payload;
+    void give_shape_defaults(); // to the inputs of a kit shape, also to one that has no pin yet
     [[nodiscard]] auto get_input_sources (std::size_t slot) const -> Group_input_sources;
     // After the subgraph ran.
     [[nodiscard]] auto make_output_payload(std::size_t slot) const -> Geometry_payload;
@@ -387,6 +392,8 @@ private:
     std::string                                m_definition_error;
     std::string                                m_outdated_reason;
     Geometry_group_materials                   m_materials;           // of the instance's values and the defaults
+    std::optional<Kit_lengths>                 m_shape_lengths;       // set: the group is a kit shape
+    std::map<std::string, nlohmann::json>      m_shape_defaults;      // by input name, of the evaluation that runs
     std::uint64_t                              m_definition_serial{0}; // advances with each definition set
     std::unique_ptr<Geometry_group_subgraph>   m_subgraph;            // never null; empty while no definition is loaded
     std::shared_ptr<Group_definition>          m_group_definition;    // null until an instance of the group was entered

@@ -16,6 +16,7 @@
 #include "geometry_graph/graph_mesh_serialization.hpp"
 #include "graph_editor/graph_serialization.hpp"
 #include "graph_editor/json_number.hpp"
+#include "level/kit_graph_shape.hpp"
 #include "level/kit_part_list.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -1381,6 +1382,7 @@ auto Group_node::make_shadow() -> std::shared_ptr<Group_node>
     shadow->m_group_pins        = m_group_pins;
     shadow->m_values            = m_values;
     shadow->m_materials         = m_materials;
+    shadow->m_shape_lengths     = m_shape_lengths;
     shadow->m_definition_serial = m_definition_serial;
     subgraph.input_nodes        = m_subgraph->input_nodes;
     subgraph.output_nodes       = m_subgraph->output_nodes;
@@ -1517,7 +1519,48 @@ auto Group_node::make_input_payload(const std::size_t slot) const -> Geometry_pa
 {
     const Geometry_group_pin& pin        = m_group_pins.inputs[slot];
     const bool                uses_value = get_input_pins().at(slot).get_links().empty() && is_geometry_group_value_type(pin.key);
-    return uses_value ? make_geometry_group_payload(pin.key, get_input_value(pin), m_materials) : get_input(slot);
+    if (!uses_value) {
+        return get_input(slot);
+    }
+    const std::map<std::string, nlohmann::json>::const_iterator shape_default = m_values.contains(pin.name) ? m_shape_defaults.end() : m_shape_defaults.find(pin.name);
+    return make_geometry_group_payload(pin.key, (shape_default != m_shape_defaults.end()) ? shape_default->second : get_input_value(pin), m_materials);
+}
+
+void Group_node::set_shape_lengths(const Kit_lengths& lengths)
+{
+    if (m_shape_lengths == lengths) {
+        return;
+    }
+    m_shape_lengths = lengths;
+    mark_dirty();
+}
+
+void Group_node::give_shape_defaults()
+{
+    if (!m_shape_lengths.has_value()) {
+        return;
+    }
+    // Of the nodes, not of the pins: an edit that is not saved changes a node alone.
+    std::vector<Geometry_group_pin> pins;
+    std::vector<Group_input_node*>  nodes;
+    for (const std::shared_ptr<Geometry_graph_node>& node : m_subgraph->nodes) {
+        if (Group_input_node* const input = dynamic_cast<Group_input_node*>(node.get()); input != nullptr) {
+            pins .push_back(input->get_group_pin());
+            nodes.push_back(input);
+        }
+    }
+    m_shape_defaults = make_kit_shape_input_defaults(pins, m_shape_lengths.value());
+    for (std::size_t i = 0, end = nodes.size(); i < end; ++i) {
+        const std::map<std::string, nlohmann::json>::const_iterator value = m_shape_defaults.find(pins[i].name);
+        if ((value == m_shape_defaults.end()) || m_values.contains(pins[i].name)) {
+            continue;
+        }
+        const Geometry_payload payload = make_geometry_group_payload(pins[i].key, value->second, m_materials);
+        nodes[i]->set_group_value(payload);
+        if (!(payload == nodes[i]->get_output(0))) {
+            nodes[i]->mark_dirty();
+        }
+    }
 }
 
 auto Group_node::get_input_sources(const std::size_t slot) const -> Group_input_sources
@@ -1539,6 +1582,7 @@ void Group_node::evaluate(Geometry_graph& graph)
         }
         return;
     }
+    give_shape_defaults();
     Group_count group_count = Group_count::same;
     for (std::size_t slot = 0, end = m_subgraph->input_nodes.size(); slot < end; ++slot) {
         if (!m_subgraph->input_nodes[slot].has_value()) {

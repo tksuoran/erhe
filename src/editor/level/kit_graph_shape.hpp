@@ -2,9 +2,13 @@
 
 #include "level/kit_shape.hpp"
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -14,6 +18,7 @@ namespace editor {
 
 class App_context;
 class Embedded_group;
+class Geometry_group_pin;
 class Kit_shape_instances_holder;
 
 // Whether a kit shape may hold nodes of the type: two instances evaluate them at once with the same bits, without a scene.
@@ -37,6 +42,10 @@ public:
     Kit_graph_shape&                             out_shape,
     std::optional<std::size_t>*                  out_problem_node_index = nullptr
 ) -> std::string;
+
+// The defaults a shape with these inputs has at the lengths (make_default_values()), by input name; those of inputs that make no
+// parameter are not there.
+[[nodiscard]] auto make_kit_shape_input_defaults(std::span<const Geometry_group_pin> inputs, const Kit_lengths& lengths) -> std::map<std::string, nlohmann::json>;
 
 // The shape_output node of the group; none when it has none.
 [[nodiscard]] auto find_kit_shape_output_node(const Embedded_group& group) -> std::optional<std::size_t>;

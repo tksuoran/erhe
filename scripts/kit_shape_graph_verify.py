@@ -18,10 +18,12 @@ Each headless editor runs in a working directory with its own copy of the files 
         graph; a geometry that is no part keeps the last good shape and names its node; the times of a drag
   safe  what is not lost: the file of a deleted shape once the undo history is gone; the declaration a saved scene's records are of,
         when the editor ends without an exit; what holds a deleted or renamed shape
+  preview  the inputs of an open graph have the defaults a piece gets at the lengths of the scene of the Level Kit window: after
+        an edit of a default that is not saved, of the lengths, and of the scene
   home  the user's own shapes: New Shape, a copy, a kit of its own, taken ids, Save As, the next start, Delete and its undo; a scene
         without the files of its shapes; shipped files that are read-only and a directory that cannot be made
 
-Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-nested] [--only-late] [--only-geometry] [--only-safe] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
+Usage: python3 scripts/kit_shape_graph_verify.py [--only-edit] [--only-live] [--only-interface] [--only-nested] [--only-late] [--only-geometry] [--only-safe] [--only-preview] [--only-home] [--editor PATH] [--cwd DIR] [--screenshot PATH]
 A passed run removes its working directory; a failed one keeps it and prints its path. Exit code 0 = pass.
 """
 
@@ -853,6 +855,53 @@ def run_interface(exe, work, _screenshot):
 
 
 LATE_COUNT = 300  # each of a size of its own: more brushes than the time of one step makes
+
+
+def run_preview(exe, work, screenshot):
+    shapes = {"architecture.door_wall": ("length", "height"), "prop.crate": ("width", "height")}  # by the wall height; from the seed
+    workdir, _ = make_workdir(work, "preview")
+    editor = pav.Editor(exe, workdir)
+    session = Shape_session(editor)
+    scenes = [make_scene(editor, [{"shape": shape, "name": shape, "position": [0.0, 0.0, 0.0]} for shape in shapes]) for _ in range(2)]
+
+    def set_lengths(scene, module, wall_height):
+        editor.call("set_scene_settings", {"scene_name": scene, "merge": True, "settings": {"_version": 4, "level": {"_version": 1, "module": module, "wall_height": wall_height}}})
+        editor.wait_idle()
+
+    def compare(label, scene, shape):
+        placed = editor.call("level_place_pieces", {"scene_name": scene, "pieces": [{"shape": shape, "position": [0.0, 0.0, 0.0]}]})["pieces"][0]["id"]
+        editor.wait_idle()
+        piece = next(piece for piece in editor.call("level_get_pieces", {"scene_name": scene})["pieces"] if piece["id"] == placed)["parameters"]
+        shown, expected = {}, {}
+        for node in session.nodes("group_input"):
+            name, labels = node["parameters"]["name"], node["parameters"].get("labels")
+            shown[name]    = node["output_payloads"][0]["value"]
+            expected[name] = labels.index(piece[name]) if labels else piece[name]
+        check(f"{label}: the inputs of {shape} have the values of a new piece", len(shown) > 3 and not files.first_difference(shown, expected), json.dumps([shown, expected]))
+        return tuple(shown[name] for name in shapes[shape])
+
+    files.window_labels(editor, scenes[0])
+    values = []
+    for shape in shapes:
+        editor.call("level_edit_kit_shape", {"shape": shape})
+        values.append(compare("opened", scenes[0], shape))
+        if screenshot:
+            editor.call("geometry_graph_set_view", {"zoom": 0.5})
+            editor.wait_frames(5)
+            editor.call("capture_screenshot", {"path": os.path.abspath(screenshot.replace(".png", f"_{shape}.png"))})
+    set_lengths(scenes[0], 2.0, 4.0)
+    values.append(compare("after an edit of the lengths", scenes[0], shape))
+    set_lengths(scenes[1], 1.5, 3.5)
+    editor.wait_idle()
+    values.append(compare("after an edit of the lengths of the other scene", scenes[0], shape))
+    files.window_labels(editor, scenes[1])
+    editor.call("level_edit_kit_shape", {"shape": shape})  # shown again; it stayed open
+    values.append(compare("after the window goes to the other scene", scenes[1], shape))
+    check("the lengths change the values", values[0][1] == 3.0 and values[2] == values[3] and len({values[1], values[2], values[4]}) == 3, str(values))
+    editor.call("level_edit_kit_shape", {"shape": "architecture.door_wall"})
+    session.set(session.input("height"), default=2.0)
+    check("an edit of a default that is not saved shows", compare("after an edit of a default", scenes[1], "architecture.door_wall")[1] == 7.0 and session.level()[0]["unsaved_edits"], "")
+    editor.stop()
 
 
 def add_height_factor(editor, session):
@@ -1781,7 +1830,7 @@ def main():
     parser.add_argument("--editor", default=editor_build.default_editor(), help="editor binary (relative to the repository root or absolute)")
     parser.add_argument("--cwd", help="the directory the working directory is made in; default: a temporary one")
     parser.add_argument("--screenshot", help="write an image of the windows after the first save")
-    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "nested": run_nested, "late": run_late, "geometry": run_geometry, "safe": run_safe, "home": run_home}
+    groups = {"edit": run_edit, "live": run_live, "interface": run_interface, "nested": run_nested, "late": run_late, "geometry": run_geometry, "safe": run_safe, "preview": run_preview, "home": run_home}
     for name in groups:
         parser.add_argument(f"--only-{name}", action="store_true", help=f"run the group {name} alone")
     args = parser.parse_args()

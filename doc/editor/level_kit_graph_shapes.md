@@ -189,6 +189,12 @@ Edit Shape in the Level Kit window, or the MCP tool `level_edit_kit_shape`,
 opens a file's group in the Geometry Graph window; it is disabled with the
 reason for a C++ shape. `Kit_shape_edits` owns the graph, which is in no scene.
 
+The previews in the graph are of the defaults a new piece gets: in the default
+scale of a parameter, at the module and wall height of the scene the Level Kit
+window shows, and from the seed where that is the default. They follow a change of
+these lengths and of that scene. An instance of the shape in another graph takes
+the number of an input as it is stated.
+
 Every edit is live; Save writes the file alone. `Kit_shape_edits` follows the
 graph edits:
 
@@ -283,9 +289,12 @@ shape. Mesh keys are the id and the parameter text, so a conversion with equal
 meshes leaves prepared scenes valid. `scripts/kit_shape_files_verify.py` checks
 loading, failure and the switch from C++ to a file in the headless editor;
 `--shapes <id>` compares the named shapes alone, and `--measure` prints the
-drag step and placing times. The hull of a body is compared by its reach along 26
-directions and its vertex count, not by the count of points it was made of, which
-depends on the last bit of points that nearly coincide.
+drag step and placing times. A shape marked `near` there is compared
+within the tolerances and prepared anew; every other one has the bytes of its C++
+shape, and an export finds all its meshes prepared. The hull of a body is compared
+by its reach along 26 directions and its point count (`hull_reach` and `hull_points`
+of `level_get_pieces`), not by the count of points it was made of, which depends on
+the last bit of points that nearly coincide.
 
 `architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`, `architecture.pillar`, `architecture.railing`,
 `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`,
@@ -388,14 +397,12 @@ same way:
 | railing | 9.30 | 10.4 |
 | bridge deck | 35.2 | 37.5 |
 
-The door wall and the stone lantern, measured the same way but beside another
-build, which about doubles every time (the pillar's row shows by how much):
+The door wall and the stone lantern, measured the same way:
 
 | Shape | C++ | File |
 |---|---|---|
-| pillar | 10.8 | 11.3 |
-| door wall | 46.3 | 54.9 |
-| stone lantern | 92.9 | 103 |
+| door wall | 18.3 | 21.7 |
+| stone lantern | 41.8 | 45.4 |
 
 Without the preview (`Kit_shape_timing.DISABLED_drag_step`) the door wall takes
 1.8 ms in C++ and 3.2 ms from its file, the stone lantern 4.4 ms and 6.8 ms.

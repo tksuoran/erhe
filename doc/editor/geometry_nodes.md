@@ -747,7 +747,9 @@ the points of `before`, at most 4096.
   points, `p.x` and `p.y`. One profile so gives a tube its radii and places, and
   the texture its lengths.
 - A named row that depends on `j` runs for every point of a ring, and only for
-  the rows that read it. It keeps no value for the next index.
+  the rows that read it. It keeps no value for the next index. All rows without
+  `j` run before it, so it reads their values of this index, also of one that is
+  below it; the rule of the index before is for rows without `j` alone.
 - The payload is the `Point_cloud` of `distribute`, without normals, so
   `instance` takes the list too. A list is not written once it is on a pin.
 
@@ -780,7 +782,8 @@ make no solid, or one that is inside out, give no part and a warning.
   Side and Up count. `section` holds (side, up) factors, counter-clockwise, for a
   side to the left of the path; without it the section is the four corners of a
   wire. `side scale` and `up scale` apply to both, and a negative side scale is for
-  a side to the right. A wire is `add_kit_wire()` with cells `diagonal_a` and
+  a side to the right. Where two centers are one, a turn in place, `along` is not
+  `middle`, which has no length there. A wire is `add_kit_wire()` with cells `diagonal_a` and
   `along` by the longest cell.
 - `bored_plate` is `add_kit_bored_plate()` of an outline (x, z) around the frame's y,
   between two heights. The round bore has a point in the direction of each point of
@@ -1125,7 +1128,9 @@ An entry in the graph JSON, and an instance of it:
   graphs"). Names are unique per direction, also after
   replacing every character that is no letter or digit by `_`, since USD names
   links by pin. The type of a linked interface node does not change. In a graph
-  that is no group a `group_input` outputs its default. A `group_input` with a
+  that is no group a `group_input` outputs its default; in the open graph of a
+  level kit shape that default is the one a piece gets
+  (`doc/editor/level_kit_graph_shapes.md` "Editing a shape"). A `group_input` with a
   `derive` rule, by which a level kit piece takes the value from its seed, has
   an input pin `seed` in every group; the pin takes one int output, the
   `group_input` named `seed` in a kit shape. Its link gives the node no value:

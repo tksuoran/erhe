@@ -246,6 +246,9 @@ void Loft_part_node::evaluate(Geometry_graph&)
     const glm::mat4                          frame   = get_input(c_loft_frame_slot).get_mat4();
     Kit_loft_shape                           shape   = get_shape();
     std::string refusal = points ? make_lists(points->positions.size(), shape) : std::string{"The loft has no points"};
+    if (refusal.empty() && !profile && is_linked(get_input_pins()[c_loft_profile_slot])) {
+        refusal = "The profile has no output";
+    }
     if (refusal.empty()) {
         refusal = check_kit_loft(points->positions, shape, profile.get());
     }
@@ -468,6 +471,9 @@ void Sweep_part_node::evaluate(Geometry_graph&)
     const glm::mat4                          frame   = get_input(c_sweep_frame_slot).get_mat4();
     Kit_sweep_shape                          shape;
     std::string                              refusal = make_shape(shape);
+    if (refusal.empty() && !profile && is_linked(get_input_pins()[c_sweep_profile_slot])) {
+        refusal = "The profile has no output";
+    }
     if (refusal.empty()) {
         refusal = check_kit_sweep(shape, profile.get());
     }

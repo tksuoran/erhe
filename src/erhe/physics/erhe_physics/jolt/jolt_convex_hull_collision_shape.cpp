@@ -82,6 +82,11 @@ auto Jolt_convex_hull_collision_shape::get_hull_reach(const glm::vec3 direction)
     return reach;
 }
 
+auto Jolt_convex_hull_collision_shape::get_hull_point_count() const -> std::optional<int>
+{
+    return static_cast<int>(static_cast<const JPH::ConvexHullShape&>(*m_jolt_shape.GetPtr()).GetNumPoints());
+}
+
 //    std::vector<JPH::Vec3> points;
 //    points.resize(numPoints);
 //    for (int i = 0; i < numPoints; ++i) {
