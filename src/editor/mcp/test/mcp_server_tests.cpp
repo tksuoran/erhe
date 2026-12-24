@@ -7650,29 +7650,22 @@ TEST_F(Mcp_test, graph_canvas_layout_edits_are_undoable)
     step("undo");
     EXPECT_EQ(routing(), plain);
 
-    // A drag of the node's title on the canvas is one entry. The title is above
-    // the node's first parameter widget, the topmost item below the window's header rows.
-    Mcp_client::Tool_result items = client.call_tool("get_imgui_items", json{{"window", "Geometry Graph"}, {"visible_only", true}, {"limit", 100}});
+    // A drag of the node's title on the canvas is one entry. The title is one row above
+    // the first parameter, at every zoom: the canvas opens at a zoom that fits its nodes.
+    Mcp_client::Tool_result items = client.call_tool("get_imgui_items", json{{"window", "Geometry Graph"}, {"label_contains", "x size"}, {"visible_only", true}});
     ASSERT_FALSE(items.is_error) << items.text;
-    float x = 0.0f;
-    float y = 100000.0f;
-    for (const json& item : items.payload.at("items")) {
-        const float item_y = item.value("center_y", 0.0f);
-        if ((item_y > 100.0f) && (item_y < y) && (item.value("height", 0.0f) < 40.0f)) {
-            x = item.value("center_x", 0.0f);
-            y = item_y;
-        }
-    }
-    ASSERT_GT(x, 0.0f) << items.text;
+    ASSERT_EQ(items.payload.at("items").size(), 1u) << items.text;
+    const json& size_row = items.payload.at("items").at(0);
+    const float x        = size_row.at("center_x").get<float>();
+    const float y        = size_row.at("center_y").get<float>() - size_row.at("height").get<float>();
     const json output_before = layout(output);
     Mcp_client::Tool_result drag = client.call_tool("mouse_drag", json{
-        {"from", json::array({x, y - 42.0f})}, {"to", json::array({x + 90.0f, y + 8.0f})}, {"frames", 8}
+        {"from", json::array({x, y})}, {"to", json::array({x + 90.0f, y + 50.0f})}, {"frames", 8}
     });
     ASSERT_FALSE(drag.is_error) << drag.text;
     advance_frames(client, 4);
-    const bool box_moved    = (layout(box)    != box_before);
-    const bool output_moved = (layout(output) != output_before);
-    EXPECT_TRUE(box_moved != output_moved) << "the drag moves one node";
+    EXPECT_NE(layout(box),    box_before)    << "the drag moves the node";
+    EXPECT_EQ(layout(output), output_before) << "the drag moves one node";
     EXPECT_EQ(undo_depth(), depth + 1);
     step("undo");
     EXPECT_EQ(layout(box),    box_before);
