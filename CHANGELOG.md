@@ -8,6 +8,21 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ## [Unreleased]
 
+### Added
+
+- `erhe::property`: `Dependency_object::check_property_value()` is a virtual function by which a class refuses a value for any property of its objects (`doc/erhe/property.md` "Value precedence and callbacks").
+- `erhe::property`: the functions `single_sin(x)`, `single_cos(x)` and `single_tan(x)` of the formula language are those of a float (`doc/erhe/property.md`).
+- `erhe::property`: the functions `stream_draw('name', seed, number)` and `stream_draw_int('name', seed, number, count)` of the formula language give the draws of a named stream of a seed (`doc/erhe/property.md`).
+- `erhe::utility`: `Seeded_random::get_stream()` gives the stream of a name (`doc/erhe/utility.md`).
+- `erhe::property`: the function `draw_int(seed, number, count)` of the formula language gives a draw of a seed as a whole number below a count (`doc/erhe/property.md`).
+- `erhe::property`: the function `draw(seed, number)` of the formula language gives a draw of a seed by its number; `Formula::get_problem()` tells a wrong use of it and `Formula::has_draw()` whether a formula makes one (`doc/erhe/property.md`).
+- `erhe::utility`: `Seeded_random` (`seeded_random.hpp`) gives the random numbers of a seed, the same bits on every platform, and skips draws in constant time (`doc/erhe/utility.md`).
+- `erhe::physics`: `ICollision_shape::get_hull_reach()` tells how far a convex hull reaches along a direction, and `get_hull_point_count()` how many points it has (`doc/erhe/physics.md`).
+
+### Fixed
+
+- `erhe::gltf`: spot light angles are halved on export and doubled on import, as `KHR_lights_punctual` states them from the axis of the cone and `Light` across it; a spot light wider than 90 degrees exports. Spot lights of files written before come in twice as wide.
+
 ## [0.1.0] - 2026-12-24
 
 ### Programs
@@ -61,13 +76,6 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 - `erhe::licenses`: new header-only library, `get_entries()` (`licenses.hpp`) gives the third-party libraries and assets a program contains, with their licence texts; configure generates the data (`doc/erhe/licenses.md`).
 - `erhe::file`: `program_directories.hpp`: `enter_program_directories()` finds the resource root and the user root of a program and makes the user root its working directory; `get_resource_path()` and `get_configuration_path()` give the path to read, and `log_program_directories(version_line)` writes the first line of the log (`doc/erhe/file.md` "Program directories"). `erhe::codegen::load_config()`, the fonts of `erhe::imgui`, the layout `.ini` of `Imgui_host` and the shaders and font of `erhe::renderer` are read through them.
 - `erhe::bfxr`: new library that plays bfxr sound effects without WAV files: `parse_sound()`, `serialize_sound()`, `parse_collection()` and `render_sound()` (`decoder.hpp`), `Collection` for an editor (`file_formats.hpp`), and the synths behind them (`Synth`, `make_synth()`) (`doc/erhe/bfxr.md`).
-- `erhe::property`: `Dependency_object::check_property_value()` is a virtual function by which a class refuses a value for any property of its objects (`doc/erhe/property.md` "Value precedence and callbacks").
-- `erhe::property`: the functions `single_sin(x)`, `single_cos(x)` and `single_tan(x)` of the formula language are those of a float (`doc/erhe/property.md`).
-- `erhe::property`: the functions `stream_draw('name', seed, number)` and `stream_draw_int('name', seed, number, count)` of the formula language give the draws of a named stream of a seed (`doc/erhe/property.md`).
-- `erhe::utility`: `Seeded_random::get_stream()` gives the stream of a name (`doc/erhe/utility.md`).
-- `erhe::property`: the function `draw_int(seed, number, count)` of the formula language gives a draw of a seed as a whole number below a count (`doc/erhe/property.md`).
-- `erhe::property`: the function `draw(seed, number)` of the formula language gives a draw of a seed by its number; `Formula::get_problem()` tells a wrong use of it and `Formula::has_draw()` whether a formula makes one (`doc/erhe/property.md`).
-- `erhe::utility`: `Seeded_random` (`seeded_random.hpp`) gives the random numbers of a seed, the same bits on every platform, and skips draws in constant time (`doc/erhe/utility.md`).
 - `erhe::property`: `Formula::has_name()` tells whether the formula language has a function or constant of a name, and the function `single()` rounds to a float (`doc/erhe/property.md`).
 - `erhe::property`: `Formula` (`formula.hpp`) is one tinyexpr formula over named variables, in the language of `Expression`, which is made of them (`doc/erhe/property.md`).
 - `erhe::property`: `Property_ui::object_ui` gives the range, step, unit, value labels and description of one object's value, and `Property_ui::get_object_ui()` resolves them (`doc/erhe/property_system.md`).
@@ -93,7 +101,6 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 - `erhe::net`: IPv6, and TLS 1.3 connections: `Server::listen()` with a `Tls_certificate`, `Client::connect()` with a `Tls_client_config`, and `make_self_signed_certificate()` (`tls.hpp`); `set_connect_timeout()` of `Client` and `Server` (`doc/erhe/net.md` "Addresses", "Encryption").
 - `erhe::net`: `Server::send()` and `disconnect()` for one client, named by its `Connection_id`; connected and disconnected handlers of `Client` and `Server`, with a `Disconnect_reason` (`doc/erhe/net.md`).
 - `erhe::net`: `prepare_socket()` sets up a created or accepted socket, and `ERHE_NET_SEND_FLAGS` holds the flags for `send()` (`doc/erhe/net.md` "Socket setup").
-- `erhe::physics`: `ICollision_shape::get_hull_reach()` tells how far a convex hull reaches along a direction, and `get_hull_point_count()` how many points it has (`doc/erhe/physics.md`).
 - `erhe::rendergraph`: `Rendergraph::remove_node()` takes a node out of all later frames while others still hold it (`doc/erhe/rendergraph.md` "Node lifetime").
 - `erhe::usd`: `c_schematic_format` marks the `NodeGraph` prim of a scene's schematic, and `save_usda()` writes a `Usd_save_node_graph` whose item has no parent as a top-level prim (`doc/editor/schematic_view.md`).
 - `erhe::usd`: `Usd_node_graph_node::display_name`, the `erhe:ui:name` attribute: a graph node's own name when the prim name spells another (`doc/erhe/usd_node_graphs.md`); `save_usda()` writes through a temporary file.
@@ -802,7 +809,6 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Fixed
 
-- `erhe::gltf`: spot light angles are halved on export and doubled on import, as `KHR_lights_punctual` states them from the axis of the cone and `Light` across it; a spot light wider than 90 degrees exports. Spot lights of files written before come in twice as wide.
 - `erhe::geometry`: `Geometry::copy_with_transform()`, `transform()` and `bake_transform()` with a reflection give connectivity tables that fit the flipped facets; the tables of the source were kept. `transform()` copies the name and the tables too.
 
 - `erhe::geometry`: `Geometry::merge_with_transform()` transforms the attributes of the merged elements by their `Transform_mode`, and a reflection flips the merged facets and negates the tangent `w`, as `transform_mesh()` does; it transformed the positions alone, so turned parts kept unturned normals and tangents (`doc/erhe/geometry.md`).
