@@ -23,13 +23,13 @@ TEST(View_settings_store, keeps_the_settings_and_ignores_what_it_can_not_read)
     EXPECT_EQ(store.get().fuel_range,  Mark_display::on);
     EXPECT_EQ(store.get().production,  Mark_display::on);
     EXPECT_EQ(store.get().city_names,  Mark_display::on);
-    EXPECT_EQ(store.get().svg_icons,   Mark_display::off);
+    EXPECT_EQ(store.get().svg_icons,   Mark_display::on);
     EXPECT_EQ(store.get().tile_set,    default_tile_set);
     store.set(store.get());
     store.save();
     EXPECT_FALSE(std::filesystem::exists(path)); // written on a change only
 
-    const View_settings changed{.animation = Animation_mode::off, .selection = Selection_style::blink, .sound = Sound_mode::off, .volume = 35, .move_marks = Mark_display::off, .health_bars = Mark_display::on, .fuel_range = Mark_display::off, .production = Mark_display::off, .city_names = Mark_display::off, .svg_icons = Mark_display::on, .recap_start = Recap_start::by_hand, .recap_speed = Recap_speed::half, .ui_font_size = 18.5f, .tile_set = "painted"};
+    const View_settings changed{.animation = Animation_mode::off, .selection = Selection_style::blink, .sound = Sound_mode::off, .volume = 35, .move_marks = Mark_display::off, .health_bars = Mark_display::on, .fuel_range = Mark_display::off, .production = Mark_display::off, .city_names = Mark_display::off, .svg_icons = Mark_display::off, .recap_start = Recap_start::by_hand, .recap_speed = Recap_speed::half, .ui_font_size = 18.5f, .tile_set = "painted"};
     store.set(changed);
     EXPECT_TRUE(store.get() == changed);
     EXPECT_FALSE(std::filesystem::exists(path));

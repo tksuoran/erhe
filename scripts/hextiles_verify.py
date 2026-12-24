@@ -2012,6 +2012,8 @@ def check_svg_icons(host):
     engineers = units_of_type(host.view, "Engineers")[0]
     select_unit(host, cities(host.view)[0])
     away = {"point_map": {"x": 5, "y": 5}}
+    check(host.view["map_window"]["marker_icons"], "the units are SVG icons at first")
+    toggle_marks(host, "Use SVG Icons")
     for zoom in (1.0, 3.0, 4.4, 8.0):
         before = map_image(host, f"43_pixels_{zoom}", map_view(zoom, center=engineers["location"]), away)
         view = toggle_marks(host, "Use SVG Icons")
@@ -2037,7 +2039,6 @@ def check_svg_icons(host):
     toggle_marks(host, "Use SVG Icons")
     after = map_image(host, "43_icons_markers", pointer)
     check((before != after).any(axis=2)[y + 80 - 20:y + 80 + 20, x + 150 - 25:x + 150 + 25].any(), "the hover marker is an icon too")
-    toggle_marks(host, "Use SVG Icons")
 
 
 def check_hidden_and_sentry(host):

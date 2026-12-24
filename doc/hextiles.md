@@ -122,7 +122,7 @@ unit of a turn, the next one after Skip and Sentry, and Select Carrier. A click 
 Four yellow triangles at the edges of the map point to the selected unit: those at the top and the bottom are in its column, those at the left and the right in its row. When the unit is out of
 view they are at the end of their edge that is nearest to it, by the shorter way around the map, and the one at the edge that it is behind points out of the window.
 
-The View menu of the menu bar has what else the map shows, all on at first but the SVG icons:
+The View menu of the menu bar has what else the map shows, all on at first:
 
 | View | Shows |
 | --- | --- |
@@ -130,7 +130,7 @@ The View menu of the menu bar has what else the map shows, all on at first but t
 | Health Bars | The hit points of each own unit, from green over yellow to red. A hex with a city has the bar of the city, and one with several units that of the one with the smallest share left. Enemies in sight have bars in a game with Show Enemy Health. An observer and a replay show the bars of all units whose hit points the view has |
 | City Production | On each own city that makes something, the image of the product in half size, on black in place of the windows of the city, and above the health bar an amber bar for how much of it is done; it is full while the product waits for room. A selected unit in the city covers both. An observer and a replay show those of all cities |
 | City Names | The names of the known cities, also of the free ones, below their hexes; an observer and a replay show those of all. They are left out where the text would be smaller than 9 pixels, below a zoom of 1.5 |
-| Use SVG Icons | Off at first. Units are drawn as vector images that stay sharp at each zoom, in the color of their player. Cities, and hexes with several units, keep the images of the tileset, and so do the lists in the windows. The markers of the hexes are vector images too, with a black outline: the hex under the pointer, the selection, where the selected unit can go, its path, and the lines of its firing and fuel ranges |
+| Use SVG Icons | Units are drawn as vector images that stay sharp at each zoom, in the color of their player. Cities, and hexes with several units, keep the images of the tileset, and so do the lists in the windows. The markers of the hexes are vector images too, with a black outline: the hex under the pointer, the selection, where the selected unit can go, its path, and the lines of its firing and fuel ranges |
 | Fuel Range | For the selected unit, when its type has a fuel tank: an orange line around the hexes that it can reach with the fuel it has now, and a light blue one around those from where what is left brings it back to an own city or an own carrier with room ("Ways"). Where both lines are the same the blue one is seen. The Selection window says so too |
 
 A move-to goes over explored terrain and never attacks. Of the ways it takes the one with the fewest move points, where a hex whose terrain can take hit points
