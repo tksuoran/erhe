@@ -2941,8 +2941,7 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
         ImGui::ColorEdit4("##c", &color->x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
         if (width != nullptr) {
             ImGui::SameLine();
-            ImGui::SetNextItemWidth(80.0f);
-            ImGui::DragFloat("##w", width, 0.1f, -100.0f, 100.0f, "%.1f");
+            erhe::imgui::make_line_width_edit("##w", *width);
         }
     };
 
@@ -2970,8 +2969,7 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
         ImGui::SameLine();
         ImGui::ColorEdit4("##culled",    &style.shadow_fit_casters_culled_color.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80.0f);
-        ImGui::DragFloat("##w", &style.shadow_fit_casters_width, 0.1f, -100.0f, 100.0f, "%.1f");
+        erhe::imgui::make_line_width_edit("##w", style.shadow_fit_casters_width);
     });
     p.add_entry(Property_row_id::debug_caster_hull, "Caster Hull",  [style_row, &style](){ style_row(&style.shadow_fit_caster_hull_color,  &style.shadow_fit_caster_hull_width); });
     p.add_entry(Property_row_id::debug_view_frustum, "View Frustum", [style_row, &style](){ style_row(&style.shadow_fit_view_frustum_color, &style.shadow_fit_view_frustum_width); });
@@ -2981,8 +2979,7 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
         ImGui::SameLine();
         ImGui::ColorEdit4("##culled", &style.shadow_fit_receivers_culled_color.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80.0f);
-        ImGui::DragFloat("##w", &style.shadow_fit_receivers_width, 0.1f, -100.0f, 100.0f, "%.1f");
+        erhe::imgui::make_line_width_edit("##w", style.shadow_fit_receivers_width);
     });
     p.add_entry(Property_row_id::debug_receiver_hull_unclipped, "Receiver Hull Unclipped", [style_row, &style](){ style_row(&style.shadow_fit_receiver_hull_unclipped_color, &style.shadow_fit_receiver_hull_unclipped_width); });
     p.add_entry(Property_row_id::debug_receiver_hull_clipped, "Receiver Hull Clipped",   [style_row, &style](){ style_row(&style.shadow_fit_receiver_hull_color,           &style.shadow_fit_receiver_hull_width); });
@@ -2996,7 +2993,7 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
     p.add_entry(Property_row_id::debug_box_frustum, "Box: Frustum",     [style_row, &style](){ style_row(&style.shadow_fit_box_frustum_color,      nullptr); });
     p.add_entry(Property_row_id::debug_box_range_cap, "Box: Range Cap",   [style_row, &style](){ style_row(&style.shadow_fit_box_cap_color,          nullptr); });
     p.add_entry(Property_row_id::debug_box_final, "Box: Final",       [style_row, &style](){ style_row(&style.shadow_fit_box_final_color,        nullptr); });
-    p.add_entry(Property_row_id::debug_box_width, "Box Width",        [&style](){ ImGui::SetNextItemWidth(80.0f); ImGui::DragFloat("##", &style.shadow_fit_box_width, 0.1f, -100.0f, 100.0f, "%.1f"); });
+    p.add_entry(Property_row_id::debug_box_width, "Box Width",        [&style](){ erhe::imgui::make_line_width_edit("##", style.shadow_fit_box_width); });
     p.pop_group();
 
     p.push_group(Property_row_id::debug_selection, "Selection", ImGuiTreeNodeFlags_None);
@@ -3034,10 +3031,9 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
         ImGui::SameLine();
         ImGui::ColorEdit4("##handle", &style.curve_handle_marker_color.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80.0f);
-        ImGui::DragFloat("##w", &style.curve_marker_width, 0.1f, -100.0f, 100.0f, "%.1f");
+        erhe::imgui::make_line_width_edit("##w", style.curve_marker_width);
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Point, corner and handle end crosses; line width (negative is pixels)");
+            ImGui::SetTooltip("Point, corner and handle end crosses; line width");
         }
     });
     p.add_entry(Property_row_id::debug_curve_marker_size, "Marker Size", [&style](){ ImGui::SetNextItemWidth(80.0f); ImGui::DragFloat("##", &style.curve_marker_size, 0.0005f, 0.0f, 0.1f, "%.4f"); });
@@ -3056,7 +3052,7 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
     p.add_entry(Property_row_id::debug_point_hover,    "Hovered",  [point_row, &style](){ point_row(&style.point_hover_color,    &style.point_hover_size); });
     p.add_entry(Property_row_id::debug_point_selected, "Selected", [point_row, &style](){ point_row(&style.point_selected_color, &style.point_selected_size); });
     p.add_entry(Property_row_id::debug_point_hidden,   "Hidden Strength", [&style](){ ImGui::SetNextItemWidth(80.0f); ImGui::SliderFloat("##", &style.point_hidden_strength, 0.0f, 1.0f, "%.2f"); });
-    p.add_entry(Property_row_id::debug_point_circle_width, "Line Width", [&style](){ ImGui::SetNextItemWidth(80.0f); ImGui::DragFloat("##", &style.point_circle_width, 0.1f, -100.0f, 100.0f, "%.1f"); });
+    p.add_entry(Property_row_id::debug_point_circle_width, "Line Width", [&style](){ erhe::imgui::make_line_width_edit("##", style.point_circle_width); });
     p.pop_group();
 
     // Kit piece connector indicators (doc/editor/level_tools.md "Connector indicators").
@@ -3072,10 +3068,9 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
         ImGui::SameLine();
         ImGui::ColorEdit4("##snapped", &style.connector_snapped_color.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80.0f);
-        ImGui::DragFloat("##w", &style.connector_width, 0.1f, -100.0f, 100.0f, "%.1f");
+        erhe::imgui::make_line_width_edit("##w", style.connector_width);
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Piece, chosen, moved, target and snapped connectors; line width (negative is pixels)");
+            ImGui::SetTooltip("Piece, chosen, moved, target and snapped connectors; line width");
         }
     });
     p.add_entry(Property_row_id::debug_connector_size, "Size", [&style](){ ImGui::SetNextItemWidth(80.0f); ImGui::DragFloat("##", &style.connector_size, 0.001f, 0.0f, 0.5f, "%.3f"); });
@@ -3089,10 +3084,9 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
         ImGui::SetNextItemWidth(80.0f);
         ImGui::DragFloat("##s", size, 0.0005f, 0.0f, 0.1f, "%.4f");
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80.0f);
-        ImGui::DragFloat("##w", width, 0.1f, -100.0f, 100.0f, "%.1f");
+        erhe::imgui::make_line_width_edit("##w", *width);
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Line width; negative is pixels");
+            ImGui::SetTooltip("Line width");
         }
     };
     p.add_entry(Property_row_id::debug_parameter_handle_idle,  "Idle",    [handle_row, &style](){ handle_row(&style.parameter_handle_idle_color,  &style.parameter_handle_idle_size,  &style.parameter_handle_idle_width); });
@@ -3105,17 +3099,15 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
     p.add_entry(Property_row_id::debug_kit_layout_colors, "Colors", [&style]() {
         ImGui::ColorEdit4("##outline",   &style.kit_layout_color.x,           ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80.0f);
-        ImGui::DragFloat("##w", &style.kit_layout_width, 0.1f, -100.0f, 100.0f, "%.1f");
+        erhe::imgui::make_line_width_edit("##w", style.kit_layout_width);
         ImGui::SameLine();
         ImGui::ColorEdit4("##footprint", &style.kit_layout_footprint_color.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
         ImGui::SameLine();
         ImGui::ColorEdit4("##spacing",   &style.kit_layout_spacing_color.x,   ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80.0f);
-        ImGui::DragFloat("##cw", &style.kit_layout_circle_width, 0.1f, -100.0f, 100.0f, "%.1f");
+        erhe::imgui::make_line_width_edit("##cw", style.kit_layout_circle_width);
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Outline and ticks, their width; scatter footprint and spacing circles, their width (negative is pixels)");
+            ImGui::SetTooltip("Outline and ticks, their width; scatter footprint and spacing circles, their width");
         }
     });
     p.add_entry(Property_row_id::debug_kit_layout_tick_size, "Tick Size", [&style](){ ImGui::SetNextItemWidth(80.0f); ImGui::DragFloat("##", &style.kit_layout_tick_size, 0.001f, 0.0f, 0.5f, "%.3f"); });
@@ -3153,8 +3145,7 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
         ImGui::SameLine();
         ImGui::ColorEdit4("##b", &style.skin_bone_color_b.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Float);
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80.0f);
-        ImGui::DragFloat("##w", &style.skin_bone_width, 0.1f, -100.0f, 100.0f, "%.1f");
+        erhe::imgui::make_line_width_edit("##w", style.skin_bone_width);
         ImGui::SameLine();
         ImGui::Checkbox("X-Ray##skin_xray", &style.skin_bone_xray);
         if (ImGui::IsItemHovered()) {
@@ -3207,6 +3198,14 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
         }
     });
 
+    // The surface normal Hover_tool draws at the hovered point.
+    p.push_group(Property_row_id::debug_hover_ray, "Hover Ray", ImGuiTreeNodeFlags_None);
+    p.add_entry(Property_row_id::debug_hover_ray_length,     "Length",         [&style](){ ImGui::SetNextItemWidth(80.0f); ImGui::DragFloat("##", &style.hover_normal_length, 0.01f, 0.0f, 100.0f, "%.2f"); });
+    p.add_entry(Property_row_id::debug_hover_ray_width,      "Line Width",     [&style](){ erhe::imgui::make_line_width_edit("##", style.hover_normal_width); });
+    p.add_entry(Property_row_id::debug_hover_ray_mesh_color, "Mesh Hit Color", [&style](){ ImGui::ColorEdit4("##", &style.hover_normal_mesh_color.x, ImGuiColorEditFlags_Float); });
+    p.add_entry(Property_row_id::debug_hover_ray_grid_color, "Grid Hit Color", [&style](){ ImGui::ColorEdit4("##", &style.hover_normal_grid_color.x, ImGuiColorEditFlags_Float); });
+    p.pop_group();
+
     p.push_group(Property_row_id::debug_annotations, "Annotations", ImGuiTreeNodeFlags_None);
     p.add_entry(Property_row_id::debug_vertex_label_text_color, "Vertex Label Text Color",  [&style](){ ImGui::ColorEdit4 ("##", &style.vertex_label_text_color.x, ImGuiColorEditFlags_Float); });
     p.add_entry(Property_row_id::debug_vertex_label_line_color, "Vertex Label Line Color",  [&style](){ ImGui::ColorEdit4 ("##", &style.vertex_label_line_color.x, ImGuiColorEditFlags_Float); });
@@ -3236,11 +3235,9 @@ void Debug_visualizations::style_imgui(Property_editor& p, App_context& context,
         }
     });
     p.add_entry(Property_row_id::debug_line_widths, "Line Widths", [&style](){
-        ImGui::SetNextItemWidth(80.0f);
-        ImGui::DragFloat("##w", &style.joint_line_width, 0.1f, -100.0f, 100.0f, "%.1f");
+        erhe::imgui::make_line_width_edit("##w", style.joint_line_width);
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80.0f);
-        ImGui::DragFloat("##t", &style.joint_thin_line_width, 0.1f, -100.0f, 100.0f, "%.1f");
+        erhe::imgui::make_line_width_edit("##t", style.joint_thin_line_width);
     });
     p.add_entry(Property_row_id::debug_limit, "Limit",        [style_row, &style](){ style_row(&style.joint_limit_color,        nullptr); });
     p.add_entry(Property_row_id::debug_free, "Free",         [style_row, &style](){ style_row(&style.joint_free_color,         nullptr); });

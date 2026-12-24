@@ -461,6 +461,29 @@ auto combo_fit_width(const char* label, int* current_item, const char* const ite
     return changed;
 }
 
+auto make_line_width_edit(const char* label, float& width) -> bool
+{
+    static constexpr const char* c_unit_strings[] = {"px", "3D"};
+    float size    = std::abs(width);
+    int   unit    = (width > 0.0f) ? 1 : 0;
+    bool  changed = false;
+    ImGui::PushID(label);
+    ImGui::BeginGroup();
+    ImGui::SetNextItemWidth(60.0f);
+    changed = ImGui::DragFloat("##size", &size, 0.1f, 0.1f, 100.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp) || changed;
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    changed = combo_fit_width("##unit", &unit, c_unit_strings, IM_ARRAYSIZE(c_unit_strings)) || changed;
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("px: the same width on the screen at every distance\n3D: a size in the scene, wider when close");
+    }
+    ImGui::EndGroup();
+    ImGui::PopID();
+    if (changed) {
+        width = (unit == 1) ? size : -size;
+    }
+    return changed;
+}
+
 void draw_spinner(const ImVec2 center, const float radius, const float thickness, const ImU32 color)
 {
     if (radius <= 0.0f) {

@@ -331,17 +331,16 @@ void Hover_tool::window_imgui()
     }
 }
 
-[[nodiscard]] auto get_line_color_from_slot(std::size_t slot)
+[[nodiscard]] auto get_line_color_from_slot(const Debug_visualizations_style& style, const std::size_t slot) -> glm::vec4
 {
-    constexpr glm::vec4 red  {1.0f, 0.0f, 0.0f, 1.0f};
     constexpr glm::vec4 green{0.0f, 1.0f, 0.0f, 1.0f};
     constexpr glm::vec4 blue {0.0f, 0.0f, 1.0f, 1.0f};
     constexpr glm::vec4 white{1.0f, 1.0f, 1.0f, 1.0f};
 
     switch (slot) {
-        case Hover_entry::content_slot: return red;
+        case Hover_entry::content_slot: return style.hover_normal_mesh_color;
         case Hover_entry::tool_slot: return blue;
-        case Hover_entry::grid_slot: return green;
+        case Hover_entry::grid_slot: return style.hover_normal_grid_color;
         case Hover_entry::bone_slot: return green;
         default: return white;
     }
@@ -400,12 +399,13 @@ void Hover_tool::tool_render(const Render_context& context)
         erhe::renderer::Primitive_renderer line_renderer = context.get({erhe::graphics::Primitive_type::line, 2, true, true});
         // Hover_entry::normal is a unit direction, so the drawn length is the
         // configured world-space length whatever the hit geometry's scale.
-        const float normal_length = m_context.editor_settings->debug_visualizations_style.hover_normal_length;
+        const Debug_visualizations_style& style = m_context.editor_settings->debug_visualizations_style;
+        const float normal_length = style.hover_normal_length;
         const auto p0 = entry->position.value();
         const auto p1 = entry->position.value() + normal_length * entry->normal.value();
-        line_renderer.set_thickness(3.0f);
+        line_renderer.set_thickness(style.hover_normal_width);
         line_renderer.add_lines(
-            get_line_color_from_slot(entry->slot),
+            get_line_color_from_slot(style, entry->slot),
             {{ glm::vec3{p0}, glm::vec3{p1} }}
         );
         std::shared_ptr<Grid> grid = entry->grid_weak.lock();

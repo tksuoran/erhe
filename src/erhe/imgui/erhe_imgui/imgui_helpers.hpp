@@ -54,6 +54,10 @@ auto make_combo(
     return ImGui::IsItemDeactivatedAfterEdit();
 }
 
+// Edits a line width of erhe::renderer::Primitive_renderer::set_thickness(): the size, and whether it is in
+// pixels (stored negative) or scales with distance (stored positive). One item for IsItemHovered().
+auto make_line_width_edit(const char* label, float& width) -> bool;
+
 class Value_edit_state
 {
 public:

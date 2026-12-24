@@ -8,7 +8,7 @@ from erhe_codegen import *
 # read live by tools/debug_visualizations.cpp. Negative line widths are in
 # pixels and do not scale by distance.
 struct("Debug_visualizations_style",
-    version=19,
+    version=20,
     short_desc="Debug Visualizations Style",
     long_desc="Editor-global colors and line widths for the debug visualizations",
     developer=False,
@@ -179,6 +179,9 @@ struct("Debug_visualizations_style",
         field("bone_box_width",                    Float, added_in=1, default="1.0f",  short_desc="Bone Box Width"),
 
         field("hover_normal_length",               Float, added_in=1, default="0.5f",   short_desc="Hover Normal Length", long_desc="World-space length of the surface normal the Hover tool draws at the hovered point. The normal is normalized first, so this is the drawn length regardless of the hit geometry's scale"),
+        field("hover_normal_width",                Float, added_in=20, default="-2.0f",                  short_desc="Hover Normal Width", long_desc="Line width of that normal; negative is pixels"),
+        field("hover_normal_mesh_color",           Vec4,  added_in=20, default="1.0f, 0.0f, 0.0f, 1.0f",  short_desc="Hover Normal Mesh Color", long_desc="That normal on a mesh"),
+        field("hover_normal_grid_color",           Vec4,  added_in=20, default="0.0f, 1.0f, 0.0f, 1.0f",  short_desc="Hover Normal Grid Color", long_desc="That normal on a grid"),
 
         field("vertex_label_text_color",           Vec4,  added_in=1, default="0.3f, 1.0f, 0.3f, 1.0f", short_desc="Vertex Label Text Color"),
         field("vertex_label_line_color",           Vec4,  added_in=1, default="0.0f, 0.8f, 0.0f, 1.0f", short_desc="Vertex Label Line Color"),
