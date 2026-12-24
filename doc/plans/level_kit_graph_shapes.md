@@ -77,18 +77,14 @@ are under "Decisions".
 
 ### Next steps
 
-88 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 9 and batch 10a are built, and units 0 to 8 reviewed by Fable with the findings fixed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+97 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+Units 0 to 9 and batches 10a and 10b are built, and units 0 to 8 reviewed by Fable with the findings fixed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
 1. **Units 10 and 11**. The shapes that remain
    are those of `shape.id` in `src/editor/level/*.cpp` without a file in
-   `res/editor/kit_shapes/`: 16, all of `nature`.
-   - Batch 10b: `hill`, `land_mass`, `water` (the one that draws nothing), `dune`, `ground_patch`, `shore`, `shell`,
-     `log`, `blocky_tree`. `shore` has its solid (`grid_solid` with the side `ground`) and `hill` its rocks
-     (`rock_piece`); `dune` needs a loft whose ends pair their points, `land_mass` slots by cell, and `hill` and
-     `land_mass` the texture places of the points and the ends of a loft (`point_s`, `end_t`).
+   `res/editor/kit_shapes/`: 7, all of `nature`.
    - Batch 10c: `palm`, `palm_clump`, `palm_shrub`, `leaf_plant`, `succulent`, `bamboo`, `grass_tuft`. They need shared
      blocks for the ribbon, blade, frond, fan and stem on a `Leaf_arc`, and a smooth sweep with weights (`palm`).
 
@@ -149,6 +145,7 @@ disk.
 9. **Nature nodes**, built: `trunk`, `limb`, `foliage_clump`, `foliage_tier`, `leaf`, `leaf_shell`, `rock_piece`, `wind_branch`, `leaf_coordinate`. Each calls the block of the C++ shapes ("Trees, leaves, rocks and wind" in `doc/editor/geometry_nodes.md`). Pilots, built: `nature.rock`, `nature.tree`, `architecture.column`.
 10. **23 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
    - built (10a): `nature.bush`, `boulder_cluster`, `stepping_stone`, `rock_arch`, `rock_spire`, `basalt_columns`, `cliff`, with the nodes `stone`, `rock_shaft`, `rock_face`, `grid_solid`, `loft_lengths`, `hex_lattice`, `limit_rise` and the draws of a named stream in formulas (`stream_draw`).
+   - built (10b): `nature.hill`, `land_mass`, `water`, `dune`, `ground_patch`, `shore`, `shell`, `log`, `blocky_tree`, with the `cell slots`, `point places`, `ring places` and `all_rings` of `loft`, the node `loft_slope`, the `measure` of `leaf_coordinate` and the weights `ends` of `wind_branch`.
 11. **Remove the C++ originals**, when the user says so ("Decisions"), and the final pass, which does not wait for that.
 
 ### Checks

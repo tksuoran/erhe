@@ -1,0 +1,856 @@
+{
+    "label": "Dune",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "length",
+            "sink_slot": 1,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "width",
+            "sink_slot": 2,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "height",
+            "sink_slot": 3,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "asymmetry",
+            "sink_slot": 4,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "segments",
+            "sink_slot": 5,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "width",
+            "sink_slot": 4,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "height",
+            "sink_slot": 5,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "asymmetry",
+            "sink_slot": 6,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "straight",
+            "sink_slot": 7,
+            "source_node": 7,
+            "source_pin": "straight",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "lobe_2",
+            "sink_slot": 8,
+            "source_node": 7,
+            "source_pin": "lobe_2",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "lobe_3",
+            "sink_slot": 9,
+            "source_node": 7,
+            "source_pin": "lobe_3",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "outline",
+            "sink_slot": 10,
+            "source_node": 7,
+            "source_pin": "outline",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "phase_2",
+            "sink_slot": 11,
+            "source_node": 7,
+            "source_pin": "phase_2",
+            "source_slot": 8
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "phase_3",
+            "sink_slot": 12,
+            "source_node": 7,
+            "source_pin": "phase_3",
+            "source_slot": 9
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "horn",
+            "sink_slot": 13,
+            "source_node": 7,
+            "source_pin": "horn",
+            "source_slot": 10
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "half",
+            "sink_slot": 14,
+            "source_node": 7,
+            "source_pin": "half",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "around",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "ring_points",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "points",
+            "sink_slot": 1,
+            "source_node": 8,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "ring points",
+            "sink_slot": 2,
+            "source_node": 7,
+            "source_pin": "ring_points",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "around length",
+            "sink_slot": 6,
+            "source_node": 7,
+            "source_pin": "around",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "piece count",
+            "sink_slot": 8,
+            "source_node": 7,
+            "source_pin": "strips",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 10,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "least",
+            "source_slot": 13
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "c",
+            "sink_slot": 2,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 12,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 7,
+            "source_pin": "slope",
+            "source_slot": 12
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 11,
+            "source_pin": "max slope",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 13,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 14,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 15,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 16,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 17,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "detail counts",
+            "sink_slot": 13,
+            "source_node": 18,
+            "source_pin": "detail count",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "int",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "along": "longest_cell",
+                "along_length": 0.0,
+                "around": "longest_ring",
+                "around_length": 0.0,
+                "cells": "1",
+                "first_end": "polygon",
+                "first_point": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "first_slot": -1,
+                "hard_lines": "",
+                "hard_rings": "",
+                "last_end": "polygon",
+                "last_point": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "last_slot": -1,
+                "map": "around",
+                "piece_count": 1,
+                "pieces": [
+                    [
+                        "i",
+                        "i+1",
+                        "n-2-i",
+                        "n-1-i"
+                    ]
+                ],
+                "ring_points": 4,
+                "seam_point": -1,
+                "slot": 0
+            },
+            "type": "loft",
+            "x": 1760.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 10.0,
+                "derive": {
+                    "by_default": true,
+                    "max": 15.0,
+                    "min": 9.0,
+                    "step": 0.5
+                },
+                "description": "Size along X",
+                "max": 64.0,
+                "min": 2.0,
+                "name": "length",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 5.5,
+                "derive": {
+                    "by_default": true,
+                    "max": 7.0,
+                    "min": 4.5,
+                    "step": 0.25
+                },
+                "description": "Size along Z",
+                "max": 32.0,
+                "min": 2.0,
+                "name": "width",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 0.9,
+                "derive": {
+                    "by_default": true,
+                    "max": 0.85,
+                    "min": 0.5,
+                    "step": 0.05
+                },
+                "description": "Height of the crest",
+                "max": 8.0,
+                "min": 0.05,
+                "name": "height",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 0.3,
+                "derive": {
+                    "max": 0.4,
+                    "min": 0.0,
+                    "step": 0.05
+                },
+                "description": "How far the crest lies toward the lee (+Z) side, a share of the half width",
+                "max": 0.8,
+                "min": 0.0,
+                "name": "asymmetry",
+                "order": 3,
+                "type": "float",
+                "unit": "ratio"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 4,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 16,
+                "description": "Points around the mound; an odd count uses one less",
+                "max": 48,
+                "min": 8,
+                "name": "segments",
+                "order": 5,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1580.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "seed",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "length",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "width",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "height",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "asymmetry",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "segments",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "int half = floor(segments / 2)",
+                    "int ring_points = 2 * half",
+                    "int strips = half - 1",
+                    "straight = (length - width) / 2",
+                    "around = 2 * (length - width) + pi * width",
+                    "lobe_2 = (2 * stream_draw('dune', seed, 0) - 1)",
+                    "lobe_3 = (2 * stream_draw('dune', seed, 1) - 1)",
+                    "outline = max(0.001, abs(lobe_2) + abs(lobe_3))",
+                    "phase_2 = single(2 * pi) * stream_draw('dune', seed, 2)",
+                    "phase_3 = single(2 * pi) * stream_draw('dune', seed, 3)",
+                    "horn = single(single(single(0.1) * 0.5) * width) * (2 * stream_draw('dune', seed, 4) - 1)",
+                    "near_by = 0.5 * width * (0.94 - sqrt(asymmetry ^ 2 + 0.01))",
+                    "slope = atan(1.25 * height / (0.974 * cos(pi / (2 * strips)) * near_by)) * 180 / pi",
+                    "least = 1.04 * width"
+                ]
+            },
+            "type": "formulas",
+            "width": 460.0,
+            "x": 400.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 9,
+                "inputs": [
+                    {
+                        "name": "width",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "height",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "asymmetry",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "straight",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lobe_2",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lobe_3",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "outline",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "phase_2",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "phase_3",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "horn",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "half",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "side = floor(j / half)",
+                    "around = j - half * side",
+                    "t = single(single(single(0.92) * i) / single(n - 1))",
+                    "high = single(height * single(select(lt(t, single(single(0.2))), single(single(t * t) / single(0.4)), select(lt(t, single(single(0.8))), single(t - single(0.1)), single(single(single(0.7) + single(t - single(0.8))) - single(single(single(t - single(0.8)) * single(t - single(0.8))) / single(0.4))))) / single(0.8)))",
+                    "fade = single(sin(single(single(single(pi) * i) / single(n - 1))))",
+                    "angle = single(single(single(pi) * single(side - 0.5)) + single(single(single(pi) * around) / single(half - 1)))",
+                    "factor = single(1 + single(single(single(fade * single(0.06)) * single(single(lobe_2 * single(sin(single(single(2 * angle) + phase_2)))) + single(lobe_3 * single(sin(single(single(3 * angle) + phase_3)))))) / outline))",
+                    "wide = single(single(0.5 * width) * single(1 - t))",
+                    "single(single(single(horn * t) + select(side, -straight, straight)) + single(single(factor * wide) * single(cos(angle)))); high; single(single(single(single(0.5 * width) * asymmetry) * t) - single(single(factor * wide) * single(sin(angle))))"
+                ]
+            },
+            "type": "formula_points",
+            "width": 640.0,
+            "x": 1000.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "convex_hull",
+                "default_shading": "smooth",
+                "description": "Elongated sand mound along X, at least 1.04 times as long as wide: a long gentle windward slope toward -Z, a narrow crest shifted toward +Z by the asymmetry and a steeper lee below it, eased into the ground at its foot; its outline and the crest's drift along X are seeded. Its sides are walkable.",
+                "display_name": "Dune",
+                "foliage_radius": null,
+                "hard_edge_angle": 30.0,
+                "id": "nature.dune",
+                "kit": "nature",
+                "material_slots": [
+                    "sand"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "base_center",
+                "seam_sides": [],
+                "tags": [
+                    "walkable",
+                    "ground",
+                    "beach",
+                    "size:8x5x1"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 2500.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "less",
+                "kind": "combination",
+                "message": "length {a} m is less than 1.04 times the width {c} m",
+                "order": 0
+            },
+            "type": "check",
+            "x": 2140.0,
+            "y": 700.0
+        },
+        {
+            "parameters": {},
+            "type": "agent",
+            "x": 2140.0,
+            "y": 1100.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "greater",
+                "kind": "walkability",
+                "message": "slope {a:2} degrees is steeper than the agent's {b:2} degrees",
+                "order": 1
+            },
+            "type": "check",
+            "x": 2540.0,
+            "y": 1100.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.05000000074505806
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 0,
+                "side": "+x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2140.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.05000000074505806
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 1,
+                "side": "-x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2140.0,
+            "y": 120.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.05000000074505806
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 2,
+                "side": "+z",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2140.0,
+            "y": 240.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.05000000074505806
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 3,
+                "side": "-z",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 2140.0,
+            "y": 360.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 4,
+                "side": "+y",
+                "span": "from_base"
+            },
+            "type": "handle",
+            "x": 2140.0,
+            "y": 480.0
+        },
+        {
+            "parameters": {
+                "dimensions": 1,
+                "least": 0,
+                "step": 1
+            },
+            "type": "detail_count",
+            "x": 2140.0,
+            "y": 600.0
+        }
+    ],
+    "version": 1
+}

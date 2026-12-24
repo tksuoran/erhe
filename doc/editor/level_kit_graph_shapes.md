@@ -340,7 +340,7 @@ list ("Formula profile" in `doc/editor/geometry_nodes.md`), as in `ruin.broken_w
 `traversal.rope_bridge`. A piece keeps its look at its seed when its shape becomes a file. Where a last bit shows,
 the generator computes in double and rounds where the rows of the formulas do: `ruin.cracked_floor` in all, the
 break of `ruin.broken_wall` (steep in a high wall), the angle of a tumbled block of `ruin.rubble` (up to 19 turns), the angles of the
-drums of `ruin.broken_pillar` (metres from the origin), and the plan angle of a point of `architecture.tower`.
+drums of `ruin.broken_pillar` (metres from the origin), the sine and cosine of the columns of `nature.hill` and `nature.land_mass`, and the plan angle of a point of `architecture.tower`.
 Elsewhere a formula that decides a count, a comparison or a rounded place has the roundings of the C++ by `single()`, of
 each constant that is no float too: `single(single(0.2) + gap)`. A hard edge angle is one that no count of equal sides
 meets at, such as 50 degrees, else a last bit chooses which edges are hard. This holds while the number of a draw is a formula of the parameters. A shape for which it is not may
@@ -352,7 +352,9 @@ comes from a `random` node with that stream and index, from the `stream` of such
 such as the cracks of `nature.cliff`, is a carried row that counts the draws taken; `point_at` gives the count to what draws after it.
 A drag of a proportional handle writes the bits of the shape's bounds into the parameter, so the points that bound such a shape
 need the roundings of the C++: `mul()`, `add()`, `sine()`, `cosine()`, `constant()` and `float_drawn()` in
-`scripts/kit_shape_authors/common.py` write them.
+`scripts/kit_shape_authors/common.py` write them, and `rounded()` and `rounded_rows()` round every operation of a formula written plainly. So
+do the forms whose facets are slivers at a corner of the ranges, since their normals show the last bit of a point: a shore, a dune 5 cm high, a land
+mass 128 m wide and 5 cm high, a log 8 m long and 0.1 m thick.
 `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
 checks each seeded file at 100 seeds, with every derivable value from the seed: another seed gives
 another mesh, the mesh passes `check_kit_shape()` within the triangle ceiling, and all
@@ -367,8 +369,9 @@ equals the C++ shape. The bodies are made in the editor alone, so the switch che
 `machine.bearing`, `machine.bevel_gear`, `machine.bolt`, `machine.cam`, `machine.camshaft`,
 `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`, `machine.follower`,
 `machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
-`machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `nature.basalt_columns`, `nature.boulder_cluster`, `nature.bush`,
-`nature.cliff`, `nature.rock`, `nature.rock_arch`, `nature.rock_spire`, `nature.stepping_stone`, `nature.tree`, `prop.barrel`, `prop.cart`,
+`machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `nature.basalt_columns`, `nature.blocky_tree`, `nature.boulder_cluster`, `nature.bush`,
+`nature.cliff`, `nature.dune`, `nature.ground_patch`, `nature.hill`, `nature.land_mass`, `nature.log`, `nature.rock`, `nature.rock_arch`, `nature.rock_spire`,
+`nature.shell`, `nature.shore`, `nature.stepping_stone`, `nature.tree`, `nature.water`, `prop.barrel`, `prop.cart`,
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `ruin.broken_pillar`, `ruin.broken_wall`, `ruin.cracked_floor`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
 `traversal.scaffold` and `traversal.trestle`
@@ -558,6 +561,20 @@ The bush, the rocks and the cliff, one run (the basalt columns and the cliff in 
 | rock spire | 14.0 | 12.7 |
 | boulder cluster | 16.7 | 16.9 |
 | bush | 18.6 | 19.0 |
+
+Terrain, water, log, shell and blocky tree, one run (the blocky tree in a run of its own):
+
+| Shape | C++ | File |
+|---|---|---|
+| water | 1.31 | 1.32 |
+| ground patch | 3.08 | 3.13 |
+| dune | 5.66 | 5.62 |
+| blocky tree | 5.84 | 6.34 |
+| log | 8.35 | 8.32 |
+| land mass | 9.75 | 9.77 |
+| shell | 9.95 | 10.1 |
+| hill | 10.4 | 10.4 |
+| shore | 11.9 | 8.77 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

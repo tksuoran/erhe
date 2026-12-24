@@ -159,7 +159,8 @@ not the kit's map. The rules every shape follows:
   over a loft's rings, `get_kit_wire_station_s()` over a wire's four corners).
   A ring whose cells differ in length around between its rings takes each
   column's widest cell at the tile (`get_kit_widest_cell_s()`, which makes the
-  loft's `point_s` and its length around). A cell beside a crack, a
+  loft's `point_s` and its length around); `get_kit_ring_shares()` gives the shares of
+  a point over all rings together (a conch, whose lip bulges on a few). A cell beside a crack, a
   buttress or a setback is denser and nothing is stretched.
 - Fans: a fan to an apex (cone, dome, a scallop's valve from its umbo)
   continues the surface map, each triangle's apex corner taking the middle
@@ -382,7 +383,8 @@ may be sheared and scaled) says where a part stands; the makers
   and column features, and `add_kit_grid_solid()` (`kit_grid_solid.hpp`) the solid behind a standing grid (the cliff) or
   under a lying one (the shore).
 - `make_kit_hex_lattice()` and `limit_kit_rise()` (`kit_lattice.hpp`) lay out the basalt columns and bring their tops within a
-  step of their neighbours. `get_kit_loft_lengths()` measures rings of points.
+  step of their neighbours. `get_kit_loft_lengths()` measures rings of points, and `get_kit_loft_steepest_degrees()`
+  the steepest facet of a loft over them (the slope checks of the hill and the ground patch).
 - `add_kit_trunk()`, `add_kit_limb()`, `add_kit_foliage_clump()` and `add_kit_foliage_tier()`
   (`kit_foliage.hpp`) are the pieces of the tree and the bush, the clump of the hill too. The drawing ones take a
   fixed count of draws (`c_kit_trunk_draw_count` and so on). The caller states the wind branch of a limb and

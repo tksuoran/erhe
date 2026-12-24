@@ -857,7 +857,9 @@ TEST(Kit_shape_timing, DISABLED_drag_step)
         {"machine.camshaft", "length", 1.0f}, {"machine.spring", "length", 0.3f}, {"machine.worm", "module", 0.03f}, {"machine.bevel_gear", "face_width", 0.08f}, {"prop.barrel", "height", 0.9f},
         {"architecture.door_wall", "length", 4.0f}, {"architecture.stone_lantern", "height", 1.5f}, {"architecture.column", "height", 3.0f}, {"nature.rock", "size", 0.5f}, {"nature.tree", "canopy_size", 2.0f},
         {"nature.bush", "size", 1.0f}, {"nature.boulder_cluster", "radius", 1.0f}, {"nature.stepping_stone", "diameter", 0.6f}, {"nature.rock_arch", "span", 3.0f},
-        {"nature.rock_spire", "height", 3.0f}, {"nature.basalt_columns", "height", 2.0f}, {"nature.cliff", "height", 4.0f}
+        {"nature.rock_spire", "height", 3.0f}, {"nature.basalt_columns", "height", 2.0f}, {"nature.cliff", "height", 4.0f},
+        {"nature.shore", "length", 4.0f}, {"nature.water", "width", 8.0f}, {"nature.hill", "height", 1.0f}, {"nature.land_mass", "height", 1.0f}, {"nature.dune", "height", 0.7f},
+        {"nature.ground_patch", "size", 3.0f}, {"nature.log", "length", 2.0f}, {"nature.shell", "size", 0.3f}, {"nature.blocky_tree", "canopy_size", 2.0f}
     }) {
         for (const Kit_shape_definition* const shape : {library.get_reference_shape(id), library.find(id)}) {
             std::vector<double>  connector_times;

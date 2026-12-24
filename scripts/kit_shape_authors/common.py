@@ -1,6 +1,8 @@
 """The Shape_author of scripts/kit_shape_author.py and the helpers that shapes share."""
 
+import ast
 import os
+import struct
 
 WINDOW = "Geometry Graph"
 IMAGE = None  # the PNG of the graph; those of the groups in it stand beside it
@@ -65,6 +67,47 @@ def float_drawn(index, low, high):
 def signed(index):
     """draw_kit_signed(): a draw from -1 to 1, which is exact."""
     return f"(2 * draw(seed, {index}) - 1)"
+
+
+def rounded(formula):
+    """The formula with every operation and constant rounded to a float in the order it is written, as C++ float code computes it. Its
+    names are floats already, and so is a draw."""
+    exact = ("select", "max", "min", "clamp", "abs", "floor", "ceil", "round", "eq", "lt", "le", "gt", "ge", "and_", "or_", "not_", "single")
+    signs = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/", ast.Pow: "^", ast.Mod: "%"}
+
+    def text(node):
+        if isinstance(node, ast.BinOp):
+            return f"single({text(node.left)} {signs[type(node.op)]} {text(node.right)})"
+        if isinstance(node, ast.UnaryOp):
+            return f"-{text(node.operand)}"
+        if isinstance(node, ast.Constant):
+            return str(node.value) if float(node.value) == _to_float(node.value) else f"single({node.value})"
+        if isinstance(node, ast.Call):
+            if node.func.id.startswith(("draw", "stream_draw")):
+                return ast.unparse(node)
+            call = f"{node.func.id.rstrip('_')}({', '.join(text(argument) for argument in node.args)})"
+            return call if node.func.id in exact else f"single({call})"
+        return "single(pi)" if ast.unparse(node) == "pi" else ast.unparse(node)
+
+    for word in ("and", "or", "not"):
+        formula = formula.replace(f"{word}(", f"{word}_(")
+    return text(ast.parse(formula.replace("^", "**"), mode="eval").body)
+
+
+def rounded_rows(*rows):
+    """rounded() for each part of each row: after "name =", between ";", but for "if condition:" and rows of an int or a bool."""
+    def make(row):
+        head, _, rest = row.partition(" = ")
+        if head.startswith(("int ", "bool ")) or row.startswith("if "):
+            return row
+        named = f"{head} = " if rest else ""
+        return named + "; ".join(rounded(part.strip()) for part in (rest or head).split(";"))
+
+    return [make(row) for row in rows]
+
+
+def _to_float(value):
+    return struct.unpack("f", struct.pack("f", value))[0]
 
 
 class Stream:
