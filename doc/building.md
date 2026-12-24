@@ -291,6 +291,7 @@ themselves (see `doc/agents/windows.md`):
 -   `scripts/configure_xcode_vulkan.sh` -- Vulkan backend (MoltenVK or KosmicKrisp)
 -   `scripts/configure_xcode_vulkan_asan.sh` -- Vulkan with AddressSanitizer
 -   `scripts/configure_xcode_vulkan_minimal.sh` -- Vulkan with optional libraries off
+-   `scripts/configure_ninja_macos_vulkan.sh` -- Vulkan backend with Ninja, a Debug build in `build_ninja_macos_vulkan/` (what CI builds)
 -   `scripts/run_graphics_tests_metal.sh` -- configures, builds and runs the graphics tests serially on `build_xcode_metal`; `METAL_BACKEND=metal4` selects `build_xcode_metal4`
 
 ## Release packages

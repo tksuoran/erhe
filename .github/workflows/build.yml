@@ -7,12 +7,18 @@ name: build
 # Feature-branch pushes intentionally do NOT build, to keep noise down on a
 # high-commit repo. Open a PR against main (or trigger manually) to get CI.
 #
-# Every matrix job configures with tests enabled, builds the editor and the
-# test executables, runs ctest, and builds hextiles and bfxr. The ctest step never fails its job (the
-# job, and so this workflow's badge, is a build verdict); the JUnit output is
-# uploaded as a `test-results-*` artifact and the "tests" workflow
-# (tests.yml, triggered when this run completes) turns those into the test
-# verdict and the tests badge.
+# Every matrix job configures with tests enabled and builds the editor, hextiles
+# and bfxr. The entries with `tests: true`, one per platform and the sanitizer
+# one, also build the test executables and run ctest: the tests they run need
+# no graphics device, so they are the same in every graphics API of a platform.
+# The ctest step never fails its job (the job, and so this workflow's badge, is
+# a build verdict); the JUnit output is uploaded as a `test-results-*` artifact
+# and the "tests" workflow (tests.yml, triggered when this run completes) turns
+# those into the test verdict and the tests badge.
+#
+# Caches (doc/testing.md "CI caches"): the dependency sources, one per
+# platform; the vcpkg packages; and for the Ninja entries the compiler cache
+# (ccache), which is what keeps a build from compiling everything again.
 on:
   push:
     branches: [ main ]
@@ -34,15 +40,22 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     # Entries without a `timeout` get 120 minutes. The Linux entries set 180:
-    # every run is a clean build (no compiler cache), and a slow hosted runner
-    # has taken twice as long as usual to compile - enough to cancel the
-    # sanitizer entry (Build editor 55 -> 100 min) before its tests ran.
+    # a build with an empty compiler cache compiles everything, and a slow
+    # hosted runner has taken twice as long as usual to compile - enough to
+    # cancel the sanitizer entry (Build editor 55 -> 100 min) before its tests ran.
     timeout-minutes: ${{ matrix.timeout || 120 }}
     env:
       # CPM caches fetched dependency sources here; the cache step below
       # persists it between runs so heavy deps (Jolt, Geogram, ...) are not
       # re-downloaded every time.
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
+      # Empty for the entries without `ccache`: cmake then uses no launcher.
+      CMAKE_C_COMPILER_LAUNCHER: ${{ matrix.ccache && 'ccache' || '' }}
+      CMAKE_CXX_COMPILER_LAUNCHER: ${{ matrix.ccache && 'ccache' || '' }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: ${{ matrix.ccache_size || '600M' }}
+      # The compiler of a new runner image has a new date and the same content.
+      CCACHE_COMPILERCHECK: content
     # A step's `shell:` key does not accept ${{ }} expressions (no context,
     # including matrix, is available there). Selecting the per-entry shell as
     # the job default works because `defaults.run` does allow the matrix
@@ -62,6 +75,7 @@ jobs:
             build_dir: build_ninja_linux
             config: Release
             timeout: 180
+            ccache: linux-opengl
 
           - name: Linux (Ninja / Vulkan)
             os: ubuntu-latest
@@ -71,6 +85,9 @@ jobs:
             build_dir: build_ninja_linux_vulkan
             config: Release
             timeout: 180
+            ccache: linux-vulkan
+            tests: true
+            save_dependencies: true
 
           # The sanitizer entry: Clang with AddressSanitizer and
           # UndefinedBehaviorSanitizer (ERHE_USE_ASAN / ERHE_USE_UBSAN,
@@ -89,6 +106,9 @@ jobs:
             results: build_ninja_linux_vulkan_sanitizers
             config: Release
             timeout: 180
+            ccache: linux-vulkan-sanitizers
+            ccache_size: 1G
+            tests: true
             asan_options: detect_leaks=0
             ubsan_options: print_stacktrace=1:halt_on_error=1
 
@@ -99,14 +119,19 @@ jobs:
             configure: bash scripts/configure_xcode_metal.sh
             build_dir: build_xcode_metal
             config: Debug
+            tests: true
 
-          - name: macOS (Xcode / Vulkan)
+          # Ninja: the compiler checks of a configure take a minute with it
+          # and more than ten with the Xcode generator, and it has ccache.
+          - name: macOS (Ninja / Vulkan)
             os: macos-latest
             api: vulkan
             shell: bash
-            configure: bash scripts/configure_xcode_vulkan.sh
-            build_dir: build_xcode_vulkan
+            configure: bash scripts/configure_ninja_macos_vulkan.sh
+            build_dir: build_ninja_macos_vulkan
             config: Debug
+            ccache: macos-vulkan
+            save_dependencies: true
 
           # Visual Studio 2026 is preinstalled on the "windows-2025-vs2026"
           # runner label (see actions/runner-images#14017). During the
@@ -129,6 +154,7 @@ jobs:
             configure: call scripts\configure_vs2026_vulkan.bat
             build_dir: build_vs2026_vulkan
             config: Debug
+            save_dependencies: true
 
           - name: Windows (VS 2026 / headless)
             os: windows-2025-vs2026
@@ -137,24 +163,59 @@ jobs:
             configure: call scripts\configure_vs2026_headless.bat
             build_dir: build_vs2026_headless
             config: Debug
+            tests: true
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Cache CPM dependencies
+      # One cache of dependency sources for a platform: they are 2 GB and
+      # do not depend on the graphics API, and GitHub keeps 10 GB for the
+      # repository. The entry with `save_dependencies` writes it; a source
+      # that only another entry needs is fetched there in every run.
+      # .cpm_cache/vcpkg has a cache of its own below.
+      - name: Restore dependency sources
+        id: dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cpm_cache/*
+            !${{ github.workspace }}/.cpm_cache/vcpkg
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-
+
+      # The archives of the packages that vcpkg has built (cmake/vcpkg.cmake):
+      # without them a configure builds OpenSSL.
+      - name: Cache vcpkg packages
         uses: actions/cache@v6
         with:
-          path: ${{ github.workspace }}/.cpm_cache
-          key: cpm-${{ matrix.os }}-${{ matrix.api }}-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
-          restore-keys: |
-            cpm-${{ matrix.os }}-${{ matrix.api }}-
+          path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev
+          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev ccache
+
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS' && matrix.ccache
+        run: brew install ccache
+
+      # The newest compiler cache of this entry; every run of main saves one.
+      - name: Restore compiler cache
+        if: matrix.ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-${{ matrix.ccache }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ matrix.ccache }}-
+
+      - name: Reset compiler cache statistics
+        if: matrix.ccache
+        run: ccache --zero-stats
 
       # Every configure wrapper passes extra arguments through to cmake
       # ("$@" / %*), which is how tests are switched on for the wrappers
@@ -168,6 +229,7 @@ jobs:
       # erhe_tests depends on every test executable the configuration
       # defines (top-level CMakeLists.txt).
       - name: Build tests
+        if: matrix.tests
         run: cmake --build "${{ matrix.build_dir }}" --target erhe_tests --config "${{ matrix.config }}" --parallel
 
       # The runners have no GPU: tests labeled "gpu" (they bring up a graphics
@@ -189,6 +251,7 @@ jobs:
       # to the build directory and differs only where two entries share one.
       # The sanitizer runtime options are empty for every other entry.
       - name: Run tests
+        if: matrix.tests
         id: ctest
         continue-on-error: true
         timeout-minutes: 30
@@ -198,7 +261,7 @@ jobs:
         run: python3 scripts/ci_run_tests.py "${{ matrix.build_dir }}" "${{ matrix.config }}" "${{ github.workspace }}/test-results" "${{ matrix.results || matrix.build_dir }}"
 
       - name: Upload test results
-        if: always()
+        if: always() && matrix.tests
         uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.results || matrix.build_dir }}
@@ -213,14 +276,36 @@ jobs:
         if: ${{ !matrix.asan_options }}
         run: cmake --build "${{ matrix.build_dir }}" --target hextiles bfxr --config "${{ matrix.config }}" --parallel
 
+      - name: Compiler cache statistics
+        if: always() && matrix.ccache
+        run: ccache --show-stats
+
+      # Also from a job that ran out of time: its next run then compiles less.
+      - name: Save compiler cache
+        if: always() && matrix.ccache && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-${{ matrix.ccache }}-${{ github.run_id }}
+
+      - name: Save dependency sources
+        if: matrix.save_dependencies && steps.dependencies.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cpm_cache/*
+            !${{ github.workspace }}/.cpm_cache/vcpkg
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+
   # GPU tests on a software Vulkan (doc/testing.md "CI"): the tests labeled
   # "gpu" (the six erhe_*_gpu_tests targets) on Mesa lavapipe, from the Vulkan
   # tree (the Vulkan GPU tests open no window, so no display is needed), under the
   # validation layer of the latest LunarG Vulkan SDK. The GPU test fixture
   # turns every validation error into a test failure. Only the gpu test
-  # targets are built, not the editor. Like the matrix jobs, the ctest step
-  # does not fail the job; the uploaded JUnit file joins the others in the
-  # tests workflow.
+  # targets are built, not the editor; the tree is that of the entry
+  # "Linux (Ninja / Vulkan)", whose compiler cache this job reads. Like the
+  # matrix jobs, the ctest step does not fail the job; the uploaded JUnit
+  # file joins the others in the tests workflow.
   gpu-tests:
     name: Linux (Vulkan headless / lavapipe GPU tests)
     runs-on: ubuntu-latest
@@ -229,25 +314,47 @@ jobs:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
       BUILD_DIR: build_ninja_linux_vulkan
       RESULTS: build_ninja_linux_vulkan_gpu
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPILERCHECK: content
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Cache CPM dependencies
+      - name: Restore dependency sources
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cpm_cache/*
+            !${{ github.workspace }}/.cpm_cache/vcpkg
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-
+
+      # The archives of the packages that vcpkg has built (cmake/vcpkg.cmake):
+      # without them a configure builds OpenSSL.
+      - name: Cache vcpkg packages
         uses: actions/cache@v6
         with:
-          path: ${{ github.workspace }}/.cpm_cache
-          key: cpm-ubuntu-latest-vulkan-headless-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
+          path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
+
+      # Read only: the entry "Linux (Ninja / Vulkan)" compiles the same files and saves it.
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-linux-vulkan-${{ github.run_id }}
           restore-keys: |
-            cpm-ubuntu-latest-vulkan-headless-
-            cpm-ubuntu-latest-vulkan-
+            ccache-linux-vulkan-
 
       # mesa-vulkan-drivers provides lavapipe (lvp_icd.json). The Vulkan
       # loader and the validation layer come from the SDK below.
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers vulkan-tools
+          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers vulkan-tools ccache
 
       # The newest SDK release, by the version LunarG publishes as "latest";
       # cached per version, so a new SDK release is picked up on the next run.
@@ -305,7 +412,9 @@ jobs:
         run: bash scripts/configure_ninja_linux_vulkan.sh -DERHE_BUILD_TESTS=ON
 
       - name: Build GPU tests
-        run: cmake --build "$BUILD_DIR" --target erhe_graphics_gpu_tests erhe_gltf_gpu_tests erhe_renderer_gpu_tests erhe_rendergraph_gpu_tests erhe_scene_renderer_gpu_tests erhe_voxel_gpu_tests --parallel
+        run: |
+          cmake --build "$BUILD_DIR" --target erhe_graphics_gpu_tests erhe_gltf_gpu_tests erhe_renderer_gpu_tests erhe_rendergraph_gpu_tests erhe_scene_renderer_gpu_tests erhe_voxel_gpu_tests --parallel
+          ccache --show-stats
 
       # The bounds of the matrix jobs' test step apply: the slowest GPU test
       # takes about 15 s on lavapipe and the whole label a few minutes.
@@ -378,13 +487,22 @@ jobs:
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
-      - name: Cache CPM dependencies
+      # The sources of the Linux entries, read only; vcpkg has built other packages here.
+      - name: Restore dependency sources
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cpm_cache/*
+            !${{ github.workspace }}/.cpm_cache/vcpkg
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-
+
+      - name: Cache vcpkg packages
         uses: actions/cache@v6
         with:
-          path: ${{ github.workspace }}/.cpm_cache
-          key: cpm-android-quest-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
-          restore-keys: |
-            cpm-android-quest-
+          path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
+          key: vcpkg-android-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
 
       - name: Cache Gradle
         uses: actions/cache@v6

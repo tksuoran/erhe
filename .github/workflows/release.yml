@@ -66,6 +66,12 @@ jobs:
     timeout-minutes: 240
     env:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      # Outside the checkout
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_MAXSIZE: 600M
+      CCACHE_COMPILERCHECK: content
     steps:
       # All history: the version of the program is git describe
       - name: Checkout
@@ -73,24 +79,49 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Cache CPM dependencies
+      # The sources that the build workflow has cached for this platform, read only
+      # (doc/testing.md "CI caches"); what only a package needs is fetched.
+      - name: Restore dependency sources
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cpm_cache/*
+            !${{ github.workspace }}/.cpm_cache/vcpkg
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-
+
+      - name: Cache vcpkg packages
         uses: actions/cache@v6
         with:
-          path: ${{ github.workspace }}/.cpm_cache
-          key: cpm-ubuntu-24.04-release-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
-          restore-keys: |
-            cpm-ubuntu-24.04-release-
-            cpm-ubuntu-latest-vulkan-
+          path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
 
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 pandoc python3-pil python3-numpy
+          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 pandoc python3-pil python3-numpy ccache
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-release-linux-${{ github.run_id }}-manual
+          restore-keys: |
+            ccache-release-linux-
 
       - name: Build hextiles
         run: |
           bash scripts/configure_release_linux.sh
           cmake --build build_release_linux --target hextiles
+          ccache --show-stats
+
+      # For the job "Package Linux" of this run, which compiles the same files again
+      - name: Save compiler cache
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-release-linux-${{ github.run_id }}-manual
 
       - name: Make the manual
         run: python3 scripts/hextiles_manual.py --hextiles build_release_linux/bin/hextiles --output "$RUNNER_TEMP/manual.html"
@@ -112,6 +143,12 @@ jobs:
     timeout-minutes: 350
     env:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      # Outside the checkout
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_MAXSIZE: 600M
+      CCACHE_COMPILERCHECK: content
     steps:
       # All history: the version of the programs is git describe
       - name: Checkout
@@ -119,20 +156,39 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Cache CPM dependencies
+      # The sources that the build workflow has cached for this platform, read only
+      # (doc/testing.md "CI caches"); what only a package needs is fetched.
+      - name: Restore dependency sources
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cpm_cache/*
+            !${{ github.workspace }}/.cpm_cache/vcpkg
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-
+
+      - name: Cache vcpkg packages
         uses: actions/cache@v6
         with:
-          path: ${{ github.workspace }}/.cpm_cache
-          key: cpm-ubuntu-24.04-release-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
-          restore-keys: |
-            cpm-ubuntu-24.04-release-
-            cpm-ubuntu-latest-vulkan-
+          path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
 
       # mesa-vulkan-drivers is lavapipe, which draws; the test finds only what the system has installed
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 strace python3-pil python3-numpy
+          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 strace python3-pil python3-numpy ccache
+
+      # That of the job "Manual" of this run, which has built hextiles; else the newest of main
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-release-linux-${{ github.run_id }}-package
+          restore-keys: |
+            ccache-release-linux-${{ github.run_id }}-
+            ccache-release-linux-
 
       - name: Download the manual
         uses: actions/download-artifact@v8
@@ -141,7 +197,17 @@ jobs:
           path: ${{ runner.temp }}/manual
 
       - name: Package
-        run: python3 scripts/package.py --manual "$RUNNER_TEMP/manual/manual.html"
+        run: |
+          python3 scripts/package.py --manual "$RUNNER_TEMP/manual/manual.html"
+          ccache --show-stats
+
+      # A tag reads the caches of main, so only a run of main saves one
+      - name: Save compiler cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-release-linux-${{ github.run_id }}-package
 
       - name: Test the packages
         run: python3 scripts/package_verify.py build_release_linux/packages/*.tar.gz
@@ -172,20 +238,46 @@ jobs:
     timeout-minutes: 300
     env:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      # Outside the checkout
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_MAXSIZE: 600M
+      CCACHE_COMPILERCHECK: content
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Cache CPM dependencies
+      # The sources that the build workflow has cached for this platform, read only
+      # (doc/testing.md "CI caches"); what only a package needs is fetched.
+      - name: Restore dependency sources
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cpm_cache/*
+            !${{ github.workspace }}/.cpm_cache/vcpkg
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-
+
+      - name: Cache vcpkg packages
         uses: actions/cache@v6
         with:
-          path: ${{ github.workspace }}/.cpm_cache
-          key: cpm-macos-latest-release-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
+          path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
+
+      - name: Install ccache
+        run: brew install ccache
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-release-macos-${{ github.run_id }}
           restore-keys: |
-            cpm-macos-latest-release-
-            cpm-macos-latest-metal-
+            ccache-release-macos-
 
       # package_verify.py needs Python 3.13
       - name: Set up Python
@@ -202,7 +294,16 @@ jobs:
           path: ${{ runner.temp }}/manual
 
       - name: Package
-        run: python3 scripts/package.py --manual "$RUNNER_TEMP/manual/manual.html"
+        run: |
+          python3 scripts/package.py --manual "$RUNNER_TEMP/manual/manual.html"
+          ccache --show-stats
+
+      - name: Save compiler cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-release-macos-${{ github.run_id }}
 
       # The programs do not draw on the runner: its Metal device is that of a virtual machine
       - name: Test the packages
@@ -242,14 +343,23 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Cache CPM dependencies
+      # The sources that the build workflow has cached for this platform, read only
+      # (doc/testing.md "CI caches"); what only a package needs is fetched.
+      - name: Restore dependency sources
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cpm_cache/*
+            !${{ github.workspace }}/.cpm_cache/vcpkg
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-
+
+      - name: Cache vcpkg packages
         uses: actions/cache@v6
         with:
-          path: ${{ github.workspace }}/.cpm_cache
-          key: cpm-windows-2025-vs2026-release-${{ hashFiles('cmake/**', '**/CMakeLists.txt') }}
-          restore-keys: |
-            cpm-windows-2025-vs2026-release-
-            cpm-windows-2025-vs2026-vulkan-
+          path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
 
       - name: Install Python modules
         run: py -3 -m pip install pillow numpy

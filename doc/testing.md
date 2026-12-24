@@ -488,10 +488,12 @@ share it.
 ## CI
 
 CI (`.github/workflows/build.yml`) configures every matrix entry with tests
-on, builds `editor` and `erhe_tests`, and runs
-`ctest --label-exclude "gpu|editor" --output-junit` through
-`scripts/ci_run_tests.py`; the runners have no GPU. After the tests every
-entry but the sanitizer one builds `hextiles` and `bfxr`. One Linux entry builds
+on and builds `editor`. The entries with `tests: true` - Linux Vulkan, the
+sanitizer entry, macOS Metal and Windows headless - also build `erhe_tests`
+and run `ctest --label-exclude "gpu|editor" --output-junit` through
+`scripts/ci_run_tests.py`; the runners have no GPU, and the tests of that set
+need no graphics device, so one entry of a platform runs them. Every
+entry but the sanitizer one then builds `hextiles` and `bfxr`. One Linux entry builds
 with Clang under AddressSanitizer and UndefinedBehaviorSanitizer
 (`ERHE_USE_ASAN` / `ERHE_USE_UBSAN`, `doc/building.md`) and runs the same
 deviceless set with `UBSAN_OPTIONS=halt_on_error=1`, so an undefined
@@ -534,6 +536,34 @@ enables validation only when the layer loads. Every validation error fails
 the test it occurs in. Its JUnit file, `build_ninja_linux_vulkan_gpu`,
 joins the others in the tests workflow. Tests that need a capability lavapipe
 lacks skip, as on any device (`doc/erhe/graphics_test_coverage.md`).
+
+### CI caches
+
+GitHub keeps 10 GB of caches for the repository and removes the ones read
+longest ago. The workflows keep three kinds:
+
+- Dependency sources (`.cpm_cache` without `vcpkg`), key `cpm-<platform>-<hash
+  of CMakeLists.txt and cmake/>`: one per platform, about 2 GB each. Every job
+  reads it; the entry with `save_dependencies` (Linux Vulkan, macOS Vulkan,
+  Windows Vulkan) writes it on `main` when the hash is new. A source that only
+  another entry or a package build needs is fetched in that job in every run.
+- vcpkg packages (`.cpm_cache/vcpkg/archives`), key `vcpkg-<platform>-<arch>-<hash
+  of vcpkg.json, cmake/vcpkg.cmake and cmake/triplets/>`: with them a configure
+  installs OpenSSL from an archive and does not build it.
+- Compiler cache (ccache), key `ccache-<entry>-<run id>`, for the entries that
+  build with Ninja: the three Linux entries and macOS Vulkan
+  (`CMAKE_<LANG>_COMPILER_LAUNCHER=ccache` in the environment). A job reads the
+  newest cache of its entry and, on `main`, saves a new one, also when it ran
+  out of time. The GPU test job reads that of "Linux (Ninja / Vulkan)", whose
+  tree it builds. A build with an empty cache compiles everything, as every
+  build did before: the first run after a change of compiler or of the entry's
+  options is the slow one. The step "Compiler cache statistics" tells how much
+  of a build came from the cache.
+
+The release workflow reads the dependency sources and the vcpkg packages, and
+has compiler caches of its own (`ccache-release-linux-*`, `ccache-release-macos-*`):
+its job "Manual" saves one that "Package Linux" of the same run reads, so
+hextiles is compiled once in a run.
 
 ## Running
 
