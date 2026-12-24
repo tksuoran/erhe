@@ -8,6 +8,43 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ## [Unreleased]
 
+### Programs
+
+The first release: three programs, each complete in its own archive for Windows, macOS 26 and newer (Apple silicon) and
+Linux (x86-64). All three are experimental.
+
+They run from the directory you unpack them to and write nothing there: settings, saves and logs go to a directory of your
+own. `--version` tells the version, and `--help` the other options.
+
+#### erhe editor
+
+A sandbox for making 3D scenes. What it does and how it looks still changes, so keep copies of what you make.
+
+- Make scenes from shapes, brushes and level kit pieces, move and edit them in several viewports, and try them with physics.
+- Shape meshes with subdivision, Conway operators and Booleans, and with node graphs.
+- Make textures and materials with node graphs, also from imported Material Maker files.
+- Open and save scenes as glTF or USD. USD support is partial.
+- Other programs can control the editor over MCP when you start it with `--mcp`. It is off otherwise.
+
+#### hextiles
+
+A turn based strategy game on a map of hexes, for two to four players, after PowerBattle for the Amiga.
+
+- Play against bots, or with friends in the same network or over the internet. For the internet you send them an invitation.
+- Continue a game later, come back into one after a lost connection, watch bots play, and replay finished games.
+- Read the manual, with a first game to follow step by step: **Manual** in the menu.
+- The Battle Oracle tells how a fight between two types of units goes.
+- Editors for the map, the units and the terrain are included.
+
+#### bfxr
+
+Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
+
+- Start from a preset, a random sound or a mutation, lock the values you want to keep, and adjust the rest.
+- Reads and writes the `.bfxr` and `.bcol` files of bfxr2.
+- There is no WAV export yet.
+- Footsteppr, the synthesizer of footsteps, is not included.
+
 ### Added
 
 - `erhe::imgui`: `Imgui_window::is_visible_at_start()` tells whether a window opens at the start, by the saved window state or its default visibility.

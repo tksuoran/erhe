@@ -7,10 +7,6 @@ One topic of `doc/plans/open_items.md`, which states the rules of the list.
 Read first: `doc/plans/releases.md` (present state, decisions, design, steps, harness), then `doc/building.md`
 and `doc/cmake_conventions.md`.
 
-## An agent can close
-
-- Steps 10 and 11 of `doc/plans/releases.md`, in its order.
-
 ## Needs another platform or hardware
 
 - Steps 1 and 9 of `doc/plans/releases.md`: the three programs built and packaged on Windows and macOS.

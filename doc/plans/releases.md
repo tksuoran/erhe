@@ -404,7 +404,8 @@ that the user starts.
     - the macOS and Windows jobs wait for step 9: `scripts/configure_release_<platform>`, symbols in
       `build_release_<platform>/symbols/`, and a `package_verify.py` that passes on the hosted runner (no GPU is promised
       there, and the Windows runner has no Vulkan driver);
-    - `CHANGELOG.md` has no section of 0.1.0; it is written before the first tag.
+    - the `### Programs` group of 0.1.0 is in `CHANGELOG.md` under `[Unreleased]`: rename the section before the first tag,
+      and drop from its first sentence a platform that has no package yet.
 12. Final pass: `ctest` and the whole verify scripts on the commit; the hands-on row of "Package test" on the
     three platforms from the archives of a run by hand; then the first tag, and the user publishes the draft.
 
