@@ -7973,6 +7973,8 @@ public:
         call("set_node_transform", json{{"node_name", "play_link"}, {"rotation_xyzw", {0.0, 0.3826834, 0.0, 0.9238795}}});
         call("create_shape", json{{"shape", "box"}, {"name", "play_bottom"}, {"parent_node_name", "play_link"}, {"position", {3.1, 6.0, -2.0}}, {"motion_mode", "dynamic"}});
         EXPECT_TRUE(wait_until_idle(m_client, 10000));
+        // It falls at a pace of its own: beside an equal fall of its parent its local transform can stay the same.
+        call("edit_physics_body", json{{"node_name", "play_bottom"}, {"gravity_factor", 0.5}});
         // Nothing wakes the bodies but the play.
         for (const char* const name : {"play_top", "play_bottom"}) {
             EXPECT_EQ(call("get_physics_state", json{{"node_name", name}}).at("is_active"), false) << name;
