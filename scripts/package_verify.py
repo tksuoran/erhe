@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests release packages where no repository file is in reach (doc/building.md "Testing a package").
 
-    python3 scripts/package_verify.py <archive> ... [--jobs <n>] [--keep] [--no-trace]
+    python3 scripts/package_verify.py <archive> ... [--jobs <n>] [--keep] [--no-trace] [--no-device]
 
 Each archive is unpacked into a new temporary directory, which is made read-only; the programs get an empty working
 directory, user and home directories of their own and no ERHE_* variable of the caller. On Linux every run is traced
@@ -12,6 +12,7 @@ compared with those of the repository, so the scripts have to be of the commit o
 --jobs <n>  runs side by side, of all archives together (default: a quarter of the threads); one editor runs at a time
 --keep      leaves the temporary directory, with the logs, the traces and the screenshots
 --no-trace  tests without the trace, on Linux without strace too
+--no-device leaves out the runs that draw, for a machine without a graphics driver; on Linux with --no-trace only
 """
 
 import argparse
@@ -1060,15 +1061,15 @@ def finish(futures, when_done=lambda future: None):
                 pending.add(following)
 
 
-def check_editors(packages, optional, unopened):
+def check_editors(packages, runs, optional, unopened):
     """One after another: they share the graphics memory."""
     for package in packages:
-        for check in (*RUNS["editor"], check_files_and_start, functools.partial(check_after_the_runs, optional=optional, unopened=unopened)):
+        for check in (*runs["editor"], check_files_and_start, functools.partial(check_after_the_runs, optional=optional, unopened=unopened)):
             run_check(check, package)
 
 
-def check_packages(pool, archives, root, is_traced):
-    """Every run of every package is a task of the pool, but for the editors, which are one."""
+def check_packages(pool, archives, root, is_traced, runs):
+    """Every run of every package is a task of the pool, but for the editors, which are one; runs is RUNS or a part of it."""
     optional, unopened = read_list(OPTIONAL_LIST), read_list(UNOPENED_LIST)
     unpacking = [pool.submit(Package, os.path.abspath(archive), root, index, is_traced) for index, archive in enumerate(archives)]
     finish(unpacking)
@@ -1076,9 +1077,9 @@ def check_packages(pool, archives, root, is_traced):
 
     editors = [package for package in packages if package.program == "editor"]
     others = [package for package in packages if package.program != "editor"]
-    futures = [pool.submit(check_editors, editors, optional, unopened)] if editors else []
+    futures = [pool.submit(check_editors, editors, runs, optional, unopened)] if editors else []
     owners = {}
-    for checks in itertools.zip_longest(*([(check, package) for check in (*RUNS[package.program], check_files_and_start)] for package in others)):
+    for checks in itertools.zip_longest(*([(check, package) for check in (*runs[package.program], check_files_and_start)] for package in others)):
         for check, package in filter(None, checks):
             future = pool.submit(run_check, check, package)
             owners[future] = package
@@ -1116,6 +1117,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=max(1, get_thread_count() // 4), help="runs side by side (default: a quarter of the threads)")
     parser.add_argument("--keep", action="store_true", help="leave the temporary directory")
     parser.add_argument("--no-trace", action="store_true", help="test without strace")
+    parser.add_argument("--no-device", action="store_true", help="leave out the runs that draw")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs is 1 or more")
@@ -1124,12 +1126,16 @@ def main():
 
     is_linux = sys.platform.startswith("linux")
     is_traced = is_linux and not args.no_trace
+    if is_traced and args.no_device:
+        raise SystemExit("--no-device needs --no-trace: the trace compares the files with what the runs that draw open")
     if is_traced and shutil.which("strace") is None:
         raise SystemExit("strace is not installed: install it, or give --no-trace")
     if os.name == "posix" and not hasattr(os, "waitid"):
         raise SystemExit("Python 3.13 or newer is needed on macOS (os.waitid)")
     if not is_traced:
         print("No trace: " + ("--no-trace" if args.no_trace else "strace is of Linux"))
+    if args.no_device:
+        print("NOT TESTED: whether the programs draw (--no-device). Test the archives on a machine with a graphics driver.")
     for module in ("PIL", "numpy"): # the screenshots are read with them, here and in the verify scripts
         if importlib.util.find_spec(module) is None:
             raise SystemExit(f"the Python module {module} is not installed")
@@ -1146,7 +1152,7 @@ def main():
     os.mkdir(root, 0o700)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs)
     try:
-        check_packages(pool, args.archives, root, is_traced)
+        check_packages(pool, args.archives, root, is_traced, {program: [] for program in RUNS} if args.no_device else RUNS)
         for failure in Report.failures:
             print(f"FAIL {failure}")
         print(f"{Report.check_count - len(Report.failures)} of {Report.check_count} checks passed in {time.monotonic() - started:.0f} s with {args.jobs} jobs", flush=True)

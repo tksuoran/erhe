@@ -366,14 +366,8 @@ that the user starts.
    a fetch was run without a network only (its staging directory is in the user root); the USD parts are compiled, not run.
 4b. Done on Linux: the fixes of the review of 3 and 4. Checked with a read-only package in a directory with a non-ASCII name and with
    `ERHE_USER_DIRECTORY` in a clone: a shipped file and the user's are one asset, and nothing is written into the package.
-   To check on Windows (the manifest and the command line are not built or run there):
-   - with MSVC and clang-cl, `mt.exe -inputresource:<program>.exe;#1 -out:con` shows `activeCodePage` UTF-8 and still the
-     `requestedExecutionLevel` of the linker, for the four programs;
-   - the package in a directory whose name is outside the ANSI code page, such as one in Japanese, starts, compiles its shaders, and opens a scene that
-     `--scene` names with such a path; `hextiles --screenshot` and `bfxr --open` take one too;
-   - a window on a scaled display is as sharp and as large as before;
-   - the Asset Browser opens the user's files when the package or `%LOCALAPPDATA%` is reached through a junction or `subst`;
-   - `erhe_asset_store_tests`, for the URI that `immutable_read_only` makes of a path with a drive letter.
+   Checked on Windows with MSVC: the manifests, a package and user directory with a Japanese name, junctions and `subst`,
+   `erhe_asset_store_tests`. Left: the manifests of a clang-cl build, and whether a window on a scaled display is sharp.
 5. Done on Linux: version 0.1.0 (D2), `--version`, the first log line (R6), the hextiles title and bfxr's About.
 6. Done: notices (R11), `License.txt`, `res/NOTICES.md` (P17).
 6b. Done on Linux: XXH32 from its specification, the BRDFs, the specular anti-aliasing kernels
@@ -401,8 +395,10 @@ that the user starts.
 11. Done, not run on GitHub: `release.yml` (R16), `scripts/release_check.py`, "Releases" in `doc/building.md`, the changelog
     rule of `doc/README.md`. Left:
     - check: a run by hand gives nine archives and `SHA256SUMS` (with Linux alone selected, three, before step 9);
-    - `package_verify.py` has not run on a hosted macOS or Windows runner (no GPU is promised there, and the Windows runner has no
-      Vulkan driver);
+    - `package_verify.py` has not run on a hosted macOS or Windows runner. The Windows job runs it with `--no-device`, since that
+      runner has no Vulkan driver: run the whole script on its archives on a real machine. No GPU is promised on the macOS one;
+    - without a usable Vulkan driver a program ends with a line in its log only, so a double click shows nothing: the user
+      rules whether a message box names the cause before the first release;
     - the `### Programs` group of 0.1.0 is in `CHANGELOG.md` under `[Unreleased]`: rename the section before the first tag,
       and drop from its first sentence a platform that has no package yet.
 12. Final pass: `ctest` and the whole verify scripts on the commit; the hands-on row of "Package test" on the

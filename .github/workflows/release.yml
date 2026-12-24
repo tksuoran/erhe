@@ -262,10 +262,10 @@ jobs:
       - name: Package
         run: py -3 scripts\package.py --manual "%RUNNER_TEMP%\manual\manual.html"
 
-      # cmd expands no wildcard
+      # The runner has no Vulkan driver. cmd expands no wildcard.
       - name: Test the packages
         shell: bash
-        run: py -3 scripts/package_verify.py build_release_windows/packages/*.zip
+        run: py -3 scripts/package_verify.py --no-device build_release_windows/packages/*.zip
 
       - name: Upload the packages
         uses: actions/upload-artifact@v7
