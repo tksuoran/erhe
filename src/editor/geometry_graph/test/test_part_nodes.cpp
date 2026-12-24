@@ -8,6 +8,8 @@
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_part_list.hpp"
 #include "level/kit_profile.hpp"
+#include "level/kit_ring_wall.hpp"
+#include "level/kit_shape_checks.hpp"
 #include "level/test/kit_mesh_bits.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -951,6 +953,144 @@ TEST(Geometry_graph_parts, a_bored_plate_has_a_point_of_the_bore_to_each_of_the_
             builder.set_slot(1);
             editor::add_kit_bored_plate(builder, points, count, editor::get_kit_texture_seam_point(place, rim), editor::get_kit_flat_frame(place));
         })) << is_lying;
+    }
+}
+
+// A room around an axis out of its middle, with a doorway and two arrow slits over each other; and a round one, whose doorway is wider
+// than a side, so that its faces have corners of their own.
+TEST(Geometry_graph_parts, a_ring_wall_has_openings_through_it)
+{
+    class Case
+    {
+    public:
+        nlohmann::json outer;
+        nlohmann::json inner;
+        nlohmann::json doorway;
+        nlohmann::json slits;
+        GEO::index_t   facet_count;
+    };
+    const nlohmann::json circle{"a = 2 * pi * (i - 5) / 12", "r = 2", "r * sin(a); r * cos(a)"};
+    const nlohmann::json inside{"a = 2 * pi * (i - 5) / 12", "r = 1.6", "r * sin(a); r * cos(a)"};
+    for (const Case& entry : {
+        // 8 lines through the wall in 6 bands: 86 faces, 14 in the openings' sides and 24 level ones.
+        Case{
+            .outer       = {"2; 2", "2; -1.5", "-1.5; -1.5", "-1.5; 2"},
+            .inner       = {"1.7; 1.7", "1.7; -1.2", "-1.2; -1.2", "-1.2; 1.7"},
+            .doorway     = {"-0.5; 0; 2", "-0.5; 0; 1.7", "0.5; 2; 2", "0.5; 2; 1.7"},
+            .slits       = {"low = 1 + 1.25 * i", "2; low; 0.25", "1.85; low; 0.0625", "1.7; low; 0.25", "2; low + 0.75; -0.25", "1.85; low + 0.75; -0.0625", "1.7; low + 0.75; -0.25"},
+            .facet_count = 124
+        },
+        // Two corners lie beside the doorway outside and in it inside, so 12 lines join 14 points: 50 faces, 2 sides and 40 level ones.
+        Case{
+            .outer       = circle,
+            .inner       = inside,
+            .doorway     = {"-0.9; 0; sqrt(4 - 0.81)", "-0.9; 0; sqrt(2.56 - 0.81)", "0.9; 2; sqrt(4 - 0.81)", "0.9; 2; sqrt(2.56 - 0.81)"},
+            .slits       = {"if lt(i, 0): 0; 0; 0"},
+            .facet_count = 92
+        }
+    }) {
+        Loft_case            wall;
+        Geometry_graph_node& frame   = wall.test.add("frame", {{"form", 1}, {"origin", {0.25f, 0.5f, -0.75f}}, {"direction", {0.6f, 0.0f, 0.8f}}});
+        Geometry_graph_node& outer   = wall.test.add("formula_profile", {{"count", (entry.outer == circle) ? 12 : 1}, {"rows", entry.outer}});
+        Geometry_graph_node& inner   = wall.test.add("formula_profile", {{"count", (entry.outer == circle) ? 12 : 1}, {"rows", entry.inner}});
+        Geometry_graph_node& doorway = wall.test.add("formula_points", {{"rows", entry.doorway}});
+        Geometry_graph_node& slits   = wall.test.add("formula_points", {{"rows", entry.slits}, {"count", 2}});
+        Geometry_graph_node& high    = wall.test.add("float", {{"value", 4.0f}});
+        Geometry_graph_node& part    = wall.test.add("ring_wall", {{"clearance", 0.1f}, {"slot", 1}});
+        wall.test.connect(frame,   part, 0);
+        wall.test.connect(outer,   part, 1);
+        wall.test.connect(inner,   part, 2);
+        wall.test.connect(high,    part, 4);
+        wall.test.connect(doorway, part, 5);
+        wall.test.connect(slits,   part, 6);
+        const Bits bits = wall.run(part);
+
+        std::vector<editor::Kit_wall_opening> openings;
+        const std::vector<glm::vec3>          sides = doorway.get_output(0).get_points()->positions;
+        const auto                            plan  = [](const glm::vec3& point) { return glm::vec2{point.x, point.z}; };
+        openings.push_back({.jambs = {{{.outer = plan(sides[0]), .inner = plan(sides[1])}, {.outer = plan(sides[2]), .inner = plan(sides[3])}}}, .low_y = 0.0f, .high_y = 2.0f});
+        const std::vector<glm::vec3> through = slits.get_output(0).get_points()->positions;
+        for (std::size_t k = 0; k < through.size(); k += 6) {
+            openings.push_back({
+                .jambs = {{
+                    {.outer = plan(through[k]),     .inner = plan(through[k + 2]), .throat = plan(through[k + 1])},
+                    {.outer = plan(through[k + 3]), .inner = plan(through[k + 5]), .throat = plan(through[k + 4])}
+                }},
+                .low_y  = through[k].y,
+                .high_y = through[k + 3].y
+            });
+        }
+        const editor::Kit_ring_wall given{
+            .outer = outer.get_output(0).get_profile()->points, .inner = inner.get_output(0).get_profile()->points, .high_y = 4.0f, .openings = openings, .clearance = 0.1f
+        };
+        const Kit_frame place = editor::make_kit_frame_turned(glm::vec3{0.25f, 0.5f, -0.75f}, glm::vec3{0.6f, 0.0f, 0.8f});
+        EXPECT_EQ(bits, build([&](Kit_mesh_builder& builder) {
+            builder.set_slot(1);
+            editor::add_kit_ring_wall(builder, place, given);
+        }));
+        Kit_mesh_builder builder;
+        editor::add_kit_ring_wall(builder, Kit_frame{}, given);
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        const editor::Kit_mesh_report report = editor::check_kit_mesh(mesh);
+        EXPECT_TRUE(report.is_valid()) << editor::describe_kit_mesh_problem(report);
+        EXPECT_EQ(mesh.facets.nb(), entry.facet_count);
+    }
+}
+
+TEST(Geometry_graph_parts, points_that_make_no_ring_wall_are_refused)
+{
+    constexpr std::size_t c_inner_slot    = 2;
+    constexpr std::size_t c_openings_slot = 5;
+    constexpr std::size_t c_splayed_slot  = 6;
+    const nlohmann::json  nought  = nlohmann::json::object();
+    const nlohmann::json  inner{"1.7; 1.7", "1.7; -1.7", "-1.7; -1.7", "-1.7; 1.7"};
+    const nlohmann::json  doorway{"-0.5; 0; 2", "-0.5; 0; 1.7", "0.5; 0.5; 2", "0.5; 0.5; 1.7"};
+    for (const auto& [slot, rows, parameters, message] : std::initializer_list<std::tuple<std::size_t, nlohmann::json, nlohmann::json, const char*>>{
+        {c_openings_slot, doorway,                                                          nought,                               ""},
+        {c_inner_slot,    {"1.7; 1.7", "1.7; -1.7", "-1.7; -1.7"},                          nought,                               "The inner outline has 3 points and the outer one 4"},
+        {c_inner_slot,    {"1.7; 1.7", "-1.7; 1.7", "-1.7; -1.7", "1.7; -1.7"},             nought,                               "The inner outline does not run counter-clockwise around the axis"},
+        {c_inner_slot,    {"1.7; 1.7", "2; -1.7", "-1.7; -1.7", "-1.7; 1.7"},               nought,                               "The inner outline reaches the outer one at the point 2"},
+        {c_openings_slot, doorway,                                                          {{"low_y", 1.0f}},                    "The wall has no height"},
+        {c_openings_slot, doorway,                                                          {{"low_y", 0.25f}},                   "The opening 1 goes from the height 0 to 0.5, in a wall from 0.25 to 1"},
+        {c_openings_slot, doorway,                                                          {{"high_y", 0.500005f}},              "The heights 0.5 and 0.500005 are nearly one"},
+        {c_openings_slot, doorway,                                                          {{"clearance", -1.0f}},               "The clearance is -1"},
+        {c_openings_slot, {"-0.5; 0; 2", "-0.5; 0; 1.7", "0.5; 0.5; 2"},                    nought,                               "The 3 points of the openings are no whole number of 4"},
+        {c_openings_slot, {"-0.5; 0; 2", "-0.5; 0.25; 1.7", "0.5; 0.5; 2", "0.5; 0.5; 1.7"}, nought,                              "The points 0 to 1 of the openings, counted from 0, are not at one height"},
+        {c_openings_slot, {"0.5; 0; 2", "0.5; 0; 1.7", "-0.5; 0.5; 2", "-0.5; 0.5; 1.7"},   nought,                               "The opening 1 does not run counter-clockwise from its first side to its second"},
+        {c_openings_slot, {"-0.5; 0; 1.7", "-0.5; 0; 2", "0.5; 0.5; 1.7", "0.5; 0.5; 2"},   nought,                               "The opening 1 does not go from the outer face to the inner one"},
+        {c_openings_slot, {"-0.5 + i / 2; 0; 2", "-0.5 + i / 2; 0; 1.7", "0.5 + i / 2; 0.5; 2", "0.5 + i / 2; 0.5; 1.7"}, {{"count", 2}}, "Two openings overlap on the outer face"},
+        {c_openings_slot, {"-2; 0; 2", "-1.7; 0; 1.7", "0.5; 0.5; 2", "0.5; 0.5; 1.7"},     {{"clearance", 0.0f}},                "Two points of the outer face are one"},
+        {c_openings_slot, {"1 / i; 0; 0"},                                                  nought,                               "The points of the openings have no output"},
+        {c_splayed_slot,  doorway,                                                          nought,                               "The 4 points of the splayed openings are no whole number of 6"},
+        {c_splayed_slot,  {"-0.5; 0; 2", "-0.5; 0; 2.5", "-0.5; 0; 1.7", "0.5; 0.5; 2", "0.5; 0.5; 1.8", "0.5; 0.5; 1.7"}, nought,  "The opening 1 has its middle point outside the wall"}
+    }) {
+        const bool           is_inner = slot == c_inner_slot;
+        nlohmann::json       fields   = parameters;
+        const int            count    = fields.value("count", 1);
+        fields.erase("count");
+        Part_graph           test;
+        Geometry_graph_node& part = test.add("ring_wall", fields);
+        test.connect(test.add("formula_profile", {{"rows", {"2; 2", "2; -2", "-2; -2", "-2; 2"}}}), part, 1);
+        test.connect(test.add("formula_profile", {{"rows", is_inner ? rows : inner}}),              part, c_inner_slot);
+        if (!is_inner) {
+            test.connect(test.add("formula_points", {{"rows", rows}, {"count", count}}), part, slot);
+        }
+        test.graph.evaluate();
+        const std::vector<std::string> warnings = part.get_warnings();
+        EXPECT_EQ(warnings.empty(), std::string_view{message}.empty()) << message;
+        EXPECT_TRUE(warnings.empty() || (warnings.front().find(message) != std::string::npos)) << warnings.front();
+        EXPECT_EQ(part.get_output(0).get_part()->get_part_count(), warnings.empty() ? 1u : 0u);
+    }
+    Part_graph           test;
+    Geometry_graph_node& part = test.add("ring_wall");
+    test.graph.evaluate();
+    EXPECT_EQ(part.get_warnings(), std::vector<std::string>{"The wall has no outer outline"});
+    test.connect(test.add("formula_profile", {{"rows", {"2; 2", "2; -2", "-2; -2", "-2; 2"}}}), part, 1);
+    test.graph.evaluate();
+    EXPECT_EQ(part.get_warnings(), std::vector<std::string>{"The wall has no inner outline"});
+    for (const nlohmann::json& bad : {nlohmann::json{{"slot", 16}}, nlohmann::json{{"clearance", "wide"}}, nlohmann::json{{"high y", 1.0f}}}) {
+        EXPECT_FALSE(part.refuse_parameters(bad).empty()) << bad;
     }
 }
 

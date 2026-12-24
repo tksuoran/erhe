@@ -16,6 +16,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
+#include <span>
 #include <tuple>
 #include <utility>
 
@@ -47,6 +49,14 @@ constexpr std::size_t c_plate_outline_slot = 1;
 constexpr std::size_t c_plate_bore_slot    = 2;
 constexpr std::size_t c_plate_low_y_slot   = 3;
 constexpr std::size_t c_plate_high_y_slot  = 4;
+
+constexpr std::size_t c_wall_frame_slot    = 0;
+constexpr std::size_t c_wall_outer_slot    = 1;
+constexpr std::size_t c_wall_inner_slot    = 2;
+constexpr std::size_t c_wall_low_y_slot    = 3;
+constexpr std::size_t c_wall_high_y_slot   = 4;
+constexpr std::size_t c_wall_openings_slot = 5;
+constexpr std::size_t c_wall_splayed_slot  = 6;
 
 constexpr const char* c_along_names[] = {"Middle", "Longest cell", "Profile"};
 constexpr const char* c_along_tooltip =
@@ -685,6 +695,170 @@ auto Bored_plate_part_node::read_fields(const nlohmann::json& in) -> std::string
 }
 
 void Bored_plate_part_node::read_parameters(const nlohmann::json& in)
+{
+    if (const std::string refusal = read_fields(in); !refusal.empty()) {
+        note_refused_parameters(refusal);
+        return;
+    }
+    mark_dirty();
+}
+
+// Ring_wall_part_node
+
+Ring_wall_part_node::Ring_wall_part_node()
+    : Shown_text_node{"Ring Wall"}
+{
+    make_input_pin(Geometry_pin_key::mat4_value,  "frame");
+    make_input_pin(Geometry_pin_key::profile,     "outer");
+    make_input_pin(Geometry_pin_key::profile,     "inner");
+    make_input_pin(Geometry_pin_key::float_value, "low y");
+    make_input_pin(Geometry_pin_key::float_value, "high y");
+    make_input_pin(Geometry_pin_key::points,      "openings");
+    make_input_pin(Geometry_pin_key::points,      "splayed openings");
+    make_output_pin(Geometry_pin_key::part, "part");
+}
+
+auto Ring_wall_part_node::get_wall() const -> Kit_ring_wall
+{
+    return Kit_ring_wall{
+        .low_y     = get_input(c_wall_low_y_slot ).get_float(m_low_y),
+        .high_y    = get_input(c_wall_high_y_slot).get_float(m_high_y),
+        .clearance = m_clearance
+    };
+}
+
+auto Ring_wall_part_node::read_openings(const std::size_t slot, std::vector<Kit_wall_opening>& out_openings) const -> std::string
+{
+    const std::string_view                   name   = get_input_pins()[slot].get_name();
+    const std::shared_ptr<const Point_cloud> points = get_input(slot).get_points();
+    if (!points) {
+        return is_linked(get_input_pins()[slot]) ? fmt::format("The points of the {} have no output", name) : std::string{};
+    }
+    const std::size_t             side_count = (slot == c_wall_splayed_slot) ? 3 : 2; // points through the wall
+    const std::vector<glm::vec3>& positions  = points->positions;
+    if ((positions.size() % (2 * side_count)) != 0) {
+        return fmt::format("The {} points of the {} are no whole number of {}", positions.size(), name, 2 * side_count);
+    }
+    for (std::size_t first = 0; first < positions.size(); first += 2 * side_count) {
+        Kit_wall_opening opening{.low_y = positions[first].y, .high_y = positions[first + side_count].y};
+        for (std::size_t side = 0; side < 2; ++side) {
+            const std::span<const glm::vec3> through = std::span<const glm::vec3>{positions}.subspan(first + (side * side_count), side_count);
+            if (!std::ranges::all_of(through, [&through](const glm::vec3& point) { return point.y == through.front().y; })) {
+                return fmt::format("The points {} to {} of the {}, counted from 0, are not at one height", first + (side * side_count), first + ((side + 1) * side_count) - 1, name);
+            }
+            const auto get_plan = [](const glm::vec3& point) { return glm::vec2{point.x, point.z}; };
+            opening.jambs[side] = Kit_wall_jamb{
+                .outer  = get_plan(through.front()),
+                .inner  = get_plan(through.back()),
+                .throat = (side_count == 3) ? std::optional<glm::vec2>{get_plan(through[1])} : std::nullopt
+            };
+        }
+        out_openings.push_back(opening);
+    }
+    return {};
+}
+
+void Ring_wall_part_node::evaluate(Geometry_graph&)
+{
+    pull_inputs();
+    const std::shared_ptr<const Kit_profile> outer = get_input(c_wall_outer_slot).get_profile();
+    const std::shared_ptr<const Kit_profile> inner = get_input(c_wall_inner_slot).get_profile();
+    const glm::mat4                          frame = get_input(c_wall_frame_slot).get_mat4();
+    std::vector<Kit_wall_opening>            openings;
+    std::string refusal = !outer ? std::string{"The wall has no outer outline"} : (!inner ? std::string{"The wall has no inner outline"} : std::string{});
+    for (const std::size_t slot : {c_wall_openings_slot, c_wall_splayed_slot}) {
+        if (refusal.empty()) {
+            refusal = read_openings(slot, openings);
+        }
+    }
+    if (refusal.empty() && !is_kit_part_transform(frame)) {
+        refusal = "The frame mirrors or flattens";
+    }
+    std::shared_ptr<const Kit_ring_wall_part> block;
+    if (refusal.empty()) {
+        block   = std::make_shared<const Kit_ring_wall_part>(outer, inner, std::move(openings), get_wall());
+        refusal = check_kit_ring_wall(block->get_wall());
+    }
+    set_output(0, make_part_payload(std::move(refusal), std::move(block), frame, m_slot));
+}
+
+void Ring_wall_part_node::make_shown(Shown& out) const
+{
+    out.inputs.resize(c_wall_splayed_slot + 1);
+    out.inputs[c_wall_frame_slot] = is_linked(get_input_pins()[c_wall_frame_slot]) ? "linked" : "identity";
+    for (const std::size_t slot : {c_wall_outer_slot, c_wall_inner_slot}) {
+        out.inputs[slot] = get_point_text(get_input(slot).get_profile(), "none");
+    }
+    for (const std::size_t slot : {c_wall_openings_slot, c_wall_splayed_slot}) {
+        out.inputs[slot] = get_point_text(std::shared_ptr<const Point_cloud>{get_input(slot).get_points()}, "none");
+    }
+    show_part_refusal(get_output(0).get_part(), out.warnings);
+}
+
+void Ring_wall_part_node::imgui()
+{
+    show_input_text(c_wall_frame_slot);
+    show_input_text(c_wall_outer_slot);
+    ImGui::SetItemTooltip("%s", "Points (x, z) of the frame around its y, counter-clockwise seen from above");
+    show_input_text(c_wall_inner_slot);
+    ImGui::SetItemTooltip("%s", "A point for each point of the outer outline, in the same order");
+    const Kit_ring_wall wall = get_wall();
+    bool is_changed = graph_input_row(get_input_pins()[c_wall_low_y_slot], "low y", m_low_y, wall.low_y);
+    is_changed = graph_input_row(get_input_pins()[c_wall_high_y_slot], "high y", m_high_y, wall.high_y) || is_changed;
+    show_input_text(c_wall_openings_slot);
+    ImGui::SetItemTooltip(
+        "%s",
+        "Four points each: the first side from the outer face to the inner one at the opening's low height, then the second side at its\n"
+        "high one. The second side is counter-clockwise from the first, seen from above"
+    );
+    show_input_text(c_wall_splayed_slot);
+    ImGui::SetItemTooltip("%s", "Six points each: a side goes by way of a point inside the wall. No point of the outlines stays in them");
+    graph_parameter_row("Clearance");
+    is_changed = ImGui::DragFloat("##clearance", &m_clearance, 0.005f, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp) || is_changed;
+    ImGui::SetItemTooltip("%s", "Points of the outlines nearer to the side of an opening than this are left out");
+    is_changed = slot_imgui("Slot", m_slot, 0) || is_changed;
+    if (is_changed) {
+        mark_dirty();
+    }
+    graph_show_warnings(get_shown().warnings);
+}
+
+void Ring_wall_part_node::write_parameters(nlohmann::json& out) const
+{
+    out["low_y"]     = m_low_y;
+    out["high_y"]    = m_high_y;
+    out["clearance"] = m_clearance;
+    out["slot"]      = m_slot;
+}
+
+auto Ring_wall_part_node::refuse_parameters(const nlohmann::json& in) const -> std::string
+{
+    Ring_wall_part_node read;
+    return read.read_fields(in);
+}
+
+auto Ring_wall_part_node::read_fields(const nlohmann::json& in) -> std::string
+{
+    float            low_y     = m_low_y;
+    float            high_y    = m_high_y;
+    float            clearance = m_clearance;
+    int              slot      = m_slot;
+    Kit_field_reader reader{in};
+    reader.read_float ("low_y",     low_y);
+    reader.read_float ("high_y",    high_y);
+    reader.read_float ("clearance", clearance);
+    reader.read_int_in("slot",      0, c_last_kit_part_slot, slot);
+    if (std::string refusal = reader.finish(); !refusal.empty()) {
+        return refusal;
+    }
+    m_low_y     = low_y;
+    m_high_y    = high_y;
+    m_clearance = clearance;
+    m_slot      = slot;
+    return {};
+}
+
+void Ring_wall_part_node::read_parameters(const nlohmann::json& in)
 {
     if (const std::string refusal = read_fields(in); !refusal.empty()) {
         note_refused_parameters(refusal);

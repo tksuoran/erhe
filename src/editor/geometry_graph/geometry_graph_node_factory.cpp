@@ -121,6 +121,7 @@ constexpr Node_type c_node_types[] = {
     { "loft",                   &make_node<Loft_part_node> },
     { "sweep",                  &make_node<Sweep_part_node> },
     { "bored_plate",            &make_node<Bored_plate_part_node> },
+    { "ring_wall",              &make_node<Ring_wall_part_node> },
     { "faces",                  &make_node<Faces_part_node> },
     { "weld",                   &make_node<Weld_part_node> },
     { "transform_part",         [](App_context&) -> Node { return std::make_shared<Transform_node>(Geometry_pin_key::part); } },

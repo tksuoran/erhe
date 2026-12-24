@@ -591,7 +591,7 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `index`, as a float in [minimum, maximum) and as a whole number with both
   ends included); `frame` (a mat4 from an origin and one of the level kit's
   frame makers, `level/kit_frame.hpp`).
-- **Parts**: `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `faces`, `weld`, `transform_part`, `repeat_part` and
+- **Parts**: `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `ring_wall`, `faces`, `weld`, `transform_part`, `repeat_part` and
   `switch_part` pass a `part`, a shared list of level kit block calls (`doc/editor/level_kit_shapes.md`
   "Part lists"). Links join in link order, and no mesh is made until
   `part_to_geometry`, or the `shape_output` of a group, runs the list on one
@@ -608,6 +608,7 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   cover it once. The two ends may have slots of their own.
 - **Lofts, sweeps and bored plates**: `loft`, `sweep` and `bored_plate` ("Lofts,
   sweeps and bored plates" below) make a part of a list of points.
+- **Ring wall**: `ring_wall` makes the wall around a room, with openings ("Ring wall" below).
 - **Faces and weld**: `faces` makes a part of facets over a list of points, and
   `weld` makes one skin of several parts ("Faces" below).
 - **Beams**: a `box` from 0 to a length along x, in a `frame` of the form
@@ -803,6 +804,27 @@ make no solid, or one that is inside out, give no part and a warning.
 - `bored_plate` is `add_kit_bored_plate()` of an outline (x, z) around the frame's y,
   between two heights. The round bore has a point in the direction of each point of
   the outline, so an outline by an angle needs no second list.
+
+### Ring wall
+
+The `ring_wall` node is `add_kit_ring_wall()` in its `frame`
+(`doc/editor/level_kit_shapes.md` "Building blocks"): the wall of a tower, a silo or a room
+of any plan, with doorways, windows and arrow slits through it. The node sorts the corners and
+the sides of the openings around the axis and joins the two faces, so no formula has to.
+
+- `outer` and `inner` are profiles of (x, z) points around the frame's y, counter-clockwise
+  seen from above, with a point of the one for each of the other. An outline may be concave
+  as long as each of its points is seen from the axis. The wall goes from `low y` to `high y`.
+- `openings` is a list with four points for each opening: its first side at its low height,
+  outer point and inner point, then its second side at its high one. The second side is
+  counter-clockwise from the first, by less than half a turn.
+- `splayed openings` has six points for each: both sides go by way of a point inside the wall.
+  No corner of the outlines stays in such an opening; a corner in one of `openings` stays over
+  and under it.
+- Rows of one opening over each other are openings of the same (x, z) points.
+- Corners nearer to the side of an opening than `clearance` (0.05 m by default) are left out.
+- An opening that overlaps another, leaves the wall or runs the other way, two heights nearly
+  one, and outlines that touch give no part and a warning. A list without points is no opening.
 
 ### Faces
 
@@ -1680,7 +1702,7 @@ src/editor/geometry_graph/
         group_value                       -- one instance value of a group node ("Instance values")
         instance_nodes                    -- distribute points / instance on points / realize
         join_geometry_node
-        loft_nodes                        -- loft, sweep and bored plate, as kit parts
+        loft_nodes                        -- loft, sweep, bored plate and ring wall, as kit parts
         outline_pieces                    -- the convex pieces of a concave outline, of extrusion and loft
         lattice_node                      -- doc/editor/lattice_deform_geometry_node.md
         math_node

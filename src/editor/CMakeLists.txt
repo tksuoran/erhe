@@ -572,6 +572,8 @@ erhe_target_sources_grouped(
     level/kit_mesh_builder.hpp
     level/kit_random.cpp
     level/kit_random.hpp
+    level/kit_ring_wall.cpp
+    level/kit_ring_wall.hpp
     level/kit_handle_kind.hpp
     level/kit_handle_drag_input.cpp
     level/kit_handle_drag_input.hpp

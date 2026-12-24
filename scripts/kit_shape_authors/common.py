@@ -54,7 +54,7 @@ class For_each:
 
     def formulas(self, rows, width=340, position=(340, 340)):
         """Formulas in the body over i and the inputs of the group."""
-        inputs = {"i": self.i, **{name: self.inputs[name] for name in self.sources}}
+        inputs = {"i": self.i, **{name: ("bool", self.inputs[name]) if type_name == "bool" else self.inputs[name] for name, (type_name, _) in self.sources.items()}}
         return self.shape.formulas(position, inputs, rows, width=width)
 
     def boxes(self, *specs):

@@ -3461,4 +3461,296 @@ def author_window_wall(editor):
     return shape
 
 
-AUTHORS = {"architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}
+def author_tower(editor):
+    shape = Shape_author(editor, "Tower", part="ring_wall")
+    shape.image_zoom = 0.3
+    profile = shape.choice((0, 0), "profile", "Plan", ("round", "square"))
+    # In meters: the doorway and the agent fix the least width, whatever the module.
+    width = shape.length((0, 420), "width", "Outer width above the batter", 3.0, (2.5, 16.0), (3.0, 6.0, 0.5), scale="meters")
+    height = shape.length((0, 840), "height", "Height of the top floor", 1.5, (3.5, 30.0), (1.2, 3.0, 0.1), scale="wall_heights")
+    batter = shape.input((0, 1260), name="batter", type="float", default=4.0, description="Outward slope of the walls below the door's head", unit="degrees",
+                         min=0.0, max=10.0, derive={"min": 0.0, "max": 8.0, "step": 0.5})
+    wall = shape.length((0, 1680), "wall", "Wall thickness", 0.4, (0.2, 0.7), (0.3, 0.6, 0.05), scale="meters")
+    opening_width = shape.input((0, 2100), name="opening_width", type="float", default=1.2, description="Clear width of the doorway", unit="m", min=0.8, max=1.8)
+    opening_height = shape.input((0, 2520), name="opening_height", type="float", default=2.2, description="Clear height of the doorway, under the lintel", unit="m",
+                                 min=2.0, max=3.4)
+    top = shape.choice((0, 2940), "top", "Top: a crenellated parapet, or flat for stacking", ("battlement", "flat"))
+    slit_rows = shape.seeded_int((0, 3360), "slit_rows", "Rows of arrow slits above the doorway, as many as the height has room for", 1, (0, 2), (0, 2))
+    shape.seed((-300, 0))
+
+    # The plan is a polygon: 15 or 18 sides, three to a merlon with one across the front, or four. Corner k of it lies at the angle
+    # (2 * k + start) * pi / sides from the front (+Z) toward +X, at the distance `corner` from the axis for a wall at 1.
+    plan = shape.formulas((340, 0), {"profile": ("int", profile), "width": width, "wall": wall, "opening_width": opening_width}, [
+        "bool is_round = eq(profile, 0)",
+        "radius = width / 2",
+        "inner = radius - wall",
+        "int sides = select(is_round, 3 * clamp(round(pi * width / 1.6), 5, 6), 4)",
+        "int start = 1 - sides + sides % 2",
+        "corner = select(is_round, 1, sqrt(2))",
+        "inscribe = select(is_round, cos(pi / sides), 1)",       # a side's distance from the axis over its corners'
+        "door_half = opening_width / 2",
+        "cut_half = door_half + 0.04"                            # the wall's cut is wider than the doorway's frame
+    ], width=480)
+    # single() in the rows of `slits`: a comparison decides how many rows of slits fit under the corbels or the top floor.
+    levels = shape.formulas((340, 1000), {"top": ("int", top), "height": height, "batter": batter, "opening_height": opening_height, "slit_rows": ("int", slit_rows)}, [
+        "bool battlement = eq(top, 0)",
+        "cut = opening_height + single(0.1)",                    # the head of the wall's cut and of the battered base
+        "soffit = height - single(0.3)",                         # the ceiling inside and the parapet's underside
+        "wall_top = height - 0.18",                              # inside the top floor
+        "corbel = min(single(0.4), single(soffit - cut) - single(0.2))",
+        "lintel = min(0.3, 0.5 * (soffit - cut))",
+        "lean = cut * tan(rad(batter))",                         # the batter's reach at the ground
+        "limit = select(battlement, single(soffit - corbel) - single(0.15), soffit - single(0.2))",
+        "first_top = single(cut + single(0.4)) + single(0.9)",
+        "second_top = single(single(cut + single(0.4)) + 1.5) + single(0.9)",
+        "int slits = min(slit_rows, le(first_top, limit) + le(second_top, limit))"
+    ], width=620)
+    around = plan.take("corner", sides="int", start="int")
+    on_wall = plan.take("radius", "inner", "cut_half", is_round="bool")
+
+    def distance(lateral, scale):
+        """How far a point of a wall line at `scale` lies from the axis toward the wall's front, `lateral` along the wall from it."""
+        return f"select(is_round, sqrt(max({scale} ^ 2 - ({lateral}) ^ 2, 0)), {scale})"
+
+    outer, inner = [shape.formula_profile((1000, 400 * n), {**around, "scale": plan[scale]}, [
+        "angle = (2 * i + start) * pi / sides",
+        "r = scale * corner",
+        "r * sin(angle); r * cos(angle)"
+    ], count=plan["sides"]) for n, scale in enumerate(("radius", "inner"))]
+    # The doorway: its side at -X from the outer face to the inner one on the ground, then that at +X at the head of the cut.
+    doorway = shape.formula_points((1000, 800), {**on_wall, "cut": levels["cut"]}, [
+        "outside = " + distance("cut_half", "radius"),
+        "inside = " + distance("cut_half", "inner"),
+        "-cut_half; 0; outside",
+        "-cut_half; 0; inside",
+        "cut_half; cut; outside",
+        "cut_half; cut; inside"
+    ], width=560)
+    # Arrow slits: on a round tower a sixth of a turn to either side of the ways left and right, those at the front where the doorway
+    # leaves them room; on a square one two in each side and the back. Points 0 to 2 are the first side, outer, narrowest and inner.
+    slit_count = shape.formulas((680, 1300), {**plan.take(is_round="bool"), "slits": ("int", levels["slits"])}, ["int slits_around = select(is_round, 4, 6)", "int count = slits_around * slits"], width=300)
+    slits = shape.formula_points((1000, 1300), {**on_wall, "wall": wall, "cut": levels["cut"], "slits": ("int", levels["slits"])}, [
+        "int row = i % slits",
+        "int at = floor(i / slits)",
+        "inner_half = min(0.22, 0.2 * inner)",
+        "front_outer = asin(cut_half / radius) + 0.14 / radius + asin(0.14 / radius)",   # the angle a slit at the front needs
+        "front_inner = asin(cut_half / inner) + 0.14 / inner + asin(inner_half / inner)",
+        "bool there = or(not(is_round), or(eq(at % 3, 0), lt(max(front_outer, front_inner), pi / 3)))",
+        "turn = select(is_round, (at - 2 + ge(at, 2)) * pi / 3, select(ge(at, 2), floor(at / 2), -1) * pi / 2)",
+        "along = select(is_round, 0, (at % 2 - 0.5) * inner)",
+        "int through = j % 3",
+        "lateral = along + select(lt(j, 3), -1, 1) * select(eq(through, 0), 0.14, select(eq(through, 1), 0.045, inner_half))",
+        "scale = select(eq(through, 0), radius, select(eq(through, 1), radius - 0.4 * wall, inner))",
+        "out = " + distance("lateral", "scale"),
+        "low = cut + 0.4 + 1.5 * row",
+        "if there: lateral * cos(turn) + out * sin(turn); select(lt(j, 3), low, low + 0.9); out * cos(turn) - lateral * sin(turn)"
+    ], count=slit_count["count"], around=6, width=860)
+    shape.part_node("ring_wall", (1900, 0), {"outer": outer, "inner": inner, "high y": levels["wall_top"], "openings": doorway, "splayed openings": slits},
+                    node=shape.part, clearance=0.07)
+
+    # The battered base from one side of the doorway's frame to the other: a plinth course and the batter over it, whose back lies in
+    # the wall. Its ends are in the jamb stones; the plan's corners between them go from -X around the back to +X.
+    base = shape.formulas((680, 1900), {**plan.take("radius", "door_half", sides="int", start="int", is_round="bool"), "cut": levels["cut"], "lean": levels["lean"]}, [
+        "slope = cut - 0.42",                                    # its height
+        "sink = max(min(0.025, 0.15 * lean / slope), 0.005)",
+        "back = radius - sink",
+        "rise = min(0.15, sink * slope / max(lean, 0.000001))",
+        "foot = radius + lean + 0.07",
+        "end_x = door_half + 0.14",
+        "end_angle = atan2(end_x, " + distance("end_x", "back") + ") + 0.07 / radius",
+        "int last = floor((end_angle * sides / pi - start) / 2) + 1",    # the corner beside the end at +X
+        "int rings = 2 * (sides - last) - sides % 2 + 2",
+        "frame_front = " + distance("end_x", "foot") + " + 0.06"  # the doorway's frame stands out of the plinth
+    ], width=620)
+    base_points = shape.formula_points((1300, 1900), {**around, **plan.take("radius", is_round="bool"), "cut": levels["cut"], "lean": levels["lean"],
+                                                      **base.take("back", "foot", "rise", "end_x", last="int")}, [
+        "angle = (2 * (last + n - 2 - i) + start) * pi / sides",
+        "bool at_end = or(eq(i, 0), eq(i, n - 1))",
+        "r = select(or(eq(j, 0), eq(j, 4)), back, select(eq(j, 3), radius + lean, foot))",
+        "y = select(lt(j, 2), 0, select(eq(j, 2), 0.35, select(eq(j, 3), 0.42, cut + rise)))",
+        "x = select(at_end, select(eq(i, 0), -end_x, end_x), r * corner * sin(angle))",
+        "x; y; select(at_end, " + distance("end_x", "r") + ", r * corner * cos(angle))"
+    ], count=base["rings"], around=5, width=700)
+    long_loft = {"map": "along", "around": "widest_cell", "along": "longest_cell"}
+    battered = shape.part_node("loft", (2100, 1900), {"points": base_points}, ring_points=5, cells="2 * or(eq(i, 0), eq(i, n - 2))",
+                               pieces=[["3", "4", "0"], ["3", "0", "1"], ["3", "1", "2"]], **long_loft)
+    # The string course over it, around the whole tower.
+    course_points = shape.formula_points((1300, 2600), {**around, "radius": plan["radius"], "cut": levels["cut"]}, [
+        "angle = (2 * (n - 1 - i) + start) * pi / sides",
+        "r = corner * select(or(eq(j, 0), eq(j, 3)), radius - 0.03, radius + 0.06)",
+        "r * sin(angle); cut + select(eq(j, 0), -0.02, select(eq(j, 1), 0.02, select(eq(j, 2), 0.09, 0.15))); r * cos(angle)"
+    ], count=plan["sides"], around=4, width=700)
+    course = shape.part_node("loft", (2100, 2600), {"points": course_points}, ring_points=4, first_end="loop", last_end="loop", slot=1, **long_loft)
+
+    # The doorway's surround: two jamb stones through the batter, and a gabled lintel on them.
+    door = shape.formulas((1300, 3200), {**plan.take("radius", "door_half", is_round="bool"), "opening_height": opening_height, "lintel": levels["lintel"]}, [
+        "jamb = door_half + 0.28",
+        "lintel_end = jamb + 0.07",
+        "jamb_back = " + distance("jamb", "radius") + " - 0.05",  # inside the wall's face at the stone's outer edge
+        "lintel_back = " + distance("lintel_end", "radius") + " - 0.05",
+        "jamb_top = opening_height + lintel / 2",
+        "jamb_left = -jamb",
+        "door_left = -door_half",
+        "high = opening_height + lintel",
+        "peak = high + lintel / 2"
+    ], width=460)
+    stones = [shape.box((2100, 3200 + 520 * n), (low, 0.0, door["jamb_back"]), (high, door["jamb_top"], base["frame_front"]), map_mode="along", map_axis="y", slot=1)
+              for n, (low, high) in enumerate(((door["jamb_left"], door["door_left"]), (plan["door_half"], door["jamb"])))]
+
+    def solid(position, points, bands, ring_points, node=None, **parameters):
+        """The flat faces over bands between rings of points, and the polygons at its two ends, as a loft has them."""
+        ends = [f"{k}" for k in reversed(range(ring_points))], [f"{ring_points} * n + {k}" for k in range(ring_points)]
+        return shape.faces(position, points, {}, [
+            f"int a = {ring_points} * i + j",
+            f"int b = {ring_points} * i + (j + 1) % {ring_points}",
+            f"a; b; b + {ring_points}; a + {ring_points}",
+            *(f"if and(eq(i, n - 1), eq(j, 0)): {'; '.join(end)}" for end in ends)
+        ], node=node, count=bands, around=ring_points, width=420, map="planar", edges="around_faces", **parameters)
+
+    lintel_points = shape.formula_points((1750, 4300), {**door.take("lintel_end", "lintel_back", "high", "peak"), "low": opening_height, "front": base["frame_front"]}, [
+        "z = select(i, front + 0.04, lintel_back)",
+        "-lintel_end; low; z",
+        "lintel_end; low; z",
+        "lintel_end; high; z",
+        "0; peak; z",
+        "-lintel_end; high; z"
+    ], count=2, width=380)
+    lintel = solid((2300, 4300), lintel_points, 1, 5, slot=1)
+
+    # The top floor behind the parapet, or a flat course a little proud of the wall.
+    head = shape.formulas((1300, 5000), {"width": width, **plan.take("radius", "corner", is_round="bool", sides="int"), "height": height}, [
+        "outer = radius + 0.25",
+        "walk = outer - 0.35",                                   # the inside of the parapet
+        "sill = height + 1",
+        "int crenels = clamp(round(single(width / single(2.6))), 1, 6)",     # on a side of a square tower; single(): a count
+        "crenel = 2 / (1.6 * (crenels + 1) + crenels)",          # its width, where the tower's half width is 1
+        "merlon = 1.6 * crenel",
+        "int merlons = select(is_round, sides / 3, 4 * crenels)",
+        "spread = corner * sides * sin(pi / sides) / pi",       # the plan's length around over that of a circle
+        "int between = clamp(round(single(width / 0.75)) - 1, 1, 7)",        # corbels on a side between those at the corners
+        "int corbels = select(is_round, sides, 4 * (between + 1))"
+    ], width=560)
+    def turned(y, inputs, rows):
+        """The tower's plan carried up through rows of (scale, y, slot of the band below), between a ceiling and a floor. The texture takes a
+        scale for the radius of a circle as long as the plan."""
+        rings = shape.formula_profile((1650, y), {"spread": head["spread"], "height": height, "soffit": levels["soffit"], **inputs}, [f"spread * ({scale}); {top_y}; {slot}" for scale, top_y, slot in rows])
+        corners = shape.formula_points((1950, y), {"spread": head["spread"], **around}, [
+            "angle = (2 * j + start) * pi / sides",
+            "r = corner * p.x / spread",
+            "r * sin(angle); p.y; r * cos(angle)"
+        ], over=rings, around=plan["sides"], width=320)
+        return shape.part_node("loft", (2300, y), {"points": corners, "ring points": plan["sides"], "profile": rings}, along="profile", first_slot=0, last_slot=2)
+
+    floor = turned(5000, head.take("outer", "walk", "sill"), [
+        ("outer", "soffit", 1), ("outer", "height", 1), ("outer", "sill", 0), ("walk", "sill", 1), ("walk", "height", 0)
+    ])
+    flat = turned(5600, {"radius": plan["radius"]}, [("radius + 0.04", "soffit", 1), ("radius + 0.04", "height", 1)])
+
+    # A merlon follows the parapet: over three corners of a round tower, around each corner of a square one and straight between.
+    with shape.for_each((2300, 6200), "Merlons", "faces", head["merlons"], **around, **plan.take(is_round="bool"), **head.take("outer", "walk", "sill", "crenel", "merlon", crenels="int")) as each:
+        run = each.formulas([
+            "int side = floor(i / crenels)",
+            "int nth = i % crenels",                             # along a side, 0 at the corner
+            "int rings = select(or(is_round, eq(nth, 0)), 3, 2)",
+            "int bands = rings - 1",
+            "angle = select(is_round, 2 * floor(sides / 2) + 6 * i + start, 2 * side + start) * pi / sides",   # of the first corner
+            "turn = (side - 1) * pi / 2",                        # the direction out of the side
+            "from = nth * (crenel + merlon)",
+            "top = sill + 0.76",
+            "peak = sill + 0.9"
+        ], width=560)
+
+        def rings(y, points):
+            return shape.formula_points((1000, y), {
+                "is_round": ("bool", each.inputs["is_round"]), "sides": ("int", each.inputs["sides"]), **{name: each.inputs[name] for name in ("corner", "outer", "walk", "sill", "merlon")},
+                **run.take("angle", "turn", "from", "top", "peak", nth="int")
+            }, [
+                "int t = n - 1 - i",                             # from the run's last point back to its first
+                "at = angle + select(is_round, t * 2 * pi / sides, 0)",
+                "along = select(is_round, 0, select(eq(nth, 0), max(t - 1, 0), from / merlon + t) * merlon)",
+                "before = select(or(is_round, nth + t), 0, merlon)",      # around the corner, on the side before
+                "x = corner * sin(at) + along * cos(turn) - before * sin(turn)",
+                "z = corner * cos(at) - along * sin(turn) - before * cos(turn)",
+                *(f"({r}) * x; {y_}; ({r}) * z" for r, y_ in points)
+            ], count=run["rings"], width=700)
+
+        body = rings(340, [("walk + 0.02", "sill"), ("outer - 0.02", "sill"), ("outer - 0.02", "top"), ("walk + 0.02", "top")])
+        solid((1900, 340), body, run["bands"], 4, node=each.part)
+        coping = shape.part_node("loft", (1900, 1100), {"points": rings(1100, [("walk - 0.04", "top"), ("outer + 0.04", "top"), ("outer + 0.04", "top + 0.056"),
+                                                                              ("(walk + outer) / 2", "peak"), ("walk - 0.04", "top + 0.056")])}, ring_points=5, slot=1, **long_loft)
+        shape.link(coping, each.output, "part")
+        shape.placed[each.output] = (2400, 340)
+    merlons = each.node
+
+    # The corbels under it: one at each corner, and along a square tower's sides, with a nose that slopes back to the wall.
+    with shape.for_each((2300, 6800), "Corbels", "loft", head["corbels"], **around, **plan.take("radius", is_round="bool"), between=("int", head["between"]), **levels.take("soffit", "corbel")) as each:
+        points = shape.formula_points((340, 700), {"k": ("int", each.i), **{name: (type_name, each.inputs[name]) for name, type_name in (
+            ("corner", "float"), ("sides", "int"), ("start", "int"), ("radius", "float"), ("is_round", "bool"), ("between", "int"), ("soffit", "float"), ("corbel", "float"))}}, [
+            "int side = select(is_round, k, floor(k / (between + 1)))",
+            "int nth = select(is_round, 0, k % (between + 1))",  # along a side, 0 at the corner
+            "angle = (2 * side + start) * pi / sides",
+            "turn = select(nth, (side - 1) * pi / 2, angle)",    # the way out
+            "along = 2 * nth / (between + 1)",
+            "x = radius * (corner * sin(angle) + along * cos(turn))",
+            "z = radius * (corner * cos(angle) - along * sin(turn))",
+            # Its sides stay inside the wall at their back and under the parapet at their nose.
+            "half = select(is_round, clamp(0.4 * radius * sin(pi / sides), 0.08, 0.3), 0.09)",
+            "bend = half * select(nth, 0, tan(pi / sides))",
+            "back = 0.06 + bend",
+            "reach = 0.25 * select(or(is_round, nth), 1, sqrt(2)) - bend - 0.05",
+            "lateral = select(i, -half, half)",
+            "out = select(lt(j, 2), -back, reach)",
+            "x + lateral * cos(turn) + out * sin(turn); select(or(eq(j, 0), eq(j, 3)), soffit + 0.03, soffit - corbel * select(eq(j, 1), 1, 0.3)); z - lateral * sin(turn) + out * cos(turn)"
+        ], count=2, around=4, width=860)
+        shape.part_node("loft", (1400, 700), {"points": points}, node=each.part, ring_points=4, slot=1, **long_loft)
+        shape.placed[each.output] = (1800, 700)
+    crown = shape.part_node("switch_part", (2700, 5000), {"index": top, "option 0": floor, "option 1": flat})
+    shape.join_option(crown, 0, merlons, each.node)
+
+    shape.shape_output(
+        (3500, 0), (3100, 0), shape.part,
+        id="architecture.tower", kit="architecture", display_name="Tower",
+        description="Medieval tower segment, round or square, standing at its origin: a plinth and a battered base under a string "
+                    "course, a doorway in a stone surround at the front (+Z) into the hollow inside, rows of splayed arrow slits away "
+                    "from the side connectors, and a walkable top floor at the height behind a parapet on corbels with coped merlons, "
+                    "or a flat top a further segment stands on.",
+        tags=["walkable", "obstacle", "opening", "tower", "medieval", "size:3x3x1.5"], material_slots=["wall", "trim", "floor"],
+        normal_style="smooth_with_hard_edges", hard_edge_angle=30.0, default_shading="smooth", collision="triangle_mesh", origin_rule="base_contains_origin"
+    )
+    shape.show_parts(battered, course, *stones, lintel, crown)
+    x, y = 3100, 700
+    shape.base_and_top((x, y), height)
+    # Walls joined to the sides end inside the tower's wall. single(): the checks print the width inside.
+    reach = shape.formulas((2700, 700), {"width": width, "height": height, "wall": wall, "opening_width": opening_width, "opening_height": opening_height,
+                                         **plan.take("inner", "inscribe"), "walk": head["walk"]}, [
+        "right = (width - wall) / 2",
+        "left = -right",
+        "inside = single(width - 2 * wall)",
+        "least_inside = single(opening_width + single(0.4))",
+        "least_height = single(single(opening_height + single(0.1)) + single(0.8))",
+        "room = 2 * inner * inscribe",
+        "walkway = 2 * walk * inscribe"
+    ], width=460)
+    shape.connector((x, y + 420), "opening_front", SIDES["+z"], at=("z", base["frame_front"]))
+    shape.connector((x, y + 630), "left", SIDES["-x"], at=("x", reach["left"]))
+    shape.connector((x, y + 840), "right", SIDES["+x"], at=("x", reach["right"]))
+    shape.connector((x, y + 1050), "back", SIDES["-z"], at=("z", reach["left"]))
+    shape.check((x, y + 1300), "combination", "less", "the inside, {a} m wide, is narrower than the doorway's {c} m and 0.4 m", reach["inside"], reach["least_inside"], opening_width)
+    shape.check((x, y + 1600), "combination", "less", "height {a} m leaves no top floor above the doorway's {c} m and 0.9 m", height, reach["least_height"], opening_height)
+    agent = shape.add("agent", (2700, 2000))
+    for n, (what, than, size, need) in enumerate((("width", "narrower", opening_width, CLEAR_WIDTH), ("height", "lower", opening_height, CLEAR_HEIGHT))):
+        shape.check((x, y + 1900 + 300 * n), "walkability", "less", f"opening {what} {{a}} m is {than} than the agent's {{b}} m", size, (agent, need))
+    shape.check((x, y + 2500), "walkability", "less", "the inside is narrower than the agent's {b} m", reach["room"], (agent, CLEAR_WIDTH))
+    walkway = shape.check((x, y + 2800), "walkability", "less", "the walkway is narrower than the agent's {b} m", reach["walkway"], (agent, CLEAR_WIDTH))
+    shape.link(levels["battlement"], walkway, "only if")
+
+    shape.from_base_handle(height, "+y")
+    for side in ("+x", "-x"):
+        shape.handle(opening_width, side, "inside", kind="line", at=(0.5, 0.15, 1.0))
+    shape.from_base_handle(opening_height, "+y", at=(0.5, 0.5, 1.0))
+    for side in ("+x", "-x"):
+        shape.handle(width, side, kind="line", at=(0.5, 0.6, 0.5))
+    return shape
+
+
+AUTHORS = {"architecture.tower": author_tower, "architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}

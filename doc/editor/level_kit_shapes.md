@@ -322,6 +322,19 @@ may be sheared and scaled) says where a part stands; the makers
   the rim wall and the bore wall two lofts mapped around, each from its own
   ring's length, and the two faces between them flat strips mapped by
   `map_planar()`.
+- `add_kit_ring_wall()` (`kit_ring_wall.hpp`) is an upright wall around a room, between
+  an outer and an inner outline of equally many corners, each once around the axis, with
+  openings through it (the tower's wall).
+  - An opening has two jambs and a height from and to. A jamb is straight, or goes by way of
+    a throat between the faces (an arrow slit). Openings of equal jambs are over each other.
+  - Each face takes the corners of its outline and the jambs in the order of their angles
+    around the axis, without the corners nearer to a jamb than the clearance or inside an
+    opening with a throat. So the two faces may have different counts. They are joined
+    through the wall at each jamb, and at each corner that both have on the same side of the
+    jambs; the level faces between two such lines are quads or `add_band()` triangles.
+  - Every height at which an opening starts or ends goes all around, so faces share points.
+  - The faces map around, each by its own length and a whole number of tiles, t down from the
+    top; a jamb by `ruled` strips, and the level faces by `map_planar()`.
 - `Kit_mesh_builder::add_strip()` joins two rows of added vertices of equal
   count with quads, a triangle where a row repeats a vertex (a fan), open or
   closed; its facets take the parameters of their vertices, or `ruled` ones (s
@@ -1244,11 +1257,8 @@ Closed, overlapping parts:
   out of the wall, which a further segment stands on by base on top.
 
 The walkway is 0.1 m narrower than the wall's outer face all around. The
-doorway's clear box holds no vertex at any value. The wall's rings hold the
-plan's corners but those within 0.07 m of a jamb or inside a slit, and the
-jambs; a facet through the wall joins the two rings at each jamb and at each
-corner both rings have on the same side of the doorway, and the level faces
-between such lines are quads or `add_band()` strips.
+doorway's clear box holds no vertex at any value. The wall is
+`add_kit_ring_wall()` ("Building blocks") with a clearance of 0.07 m.
 
 - Refused combinations: an inside narrower than the doorway and 0.4 m, and a
   height less than the doorway's and 0.9 m. Walkability (R2.10): the doorway
@@ -1260,7 +1270,8 @@ between such lines are quads or `add_band()` strips.
   top is a walkable floor (an island of its own until stairs reach it).
 
 1524 triangles at the defaults (round, battlement top, one row of four
-slits), at most 1940 (square, 16 m wide, two rows); more than 10 parts.
+slits), at most 1940 (square, 16 m wide, two rows); more than 10 parts. Built from
+`res/editor/kit_shapes/architecture.tower.json`.
 
 ### Roof
 
@@ -3642,7 +3653,7 @@ Derive ranges: `form` all values, `length` 3 - 8 m (step 0.5), `beam`
 degrees (5), `sleepers` both values. `length` and `heel` are in the default mask.
 
 At the default seed it has 488 triangles (budget 520); the most is 512 (a
-rowboat with four thwarts).
+rowboat with four thwarts). Built from `res/editor/kit_shapes/harbour.boat.json`.
 
 ## Light kit
 

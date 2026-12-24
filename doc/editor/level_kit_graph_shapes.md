@@ -76,7 +76,7 @@ with one `shape_output` node.
 - The order of the links to `shape_output` says nothing: property mappings are
   listed by property, detail counts by parameter and supplies by connector and
   property. Two detail counts on one input and two equal mappings are refused.
-- `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `faces`, `weld`,
+- `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `ring_wall`, `faces`, `weld`,
   `transform_part`, `repeat_part` and `switch_part` make the mesh
   (`doc/editor/level_kit_shapes.md` "Part lists").
 - `extrusion` takes a concave outline with its convex `pieces`, each a list of
@@ -299,8 +299,8 @@ the last bit of points that nearly coincide.
 
 `architecture.arch`, `architecture.battlement`, `architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`,
 `architecture.entablature`, `architecture.pediment`, `architecture.pillar`, `architecture.railing`,
-`architecture.roof`, `architecture.spiral_stairs`, `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`,
-`architecture.wall`, `architecture.window_wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.crane`,
+`architecture.roof`, `architecture.spiral_stairs`, `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`, `architecture.tower`,
+`architecture.wall`, `architecture.window_wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.boat`, `harbour.crane`,
 `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`, `industrial.pipe`,
 `industrial.tank`, `industrial.truss`, `industrial.vent`, `light.garland`, `light.lamp_post`, `light.lantern`,
 `machine.bearing`, `machine.bevel_gear`, `machine.bolt`, `machine.cam`, `machine.camshaft`,
@@ -441,6 +441,13 @@ roof), the mean of two runs or more:
 | window wall | 16.7 | 18.2 |
 | garland | 21.8 | 23.2 |
 | roof | 21.2 | 25.4 |
+
+The boat (a skiff) and the tower (a square one), the mean of two runs:
+
+| Shape | C++ | File |
+|---|---|---|
+| boat | 18.0 | 23.2 |
+| tower | 36.7 | 39.5 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

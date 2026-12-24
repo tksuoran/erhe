@@ -77,17 +77,24 @@ are under "Decisions".
 
 ### Next steps
 
-63 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+65 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
 Units 0 to 6 are built (0 to 5 reviewed by Fable), and the first batch of unit 7. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
 1. **Units 7 to 11**; the Fable review of unit 6 comes with that of unit 7. The shapes that remain
    are those of `shape.id` in `src/editor/level/*.cpp` without a file in
-   `res/editor/kit_shapes/`. Three of unit 5's list wait:
-   - `architecture.tower` for a block of its wall (unit 7);
-   - `traversal.rope_bridge` and `ruin.broken_pillar` for unit 8: their
-     generators draw random numbers.
+   `res/editor/kit_shapes/`: 39, each in one unit.
+   - Unit 7: `architecture.tunnel`, which draws nothing and was in no unit's list; and
+     `architecture.column`, whose order with leaves waits for the leaf node of unit 9.
+   - Unit 8, 12 seeded shapes: `harbour.buoy`, `cargo`, `mooring`, `pier`; `industrial.antenna`;
+     `light.fire`; `prop.signpost`; `ruin.broken_pillar`, `broken_wall`, `cracked_floor`,
+     `rubble`; `traversal.rope_bridge`.
+   - Unit 9, its pilots: `nature.rock`, `nature.tree`.
+   - Unit 10, the other 23 of `nature`: `bamboo`, `basalt_columns`, `blocky_tree`,
+     `boulder_cluster`, `bush`, `cliff`, `dune`, `grass_tuft`, `ground_patch`, `hill`, `land_mass`,
+     `leaf_plant`, `log`, `palm`, `palm_clump`, `palm_shrub`, `rock_arch`, `rock_spire`, `shell`,
+     `shore`, `stepping_stone`, `succulent`, `water` (the one of them that draws nothing).
 
 The brief of a batch in short: about eight shapes per `sonnet` coder; port only
 with nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, the
@@ -140,15 +147,13 @@ disk.
    - `faces` alone: `basic.wedge`, `basic.stairs`; with boxes, lofts and extrusions: `architecture.battlement`, `pediment` (rows of `hard`), `entablature` (`first_edge`), `stairs` (the flight's body), `machine.bolt` (the helix is `given`);
    - `faces` and `weld`: `architecture.arch` (four `faces`, the vault's coordinates `given`), `roof` (hip and pyramid `unrolled`);
    - without `faces`: the spiral stairs, and the column's orders but the one with leaves.
-7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.
-   - built: `basic.stairs`, `wedge`; `architecture.arch`, `battlement`, `pediment`, `entablature`, `roof`, `spiral_stairs`, `stairs`, `window_wall` (its sums by `point_at`); `machine.bolt`. The `faces` and `weld` of the arch and the bolt have the `edges` choice `named`;
-   - open: the column, boat, tower and the other hand-built shapes. Still missing, by the same reading:
-   - `architecture.tower`: a block for its wall. It sorts the corners, door jambs and slit jambs of two rings by angle and joins rings of unequal counts by triangles; the rest are lathes, lofts, boxes and `faces`;
-   - `harbour.boat`: texture lengths over a grid, summed along each strake with the greatest of a band;
-   - `architecture.column`: the order with leaves waits for the leaf node (unit 9).
+7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt, tower, tunnel and others. The stairs fitting tool keeps its C++ step calculation.
+   - built: `basic.stairs`, `wedge`; `architecture.arch`, `battlement`, `pediment`, `entablature`, `roof`, `spiral_stairs`, `stairs`, `tower`, `window_wall` (its sums by `point_at`); `harbour.boat`; `machine.bolt`. The `faces` and `weld` of the arch and the bolt have the `edges` choice `named`;
+   - the tower's wall is the node `ring_wall`, whose block the C++ tower calls too. In formulas the order of the corners and jambs is a state carried from cell to cell, which the points, the texture, the facets and the level faces would each repeat for six bands and 28 cells, more points than a list takes;
+   - open: `architecture.tunnel`, by a reading `faces` (planar and `given`) and `weld`, with the lengths of its head as in the window wall; `architecture.column`: the order with leaves waits for the leaf node (unit 9).
 8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"). To compare a graph with it exactly, the draws of the generators go through one source that the comparison alone switches to the keyed form of the `random` node.
 9. **Nature nodes:** wind branches, leaf coordinates, leaf shell, rock form. Pilots: `nature.rock`, `nature.tree`.
-10. **24 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
+10. **23 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
 11. **Remove the C++ originals**, when the user says so ("Decisions"), and the final pass, which does not wait for that.
 
 ### Checks

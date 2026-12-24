@@ -1,0 +1,2662 @@
+{
+    "groups": [
+        {
+            "asset": {
+                "label": "Thwarts",
+                "links": [
+                    {
+                        "sink_node": 1,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "i",
+                        "sink_slot": 0,
+                        "source_node": 12,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "length",
+                        "sink_slot": 1,
+                        "source_node": 3,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "skin",
+                        "sink_slot": 2,
+                        "source_node": 4,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "total",
+                        "sink_slot": 3,
+                        "source_node": 5,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "half_beam",
+                        "sink_slot": 4,
+                        "source_node": 6,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "depth",
+                        "sink_slot": 5,
+                        "source_node": 7,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "lift",
+                        "sink_slot": 6,
+                        "source_node": 8,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "chine",
+                        "sink_slot": 7,
+                        "source_node": 9,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "rowboat",
+                        "sink_slot": 8,
+                        "source_node": 10,
+                        "source_pin": "bool",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 13,
+                        "sink_pin": "skiff",
+                        "sink_slot": 9,
+                        "source_node": 11,
+                        "source_pin": "bool",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low x",
+                        "sink_slot": 1,
+                        "source_node": 13,
+                        "source_pin": "left",
+                        "source_slot": 7
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low y",
+                        "sink_slot": 2,
+                        "source_node": 13,
+                        "source_pin": "under",
+                        "source_slot": 10
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low z",
+                        "sink_slot": 3,
+                        "source_node": 13,
+                        "source_pin": "far_side",
+                        "source_slot": 16
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high x",
+                        "sink_slot": 4,
+                        "source_node": 13,
+                        "source_pin": "right",
+                        "source_slot": 8
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high y",
+                        "sink_slot": 5,
+                        "source_node": 13,
+                        "source_pin": "seat",
+                        "source_slot": 9
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high z",
+                        "sink_slot": 6,
+                        "source_node": 13,
+                        "source_pin": "reach",
+                        "source_slot": 15
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "hi": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "lo": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "longest_ratio": 4.0,
+                            "map_axis": "z",
+                            "map_mode": "along",
+                            "map_space": "part",
+                            "offset": [
+                                0.0,
+                                0.0
+                            ],
+                            "quarter_turns": 0,
+                            "slot": 0
+                        },
+                        "type": "box",
+                        "x": 1500.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "part",
+                            "order": 0,
+                            "type": "part"
+                        },
+                        "type": "group_output",
+                        "x": 1840.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "count",
+                            "order": 0,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "length",
+                            "order": 1,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "skin",
+                            "order": 2,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "total",
+                            "order": 3,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 510.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "half_beam",
+                            "order": 4,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 680.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "depth",
+                            "order": 5,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 850.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "lift",
+                            "order": 6,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1020.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "chine",
+                            "order": 7,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1190.0
+                    },
+                    {
+                        "parameters": {
+                            "default": false,
+                            "name": "rowboat",
+                            "order": 8,
+                            "type": "bool"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1360.0
+                    },
+                    {
+                        "parameters": {
+                            "default": false,
+                            "name": "skiff",
+                            "order": 9,
+                            "type": "bool"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1530.0
+                    },
+                    {
+                        "parameters": {},
+                        "type": "for_each_index",
+                        "x": 0.0,
+                        "y": 1700.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "i",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "length",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "skin",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "total",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "half_beam",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "depth",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "lift",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "chine",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "rowboat",
+                                    "type": "bool",
+                                    "value": false
+                                },
+                                {
+                                    "name": "skiff",
+                                    "type": "bool",
+                                    "value": false
+                                }
+                            ],
+                            "rows": [
+                                "u = 0.22 + 0.56 * (i + 0.5) / total",
+                                "ahead = max(2 * u - 1, 0)",
+                                "astern = max(1 - 2 * u, 0)",
+                                "keel = depth * select(rowboat, 0.7 * ahead ^ 3 + 0.2 * astern ^ 3, select(skiff, 0.55 * ahead ^ 2, 0.6 * clamp((ahead + astern - 0.7) / 0.3, 0, 1)))",
+                                "rail = depth + lift * (1.4 * ahead ^ 2 + 0.8 * astern ^ 2)",
+                                "wide = half_beam * select(rowboat, max(sin(pi * (0.22 + 0.78 * u)), 0) ^ 0.75, select(skiff, max(sin(pi * (0.3 + 0.7 * u)), 0) ^ 0.6, min(1, 0.82 + 2.2 * min(u, 1 - u))))",
+                                "half = 0.035 * length",
+                                "left = length * (u - 0.5) - half",
+                                "right = left + 2 * half",
+                                "seat = keel + 0.62 * (rail - keel)",
+                                "under = seat - 0.6 * skin",
+                                "share = clamp((under - keel - skin) / (rail - keel - skin), 0, 1)",
+                                "int k = clamp(ceil(4 * share ^ (1 / 2.2)), 1, 4)",
+                                "between = (share - ((k - 1) / 4) ^ 2.2) / ((k / 4) ^ 2.2 - ((k - 1) / 4) ^ 2.2)",
+                                "out = select(rowboat, lerp(sin(pi / 8 * (k - 1)), sin(pi / 8 * k), between), chine + (1 - chine) * share)",
+                                "reach = out * wide * max(1 - skin / max(wide, 0.000001), 0.35) + 0.4 * skin",
+                                "far_side = -reach"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 900.0,
+                        "x": 340.0,
+                        "y": 340.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_3dcbc3461b8f900a"
+        },
+        {
+            "asset": {
+                "label": "Sleepers",
+                "links": [
+                    {
+                        "sink_node": 1,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "i",
+                        "sink_slot": 0,
+                        "source_node": 7,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "length",
+                        "sink_slot": 1,
+                        "source_node": 3,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "beam",
+                        "sink_slot": 2,
+                        "source_node": 4,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "aft_top",
+                        "sink_slot": 3,
+                        "source_node": 5,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "fore_top",
+                        "sink_slot": 4,
+                        "source_node": 6,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low x",
+                        "sink_slot": 1,
+                        "source_node": 8,
+                        "source_pin": "left",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "low z",
+                        "sink_slot": 3,
+                        "source_node": 8,
+                        "source_pin": "far_side",
+                        "source_slot": 5
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high x",
+                        "sink_slot": 4,
+                        "source_node": 8,
+                        "source_pin": "right",
+                        "source_slot": 2
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high y",
+                        "sink_slot": 5,
+                        "source_node": 8,
+                        "source_pin": "top",
+                        "source_slot": 3
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high z",
+                        "sink_slot": 6,
+                        "source_node": 8,
+                        "source_pin": "half",
+                        "source_slot": 4
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "hi": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "lo": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "longest_ratio": 4.0,
+                            "map_axis": "z",
+                            "map_mode": "along",
+                            "map_space": "part",
+                            "offset": [
+                                0.0,
+                                0.0
+                            ],
+                            "quarter_turns": 0,
+                            "slot": 0
+                        },
+                        "type": "box",
+                        "x": 900.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "part",
+                            "order": 0,
+                            "type": "part"
+                        },
+                        "type": "group_output",
+                        "x": 1240.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "count",
+                            "order": 0,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "length",
+                            "order": 1,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "beam",
+                            "order": 2,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "aft_top",
+                            "order": 3,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 510.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "fore_top",
+                            "order": 4,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 680.0
+                    },
+                    {
+                        "parameters": {},
+                        "type": "for_each_index",
+                        "x": 0.0,
+                        "y": 850.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "i",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "length",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "beam",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "aft_top",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "fore_top",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "x = length * (0.4 * i - 0.2)",
+                                "left = x - 0.02 * length",
+                                "right = x + 0.02 * length",
+                                "top = select(i, fore_top, aft_top)",
+                                "half = 0.42 * beam",
+                                "far_side = -half"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 340.0,
+                        "x": 340.0,
+                        "y": 340.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_c8712e610ab079bb"
+        }
+    ],
+    "label": "Boat",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "form",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "length",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "beam",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "sheer",
+            "sink_slot": 3,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "sleepers",
+            "sink_slot": 4,
+            "source_node": 7,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "length",
+            "sink_slot": 4,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "skin",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "skin",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "half_beam",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "half_beam",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "depth",
+            "sink_slot": 7,
+            "source_node": 9,
+            "source_pin": "depth",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "lift",
+            "sink_slot": 8,
+            "source_node": 9,
+            "source_pin": "lift",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "chine",
+            "sink_slot": 9,
+            "source_node": 9,
+            "source_pin": "chine",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "rowboat",
+            "sink_slot": 10,
+            "source_node": 9,
+            "source_pin": "rowboat",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "skiff",
+            "sink_slot": 11,
+            "source_node": 9,
+            "source_pin": "skiff",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "length",
+            "sink_slot": 2,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "skin",
+            "sink_slot": 3,
+            "source_node": 9,
+            "source_pin": "skin",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "half_beam",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "half_beam",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "depth",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "depth",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "lift",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "lift",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "chine",
+            "sink_slot": 7,
+            "source_node": 9,
+            "source_pin": "chine",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "rowboat",
+            "sink_slot": 8,
+            "source_node": 9,
+            "source_pin": "rowboat",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "skiff",
+            "sink_slot": 9,
+            "source_node": 9,
+            "source_pin": "skiff",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "over",
+            "sink_slot": 3,
+            "source_node": 11,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "points",
+            "sink_slot": 0,
+            "source_node": 12,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "skin",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "skin",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "bow",
+            "sink_slot": 5,
+            "source_node": 13,
+            "source_pin": "x",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "half_beam",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "half_beam",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "depth",
+            "sink_slot": 7,
+            "source_node": 9,
+            "source_pin": "depth",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "lift",
+            "sink_slot": 8,
+            "source_node": 9,
+            "source_pin": "lift",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "chine",
+            "sink_slot": 9,
+            "source_node": 9,
+            "source_pin": "chine",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "rowboat",
+            "sink_slot": 10,
+            "source_node": 9,
+            "source_pin": "rowboat",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "skiff",
+            "sink_slot": 11,
+            "source_node": 9,
+            "source_pin": "skiff",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "over",
+            "sink_slot": 3,
+            "source_node": 11,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "points",
+            "sink_slot": 1,
+            "source_node": 10,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "skiff",
+            "sink_slot": 9,
+            "source_node": 9,
+            "source_pin": "skiff",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "stem",
+            "sink_slot": 10,
+            "source_node": 9,
+            "source_pin": "stem",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "texture points",
+            "sink_slot": 2,
+            "source_node": 14,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "part",
+            "sink_slot": 0,
+            "source_node": 15,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "rowboat",
+            "sink_slot": 0,
+            "source_node": 9,
+            "source_pin": "rowboat",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "half_beam",
+            "sink_slot": 2,
+            "source_node": 9,
+            "source_pin": "half_beam",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "depth",
+            "sink_slot": 3,
+            "source_node": 9,
+            "source_pin": "depth",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "lift",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "lift",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "chine",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "chine",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "rowboat",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "rowboat",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "skiff",
+            "sink_slot": 7,
+            "source_node": 9,
+            "source_pin": "skiff",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 16,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "length",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "board",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "board",
+            "source_slot": 10
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "outline",
+            "sink_slot": 1,
+            "source_node": 17,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "front",
+            "sink_slot": 2,
+            "source_node": 18,
+            "source_pin": "front",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "back",
+            "sink_slot": 3,
+            "source_node": 18,
+            "source_pin": "back",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "half_beam",
+            "sink_slot": 2,
+            "source_node": 9,
+            "source_pin": "half_beam",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "depth",
+            "sink_slot": 3,
+            "source_node": 9,
+            "source_pin": "depth",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "lift",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "lift",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "chine",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "chine",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "rowboat",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "rowboat",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "skiff",
+            "sink_slot": 7,
+            "source_node": 9,
+            "source_pin": "skiff",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 16,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "length",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "board",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "board",
+            "source_slot": 10
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "outline",
+            "sink_slot": 1,
+            "source_node": 20,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "front",
+            "sink_slot": 2,
+            "source_node": 21,
+            "source_pin": "front",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "back",
+            "sink_slot": 3,
+            "source_node": 21,
+            "source_pin": "back",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "count",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "length",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "skin",
+            "sink_slot": 2,
+            "source_node": 9,
+            "source_pin": "skin",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "total",
+            "sink_slot": 3,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "half_beam",
+            "sink_slot": 4,
+            "source_node": 9,
+            "source_pin": "half_beam",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "depth",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "depth",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "lift",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "lift",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "chine",
+            "sink_slot": 7,
+            "source_node": 9,
+            "source_pin": "chine",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "rowboat",
+            "sink_slot": 8,
+            "source_node": 9,
+            "source_pin": "rowboat",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "skiff",
+            "sink_slot": 9,
+            "source_node": 9,
+            "source_pin": "skiff",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "heel",
+            "sink_slot": 4,
+            "source_node": 6,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "half_beam",
+            "sink_slot": 5,
+            "source_node": 9,
+            "source_pin": "half_beam",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "depth",
+            "sink_slot": 6,
+            "source_node": 9,
+            "source_pin": "depth",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "lift",
+            "sink_slot": 7,
+            "source_node": 9,
+            "source_pin": "lift",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "chine",
+            "sink_slot": 8,
+            "source_node": 9,
+            "source_pin": "chine",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "rowboat",
+            "sink_slot": 9,
+            "source_node": 9,
+            "source_pin": "rowboat",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 24,
+            "sink_pin": "skiff",
+            "sink_slot": 10,
+            "source_node": 9,
+            "source_pin": "skiff",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 25,
+            "sink_pin": "points",
+            "sink_slot": 0,
+            "source_node": 24,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 26,
+            "sink_pin": "heel",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 26,
+            "sink_pin": "sleeper",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "sleeper",
+            "source_slot": 9
+        },
+        {
+            "sink_node": 26,
+            "sink_pin": "lowest",
+            "sink_slot": 2,
+            "source_node": 25,
+            "source_pin": "x",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 26,
+            "sink_pin": "aft",
+            "sink_slot": 3,
+            "source_node": 25,
+            "source_pin": "y",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 26,
+            "sink_pin": "fore",
+            "sink_slot": 4,
+            "source_node": 25,
+            "source_pin": "z",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "translation",
+            "sink_slot": 1,
+            "source_node": 26,
+            "source_pin": "at",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "rotation",
+            "sink_slot": 2,
+            "source_node": 26,
+            "source_pin": "turn",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 19,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 22,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "in",
+            "sink_slot": 0,
+            "source_node": 23,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 28,
+            "sink_pin": "count",
+            "sink_slot": 0,
+            "source_node": 9,
+            "source_pin": "sleeper_count",
+            "source_slot": 8
+        },
+        {
+            "sink_node": 28,
+            "sink_pin": "length",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 28,
+            "sink_pin": "beam",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 28,
+            "sink_pin": "aft_top",
+            "sink_slot": 3,
+            "source_node": 26,
+            "source_pin": "aft_top",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 28,
+            "sink_pin": "fore_top",
+            "sink_slot": 4,
+            "source_node": 26,
+            "source_pin": "fore_top",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 27,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 28,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 30,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 31,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 31,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 32,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 32,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 33,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 33,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 29,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 34,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 34,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "edges": "by_angle"
+            },
+            "type": "weld",
+            "x": 4700.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0,
+                "derive": {},
+                "description": "Rowboat, skiff or barge",
+                "labels": [
+                    "rowboat",
+                    "skiff",
+                    "barge"
+                ],
+                "name": "form",
+                "order": 0,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 4.0,
+                "derive": {
+                    "by_default": true,
+                    "max": 8.0,
+                    "min": 3.0,
+                    "step": 0.5
+                },
+                "description": "Size along X",
+                "max": 12.0,
+                "min": 2.0,
+                "name": "length",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 1.4,
+                "derive": {
+                    "max": 1.8,
+                    "min": 1.2,
+                    "step": 0.1
+                },
+                "description": "Width amidships",
+                "max": 4.0,
+                "min": 0.8,
+                "name": "beam",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 0.15,
+                "derive": {
+                    "max": 0.3,
+                    "min": 0.0,
+                    "step": 0.05
+                },
+                "description": "How far the gunwale rises toward the ends",
+                "max": 0.3,
+                "min": 0.0,
+                "name": "sheer",
+                "order": 3,
+                "type": "float",
+                "unit": "ratio"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "default": 2,
+                "derive": {
+                    "max": 4,
+                    "min": 0
+                },
+                "description": "Thwarts across the hull",
+                "max": 4,
+                "min": 0,
+                "name": "thwarts",
+                "order": 4,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "default": 0.0,
+                "derive": {
+                    "by_default": true,
+                    "max": 25.0,
+                    "min": 0.0,
+                    "step": 5.0
+                },
+                "description": "How far the boat lies over toward +Z",
+                "max": 25.0,
+                "min": 0.0,
+                "name": "heel",
+                "order": 5,
+                "type": "float",
+                "unit": "degrees"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 2100.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "derive": {},
+                "description": "The two sleepers under the hull, or the hull on the ground",
+                "labels": [
+                    "none",
+                    "pair"
+                ],
+                "name": "sleepers",
+                "order": 6,
+                "text": "unless_default",
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 2520.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 7,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "form",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "length",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "beam",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "sheer",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "sleepers",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "bool rowboat = eq(form, 0)",
+                    "bool skiff = eq(form, 1)",
+                    "bool stem = not(eq(form, 2))",
+                    "half_beam = beam / 2",
+                    "depth = select(stem, 0.36, 0.3) * beam",
+                    "skin = clamp(0.03 * beam, 0.015, 0.05)",
+                    "lift = 0.25 * sheer * length",
+                    "chine = select(skiff, 0.82, 0.94)",
+                    "int sleeper_count = 2 * sleepers",
+                    "sleeper = sleepers * clamp(0.05 * beam, 0.04, 0.1)",
+                    "board = 1.5 * skin"
+                ]
+            },
+            "type": "formulas",
+            "width": 560.0,
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 99,
+                "inputs": [
+                    {
+                        "name": "length",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "skin",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "half_beam",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "depth",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lift",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "chine",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rowboat",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "skiff",
+                        "type": "bool",
+                        "value": false
+                    }
+                ],
+                "rows": [
+                    "int st = floor(i / 9)",
+                    "int q = i % 9",
+                    "u = st / 10",
+                    "ahead = max(2 * u - 1, 0)",
+                    "astern = max(1 - 2 * u, 0)",
+                    "keel = depth * select(rowboat, 0.7 * ahead ^ 3 + 0.2 * astern ^ 3, select(skiff, 0.55 * ahead ^ 2, 0.6 * clamp((ahead + astern - 0.7) / 0.3, 0, 1)))",
+                    "rail = depth + lift * (1.4 * ahead ^ 2 + 0.8 * astern ^ 2)",
+                    "wide = half_beam * select(rowboat, max(sin(pi * (0.22 + 0.78 * u)), 0) ^ 0.75, select(skiff, max(sin(pi * (0.3 + 0.7 * u)), 0) ^ 0.6, min(1, 0.82 + 2.2 * min(u, 1 - u))))",
+                    "t = q / 4 - 1",
+                    "up = select(rowboat, abs(t) ^ 2.2, max(2 * abs(t) - 1, 0))",
+                    "out = sign(t) * select(rowboat, sin(pi / 2 * abs(t)), min(2 * chine * abs(t), chine + (1 - chine) * (2 * abs(t) - 1)))",
+                    "y = keel + (rail - keel) * up",
+                    "z = wide * out",
+                    "end = skin * (eq(st, 0) - eq(st, 10))",
+                    "x = length * (u - 0.5)",
+                    "vec3 inside = x + end; y + skin * (1 - up); out * wide * max(1 - skin / max(wide, 0.000001), 0.35)",
+                    "x; y; z",
+                    "inside.x; inside.y; inside.z",
+                    "x; y; z",
+                    "inside.x; inside.y; inside.z",
+                    "inside.x; inside.y; inside.z"
+                ]
+            },
+            "type": "formula_points",
+            "width": 900.0,
+            "x": 1300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "count": 108,
+                "inputs": [
+                    {
+                        "name": "length",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "skin",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "half_beam",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "depth",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lift",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "chine",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rowboat",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "skiff",
+                        "type": "bool",
+                        "value": false
+                    }
+                ],
+                "rows": [
+                    "int st = floor(i / 9)",
+                    "int q = i % 9",
+                    "bool first = eq(q, 0)",
+                    "u = st / 10",
+                    "keel0 = select(first, keel, keel0)",
+                    "rail0 = select(first, rail, rail0)",
+                    "wide0 = select(first, wide, wide0)",
+                    "ahead = max(2 * u - 1, 0)",
+                    "astern = max(1 - 2 * u, 0)",
+                    "keel = depth * select(rowboat, 0.7 * ahead ^ 3 + 0.2 * astern ^ 3, select(skiff, 0.55 * ahead ^ 2, 0.6 * clamp((ahead + astern - 0.7) / 0.3, 0, 1)))",
+                    "rail = depth + lift * (1.4 * ahead ^ 2 + 0.8 * astern ^ 2)",
+                    "wide = half_beam * select(rowboat, max(sin(pi * (0.22 + 0.78 * u)), 0) ^ 0.75, select(skiff, max(sin(pi * (0.3 + 0.7 * u)), 0) ^ 0.6, min(1, 0.82 + 2.2 * min(u, 1 - u))))",
+                    "t = q / 4 - 1",
+                    "up = select(rowboat, abs(t) ^ 2.2, max(2 * abs(t) - 1, 0))",
+                    "out = sign(t) * select(rowboat, sin(pi / 2 * abs(t)), min(2 * chine * abs(t), chine + (1 - chine) * (2 * abs(t) - 1)))",
+                    "t_l = max(q - 1, 0) / 4 - 1",
+                    "up_l = select(rowboat, abs(t_l) ^ 2.2, max(2 * abs(t_l) - 1, 0))",
+                    "out_l = sign(t_l) * select(rowboat, sin(pi / 2 * abs(t_l)), min(2 * chine * abs(t_l), chine + (1 - chine) * (2 * abs(t_l) - 1)))",
+                    "t_r = min(q + 1, 8) / 4 - 1",
+                    "up_r = select(rowboat, abs(t_r) ^ 2.2, max(2 * abs(t_r) - 1, 0))",
+                    "out_r = sign(t_r) * select(rowboat, sin(pi / 2 * abs(t_r)), min(2 * chine * abs(t_r), chine + (1 - chine) * (2 * abs(t_r) - 1)))",
+                    "high0_o = rail0 - keel0 - 0",
+                    "high1_o = rail - keel - 0",
+                    "wide0_o = wide0",
+                    "wide1_o = wide",
+                    "far0_o = select(first, 0, far0_o) + sqrt((high0_o * (up - up_l)) ^ 2 + (wide0_o * (out - out_l)) ^ 2)",
+                    "far1_o = select(first, 0, far1_o) + sqrt((high1_o * (up - up_l)) ^ 2 + (wide1_o * (out - out_l)) ^ 2)",
+                    "side_y_o = high0_o * (up_r - up_l)",
+                    "side_z_o = wide0_o * (out_r - out_l)",
+                    "slip_o = (far1_o - far0_o) / max(sqrt(side_y_o ^ 2 + side_z_o ^ 2), 0.000001)",
+                    "step_y_o = keel - keel0 + (high1_o - high0_o) * up - slip_o * side_y_o",
+                    "step_z_o = (wide1_o - wide0_o) * out - slip_o * side_z_o",
+                    "along_o = select(first, select(gt(st, 1), along_o + most_o, 0), along_o)",
+                    "most_o = max(select(first, 0, most_o), sqrt((length / 10) ^ 2 + step_y_o ^ 2 + step_z_o ^ 2))",
+                    "high0_i = rail0 - keel0 - skin",
+                    "high1_i = rail - keel - skin",
+                    "wide0_i = wide0 * max(1 - skin / max(wide0, 0.000001), 0.35)",
+                    "wide1_i = wide * max(1 - skin / max(wide, 0.000001), 0.35)",
+                    "far0_i = select(first, 0, far0_i) + sqrt((high0_i * (up - up_l)) ^ 2 + (wide0_i * (out - out_l)) ^ 2)",
+                    "far1_i = select(first, 0, far1_i) + sqrt((high1_i * (up - up_l)) ^ 2 + (wide1_i * (out - out_l)) ^ 2)",
+                    "side_y_i = high0_i * (up_r - up_l)",
+                    "side_z_i = wide0_i * (out_r - out_l)",
+                    "slip_i = (far1_i - far0_i) / max(sqrt(side_y_i ^ 2 + side_z_i ^ 2), 0.000001)",
+                    "step_y_i = keel - keel0 + (high1_i - high0_i) * up - slip_i * side_y_i",
+                    "step_z_i = (wide1_i - wide0_i) * out - slip_i * side_z_i",
+                    "along_i = select(first, select(gt(st, 1), along_i + most_i, 0), along_i)",
+                    "most_i = max(select(first, 0, most_i), sqrt((length / 10 - skin * (eq(st, 1) + eq(st, 10))) ^ 2 + step_y_i ^ 2 + step_z_i ^ 2))",
+                    "if gt(st, 0): along_o; along_i"
+                ]
+            },
+            "type": "formula_profile",
+            "width": 900.0,
+            "x": 1300.0,
+            "y": 1100.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [],
+                "rows": [
+                    "if eq(i, n - 1): p.x; p.y; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 300.0,
+            "x": 2300.0,
+            "y": 1700.0
+        },
+        {
+            "parameters": {
+                "index": -1
+            },
+            "type": "point_at",
+            "x": 2700.0,
+            "y": 1700.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "skin",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "bow",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "half_beam",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "depth",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lift",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "chine",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rowboat",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "skiff",
+                        "type": "bool",
+                        "value": false
+                    }
+                ],
+                "rows": [
+                    "int st = floor(i / 9)",
+                    "int q = i % 9",
+                    "u = st / 10",
+                    "ahead = max(2 * u - 1, 0)",
+                    "astern = max(1 - 2 * u, 0)",
+                    "keel = depth * select(rowboat, 0.7 * ahead ^ 3 + 0.2 * astern ^ 3, select(skiff, 0.55 * ahead ^ 2, 0.6 * clamp((ahead + astern - 0.7) / 0.3, 0, 1)))",
+                    "rail = depth + lift * (1.4 * ahead ^ 2 + 0.8 * astern ^ 2)",
+                    "wide = half_beam * select(rowboat, max(sin(pi * (0.22 + 0.78 * u)), 0) ^ 0.75, select(skiff, max(sin(pi * (0.3 + 0.7 * u)), 0) ^ 0.6, min(1, 0.82 + 2.2 * min(u, 1 - u))))",
+                    "t = q / 4 - 1",
+                    "up = select(rowboat, abs(t) ^ 2.2, max(2 * abs(t) - 1, 0))",
+                    "out = sign(t) * select(rowboat, sin(pi / 2 * abs(t)), min(2 * chine * abs(t), chine + (1 - chine) * (2 * abs(t) - 1)))",
+                    "end = skin * (eq(st, 0) - eq(st, 10))",
+                    "wide_in = wide * max(1 - skin / max(wide, 0.000001), 0.35)",
+                    "bool first = eq(q, 0)",
+                    "far_out = select(first, 0, far_out + sqrt(((rail - keel) * (up - last_up)) ^ 2 + (wide * (out - last_out)) ^ 2))",
+                    "far_in = select(first, 0, far_in + sqrt(((rail - keel - skin) * (up - last_up)) ^ 2 + (wide_in * (out - last_out)) ^ 2))",
+                    "last_up = up",
+                    "last_out = out",
+                    "thick = sqrt(end ^ 2 + (skin * (1 - up)) ^ 2 + ((wide - wide_in) * out) ^ 2)",
+                    "around = select(first, -p.x, p.x - 2 * bow + 1)",
+                    "-p.x; far_out; 0",
+                    "p.y; far_in; 0",
+                    "around; 0; 0",
+                    "around; -thick; 0",
+                    "select(eq(st, 0), thick, -thick) - p.x; far_out; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 900.0,
+            "x": 3000.0,
+            "y": 1100.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 98,
+                "edges": "named",
+                "inputs": [
+                    {
+                        "name": "skiff",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "stem",
+                        "type": "bool",
+                        "value": false
+                    }
+                ],
+                "map": "given",
+                "map_space": "part",
+                "rows": [
+                    "bool hull = lt(i, 80)",
+                    "bool gunwale = and(ge(i, 80), lt(i, 90))",
+                    "bool stern = ge(i, 90)",
+                    "bool bow = and(stern, not(stem))",
+                    "int st = select(hull, floor(i / 8), i - 80)",
+                    "int q = select(hull, i % 8, i - 90)",
+                    "bool edge = or(eq(q, 0), eq(q, 7))",
+                    "bool closed = and(and(skiff, eq(st, 9)), and(gt(q, 1), lt(q, 6)))",
+                    "int a = 5 * (9 * st + q)",
+                    "int d = a + 5",
+                    "int b = a + 45",
+                    "int c0 = a + 50",
+                    "if and(hull, not(closed)): slot edge: a; b; c0",
+                    "if hull: slot edge: a; c0; d",
+                    "if and(hull, not(closed)): a + 1; c0 + 1; b + 1",
+                    "if hull: a + 1; d + 1; c0 + 1",
+                    "int g = 45 * st + 2",
+                    "int h = g + 40",
+                    "if gunwale: slot 1: g + 45; g; g + 1",
+                    "if gunwale: slot 1: g + 45; g + 1; g + 46",
+                    "if gunwale: slot 1: h; h + 45; h + 46",
+                    "if gunwale: slot 1: h; h + 46; h + 1",
+                    "int k = 5 * q",
+                    "int f = 450 + k",
+                    "if bow: slot 1: f + 5; f; f + 4",
+                    "if bow: slot 1: f + 5; f + 4; f + 9",
+                    "if stern: slot 1: k; k + 5; k + 9",
+                    "if stern: slot 1: k; k + 9; k + 4",
+                    "if gunwale: hard g; g + 45",
+                    "if gunwale: hard g + 1; g + 46",
+                    "if gunwale: hard h; h + 45",
+                    "if gunwale: hard h + 1; h + 46",
+                    "if stern: hard k; k + 5",
+                    "if stern: hard k + 4; k + 9",
+                    "if bow: hard f; f + 5",
+                    "if bow: hard f + 4; f + 9"
+                ],
+                "s_period": 0.0,
+                "slot": 0,
+                "t_period": 0.0
+            },
+            "type": "faces",
+            "width": 560.0,
+            "x": 4000.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "rowboat",
+                        "type": "bool",
+                        "value": false
+                    }
+                ],
+                "rows": [
+                    "int points = select(rowboat, 9, 4)"
+                ]
+            },
+            "type": "formulas",
+            "width": 260.0,
+            "x": 2700.0,
+            "y": 2300.0
+        },
+        {
+            "parameters": {
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "half_beam",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "depth",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lift",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "chine",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rowboat",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "skiff",
+                        "type": "bool",
+                        "value": false
+                    }
+                ],
+                "rows": [
+                    "u = 0.012",
+                    "ahead = max(2 * u - 1, 0)",
+                    "astern = max(1 - 2 * u, 0)",
+                    "keel = depth * select(rowboat, 0.7 * ahead ^ 3 + 0.2 * astern ^ 3, select(skiff, 0.55 * ahead ^ 2, 0.6 * clamp((ahead + astern - 0.7) / 0.3, 0, 1)))",
+                    "rail = depth + lift * (1.4 * ahead ^ 2 + 0.8 * astern ^ 2)",
+                    "wide = half_beam * select(rowboat, max(sin(pi * (0.22 + 0.78 * u)), 0) ^ 0.75, select(skiff, max(sin(pi * (0.3 + 0.7 * u)), 0) ^ 0.6, min(1, 0.82 + 2.2 * min(u, 1 - u))))",
+                    "int k = i",
+                    "t = select(rowboat, k / 4 - 1, select(lt(k, 2), k / 2 - 1, k / 2 - 0.5))",
+                    "up = select(rowboat, abs(t) ^ 2.2, max(2 * abs(t) - 1, 0))",
+                    "out = sign(t) * select(rowboat, sin(pi / 2 * abs(t)), min(2 * chine * abs(t), chine + (1 - chine) * (2 * abs(t) - 1)))",
+                    "wide * out; keel + (rail - keel) * up"
+                ]
+            },
+            "type": "formula_profile",
+            "width": 900.0,
+            "x": 3000.0,
+            "y": 2300.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "length",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "board",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "front = length * (0.012 - 0.5)",
+                    "back = front + board"
+                ]
+            },
+            "type": "formulas",
+            "width": 300.0,
+            "x": 4000.0,
+            "y": 2300.0
+        },
+        {
+            "parameters": {
+                "axis": "x",
+                "back": -0.5,
+                "back_slot": -1,
+                "end": "flat",
+                "front": 0.5,
+                "front_slot": -1,
+                "map": "around",
+                "map_space": "piece",
+                "piece_count": 1,
+                "pieces": [],
+                "point": [
+                    0.0,
+                    0.0
+                ],
+                "slot": 0
+            },
+            "type": "extrusion",
+            "x": 4400.0,
+            "y": 2300.0
+        },
+        {
+            "parameters": {
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "half_beam",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "depth",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lift",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "chine",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rowboat",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "skiff",
+                        "type": "bool",
+                        "value": false
+                    }
+                ],
+                "rows": [
+                    "u = 0.988",
+                    "ahead = max(2 * u - 1, 0)",
+                    "astern = max(1 - 2 * u, 0)",
+                    "keel = depth * select(rowboat, 0.7 * ahead ^ 3 + 0.2 * astern ^ 3, select(skiff, 0.55 * ahead ^ 2, 0.6 * clamp((ahead + astern - 0.7) / 0.3, 0, 1)))",
+                    "rail = depth + lift * (1.4 * ahead ^ 2 + 0.8 * astern ^ 2)",
+                    "wide = half_beam * select(rowboat, max(sin(pi * (0.22 + 0.78 * u)), 0) ^ 0.75, select(skiff, max(sin(pi * (0.3 + 0.7 * u)), 0) ^ 0.6, min(1, 0.82 + 2.2 * min(u, 1 - u))))",
+                    "int k = n - 1 - i",
+                    "t = select(rowboat, k / 4 - 1, select(lt(k, 2), k / 2 - 1, k / 2 - 0.5))",
+                    "up = select(rowboat, abs(t) ^ 2.2, max(2 * abs(t) - 1, 0))",
+                    "out = sign(t) * select(rowboat, sin(pi / 2 * abs(t)), min(2 * chine * abs(t), chine + (1 - chine) * (2 * abs(t) - 1)))",
+                    "wide * out; keel + (rail - keel) * up"
+                ]
+            },
+            "type": "formula_profile",
+            "width": 900.0,
+            "x": 3000.0,
+            "y": 3000.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "length",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "board",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "front = length * (0.988 - 0.5)",
+                    "back = front - board"
+                ]
+            },
+            "type": "formulas",
+            "width": 300.0,
+            "x": 4000.0,
+            "y": 3000.0
+        },
+        {
+            "parameters": {
+                "axis": "x",
+                "back": -0.5,
+                "back_slot": -1,
+                "end": "flat",
+                "front": 0.5,
+                "front_slot": -1,
+                "map": "around",
+                "map_space": "piece",
+                "piece_count": 1,
+                "pieces": [],
+                "point": [
+                    0.0,
+                    0.0
+                ],
+                "slot": 0
+            },
+            "type": "extrusion",
+            "x": 4400.0,
+            "y": 3000.0
+        },
+        {
+            "parameters": {
+                "for_each": true,
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "count",
+                            "type": "int"
+                        },
+                        {
+                            "name": "length",
+                            "type": "float"
+                        },
+                        {
+                            "name": "skin",
+                            "type": "float"
+                        },
+                        {
+                            "name": "total",
+                            "type": "int"
+                        },
+                        {
+                            "name": "half_beam",
+                            "type": "float"
+                        },
+                        {
+                            "name": "depth",
+                            "type": "float"
+                        },
+                        {
+                            "name": "lift",
+                            "type": "float"
+                        },
+                        {
+                            "name": "chine",
+                            "type": "float"
+                        },
+                        {
+                            "name": "rowboat",
+                            "type": "bool"
+                        },
+                        {
+                            "name": "skiff",
+                            "type": "bool"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "part",
+                            "type": "part"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_3dcbc3461b8f900a",
+            "x": 4400.0,
+            "y": 3700.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 99,
+                "inputs": [
+                    {
+                        "name": "heel",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "half_beam",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "depth",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lift",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "chine",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rowboat",
+                        "type": "bool",
+                        "value": false
+                    },
+                    {
+                        "name": "skiff",
+                        "type": "bool",
+                        "value": false
+                    }
+                ],
+                "rows": [
+                    "int st = floor(i / 9)",
+                    "int q = i % 9",
+                    "u = st / 10",
+                    "ahead = max(2 * u - 1, 0)",
+                    "astern = max(1 - 2 * u, 0)",
+                    "keel = depth * select(rowboat, 0.7 * ahead ^ 3 + 0.2 * astern ^ 3, select(skiff, 0.55 * ahead ^ 2, 0.6 * clamp((ahead + astern - 0.7) / 0.3, 0, 1)))",
+                    "rail = depth + lift * (1.4 * ahead ^ 2 + 0.8 * astern ^ 2)",
+                    "wide = half_beam * select(rowboat, max(sin(pi * (0.22 + 0.78 * u)), 0) ^ 0.75, select(skiff, max(sin(pi * (0.3 + 0.7 * u)), 0) ^ 0.6, min(1, 0.82 + 2.2 * min(u, 1 - u))))",
+                    "t = q / 4 - 1",
+                    "up = select(rowboat, abs(t) ^ 2.2, max(2 * abs(t) - 1, 0))",
+                    "out = sign(t) * select(rowboat, sin(pi / 2 * abs(t)), min(2 * chine * abs(t), chine + (1 - chine) * (2 * abs(t) - 1)))",
+                    "y = keel + (rail - keel) * up",
+                    "z = wide * out",
+                    "height = y * cos(rad(heel)) - z * sin(rad(heel))",
+                    "lowest = min(lowest, height)",
+                    "aft = select(eq(st, 3), min(select(eq(q, 0), height, aft), height), aft)",
+                    "fore = select(eq(st, 7), min(select(eq(q, 0), height, fore), height), fore)",
+                    "if eq(i, n - 1): lowest; aft; fore"
+                ]
+            },
+            "type": "formula_points",
+            "width": 900.0,
+            "x": 1300.0,
+            "y": 4400.0
+        },
+        {
+            "parameters": {
+                "index": -1
+            },
+            "type": "point_at",
+            "x": 2300.0,
+            "y": 4400.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "heel",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "sleeper",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lowest",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "aft",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "fore",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "lift = sleeper - lowest",
+                    "vec3 at = 0; lift; 0",
+                    "vec3 turn = heel; 0; 0",
+                    "aft_top = lift + aft",
+                    "fore_top = lift + fore"
+                ]
+            },
+            "type": "formulas",
+            "width": 320.0,
+            "x": 2700.0,
+            "y": 4400.0
+        },
+        {
+            "parameters": {
+                "rotation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rotation_mode": 0,
+                "rotation_quaternion": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                ],
+                "scale": [
+                    1.0,
+                    1.0,
+                    1.0
+                ],
+                "translation": [
+                    0.0,
+                    0.0,
+                    0.0
+                ]
+            },
+            "type": "transform_part",
+            "x": 5100.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "for_each": true,
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "count",
+                            "type": "int"
+                        },
+                        {
+                            "name": "length",
+                            "type": "float"
+                        },
+                        {
+                            "name": "beam",
+                            "type": "float"
+                        },
+                        {
+                            "name": "aft_top",
+                            "type": "float"
+                        },
+                        {
+                            "name": "fore_top",
+                            "type": "float"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "part",
+                            "type": "part"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_c8712e610ab079bb",
+            "x": 4400.0,
+            "y": 4400.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "triangle_mesh",
+                "default_shading": "smooth",
+                "description": "Open boat along X, its bow toward +X, on two sleepers or on the ground: a hull of two skins under a gunwale and a top strake of slot trim, with thwarts across it. Rowboat: a round hull with a transom and a pointed bow. Skiff: a flat bottom under flared sides. Barge: a flat bottom with raked square ends. The sheer lifts the ends, and the heel lays the boat over toward +Z.",
+                "display_name": "Boat",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "harbour.boat",
+                "kit": "harbour",
+                "material_slots": [
+                    "wood",
+                    "trim"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth_with_hard_edges",
+                "origin_rule": "bounds_contain_origin",
+                "seam_sides": [],
+                "tags": [
+                    "obstacle",
+                    "decoration",
+                    "harbour",
+                    "boat",
+                    "size:4x1.4"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 5900.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 0,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 5500.0,
+            "y": 700.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 0,
+                "side": "+x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 5500.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 1,
+                "side": "-x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 5500.0,
+            "y": 120.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.699999988079071
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.6000000238418579
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 2,
+                "side": "+z",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 5500.0,
+            "y": 240.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.699999988079071
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.6000000238418579
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 3,
+                "side": "-z",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 5500.0,
+            "y": 360.0
+        }
+    ],
+    "version": 1
+}

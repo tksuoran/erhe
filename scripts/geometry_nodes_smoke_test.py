@@ -547,7 +547,7 @@ def section_part_nodes():
     a property write, the previews, and a group made of them, which writes and reads each node."""
     S = "part-nodes"
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
-    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "point_at": "Values", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "faces": "Parts", "weld": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
+    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "point_at": "Values", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "ring_wall": "Parts", "faces": "Parts", "weld": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
     check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
 
     def bounds(scene, carrier):
@@ -630,12 +630,24 @@ def section_part_nodes():
     set_param(plate, {"bore": 2.0})
     check(S, "a bore wider than its plate is told", "The bore reaches the point 1" in str(warnings(plate)), str(warnings(plate)))
     undo()
-    for node_id, field, value in ((rings, "rows", ["1; 2"]), (rings, "rows", ["a = a + j", "a; 0; 0"]), (loft, "cells", "k"), (loft, "hard_rings", "j"), (sweep, "along", "far"), (plate, "slot", 16), (end, "index", 1.5)):
+    outside, inside, doorway, room, walled = [add_node(name)["id"] for name in ("formula_profile", "formula_profile", "formula_points", "ring_wall", "part_to_geometry")]
+    for node_id, half in ((outside, 2), (inside, 1.7)):
+        set_param(node_id, {"rows": [f"{half}; {half}", f"{half}; -{half}", f"-{half}; -{half}", f"-{half}; {half}"]})
+    set_param(doorway, {"rows": ["-0.5; 0; 2", "-0.5; 0; 1.7", "0.5; 0.5; 2", "0.5; 0.5; 1.7"]})
+    for source, pin in ((outside, 1), (inside, 2), (doorway, 5)):
+        connect(source, 0, room, pin)
+    connect(room, 0, walled, 0)
+    check(S, "a wall around a room has a doorway", geometry_counts(walled) == (6 * 6, 36) and not warnings(room), f"{geometry_counts(walled)}, {warnings(room)}")
+    set_param(doorway, {"rows": ["-0.5; 0; 2", "-0.5; 0; 1.7", "0.5; 1.5; 2", "0.5; 1.5; 1.7"]})
+    check(S, "a doorway higher than its wall is told", "The opening 1 goes from the height 0 to 1.5" in str(warnings(room)), str(warnings(room)))
+    undo()
+    check(S, "undo gives the doorway back", geometry_counts(walled) == (6 * 6, 36) and not warnings(room), f"{geometry_counts(walled)}, {warnings(room)}")
+    for node_id, field, value in ((rings, "rows", ["1; 2"]), (rings, "rows", ["a = a + j", "a; 0; 0"]), (loft, "cells", "k"), (loft, "hard_rings", "j"), (sweep, "along", "far"), (plate, "slot", 16), (room, "clearance", "wide"), (end, "index", 1.5)):
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {field: value}})
         check(S, f"{field} {value} is refused", error is not None, str(error))
-    counts, before = [geometry_counts(node_id) for node_id in (lofted, swept, plated)], graph_shape()
-    instance = group_selected([outline, rings, loft, path, end, sweep, rim, plate])
-    check(S, "a group of lofts, sweeps and plates gives the same meshes", [geometry_counts(node_id) for node_id in (lofted, swept, plated)] == counts, str(counts))
+    counts, before = [geometry_counts(node_id) for node_id in (lofted, swept, plated, walled)], graph_shape()
+    instance = group_selected([outline, rings, loft, path, end, sweep, rim, plate, outside, inside, doorway, room])
+    check(S, "a group of lofts, sweeps, plates and a ring wall gives the same meshes", [geometry_counts(node_id) for node_id in (lofted, swept, plated, walled)] == counts, str(counts))
     ungroup(instance["id"])
     check(S, "its Ungroup gives the graph back", graph_shape() == before, first_difference(graph_shape(), before))
     fresh_graph()

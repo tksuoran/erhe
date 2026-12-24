@@ -493,6 +493,17 @@ SWITCH_SHAPES = [
                   {"head": "pointed", "segments": 4, "mullions": 0, "transoms": 0}, {"head": "round", "opening_width": 4.0, "opening_height": 0.3, "length": 6.0},
                   {"seed": 17, "derive": ["length", "height", "thickness", "opening_width", "opening_height", "sill_height", "head", "mullions", "transoms"]}, {"shading": "smooth"}],
                  {"head": "round", "opening_width": 1.5}, ("start", "end"), {"mullions": 3}, "length", near=True, drag_from=3.0),
+    Switch_shape("harbour.boat",
+                 [{}, {"form": "skiff"}, {"form": "barge", "thwarts": 4}, {"length": 2.0, "beam": 4.0, "sheer": 0.3, "heel": 25.0}, {"form": "skiff", "length": 12.0, "beam": 0.8, "sheer": 0.0, "thwarts": 0},
+                  {"form": "barge", "sleepers": "none", "length": 2.0, "beam": 4.0, "heel": 25.0},
+                  {"seed": 17, "derive": ["form", "length", "beam", "sheer", "thwarts", "heel", "sleepers"]}, {"shading": "faceted"}],
+                 {"form": "skiff", "beam": 1.8}, ("base", "base"), {"thwarts": 3}, "length", near=True, drag_from=3.0,
+                 fixed={"derive": []}),
+    Switch_shape("architecture.tower",
+                 [{}, {"top": "flat", "slit_rows": 0}, {"profile": "square", "slit_rows": 2, "height": 7.0}, {"width": 16.0, "height": 30.0, "batter": 10.0, "wall": 0.7, "opening_width": 1.8, "opening_height": 3.4, "slit_rows": 2},
+                  {"width": 2.5, "height": 3.5, "batter": 0.0, "wall": 0.2, "opening_width": 0.8, "opening_height": 2.0}, {"profile": "square", "top": "flat", "width": 2.5, "height": 3.5, "wall": 0.2},
+                  {"seed": 17, "derive": ["profile", "width", "height", "batter", "wall", "top", "slit_rows"]}, {"shading": "faceted"}],
+                 {"profile": "square", "width": 4.0}, ("left", "right"), {"slit_rows": 2}, "width", near=True, drag_from=3.0),
 ]
 
 

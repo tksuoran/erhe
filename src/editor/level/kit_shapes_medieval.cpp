@@ -2,6 +2,7 @@
 #include "level/kit_blocks.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_ring_wall.hpp"
 
 #include <fmt/format.h>
 
@@ -10,8 +11,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -393,437 +392,75 @@ auto Tower_form::plan_point(const glm::vec2& direction, const float lateral, con
     return std::atan2(point.x, point.y);
 }
 
-// A point of the wall's outer or inner ring in plan; the tag names a corner (its index) or a jamb (negative).
-class Wall_point
-{
-public:
-    glm::vec2 position{0.0f};
-    float     key     {0.0f};
-    int       tag     {0};
-};
-
-constexpr int wall_door_left_tag  = -1;
-constexpr int wall_door_right_tag = -2;
-
-[[nodiscard]] constexpr auto wall_slit_tag(const std::size_t slit, const std::size_t side) -> int
-{
-    return -10 - static_cast<int>((2 * slit) + side);
-}
-
-enum class Wall_link_kind : unsigned int { corner = 0, door_inside, door_left, door_right, slit_low, slit_high };
-
-// A line through the wall from an outer point to an inner one; the cells between links are solid or an opening's.
-class Wall_link
-{
-public:
-    Wall_link_kind kind  {Wall_link_kind::corner};
-    std::size_t       outer {0};
-    std::size_t       inner {0};
-    glm::vec2         throat{0.0f}; // a slit jamb's point at its narrowest
-};
-
-enum class Wall_cell : unsigned int { solid = 0, door, slit };
-
-// An arrow slit in plan: both jambs, by rising key, on the outer face, at the throat and on the inner face.
-class Wall_slit
-{
-public:
-    std::array<glm::vec2, 2> outer {};
-    std::array<glm::vec2, 2> throat{};
-    std::array<glm::vec2, 2> inner {};
-};
-
-enum class Wall_ring : unsigned int { outer = 0, inner };
-
-// The tower's wall: an upright shell between an outer and an inner ring, cut through by the doorway and the slits.
-class Tower_wall
-{
-public:
-    Tower_wall(Kit_mesh_builder& builder, const Tower_form& form);
-
-    void build();
-
-private:
-    void               add_slits     ();
-    void               add_points    (Wall_ring ring);
-    void               add_ring_s    (Wall_ring ring);
-    void               add_links     ();
-    [[nodiscard]] auto find_tag      (const std::vector<Wall_point>& points, int tag) const -> std::optional<std::size_t>;
-    [[nodiscard]] auto is_open       (std::size_t cell, std::size_t band) const -> bool;
-    [[nodiscard]] auto get_vertex    (Wall_ring ring, std::size_t index, std::size_t level) -> uint32_t;
-    [[nodiscard]] auto get_throat    (std::size_t link, std::size_t level) -> uint32_t;
-    void               get_cell_run  (Wall_ring ring, std::size_t cell, std::vector<std::size_t>& out_indices) const;
-    void               add_walls     (std::size_t cell, std::size_t band);
-    void               add_jamb      (std::size_t link, std::size_t band);
-    void               add_level_face(std::size_t cell, std::size_t level);
-
-    Kit_mesh_builder&          m_builder;
-    const Tower_form&       m_form;
-    float                      m_door_key_outer{0.0f}; // the right jamb's keys; the left jamb's are their negatives
-    float                      m_door_key_inner{0.0f};
-    std::vector<Wall_slit>  m_slits;
-    std::vector<Wall_point> m_outer;
-    std::vector<Wall_point> m_inner;
-    std::vector<float>         m_outer_s;          // each point's s around the outer face, by rising key from the back
-    std::vector<float>         m_inner_s;
-    float                      m_outer_period{0.0f}; // the length around the outer face
-    float                      m_inner_period{0.0f};
-    std::vector<Wall_link>  m_links;
-    std::vector<Wall_cell>  m_cells; // cell i lies between link i and the next
-    std::vector<float>         m_levels;
-    std::vector<uint32_t>      m_outer_vertices;
-    std::vector<uint32_t>      m_inner_vertices;
-    std::vector<uint32_t>      m_throat_vertices;
-};
-
-constexpr uint32_t wall_no_vertex = std::numeric_limits<uint32_t>::max();
-
-Tower_wall::Tower_wall(Kit_mesh_builder& builder, const Tower_form& form)
-    : m_builder{builder}
-    , m_form   {form}
-{
-    const float     cut_half = form.door_half + tower_rebate;
-    const glm::vec2 toward{0.0f, 1.0f};
-    m_door_key_outer = plan_key(form.plan_point(toward, cut_half, form.radius));
-    m_door_key_inner = plan_key(form.plan_point(toward, cut_half, form.inner));
-    m_levels = {0.0f, form.cut_height};
-    for (int row = 0; row < form.slit_rows; ++row) {
-        const float y = form.cut_height + tower_slit_gap + (static_cast<float>(row) * tower_slit_pitch);
-        m_levels.push_back(y);
-        m_levels.push_back(y + tower_slit_height);
-    }
-    m_levels.push_back(form.wall_top);
-}
-
 // The slits: four on a round tower, a third of a half turn before and after each side connector, the front two where the
 // doorway leaves them room; two on each of a square tower's side and back faces, either side of the wall a connector joins.
-void Tower_wall::add_slits()
+void add_tower_slits(const Tower_form& form, std::vector<Kit_wall_opening>& out_openings)
 {
-    if (m_form.slit_rows == 0) {
-        return;
-    }
-    const float inner_half   = std::min(tower_slit_inner, 0.2f * m_form.inner);
-    const float throat_scale = m_form.radius - (0.4f * m_form.wall);
-    const auto make_slit = [this, inner_half, throat_scale](const glm::vec2& direction, const float offset) -> Wall_slit {
-        Wall_slit slit;
+    const float inner_half   = std::min(tower_slit_inner, 0.2f * form.inner);
+    const float throat_scale = form.radius - (0.4f * form.wall);
+    const auto make_jambs = [&form, inner_half, throat_scale](const glm::vec2& direction, const float offset) -> std::array<Kit_wall_jamb, 2> {
+        std::array<Kit_wall_jamb, 2> jambs;
         for (std::size_t side = 0; side < 2; ++side) {
             const float sign = (side == 0) ? -1.0f : 1.0f;
-            slit.outer [side] = m_form.plan_point(direction, offset + (sign * tower_slit_outer),  m_form.radius);
-            slit.throat[side] = m_form.plan_point(direction, offset + (sign * tower_slit_throat), throat_scale);
-            slit.inner [side] = m_form.plan_point(direction, offset + (sign * inner_half),           m_form.inner);
+            jambs[side] = Kit_wall_jamb{
+                .outer  = form.plan_point(direction, offset + (sign * tower_slit_outer),  form.radius),
+                .inner  = form.plan_point(direction, offset + (sign * inner_half),        form.inner),
+                .throat = form.plan_point(direction, offset + (sign * tower_slit_throat), throat_scale)
+            };
         }
-        return slit;
+        return jambs;
     };
-    if (!m_form.round) {
+    const auto add_rows = [&form, &out_openings](const std::array<Kit_wall_jamb, 2>& jambs) {
+        for (int row = 0; row < form.slit_rows; ++row) {
+            const float y = form.cut_height + tower_slit_gap + (static_cast<float>(row) * tower_slit_pitch);
+            out_openings.push_back(Kit_wall_opening{.jambs = jambs, .low_y = y, .high_y = y + tower_slit_height});
+        }
+    };
+    if (!form.round) {
         for (const glm::vec2 direction : {glm::vec2{-1.0f, 0.0f}, glm::vec2{1.0f, 0.0f}, glm::vec2{0.0f, -1.0f}}) {
-            for (const float offset : {-0.5f * m_form.inner, 0.5f * m_form.inner}) {
-                m_slits.push_back(make_slit(direction, offset));
+            for (const float offset : {-0.5f * form.inner, 0.5f * form.inner}) {
+                add_rows(make_jambs(direction, offset));
             }
         }
         return;
     }
-    const float outer_clear = m_door_key_outer + (2.0f * tower_point_margin / m_form.radius);
-    const float inner_clear = m_door_key_inner + (2.0f * tower_point_margin / m_form.inner);
+    const glm::vec2 toward{0.0f, 1.0f};
+    const float     cut_half    = form.door_half + tower_rebate;
+    const float     outer_clear = plan_key(form.plan_point(toward, cut_half, form.radius)) + (2.0f * tower_point_margin / form.radius);
+    const float     inner_clear = plan_key(form.plan_point(toward, cut_half, form.inner))  + (2.0f * tower_point_margin / form.inner);
     for (const float angle : {-kit_pi * (2.0f / 3.0f), -kit_pi / 3.0f, kit_pi / 3.0f, kit_pi * (2.0f / 3.0f)}) {
-        const Wall_slit slit = make_slit(glm::vec2{std::sin(angle), std::cos(angle)}, 0.0f);
+        const std::array<Kit_wall_jamb, 2> jambs = make_jambs(glm::vec2{std::sin(angle), std::cos(angle)}, 0.0f);
         const bool clear =
-            (std::min(std::abs(plan_key(slit.outer[0])), std::abs(plan_key(slit.outer[1]))) > outer_clear) &&
-            (std::min(std::abs(plan_key(slit.inner[0])), std::abs(plan_key(slit.inner[1]))) > inner_clear);
+            (std::min(std::abs(plan_key(jambs[0].outer)), std::abs(plan_key(jambs[1].outer))) > outer_clear) &&
+            (std::min(std::abs(plan_key(jambs[0].inner)), std::abs(plan_key(jambs[1].inner))) > inner_clear);
         if (clear) {
-            m_slits.push_back(slit);
+            add_rows(jambs);
         }
     }
 }
 
-// A ring's points by rising key: the plan's corners but those too near a jamb or inside a slit, and the jambs.
-void Tower_wall::add_points(const Wall_ring ring)
+// The wall, cut through by the doorway and the slits.
+void add_tower_wall(Kit_mesh_builder& builder, const Tower_form& form)
 {
-    const bool                  outside  = (ring == Wall_ring::outer);
-    const float                 scale    = outside ? m_form.radius : m_form.inner;
-    const float                 margin   = tower_point_margin / scale;
-    const float                 door_key = outside ? m_door_key_outer : m_door_key_inner;
-    std::vector<Wall_point>& points   = outside ? m_outer : m_inner;
-    for (std::size_t k = 0; k < m_form.unit.size(); ++k) {
-        const float key  = m_form.keys[k];
-        bool        keep = std::abs(std::abs(key) - door_key) >= margin;
-        for (const Wall_slit& slit : m_slits) {
-            const std::array<glm::vec2, 2>& jambs = outside ? slit.outer : slit.inner;
-            if ((key > (plan_key(jambs[0]) - margin)) && (key < (plan_key(jambs[1]) + margin))) {
-                keep = false;
-            }
-        }
-        if (keep) {
-            points.push_back(Wall_point{.position = scale * m_form.unit[k], .key = key, .tag = static_cast<int>(k)});
-        }
+    const glm::vec2 toward{0.0f, 1.0f};
+    const float     cut_half = form.door_half + tower_rebate;
+    const glm::vec2 outside  = form.plan_point(toward, cut_half, form.radius);
+    const glm::vec2 inside   = form.plan_point(toward, cut_half, form.inner);
+    std::vector<Kit_wall_opening> openings{Kit_wall_opening{
+        .jambs  = {Kit_wall_jamb{.outer = {-outside.x, outside.y}, .inner = {-inside.x, inside.y}}, Kit_wall_jamb{.outer = outside, .inner = inside}},
+        .low_y  = 0.0f,
+        .high_y = form.cut_height
+    }};
+    add_tower_slits(form, openings);
+    std::vector<glm::vec2> outer;
+    std::vector<glm::vec2> inner;
+    for (const glm::vec2& corner : form.unit) {
+        outer.push_back(form.radius * corner);
+        inner.push_back(form.inner * corner);
     }
-    const glm::vec2 jamb = m_form.plan_point(glm::vec2{0.0f, 1.0f}, m_form.door_half + tower_rebate, scale);
-    points.push_back(Wall_point{.position = glm::vec2{-jamb.x, jamb.y}, .key = -door_key, .tag = wall_door_left_tag});
-    points.push_back(Wall_point{.position = jamb,                       .key =  door_key, .tag = wall_door_right_tag});
-    for (std::size_t s = 0; s < m_slits.size(); ++s) {
-        const std::array<glm::vec2, 2>& jambs = outside ? m_slits[s].outer : m_slits[s].inner;
-        for (std::size_t side = 0; side < 2; ++side) {
-            points.push_back(Wall_point{.position = jambs[side], .key = plan_key(jambs[side]), .tag = wall_slit_tag(s, side)});
-        }
-    }
-    // No two keys are near each other: corners near a jamb are left out, and a slit near the doorway is not made.
-    std::sort(points.begin(), points.end(), [](const Wall_point& a, const Wall_point& b) { return a.key < b.key; });
-}
-
-// The ring's s around the plan: its points' arc length from the back, the length around a whole tile count.
-void Tower_wall::add_ring_s(const Wall_ring ring)
-{
-    const bool                     outside = (ring == Wall_ring::outer);
-    const std::vector<Wall_point>& points  = outside ? m_outer : m_inner;
-    std::vector<float>&            out_s   = outside ? m_outer_s : m_inner_s;
-    float&                         period  = outside ? m_outer_period : m_inner_period;
-    float                          length  = 0.0f;
-    out_s.clear();
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        out_s.push_back(length);
-        length += glm::length(points[(i + 1) % points.size()].position - points[i].position);
-    }
-    period = get_kit_around_length(length);
-    for (float& s : out_s) {
-        s *= period / length;
-    }
-}
-
-auto Tower_wall::find_tag(const std::vector<Wall_point>& points, const int tag) const -> std::optional<std::size_t>
-{
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        if (points[i].tag == tag) {
-            return i;
-        }
-    }
-    return std::nullopt;
-}
-
-// Links: the jambs, and each corner both rings have on the same side of the doorway's jambs.
-void Tower_wall::add_links()
-{
-    for (std::size_t k = 0; k < m_form.unit.size(); ++k) {
-        const std::optional<std::size_t> outside = find_tag(m_outer, static_cast<int>(k));
-        const std::optional<std::size_t> inside  = find_tag(m_inner, static_cast<int>(k));
-        if (!outside.has_value() || !inside.has_value()) {
-            continue;
-        }
-        const float key         = std::abs(m_form.keys[k]);
-        const bool  door_outer  = key < m_door_key_outer;
-        const bool  door_inner  = key < m_door_key_inner;
-        if (door_outer == door_inner) {
-            m_links.push_back(Wall_link{
-                .kind = door_outer ? Wall_link_kind::door_inside : Wall_link_kind::corner, .outer = outside.value(), .inner = inside.value(), .throat = {}
-            });
-        }
-    }
-    m_links.push_back(Wall_link{
-        .kind = Wall_link_kind::door_left, .outer = find_tag(m_outer, wall_door_left_tag).value(), .inner = find_tag(m_inner, wall_door_left_tag).value(), .throat = {}
+    add_kit_ring_wall(builder, Kit_frame{}, Kit_ring_wall{
+        .outer = outer, .inner = inner, .low_y = 0.0f, .high_y = form.wall_top, .openings = openings, .clearance = tower_point_margin
     });
-    m_links.push_back(Wall_link{
-        .kind = Wall_link_kind::door_right, .outer = find_tag(m_outer, wall_door_right_tag).value(), .inner = find_tag(m_inner, wall_door_right_tag).value(), .throat = {}
-    });
-    for (std::size_t s = 0; s < m_slits.size(); ++s) {
-        for (std::size_t side = 0; side < 2; ++side) {
-            const int tag = wall_slit_tag(s, side);
-            m_links.push_back(Wall_link{
-                .kind   = (side == 0) ? Wall_link_kind::slit_low : Wall_link_kind::slit_high,
-                .outer  = find_tag(m_outer, tag).value(),
-                .inner  = find_tag(m_inner, tag).value(),
-                .throat = m_slits[s].throat[side]
-            });
-        }
-    }
-    std::sort(m_links.begin(), m_links.end(), [](const Wall_link& a, const Wall_link& b) { return a.outer < b.outer; });
-    for (std::size_t c = 0; c < m_links.size(); ++c) {
-        const Wall_link_kind a = m_links[c].kind;
-        const Wall_link_kind b = m_links[(c + 1) % m_links.size()].kind;
-        const bool door =
-            ((a == Wall_link_kind::door_left) || (a == Wall_link_kind::door_inside)) &&
-            ((b == Wall_link_kind::door_right) || (b == Wall_link_kind::door_inside));
-        const bool slit = (a == Wall_link_kind::slit_low) && (b == Wall_link_kind::slit_high);
-        m_cells.push_back(door ? Wall_cell::door : (slit ? Wall_cell::slit : Wall_cell::solid));
-    }
-}
-
-// Bands: under the cut's head, then under, across and over each row of slits.
-auto Tower_wall::is_open(const std::size_t cell, const std::size_t band) const -> bool
-{
-    if (m_cells[cell] == Wall_cell::door) {
-        return band == 0;
-    }
-    return (m_cells[cell] == Wall_cell::slit) && (band >= 2) && ((band % 2) == 0);
-}
-
-// Vertices are made when a facet first uses them: a corner over the doorway has none under its head.
-auto Tower_wall::get_vertex(const Wall_ring ring, const std::size_t index, const std::size_t level) -> uint32_t
-{
-    const bool                        outside  = (ring == Wall_ring::outer);
-    const std::vector<Wall_point>& points   = outside ? m_outer : m_inner;
-    std::vector<uint32_t>&            vertices = outside ? m_outer_vertices : m_inner_vertices;
-    uint32_t&                         entry    = vertices[(level * points.size()) + index];
-    if (entry == wall_no_vertex) {
-        // The faces' (s, t), each unmirrored seen from its side, t down from the wall's top.
-        const float s = outside ? m_outer_s[index] : -m_inner_s[index];
-        entry = m_builder.add_vertex(glm::vec3{points[index].position.x, m_levels[level], points[index].position.y}, glm::vec2{s, m_form.wall_top - m_levels[level]});
-    }
-    return entry;
-}
-
-auto Tower_wall::get_throat(const std::size_t link, const std::size_t level) -> uint32_t
-{
-    uint32_t& entry = m_throat_vertices[(level * m_links.size()) + link];
-    if (entry == wall_no_vertex) {
-        entry = m_builder.add_vertex(glm::vec3{m_links[link].throat.x, m_levels[level], m_links[link].throat.y});
-    }
-    return entry;
-}
-
-// The ring's points from the cell's first link to its second.
-void Tower_wall::get_cell_run(const Wall_ring ring, const std::size_t cell, std::vector<std::size_t>& out_indices) const
-{
-    const bool          outside = (ring == Wall_ring::outer);
-    const std::size_t   count   = outside ? m_outer.size() : m_inner.size();
-    const Wall_link& a       = m_links[cell];
-    const Wall_link& b       = m_links[(cell + 1) % m_links.size()];
-    const std::size_t   last    = outside ? b.outer : b.inner;
-    out_indices.clear();
-    for (std::size_t i = outside ? a.outer : a.inner; ; i = (i + 1) % count) {
-        out_indices.push_back(i);
-        if (i == last) {
-            break;
-        }
-    }
-}
-
-// The cell's outer and inner faces over the band: strips of the vertices' (s, t), s unwrapped across the back.
-void Tower_wall::add_walls(const std::size_t cell, const std::size_t band)
-{
-    std::vector<std::size_t> run;
-    std::vector<uint32_t>    low;
-    std::vector<uint32_t>    high;
-    for (const Wall_ring ring : {Wall_ring::outer, Wall_ring::inner}) {
-        get_cell_run(ring, cell, run);
-        low.clear();
-        high.clear();
-        for (const std::size_t index : run) {
-            low.push_back(get_vertex(ring, index, band));
-            high.push_back(get_vertex(ring, index, band + 1));
-        }
-        const Kit_texture_scope texture_scope{
-            m_builder, (ring == Wall_ring::outer) ? m_outer_period : m_inner_period, Kit_texture_kind::metric
-        };
-        if (ring == Wall_ring::outer) {
-            m_builder.add_strip(low, high);
-        } else {
-            m_builder.add_strip(high, low);
-        }
-    }
-}
-
-// The face through the wall at a link with an opening on one side: a doorway's jamb, a slit's two splays.
-void Tower_wall::add_jamb(const std::size_t link, const std::size_t band)
-{
-    const std::size_t before      = (link + m_links.size() - 1) % m_links.size();
-    const bool        open_before = is_open(before, band);
-    const bool        open_after  = is_open(link, band);
-    if (open_before == open_after) {
-        return;
-    }
-    const Wall_link& at = m_links[link];
-    std::vector<uint32_t> low {get_vertex(Wall_ring::outer, at.outer, band)};
-    std::vector<uint32_t> high{get_vertex(Wall_ring::outer, at.outer, band + 1)};
-    if ((at.kind == Wall_link_kind::slit_low) || (at.kind == Wall_link_kind::slit_high)) {
-        low.push_back(get_throat(link, band));
-        high.push_back(get_throat(link, band + 1));
-    }
-    low.push_back(get_vertex(Wall_ring::inner, at.inner, band));
-    high.push_back(get_vertex(Wall_ring::inner, at.inner, band + 1));
-    if (open_after) {
-        m_builder.add_strip(low, high, Kit_strip_path::open, Kit_strip_map::ruled);
-    } else {
-        m_builder.add_strip(high, low, Kit_strip_path::open, Kit_strip_map::ruled);
-    }
-}
-
-// The level face of a cell with the wall on one side of the level: the wall's base and top, a head or a sill.
-void Tower_wall::add_level_face(const std::size_t cell, const std::size_t level)
-{
-    const bool open_below = (level > 0) && is_open(cell, level - 1);
-    const bool open_above = ((level + 1) < m_levels.size()) && is_open(cell, level);
-    const bool below      = (level > 0) && !open_below;
-    const bool above      = ((level + 1) < m_levels.size()) && !open_above;
-    if (below == above) {
-        return;
-    }
-    // A level face is flat and meets the walls at right angles: every one maps as flat faces from the piece's frame, so the
-    // faces of one level continue each other.
-    const uint32_t    first_facet = m_builder.get_facet_count();
-    const std::size_t next        = (cell + 1) % m_links.size();
-    if ((m_cells[cell] == Wall_cell::slit) && (open_below || open_above)) {
-        // A slit's sill or head, by way of its throat as its jambs are.
-        const std::array<uint32_t, 3> a{get_vertex(Wall_ring::outer, m_links[cell].outer, level), get_throat(cell, level), get_vertex(Wall_ring::inner, m_links[cell].inner, level)};
-        const std::array<uint32_t, 3> b{get_vertex(Wall_ring::outer, m_links[next].outer, level), get_throat(next, level), get_vertex(Wall_ring::inner, m_links[next].inner, level)};
-        if (below) {
-            m_builder.add_strip(b, a, Kit_strip_path::open, Kit_strip_map::none);
-        } else {
-            m_builder.add_strip(a, b, Kit_strip_path::open, Kit_strip_map::none);
-        }
-        m_builder.map_planar(first_facet, Kit_texture_frame{});
-        return;
-    }
-    constexpr float turn = kit_two_pi;
-    std::vector<std::size_t> run;
-    std::array<std::vector<uint32_t>, 2> vertices;
-    std::array<std::vector<float>, 2>    keys;
-    for (std::size_t r = 0; r < 2; ++r) {
-        const Wall_ring                ring   = (r == 0) ? Wall_ring::outer : Wall_ring::inner;
-        const std::vector<Wall_point>& points = (r == 0) ? m_outer : m_inner;
-        get_cell_run(ring, cell, run);
-        for (const std::size_t index : run) {
-            // Keys rise along the run: past the back they go on by a turn.
-            vertices[r].push_back(get_vertex(ring, index, level));
-            keys[r].push_back(points[index].key + ((index < run.front()) ? turn : 0.0f));
-        }
-    }
-    if ((vertices[0].size() == 2) && (vertices[1].size() == 2)) {
-        if (below) {
-            m_builder.add_strip(vertices[0], vertices[1], Kit_strip_path::open, Kit_strip_map::none);
-        } else {
-            m_builder.add_strip(vertices[1], vertices[0], Kit_strip_path::open, Kit_strip_map::none);
-        }
-    } else if (below) {
-        // A run of unequal counts: triangles.
-        m_builder.add_band(vertices[0], keys[0], vertices[1], keys[1], Kit_strip_map::none);
-    } else {
-        m_builder.add_band(vertices[1], keys[1], vertices[0], keys[0], Kit_strip_map::none);
-    }
-    m_builder.map_planar(first_facet, Kit_texture_frame{});
-}
-
-void Tower_wall::build()
-{
-    add_slits();
-    add_points(Wall_ring::outer);
-    add_points(Wall_ring::inner);
-    add_ring_s(Wall_ring::outer);
-    add_ring_s(Wall_ring::inner);
-    add_links();
-    m_outer_vertices .assign(m_levels.size() * m_outer.size(), wall_no_vertex);
-    m_inner_vertices .assign(m_levels.size() * m_inner.size(), wall_no_vertex);
-    m_throat_vertices.assign(m_levels.size() * m_links.size(), wall_no_vertex);
-    for (std::size_t band = 0; (band + 1) < m_levels.size(); ++band) {
-        for (std::size_t cell = 0; cell < m_cells.size(); ++cell) {
-            if (!is_open(cell, band)) {
-                add_walls(cell, band);
-            }
-            add_jamb(cell, band);
-        }
-    }
-    for (std::size_t level = 0; level < m_levels.size(); ++level) {
-        for (std::size_t cell = 0; cell < m_cells.size(); ++cell) {
-            add_level_face(cell, level);
-        }
-    }
 }
 
 // The station of a profile of (scale, y) points at a plan point.
@@ -1098,8 +735,7 @@ void generate_tower(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const Tower_form form{values};
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(medieval_wall_slot);
-    Tower_wall wall{builder, form};
-    wall.build();
+    add_tower_wall(builder, form);
     add_tower_base(builder, form);
     add_tower_string_course(builder, form);
     add_tower_doorway(builder, form);

@@ -377,4 +377,255 @@ def author_crane(editor):
     shape.from_base_handle(height, "+y", at=((0.0, None), 0.5, (0.0, None)))
     return shape
 
-AUTHORS = {"harbour.crane": author_crane, "harbour.quay_wall": author_quay_wall, "harbour.lighthouse": author_lighthouse}
+def author_boat(editor):
+    shape = Shape_author(editor, "Boat", part="weld")
+    shape.image_zoom = 0.4
+    form = shape.choice((0, 0), "form", "Rowboat, skiff or barge", ("rowboat", "skiff", "barge"))
+    length = shape.length((0, 420), "length", "Size along X", 4.0, (2.0, 12.0), (3.0, 8.0, 0.5), scale="meters", by_default=True)
+    beam = shape.length((0, 840), "beam", "Width amidships", 1.4, (0.8, 4.0), (1.2, 1.8, 0.1), scale="meters")
+    sheer = shape.input((0, 1260), name="sheer", type="float", default=0.15, description="How far the gunwale rises toward the ends", unit="ratio",
+                        min=0.0, max=0.3, derive={"min": 0.0, "max": 0.3, "step": 0.05})
+    thwarts = shape.seeded_int((0, 1680), "thwarts", "Thwarts across the hull", 2, (0, 4), (0, 4))
+    heel = shape.input((0, 2100), name="heel", type="float", default=0.0, description="How far the boat lies over toward +Z", unit="degrees",
+                       min=0.0, max=25.0, derive={"min": 0.0, "max": 25.0, "step": 5.0, "by_default": True})
+    # Pieces saved before this parameter keep their sleepers.
+    sleepers = shape.input((0, 2520), name="sleepers", type="int", default=1, labels=["none", "pair"], derive={}, text="unless_default",
+                           description="The two sleepers under the hull, or the hull on the ground")
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "length": length, "beam": beam, "sheer": sheer, "sleepers": ("int", sleepers)}, [
+        "bool rowboat = eq(form, 0)",
+        "bool skiff = eq(form, 1)",
+        "bool stem = not(eq(form, 2))",                          # the sides meet at the bow; a barge has a second square end
+        "half_beam = beam / 2",
+        "depth = select(stem, 0.36, 0.3) * beam",                # of the hull amidships
+        "skin = clamp(0.03 * beam, 0.015, 0.05)",                # its thickness
+        "lift = 0.25 * sheer * length",
+        "chine = select(skiff, 0.82, 0.94)",                     # where a flat bottom ends, in half widths
+        "int sleeper_count = 2 * sleepers",
+        "sleeper = sleepers * clamp(0.05 * beam, 0.04, 0.1)",    # its height
+        "board = 1.5 * skin"
+    ], width=560)
+    lines = sizes.take("half_beam", "depth", "lift", "chine", rowboat="bool", skiff="bool")
+
+    # The hull's lines: a section at the station u, from 0 at the stern to 1 at the bow, is its keel's and its gunwale's height
+    # and its half width at the gunwale.
+    station = [
+        "ahead = max(2 * u - 1, 0)",
+        "astern = max(1 - 2 * u, 0)",
+        "keel = depth * select(rowboat, 0.7 * ahead ^ 3 + 0.2 * astern ^ 3, select(skiff, 0.55 * ahead ^ 2, 0.6 * clamp((ahead + astern - 0.7) / 0.3, 0, 1)))",
+        "rail = depth + lift * (1.4 * ahead ^ 2 + 0.8 * astern ^ 2)",
+        "wide = half_beam * select(rowboat, max(sin(pi * (0.22 + 0.78 * u)), 0) ^ 0.75, select(skiff, max(sin(pi * (0.3 + 0.7 * u)), 0) ^ 0.6, min(1, 0.82 + 2.2 * min(u, 1 - u))))"
+    ]
+
+    def across(t, end=""):
+        """A point of a section at t, from -1 at the gunwale at -Z over 0 at the keel to 1: its share of the height and of the half width."""
+        return [
+            f"t{end} = {t}",
+            f"up{end} = select(rowboat, abs(t{end}) ^ 2.2, max(2 * abs(t{end}) - 1, 0))",
+            f"out{end} = sign(t{end}) * select(rowboat, sin(pi / 2 * abs(t{end})), min(2 * chine * abs(t{end}), chine + (1 - chine) * (2 * abs(t{end}) - 1)))"
+        ]
+
+    def inner(wide):
+        """The inner skin's half width: less by the skin."""
+        return f"{wide} * max(1 - skin / max({wide}, 0.000001), 0.35)"
+
+    # Point q of the 9 of a section, at one of 11 stations.
+    grid = ["int st = floor(i / 9)", "int q = i % 9", "u = st / 10"] + station + across("q / 4 - 1")
+    outer_point = ["y = keel + (rail - keel) * up", "z = wide * out"]
+    ends = "end = skin * (eq(st, 0) - eq(st, 10))"               # the inner skin starts and ends inside the outer one
+
+    # Five points at each: the outer and the inner skin's; the same two for the rim on the gunwale, and the inner one for the rim
+    # across an end, which have texture coordinates of their own. The weld makes them two.
+    points = shape.formula_points((1300, 0), {"length": length, "skin": sizes["skin"], **lines}, grid + outer_point + [
+        ends,
+        "x = length * (u - 0.5)",
+        "vec3 inside = x + end; y + skin * (1 - up); out * " + inner("wide"),
+        "x; y; z", "inside.x; inside.y; inside.z", "x; y; z", "inside.x; inside.y; inside.z", "inside.x; inside.y; inside.z"
+    ], count=99, width=900)
+
+    # The texture's length along the keel, outer and inner skin: a band between two stations is as long as its longest strake,
+    # measured at right angles to the section. An index has a point q of the station before the one it computes.
+    def skin_length(name, lift, wide, next_wide, band):
+        """The length of a skin whose keel lies `lift` over the outer one's, with its half width at the two stations and what a band
+        measures along X."""
+        return [
+            f"high0{name} = rail0 - keel0 - {lift}",
+            f"high1{name} = rail - keel - {lift}",
+            f"wide0{name} = {wide}",
+            f"wide1{name} = {next_wide}",
+            # Across: how far the point lies from the gunwale at -Z along either section.
+            f"far0{name} = select(first, 0, far0{name}) + sqrt((high0{name} * (up - up_l)) ^ 2 + (wide0{name} * (out - out_l)) ^ 2)",
+            f"far1{name} = select(first, 0, far1{name}) + sqrt((high1{name} * (up - up_l)) ^ 2 + (wide1{name} * (out - out_l)) ^ 2)",
+            # The step to the next station without its part along the section, whose direction is that between the neighbors.
+            f"side_y{name} = high0{name} * (up_r - up_l)",
+            f"side_z{name} = wide0{name} * (out_r - out_l)",
+            f"slip{name} = (far1{name} - far0{name}) / max(sqrt(side_y{name} ^ 2 + side_z{name} ^ 2), 0.000001)",
+            f"step_y{name} = keel - keel0 + (high1{name} - high0{name}) * up - slip{name} * side_y{name}",
+            f"step_z{name} = (wide1{name} - wide0{name}) * out - slip{name} * side_z{name}",
+            f"along{name} = select(first, select(gt(st, 1), along{name} + most{name}, 0), along{name})",
+            f"most{name} = max(select(first, 0, most{name}), sqrt(({band}) ^ 2 + step_y{name} ^ 2 + step_z{name} ^ 2))"
+        ]
+    lengths = shape.formula_profile((1300, 1100), {"length": length, "skin": sizes["skin"], **lines}, [
+        "int st = floor(i / 9)",
+        "int q = i % 9",
+        "bool first = eq(q, 0)",
+        "u = st / 10",
+        "keel0 = select(first, keel, keel0)",                    # of the station before: keel is a row below
+        "rail0 = select(first, rail, rail0)",
+        "wide0 = select(first, wide, wide0)"
+    ] + station + across("q / 4 - 1") + across("max(q - 1, 0) / 4 - 1", "_l") + across("min(q + 1, 8) / 4 - 1", "_r")
+    + skin_length("_o", "0", "wide0", "wide", "length / 10")
+    + skin_length("_i", "skin", inner("wide0"), inner("wide"), "length / 10 - skin * (eq(st, 1) + eq(st, 10))") + [
+        "if gt(st, 0): along_o; along_i"
+    ], count=108)
+    shape.widths[lengths] = 900
+    last = shape.formula_points((2300, 1700), {}, ["if eq(i, n - 1): p.x; p.y; 0"], over=lengths, width=300)
+    bow = shape.part_node("point_at", (2700, 1700), {"points": last}, index=-1)
+
+    # Those of the five points. The outer skin's run toward the stern, so that they are not mirrored. The rim is one strip around
+    # the bow, whose sides differ by a whole tile at the stem.
+    texture = shape.formula_points((3000, 1100), {"skin": sizes["skin"], "bow": (bow, "x"), **lines}, grid + [
+        ends,
+        "wide_in = " + inner("wide"),
+        "bool first = eq(q, 0)",
+        "far_out = select(first, 0, far_out + sqrt(((rail - keel) * (up - last_up)) ^ 2 + (wide * (out - last_out)) ^ 2))",
+        "far_in = select(first, 0, far_in + sqrt(((rail - keel - skin) * (up - last_up)) ^ 2 + (wide_in * (out - last_out)) ^ 2))",
+        "last_up = up",
+        "last_out = out",
+        "thick = sqrt(end ^ 2 + (skin * (1 - up)) ^ 2 + ((wide - wide_in) * out) ^ 2)",
+        "around = select(first, -p.x, p.x - 2 * bow + 1)",
+        "-p.x; far_out; 0",
+        "p.y; far_in; 0",
+        "around; 0; 0",
+        "around; -thick; 0",
+        "select(eq(st, 0), thick, -thick) - p.x; far_out; 0"
+    ], over=lengths, width=900)
+
+    # The two skins, 8 strakes in 10 bands with the outer one's top strakes as trim, then the rim between them.
+    skin = shape.faces((4000, 0), points, sizes.take(skiff="bool", stem="bool"), [
+        "bool hull = lt(i, 80)",
+        "bool gunwale = and(ge(i, 80), lt(i, 90))",
+        "bool stern = ge(i, 90)",
+        "bool bow = and(stern, not(stem))",
+        "int st = select(hull, floor(i / 8), i - 80)",
+        "int q = select(hull, i % 8, i - 90)",
+        "bool edge = or(eq(q, 0), eq(q, 7))",
+        "bool closed = and(and(skiff, eq(st, 9)), and(gt(q, 1), lt(q, 6)))",   # a flat bottom is one point at the stem
+        "int a = 5 * (9 * st + q)",                              # the strake's points at the station, and b, c0 at the next
+        "int d = a + 5",
+        "int b = a + 45",
+        "int c0 = a + 50",
+        "if and(hull, not(closed)): slot edge: a; b; c0",
+        "if hull: slot edge: a; c0; d",
+        "if and(hull, not(closed)): a + 1; c0 + 1; b + 1",
+        "if hull: a + 1; d + 1; c0 + 1",
+        "int g = 45 * st + 2",                                   # the gunwale at -Z, and h at +Z
+        "int h = g + 40",
+        "if gunwale: slot 1: g + 45; g; g + 1",
+        "if gunwale: slot 1: g + 45; g + 1; g + 46",
+        "if gunwale: slot 1: h; h + 45; h + 46",
+        "if gunwale: slot 1: h; h + 46; h + 1",
+        "int k = 5 * q",                                         # the stern's points, and f the bow's
+        "int f = 450 + k",
+        "if bow: slot 1: f + 5; f; f + 4",
+        "if bow: slot 1: f + 5; f + 4; f + 9",
+        "if stern: slot 1: k; k + 5; k + 9",
+        "if stern: slot 1: k; k + 9; k + 4",
+        "if gunwale: hard g; g + 45",
+        "if gunwale: hard g + 1; g + 46",
+        "if gunwale: hard h; h + 45",
+        "if gunwale: hard h + 1; h + 46",
+        "if stern: hard k; k + 5",
+        "if stern: hard k + 4; k + 9",
+        "if bow: hard f; f + 5",
+        "if bow: hard f + 4; f + 9"
+    ], count=98, width=560, map="given", edges="named", links={"texture points": texture})
+    hull = shape.weld((4700, 0), skin, node=shape.part)
+
+    # A board closes each end inside the hull: nine points of a round section, four of a flat one.
+    def end_board(y, u, turned, back):
+        at = "n - 1 - i" if turned else "i"
+        outline = shape.formula_profile((3000, y), lines, [
+            f"u = {u}", *station, f"int k = {at}", *across("select(rowboat, k / 4 - 1, select(lt(k, 2), k / 2 - 1, k / 2 - 0.5))"), "wide * out; keel + (rail - keel) * up"
+        ], count=corners["points"])
+        shape.widths[outline] = 900
+        place = shape.formulas((4000, y), {"length": length, "board": sizes["board"]}, [f"front = length * ({u} - 0.5)", f"back = front {back} board"], width=300)
+        return shape.part_node("extrusion", (4400, y), {"outline": outline, "front": place["front"], "back": place["back"]}, axis="x", map_space="piece")
+
+    corners = shape.formulas((2700, 2300), sizes.take(rowboat="bool"), ["int points = select(rowboat, 9, 4)"], width=260)
+    transom = end_board(2300, 0.012, False, "+")
+    bow_board = end_board(3000, 0.988, True, "-")
+
+    with shape.for_each((4400, 3700), "Thwarts", "box", thwarts, length=length, skin=sizes["skin"], total=("int", thwarts),
+                        **lines) as each:
+        at = each.formulas(["u = 0.22 + 0.56 * (i + 0.5) / total"] + station + [
+            "half = 0.035 * length",
+            "left = length * (u - 0.5) - half",
+            "right = left + 2 * half",
+            "seat = keel + 0.62 * (rail - keel)",
+            "under = seat - 0.6 * skin",
+            # Into the inner skin at the board's lower face, on the line between the section's points beside it.
+            "share = clamp((under - keel - skin) / (rail - keel - skin), 0, 1)",
+            "int k = clamp(ceil(4 * share ^ (1 / 2.2)), 1, 4)",
+            "between = (share - ((k - 1) / 4) ^ 2.2) / ((k / 4) ^ 2.2 - ((k - 1) / 4) ^ 2.2)",
+            "out = select(rowboat, lerp(sin(pi / 8 * (k - 1)), sin(pi / 8 * k), between), chine + (1 - chine) * share)",
+            "reach = out * " + inner("wide") + " + 0.4 * skin",
+            "far_side = -reach"
+        ], width=900)
+        shape.box((1500, 340), (at["left"], at["under"], at["far_side"]), (at["right"], at["seat"], at["reach"]), node=each.part, map_mode="along", map_axis="z")
+        shape.placed[each.output] = (1840, 340)
+    benches = each.node
+
+    # Heeled about the keel line, then lifted until the lowest point lies on the sleepers or the ground.
+    low = shape.formula_points((1300, 4400), {"heel": heel, **lines}, grid + outer_point + [
+        "height = y * cos(rad(heel)) - z * sin(rad(heel))",
+        "lowest = min(lowest, height)",
+        "aft = select(eq(st, 3), min(select(eq(q, 0), height, aft), height), aft)",       # over the sleepers' stations
+        "fore = select(eq(st, 7), min(select(eq(q, 0), height, fore), height), fore)",
+        "if eq(i, n - 1): lowest; aft; fore"
+    ], count=99, width=900)
+    lows = shape.part_node("point_at", (2300, 4400), {"points": low}, index=-1)
+    stand = shape.formulas((2700, 4400), {"heel": heel, "sleeper": sizes["sleeper"], "lowest": (lows, "x"), "aft": (lows, "y"), "fore": (lows, "z")}, [
+        "lift = sleeper - lowest",
+        "vec3 at = 0; lift; 0",
+        "vec3 turn = heel; 0; 0",
+        "aft_top = lift + aft",
+        "fore_top = lift + fore"
+    ], width=320)
+    lying = shape.part_node("transform_part", (5100, 0), {"in": hull, "translation": stand["at"], "rotation": stand["turn"]})
+    for part in (transom, bow_board, benches):
+        shape.link(part, lying, "in")
+
+    with shape.for_each((4400, 4400), "Sleepers", "box", sizes["sleeper_count"], length=length, beam=beam, **stand.take("aft_top", "fore_top")) as each:
+        at = each.formulas([
+            "x = length * (0.4 * i - 0.2)",
+            "left = x - 0.02 * length",
+            "right = x + 0.02 * length",
+            "top = select(i, fore_top, aft_top)",
+            "half = 0.42 * beam",
+            "far_side = -half"
+        ])
+        shape.box((900, 340), (at["left"], 0.0, at["far_side"]), (at["right"], at["top"], at["half"]), node=each.part, map_mode="along", map_axis="z")
+        shape.placed[each.output] = (1240, 340)
+
+    shape.shape_output(
+        (5900, 0), (5500, 0), lying,
+        id="harbour.boat", kit="harbour", display_name="Boat",
+        description="Open boat along X, its bow toward +X, on two sleepers or on the ground: a hull of two skins under a gunwale and a top "
+                    "strake of slot trim, with thwarts across it. Rowboat: a round hull with a transom and a pointed bow. "
+                    "Skiff: a flat bottom under flared sides. Barge: a flat bottom with raked square ends. The sheer lifts the "
+                    "ends, and the heel lays the boat over toward +Z.",
+        tags=["obstacle", "decoration", "harbour", "boat", "size:4x1.4"], material_slots=["wood", "trim"], default_shading="smooth",
+        collision="triangle_mesh", origin_rule="bounds_contain_origin"
+    )
+    shape.show_parts(each.node)
+    shape.connector((5500, 700), "base", SIDES["-y"], up=(0.0, 0.0, 1.0))
+    for side in ("+x", "-x"):
+        shape.handle(length, side)
+    for side in ("+z", "-z"):
+        shape.handle(beam, side, "proportional", at=(0.7, 0.6, 0.5))
+    return shape
+
+
+AUTHORS = {"harbour.boat": author_boat, "harbour.crane": author_crane, "harbour.quay_wall": author_quay_wall, "harbour.lighthouse": author_lighthouse}

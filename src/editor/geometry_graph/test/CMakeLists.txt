@@ -33,6 +33,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_replace.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_standard_property.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_random.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_ring_wall.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/level_repeat.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/stairs_fit.cpp

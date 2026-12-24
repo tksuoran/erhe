@@ -3,9 +3,11 @@
 #include "geometry_graph/nodes/outline_pieces.hpp"
 #include "geometry_graph/nodes/shown_text_node.hpp"
 #include "level/kit_part_blocks.hpp"
+#include "level/kit_ring_wall.hpp"
 
 #include "erhe_property/formula.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -118,6 +120,32 @@ private:
 
     Kit_bored_plate_shape m_shape;
     int                   m_slot{0};
+};
+
+// The ring wall building block of the level kit as a part: add_kit_ring_wall(), a wall around a room with openings through it.
+class Ring_wall_part_node : public Shown_text_node
+{
+public:
+    Ring_wall_part_node();
+
+    void evaluate(Geometry_graph&) override;
+    void imgui   () override;
+    void write_parameters(nlohmann::json& out) const override;
+    void read_parameters (const nlohmann::json& in) override;
+    [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
+
+private:
+    [[nodiscard]] auto read_fields(const nlohmann::json& in) -> std::string;
+    // Of the inputs, without its spans.
+    [[nodiscard]] auto get_wall() const -> Kit_ring_wall;
+    // Adds those of the points of the slot; returns why the points are none, else empty.
+    [[nodiscard]] auto read_openings(std::size_t slot, std::vector<Kit_wall_opening>& out_openings) const -> std::string;
+    void make_shown(Shown& out) const override;
+
+    float m_low_y    {0.0f};
+    float m_high_y   {1.0f};
+    float m_clearance{0.05f};
+    int   m_slot     {0};
 };
 
 }
