@@ -54,14 +54,14 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S8b Handles, and fixes from review R2:** built (`doc/editor/mesh_component_selection.md` "Marks", `doc/editor/transform.md` "Other edits of the mesh meanwhile", `doc/erhe/geometry.md` "In-place edits and builds"). Open: `paint_vertex_channel` rebuilds a primitive on the same Geometry during a held edit and is neither refused nor ends it, so a cancel could leave edited normals on the screen (from reading the code); a mesh operation started on a worker during a hold can include the held edit; the weight paint tool and `Paint_weights_operation` take the content lock without a check of their own; a drag step can wait for a worker's staging pass, not timed on a large mesh; the marks and stencil order are not tried on a headset.
 - **S8c Frame gizmos:** built (`doc/editor/transform.md` "Frame gizmos", `doc/editor/mesh_component_selection.md` "Frame vectors"). Open for the user's eyes: ring size, the nested gizmos of a point with several normals (Move mode most of all), taper width, and whether a plain drag turns the selection (built) or only the grabbed normal. The line shaders ran on Vulkan in one view only: not on Metal or in the headset.
 - **S8d Growing gizmos, normal disc, unselected normals:** built (`doc/editor/transform.md` "Frame gizmos", `doc/editor/mesh_component_selection.md` "Frame vectors"). One kind of rings at a time and one gizmo per point in Point mode are the agent's proposal, built without a word from the user. Open for the user's eyes: disc size, the nested rings of several selected corners of one point in Corner mode. Not checked: orthographic views, two viewports, the Paint gesture with a large gizmo. With nothing selected and the pointer off every mesh no normals are drawn.
-- **S8e Normal line with the gizmo:** after S11, coded by Opus, before review R3 (ruling "Line and gizmo size").
+- **S8e Normal line with the gizmo:** the next step, coded by Opus, before review R3 (ruling "Line and gizmo size").
   - A selected normal that has a frame gizmo is also drawn as its tapered line, as an unselected one is, at rest, large and during a drag.
   - The active (large) gizmo's sphere has the length of that line as its radius, so the disc is at the line's tip; during a drag the length stays that of the press. It is never smaller than the gizmo at rest, so a short line on a dense or distant mesh leaves it at that size and it can still be grabbed.
   - The point and corner marks are half their size (`Mesh_component_style::mark_size` 0.006 to 0.003, ruling "Mark size"), with the hovered and unselected factors as they are; the pick distance stays, and so does the size of the normal disc on the gizmo.
   - The line's tip is not a second handle: the disc is. The hover area, protractor, readout and the hiding of gizmos inside the large sphere follow the new radius, also when it is larger than the view.
 - **S9 Properties:** built (`doc/editor/properties_window.md`): the Selected Elements group edits through `Mesh_frame_transform` with `Frame_turn::Kind::values`. Open: no check drives a pinned window, a mesh locked after its selection, a skinned mesh or play.
 - **S10 Commands:** built (`doc/editor/operations.md` "Normal commands"). Open: the command's own refusal during play has no check (MCP refuses first), and the UI check presses one button only.
-- **S11 USD:** the next step. Write and read tangents; only normals are saved there today. Check: new `scene_roundtrip_verify.py` cases.
+- **S11 USD:** built (`doc/erhe/usd.md` "Tangents"). USD tree: `build/Ninja_Vulkan_Usd_Debug_clang`. Open: the glTF sections of `scene_roundtrip_verify.py` were not run with it (S12 does); a wrong-sized `normals` array is not reported (from reading the code).
 - **S12 Final pass:** documentation, changelog and the full test runs below.
 
 ## Risks
@@ -73,7 +73,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 
 - Follows `doc/agents/orchestration_harness.md`, one coder at a time in this worktree.
 - Opus codes S1, S3-S8 (with S5b) and S11; Sonnet codes S2, S9, S10 and S12.
-- Fable medium reviews after S4 and S8 (done) and after S11, which also covers S8b, S8c, S9 and S10 (the content lock of `Geometry` included), with the Vulkan tree built each time. No OpenGL build (the user, 2026-12-24: "No need for opengl build, skip it").
+- Fable medium reviews after S4 and S8 (done) and after S11, which also covers S8b to S8e, S9 and S10 (the content lock of `Geometry` included), with the Vulkan tree built each time. No OpenGL build (the user, 2026-12-24: "No need for opengl build, skip it").
 - Each step runs only its own check. The final pass runs the geometry unit tests, the normal edit, mesh modeling, spreadsheet and round-trip scripts, the MCP tests and the doc link check.
 - For your eyes: vector readability (S6), tip drag feel (S8), curvature colours on a real model (S3).
 
