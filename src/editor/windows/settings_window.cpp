@@ -9,6 +9,7 @@
 #include "scene/scene_root.hpp"
 #include "renderers/indirect_diffuse.hpp"
 #include "tools/debug_visualizations.hpp"
+#include "tools/mesh_component_selection_tool.hpp"
 #include "windows/config_ui.hpp"
 #include "windows/input_bindings_window.hpp"
 #include "windows/inventory_window.hpp"
@@ -940,7 +941,7 @@ void Settings_window::imgui()
         // Visual Style popup).
         add_config_section(settings.selection_outline);
         // Editor-global mesh-component (vertex / edge / face) selection style.
-        add_config_section(settings.mesh_component_style);
+        add_config_section(settings.mesh_component_style, nullptr, [this]() { m_context.mesh_component_selection_tool->on_frame_vectors_changed(); });
         // Editor-global viewport clear color (moved out of the per-view
         // Visual Style popup). Gizmo Scale lives in the Transform Tool
         // section (Transform_tool_config).

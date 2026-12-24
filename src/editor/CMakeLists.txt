@@ -1332,6 +1332,8 @@ erhe_target_sources_grouped(
     tools/hover_tool.hpp
     tools/hud.cpp
     tools/hud.hpp
+    tools/corner_mark.cpp
+    tools/corner_mark.hpp
     tools/curve_tool.cpp
     tools/curve_tool.hpp
     tools/lattice_tool.cpp
@@ -1342,8 +1344,11 @@ erhe_target_sources_grouped(
     tools/mesh_component_selection.hpp
     tools/mesh_component_selection_tool.cpp
     tools/mesh_component_selection_tool.hpp
+    tools/vertex_walk.hpp
     tools/weld_state_cache.cpp
     tools/weld_state_cache.hpp
+    tools/mesh_frame_overlay.cpp
+    tools/mesh_frame_overlay.hpp
     tools/navigation_gizmo_tool.cpp
     tools/navigation_gizmo_tool.hpp
     tools/paint_tool.cpp
@@ -1905,6 +1910,8 @@ set(_config_sources
     ${_config_out}/fly_camera_config.hpp
     ${_config_out}/fly_camera_config_serialization.hpp
     ${_config_out}/fly_camera_config.cpp
+    ${_config_out}/mesh_vector_elements.hpp
+    ${_config_out}/mesh_vector_elements.cpp
     ${_config_out}/geometry_edit_mode.hpp
     ${_config_out}/geometry_edit_mode.cpp
     ${_config_out}/joint_constraint_filter.hpp

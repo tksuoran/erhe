@@ -31,8 +31,15 @@ void Weld_state_cache::on_geometry_changed(const erhe::scene::Mesh& mesh)
             continue;
         }
         const std::shared_ptr<erhe::geometry::Geometry>& geometry = mesh_primitive.primitive->render_shape->get_geometry_const();
-        std::erase_if(m_entries, [&geometry](const Entry& entry) { return entry.geometry.lock() == geometry; });
+        if (geometry) {
+            on_geometry_changed(*geometry);
+        }
     }
+}
+
+void Weld_state_cache::on_geometry_changed(const erhe::geometry::Geometry& geometry)
+{
+    std::erase_if(m_entries, [&geometry](const Entry& entry) { return entry.geometry.lock().get() == &geometry; });
 }
 
 void Weld_state_cache::clear()

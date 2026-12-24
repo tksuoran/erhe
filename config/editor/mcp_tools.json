@@ -12640,6 +12640,56 @@
     "name": "get_mesh_weld_state"
   },
   {
+    "description": "Read the normals, tangents and bitangents drawn on mesh corners in the component modes (doc/editor/mesh_component_selection.md \"Frame vectors\"): the display settings, the drawn vectors counted by strength (selected, hovered, other) and kind, the limit and how many vectors it leaves out, and how often the lists were made again. With vector_limit also the vectors as drawn in the viewport the pointer was last over (else the first viewport), in world space.",
+    "inputSchema": {
+      "properties": {
+        "vector_limit": {
+          "description": "List up to this many vectors, hovered and selected ones first (default 0: none); vector_count is the number of all",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "name": "get_mesh_frame_vectors"
+  },
+  {
+    "description": "Set which normals, tangents and bitangents the component modes draw (doc/editor/mesh_component_selection.md \"Frame vectors\"). Omitted options keep their value; the reply gives them all. Persisted in editor settings (Mesh Component Style).",
+    "inputSchema": {
+      "properties": {
+        "bitangents": {
+          "description": "Draw bitangents",
+          "type": "boolean"
+        },
+        "elements": {
+          "description": "selected: the selected elements and the one under the pointer; all: also, dimmed, the others of those meshes",
+          "enum": [
+            "selected",
+            "all"
+          ],
+          "type": "string"
+        },
+        "length": {
+          "description": "Vector length as a multiple of the mean edge length of the mesh",
+          "type": "number"
+        },
+        "normals": {
+          "description": "Draw normals",
+          "type": "boolean"
+        },
+        "tangents": {
+          "description": "Draw tangents",
+          "type": "boolean"
+        },
+        "thickness": {
+          "description": "Line width: negative for pixels, positive for a size in the world",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "name": "set_mesh_frame_vector_display"
+  },
+  {
     "description": "Show or hide the transform gizmo handle sets (translate arrows, rotate rings, scale handles) and choose the scale gizmo style (basic axis/plane/uniform handles, or bounding_box face cones). This is the scriptable equivalent of activating the Move/Rotate/Scale tool from the hotbar or toggling the viewport-toolbar gizmo buttons, which are otherwise mouse-only. Omitted flags keep their current value; returns the resulting state.",
     "inputSchema": {
       "properties": {

@@ -37,8 +37,8 @@ vertex and index buffers, and multiview overlays are
 ## 2. Mode selector and command coexistence
 
 `Mesh_component_selection_tool` (`src/editor/tools/mesh_component_selection_tool.*`)
-is a background tool (always active) with an ImGui window ("Mesh Components")
-that selects the mode and shows selection counts / styling. Because the mode is
+is a background tool (always active). Its controls are in the viewport toolbar
+and its style in the Settings window's "Mesh Component Style". Because the mode is
 the activation, the tool does not need to be the active toolbox tool.
 
 Left-click is shared with object selection through the command system:
@@ -94,6 +94,7 @@ whole toolbar fits the viewport of the default layout:
 | Shared / Fork combo | Point, Corner, Edge, Face |
 | Transform mode combo, and Snap with Move | Point, Edge, Face |
 | Select menu: All, None, Invert, Linked | Point, Corner, Edge, Face |
+| Vectors menu: which frame vectors are drawn, and their length (section 5) | Point, Corner, Edge, Face |
 | Crease menu: "Loop stops at creases"; in Edge mode also the crease sharpness of the selected edges | Point, Corner, Edge |
 
 ### Box and paint select
@@ -395,6 +396,12 @@ command ends with a flush (section 3).
 - `get_mesh_weld_state` - `scene_name` + node + `primitive_index`, optional
   `vertices`: the groups of welded corners per point and the hard edges, from the
   state the viewport draws ("Welded corners and hard edges" in section 5).
+- `get_mesh_frame_vectors` - the display settings, the drawn frame vectors counted
+  by strength and kind, the limit and what it leaves out, and how often the lists
+  were made again; `vector_limit` also lists that many vectors with their corners,
+  start and tip in world space ("Frame vectors" in section 5).
+- `set_mesh_frame_vector_display` - optional `normals`, `tangents`,
+  `bitangents`, `elements` (`selected`, `all`), `length`, `thickness`.
 - `separate_mesh_selection` - no options; needs a live selection holding a
   complete face; returns `node_id` and `node_name` of the new node (`nodes`
   lists one per separated mesh), which joins the scene when the queued
@@ -605,7 +612,10 @@ The tool draws, for the active mesh:
 - in corner mode the corner marks (below) in place of the vertices;
 - in corner and edge mode the hard edges (below), of the meshes with a selection
   and the hovered mesh;
+- the frame vectors (below);
 - the hovered component (in the active mode) in a distinct highlight color.
+
+The face fill has a lower stencil reference than the lines, so it never tints one.
 
 `tool_render` clears and refills persistent scratch buffers each frame
 (positions / indices / lines), so steady-state frames do not allocate (see the
@@ -631,8 +641,8 @@ the surface.
   the shared mark alone has the selection color.
 - Hard edges are lines in `Mesh_component_style::hard_edge_color` (cyan), one
   pixel wider than selected and crease edges, which are drawn over them and keep
-  a rim of that color. A mesh whose hard edges exceed what is left of 4096 per
-  view shows none.
+  a rim of that color. At most 4096 are drawn per view: of a mesh with more, the
+  selected ones, then those around the point last hovered (else a selected one).
 
 ### Corner marks
 
@@ -657,6 +667,71 @@ Marks are on top of the hard edges that meet at them. Unselected marks are drawn
 a selection and the hovered mesh, up to 4096 corners per view; on a larger
 hovered mesh, the corners at the hovered facet's vertices. The marks depend on
 the camera, so they are placed when drawn, into the persistent scratch buffers.
+
+### Frame vectors
+
+`Mesh_frame_overlay` (`tools/mesh_frame_overlay.hpp`), owned by the tool, draws the
+normals (blue), tangents (red) and bitangents (green, magenta where the handedness
+is -1) of the corners. They are the frames the primitive shows
+(`resolve_corner_frame()` with its normal style), taken to the world as
+`res/shaders/standard.vert` does: the normal with the inverse transpose, the
+tangent with the node's matrix, the bitangent from both and the handedness.
+
+- **One vector for welded corners.** It starts where the corners' mark is: on the
+  point for all corners of it, else inset on their faces ("Corner marks"), in every
+  mode. Tangents that differ inside a welded group are drawn apart, each from its
+  own corners' place.
+- **Selected.** In Corner mode a selected corner of a larger group has its own
+  vectors, as it has its own mark. In the other modes the vectors are those of the
+  groups with a corner the selection names (section 3): an edge shows its ends in
+  both faces, a face its own corners.
+- **Hovered.** The component under the pointer shows its vectors too, a pixel
+  thicker, in the view the pointer is over.
+- **Others**, with "Unselected Too" (`Mesh_vector_elements::all`): dimmed and a
+  pixel thinner, for the meshes with a selection and the hovered mesh.
+- Hidden parts are drawn at the debug lines' hidden strength.
+
+The settings are fields of `Mesh_component_style`: by default the normals of the
+selected and hovered elements, 0.5 times the mean edge length of the mesh long
+(the mean over the sides of all faces, times the node's mean scale), 3 pixels wide.
+The toolbar's Vectors menu has the switches and the length, the Settings window all
+of them. A writer of these fields calls
+`Mesh_component_selection_tool::on_frame_vectors_changed()`.
+
+**What makes the lists again.** The lists are kept in mesh space and made again at
+the next draw after a change of the selection, the mode, a setting or the geometry.
+A hover change makes the hovered component's list only, unless the limit leaves
+something out. A node or camera move makes nothing again: each draw takes the kept
+vectors to the world, because a separate corner's start depends on the camera, and
+a frame of a steady view allocates nothing.
+
+**Edits in place** call `Mesh_component_selection_tool::on_corner_frames_edited()`
+with the Geometry and the corners whose points, faces or frames were written.
+`Welded_groups::kept` rewrites the drawn vectors of those corners and the mean edge
+length: the vertex drag of `Mesh_component_transform` calls it at every step.
+`Welded_groups::changed` drops the weld state and makes the lists again, which costs
+as much as a change of the mesh; an edit that splits welded corners passes it at its
+first step and `kept` after that.
+
+**Reading them.** `get_frame_vectors(view, out)` fills the vectors as drawn in a
+viewport, the highlighted ones first: mesh, primitive, the corners that share the
+vector, kind, strength, start and tip in world space.
+
+**The limit** is 8192 vectors (`Mesh_frame_overlay::c_max_vectors`), and those of the
+hovered component on top. Selected ones come first, then the others, in rings around
+the point last hovered on the mesh (else around the selection). The menu is titled
+"Vectors*" while something is left out and says how many. Measured on a sphere of
+337152 corners, all points separate or all smooth, with the overlay, the line
+renderer and the weld state optimized and in a debug build:
+
+| | Optimized | Debug |
+|---|---|---|
+| Submitting a line through `Primitive_renderer::add_lines()` | 0.007 us | 0.35 us |
+| Placing a vector on its point / a separate one | 0.005 / 0.018 us | 0.45 / 1.2 us |
+| A frame at the limit, points / separate corners | 0.1 / 0.2 ms | 7 / 13 ms |
+| Lists at the limit, at each hovered point | 4 ms | 9 ms |
+| Vectors of a dragged point, a step | 0.04 ms | 0.4 ms |
+| Lists after a geometry change (weld state, edge lengths) | 90 ms | 100 ms |
 
 ## 6. Multiview / headset limitation
 
@@ -768,8 +843,7 @@ in place of the object selection:
 - Build the `editor` target on Vulkan and on OpenGL. The OpenGL non-compute
   "simple line" render path is shared by the new triangle direct path, so it
   must be exercised, not just the Vulkan compute path.
-- In the editor, open the "Mesh Components" window and, for each of Point /
-  Corner / Edge / Face:
+- In the editor, for each mode button of Point / Corner / Edge / Face:
   - hover a non-skinned mesh: the component under the pointer highlights;
   - left-click: it is selected and rendered (faces filled translucent with no
     z-fighting, edges as lines, vertices and corners as quads); Ctrl / Shift extend, plain
@@ -794,7 +868,7 @@ in place of the object selection:
   case `mesh_component_flush_and_select_all` covers the face-to-vertex flush
   and select all in CI.
 - `py -3 scripts/normal_edit_verify.py --only corner` checks the mode buttons
-  and corner mode (`doc/testing.md`).
+  and corner mode, `--only display` the frame vectors (`doc/testing.md`).
 
 ## 10. Future work
 

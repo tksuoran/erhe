@@ -201,7 +201,14 @@ ones computed from the positions, one undo entry, exact undo and redo, the
 welded corners and hard edges read over MCP, instances of a brush in Shared and
 Fork mode, vertex moves afterwards, the toolbar and Operations buttons and a
 command, the toolbar's width in every mode, the marks in `weld_*.png`, and the
-error reply of geometry operations that corner mode refuses. The
+error reply of geometry operations that corner mode refuses.
+`--only display` checks the frame vectors (`doc/editor/mesh_component_selection.md`
+"Frame vectors"): which are drawn in every mode on a box, a half-welded point and a
+sphere, their directions, lengths and starts against the corner frames and the
+node's transform (turned, scaled, mirrored), the settings and the toolbar menu, what
+makes the lists again and that an idle frame, a node move and a camera move do not, a
+held vertex drag against the committed one, hover, the limit, and the hard edges of a
+mesh with more than fit. The
 script launches through `prepared_asset_verify.editor_client()`.
 
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,

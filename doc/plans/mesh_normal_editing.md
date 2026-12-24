@@ -36,7 +36,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **Protection:** a vertex move turns the stored frames with the surface instead of replacing them. Smooth meshes look as they do today, hard edges stay hard, hand edits keep their angle.
 - **Topology operations** (Catmull-Clark, Conway) keep interpolating the values. Smooth Normals, Generate Tangents and Reset overwrite them on request.
 - **Live:** every drag step shows the full result, including in solid wireframe, which has its own vertex copy. Release makes one undo entry; cancel restores the start.
-- **Placement:** Properties edits the selected elements' Normal, Tangent and Handedness. The Mesh Components window holds display settings and command defaults.
+- **Placement:** Properties edits the selected elements' Normal, Tangent and Handedness. Display settings are in Settings > Mesh Component Style and the toolbar's Vectors menu, command defaults in the Operations window.
 - **Display:** normal blue, tangent red, bitangent green (magenta when mirrored). Selected and hovered elements are bright, others dimmed, with a cap on the number drawn.
 - **Scope:** the meshes component selection accepts today: not skinned, not locked, with a Geometry (imported meshes after Make Geometry).
 
@@ -47,8 +47,8 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S3 Curvature debug shader:** built (`doc/erhe/shader_variants.md` "Normal curvature"). Its live-edit check is part of S7. Open: Metal, and the headset view on a device.
 - **S4 Vertex moves keep frames:** built (`doc/editor/transform.md`, `doc/erhe/geometry.md` "Corner frames"). For S7: `Live_vertex_writer` writes every drawn vertex copy, and `Geometry_edit` joins the groups on one Geometry. Open: the OpenGL, Metal and null forms of `upload_regions_to_buffer()` are not compiled; `facet_centroid` is not recomputed by a move, so centroid points stay behind.
 - **S5 Modes and corner selection:** built (`doc/editor/mesh_component_selection.md`). `Mesh_component_selection::get_selected_corners()` gives the corners any mode's selection names: S5b, S7, S9 and S10 start from it. Corner mode has no gizmo until S7.
-- **S5b Weld and Unweld:** built (`doc/editor/mesh_component_selection.md` "Welded corners and hard edges", `doc/erhe/geometry.md`). For S7, S9 and S10: pass `Shared_geometry_edit::geometry_edit_mode` to `make_set_corner_frames_operation()`, so Fork and Shared apply; S7 drops the cached weld state during a live normal drag. Open: a mesh with more than 4096 hard edges in a view shows none of them.
-- **S6 Vector display:** new `tools/mesh_frame_overlay.*`. The line list is rebuilt only on change. The current line API still copies it each frame, so S6 measures that cost and sets the cap from it.
+- **S5b Weld and Unweld:** built (`doc/editor/mesh_component_selection.md` "Welded corners and hard edges", `doc/erhe/geometry.md`). For S7, S9 and S10: pass `Shared_geometry_edit::geometry_edit_mode` to `make_set_corner_frames_operation()`, so Fork and Shared apply; S7 drops the cached weld state during a live normal drag.
+- **S6 Vector display:** built (`doc/editor/mesh_component_selection.md` "Frame vectors"). For S7: `on_corner_frames_edited()` with `Welded_groups::changed` on the first step that splits welded corners, then `kept`. For S8: `get_frame_vectors()` gives the start and tip of each drawn vector. Open: a row hovered in the Geometry Spreadsheet shows no vectors.
 - **S7 Gizmo:** Rotate Normals and Rotate Frames modes in new `transform/mesh_frame_transform.*`. Check: drag equals commit, one undo entry, cancel, shared geometry forks.
 - **S8 Tip drag:** grab the tip of one vector and swing it. Check: scripted pointer input.
 - **S9 Properties:** numeric rows that show "mixed" when values differ. Check: type a value and read it back.

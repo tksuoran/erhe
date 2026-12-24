@@ -55,6 +55,8 @@ meshes stay smooth and hand-set normals keep their angle.
   face normals. The optimized build and its levels of detail are dropped at the
   drag start and rebuilt after the commit. No shader reads the smooth normal;
   it is written so that the streams equal a rebuild.
+- The drawn frame vectors of the captured corners follow each step
+  (`doc/editor/mesh_component_selection.md` "Frame vectors").
 - The bytes of one step go out as one scattered upload per vertex stream
   (`Mesh_memory::enqueue_vertex_data_regions()`), with buffers that keep their
   capacity.

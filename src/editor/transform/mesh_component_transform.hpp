@@ -262,6 +262,7 @@ private:
         std::vector<GEO::index_t>                 vertices;     // of its groups, ascending, each once
         std::vector<glm::vec3>                    before_local; // parallel to vertices
         erhe::geometry::Frame_carry               frames;
+        std::vector<GEO::index_t>                 corners;      // whose points, facets or frames the edit changes
         bool                                      is_extruded{false}; // built by an extrude or a topology step
     };
 
@@ -316,6 +317,8 @@ private:
     // then positions and frames into every GPU copy, as the commit's rebuild would.
     void write_live_state(App_context& context, erhe::geometry::Frame_carry_state state);
     void write_frames    (Geometry_edit& edit, erhe::geometry::Frame_carry_state state);
+    // The drawn frame vectors follow what was written.
+    static void announce_corners(App_context& context, const Geometry_edit& edit);
     // Grows the bounds of the group's build with the vertices of its geometry edit.
     static void update_group_bounds(const Group& group, const Geometry_edit& edit);
     // The group's mesh re-reads its primitive bounds (Mesh::notify_primitive_bounds_changed).

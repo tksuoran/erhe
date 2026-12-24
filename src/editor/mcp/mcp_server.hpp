@@ -670,6 +670,8 @@ private:
     auto action_unweld_mesh_normals           (const nlohmann::json& args) -> std::string;
     auto weld_mesh_normals                    (erhe::geometry::Weld_action action) -> std::string;
     auto query_mesh_weld_state                (const nlohmann::json& args) -> std::string;
+    auto query_mesh_frame_vectors             (const nlohmann::json& args) -> std::string;
+    auto action_set_mesh_frame_vector_display (const nlohmann::json& args) -> std::string;
     auto action_set_gizmo_visibility          (const nlohmann::json& args) -> std::string;
     auto query_transform_state                (const nlohmann::json& args) -> std::string;
 

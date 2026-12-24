@@ -20,6 +20,7 @@ public:
     [[nodiscard]] auto get(const erhe::scene::Mesh& mesh, std::size_t primitive_index) -> const erhe::geometry::Weld_state&;
 
     void on_geometry_changed(const erhe::scene::Mesh& mesh); // its Geometry objects or their values changed
+    void on_geometry_changed(const erhe::geometry::Geometry& geometry);
     void clear              ();
 
 private:

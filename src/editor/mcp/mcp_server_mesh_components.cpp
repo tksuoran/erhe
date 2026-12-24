@@ -16,6 +16,7 @@
 #include "config/generated/item_placement_mode.hpp"
 #include "config/generated/geometry_edit_mode.hpp"
 #include "config/generated/mesh_transform_mode.hpp"
+#include "config/generated/mesh_vector_elements.hpp"
 #include "geometry_graph/geometry_graph_node.hpp"
 #include "operations/item_insert_remove_operation.hpp"
 #include "operations/operation.hpp"
@@ -3464,6 +3465,100 @@ auto Mcp_server::query_mesh_weld_state(const json& args) -> std::string
         {"points",          points},
         {"hard_edges",      hard_edges}
     }).dump();
+}
+
+namespace {
+
+[[nodiscard]] auto frame_vector_display_json(const Mesh_component_style& style) -> json
+{
+    return {
+        {"normals",    style.show_normals},
+        {"tangents",   style.show_tangents},
+        {"bitangents", style.show_bitangents},
+        {"elements",   std::string{::to_string(style.vector_elements)}},
+        {"length",     style.vector_length},
+        {"thickness",  style.vector_thickness}
+    };
+}
+
+} // anonymous namespace
+
+auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
+{
+    if ((m_context.mesh_component_selection_tool == nullptr) || (m_context.editor_settings == nullptr)) {
+        return make_error_content("Mesh component selection tool not available");
+    }
+    Mesh_component_selection_tool& tool       = *m_context.mesh_component_selection_tool;
+    const Frame_overlay_statistics statistics = tool.get_frame_overlay_statistics();
+    json counts = json::object();
+    for (const Frame_vector_strength strength : {Frame_vector_strength::selected, Frame_vector_strength::hovered, Frame_vector_strength::other}) {
+        for (const Frame_vector_kind kind : {Frame_vector_kind::normal, Frame_vector_kind::tangent, Frame_vector_kind::bitangent}) {
+            counts[c_str(strength)][c_str(kind)] = statistics.vectors[static_cast<std::size_t>(strength)][static_cast<std::size_t>(kind)];
+        }
+    }
+    json result = {
+        {"display",        frame_vector_display_json(m_context.editor_settings->mesh_component_style)},
+        {"counts",         counts},
+        {"limit",          Mesh_frame_overlay::c_max_vectors},
+        {"left_out",       {{"selected", statistics.selected_left_out}, {"other", statistics.other_left_out}}},
+        {"list_rebuilds",  statistics.list_rebuilds},
+        {"hover_rebuilds", statistics.hover_rebuilds},
+        {"corner_updates", statistics.corner_updates}
+    };
+    const std::size_t vector_limit = args.value("vector_limit", std::size_t{0});
+    if (vector_limit > 0) {
+        const Viewport_scene_view* const view = tool.get_debug_scene_view();
+        if (view == nullptr) {
+            return make_error_content("get_mesh_frame_vectors: vector_limit needs a viewport");
+        }
+        std::vector<Frame_vector> vectors;
+        tool.get_frame_vectors(*view, vectors);
+        const auto vec3_json = [](const glm::vec3& v) -> json { return json::array({v.x, v.y, v.z}); };
+        json entries = json::array();
+        for (std::size_t i = 0, end = std::min(vectors.size(), vector_limit); i < end; ++i) {
+            const Frame_vector& vector = vectors[i];
+            entries.push_back({
+                {"node_id",         vector.mesh->get_id()},
+                {"primitive_index", vector.primitive_index},
+                {"corners",         std::vector<GEO::index_t>{vector.corners.begin(), vector.corners.end()}},
+                {"kind",            c_str(vector.kind)},
+                {"strength",        c_str(vector.strength)},
+                {"start",           vec3_json(vector.start)},
+                {"tip",             vec3_json(vector.tip)}
+            });
+        }
+        result["vector_count"] = vectors.size();
+        result["vectors"]      = std::move(entries);
+    }
+    return make_json_content(result).dump();
+}
+
+auto Mcp_server::action_set_mesh_frame_vector_display(const json& args) -> std::string
+{
+    if ((m_context.mesh_component_selection_tool == nullptr) || (m_context.editor_settings == nullptr)) {
+        return make_error_content("Mesh component selection tool not available");
+    }
+    Mesh_component_style style = m_context.editor_settings->mesh_component_style;
+    if (args.contains("elements")) {
+        const json& value = args.at("elements");
+        if (!value.is_string() || !::from_string(value.get<std::string>(), style.vector_elements)) {
+            return make_error_content("Invalid elements: " + value.dump() + " (selected, all)");
+        }
+    }
+    style.show_normals     = args.value("normals",    style.show_normals);
+    style.show_tangents    = args.value("tangents",   style.show_tangents);
+    style.show_bitangents  = args.value("bitangents", style.show_bitangents);
+    style.vector_length    = args.value("length",     style.vector_length);
+    style.vector_thickness = args.value("thickness",  style.vector_thickness);
+    if (!(style.vector_length > 0.0f)) {
+        return make_error_content("Invalid length: it must be above 0");
+    }
+    m_context.editor_settings->mesh_component_style = style;
+    m_context.mesh_component_selection_tool->on_frame_vectors_changed();
+    if (m_context.app_settings != nullptr) {
+        m_context.app_settings->settings_store().touch();
+    }
+    return make_json_content(frame_vector_display_json(style)).dump();
 }
 
 auto Mcp_server::action_separate_mesh_selection(const json& args) -> std::string

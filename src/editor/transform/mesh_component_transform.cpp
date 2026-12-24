@@ -16,6 +16,7 @@
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "tools/mesh_component_selection.hpp"
+#include "tools/mesh_component_selection_tool.hpp"
 
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_graphics/device.hpp"
@@ -940,6 +941,9 @@ void Mesh_component_transform::begin_live_writes(App_context& context)
             edit.before_local.push_back(position_of(edit.geometry->get_mesh(), vertex));
         }
         edit.frames.capture(*edit.geometry.get(), edit.vertices);
+        for (const erhe::geometry::Frame_carry::Element& element : edit.frames.get_corners()) {
+            edit.corners.push_back(element.index);
+        }
     }
     for (Group& group : m_groups) {
         const std::shared_ptr<erhe::primitive::Primitive_render_shape> render_shape = get_render_shape(group.mesh, group.primitive_index);
@@ -973,10 +977,18 @@ void Mesh_component_transform::write_frames(Geometry_edit& edit, const erhe::geo
     }
 }
 
+void Mesh_component_transform::announce_corners(App_context& context, const Geometry_edit& edit)
+{
+    if (context.mesh_component_selection_tool != nullptr) {
+        context.mesh_component_selection_tool->on_corner_frames_edited(*edit.geometry.get(), edit.corners, Welded_groups::kept);
+    }
+}
+
 void Mesh_component_transform::write_live_state(App_context& context, const erhe::geometry::Frame_carry_state state)
 {
     for (Geometry_edit& edit : m_geometry_edits) {
         write_frames(edit, state);
+        announce_corners(context, edit);
     }
     for (Group& group : m_groups) {
         if (!group.geometry_edit.has_value()) {
@@ -2225,6 +2237,7 @@ void Mesh_component_transform::revert_live_writes(App_context& context)
             write_vertex(*edit.geometry.get(), edit.vertices[i], edit.before_local[i]);
         }
         write_frames(edit, erhe::geometry::Frame_carry_state::before);
+        announce_corners(context, edit);
     }
     for (Group& group : m_groups) {
         if (!group.geometry_edit.has_value() || m_geometry_edits[group.geometry_edit.value()].is_extruded) {

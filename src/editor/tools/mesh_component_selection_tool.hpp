@@ -3,8 +3,11 @@
 #include "tools/tool.hpp"
 
 #include "app_message.hpp"
+#include "tools/corner_mark.hpp"
 #include "tools/mesh_component_selection.hpp" // Mesh_component_mode
+#include "tools/mesh_frame_overlay.hpp"
 #include "tools/screen_snap.hpp"
+#include "tools/vertex_walk.hpp"
 #include "tools/weld_state_cache.hpp"
 #include "transform/mesh_component_transform.hpp" // Scalar_input, Scalar_topology_step
 #include "erhe_commands/command.hpp"
@@ -504,6 +507,12 @@ public:
     std::size_t vertex_facets    {0};
 };
 
+// Whether an edit of corner normals in place kept the welded corners together.
+enum class Welded_groups : unsigned int {
+    kept    = 0,
+    changed = 1
+};
+
 // Blender-style mesh component selection tool. A background tool whose mode
 // (Object / Point / Corner / Edge / Face, held by Mesh_component_selection) controls
 // whether it intercepts viewport clicks. Renders the current selection and the
@@ -721,6 +730,16 @@ public:
     // The welded corners and hard edges the component modes draw for a mesh primitive with a Geometry.
     [[nodiscard]] auto get_weld_state(const erhe::scene::Mesh& mesh, std::size_t primitive_index) -> const erhe::geometry::Weld_state&;
 
+    // The frame vectors (doc/editor/mesh_component_selection.md "Frame vectors"). The site that edits what they
+    // show calls one of these: a display setting, or the points or frames of corners written in place by a drag.
+    void on_frame_vectors_changed();
+    void on_corner_frames_edited (const erhe::geometry::Geometry& geometry, std::span<const GEO::index_t> corners, Welded_groups groups);
+    // Every vector drawn in the view, the highlighted ones first. Clears and fills.
+    void get_frame_vectors       (const Viewport_scene_view& view, std::vector<Frame_vector>& out_vectors);
+    [[nodiscard]] auto get_frame_overlay_statistics() -> Frame_overlay_statistics;
+    // The view the pointer was last over, or the first one; null without a viewport.
+    [[nodiscard]] auto get_debug_scene_view() const -> const Viewport_scene_view*;
+
     // Highlight one component from outside the viewport - the Geometry
     // Spreadsheet row under the pointer - drawn in the hover color like the
     // pointer hover, in any mesh component mode. `mode` names the component
@@ -783,7 +802,6 @@ private:
     [[nodiscard]] auto make_box_region  (const Viewport_scene_view& viewport_scene_view) const -> Component_region;
     [[nodiscard]] auto make_brush_region(const Viewport_scene_view& viewport_scene_view) const -> Component_region;
     // The view the MCP debug region select projects in.
-    [[nodiscard]] auto get_debug_scene_view() const -> const Viewport_scene_view*;
     // Abandon any in-flight async region-scan drains (box deferred commit, paint
     // post-release drain, MCP debug scan) so their results are not applied. Used
     // by the Clear button: an explicit clear must be authoritative even while a
@@ -1137,11 +1155,9 @@ private:
     class Corner_mark_view
     {
     public:
-        glm::vec3 camera_position{0.0f};
-        glm::vec3 camera_right   {1.0f, 0.0f, 0.0f};
-        glm::vec3 camera_up      {0.0f, 1.0f, 0.0f};
-        glm::mat4 world_from_node{1.0f};
-        float     vertex_size    {0.0f}; // Mesh_component_style::vertex_size
+        Corner_mark_transform transform   {};
+        glm::vec3             camera_right{1.0f, 0.0f, 0.0f};
+        glm::vec3             camera_up   {0.0f, 1.0f, 0.0f};
     };
     // front: nothing for a facet that faces away, whose mark would show past the silhouette.
     enum class Corner_mark_facing : unsigned int {
@@ -1191,14 +1207,26 @@ private:
     void begin_surface_lines ();
     void append_surface_line (const erhe::geometry::Geometry& geometry, const glm::mat4& world_from_node, const glm::mat3& normal_matrix, GEO::index_t v0, GEO::index_t v1);
     void submit_surface_lines(erhe::renderer::Primitive_renderer& line_renderer, const glm::mat4& world_from_node, const glm::vec4& color, float thickness);
-    // Draws the hard edges while they fit the budget, and takes them from it.
+    // Draws the hard edges that fit the budget, and takes them from it.
     void draw_hard_edges(
         erhe::renderer::Primitive_renderer& line_renderer,
         const erhe::scene::Mesh&            mesh,
         const erhe::geometry::Geometry&     geometry,
         std::size_t                         primitive_index,
+        const Mesh_component_entry*         entry, // null: no selection on the mesh primitive
         std::size_t&                        budget
     );
+    // Of more hard edges than the budget: the selected ones, then those around the point last hovered.
+    [[nodiscard]] auto get_hard_edge_choice(
+        const erhe::geometry::Geometry&  geometry,
+        const std::vector<GEO::index_t>& hard_edges,
+        const Mesh_component_entry*      entry,
+        std::size_t                      budget
+    ) -> std::span<const GEO::index_t>;
+
+    void update_hovered_component();
+    void set_hovered_component   (const Pick_result& hover);
+    [[nodiscard]] auto make_frame_overlay_view(const Scene_view& scene_view, const glm::vec3& camera_position) const -> Frame_overlay_view;
 
     // The toolbar's parts, each drawn in the modes it acts in (doc/editor/mesh_component_selection.md "Toolbar").
     void mode_toolbar     ();
@@ -1207,16 +1235,32 @@ private:
     void edit_mode_toolbar();
     void transform_toolbar();
     void select_menu      ();
+    void vectors_menu     ();
     void crease_menu      ();
     void crease_range_text();
 
-    Weld_state_cache m_weld_states;
+    // Made again after a change of the selection, the geometry, the mode or the hovered point.
+    class Hard_edge_choice
+    {
+    public:
+        const erhe::geometry::Geometry* geometry{nullptr}; // compared, never read
+        std::size_t                     budget  {0};
+        std::vector<GEO::index_t>       edges   {};
+    };
+
+    Weld_state_cache              m_weld_states;
+    std::vector<Hard_edge_choice> m_hard_edge_choices;
+    std::vector<std::uint8_t>     m_edge_marks; // scratch
+    Vertex_walk                   m_vertex_walk;
+    bool                          m_hover_is_behind{false}; // the hover may still name a swapped-away geometry
 
     Mesh_component_selection&                                 m_mesh_component_selection;
+    Mesh_frame_overlay                                        m_frame_overlay;
     erhe::message_bus::Subscription<Hover_scene_view_message> m_hover_scene_view_subscription;
     erhe::message_bus::Subscription<Hover_mesh_message>       m_hover_mesh_subscription;
     erhe::message_bus::Subscription<Mesh_component_mode_changed_message> m_mode_changed_subscription;
     erhe::message_bus::Subscription<Mesh_geometry_changed_message>       m_mesh_geometry_changed_subscription;
+    erhe::message_bus::Subscription<Mesh_component_selection_changed_message> m_selection_changed_subscription;
     Component_select_command                                  m_select_command;
     Component_box_select_command                              m_box_select_command;
     Component_gesture_update_command                          m_gesture_update_command;

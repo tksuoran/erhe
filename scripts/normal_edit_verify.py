@@ -18,9 +18,12 @@ Groups (--only <group>, repeatable; default: all):
     weld      weld_mesh_normals / unweld_mesh_normals (doc/editor/operations.md "Weld and unweld"): every mode on a box and a
               sphere, instances of a brush, moves after them, the buttons and commands, markers and hard edges, the toolbar's
               width, the reply of a refused geometry operation
+    display   the frame vectors (doc/editor/mesh_component_selection.md "Frame vectors"): which are drawn in every mode, their
+              directions, lengths and starts against the corner frames, settings, what makes the lists again and what does
+              not, a held drag, the limit, the hard edges beyond theirs, images
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display]
 
 Exit code 0 when every check passes.
 """
@@ -1779,12 +1782,370 @@ def run_weld(e):
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
+VECTOR_BOX   = "nv_box"
+VECTOR_BALL  = "nv_ball"
+VECTOR_DENSE = "nv_dense"  # more vectors than the limit
+KINDS        = ("normal", "tangent", "bitangent")
+NON_UNIFORM  = [1.0, 0.5, 1.6]
+MIRRORED     = [-1.0, 0.5, 1.6]
+
+
+def inverted(m):
+    """Of a 3 x 3 matrix, a list of rows."""
+    a, b, c = m
+    crossed = [[a2 * b3 - a3 * b2, a3 * b1 - a1 * b3, a1 * b2 - a2 * b1] for (a1, a2, a3), (b1, b2, b3) in ((b, c), (c, a), (a, b))]
+    determinant = dot(a, crossed[0])
+    return [[crossed[column][row] / determinant for column in range(3)] for row in range(3)]
+
+
+def cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+class Vector_mesh:
+    """The vectors a node should show, made here from the corner frames, the positions and the node's transform."""
+
+    def __init__(self, e, node):
+        self.e, self.node, self.topology = e, node, Topology(e, node)
+        self.node_id = e.frames(node, corners=[0])["node_id"]
+        self.place([0.0, 0.0, 0.0])
+
+    def place(self, translation, rotation=(0.0, 0.0, 0.0, 1.0), scale=(1.0, 1.0, 1.0)):
+        self.translation = list(translation)
+        columns     = [[s * x for x in rotated(list(rotation), axis)] for s, axis in zip(scale, ([1, 0, 0], [0, 1, 0], [0, 0, 1]))]
+        self.matrix = [list(row) for row in zip(*columns)]
+        self.scale  = sum(math.hypot(*column) for column in columns) / 3.0
+        self.e.scene_call("set_node_transform", {"node_name": self.node, "translation": self.translation, "rotation_xyzw": list(rotation), "scale": list(scale)})
+        self.e.call("wait_frames", {"frames": 3})
+
+    def read(self):
+        self.frames    = frame_entries(self.e.all_frames(self.node))
+        self.positions = self.e.positions(self.node)
+        self.groups    = [group for groups in weld_state(self.e, self.node)[0].values() for group in groups]
+        self.normal_matrix = [list(row) for row in zip(*inverted(self.matrix))]
+
+    def world(self, local):
+        return [dot(row, local) + t for row, t in zip(self.matrix, self.translation)]
+
+    def side(self):
+        """The length of a mean edge in the world, as the display settings count it."""
+        lengths = [math.dist(self.positions[a], self.positions[b]) for _, ring in self.topology.facets for a, b in zip(ring, ring[1:] + ring[:1])]
+        return self.scale * sum(lengths) / len(lengths)
+
+    def direction(self, corner, kind):
+        """As res/shaders/standard.vert makes them."""
+        frame   = self.frames[corner]
+        normal  = normalized([dot(row, frame["normal"]) for row in self.normal_matrix])
+        tangent = normalized([dot(row, frame["tangent"]) for row in self.matrix])
+        return {"normal": normal, "tangent": tangent, "bitangent": [frame["handedness"] * x for x in cross(normal, tangent)]}[kind]
+
+    def classes(self, group):
+        """The corners of a group by equal tangent."""
+        result = []
+        for c in group:
+            a = self.frames[c]
+            same = next((x for x in result if (angle(self.frames[x[0]]["tangent"], a["tangent"]) < 0.1) and (self.frames[x[0]]["handedness"] == a["handedness"])), None)
+            if same is None:
+                result.append([c])
+            else:
+                same.append(c)
+        return result
+
+    def expected(self, mode, elements, kinds, others):
+        """{(strength, kind, corners)}"""
+        named, result = self.topology.named(mode, elements), set()
+        for group in self.groups:
+            members = [("normal", group)] + [(kind, x) for x in self.classes(group) for kind in KINDS[1:]]
+            if (mode == "corner") and not (set(group) <= named):
+                result |= {("selected", kind, (c,)) for c in group if c in named for kind in KINDS}
+                result |= {("other", kind, tuple(corners)) for kind, corners in members}
+            else:
+                result |= {("selected" if set(corners) & named else "other", kind, tuple(corners)) for kind, corners in members}
+        return {x for x in result if (x[1] in kinds) and (others or (x[0] == "selected"))}
+
+    def check(self, label, mode, elements, kinds=("normal",), others=False, length=0.5, hovered=0):
+        """The drawn vectors against the expected ones: which, their directions, lengths and starts."""
+        self.read()
+        reply   = vector_state(self.e, vector_limit=100000)
+        drawn   = {(v["strength"], v["kind"], tuple(v["corners"])): v for v in reply["vectors"] if (v["node_id"] == self.node_id) and (v["strength"] != "hovered")}
+        want    = self.expected(mode, elements, kinds, others)
+        counted = sum(sum(counts.values()) for counts in reply["counts"].values())
+        check_true(f"{label}: the vectors drawn", (set(drawn) == want) and (counted == reply["vector_count"] == len(want) + hovered),
+                   f"{len(drawn)} of {len(want)}, counts {reply['counts']}")
+        reach, turn, size, start = length * self.side(), 0.0, 0.0, 0.0
+        whole = {tuple(g) for g in self.groups if len(g) == sum(v == self.topology.corner_vertex[g[0]] for v in self.topology.corner_vertex.values())}
+        for (_, kind, corners), v in drawn.items():
+            along = [b - a for a, b in zip(v["start"], v["tip"])]
+            point = self.positions[self.topology.corner_vertex[corners[0]]]
+            turn  = max(turn, angle(along, self.direction(corners[0], kind)))
+            size  = max(size, abs(math.hypot(*along) - reach) / reach)
+            if (corners in whole) and (len(corners) > 1):
+                start = max(start, math.dist(v["start"], self.world(point)))
+            elif len(corners) == 1:  # on the way from the point to the face's center
+                ring   = self.topology.facets[self.topology.corner_facet[corners[0]]][1]
+                center = self.world([sum(self.positions[x][axis] for x in ring) / len(ring) for axis in range(3)])
+                inset  = [b - a for a, b in zip(self.world(point), v["start"])]
+                way    = [b - a for a, b in zip(self.world(point), center)]
+                amount = dot(inset, way) / dot(way, way)
+                start  = max(start, math.dist(inset, [amount * x for x in way]), 0.0 if 0.0 < amount < 0.351 else 1.0)
+        # The directions are read back as the difference of two float positions.
+        check_true(f"{label}: directions, lengths and starts", (turn < 0.05) and (size < 1e-3) and (start < 1e-4), f"{turn:.4f} degrees, length {size:.1e}, start {start:.1e}")
+        return reply
+
+
+def vector_state(e, **args):
+    e.call("wait_frames", {"frames": 2})
+    return e.call("get_mesh_frame_vectors", args)
+
+
+def rebuilds(state):
+    return state["list_rebuilds"], state["hover_rebuilds"], state["corner_updates"]
+
+
+def set_vectors(e, **args):
+    e.call("set_mesh_frame_vector_display", args)
+
+
+def vector_modes(e, view, box, ball):
+    print("\n[display] which vectors, by mode")
+    state = vector_state(e)
+    check_true("defaults: normals of the selected elements", state["display"] == {"normals": True, "tangents": False, "bitangents": False, "elements": "selected", "length": 0.5, "thickness": -3.0}, str(state["display"]))
+    edge  = min(box.topology.edge_corners)
+    cases = [("vertex", {0, 5}), ("corner", {0, 9}), ("edge", {edge}), ("face", {2})]
+    for mode, elements in cases:
+        select(e, VECTOR_BOX, mode, elements)
+        box.check(f"box {mode}", mode, elements)
+    select(e, VECTOR_BOX, "vertex", {3})
+    e.call("weld_mesh_normals")
+    e.settle()
+    corners = sorted(box.topology.named("vertex", {3}))
+    # Two of three welded: the third apart.
+    e.set_frames(VECTOR_BOX, corners=corners[2:], normal=[0.6, 0.0, 0.8])
+    set_vectors(e, tangents=True, bitangents=True, elements="all")
+    for mode, elements in (("vertex", {3}), ("corner", {corners[0]}), ("corner", set(corners[:2])), ("edge", {edge}), ("face", {1})):
+        select(e, VECTOR_BOX, mode, elements)
+        box.check(f"half-welded point, {mode}, all vectors", mode, elements, KINDS, True)
+    e.undo()
+    e.undo()
+    for mode, elements in (("vertex", {8, 20}), ("face", {30})):
+        select(e, VECTOR_BALL, mode, elements)
+        ball.check(f"sphere {mode}, all vectors", mode, elements, KINDS, True)
+    set_vectors(e, elements="selected")
+    e.call("clear_mesh_component_selection")
+    check_true("no selection: nothing drawn", vector_state(e, vector_limit=1)["vector_count"] == 0)
+
+    print("\n[display] transforms")
+    select(e, VECTOR_BOX, "face", {0, 3})
+    turn, home = view.rotation, view.translation
+    e.set_frames(VECTOR_BOX, corners=[0], normal=[0.3, 0.5, 0.9], tangent=[1.0, 0.2, 0.0], handedness=-1)
+    for name, scale in (("turned", [1.0, 1.0, 1.0]), ("scaled", NON_UNIFORM), ("mirrored", MIRRORED)):
+        box.place(home, turn, scale)
+        box.check(f"{name} box", "face", {0, 3}, KINDS)
+    e.undo()
+    box.place(home, turn)
+    set_vectors(e, tangents=False, bitangents=False)
+
+
+def vector_settings(e, view, box):
+    print("\n[display] settings")
+    select(e, VECTOR_BOX, "face", {0})
+    for kinds in (("tangent",), ("bitangent", "normal"), ()):
+        set_vectors(e, **{f"{kind}s": kind in kinds for kind in KINDS})
+        reply = vector_state(e, vector_limit=1000)
+        shown = {v["kind"] for v in reply["vectors"]}
+        check_true(f"kinds {kinds}", (shown == set(kinds)) and (len(reply["vectors"]) == 4 * len(kinds)), str(shown))
+    set_vectors(e, normals=True, tangents=False, bitangents=False, length=1.25)
+    box.check("length 1.25", "face", {0}, length=1.25)
+    for args in ({"elements": "some"}, {"length": 0.0}):
+        try:
+            set_vectors(e, **args)
+            check_true(f"{args} is refused", False)
+        except RuntimeError as error:
+            check_true(f"{args} is refused", "Invalid" in str(error), str(error))
+    set_vectors(e, length=0.5)
+    window = view.viewport["title"]
+    for label, key, value in (("Tangents", "tangents", True), ("Unselected Too", "elements", "all")):
+        e.call("imgui_click", {"window": window, "label": "Vectors"})
+        e.call("wait_frames", {"frames": 2})
+        e.call("imgui_click", {"label": label})
+        e.call("key_press", {"key": "escape"})
+        check_true(f"menu Vectors > {label}", vector_state(e)["display"][key] == value)
+    set_vectors(e, tangents=False, elements="selected")
+
+
+def vector_updates(e, view, box):
+    print("\n[display] what makes the lists again")
+    away = {"type": "mouse_move", "x": view.viewport["x"] + 20, "y": view.viewport["y"] + view.viewport["height"] - 20, "frame": 0}
+    e.call("inject_input_events", {"events": [away]})
+    home, turn = view.translation, view.rotation
+    select(e, VECTOR_BOX, "vertex", {1, 2})
+    before = vector_state(e)
+    e.call("wait_frames", {"frames": 20})
+    check_true("20 idle frames: nothing", rebuilds(vector_state(e)) == rebuilds(before))
+    box.place([a + 0.1 for a in home], turn)
+    check_true("a node move: nothing", rebuilds(vector_state(e)) == rebuilds(before))
+    box.check("and the vectors follow", "vertex", {1, 2})
+    box.place(home, turn)
+    camera = e.call("get_viewports")["viewports"][0]
+    pose   = camera["camera_world_from_camera"]
+    name   = camera["camera_path"].split("/")[-1]
+    e.scene_call("set_node_transform", {"node_name": name, "space": "world", "translation": [pose[12] + 0.05, pose[13], pose[14]]})
+    moved = vector_state(e, vector_limit=100)
+    check_true("a camera move: nothing", rebuilds(moved) == rebuilds(before))
+    e.scene_call("set_node_transform", {"node_name": name, "space": "world", "translation": pose[12:15]})
+    e.call("wait_frames", {"frames": 2})
+
+    def changes(label, act, mode, elements):
+        start = vector_state(e)["list_rebuilds"]
+        act()
+        e.settle()
+        count = vector_state(e)["list_rebuilds"] - start
+        check_true(f"{label}: made again", 1 <= count <= 3, f"{count} times")
+        box.check(label, mode, elements)
+
+    changes("selection", lambda: select(e, VECTOR_BOX, "vertex", {4}), "vertex", {4})
+    changes("weld", lambda: e.call("weld_mesh_normals"), "vertex", {4})
+    changes("undo of the weld", e.undo, "vertex", {4})
+    changes("redo", e.redo, "vertex", {4})
+    changes("set frames", lambda: e.set_frames(VECTOR_BOX, corners=[c for c in box.topology.named("vertex", {4})][:1], normal=[0.1, 0.9, 0.5]), "vertex", {4})
+    e.undo()
+    e.undo()
+    changes("mode", lambda: e.call("set_mesh_component_mode", {"mode": "corner"}), "corner", box.topology.named("vertex", {4}))
+
+    print("\n[display] a held vertex drag")
+    set_vectors(e, elements="all", tangents=True)
+    drag  = Component_drag(e, VECTOR_BOX, "vertex", vertices=[4])
+    drag.step([0.0, 0.0, 0.0])
+    start = vector_state(e)
+    for step, offset in enumerate(([0.1, 0.2, 0.0], [0.25, 0.1, 0.15])):
+        drag.step(offset)
+        held = box.check(f"held step {step}", "vertex", {4}, KINDS[:2], True)
+    check_true("the steps rewrite the corners only", (held["list_rebuilds"] == start["list_rebuilds"]) and (held["corner_updates"] == start["corner_updates"] + 2), f"{rebuilds(start)} {rebuilds(held)}")
+    drag.commit([0.25, 0.1, 0.15])
+    committed = box.check("committed", "vertex", {4}, KINDS[:2], True)
+    order     = lambda reply: sorted(reply["vectors"], key=lambda v: (v["kind"], v["corners"]))
+    largest   = max(math.dist(a[end], b[end]) for a, b in zip(order(held), order(committed)) for end in ("start", "tip"))
+    check_true("the held vectors equal the committed ones", largest < 1e-4, f"{largest:.1e}")
+    e.undo()
+    box.check("undone", "vertex", {4}, KINDS[:2], True)
+    drag = Component_drag(e, VECTOR_BOX, "vertex", vertices=[4])
+    drag.step([0.1, 0.2, 0.0])
+    drag.cancel()
+    box.check("cancelled", "vertex", {4}, KINDS[:2], True)
+    set_vectors(e, elements="selected", tangents=False)
+
+    print("\n[display] hover")
+    e.call("set_mesh_component_mode", {"mode": "corner"})
+    e.call("clear_mesh_component_selection")
+    corner = view_corner(view, box.topology)
+    other  = next(c for c in box.topology.facets[box.topology.corner_facet[corner]][0] if c != corner)
+
+    def hover(c):
+        x, y = view.near_corner(box.topology, c)
+        e.call("inject_input_events", {"events": [dict(away, x=x, y=y)]})
+        reply = vector_state(e, vector_limit=100)
+        return reply, [(v["strength"], v["corners"]) for v in reply["vectors"]]
+
+    first, shown = hover(corner)
+    check_true("the corner under the pointer shows its normal", shown == [("hovered", [corner])], str(shown))
+    second, shown = hover(other)
+    check_true("the next one in its place, without the lists", (shown == [("hovered", [other])]) and (second["list_rebuilds"] == first["list_rebuilds"]), str(shown))
+    select(e, VECTOR_BOX, "corner", {other})
+    _, shown = hover(other)
+    check_true("a selected one is drawn once, as selected", shown == [("selected", [other])], str(shown))
+    e.call("inject_input_events", {"events": [away]})
+
+
+def vector_limit(e, view, dense):
+    print("\n[display] the limit")
+    counts = e.counts(VECTOR_DENSE)
+    set_vectors(e, elements="all")
+    center = [a - 3.0 * b for a, b in zip(view.eye, view.axes[2])]
+    e.scene_call("set_node_transform", {"node_name": VECTOR_DENSE, "translation": center})
+    chosen = counts["vertices"] // 2
+    select(e, VECTOR_DENSE, "vertex", {chosen})
+    state = vector_state(e, vector_limit=100000)
+    limit = state["limit"]
+    total = sum(len(p["groups"]) for p in e.scene_call("get_mesh_weld_state", {"node_name": VECTOR_DENSE, "vertices": [chosen]})["points"])
+    check_true("more points than the limit", counts["vertices"] > limit, f"{counts['vertices']} points, limit {limit}")
+    drawn = state["counts"]["selected"]["normal"] + state["counts"]["other"]["normal"]
+    check_true("the limit is filled, the selected one is among them", (drawn == state["vector_count"] == limit) and (state["counts"]["selected"]["normal"] == total == 1), str(state["counts"]))
+    check_true("the reply says how many are left out", state["left_out"] == {"selected": 0, "other": counts["vertices"] - limit}, str(state["left_out"]))
+    p     = e.positions(VECTOR_DENSE, [chosen])[chosen]
+    point = [a + b for a, b in zip(center, p)]
+    far   = max(math.dist(v["start"], point) for v in state["vectors"])
+    check_true("the drawn ones are around the selected one", far < 2.0 * math.hypot(*p) - 1e-3, f"at most {far:.3f} away, the mesh is {2.0 * math.hypot(*p):.3f}")
+    label = next((i["label"] for i in e.call("get_imgui_items", {"window": view.viewport["title"], "limit": 500})["items"] if "###vectors" in (i.get("label") or "")), "")
+    check_true("the toolbar marks it", label.startswith("Vectors*"), label)
+    middle = (view.viewport["x"] + 0.5 * view.viewport["width"], view.viewport["y"] + 0.5 * view.viewport["height"])
+    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": middle[0], "y": middle[1], "frame": 0}]})
+    hovered = vector_state(e, vector_limit=100000)
+    front   = [a + math.hypot(*p) * b for a, b in zip(center, view.axes[2])]
+    nearest = lambda reply: max(math.dist(v["start"], front) for v in reply["vectors"] if v["strength"] == "other")
+    check_true("with the pointer on the mesh, those around it", (nearest(hovered) < nearest(state)) and (hovered["counts"]["selected"]["normal"] == 1), f"{nearest(hovered):.3f} < {nearest(state):.3f}")
+    e.call("select_all_mesh_components", {"scene_name": e.scene, "node_name": VECTOR_DENSE})
+    state = vector_state(e)
+    check_true("all selected: selected ones only, up to the limit", (state["counts"]["selected"]["normal"] == limit) and (state["left_out"] == {"selected": counts["vertices"] - limit, "other": 0}), str(state["left_out"]))
+    set_vectors(e, elements="selected")
+
+    print("\n[display] hard edges beyond their limit")
+    e.call("unweld_mesh_normals")
+    e.settle()
+    e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": view.viewport["x"] + 20, "y": view.viewport["y"] + view.viewport["height"] - 20, "frame": 0}]})
+    e.call("clear_mesh_component_selection")
+    front_vertex = min((dot(q, view.axes[2]) * -1.0, v) for v, q in dense_positions(e, counts["vertices"]).items())[1]
+    select(e, VECTOR_DENSE, "vertex", {front_vertex})
+    set_vectors(e, normals=False)
+    e.call("set_mesh_component_mode", {"mode": "edge", "conversion": "expand"})
+    e.call("wait_frames", {"frames": 3})
+    path = os.path.join(OUTPUT, "display_hard_edges.png")
+    e.call("capture_screenshot", {"path": path})
+    with Image.open(path) as image:
+        image = image.convert("RGB")
+        cyan  = sum(1 for r, g, b in image.crop((int(middle[0]) - 40, int(middle[1]) - 40, int(middle[0]) + 40, int(middle[1]) + 40)).getdata() if (b > 150) and (g > 110) and (r < 110))
+    check_true("those around the hovered or selected point are drawn", cyan > 300, f"{cyan} pixels of the hard edge color")
+    set_vectors(e, normals=True)
+
+
+def dense_positions(e, count):
+    result = {}
+    for first in range(0, count, 4096):
+        result.update(e.positions(VECTOR_DENSE, list(range(first, min(count, first + 4096)))))
+    return result
+
+
+def run_display(e):
+    e.scene = e.scene_names()[0]  # the scene the first viewport shows
+    os.makedirs(OUTPUT, exist_ok=True)
+    still = {"motion_mode": "none"}
+    e.scene_call("create_shape", dict(still, shape="box", name=VECTOR_BOX, steps=[0, 0, 0]))
+    e.scene_call("create_shape", dict(still, shape="uv_sphere", name=VECTOR_BALL, slice_count=12, stack_count=8, position=[0.0, 500.0, 0.0]))
+    e.scene_call("create_shape", dict(still, shape="uv_sphere", name=VECTOR_DENSE, slice_count=192, stack_count=96, position=[0.0, 600.0, 0.0]))
+    e.settle()
+    e.call("clear_mesh_component_selection")
+    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "shared"})
+    view = Corner_view(e, VECTOR_BOX)
+    box, ball = Vector_mesh(e, VECTOR_BOX), Vector_mesh(e, VECTOR_BALL)
+    ball.place([0.0, 500.0, 0.0])
+    box.place(view.translation, view.rotation)
+    vector_modes(e, view, box, ball)
+    vector_settings(e, view, box)
+    vector_updates(e, view, box)
+    e.call("clear_mesh_component_selection")
+    box.place([0.0, 510.0, 0.0])
+    vector_limit(e, view, VECTOR_DENSE)
+    e.call("clear_mesh_component_selection")
+    e.scene_call("set_node_transform", {"node_name": VECTOR_DENSE, "translation": [0.0, 600.0, 0.0]})
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+
 GROUPS = {
     "numeric": run_numeric,
     "move": run_move,
     "curvature": run_curvature,
     "corner": run_corner,
     "weld": run_weld,
+    "display": run_display,
 }
 
 

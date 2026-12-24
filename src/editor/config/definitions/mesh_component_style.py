@@ -2,7 +2,7 @@ from erhe_codegen import *
 
 struct("Mesh_component_style",
     reflect=True,
-    version=2,
+    version=3,
     short_desc="Mesh Component Style",
     long_desc="Visual style for mesh component (point / corner / edge / face) selection",
     developer=False,
@@ -20,5 +20,18 @@ struct("Mesh_component_style",
         # Surface-line depth-bias headroom in depth-buffer resolvable units (ULPs);
         # pushed into Debug_renderer::set_line_bias_margin at render time.
         field("edge_depth_bias", Float, added_in=1, default="1024.0f", short_desc="Edge Depth Bias"),
+        # The frame vectors (doc/editor/mesh_component_selection.md "Frame vectors").
+        field("show_normals",    Bool,  added_in=3, default="true",    short_desc="Show Normals",    long_desc="Draw the normals of the corners in the component modes"),
+        field("show_tangents",   Bool,  added_in=3, default="false",   short_desc="Show Tangents",   long_desc="Draw the tangents of the corners in the component modes"),
+        field("show_bitangents", Bool,  added_in=3, default="false",   short_desc="Show Bitangents", long_desc="Draw the bitangents of the corners in the component modes"),
+        field("vector_elements", EnumRef("Mesh_vector_elements"), added_in=3, default="Mesh_vector_elements::selected", short_desc="Vectors Of", long_desc="Whose vectors are drawn: the selected elements and the one under the pointer, or also, dimmed, all others of those meshes"),
+        field("vector_length",   Float, added_in=3, default="0.5f",    short_desc="Vector Length",   long_desc="Length of the vectors, as a multiple of the mean edge length of the mesh", ui_min="0.05f", ui_max="4.0f"),
+        # Negative = constant screen-space pixel width, as edge_thickness.
+        field("vector_thickness", Float, added_in=3, default="-3.0f",  short_desc="Vector Thickness", long_desc="Line width of the vectors of selected elements: negative for pixels, positive for a size in the world"),
+        field("normal_color",    Vec4,  added_in=3, default="0.02f, 0.12f, 1.00f, 1.00f", short_desc="Normal Color"),
+        field("tangent_color",   Vec4,  added_in=3, default="0.90f, 0.02f, 0.02f, 1.00f", short_desc="Tangent Color"),
+        field("bitangent_color", Vec4,  added_in=3, default="0.02f, 0.55f, 0.02f, 1.00f", short_desc="Bitangent Color"),
+        field("mirrored_bitangent_color",   Vec4,  added_in=3, default="0.90f, 0.02f, 0.70f, 1.00f", short_desc="Mirrored Bitangent Color", long_desc="Bitangents of corners whose handedness is -1"),
+        field("unselected_vector_strength", Float, added_in=3, default="0.5f", short_desc="Unselected Vector Strength", long_desc="Opacity of the vectors of unselected elements", ui_min="0.0f", ui_max="1.0f"),
     ],
 )
