@@ -123,7 +123,6 @@ private:
         double                 angle          {0.0};
         std::optional<Aim_ray> last_ray;
         bool                   last_snap      {false};
-        const erhe::geometry::Geometry* geometry{nullptr}; // the mesh's, compared only
     };
 
     // Implements IKit_handle_drag
@@ -135,10 +134,8 @@ private:
     void on_hover_scene_view(Hover_scene_view_message& message);
     [[nodiscard]] auto pick_tip        (Viewport_scene_view& view, const Pick_key& key) const -> std::optional<Frame_vector>;
     [[nodiscard]] auto begin_drag      () -> bool;
-    [[nodiscard]] auto get_held_corner () const -> GEO::index_t; // of the vector, one the edit turns
+    [[nodiscard]] auto is_press_selected() const -> bool; // some corner of the vector is
     void step_drag        ();
-    void end_drag         ();
-    void follow_geometry  (); // a fork gave the mesh another Geometry with the same elements, or a cancel took it back
     [[nodiscard]] auto get_aim_ray() const -> std::optional<Aim_ray>;
     [[nodiscard]] static auto aim_at_sphere(const Aim_ray& ray, const glm::dvec3& center, double radius, Sphere_side side) -> glm::dvec3;
     // The direction from the vector's start to the pointer; none where the pointer says nothing.
@@ -147,7 +144,8 @@ private:
     [[nodiscard]] auto is_snapping() const -> bool;
 
     std::optional<Pick_key> m_last_pick;    // what m_found was picked with
-    std::optional<Tip>      m_found;        // under the pointer
+    Tip                     m_found;        // under the pointer; the capacity of its corners is kept
+    bool                    m_is_found{false};
     const Scene_view*       m_hover_view{nullptr}; // compared only; null while a gizmo handle has the pointer
     std::optional<Press>    m_press;        // from the press on a tip to the release
     std::optional<Drag>     m_drag;         // from the first motion

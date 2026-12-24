@@ -20,7 +20,9 @@ void main(void)
     vec2  line  = end - start;
     float l2    = dot(line, line);
 
-    float t          = dot(frag_xy - start, line) / l2;
+    // A dot (l2 = 0) is round caps only.
+    bool  is_dot     = l2 < 1e-6;
+    float t          = is_dot ? 0.0 : (dot(frag_xy - start, line) / l2);
     vec2  projection = start + clamp(t, 0.0, 1.0) * line;
     vec2  delta      = frag_xy - projection;
     float h          = 0.5 * v_line_width;
@@ -32,7 +34,7 @@ void main(void)
         // the distance test.
         float d2         = dot(delta, delta);
         float k          = clamp((h * h) - d2, 0.0, 1.0);
-        float end_weight = step(abs(t * 2.0 - 1.0), 1.0);
+        float end_weight = is_dot ? 0.0 : step(abs(t * 2.0 - 1.0), 1.0);
         if (mix(k, 1.0, end_weight) < 0.5) {
             discard;
         }

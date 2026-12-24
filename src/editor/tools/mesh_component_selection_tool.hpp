@@ -742,7 +742,6 @@ public:
     [[nodiscard]] auto get_draggable_tips    () const -> Draggable_tips; // by who owns a press: a brush, a modal edit, the gesture
     [[nodiscard]] auto pick_frame_vector_tip (const Viewport_scene_view& view, const Tip_pick& pick) -> std::optional<Frame_vector>;
     [[nodiscard]] auto get_frame_vector_stamp() const -> std::uint64_t;
-    void set_held_frame_vector(const std::optional<Held_frame_vector>& held);
     // Replaces the selection by the element of the current mode that a vector of these corners belongs to.
     void select_vector_element(
         const std::shared_ptr<erhe::scene::Mesh>& mesh,
@@ -750,8 +749,9 @@ public:
         std::span<const GEO::index_t>             corners,
         Frame_vector_strength                     strength
     );
-    // The mesh primitive shows another Geometry with the same elements now: the hovered component goes with it.
-    void follow_forked_hover(const std::shared_ptr<erhe::scene::Mesh>& mesh, std::size_t primitive_index);
+    // A live edit gave the mesh primitive another Geometry, by a fork or an extrude or their cancel, which keeps the elements
+    // both have: the vectors and the hovered component go with it.
+    void on_edited_primitive_replaced(const std::shared_ptr<erhe::scene::Mesh>& mesh, std::size_t primitive_index);
     // The view the pointer was last over, or the first one; null without a viewport.
     [[nodiscard]] auto get_debug_scene_view() const -> const Viewport_scene_view*;
 
@@ -1163,25 +1163,26 @@ private:
     // Append a facet's fan triangulation (mesh-local positions + indices) to
     // the scratch buffers. Caller renders them with transform = world_from_node.
     void append_facet_triangles(const erhe::geometry::Geometry& geometry, GEO::index_t facet);
-    // Append a camera-facing quad (2 triangles, world space) for a vertex.
-    void append_vertex_quad(const glm::vec3& position_in_world, const glm::vec3& camera_right, const glm::vec3& camera_up, float half_size);
-
-    // Corner marks (doc/editor/mesh_component_selection.md "Corner marks"), appended to the triangle scratch.
-    class Corner_mark_view
+    // Point and corner marks (doc/editor/mesh_component_selection.md "Marks"), appended to the dot scratch.
+    class Mark_view
     {
     public:
-        Corner_mark_transform transform   {};
-        glm::vec3             camera_right{1.0f, 0.0f, 0.0f};
-        glm::vec3             camera_up   {0.0f, 1.0f, 0.0f};
+        Corner_mark_transform transform      {};
+        glm::mat4             clip_from_world{1.0f};
+        float                 pixels         {0.0f}; // logical, of a unit length across the view where the clip space w is 1
     };
     // front: nothing for a facet that faces away, whose mark would show past the silhouette.
     enum class Corner_mark_facing : unsigned int {
         any   = 0,
         front = 1
     };
-    void append_mark(const Corner_mark_view& view, const glm::vec3& position, const glm::vec3& normal, float half_size, Corner_mark_facing facing);
+    [[nodiscard]] auto make_mark_view(const Render_context& context, const glm::vec3& camera_position) const -> Mark_view; // without a node
+    void append_dot        (const Mark_view& view, const glm::vec3& position, float radius);
+    void append_cut_point  (const Mark_view& view, const glm::vec3& position, float mark_size); // of the loop cut and the knife
+    void append_mark       (const Mark_view& view, const glm::vec3& position, const glm::vec3& normal, float radius, Corner_mark_facing facing);
+    void append_vertex_mark(const Mark_view& view, const erhe::geometry::Geometry& geometry, GEO::index_t vertex, float scale);
     void append_corner_mark(
-        const Corner_mark_view& view,
+        const Mark_view&        view,
         const GEO::Mesh&        geo_mesh,
         GEO::index_t            facet,
         GEO::index_t            corner,
@@ -1189,7 +1190,7 @@ private:
         Corner_mark_facing      facing
     );
     void append_group_mark(
-        const Corner_mark_view&           view,
+        const Mark_view&                  view,
         const GEO::Mesh&                  geo_mesh,
         const erhe::geometry::Weld_state& weld_state,
         std::size_t                       group,
@@ -1198,13 +1199,13 @@ private:
     );
     // The groups that are not in `selected` as a whole (null: none is), of the whole mesh or of the points of one facet.
     void append_unselected_marks(
-        const Corner_mark_view&            view,
+        const Mark_view&                   view,
         const GEO::Mesh&                   geo_mesh,
         const erhe::geometry::Weld_state&  weld_state,
         const Component_set<GEO::index_t>* selected
     );
     void append_unselected_marks_of_facet(
-        const Corner_mark_view&            view,
+        const Mark_view&                   view,
         const erhe::geometry::Geometry&    geometry,
         const erhe::geometry::Weld_state&  weld_state,
         GEO::index_t                       facet,
@@ -1212,7 +1213,7 @@ private:
     );
     // A group selected as a whole has one mark, else each selected corner has its own.
     void append_selected_marks(
-        const Corner_mark_view&            view,
+        const Mark_view&                   view,
         const GEO::Mesh&                   geo_mesh,
         const erhe::geometry::Weld_state&  weld_state,
         const Component_set<GEO::index_t>& selected
@@ -1241,7 +1242,7 @@ private:
 
     void update_hovered_component();
     void set_hovered_component   (const Pick_result& hover);
-    [[nodiscard]] auto make_frame_overlay_view(const Scene_view& scene_view, const glm::vec3& camera_position) const -> Frame_overlay_view;
+    [[nodiscard]] auto make_frame_overlay_view(const Scene_view& scene_view) const -> Frame_overlay_view;
 
     // The toolbar's parts, each drawn in the modes it acts in (doc/editor/mesh_component_selection.md "Toolbar").
     void mode_toolbar     ();
@@ -1405,7 +1406,7 @@ private:
     float                  m_debug_brush_radius {0.0f};
     uint64_t               m_debug_request_frame{0};
 
-    // Visual style (colors, edge thickness, vertex size, edge depth bias) lives
+    // Visual style (colors, edge thickness, mark size, edge depth bias) lives
     // editor-global in Editor_settings_config::mesh_component_style so it is
     // covered by codegen serialization / autosave; tool_render reads it from
     // app_context.editor_settings and edits happen in the Settings window.
@@ -1416,6 +1417,7 @@ private:
     std::vector<glm::vec3>            m_scratch_positions;
     std::vector<uint32_t>             m_scratch_indices;
     std::vector<erhe::renderer::Line> m_scratch_lines;
+    std::vector<erhe::renderer::Dot>  m_scratch_dots;
     std::vector<glm::vec3>            m_scratch_normals;        // hover edge (single averaged normal)
     std::vector<glm::vec3>            m_scratch_face_normals_a; // selected edges: face A normal (endpoint 0)
     std::vector<glm::vec3>            m_scratch_face_normals_b; // selected edges: face B normal (endpoint 1)

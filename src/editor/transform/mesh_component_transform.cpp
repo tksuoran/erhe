@@ -963,7 +963,7 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     group.extrude_after.primitive = extrude_primitive;
     group.extrude_after.material  = original_mesh_primitive.material;
 
-    group.replace_primitive(group.extrude_after);
+    group.replace_primitive(context, group.extrude_after);
 
     // Redirect the component selection onto the extruded geometry, carrying the
     // post-extrude selection sets (the moved duplicates / re-pointed facets). The

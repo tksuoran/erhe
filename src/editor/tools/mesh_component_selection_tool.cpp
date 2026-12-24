@@ -54,6 +54,7 @@
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
 #include "erhe_utility/bit_helpers.hpp"
+#include "erhe_window/window.hpp"
 #include "erhe_window/window_event_handler.hpp"
 
 #include <geogram/mesh/mesh.h>
@@ -224,6 +225,7 @@ public:
 }
 
 constexpr float       c_unselected_corner_scale  {0.7f};
+constexpr float       c_hovered_mark_scale       {1.3f};
 constexpr std::size_t c_max_unselected_corners   {4096};  // drawn per view
 constexpr std::size_t c_max_hard_edges           {4096};  // drawn per view
 constexpr float       c_hard_edge_extra_thickness{1.0f};  // screen pixels: a selected or crease edge keeps a rim of the color
@@ -237,9 +239,13 @@ constexpr float       c_hard_edge_extra_thickness{1.0f};  // screen pixels: a se
 ) -> Corner_mark
 {
     const Mark_place place = (group.count == group.vertex_corner_count) ? Mark_place::on_point : Mark_place::between_facets;
-    return make_shared_mark(group.count, place, transform, [&](const std::size_t i) {
-        return make_corner_shape(geo_mesh, weld_state.corner_facets[group.first + i], weld_state.corners[group.first + i]);
-    });
+    return make_shared_mark(
+        geo_mesh,
+        std::span<const GEO::index_t>{weld_state.corner_facets}.subspan(group.first, group.count),
+        std::span<const GEO::index_t>{weld_state.corners}.subspan(group.first, group.count),
+        place,
+        transform
+    );
 }
 
 } // anonymous namespace
@@ -1161,7 +1167,13 @@ void Mesh_component_selection_tool::update_hovered_component()
     }
     Scene_view* const scene_view = get_hover_scene_view();
     const bool        is_picked  = is_mesh_component_mode(m_mesh_component_selection.get_mode()) && (scene_view != nullptr);
-    set_hovered_component(is_picked ? pick(*scene_view) : Pick_result{});
+    const Pick_result hover      = is_picked ? pick(*scene_view) : Pick_result{};
+    // A pick from before a swap names the geometry that is gone: a later one is taken.
+    m_hover_is_behind = hover.valid && !m_mesh_component_selection.is_live(hover.mesh, hover.primitive_index, hover.geometry);
+    if (m_hover_is_behind && m_frame_overlay.is_hovered(*hover.mesh, hover.primitive_index)) {
+        return;
+    }
+    set_hovered_component(m_hover_is_behind ? Pick_result{} : hover);
 }
 
 void Mesh_component_selection_tool::set_hovered_component(const Pick_result& hover)
@@ -1184,14 +1196,13 @@ void Mesh_component_selection_tool::set_hovered_component(const Pick_result& hov
     }
 }
 
-auto Mesh_component_selection_tool::make_frame_overlay_view(const Scene_view& scene_view, const glm::vec3& camera_position) const -> Frame_overlay_view
+auto Mesh_component_selection_tool::make_frame_overlay_view(const Scene_view& scene_view) const -> Frame_overlay_view
 {
     const bool shows_hover = !m_loop_cut.active && !m_knife.active && (get_hover_scene_view() == &scene_view);
     return Frame_overlay_view{
-        .scene_root      = scene_view.get_scene_root().get(),
-        .camera_position = camera_position,
-        .hover_vectors   = shows_hover ? Hover_vectors::shown : Hover_vectors::hidden,
-        .draggable_tips  = get_draggable_tips()
+        .scene_root     = scene_view.get_scene_root().get(),
+        .hover_vectors  = shows_hover ? Hover_vectors::shown : Hover_vectors::hidden,
+        .draggable_tips = get_draggable_tips()
     };
 }
 
@@ -1212,20 +1223,12 @@ auto Mesh_component_selection_tool::get_draggable_tips() const -> Draggable_tips
 
 auto Mesh_component_selection_tool::pick_frame_vector_tip(const Viewport_scene_view& view, const Tip_pick& pick) -> std::optional<Frame_vector>
 {
-    const std::shared_ptr<erhe::scene::Camera> camera = view.get_camera();
-    return camera
-        ? m_frame_overlay.pick_tip(make_frame_overlay_view(view, glm::vec3{camera->world_from_node()[3]}), pick)
-        : std::nullopt;
+    return m_frame_overlay.pick_tip(make_frame_overlay_view(view), pick);
 }
 
 auto Mesh_component_selection_tool::get_frame_vector_stamp() const -> std::uint64_t
 {
     return m_frame_overlay.get_pick_stamp();
-}
-
-void Mesh_component_selection_tool::set_held_frame_vector(const std::optional<Held_frame_vector>& held)
-{
-    m_frame_overlay.set_held(held);
 }
 
 void Mesh_component_selection_tool::select_vector_element(
@@ -1272,8 +1275,11 @@ void Mesh_component_selection_tool::select_vector_element(
     on_frame_vectors_changed(); // now, for the drag that begins; the message comes later
 }
 
-void Mesh_component_selection_tool::follow_forked_hover(const std::shared_ptr<erhe::scene::Mesh>& mesh, const std::size_t primitive_index)
+void Mesh_component_selection_tool::on_edited_primitive_replaced(const std::shared_ptr<erhe::scene::Mesh>& mesh, const std::size_t primitive_index)
 {
+    m_frame_overlay.on_geometry_changed(*mesh);
+    m_hard_edge_choices.clear();
+    m_hover_is_behind = true;
     if (!m_frame_overlay.is_hovered(*mesh, primitive_index)) {
         return;
     }
@@ -1288,11 +1294,7 @@ void Mesh_component_selection_tool::follow_forked_hover(const std::shared_ptr<er
 
 void Mesh_component_selection_tool::get_frame_vectors(const Viewport_scene_view& view, std::vector<Frame_vector>& out_vectors)
 {
-    const std::shared_ptr<erhe::scene::Camera> camera = view.get_camera();
-    out_vectors.clear();
-    if (camera) {
-        m_frame_overlay.get_vectors(make_frame_overlay_view(view, glm::vec3{camera->world_from_node()[3]}), out_vectors);
-    }
+    m_frame_overlay.get_vectors(make_frame_overlay_view(view), out_vectors);
 }
 
 auto Mesh_component_selection_tool::get_frame_overlay_statistics() -> Frame_overlay_statistics
@@ -4314,31 +4316,37 @@ void Mesh_component_selection_tool::append_facet_triangles(const erhe::geometry:
     }
 }
 
-void Mesh_component_selection_tool::append_vertex_quad(
-    const glm::vec3& position_in_world,
-    const glm::vec3& camera_right,
-    const glm::vec3& camera_up,
-    const float      half_size
-)
+auto Mesh_component_selection_tool::make_mark_view(const Render_context& context, const glm::vec3& camera_position) const -> Mark_view
 {
-    const glm::vec3 r        = half_size * camera_right;
-    const glm::vec3 u        = half_size * camera_up;
-    const uint32_t  base     = static_cast<uint32_t>(m_scratch_positions.size());
-    m_scratch_positions.push_back(position_in_world - r - u);
-    m_scratch_positions.push_back(position_in_world + r - u);
-    m_scratch_positions.push_back(position_in_world + r + u);
-    m_scratch_positions.push_back(position_in_world - r + u);
-    m_scratch_indices.push_back(base + 0);
-    m_scratch_indices.push_back(base + 1);
-    m_scratch_indices.push_back(base + 2);
-    m_scratch_indices.push_back(base + 0);
-    m_scratch_indices.push_back(base + 2);
-    m_scratch_indices.push_back(base + 3);
+    Mark_view view{};
+    view.transform.camera_position = camera_position;
+    if (context.camera != nullptr) {
+        view.clip_from_world = context.camera->projection_transforms(
+            context.viewport, context.scene_view.get_reverse_depth(), context.scene_view.get_depth_range(), context.scene_view.get_conventions()
+        ).clip_from_world.get_matrix();
+        const glm::vec3 up{view.clip_from_world[0][1], view.clip_from_world[1][1], view.clip_from_world[2][1]};
+        view.pixels = 0.5f * static_cast<float>(context.viewport.height) * glm::length(up) / m_context.context_window->get_scale_factor();
+    }
+    return view;
 }
 
-void Mesh_component_selection_tool::append_mark(const Corner_mark_view& view, const glm::vec3& position, const glm::vec3& normal, const float half_size, const Corner_mark_facing facing)
+void Mesh_component_selection_tool::append_dot(const Mark_view& view, const glm::vec3& position, const float radius)
 {
-    // Moved along the view ray, so that a facet seen at an angle does not cut the quad; one facing away keeps hiding it.
+    const float w = (view.clip_from_world * glm::vec4{position, 1.0f}).w;
+    if (w > 0.0f) {
+        m_scratch_dots.push_back(erhe::renderer::Dot{.position = position, .diameter = -2.0f * radius * view.pixels / w});
+    }
+}
+
+void Mesh_component_selection_tool::append_cut_point(const Mark_view& view, const glm::vec3& position, const float mark_size)
+{
+    // Moved toward the camera by its radius: a preview point is on a surface or an edge.
+    append_dot(view, position + (mark_size * (view.transform.camera_position - position)), mark_size * glm::distance(view.transform.camera_position, position));
+}
+
+void Mesh_component_selection_tool::append_mark(const Mark_view& view, const glm::vec3& position, const glm::vec3& normal, const float radius, const Corner_mark_facing facing)
+{
+    // Moved along the view ray, so that a facet seen at an angle does not cut the disc; one facing away keeps hiding it.
     const glm::vec3 to_camera = view.transform.camera_position - position;
     const float     distance  = glm::length(to_camera);
     const float     cosine    = (distance > 0.0f) ? (glm::dot(normal, to_camera) / distance) : 0.0f;
@@ -4346,16 +4354,38 @@ void Mesh_component_selection_tool::append_mark(const Corner_mark_view& view, co
         if (facing == Corner_mark_facing::front) {
             return;
         }
-        append_vertex_quad(position, view.camera_right, view.camera_up, half_size);
+        append_dot(view, position, radius);
         return;
     }
     const float slope = std::clamp(std::sqrt(std::max(0.0f, 1.0f - (cosine * cosine))) / cosine, 1.0f, 8.0f);
-    const float lift  = std::min(1.5f * half_size * slope / distance, 0.5f); // of the way to the camera
-    append_vertex_quad(position + (lift * to_camera), view.camera_right, view.camera_up, (1.0f - lift) * half_size);
+    const float lift  = std::min(1.5f * radius * slope / distance, 0.5f); // of the way to the camera
+    append_dot(view, position + (lift * to_camera), (1.0f - lift) * radius);
+}
+
+void Mesh_component_selection_tool::append_vertex_mark(const Mark_view& view, const erhe::geometry::Geometry& geometry, const GEO::index_t vertex, const float scale)
+{
+    // Lifted off the facet that faces the camera most.
+    const GEO::Mesh& geo_mesh  = geometry.get_mesh();
+    const glm::vec3  position  = glm::vec3{view.transform.world_from_node * glm::vec4{to_glm_vec3(get_pointf(geo_mesh.vertices, vertex)), 1.0f}};
+    const glm::vec3  to_camera = view.transform.camera_position - position;
+    glm::vec3        normal     {0.0f};
+    float            best_cosine{std::numeric_limits<float>::lowest()};
+    if (geometry.has_connectivity()) {
+        for (const GEO::index_t corner : geometry.get_vertex_corners(vertex)) {
+            const glm::vec3 area   = view.transform.normal_from_node * to_glm_vec3(mesh_facet_normalf(geo_mesh, geometry.get_corner_facet(corner)));
+            const float     length = glm::length(area);
+            const float     cosine = (length > 0.0f) ? (glm::dot(area, to_camera) / length) : 0.0f;
+            if ((length > 0.0f) && (cosine > best_cosine)) {
+                best_cosine = cosine;
+                normal      = area / length;
+            }
+        }
+    }
+    append_mark(view, position, normal, scale * view.transform.mark_size * glm::distance(view.transform.camera_position, position), Corner_mark_facing::any);
 }
 
 void Mesh_component_selection_tool::append_corner_mark(
-    const Corner_mark_view&  view,
+    const Mark_view&         view,
     const GEO::Mesh&         geo_mesh,
     const GEO::index_t       facet,
     const GEO::index_t       corner,
@@ -4363,12 +4393,12 @@ void Mesh_component_selection_tool::append_corner_mark(
     const Corner_mark_facing facing
 )
 {
-    const Corner_mark mark = make_corner_mark(make_corner_shape(geo_mesh, facet, corner), view.transform);
-    append_mark(view, mark.position, mark.normal, scale * mark.half_size, facing);
+    const Corner_mark mark = make_corner_mark(geo_mesh, facet, corner, view.transform);
+    append_mark(view, mark.position, mark.normal, scale * mark.radius, facing);
 }
 
 void Mesh_component_selection_tool::append_group_mark(
-    const Corner_mark_view&           view,
+    const Mark_view&                  view,
     const GEO::Mesh&                  geo_mesh,
     const erhe::geometry::Weld_state& weld_state,
     const std::size_t                 group,
@@ -4377,7 +4407,7 @@ void Mesh_component_selection_tool::append_group_mark(
 )
 {
     const Corner_mark mark = make_group_mark(geo_mesh, weld_state, weld_state.groups[group], view.transform);
-    append_mark(view, mark.position, mark.normal, scale * mark.half_size, facing);
+    append_mark(view, mark.position, mark.normal, scale * mark.radius, facing);
 }
 
 namespace {
@@ -4391,7 +4421,7 @@ namespace {
 } // anonymous namespace
 
 void Mesh_component_selection_tool::append_unselected_marks(
-    const Corner_mark_view&                  view,
+    const Mark_view&                         view,
     const GEO::Mesh&                         geo_mesh,
     const erhe::geometry::Weld_state&        weld_state,
     const Component_set<GEO::index_t>* const selected
@@ -4405,7 +4435,7 @@ void Mesh_component_selection_tool::append_unselected_marks(
 }
 
 void Mesh_component_selection_tool::append_unselected_marks_of_facet(
-    const Corner_mark_view&                  view,
+    const Mark_view&                         view,
     const erhe::geometry::Geometry&          geometry,
     const erhe::geometry::Weld_state&        weld_state,
     const GEO::index_t                       facet,
@@ -4428,7 +4458,7 @@ void Mesh_component_selection_tool::append_unselected_marks_of_facet(
 }
 
 void Mesh_component_selection_tool::append_selected_marks(
-    const Corner_mark_view&            view,
+    const Mark_view&                   view,
     const GEO::Mesh&                   geo_mesh,
     const erhe::geometry::Weld_state&  weld_state,
     const Component_set<GEO::index_t>& selected
@@ -4578,11 +4608,10 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
     // stencil_reference must be non-zero: the debug pipeline's stencil test is
     // function=greater against the (zero-cleared) stencil buffer, so reference 0
     // would reject every fragment. 2 matches the other debug tools (Paint/Hover).
-    erhe::renderer::Primitive_renderer triangle_renderer = context.get({erhe::graphics::Primitive_type::triangle, 2, true, false});
     // Below every line: a translucent fill drawn over one would tint it.
     erhe::renderer::Primitive_renderer fill_renderer     = context.get({erhe::graphics::Primitive_type::triangle, 1, true, false});
-    // The higher stencil reference puts the corner marks on top of the hard edges that meet at them.
-    erhe::renderer::Primitive_renderer mark_renderer     = context.get({erhe::graphics::Primitive_type::triangle, 3, true, false});
+    // The point and corner marks: over the edges that meet at them (2), under the frame vectors (4).
+    erhe::renderer::Primitive_renderer mark_renderer     = context.get({erhe::graphics::Primitive_type::line,     3, true, false});
     // TEMP: draw_hidden set to false to isolate rendering issues in the
     // surface-aligned edge "tent" (the hidden/xray pass otherwise overlays the
     // visible pass). Restore to true once the tent is verified.
@@ -4621,14 +4650,14 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
     // A swapped geometry reaches the hover with the next pick, which announces nothing.
     if (m_hover_is_behind && (get_hover_scene_view() == &context.scene_view)) {
         update_hovered_component();
-        m_hover_is_behind = m_context.mesh_frame_tip_tool->is_on_tip() || (hover.valid && !m_mesh_component_selection.is_live(hover.mesh, hover.primitive_index, hover.geometry));
     }
 
+    // No point or corner mark is in the way of an edit that is held, by a pointer or a script.
+    const bool shows_marks        = !m_context.transform_tool->is_component_edit_active();
+    const bool shows_corner_marks = shows_marks && (mode == Mesh_component_mode::corner);
+
     // Corner mode marks: unselected ones for the meshes with a selection and the hovered mesh.
-    Corner_mark_view corner_view{
-        .camera_right = camera_right,
-        .camera_up    = camera_up
-    };
+    Mark_view  mark_view          = make_mark_view(context, camera_position);
     const glm::vec4 unselected_corner_color = glm::vec4{0.25f * glm::vec3{style.vertex_color}, style.vertex_color.a};
     std::size_t     unselected_budget       = c_max_unselected_corners;
     bool            hover_mesh_marked       = false;
@@ -4736,39 +4765,32 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
 
         // Corner mode draws its corners in place of the vertices.
         if (mode == Mesh_component_mode::corner) {
-            corner_view.transform = Corner_mark_transform{world_from_node, camera_position, style.vertex_size};
+            if (!shows_marks) {
+                continue;
+            }
+            mark_view.transform = Corner_mark_transform{world_from_node, camera_position, style.mark_size};
             const erhe::geometry::Weld_state& weld_state   = get_weld_state(*mesh, entry.primitive_index);
             const std::size_t                 corner_count = geo_mesh.facet_corners.nb();
             if (corner_count <= unselected_budget) {
                 unselected_budget -= corner_count;
-                m_scratch_positions.clear();
-                m_scratch_indices.clear();
-                append_unselected_marks(corner_view, geo_mesh, weld_state, &entry.corners);
-                if (!m_scratch_indices.empty()) {
-                    mark_renderer.add_triangles(glm::mat4{1.0f}, unselected_corner_color, m_scratch_positions, m_scratch_indices);
-                }
+                m_scratch_dots.clear();
+                append_unselected_marks(mark_view, geo_mesh, weld_state, &entry.corners);
+                mark_renderer.add_dots(unselected_corner_color, m_scratch_dots);
                 hover_mesh_marked = hover_mesh_marked || is_hovered;
             }
-            m_scratch_positions.clear();
-            m_scratch_indices.clear();
-            append_selected_marks(corner_view, geo_mesh, weld_state, entry.corners);
-            if (!m_scratch_indices.empty()) {
-                mark_renderer.add_triangles(glm::mat4{1.0f}, style.vertex_color, m_scratch_positions, m_scratch_indices);
-            }
+            m_scratch_dots.clear();
+            append_selected_marks(mark_view, geo_mesh, weld_state, entry.corners);
+            mark_renderer.add_dots(style.vertex_color, m_scratch_dots);
             continue;
         }
 
-        // Vertices (camera-facing quads, world space).
-        m_scratch_positions.clear();
-        m_scratch_indices.clear();
-        for (const GEO::index_t vertex : entry.vertices) {
-            const glm::vec3 v_local = to_glm_vec3(get_pointf(geo_mesh.vertices, vertex));
-            const glm::vec3 v_world = glm::vec3{world_from_node * glm::vec4{v_local, 1.0f}};
-            const float     half    = style.vertex_size * glm::distance(camera_position, v_world);
-            append_vertex_quad(v_world, camera_right, camera_up, half);
-        }
-        if (!m_scratch_indices.empty()) {
-            triangle_renderer.add_triangles(glm::mat4{1.0f}, style.vertex_color, m_scratch_positions, m_scratch_indices);
+        if (shows_marks) {
+            mark_view.transform = Corner_mark_transform{world_from_node, camera_position, style.mark_size};
+            m_scratch_dots.clear();
+            for (const GEO::index_t vertex : entry.vertices) {
+                append_vertex_mark(mark_view, *geometry, vertex, 1.0f);
+            }
+            mark_renderer.add_dots(style.vertex_color, m_scratch_dots);
         }
     }
 
@@ -4777,29 +4799,27 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
     }
 
     if (component_mode) {
-        Frame_overlay_view overlay_view = make_frame_overlay_view(context.scene_view, camera_position);
-        overlay_view.camera_right = camera_right;
-        overlay_view.camera_up    = camera_up;
+        Frame_overlay_view overlay_view = make_frame_overlay_view(context.scene_view);
+        overlay_view.camera_position = camera_position;
+        overlay_view.camera_right    = camera_right;
+        overlay_view.camera_up       = camera_up;
         m_frame_overlay.render(context, overlay_view);
     }
 
     // The unselected corners of a hovered mesh without them: all, or on a large mesh those of the hovered face's points.
-    if ((mode == Mesh_component_mode::corner) && hover.valid && !hover_mesh_marked) {
+    if (shows_corner_marks && hover.valid && !hover_mesh_marked) {
         const Mesh_component_entry* const        entry    = m_mesh_component_selection.find_entry(hover.mesh, hover.primitive_index, hover.geometry);
         const Component_set<GEO::index_t>* const selected = (entry != nullptr) ? &entry->corners : nullptr;
         const GEO::Mesh&                         geo_mesh = hover.geometry->get_mesh();
         const erhe::geometry::Weld_state&        weld_state = get_weld_state(*hover.mesh, hover.primitive_index);
-        corner_view.transform = Corner_mark_transform{hover.mesh->world_from_node(), camera_position, style.vertex_size};
-        m_scratch_positions.clear();
-        m_scratch_indices.clear();
+        mark_view.transform = Corner_mark_transform{hover.mesh->world_from_node(), camera_position, style.mark_size};
+        m_scratch_dots.clear();
         if (geo_mesh.facet_corners.nb() <= unselected_budget) {
-            append_unselected_marks(corner_view, geo_mesh, weld_state, selected);
+            append_unselected_marks(mark_view, geo_mesh, weld_state, selected);
         } else {
-            append_unselected_marks_of_facet(corner_view, *hover.geometry, weld_state, hover.facet, selected);
+            append_unselected_marks_of_facet(mark_view, *hover.geometry, weld_state, hover.facet, selected);
         }
-        if (!m_scratch_indices.empty()) {
-            mark_renderer.add_triangles(glm::mat4{1.0f}, unselected_corner_color, m_scratch_positions, m_scratch_indices);
-        }
+        mark_renderer.add_dots(unselected_corner_color, m_scratch_dots);
     }
 
     // Hover highlight for the component under the pointer. The pointer hover
@@ -4842,21 +4862,21 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
                     break;
                 }
                 case Mesh_component_mode::corner: {
-                    corner_view.transform = Corner_mark_transform{world_from_node, camera_position, style.vertex_size};
-                    m_scratch_positions.clear();
-                    m_scratch_indices.clear();
-                    append_corner_mark(corner_view, geo_mesh, find_corner_facet(geo_mesh, hover.corner), hover.corner, 1.3f, Corner_mark_facing::any);
-                    mark_renderer.add_triangles(glm::mat4{1.0f}, style.hover_color, m_scratch_positions, m_scratch_indices);
+                    if (shows_marks) {
+                        mark_view.transform = Corner_mark_transform{world_from_node, camera_position, style.mark_size};
+                        m_scratch_dots.clear();
+                        append_corner_mark(mark_view, geo_mesh, find_corner_facet(geo_mesh, hover.corner), hover.corner, c_hovered_mark_scale, Corner_mark_facing::any);
+                        mark_renderer.add_dots(style.hover_color, m_scratch_dots);
+                    }
                     break;
                 }
                 case Mesh_component_mode::vertex: {
-                    const glm::vec3 v_local = to_glm_vec3(get_pointf(geo_mesh.vertices, hover.vertex));
-                    const glm::vec3 v_world = glm::vec3{world_from_node * glm::vec4{v_local, 1.0f}};
-                    const float     half    = (style.vertex_size * 1.3f) * glm::distance(camera_position, v_world);
-                    m_scratch_positions.clear();
-                    m_scratch_indices.clear();
-                    append_vertex_quad(v_world, camera_right, camera_up, half);
-                    triangle_renderer.add_triangles(glm::mat4{1.0f}, style.hover_color, m_scratch_positions, m_scratch_indices);
+                    if (shows_marks) {
+                        mark_view.transform = Corner_mark_transform{world_from_node, camera_position, style.mark_size};
+                        m_scratch_dots.clear();
+                        append_vertex_mark(mark_view, *hover.geometry, hover.vertex, c_hovered_mark_scale);
+                        mark_renderer.add_dots(style.hover_color, m_scratch_dots);
+                    }
                     break;
                 }
                 case Mesh_component_mode::object:
@@ -4935,16 +4955,11 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
                     std::span<const glm::vec3>{m_scratch_normals}
                 );
             }
-            m_scratch_positions.clear();
-            m_scratch_indices.clear();
+            m_scratch_dots.clear();
             for (const glm::vec3& point_local : m_loop_cut_points) {
-                const glm::vec3 point_world = glm::vec3{world_from_node * glm::vec4{point_local, 1.0f}};
-                const float     half        = style.vertex_size * glm::distance(camera_position, point_world);
-                append_vertex_quad(point_world, camera_right, camera_up, half);
+                append_cut_point(mark_view, glm::vec3{world_from_node * glm::vec4{point_local, 1.0f}}, style.mark_size);
             }
-            if (!m_scratch_indices.empty()) {
-                triangle_renderer.add_triangles(glm::mat4{1.0f}, style.hover_color, m_scratch_positions, m_scratch_indices);
-            }
+            mark_renderer.add_dots(style.hover_color, m_scratch_dots);
         }
     }
 
@@ -4957,15 +4972,11 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
             line_renderer.set_thickness(style.edge_thickness - 1.0f);
             line_renderer.add_lines(glm::mat4{1.0f}, style.hover_color, m_knife_lines);
         }
-        m_scratch_positions.clear();
-        m_scratch_indices.clear();
+        m_scratch_dots.clear();
         for (const glm::vec3& point_world : m_knife_points) {
-            const float half = style.vertex_size * glm::distance(camera_position, point_world);
-            append_vertex_quad(point_world, camera_right, camera_up, half);
+            append_cut_point(mark_view, point_world, style.mark_size);
         }
-        if (!m_scratch_indices.empty()) {
-            triangle_renderer.add_triangles(glm::mat4{1.0f}, style.hover_color, m_scratch_positions, m_scratch_indices);
-        }
+        mark_renderer.add_dots(style.hover_color, m_scratch_dots);
     }
 }
 
@@ -6228,7 +6239,7 @@ void Mesh_component_selection_tool::select_components_in_region(
         const GEO::Mesh& geo_mesh = target.geometry->get_mesh();
         if (mode == Mesh_component_mode::corner) {
             // A corner is inside where its mark is, which welded corners share.
-            const Corner_mark_transform transform{target.mesh->world_from_node(), glm::vec3{camera->world_from_node()[3]}, m_context.editor_settings->mesh_component_style.vertex_size};
+            const Corner_mark_transform transform{target.mesh->world_from_node(), glm::vec3{camera->world_from_node()[3]}, m_context.editor_settings->mesh_component_style.mark_size};
             m_region_corners.clear();
             const erhe::geometry::Weld_state& weld_state = get_weld_state(*target.mesh, target.primitive_index);
             for (const erhe::geometry::Weld_state::Group& group : weld_state.groups) {

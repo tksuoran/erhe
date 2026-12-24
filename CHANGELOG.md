@@ -66,6 +66,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 - `erhe::window`: `show_start_failure(configuration, reason)` (`start_failure.hpp`) shows a person in a message box why the program cannot start (SDL).
 - `erhe::file`: `get_enter_failure()` gives the reason when `enter_program_directories()` fails.
+- `erhe::renderer`: `Primitive_renderer::add_dots()` draws filled circles (`Dot`) that face the viewer, each with a diameter of its own (`doc/erhe/renderer.md` "Line widths").
 - `erhe::graphics`: `Command_buffer::upload_regions_to_buffer()` and `Buffer_transfer_queue::enqueue_regions()` upload
   scattered pieces of a buffer (`Buffer_upload_region`) as one transfer; `erhe::scene_renderer`:
   `Mesh_memory::enqueue_vertex_data_regions()` does so for a vertex pool.

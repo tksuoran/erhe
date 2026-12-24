@@ -86,6 +86,12 @@ enum class Minor_line : unsigned int
     lower_bucket   // through a bucket one stencil reference below
 };
 
+enum class Line_shape : unsigned int
+{
+    line,
+    dot // Primitive_renderer::add_dots(), the thickness is the diameter
+};
+
 class Line_case
 {
 public:
@@ -103,6 +109,8 @@ public:
     Minor_line      minor          {Minor_line::none};
     Anti_aliasing   anti_aliasing  {Anti_aliasing::on};
     float           background     {0.0f};   // clear color gray level
+    Line_shape      shape          {Line_shape::line};
+    int             row_offset     {0};      // of the row that is read, from the middle one
 };
 
 // Row profile helpers: values are the red channel (0..255) of the middle row.
@@ -333,7 +341,12 @@ protected:
                     if (line_case.cross == Cross_line::before) {
                         add_cross();
                     }
-                    for (int i = 0; i < line_case.repeat; ++i) {
+                    if (line_case.shape == Line_shape::dot) {
+                        const Dot dot{.position = glm::vec3{line_x, 0.0f, -5.0f}, .diameter = line_case.thickness};
+                        line_renderer.add_dots(glm::vec4{1.0f, 1.0f, 1.0f, line_case.alpha}, std::span<const Dot>{&dot, 1});
+                    }
+                    const int line_count = (line_case.shape == Line_shape::line) ? line_case.repeat : 0;
+                    for (int i = 0; i < line_count; ++i) {
                         line_renderer.add_lines(
                             {
                                 Line{
@@ -371,7 +384,7 @@ protected:
         if (pixels.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u) {
             return {};
         }
-        const int row = height / 2;
+        const int row = (height / 2) + line_case.row_offset;
         std::vector<uint8_t> result(static_cast<std::size_t>(width));
         for (int x = 0; x < width; ++x) {
             const std::size_t index = ((static_cast<std::size_t>(row) * static_cast<std::size_t>(width)) + static_cast<std::size_t>(x)) * 4u;
@@ -577,6 +590,31 @@ TEST_F(Debug_line_width_gpu_test, screen_space_width_orthographic)
             }
         );
         EXPECT_EQ(lit, 4) << "viewport width " << target_width;
+    }
+}
+
+// A dot covers a disc: each row is as wide as the circle's chord there.
+TEST_F(Debug_line_width_gpu_test, dot_is_round)
+{
+    constexpr float diameter = 20.0f;
+    for (const Anti_aliasing anti_aliasing : {Anti_aliasing::on, Anti_aliasing::off}) {
+        for (int row_offset = -14; row_offset < 14; ++row_offset) {
+            const int lit = measure_line_width(
+                Line_case{
+                    .target_width  = 256,
+                    .projection    = Projection_kind::perspective,
+                    .fov_y         = 1.0f,
+                    .pixel_scale   = 1.0f,
+                    .thickness     = -diameter,
+                    .anti_aliasing = anti_aliasing,
+                    .shape         = Line_shape::dot,
+                    .row_offset    = row_offset
+                }
+            );
+            const float y     = static_cast<float>(row_offset) + 0.5f; // of the row's pixel centers, from the dot's center
+            const float chord = 2.0f * std::sqrt(std::max(0.0f, (0.25f * diameter * diameter) - (y * y)));
+            EXPECT_NEAR(static_cast<float>(lit), chord, 2.0f) << "row " << row_offset << ((anti_aliasing == Anti_aliasing::on) ? ", anti-aliased" : ", binary");
+        }
     }
 }
 

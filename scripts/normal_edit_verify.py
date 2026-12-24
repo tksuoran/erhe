@@ -20,7 +20,8 @@ Groups (--only <group>, repeatable; default: all):
               width, the reply of a refused geometry operation
     display   the frame vectors (doc/editor/mesh_component_selection.md "Frame vectors"): which are drawn in every mode, their
               directions, lengths and starts against the corner frames, settings, what makes the lists again and what does
-              not, a held drag, the limit, the hard edges beyond theirs, images
+              not, a held drag, the marks (round, behind the vectors, none while an edit is held), a fork, the limit, the
+              hard edges beyond theirs, images
     gizmo     Rotate Normals and Rotate Frames (doc/editor/transform.md "Frame rotation"): held bytes against committed ones,
               undo / redo / cancel, the vectors on the screen on stretched and mirrored nodes, every component mode,
               point_normals, several meshes, Shared and Fork, the single instance of a brush, what ends a held rotation, a
@@ -62,6 +63,11 @@ SHARED  = "ne_shared"   # as SMOOTH, with a second instance
 SHARED_TWIN = "ne_shared_twin"
 POLYGON = "ne_polygon"  # polygon_normals
 OUTPUT = os.path.join("logs", "normal_edit_verify")
+
+MARK_SIZE    = 0.006  # the radius of a selected mark, of the distance to the eye (Mesh_component_style::mark_size)
+MARK_INSET   = 0.036  # how far a separate corner's mark is from its point, the same
+SQUARE_SIZE  = 0.012  # half the side of the square marks the discs replaced
+UNSELECTED_MARK, HOVERED_MARK = 0.7, 1.3  # of the size of a selected one
 
 EDGE_LINE_ATTRIBUTES = [
     {"usage": "position", "usage_index": 0, "offset": 0, "size": 16},
@@ -1055,9 +1061,25 @@ class Corner_view:
         return self.window([a + amount * (b - a) for a, b in zip(point, center)])
 
     def mark_amount(self, topology, corner):
-        """How far along near_corner() the corner's mark is drawn: 3 half sizes of 0.012 of the distance to the eye."""
+        """How far along near_corner() the corner's mark is drawn."""
         point = self.world(self.positions[topology.corner_vertex[corner]])
-        return min(0.35, 3.0 * 0.012 * math.dist(self.eye, point) / math.dist(point, self.world(self.center(topology, topology.corner_facet[corner]))))
+        return min(0.35, MARK_INSET * math.dist(self.eye, point) / math.dist(point, self.world(self.center(topology, topology.corner_facet[corner]))))
+
+    def pixels(self, size):
+        """The pixels of a length given as a fraction of the distance to the eye."""
+        return size * self.viewport["height"] / (2.0 * math.tan(0.5 * self.viewport["camera_fov_y"]))
+
+    def leave(self):
+        """Moves the pointer to a corner of the view, off every mesh."""
+        self.e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": self.viewport["x"] + 20, "y": self.viewport["y"] + self.viewport["height"] - 20, "frame": 0}]})
+        self.e.call("wait_frames", {"frames": 3})
+
+    def shot(self, name):
+        path = os.path.abspath(os.path.join(OUTPUT, f"{name}.png"))
+        self.e.call("wait_frames", {"frames": 3})
+        self.e.call("capture_screenshot", {"path": path})
+        with Image.open(path) as image:
+            return image.convert("RGB")
 
     def click(self, pixel, *modifiers):
         self.e.call("mouse_click", {"x": pixel[0], "y": pixel[1], "modifiers": list(modifiers)})
@@ -1159,6 +1181,7 @@ def corner_images(e, view, box):
     other = next(c for c in box.facets[box.corner_facet[shown]][0] if c != shown)
     away  = (view.viewport["x"] + 20, view.viewport["y"] + view.viewport["height"] - 20)
     images = {}
+    set_vectors(e, normals=False)  # they start in the marks
     for name, mode, elements in (("none", "corner", set()), ("corner_mode", "corner", {shown, other}), ("point_mode", "vertex", {box.corner_vertex[shown], box.corner_vertex[other]})):
         select(e, CORNER_BOX, mode, elements)
         e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": away[0], "y": away[1], "frame": 0}]})
@@ -1171,6 +1194,7 @@ def corner_images(e, view, box):
     colors = [images["corner_mode"].getpixel((int(x), int(y))) for x, y in marks]
     check_true("a point's three corners are three marks, the selected one in another color",
                (len(set(colors)) == 2) and (sum(colors[0] == color for color in colors) in (1, 2)), str(colors))
+    set_vectors(e, normals=True)
 
 
 def corner_conversions(e, node, topology):
@@ -1700,7 +1724,8 @@ def weld_images(e, view, box, sphere):
     vertex = box.topology.corner_vertex[corner]
     group  = box.point_corners[vertex]
     away   = {"x": view.viewport["x"] + 20, "y": view.viewport["y"] + view.viewport["height"] - 20}
-    size   = 0.012 * view.viewport["height"] / (2.0 * math.tan(0.5 * view.viewport["camera_fov_y"]))  # half a mark, in pixels
+    size   = view.pixels(MARK_SIZE)
+    set_vectors(e, normals=False)  # they start in the marks
 
     def shot(name):
         e.call("inject_input_events", {"events": [dict(away, type="mouse_move", frame=0)]})
@@ -1756,6 +1781,7 @@ def weld_images(e, view, box, sphere):
     pair = marks(shot("box_two_welded"))
     check_true("two of three welded: two marks", (pair[1].count(1) == 1) and (len(weld_state(e, WELD_BOX, vertices=[vertex])[0][vertex]) == 2), str(pair))
     e.undo()
+    set_vectors(e, normals=True)
 
     ring, _ = equator(e, sphere)
     e.scene_call("set_node_transform", {"node_name": WELD_BOX, "translation": [0.0, 300.0, 0.0]})
@@ -1817,6 +1843,8 @@ def run_weld(e):
 VECTOR_BOX   = "nv_box"
 VECTOR_BALL  = "nv_ball"
 VECTOR_DENSE = "nv_dense"  # more vectors than the limit
+VECTOR_BRUSH = "nv_brush"  # with a second instance
+VECTOR_TWIN  = "nv_brush_twin"
 KINDS        = ("normal", "tangent", "bitangent")
 NON_UNIFORM  = [1.0, 0.5, 1.6]
 MIRRORED     = [-1.0, 0.5, 1.6]
@@ -1905,21 +1933,12 @@ class Vector_mesh:
         check_true(f"{label}: the vectors drawn", (set(drawn) == want) and (counted == reply["vector_count"] == len(want) + hovered),
                    f"{len(drawn)} of {len(want)}, counts {reply['counts']}")
         reach, turn, size, start = length * self.side(), 0.0, 0.0, 0.0
-        whole = {tuple(g) for g in self.groups if len(g) == sum(v == self.topology.corner_vertex[g[0]] for v in self.topology.corner_vertex.values())}
         for (_, kind, corners), v in drawn.items():
             along = [b - a for a, b in zip(v["start"], v["tip"])]
             point = self.positions[self.topology.corner_vertex[corners[0]]]
             turn  = max(turn, angle(along, self.direction(corners[0], kind)))
             size  = max(size, abs(math.hypot(*along) - reach) / reach)
-            if (corners in whole) and (len(corners) > 1):
-                start = max(start, math.dist(v["start"], self.world(point)))
-            elif len(corners) == 1:  # on the way from the point to the face's center
-                ring   = self.topology.facets[self.topology.corner_facet[corners[0]]][1]
-                center = self.world([sum(self.positions[x][axis] for x in ring) / len(ring) for axis in range(3)])
-                inset  = [b - a for a, b in zip(self.world(point), v["start"])]
-                way    = [b - a for a, b in zip(self.world(point), center)]
-                amount = dot(inset, way) / dot(way, way)
-                start  = max(start, math.dist(inset, [amount * x for x in way]), 0.0 if 0.0 < amount < 0.351 else 1.0)
+            start = max(start, math.dist(v["start"], self.world(point)))
         # The directions are read back as the difference of two float positions.
         check_true(f"{label}: directions, lengths and starts", (turn < 0.05) and (size < 1e-3) and (start < 1e-4), f"{turn:.4f} degrees, length {size:.1e}, start {start:.1e}")
         return reply
@@ -2088,6 +2107,209 @@ def vector_updates(e, view, box):
     e.call("inject_input_events", {"events": [away]})
 
 
+NO_MARK, UNSELECTED, SELECTED, HOVERED = 0, 1, 2, 3
+
+
+def mark_color(pixel):
+    """Which mark a pixel is of: dark orange, orange or white."""
+    r, g, b = pixel
+    if (min(r, g, b) > 200) and (max(r, g, b) - min(r, g, b) < 40):
+        return HOVERED
+    return NO_MARK if (r < 2 * b + 20) or (r < g) or (g < 0.5 * r) else (SELECTED if r > 180 else UNSELECTED)
+
+
+def mark_at(image, center, radius):
+    """The kind of mark the disc around a pixel shows; a vector may cover its middle, and a white one is no hovered mark."""
+    found = [0, 0, 0, 0]
+    reach = int(radius)
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
+            if math.hypot(dx, dy) <= 0.8 * radius:
+                found[mark_color(image.getpixel((int(center[0]) + dx, int(center[1]) + dy)))] += 1
+    best = max((UNSELECTED, SELECTED, HOVERED), key=lambda kind: found[kind])
+    return best if found[best] >= (0.6 * sum(found) if best == HOVERED else 3) else NO_MARK
+
+
+def mark_radii(image, center, kind):
+    """How far the color of a mark goes from its center, in 24 directions."""
+    radii = []
+    for i in range(24):
+        a, reach = math.radians(15.0 * i), 0.0
+        while (reach < 60.0) and (mark_color(image.getpixel((int(center[0] + reach * math.cos(a)), int(center[1] + reach * math.sin(a))))) == kind):
+            reach += 0.25
+        radii.append(reach)
+    return radii
+
+
+def shown_marks(e, view, topology, name, points):
+    """{element: kind of mark} of a screenshot: of each point given, or of each corner of the shown faces."""
+    view.positions = e.positions(view.node)
+    image = view.shot(name)
+    if points is not None:
+        return {v: mark_at(image, view.window(view.positions[v]), view.pixels(MARK_SIZE)) for v in points}
+    centers = {c: view.near_corner(topology, c, view.mark_amount(topology, c)) for c in topology.corner_vertex if view.facing(topology, topology.corner_facet[c]) > 0.2}
+    # The HUD is at the bottom.
+    inside  = lambda p: (10.0 < p[0] - view.viewport["x"] < view.viewport["width"] - 10.0) and (10.0 < p[1] - view.viewport["y"] < view.viewport["height"] - 120.0)
+    return {c: mark_at(image, center, view.pixels(UNSELECTED_MARK * MARK_SIZE)) for c, center in centers.items() if inside(center)}
+
+
+def vector_marks(e, view, box):
+    print("\n[display] the marks: round, small, behind the vectors")
+    gizmo = e.call("set_gizmo_visibility", {})
+    e.call("set_gizmo_visibility", {"translate": False, "rotate": False, "scale": False})
+    corner = view_corner(view, box.topology)
+    vertex = box.topology.corner_vertex[corner]
+    other  = next(c for c in box.topology.facets[box.topology.corner_facet[corner]][0] if c != corner)
+    group  = sorted(box.topology.named("vertex", {vertex}))
+    set_vectors(e, normals=False)
+    view.leave()
+
+    def check_round(label, name, center, kind, scale):
+        radii  = mark_radii(view.shot(name), center, kind)
+        mean   = sum(radii) / len(radii)
+        wanted = view.pixels(scale * MARK_SIZE)
+        # A square's corner is 1.41 times as far from its center as its side.
+        check_true(f"{label}: a disc, about half as wide as the square was", (max(radii) - min(radii) <= 1.5) and (abs(mean - wanted) <= 1.0) and (mean < 0.6 * view.pixels(scale * SQUARE_SIZE)),
+                   f"radius {min(radii):.2f} to {max(radii):.2f}, wanted {wanted:.2f}, the square's half side {view.pixels(scale * SQUARE_SIZE):.2f} pixels")
+
+    def corner_center(c):
+        return view.near_corner(box.topology, c, view.mark_amount(box.topology, c))
+
+    point = view.window(view.positions[vertex])
+    select(e, VECTOR_BOX, "vertex", {vertex})
+    check_round("a selected point", "marks_point", point, SELECTED, 1.0)
+    select(e, VECTOR_BOX, "corner", {corner})
+    check_round("a selected corner", "marks_corner", corner_center(corner), SELECTED, 1.0)
+    check_round("an unselected corner", "marks_corner", corner_center(other), UNSELECTED, UNSELECTED_MARK)
+
+    def hover(c):
+        x, y = view.near_corner(box.topology, c, 0.4)
+        e.call("inject_input_events", {"events": [{"type": "mouse_move", "x": x, "y": y, "frame": 0}]})
+        e.call("wait_frames", {"frames": 3})
+
+    e.call("clear_mesh_component_selection")
+    hover(corner)
+    check_round("a hovered corner", "marks_corner_hovered", corner_center(corner), HOVERED, HOVERED_MARK)
+    e.call("set_mesh_component_mode", {"mode": "vertex"})
+    check_round("a hovered point", "marks_point_hovered", point, HOVERED, HOVERED_MARK)
+    view.leave()
+    select(e, VECTOR_BOX, "vertex", {vertex})
+    e.call("weld_mesh_normals")
+    e.settle()
+    select(e, VECTOR_BOX, "corner", set(group))
+    check_round("a selected shared mark", "marks_shared", point, SELECTED, 1.0)
+    select(e, VECTOR_BOX, "corner", {other})
+    check_round("an unselected shared mark", "marks_shared_unselected", point, UNSELECTED, UNSELECTED_MARK)
+
+    def check_in_front(label, name, strength):
+        """The pixels of the vector inside the mark at its start, with the vectors and without."""
+        set_vectors(e, normals=True, elements="all")
+        vectors = [v for v in vector_state(e, vector_limit=1000)["vectors"] if (v["node_id"] == box.node_id) and (v["strength"] == strength) and set(v["corners"]) & set(group)]
+        shown   = view.shot(name)
+        set_vectors(e, normals=False, elements="selected")
+        bare    = view.shot(f"{name}_bare")
+        blue    = []
+        for v in vectors:
+            a, b   = view.window_of(v["start"]), v["tip_in_window"]
+            length = math.dist(a, b)
+            radius = view.pixels(MARK_SIZE * (UNSELECTED_MARK if strength == "other" else 1.0))
+            for reach in (0.35 * radius, 0.6 * radius):
+                pixel = (int(a[0] + reach * (b[0] - a[0]) / length), int(a[1] + reach * (b[1] - a[1]) / length))
+                blue.append((mark_color(bare.getpixel(pixel)), shown.getpixel(pixel)))
+        check_true(f"{label}: over the mark", bool(blue) and all((kind != NO_MARK) and (b > r + 40) for kind, (r, _, b) in blue), str(blue))
+
+    check_in_front("a dimmed vector", "marks_vector_other", "other")
+    e.call("set_mesh_component_mode", {"mode": "corner"})
+    select(e, VECTOR_BOX, "corner", set(group))
+    check_in_front("a selected vector of welded corners", "marks_vector_shared", "selected")
+    e.undo()
+    select(e, VECTOR_BOX, "vertex", {vertex})
+    check_in_front("the selected vectors of a point", "marks_vector_point", "selected")
+    e.call("clear_mesh_component_selection")
+    hover(corner)
+    check_in_front("the hovered vectors of a point", "marks_vector_hovered", "hovered")
+    view.leave()
+
+    print("\n[display] no marks while an edit is held")
+    set_vectors(e, normals=True)
+    across_view = [0.12 * x for x in view.axes[0]]
+    turned      = quaternion(view.axes[2], 12.0)
+    ring        = box.topology.facets[box.topology.corner_facet[corner]][1]
+    across_face = ring[(ring.index(vertex) + 2) % len(ring)]  # no edge joins the two, which would be selected with them
+    for label, transform_mode, mode, elements, step in (
+        ("a point move",       "move",           "vertex", {vertex}, across_view),
+        ("a turn of points",   "move",           "vertex", {vertex, across_face}, turned),
+        ("a corner rotation",  "rotate_normals", "corner", {corner}, turned),
+        ("a point's rotation", "rotate_frames",  "vertex", {vertex}, turned),
+    ):
+        points = None if mode == "corner" else elements
+        wanted = {c: SELECTED if c == corner else UNSELECTED for c in shown_marks(e, view, box.topology, "marks_setup", None)} if mode == "corner" else {v: SELECTED for v in elements}
+        name   = label.replace(" ", "_").replace("'", "")
+        for end in ("release", "cancel"):
+            drag   = (Frame_drag if transform_mode != "move" else Component_drag)(e, VECTOR_BOX, mode, transform_mode, **{Topology.KINDS[mode]: sorted(elements)})
+            before = shown_marks(e, view, box.topology, f"marks_{name}_before", points)
+            drag.step(step)
+            held   = shown_marks(e, view, box.topology, f"marks_{name}_held", points)
+            hover(other)
+            hovered = shown_marks(e, view, box.topology, f"marks_{name}_held_hover", {box.topology.corner_vertex[other]} if points else None)
+            view.leave()
+            if end == "release":
+                drag.commit(step)
+            else:
+                drag.cancel()
+            after = shown_marks(e, view, box.topology, f"marks_{name}_{end}", points)
+            check_true(f"{label}: marks before it, none while held, the hovered one included", (before == wanted) and not any(held.values()) and not any(hovered.values()), f"{before} {held} {hovered}")
+            check_true(f"{label}: they are back at their places after the {end}", after == wanted, str(after))
+            if end == "release":
+                e.undo()
+    view.positions = e.positions(view.node)
+    e.call("set_transform_mode", {"mode": "move"})
+    e.call("set_gizmo_visibility", {key: gizmo[key] for key in ("translate", "rotate", "scale") if key in gizmo})
+
+
+def vector_forks(e, view, box):
+    print("\n[display] a fork: the vectors in the frame it is made")
+    home = box.translation
+    box.place([0.0, 510.0, 0.0])
+    ball = Vector_mesh(e, VECTOR_BRUSH)
+    ball.place(view.translation, view.rotation)
+    middle = {"type": "mouse_move", "x": view.window_of(view.translation)[0], "y": view.window_of(view.translation)[1], "frame": 0}
+    e.call("set_transform_mode", {"geometry_edit_mode": "fork"})
+
+    def drawn(reply):
+        """Which, by their points: a rotation splits welded corners and an extrude moves the selection to new ones."""
+        return sorted((v["strength"], v["kind"], tuple(round(x, 4) for x in v["start"]) if exact else ()) for v in reply["vectors"] if v["node_id"] == ball.node_id)
+
+    vectors = {"tool": "get_mesh_frame_vectors", "arguments": {"vector_limit": 1000}}
+    for label, mode, transform_mode, step in (("a move", "face", "move", {"translation": [0.0, 0.1, 0.0]}), ("a rotation", "face", "rotate_normals", {"rotation_xyzw": TURN}), ("an extrude", "face", "extrude", {"translation": [0.0, 0.1, 0.0]})):
+        e.call("inject_input_events", {"events": [middle]})
+        exact   = "translation" not in step
+        drag    = Component_drag(e, VECTOR_BRUSH, mode, transform_mode, facets=[0])
+        anchor  = drag.start
+        edit    = {"translation": [a + b for a, b in zip(anchor, step["translation"])]} if "translation" in step else {"rotation_xyzw": multiplied(step["rotation_xyzw"], drag.rotation)}
+        before  = drawn(vector_state(e, vector_limit=1000))
+        strengths = {strength for strength, _, _ in before}
+        first   = drawn(e.call("batch", {"calls": [{"tool": "transform_selection", "arguments": dict(edit, end_edit=False)}, vectors]})["results"][1]["result"])
+        later   = []
+        for _ in range(6):
+            e.call("wait_frames", {"frames": 1})
+            later.append(drawn(e.call("get_mesh_frame_vectors", {"vector_limit": 1000})))
+        check_true(f"{label}: the selected and the hovered vectors in the frame of the fork", (strengths == {"selected", "hovered"}) and (first == before), f"{len(first)} of {len(before)}")
+        check_true(f"{label}: and in the frames after it", all(x == before for x in later), str([len(x) for x in later]))
+        cancelled = drawn(e.call("batch", {"calls": [{"tool": "cancel_component_edit", "arguments": {}}, vectors]})["results"][1]["result"])
+        later     = []
+        for _ in range(6):
+            e.call("wait_frames", {"frames": 1})
+            later.append(drawn(e.call("get_mesh_frame_vectors", {"vector_limit": 1000})))
+        check_true(f"{label}: and from the frame of the cancel on", (cancelled == before) and all(x == before for x in later), str([len(cancelled)] + [len(x) for x in later]))
+        e.settle()
+    view.leave()
+    e.call("clear_mesh_component_selection")
+    e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "shared"})
+    ball.place([0.0, 520.0, 0.0])
+    box.place(home, view.rotation)
+
+
 def vector_limit(e, view, dense):
     print("\n[display] the limit")
     counts = e.counts(VECTOR_DENSE)
@@ -2153,6 +2375,9 @@ def run_display(e):
     e.scene_call("create_shape", dict(still, shape="box", name=VECTOR_BOX, steps=[0, 0, 0]))
     e.scene_call("create_shape", dict(still, shape="uv_sphere", name=VECTOR_BALL, slice_count=12, stack_count=8, position=[0.0, 500.0, 0.0]))
     e.scene_call("create_shape", dict(still, shape="uv_sphere", name=VECTOR_DENSE, slice_count=192, stack_count=96, position=[0.0, 600.0, 0.0]))
+    e.scene_call("create_shape", dict(still, shape="uv_sphere", name=VECTOR_BRUSH, slice_count=12, stack_count=8, add_brush=True, position=[0.0, 520.0, 0.0]))
+    e.settle()
+    e.scene_call("place_brush", {"brush_name": VECTOR_BRUSH, "name": VECTOR_TWIN, "position": [0.0, 530.0, 0.0], "motion_mode": "none"})
     e.settle()
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "vertex"})
@@ -2164,6 +2389,8 @@ def run_display(e):
     vector_modes(e, view, box, ball)
     vector_settings(e, view, box)
     vector_updates(e, view, box)
+    vector_marks(e, view, box)
+    vector_forks(e, view, box)
     e.call("clear_mesh_component_selection")
     box.place([0.0, 510.0, 0.0])
     vector_limit(e, view, VECTOR_DENSE)
@@ -2496,11 +2723,15 @@ def gizmo_pointer(e, view, box):
         """How far the normal goes when it turns by degrees about the ring's axis."""
         return angle(before[corner, "normal"], rotated(quaternion(ring["ring_axis"], degrees), before[corner, "normal"]))
 
+    marks_before = shown_marks(e, view, box.topology, "gizmo_pointer_before", None)
     e.call("mouse_drag", {"from": [ring["x"], ring["y"]], "to": to, "frames": 8, "hold": True})
     held, turn = Frame_state(e, [GIZMO_BOX]), turn_of()
-    e.call("capture_screenshot", {"path": os.path.join(OUTPUT, "gizmo_pointer_held.png")})
+    marks_held = shown_marks(e, view, box.topology, "gizmo_pointer_held", None)
     e.call("mouse_release", {"button": "left"})
     e.settle()
+    view.leave()
+    marks_after = shown_marks(e, view, box.topology, "gizmo_pointer_after", None)
+    check_true("no marks during the pointer drag, all of them before and after", all(marks_before.values()) and not any(marks_held.values()) and (marks_after == marks_before), f"{marks_before} {marks_held} {marks_after}")
     check_true(f"dragging {ring['handle']} turns the normal", (0.5 * across(50.0) < turn < across(75.0)), f"{turn:.2f} degrees")
     check_true("release: held equals committed, one undo entry", not held.differences(Frame_state(e, [GIZMO_BOX])) and (e.undo_entries() == entries + ["Rotate Normals"]), str(e.undo_entries()[len(entries):]))
     e.undo()
@@ -2545,7 +2776,7 @@ def gizmo_images(e, view, box, smooth):
         vectors = [v for v in vector_state(e, vector_limit=100)["vectors"] if v["kind"] == "normal"]
         with Image.open(os.path.join(OUTPUT, f"gizmo_{transform_mode}_held.png")) as image:
             rgb   = image.convert("RGB")
-            drawn = []  # per vector, how many of the samples along it are blue; a point mark may cover some
+            drawn = []  # per vector, how many of the samples along it are blue
             for v in vectors:
                 samples = [view.window_of([a + 0.1 * i * (b - a) for a, b in zip(v["start"], v["tip"])]) for i in range(2, 10)]
                 drawn.append(sum(1 for r, _, b in (rgb.getpixel((int(x), int(y))) for x, y in samples) if b > r + 80))
@@ -2763,6 +2994,30 @@ def tip_modes(e, pointer, view, box, smooth):
         vector = next(v for v in pointer.vectors(box, kind="normal", strength="selected") if corner in v["corners"])
         check_swing(e, f"{mode} mode", pointer, box, vector, (150.0, 110.0), world_turn(box, named, vector), named, {mode: elements}, image="point" if mode == "vertex" else None)
 
+    print("\n[tip] no marks during a tip drag, nor the name of the hovered thing over its readout")
+    for mode, elements, points in (("corner", {corner}, None), ("vertex", {vertex}, {vertex})):
+        select(e, box.node, mode, elements)
+        view.leave()
+        vector = next(v for v in pointer.vectors(box, kind="normal", strength="selected") if corner in v["corners"])
+        before = shown_marks(e, view, box.topology, f"tip_marks_{mode}_before", points)
+        for end in ("release", "cancel"):
+            to   = screen_point(vector, (150.0, 110.0))
+            pointer.drag(vector["tip_in_window"], to)
+            held = shown_marks(e, view, box.topology, f"tip_marks_{mode}_held", points)
+            with Image.open(os.path.join(OUTPUT, f"tip_marks_{mode}_held.png")) as image:
+                # Hover_tool writes the name in white, 3.5 font sizes (of 14 pixels) right of the pointer.
+                name = image.convert("RGB").crop((int(to[0]) + 45, int(to[1]) - 14, int(to[0]) + 110, int(to[1]) + 8))
+                text = sum(1 for color in name.getdata() if min(color) > 250)
+            check_true(f"{mode} mode: no name beside the dragged tip", text == 0, f"{text} white pixels")
+            if end == "cancel":
+                e.call("key_press", {"key": "escape"})
+            pointer.release()
+            view.leave()
+            after = shown_marks(e, view, box.topology, f"tip_marks_{mode}_{end}", points)
+            check_true(f"{mode} mode: marks before the drag, none while held, back after the {end}", all(before.values()) and not any(held.values()) and (after == before), f"{before} {held} {after}")
+            if end == "release":
+                e.undo()
+
     print("\n[tip] welded corners")
     place = [a - 0.9 * b for a, b in zip(view.translation, view.axes[2])]
     box.place(box.home)
@@ -2776,6 +3031,11 @@ def tip_modes(e, pointer, view, box, smooth):
         select(e, smooth.node, mode, elements)
         pointer.move(pointer.away)
         named  = smooth.topology.named(mode, elements)
+        if mode == "corner":
+            pixel = next(v for v in pointer.vectors(smooth, kind="normal", strength="selected"))["tip_in_window"]
+            probe = e.call("get_transform_handles", {"probe_points": [[math.floor(x) for x in pixel]], "handles": False})["probes"][0]
+            check_true("a rotate ring about the point goes over this tip, so the vectors are made longer", probe.get("handle", "").startswith("Rotate"), str(probe))
+            set_vectors(e, length=0.9)
         vector = next(v for v in pointer.vectors(smooth, kind="normal", strength="selected") if group[0] in v["corners"])
         seen   = []
 
@@ -2785,6 +3045,7 @@ def tip_modes(e, pointer, view, box, smooth):
 
         check_swing(e, f"welded, {mode} mode", pointer, smooth, vector, (-30.0, -30.0), turns, named, {mode: elements})
         check_true(f"welded, {mode} mode: {'stays welded' if groups == 1 else 'splits'}", seen == [groups], f"{seen} normals")
+        set_vectors(e, length=0.5)
     smooth.place(smooth.home)
     box.place(view.translation, view.rotation)
 
@@ -3285,11 +3546,15 @@ def rows_refused(e, rows):
     check_true("the problem goes with the selection", "Problem" not in rows.values(), str(rows.values()))
 
 
-def rows_drag(e, rows, face):
+def rows_drag(e, rows, view, box, corner):
     print("\n[properties] a held drag")
-    select(e, ROW_BOX, "face", {0})
+    select(e, ROW_BOX, "corner", {corner})
+    marks = lambda name: shown_marks(e, view, box, f"rows_marks_{name}", None)
     start, entries = Frame_state(e, [ROW_BOX]), e.undo_entries()
+    view.leave()
+    before = marks("before")
     rows.drag("Normal.x", 40)
+    during = marks("held")
     held = Frame_state(e, [ROW_BOX])
     live = rows.values()
     changed = changed_by_copy(start.gpu[ROW_BOX], held.gpu[ROW_BOX])
@@ -3298,7 +3563,8 @@ def rows_drag(e, rows, face):
     rows.release()
     committed = Frame_state(e, [ROW_BOX])
     check_true("held equals committed", not held.differences(committed), str(held.differences(committed)))
-    after = stored_frames(e, ROW_BOX, face)
+    check_true("no marks while the value is dragged, back after the release", all(before.values()) and not any(during.values()) and (marks("release") == before), f"{before} {during}")
+    after = stored_frames(e, ROW_BOX, [corner])
     check_true("one undo entry, the row normalized", (e.undo_entries() == entries + ["Set Normals"]) and near(rows.values()["Normal"], after[0][0]), f"{e.undo_entries()[len(entries):]} {live} {after[0]}")
     e.undo()
     check_true("undo is exact", not start.differences(Frame_state(e, [ROW_BOX])))
@@ -3307,7 +3573,7 @@ def rows_drag(e, rows, face):
     e.call("wait_frames", {"frames": 2})
     check_true("Escape takes the held drag back", not start.differences(Frame_state(e, [ROW_BOX])))
     rows.release()
-    check_true("and adds nothing, selection kept", not start.differences(Frame_state(e, [ROW_BOX])) and (e.undo_entries() == entries) and (selection_of(e, ROW_BOX)["face"] == {0}), str(e.undo_entries()[len(entries):]))
+    check_true("and adds nothing, selection kept", not start.differences(Frame_state(e, [ROW_BOX])) and (e.undo_entries() == entries) and (selection_of(e, ROW_BOX)["corner"] == {corner}), str(e.undo_entries()[len(entries):]))
 
 
 def rows_meshes(e, rows, box):
@@ -3356,7 +3622,9 @@ def run_properties(e):
     face, pair = rows_selection(e, rows, box)
     rows_typed(e, rows, box, face, pair)
     rows_refused(e, rows)
-    rows_drag(e, rows, face)
+    view = Corner_view(e, ROW_BOX)  # in sight, for the marks
+    rows_drag(e, rows, view, box, pair[0])
+    e.scene_call("set_node_transform", {"node_name": ROW_BOX, "translation": [0.0, 900.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
     rows_meshes(e, rows, box)
     rows_fork(e, rows)
     select(e, ROW_BOX, "face", {0})

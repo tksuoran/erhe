@@ -1,6 +1,5 @@
 #pragma once
 
-#include "tools/corner_mark.hpp"
 #include "tools/mesh_component_selection.hpp" // Mesh_component_mode
 #include "tools/vertex_walk.hpp"
 
@@ -60,15 +59,15 @@ enum class Draggable_tips : unsigned int
     all      = 2
 };
 
-// The view the vectors are placed for: where a separate corner's vector starts depends on the camera.
+// The view the vectors are drawn for.
 class Frame_overlay_view
 {
 public:
     const Scene_root* scene_root     {nullptr};
-    glm::vec3         camera_position{0.0f};
     Hover_vectors     hover_vectors  {Hover_vectors::hidden};
     Draggable_tips    draggable_tips {Draggable_tips::none};
-    glm::vec3         camera_right   {1.0f, 0.0f, 0.0f}; // for the tip marks
+    glm::vec3         camera_position{0.0f}; // the camera: for the tip marks
+    glm::vec3         camera_right   {1.0f, 0.0f, 0.0f};
     glm::vec3         camera_up      {0.0f, 1.0f, 0.0f};
 };
 
@@ -84,18 +83,6 @@ public:
     glm::vec3                     start          {0.0f}; // world space
     glm::vec3                     tip            {0.0f};
     glm::vec3                     normal         {0.0f}; // of the frame, as shown
-};
-
-// The vector whose tip is dragged. It keeps the place it was grabbed at, also when its corners come apart or together.
-class Held_frame_vector
-{
-public:
-    std::weak_ptr<erhe::scene::Mesh> mesh;
-    std::size_t                      primitive_index{0};
-    GEO::index_t                     corner         {GEO::NO_INDEX}; // one that turns
-    Frame_vector_kind                kind           {Frame_vector_kind::normal};
-    Frame_vector_strength            strength       {Frame_vector_strength::selected};
-    glm::vec3                        start          {0.0f}; // world space
 };
 
 // The pointer in a view, for the pick of a tip.
@@ -171,7 +158,6 @@ public:
     // Its indices; the pointers are empty.
     [[nodiscard]] auto get_hover_element() const -> const Hovered_component& { return m_hover_element; }
     [[nodiscard]] auto is_hovered       (const erhe::scene::Mesh& mesh, std::size_t primitive_index) const -> bool;
-    void set_held(const std::optional<Held_frame_vector>& held);
 
     [[nodiscard]] auto get_statistics() -> Frame_overlay_statistics;
     [[nodiscard]] auto is_capped     () const -> bool; // the current lists leave vectors out
@@ -196,15 +182,13 @@ private:
         [[nodiscard]] auto get_mean_side_length() const -> float;
     };
 
-    // One or more vectors with one start and one frame.
+    // One or more vectors of a point with one frame.
     class Record
     {
     public:
         std::size_t  first       {0}; // in Vector_list::corners
         std::size_t  count       {0};
-        std::size_t  first_shape {0}; // in Vector_list::shapes, `count` of them; none on the point
         unsigned int kinds       {0}; // bits, 1 << Frame_vector_kind
-        Mark_place   place       {Mark_place::between_facets};
         bool         is_hovered  {false}; // a selected one under the pointer
         bool         is_covered  {false}; // another list draws the same vectors
         glm::vec3    point       {0.0f};  // the rest in mesh space
@@ -219,7 +203,6 @@ private:
         std::vector<Record>       records;
         std::vector<GEO::index_t> corners;
         std::vector<GEO::index_t> facets; // parallel to corners
-        std::vector<Corner_shape> shapes;
         std::size_t               left_out{0};
 
         void clear();
@@ -279,7 +262,7 @@ private:
     void build_rest         (const Build& build, Target& target, std::size_t& budget);
     [[nodiscard]] auto count_group(const Build& build, std::size_t group, Role role) const -> std::size_t;
     void append_group       (const Build& build, std::size_t group, Role role, Vector_list& list);
-    void append_record      (const Build& build, unsigned int kinds, Mark_place place, Vector_list& list); // of m_members
+    void append_record      (const Build& build, unsigned int kinds, Vector_list& list); // of m_members
     void walk_groups        (const Build& build, GEO::index_t seed, Role role, std::size_t& budget, Vector_list& list);
     static void write_record(const erhe::geometry::Geometry& geometry, erhe::geometry::Normal_style normal_style, Vector_list& list, Record& record);
 
@@ -322,7 +305,6 @@ private:
     std::uint64_t                               m_corner_updates{0};
     std::uint64_t                               m_tip_scans     {0};
     std::uint64_t                               m_revision      {0}; // counts every change of what is drawn
-    std::optional<Held_frame_vector>            m_held;
 
     // Scratch, capacity kept
     Vertex_walk                                    m_walk;

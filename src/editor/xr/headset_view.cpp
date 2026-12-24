@@ -817,7 +817,7 @@ void Headset_view::render(const Render_context& render_context)
             erhe::renderer::Primitive_renderer xray_line_renderer = render_context.get(
                 erhe::renderer::Debug_renderer_config{
                     .primitive_type    = erhe::graphics::Primitive_type::line,
-                    .stencil_reference = 5, // over gizmo rings (2), planes (3), arrows (4), see above
+                    .stencil_reference = 7, // over gizmo rings (2), planes (3), arrows (6), see above
                     .draw_visible      = true,
                     .draw_hidden       = true,
                     .xray              = true,

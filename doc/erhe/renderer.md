@@ -113,6 +113,10 @@ follow (the compute path; thin lines are one pixel):
 - **Positive** `t`: a distance-scaled width, a size in the world; its pixel
   width grows with the viewport like other projected geometry.
 
+`Primitive_renderer::add_dots(color, dots)` draws filled circles that face the viewer, each
+with a diameter of its own in the same units (`Dot`), from two vertices each: the line
+shaders draw a line without a length as its round caps. It needs a wide line bucket.
+
 `Debug_renderer::view_from_camera()` takes the pixel scale; the editor passes
 the window's `Context_window::get_scale_factor()`. `erhe_renderer_gpu_tests`
 (`src/erhe/renderer/test/`) draws lines through `Debug_renderer` into

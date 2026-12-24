@@ -199,7 +199,9 @@ void do_wide_line(uint view_index, uint in_line_index, uint out_triangle_index)
 
     vec2 v0_in_screen    = screen_from_ndc(v0_in_ndc.xy, vp_size);
     vec2 v1_in_screen    = screen_from_ndc(v1_in_ndc.xy, vp_size);
-    vec2 axis_in_screen  = normalize(v1_in_screen - v0_in_screen); //  NDC to window (direction vector)
+    vec2 along_in_screen = v1_in_screen - v0_in_screen; //  NDC to window (direction vector)
+    // A line without a length is a round dot (Primitive_renderer::add_dots()): any axis does.
+    vec2 axis_in_screen  = (dot(along_in_screen, along_in_screen) > 0.0) ? normalize(along_in_screen) : vec2(1.0, 0.0);
     vec2 side_in_screen  = vec2(-axis_in_screen.y, axis_in_screen.x); // rotate
     vec2 axis_in_ndc     = ndc_from_screen_direction(axis_in_screen, vp_size);
     vec2 side_in_ndc     = ndc_from_screen_direction(side_in_screen, vp_size);

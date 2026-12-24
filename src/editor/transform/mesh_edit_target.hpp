@@ -28,7 +28,7 @@ public:
     void end_hold  ();
 
     // Gives the mesh another primitive and moves the hold to it.
-    void replace_primitive(const erhe::scene::Mesh_primitive& mesh_primitive);
+    void replace_primitive(App_context& context, const erhe::scene::Mesh_primitive& mesh_primitive);
 
     // In Fork mode, a Geometry with another user is copied for this mesh. Call it before the first write.
     void fork_if_shared(App_context& context);

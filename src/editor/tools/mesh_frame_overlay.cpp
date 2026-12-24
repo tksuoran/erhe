@@ -40,11 +40,13 @@ constexpr std::array<Frame_vector_kind, c_frame_vector_kind_count> c_kinds{
 
 constexpr std::size_t c_mirrored_bitangent_color = 3; // after the three kinds, in m_lines
 
-constexpr float c_tip_mark_size   {0.8f};  // half the diagonal of a tip's mark, in Mesh_component_style::vertex_size
+constexpr unsigned int c_vector_stencil_reference{4}; // over the point and corner marks (3), under the gizmo's arrows (6)
+
+constexpr float c_tip_mark_size   {1.6f};  // half the diagonal of a tip's mark, in Mesh_component_style::mark_size
 constexpr float c_tip_mark_limit  {0.12f}; // and at most, in vector lengths
 constexpr float c_tip_grab_limit  {0.35f}; // of the grab radius, in vector lengths: short vectors leave room for other gestures
 constexpr float c_tip_cover_margin{0.5f};  // how far behind the content a tip still counts as on it, in vector lengths
-constexpr float c_tip_same_place  {1.0f};  // pixels: of tips this close together the nearest to the camera is picked
+constexpr float c_tip_same_place  {1.0f};  // pixels: of tips this close together a selected one is picked, then the nearest to the camera
 
 [[nodiscard]] auto count_kinds(const unsigned int kinds) -> std::size_t
 {
@@ -125,7 +127,6 @@ void Mesh_frame_overlay::Vector_list::clear()
     records.clear();
     corners.clear();
     facets .clear();
-    shapes .clear();
     left_out = 0;
 }
 
@@ -255,12 +256,6 @@ void Mesh_frame_overlay::update_corners(const erhe::geometry::Geometry& geometry
 auto Mesh_frame_overlay::is_hovered(const erhe::scene::Mesh& mesh, const std::size_t primitive_index) const -> bool
 {
     return (m_hover_mesh.lock().get() == &mesh) && (m_hover_element.primitive_index == primitive_index);
-}
-
-void Mesh_frame_overlay::set_held(const std::optional<Held_frame_vector>& held)
-{
-    ++m_revision;
-    m_held = held;
 }
 
 auto Mesh_frame_overlay::get_focus_vertex(const erhe::geometry::Geometry& geometry) const -> std::optional<GEO::index_t>
@@ -419,8 +414,7 @@ void Mesh_frame_overlay::append_group(const Build& build, const std::size_t grou
                 m_member_facets.push_back(build.weld_state.corner_facets[i]);
             }
         }
-        const bool is_on_point = (m_members.size() > 1) && (m_members.size() == weld_group.vertex_corner_count);
-        append_record(build, kinds, is_on_point ? Mark_place::on_point : Mark_place::between_facets, list);
+        append_record(build, kinds, list);
     };
 
     const bool is_corner_mode = m_mode == Mesh_component_mode::corner;
@@ -461,19 +455,14 @@ void Mesh_frame_overlay::append_group(const Build& build, const std::size_t grou
     }
 }
 
-void Mesh_frame_overlay::append_record(const Build& build, const unsigned int kinds, const Mark_place place, Vector_list& list)
+void Mesh_frame_overlay::append_record(const Build& build, const unsigned int kinds, Vector_list& list)
 {
     Record& record = list.records.emplace_back();
-    record.first       = list.corners.size();
-    record.count       = m_members.size();
-    record.first_shape = list.shapes.size();
-    record.kinds       = kinds;
-    record.place       = place;
+    record.first = list.corners.size();
+    record.count = m_members.size();
+    record.kinds = kinds;
     list.corners.insert(list.corners.end(), m_members.begin(), m_members.end());
     list.facets .insert(list.facets .end(), m_member_facets.begin(), m_member_facets.end());
-    if (place == Mark_place::between_facets) {
-        list.shapes.resize(list.shapes.size() + m_members.size());
-    }
     write_record(build.geometry, build.data.normal_style, list, record);
 }
 
@@ -488,11 +477,6 @@ void Mesh_frame_overlay::write_record(const erhe::geometry::Geometry& geometry, 
     record.normal     = to_glm_vec3(frame.normal);
     record.tangent    = to_glm_vec3(frame.tangent);
     record.handedness = frame.handedness;
-    if (record.place == Mark_place::between_facets) {
-        for (std::size_t i = 0; i < record.count; ++i) {
-            list.shapes[record.first_shape + i] = make_corner_shape(mesh, list.facets[record.first + i], list.corners[record.first + i]);
-        }
-    }
 }
 
 void Mesh_frame_overlay::walk_groups(const Build& build, const GEO::index_t seed, const Role role, std::size_t& budget, Vector_list& list)
@@ -779,28 +763,19 @@ void Mesh_frame_overlay::for_each_vector(const Frame_overlay_view& view, const P
         if (list.records.empty() || !m_selection.is_live(mesh, target.primitive_index, geometry) || (mesh->get_item_host() != view.scene_root)) {
             return;
         }
-        const Corner_mark_transform transform{mesh->world_from_node(), view.camera_position, style.vertex_size};
-        const glm::mat3             vector_from_node{transform.world_from_node};
-        const float                 scale  = (glm::length(vector_from_node[0]) + glm::length(vector_from_node[1]) + glm::length(vector_from_node[2])) / 3.0f;
-        const float                 length = style.vector_length * target.data->get_mean_side_length() * scale;
-        const bool                  is_held_target =
-            m_held.has_value() && (m_held->strength == strength) && (m_held->primitive_index == target.primitive_index) && (m_held->mesh.lock() == mesh);
-        const auto is_held = [&](const Record& record) -> bool {
-            const std::span<const GEO::index_t> corners = std::span<const GEO::index_t>{list.corners}.subspan(record.first, record.count);
-            return ((record.kinds & kind_bit(m_held->kind)) != 0) && (std::find(corners.begin(), corners.end(), m_held->corner) != corners.end());
-        };
+        const glm::mat4 world_from_node  = mesh->world_from_node();
+        const glm::mat3 vector_from_node{world_from_node};
+        const glm::mat3 normal_from_node = glm::transpose(glm::inverse(vector_from_node));
+        const float     scale            = (glm::length(vector_from_node[0]) + glm::length(vector_from_node[1]) + glm::length(vector_from_node[2])) / 3.0f;
+        const float     length           = style.vector_length * target.data->get_mean_side_length() * scale;
         for (const Record& record : list.records) {
             if (!includes(record)) {
                 continue;
             }
-            const glm::vec3 start = (is_held_target && is_held(record))
-                ? m_held->start
-                : (record.place == Mark_place::on_point)
-                ? glm::vec3{transform.world_from_node * glm::vec4{record.point, 1.0f}}
-                : make_shared_mark(record.count, record.place, transform, [&](const std::size_t i) -> const Corner_shape& { return list.shapes[record.first_shape + i]; }).position;
+            const glm::vec3 start        = glm::vec3{world_from_node * glm::vec4{record.point, 1.0f}};
             // As res/shaders/standard.vert makes them.
             const bool      has_tangents = (record.kinds & c_tangent_kinds) != 0;
-            const glm::vec3 normal       = normalize_or_zero(transform.normal_from_node * record.normal);
+            const glm::vec3 normal       = normalize_or_zero(normal_from_node * record.normal);
             const glm::vec3 tangent      = has_tangents ? normalize_or_zero(vector_from_node * record.tangent) : glm::vec3{0.0f};
             const std::array<glm::vec3, c_frame_vector_kind_count> directions{normal, tangent, has_tangents ? (glm::cross(normal, tangent) * record.handedness) : glm::vec3{0.0f}};
             for (const Frame_vector_kind kind : c_kinds) {
@@ -845,7 +820,7 @@ auto Mesh_frame_overlay::get_thickness(const float thickness, const Pass pass) -
 // A diamond that faces the camera, smaller on a short vector.
 void Mesh_frame_overlay::append_tip_mark(const std::size_t color, const Frame_overlay_view& view, const glm::vec3& tip, const float length)
 {
-    const float         full  = c_tip_mark_size * m_context.editor_settings->mesh_component_style.vertex_size * glm::distance(view.camera_position, tip);
+    const float         full  = c_tip_mark_size * m_context.editor_settings->mesh_component_style.mark_size * glm::distance(view.camera_position, tip);
     const float         size  = std::min(full, c_tip_mark_limit * length);
     const glm::vec3     place = tip + (size * normalize_or_zero(view.camera_position - tip)); // so a surface the tip is on does not cut it
     const std::uint32_t first = static_cast<std::uint32_t>(m_mark_positions[color].size());
@@ -884,8 +859,7 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
             if (m_lines[color].empty()) {
                 continue;
             }
-            // Below the corner marks (3) and in a bucket of its own, for its hidden pass.
-            erhe::renderer::Primitive_renderer line_renderer = context.get({erhe::graphics::Primitive_type::line, 2, true, true});
+            erhe::renderer::Primitive_renderer line_renderer = context.get({erhe::graphics::Primitive_type::line, c_vector_stencil_reference, true, true});
             const float alpha = (pass == Pass::others) ? style.unselected_vector_strength : 1.0f;
             line_renderer.set_thickness(get_thickness(style.vector_thickness, pass));
             line_renderer.add_lines(
@@ -896,7 +870,7 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
             m_lines       [color].clear();
             m_line_normals[color].clear();
             if (has_marks) {
-                context.get({erhe::graphics::Primitive_type::triangle, 2, true, false}).add_triangles(
+                context.get({erhe::graphics::Primitive_type::triangle, c_vector_stencil_reference, true, false}).add_triangles(
                     glm::mat4{1.0f}, colors[color], m_mark_positions[color], m_mark_indices[color]
                 );
                 m_mark_positions[color].clear();
@@ -961,11 +935,15 @@ auto Mesh_frame_overlay::pick_tip(const Frame_overlay_view& view, const Tip_pick
             if (is_covered && (strength == Frame_vector_strength::other)) {
                 return;
             }
-            const bool is_better =
-                !best.has_value() ||
-                ((is_covered != best_is_covered)
-                    ? best_is_covered
-                    : ((std::abs(distance - best_distance) > c_tip_same_place) ? (distance < best_distance) : (t < best_t)));
+            // Vectors of one point can share a tip, too.
+            const bool is_selected   = strength == Frame_vector_strength::selected;
+            const bool is_same_place = best.has_value() && (std::abs(distance - best_distance) <= c_tip_same_place);
+            const bool is_better     =
+                !best.has_value()               ? true                      :
+                (is_covered != best_is_covered) ? best_is_covered           :
+                !is_same_place                  ? (distance < best_distance) :
+                (is_selected != (best->strength == Frame_vector_strength::selected)) ? is_selected :
+                (t < best_t);
             if (is_better) {
                 best            = make_vector(mesh, target, list, record, strength, kind, start, tip, normal);
                 best_is_covered = is_covered;

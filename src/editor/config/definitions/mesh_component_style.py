@@ -2,7 +2,7 @@ from erhe_codegen import *
 
 struct("Mesh_component_style",
     reflect=True,
-    version=3,
+    version=4,
     short_desc="Mesh Component Style",
     long_desc="Visual style for mesh component (point / corner / edge / face) selection",
     developer=False,
@@ -14,9 +14,9 @@ struct("Mesh_component_style",
         field("hard_edge_color", Vec4,  added_in=2, default="0.00f, 0.80f, 1.00f, 1.00f", short_desc="Hard Edge Color"),
         # Negative = constant screen-space pixel width (see Primitive_renderer::get_line_width).
         field("edge_thickness",  Float, added_in=1, default="-3.0f",   short_desc="Edge Thickness"),
-        # Vertex handle size as a fraction of the distance to the camera, so the
-        # handles keep a roughly constant on-screen size.
-        field("vertex_size",     Float, added_in=1, default="0.012f",  short_desc="Vertex Size"),
+        # Replaces vertex_size, half the side of the square marks of versions 1 to 3 (deleted
+        # rather than marked removed_in, as in load_config.py).
+        field("mark_size",       Float, added_in=4, default="0.006f",  short_desc="Point Size", long_desc="Radius of the point and corner marks, as a fraction of the distance to the camera"),
         # Surface-line depth-bias headroom in depth-buffer resolvable units (ULPs);
         # pushed into Debug_renderer::set_line_bias_margin at render time.
         field("edge_depth_bias", Float, added_in=1, default="1024.0f", short_desc="Edge Depth Bias"),

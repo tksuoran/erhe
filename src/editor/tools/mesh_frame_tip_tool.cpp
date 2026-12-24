@@ -14,7 +14,6 @@
 #include "transform/transform_tool.hpp"
 
 #include "erhe_commands/commands.hpp"
-#include "erhe_primitive/primitive.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_renderer/primitive_renderer.hpp"
 #include "erhe_renderer/text_renderer.hpp"
@@ -37,18 +36,16 @@ namespace {
 constexpr double c_edge_on_sine     {0.1};  // a twist plane seen at a lower angle is a line on the screen
 constexpr double c_min_twist_radius {0.05}; // in vector lengths: nearer to the start the pointer gives no direction
 
-[[nodiscard]] auto to_tip(const Frame_vector& vector) -> Mesh_frame_tip_tool::Tip
+void set_tip(Mesh_frame_tip_tool::Tip& tip, const Frame_vector& vector)
 {
-    return Mesh_frame_tip_tool::Tip{
-        .mesh            = std::static_pointer_cast<erhe::scene::Mesh>(const_cast<erhe::scene::Mesh*>(vector.mesh)->shared_from_this()),
-        .primitive_index = vector.primitive_index,
-        .corners         = std::vector<GEO::index_t>{vector.corners.begin(), vector.corners.end()},
-        .kind            = vector.kind,
-        .strength        = vector.strength,
-        .start           = vector.start,
-        .tip             = vector.tip,
-        .normal          = vector.normal
-    };
+    tip.mesh            = std::static_pointer_cast<erhe::scene::Mesh>(const_cast<erhe::scene::Mesh*>(vector.mesh)->shared_from_this());
+    tip.primitive_index = vector.primitive_index;
+    tip.corners.assign(vector.corners.begin(), vector.corners.end());
+    tip.kind            = vector.kind;
+    tip.strength        = vector.strength;
+    tip.start           = vector.start;
+    tip.tip             = vector.tip;
+    tip.normal          = vector.normal;
 }
 
 [[nodiscard]] auto get_any_perpendicular(const glm::dvec3& v) -> glm::dvec3
@@ -93,7 +90,7 @@ void Mesh_frame_tip_tool::on_hover_scene_view(Hover_scene_view_message& message)
     Tool::on_message(message);
     if ((message.destroyed_scene_view != nullptr) && m_press.has_value() && (m_press->view == message.destroyed_scene_view)) {
         cancel_pointer_drag();
-        end_drag();
+        m_drag.reset();
         m_press.reset();
     }
 }
@@ -160,7 +157,7 @@ auto Mesh_frame_tip_tool::pick_analytic_hover(
     const std::shared_ptr<erhe::scene::Camera> camera = scene_view.get_camera();
     if ((view == nullptr) || !camera || (m_context.mesh_component_selection_tool->get_draggable_tips() == Draggable_tips::none)) {
         m_last_pick.reset();
-        m_found.reset();
+        m_is_found = false;
         return std::nullopt;
     }
     const Hover_entry& content = scene_view.get_hover(Hover_entry::content_slot);
@@ -177,14 +174,17 @@ auto Mesh_frame_tip_tool::pick_analytic_hover(
     };
     if (m_last_pick != key) {
         const std::optional<Frame_vector> vector = pick_tip(*view, key);
-        m_found     = vector.has_value() ? std::optional<Tip>{to_tip(vector.value())} : std::nullopt;
+        m_is_found  = vector.has_value();
         m_last_pick = key;
+        if (m_is_found) {
+            set_tip(m_found, vector.value());
+        }
     }
     // A drawn gizmo handle keeps the pointer; the inside of the rotation sphere gives it up.
-    if (!m_found.has_value() || !m_context.transform_tool->yield_area_hover(scene_view)) {
+    if (!m_is_found || !m_context.transform_tool->yield_area_hover(scene_view)) {
         return std::nullopt;
     }
-    return make_entry(m_found->tip);
+    return make_entry(m_found.tip);
 }
 
 auto Mesh_frame_tip_tool::is_on_tip() const -> bool
@@ -202,7 +202,7 @@ auto Mesh_frame_tip_tool::get_tip() const -> const Tip*
     if (is_dragging()) {
         return &m_press->tip;
     }
-    return ((m_hover_view != nullptr) && m_found.has_value()) ? &m_found.value() : nullptr;
+    return ((m_hover_view != nullptr) && m_is_found) ? &m_found : nullptr;
 }
 
 auto Mesh_frame_tip_tool::get_turn_angle() const -> float
@@ -216,17 +216,17 @@ auto Mesh_frame_tip_tool::on_drag_ready() -> bool
 {
     Scene_view* const          scene_view = get_hover_scene_view();
     Viewport_scene_view* const view       = (scene_view != nullptr) ? scene_view->as_viewport_scene_view() : nullptr;
-    if ((view == nullptr) || (m_hover_view != scene_view) || !m_found.has_value() || (m_context.mesh_component_selection_tool->get_draggable_tips() == Draggable_tips::none)) {
+    if ((view == nullptr) || (m_hover_view != scene_view) || !m_is_found || (m_context.mesh_component_selection_tool->get_draggable_tips() == Draggable_tips::none)) {
         return false;
     }
     const std::optional<glm::vec2> pointer = view->get_position_in_viewport();
-    const std::optional<glm::vec3> tip     = view->project_to_viewport(m_found->tip);
+    const std::optional<glm::vec3> tip     = view->project_to_viewport(m_found.tip);
     if (!pointer.has_value() || !tip.has_value()) {
         return false;
     }
     m_press = Press{
         .view        = view,
-        .tip         = m_found.value(),
+        .tip         = m_found,
         .grab_offset = glm::vec2{tip.value()} - pointer.value(),
         .is_shift    = m_context.input_state->shift
     };
@@ -238,12 +238,9 @@ auto Mesh_frame_tip_tool::is_twist() const -> bool
     return m_press->tip.kind != Frame_vector_kind::normal;
 }
 
-auto Mesh_frame_tip_tool::get_held_corner() const -> GEO::index_t
+auto Mesh_frame_tip_tool::is_press_selected() const -> bool
 {
-    const Tip& tip = m_press->tip;
-    if (m_press->is_shift) {
-        return tip.corners.front();
-    }
+    const Tip&                               tip  = m_press->tip;
     const std::shared_ptr<erhe::scene::Mesh> mesh = tip.mesh.lock();
     std::vector<GEO::index_t>                selected;
     for (const Mesh_component_entry& entry : m_context.mesh_component_selection->get_entries()) {
@@ -251,13 +248,11 @@ auto Mesh_frame_tip_tool::get_held_corner() const -> GEO::index_t
             continue;
         }
         m_context.mesh_component_selection->get_selected_corners(entry, selected);
-        for (const GEO::index_t corner : tip.corners) {
-            if (std::binary_search(selected.begin(), selected.end(), corner)) {
-                return corner;
-            }
+        if (std::any_of(tip.corners.begin(), tip.corners.end(), [&selected](const GEO::index_t corner) { return std::binary_search(selected.begin(), selected.end(), corner); })) {
+            return true;
         }
     }
-    return GEO::NO_INDEX;
+    return false;
 }
 
 auto Mesh_frame_tip_tool::begin_drag() -> bool
@@ -272,8 +267,7 @@ auto Mesh_frame_tip_tool::begin_drag() -> bool
         selection_tool.select_vector_element(mesh, tip.primitive_index, tip.corners, tip.strength);
         tip.strength = Frame_vector_strength::selected;
     }
-    const GEO::index_t held_corner = get_held_corner();
-    if (held_corner == GEO::NO_INDEX) {
+    if (!m_press->is_shift && !is_press_selected()) {
         return false;
     }
     const Mesh_transform_mode mode = (is_twist() || (get_component_transform_mode(m_context) == Mesh_transform_mode::rotate_frames))
@@ -285,17 +279,6 @@ auto Mesh_frame_tip_tool::begin_drag() -> bool
     if (!m_context.transform_tool->begin_vector_turn(mode, corners)) {
         return false;
     }
-    selection_tool.set_held_frame_vector(
-        Held_frame_vector{
-            .mesh            = mesh,
-            .primitive_index = tip.primitive_index,
-            .corner          = held_corner,
-            .kind            = tip.kind,
-            .strength        = tip.strength,
-            .start           = tip.start
-        }
-    );
-
     const glm::dvec3 along    = glm::dvec3{tip.tip} - glm::dvec3{tip.start};
     const glm::dvec3 camera   = glm::dvec3{m_press->view->get_camera()->position_in_world()};
     const glm::dvec3 forward  = -glm::normalize(glm::dvec3{m_press->view->get_camera()->world_from_node()[2]});
@@ -308,7 +291,6 @@ auto Mesh_frame_tip_tool::begin_drag() -> bool
     drag.axis            = is_twist() ? drag.normal : get_any_perpendicular(drag.start_direction);
     drag.side            = (glm::dot(drag.start_direction, to_tip) > 0.0) ? Sphere_side::back : Sphere_side::front;
     drag.is_edge_on      = std::abs(glm::dot(drag.normal, to_tip)) < c_edge_on_sine;
-    drag.geometry        = mesh->get_primitives()[tip.primitive_index].primitive->render_shape->get_geometry_const().get();
     m_drag = drag;
     return true;
 }
@@ -420,22 +402,6 @@ void Mesh_frame_tip_tool::step_drag()
             : Frame_turn{.kind = Frame_turn::Kind::world, .rotation = rotation}
     );
     m_press->tip.tip = glm::vec3{glm::dvec3{m_press->tip.start} + (drag.length * (rotation * drag.start_direction))};
-    follow_geometry();
-}
-
-void Mesh_frame_tip_tool::follow_geometry()
-{
-    const Tip&                               tip  = m_press->tip;
-    const std::shared_ptr<erhe::scene::Mesh> mesh = tip.mesh.lock();
-    if (!mesh || (tip.primitive_index >= mesh->get_primitives().size())) {
-        return;
-    }
-    const std::shared_ptr<erhe::primitive::Primitive>& primitive = mesh->get_primitives()[tip.primitive_index].primitive;
-    const erhe::geometry::Geometry* const geometry = (primitive && primitive->render_shape) ? primitive->render_shape->get_geometry_const().get() : nullptr;
-    if ((geometry != nullptr) && (geometry != m_drag->geometry)) {
-        m_drag->geometry = geometry;
-        m_context.mesh_component_selection_tool->follow_forked_hover(mesh, tip.primitive_index);
-    }
 }
 
 auto Mesh_frame_tip_tool::on_drag(const Kit_pointer_motion motion) -> bool
@@ -447,7 +413,7 @@ auto Mesh_frame_tip_tool::on_drag(const Kit_pointer_motion motion) -> bool
         return false;
     }
     if (!m_context.transform_tool->is_vector_turn_active()) {
-        end_drag(); // cancelled
+        m_drag.reset(); // cancelled
         return false;
     }
     step_drag();
@@ -461,19 +427,9 @@ void Mesh_frame_tip_tool::on_drag_released()
             step_drag(); // to where the pointer is now
             m_context.transform_tool->commit_component_edit();
         }
-        end_drag();
+        m_drag.reset();
     }
     m_press.reset();
-}
-
-void Mesh_frame_tip_tool::end_drag()
-{
-    if (!m_drag.has_value()) {
-        return;
-    }
-    follow_geometry();
-    m_drag.reset();
-    m_context.mesh_component_selection_tool->set_held_frame_vector({});
 }
 
 auto Mesh_frame_tip_tool::cancel_pointer_drag() -> bool
@@ -482,7 +438,7 @@ auto Mesh_frame_tip_tool::cancel_pointer_drag() -> bool
         return false;
     }
     m_context.transform_tool->cancel_component_edit();
-    end_drag();
+    m_drag.reset();
     m_press.reset(); // the rest of the held motion begins no other drag
     return true;
 }
@@ -498,7 +454,7 @@ void Mesh_frame_tip_tool::tool_render(const Render_context& context)
     if (camera_node == nullptr) {
         return;
     }
-    // As a hovered point handle (Point_set_tool), over the vectors and the corner marks.
+    // As a hovered point handle (Point_set_tool), over the vectors (4) and under the gizmo's arrows (6).
     const Debug_visualizations_style& style         = m_context.editor_settings->debug_visualizations_style;
     const Mesh_component_style&       vector_style  = m_context.editor_settings->mesh_component_style;
     const glm::mat4                   world_from_camera = camera_node->world_from_node();
@@ -508,7 +464,7 @@ void Mesh_frame_tip_tool::tool_render(const Render_context& context)
     const glm::vec4                   color         = style.point_hover_color;
     const float                       width         = style.point_circle_width;
     erhe::renderer::Primitive_renderer line_renderer = context.get(
-        {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = 3, .draw_visible = true, .draw_hidden = true, .xray = true}
+        {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = 5, .draw_visible = true, .draw_hidden = true, .xray = true}
     );
     constexpr int segment_count = 24;
     glm::vec3     previous      = tip->tip + right;

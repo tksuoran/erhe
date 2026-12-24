@@ -609,19 +609,20 @@ The tool draws, for the active mesh:
 - selected edges as lines, each tagged with a world-space surface normal (the
   mean of its two endpoints' area-weighted incident-facet normals) so the line
   sits on top of the surface instead of intersecting it;
-- selected vertices as small camera-facing quads (two triangles, built in world
-  space, sized as a fraction of the camera distance for a roughly constant on-
-  screen size);
-- in corner mode the corner marks (below) in place of the vertices;
+- selected vertices as point marks (below), in corner mode the corner marks in
+  their place;
 - in corner and edge mode the hard edges (below), of the meshes with a selection
   and the hovered mesh;
 - the frame vectors (below);
 - the hovered component (in the active mode) in a distinct highlight color.
 
-The face fill has a lower stencil reference than the lines, so it never tints one.
+What lies over what is set by the stencil reference, from below: the face fill (1),
+which so never tints a line; the edges (2); the point and corner marks (3); the frame
+vectors (4); the hovered or dragged vector (5); the gizmo's arrows (6). The gizmo's rings
+have 2 and its planes 3.
 
 `tool_render` clears and refills persistent scratch buffers each frame
-(positions / indices / lines), so steady-state frames do not allocate (see the
+(positions / indices / lines / dots), so steady-state frames do not allocate (see the
 run-time allocation discipline in `AGENTS.md`).
 
 ### Welded corners and hard edges
@@ -647,26 +648,33 @@ the surface; a frame rotation makes them again at the steps that weld or split.
   a rim of that color. At most 4096 are drawn per view: of a mesh with more, the
   selected ones, then those around the point last hovered (else a selected one).
 
-### Corner marks
+### Marks
 
-A corner's own mark is a camera-facing quad on its facet, moved from the vertex
-toward the facet's centre, so the corners of one vertex are separate marks
-(`make_corner_mark()`, `append_corner_mark()`):
+A point or corner mark is a disc of a constant size on the screen, drawn as one dot of
+the line renderer (`Primitive_renderer::add_dots()`, `doc/erhe/renderer.md`). The radius
+of a selected one is `Mesh_component_style::mark_size` times the distance to the camera; an
+unselected corner has 0.7 times that, in a dark shade of the vertex color, and the hovered
+mark 1.3 times, in the hover color. The points of the loop cut and knife previews are
+such discs too.
 
-- The half size is the vertex quads' (`Mesh_component_style::vertex_size` times
-  the camera distance) and the inset three times that, so both are constant on
-  screen. In a narrow facet angle the inset grows until the mark fits the
-  angle.
+A disc is moved along the view ray toward the camera, further on a facet seen at a low
+angle, so the facet does not cut it; a point's mark by its facet that faces the camera
+most. A mark on a facet that faces away is not moved, so the surface hides it.
+
+**None while an edit is held.** While `Transform_tool::is_component_edit_active()` - a move,
+turn or scale of components, a frame rotation, a tip drag, a dragged value in the Properties
+window, by the pointer or a script - no view draws a point or corner mark, that of the hovered
+one included. They come back with the release or the cancel.
+
+A separate corner's mark is on its facet, moved from the vertex toward the facet's centre, so
+the corners of one vertex are separate marks (`make_corner_mark()`):
+
+- The inset is 0.036 times the distance to the camera. In a narrow facet angle it grows until
+  the mark fits the angle.
 - The inset ends at 0.35 of the way to the facet's centre, and the mark shrinks
   with it: on a facet that is small on screen the marks stay apart.
-- The quad is moved along the view ray toward the camera, further on a facet
-  seen at a low angle, so the facet does not cut it. A mark on a facet that
-  faces away is not moved, so the surface hides it.
-- Selected marks have the vertex color, the hovered one the hover color at 1.3
-  times the size, unselected ones a dark shade of the vertex color at 0.7 times
-  the size.
 
-Marks are on top of the hard edges that meet at them. Unselected marks are drawn on facets that face the camera, for the meshes with
+Unselected corner marks are drawn on facets that face the camera, for the meshes with
 a selection and the hovered mesh, up to 4096 corners per view; on a larger
 hovered mesh, the corners at the hovered facet's vertices. The marks depend on
 the camera, so they are placed when drawn, into the persistent scratch buffers.
@@ -680,10 +688,9 @@ is -1) of the corners. They are the frames the primitive shows
 `res/shaders/standard.vert` does: the normal with the inverse transpose, the
 tangent with the node's matrix, the bitangent from both and the handedness.
 
-- **One vector for welded corners.** It starts where the corners' mark is: on the
-  point for all corners of it, else inset on their faces ("Corner marks"), in every
-  mode. Tangents that differ inside a welded group are drawn apart, each from its
-  own corners' place.
+- **One vector for welded corners.** Every vector starts exactly at its point, those of
+  separate corners too, in every mode, and is drawn in front of the marks. Tangents that
+  differ inside a welded group are drawn apart.
 - **Selected.** In Corner mode a selected corner of a larger group has its own
   vectors, as it has its own mark. In the other modes the vectors are those of the
   groups with a corner the selection names (section 3): an edge shows its ends in
@@ -709,8 +716,7 @@ of them. A writer of these fields calls
 the next draw after a change of the selection, the mode, a setting or the geometry.
 A hover change makes the hovered component's list only, unless the limit leaves
 something out. A node or camera move makes nothing again: each draw takes the kept
-vectors to the world, because a separate corner's start depends on the camera, and
-a frame of a steady view allocates nothing.
+vectors to the world, and a frame of a steady view allocates nothing.
 
 **Edits in place** call `Mesh_component_selection_tool::on_corner_frames_edited()`
 with the Geometry and the corners whose points, faces or frames were written; it
@@ -720,6 +726,11 @@ length: the vertex drag of `Mesh_component_transform` calls it at every step.
 `Welded_groups::changed` drops the weld state and makes the lists again, which costs
 as much as a change of the mesh; an edit that splits welded corners passes it at its
 first step and `kept` after that, as `Mesh_frame_transform` does.
+
+**Another Geometry during an edit.** A fork or an extrude, and their cancel, give the mesh
+another primitive between two messages: `Mesh_edit_target::replace_primitive()` calls
+`Mesh_component_selection_tool::on_edited_primitive_replaced()`, so the selected and the
+hovered vectors are drawn in that frame too.
 
 **Reading them.** `get_frame_vectors(view, out)` fills the vectors as drawn in a
 viewport, the highlighted ones first: mesh, primitive, the corners that share the
@@ -736,8 +747,8 @@ renderer and the weld state optimized and in a debug build:
 | | Optimized | Debug |
 |---|---|---|
 | Submitting a line through `Primitive_renderer::add_lines()` | 0.007 us | 0.35 us |
-| Placing a vector on its point / a separate one | 0.005 / 0.018 us | 0.45 / 1.2 us |
-| A frame at the limit, points / separate corners | 0.1 / 0.2 ms | 7 / 13 ms |
+| Placing a vector | 0.005 us | 0.45 us |
+| A frame at the limit | 0.1 ms | 7 ms |
 | Lists at the limit, at each hovered point | 4 ms | 9 ms |
 | Vectors of a dragged point, a step | 0.04 ms | 0.4 ms |
 | Lists after a geometry change (weld state, edge lengths) | 90 ms | 100 ms |

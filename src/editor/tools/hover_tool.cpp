@@ -421,6 +421,9 @@ void Hover_tool::tool_render(const Render_context& context)
     if (context.viewport_scene_view == nullptr) {
         return;
     }
+    if (m_context.mesh_frame_tip_tool->is_dragging()) {
+        return; // its readout is at the pointer
+    }
 
     const auto position_in_viewport_opt = context.viewport_scene_view->project_to_viewport(entry->position.value());
     if (!position_in_viewport_opt.has_value()) {

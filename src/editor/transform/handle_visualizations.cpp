@@ -263,9 +263,11 @@ constexpr vec4 origin_indicator_color{0.85f, 0.85f, 0.85f, 0.85f};
 // shared reference), and line vs triangle buckets have no defined mutual
 // order - so layering cannot come from submission order. The gizmo layers
 // front-to-back purely by stencil reference instead:
-//   5 = controller ray (headset_view.cpp)
-//   4 = single-axis translate arrows, scale-axis shafts and cubes
-//   3 = plane translate quads, plane-scale outline squares
+//   7 = controller ray (headset_view.cpp)
+//   6 = single-axis translate arrows, scale-axis shafts and cubes
+//   5 = the hovered or dragged frame vector (mesh_frame_tip_tool.cpp)
+//   4 = the frame vectors (mesh_frame_overlay.cpp)
+//   3 = plane translate quads, plane-scale outline squares; point and corner marks
 //   2 = rotate rings, center cube, everything else
 //   1 = rotate ring hover band (Transform_tool::render_hover_preview)
 constexpr erhe::renderer::Debug_renderer_config handle_line_config{
@@ -298,14 +300,14 @@ constexpr erhe::renderer::Debug_renderer_config plane_fill_config{
 };
 constexpr erhe::renderer::Debug_renderer_config arrow_line_config{
     .primitive_type    = erhe::graphics::Primitive_type::line,
-    .stencil_reference = 4,
+    .stencil_reference = 6,
     .draw_visible      = true,
     .draw_hidden       = true,
     .xray              = true
 };
 constexpr erhe::renderer::Debug_renderer_config arrow_fill_config{
     .primitive_type    = erhe::graphics::Primitive_type::triangle,
-    .stencil_reference = 4,
+    .stencil_reference = 6,
     .draw_visible      = true,
     .draw_hidden       = true,
     .xray              = true

@@ -246,6 +246,19 @@ void Primitive_renderer::add_surface_lines(
     }
 }
 
+void Primitive_renderer::add_dots(const glm::vec4& color, const std::span<const Dot> dots)
+{
+    if (dots.empty()) {
+        return;
+    }
+    // The line shaders draw a line without a length as its round caps.
+    make_lines(dots.size());
+    for (const Dot& dot : dots) {
+        put(dot.position, 0.5f * dot.diameter, color);
+        put(dot.position, 0.5f * dot.diameter, color);
+    }
+}
+
 void Primitive_renderer::add_triangle(
     const glm::mat4& transform,
     const glm::vec4& color,

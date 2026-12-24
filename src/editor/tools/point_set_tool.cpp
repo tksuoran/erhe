@@ -380,7 +380,7 @@ void Point_set_tool::tool_render(const Render_context& context)
     }
     render_extras(context, hovered);
 
-    // Stencil reference 3: over the curve lines and the gizmo rings (2), under the gizmo arrows (4).
+    // Stencil reference 3: over the curve lines and the gizmo rings (2), under the gizmo arrows (6).
     erhe::renderer::Primitive_renderer visible_renderer = context.get(
         {
             .primitive_type    = erhe::graphics::Primitive_type::line,

@@ -6,6 +6,7 @@
 #include "operations/fork_geometry_operation.hpp"
 #include "operations/mesh_primitive_swap.hpp"
 #include "operations/set_geometry_attribute_operation.hpp"
+#include "tools/mesh_component_selection_tool.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_graphics/device.hpp"
@@ -46,7 +47,7 @@ void Mesh_edit_target::end_hold()
     }
 }
 
-void Mesh_edit_target::replace_primitive(const erhe::scene::Mesh_primitive& mesh_primitive)
+void Mesh_edit_target::replace_primitive(App_context& context, const erhe::scene::Mesh_primitive& mesh_primitive)
 {
     const std::shared_ptr<erhe::scene::Mesh> locked_mesh = mesh.lock();
     if (!locked_mesh) {
@@ -66,6 +67,9 @@ void Mesh_edit_target::replace_primitive(const erhe::scene::Mesh_primitive& mesh
         end_hold();
         begin_hold();
     }
+    if (context.mesh_component_selection_tool != nullptr) {
+        context.mesh_component_selection_tool->on_edited_primitive_replaced(locked_mesh, primitive_index);
+    }
 }
 
 void Mesh_edit_target::fork_if_shared(App_context& context)
@@ -82,7 +86,7 @@ void Mesh_edit_target::fork_if_shared(App_context& context)
     const Geometry_fork fork = make_geometry_fork(context, locked_mesh, primitive_index);
     fork_before = fork.before;
     fork_after  = fork.after;
-    replace_primitive(fork_after);
+    replace_primitive(context, fork_after);
     geometry = fork.geometry;
     forked   = true;
 }
@@ -112,7 +116,7 @@ void Mesh_edit_target::end_cancelled(App_context& context, const erhe::scene::Me
         if (before == &fork_before) {
             carry_component_selection(context, locked_mesh, primitive_index, geometry, fork_before.primitive->render_shape->get_geometry_const());
         }
-        replace_primitive(*before);
+        replace_primitive(context, *before);
     }
     if (
         locked_mesh &&

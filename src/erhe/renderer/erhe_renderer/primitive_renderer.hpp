@@ -36,6 +36,14 @@ public:
     glm::vec4 p1;
 };
 
+// A filled circle that faces the viewer. The diameter is a width of set_thickness(): negative for pixels.
+class Dot
+{
+public:
+    glm::vec3 position;
+    float     diameter;
+};
+
 // Whether the shape helpers (add_sphere, add_cone, add_capsule, add_torus)
 // emit their minor-style lines: the parts of the shape behind its own
 // silhouette (back arcs, self-occluded wireframe, structural lines). skip
@@ -132,6 +140,9 @@ public:
         std::span<const glm::vec3> face_normals_b,
         std::span<const float>     interior_signs_a
     );
+
+    // World space. Only in a wide line bucket (doc/erhe/renderer.md "Line widths").
+    void add_dots(const glm::vec4& color, std::span<const Dot> dots);
 
     // Filled triangles. These use the same per-vertex layout as lines
     // (position + color; the line-width slot is unused) and are rendered by

@@ -157,8 +157,7 @@ and cancel. The gizmo is hidden during the drag.
 point; its corners; the hovered edge or face, else one the vector is on. With Shift held at
 the press only the corners that share the vector turn, and the selection stays.
 
-**Where the tip goes.** The start and the length stay as they were at the press, also when
-the edit splits the corners that shared the vector. A normal's tip is where the pointer's
+**Where the tip goes.** The start, which is the point, and the length stay. A normal's tip is where the pointer's
 ray meets the sphere around the start, on the side (toward the camera or away) it was on at
 the press. A ray that misses the sphere takes the nearest point of the silhouette, where
 the two sides meet, so the way out and back has no jump; to reach the other side, turn the
@@ -172,7 +171,8 @@ the tip at the press is kept.
 Snap Value; there is no absolute snapping, since the axis changes.
 
 **Hover.** The nearest tip within 12 pixels, less for a vector that is short on the screen
-(0.35 of its length); of tips a pixel apart the one nearest to the camera. A tip the
+(0.35 of its length); of tips a pixel apart, which the vectors of one point can have, a selected
+one, then the one nearest to the camera. A tip the
 content covers gives way to one it does not, and a dimmed one that is covered is not
 picked. The order at the pointer is
 
@@ -190,15 +190,15 @@ the Paint gesture, a brush tool, a modal edit, and in the headset, which draws n
 the commands have no controller binding.
 
 **Readout.** The angle from the start and the new direction in the world above the tip, and
-a faint line where the vector was.
+a faint line where the vector was. The name of the hovered thing is not written meanwhile.
 
 **Commands.** `Mesh_frame_tip_tool.drag` (left drag, any modifiers) and
 `Mesh_frame_tip_tool.cancel_drag` (Escape). Everything that cancels a frame rotation
 cancels the drag.
 
 **Cost.** The tips are searched when the pointer, the camera, the drawn vectors or their
-nodes change, never in a steady view: at the limit of 8192 vectors 4 ms (on their points) to
-13 ms (separate corners) a search in a debug build.
+nodes change, never in a steady view, and without an allocation: at the limit of 8192 vectors
+4 ms a search in a debug build.
 
 MCP `get_mesh_frame_vectors` gives the window pixel of each tip and, as `tip`, the hovered
 or dragged one. `scripts/normal_edit_verify.py --only tip` checks this section.
