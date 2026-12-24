@@ -323,4 +323,147 @@ def author_lamp_post(editor):
     return shape
 
 
-AUTHORS = {"light.lantern": author_lantern, "light.lamp_post": author_lamp_post}
+def author_garland(editor):
+    shape = Shape_author(editor, "Garland", part="sweep")
+    shape.image_zoom = 0.35
+    span = shape.length((0, 0), "span", "From end to end along X", 4.0, (1.0, 24.0), (3.0, 6.0, 0.5))
+    sag = shape.input((0, 420), name="sag", type="float", default=0.1, description="How far the wire's middle hangs under its ends, in spans",
+                      unit="ratio", min=0.05, max=0.15, derive={"min": 0.05, "max": 0.15, "step": 0.01, "by_default": True})
+    count = shape.seeded_int((0, 840), "count", "Bulbs, flags or paper lanterns", 8, (3, 24), (6, 12))
+    item = shape.choice((0, 1260), "item", "Bulbs, flags or paper lanterns", ("bulb", "flag", "paper_lantern"))
+    shape.seed((-300, 0))
+
+    sizes = shape.formulas((340, 0), {"span": span, "sag_share": sag, "count_in": ("int", count), "item": ("int", item)}, [
+        "int count = clamp(count_in, 3, 24)",
+        "sag = sag_share * span",
+        "pitch = span / (count + 1)",
+        "wire = clamp(0.003 * span, 0.006, 0.012)",            # half the wire's thickness
+        "minus_wire = -wire",
+        # A bulb, as wide as its size, and a paper lantern, 1.6 sizes wide, are at most 0.9 of the pitch wide.
+        "bulb = min(clamp(0.45 * pitch, 0.04, 0.1), 0.9 * pitch)",
+        "lantern = min(clamp(0.45 * pitch, 0.05, 0.16), 0.9 * pitch / 1.6)",
+        "size = select(eq(item, 0), bulb, select(eq(item, 1), min(0.42 * pitch, 0.3), lantern))",
+        "depth = select(eq(item, 0), 1.5, select(eq(item, 1), 1.8, 1.6)) * size",   # how far an item hangs under the wire
+        "lamp = 0.07",                                         # size of the lamp under a garland of flags
+        "lamp_depth = depth + 0.04 + 1.5 * lamp",
+        # The lowest point: the item nearest the middle, or the lamp under the flags.
+        "nearest = select(eq(count % 2, 1), 0, 0.5 * pitch)",
+        "low = sag * (2 * nearest / span) ^ 2 - depth",
+        "bool flags = eq(item, 1)",
+        "middle = -select(flags, min(low, -lamp_depth), low)",
+        "int stations = count + 2",
+        "half = span / 2",
+        "end_y = middle + sag",
+        "ribbon = min(min(0.35, 0.8 * sag + 0.1), 0.7 * (middle + sag))",
+        "vec3 start = -half; end_y; 0",
+        "vec3 end = half; end_y; 0",
+        "vec3 light = 0; middle - select(flags, lamp_depth - 0.6 * lamp, 0.6 * depth); 0.22",
+        "vec3 lamp_top = 0; middle - depth - 0.04; 0",
+        "int with_lamp = flags"
+    ], width=640)
+
+    points = shape.formula_points((900, 0), {"span": span, **{name: sizes[name] for name in ("pitch", "middle", "sag")}}, [
+        "x = pitch * i - span / 2",
+        "x; middle + sag * (2 * x / span) ^ 2; 0"
+    ], count=sizes["stations"], width=460)
+    wire = shape.part_node("sweep", (1600, 0), {"centers": points, "side scale": sizes["wire"], "up scale": sizes["wire"]}, node=shape.part,
+                           side=[0.0, 0.0, -1.0], up=[0.0, 1.0, 0.0], shading="smooth")
+
+    with shape.for_each((1900, 600), "Items", "switch_part", sizes["count"], item=("int", item), span=span, **{name: sizes[name] for name in
+                        ("pitch", "middle", "sag", "size", "depth", "wire")}) as each:
+        v = each.inputs
+        at = each.formulas([
+            "x = pitch * (i + 1) - span / 2",
+            "y = middle + sag * (2 * x / span) ^ 2",
+            "vec3 at = x; y; 0",
+            # A bulb's socket.
+            "x0 = x - 0.3 * size", "x1 = x + 0.3 * size", "socket_low = y - 0.5 * size", "socket_back = -0.3 * size", "socket_front = 0.3 * size",
+            # A pennant: its upper edge along the wire, its point down.
+            "left = x - size", "right = x + size", "edge = y + 0.3 * wire", "tip = y - depth",
+            # A paper lantern on a cord under a cap.
+            "cord0 = x - 0.04 * size", "cord1 = x + 0.04 * size", "cord_low = y - 0.34 * size", "cord_back = -0.04 * size", "cord_front = 0.04 * size",
+            "cap0 = x - 0.32 * size", "cap1 = x + 0.32 * size", "cap_low = y - 0.46 * size", "cap_high = y - 0.3 * size", "cap_back = -0.32 * size",
+            "cap_front = 0.32 * size"
+        ], width=420)
+        socket = shape.box((1500, 340), (at["x0"], at["socket_low"], at["socket_back"]), (at["x1"], at["y"], at["socket_front"]))
+        tips = shape.formulas((800, 1400), {"size": v["size"]}, ["tip = 1.5 * size"], width=240)
+
+        def turned(position, rows, links=None, **parameters):
+            x, y = position
+            profile = shape.formula_profile((x - 700, y), {"s": v["size"]}, rows)
+            down = shape.part_node("frame", (x - 700, y + 260), {}, form=5, direction=[0.0, -1.0, 0.0])
+            lathe = shape.part_node("lathe", (x - 340, y), {"frame": down, "profile": profile, **(links or {})}, segments=6, slot=1, **parameters)
+            place = shape.part_node("frame", (x - 340, y + 260), {"origin": at["at"]}, form=1, direction=[0.0, 0.0, 1.0])
+            return shape.part_node("transform_part", position, {"in": lathe, "matrix": place})
+
+        glass = turned((1500, 800), ["0.22 * s; 0.4 * s", "0.5 * s; 0.8 * s", "0.45 * s; 1.15 * s"], {"top y": tips["tip"]}, top="point")
+        corners = {name: at[name] for name in ("left", "right", "x", "edge", "tip")}
+        outline = shape.formula_profile((800, 1900), corners, ["left; edge", "x; tip", "right; edge"])
+        flag = shape.part_node("extrusion", (1500, 1900), {"outline": outline}, axis="z", front=0.003, back=-0.003, slot=2)
+        cord = shape.box((1500, 2400), (at["cord0"], at["cord_low"], at["cord_back"]), (at["cord1"], at["y"], at["cord_front"]),
+                         map_mode="along", map_axis="y")
+        cap = shape.box((1500, 2900), (at["cap0"], at["cap_low"], at["cap_back"]), (at["cap1"], at["cap_high"], at["cap_front"]))
+        shade = turned((1500, 3400), ["0.36 * s; 0.42 * s", "0.8 * s; 0.76 * s", "0.8 * s; 1.26 * s", "0.36 * s; 1.6 * s"])
+        shape.link(v["item"], each.part, "index")
+        shape.join_option(each.part, 0, socket, glass)
+        shape.join_option(each.part, 1, flag)
+        shape.join_option(each.part, 2, cord, cap, shade)
+        shape.placed[each.part] = (1900, 1400)
+        shape.placed[each.output] = (2240, 1400)
+    items = each.node
+
+    # The lamp at mid span of a garland of flags, on a cord under them.
+    lamp = shape.formulas((900, 1400), {name: sizes[name] for name in ("middle", "depth", "wire", "lamp")}, [
+        "top = middle - depth - 0.04",
+        "cord_low = top - 0.2 * lamp",
+        "cord_high = middle - wire",
+        "x0 = -0.3 * lamp", "x1 = 0.3 * lamp", "socket_low = top - 0.5 * lamp",
+        "tip = 1.5 * lamp"
+    ], width=340)
+    cord = shape.box((1600, 1400), (-0.005, lamp["cord_low"], -0.005), (0.005, lamp["cord_high"], 0.005), map_mode="along", map_axis="y")
+    socket = shape.box((1600, 1900), (lamp["x0"], lamp["socket_low"], lamp["x0"]), (lamp["x1"], lamp["top"], lamp["x1"]))
+    profile = shape.formula_profile((900, 2400), {"s": sizes["lamp"]}, ["0.22 * s; 0.4 * s", "0.5 * s; 0.8 * s", "0.45 * s; 1.15 * s"])
+    down = shape.part_node("frame", (900, 2660), {}, form=5, direction=[0.0, -1.0, 0.0])
+    lathe = shape.part_node("lathe", (1260, 2400), {"frame": down, "profile": profile, "top y": lamp["tip"]}, segments=6, slot=1, top="point")
+    place = shape.part_node("frame", (1260, 2660), {"origin": sizes["lamp_top"]}, form=1, direction=[0.0, 0.0, 1.0])
+    glass = shape.part_node("transform_part", (1600, 2400), {"in": lathe, "matrix": place})
+    lit = shape.part_node("switch_part", (1960, 1900), {"index": sizes["with_lamp"]})
+    shape.join_option(lit, 1, cord, socket, glass)
+
+    # Two ends of a ribbon hang from each end of the wire.
+    ribbon_sizes = {name: sizes[name] for name in ("half", "end_y", "wire", "ribbon")}
+    with shape.for_each((1900, 3400), "Ribbons", "box", shape.add("integer", (1600, 3800), value=4), **ribbon_sizes) as each:
+        v = each.inputs
+        at = each.formulas([
+            "way = select(lt(i, 2), -1, 1)",
+            "lean = select(eq(i % 2, 0), 0.12, 0.4)",
+            "vec3 at = way * half - way * 0.03; end_y; 0",
+            "lean_x = way * lean",
+            "lean_z = 0.3 * (lean - 0.26)",
+            "low = -ribbon * (1.2 - lean)",
+            "high = 0.5 * wire"
+        ])
+        frame = shape.part_node("frame", (900, 340), {"origin": at["at"], "lean x": at["lean_x"], "lean z": at["lean_z"]}, form=2)
+        shape.box((1300, 340), (-0.02, at["low"], -0.003), (0.02, at["high"], 0.003), node=each.part, frame=frame, map_mode="along", map_axis="y", slot=2)
+    ribbons = each.node
+
+    shape.shape_output(
+        (3100, 0), (2750, 0), wire,
+        id="light.garland", kit="light", display_name="Garland",
+        description="Garland along X between its two ends: a wire sagging in a parabola with a bulb, a flag or a paper lantern "
+                    "hanging at every point along it, and a ribbon (slot cloth) at each end. A garland of flags (slot cloth) "
+                    "has a lamp on a cord at mid span. The origin is under mid span at the lowest point; the ends are the "
+                    "connectors. It carries one point light at mid span.",
+        tags=["decoration", "light", "garland", "size:4x0.5"], material_slots=["metal", "glow", "cloth"],
+        default_shading="smooth", collision="triangle_mesh", mirror_planes=["x"]
+    )
+    shape.show_parts(items, lit, ribbons)
+    shape.connector((2750, 500), "start", SIDES["-x"], at=("position", sizes["start"]))
+    shape.connector((2750, 710), "end", SIDES["+x"], at=("position", sizes["end"]))
+    shape.light_frame((2750, 1000), "light", at=(("position", sizes["light"]),), direction=[0.0, -1.0, 0.0])
+    for side in ("+x", "-x"):
+        shape.handle(span, side, at=(0.5, 0.95, 0.5))
+    return shape
+
+
+AUTHORS = {"light.lantern": author_lantern, "light.lamp_post": author_lamp_post, "light.garland": author_garland}

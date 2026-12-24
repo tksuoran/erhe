@@ -1483,6 +1483,7 @@ void Geometry_graph_window::build_palette()
                 Palette_entry{.type_name = "math",    .label = "Math"},
                 Palette_entry{.type_name = "expression", .label = "Expression"},
                 Palette_entry{.type_name = "formulas", .label = "Formulas"},
+                Palette_entry{.type_name = "point_at", .label = "Point At"},
                 Palette_entry{.type_name = "compare", .label = "Compare"},
                 Palette_entry{.type_name = "random",  .label = "Random"},
                 Palette_entry{.type_name = "frame",   .label = "Frame"},

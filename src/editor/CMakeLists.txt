@@ -426,6 +426,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/part_nodes.hpp
     geometry_graph/nodes/passthrough_node.cpp
     geometry_graph/nodes/passthrough_node.hpp
+    geometry_graph/nodes/point_at_node.cpp
+    geometry_graph/nodes/point_at_node.hpp
     geometry_graph/nodes/random_node.cpp
     geometry_graph/nodes/random_node.hpp
     geometry_graph/nodes/sdf_curve_profile_node.cpp

@@ -1293,8 +1293,11 @@ eaves reach out by `overhang`. `overhang` (measured from the wall line),
 - Tile courses about 0.32 m along the slope (2 - 14 per slope): each a
   closed strip on the slab, its butt 5 cm above it at the lower edge, 1.2 cm
   at the upper, ending 2 cm short of the next station and 1.5 cm short of a
-  hip line; a ridge cap (gable, hip), hip caps (in pieces of two stations
-  over a curved roof) and a finial on a pyramid.
+  hip line; a ridge cap (gable, hip), hip caps and a finial on a pyramid.
+- A hip cap is one straight beam where the hip sags less than 1 cm, else a
+  beam to every two courses, each reaching 2 cm into the next. The caps end at
+  the middle, under the ridge cap or the finial. So no corners of two caps
+  almost meet, except at single values of steep, oblong pyramids.
 - Texture coordinates: the gable's and the shed's slab and body map along X,
   t around the section from the back's lower corner (a crease, not the flat
   underside), the length around a whole number of tiles.
@@ -1303,7 +1306,8 @@ eaves reach out by `overhang`. `overhang` (measured from the wall line),
   a door wall's top serves the same.
 
 At the defaults (gable, 4 by 4 m) it has 508 triangles (budget 520), about
-0.3 ms; the most is 1360 (a curved hip roof).
+0.3 ms; the most is 1360 (a curved hip roof). Built from
+`res/editor/kit_shapes/architecture.roof.json`.
 
 ### Window wall
 
@@ -1365,7 +1369,8 @@ beside the opening) and `height` (+y); on the front face lines of `opening_width
 
 At the defaults (a flat head, one mullion, one transom) it has 152 triangles
 (budget 160); a curved head of 12 segments has 460, the most is 1080 (32
-segments, 4 mullions, 3 transoms).
+segments, 4 mullions, 3 transoms). Built from
+`res/editor/kit_shapes/architecture.window_wall.json`.
 
 ### Pediment
 
@@ -3779,8 +3784,12 @@ Handles: faces of `span` (x, high at the ends). `sag` is a share of the span.
 Derive ranges: `span` 3 - 6 modules (step 0.5), `sag` 0.05 - 0.15 (0.01),
 `count` 6 - 12, `item` all values. `sag` is in the default mask.
 
+- A bulb and a paper lantern are at most 0.9 of the step to the next one wide,
+  so crowded ones stand apart (bulbs at steps under 0.044 m, paper lanterns under
+  0.089 m).
+
 At the defaults it has 492 triangles (budget 500); the most is 1884 (24 paper
-lanterns).
+lanterns). Built from `res/editor/kit_shapes/light.garland.json`.
 
 ## Industrial kit
 

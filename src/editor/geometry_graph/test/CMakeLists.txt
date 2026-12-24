@@ -124,6 +124,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/outline_pieces.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/part_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/passthrough_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/point_at_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/random_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/sdf_function_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/shape_member_nodes.cpp

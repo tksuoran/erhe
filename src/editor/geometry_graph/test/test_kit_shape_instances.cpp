@@ -775,6 +775,22 @@ TEST(Kit_graph_shape, a_formula_without_a_result_refuses_the_shape)
     EXPECT_NE(broken.refuse().find("syntax error near position 3 in 'a +'"), std::string::npos) << broken.refuse();
 }
 
+TEST(Kit_graph_shape, a_point_that_is_not_in_its_list_refuses_the_values)
+{
+    Block_builder     block;
+    const std::size_t list  = block.builder.add_node("formula_points", {{"inputs", {{{"name", "h"}}}}, {"rows", {"if lt(h, 2): 3 * h; 0; 0"}}});
+    const std::size_t point = block.builder.add_node("point_at");
+    block.builder.add_link(block.height, list,         4);
+    block.builder.add_link(list,         point,        0);
+    block.builder.add_link(point,        block.output, 2); // the ceiling scale has a constant that would hide it
+    const Kit_shape_definition shape  = make_shape(block, 1);
+    Kit_parameter_values       values = make_values(shape, 1.0f, 1.5f, 1.0f);
+    EXPECT_EQ(values.validate(), "");
+    EXPECT_EQ(shape.get_ceiling_scale(values), 4.5f);
+    values = make_values(shape, 1.0f, 2.5f, 1.0f);
+    EXPECT_NE(values.validate().find("the node 'Point At': the list has 0 points and none at -1"), std::string::npos) << values.validate();
+}
+
 TEST(Kit_graph_shape, too_many_parts_give_a_message)
 {
     Block_builder block;

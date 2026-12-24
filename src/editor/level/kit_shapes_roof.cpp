@@ -24,6 +24,8 @@ constexpr float    roof_lap         = 0.012f; // and its upper edge this far
 constexpr float    roof_embed       = 0.01f; // a course's underside lies this far inside the slab
 constexpr float    roof_pullback    = 0.02f; // a course ends this far short of the next station along the slope
 constexpr float    roof_hip_gap     = 0.015f; // and this far from a hip line along its edge
+constexpr float    roof_least_sag   = 0.01f; // a hip that sags less has one straight cap: its pieces would be all but in line
+constexpr float    roof_cap_overlap = 0.02f; // the pieces of a cap reach this far into the next, so no corners of two almost meet
 constexpr float    roof_least_ridge = 0.05f; // a hip roof's ridge shorter than twice this ends in a point
 
 enum class Roof_form : unsigned int {
@@ -428,18 +430,19 @@ void generate_ring_roof(const Roof_frame& frame, Kit_mesh_builder& builder)
             add_roof_course(builder, l0, l1, u0, u1);
         }
     }
-    // A hip cap follows a curved roof in pieces of two stations each.
+    // A hip cap follows a curved roof in pieces of two courses each.
     const Roof_ring& top        = rings.back();
     const float      top_y      = frame.underside(1.0f) + t + roof_lap;
-    const int        cap_pieces = (frame.curve > 0.0f) ? std::max(1, n / 2) : 1;
+    const float      sag        = 0.25f * frame.curve * frame.rise; // of the hip's middle under the line from the eave to the ridge
+    const int        cap_pieces = (sag >= roof_least_sag) ? std::max(1, n / 2) : 1;
     for (std::size_t j = 0; j < 4; ++j) {
         for (int p = 0; p < cap_pieces; ++p) {
             const float s0 = static_cast<float>(p) / static_cast<float>(cap_pieces);
             const float s1 = static_cast<float>(p + 1) / static_cast<float>(cap_pieces);
             const glm::vec3 start = corner_position(roof_ring_at(frame, s0), j, frame.underside(s0) + t + roof_lap);
             glm::vec3       end   = corner_position(roof_ring_at(frame, s1), j, frame.underside(s1) + t + roof_lap);
-            if (p + 1 == cap_pieces) {
-                end = start + (0.97f * (end - start)); // short of the ridge cap or the finial, which cover the joint
+            if (p + 1 < cap_pieces) { // the last one ends at the middle, under the ridge cap or the finial
+                end += roof_cap_overlap * glm::normalize(end - start);
             }
             builder.add_beam(start, end, 0.16f, 0.1f);
         }

@@ -2861,4 +2861,604 @@ def author_spiral_stairs(editor):
     return shape
 
 
-AUTHORS = {"architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}
+def author_roof(editor):
+    shape = Shape_author(editor, "Roof", part="switch_part")
+    shape.image_zoom = 0.3
+    form = shape.choice((0, 0), "form", "Gable, hip, shed or pyramid", ("gable", "hip", "shed", "pyramid"))
+    width = shape.length((0, 420), "width", "Size along X between the wall lines", 4.0, (1.0, 32.0), (2.0, 8.0, 0.5))
+    depth = shape.length((0, 840), "depth", "Size along Z between the wall lines", 4.0, (1.0, 32.0), (2.0, 8.0, 0.5))
+    pitch = shape.input((0, 1260), name="pitch", type="float", default=35.0, description="Slope of the roof", unit="degrees", min=15.0, max=60.0,
+                        derive={"min": 20.0, "max": 45.0, "step": 5.0})
+    overhang = shape.length((0, 1680), "overhang", "How far the eaves reach out beyond the wall lines", 0.3, (0.0, 0.6), (0.1, 0.5, 0.05), scale="meters")
+    curve = shape.input((0, 2100), name="curve", type="float", default=0.0, description="How much the eaves flatten and the ridge steepens", unit="ratio",
+                        min=0.0, max=0.3, derive={"min": 0.0, "max": 0.3, "step": 0.05})
+    shape.seed((-300, 0))
+
+    # The sizes. A slab of thickness t rises over the run; its underside at s (0 at the eave, 1 at the ridge) is
+    # rise * (s - bend * s * (1 - s)). single(): the outer sizes and the angle decide counts, here and below.
+    sizes = shape.formulas((340, 0), {"form": ("int", form), "width": width, "depth": depth, "pitch": pitch, "overhang": overhang, "curve": curve}, [
+        "bool gable = eq(form, 0)",
+        "bool shed = eq(form, 2)",
+        "bool pyr = eq(form, 3)",
+        "outer_x = single(single(0.5 * width) + overhang)",
+        "outer_z = single(single(0.5 * depth) + overhang)",
+        "least = min(outer_x, outer_z)",
+        "run = select(gable, outer_z, select(shed, 2 * outer_z, least))",
+        "angle = pitch * pi / 180",
+        "rise = single(run * single(tan(angle)))",
+        "int courses = clamp(round(single(single(run / single(cos(angle))) / single(0.32))), 2, 14)",   # tile courses up a slope
+        "bend = 2.5 * curve",
+        "t = 0.15",
+        "body_x = single(single(0.5 * width) - single(0.02))",              # the body stands inside the wall lines
+        "body_z = single(single(0.5 * depth) - single(0.02))",
+        # A section along X: a chain of stations from the +Z eave over the ridge (gable) or up the whole slope (shed).
+        "int top = select(gable, 2 * courses, courses)",
+        "int chain = top + 1",                       # points of the slab's section, top or bottom
+        "half_x = 0.5 * width",
+        "left = -half_x",
+        "half_z = 0.5 * depth",
+        "back = -half_z"
+    ], width=620)
+    # The body of the gable and the shed keeps the stations from i0 to top - i0, those inside its walls, and has one at each wall.
+    inside = "lt(abs(select(shed, single(outer_z - single(single(2 * outer_z) * single({q} / courses))), single(outer_z * single(1 - single({q} / courses))))), lim)"
+    kept = shape.formulas((340, 1300), {"outer_z": sizes["outer_z"], "body_z": sizes["body_z"], **sizes.take(gable="bool", shed="bool", courses="int", top="int")}, [
+        "lim = single(body_z - single(0.02))",
+        "int g = floor(select(gable, 1, 0.5) * courses * (1 - lim / outer_z))",    # i0, or one beside it
+        "bool below = " + inside.format(q="(g - 1)"),
+        "bool at = " + inside.format(q="g"),
+        "int i0 = select(below, g - 1, select(at, g, g + 1))",
+        "int body_chain = top - 2 * i0 + 3"
+    ], width=760)
+    # The hip and the pyramid: rings of four corners from the eave to the ridge, which is a point where it would be short.
+    rings = shape.formulas((340, 2000), {name: sizes[name] for name in ("outer_x", "outer_z", "least", "body_x", "body_z", "bend", "rise")}
+                           | sizes.take(pyr="bool", courses="int"), [
+        "bool point = or(pyr, lt(abs(outer_x - outer_z), single(2 * single(0.05))))",
+        "int ridge = select(point, 1, select(gt(outer_x, outer_z), 2, 3))",   # the last ring: a point, along X, along Z
+        "scale = min(body_x / outer_x, body_z / outer_z)",
+        "wall_x = select(pyr, scale * outer_x, body_x)",
+        "wall_z = select(pyr, scale * outer_z, body_z)",
+        "wall_s = select(pyr, single(1 - single(scale)), single(single(outer_x - body_x) / least))",
+        "s_min = single(wall_s + single(0.02))",     # the body's rings start beyond the wall
+        "int h = floor(s_min * courses)",
+        "int k0 = select(gt(single((h - 1) / courses), s_min), h - 1, select(gt(single(h / courses), s_min), h, h + 1))",
+        "int slope_rings = courses - k0 + 1",
+        "sag = 0.25 * bend * rise",                  # of a hip's middle
+        "int cap_pieces = select(ge(sag, single(0.01)), max(1, floor(courses / 2)), 1)"
+    ], width=760)
+    # The ridge cap, or the finial of a pyramid or a short ridge.
+    crest = shape.formulas((340, 2800), {"outer_x": sizes["outer_x"], "outer_z": sizes["outer_z"], "least": sizes["least"], "rise": sizes["rise"],
+                                         "t": sizes["t"], **sizes.take(gable="bool"), **rings.take(point="bool")}, [
+        "ridge_y = rise + t + 0.012",
+        "hip_x = select(point, 0, outer_x - least)",
+        "hip_z = select(point, 0, outer_z - least)",
+        "bool along_z = and(not(gable), gt(hip_z, 0))",
+        "reach = select(gable, outer_x + 0.03, select(along_z, hip_z + 0.1, hip_x + 0.1))",
+        "vec3 start = select(along_z, 0, -reach); ridge_y; select(along_z, reach, 0)",
+        "vec3 way = select(along_z, 0, 1); 0; select(along_z, -1, 0)",
+        "length = 2 * reach",
+        "int finial = and(not(gable), and(eq(hip_x, 0), eq(hip_z, 0)))",
+        "finial_low = ridge_y - 0.1",
+        "finial_high = ridge_y + 0.2"
+    ], width=620)
+
+    # The slab and the body of the gable and the shed: a loft of two sections, at x = -x and x.
+    def extruded(x, y, body):
+        names = ["outer_x", "outer_z", "rise", "bend", "t"] + (["body_x", "body_z"] if body else [])
+        inputs = {name: sizes[name] for name in names} | sizes.take(shed="bool", gable="bool", courses="int", top="int")
+        if body:
+            inputs |= kept.take(i0="int", body_chain="int")
+        count = "body_chain" if body else "chain"
+        rows = ["int c = select(lt(j, half), half - 1 - j, j - half)", "bool up = lt(j, half)"]
+        if body:
+            rows = ["int half = body_chain"] + rows + [
+                "bool first = eq(c, 0)",
+                "bool last = eq(c, body_chain - 1)",
+                "int q = i0 + c - 1"]
+        else:
+            rows = ["int half = top + 1"] + rows + ["int q = c"]
+        rows += [
+            "bool over = and(gable, gt(q, courses))",
+            "s = select(over, 2 * courses - q, q) / courses",
+            "z = select(shed, outer_z - 2 * outer_z * s, select(over, -1, 1) * outer_z * (1 - s))"]
+        if body:
+            rows += [
+                "wall = select(first, body_z, -body_z)",
+                "s_wall = select(shed, (outer_z - wall) / (2 * outer_z), 1 - abs(wall) / outer_z)",
+                "s_at = select(or(first, last), s_wall, s)",
+                "z_at = select(or(first, last), wall, z)",
+                "y = select(up, rise * (s_at - bend * s_at * (1 - s_at)) + 0.5 * t, 0)",
+                "select(eq(i, 0), -body_x, body_x); y; z_at"]
+        else:
+            rows += [
+                "y = rise * (s - bend * s * (1 - s)) + select(up, t, 0)",
+                "select(eq(i, 0), -outer_x, outer_x); y; z"]
+        lists = shape.formulas((x, y - 260), {"half": ("int", (kept if body else sizes)[count])}, ["int around = 2 * half", "int seam = 2 * half - 1", "int pieces = half - 1"], width=300)
+        points = shape.formula_points((x + 340, y), inputs, rows, count=2, around=lists["around"], width=900)
+        return shape.part_node("loft", (x + 1300, y), {"points": points, "ring points": lists["around"], "seam point": lists["seam"], "piece count": lists["pieces"]},
+                               map="along", pieces=[["n/2+i", "n/2+i+1", "n/2-2-i", "n/2-1-i"]], slot=1 if body else 0)
+
+    slab_loft = extruded(1200, 0, False)
+    body_loft = extruded(1200, 900, True)
+
+    # The slab of the hip and the pyramid: the underside's rings from the ridge out to the eave, then the top's back in.
+    ring_inputs = {name: sizes[name] for name in ("outer_x", "outer_z", "least", "rise", "bend", "t")} | sizes.take(pyr="bool", courses="int") | rings.take(point="bool")
+    corner = ["select(le(j, 1), hx, -hx)", "select(or(eq(j, 0), eq(j, 3)), hz, -hz)"]
+    ring = [
+        "s = st / courses",
+        "bool tip = and(eq(st, courses), point)",
+        "hx = select(tip, 0, select(pyr, (1 - s) * outer_x, outer_x - s * least))",
+        "hz = select(tip, 0, select(pyr, (1 - s) * outer_z, outer_z - s * least))",
+        "under = rise * (s - bend * s * (1 - s))"
+    ]
+    slab_count = shape.formulas((2900, -300), {"courses": ("int", sizes["courses"])}, ["int number = 2 * courses + 2", "int facets = 8 * courses + 4"], width=300)
+    slab_points = shape.formula_points((2900, 0), ring_inputs, [
+        "bool upper = gt(i, courses)",
+        "int st = select(upper, i - courses - 1, courses - i)"
+    ] + ring + [f"{corner[0]}; under + select(upper, t, 0); {corner[1]}"], count=slab_count["number"], around=4, width=700)
+    body_count = shape.formulas((2900, 700), {"slope_rings": ("int", rings["slope_rings"])}, ["int number = slope_rings + 2", "int facets = 4 * slope_rings + 5"], width=300)
+    body_points = shape.formula_points((2900, 1000), ring_inputs | {name: rings[name] for name in ("wall_x", "wall_z", "wall_s")} | rings.take(k0="int"), [
+        "bool wall = lt(i, 2)",
+        "int st = k0 + i - 2"
+    ] + ring + [
+        "wall_under = rise * (wall_s - bend * wall_s * (1 - wall_s))",
+        "hx_at = select(wall, wall_x, hx)",
+        "hz_at = select(wall, wall_z, hz)",
+        "y = select(eq(i, 0), 0, select(wall, wall_under, under) + 0.5 * t)",
+        "select(le(j, 1), hx_at, -hx_at); y; select(or(eq(j, 0), eq(j, 3)), hz_at, -hz_at)"
+    ], count=body_count["number"], around=4, width=700)
+
+    # A facet lies between the rings ra and ra + 1 on side j. Where a side of the ridge has closed it is a triangle: the
+    # corner of a ring that stands for corner c is its first at that place.
+    def canon(c, st):
+        return f"select(ne({st}, courses), {c}, select(eq(ridge, 1), 0, select(eq(ridge, 2), select(le({c}, 1), 0, 2), select(or(eq({c}, 0), eq({c}, 3)), 0, 1))))"
+
+    def band_faces(position, points, inputs, head, count):
+        rows = head + [
+            "int k = (side + 1) % 4",
+            f"int a = 4 * ra + {canon('side', 'sta')}",
+            f"int b = 4 * ra + {canon('k', 'sta')}",
+            f"int c = 4 * ra + 4 + {canon('k', 'stb')}",
+            f"int d = 4 * ra + 4 + {canon('side', 'stb')}",
+            "bool ab = and(band, ne(a, b))",
+            "bool cd = and(band, ne(c, d))",
+            "if and(ab, cd): a; b; c; d",
+            "if and(ab, and(band, not(cd))): a; b; c",
+            "if and(cd, and(band, not(ab))): a; c; d",
+            "if band: hard a; d",                        # the hip lines
+            "if and(ab, front): hard a; b",              # the loops of a face's first and last ring
+            "if and(cd, back): hard d; c"
+        ]
+        return shape.faces(position, points, inputs, rows, count=count, width=900, map="unrolled", edges="named")
+
+    slab_bands = band_faces((3900, 0), slab_points, sizes.take(courses="int") | rings.take(ridge="int"), [
+        "bool band = gt(1, 0)",
+        "bool under = lt(i, 4 * courses)",
+        "bool fascia = and(not(under), lt(i, 4 * courses + 4))",
+        "int at = select(under, i, i - 4 * courses - 4)",
+        "int side = select(fascia, i - 4 * courses, floor(at / courses))",
+        "int r = at % courses",
+        "int ra = select(under, r, select(fascia, courses, courses + 1 + r))",
+        "int sta = select(under, courses - r, select(fascia, 0, r))",
+        "int stb = select(under, courses - r - 1, select(fascia, 0, r + 1))",
+        "bool front = or(fascia, eq(r, 0))",
+        "bool back = or(fascia, eq(r, courses - 1))"
+    ], slab_count["facets"])
+    # The body: its closed underside, the wall up to the slab, then the slope inside the slab.
+    body_bands = band_faces((3900, 800), body_points, sizes.take(courses="int") | rings.take(ridge="int", k0="int", slope_rings="int"), [
+        "bool band = gt(i, 0)",
+        "bool wall = lt(i, 5)",
+        "int per = slope_rings",
+        "int at = i - 5",
+        "int side = select(wall, i - 1, floor(at / per))",
+        "int r = at % per",
+        "int ra = select(wall, 0, 1 + r)",
+        "int sta = select(wall, -1, select(eq(r, 0), -1, k0 + r - 1))",    # -1: a ring at the wall
+        "int stb = select(wall, -1, k0 + r)",
+        "bool front = or(wall, eq(r, 0))",
+        "bool back = or(wall, eq(r, per - 1))",
+        "if not(band): planar 3; 2; 1; 0"
+    ], body_count["facets"])
+    shape.set(body_bands, slot=1)
+
+    # Tile courses: a wedge each, its butt at the lower edge, its upper edge pulled 0.02 m back. A course runs along X or Z
+    # ("along"), mirrored about its middle: a0 and b0 are the lower and upper edges' first ends, p0 the point of the lower edge
+    # the upper end is pulled toward, lo and uo the edges' places across.
+    def course_points(position, inputs, head, count):
+        rows = head + [
+            "k = min(0.25, 0.02 / sqrt((p0 - b0) * (p0 - b0) + (ly - uy) * (ly - uy) + (lo - uo) * (lo - uo)))",
+            "v = b0 + k * (p0 - b0)",
+            "vo = uo + k * (lo - uo)",
+            "vy = uy + k * (ly - uy)"
+        ]
+        for along, across, y in (("a0", "lo", "ly - 0.01"), ("-a0", "lo", "ly - 0.01"), ("a0", "lo", "ly + 0.05"), ("-a0", "lo", "ly + 0.05"),
+                                 ("v", "vo", "vy - 0.01"), ("-v", "vo", "vy - 0.01"), ("v", "vo", "vy + 0.012"), ("-v", "vo", "vy + 0.012")):
+            rows.append(f"select(runs_x, {along}, {across}); {y}; select(runs_x, {across}, {along})")
+        return shape.formula_points(position, inputs, rows, count=count, width=800)
+
+    # Eight points to a course; a course that ends in a point has one upper corner, 4 below and 6 above.
+    def course_faces(position, points, inputs, head, count):
+        rows = head + [
+            "int a = 8 * i",
+            "a; a + 1; a + 3; a + 2",                                  # the butt
+            "if not(tip): a + 2; a + 3; a + 7; a + 6",
+            "if tip: a + 2; a + 3; a + 6",
+            "if not(tip): a; a + 4; a + 5; a + 1",
+            "if tip: a; a + 4; a + 1",
+            "if not(tip): a + 5; a + 4; a + 6; a + 7",
+            "a; a + 2; a + 6; a + 4",
+            "if not(tip): a + 1; a + 5; a + 7; a + 3",
+            "if tip: a + 1; a + 4; a + 6; a + 3"
+        ]
+        return shape.faces(position, points, inputs, rows, count=count, width=420, map="planar", edges="around_faces")
+
+    # Gable and shed: a course the width of the slab per station, on the gable front and back in turn.
+    straight_count = shape.formulas((1200, 1800), {"top": ("int", sizes["top"])}, ["int number = top"], width=260)
+    straight = course_points((1540, 1800), {name: sizes[name] for name in ("outer_x", "outer_z", "rise", "bend", "t")} | sizes.take(gable="bool", shed="bool", courses="int", top="int"), [
+        "bool runs_x = gt(1, 0)",
+        "bool far = and(gable, eq(i % 2, 1))",
+        "int level = select(gable, floor(i / 2), i)",
+        "s0 = level / courses",
+        "s1 = (level + 1) / courses",
+        "way = select(far, -1, 1)",
+        "a0 = -way * outer_x",
+        "b0 = a0",
+        "p0 = a0",
+        "lo = select(shed, outer_z - 2 * outer_z * s0, way * outer_z * (1 - s0))",
+        "uo = select(shed, outer_z - 2 * outer_z * s1, way * outer_z * (1 - s1))",
+        "ly = rise * (s0 - bend * s0 * (1 - s0)) + t",
+        "uy = rise * (s1 - bend * s1 * (1 - s1)) + t"
+    ], straight_count["number"])
+    straight_faces = course_faces((2500, 1800), straight, {}, ["bool tip = gt(0, 1)"], straight_count["number"])
+
+    # Hip and pyramid: four courses to a station, one to a face, short of the hip lines: faces +x, -z, -x, +z.
+    hip_count = shape.formulas((2900, 1800), {"courses": ("int", sizes["courses"])}, ["int number = 4 * courses"], width=260)
+    upper = [
+        "int level = floor(i / 4)",
+        "bool runs_x = eq(i % 2, 1)",
+        "ro = select(runs_x, outer_x, outer_z)",                       # the half size along the course
+        "s1 = single((level + 1) / courses)",
+        "bool apex = and(eq(level + 1, courses), point)",
+        "run1 = select(apex, 0, select(pyr, single(single(1 - s1) * ro), single(ro - single(s1 * least))))",
+        "bool tip = le(single(2 * run1), single(4 * single(0.015)))"    # too short for both gaps
+    ]
+    hip = course_points((3240, 1800), ring_inputs, upper + [
+        "oo = select(runs_x, outer_z, outer_x)",                       # and across it
+        "s0 = level / courses",
+        "out = select(eq((i + 1) % 4, 0), 1, select(eq(i % 4, 0), 1, -1))",
+        "a0 = select(lt(i % 4, 2), 1, -1) * (select(pyr, (1 - s0) * ro, ro - s0 * least) - 0.015)",
+        "b0 = select(tip, 0, select(lt(i % 4, 2), 1, -1) * (run1 - 0.015))",
+        "p0 = select(tip, 0, a0)",
+        "lo = out * select(pyr, (1 - s0) * oo, oo - s0 * least)",
+        "uo = out * select(apex, 0, select(pyr, (1 - s1) * oo, oo - s1 * least))",
+        "ly = rise * (s0 - bend * s0 * (1 - s0)) + t",
+        "uy = rise * (s1 - bend * s1 * (1 - s1)) + t"
+    ], hip_count["number"])
+    hip_faces = course_faces((4200, 1800), hip, ring_inputs, upper, hip_count["number"])
+
+    # The caps along the hips, a beam to a piece; a curved roof has pieces of two courses.
+    cap_count = shape.formulas((2900, 2900), {"cap_pieces": ("int", rings["cap_pieces"])}, ["int caps = 4 * cap_pieces"], width=260)
+    cap_inputs = {name: ("float", sizes[name]) for name in ("outer_x", "outer_z", "least", "rise", "bend", "t")}
+    cap_inputs |= {"pieces": ("int", rings["cap_pieces"]), "form": ("int", form)}
+    def corner_of(name, c, ring_name):
+        return [f"{name}x = select(le({c}, 1), {ring_name}x, -{ring_name}x)",
+                f"{name}z = select(or(eq({c}, 0), eq({c}, 3)), {ring_name}z, -{ring_name}z)"]
+    with shape.for_each((3300, 2900), "Hip caps", "box", cap_count["caps"], **cap_inputs) as each:
+        rows = ["int side = floor(i / pieces)", "int p = i % pieces", "s0 = p / pieces", "s1 = (p + 1) / pieces", "bool pyr = eq(form, 3)",
+                "bool point = or(pyr, lt(abs(outer_x - outer_z), single(2 * single(0.05))))"]
+        # single() for rise and the ends' y: the end faces of a beam map by a normal of points metres from the origin, where
+        # one bit of them shows.
+        for end, s in (("a", "s0"), ("b", "s1")):
+            rows += [
+                f"bool {end}_end = ge({s}, 1)",
+                f"{end}x = select({end}_end, select(point, 0, outer_x - least), select(pyr, (1 - {s}) * outer_x, outer_x - {s} * least))",
+                f"{end}z = select({end}_end, select(point, 0, outer_z - least), select(pyr, (1 - {s}) * outer_z, outer_z - {s} * least))",
+                f"{end}y = single(single(single(rise * single({s} - single(single(bend * {s}) * single(1 - {s})))) + t) + single(0.012))"]
+        rows += corner_of("c", "side", "a") + corner_of("d", "side", "b") + [
+            "vec3 start = cx; ay; cz",
+            "vec3 run = dx - cx; by - ay; dz - cz",
+            "more = select(eq(p + 1, pieces), 0, 0.02 / sqrt(run.x * run.x + run.y * run.y + run.z * run.z))",   # into the next piece
+            "vec3 end = dx + more * run.x; by + more * run.y; dz + more * run.z",
+            "vec3 way = end.x - cx; end.y - ay; end.z - cz",
+            "length = sqrt(way.x * way.x + way.y * way.y + way.z * way.z)"
+        ]
+        cap = each.formulas(rows, width=700, position=(340, 340))
+        frame = shape.add("frame", (1150, 340), form=6)
+        shape.link(cap["start"], frame, "origin")
+        shape.link(cap["way"], frame, "direction")
+        shape.box((1450, 340), (0.0, -0.05, -0.08), (cap["length"], 0.05, 0.08), node=each.part, frame=frame, map_mode="along", map_axis="x")
+        shape.placed[each.output] = (1800, 340)
+    caps = each.node
+
+    # The ridge: a beam along the gable's or the hip's ridge, a finial where there is none.
+    frame = shape.add("frame", (4800, 2500), form=6)
+    shape.link(crest["start"], frame, "origin")
+    shape.link(crest["way"], frame, "direction")
+    beam = shape.box((5100, 2500), (0.0, -0.06, -0.1), (crest["length"], 0.06, 0.1), frame=frame, map_mode="along", map_axis="x")
+    finial = shape.box((5100, 3100), (-0.1, crest["finial_low"], -0.1), (0.1, crest["finial_high"], 0.1))
+    ridge = shape.part_node("switch_part", (5500, 2700), {"index": crest["finial"], "option 0": beam, "option 1": finial})
+
+    for option, parts in enumerate(((slab_loft, body_loft, straight_faces, beam), (slab_bands, body_bands, hip_faces, caps, ridge),
+                                    (slab_loft, body_loft, straight_faces), (slab_bands, body_bands, hip_faces, caps, ridge))):
+        shape.join_option(shape.part, option, *parts)
+    shape.link(form, shape.part, "index")
+    shape.placed[shape.part] = (5900, 900)
+
+    shape.shape_output(
+        (7000, 900), (6300, 0), shape.part,
+        id="architecture.roof", kit="architecture", display_name="Roof",
+        description="Roof over a width by depth rectangle of wall lines, its base at the walls' top: a gable, hip, shed (rising toward "
+                    "-Z) or pyramid slab of real thickness with an eaves overhang, rows of tiles and ridge and hip caps, closed below by "
+                    "a body inside the wall lines whose ends are the gable ends; the curve flattens the eaves (the Japanese roof). Its "
+                    "front, back, left and right connectors join the tops of walls whose fronts face out.",
+        tags=["obstacle", "roof", "size:4x4x2"], material_slots=["roof", "trim"], default_shading="faceted", collision="triangle_mesh",
+        mirror_planes=["x"], origin_rule="base_contains_origin"
+    )
+    down = SIDES["-y"]
+    shape.connector((6300, 300), "base", down, up=(0.0, 0.0, 1.0))
+    shape.connector((6300, 510), "left", down, up=(-1.0, 0.0, 0.0), at=("x", sizes["left"]))
+    shape.connector((6300, 720), "right", down, up=(1.0, 0.0, 0.0), at=("x", sizes["half_x"]))
+    shape.connector((6300, 930), "front", down, up=(0.0, 0.0, 1.0), at=("z", sizes["half_z"]))
+    shape.connector((6300, 1140), "back", down, up=(0.0, 0.0, -1.0), at=("z", sizes["back"]))
+    for side in ("+x", "-x"):
+        shape.handle(width, side, kind="line", at=(0.5, 0.0, 0.25))
+    for side in ("+z", "-z"):
+        shape.handle(depth, side, kind="line", at=(0.25, 0.0, 0.5))
+    return shape
+
+
+def author_window_wall(editor):
+    shape = Shape_author(editor, "Wall with window opening", part="weld")
+    shape.image_zoom = 0.3
+    length = shape.length((0, 0), "length", "Size along X", 4.0, (2.0, 64.0), (2.5, 6.0, 0.5))
+    height = shape.length((0, 420), "height", "Size along Y", 1.0, (2.5, 32.0), (0.85, 1.25, 0.05), scale="wall_heights")
+    thickness = shape.length((0, 840), "thickness", "Size along Z", 0.25, (0.02, 4.0), (0.15, 0.4, 0.05), scale="meters")
+    opening_width = shape.length((0, 1260), "opening_width", "Clear width of the window", 1.0, (0.3, 4.0), (0.8, 1.6, 0.1), scale="meters")
+    opening_height = shape.length((0, 1680), "opening_height", "Clear height of the window to its crown", 1.2, (0.3, 6.0), (1.0, 1.3, 0.05), scale="meters")
+    sill_height = shape.length((0, 2100), "sill_height", "Height of the sill above the base", 0.9, (0.1, 4.0), (0.7, 1.0, 0.05), scale="meters")
+    head = shape.choice((0, 2520), "head", "Flat lintel, round arch or pointed arch", ("flat", "round", "pointed"))
+    mullions = shape.seeded_int((0, 2940), "mullions", "Upright bars in the opening", 1, (0, 4), (0, 2))
+    transoms = shape.seeded_int((0, 3360), "transoms", "Level bars in the opening", 1, (0, 3), (0, 1))
+    shape.seed((-300, 0))
+    segments = shape.seeded_int((0, 3780), "segments", "Segments along a curved head; an odd count uses one less", 12, (4, 32))
+
+    # The head's right half, from the springing line to the crown: (rx * cos(angle) - cx, ry * sin(angle)) at `half` even steps of
+    # the angle up to `sweep`. A flat head is one of no rise and one step, the corner, whose crown is no point of the outline.
+    form = shape.formulas((340, 0), {"opening_width": opening_width, "opening_height": opening_height, "sill": sill_height, "head": ("int", head), "segments": ("int", segments)}, [
+        "bool flat = eq(head, 0)",
+        "bool pointed = eq(head, 2)",
+        "a = 0.5 * opening_width",
+        "rise = select(flat, 0, select(pointed, min(1.5 * a, 0.6 * opening_height), min(a, 0.5 * opening_height)))",
+        "spring = sill + opening_height - rise",                 # of a flat head its top
+        "tall = spring - sill",
+        "circle = max(rise, 1.2 * a)",                           # the rise of a pointed head's circles, which are flattened to it
+        "cx = select(pointed, (circle * circle - a * a) / (2 * a), 0)",
+        "rx = a + cx",
+        "ry = select(pointed, rx * rise / circle, rise)",
+        "sweep = select(pointed, atan2(circle, cx), pi / 2)",
+        "int half = select(flat, 1, max(1, floor(segments / 2)))",
+        "int fine = select(flat, 1, 32)",                        # steps of the outline that measures the texture, whatever the segments
+        "int corners = select(flat, 4, 2 * half + 3)",           # points of the outline: the sill's two, then the head's
+        "int crown = select(flat, 2, 2 + half)",                 # the last point of the top right corner's fan
+        "int left = select(flat, 3, crown)"                      # the first of the top left corner's
+    ], width=620)
+    outline = form.take("a", "rx", "cx", "ry", "sweep", "spring", flat="bool", half="int")
+
+    # The head's point k and how it moves for a metre the outline moves out: mitred between the normals of the edges beside it.
+    head_point = [
+        "turn = sweep / half",
+        "bn = sqrt((ry * cos(turn * (k - 0.5))) ^ 2 + (rx * sin(turn * (k - 0.5))) ^ 2)",
+        "bx = select(eq(k, 0), 1, ry * cos(turn * (k - 0.5)) / bn)",       # the edge before; a jamb at the springing line
+        "by = select(eq(k, 0), 0, rx * sin(turn * (k - 0.5)) / bn)",
+        "an = sqrt((ry * cos(turn * (k + 0.5))) ^ 2 + (rx * sin(turn * (k + 0.5))) ^ 2)",
+        "ax = select(eq(k, half), -bx, ry * cos(turn * (k + 0.5)) / an)",  # the edge after; the mirror image at the crown
+        "ay = select(eq(k, half), by, rx * sin(turn * (k + 0.5)) / an)",
+        "ox = (bx + ax) / (1 + bx * ax + by * ay)",
+        "oy = (by + ay) / (1 + bx * ax + by * ay)",
+        "px = select(eq(k, half), 0, rx * cos(turn * k) - cx)",
+        "py = ry * sin(turn * k)"
+    ]
+
+    # Half the outline's length, what it grows by for a metre the jambs and the head move out, and how far the outline moves in
+    # before an edge closes: the last point of a list has the sums and the least value over the edges.
+    def measure(y, half):
+        points = shape.formula_points((1100, y), {**form.take("a", "rx", "cx", "ry", "sweep", "tall"), "half": ("int", half)}, ["int k = i"] + head_point + [
+            "edge = sqrt((px - last_x) ^ 2 + (py - last_y) ^ 2)",
+            "more = ((ox - last_ox) * (px - last_x) + (oy - last_oy) * (py - last_y)) / max(edge, 0.000001)",
+            "length = select(eq(k, 0), a + tall, length + edge)",
+            "growth = select(eq(k, 0), 1 + oy, growth + more)",
+            "room = select(eq(k, 0), min(a, tall / (1 + oy)), min(room, edge / max(more, 0.000001)))",
+            "last_x = px",
+            "last_y = py",
+            "last_ox = ox",
+            "last_oy = oy",
+            "if eq(i, n - 1): length; growth; room"
+        ], count=shape.formulas((780, y), {"half": ("int", half)}, ["int points = half + 1"], width=260)["points"], width=700)
+        return shape.part_node("point_at", (1860, y), {"points": points}, index=-1)
+
+    coarse = measure(0, form["half"])
+    fine = measure(1100, form["fine"])
+
+    # The surround keeps its sizes where the jambs and the header are 0.32 m wide and the sill 0.38 m high; the sill slopes down over
+    # a wider splay.
+    sizes = shape.formulas((2160, 0), {"length": length, "height": height, "thickness": thickness, "opening_width": opening_width, "opening_height": opening_height,
+                                       "sill": sill_height, **form.take(flat="bool", corners="int"), "room": (coarse, "z"), "half_outline": (fine, "x"),
+                                       "growth": (fine, "y")}, [
+        "jamb = single(0.5 * single(length - opening_width))",                 # single(): the checks print it and the header
+        "header = single(single(height - sill) - opening_height)",
+        "scale = min(1, min(jamb, header) / 0.32)",
+        "low = min(1, sill / 0.38)",
+        "half_length = 0.5 * length",
+        "start = -half_length",
+        "front = 0.5 * thickness",
+        "behind = -front",
+        "reveal = min(0.054 * scale, 0.28 * thickness)",
+        "cut = min(0.03 * scale, 0.16 * thickness)",                           # the groove's depth
+        "girth = select(flat, 0, 2) * (half_outline + growth * 0.22 * scale + 0.28 * low)",   # of the outermost ring; 0 measures the ring
+        "casing = min(0.05, 0.4 * room)",
+        "embed = 0.2 * casing",                                                # the casing's outer edge inside the wall
+        "casing_depth = min(0.03, 0.5 * (front - reveal))",
+        "casing_girth = select(flat, 0, 2) * (half_outline + growth * embed + embed)",
+        "int surround_points = 10 * corners"
+    ], width=620)
+
+    # A ring of the outline: the jambs and the head moved out by d, the sill by ds.
+    def ring_points(position, inputs, rows, count):
+        return shape.formula_points(position, {**outline, "sill": sill_height, **inputs}, rows + [
+            "bool mirrored = select(flat, eq(j, 3), gt(j - 2, half))",
+            "int k = select(flat, 0, select(mirrored, 2 * half - (j - 2), j - 2))"
+        ] + head_point + [
+            "x = select(lt(j, 2), a + d, px + d * ox)",
+            "select(or(eq(j, 0), mirrored), -x, x); select(lt(j, 2), sill - ds, spring + py + d * oy); z"
+        ], count=count, around=form["corners"], width=760)
+
+    # The surround is an open loft through the wall: the front's five rings from the outermost in, then the back's out again. Ring q
+    # from the opening: the reveal's edge, the splay's end on the face, the flat band's, the groove's middle and its end.
+    ring = [
+        "int q = select(lt(i, 5), 4 - i, i - 5)",
+        "d = scale * select(eq(q, 0), 0, select(eq(q, 1), 0.06, 0.16 + 0.03 * (q - 2)))",
+        "ds = low * select(eq(q, 0), 0, select(eq(q, 1), 0.13, 0.22 + 0.03 * (q - 2)))",
+        "z = select(lt(i, 5), 1, -1) * (front - select(eq(q, 0), reveal, select(eq(q, 3), cut, 0)))"
+    ]
+    ring_sizes = sizes.take("scale", "low", "front", "reveal", "cut")
+    surround_points = ring_points((3000, 0), ring_sizes, ring, 10)
+    # Along, a band is as long as its longest cell, that at a square corner; the wall has its slot to the groove's middle.
+    along = shape.formula_profile((3000, 1000), ring_sizes, ring + [
+        "more = sqrt((d - last_d) ^ 2 + max((d - last_d) ^ 2, (ds - last_ds) ^ 2) + (z - last_z) ^ 2)",
+        "t = select(eq(i, 0), 0, t + more)",
+        "last_d = d",
+        "last_ds = ds",
+        "last_z = z",
+        "t; 0; select(or(eq(i, 1), eq(i, 9)), 0, 1)"
+    ], count=10)
+    shape.widths[along] = 620
+    surround = shape.part_node("loft", (3900, 0), {"points": surround_points, "ring points": form["corners"], "profile": along, "around length": sizes["girth"]},
+                               first_end="open", last_end="open", along="profile", hard_rings="or(eq(i, 0), eq(i, n - 1))")
+
+    # The wall around it on the surround's outermost rings: fans about the top corners, a quad under the sill, and the four ends. The
+    # wall's corners follow the rings: bottom left, bottom right, top right, top left, the front's and the back's of each in turn.
+    wall_points = shape.formula_points((3900, 1000), {"half_length": sizes["half_length"], "height": height, "front": sizes["front"]}, [
+        "x = select(or(eq(i, 0), eq(i, 3)), -half_length, half_length)",
+        "y = select(lt(i, 2), 0, height)",
+        "x; y; front",
+        "x; y; -front"
+    ], before=surround_points, count=4, width=560)
+    cells = shape.formulas((3900, 1500), form.take(corners="int", crown="int", left="int"), [
+        "int per = crown + corners - left + 3",                                # facets of a side
+        "int facets = 2 * per"
+    ], width=360)
+    wall = shape.faces((4600, 1000), wall_points, form.take(flat="bool", corners="int", crown="int", left="int") | cells.take(per="int"), [
+        "int back = floor(i / per)",
+        "int f = i % per",                                                     # under the sill, the right end's, fans, the top's, fans, the left end's
+        "bool top = eq(f, crown + 1)",
+        "bool last = eq(f, per - 1)",
+        "bool beyond = gt(f, crown + 1)",
+        "int o = 9 * corners * back",                                          # the side's ring, and the wall's corners w, w + 2, w + 4, w + 6
+        "int w = 10 * corners + back",
+        "int a = o + select(beyond, left + f - crown - 2, f - 1)",             # a fan's edge of the ring, from a to b
+        "int b = o + (a - o + 1) % corners",
+        "int peak = o + crown",
+        "if eq(f, 0): w; select(back, o, w + 2); o + 1; select(back, w + 2, o)",
+        "if eq(f, 1): w + 2; select(back, o + 1, w + 4); select(back, w + 4, o + 1)",
+        "if and(gt(f, 1), not(or(top, last))): w + select(beyond, 6, 4); select(back, a, b); select(back, b, a)",
+        "if and(top, flat): w + 4; select(back, peak, w + 6); peak + 1; select(back, w + 6, peak)",
+        "if and(top, not(flat)): w + 4; select(back, peak, w + 6); select(back, w + 6, peak)",
+        "if last: w + 6; select(back, o, w); select(back, w, o)",
+        "if eq(i, n - 1): w + 1; w + 2; w + 4; w + 3",                         # the ends: +x, -x, the top and the bottom; w is the back's
+        "if eq(i, n - 1): w - 1; w + 5; w + 6; w",
+        "if eq(i, n - 1): w + 5; w + 3; w + 4; w + 6",
+        "if eq(i, n - 1): w - 1; w; w + 2; w + 1"
+    ], count=cells["facets"], width=700, map="planar")
+    shape.weld((5400, 0), surround, wall, node=shape.part)
+
+    # The casing in the middle of the wall: a loop of four rings around the opening, its outer edge inside the wall.
+    casing_points = ring_points((3000, 1900), sizes.take("casing", "embed", "casing_depth"), [
+        "d = select(or(eq(i, 0), eq(i, 3)), embed, -casing)",
+        "ds = d",
+        "z = select(lt(i, 2), casing_depth, -casing_depth)"
+    ], 4)
+    casing = shape.part_node("loft", (3900, 1900), {"points": casing_points, "ring points": form["corners"], "around length": sizes["casing_girth"]},
+                             first_end="loop", last_end="loop", slot=2)
+
+    # Mullions stand on the sill and end in the wall over the head.
+    bar_sizes = sizes.take("casing", "embed", "casing_depth")
+    with shape.for_each((3000, 2900), "Mullions", "box", mullions, bars=("int", mullions), **form.take("a", "rx", "cx", "ry", "spring"), sill=sill_height, **bar_sizes) as each:
+        at = each.formulas([
+            "x = a * (2 * i + 1 - bars) / (bars + 1)",
+            "bar = 0.7 * casing",
+            "left = x - bar / 2",
+            "right = x + bar / 2",
+            "low = sill - embed",
+            "over = (max(abs(x) - bar / 2, 0) + cx) / rx",                    # the cosine of the head's angle there
+            "high = spring + ry * sqrt(max(1 - over * over, 0)) + embed",
+            "front = 0.75 * casing_depth",
+            "back = -front"
+        ], width=460)
+        shape.box((1100, 340), (at["left"], at["low"], at["back"]), (at["right"], at["high"], at["front"]), node=each.part, map_mode="along", map_axis="y", slot=2)
+        shape.placed[each.output] = (1440, 340)
+    upright = each.node
+    # Transoms share the height; under a curved head the highest lies under the springing line.
+    share = shape.formulas((2160, 3700), {"sill": sill_height, "casing": sizes["casing"], "transoms": ("int", transoms), **form.take("tall", flat="bool")}, [
+        "pace = tall / max(transoms + flat, 1)",
+        "first = sill + pace - select(flat, 0, 0.35 * casing)"
+    ], width=460)
+    with shape.for_each((3000, 3700), "Transoms", "box", transoms, a=form["a"], **share.take("pace", "first"), **bar_sizes) as each:
+        at = each.formulas([
+            "bar = 0.7 * casing",
+            "y = first + pace * i",
+            "low = y - bar / 2",
+            "high = y + bar / 2",
+            "right = a + embed",
+            "left = -right",
+            "front = 0.55 * casing_depth",
+            "back = -front"
+        ], width=460)
+        shape.box((1100, 340), (at["left"], at["low"], at["back"]), (at["right"], at["high"], at["front"]), node=each.part, map_mode="along", map_axis="x", slot=2)
+        shape.placed[each.output] = (1440, 340)
+    level = each.node
+
+    shape.shape_output(
+        (6500, 0), (6100, 0), shape.part,
+        id="architecture.window_wall", kit="architecture", display_name="Wall with window opening",
+        description="Wall along X with a window opening at its center: a surround of a splayed reveal, a band and a groove on both "
+                    "faces over a sloping sill, a flat, round or pointed head, and a casing with mullions and transoms in the "
+                    "middle of the wall. Ends, top and bottom meet plain walls.",
+        tags=["obstacle", "wall", "window", "tiles", "size:4x1"], material_slots=["wall", "trim", "wood"], collision="triangle_mesh",
+        mirror_planes=["x", "z"], seam_sides=["-x", "+x", "-y", "+y"]
+    )
+    shape.show_parts(casing, upright, level)
+    run = {"types": ["generic", "wall"]}
+    x, y = 5700, 700
+    connectors = {
+        "start": shape.connector((x, y), "start", SIDES["-x"], at=("x", sizes["start"]), **run),
+        "end":   shape.connector((x, y + 210), "end", SIDES["+x"], at=("x", sizes["half_length"]), **run),
+        "base":  shape.connector((x, y + 420), "base", SIDES["-y"], up=(0.0, 0.0, 1.0), types=["wall-floor"]),
+        "top":   shape.connector((x, y + 630), "top", SIDES["+y"], up=(0.0, 0.0, 1.0), at=("y", height), types=["generic", "rail"], rail_end="host")
+    }
+    shape.connector((x, y + 840), "front", SIDES["+z"], at=("z", sizes["front"]))
+    shape.connector((x, y + 1050), "back", SIDES["-z"], at=("z", sizes["behind"]))
+    wall_supplies(shape, connectors, length, height, thickness)
+    wall_properties(shape, length, height, thickness)
+    shape.detail_count(segments)
+
+    for n, (what, room) in enumerate((("beside", sizes["jamb"]), ("above", sizes["header"]))):
+        shape.check((x, y + 1300 + 300 * n), "combination", "less", f"the opening leaves {{a}} m of wall {what} it, less than {{b}} m", room, 0.15)
+    # A sill the agent climbs makes the window a doorway, which then has to fit the agent.
+    agent = shape.add("agent", (4900, 2700))
+    doorway = shape.formulas((5200, 2700), {"sill": sill_height, "climb": (agent, "max climb")}, ["bool doorway = le(sill, climb)"], width=300)
+    for n, (what, than, size, need) in enumerate((("width", "narrower", opening_width, CLEAR_WIDTH), ("height", "lower", opening_height, CLEAR_HEIGHT))):
+        check = shape.check((x, y + 1900 + 300 * n), "walkability", "less", f"opening {what} {{a}} m is {than} than the agent's {{b}} m", size, (agent, need))
+        shape.link(doorway["doorway"], check, "only if")
+
+    for side in ("+x", "-x"):
+        shape.handle(length, side)
+    shape.handle(height, "+y", "from_base")
+    for side in ("+z", "-z"):
+        shape.handle(thickness, side, at=(0.12, 0.5, 0.5))        # beside the opening
+    for side in ("+x", "-x"):
+        shape.handle(opening_width, side, "inside", kind="line", at=(0.5, 0.5, 1.0))
+    shape.from_base_handle(sill_height, "+y", at=(0.5, 0.5, 1.0))
+    shape.from_base_handle(opening_height, "+y", at=(0.5, 0.5, 1.0), starts_at=sill_height)
+    return shape
+
+
+AUTHORS = {"architecture.window_wall": author_window_wall, "architecture.roof": author_roof, "architecture.arch": author_arch, "architecture.spiral_stairs": author_spiral_stairs, "architecture.battlement": author_battlement, "architecture.stairs": author_stairs_with_walls, "architecture.entablature": author_entablature, "architecture.pediment": author_pediment, "architecture.stone_lantern": author_stone_lantern, "architecture.door_wall": author_door_wall, "architecture.stepped_platform": author_stepped_platform, "architecture.bridge_deck": author_bridge_deck, "architecture.railing": author_railing, "architecture.torii": author_torii, "architecture.buttress": author_buttress, "architecture.wall": author_wall, "architecture.pillar": author_pillar, "architecture.opening_wall": author_opening_wall, "architecture.timber_bay": author_timber_bay}

@@ -67,6 +67,7 @@ constexpr int      garland_count_min  = 3;
 constexpr int      garland_count_max  = 24;
 constexpr int      garland_round      = 6;     // points around a bulb and a paper lantern
 constexpr float    garland_lamp       = 0.07f; // size of the lamp under a garland of flags
+constexpr float    garland_widest     = 0.9f;  // of the pitch: a bulb or a paper lantern is no wider, so two never touch
 
 enum class Garland_item : unsigned int { bulb = 0, flag, paper_lantern };
 
@@ -93,13 +94,13 @@ public:
         pitch = span / static_cast<float>(count + 1);
         wire  = std::clamp(0.003f * span, 0.006f, 0.012f);
         if (item == Garland_item::bulb) {
-            size  = std::clamp(0.45f * pitch, 0.04f, 0.1f);
+            size  = std::min(std::clamp(0.45f * pitch, 0.04f, 0.1f), garland_widest * pitch); // as wide as its size
             depth = 1.5f * size;
         } else if (item == Garland_item::flag) {
             size  = std::min(0.42f * pitch, 0.3f);
             depth = 1.8f * size;
         } else {
-            size  = std::clamp(0.45f * pitch, 0.05f, 0.16f);
+            size  = std::min(std::clamp(0.45f * pitch, 0.05f, 0.16f), garland_widest * pitch / 1.6f); // 1.6 sizes wide
             depth = 1.6f * size;
         }
         // The lowest point: the item nearest the middle, or the lamp under the flags.

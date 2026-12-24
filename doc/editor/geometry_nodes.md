@@ -620,7 +620,8 @@ the create menu. **Output** contains the mesh and raymarch outputs.
   `switch_profile` picks one. Rows are edited on the canvas or in the JSON.
   `formula_profile` gives rows of formulas ("Formula profile" below).
 - **Point lists**: `formula_points` gives points in space by rows of formulas
-  ("Formula points" below), on the `points` pins of `distribute`.
+  ("Formula points" below), on the `points` pins of `distribute`; `point_at` gives
+  one of them as numbers ("Point at" below).
 - **Normal style**: a geometry payload says whether its corner normals fit its
   surface (`Geometry_payload::normal_style`). `part_to_geometry` sets corner
   normals; transform, passthrough, realize and a join of like geometry keep
@@ -752,6 +753,20 @@ the points of `before`, at most 4096.
   below it; the rule of the index before is for rows without `j` alone.
 - The payload is the `Point_cloud` of `distribute`, without normals, so
   `instance` takes the list too. A list is not written once it is on a pin.
+
+### Point at
+
+The `point_at` node gives the `x`, `y` and `z` of one point of a list as numbers.
+`index` counts from 0, and below 0 from the end: -1, its default, is the last.
+
+- It reads what a list has carried to its last index: a sum, or the least or
+  greatest value over the rows. The list gives that as its one point, up to three
+  numbers: `if eq(i, n - 1): length; least; 0`.
+- Several results, such as a sum for each strake of a hull, are a point each, read by a
+  node with its `index` each; the rows of another list read many as the profile of `over`.
+- Without a list, or with an index the list has not, it has no output and a
+  warning (`get_evaluation_problem()`), which refuses a level kit shape at those
+  values. An index that is no whole number is refused.
 
 ### Lofts, sweeps and bored plates
 

@@ -77,22 +77,17 @@ are under "Decisions".
 
 ### Next steps
 
-60 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+63 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
 Units 0 to 6 are built (0 to 5 reviewed by Fable), and the first batch of unit 7. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
 1. **Units 7 to 11**; the Fable review of unit 6 comes with that of unit 7. The shapes that remain
    are those of `shape.id` in `src/editor/level/*.cpp` without a file in
-   `res/editor/kit_shapes/`. Four of unit 5's list wait:
+   `res/editor/kit_shapes/`. Three of unit 5's list wait:
    - `architecture.tower` for a block of its wall (unit 7);
    - `traversal.rope_bridge` and `ruin.broken_pillar` for unit 8: their
-     generators draw random numbers;
-   - `light.garland`: its original has two vertices that almost meet with bulbs
-     or paper lanterns on a 1 m span of 24 (`get_kit_near_miss_shapes()`), and
-     the checks refuse a near miss in a file's shape. The garland's mesh has to
-     change first, in its C++ shape ("Kit shapes with two vertices that almost
-     meet" in `doc/plans/open_items/level_kit.md`).
+     generators draw random numbers.
 
 The brief of a batch in short: about eight shapes per `sonnet` coder; port only
 with nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, the
@@ -140,19 +135,15 @@ disk.
    - By a reading of the generators, not yet by files, the nodes cover for unit 5: the torii's beams, the barrel, the string course, plinth and coping of the tower, the bridge deck's arch band, the railing's posts, the stepped platform, the stone lantern's cap and ridges, the bevel gear's teeth, spring, worm, washer, nut, cam and camshaft; and for others the garland's and the rope bridge's ropes and the broken arch and pillar.
    - Not built, since nature alone uses them (units 9 and 10): open and paired lofts, alternating cells, smooth lofts, slots of cells, a closed sweep.
 5. **16 ring and path shapes:** tower, railing, bridge deck, torii, barrel, spring, nut, worm and others.
-   - built: `machine.washer`, `nut`, `cam`, `camshaft`, `bevel_gear`, `spring`, `worm`; `prop.barrel`; `architecture.torii`, `railing`, `bridge_deck`, `stepped_platform`; `ruin.broken_arch`.
+   - built: `machine.washer`, `nut`, `cam`, `camshaft`, `bevel_gear`, `spring`, `worm`; `prop.barrel`; `architecture.torii`, `railing`, `bridge_deck`, `stepped_platform`; `ruin.broken_arch`; `light.garland`.
 6. **`faces`:** facets over point lists, with shared points, hard edges and mapping, and `weld` (D4), built. Pilots: `architecture.door_wall`, `stone_lantern`. By a reading of the generators the nodes cover, for unit 7:
    - `faces` alone: `basic.wedge`, `basic.stairs`; with boxes, lofts and extrusions: `architecture.battlement`, `pediment` (rows of `hard`), `entablature` (`first_edge`), `stairs` (the flight's body), `machine.bolt` (the helix is `given`);
    - `faces` and `weld`: `architecture.arch` (four `faces`, the vault's coordinates `given`), `roof` (hip and pyramid `unrolled`);
    - without `faces`: the spiral stairs, and the column's orders but the one with leaves.
 7. **15 hand-built shapes:** arch, roof, window wall, column, both stairs, boat, bolt and others. The stairs fitting tool keeps its C++ step calculation.
-   - built: `basic.stairs`, `wedge`; `architecture.arch`, `battlement`, `pediment`, `entablature`, `spiral_stairs`, `stairs`; `machine.bolt`. The `faces` and `weld` of the arch and the bolt have the `edges` choice `named`;
-   - waits for its C++ mesh, as the garland does: `architecture.roof`. On a hip roof whose `curve` is just above 0 the pieces
-     of a hip cap are all but in line, and the corners of two of them lie about 1e-6 m apart, which the checks refuse in a
-     file's shape. Its graph of `faces`, `loft` and `box` nodes matched the C++ shape and is not in the repository;
-   - open: the window wall, column, boat, tower and the other hand-built shapes. Still missing, by the same reading:
+   - built: `basic.stairs`, `wedge`; `architecture.arch`, `battlement`, `pediment`, `entablature`, `roof`, `spiral_stairs`, `stairs`, `window_wall` (its sums by `point_at`); `machine.bolt`. The `faces` and `weld` of the arch and the bolt have the `edges` choice `named`;
+   - open: the column, boat, tower and the other hand-built shapes. Still missing, by the same reading:
    - `architecture.tower`: a block for its wall. It sorts the corners, door jambs and slit jambs of two rings by angle and joins rings of unequal counts by triangles; the rest are lathes, lofts, boxes and `faces`;
-   - `architecture.window_wall`: a sum or a least value over the rows of a list as a number, for the length of its fine outline and the least room around it;
    - `harbour.boat`: texture lengths over a grid, summed along each strake with the greatest of a band;
    - `architecture.column`: the order with leaves waits for the leaf node (unit 9).
 8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"). To compare a graph with it exactly, the draws of the generators go through one source that the comparison alone switches to the keyed form of the `random` node.

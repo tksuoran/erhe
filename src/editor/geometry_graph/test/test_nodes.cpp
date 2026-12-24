@@ -18,6 +18,7 @@
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
 
+#include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -717,7 +718,7 @@ TEST(Geometry_graph_nodes, formulas_read_ints_bools_and_the_components_of_a_vec3
 TEST(Geometry_graph_nodes, a_node_tells_what_parameters_it_refused_until_it_changes)
 {
     Test_graph test;
-    for (const char* const type : {"formulas", "formula_profile", "formula_points", "extrusion", "loft", "sweep", "bored_plate", "faces", "weld", "check", "box", "lathe", "shape_output"}) {
+    for (const char* const type : {"formulas", "formula_profile", "formula_points", "point_at", "extrusion", "loft", "sweep", "bored_plate", "faces", "weld", "check", "box", "lathe", "shape_output"}) {
         Geometry_graph_node& node = test.add(type);
         EXPECT_EQ(node.get_refused_parameters(), "") << type;
         node.read_parameters({{"no_such_field", 1}});
@@ -822,6 +823,73 @@ TEST(Geometry_graph_nodes, links_of_formulas_follow_their_names)
     EXPECT_EQ(get_both(), (glm::vec2{10.0f, 20.0f}));
 }
 
+// The sum and the least value a list carries to its last index are numbers for a node after it.
+TEST(Geometry_graph_nodes, a_point_of_a_list_gives_its_coordinates)
+{
+    Test_graph           test;
+    Geometry_graph_node& list  = test.add("formula_points", {{"count", 5}, {"rows", {
+        "size = abs(i - 3) + 1", "sum = sum + size", "least = select(eq(i, 0), size, min(least, size))", "sum; least; i"
+    }}});
+    Geometry_graph_node& index = test.add("integer", {{"value", 1}});
+    Geometry_graph_node& last  = test.add("point_at");
+    Geometry_graph_node& other = test.add("point_at", {{"index", 4}});
+    Geometry_graph_node& twice = test.add("math", {{"operation", static_cast<int>(Math_node::Math_operation::multiply)}, {"b", 2.0f}});
+    const auto get_point = [](const Geometry_graph_node& node) { return glm::vec3{node.get_output(0).get_float(), node.get_output(1).get_float(), node.get_output(2).get_float()}; };
+    test.connect(list,  last,  0);
+    test.connect(list,  other, 0);
+    test.connect(last,  twice, 0);
+    test.graph.evaluate();
+    EXPECT_EQ(get_point(last),  (glm::vec3{12.0f, 1.0f, 4.0f})); // -1 is the last
+    EXPECT_EQ(get_point(other), (glm::vec3{12.0f, 1.0f, 4.0f}));
+    EXPECT_EQ(twice.get_output(0).get_float(), 24.0f);
+    test.connect(index, other, 1);
+    other.mark_dirty();
+    test.graph.evaluate();
+    EXPECT_EQ(get_point(other), (glm::vec3{7.0f, 3.0f, 1.0f})); // the link, not the field
+    const std::string before = last.dump_parameters();
+    last.read_parameters({{"index", -5}});
+    test.graph.evaluate();
+    EXPECT_EQ(get_point(last), (glm::vec3{4.0f, 4.0f, 0.0f}));
+    last.read_parameters(nlohmann::json::parse(before)); // an undo
+    test.graph.evaluate();
+    EXPECT_EQ(get_point(last), (glm::vec3{12.0f, 1.0f, 4.0f}));
+}
+
+TEST(Geometry_graph_nodes, a_point_that_is_not_there_gives_no_output_and_says_why)
+{
+    Test_graph           test;
+    Geometry_graph_node& list = test.add("formula_points", {{"count", 3}, {"rows", {"i; 0; 0"}}});
+    Geometry_graph_node& node = test.add("point_at");
+    const auto expect_problem = [&test, &node](const std::string& problem) {
+        test.graph.evaluate();
+        EXPECT_EQ(node.get_evaluation_problem(), problem);
+        EXPECT_EQ(node.get_warnings().size(), problem.empty() ? 0u : 1u);
+        for (std::size_t i = 0; i < 3; ++i) {
+            EXPECT_EQ(node.get_output(i).has_value(), problem.empty()) << i;
+        }
+    };
+    expect_problem("there is no list of points");
+    test.connect(list, node, 0);
+    node.mark_dirty();
+    expect_problem("");
+    for (const int index : {3, -4, std::numeric_limits<int>::max(), -std::numeric_limits<int>::max()}) {
+        node.read_parameters({{"index", index}});
+        expect_problem(fmt::format("the list has 3 points and none at {}", index));
+    }
+    node.read_parameters({{"index", 2}});
+    expect_problem("");
+    list.read_parameters({{"count", 0}});
+    expect_problem("the list has 0 points and none at 2");
+    list.read_parameters({{"count", 3}, {"rows", {"1 / i; 0; 0"}}});
+    expect_problem("there is no list of points");
+    for (const nlohmann::json& bad : {nlohmann::json{{"index", 1.5f}}, nlohmann::json{{"index", "last"}}, nlohmann::json{{"point", 1}}}) {
+        EXPECT_FALSE(node.refuse_parameters(bad).empty()) << bad;
+        node.read_parameters(bad);
+        EXPECT_NE(node.get_refused_parameters(), "") << bad;
+        EXPECT_EQ(node.dump_parameters(), nlohmann::json({{"index", 2}}).dump()) << bad;
+    }
+}
+
 TEST(Geometry_graph_nodes, links_of_a_formula_profile_follow_its_inputs)
 {
     Test_graph           test;
@@ -869,6 +937,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"repeat",       {{"count", 12}}},
         {"formula_profile", {{"rows", {"a + i; b", "0.5; n; 2"}}, {"count", 3}, {"inputs", {{{"name", "a"}, {"value", 0.5f}}, {{"name", "b"}, {"type", "int"}, {"value", 2}}}}}},
         {"formula_points", {{"rows", {"int k = i % 2", "if k: a + p.x; j; m"}}, {"count", 3}, {"around", 5}, {"inputs", {{{"name", "a"}, {"value", 0.5f}}}}}},
+        {"point_at",     {{"index", -3}}},
         {"loft",         {{"ring_points", 6}, {"first_end", "point"}, {"last_end", "open"}, {"first_point", {1.0f, 2.0f, 3.0f}}, {"last_point", {4.0f, 5.0f, 6.0f}}, {"map", "along"},
                           {"around", "widest_cell"}, {"around_length", 2.5f}, {"along", "profile"}, {"seam_point", 3}, {"cells", "1 + j % 2"}, {"hard_rings", "eq(i, 1)"}, {"hard_lines", "eq(j, 0)"},
                           {"pieces", {{0, "i+1", 3}}}, {"piece_count", 2}, {"slot", 1}, {"first_slot", 2}, {"last_slot", -1}}},

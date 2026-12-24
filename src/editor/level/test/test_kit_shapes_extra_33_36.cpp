@@ -170,6 +170,21 @@ TEST_P(Kit_garland_items, every_count_passes_at_the_corners_with_every_slot)
     }
 }
 
+// What hangs side by side stands apart, also where the least size of an item is as wide as the pitch.
+TEST_P(Kit_garland_items, crowded_items_stand_apart)
+{
+    const Kit_shape_definition& garland = get_shape("light.garland");
+    for (const int count : {12, 18, 24}) {
+        for (const float pitch : {0.04f, 0.0444f, 0.06f, 0.08f, 0.0889f}) {
+            Kit_parameter_values values = explicit_enum(garland, "item", GetParam(), 1);
+            ASSERT_TRUE(values.set_int("count", count));
+            ASSERT_TRUE(values.set_float("span", std::max(1.0f, pitch * static_cast<float>(count + 1))));
+            const Kit_mesh_report report = editor::check_kit_shape(values);
+            EXPECT_TRUE(report.is_valid()) << values.to_canonical_text() << " " << describe(report);
+        }
+    }
+}
+
 // The wire, four ribbon ends, and the items: a bulb in a socket, a flag (and one lamp of three parts under them all),
 // a paper lantern on a cord under a cap. The lowest item hangs on the ground plane, the wire's ends are the
 // connectors, and the wire's middle hangs under them by the sag.

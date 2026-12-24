@@ -547,7 +547,7 @@ def section_part_nodes():
     a property write, the previews, and a group made of them, which writes and reads each node."""
     S = "part-nodes"
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
-    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "faces": "Parts", "weld": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
+    expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "point_at": "Values", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "faces": "Parts", "weld": "Parts", "geometry_part": "Parts", "switch_part": "Switch", "switch_profile": "Switch"}
     check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
 
     def bounds(scene, carrier):
@@ -608,6 +608,17 @@ def section_part_nodes():
     set_param(path, {"rows": ["x = x + i", "x; 0.1 * i; 0"], "count": 5})
     connect(path, 0, sweep, 1)
     connect(sweep, 0, swept, 0)
+    end = add_node("point_at")["id"]
+    check(S, "a point of no list has no value", "there is no list of points" in str(warnings(end)), str(warnings(end)))
+    connect(path, 0, end, 0)
+    carried = lambda: [payload.get("value") for payload in node_by_id(get_graph(), end)["output_payloads"]]
+    check(S, "the last point of a list gives the sum as a number", carried()[0] == 10.0 and not warnings(end), f"{carried()}, {warnings(end)}")
+    set_param(end, {"index": 2})
+    check(S, "a point by its number", carried()[0] == 3.0, str(carried()))
+    set_param(end, {"index": 5})
+    check(S, "a point past the list is told", "the list has 5 points and none at 5" in str(warnings(end)) and carried() == [None] * 3, f"{warnings(end)}, {carried()}")
+    undo(2)
+    check(S, "undo gives the last point back", carried()[0] == 10.0 and not warnings(end), f"{carried()}, {warnings(end)}")
     check(S, "a wire is swept along points that carry a sum", geometry_counts(swept) == (5 * 4, 4 * 4 + 2) and not warnings(sweep), f"{geometry_counts(swept)}, {warnings(sweep)}")
     set_param(sweep, {"side_scale": 0.1})
     check(S, "a sweep that is inside out is told", "inside out" in str(warnings(sweep)), str(warnings(sweep)))
@@ -619,11 +630,11 @@ def section_part_nodes():
     set_param(plate, {"bore": 2.0})
     check(S, "a bore wider than its plate is told", "The bore reaches the point 1" in str(warnings(plate)), str(warnings(plate)))
     undo()
-    for node_id, field, value in ((rings, "rows", ["1; 2"]), (rings, "rows", ["a = a + j", "a; 0; 0"]), (loft, "cells", "k"), (loft, "hard_rings", "j"), (sweep, "along", "far"), (plate, "slot", 16)):
+    for node_id, field, value in ((rings, "rows", ["1; 2"]), (rings, "rows", ["a = a + j", "a; 0; 0"]), (loft, "cells", "k"), (loft, "hard_rings", "j"), (sweep, "along", "far"), (plate, "slot", 16), (end, "index", 1.5)):
         error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {field: value}})
         check(S, f"{field} {value} is refused", error is not None, str(error))
     counts, before = [geometry_counts(node_id) for node_id in (lofted, swept, plated)], graph_shape()
-    instance = group_selected([outline, rings, loft, path, sweep, rim, plate])
+    instance = group_selected([outline, rings, loft, path, end, sweep, rim, plate])
     check(S, "a group of lofts, sweeps and plates gives the same meshes", [geometry_counts(node_id) for node_id in (lofted, swept, plated)] == counts, str(counts))
     ungroup(instance["id"])
     check(S, "its Ungroup gives the graph back", graph_shape() == before, first_difference(graph_shape(), before))

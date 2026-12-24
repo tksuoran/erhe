@@ -87,7 +87,8 @@ with one `shape_output` node.
 - `formula_points` makes the points of a `loft` or a `sweep` by formulas
   (`doc/editor/geometry_nodes.md` "Formula points"). A value that goes on from one
   index to the next, such as a length summed over stations, is a named row there or
-  in `formula_profile`; the runs of a for-each group share none.
+  in `formula_profile`; the runs of a for-each group share none. `point_at` gives its
+  last value as a number, for a length or a count of another node.
 - `faces` makes facets over the points of one `formula_points`, and `weld` joins
   parts to one skin (`doc/editor/geometry_nodes.md` "Faces"). Without a weld parts
   that meet keep points of their own, which the checks accept at different places
@@ -298,10 +299,10 @@ the last bit of points that nearly coincide.
 
 `architecture.arch`, `architecture.battlement`, `architecture.bridge_deck`, `architecture.buttress`, `architecture.door_wall`,
 `architecture.entablature`, `architecture.pediment`, `architecture.pillar`, `architecture.railing`,
-`architecture.spiral_stairs`, `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`,
-`architecture.wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.crane`,
+`architecture.roof`, `architecture.spiral_stairs`, `architecture.stairs`, `architecture.stepped_platform`, `architecture.stone_lantern`, `architecture.timber_bay`, `architecture.torii`,
+`architecture.wall`, `architecture.window_wall`, `basic.block`, `basic.cylinder`, `basic.floor_slab`, `basic.stairs`, `basic.wedge`, `harbour.crane`,
 `harbour.lighthouse`, `harbour.quay_wall`, `industrial.container`, `industrial.pipe`,
-`industrial.tank`, `industrial.truss`, `industrial.vent`, `light.lamp_post`, `light.lantern`,
+`industrial.tank`, `industrial.truss`, `industrial.vent`, `light.garland`, `light.lamp_post`, `light.lantern`,
 `machine.bearing`, `machine.bevel_gear`, `machine.bolt`, `machine.cam`, `machine.camshaft`,
 `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`, `machine.follower`,
 `machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
@@ -431,6 +432,15 @@ The arch and the spiral stairs, the mean of two runs:
 |---|---|---|
 | spiral stairs | 10.3 | 11.6 |
 | arch | 16.1 | 26.2 |
+
+The window wall (a round head), the garland (paper lanterns) and the roof (a hip
+roof), the mean of two runs or more:
+
+| Shape | C++ | File |
+|---|---|---|
+| window wall | 16.7 | 18.2 |
+| garland | 21.8 | 23.2 |
+| roof | 21.2 | 25.4 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

@@ -28,6 +28,7 @@
 #include "geometry_graph/nodes/mesh_torus_node.hpp"
 #include "geometry_graph/nodes/part_nodes.hpp"
 #include "geometry_graph/nodes/passthrough_node.hpp"
+#include "geometry_graph/nodes/point_at_node.hpp"
 #include "geometry_graph/nodes/random_node.hpp"
 #if defined(ERHE_VOXEL_LIBRARY_OPENVDB)
 #   include "geometry_graph/nodes/sdf_nodes.hpp"
@@ -146,6 +147,7 @@ constexpr Node_type c_node_types[] = {
     { "math",                   &make_node<Math_node> },
     { "expression",             &make_node<Expression_node> },
     { c_formulas_node_type,     &make_node<Formulas_node> },
+    { c_point_at_node_type,     &make_node<Point_at_node> },
     { "compare",                &make_node<Compare_node> },
     { "random",                 &make_node<Random_node> },
     { "frame",                  &make_node<Frame_node> },
