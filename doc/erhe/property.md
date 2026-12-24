@@ -162,7 +162,9 @@ inventory (and the owner's design section when the design changed).
   with the function table `Expression` uses. Evaluating it allocates nothing.
   `single(x)` rounds to a float. `draw(seed, number)` is a draw of
   `erhe::utility::Seeded_random` by its number, from 0 to below 1, in constant
-  time; `has_draw()` tells whether a formula makes one. A seed that is no int or
+  time, and `draw_int(seed, number, count)` the same draw as a whole number
+  from 0 to below `count` (the remainder of its 32 bits). `has_draw()` tells
+  whether a formula makes one. A seed that is no int or
   a number that is no whole number from 0 makes the whole result a NaN,
   `get_problem()` says so, and a formula in which it is constant does not
   compile. `has_name()` tells whether the language has a function or constant of

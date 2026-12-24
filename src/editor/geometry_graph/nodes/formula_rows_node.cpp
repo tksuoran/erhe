@@ -525,7 +525,7 @@ void Formula_rows_node::rows_imgui()
             "%.*s, over the inputs, the indices and the named rows\n"
             "if condition: before it - it is there only where the condition is not 0\n"
             "name = formula - a value for the rows; a row above it, or itself, reads that of the index before, 0 at the first\n"
-            "draw(seed, k) - the draw k of a seed, from 0 to below 1%s",
+            "draw(seed, k) - the draw k of a seed, from 0 to below 1; draw_int(seed, k, c) - the same draw as a whole number below c%s",
             static_cast<int>(m_form.row_form.size()), m_form.row_form.data(),
             has_around() ? "\nA row that depends on j runs after all rows without j and reads their values of this index, wherever they stand" : ""
         );

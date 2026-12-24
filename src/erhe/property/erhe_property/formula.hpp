@@ -2,12 +2,15 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 struct te_expr;
+
+namespace erhe::utility { class Seeded_random; }
 
 namespace erhe::property {
 
@@ -39,18 +42,22 @@ public:
     [[nodiscard]] auto has_draw() const -> bool;
 
 private:
-    // The arguments of a draw() that has none.
+    // The arguments of a draw() or draw_int() that has none.
     class Refused_draw
     {
     public:
-        double seed  {0.0};
-        double number{0.0};
-        bool   is_set{false};
+        double                seed  {0.0};
+        double                number{0.0};
+        std::optional<double> count {}; // of a draw_int() that is refused for it
+        bool                  is_set{false};
     };
 
     Formula() = default;
 
-    static auto draw(void* context, double seed, double number) -> double;
+    // At the draw of that number; notes a refusal in context.
+    static auto make_random(void* context, double seed, double number) -> std::optional<erhe::utility::Seeded_random>;
+    static auto draw       (void* context, double seed, double number) -> double;
+    static auto draw_int   (void* context, double seed, double number, double count) -> double;
 
     std::vector<double> m_values; // what the tree reads; never resized after compile
     Refused_draw        m_refused_draw; // its address is in the tree

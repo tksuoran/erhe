@@ -136,6 +136,29 @@ TEST(Formula, a_draw_is_that_of_the_stream_of_its_seed)
     EXPECT_EQ(compile("draw(5, 2)")->evaluate(std::array<double, 5>{}), formula->evaluate(std::array{5.0, 2.0, 0.0, 0.0, 0.0}));
 }
 
+TEST(Formula, a_whole_draw_is_the_remainder_of_the_bits_of_the_draw)
+{
+    const std::unique_ptr<Formula> formula = compile("draw_int(a, b, c)");
+    ASSERT_NE(formula, nullptr);
+    EXPECT_TRUE(formula->has_draw());
+    for (const uint32_t count : {1u, 2u, 3u, 7u, 1000001u, 4294967295u}) {
+        erhe::utility::Seeded_random random{-7};
+        for (int k = 0; k < 20; ++k) {
+            const double expected = static_cast<double>(random.next_u32() % count);
+            EXPECT_EQ(formula->evaluate(std::array{-7.0, static_cast<double>(k), static_cast<double>(count), 0.0, 0.0}), expected) << k << " of " << count;
+        }
+    }
+    for (const double count : {0.0, -2.0, 2.5, 4294967296.0, std::numeric_limits<double>::quiet_NaN()}) {
+        EXPECT_TRUE(std::isnan(formula->evaluate(std::array{1.0, 0.0, count, 0.0, 0.0}))) << count;
+        EXPECT_NE(formula->get_problem().find("the count is a whole number from 1"), std::string::npos) << formula->get_problem();
+    }
+    EXPECT_TRUE(std::isnan(formula->evaluate(std::array{1.0, -1.0, 2.0, 0.0, 0.0})));
+    EXPECT_NE(formula->get_problem().find("a draw takes a whole number"), std::string::npos);
+    static_cast<void>(formula->evaluate(std::array{1.0, 0.0, 2.0, 0.0, 0.0}));
+    EXPECT_EQ(formula->get_problem(), "");
+    EXPECT_TRUE(Formula::has_name("draw_int"));
+}
+
 TEST(Formula, a_draw_that_is_none_gives_no_number_and_says_why)
 {
     const std::unique_ptr<Formula> hidden = compile("lt(draw(a, b), 2)"); // a comparison with a NaN is 0

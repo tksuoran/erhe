@@ -159,12 +159,13 @@ auto Formula::compile(const std::string_view text, const std::span<const std::st
     formula->m_values.assign(variables.size(), 0.0);
     const std::vector<std::string> names{variables.begin(), variables.end()};
     std::vector<te_variable>       lookup;
-    lookup.reserve(names.size() + std::size(c_functions) + 1);
+    lookup.reserve(names.size() + std::size(c_functions) + 2);
     for (std::size_t i = 0; i < names.size(); ++i) {
         lookup.push_back(te_variable{.name = names[i].c_str(), .address = &formula->m_values[i], .type = TE_VARIABLE, .context = nullptr});
     }
     lookup.insert(lookup.end(), std::begin(c_functions), std::end(c_functions));
     lookup.push_back(te_variable{.name = "draw", .address = reinterpret_cast<const void*>(&Formula::draw), .type = TE_CLOSURE2 | TE_FLAG_PURE, .context = &formula->m_refused_draw});
+    lookup.push_back(te_variable{.name = "draw_int", .address = reinterpret_cast<const void*>(&Formula::draw_int), .type = TE_CLOSURE3 | TE_FLAG_PURE, .context = &formula->m_refused_draw});
     int position = 0;
     formula->m_tree = te_compile(std::string{text}.c_str(), lookup.data(), static_cast<int>(lookup.size()), &position);
     if (formula->m_tree == nullptr) {
@@ -178,7 +179,7 @@ auto Formula::compile(const std::string_view text, const std::span<const std::st
     return formula;
 }
 
-auto Formula::draw(void* const context, const double seed, const double number) -> double
+auto Formula::make_random(void* const context, const double seed, const double number) -> std::optional<erhe::utility::Seeded_random>
 {
     constexpr double c_seed_limit   = 2147483648.0;       // the seeds are the ints
     constexpr double c_number_limit = 9007199254740992.0; // beyond it a double skips whole numbers
@@ -186,15 +187,34 @@ auto Formula::draw(void* const context, const double seed, const double number) 
     const bool is_number = (number >= 0.0)           && (number < c_number_limit) && (number == std::floor(number));
     if (!is_seed || !is_number) {
         *static_cast<Refused_draw*>(context) = Refused_draw{.seed = seed, .number = number, .is_set = true};
-        return std::numeric_limits<double>::quiet_NaN();
+        return std::nullopt;
     }
     erhe::utility::Seeded_random random{static_cast<int>(seed)};
     random.skip(static_cast<uint64_t>(number));
-    return static_cast<double>(random.next_unit());
+    return random;
+}
+
+auto Formula::draw(void* const context, const double seed, const double number) -> double
+{
+    std::optional<erhe::utility::Seeded_random> random = make_random(context, seed, number);
+    return random.has_value() ? static_cast<double>(random->next_unit()) : std::numeric_limits<double>::quiet_NaN();
+}
+
+auto Formula::draw_int(void* const context, const double seed, const double number, const double count) -> double
+{
+    std::optional<erhe::utility::Seeded_random> random = make_random(context, seed, number);
+    if (random.has_value() && !((count >= 1.0) && (count <= 4294967295.0) && (count == std::floor(count)))) {
+        *static_cast<Refused_draw*>(context) = Refused_draw{.seed = seed, .number = number, .count = count, .is_set = true};
+        random.reset();
+    }
+    return random.has_value() ? static_cast<double>(random->next_u32() % static_cast<uint32_t>(count)) : std::numeric_limits<double>::quiet_NaN();
 }
 
 auto Formula::get_problem() const -> std::string
 {
+    if (m_refused_draw.is_set && m_refused_draw.count.has_value()) {
+        return fmt::format("draw_int({}, {}, {}): the count is a whole number from 1", m_refused_draw.seed, m_refused_draw.number, m_refused_draw.count.value());
+    }
     return m_refused_draw.is_set
         ? fmt::format("draw({}, {}): a draw takes a whole number as its seed and a whole number from 0 as its number", m_refused_draw.seed, m_refused_draw.number)
         : std::string{};
@@ -232,7 +252,7 @@ auto Formula::uses(const std::size_t variable) const -> bool
 
 auto Formula::has_draw() const -> bool
 {
-    return any_node(m_tree, [](const te_expr& node) { return (node.type & TE_CLOSURE0) != 0; }); // the one closure there is
+    return any_node(m_tree, [](const te_expr& node) { return (node.type & TE_CLOSURE0) != 0; }); // the draws are the only closures
 }
 
 } // namespace erhe::property
