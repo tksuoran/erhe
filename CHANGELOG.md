@@ -8,6 +8,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-24
+
 ### Programs
 
 The first release: three programs, each complete in its own archive for Windows, macOS 26 and newer (Apple silicon) and
