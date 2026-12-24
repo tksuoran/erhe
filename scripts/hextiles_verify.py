@@ -175,6 +175,7 @@ class Player:
         if not plays_recap:
             self._turn_recap_off()
         self.request_count = 0
+        self.answer_timeout_s = ANSWER_TIMEOUT_S
         self.view = None
         self._write("steps_0.json", [self._next_steps(1)])
         self.log = os.path.join(self.directory, "log.txt")
@@ -207,12 +208,14 @@ class Player:
         self.request_count += 1
         n = self.request_count
         self._write(f"steps_{n}.json", [*steps, {"view": self._path(f"view_{n}.json")}, self._next_steps(n + 1)])
+        # a step with a limit of its own may take that long
+        self.answer_timeout_s = ANSWER_TIMEOUT_S + sum(step.get("timeout_s", 0) for step in steps if isinstance(step, dict))
 
     def receive(self):
         """The view after the last steps."""
         path = self._path(f"view_{self.request_count}.json")
         try:
-            self.view = editor_build.wait_for_json_file(self.process, path, ANSWER_TIMEOUT_S, f"the steps of {self.name}")
+            self.view = editor_build.wait_for_json_file(self.process, path, self.answer_timeout_s, f"the steps of {self.name}")
         except RuntimeError:
             self.print_log_end()
             raise

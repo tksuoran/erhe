@@ -411,13 +411,16 @@ def pictures_of_sea_and_air(new_program):
     p.play({"wait": {"item": "Skip"}})
 
 
+OBSERVED_GAME_TIMEOUT_S = 1200 # four minutes on lavapipe with four cores
+
+
 def pictures_of_observing(new_program):
     p = new_program("observing")
     p.host(role="observer", player_limit=2, turn_limit=60, map="one_land_mass", map_size="64x36", parameters={"seed": 14, "starting_city_count": 4, "protection_turn_count": 2, "max_turn_count": 60})
     p.add_bot(1)
     p.add_bot(2)
     p.play(click("Start", "Host Game"), {"wait": {"replay": True}})
-    p.play(click("Speed", "Replay"), {"wait": {"item": "As they come"}}, click("As they come"), {"wait": {"game_over": True}}, CORNER)
+    p.play(click("Speed", "Replay"), {"wait": {"item": "As they come"}}, click("As they come"), {"wait": {"game_over": True}, "timeout_s": OBSERVED_GAME_TIMEOUT_S}, CORNER)
     p.play(click("Leave Game", "Game"), {"wait": {"item": "Leave"}}, click("Leave"), {"wait": {"item": "Replays"}})
     p.play(click("Replays", "Menu"), {"wait": {"item": "Open"}}, CORNER)
     p.picture("replays", "Replays")
