@@ -860,7 +860,8 @@ TEST(Kit_shape_timing, DISABLED_drag_step)
         {"nature.rock_spire", "height", 3.0f}, {"nature.basalt_columns", "height", 2.0f}, {"nature.cliff", "height", 4.0f},
         {"nature.shore", "length", 4.0f}, {"nature.water", "width", 8.0f}, {"nature.hill", "height", 1.0f}, {"nature.land_mass", "height", 1.0f}, {"nature.dune", "height", 0.7f},
         {"nature.ground_patch", "size", 3.0f}, {"nature.log", "length", 2.0f}, {"nature.shell", "size", 0.3f}, {"nature.blocky_tree", "canopy_size", 2.0f},
-        {"nature.grass_tuft", "height", 0.6f}, {"nature.succulent", "size", 1.0f}, {"nature.palm_shrub", "size", 1.2f}, {"nature.leaf_plant", "height", 1.8f}
+        {"nature.grass_tuft", "height", 0.6f}, {"nature.succulent", "size", 1.0f}, {"nature.palm_shrub", "size", 1.2f}, {"nature.leaf_plant", "height", 1.8f},
+        {"nature.bamboo", "height", 4.0f}, {"nature.palm", "height", 6.0f}, {"nature.palm_clump", "height", 3.0f}
     }) {
         for (const Kit_shape_definition* const shape : {library.get_reference_shape(id), library.find(id)}) {
             std::vector<double>  connector_times;

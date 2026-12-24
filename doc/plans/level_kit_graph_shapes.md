@@ -77,24 +77,17 @@ are under "Decisions".
 
 ### Next steps
 
-101 of the 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
-Units 0 to 9 and batches 10a and 10b are built, 10c but for three shapes, and units 0 to 8 reviewed by Fable with the findings fixed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
+All 104 C++ shapes are graph shapes, and `architecture.opening_wall`.
+Units 0 to 10 are built, and units 0 to 8 reviewed by Fable with the findings fixed. The user's own shapes in `config/editor/kit_shapes/` (untracked) have a
 `part_to_geometry` and a `group_output`; they must go on loading, and are never
 written. In order:
 
-1. **Units 10 and 11**. The shapes that remain
-   are those of `shape.id` in `src/editor/level/*.cpp` without a file in
-   `res/editor/kit_shapes/`: 3, all of `nature`.
-   - The rest of batch 10c: `bamboo`, `palm`, `palm_clump`. Their blocks and nodes are built, and the C++ shapes use them:
-     the cane is a `loft` with `ring weights`, a twig an `extrusion` to a point, its leaves `pointed_leaf`; a palm's trunk, crownshaft and
-     nuts are `tube`, its fronds `leaf`, a fan leaf a `leaf_shell` with a stated image. The entries go into
-     `scripts/kit_shape_authors/nature_plants.py`.
+1. **The Fable review of units 9 and 10.** It includes the limits of size and place that every part node has
+   ("Wrong values" in `doc/editor/geometry_nodes.md`).
    - Near misses of a crown (ruled 2026-12-24, for the user's review): vertices of two separate leaves almost meet by chance.
      `get_kit_near_miss_shapes()` lists the shapes that may have them, as C++ shapes and as files; two vertices of one body are
      refused to these too. `bamboo` is listed.
-   - `check_kit_piece_size()` keeps an extreme size from ending the editor in a fault. The foliage and leaf nodes have it; the loop of
-     `Nature_nodes.a_wrong_value_of_a_leaf_ends_in_a_message` goes over every other part node next.
-   - Then the Fable review of units 9 and 10, and unit 11.
+2. **Unit 11.**
 
 The brief of a batch in short: about eight shapes per `sonnet` coder; port only
 with nodes that exist, one entry per shape in `scripts/kit_shape_authors/`, the
@@ -151,10 +144,10 @@ disk.
 8. **Random by index:** 12 seeded shapes: pier, cargo, rubble, fire, cracked floor and others. A C++ original keeps its draws and its look ("Decisions"), and a graph takes the same draws by their number ("Converting a C++ shape" in `doc/editor/level_kit_graph_shapes.md`), so the two are compared exactly. The draws need no change of a generator; four of them compute in double in part, as the formulas do, where a last bit shows: `ruin.cracked_floor` in all (its corners are made anew), the break of `ruin.broken_wall`, the angle of a tumbled block of `ruin.rubble`, and the angles of the drums of `ruin.broken_pillar`.
    - built: `harbour.buoy`, `cargo`, `mooring`, `pier`; `industrial.antenna`; `prop.signpost`; `light.fire`; `ruin.broken_pillar`, `broken_wall`, `rubble`, `cracked_floor`; `traversal.rope_bridge`. `lathe` has the pin `point scales` for the hoop of the pile cluster.
 9. **Nature nodes**, built: `trunk`, `limb`, `foliage_clump`, `foliage_tier`, `leaf`, `leaf_shell`, `rock_piece`, `wind_branch`, `leaf_coordinate`. Each calls the block of the C++ shapes ("Trees, leaves, rocks and wind" in `doc/editor/geometry_nodes.md`). Pilots, built: `nature.rock`, `nature.tree`, `architecture.column`.
-10. **23 nature shapes**, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
+10. **23 nature shapes**, built, the largest generators (`nature.leaf_plant` reaches about 900 lines with its helpers).
    - built (10a): `nature.bush`, `boulder_cluster`, `stepping_stone`, `rock_arch`, `rock_spire`, `basalt_columns`, `cliff`, with the nodes `stone`, `rock_shaft`, `rock_face`, `grid_solid`, `loft_lengths`, `hex_lattice`, `limit_rise` and the draws of a named stream in formulas (`stream_draw`).
    - built (10b): `nature.hill`, `land_mass`, `water`, `dune`, `ground_patch`, `shore`, `shell`, `log`, `blocky_tree`, with the `cell slots`, `point places`, `ring places` and `all_rings` of `loft`, the node `loft_slope`, the `measure` of `leaf_coordinate` and the weights `ends` of `wind_branch`.
-   - built (10c in part): `nature.grass_tuft`, `succulent`, `palm_shrub`, `leaf_plant`, with the nodes `leaf_arc`, `ribbon`, `frond`, `pointed_leaf`, `stem`, `tube`, the `floor`, image and `flutter` of `leaf_shell` and the `ring weights` of `loft`.
+   - built (10c): `nature.grass_tuft`, `succulent`, `palm_shrub`, `leaf_plant`, `bamboo`, `palm`, `palm_clump`, with the nodes `leaf_arc`, `ribbon`, `frond`, `pointed_leaf`, `stem`, `tube`, the `floor`, image and `flutter` of `leaf_shell` and the `ring weights` of `loft`.
 11. **Remove the C++ originals**, when the user says so ("Decisions"), and the final pass, which does not wait for that.
 
 ### Checks

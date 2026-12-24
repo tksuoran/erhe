@@ -2,6 +2,7 @@
 
 import ast
 import os
+import re
 import struct
 
 WINDOW = "Geometry Graph"
@@ -104,6 +105,11 @@ def rounded_rows(*rows):
         return named + "; ".join(rounded(part.strip()) for part in (rest or head).split(";"))
 
     return [make(row) for row in rows]
+
+
+def float_rows(*rows):
+    """rounded_rows() with the sine, cosine and tangent of a float, for points far from the origin whose small facets show every bit."""
+    return [re.sub(r"\b(sin|cos|tan)\(", r"single_\1(", row) for row in rounded_rows(*rows)]
 
 
 def _to_float(value):

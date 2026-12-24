@@ -1,6 +1,6 @@
 """Kit nature: the plants whose leaves are on a leaf_arc, and the palms."""
 
-from .common import Shape_author, Stream, pick, rounded_rows
+from .common import Shape_author, Stream, float_rows, pick, rounded_rows
 
 GOLDEN = 2.39996323  # radians from one leaf of a spiral to the next
 # The c4 share by the taper, erhe::scene::c_wind_c4_share_taper_*.
@@ -997,4 +997,591 @@ def author_leaf_plant(editor):
     return shape
 
 
-AUTHORS = {"nature.grass_tuft": author_grass_tuft, "nature.leaf_plant": author_leaf_plant, "nature.palm_shrub": author_palm_shrub, "nature.succulent": author_succulent}
+# What a cane of a bamboo has by the count of the canes, up to 4, 8, 12 or more: (sides, joints and one, sprays, leaves of a spray).
+BAMBOO = [(6, 8, 7, 4), (5, 6, 5, 3), (4, 5, 3, 3), (3, 5, 3, 3)]
+
+
+def curve_share(t):
+    """The share of the length of a cane's line up to t: that of a parabola whose slope goes from lean to lean + 2 * arch."""
+    def length(slope):
+        return f"({slope} * sqrt(1 + {slope} * {slope}) + ln({slope} + sqrt(1 + {slope} * {slope})))"
+
+    return [f"slope = lean + 2 * arch * {t}", "end = lean + 2 * arch", f"share = clamp(({length('slope')} - {length('lean')}) / ({length('end')} - {length('lean')}), 0, 1)"]
+
+
+def author_bamboo(editor):
+    draws = Stream("bamboo")
+    shape = Shape_author(editor, "Bamboo", part="loft")
+    shape.image_zoom = 0.6
+    height = shape.length((0, 0), "height", "Height of the tallest cane", 1.5, (1.0, 16.0), (1.0, 4.0, 0.25), scale="wall_heights", by_default=True)
+    culms = shape.seeded_int((0, 420), "culms", "Canes", 6, (3, 16), (3, 16), by_default=True)
+    radius = shape.length((0, 840), "radius", "Radius of the canes' feet", 0.5, (0.1, 4.0), (0.3, 1.0, 0.1))
+    lean = shape.input((0, 1260), name="lean", type="float", default=5.0, description="Outward lean of the outermost canes", unit="degrees", min=0.0, max=20.0,
+                       derive={"min": 0.0, "max": 10.0, "step": 1.0, "by_default": True})
+    cane_width = shape.length((0, 1680), "cane_width", "Width of the thickest cane at its foot", 0.1, (0.03, 0.3), (0.07, 0.14, 0.01), scale="meters")
+    seed = shape.seed((-300, 0))
+
+    # The draws: 0 the turn; of a cane its direction, its reach, but of the first its size, then five more; three for each spray and four
+    # for each of its leaves. So a cane takes 8 and those of its sprays, the first one less.
+    of_canes = [f"select(le(culms, 4), {a}, select(le(culms, 8), {b}, select(le(culms, 12), {c}, {d})))" for a, b, c, d in zip(*BAMBOO)]
+    sizes = shape.formulas((400, 0), {"seed": ("int", seed), "culms": ("int", culms), "lean": lean}, [
+        *(f"int {name} = {value}" for name, value in zip(("own_sides", "joints", "sprays", "leaves"), of_canes)),
+        "int rings = 2 * joints",
+        "int cane_draws = 8 + sprays * (3 + 4 * leaves)",
+        *float_rows(f"turn = {draws.turn(0)}", f"slope = tan({radians('lean')})")
+    ])
+    sides = shape.part_node("detail", (760, 560), {"own": sizes["own_sides"]}, least=3, most=12)
+
+    with shape.for_each((1100, 0), "Canes", "wind_branch", culms, height=height, radius=radius, slope=sizes["slope"], cane_width=cane_width, seed=("int", seed), turn=sizes["turn"],
+                        sides=("int", (sides, "count")), **{name: ("int", sizes[name]) for name in ("joints", "rings", "sprays", "leaves", "cane_draws")}) as each:
+        read = each.inputs
+        foot_x, foot_z = around("azimuth", "reach")
+        cane = each.formulas([
+            "int first = select(i, i * cane_draws, 1)",
+            "int own = first + 2 + gt(i, 0)",
+            *float_rows(
+                "place = sqrt(i / (n - 1))",
+                f"azimuth = turn + {GOLDEN} * i + 0.3 * {draws.signed('first')}",
+                f"reach = radius * place * {draws.between('first + 1', 0.8, 1.0)}",
+                f"size = select(i, {draws.between('first + 2', 0.55, 0.95)}, 1)",
+                f"out = azimuth + 0.5 * {draws.signed('own')}",
+                f"foot_x = {foot_x}",
+                f"foot_z = {foot_z}",
+                "out_x = cos(out)",
+                "out_z = -sin(out)",
+                "tall = height * size",
+                f"thick = 0.5 * cane_width * (0.55 + 0.45 * size) * {draws.between('own + 1', 0.85, 1.0)}",
+                f"lean = slope * (0.35 + 0.65 * place) * {draws.between('own + 2', 0.6, 1.0)}",
+                f"arch = (0.04 + 1.4 * slope) * {draws.between('own + 3', 0.5, 1.0)}",
+                f"phase = {draws.turn('own + 4')}",
+                "band = min(2.4 * thick / tall, 0.3 / joints)",
+                "vec3 root = foot_x; 0; foot_z",
+                "vec3 tip = foot_x + tall * (lean + arch) * out_x; tall; foot_z + tall * (lean + arch) * out_z",
+                "around = 2 * pi * (thick * (1 - 0.7 * (1 / joints - 0.5 * band)) * 1.22)",
+                "leaf_length = min(clamp(0.12 * tall, 0.3, 0.85), 0.2 * tall) * select(lt(leaves, 4), 1.25, 1)"
+            ),
+            f"sway = {SWAY.unit('i')}",
+            "int spray_draw = own + 5"
+        ], width=640, n=("int", each.n), i=("int", each.i))
+        line = cane.take("foot_x", "foot_z", "out_x", "out_z", "tall", "thick", "lean", "arch", "band", "phase")
+
+        # Level rings: at the foot, under and over every joint and at the tip. The bands over the joints are dark.
+        ring_place = [
+            "int joint = floor((i + 1) / 2)",
+            *float_rows("t = select(eq(i, 0), 0, select(eq(i, n - 1), 1, joint / joints + select(eq(i % 2, 1), -0.5, 0.5) * band))")
+        ]
+        joints = ("int", read["joints"])
+        rings = shape.formula_points((1120, 0), {**line, "joints": joints}, [
+            *ring_place,
+            *float_rows(
+                "reach = thick * (1 - 0.7 * t) * select(eq(i, 0), 1, select(eq(i, n - 1), 0.6, select(eq(i % 2, 1), 1.22, 0.96)))",
+                "run = tall * (lean * t + arch * t * t)",
+                "angle = phase + 2 * pi * j / m",
+                "foot_x + run * out_x + reach * cos(angle); tall * t; foot_z + run * out_z - reach * sin(angle)"
+            )
+        ], count=read["rings"], around=read["sides"], width=520)
+        weights = shape.formula_points((1120, 560), {**cane.take("lean", "arch", "band"), "joints": joints}, [*ring_place, *curve_share("t"), "share; 0; 0"], count=read["rings"], width=520)
+        slots = shape.formula_profile((1120, 960), {}, ["0; i; select(gt(i, 0) * eq(i % 2, 0), 1, 0)"], count=read["rings"])
+        loft = shape.part_node("loft", (1760, 0), {"points": rings, "ring points": read["sides"], "profile": slots, "around length": cane["around"], "ring weights": weights})
+        shape.part_node("wind_branch", (2120, 0), {"part": loft, "root": cane["root"], "tip": cane["tip"], "phase": cane["sway"]}, node=each.part)
+
+        # A spray stands on the tip, the others leave the joints below it, two to a joint on opposite sides.
+        with shape.for_each((1760, 1300), "Sprays", "wind_branch", read["sprays"], **line, joints=joints, leaves=("int", read["leaves"]), seed=("int", read["seed"]), leaf_length=cane["leaf_length"],
+                            spray_draw=("int", cane["spray_draw"]), sway=cane["sway"]) as spray:
+            twig = spray.formulas([
+                "int first = spray_draw + i * (3 + 4 * leaves)",
+                "int joint = select(i, max(joints - 1 - floor((i - 1) / 2), 1), joints)",
+                *float_rows(
+                    "t = joint / joints",
+                    f"azimuth = phase + {GOLDEN} * joint + select(eq(i % 2, 0), 0, pi) + 0.6 * {draws.signed('first')}",
+                    f"elevation = select(i, {draws.between('first + 1', 0.45, 0.9)}, {draws.between('first + 1', 1.0, 1.3)})",
+                    f"reach = leaf_length * {draws.between('first + 2', 0.7, 1.1)}",
+                    "at = t - select(i, 0, 0.3 * band)",
+                    "run = tall * (lean * at + arch * at * at)",
+                    "x = foot_x + run * out_x",
+                    "y = tall * at",
+                    "z = foot_z + run * out_z",
+                    "vec3 anchor = x; y; z",
+                    "ahead = reach * (cos(elevation) * cos(azimuth))",
+                    "rise = reach * sin(elevation)",
+                    "aside = reach * (cos(elevation) * -sin(azimuth))",
+                    "far_x = x + ahead",
+                    "far_y = y + rise",
+                    "far_z = z + aside",
+                    "thin = max(0.3 * (thick * (1 - 0.7 * t)), 0.004)",
+                    "vec3 root = foot_x; 0; foot_z",
+                    "vec3 tip = foot_x + tall * (lean + arch) * out_x; tall; foot_z + tall * (lean + arch) * out_z"
+                ),
+                *curve_share("at")
+            ], width=640)
+            foot = shape.formula_profile((1120, 0), twig.take("azimuth", "thin"), float_rows(
+                "angle = azimuth + 2 * pi * (2 - i) / 3", "thin * cos(angle); -(thin * sin(angle))"
+            ), count=3)
+            place = shape.part_node("frame", (1120, 300), {"origin": twig["anchor"]}, form=0)
+            wood = shape.part_node("extrusion", (1500, 0), {"frame": place, "outline": foot, "back": twig["rise"], "point 1": twig["ahead"], "point 2": twig["aside"]}, axis="y", end="point", front=0.0)
+            shape.part_node("wind_branch", (2220, 0), {"part": wood, "root": twig["root"], "tip": twig["tip"], "phase": spray.inputs["sway"], "weight": twig["share"]}, node=spray.part, weights="one")
+
+            # The last leaf goes on from the end of the twig, the others leave it to the left and the right.
+            with shape.for_each((1500, 600), "Leaves", "pointed_leaf", spray.inputs["leaves"], **twig.take("x", "y", "z", "far_x", "far_y", "far_z", "azimuth", first="int"),
+                                seed=("int", spray.inputs["seed"]), leaf_length=spray.inputs["leaf_length"]) as one:
+                leaf = one.formulas([
+                    "int own = first + 3 + 4 * i",
+                    "bool last = eq(i, n - 1)",
+                    *float_rows(
+                        "share = select(last, 0.97, 0.45 + 0.5 * i / (n - 1))",
+                        f"turned = select(last, 0.3 * {draws.signed('own')}, select(eq(i % 2, 0), 1, -1) * {draws.between('own', 0.6, 1.1)})",
+                        "out = azimuth + turned",
+                        "vec3 base = x + share * (far_x - x); y + share * (far_y - y); z + share * (far_z - z)",
+                        f"length = leaf_length * {draws.between('own + 1', 0.75, 1.15)}",
+                        "width = 0.24 * length",
+                        f"lift = {draws.between('own + 2', 0.0, 0.25)}",
+                        f"droop = {draws.between('own + 3', 0.25, 0.55)}"
+                    )
+                ], width=560, n=("int", one.n), i=("int", one.i))
+                shape.part_node("pointed_leaf", (1080, 0), {"azimuth": leaf["out"], **{name: leaf[name] for name in ("base", "length", "width", "lift", "droop")}}, node=one.part, slot=2)
+                shape.placed[one.output] = (1440, 0)
+            shape.link(one.node, spray.part, "part")
+            shape.placed[one.node] = (1860, 600)
+            shape.placed[spray.output] = (2580, 0)
+        shape.link(spray.node, each.output, "part")
+        shape.placed[spray.node] = (2120, 1300)
+        shape.placed[each.output] = (2560, 0)
+    canes = each.node
+
+    shape.drop_first_part()
+    shape.shape_output(
+        (1700, 0), (1300, 420), canes,
+        id="nature.bamboo", kit="nature", display_name="Bamboo",
+        description="Clump of jointed canes, the tallest at its origin and the others around it, leaning and arching outward, a "
+                    "dark band at every node (slot bark) and sprays of pointed leaves at the tips and the upper nodes. The more "
+                    "canes, the fewer sides, nodes and leaves each has.",
+        tags=["obstacle", "decoration", "tropical", "size:1x1x6"], material_slots=["cane", "bark", "leaf"], normal_style="smooth", default_shading="smooth", collision="triangle_mesh",
+        foliage_radius=0.5, wind=wind(0.15, 0.2, 0.6, 0.05, 0.30)
+    )
+    shape.from_base_handle(height, "+y", at=(0.25, 0.5, (0.0, None)))
+    return shape
+
+
+# The palms (doc/editor/level_kit_shapes.md "Palm"). The crown of one is at crown_x, crown_y, crown_z, over a trunk whose top is top_radius
+# wide. A frond takes three draws; its rank is 0 for the oldest, 1 for the youngest.
+def palm_leaf_rows(draws, first, low, high):
+    """The rows of what each frond and each fan leaf of a crown has: its direction, its length, how far it hangs, and its base."""
+    x, z = "crown_x + 0.4 * top_radius * out_x", "crown_z + 0.4 * top_radius * out_z"
+    return [
+        f"int first = {first}",
+        *float_rows(
+            "rank = i / (n - 1)",
+            f"azimuth = turn + {GOLDEN} * i + {draws.between('first', -0.15, 0.15)}",
+            "out_x = cos(azimuth)",
+            "out_z = -sin(azimuth)",
+            f"elevation = {radians(f'{low} + ({high} - {low}) * rank + {draws.between('first + 1', -6, 6)}')}",
+            "ahead_x = cos(elevation) * out_x",
+            "ahead_y = sin(elevation)",
+            "ahead_z = cos(elevation) * out_z",
+            f"length = frond_length * (0.85 + 0.25 * {draws.unit('first + 2')}) * (1 - 0.25 * rank)",
+            "sag = clamp(droop * (1.3 - 0.8 * rank), 0, 1)",
+            f"vec3 base = {x}; crown_y - 0.04 * length * (1 - rank); {z}"
+        )
+    ]
+
+
+def palm_point(name, reach, drop=None):
+    """The row of a point so far from the base along the leaf, and down, no lower than the input lowest."""
+    down = "" if drop is None else f" - {drop}"
+    return f"vec3 {name} = base.x + {reach} * ahead_x; max(base.y + {reach} * ahead_y{down}, lowest); base.z + {reach} * ahead_z"
+
+
+def add_palm_fronds(shape, each, rows, branch, phase, width="frond_width", fold=None):
+    """A folded frond for each index: a wind branch of its own, or with branch "stem" one that hangs on the tip of the stem from the input root to tip.
+    width is a number or the name of an input, and so is the fold, None for the input of that name."""
+    read = each.inputs
+    frond = each.formulas([
+        *rows,
+        *float_rows(
+            palm_point("rising", "(0.35 * length)"),
+            palm_point("bending", "(0.7 * length)", "0.3 * sag * length"),
+            palm_point("end", "(0.85 * length * (1 - 0.2 * sag))", "0.7 * sag * length"),
+            f"width = {width} * length",
+            "thickness = max(0.01, 0.006 * length)"
+        ),
+        *([f"phase = {phase}"] if branch == "own" else [])
+    ], width=640, n=("int", each.n), i=("int", each.i))
+    is_own = branch == "own"
+    across = {"across": read["across"]} if "across" in read else {}
+    folds = {"fold": read["fold"]} if fold is None else {}
+    leaf = shape.part_node("leaf", (1120, 0), {
+        "base": frond["base"], "base handle": frond["rising"], "tip handle": frond["bending"], "tip": frond["end"], "width": frond["width"], "thickness": frond["thickness"],
+        "steps": read["steps"], **across, **folds
+    }, slot=1, section="folded", weight="along" if is_own else "of_branch", flutters="across", widest_at=0.35, base_width=0.12, **({} if fold is None else {"fold": fold}))
+    ends = {"root": frond["base"], "tip": frond["end"]} if is_own else {"root": read["root"], "tip": read["tip"]}
+    shape.part_node("wind_branch", (1480, 0), {"part": leaf, **ends, "phase": frond["phase"] if is_own else read["phase"]}, node=each.part, **({} if is_own else {"weights": "one"}))
+    shape.placed[each.output] = (1840, 0)
+
+
+def palm_fan_shell(shape, position, fan, points, sectors, half_angle, slot, node=None):
+    """A pleated fan about the point x, y, z of the rows of fan, over the half angle to both sides of its direction u in the upright plane
+    of out. sectors is a number or a source, points that of the count of points."""
+    left, top = position
+    is_number = shape.is_number(sectors)
+    middle = fan.take("x", "y", "z", "ux", "uy", "uz", "radius", "thickness")
+    axes = shape.formulas(position, fan.take("ux", "uy", "uz", "out_x", "out_z", "radius"), float_rows(
+        "level = 1 / sqrt(out_x * out_x + out_z * out_z)",
+        "vx = out_z * level",
+        "vz = -out_x * level",
+        "cross_x = uy * vz",
+        "cross_y = uz * vx - vz * ux",
+        "cross_z = -(vx * uy)",
+        "scale = 1 / sqrt(cross_x * cross_x + cross_y * cross_y + cross_z * cross_z)",
+        "nx = cross_x * scale",
+        "ny = cross_y * scale",
+        "nz = cross_z * scale",
+        "vec3 direction = ux; uy; uz",
+        "vec3 normal = nx; ny; nz",
+        f"half = {radians(half_angle)}",
+        "nearest = min(0, radius * cos(half))",
+        "widest = radius * select(ge(half, 0.5 * pi), 1, sin(half))"
+    ))
+    rim = shape.formula_points((left + 520, top), {**middle, **axes.take("vx", "vz", "nx", "ny", "nz", "half"), **({} if is_number else {"sectors": ("int", sectors)})}, float_rows(
+        f"angle = -half + 2 * half * (i - 1) / {sectors if is_number else 'sectors'}",
+        "ahead = select(i, radius, 0) * (cos(angle) * ux + sin(angle) * vx)",
+        "rise = select(i, radius, 0) * (cos(angle) * uy)",
+        "aside = select(i, radius, 0) * (cos(angle) * uz + sin(angle) * vz)",
+        "pleat = select(i, select(eq(i % 2, 1), 1, -1) * (0.07 * radius), 0)",
+        "over = 0.5 * thickness",
+        "x + ahead + pleat * nx + over * nx; y + rise + pleat * ny + over * ny; z + aside + pleat * nz + over * nz"
+    ), count=points, width=640)
+    return shape.part_node("leaf_shell", (left + 1200, top), {
+        "points": rim, "image from": axes["nearest"], "image to": fan["radius"], "image half width": axes["widest"], "thickness": fan["thickness"], **{name: axes[name] for name in ("direction", "normal")}
+    }, node=node, slot=slot, rim="open", folds="all")
+
+
+def add_palm_fans(shape, each, rows, branch, phase=None):
+    """A pleated fan leaf on a stalk for each index; the fan follows the tip of the stalk."""
+    read = each.inputs
+    fan = each.formulas([
+        *rows,
+        *float_rows(
+            "stalk = 0.4 * length",
+            palm_point("rising", "(stalk / 3)"),
+            palm_point("bending", "(2 * stalk / 3)"),
+            palm_point("hub", "stalk"),
+            "x = hub.x",
+            "y = hub.y",
+            "z = hub.z",
+            "stalk_width = max(0.03, 0.025 * length)",
+            f"tilt = elevation - {radians('10 + 30 * sag')}",
+            "ux = cos(tilt) * out_x",
+            "uy = sin(tilt)",
+            "uz = cos(tilt) * out_z",
+            "radius = 0.33 * length",
+            "thickness = max(0.012, 0.006 * length)"
+        ),
+        *([f"phase = {phase}"] if branch == "own" else []),
+        "int points = sectors + 2"
+    ], width=640, n=("int", each.n), i=("int", each.i))
+    is_own = branch == "own"
+    stalk = shape.part_node("leaf", (1140, 0), {"base": fan["base"], "base handle": fan["rising"], "tip handle": fan["bending"], "tip": fan["hub"], "width": fan["stalk_width"]},
+                            slot=1, section="thick", weight="along" if is_own else "of_branch", widest_at=0.1, base_width=1.0, steps=2)
+    ends = {name: read[name] for name in ("root", "tip", "phase")} if not is_own else {"root": fan["base"], "tip": fan["hub"], "phase": fan["phase"]}
+    shape.part_node("wind_branch", (3060, 0), {"part": stalk, **ends}, node=each.part, **({} if is_own else {"weights": "one"}))
+    shell = palm_fan_shell(shape, (1140, 640), fan, fan["points"], read["sectors"], "100", 1)
+    leaf = fluttering(shape, (2700, 640), shell, fan["hub"])
+    shape.link(shape.part_node("wind_branch", (3060, 640), {"part": leaf, **ends}, weights="one"), each.output, "part")
+    shape.placed[each.output] = (3420, 0)
+
+
+def taper_rows(name, keys):
+    """The row of a taper at t between its keys (t, share)."""
+    text = str(keys[-1][1])
+    for (t0, share0), (t1, share1) in reversed(list(zip(keys, keys[1:]))):
+        text = f"select(le(t, {t1}), {share0} + (t - {t0}) / ({t1} - {t0}) * ({share1} - {share0}), {text})"
+    return f"{name} = {text}"
+
+
+PALM_SPECIES = ["coconut", "date", "royal", "fan", "bottle"]
+PALM_TAPERS = [
+    [(0, 1.3), (0.12, 1.0), (1, 0.75)], [(0, 1.2), (0.1, 1.0), (1, 0.95)], [(0, 1.3), (0.1, 1.0), (0.5, 1.1), (1, 0.85)], [(0, 1.25), (0.1, 1.0), (1, 0.85)],
+    [(0, 1.0), (0.2, 1.45), (0.4, 1.55), (0.7, 1.0), (0.9, 0.62), (1, 0.58)]
+]
+
+
+def author_palm(editor):
+    trunk_draws, draws = Stream("palm trunk"), Stream("palm fronds")
+    shape = Shape_author(editor, "Palm", part="tube")
+    shape.image_zoom = 0.5
+    species = shape.choice((0, 0), "species", "Growth form: trunk line and crown", PALM_SPECIES)
+    height = shape.length((0, 420), "height", "Height of the crown above the base", 2.0, (1.5, 40.0), (1.0, 5.0, 0.1), scale="wall_heights", by_default=True)
+    bend = shape.input((0, 840), name="bend", type="float", default=0.15, description="Horizontal offset of the crown, a share of the height", unit="ratio", min=0.0, max=0.5,
+                       derive={"min": 0.0, "max": 0.35, "step": 0.01, "by_default": True})
+    fronds = shape.seeded_int((0, 1260), "fronds", "Fronds or fan leaves in the crown", 14, (3, 24), (8, 20), by_default=True)
+    frond_length = shape.length((0, 1680), "frond_length", "Length of a frond", 4.0, (0.3, 8.0), (3.0, 5.5, 0.1), scale="meters")
+    droop = shape.input((0, 2100), name="droop", type="float", default=0.4, description="How far the fronds hang down", unit="ratio", min=0.0, max=1.0,
+                        derive={"min": 0.2, "max": 0.7, "step": 0.01, "by_default": True})
+    seed = shape.seed((-300, 0))
+    segments = shape.seeded_int((0, 2520), "segments", "Trunk sides", 6, (4, 12))
+    detail = shape.add("detail", (0, 2900), own=9, least=3, most=18)
+
+    # The draws: one of the trunk, where it leans; one of the crown, its turn, and three for each frond.
+    trunk = shape.formulas((400, 0), {"seed": ("int", seed), "species": ("int", species), "height": height, "bend": bend, "fronds": ("int", fronds)}, [
+        f"int own_steps = {pick('species', (10, 12, 8, 10, 10))}",
+        "int shafts = or(eq(species, 2), eq(species, 4))",
+        *float_rows(
+            f"heading = {trunk_draws.turn(0)}",
+            "lean_x = cos(heading)",
+            "lean_z = -sin(heading)",
+            f"offset = bend * {pick('species', (1, 0.35, 0.12, 0.5, 0.2))} * height",
+            f"shaft = {pick('species', (0, 0, 0.14, 0, 0.11))} * height",
+            "tall = height - shaft",
+            f"radius = max(0.08, {pick('species', (0.022, 0.045, 0.03, 0.032, 0.05))} * height)",
+            "vec3 rising = 0; tall / 3; 0",
+            "vec3 bending = 0.25 * offset * lean_x; 0.68 * tall; 0.25 * offset * lean_z",
+            "vec3 top = offset * lean_x; tall; offset * lean_z",
+            f"rings = {pick('species', (0.05, 0.16, 0.015, 0.08, 0.03))}",
+            f"widest = {pick('species', [max(share for _, share in keys) for keys in PALM_TAPERS])} * (1 + rings)",
+            f"top_radius = radius * {pick('species', [keys[-1][1] for keys in PALM_TAPERS])}",
+            # The crownshaft goes on from the trunk, whose end it covers.
+            "step_x = 3 * (top.x - bending.x)",
+            "step_y = 3 * (top.y - bending.y)",
+            "step_z = 3 * (top.z - bending.z)",
+            "scale = 1 / sqrt(step_x * step_x + step_y * step_y + step_z * step_z)",
+            "shaft_radius = 1.15 * top_radius",
+            "vec3 crown = top.x + shaft * (step_x * scale); top.y + shaft * (step_y * scale); top.z + shaft * (step_z * scale)",
+            "vec3 shaft_start = top.x - 0.1 * shaft * (step_x * scale); top.y - 0.1 * shaft * (step_y * scale); top.z - 0.1 * shaft * (step_z * scale)"
+        ),
+        f"turn = {float_rows(draws.turn(0))[0]}"
+    ], width=660)
+    crown = shape.formulas((400, 1400), {
+        "species": ("int", species), "height": height, "fronds": ("int", fronds), "frond_length": frond_length, "droop": droop, "detail": (detail, "factor"),
+        **trunk.take("tall", "radius", "top_radius")
+    }, [
+        "bool fan = eq(species, 3)",
+        "int feathers = select(fan, 0, fronds)",
+        "int fans = select(fan, fronds, 0)",
+        "int skirt = select(fan, max(3, floor(fronds / 3)), 0)",
+        "int nuts = select(species, 0, 3)",
+        # From 5/3 of the default detail on a half of a frond is two segments, and its rings have the rest of the detail.
+        "bool arched = ge(detail, single(single(10 / 6) - single(0.0001)))",
+        "int across = select(arched, 2, 1)",
+        f"int steps = clamp(floor({float_rows('5 * select(arched, detail / (10 / 6), detail) + 0.0001')[0]}), 2, 10)",
+        *float_rows(
+            "length = clamp(frond_length, 0.1 * height, 0.6 * height)",
+            f"hang = droop * {pick('species', (1, 0.5, 0.9, 0.8, 0.8))}",
+            f"low = {pick('species', (0, 15, 5, -20, 5))}",
+            f"high = {pick('species', (45, 70, 50, 70, 50))}",
+            f"width = {pick('species', (0.16, 0.13, 0.18, 0, 0.16))}",
+            f"fold = {pick('species', (0.6, 0.35, 0.8, 0, 0.5))}",
+            # The skirt of dead leaves about the trunk of a fan palm, and the nuts under the crown of a coconut palm.
+            "dead_drop = min(0.3 * length, 0.25 * tall)",
+            "dead_radius = min(0.3 * length, 0.3 * tall)",
+            "dead_out = radius * 1.4",
+            "nut = clamp(0.03 * height, 0.08, 0.2)",
+            "nut_out = top_radius + 0.6 * nut"
+        )
+    ], width=620)
+    places = {name: shape.part_node("components", (760, 1400 + 260 * n), {"value": trunk[name]}) for n, name in enumerate(("crown", "top"))}
+
+    steps = shape.part_node("detail", (760, -500), {"own": trunk["own_steps"]}, least=2, most=24, dimensions=2, step=2)
+    ring_count = shape.expression((760, -300), "a + 1", (steps, "count"))
+    ring_count = shape.part_node("integer", (760, -180), {"value": ring_count})
+    taper = shape.formula_profile((1100, -500), {"species": ("int", species), "rings": trunk["rings"]}, float_rows(
+        "t = i / (n - 1)",
+        *(taper_rows(name, keys) for name, keys in zip(PALM_SPECIES, PALM_TAPERS)),
+        f"t; {pick('species', PALM_SPECIES)} * (1 + select(eq(i % 2, 1), rings, 0))"
+    ), count=ring_count)
+    wood = shape.part_node("tube", (1500, -500), {
+        "start handle": trunk["rising"], "end handle": trunk["bending"], "end": trunk["top"], "taper": taper, "radius": trunk["radius"], "sides": segments, "steps": (steps, "count"),
+        "widest": trunk["widest"]
+    }, node=shape.part)
+    shaft_taper = shape.add("profile", (1100, 0), rows=[[0.0, 1.0], [0.5, 1.08], [1.0, 0.8]])
+    shaft = shape.part_node("tube", (1500, 100), {
+        "start": trunk["shaft_start"], "end": trunk["crown"], "taper": shaft_taper,
+        "radius": trunk["shaft_radius"], "sides": segments
+    }, slot=1, axis="line", steps=2)
+    shafts = shape.part_node("switch_part", (1860, 100), {"index": trunk["shafts"]})
+    shape.join_option(shafts, 1, shaft)
+
+    common = {
+        **{f"crown_{axis}": (places["crown"], axis) for axis in "xyz"}, "top_radius": trunk["top_radius"], "turn": trunk["turn"], "seed": ("int", seed), "frond_length": crown["length"], "droop": crown["hang"],
+        **crown.take("low", "high"), "lowest": shape.add("float", (760, 2100), value=-1.0e9)
+    }
+    rows = palm_leaf_rows(draws, "1 + 3 * i", "low", "high")
+    with shape.for_each((1500, 700), "Fronds", "wind_branch", crown["feathers"], **common, frond_width=crown["width"], fold=crown["fold"], steps=("int", crown["steps"]), across=("int", crown["across"])) as each:
+        add_palm_fronds(shape, each, rows, "own", SWAY.unit("i"))
+    feathers = each.node
+    with shape.for_each((1500, 1300), "Fan Leaves", "wind_branch", crown["fans"], **common, sectors=("int", (detail, "count"))) as each:
+        add_palm_fans(shape, each, rows, "own", SWAY.unit("i"))
+    fans = each.node
+
+    top = {f"top_{axis}": (places["top"], axis) for axis in "xyz"}
+    with shape.for_each((1500, 1900), "Dead Leaves", "leaf_shell", crown["skirt"], **top, turn=trunk["turn"], out=crown["dead_out"], drop=crown["dead_drop"], radius=crown["dead_radius"]) as each:
+        dead = each.formulas([*float_rows(
+            "azimuth = turn + 2 * pi * (i + 0.5) / n",
+            "out_x = cos(azimuth)",
+            "out_z = -sin(azimuth)",
+            "x = top_x + out * out_x",
+            "y = top_y - drop",
+            "z = top_z + out * out_z",
+            "level_x = 0.3 * out_x",
+            "level_z = 0.3 * out_z",
+            "scale = 1 / sqrt(level_x * level_x + 0.95 * 0.95 + level_z * level_z)",
+            "ux = level_x * scale",
+            "uy = -0.95 * scale",
+            "uz = level_z * scale",
+            "thickness = 0.02"
+        )], width=560, n=("int", each.n), i=("int", each.i))
+        dead["radius"] = each.inputs["radius"]
+        palm_fan_shell(shape, (1000, 0), dead, 8, 6, "70", 0, node=each.part)
+        shape.placed[each.output] = (2580, 0)
+    skirt = each.node
+
+    nut_sides = shape.add("detail", (1100, 2400), own=6, least=4, most=12)
+    nut_taper = shape.add("profile", (1100, 2700), rows=[[0.0, 0.5], [0.45, 1.0], [1.0, 0.0]])
+    with shape.for_each((1500, 2500), "Nuts", "tube", crown["nuts"], **top, turn=trunk["turn"], out=crown["nut_out"], size=crown["nut"], taper=("profile", nut_taper), sides=("int", (nut_sides, "count"))) as each:
+        nut = each.formulas(float_rows(
+            "azimuth = turn + 2 * pi * i / n + 0.4",
+            "x = top_x + out * cos(azimuth)",
+            "y = top_y - 0.2 * size",
+            "z = top_z - out * sin(azimuth)",
+            "vec3 start = x; y; z",
+            "vec3 end = x; y - 2.2 * size; z"
+        ), width=460, n=("int", each.n), i=("int", each.i))
+        shape.part_node("tube", (900, 0), {"start": nut["start"], "end": nut["end"], "taper": each.inputs["taper"],
+                                           "radius": each.inputs["size"], "sides": each.inputs["sides"]}, node=each.part, axis="line", steps=3)
+        shape.placed[each.output] = (1260, 0)
+
+    shape.shape_output(
+        (2300, 0), (1900, 700), wood,
+        id="nature.palm", kit="nature", display_name="Palm",
+        description="Single-trunk palm standing at its origin; the species sets the trunk line and the crown: coconut (curved slender "
+                    "trunk, feather fronds, nuts), date (thick ringed trunk, stiff fronds), royal (straight column with a green "
+                    "crownshaft), fan (palmate leaves and a skirt of dead ones) or bottle (swollen trunk with a crownshaft).",
+        tags=["obstacle", "decoration", "tropical", "size:4x4x6"], material_slots=["bark", "leaf"], normal_style="smooth_with_hard_edges", hard_edge_angle=75.0,
+        default_shading="smooth", collision="triangle_mesh", foliage_radius=2.0, wind=wind(0.15, 0.3, 0.5, 0.1, 0.40)
+    )
+    shape.show_parts(shafts, feathers, fans, skirt, each.node)
+    shape.detail_count(segments, dimensions=2)
+    shape.handle(height, "+y", "proportional")
+    return shape
+
+
+CLUMP_SPECIES = ["areca", "rhapis", "nipa"]
+
+
+def author_palm_clump(editor):
+    stems_draws, draws = Stream("palm clump stems"), Stream("palm clump fronds")
+    shape = Shape_author(editor, "Palm Clump", part="prism")
+    shape.image_zoom = 0.6
+    species = shape.choice((0, 0), "species", "Growth form of the stems and crowns", CLUMP_SPECIES)
+    stems = shape.seeded_int((0, 420), "stems", "Stems from the root", 5, (1, 9), (3, 9), by_default=True)
+    height = shape.length((0, 840), "height", "Height of the tallest stem's crown", 1.2, (0.5, 16.0), (0.6, 1.6, 0.1), scale="wall_heights", by_default=True)
+    spread = shape.input((0, 1260), name="spread", type="float", default=0.5, description="How far the outer stems lean out", unit="ratio", min=0.0, max=1.0,
+                         derive={"min": 0.2, "max": 0.8, "step": 0.05})
+    fronds = shape.seeded_int((0, 1680), "fronds", "Fronds or fan leaves per stem", 6, (2, 10), (4, 8))
+    seed = shape.seed((-300, 0))
+    detail = shape.add("detail", (0, 2100), own=5, least=3, most=10)
+    sides = shape.add("detail", (0, 2400), own=5, least=3, most=10, dimensions=2)
+
+    sizes = shape.formulas((400, 0), {"species": ("int", species), "stems": ("int", stems), "height": height, "fronds": ("int", fronds), "seed": ("int", seed), "detail": (detail, "factor")}, [
+        "bool nipa = eq(species, 2)",
+        "int most_fronds = min(stems * fronds, 40)",
+        f"int own_steps = {pick('species', (3, 3, 2))}",
+        f"int steps = clamp(floor({float_rows('3 * detail + 0.0001')[0]}), 2, 6)",
+        *float_rows(
+            f"turn = {stems_draws.turn(0)}",
+            "root = clamp(0.05 * height, 0.08, 0.6)",
+            f"least_radius = {pick('species', (0.02, 0.015, 0.04))}",
+            "ball = root + max(0.05, 0.4 * least_radius * height)",
+            "ball_height = max(0.04, 0.03 * height)"
+        )
+    ], width=560)
+    trunk_steps = shape.part_node("detail", (760, -400), {"own": sizes["own_steps"]}, least=2, most=6, dimensions=2, step=2)
+
+    with shape.for_each((1100, 0), "Stems", "switch_part", stems, species=("int", species), height=height, spread=spread, seed=("int", seed), **sizes.take("turn", "root", "least_radius", nipa="bool", most_fronds="int", steps="int"),
+                        sides=("int", (sides, "count")), trunk_steps=("int", (trunk_steps, "count")), sectors=("int", (detail, "count"))) as each:
+        read = each.inputs
+        # The draws: 0 the turn; four for the first stem but its place and size, the others five. A frond takes three, after one for its crown.
+        x, z = around("heading", "away")
+        stem = each.formulas([
+            "int first = select(i, 5 * i - 1, 1)",
+            "int own = first + select(i, 3, 1)",
+            "int share = floor(most_fronds / n)",
+            "int more = most_fronds % n",
+            "int leaves = max(2, share + lt(i, more))",
+            "int leaf = i * share + min(i, more)",
+            "int crown_draw = 3 * leaf + i",
+            *float_rows(
+                f"heading = turn + {GOLDEN} * i + {stems_draws.between('first', -0.3, 0.3)}",
+                f"away = select(i, root * sqrt({stems_draws.between('first + 1', 0.3, 1.0)}), 0)",
+                f"size = height * select(i, {stems_draws.between('first + 2', 0.55, 0.95)}, 1)",
+                "tall = select(nipa, 0.1, 1) * size",
+                f"offset = spread * {stems_draws.between('own', 0.25, 0.6)} * {pick('species', (1, 0.6, 0.1))} * tall",
+                f"droop = {pick('species', (0.9, 0.5, 0.35))} * {stems_draws.between('own + 1', 0.4, 0.8)}",
+                f"frond_length = {pick('species', (0.5, 0.42, 0.9))} * size",
+                f"radius = max(least_radius, {pick('species', (0.016, 0.016, 0.4))} * tall)",
+                f"top_radius = radius * {pick('species', (0.8, 0.85, 0.7))}",
+                f"widest = {pick('species', (1.25, 1, 1.2))} * (1 + {pick('species', (0.08, 0.12, 0))})",
+                f"vec3 base = {x}; 0; {z}",
+                "vec3 rising = base.x; tall / 3; base.z",
+                "vec3 bending = base.x + 0.25 * offset * cos(heading); 0.68 * tall; base.z - 0.25 * offset * sin(heading)",
+                "top_x = base.x + offset * cos(heading)",
+                "top_z = base.z - offset * sin(heading)",
+                "vec3 top = top_x; tall; top_z",
+                f"turned = {draws.turn('crown_draw')}",
+                # No point of a leaf is lower, so that the leaf's own reach under its line stays over the ground.
+                f"lowest = select(eq(species, 1), 0.02 + 0.22 * frond_length, 0.02 + 0.5 * select(nipa, 0.15, 0.2) * frond_length * select(nipa, 0.4, 0.5) + 0.01 * frond_length)"
+            ),
+            f"phase = {SWAY.unit('i')}"
+        ], width=660, n=("int", each.n), i=("int", each.i))
+        ring_count = shape.expression((1140, -300), "a + 1", read["trunk_steps"])
+        ring_count = shape.part_node("integer", (1140, -160), {"value": ring_count})
+        taper = shape.formula_profile((1460, -300), {"species": ("int", read["species"])}, float_rows(
+            "t = i / (n - 1)",
+            taper_rows("areca", [(0, 1.25), (0.15, 1.0), (1, 0.8)]),
+            taper_rows("rhapis", [(0, 1.0), (1, 0.85)]),
+            taper_rows("nipa", [(0, 1.2), (1, 0.7)]),
+            f"t; {pick('species', CLUMP_SPECIES)} * (1 + select(eq(i % 2, 1), {pick('species', (0.08, 0.12, 0))}, 0))"
+        ), count=ring_count)
+        trunk = shape.part_node("tube", (1860, -300), {"start": stem["base"], "start handle": stem["rising"], "end handle": stem["bending"], "end": stem["top"], "taper": taper,
+                                                       "radius": stem["radius"], "widest": stem["widest"], "sides": read["sides"], "steps": read["trunk_steps"]}, weight="along")
+        # The stem carries its crown on one branch; a nipa's is a stub and its fronds sway.
+        swaying = shape.part_node("wind_branch", (2220, -300), {"part": trunk, "root": stem["base"], "tip": stem["top"], "phase": stem["phase"]})
+        shape.part_node("switch_part", (2580, -300), {"index": read["nipa"], "option 0": swaying, "option 1": trunk}, node=each.part)
+
+        counts = shape.formulas((1140, 200), {"species": ("int", read["species"]), "leaves": ("int", stem["leaves"])}, [
+            *(f"int {name} = select(eq(species, {n}), leaves, 0)" for n, name in enumerate(CLUMP_SPECIES))
+        ])
+        common = {"crown_x": stem["top_x"], "crown_y": stem["tall"], "crown_z": stem["top_z"], "turn": stem["turned"], "seed": ("int", read["seed"]),
+                  **stem.take("top_radius", "frond_length", "droop", "lowest", crown_draw="int")}
+        on_stem = {**common, "phase": stem["phase"], "root": ("vec3", stem["base"]), "tip": ("vec3", stem["top"])}
+        nodes = []
+        first = "crown_draw + 1 + 3 * i"
+        with shape.for_each((1860, 200), "Arching Fronds", "wind_branch", counts["areca"], **on_stem, steps=("int", read["steps"])) as leaves:
+            add_palm_fronds(shape, leaves, palm_leaf_rows(draws, first, 20, 70), "stem", None, 0.2, 0.5)
+        nodes.append(leaves.node)
+        with shape.for_each((1860, 700), "Fan Leaves", "wind_branch", counts["rhapis"], **on_stem, sectors=("int", read["sectors"])) as leaves:
+            add_palm_fans(shape, leaves, palm_leaf_rows(draws, first, 15, 75), "stem")
+        nodes.append(leaves.node)
+        with shape.for_each((1860, 1200), "Erect Fronds", "wind_branch", counts["nipa"], **common, leaf=("int", stem["leaf"]), steps=("int", read["steps"])) as leaves:
+            add_palm_fronds(shape, leaves, palm_leaf_rows(draws, first, 50, 80), "own", SWAY.unit("(leaf + i)"), 0.15, 0.4)
+        nodes.append(leaves.node)
+        for part in nodes:
+            shape.link(part, each.output, "part")
+        shape.placed[each.output] = (2940, 0)
+
+    turned = shape.add("frame", (760, 1000), form=1, direction=[0.98006657784124, 0.0, -0.19866933079506])
+    ball = shape.part_node("prism", (1500, 1000), {"frame": turned, "radius": sizes["ball"], "high y": sizes["ball_height"]}, node=shape.part, segments=7, low_y=0.0)
+    shape.shape_output(
+        (1900, 0), (1500, 0), each.node,
+        id="nature.palm_clump", kit="nature", display_name="Palm clump",
+        description="Several slender palm stems rising from one root ball at its origin, the tallest in the middle and the others "
+                    "leaning out, each with a small crown: areca (ringed canes with arching feather fronds), rhapis "
+                    "(thin canes with fan leaves) or nipa (long erect fronds from short stems at the ground).",
+        tags=["obstacle", "decoration", "tropical", "size:2x2x4"], material_slots=["bark", "leaf"], normal_style="smooth_with_hard_edges", hard_edge_angle=75.0,
+        default_shading="smooth", collision="triangle_mesh", foliage_radius=1.0, wind=wind(0.12, 0.2, 0.35, 0.2, 0.30)
+    )
+    shape.show_parts(ball)
+    shape.handle(height, "+y", "proportional", at=(0.3, 0.5, 0.5))
+    return shape
+
+
+AUTHORS = {"nature.bamboo": author_bamboo, "nature.grass_tuft": author_grass_tuft, "nature.leaf_plant": author_leaf_plant, "nature.palm": author_palm, "nature.palm_clump": author_palm_clump, "nature.palm_shrub": author_palm_shrub, "nature.succulent": author_succulent}

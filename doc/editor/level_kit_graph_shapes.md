@@ -355,6 +355,8 @@ need the roundings of the C++: `mul()`, `add()`, `sine()`, `cosine()`, `constant
 `scripts/kit_shape_authors/common.py` write them, and `rounded()` and `rounded_rows()` round every operation of a formula written plainly. So
 do the forms whose facets are slivers at a corner of the ranges, since their normals show the last bit of a point: a shore, a dune 5 cm high, a land
 mass 128 m wide and 5 cm high, a log 8 m long and 0.1 m thick.
+`float_rows()` does so too and takes the sines of a float (`single_sin()`): a palm and a bamboo stand far enough from the origin
+of their leaves that a last bit of an angle shows in a normal.
 So does the rolled leaf of the plants: MikkTSpace joins the two triangles of a flat cell where their normals have the same bits.
 `Kit_shape_files.every_seed_of_a_seeded_file_gives_a_shape_of_its_own`
 checks each seeded file at 100 seeds, with every derivable value from the seed: another seed gives
@@ -370,8 +372,8 @@ equals the C++ shape. The bodies are made in the editor alone, so the switch che
 `machine.bearing`, `machine.bevel_gear`, `machine.bolt`, `machine.cam`, `machine.camshaft`,
 `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`, `machine.follower`,
 `machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
-`machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `nature.basalt_columns`, `nature.blocky_tree`, `nature.boulder_cluster`, `nature.bush`,
-`nature.cliff`, `nature.dune`, `nature.grass_tuft`, `nature.ground_patch`, `nature.hill`, `nature.land_mass`, `nature.leaf_plant`, `nature.log`, `nature.palm_shrub`,
+`machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `nature.bamboo`, `nature.basalt_columns`, `nature.blocky_tree`, `nature.boulder_cluster`, `nature.bush`,
+`nature.cliff`, `nature.dune`, `nature.grass_tuft`, `nature.ground_patch`, `nature.hill`, `nature.land_mass`, `nature.leaf_plant`, `nature.log`, `nature.palm`, `nature.palm_clump`, `nature.palm_shrub`,
 `nature.rock`, `nature.rock_arch`, `nature.rock_spire`, `nature.shell`, `nature.shore`, `nature.stepping_stone`, `nature.succulent`, `nature.tree`, `nature.water`, `prop.barrel`, `prop.cart`,
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `ruin.broken_pillar`, `ruin.broken_wall`, `ruin.cracked_floor`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
@@ -585,6 +587,16 @@ The grass, the succulent and the plants with an arc, two runs:
 | succulent | 23.7 | 23.7 |
 | grass tuft | 24.3 | 24.3 |
 | palm shrub | 44.5 | 42.8 |
+
+The bamboo and the palms, one run:
+
+| Shape | C++ | File |
+|---|---|---|
+| palm | 37.8 | 33.2 |
+| palm clump | 39.1 | 39.3 |
+| bamboo | 50.9 | 58.5 |
+
+The graph of the bamboo with its mesh takes 6.8 ms, and its C++ generator 3.7 ms.
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.
