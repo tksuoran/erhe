@@ -392,19 +392,18 @@ that the user starts.
     - the user reads it;
     - `release.yml` builds it once on Linux and gives it to the package jobs (`scripts/package.py --manual <file>`);
     - the menu item is not tried on Windows and macOS.
-11. Done, not run on GitHub: `release.yml` (R16), `scripts/release_check.py`, "Releases" in `doc/building.md`, the changelog
-    rule of `doc/README.md`. Left:
-    - check: a run by hand gives nine archives and `SHA256SUMS` (with Linux alone selected, three, before step 9);
+11. Done: `release.yml` (R16), `scripts/release_check.py`, "Releases" in `doc/building.md`, the changelog
+    rule of `doc/README.md`. Runs by hand on GitHub gave the nine archives, three per platform, each platform with
+    `SHA256SUMS` of its own run. Left:
+    - no run by hand has had all three platforms at once: the tag run is the first that collects nine archives;
     - the Windows and macOS jobs run `package_verify.py` with `--no-device`: the Windows runner has no Vulkan driver, and on
       the macOS runner every run that draws ends with an abort (exit code -6, the reason is in a log that the run does not
-      show). Run the whole script on their archives on a real machine;
+      show). The whole script passed on their archives on real machines; run it again on the archives of the tag run;
     - the Metal backend aborts where it finds no usable device; the Vulkan one ends with a reason and a message box;
-    - without a usable Vulkan driver a program ends with a line in its log only, so a double click shows nothing: the user
-      rules whether a message box names the cause before the first release;
-    - the `### Programs` group of 0.1.0 is in `CHANGELOG.md` under `[Unreleased]`: rename the section before the first tag,
-      and drop from its first sentence a platform that has no package yet.
-12. Final pass: `ctest` and the whole verify scripts on the commit; the hands-on row of "Package test" on the
-    three platforms from the archives of a run by hand; then the first tag, and the user publishes the draft.
+    - a job that gets no macOS runner is cancelled after 15 minutes ("The job was not acquired by Runner"): restart it.
+12. Final pass. Done: the review of the release machinery. Left: `ctest` and the whole verify scripts on the commit of
+    the tag; the hands-on row of "Package test" on the three platforms from the archives of a run; then the tag `v0.1.0`
+    on the commit that renames the changelog section, and the user publishes the draft.
 
 Order: 1 and 2 first. 3 before 4. 5, 6 and 10 touch other files and can run beside 3 and 4 in worktrees. 7
 needs 2 - 6; 8 needs 7; 9 needs 7; 11 needs 8 - 10.
