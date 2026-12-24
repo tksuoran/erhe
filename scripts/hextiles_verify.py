@@ -2525,8 +2525,9 @@ def check_turns_of_the_computer(executable, base_directory):
                 check(False, f"turn {turn}: the map holds still while the agent plays")
                 return
             seen_count = held["recap"]["end"]
+            player.send({"wait": {"own_turn": True}})  # before the turn ends: the recap of one step is over soon after
             command_and_end_round(agent, [], [])
-            view = player.play({"wait": {"own_turn": True}})
+            view = player.receive()
             if seen_count > 0:
                 break
             player.play({"wait": {"recap": False}, "timeout_s": 60})
