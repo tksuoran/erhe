@@ -139,10 +139,23 @@ def wait_for_measurement(process, seconds):
     raise RuntimeError(f"process {process.pid} exited with {code} during a {seconds:g} s measurement interval")
 
 
+def is_packaged(exe):
+    """Whether the editor is that of a release package, as it tells itself (doc/erhe/file.md "Program directories")."""
+    directory = os.path.dirname(os.path.realpath(exe))
+    while True:
+        resources = os.path.join(directory, "Resources") if os.path.basename(directory) == "Contents" else directory
+        if os.path.isfile(os.path.join(resources, "erhe_package.txt")):
+            return True
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            return False
+        directory = parent
+
+
 def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, environment=None, stderr_path=None, timeout_s=300.0,
                   mode_arguments=None, start_new_session=False, user_directory=None):
     """Launches an editor (a path relative to the repository root, or absolute) and returns (process, port) once its log names
-    the MCP port of this process and frame 12 is done. The editor writes below user_directory, which is the working directory unless given. The environment is check_environment() and the mode MODE_ARGUMENTS unless given."""
+    the MCP port of this process and frame 12 is done. An editor of a package gets --mcp, without which it serves no calls. The editor writes below user_directory, which is the working directory unless given. The environment is check_environment() and the mode MODE_ARGUMENTS unless given."""
     exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
@@ -153,6 +166,8 @@ def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, e
     environment = dict(environment, ERHE_USER_DIRECTORY=user_directory)
     os.makedirs(os.path.dirname(log), exist_ok=True)
     open(log, "w").close()
+    if is_packaged(exe) and ("--mcp" not in extra_arguments):
+        extra_arguments = ["--mcp", *extra_arguments]
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     with open(stderr_path or os.devnull, "w", encoding="utf-8") as stderr_file:
         process = subprocess.Popen([exe, *(MODE_ARGUMENTS if mode_arguments is None else mode_arguments), *extra_arguments], cwd=working_directory,

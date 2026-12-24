@@ -2,7 +2,8 @@
 """Makes the release packages of editor, hextiles and bfxr (doc/building.md "Release packages").
 
 Configures and builds build_release_<platform>/, makes an archive of each program with CPack and SHA256SUMS over the
-archives, and keeps the symbols of the stripped files beside them (<file>.debug).
+archives, and keeps the symbols of the stripped files: beside them on Linux (<file>.debug), in symbols/ of the build tree on
+macOS (<file>.dSYM).
 """
 import argparse
 import concurrent.futures
@@ -12,9 +13,12 @@ import io
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
+import time as clock
+import zipfile
 from pathlib import Path
 
 ROOT     = Path(__file__).resolve().parent.parent
@@ -129,6 +133,25 @@ def normalize_tar(source, target, time):
                 writer.addfile(normalize(member), reader.extractfile(member) if member.isfile() else None)
 
 
+def normalize_zip(source, target, time):
+    """The same for a .zip: CPack stores the number of the user, the umask and the present time. Links stay links."""
+    with zipfile.ZipFile(source) as reader, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as writer:
+        for member in sorted(reader.infolist(), key=lambda member: member.filename):
+            entry = zipfile.ZipInfo(member.filename, clock.gmtime(time)[:6])
+            entry.create_system = 3 # Unix: the upper half of external_attr is the mode
+            entry.compress_type = zipfile.ZIP_STORED if member.is_dir() else zipfile.ZIP_DEFLATED
+            mode = member.external_attr >> 16
+            if stat.S_ISLNK(mode):
+                mode = stat.S_IFLNK | 0o755
+            elif member.is_dir():
+                mode = stat.S_IFDIR | 0o755
+                entry.external_attr = 0x10 # the directory flag of MS-DOS
+            else:
+                mode = stat.S_IFREG | (0o755 if (mode & 0o100) != 0 else 0o644)
+            entry.external_attr |= mode << 16
+            writer.writestr(entry, reader.read(member))
+
+
 def pack(build, output, program, time):
     """One archive, by the CPack configuration that erhe_install_program() has written."""
     work = build / "cpack" / program
@@ -144,6 +167,8 @@ def pack(build, output, program, time):
     archive = output / archives[0].name
     if archive.name.endswith(".tar.gz"):
         normalize_tar(archives[0], archive, time)
+    elif "-macos-" in archive.name:
+        normalize_zip(archives[0], archive, time)
     else:
         shutil.move(archives[0], archive)
     shutil.rmtree(work)
@@ -155,8 +180,18 @@ def keep_symbols(cache, output, binary):
     run([cache["CMAKE_OBJCOPY"], "--only-keep-debug", "--compress-debug-sections", str(binary), str(output / (binary.name + ".debug"))])
 
 
+def keep_dsym(output, binary):
+    """lldb and atos find the bundle by the UUID of the file. The object files of the build have to be there still."""
+    target = output / (binary.name + ".dSYM")
+    shutil.rmtree(target, ignore_errors=True)
+    run(["dsymutil", str(binary), "-o", str(target)])
+
+
 def get_packed_libraries(archive):
-    """The names of the shared libraries in a .tar.gz."""
+    """The names of the shared libraries in a .tar.gz, or in a .zip of macOS."""
+    if archive.name.endswith(".zip"):
+        with zipfile.ZipFile(archive) as file:
+            return [Path(member.filename).name for member in file.infolist() if member.filename.endswith(".dylib") and not stat.S_ISLNK(member.external_attr >> 16)]
     with tarfile.open(archive) as tar:
         return [Path(member.name).name for member in tar.getmembers() if member.isfile() and (".so" in Path(member.name).name)]
 
@@ -182,6 +217,18 @@ def remove_old_symbols(output):
     for path in output.iterdir():
         if SYMBOLS_NAME.fullmatch(path.name) and (path.name.removesuffix(".debug") not in needed):
             path.unlink()
+
+
+def keep_macos_symbols(build, binaries, archives):
+    """All of symbols/ is of this run: the directory is an artifact of the release workflow."""
+    symbols = build / "symbols"
+    shutil.rmtree(symbols, ignore_errors=True)
+    symbols.mkdir()
+    files = set(binaries)
+    for archive in archives:
+        files.update(find_unstripped_libraries(archive, build))
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        list(executor.map(lambda binary: keep_dsym(symbols, binary), sorted(files)))
 
 
 def write_checksums(output):
@@ -234,6 +281,8 @@ def make_packages(arguments):
                 files.update(find_unstripped_libraries(archive, build))
             list(executor.map(lambda binary: keep_symbols(cache, output, binary), sorted(files)))
             remove_old_symbols(output)
+    if platform == "macos":
+        keep_macos_symbols(build, binaries.values(), archives)
     write_checksums(output)
 
     for archive in archives:

@@ -191,7 +191,7 @@ The `editor` executable embeds an MCP server
 `tools/list`, `tools/call`). A packaged editor (its resource root has
 `erhe_package.txt`) starts the server only with the option `--mcp` and logs
 "The MCP server is off" without it; with a clone's resources the option
-changes nothing. `ERHE_MCP_PORT` overrides the preferred port for
+changes nothing. `launch_editor()` passes it to the editor of a package. `ERHE_MCP_PORT` overrides the preferred port for
 the editor and for `scripts/mcp_call.py` / `scripts/erhe_mcp.py`. If the port
 is taken the server falls back to the next free port within `[3743, 3763)`.
 It runs on a background thread and dispatches each call to the main thread
