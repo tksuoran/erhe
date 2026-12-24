@@ -47,6 +47,7 @@
 #include <filesystem>
 #include <memory>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace erhe::renderer::test {
@@ -89,7 +90,9 @@ enum class Minor_line : unsigned int
 enum class Line_shape : unsigned int
 {
     line,
-    dot // Primitive_renderer::add_dots(), the thickness is the diameter
+    dot,          // Primitive_renderer::add_dots(), the thickness is the diameter
+    tapered,      // from the thickness at the lower end to nothing at the upper one
+    tapered_plane // the same, in a plane that faces the camera
 };
 
 class Line_case
@@ -111,6 +114,7 @@ public:
     float           background     {0.0f};   // clear color gray level
     Line_shape      shape          {Line_shape::line};
     int             row_offset     {0};      // of the row that is read, from the middle one
+    float           length_scale   {1.0f};   // of a tapered line
 };
 
 // Row profile helpers: values are the red channel (0..255) of the middle row.
@@ -344,6 +348,15 @@ protected:
                     if (line_case.shape == Line_shape::dot) {
                         const Dot dot{.position = glm::vec3{line_x, 0.0f, -5.0f}, .diameter = line_case.thickness};
                         line_renderer.add_dots(glm::vec4{1.0f, 1.0f, 1.0f, line_case.alpha}, std::span<const Dot>{&dot, 1});
+                    }
+                    if ((line_case.shape == Line_shape::tapered) || (line_case.shape == Line_shape::tapered_plane)) {
+                        const float     y = line_case.length_scale * line_half_height;
+                        const Line      line{.p0 = glm::vec3{line_x, -y, -5.0f}, .p1 = glm::vec3{line_x, y, -5.0f}};
+                        const glm::vec3 normal{0.0f, 0.0f, (line_case.shape == Line_shape::tapered_plane) ? 1.0f : 0.0f};
+                        line_renderer.add_lines(
+                            glm::mat4{1.0f}, glm::vec4{1.0f, 1.0f, 1.0f, line_case.alpha}, line_case.thickness, 0.0f,
+                            std::span<const Line>{&line, 1}, std::span<const glm::vec3>{&normal, 1}
+                        );
                     }
                     const int line_count = (line_case.shape == Line_shape::line) ? line_case.repeat : 0;
                     for (int i = 0; i < line_count; ++i) {
@@ -612,6 +625,73 @@ TEST_F(Debug_line_width_gpu_test, dot_is_round)
                 }
             );
             const float y     = static_cast<float>(row_offset) + 0.5f; // of the row's pixel centers, from the dot's center
+            const float chord = 2.0f * std::sqrt(std::max(0.0f, (0.25f * diameter * diameter) - (y * y)));
+            EXPECT_NEAR(static_cast<float>(lit), chord, 2.0f) << "row " << row_offset << ((anti_aliasing == Anti_aliasing::on) ? ", anti-aliased" : ", binary");
+        }
+    }
+}
+
+// A line of width 0 at one end narrows linearly to nothing there: no cap is left beyond the end.
+TEST_F(Debug_line_width_gpu_test, tapered_line_narrows_to_nothing)
+{
+    constexpr float width = 20.0f;
+    for (const Line_shape shape : {Line_shape::tapered, Line_shape::tapered_plane}) {
+        for (const Anti_aliasing anti_aliasing : {Anti_aliasing::on, Anti_aliasing::off}) {
+            const auto read_row = [&](const int row_offset) -> std::vector<uint8_t> {
+                return render_row(
+                    Line_case{
+                        .target_width  = 256,
+                        .projection    = Projection_kind::perspective,
+                        .fov_y         = 1.0f,
+                        .pixel_scale   = 1.0f,
+                        .thickness     = -width,
+                        .anti_aliasing = anti_aliasing,
+                        .shape         = shape,
+                        .row_offset    = row_offset
+                    }
+                );
+            };
+            const std::string label       = fmt::format("{}, {}", (anti_aliasing == Anti_aliasing::on) ? "anti-aliased" : "binary", (shape == Line_shape::tapered) ? "flat" : "in a plane");
+            constexpr int     half_length = c_target_height / 4;
+            const float       slope       = (0.5f * width) / static_cast<float>(2 * half_length);
+            const float       slant       = std::sqrt(1.0f - (slope * slope)); // the sides are tangents of the round end
+            const int         quarter     = half_length / 2;
+            // The row direction depends on the backend.
+            const int         toward_tip  = (count_lit(read_row(quarter)) < count_lit(read_row(-quarter))) ? 1 : -1;
+            for (int step = -half_length + 2; step < half_length; step += 2) {
+                const float along    = static_cast<float>(step) + 0.5f; // the row's pixel centers, from the middle toward the tip
+                const float expected = width * 0.5f * (1.0f - (along / static_cast<float>(half_length))) / slant;
+                EXPECT_NEAR(coverage_sum(read_row((toward_tip > 0) ? step : (-1 - step))), expected, 1.0f) << label << ", " << along << " pixels from the middle";
+            }
+            for (int beyond = 1; beyond < 6; ++beyond) {
+                const int step = half_length + beyond;
+                const std::vector<uint8_t> row = read_row((toward_tip > 0) ? step : (-1 - step));
+                EXPECT_EQ(max_value(row), 0) << label << ", " << beyond << " pixels beyond the tip";
+            }
+        }
+    }
+}
+
+// Seen along its axis, a line that narrows to nothing is its round end.
+TEST_F(Debug_line_width_gpu_test, short_tapered_line_is_round)
+{
+    constexpr float diameter = 20.0f;
+    for (const Anti_aliasing anti_aliasing : {Anti_aliasing::on, Anti_aliasing::off}) {
+        for (int row_offset = -14; row_offset < 14; ++row_offset) {
+            const int lit = measure_line_width(
+                Line_case{
+                    .target_width  = 256,
+                    .projection    = Projection_kind::perspective,
+                    .fov_y         = 1.0f,
+                    .pixel_scale   = 1.0f,
+                    .thickness     = -diameter,
+                    .anti_aliasing = anti_aliasing,
+                    .shape         = Line_shape::tapered,
+                    .row_offset    = row_offset,
+                    .length_scale  = 0.01f
+                }
+            );
+            const float y     = static_cast<float>(row_offset) + 0.5f;
             const float chord = 2.0f * std::sqrt(std::max(0.0f, (0.25f * diameter * diameter) - (y * y)));
             EXPECT_NEAR(static_cast<float>(lit), chord, 2.0f) << "row " << row_offset << ((anti_aliasing == Anti_aliasing::on) ? ", anti-aliased" : ", binary");
         }

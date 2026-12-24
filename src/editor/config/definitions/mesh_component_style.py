@@ -27,7 +27,7 @@ struct("Mesh_component_style",
         field("vector_elements", EnumRef("Mesh_vector_elements"), added_in=3, default="Mesh_vector_elements::selected", short_desc="Vectors Of", long_desc="Whose vectors are drawn: the selected elements and the one under the pointer, or also, dimmed, all others of those meshes"),
         field("vector_length",   Float, added_in=3, default="0.5f",    short_desc="Vector Length",   long_desc="Length of the vectors, as a multiple of the mean edge length of the mesh", ui_min="0.05f", ui_max="4.0f"),
         # Negative = constant screen-space pixel width, as edge_thickness.
-        field("vector_thickness", Float, added_in=3, default="-3.0f",  short_desc="Vector Thickness", long_desc="Line width of the vectors of selected elements: negative for pixels, positive for a size in the world"),
+        field("vector_thickness", Float, added_in=3, default="-6.0f",  short_desc="Vector Thickness", long_desc="Width of the vectors of selected elements at the point; they narrow to nothing at the tip: negative for pixels, positive for a size in the world"),
         field("normal_color",    Vec4,  added_in=3, default="0.02f, 0.12f, 1.00f, 1.00f", short_desc="Normal Color"),
         field("tangent_color",   Vec4,  added_in=3, default="0.90f, 0.02f, 0.02f, 1.00f", short_desc="Tangent Color"),
         field("bitangent_color", Vec4,  added_in=3, default="0.02f, 0.55f, 0.02f, 1.00f", short_desc="Bitangent Color"),

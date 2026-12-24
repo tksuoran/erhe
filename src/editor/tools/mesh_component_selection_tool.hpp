@@ -738,10 +738,15 @@ public:
     void get_frame_vectors       (const Viewport_scene_view& view, std::vector<Frame_vector>& out_vectors);
     [[nodiscard]] auto get_frame_overlay_statistics() -> Frame_overlay_statistics;
 
-    // For Mesh_frame_tip_tool (doc/editor/transform.md "Tip drag").
-    [[nodiscard]] auto get_draggable_tips    () const -> Draggable_tips; // by who owns a press: a brush, a modal edit, the gesture
-    [[nodiscard]] auto pick_frame_vector_tip (const Viewport_scene_view& view, const Tip_pick& pick) -> std::optional<Frame_vector>;
-    [[nodiscard]] auto get_frame_vector_stamp() const -> std::uint64_t;
+    // For Mesh_frame_tip_tool and Mesh_frame_gizmo_tool (doc/editor/transform.md "Tip drag", "Frame gizmos").
+    [[nodiscard]] auto get_draggable_tips() const -> Draggable_tips; // by who owns a press: a brush, a modal edit, the gesture
+    // None where neither a tip nor a ring can be dragged.
+    [[nodiscard]] auto make_frame_pick(Scene_view& scene_view, const glm::vec3& ray_origin, const glm::vec3& ray_direction) const -> std::optional<Frame_pick>;
+    [[nodiscard]] auto pick_frame_vector_tip(const Frame_pick& pick, float radius) -> std::optional<Frame_vector>;
+    [[nodiscard]] auto pick_frame_gizmo_ring(const Frame_pick& pick, float radius) -> std::optional<Frame_gizmo_ring>;
+    void get_frame_gizmos(const Viewport_scene_view& view, std::vector<Frame_gizmo>& out_gizmos); // clears and fills
+    // The selected normals have gizmos of their own, in place of the one of the selection.
+    [[nodiscard]] auto has_frame_gizmos() -> bool;
     // The selection from before select_vector_element(), for a drag that ends without an edit.
     void restore_selection(std::vector<Mesh_component_entry>&& entries);
     // Replaces the selection by the element of the current mode that a vector of these corners belongs to.
@@ -755,7 +760,7 @@ public:
     // both have: the vectors and the hovered component go with it.
     void on_edited_primitive_replaced(const std::shared_ptr<erhe::scene::Mesh>& mesh, std::size_t primitive_index);
     // The view the pointer was last over, or the first one; null without a viewport.
-    [[nodiscard]] auto get_debug_scene_view() const -> const Viewport_scene_view*;
+    [[nodiscard]] auto get_debug_scene_view() const -> Viewport_scene_view*;
 
     // Highlight one component from outside the viewport - the Geometry
     // Spreadsheet row under the pointer - drawn in the hover color like the
@@ -1245,6 +1250,7 @@ private:
     void update_hovered_component();
     void set_hovered_component   (const Pick_result& hover);
     [[nodiscard]] auto make_frame_overlay_view(const Scene_view& scene_view) const -> Frame_overlay_view;
+    [[nodiscard]] auto is_on_frame_handle     () const -> bool; // the pointer is on a tip or a ring, or drags one
 
     // The toolbar's parts, each drawn in the modes it acts in (doc/editor/mesh_component_selection.md "Toolbar").
     void mode_toolbar     ();

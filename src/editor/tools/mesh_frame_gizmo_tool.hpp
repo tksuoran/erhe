@@ -1,0 +1,116 @@
+#pragma once
+
+#include "level/kit_handle_drag_input.hpp"
+#include "scene/analytic_hover_provider.hpp"
+#include "tools/mesh_frame_overlay.hpp"
+#include "tools/tool.hpp"
+#include "transform/protractor.hpp"
+
+#include "erhe_message_bus/message_bus.hpp"
+
+#include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace erhe::commands { class Commands; }
+
+namespace editor {
+
+class App_message_bus;
+struct Hover_scene_view_message;
+class Viewport_scene_view;
+
+// Hovers and drags the rings of the gizmos on selected normals (doc/editor/transform.md "Frame gizmos").
+class Mesh_frame_gizmo_tool
+    : public Tool
+    , public Analytic_hover_provider
+    , private IKit_handle_drag
+{
+public:
+    static constexpr int   c_priority   {4};
+    static constexpr float c_grab_radius{7.0f}; // pixels
+
+    // A ring by value: the overlay's lists change under it.
+    class Ring
+    {
+    public:
+        std::weak_ptr<erhe::scene::Mesh> mesh;
+        std::vector<GEO::index_t>        corners;
+        Frame_gizmo                      gizmo;    // its corners are empty
+        Frame_vector_kind                axis    {Frame_vector_kind::normal};
+        glm::vec3                        position{0.0f}; // on the ring, at the pointer
+    };
+
+    Mesh_frame_gizmo_tool(erhe::commands::Commands& commands, App_context& context, App_message_bus& app_message_bus, Tools& tools);
+
+    // Implements Tool
+    void tool_render(const Render_context& context) override;
+
+    // Implements Analytic_hover_provider
+    [[nodiscard]] auto get_analytic_hover_name () const -> const std::string& override;
+    [[nodiscard]] auto get_analytic_hover_merge() const -> Analytic_hover_merge override;
+    [[nodiscard]] auto pick_analytic_hover(
+        Scene_view& scene_view,
+        glm::vec3   ray_origin,
+        glm::vec3   ray_direction
+    ) -> std::optional<Hover_entry> override;
+    void clear_analytic_hover(Scene_view& scene_view) override;
+
+    // The pointer is on a ring, or drags one: the hovered component stays the one before.
+    [[nodiscard]] auto is_on_ring       () const -> bool;
+    [[nodiscard]] auto is_dragging      () const -> bool;
+    [[nodiscard]] auto get_ring         () const -> const Ring*;                  // the dragged one, turned, else the hovered one; null for none
+    [[nodiscard]] auto get_turn_angle   () const -> float;                        // radians, of the drag
+    [[nodiscard]] auto get_dragged_gizmo() const -> std::optional<Frame_gizmo_id>; // drawn here in place of the overlay
+
+private:
+    class Press
+    {
+    public:
+        Viewport_scene_view* view{nullptr};
+        Ring                 ring;
+        Kit_handle_pointer   pointer;
+        glm::mat3            start_axes   {1.0f};
+        glm::vec3            axis         {0.0f}; // of the turn
+        glm::vec3            side         {0.0f}; // from the center to where the ring was grabbed
+        float                initial_twist{0.0f}; // of the frame about the axis
+        bool                 is_shift     {false};
+        bool                 is_dragged   {false}; // the pointer has moved, and the edit runs
+        float                angle        {0.0f};  // radians, snapped
+    };
+
+    // Implements IKit_handle_drag
+    [[nodiscard]] auto on_drag_ready      () -> bool override;
+    [[nodiscard]] auto on_drag            (Kit_pointer_motion motion) -> bool override;
+    void               on_drag_released   () override;
+    auto               cancel_pointer_drag() -> bool override;
+
+    void on_hover_scene_view(Hover_scene_view_message& message);
+    [[nodiscard]] auto begin_drag     () -> bool;
+    [[nodiscard]] auto is_frame_turn  (Frame_vector_kind axis) const -> bool; // the tangents turn with the normals
+    void step_drag         (Kit_pointer_motion motion);
+    void render_rings      (const Render_context& context, const Ring& ring);
+    void render_protractor (const Render_context& context);
+    void render_description(const Render_context& context, const Ring& ring);
+
+    std::optional<Frame_pick> m_last_pick;         // what m_found was picked with
+    Ring                      m_found;             // under the pointer; the capacity of its corners is kept
+    bool                      m_is_found{false};
+    const Scene_view*         m_hover_view{nullptr}; // compared only; null while a handle of the transform gizmo has the pointer
+    std::optional<Press>      m_press;             // from the press on a ring to the release
+
+    Protractor_renderer               m_protractor_renderer;
+    std::vector<erhe::renderer::Line> m_lines;     // scratch
+    std::string                       m_text;      // scratch
+
+    Kit_handle_drag_command        m_drag_command;
+    Kit_handle_cancel_drag_command m_cancel_drag_command;
+
+    erhe::message_bus::Subscription<Hover_scene_view_message> m_hover_scene_view_subscription;
+};
+
+} // namespace editor

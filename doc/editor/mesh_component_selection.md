@@ -401,7 +401,9 @@ command ends with a flush (section 3).
 - `get_mesh_frame_vectors` - the display settings, the drawn frame vectors counted
   by strength and kind, the limit and what it leaves out, and how often the lists
   were made again; `vector_limit` also lists that many vectors with their corners,
-  start and tip in world space ("Frame vectors" in section 5).
+  start and tip in world space ("Frame vectors" in section 5), and `gizmo_limit` that
+  many frame gizmos (`doc/editor/transform.md` "Frame gizmos"). `tip` and `ring` are the
+  hovered or dragged ones.
 - `set_mesh_frame_vector_display` - optional `normals`, `tangents`,
   `bitangents`, `elements` (`selected`, `all`), `length`, `thickness`.
 - `separate_mesh_selection` - no options; needs a live selection holding a
@@ -618,7 +620,7 @@ The tool draws, for the active mesh:
 
 What lies over what is set by the stencil reference, from below: the face fill (1),
 which so never tints a line; the edges (2); the point and corner marks (3); the frame
-vectors (4); the hovered or dragged vector (5); the gizmo's arrows (6). The gizmo's rings
+vectors and frame gizmos (4); the hovered or dragged vector or ring (5); the gizmo's arrows (6). The gizmo's rings
 have 2 and its planes 3.
 
 `tool_render` clears and refills persistent scratch buffers each frame
@@ -691,7 +693,12 @@ tangent with the node's matrix, the bitangent from both and the handedness.
 - **One vector for welded corners.** Every vector starts exactly at its point, those of
   separate corners too, in every mode, and is drawn in front of the marks. Tangents that
   differ inside a welded group are drawn apart.
-- **Selected.** In Corner mode a selected corner of a larger group has its own
+- **Tapered.** A vector is a line that narrows from its point to nothing at the tip, so its
+  direction shows at every length and nothing covers the tip
+  (`doc/erhe/renderer.md` "Line widths").
+- **Selected.** The normal of a selected element is a rotation gizmo in place of the line
+  (`doc/editor/transform.md` "Frame gizmos"), up to 64 of them; its tangent and bitangent stay
+  lines, which show the direction that the rings do not. In Corner mode a selected corner of a larger group has its own
   vectors, as it has its own mark. In the other modes the vectors are those of the
   groups with a corner the selection names (section 3): an edge shows its ends in
   both faces, a face its own corners.
@@ -699,15 +706,14 @@ tangent with the node's matrix, the bitangent from both and the handedness.
   thicker, in the view the pointer is over.
 - **Others**, with "Unselected Too" (`Mesh_vector_elements::all`): dimmed and a
   pixel thinner, for the meshes with a selection and the hovered mesh.
-- **Tips.** A selected or hovered vector has a small mark at its tip, which can be dragged to
-  swing the vector (`doc/editor/transform.md` "Tip drag"). A dimmed one shows its handle under
-  the pointer only.
+- **Tips.** The tip of a vector can be dragged to swing it (`doc/editor/transform.md` "Tip
+  drag"). Under the pointer it has a circle; there is no other mark.
 - Hidden parts are drawn at the debug lines' hidden strength. A tangent that is turned
   into the surface is one.
 
 The settings are fields of `Mesh_component_style`: by default the normals of the
 selected and hovered elements, 0.5 times the mean edge length of the mesh long
-(the mean over the sides of all faces, times the node's mean scale), 3 pixels wide.
+(the mean over the sides of all faces, times the node's mean scale), 6 pixels wide at the point.
 The toolbar's Vectors menu has the switches and the length, the Settings window all
 of them. A writer of these fields calls
 `Mesh_component_selection_tool::on_frame_vectors_changed()`.

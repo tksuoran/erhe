@@ -1,6 +1,6 @@
 #include "erhe_camera_view.glsl"
 
-layout(location = 0) out float v_line_width;
+layout(location = 0) flat out vec2 v_line_widths; // at the start and the end of the line
 layout(location = 1) out vec4  v_color;
 layout(location = 2) out vec4  v_start_end;
 
@@ -23,8 +23,9 @@ void main()
     vec4 a_color_0_   = triangle_vertex_buffer.vertices[idx].color_0;
     vec4 a_custom_0_  = triangle_vertex_buffer.vertices[idx].custom_0;
 
-    gl_Position  = vec4(a_position_0.xyz, 1.0);
-    v_line_width = a_position_0.w;
-    v_color      = a_color_0_;
-    v_start_end  = a_custom_0_;
+    gl_Position   = vec4(a_position_0.xyz, 1.0);
+    uint first    = idx - (idx % 12u); // vertices 0 and 2 of a line are at its start and end (compute_before_line.comp)
+    v_line_widths = vec2(triangle_vertex_buffer.vertices[first].position_0.w, triangle_vertex_buffer.vertices[first + 2u].position_0.w);
+    v_color       = a_color_0_;
+    v_start_end   = a_custom_0_;
 }

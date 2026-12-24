@@ -134,8 +134,10 @@ square to t', and the handedness stays. A corner whose stored frame does not cha
 not an edit, for example a normal turned about itself: it keeps what it stores, held and
 committed, and a mesh without a turned corner keeps its Geometry and its normal style.
 
-**The gizmo** shows the rotate rings alone, whatever the toolbar's gizmo switches say, at
-the place a component move has it (the mean of the selected points). Snapping, the
+**The gizmo.** While the normals are shown, each selected one has a gizmo of its own
+("Frame gizmos" below). Otherwise, and in the headset, one gizmo shows the rotate rings alone,
+whatever the toolbar's gizmo switches say, at the place a component move has it (the mean of
+the selected points). Snapping, the
 readout and the coordinate systems are those of a component rotation; the Selection
 system has the mean normal of the selected corners as Y and their mean tangent as X, and
 Local is the first mesh's node. In the Transform window the rotation is active and the
@@ -168,9 +170,60 @@ the typed components.
 
 `scripts/normal_edit_verify.py --only gizmo` checks this section.
 
+### Frame gizmos
+
+A selected normal that is shown (`doc/editor/mesh_component_selection.md` "Frame vectors") is
+not a line but three rings on its point, whose axes are the shown frame: normal (blue), tangent
+(red) and bitangent (green, magenta where the handedness is -1). Welded corners share one gizmo,
+with the frame of the lowest selected corner of the group. A frame without a tangent has any two
+square axes, the same ones in every frame. `Mesh_frame_overlay` makes and draws the gizmos and
+finds the ring at a ray; `Mesh_frame_gizmo_tool` (`tools/mesh_frame_gizmo_tool.hpp`) hovers and
+drags them, in Point, Corner, Edge and Face mode.
+
+**What a drag turns.** The selection, by one rotation in the world about the ring's axis: the
+edit of "Frame rotation", with its live writes, fork, commit, undo entry and cancel. With Shift
+held at the press only the corners that share the gizmo turn. The gizmos turn with their
+frames.
+
+| Ring about | Edit |
+|------------|------|
+| Tangent, bitangent | Rotate Normals; Rotate Frames while that is the transform mode |
+| Normal | Rotate Frames: the tangents turn too. A normal the turn leaves as it is keeps its bits |
+
+The angle follows the pointer as that of a level kit ring handle does
+(`make_turn_constraint()`): a ring seen edge on is dragged along its line. Snapping is that of
+the Rotate tool (`snap_rotation()`: Ctrl or Snap Enable, Snap Value, absolute or relative), and
+so is the protractor with its angle readouts (`Protractor_renderer`).
+
+**Size.** The same on the screen at every distance: 0.36 of the radius of the transform gizmo's
+rings, so it follows the gizmo scale setting. The gizmos of one point, whose normals differ, are
+around each other, 0.1 of that radius apart.
+
+**With the transform gizmo.** The frame gizmos take the place of the transform gizmo's rings in
+the two frame transform modes. In the other modes of Point, Edge and Face mode the transform
+gizmo stays complete, since its rings turn the elements; frame gizmos at its center are between
+its plane handles and its rings, and its handles come first at the pointer.
+
+**Hover.** The nearest ring within 7 pixels, of rings a pixel apart the one nearest to the
+camera; a gizmo that the content covers gives way to one it does not. The hovered ring is white,
+with a line of text that says what a drag does. A press is a drag only once the pointer moves: a
+click selects the component under the pointer. With the Paint gesture, a brush tool or a modal
+edit, and on a mesh that takes no edit, the gizmos are dimmed and cannot be dragged.
+
+**The limit** is 64 gizmos (`Mesh_frame_overlay::c_max_gizmos`), those nearest to the point last
+hovered on the mesh; the other selected normals are lines, and the toolbar's Vectors menu says
+how many. At the limit drawing them takes 3 to 7 ms a frame in a debug build. A ring is searched
+when the pointer, the camera, the gizmos or their nodes change, never in a steady view.
+
+**Commands.** `Mesh_frame_gizmo_tool.drag` (left drag, any modifiers) and
+`Mesh_frame_gizmo_tool.cancel_drag` (Escape). MCP `get_mesh_frame_vectors` gives the hovered or
+dragged ring as `ring`, and with `gizmo_limit` the gizmos: corners, center, axes, radius and a
+window pixel to grab each ring at. `scripts/normal_edit_verify.py --only frame_gizmo` checks
+this section.
+
 ### Tip drag
 
-The tip of a drawn normal, tangent or bitangent (`doc/editor/mesh_component_selection.md`
+The tip of a normal, tangent or bitangent that is drawn as a line (`doc/editor/mesh_component_selection.md`
 "Frame vectors") is a handle: `Mesh_frame_tip_tool` (`tools/mesh_frame_tip_tool.hpp`)
 hovers it and swings the vector about its start with the left button, in Point, Corner,
 Edge and Face mode. It is the edit of "Frame rotation" with a turn of its own
@@ -206,13 +259,14 @@ one, then the one nearest to the camera. A tip the
 content covers gives way to one it does not, and a dimmed one that is covered is not
 picked. The order at the pointer is
 
-1. a drawn gizmo handle (ring, arrow, sector);
-2. a tip;
-3. the inside of the rotation sphere, and the Box gesture;
-4. the corner marks and the component under the pointer.
+1. a drawn handle of the transform gizmo (ring, arrow, sector);
+2. a ring of a frame gizmo;
+3. a tip;
+4. the inside of the rotation sphere, and the Box gesture;
+5. the corner marks and the component under the pointer.
 
-The hovered vector is white with a circle at its tip, as a hovered point handle, and a line
-of text says what a drag does. The hovered component stays the vector's own while the
+The hovered vector is white with a circle around its tip, as a hovered point handle: the circle
+is what says that the tip can be dragged. A line of text says what a drag does. The hovered component stays the vector's own while the
 pointer is on the tip. A press on a tip is a drag only once the pointer moves: a click there
 selects the component under the pointer, as anywhere. With the Box gesture only the tips of
 selected elements can be dragged, since a box can start anywhere on a mesh. There are none with

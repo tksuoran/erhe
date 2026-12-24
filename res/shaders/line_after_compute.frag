@@ -1,8 +1,27 @@
 #include "erhe_camera_view.glsl"
 
-layout(location = 0) in float v_line_width;
+layout(location = 0) flat in vec2 v_line_widths;
 layout(location = 1) in vec4  v_color;
 layout(location = 2) in vec4  v_start_end;
+
+// A line with two widths: the hull of its two round caps, of radius r0 at the start and r1 at the end.
+// p is the distance from the axis and the position along it. Returns the signed distance to the
+// outline, the half width there, and 1 where the ribbon's edge is not the line's.
+vec3 get_tapered_line(vec2 p, float r0, float r1, float line_length)
+{
+    float slope = (r0 - r1) / line_length;
+    if (abs(slope) >= 1.0) { // one cap holds the other
+        return (r0 > r1) ? vec3(length(p) - r0, r0, 1.0) : vec3(length(p - vec2(0.0, line_length)) - r1, r1, 1.0);
+    }
+    float slant    = sqrt(1.0 - (slope * slope));
+    float k        = dot(p, vec2(-slope, slant)) / (slant * line_length); // along the side: 0 and 1 are where the caps meet it
+    float distance =
+        (k < 0.0) ? (length(p) - r0) :
+        (k > 1.0) ? (length(p - vec2(0.0, line_length)) - r1) :
+        (dot(p, vec2(slant, slope)) - r0);
+    bool  is_cut   = (k < 0.0) || (k > 1.0) || (abs(slope) > 0.5); // as is_steep in compute_before_line.comp
+    return vec3(distance, mix(r0, r1, clamp(k, 0.0, 1.0)), is_cut ? 1.0 : 0.0);
+}
 
 void main(void)
 {
@@ -25,7 +44,18 @@ void main(void)
     float t          = is_dot ? 0.0 : (dot(frag_xy - start, line) / l2);
     vec2  projection = start + clamp(t, 0.0, 1.0) * line;
     vec2  delta      = frag_xy - projection;
-    float h          = 0.5 * v_line_width;
+    float h          = 0.5 * v_line_widths.x;
+    bool  is_tapered = !is_dot && (v_line_widths.x != v_line_widths.y);
+    vec3  tapered    = vec3(0.0);
+    if (is_tapered) {
+        float line_length = sqrt(l2);
+        vec2  axis        = line / line_length;
+        vec2  p           = frag_xy - start;
+        tapered = get_tapered_line(
+            vec2(abs((p.x * axis.y) - (p.y * axis.x)), dot(p, axis)), h, 0.5 * v_line_widths.y, line_length
+        );
+        h = tapered.y;
+    }
 
     float coverage;
     if (view.binary_edge > 0.0) {
@@ -35,7 +65,8 @@ void main(void)
         float d2         = dot(delta, delta);
         float k          = clamp((h * h) - d2, 0.0, 1.0);
         float end_weight = is_dot ? 0.0 : step(abs(t * 2.0 - 1.0), 1.0);
-        if (mix(k, 1.0, end_weight) < 0.5) {
+        bool  is_outside = is_tapered ? ((tapered.z > 0.0) && (tapered.x > 0.0)) : (mix(k, 1.0, end_weight) < 0.5);
+        if (is_outside) {
             discard;
         }
         coverage = 1.0;
@@ -47,7 +78,7 @@ void main(void)
         // and fades by alpha (2 * h) instead: the coverage integrated across
         // the line is the full width for every width. The ribbon extends
         // hg + 0.5 from the segment, so every non-zero coverage is inside it.
-        float d  = length(delta);
+        float d  = is_tapered ? (tapered.x + h) : length(delta);
         float hg = max(h, view.fringe);
         coverage = clamp(hg + 0.5 - d, 0.0, 1.0) * min(1.0, 2.0 * h);
         // Two draws per pass (doc/erhe/renderer.md "Line anti-aliasing"):

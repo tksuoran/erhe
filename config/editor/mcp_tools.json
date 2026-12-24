@@ -12639,9 +12639,13 @@
     "name": "get_mesh_weld_state"
   },
   {
-    "description": "Read the normals, tangents and bitangents drawn on mesh corners in the component modes (doc/editor/mesh_component_selection.md \"Frame vectors\"): the display settings, the drawn vectors counted by strength (selected, hovered, other) and kind, the limit and how many vectors it leaves out, and how often the lists were made again and the tips searched for the pointer (tip_scans). 'tip' is the vector whose tip is under the pointer or dragged (doc/editor/transform.md \"Tip drag\"), else null: its start and tip in world space, the tip's window pixel for the gesture tools (tip_in_window), and in a drag the angle from the start in degrees. With vector_limit also the vectors as drawn in the viewport the pointer was last over (else the first viewport), in world space, each with its tip_in_window.",
+    "description": "Read the normals, tangents and bitangents drawn on mesh corners in the component modes (doc/editor/mesh_component_selection.md \"Frame vectors\"): the display settings, the drawn vectors counted by strength (selected, hovered, other) and kind, the limit and how many vectors it leaves out, and how often the lists were made again and the tips searched for the pointer (tip_scans). 'tip' is the vector whose tip is under the pointer or dragged (doc/editor/transform.md \"Tip drag\"), else null: its start and tip in world space, the tip's window pixel for the gesture tools (tip_in_window), and in a drag the angle from the start in degrees. With vector_limit also the vectors as drawn in the viewport the pointer was last over (else the first viewport), in world space, each with its tip_in_window. A selected normal is a rotation gizmo in place of a vector (\"Frame gizmos\"): gizmo_count and gizmo_limit count them, 'ring' is the ring under the pointer or dragged, else null. With gizmo_limit also the gizmos: corners, center, axes, radius and, per ring, a window pixel that grabs it.",
     "inputSchema": {
       "properties": {
+        "gizmo_limit": {
+          "description": "List up to this many frame gizmos (default 0: none)",
+          "type": "integer"
+        },
         "vector_limit": {
           "description": "List up to this many vectors, hovered and selected ones first (default 0: none); vector_count is the number of all",
           "type": "integer"

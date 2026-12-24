@@ -550,7 +550,7 @@ auto Mesh_frame_transform::rotate_corners(const Frame_turn& frame_turn) -> bool
                 continue;
             }
             edit.is_turned[element] = 1;
-            if (is_twist) {
+            if (is_twist || (glm::distance(normal, start_normal) <= c_min_turn)) { // or a turn about the normal
                 current         = start; // its normal, bit for bit
                 current.tangent = erhe::geometry::orthonormalize(
                     Raw_corner_frame{.normal = start.normal, .tangent = GEO::vec4f{to_geo_vec3f(tangent), start.handedness}}

@@ -88,21 +88,6 @@ private:
         bool       is_orthographic{false};
     };
 
-    // Everything a pick depends on. The pointer reports no change, so it is compared each frame.
-    class Pick_key
-    {
-    public:
-        [[nodiscard]] auto operator==(const Pick_key&) const -> bool = default;
-
-        const Scene_view*    scene_view     {nullptr};
-        glm::mat4            clip_from_world{1.0f};
-        glm::vec3            ray_origin     {0.0f};
-        glm::vec3            ray_direction  {0.0f};
-        std::optional<float> content_t;
-        std::uint64_t        stamp          {0};
-        Draggable_tips       draggable_tips {Draggable_tips::none};
-    };
-
     class Press
     {
     public:
@@ -134,7 +119,6 @@ private:
     auto               cancel_pointer_drag() -> bool override;
 
     void on_hover_scene_view(Hover_scene_view_message& message);
-    [[nodiscard]] auto pick_tip        (Viewport_scene_view& view, const Pick_key& key) const -> std::optional<Frame_vector>;
     [[nodiscard]] auto begin_drag      () -> bool;
     [[nodiscard]] auto begin_turn      () -> bool; // selects the vector's element first when it is not selected
     void restore_selection();                      // the one from before begin_turn()
@@ -147,10 +131,10 @@ private:
     [[nodiscard]] auto is_twist() const -> bool;
     [[nodiscard]] auto is_snapping() const -> bool;
 
-    std::optional<Pick_key> m_last_pick;    // what m_found was picked with
+    std::optional<Frame_pick> m_last_pick;  // what m_found was picked with
     Tip                     m_found;        // under the pointer; the capacity of its corners is kept
     bool                    m_is_found{false};
-    const Scene_view*       m_hover_view{nullptr}; // compared only; null while a gizmo handle has the pointer
+    const Scene_view*       m_hover_view{nullptr}; // compared only; null while a gizmo handle or ring has the pointer
     std::optional<Press>    m_press;        // from the press on a tip to the release
     std::optional<Drag>     m_drag;         // from the first motion
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "transform/rotate_rings.hpp"
+
 #include "erhe_math/aabb.hpp"
 #include "erhe_renderer/primitive_renderer.hpp"
 #include "erhe_scene/trs_transform.hpp"
@@ -57,28 +59,6 @@ public:
     Grab_candidate_expectation expectation{Grab_candidate_expectation::expected};
 };
 
-// World-space frames of the three rotate rings, see
-// Transform_tool::get_rotate_ring_frames().
-class Rotate_ring_frames
-{
-public:
-    // Column 0 = ring axis, columns 1 and 2 = ring plane sides.
-    std::array<glm::mat3, 3> frames{glm::mat3{1.0f}, glm::mat3{1.0f}, glm::mat3{1.0f}};
-    // Euler gimbal ring colors (Rotation_inspector Euler angle colors); only
-    // meaningful when euler_gimbal is set, otherwise the rings use the
-    // configured axis colors.
-    std::array<glm::vec4, 3> colors{glm::vec4{1.0f}, glm::vec4{1.0f}, glm::vec4{1.0f}};
-    // How much smaller than the rotate ring radius each ring is, in
-    // view-scaled gizmo units: 0 except for the Euler gimbal, whose first
-    // ring is innermost with Transform_tool_config::gimbal_ring_gap between
-    // neighboring rings (the third ring keeps the rotate ring radius).
-    std::array<float, 3>     radius_insets{0.0f, 0.0f, 0.0f};
-    // Euler gimbal only: Rotation_inspector::gimbal_lock_warning() of the
-    // current angles (0 = far from gimbal lock, 1 = at it).
-    float                    gimbal_lock_warning{0.0f};
-    bool                     euler_gimbal{false};
-};
-
 // The transform gizmo, drawn entirely with the debug primitive renderer
 // (x-ray lines and filled triangles - no scene meshes) and hit tested
 // analytically. render() runs per view from Transform_tool::tool_render;
@@ -104,6 +84,10 @@ public:
     [[nodiscard]] auto get_view_scale  () const -> float;
     // World-space radius of the camera-aligned view-rotate ring.
     [[nodiscard]] auto get_view_ring_radius() const -> float;
+    // Between the plane handles and what is outside them, by the tools' toggles; none without plane handles.
+    [[nodiscard]] auto get_ring_room() const -> std::optional<Ring_room>;
+    // The handles are evaluated for a desktop viewport, not for the headset.
+    [[nodiscard]] auto is_in_viewport() const -> bool { return m_is_in_viewport; }
     // The eye position every view-dependent gizmo decision uses (view ring
     // plane, octant signs, ring occlusion, face culling, depth order). Under a
     // perspective projection it is the camera position. Under an orthographic
@@ -184,6 +168,9 @@ private:
     // hide-inactive-during-drag rule. Shared by render() and pick().
     [[nodiscard]] auto is_handle_shown(Handle handle) const -> bool;
 
+    // The rotate rings as eye sees them, for render() and pick().
+    [[nodiscard]] auto make_rings(const Rotate_ring_frames& ring_frames, const glm::vec3& center, const glm::vec3& eye) const -> Rotate_rings;
+
     // Camera-facing octant: per axis, whether the positive direction faces
     // the eye. Drives the plane-quad quadrant and the single-arrow direction
     // choice in both render() and pick(). While a drag is active the signs
@@ -193,6 +180,7 @@ private:
 
     App_context&               m_context;
     Scene_view*                m_scene_view{nullptr};
+    bool                       m_is_in_viewport{false};
     erhe::scene::Trs_transform m_world_from_anchor;
     float                      m_view_distance{1.0f};
     float                      m_view_scale   {1.0f}; // world units per gizmo unit, from update_transforms()

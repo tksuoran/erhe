@@ -38,8 +38,10 @@
 #include "config/generated/paint_brush_target.hpp"
 #include "tools/mesh_component_selection.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
+#include "tools/mesh_frame_gizmo_tool.hpp"
 #include "tools/mesh_frame_tip_tool.hpp"
 #include "tools/selection_tool.hpp"
+#include "transform/handle_enums.hpp"
 #include "transform/transform_tool.hpp"
 #include "transform/transform_tool_settings.hpp"
 
@@ -3512,6 +3514,113 @@ namespace {
     };
 }
 
+[[nodiscard]] auto frame_vec3_json(const glm::vec3& v) -> json
+{
+    return json::array({v.x, v.y, v.z});
+}
+
+[[nodiscard]] auto frame_window_position(const Viewport_scene_view& view, const glm::vec3& position) -> std::optional<glm::vec2>
+{
+    const std::optional<glm::vec3> projected = view.project_to_viewport(position);
+    if (!projected.has_value()) {
+        return std::nullopt;
+    }
+    const erhe::math::Viewport& window = view.get_window_viewport();
+    const bool  is_y_up = view.get_conventions().framebuffer_origin == erhe::math::Framebuffer_origin::bottom_left;
+    const float y       = is_y_up ? (static_cast<float>(window.height) - projected->y) : projected->y;
+    return glm::vec2{projected->x + static_cast<float>(window.x), y + static_cast<float>(window.y)};
+}
+
+// Window pixel of a point, as the gesture tools take it; null when it does not project.
+[[nodiscard]] auto frame_window_json(const Viewport_scene_view& view, const glm::vec3& position) -> json
+{
+    const std::optional<glm::vec2> pixel = frame_window_position(view, position);
+    return pixel.has_value() ? json::array({pixel->x, pixel->y}) : json{nullptr};
+}
+
+[[nodiscard]] auto frame_gizmo_json(const Frame_gizmo& gizmo, const std::vector<GEO::index_t>& corners) -> json
+{
+    return {
+        {"node_id",         gizmo.id.mesh->get_id()},
+        {"primitive_index", gizmo.id.primitive_index},
+        {"corners",         corners},
+        {"corner",          gizmo.id.corner},
+        {"center",          frame_vec3_json(gizmo.center)},
+        {"normal",          frame_vec3_json(gizmo.axes[0])},
+        {"tangent",         frame_vec3_json(gizmo.axes[1])},
+        {"bitangent",       frame_vec3_json(gizmo.axes[2])},
+        {"handedness",      gizmo.handedness},
+        {"radius",          gizmo.radius},
+        {"blocked",         gizmo.is_blocked}
+    };
+}
+
+// Whether a press on a window pixel grabs the ring.
+[[nodiscard]] auto is_ring_at_pixel(App_context& context, Viewport_scene_view& view, const glm::vec2 pixel, const Frame_gizmo_id& id, const Frame_vector_kind axis) -> bool
+{
+    const erhe::math::Viewport& window    = view.get_window_viewport();
+    const bool                  is_y_up   = view.get_conventions().framebuffer_origin == erhe::math::Framebuffer_origin::bottom_left;
+    const float                 content_y = pixel.y - static_cast<float>(window.y);
+    const glm::vec2             position{pixel.x - static_cast<float>(window.x), is_y_up ? (static_cast<float>(window.height) - content_y) : content_y};
+    if ((position.x < 0.0f) || (position.y < 0.0f) || (position.x >= static_cast<float>(window.width)) || (position.y >= static_cast<float>(window.height))) {
+        return false;
+    }
+    const std::optional<glm::vec3> near_position  = view.unproject_to_world(glm::vec3{position, view.get_reverse_depth() ? 1.0f : 0.0f});
+    const std::optional<glm::vec3> other_position = view.unproject_to_world(glm::vec3{position, 0.5f});
+    if (!near_position.has_value() || !other_position.has_value()) {
+        return false;
+    }
+    const glm::vec3           direction = glm::normalize(other_position.value() - near_position.value());
+    std::optional<Frame_pick> pick      = context.mesh_component_selection_tool->make_frame_pick(view, near_position.value(), direction);
+    if (!pick.has_value()) {
+        return false;
+    }
+    pick->content_t.reset(); // it is that of the pointer
+    const std::optional<Frame_gizmo_ring> ring   = context.mesh_component_selection_tool->pick_frame_gizmo_ring(pick.value(), Mesh_frame_gizmo_tool::c_grab_radius);
+    const Handle                          handle = context.transform_tool->pick_handle(view, near_position.value(), direction);
+    return
+        ring.has_value() && (ring->gizmo.id == id) && (ring->axis == axis) &&
+        ((handle == Handle::e_handle_none) || (handle == Handle::e_handle_rotate_free));
+}
+
+// The point of the ring whose neighbouring pixels grab it too, nearest to the eye first; null when no point does.
+[[nodiscard]] auto find_ring_grab_pixel(App_context& context, Viewport_scene_view& view, const Frame_gizmo_view& gizmo_view, const Frame_gizmo& gizmo, const Frame_vector_kind axis) -> json
+{
+    constexpr int      c_place_count = 48;
+    constexpr float    c_neighbour   = 2.0f; // pixels
+    const Rotate_rings rings         = make_rings(gizmo_view, gizmo);
+    std::array<std::pair<float, glm::vec3>, c_place_count> places;
+    for (int i = 0; i < c_place_count; ++i) {
+        const glm::vec3 point = rings.get_point(static_cast<int>(axis), Rotate_rings::get_sample_angle(i, c_place_count));
+        places[static_cast<std::size_t>(i)] = {glm::distance(point, rings.eye), point};
+    }
+    std::sort(places.begin(), places.end(), [](const std::pair<float, glm::vec3>& a, const std::pair<float, glm::vec3>& b) { return a.first < b.first; });
+    json result     = nullptr;
+    int  best_count = 0;
+    for (const std::pair<float, glm::vec3>& place : places) {
+        const std::optional<glm::vec2> window_position = frame_window_position(view, place.second);
+        if (!window_position.has_value()) {
+            continue;
+        }
+        const glm::vec2 pixel = glm::round(window_position.value());
+        if (!is_ring_at_pixel(context, view, pixel, gizmo.id, axis)) {
+            continue;
+        }
+        int count = 1;
+        for (const glm::vec2 offset : {glm::vec2{c_neighbour, 0.0f}, glm::vec2{-c_neighbour, 0.0f}, glm::vec2{0.0f, c_neighbour}, glm::vec2{0.0f, -c_neighbour}}) {
+            count += is_ring_at_pixel(context, view, pixel + offset, gizmo.id, axis) ? 1 : 0;
+        }
+        if (count > best_count) {
+            best_count = count;
+            result     = json::array({pixel.x, pixel.y});
+        }
+        if (count == 5) {
+            break;
+        }
+    }
+    return result;
+}
+
 } // anonymous namespace
 
 auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
@@ -3535,21 +3644,13 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
         {"list_rebuilds",  statistics.list_rebuilds},
         {"hover_rebuilds", statistics.hover_rebuilds},
         {"corner_updates", statistics.corner_updates},
-        {"tip_scans",      statistics.tip_scans}
+        {"tip_scans",      statistics.tip_scans},
+        {"ring_scans",     statistics.ring_scans},
+        {"gizmo_count",    statistics.gizmos},
+        {"gizmo_limit",    Mesh_frame_overlay::c_max_gizmos},
+        {"gizmos_left_out", statistics.gizmos_left_out}
     };
-    const auto vec3_json = [](const glm::vec3& v) -> json { return json::array({v.x, v.y, v.z}); };
-    // Window pixel of a tip, as the gesture tools take it; null when it does not project.
-    const auto window_json = [](const Viewport_scene_view& view, const glm::vec3& tip) -> json {
-        const std::optional<glm::vec3> projected = view.project_to_viewport(tip);
-        if (!projected.has_value()) {
-            return nullptr;
-        }
-        const erhe::math::Viewport& window = view.get_window_viewport();
-        const bool  is_y_up = view.get_conventions().framebuffer_origin == erhe::math::Framebuffer_origin::bottom_left;
-        const float y       = is_y_up ? (static_cast<float>(window.height) - projected->y) : projected->y;
-        return json::array({projected->x + static_cast<float>(window.x), y + static_cast<float>(window.y)});
-    };
-    const Viewport_scene_view* const       pointer_view = tool.get_debug_scene_view();
+    Viewport_scene_view* const             pointer_view = tool.get_debug_scene_view();
     const Mesh_frame_tip_tool&             tip_tool     = *m_context.mesh_frame_tip_tool;
     const Mesh_frame_tip_tool::Tip* const  tip          = tip_tool.get_tip();
     const std::shared_ptr<erhe::scene::Mesh> tip_mesh   = (tip != nullptr) ? tip->mesh.lock() : std::shared_ptr<erhe::scene::Mesh>{};
@@ -3561,12 +3662,43 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
             {"corners",         tip->corners},
             {"kind",            c_str(tip->kind)},
             {"strength",        c_str(tip->strength)},
-            {"start",           vec3_json(tip->start)},
-            {"tip",             vec3_json(tip->tip)},
-            {"tip_in_window",   window_json(*pointer_view, tip->tip)},
+            {"start",           frame_vec3_json(tip->start)},
+            {"tip",             frame_vec3_json(tip->tip)},
+            {"tip_in_window",   frame_window_json(*pointer_view, tip->tip)},
             {"dragged",         tip_tool.is_dragging()},
             {"angle",           glm::degrees(tip_tool.get_turn_angle())}
         };
+    }
+    // The hovered or dragged ring of a gizmo.
+    const Mesh_frame_gizmo_tool&             gizmo_tool = *m_context.mesh_frame_gizmo_tool;
+    const Mesh_frame_gizmo_tool::Ring* const ring       = gizmo_tool.get_ring();
+    result["ring"] = nullptr;
+    if ((ring != nullptr) && !ring->mesh.expired() && (pointer_view != nullptr)) {
+        result["ring"] = frame_gizmo_json(ring->gizmo, ring->corners);
+        result["ring"]["axis"]      = c_str(ring->axis);
+        result["ring"]["in_window"] = frame_window_json(*pointer_view, ring->position);
+        result["ring"]["dragged"]   = gizmo_tool.is_dragging();
+        result["ring"]["angle"]     = glm::degrees(gizmo_tool.get_turn_angle());
+    }
+    const std::size_t gizmo_limit = args.value("gizmo_limit", std::size_t{0});
+    if (gizmo_limit > 0) {
+        const std::optional<Frame_gizmo_view> gizmo_view = (pointer_view != nullptr) ? make_frame_gizmo_view(m_context, *pointer_view) : std::nullopt;
+        if (!gizmo_view.has_value()) {
+            return make_error_content("get_mesh_frame_vectors: gizmo_limit needs a viewport");
+        }
+        std::vector<Frame_gizmo> gizmos;
+        tool.get_frame_gizmos(*pointer_view, gizmos);
+        json entries = json::array();
+        for (std::size_t i = 0, end = std::min(gizmos.size(), gizmo_limit); i < end; ++i) {
+            const Frame_gizmo gizmo = gizmos[i];
+            json entry = frame_gizmo_json(gizmo, std::vector<GEO::index_t>{gizmo.corners.begin(), gizmo.corners.end()});
+            entry["center_in_window"] = frame_window_json(*pointer_view, gizmo.center);
+            for (const Frame_vector_kind axis : {Frame_vector_kind::normal, Frame_vector_kind::tangent, Frame_vector_kind::bitangent}) {
+                entry["grab"][c_str(axis)] = find_ring_grab_pixel(m_context, *pointer_view, gizmo_view.value(), gizmo, axis);
+            }
+            entries.push_back(std::move(entry));
+        }
+        result["gizmos"] = std::move(entries);
     }
     const std::size_t vector_limit = args.value("vector_limit", std::size_t{0});
     if (vector_limit > 0) {
@@ -3585,9 +3717,9 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
                 {"corners",         std::vector<GEO::index_t>{vector.corners.begin(), vector.corners.end()}},
                 {"kind",            c_str(vector.kind)},
                 {"strength",        c_str(vector.strength)},
-                {"start",           vec3_json(vector.start)},
-                {"tip",             vec3_json(vector.tip)},
-                {"tip_in_window",   window_json(*view, vector.tip)}
+                {"start",           frame_vec3_json(vector.start)},
+                {"tip",             frame_vec3_json(vector.tip)},
+                {"tip_in_window",   frame_window_json(*view, vector.tip)}
             });
         }
         result["vector_count"] = vectors.size();

@@ -469,8 +469,8 @@ public:
     // (doc/editor/transform.md "Frame rotation").
     [[nodiscard]] auto is_frame_rotation_gizmo() const -> bool;
 
-    // The drag of a drawn vector's tip (Mesh_frame_tip_tool, doc/editor/transform.md "Tip drag"): a frame rotation without the
-    // gizmo, which is hidden meanwhile. It ends in commit_component_edit() or cancel_component_edit().
+    // The drag of a drawn vector's tip or of a frame gizmo's ring (doc/editor/transform.md "Tip drag", "Frame gizmos"): a frame
+    // rotation without the gizmo, which is hidden meanwhile. It ends in commit_component_edit() or cancel_component_edit().
     auto begin_vector_turn(Mesh_transform_mode mode, const Frame_edit_corners& corners) -> bool; // false: refused
     void apply_vector_turn(const Frame_turn& turn);
     [[nodiscard]] auto is_vector_turn_active() const -> bool;
@@ -509,11 +509,14 @@ public:
     [[nodiscard]] auto is_point_gizmo        () const -> bool;
     // The view's control ray picks a gizmo handle now (not the hover state of the last hover update).
     [[nodiscard]] auto is_pointer_on_handle  (Scene_view& scene_view) -> bool;
+    [[nodiscard]] auto pick_handle           (Scene_view& scene_view, const glm::vec3& ray_origin, const glm::vec3& ray_direction) -> Handle;
     // The point set whose selected or hovered point anchors the gizmo; null when another producer does.
     [[nodiscard]] auto get_gizmo_point_set   () const -> const IPoint_set*;
     // The tool toggles; on a point gizmo the translate handles alone, and only while a point is hovered; the rotate handles
-    // alone for a frame rotation.
+    // alone for a frame rotation, and none while the selected normals have gizmos of their own.
     [[nodiscard]] auto get_shown_handle_tools() const -> Shown_handle_tools;
+    // The place for frame gizmos around a move or scale gizmo of mesh components (doc/editor/transform.md "Frame gizmos").
+    [[nodiscard]] auto get_component_gizmo_room() const -> std::optional<Ring_room>;
     // The point set whose gesture is in progress; null outside one.
     [[nodiscard]] auto get_point_set_edit() const -> const IPoint_set*;
     // A scalar edit the caller drives itself (the inset mode of

@@ -10,6 +10,7 @@
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
+#include "tools/mesh_frame_gizmo_tool.hpp"
 #include "transform/transform_tool.hpp"
 
 #include "erhe_commands/commands.hpp"
@@ -115,22 +116,6 @@ void Mesh_frame_tip_tool::clear_analytic_hover(Scene_view& scene_view)
     }
 }
 
-auto Mesh_frame_tip_tool::pick_tip(Viewport_scene_view& view, const Pick_key& key) const -> std::optional<Frame_vector>
-{
-    const erhe::math::Viewport& viewport = view.get_projection_viewport();
-    return m_context.mesh_component_selection_tool->pick_frame_vector_tip(
-        view,
-        Tip_pick{
-            .clip_from_world = key.clip_from_world,
-            .half_viewport   = 0.5f * glm::vec2{static_cast<float>(viewport.width), static_cast<float>(viewport.height)},
-            .ray_origin      = key.ray_origin,
-            .ray_direction   = key.ray_direction,
-            .radius          = c_grab_radius,
-            .content_t       = key.content_t
-        }
-    );
-}
-
 auto Mesh_frame_tip_tool::pick_analytic_hover(
     Scene_view&     scene_view,
     const glm::vec3 ray_origin,
@@ -153,35 +138,22 @@ auto Mesh_frame_tip_tool::pick_analytic_hover(
         m_context.transform_tool->clear_analytic_hover(scene_view);
         return make_entry(m_press->tip.tip);
     }
-    Viewport_scene_view* const                 view   = scene_view.as_viewport_scene_view(); // null in the headset
-    const std::shared_ptr<erhe::scene::Camera> camera = scene_view.get_camera();
-    if ((view == nullptr) || !camera || (m_context.mesh_component_selection_tool->get_draggable_tips() == Draggable_tips::none)) {
+    const std::optional<Frame_pick> pick = m_context.mesh_component_selection_tool->make_frame_pick(scene_view, ray_origin, ray_direction);
+    if (!pick.has_value()) {
         m_last_pick.reset();
         m_is_found = false;
         return std::nullopt;
     }
-    const Hover_entry& content = scene_view.get_hover(Hover_entry::content_slot);
-    const Pick_key key{
-        .scene_view      = &scene_view,
-        .clip_from_world = camera->projection_transforms(
-            view->get_projection_viewport(), view->get_reverse_depth(), view->get_depth_range(), view->get_conventions()
-        ).clip_from_world.get_matrix(),
-        .ray_origin      = ray_origin,
-        .ray_direction   = ray_direction,
-        .content_t       = (content.valid && content.position.has_value()) ? std::optional<float>{glm::dot(content.position.value() - ray_origin, ray_direction)} : std::nullopt,
-        .stamp           = m_context.mesh_component_selection_tool->get_frame_vector_stamp(),
-        .draggable_tips  = m_context.mesh_component_selection_tool->get_draggable_tips()
-    };
-    if (m_last_pick != key) {
-        const std::optional<Frame_vector> vector = pick_tip(*view, key);
+    if (m_last_pick != pick) {
+        const std::optional<Frame_vector> vector = m_context.mesh_component_selection_tool->pick_frame_vector_tip(pick.value(), c_grab_radius);
         m_is_found  = vector.has_value();
-        m_last_pick = key;
+        m_last_pick = pick;
         if (m_is_found) {
             set_tip(m_found, vector.value());
         }
     }
-    // A drawn gizmo handle keeps the pointer; the inside of the rotation sphere gives it up.
-    if (!m_is_found || !m_context.transform_tool->yield_area_hover(scene_view)) {
+    // A drawn gizmo handle or a ring keeps the pointer; the inside of the rotation sphere gives it up.
+    if (!m_is_found || m_context.mesh_frame_gizmo_tool->is_on_ring() || !m_context.transform_tool->yield_area_hover(scene_view)) {
         return std::nullopt;
     }
     return make_entry(m_found.tip);
@@ -491,7 +463,7 @@ void Mesh_frame_tip_tool::tool_render(const Render_context& context)
         line_renderer.add_line(color, width, previous, color, width, point);
         previous = point;
     }
-    line_renderer.add_line(color, vector_style.vector_thickness, tip->start, color, vector_style.vector_thickness, tip->tip);
+    line_renderer.add_line(color, vector_style.vector_thickness, tip->start, color, 0.0f, tip->tip);
     if (is_dragging()) {
         const glm::vec4 start_color{glm::vec3{color}, 0.4f};
         line_renderer.add_line(

@@ -25,6 +25,7 @@
 #include "scene/viewport_scene_view.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "time.hpp"
+#include "tools/mesh_frame_gizmo_tool.hpp"
 #include "tools/mesh_frame_tip_tool.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/tools.hpp"
@@ -1161,8 +1162,8 @@ void Mesh_component_selection_tool::on_corner_frames_edited(
 
 void Mesh_component_selection_tool::update_hovered_component()
 {
-    // The vectors of the hovered component stay while the pointer is on a tip, which can be beside the component.
-    if (m_context.mesh_frame_tip_tool->is_on_tip()) {
+    // The vectors of the hovered component stay while the pointer is on a tip or a ring, which can be beside the component.
+    if (is_on_frame_handle()) {
         return;
     }
     Scene_view* const scene_view = get_hover_scene_view();
@@ -1202,8 +1203,15 @@ auto Mesh_component_selection_tool::make_frame_overlay_view(const Scene_view& sc
     return Frame_overlay_view{
         .scene_root     = scene_view.get_scene_root().get(),
         .hover_vectors  = shows_hover ? Hover_vectors::shown : Hover_vectors::hidden,
-        .draggable_tips = get_draggable_tips()
+        .draggable_tips = get_draggable_tips(),
+        .gizmos         = make_frame_gizmo_view(m_context, scene_view),
+        .dragged_gizmo  = m_context.mesh_frame_gizmo_tool->get_dragged_gizmo()
     };
+}
+
+auto Mesh_component_selection_tool::is_on_frame_handle() const -> bool
+{
+    return m_context.mesh_frame_tip_tool->is_on_tip() || m_context.mesh_frame_gizmo_tool->is_on_ring();
 }
 
 auto Mesh_component_selection_tool::get_draggable_tips() const -> Draggable_tips
@@ -1221,14 +1229,47 @@ auto Mesh_component_selection_tool::get_draggable_tips() const -> Draggable_tips
     return (m_gesture_mode == Component_gesture_mode::box) ? Draggable_tips::selected : Draggable_tips::all;
 }
 
-auto Mesh_component_selection_tool::pick_frame_vector_tip(const Viewport_scene_view& view, const Tip_pick& pick) -> std::optional<Frame_vector>
+auto Mesh_component_selection_tool::make_frame_pick(Scene_view& scene_view, const glm::vec3& ray_origin, const glm::vec3& ray_direction) const -> std::optional<Frame_pick>
 {
-    return m_frame_overlay.pick_tip(make_frame_overlay_view(view), pick);
+    const Viewport_scene_view* const           view           = scene_view.as_viewport_scene_view(); // null in the headset
+    const std::shared_ptr<erhe::scene::Camera> camera         = scene_view.get_camera();
+    const Draggable_tips                       draggable_tips = get_draggable_tips();
+    if ((view == nullptr) || !camera || (draggable_tips == Draggable_tips::none)) {
+        return std::nullopt;
+    }
+    const Hover_entry&          content  = scene_view.get_hover(Hover_entry::content_slot);
+    const erhe::math::Viewport& viewport = view->get_projection_viewport();
+    return Frame_pick{
+        .scene_view      = &scene_view,
+        .clip_from_world = camera->projection_transforms(viewport, view->get_reverse_depth(), view->get_depth_range(), view->get_conventions()).clip_from_world.get_matrix(),
+        .half_viewport   = 0.5f * glm::vec2{static_cast<float>(viewport.width), static_cast<float>(viewport.height)},
+        .ray_origin      = ray_origin,
+        .ray_direction   = ray_direction,
+        .content_t       = (content.valid && content.position.has_value()) ? std::optional<float>{glm::dot(content.position.value() - ray_origin, ray_direction)} : std::nullopt,
+        .stamp           = m_frame_overlay.get_pick_stamp(),
+        .draggable_tips  = draggable_tips,
+        .gizmos          = make_frame_gizmo_view(m_context, scene_view)
+    };
 }
 
-auto Mesh_component_selection_tool::get_frame_vector_stamp() const -> std::uint64_t
+auto Mesh_component_selection_tool::pick_frame_vector_tip(const Frame_pick& pick, const float radius) -> std::optional<Frame_vector>
 {
-    return m_frame_overlay.get_pick_stamp();
+    return m_frame_overlay.pick_tip(make_frame_overlay_view(*pick.scene_view), pick, radius);
+}
+
+auto Mesh_component_selection_tool::pick_frame_gizmo_ring(const Frame_pick& pick, const float radius) -> std::optional<Frame_gizmo_ring>
+{
+    return m_frame_overlay.pick_ring(make_frame_overlay_view(*pick.scene_view), pick, radius);
+}
+
+void Mesh_component_selection_tool::get_frame_gizmos(const Viewport_scene_view& view, std::vector<Frame_gizmo>& out_gizmos)
+{
+    m_frame_overlay.get_gizmos(make_frame_overlay_view(view), out_gizmos);
+}
+
+auto Mesh_component_selection_tool::has_frame_gizmos() -> bool
+{
+    return m_frame_overlay.has_gizmos();
 }
 
 void Mesh_component_selection_tool::select_vector_element(
@@ -4637,14 +4678,10 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
 
     // Camera basis for billboarded vertex handles.
     glm::vec3       camera_position{0.0f};
-    glm::vec3       camera_right   {1.0f, 0.0f, 0.0f};
-    glm::vec3       camera_up      {0.0f, 1.0f, 0.0f};
     const erhe::scene::Node* camera_node = context.get_camera_node();
     if (camera_node != nullptr) {
         const glm::mat4 world_from_camera = camera_node->world_from_node();
         camera_position = glm::vec3{world_from_camera[3]};
-        camera_right    = glm::normalize(glm::vec3{world_from_camera[0]});
-        camera_up       = glm::normalize(glm::vec3{world_from_camera[1]});
     }
 
     // The pointer hover, only in the view the pointer is over: get_hover_scene_view() is null once it leaves every
@@ -4805,11 +4842,7 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
     }
 
     if (component_mode) {
-        Frame_overlay_view overlay_view = make_frame_overlay_view(context.scene_view);
-        overlay_view.camera_position = camera_position;
-        overlay_view.camera_right    = camera_right;
-        overlay_view.camera_up       = camera_up;
-        m_frame_overlay.render(context, overlay_view);
+        m_frame_overlay.render(context, make_frame_overlay_view(context.scene_view));
     }
 
     // The unselected corners of a hovered mesh without them: all, or on a large mesh those of the hovered face's points.
@@ -4836,7 +4869,7 @@ void Mesh_component_selection_tool::tool_render(const Render_context& context)
         hover      = resolve_external_hover();
         hover_mode = m_external_hover.mode;
     }
-    if (hover.valid && !m_context.mesh_frame_tip_tool->is_dragging()) {
+    if (hover.valid && !m_context.mesh_frame_tip_tool->is_dragging() && !m_context.mesh_frame_gizmo_tool->is_dragging()) {
         const erhe::scene::Node* hover_node = hover.mesh.get();
         if (hover_node != nullptr) {
             const glm::mat4  world_from_node = hover_node->world_from_node();
@@ -5270,7 +5303,7 @@ void Mesh_component_selection_tool::vectors_menu()
     const bool is_capped = m_frame_overlay.is_capped();
     const bool is_open   = ImGui::BeginMenu(is_capped ? "Vectors*###vectors" : "Vectors###vectors");
     if (ImGui::IsItemHovered() && !is_open) {
-        ImGui::SetTooltip("%s", is_capped ? "Normals, tangents and bitangents of the corners; not all fit the limit" : "Normals, tangents and bitangents of the corners\nDrag a tip to turn the selection: a normal's swings the normals (whole frames with Rotate Frames), a tangent's or bitangent's twists about the normal\nShift: only the corners of that vector; Ctrl: snap the angle");
+        ImGui::SetTooltip("%s", is_capped ? "Normals, tangents and bitangents of the corners; not all fit the limit" : "Normals, tangents and bitangents of the corners\nA selected normal is a gizmo: drag a ring to turn the selection about the normal (blue), the tangent (red) or the bitangent (green)\nDrag a tip to turn the selection: a normal's swings the normals (whole frames with Rotate Frames), a tangent's or bitangent's twists about the normal\nShift: only the corners of that gizmo or vector; Ctrl: snap the angle");
     }
     if (!is_open) {
         return;
@@ -5308,6 +5341,7 @@ void Mesh_component_selection_tool::vectors_menu()
         ImGui::Separator();
         ImGui::Text("Limit of %zu vectors", Mesh_frame_overlay::c_max_vectors);
         ImGui::Text("Left out: %zu selected, %zu others", statistics.selected_left_out, statistics.other_left_out);
+        ImGui::Text("Limit of %zu gizmos: %zu selected normals are lines", Mesh_frame_overlay::c_max_gizmos, statistics.gizmos_left_out);
     }
     ImGui::EndMenu();
 }
@@ -5672,8 +5706,8 @@ auto Mesh_component_selection_tool::box_select_try_ready() const -> bool
     if (scene_view == nullptr) {
         return false;
     }
-    if (m_context.mesh_frame_tip_tool->is_on_tip()) {
-        return false; // the drag swings the vector
+    if (is_on_frame_handle()) {
+        return false; // the drag turns the frame
     }
     // Desktop viewport only (the id-buffer scan and the CPU projection need a
     // Viewport_scene_view).
@@ -6156,13 +6190,13 @@ auto Mesh_component_selection_tool::make_brush_region(const Viewport_scene_view&
     return region;
 }
 
-auto Mesh_component_selection_tool::get_debug_scene_view() const -> const Viewport_scene_view*
+auto Mesh_component_selection_tool::get_debug_scene_view() const -> Viewport_scene_view*
 {
     // The view the pointer was last over, as the interactive gestures use;
     // with no hover yet (a fresh headless run), the first viewport window.
-    const Scene_view* const last_hover_scene_view = get_last_hover_scene_view();
+    Scene_view* const last_hover_scene_view = get_last_hover_scene_view();
     if (last_hover_scene_view != nullptr) {
-        const Viewport_scene_view* const viewport_scene_view = last_hover_scene_view->as_viewport_scene_view();
+        Viewport_scene_view* const viewport_scene_view = last_hover_scene_view->as_viewport_scene_view();
         if (viewport_scene_view != nullptr) {
             return viewport_scene_view;
         }

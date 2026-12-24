@@ -117,6 +117,7 @@ class Input_state;
 class Curve_tool;
 class Kit_layout_region_tool;
 class Kit_piece_handle_tool;
+class Mesh_frame_gizmo_tool;
 class Mesh_frame_tip_tool;
 class Schematic_handle_tool;
 class Lattice_tool;
@@ -429,6 +430,7 @@ public:
     Curve_tool*                        curve_tool           {nullptr};
     Kit_layout_region_tool*            kit_layout_region_tool{nullptr};
     Kit_piece_handle_tool*             kit_piece_handle_tool{nullptr};
+    Mesh_frame_gizmo_tool*             mesh_frame_gizmo_tool{nullptr};
     Mesh_frame_tip_tool*               mesh_frame_tip_tool  {nullptr};
     Schematic_handle_tool*             schematic_handle_tool{nullptr};
     Level_kits*                        level_kits           {nullptr};

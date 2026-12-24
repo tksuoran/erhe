@@ -42,11 +42,13 @@ constexpr std::size_t c_mirrored_bitangent_color = 3; // after the three kinds, 
 
 constexpr unsigned int c_vector_stencil_reference{4}; // over the point and corner marks (3), under the gizmo's arrows (6)
 
-constexpr float c_tip_mark_size   {1.6f};  // half the diagonal of a tip's mark, in Mesh_component_style::mark_size
-constexpr float c_tip_mark_limit  {0.12f}; // and at most, in vector lengths
 constexpr float c_tip_grab_limit  {0.35f}; // of the grab radius, in vector lengths: short vectors leave room for other gestures
 constexpr float c_tip_cover_margin{0.5f};  // how far behind the content a tip still counts as on it, in vector lengths
-constexpr float c_tip_same_place  {1.0f};  // pixels: of tips this close together a selected one is picked, then the nearest to the camera
+constexpr float c_same_place      {1.0f};  // pixels: of tips this close together a selected one is picked, then the nearest to the camera
+
+constexpr int   c_gizmo_segments  {32};    // of a ring: a quarter of a pixel off the circle
+constexpr float c_gizmo_line_width{-2.0f}; // pixels
+constexpr float c_gizmo_blocked_alpha{0.35f};
 
 [[nodiscard]] auto count_kinds(const unsigned int kinds) -> std::size_t
 {
@@ -81,6 +83,12 @@ constexpr float c_tip_same_place  {1.0f};  // pixels: of tips this close togethe
 {
     const GEO::index_t next = (corner + 1 == mesh.facets.corners_end(facet)) ? mesh.facets.corners_begin(facet) : (corner + 1);
     return GEO::distance(get_pointf(mesh.vertices, mesh.facet_corners.vertex(corner)), get_pointf(mesh.vertices, mesh.facet_corners.vertex(next)));
+}
+
+// By the inverse of a point's distance: how many pixels a length across the view has.
+[[nodiscard]] auto get_pixel_scale(const Frame_pick& pick) -> float
+{
+    return pick.half_viewport.y * glm::length(glm::vec3{pick.clip_from_world[0][1], pick.clip_from_world[1][1], pick.clip_from_world[2][1]});
 }
 
 [[nodiscard]] auto normalize_or_zero(const glm::vec3& v) -> glm::vec3
@@ -133,6 +141,22 @@ void Mesh_frame_overlay::Vector_list::clear()
 auto Mesh_frame_overlay::Target::is_same(const Target& other) const -> bool
 {
     return is_same_owner(mesh, other.mesh) && is_same_owner(geometry, other.geometry) && (primitive_index == other.primitive_index);
+}
+
+auto Mesh_frame_overlay::Target::is_live(const Mesh_component_selection& selection) const -> bool
+{
+    return selection.is_live(mesh.lock(), primitive_index, geometry.lock());
+}
+
+auto make_rings(const Frame_gizmo_view& view, const Frame_gizmo& gizmo) -> Rotate_rings
+{
+    return Rotate_rings{
+        .eye    = view.get_eye(gizmo.center),
+        .center = gizmo.center,
+        .frames = make_ring_frames(gizmo.axes),
+        .radii  = {gizmo.radius, gizmo.radius, gizmo.radius},
+        .arcs   = view.arcs
+    };
 }
 
 Mesh_frame_overlay::Mesh_frame_overlay(App_context& context, const Mesh_component_selection& selection, Weld_state_cache& weld_states)
@@ -210,6 +234,7 @@ auto Mesh_frame_overlay::set_hover(const Hovered_component& hover) -> Focus_chan
     m_lists_dirty = m_lists_dirty || std::any_of(targets.begin(), targets.end(), [this](const Target& target) {
         return target.is_capped() && is_same_owner(target.geometry, m_focus_geometry);
     });
+    m_gizmos_dirty = m_gizmos_dirty || std::any_of(targets.begin(), targets.end(), [](const Target& target) { return target.gizmos_left_out > 0; });
     return Focus_change::moved;
 }
 
@@ -241,6 +266,11 @@ void Mesh_frame_overlay::update_corners(const erhe::geometry::Geometry& geometry
             if (target.data == data.get()) {
                 write_list(target.selected);
                 write_list(target.others);
+                for (Gizmo& gizmo : target.gizmos) {
+                    if (data->marks[gizmo.corner] != 0) {
+                        write_gizmo(geometry, data->normal_style, gizmo);
+                    }
+                }
             }
         }
         if (m_hover_target.data == data.get()) {
@@ -274,6 +304,8 @@ void Mesh_frame_overlay::clear_lists()
         target.data = nullptr;
         target.selected.clear();
         target.others  .clear();
+        target.gizmos  .clear();
+        target.gizmos_left_out = 0;
     }
     m_target_count = 0;
     m_hover_target.data = nullptr;
@@ -738,6 +770,89 @@ void Mesh_frame_overlay::rebuild_hover()
     }
 }
 
+// Those around the point last hovered first, else around the selection.
+void Mesh_frame_overlay::assign_gizmos()
+{
+    ERHE_PROFILE_FUNCTION();
+
+    std::size_t budget = c_max_gizmos;
+    for (const bool is_focus : {true, false}) {
+        for (Target& target : get_targets()) {
+            if (is_same_owner(target.geometry, m_focus_geometry) == is_focus) {
+                assign_gizmos(target, budget);
+            }
+        }
+    }
+}
+
+void Mesh_frame_overlay::assign_gizmos(Target& target, std::size_t& budget)
+{
+    target.gizmos.clear();
+    target.gizmos_left_out = 0;
+    const std::shared_ptr<erhe::geometry::Geometry> geometry = target.geometry.lock();
+    if ((target.data == nullptr) || !geometry || target.named.empty()) {
+        return;
+    }
+    const GEO::Mesh&     mesh    = geometry->get_mesh();
+    const GEO::index_t   focus   = get_focus_vertex(*geometry).value_or(mesh.facet_corners.vertex(target.named.front()));
+    const glm::vec3      middle  = to_glm_vec3(get_pointf(mesh.vertices, focus));
+    std::vector<Record>& records = target.selected.records;
+    m_gizmo_records.clear();
+    for (std::size_t i = 0, end = records.size(); i < end; ++i) {
+        records[i].has_gizmo = false;
+        if ((records[i].kinds & c_normal_kinds) != 0) {
+            const glm::vec3 offset = records[i].point - middle;
+            m_gizmo_records.emplace_back(glm::dot(offset, offset), i);
+        }
+    }
+    const std::size_t count = std::min(budget, m_gizmo_records.size());
+    target.gizmos_left_out = m_gizmo_records.size() - count;
+    budget -= count;
+    std::partial_sort(m_gizmo_records.begin(), m_gizmo_records.begin() + static_cast<std::ptrdiff_t>(count), m_gizmo_records.end());
+
+    m_gizmo_vertices.clear();
+    for (std::size_t i = 0; i < count; ++i) {
+        Record&     record = records[m_gizmo_records[i].second];
+        std::size_t named  = record.first;
+        while (!std::binary_search(target.named.begin(), target.named.end(), target.selected.corners[named])) {
+            ++named; // a selected record has a named corner
+        }
+        record.has_gizmo = true;
+        Gizmo& gizmo = target.gizmos.emplace_back();
+        gizmo.record = m_gizmo_records[i].second;
+        gizmo.corner = target.selected.corners[named];
+        gizmo.facet  = target.selected.facets [named];
+        write_gizmo(*geometry, target.data->normal_style, gizmo);
+        m_gizmo_vertices.emplace_back(mesh.facet_corners.vertex(gizmo.corner), i);
+    }
+    // In the order of the corners, which a change of the focus keeps.
+    std::sort(m_gizmo_vertices.begin(), m_gizmo_vertices.end(), [&target](const std::pair<GEO::index_t, std::size_t>& a, const std::pair<GEO::index_t, std::size_t>& b) {
+        return std::pair{a.first, target.gizmos[a.second].corner} < std::pair{b.first, target.gizmos[b.second].corner};
+    });
+    for (std::size_t first = 0, end = 0; first < count; first = end) {
+        while ((end < count) && (m_gizmo_vertices[end].first == m_gizmo_vertices[first].first)) {
+            ++end;
+        }
+        for (std::size_t i = first; i < end; ++i) {
+            Gizmo& gizmo = target.gizmos[m_gizmo_vertices[i].second];
+            gizmo.nest_index = i - first;
+            gizmo.nest_count = end - first;
+        }
+    }
+}
+
+void Mesh_frame_overlay::write_gizmo(const erhe::geometry::Geometry& geometry, const erhe::geometry::Normal_style normal_style, Gizmo& gizmo)
+{
+    const GEO::Mesh&                   mesh  = geometry.get_mesh();
+    const erhe::geometry::Corner_frame frame = erhe::geometry::orthonormalize(
+        erhe::geometry::resolve_raw_corner_frame(mesh, geometry.get_attributes(), gizmo.facet, gizmo.corner, normal_style)
+    );
+    gizmo.point      = to_glm_vec3(get_pointf(mesh.vertices, mesh.facet_corners.vertex(gizmo.corner)));
+    gizmo.normal     = to_glm_vec3(frame.normal);
+    gizmo.tangent    = to_glm_vec3(frame.tangent);
+    gizmo.handedness = frame.handedness;
+}
+
 void Mesh_frame_overlay::update()
 {
     if (m_lists_dirty) {
@@ -746,8 +861,12 @@ void Mesh_frame_overlay::update()
     if (m_lists_dirty || m_hover_dirty) {
         rebuild_hover();
     }
-    m_lists_dirty = false;
-    m_hover_dirty = false;
+    if (m_lists_dirty || m_gizmos_dirty) {
+        assign_gizmos();
+    }
+    m_lists_dirty  = false;
+    m_hover_dirty  = false;
+    m_gizmos_dirty = false;
 }
 #pragma endregion Lists
 
@@ -779,7 +898,8 @@ void Mesh_frame_overlay::for_each_vector(const Frame_overlay_view& view, const P
             const glm::vec3 tangent      = has_tangents ? normalize_or_zero(vector_from_node * record.tangent) : glm::vec3{0.0f};
             const std::array<glm::vec3, c_frame_vector_kind_count> directions{normal, tangent, has_tangents ? (glm::cross(normal, tangent) * record.handedness) : glm::vec3{0.0f}};
             for (const Frame_vector_kind kind : c_kinds) {
-                if ((record.kinds & kind_bit(kind)) != 0) {
+                const bool is_gizmo = record.has_gizmo && view.gizmos.has_value() && (kind == Frame_vector_kind::normal);
+                if (((record.kinds & kind_bit(kind)) != 0) && !is_gizmo) {
                     f(*mesh, target, list, record, strength, kind, start, start + (length * directions[static_cast<std::size_t>(kind)]), normal);
                 }
             }
@@ -810,24 +930,44 @@ void Mesh_frame_overlay::for_each_vector(const Frame_overlay_view& view, const P
     }
 }
 
+template <typename F>
+void Mesh_frame_overlay::for_each_gizmo(const Frame_overlay_view& view, F&& f)
+{
+    if (!view.gizmos.has_value()) {
+        return;
+    }
+    for (const Target& target : get_targets()) {
+        const std::shared_ptr<erhe::scene::Mesh> mesh = target.mesh.lock();
+        if (target.gizmos.empty() || !target.is_live(m_selection) || (mesh->get_item_host() != view.scene_root)) {
+            continue;
+        }
+        const glm::mat4 world_from_node  = mesh->world_from_node();
+        const glm::mat3 vector_from_node{world_from_node};
+        const glm::mat3 normal_from_node = glm::transpose(glm::inverse(vector_from_node));
+        const bool      is_blocked       = get_component_edit_block(*mesh) != Component_edit_block::none;
+        for (const Gizmo& gizmo : target.gizmos) {
+            const Record&   record  = target.selected.records[gizmo.record];
+            const glm::vec3 center  = glm::vec3{world_from_node * glm::vec4{gizmo.point, 1.0f}};
+            const glm::vec3 normal  = normalize_or_zero(normal_from_node * gizmo.normal);
+            const glm::vec3 tangent = normalize_or_zero(vector_from_node * gizmo.tangent);
+            f(Frame_gizmo{
+                .id         = Frame_gizmo_id{.mesh = mesh.get(), .primitive_index = target.primitive_index, .corner = gizmo.corner},
+                .corners    = std::span<const GEO::index_t>{target.selected.corners}.subspan(record.first, record.count),
+                .center     = center,
+                .axes       = glm::mat3{normal, tangent, gizmo.handedness * glm::cross(normal, tangent)},
+                .handedness = gizmo.handedness,
+                .radius     = view.gizmos->get_radius(center, gizmo.nest_index, gizmo.nest_count),
+                .is_blocked = is_blocked
+            });
+        }
+    }
+}
+
 // Unselected ones a pixel thinner, those under the pointer a pixel thicker; a size in the world by a third.
-auto Mesh_frame_overlay::get_thickness(const float thickness, const Pass pass) -> float
+auto Mesh_frame_overlay::get_root_width(const float thickness, const Pass pass) -> float
 {
     const float step = (pass == Pass::others) ? -1.0f : ((pass == Pass::highlighted) ? 1.0f : 0.0f);
     return (thickness < 0.0f) ? std::min(thickness - step, -1.0f) : (thickness * (1.0f + (step / 3.0f)));
-}
-
-// A diamond that faces the camera, smaller on a short vector.
-void Mesh_frame_overlay::append_tip_mark(const std::size_t color, const Frame_overlay_view& view, const glm::vec3& tip, const float length)
-{
-    const float         full  = c_tip_mark_size * m_context.editor_settings->mesh_component_style.mark_size * glm::distance(view.camera_position, tip);
-    const float         size  = std::min(full, c_tip_mark_limit * length);
-    const glm::vec3     place = tip + (size * normalize_or_zero(view.camera_position - tip)); // so a surface the tip is on does not cut it
-    const std::uint32_t first = static_cast<std::uint32_t>(m_mark_positions[color].size());
-    m_mark_positions[color].insert(
-        m_mark_positions[color].end(), {place - (size * view.camera_right), place - (size * view.camera_up), place + (size * view.camera_right), place + (size * view.camera_up)}
-    );
-    m_mark_indices[color].insert(m_mark_indices[color].end(), {first, first + 1, first + 2, first, first + 2, first + 3});
 }
 
 void Mesh_frame_overlay::render(const Render_context& context, const Frame_overlay_view& view)
@@ -840,10 +980,10 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
     }
     const Mesh_component_style& style = m_context.editor_settings->mesh_component_style;
     const std::array<glm::vec4, 4> colors{style.normal_color, style.tangent_color, style.bitangent_color, style.mirrored_bitangent_color};
+    render_gizmos(context, view);
     for (const Pass pass : {Pass::others, Pass::selected, Pass::highlighted}) {
-        const bool has_marks = (view.draggable_tips != Draggable_tips::none) && (pass != Pass::others);
-        for_each_vector(view, pass, [this, &view, has_marks](
-            const erhe::scene::Mesh&, const Target&, const Vector_list&, const Record& record, const Frame_vector_strength strength, const Frame_vector_kind kind,
+        for_each_vector(view, pass, [this](
+            const erhe::scene::Mesh&, const Target&, const Vector_list&, const Record& record, const Frame_vector_strength, const Frame_vector_kind kind,
             const glm::vec3& start, const glm::vec3& tip, const glm::vec3& normal
         ) {
             const bool        is_mirrored = (kind == Frame_vector_kind::bitangent) && (record.handedness < 0.0f);
@@ -851,9 +991,6 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
             m_lines       [color].push_back(erhe::renderer::Line{start, tip});
             // The line shader draws a line in the plane of its normal, which holds a tangent or bitangent but not the normal itself.
             m_line_normals[color].push_back((kind == Frame_vector_kind::normal) ? glm::vec3{0.0f} : normal);
-            if (has_marks && ((strength == Frame_vector_strength::selected) || (view.draggable_tips == Draggable_tips::all))) {
-                append_tip_mark(color, view, tip, glm::distance(start, tip));
-            }
         });
         for (std::size_t color = 0; color < colors.size(); ++color) {
             if (m_lines[color].empty()) {
@@ -861,23 +998,108 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
             }
             erhe::renderer::Primitive_renderer line_renderer = context.get({erhe::graphics::Primitive_type::line, c_vector_stencil_reference, true, true});
             const float alpha = (pass == Pass::others) ? style.unselected_vector_strength : 1.0f;
-            line_renderer.set_thickness(get_thickness(style.vector_thickness, pass));
             line_renderer.add_lines(
-                glm::mat4{1.0f}, glm::vec4{glm::vec3{colors[color]}, alpha * colors[color].a},
+                glm::mat4{1.0f}, glm::vec4{glm::vec3{colors[color]}, alpha * colors[color].a}, get_root_width(style.vector_thickness, pass), 0.0f,
                 std::span<const erhe::renderer::Line>{m_lines[color]},
                 std::span<const glm::vec3>{m_line_normals[color]}
             );
             m_lines       [color].clear();
             m_line_normals[color].clear();
-            if (has_marks) {
-                context.get({erhe::graphics::Primitive_type::triangle, c_vector_stencil_reference, true, false}).add_triangles(
-                    glm::mat4{1.0f}, colors[color], m_mark_positions[color], m_mark_indices[color]
-                );
-                m_mark_positions[color].clear();
-                m_mark_indices  [color].clear();
-            }
         }
     }
+}
+
+void Mesh_frame_overlay::render_gizmos(const Render_context& context, const Frame_overlay_view& view)
+{
+    const Mesh_component_style&    style = m_context.editor_settings->mesh_component_style;
+    const std::array<glm::vec4, 4> colors{style.normal_color, style.tangent_color, style.bitangent_color, style.mirrored_bitangent_color};
+    // Those that can be dragged, then the others, dimmed.
+    for (const bool is_usable : {true, false}) {
+        for_each_gizmo(view, [&](const Frame_gizmo& gizmo) {
+            const bool is_gizmo_usable = !gizmo.is_blocked && (view.draggable_tips != Draggable_tips::none);
+            if ((is_gizmo_usable != is_usable) || (view.dragged_gizmo == gizmo.id)) {
+                return;
+            }
+            const Rotate_rings rings = make_rings(view.gizmos.value(), gizmo);
+            for (const Frame_vector_kind kind : c_kinds) {
+                const bool        is_mirrored = (kind == Frame_vector_kind::bitangent) && (gizmo.handedness < 0.0f);
+                const std::size_t ring        = static_cast<std::size_t>(kind);
+                rings.append_ring(static_cast<int>(ring), c_gizmo_segments, m_lines[is_mirrored ? c_mirrored_bitangent_color : ring]);
+            }
+        });
+        for (std::size_t color = 0; color < colors.size(); ++color) {
+            if (m_lines[color].empty()) {
+                continue;
+            }
+            erhe::renderer::Primitive_renderer line_renderer = context.get({erhe::graphics::Primitive_type::line, c_vector_stencil_reference, true, true});
+            line_renderer.set_thickness(c_gizmo_line_width);
+            line_renderer.set_line_color(glm::vec4{glm::vec3{colors[color]}, (is_usable ? 1.0f : c_gizmo_blocked_alpha) * colors[color].a});
+            line_renderer.add_lines(m_lines[color]);
+            m_lines[color].clear();
+        }
+    }
+}
+
+void Mesh_frame_overlay::get_gizmos(const Frame_overlay_view& view, std::vector<Frame_gizmo>& out_gizmos)
+{
+    out_gizmos.clear();
+    update();
+    for_each_gizmo(view, [&out_gizmos](const Frame_gizmo& gizmo) { out_gizmos.push_back(gizmo); });
+}
+
+auto Mesh_frame_overlay::has_gizmos() -> bool
+{
+    update();
+    const std::span<Target> targets = get_targets();
+    return std::any_of(targets.begin(), targets.end(), [this](const Target& target) { return !target.gizmos.empty() && target.is_live(m_selection); });
+}
+
+auto Mesh_frame_overlay::pick_ring(const Frame_overlay_view& view, const Frame_pick& pick, const float radius) -> std::optional<Frame_gizmo_ring>
+{
+    ERHE_PROFILE_FUNCTION();
+
+    if (view.draggable_tips == Draggable_tips::none) {
+        return {};
+    }
+    update();
+    ++m_ring_scans;
+    const float scale = get_pixel_scale(pick);
+    std::optional<Frame_gizmo_ring> best;
+    bool                            best_is_covered{false};
+    float                           best_distance  {0.0f};
+    float                           best_t         {0.0f};
+    for_each_gizmo(view, [&](const Frame_gizmo& gizmo) {
+        const float     t_center = glm::dot(gizmo.center - pick.ray_origin, pick.ray_direction);
+        const glm::vec4 clip     = pick.clip_from_world * glm::vec4{gizmo.center, 1.0f};
+        if (gizmo.is_blocked || !(t_center > 0.0f) || !(clip.w > 0.0f)) {
+            return;
+        }
+        const float pixels_per_length = scale / clip.w;
+        const float reach             = radius / pixels_per_length;
+        if (glm::distance(gizmo.center, pick.ray_origin + (t_center * pick.ray_direction)) > (gizmo.radius + reach)) {
+            return;
+        }
+        const bool         is_covered = pick.content_t.has_value() && (pick.content_t.value() < (t_center - gizmo.radius));
+        const Rotate_rings rings      = make_rings(view.gizmos.value(), gizmo);
+        for (const Frame_vector_kind kind : c_kinds) {
+            rings.for_each_hit(static_cast<int>(kind), pick.ray_origin, pick.ray_direction, reach, [&](const float t, const glm::vec3& point, const float length) {
+                const float distance      = pixels_per_length * length;
+                const bool  is_same_place = best.has_value() && (std::abs(distance - best_distance) <= c_same_place);
+                const bool  is_better     =
+                    !best.has_value()               ? true                       :
+                    (is_covered != best_is_covered) ? best_is_covered            :
+                    !is_same_place                  ? (distance < best_distance) :
+                    (t < best_t);
+                if (is_better) {
+                    best            = Frame_gizmo_ring{.gizmo = gizmo, .axis = kind, .position = point};
+                    best_is_covered = is_covered;
+                    best_distance   = distance;
+                    best_t          = t;
+                }
+            });
+        }
+    });
+    return best;
 }
 
 void Mesh_frame_overlay::get_vectors(const Frame_overlay_view& view, std::vector<Frame_vector>& out_vectors)
@@ -894,7 +1116,7 @@ void Mesh_frame_overlay::get_vectors(const Frame_overlay_view& view, std::vector
     }
 }
 
-auto Mesh_frame_overlay::pick_tip(const Frame_overlay_view& view, const Tip_pick& pick) -> std::optional<Frame_vector>
+auto Mesh_frame_overlay::pick_tip(const Frame_overlay_view& view, const Frame_pick& pick, const float radius) -> std::optional<Frame_vector>
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -905,9 +1127,7 @@ auto Mesh_frame_overlay::pick_tip(const Frame_overlay_view& view, const Tip_pick
     ++m_tip_scans;
     const glm::vec4 clip_pointer = pick.clip_from_world * glm::vec4{pick.ray_origin + pick.ray_direction, 1.0f};
     const glm::vec2 pointer      = glm::vec2{clip_pointer} / clip_pointer.w;
-
-    // By the inverse of a point's distance: how many pixels a length across the view has.
-    const float     scale        = pick.half_viewport.y * glm::length(glm::vec3{pick.clip_from_world[0][1], pick.clip_from_world[1][1], pick.clip_from_world[2][1]});
+    const float     scale        = get_pixel_scale(pick);
 
     std::optional<Frame_vector> best;
     bool                        best_is_covered{false};
@@ -927,7 +1147,7 @@ auto Mesh_frame_overlay::pick_tip(const Frame_overlay_view& view, const Tip_pick
                 return;
             }
             const float distance = glm::length(((glm::vec2{clip} / clip.w) - pointer) * pick.half_viewport);
-            if (!(distance <= std::min(pick.radius, c_tip_grab_limit * scale * glm::distance(start, tip) / clip.w))) {
+            if (!(distance <= std::min(radius, c_tip_grab_limit * scale * glm::distance(start, tip) / clip.w))) {
                 return;
             }
             // A tip on the surface is no more covered than its vector is long.
@@ -937,7 +1157,7 @@ auto Mesh_frame_overlay::pick_tip(const Frame_overlay_view& view, const Tip_pick
             }
             // Vectors of one point can share a tip, too.
             const bool is_selected   = strength == Frame_vector_strength::selected;
-            const bool is_same_place = best.has_value() && (std::abs(distance - best_distance) <= c_tip_same_place);
+            const bool is_same_place = best.has_value() && (std::abs(distance - best_distance) <= c_same_place);
             const bool is_better     =
                 !best.has_value()               ? true                      :
                 (is_covered != best_is_covered) ? best_is_covered           :
@@ -979,13 +1199,16 @@ auto Mesh_frame_overlay::make_vector(
     };
 }
 
-auto Mesh_frame_overlay::get_pick_stamp() const -> std::uint64_t
+auto Mesh_frame_overlay::get_pick_stamp() const -> Frame_pick_stamp
 {
     // Transform serials only grow, so the sum changes with each move.
-    std::uint64_t stamp = m_revision;
+    Frame_pick_stamp stamp{.changes = m_revision};
     const auto add = [&stamp](const Target& target) {
         const std::shared_ptr<erhe::scene::Mesh> mesh = target.mesh.lock();
-        stamp += mesh ? mesh->node_data.transforms.world_from_node_serial : 0;
+        if (mesh) {
+            stamp.changes         += mesh->node_data.transforms.world_from_node_serial;
+            stamp.blocked_targets += (get_component_edit_block(*mesh) != Component_edit_block::none) ? 1 : 0;
+        }
     };
     for (std::size_t i = 0; i < m_target_count; ++i) {
         add(m_targets[i]);
@@ -997,17 +1220,18 @@ auto Mesh_frame_overlay::get_pick_stamp() const -> std::uint64_t
 auto Mesh_frame_overlay::is_capped() const -> bool
 {
     const auto end = m_targets.begin() + static_cast<std::ptrdiff_t>(m_target_count);
-    return std::any_of(m_targets.begin(), end, [](const Target& target) { return target.is_capped(); });
+    return std::any_of(m_targets.begin(), end, [](const Target& target) { return target.is_capped() || (target.gizmos_left_out > 0); });
 }
 
 auto Mesh_frame_overlay::get_statistics() -> Frame_overlay_statistics
 {
     update();
-    Frame_overlay_statistics statistics{.list_rebuilds = m_list_rebuilds, .hover_rebuilds = m_hover_rebuilds, .corner_updates = m_corner_updates, .tip_scans = m_tip_scans};
+    Frame_overlay_statistics statistics{.list_rebuilds = m_list_rebuilds, .hover_rebuilds = m_hover_rebuilds, .corner_updates = m_corner_updates, .tip_scans = m_tip_scans, .ring_scans = m_ring_scans};
     const auto add_list = [&statistics](const Vector_list& list, const Frame_vector_strength strength) {
         for (const Record& record : list.records) {
             for (const Frame_vector_kind kind : c_kinds) {
-                if (((record.kinds & kind_bit(kind)) != 0) && !record.is_covered) {
+                const bool is_gizmo = record.has_gizmo && (kind == Frame_vector_kind::normal);
+                if (((record.kinds & kind_bit(kind)) != 0) && !record.is_covered && !is_gizmo) {
                     ++statistics.vectors[static_cast<std::size_t>(strength)][static_cast<std::size_t>(kind)];
                 }
             }
@@ -1018,6 +1242,8 @@ auto Mesh_frame_overlay::get_statistics() -> Frame_overlay_statistics
         add_list(target.others,   Frame_vector_strength::other);
         statistics.selected_left_out += target.selected.left_out;
         statistics.other_left_out    += target.others.left_out;
+        statistics.gizmos            += target.gizmos.size();
+        statistics.gizmos_left_out   += target.gizmos_left_out;
     }
     add_list(m_hover_target.selected, Frame_vector_strength::hovered);
     return statistics;

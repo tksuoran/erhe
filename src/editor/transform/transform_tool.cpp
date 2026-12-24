@@ -3708,16 +3708,22 @@ void Transform_tool::on_mesh_component_selection_changed()
 
 auto Transform_tool::is_pointer_on_handle(Scene_view& scene_view) -> bool
 {
-    Handle_visualizations* const visualizations = shared.get_visualizations();
     const std::optional<glm::vec3> ray_origin    = scene_view.get_control_ray_origin_in_world();
     const std::optional<glm::vec3> ray_direction = scene_view.get_control_ray_direction_in_world();
-    if ((visualizations == nullptr) || !ray_origin.has_value() || !ray_direction.has_value() || !is_scene_view_of_active_scene(&scene_view)) {
-        return false;
+    return ray_origin.has_value() && ray_direction.has_value() && (pick_handle(scene_view, ray_origin.value(), ray_direction.value()) != Handle::e_handle_none);
+}
+
+auto Transform_tool::pick_handle(Scene_view& scene_view, const glm::vec3& ray_origin, const glm::vec3& ray_direction) -> Handle
+{
+    Handle_visualizations* const visualizations = shared.get_visualizations();
+    if ((visualizations == nullptr) || !is_scene_view_of_active_scene(&scene_view)) {
+        return Handle::e_handle_none;
     }
     evaluate_handles_for(scene_view);
     const std::shared_ptr<erhe::scene::Camera> camera = scene_view.get_camera();
-    const glm::vec3 eye_position = camera ? visualizations->get_eye(*camera.get()) : ray_origin.value();
-    return visualizations->pick(eye_position, ray_origin.value(), ray_direction.value()).has_value();
+    const glm::vec3                  eye_position = camera ? visualizations->get_eye(*camera.get()) : ray_origin;
+    const std::optional<Handle_pick> pick         = visualizations->pick(eye_position, ray_origin, ray_direction);
+    return pick.has_value() ? pick->handle : Handle::e_handle_none;
 }
 
 auto Transform_tool::get_gizmo_point_set() const -> const IPoint_set*
@@ -3741,9 +3747,23 @@ auto Transform_tool::get_shown_handle_tools() const -> Shown_handle_tools
         return Shown_handle_tools{.translate = false, .rotate = false, .scale = false};
     }
     if (is_frame_rotation_gizmo()) {
-        return Shown_handle_tools{.translate = false, .rotate = true, .scale = false};
+        const Handle_visualizations* const visualizations = shared.get_visualizations();
+        const bool is_replaced = (visualizations != nullptr) && visualizations->is_in_viewport() && m_context.mesh_component_selection_tool->has_frame_gizmos();
+        return Shown_handle_tools{.translate = false, .rotate = !is_replaced, .scale = false};
     }
     return Shown_handle_tools{.translate = shared.settings.show_translate, .rotate = shared.settings.show_rotate, .scale = shared.settings.show_scale};
+}
+
+auto Transform_tool::get_component_gizmo_room() const -> std::optional<Ring_room>
+{
+    const Handle_visualizations* const visualizations = shared.get_visualizations();
+    if (
+        (visualizations == nullptr) || (m_component_source != Component_source::mesh_components) || !shared.component_mode ||
+        is_frame_transform_mode(get_component_transform_mode(m_context))
+    ) {
+        return std::nullopt;
+    }
+    return visualizations->get_ring_room();
 }
 
 auto Transform_tool::get_point_set_edit() const -> const IPoint_set*

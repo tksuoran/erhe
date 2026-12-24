@@ -6,7 +6,7 @@ layout(local_size_x = 32) in;
 // Primitive_renderer stored (0.5 * set_thickness()).
 float get_line_width(uint view_index, vec4 position, float thickness)
 {
-    if (thickness < 0.0) {
+    if (thickness <= 0.0) { // 0: the end of a line that narrows to nothing
         // Constant screen-space width: -thickness logical pixels, scaled to
         // framebuffer pixels by the view's pixel scale (display DPI). It does
         // not depend on the viewport size or the projection.
@@ -205,10 +205,22 @@ void do_wide_line(uint view_index, uint in_line_index, uint out_triangle_index)
     vec2 side_in_screen  = vec2(-axis_in_screen.y, axis_in_screen.x); // rotate
     vec2 axis_in_ndc     = ndc_from_screen_direction(axis_in_screen, vp_size);
     vec2 side_in_ndc     = ndc_from_screen_direction(side_in_screen, vp_size);
-    vec2 offset_a_in_ndc = ( side_in_ndc - axis_in_ndc) * extent0;
-    vec2 offset_b_in_ndc = ( side_in_ndc + axis_in_ndc) * extent1;
-    vec2 offset_c_in_ndc = (-side_in_ndc + axis_in_ndc) * extent1;
-    vec2 offset_d_in_ndc = (-side_in_ndc - axis_in_ndc) * extent0;
+
+    // The sides of a line with two widths are the common tangents of its caps
+    // (doc/erhe/renderer.md "Line widths"); a line that narrows more steeply gets a rectangle.
+    float line_length = length(along_in_screen);
+    float narrowing   = extent0 - extent1;
+    bool  is_steep    = abs(narrowing) > (0.5 * line_length);
+    float slope       = (is_steep || (line_length == 0.0)) ? 0.0 : (narrowing / line_length);
+    float slant       = sqrt(1.0 - (slope * slope));
+    float side0       = is_steep ? max(extent0, extent1) : (extent0 * (1.0 + slope) / slant);
+    float side1       = is_steep ? max(extent0, extent1) : (extent1 * (1.0 - slope) / slant);
+    float reach0      = max(extent0, extent1 - line_length); // past the end, along the axis
+    float reach1      = max(extent1, extent0 - line_length);
+    vec2 offset_a_in_ndc = ( side_in_ndc * side0) - (axis_in_ndc * reach0);
+    vec2 offset_b_in_ndc = ( side_in_ndc * side1) + (axis_in_ndc * reach1);
+    vec2 offset_c_in_ndc = (-side_in_ndc * side1) + (axis_in_ndc * reach1);
+    vec2 offset_d_in_ndc = (-side_in_ndc * side0) - (axis_in_ndc * reach0);
 
     // Corner NDC.xy. a, b lie on the +side of the edge; c, d on the -side.
     vec2 a_in_ndc = v0_in_ndc.xy + offset_a_in_ndc;
@@ -219,8 +231,8 @@ void do_wide_line(uint view_index, uint in_line_index, uint out_triangle_index)
     // they sit on BOTH face planes. They split the ribbon into a +side and a
     // -side half-quad so each half can be coplanar with its own face (a real
     // tent) instead of a single quad blending the two planes across its width.
-    vec2 e0_in_ndc = v0_in_ndc.xy - axis_in_ndc * extent0;
-    vec2 e1_in_ndc = v1_in_ndc.xy + axis_in_ndc * extent1;
+    vec2 e0_in_ndc = v0_in_ndc.xy - axis_in_ndc * reach0;
+    vec2 e1_in_ndc = v1_in_ndc.xy + axis_in_ndc * reach1;
 
     // Surface-aligned edge "tent". Endpoint 0 carries face A's world normal and
     // the interior-tangent sign (normal_0.w); endpoint 1 carries face B's world
@@ -290,10 +302,10 @@ void do_wide_line(uint view_index, uint in_line_index, uint out_triangle_index)
     }
 
     // a, b, c, d are in ndc space.
-    // .w carries the full-width line thickness in screen pixels for
-    // line_after_compute.frag (which derives its coverage from the half
-    // width). width0/width1 are half-widths, so we double them when writing
-    // to .w; the fringe extension is not part of the width.
+    // .w carries the full-width line thickness of the vertex's end in screen
+    // pixels; line_after_compute.vert hands both ends' (of vertices 0 and 2)
+    // to line_after_compute.frag. width0/width1 are half-widths, so we double
+    // them; the fringe extension is not part of the width.
     vec4 a  = vec4(a_in_ndc,  a_z,  2.0 * width0);
     vec4 b  = vec4(b_in_ndc,  b_z,  2.0 * width1);
     vec4 c  = vec4(c_in_ndc,  c_z,  2.0 * width1);

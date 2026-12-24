@@ -122,6 +122,17 @@ public:
     // means no bias. normals[i] pairs with lines[i].
     void add_lines(const glm::mat4& transform, const glm::vec4& color, std::span<const Line> lines, std::span<const glm::vec3> normals);
 
+    // As above, with the widths of p0 and p1 of every line in the place of set_thickness(); the width
+    // changes linearly between them (doc/erhe/renderer.md "Line widths").
+    void add_lines(
+        const glm::mat4&           transform,
+        const glm::vec4&           color,
+        float                      width0,
+        float                      width1,
+        std::span<const Line>      lines,
+        std::span<const glm::vec3> normals
+    );
+
     // Surface-aligned edge lines with per-endpoint face normals. Unlike the
     // single-normal overload above, the two endpoints of line i carry the
     // edge's two adjacent face normals: endpoint 0 gets face_normals_a[i],

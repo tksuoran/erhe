@@ -113,6 +113,16 @@ follow (the compute path; thin lines are one pixel):
 - **Positive** `t`: a distance-scaled width, a size in the world; its pixel
   width grows with the viewport like other projected geometry.
 
+`Primitive_renderer::add_lines(transform, color, width0, width1, lines, normals)` gives each
+end of the lines a width of its own, both negative or both positive; the width changes
+linearly between them. An end of width 0 narrows to a point, without a cap: an anti-aliased
+line fades out over the length where it is thinner than a pixel. It needs a wide line bucket.
+The outline of a line whose ends differ in width - also of a distance-scaled one whose ends
+differ in distance - is the hull of its two round caps, so one seen along its axis is the
+wider cap. The fragment shader computes it (`get_tapered_line()`); the ribbon's sides are the
+common tangents of the caps, or a rectangle when the half width changes by more than half the
+length.
+
 `Primitive_renderer::add_dots(color, dots)` draws filled circles that face the viewer, each
 with a diameter of its own in the same units (`Dot`), from two vertices each: the line
 shaders draw a line without a length as its round caps. It needs a wide line bucket.
@@ -134,7 +144,8 @@ device frame whose recording starts after the call (frames in flight,
 above).
 
 - **On**: analytic coverage. In framebuffer pixels, with `h` the half width
-  and `d` the distance of the fragment centre from the segment (round caps),
+  and `d` the distance of the fragment centre from the segment (round caps;
+  for a tapered line `h` plus the signed distance to its outline),
   the geometric half width is `hg = max(h, 0.5)`, the compute shader builds
   the ribbon `hg + 0.5` wide on each side and at each end (a one-pixel
   fringe), and the fragment shader outputs premultiplied color scaled by

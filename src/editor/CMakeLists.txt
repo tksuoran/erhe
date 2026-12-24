@@ -1347,6 +1347,8 @@ erhe_target_sources_grouped(
     tools/vertex_walk.hpp
     tools/weld_state_cache.cpp
     tools/weld_state_cache.hpp
+    tools/mesh_frame_gizmo_tool.cpp
+    tools/mesh_frame_gizmo_tool.hpp
     tools/mesh_frame_overlay.cpp
     tools/mesh_frame_overlay.hpp
     tools/mesh_frame_tip_tool.cpp
@@ -1401,6 +1403,10 @@ erhe_target_sources_grouped(
     transform/physics_driven_drag.hpp
     transform/point_set_transform.cpp
     transform/point_set_transform.hpp
+    transform/protractor.cpp
+    transform/protractor.hpp
+    transform/rotate_rings.cpp
+    transform/rotate_rings.hpp
     transform/rotate_tool.cpp
     transform/rotate_tool.hpp
     transform/rotation_inspector.cpp
