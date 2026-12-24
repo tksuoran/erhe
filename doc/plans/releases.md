@@ -133,7 +133,7 @@ D11, and HLBFGS (non-commercial purposes only), D15; erhe calls neither of the f
 Terms that bind a package of the Linux Vulkan build (the table states each): Mango compiles UnRAR (its
 licence forbids re-creating RAR compression and its text goes into the documentation); libdwarf, linked statically
 through cpptrace, is LGPL 2.1 (a package offers the source and the means to relink); one texture graph shader
-function is CC BY-SA 3.0; several shader snippets and `erhe_hash/xxhash.hpp` state no licence; FreeType (FTL),
+function is CC BY-SA 3.0; the originals of two texture graph nodes state no licence (P21); FreeType (FTL),
 the BSD and Apache parts ask for their notices in the documentation, which the notices file is.
 P19. Assets with a stated licence: the icon font (`res/fonts/MaterialDesignIcons-LICENSE.txt`), the Source fonts (`res/fonts/OFL.txt`), the texture graph library
 (`res/editor/texture_graph/library/LICENSE.md`, Material Maker, MIT), `RiggedFigure` (CC BY 4.0), the OpenVDB
@@ -154,20 +154,12 @@ P20. Origins of the assets that state none (the user, 2026-12-23, and the source
   word for word but for the canvas line, the others are edited). Neither the gist, bfxr2 nor the code download of
   Farnell's book "Designing Sound" gives a licence for them.
 
-P21. The code taken from others without a stated licence (looked up on 2026-12-23; shadertoy.com and medium.com refuse automated
-reading, so their lines come from a search index). Shadertoy's terms put a shader without a licence under CC BY-NC-SA, which is no
+P21. The code taken from others without a stated licence (looked up on 2026-12-23; shadertoy.com refuses automated
+reading, so its line comes from a search index). Shadertoy's terms put a shader without a licence under CC BY-NC-SA, which is no
 open source licence and asks for the same terms of what is built on it.
 
 | Code | Licence of the original | To do |
 | --- | --- | --- |
-| Mango's AES (Brad Conte) | public domain (README of https://github.com/B-Con/crypto-algorithms) | state it in the table |
-| Mango's fast_float | Apache 2.0, MIT or Boost (https://github.com/fastfloat/fast_float) | state it in the table |
-| `erhe_hash/xxhash.hpp` (t-mat, a gist) | none | write anew from the xxHash specification |
-| `slope_brdf()` in `erhe_bxdf.glsl` and the slope functions of `erhe_ggx.glsl` (shadertoy 3tyXRt, NtlyWX) | CC BY-NC-SA 4.0 | write anew from Walter 2007 and Heitz 2014; delete the unused ones |
-| `isotropic_brdf()` (shadertoy flsyWX) | not found | write anew from the same papers |
-| `specular_aa_kernel_*` (shadertoy WssyR7) | not found | formulas of Tokuyoshi 2017 and Kaplanyan 2019: compare with the papers, credit them |
-| `tonemap_aces()` (shadertoy WdjSW3; Narkowicz's curve, CC0 or MIT) | - | not called: delete |
-| `PristineGrid()` in `grid.frag` (Ben Golus) | not found | write an anti-aliased grid line of our own |
 | Texture graph nodes shard FBM and triangle Voronoi (shadertoy dlKyWw, ss3fW4, through Material Maker) | not found | the user: replace, remove, or ask the authors |
 
 ## Decisions for the user
@@ -383,9 +375,10 @@ that the user starts.
    - `erhe_asset_store_tests`, for the URI that `immutable_read_only` makes of a path with a drive letter.
 5. Done on Linux: version 0.1.0 (D2), `--version`, the first log line (R6), the hextiles title and bfxr's About.
 6. Done: notices (R11), `License.txt`, `res/NOTICES.md` (P17).
-6b. The code of P21: written anew, credited or deleted, one commit per row or group, with the table of licences brought up to date.
-   Check: for a shader, images of a scene that uses it before and after (`render_scene_image`), equal but for rounding; for the hash,
-   a test with the vectors of the specification.
+6b. Done on Linux, but for the row left in P21: XXH32 from its specification, the BRDFs, the specular anti-aliasing kernels
+   ([../erhe/scene_renderer.md](../erhe/scene_renderer.md) "Microfacet BRDFs") from their papers, a grid line coverage of our own
+   ([../editor/grid.md](../editor/grid.md) "Line coverage"); the licences of Mango's AES and fast_float are in the table. Left:
+   - the shaders are not compiled with Metal or OpenGL (step 9 builds the Metal editor).
 7. Done on Linux: install rules, `scripts/configure_release_linux.sh` and `scripts/package.py` (R7 - R10, R12). Left:
    - `manual.html` of hextiles: its place is named in `cmake/package.cmake` (step 10);
    - the macOS layout in `cmake/package.cmake` and the Windows branch are written, not run (step 9).
