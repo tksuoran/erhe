@@ -475,7 +475,11 @@ def parse_arguments():
 
 
 def is_inside(path, directory):
-    return os.path.commonpath([os.path.realpath(path), os.path.realpath(directory)]) == os.path.realpath(directory)
+    path      = os.path.normcase(os.path.realpath(path))
+    directory = os.path.normcase(os.path.realpath(directory))
+    if os.path.splitdrive(path)[0] != os.path.splitdrive(directory)[0]: # commonpath() refuses two drives of Windows
+        return False
+    return os.path.commonpath([path, directory]) == directory
 
 
 def lock_directory(root):

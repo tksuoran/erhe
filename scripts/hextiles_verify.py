@@ -1683,12 +1683,13 @@ def record_games(host, client):
               click("Start", "Host Game"), {"wait": {"replay": True}})
     view = host.play(*choose_in_replay("Speed", "As they come"), click("Live", "Replay"), {"wait": {"game_over": True}, "timeout_s": OBSERVED_GAME_TIMEOUT_S})
     check(view["recording_error"] == "" and view["recording_path"].endswith(".jsonl"), "a game is written to a file without anybody asking")
-    path = os.path.join(host.working_directory, view["recording_path"])
+    path = os.path.normpath(os.path.join(host.working_directory, view["recording_path"]))
     winner = view["winner"]
     host.screenshot("01_game_that_is_recorded")
-    check(len(recording_paths(host.working_directory)) == 1 and os.path.dirname(path) == os.path.join(host.working_directory, RECORDING_DIRECTORY), "in state/hextiles/recordings of the working directory")
-    mode = os.stat(path).st_mode & 0o777
-    check(mode & 0o077 == 0, f"readable by the user only (mode {mode:o})")
+    check(len(recording_paths(host.working_directory)) == 1 and os.path.dirname(path) == os.path.normpath(os.path.join(host.working_directory, RECORDING_DIRECTORY)), "in state/hextiles/recordings of the working directory")
+    if sys.platform != "win32":  # a file has the access list of its directory there, and no mode
+        mode = os.stat(path).st_mode & 0o777
+        check(mode & 0o077 == 0, f"readable by the user only (mode {mode:o})")
     leave_game(host)
     row = check_list_of_the_host(host, winner, 1)
     header, commands, lines = read_recording(path)
@@ -4453,7 +4454,8 @@ def paste_invitation(client, text, *steps):
 def find_text(directory, texts):
     """The files of a working directory that have one of the texts; res, src and the caches are links, which are not followed."""
     found = []
-    for root, _, names in os.walk(directory):
+    for root, subdirectories, names in os.walk(directory):
+        subdirectories[:] = [name for name in subdirectories if not editor_build.is_link(os.path.join(root, name))] # walk() enters a junction
         for name in names:
             with open(os.path.join(root, name), "rb") as file:
                 data = file.read()
@@ -4832,7 +4834,7 @@ def check_dry_run(host, directory):
         with open(config_path, encoding="utf-8") as file:
             server = json.load(file)["mcpServers"]["hextiles"]
         arguments = server["args"]
-        check(server["command"] == agent_executable(host) and arguments[arguments.index("--name") + 1] == name and arguments[arguments.index("--port") + 1] == str(port),
+        check(os.path.samefile(server["command"], agent_executable(host)) and arguments[arguments.index("--name") + 1] == name and arguments[arguments.index("--port") + 1] == str(port),
               f"the configuration of {name} names hextiles_agent, its name and the port")
         check(all(os.path.isabs(arguments[arguments.index(flag) + 1]) for flag in ("--state", "--definitions")), "with absolute paths")
     command = commands[0]
