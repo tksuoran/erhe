@@ -59,6 +59,10 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
   - The active (large) gizmo's sphere has the length of that line as its radius, so the disc is at the line's tip; during a drag the length stays that of the press. It is never smaller than the gizmo at rest, so a short line on a dense or distant mesh leaves it at that size and it can still be grabbed.
   - The point and corner marks are half their size (`Mesh_component_style::mark_size` 0.006 to 0.003, ruling "Mark size"), with the hovered and unselected factors as they are; the pick distance stays, and so does the size of the normal disc on the gizmo.
   - The line's tip is not a second handle: the disc is. The hover area, protractor, readout and the hiding of gizmos inside the large sphere follow the new radius, also when it is larger than the view.
+  - Unselected corner discs are half cyan (0, 0.5, 0.5), a color of their own in `Mesh_component_style`; selected and hovered ones keep their colors (ruling "Corner color").
+- **S8f No loop select in Point and Corner mode:** after S8e, coded by Sonnet, before review R3 (ruling "Loop select").
+  - Alt+click and Ctrl+Alt+click (loop and ring select, with and without Shift) and their preview work in Edge and Face mode only. In Point and Corner mode holding Alt draws nothing.
+  - MCP `select_mesh_loop` refuses the two modes with an error that names the modes it takes. The code that turned walked edges into points and corners goes, and the checks in `mesh_modeling_verify.py` and `normal_edit_verify.py` that used it follow.
 - **S9 Properties:** built (`doc/editor/properties_window.md`): the Selected Elements group edits through `Mesh_frame_transform` with `Frame_turn::Kind::values`. Open: no check drives a pinned window, a mesh locked after its selection, a skinned mesh or play.
 - **S10 Commands:** built (`doc/editor/operations.md` "Normal commands"). Open: the command's own refusal during play has no check (MCP refuses first), and the UI check presses one button only.
 - **S11 USD:** built (`doc/erhe/usd.md` "Tangents"). USD tree: `build/Ninja_Vulkan_Usd_Debug_clang`. Open: the glTF sections of `scene_roundtrip_verify.py` were not run with it (S12 does); a wrong-sized `normals` array is not reported (from reading the code).
@@ -72,8 +76,8 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 ## Harness
 
 - Follows `doc/agents/orchestration_harness.md`, one coder at a time in this worktree.
-- Opus codes S1, S3-S8 (with S5b) and S11; Sonnet codes S2, S9, S10 and S12.
-- Fable medium reviews after S4 and S8 (done) and after S11, which also covers S8b to S8e, S9 and S10 (the content lock of `Geometry` included), with the Vulkan tree built each time. No OpenGL build (the user, 2026-12-24: "No need for opengl build, skip it").
+- Opus codes S1, S3-S8 (with S5b) and S11; Sonnet codes S2, S8f, S9, S10 and S12.
+- Fable medium reviews after S4 and S8 (done) and after S11, which also covers S8b to S8f, S9 and S10 (the content lock of `Geometry` included), with the Vulkan tree built each time. No OpenGL build (the user, 2026-12-24: "No need for opengl build, skip it").
 - Each step runs only its own check. The final pass runs the geometry unit tests, the normal edit, mesh modeling, spreadsheet and round-trip scripts, the MCP tests and the doc link check.
 - For your eyes: vector readability (S6), tip drag feel (S8), curvature colours on a real model (S3).
 
@@ -98,3 +102,5 @@ The user, 2026-12-24: "proceed as recommended".
 - **Normal disc** (the user, 2026-12-24): "the normal tip should be also shown as small disc which can be dragged and it should work as arc ball on the gizmo".
 - **Line and gizmo size** (the user, 2026-12-24; replaces "do not draw the line" of "Frame gizmos"): "while a normal rotate gizmo is rendered, the normal line should be rendered as well - same as for unselected normals. The active gizmo size should match the normal line length".
 - **Mark size** (the user, 2026-12-24): "The corner discs are still too big, halve the size from current."
+- **Corner color** (the user, 2026-12-24): "The color for corners discs should be half-cyan". Read as the unselected discs, so a selected corner stays distinct.
+- **Loop select** (the user, 2026-12-24): "We dont want edge loop selection in point / corner modes". Read as edge rings too, since both walk edges.
