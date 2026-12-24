@@ -199,7 +199,8 @@ D9. The editor's MCP server. Recommended: a packaged editor starts it only with 
 behavior. Reason: P8, a listening port with file tools in a program other people download.
 D10. Companions of hextiles. Recommended: the first release holds `hextiles` only; `hextiles_agent` and the
 launcher scripts stay in the repository. Reason: they need Python, a signed-in `claude` command and a host
-without invitation (P7), and the agent is not built on Windows yet (P15).
+without invitation (P7), and the agent is not built on Windows yet (P15). The user on 2026-12-24:
+"AI agents are out of scope for now - they are future work"; the release is checked without the agent and launcher groups.
 D11. TetGen and Triangle (P18). Both are off in every build. Reason: nothing calls them, and with
 them every binary is distributed under the Affero GPL and Triangle's terms.
 D12. The assets of P20 that are not the user's:
