@@ -46,7 +46,7 @@ from schematic_verify import Schematic, add_value, difference, drag, item_center
 
 REPO_ROOT = pav.REPO_ROOT
 SHAPE = "basic.block"
-CODE_SHAPE, CODE_LABEL = "nature.rock", "Rock"  # any shape that stays in C++
+CODE_SHAPE, CODE_LABEL = "nature.rock", "Rock"  # made by code here: make_workdir() leaves its file out
 OPENING_WALL = "architecture.opening_wall"
 GEAR = "machine.gear"
 MEMBER_TYPES = ("handle", "map_property", "detail_count")
@@ -65,7 +65,8 @@ def make_workdir(work, name):
     workdir, kit_shapes = files.make_workdir(work, name)
     source = os.path.join(REPO_ROOT, "res", "editor", "kit_shapes")
     for file_name in os.listdir(source):
-        shutil.copyfile(os.path.join(source, file_name), os.path.join(kit_shapes, file_name))
+        if file_name != f"{CODE_SHAPE}.json":
+            shutil.copyfile(os.path.join(source, file_name), os.path.join(kit_shapes, file_name))
     return workdir, kit_shapes
 
 
