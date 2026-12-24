@@ -34,6 +34,7 @@ constexpr std::size_t c_loft_last_point_slot    = 5;
 constexpr std::size_t c_loft_around_length_slot = 6;
 constexpr std::size_t c_loft_seam_point_slot    = 7;
 constexpr std::size_t c_loft_piece_count_slot   = 8;
+constexpr std::size_t c_loft_along_length_slot  = 9;
 
 constexpr std::size_t c_sweep_frame_slot      = 0;
 constexpr std::size_t c_sweep_centers_slot    = 1;
@@ -180,6 +181,7 @@ Loft_part_node::Loft_part_node()
     make_input_pin(Geometry_pin_key::float_value, "around length");
     make_input_pin(Geometry_pin_key::int_value,   "seam point");
     make_input_pin(Geometry_pin_key::int_value,   "piece count");
+    make_input_pin(Geometry_pin_key::float_value, "along length");
     make_output_pin(Geometry_pin_key::part, "part");
 }
 
@@ -192,6 +194,7 @@ auto Loft_part_node::uses_pin(const erhe::graph::Pin& pin) const -> bool
         case c_loft_first_point_slot: return !m_shape.is_loop() && (m_shape.first_end == Kit_loft_part_end::point);
         case c_loft_last_point_slot:  return !m_shape.is_loop() && (m_shape.last_end  == Kit_loft_part_end::point);
         case c_loft_piece_count_slot: return m_pieces.uses_repeat();
+        case c_loft_along_length_slot: return m_shape.along == Kit_along::longest_cell;
         default:                      return true;
     }
 }
@@ -203,6 +206,7 @@ auto Loft_part_node::get_shape() const -> Kit_loft_shape
     shape.first_point   = get_input(c_loft_first_point_slot  ).get_vec3 (m_shape.first_point);
     shape.last_point    = get_input(c_loft_last_point_slot   ).get_vec3 (m_shape.last_point);
     shape.around_length = get_input(c_loft_around_length_slot).get_float(m_shape.around_length);
+    shape.along_length  = get_input(c_loft_along_length_slot ).get_float(m_shape.along_length);
     shape.seam_point    = get_input(c_loft_seam_point_slot   ).get_int  (m_shape.seam_point);
     return shape;
 }
@@ -310,6 +314,10 @@ void Loft_part_node::imgui()
     is_changed = graph_input_row(get_input_pins()[c_loft_around_length_slot], "around length", m_shape.around_length, shape.around_length, Graph_drag{.speed = 0.01f, .min_value = 0.0f, .max_value = 1.0e6f}) || is_changed;
     is_changed = graph_enum_row("Along", m_shape.along, c_along_names, content_scale()) || is_changed;
     ImGui::SetItemTooltip("%s", c_along_tooltip);
+    if (const erhe::graph::Pin& pin = get_input_pins()[c_loft_along_length_slot]; is_pin_shown(pin)) {
+        is_changed = graph_input_row(pin, "along length", m_shape.along_length, shape.along_length, Graph_drag{.speed = 0.01f, .min_value = 0.0f, .max_value = 1.0e6f}) || is_changed;
+        ImGui::SetItemTooltip("%s", "The length that the longest cells of the bands share; 0: their sum");
+    }
     is_changed = graph_input_row(
         get_input_pins()[c_loft_seam_point_slot], "seam point", m_shape.seam_point, shape.seam_point,
         Graph_drag{.speed = 0.05f, .min_value = static_cast<float>(c_kit_loft_seam_by_rule), .max_value = static_cast<float>(c_max_kit_part_segments - 1), .flags = ImGuiSliderFlags_AlwaysClamp}
@@ -344,6 +352,7 @@ void Loft_part_node::write_parameters(nlohmann::json& out) const
     out["around"]        = c_str(m_shape.around);
     out["around_length"] = m_shape.around_length;
     out["along"]         = c_str(m_shape.along);
+    out["along_length"]  = m_shape.along_length;
     out["seam_point"]    = m_shape.seam_point;
     out["cells"]         = m_cells.get_text();
     out["hard_rings"]    = m_hard_rings.get_text();
@@ -377,6 +386,7 @@ auto Loft_part_node::read_fields(const nlohmann::json& in) -> std::string
     reader.read_name  ("around",        Kit_loft_around::widest_cell, shape.around);
     reader.read_float ("around_length", shape.around_length);
     reader.read_name  ("along",         Kit_along::profile, shape.along);
+    reader.read_float ("along_length",  shape.along_length);
     reader.read_int_in("seam_point",    c_kit_loft_seam_by_rule, c_max_kit_part_segments - 1, shape.seam_point);
     std::string  refused = pieces.read(reader);
     const bool   has_pieces = reader.find("pieces") != nullptr;

@@ -47,6 +47,34 @@ constexpr Block_input c_rock_inputs[] = {
     {.name = "fracture",     .key = "fracture",     .type = Block_input_type::count,   .tooltip = "One side in so many is one plane from foot to top", .value = glm::vec3{4.0f}}
 };
 
+enum Stone_row : std::size_t {
+    stone_frame = 0, stone_stations, stone_origin, stone_size, stone_height, stone_turn, stone_roughness, stone_least_sides, stone_side_choices, stone_depth, stone_base,
+    stone_least_chamfer, stone_most_chamfer, stone_variation, stone_dip, stone_lean, stone_top_tilt, stone_crown, stone_fracture, stone_tilt, stone_tilt_azimuth
+};
+constexpr Block_input c_stone_inputs[] = {
+    c_frame,
+    c_rock_inputs[rock_stations],
+    {.name = "origin",        .key = "origin",        .type = Block_input_type::vector,  .tooltip = "The middle of the flat base; of a tilted stone the height of its lowest point"},
+    c_rock_inputs[rock_size],
+    {.name = "height",        .key = "height",        .type = Block_input_type::number,  .tooltip = "Of the top ring, in meters", .value = glm::vec3{0.5f}},
+    c_rock_inputs[rock_turn],
+    {.name = "roughness",     .key = "roughness",     .type = Block_input_type::number,  .tooltip = "0 to 1: how much of variation, dip, lean and top tilt there is", .value = glm::vec3{0.5f}},
+    {.name = "least sides",   .key = "least_sides",   .type = Block_input_type::count,   .tooltip = "The fewest sides", .value = glm::vec3{5.0f}},
+    {.name = "side choices",  .key = "side_choices",  .type = Block_input_type::count,   .tooltip = "A draw picks one of so many counts of sides, from the least on", .value = glm::vec3{2.0f}},
+    c_rock_inputs[rock_depth],
+    {.name = "base",          .key = "base",          .type = Block_input_type::number,  .tooltip = "The base ring's share of the footprint: below 1 the stone is undercut", .value = glm::vec3{1.0f}},
+    {.name = "least chamfer", .key = "least_chamfer", .type = Block_input_type::number,  .tooltip = "The narrowest cut of a corner, a share of the shorter side beside it", .value = glm::vec3{0.1f}},
+    {.name = "most chamfer",  .key = "most_chamfer",  .type = Block_input_type::number,  .tooltip = "The widest cut of a corner, up to 0.45", .value = glm::vec3{0.2f}},
+    {.name = "variation",     .key = "variation",     .type = Block_input_type::number,  .tooltip = "How far the sides stand in or out at roughness 1, a share of their distance from the middle", .value = glm::vec3{0.3f}},
+    {.name = "dip",           .key = "dip",           .type = Block_input_type::number,  .tooltip = "Slope of the strata at roughness 1", .value = glm::vec3{0.25f}},
+    {.name = "lean",          .key = "lean",          .type = Block_input_type::number,  .tooltip = "Drift of the top per meter of height, at roughness 1", .value = glm::vec3{0.2f}},
+    {.name = "top tilt",      .key = "top_tilt",      .type = Block_input_type::number,  .tooltip = "Slope of the top face at roughness 1; 0: level", .value = glm::vec3{0.5f}},
+    {.name = "crown",         .key = "crown",         .type = Block_input_type::number,  .tooltip = "Rise of the top's point over its ring, a share of the height; 0: a flat top"},
+    c_rock_inputs[rock_fracture],
+    {.name = "tilt",          .key = "tilt",          .type = Block_input_type::number,  .tooltip = "Turn of the whole stone about a level axis, in radians: one that lies on others"},
+    {.name = "tilt azimuth",  .key = "tilt_azimuth",  .type = Block_input_type::number,  .tooltip = "Of that axis, in radians"}
+};
+
 enum Clump_row : std::size_t { clump_frame = 0, clump_center, clump_radii, clump_carrier, clump_detail };
 constexpr Block_input c_clump_inputs[] = {
     c_frame,
@@ -165,6 +193,15 @@ constexpr Block_input c_coordinate_inputs[] = {
     {.name = "flutter",    .key = "flutter",    .type = Block_input_type::number, .tooltip = "The leaf coordinate of the farthest point, 0 to 1", .value = glm::vec3{1.0f}}
 };
 
+[[nodiscard]] auto make_stations(const Kit_profile& profile) -> std::vector<Kit_rock_station>
+{
+    std::vector<Kit_rock_station> stations;
+    for (const glm::vec2& point : profile.points) {
+        stations.push_back(Kit_rock_station{.t = point.y, .scale = point.x});
+    }
+    return stations;
+}
+
 template <typename Piece>
 [[nodiscard]] auto make_foliage(const Piece& piece, const Kit_random& random) -> std::shared_ptr<const Kit_part_block>
 {
@@ -184,10 +221,7 @@ auto Rock_piece_node::make() const -> Made
     if (!profile) {
         return Made{.refusal = "The rock has no stations"};
     }
-    std::vector<Kit_rock_station> stations;
-    for (const glm::vec2& point : profile->points) {
-        stations.push_back(Kit_rock_station{.t = point.y, .scale = point.x});
-    }
+    std::vector<Kit_rock_station> stations = make_stations(*profile);
     const Kit_rock_form form{
         .stations        = stations,
         .side_min        = static_cast<uint32_t>(std::max(get_count(rock_least_sides), 0)),
@@ -207,6 +241,49 @@ auto Rock_piece_node::make() const -> Made
     }
     const int draw_count = get_kit_rock_draw_count(get_random(), form);
     return Made{.block = std::make_shared<const Kit_rock_part>(std::move(stations), form, piece, get_random()), .draw_count = draw_count};
+}
+
+Stone_node::Stone_node()
+    : Block_part_node{"Stone", Block_table{.inputs = c_stone_inputs, .draws = Block_draws::of_a_seed}}
+{
+}
+
+auto Stone_node::make() const -> Made
+{
+    const std::shared_ptr<const Kit_profile> profile = get_input(stone_stations).get_profile();
+    if (!profile) {
+        return Made{.refusal = "The stone has no stations"};
+    }
+    std::vector<Kit_rock_station> stations = make_stations(*profile);
+    const Kit_stone_form form{
+        .stations        = stations,
+        .side_min        = static_cast<uint32_t>(std::max(get_count(stone_least_sides), 0)),
+        .side_range      = static_cast<uint32_t>(std::max(get_count(stone_side_choices), 0)),
+        .depth           = get_number(stone_depth),
+        .base_scale      = get_number(stone_base),
+        .chamfer_min     = get_number(stone_least_chamfer),
+        .chamfer_max     = get_number(stone_most_chamfer),
+        .variation       = get_number(stone_variation),
+        .dip             = get_number(stone_dip),
+        .lean            = get_number(stone_lean),
+        .top_tilt        = get_number(stone_top_tilt),
+        .crown           = get_number(stone_crown),
+        .fracture_one_in = static_cast<uint32_t>(std::max(get_count(stone_fracture), 0))
+    };
+    const Kit_stone_piece piece{
+        .origin       = get_vector(stone_origin),
+        .size         = get_number(stone_size),
+        .height       = get_number(stone_height),
+        .turn         = get_number(stone_turn),
+        .roughness    = get_number(stone_roughness),
+        .tilt         = get_number(stone_tilt),
+        .tilt_azimuth = get_number(stone_tilt_azimuth)
+    };
+    if (std::string refusal = check_kit_stone(form, piece); !refusal.empty()) {
+        return Made{.refusal = std::move(refusal)};
+    }
+    const int draw_count = get_kit_stone_draw_count(get_random(), form);
+    return Made{.block = std::make_shared<const Kit_stone_part>(std::move(stations), form, piece, get_random()), .draw_count = draw_count};
 }
 
 Foliage_clump_node::Foliage_clump_node()

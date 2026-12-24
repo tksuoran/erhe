@@ -1,0 +1,1645 @@
+{
+    "groups": [
+        {
+            "asset": {
+                "label": "Blocks",
+                "links": [
+                    {
+                        "sink_node": 1,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 7,
+                        "sink_pin": "i",
+                        "sink_slot": 0,
+                        "source_node": 6,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 7,
+                        "sink_pin": "seed",
+                        "sink_slot": 1,
+                        "source_node": 3,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 7,
+                        "sink_pin": "radius",
+                        "sink_slot": 2,
+                        "source_node": 4,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 7,
+                        "sink_pin": "first_draw",
+                        "sink_slot": 3,
+                        "source_node": 5,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "seed",
+                        "sink_slot": 4,
+                        "source_node": 3,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "first",
+                        "sink_slot": 5,
+                        "source_node": 7,
+                        "source_pin": "first",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "size",
+                        "sink_slot": 6,
+                        "source_node": 7,
+                        "source_pin": "size",
+                        "source_slot": 3
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "phase",
+                        "sink_slot": 7,
+                        "source_node": 7,
+                        "source_pin": "phase",
+                        "source_slot": 4
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "x",
+                        "sink_slot": 8,
+                        "source_node": 7,
+                        "source_pin": "x",
+                        "source_slot": 9
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "z",
+                        "sink_slot": 9,
+                        "source_node": 7,
+                        "source_pin": "z",
+                        "source_slot": 10
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "top_x",
+                        "sink_slot": 10,
+                        "source_node": 7,
+                        "source_pin": "top_x",
+                        "source_slot": 6
+                    },
+                    {
+                        "sink_node": 8,
+                        "sink_pin": "top_z",
+                        "sink_slot": 11,
+                        "source_node": 7,
+                        "source_pin": "top_z",
+                        "source_slot": 7
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "points",
+                        "sink_slot": 1,
+                        "source_node": 8,
+                        "source_pin": "points",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "first point",
+                        "sink_slot": 4,
+                        "source_node": 7,
+                        "source_pin": "base",
+                        "source_slot": 5
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "last point",
+                        "sink_slot": 5,
+                        "source_node": 7,
+                        "source_pin": "tip",
+                        "source_slot": 8
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "along": "longest_cell",
+                            "along_length": 0.0,
+                            "around": "widest_cell",
+                            "around_length": 0.0,
+                            "cells": "1",
+                            "first_end": "point",
+                            "first_point": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "first_slot": -1,
+                            "hard_lines": "",
+                            "hard_rings": "",
+                            "last_end": "point",
+                            "last_point": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "last_slot": -1,
+                            "map": "around",
+                            "piece_count": 1,
+                            "pieces": [],
+                            "ring_points": 5,
+                            "seam_point": -1,
+                            "slot": 0
+                        },
+                        "type": "loft",
+                        "x": 1600.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "part",
+                            "order": 0,
+                            "type": "part"
+                        },
+                        "type": "group_output",
+                        "x": 1960.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "count",
+                            "order": 0,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "seed",
+                            "order": 1,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "radius",
+                            "order": 2,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "first_draw",
+                            "order": 3,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 510.0
+                    },
+                    {
+                        "parameters": {},
+                        "type": "for_each_index",
+                        "x": 0.0,
+                        "y": 680.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "i",
+                                    "type": "int",
+                                    "value": 0
+                                },
+                                {
+                                    "name": "seed",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "radius",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "first_draw",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "int first = first_draw + 36 * i",
+                                "about = single(2 * pi) * stream_draw('rock spire v2', seed, first)",
+                                "away = radius * single(single(0.92) + single(single(single(1.22) - single(0.92)) * stream_draw('rock spire v2', seed, first + 1)))",
+                                "size = radius * single(single(0.2) + single(single(single(0.38) - single(0.2)) * stream_draw('rock spire v2', seed, first + 2)))",
+                                "phase = single(2 * pi) * stream_draw('rock spire v2', seed, first + 3)",
+                                "vec3 base = single(0 + single(away * single(cos(about)))); 0; single(0 + -single(away * single(sin(about))))",
+                                "top_x = base.x + 0.15 * size * (2 * stream_draw('rock spire v2', seed, first + 4) - 1)",
+                                "top_z = base.z + 0.15 * size * (2 * stream_draw('rock spire v2', seed, first + 5) - 1)",
+                                "vec3 tip = top_x; 0.92 * size; top_z",
+                                "x = base.x",
+                                "z = base.z"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 520.0,
+                        "x": 340.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "around": 5,
+                            "count": 2,
+                            "inputs": [
+                                {
+                                    "name": "seed",
+                                    "type": "int",
+                                    "value": 0
+                                },
+                                {
+                                    "name": "first",
+                                    "type": "int",
+                                    "value": 0
+                                },
+                                {
+                                    "name": "size",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "phase",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "x",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "z",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "top_x",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "top_z",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "int own = first + 6 + 3 * (m * i + j)",
+                                "angle = phase + 2 * pi * (j + 0.25 * (2 * stream_draw('rock spire v2', seed, own) - 1)) / m",
+                                "wide = size * select(eq(i, 0), 0.6, 0.42) * (1 + 0.2 * (2 * stream_draw('rock spire v2', seed, own + 1) - 1))",
+                                "select(i, top_x, x) + wide * cos(angle); i * size * single(single(0.45) + single(single(single(0.85) - single(0.45)) * stream_draw('rock spire v2', seed, own + 2))); select(i, top_z, z) - wide * sin(angle)"
+                            ]
+                        },
+                        "type": "formula_points",
+                        "width": 460.0,
+                        "x": 1000.0,
+                        "y": 0.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_fcaa973137daddfb"
+        }
+    ],
+    "label": "Rock Spire",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 5,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "form",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "height",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "radius",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "taper",
+            "sink_slot": 3,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "lean",
+            "sink_slot": 4,
+            "source_node": 5,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "roughness",
+            "sink_slot": 5,
+            "source_node": 6,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "strata",
+            "sink_slot": 6,
+            "source_node": 7,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "index",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "option 0",
+            "sink_slot": 1,
+            "source_node": 12,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "option 1",
+            "sink_slot": 2,
+            "source_node": 13,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "option 2",
+            "sink_slot": 3,
+            "source_node": 14,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "option 3",
+            "sink_slot": 4,
+            "source_node": 15,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "form",
+            "sink_slot": 4,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "over",
+            "sink_slot": 3,
+            "source_node": 11,
+            "source_pin": "out",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "seed",
+            "sink_slot": 4,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "roughness",
+            "sink_slot": 5,
+            "source_node": 6,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 17,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 18,
+            "sink_pin": "points",
+            "sink_slot": 0,
+            "source_node": 17,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "seed",
+            "sink_slot": 4,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "roughness",
+            "sink_slot": 5,
+            "source_node": 6,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "strata",
+            "sink_slot": 6,
+            "source_node": 7,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "form",
+            "sink_slot": 7,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "taper",
+            "sink_slot": 8,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "total",
+            "sink_slot": 9,
+            "source_node": 18,
+            "source_pin": "x",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "slim",
+            "sink_slot": 10,
+            "source_node": 10,
+            "source_pin": "slim",
+            "source_slot": 9
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "foot_reach",
+            "sink_slot": 11,
+            "source_node": 10,
+            "source_pin": "foot_reach",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "foot_top",
+            "sink_slot": 12,
+            "source_node": 10,
+            "source_pin": "foot_top",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "strata_end",
+            "sink_slot": 13,
+            "source_node": 10,
+            "source_pin": "strata_end",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "ledges",
+            "sink_slot": 14,
+            "source_node": 10,
+            "source_pin": "ledges",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 19,
+            "sink_pin": "before",
+            "sink_slot": 0,
+            "source_node": 16,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "neck",
+            "sink_slot": 4,
+            "source_node": 10,
+            "source_pin": "neck",
+            "source_slot": 10
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 10,
+            "source_pin": "caps",
+            "source_slot": 15
+        },
+        {
+            "sink_node": 20,
+            "sink_pin": "before",
+            "sink_slot": 0,
+            "source_node": 19,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "rows",
+            "sink_slot": 1,
+            "source_node": 20,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "columns",
+            "sink_slot": 2,
+            "source_node": 9,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "radius",
+            "sink_slot": 3,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "height",
+            "sink_slot": 4,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "lean",
+            "sink_slot": 5,
+            "source_node": 10,
+            "source_pin": "slope",
+            "source_slot": 14
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "roughness",
+            "sink_slot": 6,
+            "source_node": 6,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "ledge depth",
+            "sink_slot": 7,
+            "source_node": 10,
+            "source_pin": "ledge_depth",
+            "source_slot": 6
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "top shift",
+            "sink_slot": 10,
+            "source_node": 10,
+            "source_pin": "top_shift",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "apex rise",
+            "sink_slot": 11,
+            "source_node": 10,
+            "source_pin": "apex_rise",
+            "source_slot": 12
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "apex drift",
+            "sink_slot": 12,
+            "source_node": 10,
+            "source_pin": "apex_drift",
+            "source_slot": 13
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "top slot",
+            "sink_slot": 14,
+            "source_node": 10,
+            "source_pin": "top_slot",
+            "source_slot": 8
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "seed",
+            "sink_slot": 15,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "first draw",
+            "sink_slot": 16,
+            "source_node": 10,
+            "source_pin": "first",
+            "source_slot": 16
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "form",
+            "sink_slot": 1,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 21,
+            "sink_pin": "drawn",
+            "sink_slot": 2,
+            "source_node": 0,
+            "source_pin": "next cell draw",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "count",
+            "sink_slot": 0,
+            "source_node": 21,
+            "source_pin": "count",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "seed",
+            "sink_slot": 1,
+            "source_node": 8,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "radius",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 22,
+            "sink_pin": "first_draw",
+            "sink_slot": 3,
+            "source_node": 0,
+            "source_pin": "next draw",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 22,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 24,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 25,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 25,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 26,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 26,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 27,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 27,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 23,
+            "sink_pin": "detail counts",
+            "sink_slot": 13,
+            "source_node": 28,
+            "source_pin": "detail count",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 28,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 9,
+            "source_pin": "int",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "apex_drift": 0.0,
+                "apex_rise": 0.10000000149011612,
+                "cell_stream": "rock spire v2 cells",
+                "columns": 12,
+                "first_draw": 0,
+                "height": 2.0,
+                "lean": 0.0,
+                "least_ledge": 60.0,
+                "ledge_depth": 0.20000000298023224,
+                "ledge_stream": "rock spire ledges",
+                "most_ledge": 150.0,
+                "radius": 1.0,
+                "roughness": 0.5,
+                "seed": 1,
+                "shelf_slot": 1,
+                "slot": 0,
+                "stream": "rock spire v2",
+                "top_shift": 1.0,
+                "top_slot": 0
+            },
+            "type": "rock_shaft",
+            "x": 3100.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0,
+                "derive": {},
+                "description": "Pinnacle, sea stack, hoodoo or mesa",
+                "labels": [
+                    "pinnacle",
+                    "stack",
+                    "hoodoo",
+                    "mesa"
+                ],
+                "name": "form",
+                "order": 0,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 2.0,
+                "default_scale": "wall_heights",
+                "derive": {
+                    "by_default": true,
+                    "max": 6.0,
+                    "min": 1.0,
+                    "step": 0.1
+                },
+                "description": "Height of the top",
+                "max": 60.0,
+                "min": 0.5,
+                "name": "height",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 1.0,
+                "default_scale": "modules",
+                "derive": {
+                    "by_default": true,
+                    "max": 4.0,
+                    "min": 0.5,
+                    "step": 0.1
+                },
+                "description": "Radius of the base",
+                "max": 32.0,
+                "min": 0.2,
+                "name": "radius",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 0.5,
+                "derive": {
+                    "max": 0.8,
+                    "min": 0.2,
+                    "step": 0.05
+                },
+                "description": "How much narrower the top is",
+                "max": 1.0,
+                "min": 0.0,
+                "name": "taper",
+                "order": 3,
+                "type": "float",
+                "unit": "ratio"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "default": 3.0,
+                "derive": {
+                    "by_default": true,
+                    "max": 8.0,
+                    "min": 0.0,
+                    "step": 0.5
+                },
+                "description": "Lean of the rock from the vertical",
+                "max": 15.0,
+                "min": 0.0,
+                "name": "lean",
+                "order": 4,
+                "type": "float",
+                "unit": "degrees"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "default": 0.6,
+                "derive": {
+                    "max": 0.9,
+                    "min": 0.3,
+                    "step": 0.05
+                },
+                "description": "Amount of lobes, grooves, dip, faults and lean of the top",
+                "max": 1.0,
+                "min": 0.0,
+                "name": "roughness",
+                "order": 5,
+                "type": "float",
+                "unit": "ratio"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 2100.0
+        },
+        {
+            "parameters": {
+                "default": 9,
+                "derive": {
+                    "max": 11,
+                    "min": 7
+                },
+                "description": "Bands of rock between the foot and the top",
+                "max": 16,
+                "min": 4,
+                "name": "strata",
+                "order": 6,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 2520.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 7,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 12,
+                "description": "Columns around the axis",
+                "max": 20,
+                "min": 6,
+                "name": "segments",
+                "order": 8,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 2940.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "form",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "height",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "radius",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "taper",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "lean",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "roughness",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "strata",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "foot_reach = select(eq(form, 0), 0.8, select(eq(form, 1), 0.9, select(eq(form, 2), 0.76, 0.74)))",
+                    "foot_top = select(eq(form, 0), 0.08, select(eq(form, 1), 0.22, select(eq(form, 2), 0.08, 0.22)))",
+                    "bool pointed = eq(form, 0)",
+                    "bool capped = eq(form, 2)",
+                    "strata_end = select(capped, 0.8, 1)",
+                    "int ledges = select(eq(form, 0), 3, select(eq(form, 1), 2, select(eq(form, 2), 2, 2)))",
+                    "ledge_depth = select(eq(form, 0), 0.22, select(eq(form, 1), 0.16, select(eq(form, 2), 0.12, 0.14)))",
+                    "top_shift = select(eq(form, 0), 1, select(eq(form, 1), 0.5, select(eq(form, 2), 1, 0)))",
+                    "int top_slot = select(eq(form, 0), 0, select(eq(form, 1), 1, select(eq(form, 2), 0, 1)))",
+                    "slim = single(0.24) + single(single(0.3) * single(1 - taper))",
+                    "neck = foot_reach * (select(eq(form, 0), single(1 + single(single(slim - 1) * single(1 ^ single(0.9)))), select(eq(form, 1), single(single(1 + -single(single(single(0.35) * taper) * 1)) + single(single(0.05) * single(sin(single(single(pi) * 1))))), select(eq(form, 2), single(single(1 + -single(single(single(0.36) + single(single(0.2) * taper)) * 1)) * single(1 + -single(single(single(0.28) * max(single(single(1 - single(0.7)) / single(0.3)), 0)) * max(single(single(1 - single(0.7)) / single(0.3)), 0)))), single(1 + -single(single(single(0.12) * taper) * 1))))))",
+                    "top = radius * single(neck * single(select(capped, 1.3, 1)))",
+                    "apex_rise = select(pointed, min(single(single(single(1.1) * top) + single(single(0.04) * radius)), 0.25 * height), min(single(single(0.05) * top), single(single(0.02) * height)))",
+                    "apex_drift = select(pointed, 0.45 * top * roughness, 0)",
+                    "slope = tan(single(lean * single(pi / 180)))",
+                    "int caps = select(capped, 3, 0)",
+                    "int first = 2 * strata"
+                ]
+            },
+            "type": "formulas",
+            "width": 560.0,
+            "x": 400.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "index": 0
+            },
+            "type": "switch_profile",
+            "x": 760.0,
+            "y": 1500.0
+        },
+        {
+            "parameters": {
+                "offset": [
+                    0.0,
+                    0.0
+                ],
+                "rows": [
+                    [
+                        1.0,
+                        0.0
+                    ],
+                    [
+                        0.800000011920929,
+                        0.07999999821186066
+                    ]
+                ],
+                "scale": [
+                    1.0,
+                    1.0
+                ]
+            },
+            "type": "profile",
+            "x": 400.0,
+            "y": 1300.0
+        },
+        {
+            "parameters": {
+                "offset": [
+                    0.0,
+                    0.0
+                ],
+                "rows": [
+                    [
+                        1.0,
+                        0.0
+                    ],
+                    [
+                        0.9200000166893005,
+                        0.03999999910593033
+                    ],
+                    [
+                        0.8399999737739563,
+                        0.10999999940395355
+                    ],
+                    [
+                        0.8999999761581421,
+                        0.2199999988079071
+                    ]
+                ],
+                "scale": [
+                    1.0,
+                    1.0
+                ]
+            },
+            "type": "profile",
+            "x": 400.0,
+            "y": 1560.0
+        },
+        {
+            "parameters": {
+                "offset": [
+                    0.0,
+                    0.0
+                ],
+                "rows": [
+                    [
+                        1.0,
+                        0.0
+                    ],
+                    [
+                        0.7599999904632568,
+                        0.07999999821186066
+                    ]
+                ],
+                "scale": [
+                    1.0,
+                    1.0
+                ]
+            },
+            "type": "profile",
+            "x": 400.0,
+            "y": 1820.0
+        },
+        {
+            "parameters": {
+                "offset": [
+                    0.0,
+                    0.0
+                ],
+                "rows": [
+                    [
+                        1.0,
+                        0.0
+                    ],
+                    [
+                        0.8600000143051147,
+                        0.10000000149011612
+                    ],
+                    [
+                        0.7400000095367432,
+                        0.2199999988079071
+                    ]
+                ],
+                "scale": [
+                    1.0,
+                    1.0
+                ]
+            },
+            "type": "profile",
+            "x": 400.0,
+            "y": 2080.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "form",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "p.x; p.y; select(and(eq(form, 1), eq(i, 2)), 0.24, 0)",
+                    "1; 0; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 460.0,
+            "x": 1100.0,
+            "y": 1500.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "seed",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "roughness",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "total = total + single(1 + single(single(single(0.45) * roughness) * (2 * stream_draw('rock spire v2', seed, i) - 1)))",
+                    "if eq(i, n - 1): total; 0; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 460.0,
+            "x": 1100.0,
+            "y": 1000.0
+        },
+        {
+            "parameters": {
+                "index": -1
+            },
+            "type": "point_at",
+            "x": 1600.0,
+            "y": 1000.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "seed",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "roughness",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "strata",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "form",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "taper",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "total",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "slim",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "foot_reach",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "foot_top",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "strata_end",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "ledges",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "sum = sum + single(1 + single(single(single(0.45) * roughness) * (2 * stream_draw('rock spire v2', seed, i) - 1)))",
+                    "x = sum / total",
+                    "int ledge = ledge + lip",
+                    "bool lip = and(and(lt(ledge, ledges), lt(i + 1, strata)), eq(i + 1, floor((ledge + 1) * strata / (ledges + 1))))",
+                    "band = 1 + single(single(single(0.09) * roughness) * single(single(0.3) + single(single(single(1.0) - single(0.3)) * stream_draw('rock spire v2', seed, strata + i)))) * select(eq(i % 2, 1), 1, -1)",
+                    "middle = 0.5 * single(x + single(single(sum + single(1 + single(single(single(0.45) * roughness) * (2 * stream_draw('rock spire v2', seed, i + 1) - 1)))) / total))",
+                    "foot_reach * (select(eq(form, 0), single(1 + single(single(slim - 1) * single(x ^ single(0.9)))), select(eq(form, 1), single(single(1 + -single(single(single(0.35) * taper) * x)) + single(single(0.05) * single(sin(single(single(pi) * x))))), select(eq(form, 2), single(single(1 + -single(single(single(0.36) + single(single(0.2) * taper)) * x)) * single(1 + -single(single(single(0.28) * max(single(single(x - single(0.7)) / single(0.3)), 0)) * max(single(single(x - single(0.7)) / single(0.3)), 0)))), single(1 + -single(single(single(0.12) * taper) * x)))))); foot_top + single(single(strata_end - foot_top) * x); 0",
+                    "band; i + 1; lip",
+                    "if lip: foot_reach * (select(eq(form, 0), single(1 + single(single(slim - 1) * single(middle ^ single(0.9)))), select(eq(form, 1), single(single(1 + -single(single(single(0.35) * taper) * middle)) + single(single(0.05) * single(sin(single(single(pi) * middle))))), select(eq(form, 2), single(single(1 + -single(single(single(0.36) + single(single(0.2) * taper)) * middle)) * single(1 + -single(single(single(0.28) * max(single(single(middle - single(0.7)) / single(0.3)), 0)) * max(single(single(middle - single(0.7)) / single(0.3)), 0)))), single(1 + -single(single(single(0.12) * taper) * middle)))))); foot_top + single(single(strata_end - foot_top) * middle); 0",
+                    "if lip: 1; i + 1; 2"
+                ]
+            },
+            "type": "formula_points",
+            "width": 640.0,
+            "x": 1900.0,
+            "y": 1000.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "neck",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "neck * single(select(eq(i, 0), 1.55, select(eq(i, 1), 1.8, 1.3))); select(eq(i, 0), 0.835, select(eq(i, 1), 0.915, 0.975)); 0",
+                    "1; -1; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 460.0,
+            "x": 2620.0,
+            "y": 1000.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "seed",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "form",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "drawn",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "int count = select(eq(form, 0), 2, select(eq(form, 1), 1, select(eq(form, 2), 2, 3))) + stream_draw_int('rock spire v2 cells', seed, drawn, select(eq(form, 0), 3, select(eq(form, 1), 2, select(eq(form, 2), 2, 3))))"
+                ]
+            },
+            "type": "formulas",
+            "width": 460.0,
+            "x": 3500.0,
+            "y": 900.0
+        },
+        {
+            "parameters": {
+                "for_each": true,
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "count",
+                            "type": "int"
+                        },
+                        {
+                            "name": "seed",
+                            "type": "int"
+                        },
+                        {
+                            "name": "radius",
+                            "type": "float"
+                        },
+                        {
+                            "name": "first_draw",
+                            "type": "int"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "part",
+                            "type": "part"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_fcaa973137daddfb",
+            "x": 3900.0,
+            "y": 900.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "triangle_mesh",
+                "default_shading": "faceted",
+                "description": "Standing rock on a flat base at its origin, a weathered shaft over a flaring foot with fallen blocks about it: a pinnacle tapering to a leaning point, a sea stack over a wave-cut notch, a hoodoo whose narrowing column carries a wider cap rock, or a mesa of steep walls over a talus foot with a flat top. Strata of uneven thickness dip and are broken by faults from column to column, grooves run up the faces, and ledges set a part of the perimeter back; the ledge tops and a flat top are slot grass.",
+                "display_name": "Rock spire",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "nature.rock_spire",
+                "kit": "nature",
+                "material_slots": [
+                    "rock",
+                    "grass"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth",
+                "origin_rule": "base_center",
+                "seam_sides": [],
+                "tags": [
+                    "obstacle",
+                    "rock",
+                    "coast",
+                    "size:2x2x6"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 4500.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 0,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 4140.0,
+            "y": 900.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.4000000059604645
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 0,
+                "side": "+y",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 4140.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.10000000149011612
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 1,
+                "side": "+z",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 4140.0,
+            "y": 120.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.10000000149011612
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 2,
+                "side": "-z",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 4140.0,
+            "y": 240.0
+        },
+        {
+            "parameters": {
+                "dimensions": 1,
+                "least": 0,
+                "step": 2
+            },
+            "type": "detail_count",
+            "x": 4140.0,
+            "y": 360.0
+        }
+    ],
+    "version": 1
+}

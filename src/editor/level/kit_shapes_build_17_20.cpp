@@ -1274,49 +1274,34 @@ public:
 
 // The arch's lengths from its dimensions (its draws follow the segment count): the stated arch, the sides' middle
 // draws, the noise at its most outward; its longest line along and its widest section around.
-class Rock_arch_lengths
+[[nodiscard]] auto get_rock_arch_lengths(const Kit_parameter_values& values) -> Kit_loft_lengths
 {
-public:
-    explicit Rock_arch_lengths(const Kit_parameter_values& values)
-    {
-        const float half      = 0.5f * values.get_float("span");
-        const float rise      = values.get_float("rise");
-        const float thickness = values.get_float("thickness");
-        const float depth     = values.get_float("depth");
-        const float roughness = values.get_float("roughness");
-        const float leg       = 0.25f * thickness * (rock_arch_heavy_leg.x + rock_arch_heavy_leg.y + rock_arch_light_leg.x + rock_arch_light_leg.y);
-        const float corner    = 0.25f * (rock_arch_worn_corner.x + rock_arch_worn_corner.y + rock_arch_square_corner.x + rock_arch_square_corner.y);
-        constexpr std::size_t section = rock_arch_section;
-        const auto get_point = [=](const float t, const std::size_t a) -> glm::vec3 {
-            const float     angle = kit_pi * t;
-            const float     c     = std::cos(angle);
-            const float     low   = std::abs(c);
-            const float     s     = std::max(std::sin(angle), 0.0f);
-            const glm::vec2 from{half * c, rise * s};
-            const glm::vec2 out{((c < 0.0f) ? -1.0f : 1.0f) * (half + leg) * std::pow(low, corner), (rise + thickness) * std::pow(s, corner)};
-            const glm::vec2 to    = from + ((1.0f + (rock_arch_reach_noise * roughness)) * (out - from));
-            const float     deep  = depth * (0.8f + (0.45f * low * low) + (rock_arch_deep_noise * roughness));
-            const float     phi   = kit_pi - (kit_two_pi * static_cast<float>(a) / static_cast<float>(section));
-            const float     grain = (a == 0) ? 1.0f : ((1.0f + (rock_arch_ridge_noise * roughness)) * (1.0f + (rock_arch_grain_noise * roughness)));
-            return get_rock_arch_section_point(glm::vec3{0.5f * (from + to), 0.0f}, glm::vec3{0.5f * (to - from), 0.0f}, deep, phi, grain);
-        };
-        for (std::size_t a = 0; a < section; ++a) {
-            const Kit_arc_length line{[&](const float t) -> glm::vec3 { return get_point(t, a); }};
-            along = std::max(along, line.get_length());
-        }
-        for (int k = 0; k <= Kit_arc_length::c_samples; ++k) {
-            const float t = static_cast<float>(k) / static_cast<float>(Kit_arc_length::c_samples);
-            float length = 0.0f;
-            for (std::size_t a = 0; a < section; ++a) {
-                length += glm::length(get_point(t, (a + 1) % section) - get_point(t, a));
-            }
-            around = std::max(around, length);
+    constexpr int samples = 64;
+    const float half      = 0.5f * values.get_float("span");
+    const float rise      = values.get_float("rise");
+    const float thickness = values.get_float("thickness");
+    const float depth     = values.get_float("depth");
+    const float roughness = values.get_float("roughness");
+    const float leg       = 0.25f * thickness * (rock_arch_heavy_leg.x + rock_arch_heavy_leg.y + rock_arch_light_leg.x + rock_arch_light_leg.y);
+    const float corner    = 0.25f * (rock_arch_worn_corner.x + rock_arch_worn_corner.y + rock_arch_square_corner.x + rock_arch_square_corner.y);
+    std::vector<glm::vec3> points;
+    for (int k = 0; k <= samples; ++k) {
+        const float     angle = kit_pi * (static_cast<float>(k) / static_cast<float>(samples));
+        const float     c     = std::cos(angle);
+        const float     low   = std::abs(c);
+        const float     s     = std::max(std::sin(angle), 0.0f);
+        const glm::vec2 from{half * c, rise * s};
+        const glm::vec2 out{((c < 0.0f) ? -1.0f : 1.0f) * (half + leg) * std::pow(low, corner), (rise + thickness) * std::pow(s, corner)};
+        const glm::vec2 to    = from + ((1.0f + (rock_arch_reach_noise * roughness)) * (out - from));
+        const float     deep  = depth * (0.8f + (0.45f * low * low) + (rock_arch_deep_noise * roughness));
+        for (int a = 0; a < rock_arch_section; ++a) {
+            const float phi   = kit_pi - (kit_two_pi * static_cast<float>(a) / static_cast<float>(rock_arch_section));
+            const float grain = (a == 0) ? 1.0f : ((1.0f + (rock_arch_ridge_noise * roughness)) * (1.0f + (rock_arch_grain_noise * roughness)));
+            points.push_back(get_rock_arch_section_point(glm::vec3{0.5f * (from + to), 0.0f}, glm::vec3{0.5f * (to - from), 0.0f}, deep, phi, grain));
         }
     }
-
-    float along {0.0f};
-    float around{0.0f};
-};
+    return get_kit_loft_lengths(points, rock_arch_section, Kit_loft_wrap::closed);
+}
 
 void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
 {
@@ -1375,7 +1360,7 @@ void generate_rock_arch(const Kit_parameter_values& values, GEO::Mesh& mesh)
     }
     // Mapped along at the lengths of the dimensions: u along the arch, v around each section from its point on the
     // opening, the arch's underside; the bands and columns share them by their longest and widest cells.
-    const Rock_arch_lengths lengths{values};
+    const Kit_loft_lengths lengths = get_rock_arch_lengths(values);
     std::vector<float> point_s;
     static_cast<void>(get_kit_widest_cell_s(points, rock_arch_section, Kit_loft_wrap::closed, point_s));
     std::vector<float> ring_t;

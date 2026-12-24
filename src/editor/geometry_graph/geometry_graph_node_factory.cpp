@@ -41,6 +41,7 @@
 #include "geometry_graph/nodes/shape_run_nodes.hpp"
 #include "geometry_graph/nodes/subdivide_node.hpp"
 #include "geometry_graph/nodes/switch_node.hpp"
+#include "geometry_graph/nodes/terrain_nodes.hpp"
 #include "geometry_graph/nodes/transform_node.hpp"
 #include "geometry_graph/nodes/value_nodes.hpp"
 #include "schematic/schematic_handle_nodes.hpp"
@@ -126,6 +127,13 @@ constexpr Node_type c_node_types[] = {
     { "faces",                  &make_node<Faces_part_node> },
     { "weld",                   &make_node<Weld_part_node> },
     { "rock_piece",              &make_node<Rock_piece_node> },
+    { "stone",                   &make_node<Stone_node> },
+    { "rock_shaft",              &make_node<Rock_shaft_node> },
+    { "rock_face",               &make_node<Rock_face_node> },
+    { "grid_solid",              &make_node<Grid_solid_node> },
+    { "loft_lengths",            &make_node<Loft_lengths_node> },
+    { "hex_lattice",             &make_node<Hex_lattice_node> },
+    { "limit_rise",              &make_node<Limit_rise_node> },
     { "trunk",                   &make_node<Trunk_node> },
     { "limb",                    &make_node<Limb_node> },
     { "foliage_clump",           &make_node<Foliage_clump_node> },

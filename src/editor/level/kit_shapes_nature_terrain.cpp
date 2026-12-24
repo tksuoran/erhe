@@ -1,7 +1,9 @@
 #include "level/kit_blocks.hpp"
 #include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
+#include "level/kit_grid_solid.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_rock_face.hpp"
 #include "level/kit_shapes.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -43,13 +45,6 @@ constexpr float shore_wave    = 3.0f; // shortest wavelength of the undulation, 
 [[nodiscard]] auto cell_count(const float length, const float cell, const int max_count) -> int
 {
     return std::clamp(static_cast<int>(std::lround(length / cell)), 2, max_count);
-}
-
-// Triangles from one vertex to a polyline, wound (corner, rim[i + 1], rim[i]): a strip whose first row repeats the corner.
-void add_fan_strip(Kit_mesh_builder& builder, const uint32_t corner, const std::span<const uint32_t> rim)
-{
-    const std::vector<uint32_t> apex(rim.size(), corner);
-    builder.add_strip(apex, rim);
 }
 
 // One row of the cliff face: its height and what the rows at and below it have passed. Rows depend on the values alone.
@@ -174,7 +169,6 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
     const std::string_view strata = values.get_enum("strata");
     const Cliff_profile profile{values};
     const std::vector<Cliff_row>& rows = profile.rows();
-    const int   row_count = static_cast<int>(rows.size()) - 1;
     const int   columns   = cell_count(length, cliff_cell_x, cliff_max_columns);
     const float cell_x    = length / static_cast<float>(columns);
     const float back_z    = -0.5f * depth;
@@ -185,24 +179,16 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
     // Bands step in and out (layered), blocks of three columns per band do (blocky), bulges swell (massive).
     std::vector<float> band_offset(static_cast<std::size_t>(profile.band_count()));
     for (float& offset : band_offset) {
-        offset = random.next_range(-1.0f, 1.0f);
+        offset = 0.6f * random.next_range(-1.0f, 1.0f);
     }
     const int block_columns = (columns / 3) + 1;
     std::vector<float> block_offset(static_cast<std::size_t>(profile.band_count() * block_columns));
     for (float& offset : block_offset) {
-        offset = random.next_range(-1.0f, 1.0f);
+        offset = 0.6f * random.next_range(-1.0f, 1.0f);
     }
-    class Bulge
-    {
-    public:
-        float x;
-        float y;
-        float radius;
-        float amount;
-    };
-    std::vector<Bulge> bulges(static_cast<std::size_t>(4 + (columns / 2) + static_cast<int>(height / 3.0f)));
-    for (Bulge& bulge : bulges) {
-        bulge = Bulge{
+    std::vector<Kit_rock_bulge> bulges(static_cast<std::size_t>(4 + (columns / 2) + static_cast<int>(height / 3.0f)));
+    for (Kit_rock_bulge& bulge : bulges) {
+        bulge = Kit_rock_bulge{
             .x      = random.next_range(-0.5f * length, 0.5f * length),
             .y      = random.next_range(0.0f, height),
             .radius = random.next_range(0.7f, 2.2f),
@@ -214,109 +200,42 @@ void generate_cliff(const Kit_parameter_values& values, GEO::Mesh& mesh)
     for (int i = 2; i + 2 <= columns; ++i) {
         const float pick = random.next_unit();
         if (pick < 0.12f) {
-            column_feature[static_cast<std::size_t>(i)] = -1.0f;
+            column_feature[static_cast<std::size_t>(i)] = 0.8f * -1.0f;
         } else if ((pick < 0.22f) && (i + 3 <= columns)) {
-            column_feature[static_cast<std::size_t>(i)]     = 0.7f;
-            column_feature[static_cast<std::size_t>(i + 1)] = 0.7f;
+            column_feature[static_cast<std::size_t>(i)]     = 0.8f * 0.7f;
+            column_feature[static_cast<std::size_t>(i + 1)] = 0.8f * 0.7f;
             ++i;
         }
     }
-    const float bulge_weight = (strata == "massive") ? 1.5f : 0.5f;
-
+    std::vector<Kit_rock_face_row> face_rows;
+    for (const Cliff_row& row : rows) {
+        face_rows.push_back(Kit_rock_face_row{
+            .y = row.y, .z = (0.5f * depth) + profile.offset(row), .jitter = row.fixed ? 0.0f : (0.2f * cliff_cell_y * roughness), .patch_row = row.band
+        });
+    }
+    std::span<const float> patches;
+    if (strata != "massive") {
+        patches = (strata == "layered") ? band_offset : block_offset;
+    }
+    std::vector<glm::vec3> face;
+    make_kit_rock_face(random, Kit_rock_face{
+        .rows         = face_rows,
+        .columns      = columns,
+        .length       = length,
+        .relief       = relief,
+        .side_jitter  = 0.25f * cell_x * roughness,
+        .noise        = roughness * cliff_noise,
+        .bulges       = bulges,
+        .bulge_weight = (strata == "massive") ? 1.5f : 0.5f,
+        .patches      = patches,
+        .patch_width  = (strata == "blocky") ? 3 : (columns + 1),
+        .features     = column_feature,
+        .rim          = cliff_rim_jitter,              // the rim of the walkable top wanders within it (R2.10)
+        .least_z      = back_z + (0.5f * cliff_min_top)
+    }, face);
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
     builder.set_slot(cliff_rock_slot);
-    // Ring j is row j, point i column i: vertex first + index(i, j).
-    std::vector<glm::vec3> face(static_cast<std::size_t>((columns + 1) * (row_count + 1)));
-    const auto index = [columns](const int i, const int j) -> std::size_t {
-        return static_cast<std::size_t>((j * (columns + 1)) + i);
-    };
-    for (int j = 0; j <= row_count; ++j) {
-        const Cliff_row& row = rows[static_cast<std::size_t>(j)];
-        for (int i = 0; i <= columns; ++i) {
-            const bool  end_column = (i == 0) || (i == columns);
-            const float fade       = end_column ? 0.0f : (((i == 1) || (i == columns - 1)) ? 0.5f : 1.0f);
-            const float x = (-0.5f * length) + (cell_x * static_cast<float>(i)) + (fade * 0.25f * cell_x * roughness * random.next_range(-1.0f, 1.0f));
-            const float y = row.fixed ? row.y : (row.y + (fade * 0.2f * cliff_cell_y * roughness * random.next_range(-1.0f, 1.0f)));
-            float bulge_sum = 0.0f;
-            for (const Bulge& bulge : bulges) {
-                const float dx = x - bulge.x;
-                const float dy = y - bulge.y;
-                bulge_sum += bulge.amount * std::exp(-((dx * dx) + (dy * dy)) / (bulge.radius * bulge.radius));
-            }
-            float shared = 0.0f;
-            if (strata == "layered") {
-                shared = band_offset[static_cast<std::size_t>(row.band)];
-            } else if (strata == "blocky") {
-                shared = block_offset[static_cast<std::size_t>((row.band * block_columns) + (i / 3))];
-            }
-            const float noise  = roughness * cliff_noise * random.next_range(-1.0f, 1.0f);
-            const float offset = fade * ((relief * (std::clamp(bulge_weight * bulge_sum, -1.2f, 1.2f) + (0.6f * shared) + (0.8f * column_feature[static_cast<std::size_t>(i)]))) + noise);
-            // The rim of the walkable top wanders within cliff_rim_jitter of its nominal line (R2.10).
-            const float limited = (j == row_count) ? std::clamp(offset, -cliff_rim_jitter, cliff_rim_jitter) : offset;
-            const float z       = std::max(back_z + (0.5f * cliff_min_top), (0.5f * depth) + profile.offset(row) + limited);
-            face[index(i, j)] = glm::vec3{x, y, z};
-        }
-    }
-    // The face: two triangles per cell, the diagonal alternating; one surface patch, u along the rows and v down
-    // the columns, each column as wide as its widest cell and each row band as long as its longest.
-    std::vector<float> face_s;
-    std::vector<float> face_t;
-    const float face_length = get_kit_widest_cell_s(face, columns + 1, Kit_loft_wrap::open, face_s);
-    get_kit_longest_cell_t(face, columns + 1, face_t);
-    const uint32_t first = add_loft(builder, Kit_loft{
-        .points        = face,
-        .point_count   = columns + 1,
-        .wrap          = Kit_loft_wrap::open,
-        .first_end     = Kit_loft_end::open,
-        .last_end      = Kit_loft_end::open,
-        .cell          = Kit_loft_cell::alternating,
-        .around_length = face_length,
-        .point_s       = face_s,
-        .ring_t        = face_t
-    });
-    const auto front = [first, &index](const int i, const int j) -> uint32_t {
-        return first + static_cast<uint32_t>(index(i, j));
-    };
-    // The flat ends and the base meet the face at hard edges.
-    for (int j = 0; j < row_count; ++j) {
-        builder.add_hard_edge(front(0, j), front(0, j + 1));
-        builder.add_hard_edge(front(columns, j), front(columns, j + 1));
-    }
-    for (int i = 0; i < columns; ++i) {
-        builder.add_hard_edge(front(i, 0), front(i + 1, 0));
-    }
-    std::vector<uint32_t> front_bottom(static_cast<std::size_t>(columns + 1));
-    std::vector<uint32_t> front_top   (static_cast<std::size_t>(columns + 1));
-    std::vector<uint32_t> back_bottom (static_cast<std::size_t>(columns + 1));
-    std::vector<uint32_t> back_top    (static_cast<std::size_t>(columns + 1));
-    for (int i = 0; i <= columns; ++i) {
-        const std::size_t s = static_cast<std::size_t>(i);
-        front_bottom[s] = front(i, 0);
-        front_top   [s] = front(i, row_count);
-        back_bottom [s] = builder.add_vertex(glm::vec3{face[index(i, 0)].x,         0.0f,   back_z});
-        back_top    [s] = builder.add_vertex(glm::vec3{face[index(i, row_count)].x, height, back_z});
-    }
-
-    // The skirt: back, bottom and the ends as flat faces, the grass top (a slot of its own).
-    const uint32_t skirt_facet = builder.get_facet_count();
-    builder.add_strip(back_top, back_bottom);
-    builder.add_strip(back_bottom, front_bottom);
-    // The ends: fans from the back bottom corner, which sees the whole end outline.
-    std::vector<uint32_t> end_rim;
-    end_rim.push_back(back_top.front());
-    for (int j = row_count; j >= 0; --j) {
-        end_rim.push_back(front(0, j));
-    }
-    add_fan_strip(builder, back_bottom.front(), end_rim);
-    end_rim.clear();
-    for (int j = 0; j <= row_count; ++j) {
-        end_rim.push_back(front(columns, j));
-    }
-    end_rim.push_back(back_top.back());
-    add_fan_strip(builder, back_bottom.back(), end_rim);
-    builder.set_slot(cliff_grass_slot);
-    builder.add_strip(front_top, back_top);
-    builder.map_planar(skirt_facet, Kit_texture_frame{});
+    add_kit_grid_solid(builder, Kit_frame{}, Kit_grid_solid{.points = face, .row_points = columns + 1, .side = Kit_grid_side::wall, .end = back_z, .top_slot = cliff_grass_slot});
     builder.write(mesh);
 }
 
@@ -389,66 +308,7 @@ void generate_shore(const Kit_parameter_values& values, GEO::Mesh& mesh)
         }
     }
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
-    // The top: two triangles per cell, the diagonal alternating, mapped as one surface patch projected from above
-    // as every level face maps (u east, v south), so it continues a floor beside it.
-    const uint32_t top_facet = builder.get_facet_count();
-    const uint32_t first = add_loft(builder, Kit_loft{
-        .points      = grid,
-        .point_count = rows + 1,
-        .wrap        = Kit_loft_wrap::open,
-        .first_end   = Kit_loft_end::open,
-        .last_end    = Kit_loft_end::open,
-        .cell        = Kit_loft_cell::alternating
-    });
-    builder.map_projected(top_facet, Kit_texture_frame{.origin = glm::vec3{0.0f}, .x_axis = glm::vec3{1.0f, 0.0f, 0.0f}, .up_axis = glm::vec3{0.0f, 0.0f, -1.0f}});
-    const auto top = [first, &index](const int i, const int k) -> uint32_t {
-        return first + static_cast<uint32_t>(index(i, k));
-    };
-    // The flat skirt meets the sand at hard edges.
-    for (int i = 0; i < columns; ++i) {
-        builder.add_hard_edge(top(i, 0),    top(i + 1, 0));
-        builder.add_hard_edge(top(i, rows), top(i + 1, rows));
-    }
-    for (int k = 0; k < rows; ++k) {
-        builder.add_hard_edge(top(0, k),       top(0, k + 1));
-        builder.add_hard_edge(top(columns, k), top(columns, k + 1));
-    }
-    const uint32_t back_left   = builder.add_vertex(glm::vec3{-0.5f * length, 0.0f, -0.5f * run});
-    const uint32_t back_right  = builder.add_vertex(glm::vec3{ 0.5f * length, 0.0f, -0.5f * run});
-    const uint32_t front_left  = builder.add_vertex(glm::vec3{-0.5f * length, 0.0f,  0.5f * run});
-    const uint32_t front_right = builder.add_vertex(glm::vec3{ 0.5f * length, 0.0f,  0.5f * run});
-
-    // The skirt as flat faces: the bottom, then back, front and ends as fans from a bottom corner. The sand falls toward the
-    // front, so a back corner sees each end's outline.
-    const uint32_t skirt_facet = builder.get_facet_count();
-    const std::array<uint32_t, 2> bottom_first{back_left,  back_right};
-    const std::array<uint32_t, 2> bottom_second{front_left, front_right};
-    builder.add_strip(bottom_first, bottom_second);
-    std::vector<uint32_t> rim;
-    rim.push_back(back_right);
-    for (int i = columns; i >= 0; --i) {
-        rim.push_back(top(i, 0));
-    }
-    add_fan_strip(builder, back_left, rim);
-    rim.clear();
-    for (int i = 0; i <= columns; ++i) {
-        rim.push_back(top(i, rows));
-    }
-    rim.push_back(front_right);
-    add_fan_strip(builder, front_left, rim);
-    rim.clear();
-    for (int k = 0; k <= rows; ++k) {
-        rim.push_back(top(0, k));
-    }
-    rim.push_back(front_left);
-    add_fan_strip(builder, back_left, rim);
-    rim.clear();
-    rim.push_back(front_right);
-    for (int k = rows; k >= 0; --k) {
-        rim.push_back(top(columns, k));
-    }
-    add_fan_strip(builder, back_right, rim);
-    builder.map_planar(skirt_facet, Kit_texture_frame{});
+    add_kit_grid_solid(builder, Kit_frame{}, Kit_grid_solid{.points = grid, .row_points = rows + 1, .side = Kit_grid_side::ground, .end = 0.0f, .top_slot = builder.get_slot()});
     builder.write(mesh);
 }
 

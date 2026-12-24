@@ -67,6 +67,28 @@ def signed(index):
     return f"(2 * draw(seed, {index}) - 1)"
 
 
+class Stream:
+    """The draws of the input `seed` in a stream with a name, as the functions above give those of the seed alone."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def unit(self, index):
+        return f"stream_draw('{self.name}', seed, {index})"
+
+    def whole(self, index, count):
+        return f"stream_draw_int('{self.name}', seed, {index}, {count})"
+
+    def between(self, index, low, high):
+        return add(constant(low), mul(f"single({constant(high)} - {constant(low)})", self.unit(index)))
+
+    def turn(self, index):
+        return f"{TURN} * {self.unit(index)}"
+
+    def signed(self, index):
+        return f"(2 * {self.unit(index)} - 1)"
+
+
 def golden_angle(first, index, draw):
     """The angle of the index in steps of 2.4 from the first, with a draw."""
     return add(first, mul(constant(2.4), index), mul(constant(0.4), signed(draw)))

@@ -3,6 +3,7 @@
 #include "level/kit_check_text.hpp"
 #include "level/kit_geometry.hpp"
 #include "level/kit_mesh_builder.hpp"
+#include "level/kit_rock.hpp"
 
 #include <fmt/format.h>
 #include <glm/glm.hpp>
@@ -1387,293 +1388,16 @@ void generate_grass_tuft(const Kit_parameter_values& values, GEO::Mesh& mesh)
 }
 
 //
-// Stones: stacked rings of one convex outline whose edges keep their directions from ring to ring, so every side face
-// and every chamfer down a corner is planar.
+// Stones: add_kit_stone() in the forms of a heap and of a path.
 //
 
-// Edge normals of a convex polygon at rising angles around +Y; corner j lies between edges j and j + 1.
-class Stone_outline
-{
-public:
-    explicit Stone_outline(const std::span<const float> angles)
-        : m_cos    (angles.size())
-        , m_sin    (angles.size())
-        , m_cos_gap(angles.size())
-        , m_sin_gap(angles.size())
-    {
-        const std::size_t n = angles.size();
-        for (std::size_t j = 0; j < n; ++j) {
-            const std::size_t k   = (j + 1) % n;
-            const float       gap = (angles[k] - angles[j]) + ((k == 0) ? kit_two_pi : 0.0f);
-            m_cos[j]     = std::cos(angles[j]);
-            m_sin[j]     = std::sin(angles[j]);
-            m_cos_gap[j] = std::cos(gap);
-            m_sin_gap[j] = std::sin(gap);
-        }
-    }
+constexpr std::array<Kit_rock_station, 4> stone_angular_stations {{{0.28f, 1.00f}, {0.35f, 0.93f}, {0.76f, 0.80f}, {1.00f, 0.52f}}};
+constexpr std::array<Kit_rock_station, 4> stone_worn_stations    {{{0.26f, 1.00f}, {0.58f, 0.93f}, {0.86f, 0.72f}, {1.00f, 0.46f}}};
+constexpr std::array<Kit_rock_station, 3> stone_stepping_stations{{{0.45f, 1.00f}, {0.80f, 0.99f}, {1.00f, 0.90f}}};
 
-    [[nodiscard]] auto get_edge_length(const std::span<const float> offsets, const std::size_t j) const -> float
-    {
-        const std::size_t n = m_cos.size();
-        const std::size_t k = (j + 1) % n;
-        const std::size_t i = (j + n - 1) % n;
-        return ((offsets[k] - (offsets[j] * m_cos_gap[j])) / m_sin_gap[j]) + ((offsets[i] - (offsets[j] * m_cos_gap[i])) / m_sin_gap[i]);
-    }
-
-    // (x, -z) of corner j.
-    [[nodiscard]] auto get_corner(const std::span<const float> offsets, const std::size_t j) const -> glm::vec2
-    {
-        const std::size_t k = (j + 1) % m_cos.size();
-        return glm::vec2{
-            ((offsets[j] * m_sin[k]) - (offsets[k] * m_sin[j])) / m_sin_gap[j],
-            ((offsets[k] * m_cos[j]) - (offsets[j] * m_cos[k])) / m_sin_gap[j]
-        };
-    }
-
-    // The direction edge j runs in, counter-clockwise.
-    [[nodiscard]] auto get_direction(const std::size_t j) const -> glm::vec2
-    {
-        return glm::vec2{-m_sin[j], m_cos[j]};
-    }
-
-    // Moves wanted toward base by the least share that keeps every edge at least `keep` of the base's: a min of
-    // continuous terms, so the polygon stays valid and no decision depends on a float comparison.
-    void limit(const std::span<const float> base, const std::span<float> wanted, const float keep) const
-    {
-        float share = 1.0f;
-        for (std::size_t j = 0; j < base.size(); ++j) {
-            const float base_length   = get_edge_length(base, j);
-            const float wanted_length = get_edge_length(wanted, j);
-            share = std::min(share, ((1.0f - keep) * base_length) / std::max(base_length - wanted_length, 1.0e-6f * base_length));
-        }
-        for (std::size_t j = 0; j < base.size(); ++j) {
-            wanted[j] = base[j] + (share * (wanted[j] - base[j]));
-        }
-    }
-
-private:
-    std::vector<float> m_cos;
-    std::vector<float> m_sin;
-    std::vector<float> m_cos_gap; // of the angle from normal j to normal j + 1
-    std::vector<float> m_sin_gap;
-};
-
-class Stone_station
-{
-public:
-    float t;     // share of the stone's height
-    float scale; // of the footprint
-};
-
-constexpr std::array<Stone_station, 4> stone_angular_stations {{{0.28f, 1.00f}, {0.35f, 0.93f}, {0.76f, 0.80f}, {1.00f, 0.52f}}};
-constexpr std::array<Stone_station, 4> stone_worn_stations    {{{0.26f, 1.00f}, {0.58f, 0.93f}, {0.86f, 0.72f}, {1.00f, 0.46f}}};
-constexpr std::array<Stone_station, 3> stone_stepping_stations{{{0.45f, 1.00f}, {0.80f, 0.99f}, {1.00f, 0.90f}}};
-
-class Stone_form
-{
-public:
-    std::span<const Stone_station> stations;  // the rings above the base ring, bottom to top; the last is the top face
-    uint32_t side_min;
-    uint32_t side_range;      // sides are side_min + [0, side_range)
-    float    depth;           // footprint depth over width
-    float    base_scale;      // the base ring's, of the footprint
-    float    chamfer_min;     // a corner's chamfer, share of the shorter edge beside it
-    float    chamfer_max;
-    float    variation;       // the sides' offsets at roughness 1
-    float    dip;             // strata dip at roughness 1, rise per meter
-    float    lean;            // drift of the top at roughness 1, per meter of height
-    float    top_tilt;        // slope of the top face at roughness 1; 0: a level top
-    float    crown;           // rise of the top's apex over its ring, a share of the height; 0: a flat top face
-    uint32_t fracture_one_in; // one side in this many is a fracture plane
-};
-
-const Stone_form stone_angular {stone_angular_stations,  5, 2, 0.72f, 1.05f, 0.05f, 0.14f, 0.30f, 0.40f, 0.30f, 0.80f, 0.00f, 2};
-const Stone_form stone_worn    {stone_worn_stations,     5, 3, 0.85f, 0.88f, 0.18f, 0.30f, 0.30f, 0.25f, 0.20f, 0.50f, 0.07f, 4};
-const Stone_form stone_stepping{stone_stepping_stations, 7, 1, 0.82f, 0.94f, 0.10f, 0.22f, 0.12f, 0.00f, 0.00f, 0.00f, 0.00f, 4};
-
-enum class Stone_seat : unsigned int {
-    ground = 0, // the base ring lies on y = origin.y
-    stacked     // the stone is tilted and its lowest point lies at y = origin.y
-};
-
-class Stone_placement
-{
-public:
-    glm::vec3  origin      {0.0f};
-    float      size        {1.0f}; // width of the footprint before its variation
-    float      height      {0.5f};
-    float      turn        {0.0f};
-    float      roughness   {0.5f};
-    uint32_t   sides       {0};    // 0: drawn from the form
-    Stone_seat seat        {Stone_seat::ground};
-    float      tilt        {0.0f}; // of a stacked stone, radians
-    float      tilt_azimuth{0.0f};
-};
-
-void add_stone(Kit_mesh_builder& builder, Kit_random& random, const Stone_form& form, const Stone_placement& placement)
-{
-    const uint32_t    side_draw     = random.next_u32() % form.side_range;
-    const std::size_t side_count    = static_cast<std::size_t>((placement.sides != 0u) ? placement.sides : (form.side_min + side_draw));
-    const std::size_t station_count = form.stations.size();
-    const std::size_t ring_size     = 2 * side_count;
-    std::vector<float> angles(side_count);
-    for (std::size_t j = 0; j < side_count; ++j) {
-        const float offset = random.next_range(-0.28f, 0.28f);
-        angles[j] = placement.turn + (kit_two_pi * (static_cast<float>(j) + offset) / static_cast<float>(side_count));
-    }
-    const Stone_outline outline{angles};
-
-    // The footprint: tangents of an ellipse, each moved in or out.
-    const float depth_draw = draw_kit_signed(random);
-    const float half_x     = 0.5f * placement.size;
-    const float half_z     = half_x * form.depth * (1.0f + (0.12f * depth_draw));
-    std::vector<float> tangents (side_count);
-    std::vector<float> footprint(side_count);
-    for (std::size_t j = 0; j < side_count; ++j) {
-        const float local = angles[j] - placement.turn;
-        const float a     = half_x * std::cos(local);
-        const float b     = half_z * std::sin(local);
-        const float draw  = draw_kit_signed(random);
-        tangents[j]  = std::sqrt((a * a) + (b * b));
-        footprint[j] = tangents[j] * (1.0f + (form.variation * placement.roughness * draw));
-    }
-    outline.limit(tangents, footprint, 0.5f);
-
-    std::vector<uint32_t> fracture     (side_count);
-    std::vector<float>    fracture_foot(side_count);
-    std::vector<float>    fracture_top (side_count);
-    std::vector<float>    trend        (side_count); // the other sides stand steeper or slope in earlier
-    std::vector<float>    chamfer      (side_count);
-    for (std::size_t j = 0; j < side_count; ++j) {
-        fracture[j]      = ((random.next_u32() % form.fracture_one_in) == 0u) ? 1u : 0u;
-        fracture_foot[j] = random.next_range(0.94f, 1.02f);
-        fracture_top[j]  = random.next_range(0.75f, 1.25f);
-        trend[j]         = draw_kit_signed(random);
-        chamfer[j]       = random.next_range(form.chamfer_min, form.chamfer_max);
-    }
-
-    // Ring 0 is the base, ring s + 1 station s: per ring the outline's corners, each cut by its chamfer.
-    const Stone_station& first_station = form.stations.front();
-    const Stone_station& last_station  = form.stations.back();
-    std::vector<float>     ring_base(side_count);
-    std::vector<float>     ring     (side_count);
-    std::vector<glm::vec2> plan     ((station_count + 1) * ring_size);
-    std::vector<float>     ring_y   (station_count + 1, 0.0f);
-    for (std::size_t r = 0; r <= station_count; ++r) {
-        const float t      = (r == 0) ? 0.0f : form.stations[r - 1].t;
-        const float scale  = (r == 0) ? form.base_scale : form.stations[r - 1].scale;
-        const float along  = std::max(t - first_station.t, 0.0f) / (1.0f - first_station.t);
-        const float foot   = form.base_scale + ((first_station.scale - form.base_scale) * std::min(t / first_station.t, 1.0f));
-        const float y_draw = draw_kit_signed(random);
-        ring_y[r] = placement.height * (t + (((r > 0) && (r < station_count)) ? (0.015f * placement.roughness * y_draw) : 0.0f));
-        for (std::size_t j = 0; j < side_count; ++j) {
-            const float noise    = draw_kit_signed(random);
-            const float straight = (foot * fracture_foot[j]) + (along * ((last_station.scale * fracture_top[j]) - (foot * fracture_foot[j])));
-            const float worn     = scale + (placement.roughness * form.variation * ((1.1f * trend[j] * along) + (0.25f * noise)));
-            ring_base[j] = footprint[j] * scale;
-            ring[j]      = footprint[j] * ((fracture[j] != 0u) ? straight : worn);
-        }
-        outline.limit(ring_base, ring, 0.45f);
-        for (std::size_t j = 0; j < side_count; ++j) {
-            const std::size_t k      = (j + 1) % side_count;
-            const glm::vec2   corner = outline.get_corner(ring, j);
-            const float       cut    = chamfer[j] * std::min(outline.get_edge_length(ring, j), outline.get_edge_length(ring, k));
-            plan[(r * ring_size) + (2 * j)]     = corner - (cut * outline.get_direction(j));
-            plan[(r * ring_size) + (2 * j) + 1] = corner + (cut * outline.get_direction(k));
-        }
-    }
-
-    // The strata dip and the stone leans: one affine map of the rings, so the faces stay planar. Its top face tilts by
-    // itself within the room the last band gives it.
-    const float     reach      = placement.size;
-    const float     dip_angle  = random.next_range(0.0f, kit_two_pi);
-    const float     dip_amount = std::min(form.dip * placement.roughness, (0.45f * ring_y[1]) / reach);
-    const glm::vec2 dip        = dip_amount * glm::vec2{std::cos(dip_angle), std::sin(dip_angle)};
-    const float     lean_angle = random.next_range(0.0f, kit_two_pi);
-    const float     lean_draw  = random.next_unit();
-    const glm::vec2 lean       = (form.lean * placement.roughness * lean_draw) * glm::vec2{std::cos(lean_angle), std::sin(lean_angle)};
-    const float     top_room   = ring_y[station_count] - ring_y[station_count - 1];
-    const float     tilt_angle = random.next_range(0.0f, kit_two_pi);
-    const float     tilt_draw  = random.next_range(0.5f, 1.0f);
-    const float     tilt_slope = std::min(form.top_tilt * placement.roughness * tilt_draw, (0.45f * top_room) / (reach * last_station.scale));
-    const glm::vec2 tilt       = tilt_slope * glm::vec2{std::cos(tilt_angle), std::sin(tilt_angle)};
-    const float     toward_a   = random.next_range(0.0f, 0.35f);
-    const float     toward_b   = random.next_range(0.0f, 0.35f);
-    std::vector<glm::vec3> points;
-    points.reserve(plan.size() + 1);
-    for (std::size_t r = 0; r <= station_count; ++r) {
-        for (std::size_t i = 0; i < ring_size; ++i) {
-            const glm::vec2 corner = plan[(r * ring_size) + i];
-            const float     y      = ring_y[r] + glm::dot(dip, corner) + ((r == station_count) ? glm::dot(tilt, corner) : 0.0f);
-            points.push_back(glm::vec3{corner.x + (lean.x * y), y, -(corner.y + (lean.y * y))});
-        }
-    }
-    // The base ring: the lowest band's side planes cut by the ground.
-    for (std::size_t i = 0; i < ring_size; ++i) {
-        const glm::vec3 above = points[ring_size + i];
-        glm::vec3&      base  = points[i];
-        base   = base + ((-base.y / (above.y - base.y)) * (above - base));
-        base.y = 0.0f;
-    }
-    const bool crowned = (form.crown > 0.0f);
-    if (crowned) {
-        // An apex inside the top ring: its corners' mean drawn toward two of them.
-        const std::size_t top = station_count * ring_size;
-        glm::vec3 mean{0.0f};
-        for (std::size_t i = 0; i < ring_size; ++i) {
-            mean += points[top + i];
-        }
-        mean /= static_cast<float>(ring_size);
-        points.push_back(mean + (toward_a * (points[top] - mean)) + (toward_b * (points[top + side_count] - mean)) + glm::vec3{0.0f, form.crown * placement.height, 0.0f});
-    }
-
-    if (placement.seat == Stone_seat::stacked) {
-        // Turned about a level axis, then lifted so its lowest point rests at the origin's height.
-        const glm::vec3 axis   = get_kit_around_y(placement.tilt_azimuth);
-        const float     cosine = std::cos(placement.tilt);
-        const float     sine   = std::sin(placement.tilt);
-        float lowest = 1.0e6f;
-        for (glm::vec3& point : points) {
-            point  = (cosine * point) + (sine * glm::cross(axis, point)) + (((1.0f - cosine) * glm::dot(axis, point)) * axis);
-            lowest = std::min(lowest, point.y);
-        }
-        for (glm::vec3& point : points) {
-            point.y -= lowest;
-        }
-    }
-
-    // The rings, the first the flat base; a crown's apex follows them. Under a tilted top the last band's sides are no
-    // planes and stay triangles; the flat base and a flat top keep their outlines sharp.
-    const std::size_t ring_count_total = station_count + 1;
-    for (glm::vec3& point : points) {
-        point = placement.origin + point;
-    }
-    const uint32_t n      = static_cast<uint32_t>(ring_size);
-    const uint32_t bands  = static_cast<uint32_t>(station_count);
-    const bool     tilted = (form.top_tilt > 0.0f);
-    std::vector<Kit_loft_cell> cells(static_cast<std::size_t>(bands) * n, Kit_loft_cell::quad);
-    if (tilted) {
-        std::fill(cells.end() - static_cast<std::ptrdiff_t>(n), cells.end(), Kit_loft_cell::diagonal_a);
-    }
-    const std::span<const glm::vec3> ring_points = std::span<const glm::vec3>{points}.first(ring_count_total * ring_size);
-    // Each column at its widest cell and each band at its longest: the rings' sides and chamfers differ.
-    std::vector<float> point_s;
-    std::vector<float> ring_t;
-    const float around_length = get_kit_widest_cell_s(ring_points, static_cast<int>(ring_size), Kit_loft_wrap::closed, point_s);
-    get_kit_longest_cell_t(ring_points, static_cast<int>(ring_size), ring_t);
-    add_loft(builder, Kit_loft{
-        .points        = ring_points,
-        .point_count   = static_cast<int>(ring_size),
-        .first_end     = Kit_loft_end::polygon,
-        .last_end      = crowned ? Kit_loft_end::fan : Kit_loft_end::polygon,
-        .last_point    = crowned ? points.back() : glm::vec3{0.0f},
-        .cells         = cells,
-        .around_length = around_length,
-        .point_s       = point_s,
-        .ring_t        = ring_t,
-        .seam_point    = get_kit_loft_texture_seam_point(ring_points, static_cast<int>(ring_size))
-    });
-}
+const Kit_stone_form stone_angular {stone_angular_stations,  5, 2, 0.72f, 1.05f, 0.05f, 0.14f, 0.30f, 0.40f, 0.30f, 0.80f, 0.00f, 2};
+const Kit_stone_form stone_worn    {stone_worn_stations,     5, 3, 0.85f, 0.88f, 0.18f, 0.30f, 0.30f, 0.25f, 0.20f, 0.50f, 0.07f, 4};
+const Kit_stone_form stone_stepping{stone_stepping_stations, 7, 1, 0.82f, 0.94f, 0.10f, 0.22f, 0.12f, 0.00f, 0.00f, 0.00f, 0.00f, 4};
 
 constexpr int cluster_count_max = 10;
 
@@ -1701,12 +1425,12 @@ void generate_boulder_cluster(const Kit_parameter_values& values, GEO::Mesh& mes
         const float       tilt         = random.next_range(0.15f, 0.4f);
         const float       tilt_azimuth = random.next_range(0.0f, kit_two_pi);
         const bool        worn         = (form_name == "worn") || ((form_name == "mixed") && (form_draw == 1u));
-        const Stone_form& form         = worn ? stone_worn : stone_angular;
+        const Kit_stone_form& form     = worn ? stone_worn : stone_angular;
         const float       order        = (count > 1) ? (static_cast<float>(k) / static_cast<float>(count - 1)) : 0.0f;
         const float       size         = largest * (1.0f - (0.85f * spread * std::pow(order, 0.7f))) * (1.0f + (0.08f * size_draw));
         const float       azimuth      = first_azimuth + (kit_golden_angle * static_cast<float>(k)) + (0.3f * azimuth_draw);
         const bool        stacked      = (k > 0) && ((k % 3) == 0);
-        Stone_placement placement;
+        Kit_stone_piece placement;
         placement.size      = (stacked ? 0.62f : 1.0f) * size;
         placement.height    = (worn ? 0.58f : 0.78f) * placement.size * (1.0f + (0.15f * height_draw));
         placement.turn      = turn;
@@ -1718,7 +1442,6 @@ void generate_boulder_cluster(const Kit_parameter_values& values, GEO::Mesh& mes
             heart_height     = placement.height;
         } else if (stacked) {
             // Every third stone, a smaller one, lies on the largest one's shoulder.
-            placement.seat         = Stone_seat::stacked;
             placement.tilt         = tilt;
             placement.tilt_azimuth = tilt_azimuth;
             placement.origin       = heart + ((0.22f * largest) * get_kit_around_y(azimuth)) + glm::vec3{0.0f, 0.5f * heart_height, 0.0f};
@@ -1728,7 +1451,7 @@ void generate_boulder_cluster(const Kit_parameter_values& values, GEO::Mesh& mes
             const float far_reach  = std::max(radius - (0.5f * size), near_reach);
             placement.origin = heart + ((near_reach + (0.4f * reach_draw * (far_reach - near_reach))) * get_kit_around_y(azimuth));
         }
-        add_stone(builder, random, form, placement);
+        add_kit_stone(builder, Kit_frame{}, random, form, placement);
     }
     builder.write(mesh);
 }
@@ -1737,13 +1460,14 @@ void generate_stepping_stone(const Kit_parameter_values& values, GEO::Mesh& mesh
 {
     Kit_random random{values.get_seed(), "stepping stone"};
     Kit_mesh_builder builder{get_kit_crease_degrees(values)};
-    Stone_placement placement;
+    Kit_stone_piece placement;
     placement.size      = values.get_float("diameter");
     placement.height    = values.get_float("thickness");
     placement.turn      = random.next_range(0.0f, kit_two_pi);
     placement.roughness = 1.0f;
-    placement.sides     = static_cast<uint32_t>(values.get_int("sides"));
-    add_stone(builder, random, stone_stepping, placement);
+    Kit_stone_form form = stone_stepping;
+    form.side_min       = static_cast<uint32_t>(values.get_int("sides"));
+    add_kit_stone(builder, Kit_frame{}, random, form, placement);
     builder.write(mesh);
 }
 

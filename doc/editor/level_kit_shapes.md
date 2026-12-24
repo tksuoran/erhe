@@ -373,14 +373,23 @@ may be sheared and scaled) says where a part stands; the makers
 
 - `add_kit_rock_piece()` (`kit_rock.hpp`) is one rock: uneven sides around the axis through the
   stations of a `Kit_rock_form`, the rock's place, size, turn and roughness in a `Kit_rock_piece`. It draws its
-  own count of sides, and `get_kit_rock_draw_count()` says how many draws that takes.
+  own count of sides, and `get_kit_rock_draw_count()` says how many draws that takes. `add_kit_stone()` is one
+  whose corners are cut by chamfers from the base to the top, for the boulder cluster and the stepping stone.
+- `add_kit_rock_shaft()` (`kit_rock_shaft.hpp`) is the shaft of the rock spire: rows (`Kit_rock_shaft_row`) over
+  columns that stand at the back, at both ends of each ledge and evenly between them. Its three streams
+  are apart (`Kit_rock_shaft_draws`), so the ledges stay where they are at every column count.
+- `make_kit_rock_face()` (`kit_rock_face.hpp`) makes the points of the cliff's face from its rows, bulges, patches
+  and column features, and `add_kit_grid_solid()` (`kit_grid_solid.hpp`) the solid behind a standing grid (the cliff) or
+  under a lying one (the shore).
+- `make_kit_hex_lattice()` and `limit_kit_rise()` (`kit_lattice.hpp`) lay out the basalt columns and bring their tops within a
+  step of their neighbours. `get_kit_loft_lengths()` measures rings of points.
 - `add_kit_trunk()`, `add_kit_limb()`, `add_kit_foliage_clump()` and `add_kit_foliage_tier()`
   (`kit_foliage.hpp`) are the pieces of the tree and the bush, the clump of the hill too. The drawing ones take a
   fixed count of draws (`c_kit_trunk_draw_count` and so on). The caller states the wind branch of a limb and
   of the clump on it; a tier puts each of its sides on a branch of its own.
 
-Each of the rock, the foliage pieces and the leaves is a `Kit_part_block` too, with a check that says why values
-make no piece; the nodes of `doc/editor/geometry_nodes.md` "Trees, leaves, rocks and wind" use them.
+Each of the rocks, the shaft, the grid solid, the foliage pieces and the leaves is a `Kit_part_block` too, with a check that says why values
+make no piece; the nodes of `doc/editor/geometry_nodes.md` "Trees, leaves, rocks and wind" and "Rock faces, ground and lattices" use them.
 
 A block keeps the builder's slot where no slot list is given and restores it
 after. The builder adds no ring solid or prism of its own: rings are

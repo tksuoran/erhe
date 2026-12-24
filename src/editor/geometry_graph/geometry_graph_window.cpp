@@ -1434,6 +1434,13 @@ void Geometry_graph_window::build_palette()
             .name    = "Nature",
             .entries = {
                 Palette_entry{.type_name = "rock_piece",      .label = "Rock Piece"},
+                Palette_entry{.type_name = "stone",           .label = "Stone"},
+                Palette_entry{.type_name = "rock_shaft",      .label = "Rock Shaft"},
+                Palette_entry{.type_name = "rock_face",       .label = "Rock Face"},
+                Palette_entry{.type_name = "grid_solid",      .label = "Grid Solid"},
+                Palette_entry{.type_name = "loft_lengths",    .label = "Loft Lengths"},
+                Palette_entry{.type_name = "hex_lattice",     .label = "Hex Lattice"},
+                Palette_entry{.type_name = "limit_rise",      .label = "Limit Rise"},
                 Palette_entry{.type_name = "trunk",           .label = "Trunk"},
                 Palette_entry{.type_name = "limb",            .label = "Limb"},
                 Palette_entry{.type_name = "foliage_clump",   .label = "Foliage Clump"},

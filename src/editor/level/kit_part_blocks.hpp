@@ -178,6 +178,7 @@ public:
     Kit_loft_around                    around       {Kit_loft_around::longest_ring};
     float                              around_length{0.0f}; // metres; 0: by around
     Kit_along                          along        {Kit_along::middle};
+    float                              along_length {0.0f}; // of the longest_cell, metres; 0: as measured
     int                                seam_point   {c_kit_loft_seam_by_rule};
     int                                first_slot   {c_kit_part_own_slot}; // own: that of the band beside the end
     int                                last_slot    {c_kit_part_own_slot};

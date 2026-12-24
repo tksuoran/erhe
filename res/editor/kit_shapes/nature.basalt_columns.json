@@ -1,0 +1,1001 @@
+{
+    "groups": [
+        {
+            "asset": {
+                "label": "Columns",
+                "links": [
+                    {
+                        "sink_node": 1,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 9,
+                        "sink_pin": "points",
+                        "sink_slot": 0,
+                        "source_node": 3,
+                        "source_pin": "points",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 9,
+                        "sink_pin": "index",
+                        "sink_slot": 1,
+                        "source_node": 8,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "i",
+                        "sink_slot": 0,
+                        "source_node": 8,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "n",
+                        "sink_slot": 1,
+                        "source_node": 8,
+                        "source_pin": "count",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "seed",
+                        "sink_slot": 2,
+                        "source_node": 4,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "spacing",
+                        "sink_slot": 3,
+                        "source_node": 5,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "height",
+                        "sink_slot": 4,
+                        "source_node": 6,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "quantum",
+                        "sink_slot": 5,
+                        "source_node": 7,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "x",
+                        "sink_slot": 6,
+                        "source_node": 9,
+                        "source_pin": "x",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "down",
+                        "sink_slot": 7,
+                        "source_node": 9,
+                        "source_pin": "y",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 10,
+                        "sink_pin": "z",
+                        "sink_slot": 8,
+                        "source_node": 9,
+                        "source_pin": "z",
+                        "source_slot": 2
+                    },
+                    {
+                        "sink_node": 11,
+                        "sink_pin": "origin",
+                        "sink_slot": 0,
+                        "source_node": 10,
+                        "source_pin": "at",
+                        "source_slot": 2
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "frame",
+                        "sink_slot": 0,
+                        "source_node": 11,
+                        "source_pin": "frame",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "radius",
+                        "sink_slot": 2,
+                        "source_node": 10,
+                        "source_pin": "corner",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "high y",
+                        "sink_slot": 4,
+                        "source_node": 10,
+                        "source_pin": "top",
+                        "source_slot": 1
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "high_y": 1.0,
+                            "low_y": 0.0,
+                            "phase": "side",
+                            "radius": 0.5,
+                            "segments": 6,
+                            "slot": 0
+                        },
+                        "type": "prism",
+                        "x": 1500.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "part",
+                            "order": 0,
+                            "type": "part"
+                        },
+                        "type": "group_output",
+                        "x": 1860.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "count",
+                            "order": 0,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "tops",
+                            "order": 1,
+                            "type": "points"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "seed",
+                            "order": 2,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "spacing",
+                            "order": 3,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 510.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "height",
+                            "order": 4,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 680.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "quantum",
+                            "order": 5,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 850.0
+                    },
+                    {
+                        "parameters": {},
+                        "type": "for_each_index",
+                        "x": 0.0,
+                        "y": 1020.0
+                    },
+                    {
+                        "parameters": {
+                            "index": -1
+                        },
+                        "type": "point_at",
+                        "x": 340.0,
+                        "y": -300.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "i",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "n",
+                                    "type": "int",
+                                    "value": 0
+                                },
+                                {
+                                    "name": "seed",
+                                    "type": "int",
+                                    "value": 0
+                                },
+                                {
+                                    "name": "spacing",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "height",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "quantum",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "x",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "down",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "z",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "corner = (0.5 * spacing - (0.02 + 0.03 * stream_draw('basalt columns', seed, 2 + n + i))) * 2 / sqrt(3)",
+                                "top = height - down * quantum",
+                                "vec3 at = x; 0; z"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 460.0,
+                        "x": 680.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "direction": [
+                                1.0,
+                                0.0,
+                                0.0
+                            ],
+                            "form": 0,
+                            "lean_x": 0.0,
+                            "lean_z": 0.0,
+                            "origin": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "rise": 0.0,
+                            "slope": 0.0
+                        },
+                        "type": "frame",
+                        "x": 1200.0,
+                        "y": -200.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_984bf1e1417fb3e9"
+        }
+    ],
+    "label": "Basalt Columns",
+    "links": [
+        {
+            "sink_node": 0,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "radius",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "spacing",
+            "sink_slot": 1,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "height",
+            "sink_slot": 1,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "spread",
+            "sink_slot": 2,
+            "source_node": 3,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "quantum",
+            "sink_slot": 3,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "spacing",
+            "sink_slot": 4,
+            "source_node": 6,
+            "source_pin": "spacing",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "seed",
+            "sink_slot": 4,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "radius",
+            "sink_slot": 5,
+            "source_node": 0,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "rise_x",
+            "sink_slot": 6,
+            "source_node": 7,
+            "source_pin": "rise_x",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "rise_z",
+            "sink_slot": 7,
+            "source_node": 7,
+            "source_pin": "rise_z",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "phase",
+            "sink_slot": 8,
+            "source_node": 7,
+            "source_pin": "phase",
+            "source_slot": 3
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "most",
+            "sink_slot": 9,
+            "source_node": 7,
+            "source_pin": "most",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 8,
+            "sink_pin": "over",
+            "sink_slot": 3,
+            "source_node": 6,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "points",
+            "sink_slot": 0,
+            "source_node": 8,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "reach",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "reach",
+            "source_slot": 5
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "count",
+            "sink_slot": 0,
+            "source_node": 6,
+            "source_pin": "count",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "tops",
+            "sink_slot": 1,
+            "source_node": 9,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "seed",
+            "sink_slot": 2,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "spacing",
+            "sink_slot": 3,
+            "source_node": 6,
+            "source_pin": "spacing",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "height",
+            "sink_slot": 4,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "quantum",
+            "sink_slot": 5,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 12,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "checks",
+            "sink_slot": 14,
+            "source_node": 14,
+            "source_pin": "check",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "a",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 14,
+            "sink_pin": "b",
+            "sink_slot": 1,
+            "source_node": 13,
+            "source_pin": "max climb",
+            "source_slot": 2
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 15,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 15,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 16,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 16,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "float",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "default": 1.5,
+                "default_scale": "modules",
+                "derive": {
+                    "by_default": true,
+                    "max": 3.0,
+                    "min": 1.0,
+                    "step": 0.25
+                },
+                "description": "Radius of the footprint",
+                "max": 16.0,
+                "min": 0.25,
+                "name": "radius",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0.5,
+                "default_scale": "modules",
+                "derive": {
+                    "max": 0.8,
+                    "min": 0.4,
+                    "step": 0.05
+                },
+                "description": "Width of a column across its flats",
+                "max": 4.0,
+                "min": 0.15,
+                "name": "column_width",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 1.0,
+                "default_scale": "wall_heights",
+                "derive": {
+                    "max": 1.5,
+                    "min": 0.5,
+                    "step": 0.05
+                },
+                "description": "Height of the highest column",
+                "max": 32.0,
+                "min": 0.2,
+                "name": "height",
+                "order": 2,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 0.35,
+                "derive": {
+                    "by_default": true,
+                    "max": 0.6,
+                    "min": 0.1,
+                    "step": 0.05
+                },
+                "description": "Share of the height the lowest columns stand below the highest",
+                "max": 0.9,
+                "min": 0.0,
+                "name": "height_spread",
+                "order": 3,
+                "type": "float",
+                "unit": "ratio"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1260.0
+        },
+        {
+            "parameters": {
+                "default": 0.3,
+                "description": "Height quantum of the tops",
+                "max": 2.0,
+                "min": 0.05,
+                "name": "step",
+                "order": 4,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1680.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 5,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "most": 72,
+                "radius": 1.0,
+                "spacing": 0.5
+            },
+            "type": "hex_lattice",
+            "x": 400.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "seed",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "height",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "spread",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "quantum",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "spacing",
+                        "value": 0.0
+                    }
+                ],
+                "rows": [
+                    "heading = single(2 * pi) * stream_draw('basalt columns', seed, 0)",
+                    "rise_x = single(cos(heading))",
+                    "rise_z = -single(sin(heading))",
+                    "phase = single(2 * pi) * stream_draw('basalt columns', seed, 1)",
+                    "int most = floor(single(single(single(height * spread) / quantum) + single(0.0001)))",
+                    "reach = 1.1 * spacing"
+                ]
+            },
+            "type": "formulas",
+            "width": 460.0,
+            "x": 400.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "seed",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "radius",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise_x",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "rise_z",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "phase",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "most",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "x = p.x / max(radius, single(0.001))",
+                    "z = p.y / max(radius, single(0.001))",
+                    "side = single(0.5 + single(0.5 * single(single(x * rise_x) + single(z * rise_z))))",
+                    "middle = single(1 + -single(single(x * x) + single(z * z)))",
+                    "wave = single(0.5 + single(0.5 * single(sin(single(single(3 * single(single(x * -rise_z) + single(z * rise_x))) + phase)))))",
+                    "level = single(single(single(single(single(0.45) * side) + single(single(0.35) * middle)) + single(single(0.2) * wave)) + single(single(-0.08) + single(single(single(0.08) - single(-0.08)) * stream_draw('basalt columns', seed, 2 + i))))",
+                    "p.x; round(single(most * clamp(single(1 - level), 0, 1))); p.y"
+                ]
+            },
+            "type": "formula_points",
+            "width": 560.0,
+            "x": 960.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "reach": 1.0,
+                "rise": 1.0
+            },
+            "type": "limit_rise",
+            "x": 1600.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "for_each": true,
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "count",
+                            "type": "int"
+                        },
+                        {
+                            "name": "tops",
+                            "type": "points"
+                        },
+                        {
+                            "name": "seed",
+                            "type": "int"
+                        },
+                        {
+                            "name": "spacing",
+                            "type": "float"
+                        },
+                        {
+                            "name": "height",
+                            "type": "float"
+                        },
+                        {
+                            "name": "quantum",
+                            "type": "float"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "part",
+                            "type": "part"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_984bf1e1417fb3e9",
+            "x": 1960.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "triangle_mesh",
+                "default_shading": "faceted",
+                "description": "Cluster of hexagonal basalt columns in a round footprint at its origin, their flat tops whole steps below the height, rising toward a seeded side; neighbouring tops differ by at most one step, so at the agent's climb the tops are stairs.",
+                "display_name": "Basalt columns",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "nature.basalt_columns",
+                "kit": "nature",
+                "material_slots": [
+                    "rock"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth",
+                "origin_rule": "base_center",
+                "seam_sides": [],
+                "tags": [
+                    "walkable",
+                    "obstacle",
+                    "rock",
+                    "coast",
+                    "size:3x3x3"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 2700.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 0,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 2340.0,
+            "y": 700.0
+        },
+        {
+            "parameters": {},
+            "type": "agent",
+            "x": 2340.0,
+            "y": 1000.0
+        },
+        {
+            "parameters": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": 0.0,
+                "d": 0.0,
+                "failure": "greater",
+                "kind": "walkability",
+                "message": "step {a} m is higher than the agent's climb {b} m",
+                "order": 0
+            },
+            "type": "check",
+            "x": 2700.0,
+            "y": 1000.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 0,
+                "side": "+y",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 2340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.20000000298023224
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 1,
+                "side": "+x",
+                "span": "from_base"
+            },
+            "type": "handle",
+            "x": 2340.0,
+            "y": 120.0
+        }
+    ],
+    "version": 1
+}

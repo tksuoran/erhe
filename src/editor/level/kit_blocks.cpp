@@ -896,6 +896,28 @@ void get_kit_longest_cell_t(const std::span<const glm::vec3> points, const int p
     }
 }
 
+auto get_kit_loft_lengths(const std::span<const glm::vec3> points, const int point_count, const Kit_loft_wrap wrap) -> Kit_loft_lengths
+{
+    const std::size_t n     = static_cast<std::size_t>(point_count);
+    const std::size_t cells = (wrap == Kit_loft_wrap::closed) ? n : (n - 1);
+    Kit_loft_lengths  lengths;
+    for (std::size_t i = 0; i < n; ++i) {
+        float along = 0.0f;
+        for (std::size_t k = i + n; k < points.size(); k += n) {
+            along += glm::length(points[k] - points[k - n]);
+        }
+        lengths.along = std::max(lengths.along, along);
+    }
+    for (std::size_t first = 0; (first + n) <= points.size(); first += n) {
+        float around = 0.0f;
+        for (std::size_t i = 0; i < cells; ++i) {
+            around += glm::length(points[first + ((i + 1) % n)] - points[first + i]);
+        }
+        lengths.around = std::max(lengths.around, around);
+    }
+    return lengths;
+}
+
 auto get_kit_widest_cell_s(const std::span<const glm::vec3> points, const int point_count, const Kit_loft_wrap wrap, std::vector<float>& out_point_s) -> float
 {
     const std::size_t n          = static_cast<std::size_t>(point_count);

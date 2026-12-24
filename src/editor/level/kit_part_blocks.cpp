@@ -508,6 +508,9 @@ auto check_kit_loft(const std::vector<glm::vec3>& points, const Kit_loft_shape& 
     if (!std::isfinite(shape.around_length) || (shape.around_length < 0.0f)) {
         return fmt::format("The length around is {}", shape.around_length);
     }
+    if (!std::isfinite(shape.along_length) || (shape.along_length < 0.0f)) {
+        return fmt::format("The length along is {}", shape.along_length);
+    }
     if ((shape.seam_point < c_kit_loft_seam_by_rule) || (shape.seam_point >= shape.ring_points)) {
         return fmt::format("The seam is at the point {} of {}, counted from 0", shape.seam_point, n);
     }
@@ -579,7 +582,10 @@ void Kit_loft_part::add_to(Kit_mesh_builder& builder, const Kit_frame& frame, co
         get_kit_longest_cell_t(points, m_shape.ring_points, ring_t);
         if (is_loop) {
             points.resize(rings * n);
-            const float scale = get_kit_around_length(ring_t.back()) / ring_t.back();
+        }
+        if (is_loop || (m_shape.along_length > 0.0f)) {
+            const float length = (m_shape.along_length > 0.0f) ? m_shape.along_length : ring_t.back();
+            const float scale  = (is_loop ? get_kit_around_length(length) : length) / ring_t.back();
             for (float& t : ring_t) {
                 t *= scale;
             }

@@ -855,7 +855,9 @@ TEST(Kit_shape_timing, DISABLED_drag_step)
         {"harbour.crane", "height", 3.0f}, {"industrial.pipe", "length", 1.5f}, {"machine.washer", "diameter", 0.06f},
         {"machine.nut", "diameter", 0.06f}, {"machine.cam", "radius", 0.15f},
         {"machine.camshaft", "length", 1.0f}, {"machine.spring", "length", 0.3f}, {"machine.worm", "module", 0.03f}, {"machine.bevel_gear", "face_width", 0.08f}, {"prop.barrel", "height", 0.9f},
-        {"architecture.door_wall", "length", 4.0f}, {"architecture.stone_lantern", "height", 1.5f}, {"architecture.column", "height", 3.0f}, {"nature.rock", "size", 0.5f}, {"nature.tree", "canopy_size", 2.0f}
+        {"architecture.door_wall", "length", 4.0f}, {"architecture.stone_lantern", "height", 1.5f}, {"architecture.column", "height", 3.0f}, {"nature.rock", "size", 0.5f}, {"nature.tree", "canopy_size", 2.0f},
+        {"nature.bush", "size", 1.0f}, {"nature.boulder_cluster", "radius", 1.0f}, {"nature.stepping_stone", "diameter", 0.6f}, {"nature.rock_arch", "span", 3.0f},
+        {"nature.rock_spire", "height", 3.0f}, {"nature.basalt_columns", "height", 2.0f}, {"nature.cliff", "height", 4.0f}
     }) {
         for (const Kit_shape_definition* const shape : {library.get_reference_shape(id), library.find(id)}) {
             std::vector<double>  connector_times;

@@ -816,7 +816,7 @@ TEST(Geometry_graph_parts, the_cells_and_hard_edges_of_a_loft_are_formulas)
     Loft_case            loft;
     Geometry_graph_node& rings = loft.add_rings({"r = select(eq(i, 0), 0.6, 1.2 - 0.25 * i)", "a = 2 * pi * j / m", "r * cos(a); 0.2 * i * i; -r * sin(a)"}, 4, 24);
     Geometry_graph_node& part  = loft.test.add("loft", {
-        {"ring_points", 24}, {"first_end", "point"}, {"last_end", "point"}, {"last_point", {0.0f, 2.0f, 0.0f}}, {"along", "longest_cell"},
+        {"ring_points", 24}, {"first_end", "point"}, {"last_end", "point"}, {"last_point", {0.0f, 2.0f, 0.0f}}, {"along", "longest_cell"}, {"along_length", 2.5f},
         {"cells", "select(lt(2 * (j % 6), 6), 2, 1)"}, {"hard_rings", "eq(i, n - 1)"}, {"hard_lines", "eq(j % 6, 0)"}
     });
     loft.test.connect(rings, part, 1);
@@ -824,6 +824,10 @@ TEST(Geometry_graph_parts, the_cells_and_hard_edges_of_a_loft_are_formulas)
     const std::vector<glm::vec3> points = positions_of(rings);
     std::vector<float>           along;
     editor::get_kit_longest_cell_t(points, 24, along);
+    const float scale = 2.5f / along.back(); // the bands share the length stated
+    for (float& t : along) {
+        t *= scale;
+    }
     const std::array<uint32_t, 1> hard_rings{3};
     EXPECT_EQ(bits, build([&](Kit_mesh_builder& builder) {
         const uint32_t first = editor::add_loft(builder, editor::Kit_loft{
@@ -1375,6 +1379,7 @@ TEST(Geometry_graph_parts, points_that_make_no_solid_are_refused)
         Case{"loft",  box,                                        {{"pieces", {{0, 1, 2}}}},           "The pieces do not cover the first ring once"},
         Case{"loft",  box,                                        {{"pieces", {{0, 1, 4}}}},           "The piece 1 has the point 4 of 4"},
         Case{"loft",  box,                                        {{"around_length", -1.0f}},          "The length around is -1"},
+        Case{"loft",  box,                                        {{"along_length", -1.0f}},           "The length along is -1"},
         Case{"loft",  box,                                        {{"along", "profile"}},              "none is linked"},
         Case{"loft",  box,                                        {{"cells", "3 * i + j"}},            "The cells are 3 at i = 0, j = 3"},
         Case{"loft",  box,                                        {{"last_end", "point"}, {"last_point", {0.0f, -9.0f, 0.0f}}}, "inside out"},

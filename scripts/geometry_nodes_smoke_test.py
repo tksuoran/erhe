@@ -548,7 +548,7 @@ def section_part_nodes():
     S = "part-nodes"
     palette = {entry["type"]: category["name"] for category in call("get_geometry_graph_palette")["categories"] for entry in category["entries"]}
     expected = {"box": "Parts", "prism": "Parts", "lathe": "Parts", "profile": "Parts", "transform_part": "Parts", "repeat_part": "Parts", "part_to_geometry": "Parts", "kit_map": "Parts", "extrusion": "Parts", "formula_profile": "Parts", "formula_points": "Parts", "point_at": "Values", "loft": "Parts", "sweep": "Parts", "bored_plate": "Parts", "ring_wall": "Parts", "faces": "Parts", "weld": "Parts", "geometry_part": "Parts",
-                "rock_piece": "Nature", "trunk": "Nature", "limb": "Nature", "foliage_clump": "Nature", "foliage_tier": "Nature", "leaf": "Nature", "leaf_shell": "Nature", "wind_branch": "Nature", "leaf_coordinate": "Nature", "switch_part": "Switch", "switch_profile": "Switch"}
+                "rock_piece": "Nature", "stone": "Nature", "rock_shaft": "Nature", "rock_face": "Nature", "grid_solid": "Nature", "loft_lengths": "Nature", "hex_lattice": "Nature", "limit_rise": "Nature", "trunk": "Nature", "limb": "Nature", "foliage_clump": "Nature", "foliage_tier": "Nature", "leaf": "Nature", "leaf_shell": "Nature", "wind_branch": "Nature", "leaf_coordinate": "Nature", "switch_part": "Switch", "switch_profile": "Switch"}
     check(S, "the palette has each type", {name: palette.get(name) for name in expected} == expected, str({name: palette.get(name) for name in expected}))
 
     def bounds(scene, carrier):
@@ -706,6 +706,44 @@ def section_part_nodes():
     check(S, "a group of the pieces and their wind gives the same mesh", geometry_counts(grown) == whole, str(geometry_counts(grown)))
     ungroup(instance["id"])
     check(S, "Ungroup gives the pieces back", graph_shape() == before, first_difference(graph_shape(), before))
+    # A shaft whose next draws a stone goes on from, a wall of a rock face, and prisms' places on a lattice.
+    fresh_graph()
+    shaft, shaft_rows, stone, stations = [add_node(name)["id"] for name in ("rock_shaft", "formula_points", "stone", "profile")]
+    face, face_rows, wall, grown, lattice, heights, level, lengths = [add_node(name)["id"] for name in (
+        "rock_face", "formula_points", "grid_solid", "part_to_geometry", "hex_lattice", "formula_points", "limit_rise", "loft_lengths")]
+    check(S, "a shaft without rows and a list without points are told", "no rows" in str(warnings(shaft)) and "no list" in str(warnings(level)), f"{warnings(shaft)}, {warnings(level)}")
+    set_param(shaft_rows, {"rows": ["1 - 0.2 * i; i / 4; 0", "1; i; eq(i, 1)", "if eq(i, 1): 0.7; 0.375; 0", "if eq(i, 1): 1; 1; 2"], "count": 4})
+    set_param(shaft, {"cell_stream": "cells", "ledge_stream": "ledges", "columns": 9})
+    set_param(stations, {"rows": [[1.0, 0.4], [0.5, 1.0]]})
+    set_param(face_rows, {"rows": ["1 - 0.1 * i; i / 2; 0", "0; 0; 0"], "count": 4})
+    set_param(face, {"columns": 5, "length": 2.0, "noise": 0.1})
+    set_param(wall, {"row_points": 6, "end": -1.0})
+    connect(shaft_rows, 0, shaft, 1)
+    connect(stations, 0, stone, 1)
+    connect(shaft, 2, stone, 22)
+    connect(face_rows, 0, face, 0)
+    connect(face, 0, wall, 1)
+    connect(face, 0, lengths, 0)
+    set_param(lengths, {"ring_points": 6, "wrap": "open"})
+    connect(lattice, 0, heights, 3)
+    set_param(heights, {"rows": ["p.x; 5 * i; p.y"]})
+    connect(heights, 0, level, 0)
+    for source in (shaft, stone, wall):
+        connect(source, 0, grown, 0)
+    whole = geometry_counts(grown)
+    rocks = (shaft, stone, face, wall, lattice, level, lengths)
+    check(S, "a shaft, a stone and a wall of rock are one mesh", whole[0] > 80 and not any(warnings(node_id) for node_id in rocks), f"{whole}, {[warnings(node_id) for node_id in rocks]}")
+    outputs = {node_id: node_by_id(get_graph(), node_id)["output_payloads"] for node_id in (shaft, lattice, lengths)}
+    check(S, "a shaft tells the draws after its own", all(outputs[shaft][k].get("value", 0) > 0 for k in (1, 2)), str(outputs[shaft]))
+    check(S, "a grid tells its lengths", outputs[lengths][0].get("value", 0) >= 1.5 and outputs[lengths][1].get("value", 0) >= 2.0, str(outputs[lengths]))
+    for node_id, field, value in ((shaft, "cell_stream", 1), (shaft, "columns", 2.5), (wall, "side", "roof"), (lattice, "slot", 1), (lengths, "wrap", True)):
+        error = call_expect_error("geometry_graph_set_parameter", {"node_id": node_id, "parameters": {field: value}})
+        check(S, f"{field} {value} is refused", error is not None, str(error))
+    before = graph_shape()
+    instance = group_selected([*rocks, shaft_rows, face_rows, stations, heights])
+    check(S, "a group of the rocks gives the same mesh", geometry_counts(grown) == whole, str(geometry_counts(grown)))
+    ungroup(instance["id"])
+    check(S, "Ungroup gives the rocks back", graph_shape() == before, first_difference(graph_shape(), before))
     fresh_graph()
     width, right, post, rung, step, rungs, posts, choice, mesh, output = [add_node(name)["id"] for name in (
         "float", "math", "box", "box", "frame", "repeat_part", "transform_part", "switch_part", "part_to_geometry", "output")]
@@ -1520,7 +1558,7 @@ LINKED_INPUT_PARAMETERS = {
     "formula_profile": [{"rows": ["wide; i", "0; sides"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
     "formula_points": [{"rows": ["wide; i; j", "0; sides; 0"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
     "faces": [{"rows": ["0; 1; sides", "1; wide; sides"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
-    "loft": [{"first_end": "point", "last_end": "point", "pieces": [["0", "i+1", "i+2"]]}],
+    "loft": [{"first_end": "point", "last_end": "point", "pieces": [["0", "i+1", "i+2"]]}, {"along": "longest_cell"}],
     "formulas": [{"rows": ["sum = wide + sides"], "inputs": [{"name": "wide", "value": 2.0}, {"name": "sides", "type": "int", "value": 3}, {"name": "open", "type": "bool", "value": True}]}],
     "supply": [{"property": "child.length"}],
     "group_output": [{"type": "float"}],

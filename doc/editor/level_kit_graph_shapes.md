@@ -84,7 +84,7 @@ with one `shape_output` node.
 - `box`, `prism`, `lathe`, `extrusion`, `loft`, `sweep`, `bored_plate`, `ring_wall`, `faces`, `weld`,
   `transform_part`, `repeat_part` and `switch_part` make the mesh
   (`doc/editor/level_kit_shapes.md` "Part lists"), and so do the nodes of trees, leaves, rocks and wind
-  (`doc/editor/geometry_nodes.md` "Trees, leaves, rocks and wind").
+  (`doc/editor/geometry_nodes.md` "Trees, leaves, rocks and wind", "Rock faces, ground and lattices").
 - `shape_output` states the wind: the foliage radius, and in `wind` the flexibility and the taper of the
   piece and of its branches, the leaf flutter and the data (`level0_only` or `branches`). A part on a wind branch
   in a shape without the data `branches` is refused.
@@ -347,7 +347,9 @@ meets at, such as 50 degrees, else a last bit chooses which edges are hard. This
 draw otherwise than its C++ shape.
 A node that draws a run inside takes the number of its first draw and gives the next one; the author entry
 states the count as a formula ("Trees, leaves, rocks and wind" in `doc/editor/geometry_nodes.md`). A named stream, such as the `wind` of `nature.tree`,
-comes from a `random` node with that stream and index, or from the `stream` of such a node.
+comes from a `random` node with that stream and index, from the `stream` of such a node, or in a formula from
+`stream_draw('wind', seed, n)` (`Stream` in `common.py`). A generator that draws a number only where an earlier draw lets it,
+such as the cracks of `nature.cliff`, is a carried row that counts the draws taken; `point_at` gives the count to what draws after it.
 A drag of a proportional handle writes the bits of the shape's bounds into the parameter, so the points that bound such a shape
 need the roundings of the C++: `mul()`, `add()`, `sine()`, `cosine()`, `constant()` and `float_drawn()` in
 `scripts/kit_shape_authors/common.py` write them.
@@ -365,7 +367,8 @@ equals the C++ shape. The bodies are made in the editor alone, so the switch che
 `machine.bearing`, `machine.bevel_gear`, `machine.bolt`, `machine.cam`, `machine.camshaft`,
 `machine.connecting_rod`, `machine.crankshaft`, `machine.cylinder`, `machine.follower`,
 `machine.gear`, `machine.nut`, `machine.pillow_block`, `machine.piston`, `machine.pulley`,
-`machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `nature.rock`, `nature.tree`, `prop.barrel`, `prop.cart`,
+`machine.rack`, `machine.spring`, `machine.washer`, `machine.worm`, `nature.basalt_columns`, `nature.boulder_cluster`, `nature.bush`,
+`nature.cliff`, `nature.rock`, `nature.rock_arch`, `nature.rock_spire`, `nature.stepping_stone`, `nature.tree`, `prop.barrel`, `prop.cart`,
 `prop.crate`, `prop.market_stall`, `prop.pot`, `prop.signpost`, `prop.table`, `prop.well`, `ruin.broken_arch`,
 `ruin.broken_pillar`, `ruin.broken_wall`, `ruin.cracked_floor`, `ruin.rubble`, `traversal.ladder`, `traversal.rope_bridge`,
 `traversal.scaffold` and `traversal.trestle`
@@ -543,6 +546,18 @@ The rock, the tree and the column, the mean of two runs:
 | rock | 5.33 | 5.39 |
 | tree | 23.2 | 23.6 |
 | column | 24.0 | 23.9 |
+
+The bush, the rocks and the cliff, one run (the basalt columns and the cliff in a run of their own):
+
+| Shape | C++ | File |
+|---|---|---|
+| stepping stone | 2.63 | 2.54 |
+| rock arch | 7.49 | 7.21 |
+| basalt columns | 11.2 | 12.3 |
+| cliff | 13.7 | 14.1 |
+| rock spire | 14.0 | 12.7 |
+| boulder cluster | 16.7 | 16.9 |
+| bush | 18.6 | 19.0 |
 
 The pipe, a tee, takes 6.26 ms in C++ and 6.64 ms from its file, the mean of two
 runs.

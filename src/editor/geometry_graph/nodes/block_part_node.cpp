@@ -22,7 +22,6 @@ namespace editor {
 namespace {
 
 constexpr std::size_t c_part_output = 0;
-constexpr std::size_t c_draw_output = 1;
 
 [[nodiscard]] auto get_pin_key(const Block_input_type type) -> std::size_t
 {
@@ -52,7 +51,10 @@ Block_part_node::Block_part_node(const char* const label, const Block_table& tab
     for (const Block_choice& choice : m_table.choices) {
         m_fields.choices.push_back(choice.value);
     }
-    make_output_pin(Geometry_pin_key::part, "part");
+    for (const Block_output& output : m_table.outputs) {
+        make_output_pin(output.key, output.name);
+    }
+    m_fields.streams.resize(m_table.streams.size());
     if (makes_draws()) {
         make_input_pin (Geometry_pin_key::int_value, "seed");
         make_input_pin (Geometry_pin_key::int_value, "first draw");
@@ -64,6 +66,21 @@ Block_part_node::Block_part_node(const char* const label, const Block_table& tab
 auto Block_part_node::makes_draws() const -> bool
 {
     return m_table.draws == Block_draws::of_a_seed;
+}
+
+auto Block_part_node::has_part_output() const -> bool
+{
+    return m_table.outputs.front().key == Geometry_pin_key::part;
+}
+
+auto Block_part_node::get_evaluation_problem() const -> std::string
+{
+    return m_problem;
+}
+
+void Block_part_node::take_evaluation_state(const Geometry_graph_node& from)
+{
+    m_problem = static_cast<const Block_part_node&>(from).m_problem;
 }
 
 auto Block_part_node::get_number(const std::size_t row) const -> float
@@ -83,11 +100,20 @@ auto Block_part_node::get_vector(const std::size_t row) const -> glm::vec3
 
 auto Block_part_node::get_random() const -> Kit_random
 {
-    const std::size_t row    = m_table.inputs.size();
-    const int         seed   = get_count(row);
-    Kit_random        random = m_fields.stream.empty() ? Kit_random{seed} : Kit_random{seed, m_fields.stream};
-    random.skip(static_cast<uint64_t>(get_count(row + 1)));
+    Kit_random random = make_random(m_fields.stream);
+    random.skip(static_cast<uint64_t>(get_count(m_table.inputs.size() + 1)));
     return random;
+}
+
+auto Block_part_node::get_random(const std::size_t stream) const -> Kit_random
+{
+    return make_random(m_fields.streams[stream]);
+}
+
+auto Block_part_node::make_random(const std::string& stream) const -> Kit_random
+{
+    const int seed = get_count(m_table.inputs.size());
+    return stream.empty() ? Kit_random{seed} : Kit_random{seed, stream};
 }
 
 auto Block_part_node::check_inputs() const -> std::string
@@ -112,7 +138,7 @@ auto Block_part_node::check_inputs() const -> std::string
 void Block_part_node::evaluate(Geometry_graph&)
 {
     pull_inputs();
-    const bool takes_parts = m_table.slot == Block_slot::none;
+    const bool takes_parts = m_table.inputs.front().type == Block_input_type::part;
     if (takes_parts && !get_input(0).get_part()) {
         set_output(c_part_output, Geometry_payload{});
         return;
@@ -125,11 +151,21 @@ void Block_part_node::evaluate(Geometry_graph&)
     if (made.refusal.empty() && made.block) {
         made.parts = make_kit_part(made.block, make_kit_frame(get_input(0).get_mat4()), static_cast<uint32_t>(m_fields.slot));
     }
-    set_output(c_part_output, Geometry_payload{.value = made.refusal.empty() ? made.parts : make_refused_kit_part(std::move(made.refusal))});
+    std::size_t output = 0;
+    m_problem.clear();
+    if (has_part_output()) {
+        set_output(output++, Geometry_payload{.value = made.refusal.empty() ? made.parts : make_refused_kit_part(std::move(made.refusal))});
+    } else {
+        m_problem = std::move(made.refusal);
+    }
+    made.values.resize(m_table.outputs.size() - output); // none of a refusal
+    for (Geometry_payload& value : made.values) {
+        set_output(output++, std::move(value));
+    }
     if (makes_draws()) {
         const int first = get_count(m_table.inputs.size() + 1);
         const bool has_next = (made.draw_count > 0) && (first <= (std::numeric_limits<int>::max() - made.draw_count));
-        set_output(c_draw_output, has_next ? Geometry_payload{.value = first + made.draw_count} : Geometry_payload{});
+        set_output(output, has_next ? Geometry_payload{.value = first + made.draw_count} : Geometry_payload{});
     }
 }
 
@@ -162,6 +198,9 @@ void Block_part_node::make_shown(Shown& out) const
             }
         }
     }
+    if (!m_problem.empty()) {
+        out.warnings.push_back(fmt::format("No output: {}", m_problem));
+    }
     const std::shared_ptr<const Kit_part_list> part = get_output(c_part_output).get_part();
     if (part && (part->get_refusal() != nullptr)) {
         out.warnings.push_back(*part->get_refusal());
@@ -190,6 +229,14 @@ void Block_part_node::imgui()
         graph_parameter_row("Stream");
         is_changed = ImGui::InputText("##stream", &m_fields.stream) || is_changed;
         ImGui::SetItemTooltip("%s", "Names another row of draws of the seed; empty: the one draw() has in a formula");
+        for (std::size_t i = 0; i < m_table.streams.size(); ++i) {
+            const Block_stream& stream = m_table.streams[i];
+            graph_parameter_row(stream.label);
+            ImGui::PushID(stream.key);
+            is_changed = ImGui::InputText("##stream", &m_fields.streams[i]) || is_changed;
+            ImGui::PopID();
+            ImGui::SetItemTooltip("%s", stream.tooltip);
+        }
     }
     for (std::size_t i = 0; i < m_table.choices.size(); ++i) {
         const Block_choice& choice = m_table.choices[i];
@@ -226,6 +273,9 @@ void Block_part_node::write_parameters(nlohmann::json& out) const
         out["seed"]       = m_fields.counts[m_table.inputs.size()];
         out["first_draw"] = m_fields.counts[m_table.inputs.size() + 1];
         out["stream"]     = m_fields.stream;
+        for (std::size_t i = 0; i < m_table.streams.size(); ++i) {
+            out[m_table.streams[i].key] = m_fields.streams[i];
+        }
     }
     if (m_table.slot == Block_slot::own) {
         out["slot"] = m_fields.slot;
@@ -263,6 +313,9 @@ auto Block_part_node::read_fields(const nlohmann::json& in, Fields& out_fields) 
         reader.read_int   ("seed", fields.counts[m_table.inputs.size()]);
         reader.read_int_in("first_draw", 0, std::numeric_limits<int>::max(), fields.counts[m_table.inputs.size() + 1]);
         reader.read_text  ("stream", fields.stream);
+        for (std::size_t i = 0; i < m_table.streams.size(); ++i) {
+            reader.read_text(m_table.streams[i].key, fields.streams[i]);
+        }
     }
     if (m_table.slot == Block_slot::own) {
         reader.read_int_in("slot", 0, c_last_kit_part_slot, fields.slot);

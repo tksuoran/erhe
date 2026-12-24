@@ -6,10 +6,14 @@
 #include "level/kit_blocks.hpp"
 #include "level/kit_foliage.hpp"
 #include "level/kit_geometry.hpp"
+#include "level/kit_grid_solid.hpp"
 #include "level/kit_leaf.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_part_list.hpp"
+#include "level/kit_profile.hpp"
 #include "level/kit_rock.hpp"
+#include "level/kit_rock_face.hpp"
+#include "level/kit_rock_shaft.hpp"
 #include "level/kit_shape_checks.hpp"
 #include "level/test/kit_mesh_bits.hpp"
 
@@ -21,6 +25,8 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
@@ -479,5 +485,280 @@ TEST(Nature_nodes, values_that_make_no_piece_are_refused)
         test.graph.evaluate();
         ASSERT_EQ(rock.get_warnings().size(), 1u) << message;
         EXPECT_NE(rock.get_warnings().front().find(message), std::string::npos) << rock.get_warnings().front();
+    }
+}
+
+namespace {
+
+// Rock Shaft: a foot, three strata with a ledge after the first, a cap.
+const json c_shaft_rows{{"rows", {
+    "1; 0; 0", "1; 0; 0", "0.8; 0.1; 0.25", "1; 0; 0", "0.7; 0.4; 0", "1.05; 1; 1", "0.65; 0.5; 0", "1; 1; 2", "0.6; 0.7; 0", "0.95; 2; 0", "0.5; 0.85; 0", "1; 3; 0", "0.8; 0.95; 0", "1; -1; 0"
+}}};
+const std::array<editor::Kit_rock_shaft_row, 7> c_shaft_row_list{{
+    {.t = 0.0f, .scale = 1.0f}, {.t = 0.1f, .scale = 0.8f, .cut = 0.25f},
+    {.t = 0.4f, .scale = 0.7f, .band = 1.05f, .stratum = 1, .kind = editor::Kit_shaft_row_kind::lip}, {.t = 0.5f, .scale = 0.65f, .stratum = 1, .kind = editor::Kit_shaft_row_kind::shelf},
+    {.t = 0.7f, .scale = 0.6f, .band = 0.95f, .stratum = 2}, {.t = 0.85f, .scale = 0.5f, .stratum = 3}, {.t = 0.95f, .scale = 0.8f, .stratum = -1}
+}};
+
+// Rock Face: a level base, two rows that move and a level top.
+const json c_face_rows{{"rows", {"1; 0; 0", "0; 0; 0", "0.9; 0.5; 0.1", "0; 0; 0", "0.8; 1; 0.1", "1; 0; 0", "0.7; 1.5; 0", "1; 0; 0"}}};
+
+void expect_bits(const std::shared_ptr<erhe::geometry::Geometry>& geometry, const Bits& bits, const std::string& what)
+{
+    ASSERT_TRUE(geometry) << what;
+    EXPECT_EQ(editor::kit_test::get_mesh_bits(geometry->get_mesh()), bits) << what;
+    const editor::Kit_mesh_report report = editor::check_kit_mesh(geometry->get_mesh());
+    EXPECT_TRUE(report.is_valid()) << what << ": " << editor::describe_kit_mesh_problem(report);
+}
+
+} // anonymous namespace
+
+TEST(Nature_nodes, a_stone_is_its_block)
+{
+    const std::array<editor::Kit_rock_station, 3> given{{{0.34f, 1.0f}, {0.72f, 0.82f}, {1.0f, 0.46f}}};
+    for (const float tilt : {0.0f, 0.5f}) {
+        Nature_graph         test;
+        Geometry_graph_node& stations = test.add("profile", c_stations);
+        Geometry_graph_node& frame    = test.add("frame", c_turned_frame);
+        Geometry_graph_node& stone    = test.add("stone", {{"origin", {1.0f, 0.25f, 0.5f}}, {"size", 1.5f}, {"height", 0.75f}, {"turn", 0.5f}, {"crown", 0.125f}, {"tilt", tilt}, {"tilt_azimuth", 1.0f}, {"seed", 7}, {"first_draw", 3}});
+        test.connect(stations, stone, "stations");
+        test.connect(frame, stone, "frame");
+        Kit_random random{7};
+        random.skip(3);
+        const Bits bits = build([&](Kit_mesh_builder& builder) {
+            editor::add_kit_stone(
+                builder, c_turned, random, editor::Kit_stone_form{.stations = given, .crown = 0.125f},
+                editor::Kit_stone_piece{.origin = {1.0f, 0.25f, 0.5f}, .size = 1.5f, .height = 0.75f, .turn = 0.5f, .tilt = tilt, .tilt_azimuth = 1.0f}
+            );
+        });
+        expect_bits(test.run(stone), bits, "stone");
+        Kit_random next{7};
+        next.skip(static_cast<uint64_t>(stone.get_output(1).get_int(-1)));
+        EXPECT_EQ(next.next_u32(), random.next_u32());
+    }
+}
+
+TEST(Nature_nodes, a_rock_shaft_is_its_block_and_tells_both_next_draws)
+{
+    for (const int columns : {3, 12, 20}) {
+        Nature_graph         test;
+        Geometry_graph_node& rows  = test.add("formula_points", c_shaft_rows);
+        Geometry_graph_node& frame = test.add("frame", c_turned_frame);
+        Geometry_graph_node& shaft = test.add("rock_shaft", {{"columns", columns}, {"lean", 0.1f}, {"apex_drift", 0.05f}, {"shelf_slot", 1}, {"top_slot", 2}, {"seed", 7}, {"first_draw", 3}, {"cell_stream", "cells"}, {"ledge_stream", "ledges"}});
+        test.connect(rows, shaft, "rows");
+        test.connect(frame, shaft, "frame");
+        Kit_random points{7};
+        Kit_random cells {7, "cells"};
+        Kit_random ledges{7, "ledges"};
+        points.skip(3);
+        const Bits bits = build([&](Kit_mesh_builder& builder) {
+            editor::add_kit_rock_shaft(builder, c_turned, editor::Kit_rock_shaft_draws{.points = points, .cells = cells, .ledges = ledges}, editor::Kit_rock_shaft{
+                .rows = c_shaft_row_list, .columns = columns, .lean = 0.1f, .apex_drift = 0.05f, .shelf_slot = 1, .top_slot = 2
+            });
+        });
+        expect_bits(test.run(shaft), bits, std::to_string(columns));
+        Kit_random next     {7};
+        Kit_random next_cell{7, "cells"};
+        next     .skip(static_cast<uint64_t>(shaft.get_output(2).get_int(-1)));
+        next_cell.skip(static_cast<uint64_t>(shaft.get_output(1).get_int(-1)));
+        EXPECT_EQ(next.next_u32(), points.next_u32());
+        EXPECT_EQ(next_cell.next_u32(), cells.next_u32());
+    }
+}
+
+// A shaft whatever its draws, within the limits of its check.
+TEST(Nature_nodes, a_rock_shaft_of_any_seed_is_a_solid)
+{
+    Kit_random random{1};
+    for (int seed = 0; seed < 200; ++seed) {
+        const editor::Kit_rock_shaft shaft{
+            .rows        = c_shaft_row_list,
+            .columns     = 3 + static_cast<int>(random.next_u32() % 40u),
+            .lean        = random.next_range(0.0f, 0.3f),
+            .roughness   = random.next_unit(),
+            .ledge_depth = random.next_range(0.0f, 0.5f),
+            .top_shift   = random.next_unit(),
+            .apex_rise   = random.next_range(0.01f, 0.5f)
+        };
+        ASSERT_EQ(editor::check_kit_rock_shaft(shaft), "");
+        Kit_random points{seed};
+        Kit_random cells {seed, "cells"};
+        Kit_random ledges{seed, "ledges"};
+        Kit_mesh_builder builder;
+        editor::add_kit_rock_shaft(builder, Kit_frame{}, editor::Kit_rock_shaft_draws{.points = points, .cells = cells, .ledges = ledges}, shaft);
+        GEO::Mesh mesh{3, true};
+        builder.write(mesh);
+        const editor::Kit_mesh_report report = editor::check_kit_mesh(mesh);
+        EXPECT_TRUE(report.is_valid()) << seed << ": " << editor::describe_kit_mesh_problem(report);
+    }
+}
+
+TEST(Nature_nodes, a_wall_of_a_rock_face_is_its_blocks)
+{
+    Nature_graph         test;
+    Geometry_graph_node& rows     = test.add("formula_points", c_face_rows);
+    Geometry_graph_node& bulges   = test.add("formula_points", {{"rows", {"0.5; 1; 0.75", "-1; 0; 0"}}});
+    Geometry_graph_node& patches  = test.add("formula_points", {{"rows", {"0.25 * i; 0; 0"}}, {"count", 6}});
+    Geometry_graph_node& features = test.add("formula_points", {{"rows", {"eq(i, 2); 0; 0"}}, {"count", 6}});
+    Geometry_graph_node& face     = test.add("rock_face", {{"columns", 5}, {"length", 2.5f}, {"side_jitter", 0.1f}, {"noise", 0.05f}, {"patch_width", 2}, {"rim", 0.125f}, {"least_z", 0.25f}, {"seed", 7}, {"first_draw", 3}, {"stream", "face"}});
+    Geometry_graph_node& frame    = test.add("frame", c_turned_frame);
+    Geometry_graph_node& solid    = test.add("grid_solid", {{"row_points", 6}, {"end", -0.5f}, {"top_slot", 1}});
+    for (const auto& [node, pin] : {std::pair{&rows, "rows"}, std::pair{&bulges, "bulges"}, std::pair{&patches, "patches"}, std::pair{&features, "features"}}) {
+        test.connect(*node, face, pin);
+    }
+    test.connect(face, solid, "points");
+    test.connect(frame, solid, "frame");
+    const std::array<editor::Kit_rock_face_row, 4> row_list{{{.y = 0.0f, .z = 1.0f}, {.y = 0.5f, .z = 0.9f, .jitter = 0.1f}, {.y = 1.0f, .z = 0.8f, .jitter = 0.1f, .patch_row = 1}, {.y = 1.5f, .z = 0.7f, .patch_row = 1}}};
+    const std::array<editor::Kit_rock_bulge, 1>    bulge_list{{{.x = 0.5f, .y = 1.0f, .radius = 0.75f, .amount = -1.0f}}};
+    const std::array<float, 6>                     patch_list{0.0f, 0.25f, 0.5f, 0.75f, 1.0f, 1.25f};
+    const std::array<float, 6>                     feature_list{0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f};
+    Kit_random             random{7, "face"};
+    std::vector<glm::vec3> points;
+    random.skip(3);
+    editor::make_kit_rock_face(random, editor::Kit_rock_face{
+        .rows = row_list, .columns = 5, .length = 2.5f, .side_jitter = 0.1f, .noise = 0.05f, .bulges = bulge_list, .patches = patch_list, .patch_width = 2, .features = feature_list,
+        .rim = 0.125f, .least_z = 0.25f
+    }, points);
+    const Bits bits = build([&points](Kit_mesh_builder& builder) {
+        editor::add_kit_grid_solid(builder, c_turned, editor::Kit_grid_solid{.points = points, .row_points = 6, .end = -0.5f, .top_slot = 1});
+    });
+    expect_bits(test.run(solid), bits, "wall");
+    EXPECT_EQ(face.get_output(0).get_points()->positions, points);
+    Kit_random next{7, "face"};
+    next.skip(static_cast<uint64_t>(face.get_output(1).get_int(-1)));
+    EXPECT_EQ(next.next_u32(), random.next_u32());
+}
+
+TEST(Nature_nodes, ground_is_a_solid_under_its_grid)
+{
+    Nature_graph         test;
+    Geometry_graph_node& points = test.add("formula_points", {{"rows", {"i; 1 + 0.25 * sin(i + 2 * j); j / 2"}}, {"count", 5}, {"around", 4}});
+    Geometry_graph_node& frame  = test.add("frame", c_turned_frame);
+    Geometry_graph_node& solid  = test.add("grid_solid", {{"side", "ground"}, {"row_points", 4}, {"end", 0.25f}, {"slot", 2}});
+    test.connect(points, solid, "points");
+    test.connect(frame, solid, "frame");
+    const std::shared_ptr<erhe::geometry::Geometry> geometry = test.run(solid);
+    ASSERT_TRUE(geometry);
+    EXPECT_EQ(geometry->get_mesh().vertices.nb(), 24u); // the grid and four corners
+    const editor::Kit_mesh_report report = editor::check_kit_mesh(geometry->get_mesh());
+    EXPECT_TRUE(report.is_valid()) << editor::describe_kit_mesh_problem(report);
+}
+
+TEST(Nature_nodes, lists_of_points_are_measured_laid_out_and_levelled)
+{
+    Nature_graph         test;
+    Geometry_graph_node& rings   = test.add("formula_points", {{"rows", {"select(eq(j, 1), 3, 0); i * (1 + eq(j, 1)); select(eq(j, 2), 4, 0)"}}, {"count", 3}, {"around", 3}});
+    Geometry_graph_node& closed  = test.add("loft_lengths", {{"ring_points", 3}});
+    Geometry_graph_node& open    = test.add("loft_lengths", {{"ring_points", 3}, {"wrap", "open"}});
+    Geometry_graph_node& lattice = test.add("hex_lattice", {{"radius", 1.5f}, {"spacing", 1.0f}});
+    Geometry_graph_node& few     = test.add("hex_lattice", {{"radius", 1.5f}, {"spacing", 0.1f}, {"most", 10}});
+    Geometry_graph_node& heights = test.add("formula_points", {{"rows", {"p.x; select(eq(i, 3), 0, 9); p.y"}}});
+    Geometry_graph_node& level   = test.add("limit_rise", {{"reach", 1.1f}, {"rise", 2.0f}});
+    test.connect(rings, closed, "points");
+    test.connect(rings, open, "points");
+    test.connect(lattice, heights, "over");
+    test.connect(heights, level, "points");
+    test.graph.evaluate();
+    EXPECT_FLOAT_EQ(closed.get_output(0).get_float(), 4.0f); // two steps of 2 m along the second line
+    EXPECT_FLOAT_EQ(open.get_output(0).get_float(), 4.0f);
+    EXPECT_FLOAT_EQ(closed.get_output(1).get_float(), 4.0f + std::sqrt(9.0f + 4.0f) + std::sqrt(25.0f + 4.0f));
+    EXPECT_FLOAT_EQ(open.get_output(1).get_float(), std::sqrt(9.0f + 4.0f) + std::sqrt(25.0f + 4.0f));
+
+    // The middle and the six about it.
+    EXPECT_EQ(lattice.get_output(1).get_int(), 7);
+    EXPECT_EQ(lattice.get_output(2).get_float(), 1.0f);
+    ASSERT_EQ(lattice.get_output(0).get_profile()->points.size(), 7u);
+    EXPECT_EQ(lattice.get_output(0).get_profile()->points[3], glm::vec2(0.0f));
+    EXPECT_LE(few.get_output(1).get_int(), 10);
+    EXPECT_GT(few.get_output(2).get_float(), 0.1f);
+    for (std::size_t i = 0; i < 7; ++i) {
+        EXPECT_EQ(level.get_output(0).get_points()->positions[i].y, (i == 3) ? 0.0f : 2.0f) << i;
+    }
+    EXPECT_EQ(heights.get_output(0).get_points()->positions[0].y, 9.0f); // the list on the other pin stays
+}
+
+TEST(Nature_nodes, values_that_make_no_rock_or_list_are_refused)
+{
+    class Case
+    {
+    public:
+        const char* type;
+        json        parameters;
+        const char* pin;  // of the list; null: none
+        json        list; // the rows of formula_points
+        const char* message;
+    };
+    const json stations = c_stations["rows"];
+    const json shaft    = c_shaft_rows["rows"];
+    const json face     = c_face_rows["rows"];
+    const auto change   = [](json rows, const std::size_t index, const char* const text) { rows[index] = text; return rows; };
+    const json grid{"-1; 0; j", "0; 0; j", "1; 0; j"};
+    for (const Case& entry : {
+        Case{"stone",        json::object(),                             nullptr,  {}, "The stone has no stations"},
+        Case{"rock_shaft",   json::object(),                             nullptr,  {}, "There are no rows"},
+        Case{"rock_shaft",   {{"columns", 2}},                           "rows",   shaft, "The columns are 2"},
+        Case{"rock_shaft",   {{"columns", 1000000000}},                  "rows",   shaft, "The columns are 1000000000"},
+        Case{"rock_shaft",   {{"height", 0.0f}},                         "rows",   shaft, "no size"},
+        Case{"rock_shaft",   {{"roughness", 1.5f}},                      "rows",   shaft, "The roughness is 1.5"},
+        Case{"rock_shaft",   {{"ledge_depth", 0.75f}},                   "rows",   shaft, "The ledge depth is 0.75"},
+        Case{"rock_shaft",   {{"least_ledge", 170.0f}},                  "rows",   shaft, "from 170 to 150 degrees"},
+        Case{"rock_shaft",   {{"top_slot", 16}},                         "rows",   shaft, "The slots are 0 and 16"},
+        Case{"rock_shaft",   json::object(),                             "rows",   {"1; 0; 0"}, "1 points are no rows"},
+        Case{"rock_shaft",   json::object(),                             "rows",   {"1; 0; 0", "1; 0; 0"}, "0 strata"},
+        Case{"rock_shaft",   json::object(),                             "rows",   change(shaft, 2, "0.8; 0; 0"), "The row 2 is at 0 of the height"},
+        Case{"rock_shaft",   json::object(),                             "rows",   change(shaft, 3, "1; 2; 0"), "The row 2 is of the stratum 2"},
+        Case{"rock_shaft",   json::object(),                             "rows",   change(shaft, 5, "1; 1; 0"), "The row 4: a lip row"},
+        Case{"rock_shaft",   json::object(),                             "rows",   change(shaft, 5, "1; 1; 3"), "of the kind 3"},
+        Case{"rock_shaft",   json::object(),                             "rows",   change(shaft, 5, "1; 1; 0.5"), "of the kind 0.5"},
+        Case{"rock_face",    json::object(),                             nullptr,  {}, "There are no rows"},
+        Case{"rock_face",    {{"columns", 1}},                           "rows",   face, "1 columns"},
+        Case{"rock_face",    {{"columns", 2000000000}},                  "rows",   face, "2000000000 columns"},
+        Case{"rock_face",    {{"side_jitter", 0.25f}},                   "rows",   face, "The side jitter is 0.25"},
+        Case{"rock_face",    {{"patch_width", 0}},                       "rows",   face, "0 columns wide"},
+        Case{"rock_face",    json::object(),                             "rows",   change(face, 4, "0.8; 0.6; 0.1"), "can meet the one below"},
+        Case{"grid_solid",   json::object(),                             nullptr,  {}, "The solid has no points"},
+        Case{"grid_solid",   {{"row_points", 0}},                        "points", grid, "make no grid"},
+        Case{"grid_solid",   {{"side", "ground"}, {"row_points", 1}},    "points", grid, "make no grid"},
+        Case{"grid_solid",   {{"side", "ground"}, {"row_points", 3}},    "points", grid, "make no grid"},
+        Case{"grid_solid",   {{"row_points", 3}, {"end", -5.0f}},        "points", {"0; 0; 1", "1; 0; 1", "1; 0; 2", "0; 1; 1", "1; 1; 1", "2; 1; 1"}, "turns back at the point 2 of the row 1"},
+        Case{"grid_solid",   {{"row_points", 2}, {"end", 5.0f}},         "points", {"0; 0; 1", "1; 0; 1", "0; 1; 1", "1; 1; 1"}, "past the end"},
+        Case{"grid_solid",   {{"row_points", 2}, {"end", 0.0f}},         "points", {"0; 0; 1", "1; 0; 1", "0; 1; 1", "1; 2; 1"}, "The last row of a wall is not level"},
+        Case{"grid_solid",   {{"row_points", 2}, {"end", 0.0f}},         "points", {"0; 0; 1", "1; 0; 1", "0; 1; 1", "1; 1; 1", "0; 1.1; 5", "1; 1.1; 5"}, "hides a part of itself"},
+        Case{"loft_lengths", json::object(),                             nullptr,  {}, "there is no list"},
+        Case{"loft_lengths", {{"ring_points", 0}},                       "points", {"0; 0; 0"}, "no rings of 0"},
+        Case{"hex_lattice",  {{"spacing", 0.0f}},                        nullptr,  {}, "the spacing 0"},
+        Case{"hex_lattice",  {{"spacing", 0.0001f}},                     nullptr,  {}, "up to 256 cells"},
+        Case{"hex_lattice",  {{"most", 257}},                            nullptr,  {}, "The most cells are 257"},
+        Case{"limit_rise",   json::object(),                             nullptr,  {}, "there is no list"},
+        Case{"limit_rise",   {{"rise", -1.0f}},                          "points", {"0; 0; 0"}, "0 or more"}
+    }) {
+        Nature_graph         test;
+        Geometry_graph_node& node = test.add(entry.type, entry.parameters);
+        if (entry.pin != nullptr) {
+            test.connect(test.add("formula_points", {{"rows", entry.list}}), node, entry.pin);
+        }
+        test.graph.evaluate();
+        const std::string what = std::string{entry.type} + ": " + entry.message;
+        ASSERT_EQ(node.get_warnings().size(), 1u) << what;
+        EXPECT_NE(node.get_warnings().front().find(entry.message), std::string::npos) << what << ", not " << node.get_warnings().front();
+        const std::shared_ptr<const editor::Kit_part_list> part = node.get_output(0).get_part();
+        EXPECT_TRUE(part ? (part->get_part_count() == 0) : !node.get_output(0).has_value()) << what;
+        EXPECT_EQ(node.get_evaluation_problem().empty(), static_cast<bool>(part)) << what; // it refuses a level kit shape either way
+    }
+    for (const auto& [parameters, message] : {
+        std::pair{json{{"depth", 3.0f}},                               "The depth is 3"},
+        std::pair{json{{"least_chamfer", 0.3f}},                       "The chamfers are from 0.3 to 0.2"},
+        std::pair{json{{"variation", 2.0f}},                           "the variation 2"},
+        std::pair{json{{"least_sides", 3}},                            "A rock takes 4 to 64 sides"},
+        std::pair{json{{"side_choices", 1000000000}},                  "A rock takes 4 to 64 sides"},
+        std::pair{json{{"height", 0.0f}},                              "The stone has no size"}
+    }) {
+        Nature_graph         test;
+        Geometry_graph_node& profile = test.add("profile", {{"rows", stations}});
+        Geometry_graph_node& stone   = test.add("stone", parameters);
+        test.connect(profile, stone, "stations");
+        test.graph.evaluate();
+        ASSERT_EQ(stone.get_warnings().size(), 1u) << message;
+        EXPECT_NE(stone.get_warnings().front().find(message), std::string::npos) << stone.get_warnings().front();
     }
 }

@@ -1,0 +1,488 @@
+{
+    "label": "Stepping Stone",
+    "links": [
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "stations",
+            "sink_slot": 1,
+            "source_node": 5,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "size",
+            "sink_slot": 3,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "height",
+            "sink_slot": 4,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "turn",
+            "sink_slot": 5,
+            "source_node": 6,
+            "source_pin": "turn",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "least sides",
+            "sink_slot": 7,
+            "source_node": 3,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 0,
+            "sink_pin": "seed",
+            "sink_slot": 21,
+            "source_node": 4,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 8,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "connectors",
+            "sink_slot": 9,
+            "source_node": 9,
+            "source_pin": "connector",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 9,
+            "sink_pin": "y",
+            "sink_slot": 2,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 10,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 11,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 12,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "float",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "base": 0.9399999976158142,
+                "crown": 0.0,
+                "depth": 0.8199999928474426,
+                "dip": 0.0,
+                "first_draw": 1,
+                "fracture": 4,
+                "height": 0.5,
+                "lean": 0.0,
+                "least_chamfer": 0.10000000149011612,
+                "least_sides": 5,
+                "most_chamfer": 0.2199999988079071,
+                "origin": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "roughness": 1.0,
+                "seed": 1,
+                "side_choices": 1,
+                "size": 1.0,
+                "slot": 0,
+                "stream": "stepping stone",
+                "tilt": 0.0,
+                "tilt_azimuth": 0.0,
+                "top_tilt": 0.0,
+                "turn": 0.0,
+                "variation": 0.11999999731779099
+            },
+            "type": "stone",
+            "x": 840.0,
+            "y": -300.0
+        },
+        {
+            "parameters": {
+                "default": 0.9,
+                "derive": {
+                    "by_default": true,
+                    "max": 1.5,
+                    "min": 0.6,
+                    "step": 0.05
+                },
+                "description": "Width before the outline's variation",
+                "max": 4.0,
+                "min": 0.3,
+                "name": "diameter",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 0.25,
+                "derive": {
+                    "max": 0.4,
+                    "min": 0.2,
+                    "step": 0.05
+                },
+                "description": "Height of the level top",
+                "max": 0.5,
+                "min": 0.05,
+                "name": "thickness",
+                "order": 1,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 7,
+                "derive": {
+                    "max": 9,
+                    "min": 5
+                },
+                "description": "Sides of the outline",
+                "max": 9,
+                "min": 5,
+                "name": "sides",
+                "order": 2,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 840.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 3,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "offset": [
+                    0.0,
+                    0.0
+                ],
+                "rows": [
+                    [
+                        1.0,
+                        0.44999998807907104
+                    ],
+                    [
+                        0.9900000095367432,
+                        0.800000011920929
+                    ],
+                    [
+                        0.8999999761581421,
+                        1.0
+                    ]
+                ],
+                "scale": [
+                    1.0,
+                    1.0
+                ]
+            },
+            "type": "profile",
+            "x": 340.0,
+            "y": -300.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "seed",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "turn = single(2 * pi) * stream_draw('stepping stone', seed, 0)"
+                ]
+            },
+            "type": "formulas",
+            "width": 460.0,
+            "x": 340.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "convex_hull",
+                "default_shading": "smooth",
+                "description": "Flat-topped stone to step on: a convex outline of the sides with chamfered corners, undercut at the ground and bevelled round its level top.",
+                "display_name": "Stepping stone",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "nature.stepping_stone",
+                "kit": "nature",
+                "material_slots": [
+                    "rock"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth",
+                "origin_rule": "base_center",
+                "seam_sides": [],
+                "tags": [
+                    "walkable",
+                    "rock",
+                    "path",
+                    "size:1x1"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 1640.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "name": "base",
+                "order": 0,
+                "outward": [
+                    0.0,
+                    -1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 840.0,
+            "y": 560.0
+        },
+        {
+            "parameters": {
+                "name": "top",
+                "order": 1,
+                "outward": [
+                    0.0,
+                    1.0,
+                    0.0
+                ],
+                "position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "rail_end": "rider",
+                "types": [
+                    "generic"
+                ],
+                "up": [
+                    0.0,
+                    0.0,
+                    1.0
+                ]
+            },
+            "type": "connector",
+            "x": 840.0,
+            "y": 770.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 0,
+                "side": "+y",
+                "span": "from_base"
+            },
+            "type": "handle",
+            "x": 1240.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 1,
+                "side": "+x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 1240.0,
+            "y": 120.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "line",
+                "order": 2,
+                "side": "-x",
+                "span": "centered"
+            },
+            "type": "handle",
+            "x": 1240.0,
+            "y": 240.0
+        }
+    ],
+    "version": 1
+}

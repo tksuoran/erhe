@@ -37,6 +37,10 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_random.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_ring_wall.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_rock.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_rock_face.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_rock_shaft.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_grid_solid.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_lattice.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/kit_shape.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/level_repeat.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../level/stairs_fit.cpp
@@ -128,6 +132,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/loft_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/outline_pieces.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/nature_nodes.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/terrain_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/part_nodes.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/passthrough_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/point_at_node.cpp

@@ -207,6 +207,14 @@ void get_kit_longest_cell_t(std::span<const glm::vec3> points, int point_count, 
 // Each point's share of the way around rings of point_count points (a loft's point_s): a column as wide as its widest
 // cell over all rings, so that cell is at the tile and the others denser. Returns the length around, the columns' sum.
 [[nodiscard]] auto get_kit_widest_cell_s(std::span<const glm::vec3> points, int point_count, Kit_loft_wrap wrap, std::vector<float>& out_point_s) -> float;
+class Kit_loft_lengths
+{
+public:
+    float along {0.0f}; // of the longest line through the rings
+    float around{0.0f}; // of the longest ring
+};
+// Of rings of point_count points.
+[[nodiscard]] auto get_kit_loft_lengths(std::span<const glm::vec3> points, int point_count, Kit_loft_wrap wrap) -> Kit_loft_lengths;
 // The station_s of a wire by get_kit_longest_cell_t() over its four corners.
 void get_kit_wire_station_s(std::span<const Kit_sweep_station> points, float half_up, float half_side, std::vector<float>& out_station_s);
 

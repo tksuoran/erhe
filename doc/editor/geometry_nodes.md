@@ -613,7 +613,9 @@ the create menu. **Output** contains the mesh and raymarch outputs.
 - **Faces and weld**: `faces` makes a part of facets over a list of points, and
   `weld` makes one skin of several parts ("Faces" below).
 - **Nature**: `trunk`, `limb`, `foliage_clump`, `foliage_tier`, `leaf`, `leaf_shell`,
-  `rock_piece`, `wind_branch` and `leaf_coordinate` ("Trees, leaves, rocks and wind" below).
+  `rock_piece`, `stone`, `wind_branch` and `leaf_coordinate` ("Trees, leaves, rocks and wind" below);
+  `rock_shaft`, `rock_face`, `grid_solid`, `loft_lengths`, `hex_lattice` and `limit_rise`
+  ("Rock faces, ground and lattices" below).
 - **Beams**: a `box` from 0 to a length along x, in a `frame` of the form
   `beam`, is `add_beam()`.
 - **Geometry as a part**: `geometry_part` and `kit_map`
@@ -714,6 +716,9 @@ output pin for each row:
 - `draw_int(seed, k, count)` is the draw `k` as a whole number from 0 to `count` - 1: the
   remainder of its 32 bits, as `Kit_random::next_u32() % count` in C++. `draw()` cannot give
   it, as it keeps 24 of the bits.
+- `stream_draw('name', seed, k)` and `stream_draw_int('name', seed, k, count)` are the draws of
+  the stream of the seed with that name, those of `Kit_random(seed, name)` and of a `random`
+  node with that stream. The name is a text in single quotes, without `=`, `;` and `:`.
 - A name is a letter and then letters, digits and `_`, at most 64 characters,
   not a type, not used twice, without two `_` side by side, and no function or
   constant of the language (`pi`, `e`, `min`, `step`). A node has at most 32
@@ -799,7 +804,9 @@ make no solid, or one that is inside out, give no part and a warning.
     cell's first or second point. Where `hard rings` over `i` and `hard lines` over
     `j` are not 0, a ring or the line through the rings is a hard edge.
   - `around` measures the texture around the longest ring, or by the widest cell
-    of each column; an `around length` above 0 is the length instead.
+    of each column; an `around length` above 0 is the length instead. An `along length` above 0 is
+    the length that the bands of `along` `longest_cell` share, for a form whose texture is to
+    keep its length whatever its draws are.
   - `along` is the mean step from ring to ring (`middle`), the longest cell of each
     band, on a loop scaled to whole tiles, or the length along the points of
     `profile`.
@@ -917,12 +924,13 @@ the block keeps the form. All take a `frame` and a `slot`.
 | `leaf` | a leaf or blade along a cubic curve, its section `flat`, `folded` or `thick` | `add_leaf()` |
 | `leaf_shell` | a thin closed leaf over `points`: the hub, then the rim | `add_leaf_shell()` |
 | `rock_piece` | one rock of uneven sides through `stations`, rows of (scale, height share) | `add_kit_rock_piece()` |
+| `stone` | a rock whose corners are cut by chamfers, so it shades round; `tilt` lays it on others | `add_kit_stone()` |
 
-- **Draws**: `trunk`, `foliage_clump`, `foliage_tier` and `rock_piece` draw a run of numbers
+- **Draws**: `trunk`, `foliage_clump`, `foliage_tier`, `rock_piece` and `stone` draw a run of numbers
   inside. They take a `seed`, the `first draw`, and in `stream` the name of the stream (empty
   for the seed's own one). The output `next draw` is the first draw after the run. A run is 8 draws for
   a trunk, 51 for a clump and 55 for a tier, whatever the other values. A rock with n stations and k sides takes
-  `8 + n + k * (6 + n)`, and 2 more with a `crown`; k is
+  `8 + n + k * (6 + n)`, and 2 more with a `crown`, and a stone `9 + 7 * k + (n + 1) * (1 + k)`; k is
   `least sides + draw_int(seed, first draw, side choices)`. So the first draw of piece i in a
   for-each group is a carried row of a `formula_points` or `formula_profile`.
 - **`wind_branch`** puts parts on one level 1 wind branch from `root` to `tip`, with its
@@ -939,6 +947,40 @@ the block keeps the form. All take a `frame` and a `slot`.
 - A part is on one branch. A second `wind_branch`, also over a `foliage_tier` or a mesh with
   branches, gives no part and a warning. Set `leaf_coordinate` before or after the branch.
 - A shape with such parts needs `wind.data` `branches` in its `shape_output`, else it is refused.
+
+### Rock faces, ground and lattices
+
+These call blocks too. Three of them make a list of points or numbers, so a graph can work on
+the points before they become a part. A value that makes no list gives no output and a
+warning (`get_evaluation_problem()`), which refuses a level kit shape at those values.
+
+| Node | Gives | Block |
+|---|---|---|
+| `rock_shaft` | a part: a standing shaft of strata, on a flat base, up to an apex | `add_kit_rock_shaft()` |
+| `rock_face` | `points`: a grid of a face of rock, `columns` + 1 to a row | `make_kit_rock_face()` |
+| `grid_solid` | a part: the solid behind (`wall`) or under (`ground`) a grid of points | `add_kit_grid_solid()` |
+| `loft_lengths` | `along` and `around`: the longest line through rings of points, and the longest ring | `get_kit_loft_lengths()` |
+| `hex_lattice` | a `profile` of (x, z), its `count` and the `spacing` used | `make_kit_hex_lattice()` |
+| `limit_rise` | the `points`, each lowered to at most `rise` over those within `reach` | `limit_kit_rise()` |
+
+- **Rows of a shaft or a face** are two points each, which one `formula_points` makes:
+  - `rock_shaft`: (reach, height share, notch) and (reach of the bed, stratum, kind). The stratum is 0
+    in the foot, 1 and on up the shaft and -1 in a cap rock. The kind is 1 for a lip, whose next row
+    is the shelf of its ledge with the kind 2, and else 0.
+  - `rock_face`: (z, height, jitter) and (patch row, 0, 0). A row with the jitter 0 stays level.
+- **`rock_shaft`** has a column of points at the back and at both ends of each ledge, whatever
+  `columns` is, and spreads about so many between them. Its draws are of three streams: `stream`
+  moves points, `cell stream` has the whole draws that decide the triangles, and `ledge stream`
+  places the ledges. Give them different names. `next draw` and `next cell draw` go on after it in the first two.
+- **`rock_face`** moves each point by `relief` times the sum of its `bulges` (two points each: x,
+  height, radius; amount), its patch and its column's feature. The z of its first and last column
+  is that of the rows. It takes 2 draws for a point of a level row and 3 for another.
+- **`grid_solid`**: a `wall` has rows along +x from a level base to a level top and ends at the plane z = `end`;
+  its top has the `top slot`. `ground` has rows along +x, each toward +z, and ends at y = `end`. The
+  grid may not turn back or reach the end, and the corners of the solid must see its borders.
+- **`hex_lattice`** starts at the middle of a cell and widens the spacing by a twentieth until
+  there are at most `most` cells, up to 256. The profile goes to `over` of a `formula_points`, the
+  count to a for-each group. `limit_rise` takes at most 256 points.
 
 ## Groups
 

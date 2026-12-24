@@ -455,6 +455,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/subdivide_node.hpp
     geometry_graph/nodes/switch_node.cpp
     geometry_graph/nodes/switch_node.hpp
+    geometry_graph/nodes/terrain_nodes.cpp
+    geometry_graph/nodes/terrain_nodes.hpp
     geometry_graph/nodes/transform_from_node.cpp
     geometry_graph/nodes/transform_from_node.hpp
     geometry_graph/nodes/transform_node.cpp
@@ -572,6 +574,8 @@ erhe_target_sources_grouped(
     level/kit_foliage.hpp
     level/kit_frame.cpp
     level/kit_frame.hpp
+    level/kit_grid_solid.cpp
+    level/kit_grid_solid.hpp
     level/kit_graph_shape.cpp
     level/kit_graph_shape.hpp
     level/kit_geometry.cpp
@@ -580,10 +584,16 @@ erhe_target_sources_grouped(
     level/kit_mesh_builder.hpp
     level/kit_random.cpp
     level/kit_random.hpp
+    level/kit_lattice.cpp
+    level/kit_lattice.hpp
     level/kit_ring_wall.cpp
     level/kit_ring_wall.hpp
     level/kit_rock.cpp
     level/kit_rock.hpp
+    level/kit_rock_face.cpp
+    level/kit_rock_face.hpp
+    level/kit_rock_shaft.cpp
+    level/kit_rock_shaft.hpp
     level/kit_handle_kind.hpp
     level/kit_handle_drag_input.cpp
     level/kit_handle_drag_input.hpp

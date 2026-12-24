@@ -50,7 +50,7 @@ constexpr std::string_view c_node_types[] = {
     "join", "mesh_boolean", "transform", "distribute", "instance", "repeat", "realize",
     "subdivide", "triangulate", "normalize", "smooth_normals", "reverse",
     "box", "prism", "lathe", "extrusion", "loft", "sweep", "bored_plate", "ring_wall", "faces", "weld", "profile", "formula_profile", "formula_points", c_point_at_node_type, "transform_part", "repeat_part", "part_to_geometry", "geometry_part", "kit_map",
-    "rock_piece", "trunk", "limb", "foliage_clump", "foliage_tier", "leaf", "leaf_shell", "wind_branch", "leaf_coordinate",
+    "rock_piece", "stone", "rock_shaft", "rock_face", "grid_solid", "loft_lengths", "hex_lattice", "limit_rise", "trunk", "limb", "foliage_clump", "foliage_tier", "leaf", "leaf_shell", "wind_branch", "leaf_coordinate",
     c_shape_output_type, c_connector_node_type, c_handle_node_type, c_supply_node_type,
     c_map_property_node_type, c_detail_count_node_type, c_check_node_type, c_light_frame_node_type,
     c_agent_node_type, c_detail_node_type

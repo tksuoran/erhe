@@ -55,9 +55,26 @@ enum class Block_draws : unsigned int {
 };
 
 enum class Block_slot : unsigned int {
-    none = 0, // the node takes parts
+    none = 0, // the node takes parts, or makes none
     own
 };
+
+// A stream of the seed beside that of Block_draws, which starts at its first draw.
+class Block_stream
+{
+public:
+    const char* key;   // in the JSON
+    const char* label;
+    const char* tooltip;
+};
+
+class Block_output
+{
+public:
+    const char* name;
+    std::size_t key;  // of the pin
+};
+inline constexpr Block_output c_block_part_output[] = {{.name = "part", .key = Geometry_pin_key::part}};
 
 class Block_table
 {
@@ -66,10 +83,12 @@ public:
     std::span<const Block_choice> choices{};
     Block_draws                   draws{Block_draws::none};
     Block_slot                    slot {Block_slot::own};
+    std::span<const Block_stream> streams{};
+    std::span<const Block_output> outputs{c_block_part_output}; // the part first, or without a part any
 };
 
-// A part node whose pins, rows and JSON fields are those of a table (doc/editor/geometry_nodes.md "Trees, leaves, rocks and wind").
-// Its outputs are the part and, with draws, the number of the first draw after its own.
+// A node whose pins, rows and JSON fields are those of a table (doc/editor/geometry_nodes.md "Trees, leaves, rocks and wind").
+// Its outputs are those of the table and, with draws, the number of the first draw after its own.
 class Block_part_node : public Shown_text_node
 {
 public:
@@ -78,6 +97,8 @@ public:
     void evaluate(Geometry_graph&) override;
     void imgui   () override;
     [[nodiscard]] auto makes_draws() const -> bool override;
+    [[nodiscard]] auto get_evaluation_problem() const -> std::string override; // of a node without a part, which tells of its own
+    void take_evaluation_state(const Geometry_graph_node& from) override;
     void write_parameters(nlohmann::json& out) const override;
     void read_parameters (const nlohmann::json& in) override;
     [[nodiscard]] auto refuse_parameters(const nlohmann::json& in) const -> std::string override;
@@ -89,6 +110,7 @@ protected:
     public:
         std::shared_ptr<const Kit_part_block> block;
         std::shared_ptr<const Kit_part_list>  parts;
+        std::vector<Geometry_payload>         values; // of the outputs besides the part
         std::string                           refusal;
         int                                   draw_count{0};
     };
@@ -102,25 +124,31 @@ protected:
     [[nodiscard]] auto get_choice(const std::size_t row) const -> T { return static_cast<T>(m_fields.choices[row]); }
     // At the first draw of the node.
     [[nodiscard]] auto get_random() const -> Kit_random;
+    // At the start of a stream of the table.
+    [[nodiscard]] auto get_random(std::size_t stream) const -> Kit_random;
 
 private:
     class Fields
     {
     public:
-        std::vector<glm::vec3> values;  // the constants by the row of the input
-        std::vector<int>       counts;  // those of the counts, as a float does not hold all of them
-        std::vector<int>       choices;
-        std::string            stream;  // empty: the stream of the seed alone
-        int                    slot{0};
+        std::vector<glm::vec3>   values;  // the constants by the row of the input
+        std::vector<int>         counts;  // those of the counts, as a float does not hold all of them
+        std::vector<int>         choices;
+        std::string              stream;  // empty: the stream of the seed alone
+        std::vector<std::string> streams; // those of the table, likewise
+        int                      slot{0};
     };
     // Takes all or, with the refusal, nothing.
     [[nodiscard]] auto read_fields(const nlohmann::json& in, Fields& out_fields) const -> std::string;
     // Why the inputs have no value to use, else empty.
     [[nodiscard]] auto check_inputs() const -> std::string;
     void make_shown(Shown& out) const override;
+    [[nodiscard]] auto has_part_output() const -> bool;
+    [[nodiscard]] auto make_random(const std::string& stream) const -> Kit_random;
 
     const Block_table m_table;
     Fields            m_fields;
+    std::string       m_problem; // of the last evaluation of a node without a part
 };
 
 } // namespace editor

@@ -17,6 +17,16 @@ private:
     [[nodiscard]] auto make() const -> Made override;
 };
 
+// add_kit_stone(): a rock whose corners are chamfered, upright or lying on others.
+class Stone_node : public Block_part_node
+{
+public:
+    Stone_node();
+
+private:
+    [[nodiscard]] auto make() const -> Made override;
+};
+
 // add_kit_foliage_clump(): a lumpy closed clump of leaves.
 class Foliage_clump_node : public Block_part_node
 {

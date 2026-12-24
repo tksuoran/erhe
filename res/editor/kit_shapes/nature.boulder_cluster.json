@@ -1,0 +1,1308 @@
+{
+    "groups": [
+        {
+            "asset": {
+                "label": "Boulders",
+                "links": [
+                    {
+                        "sink_node": 1,
+                        "sink_pin": "part",
+                        "sink_slot": 0,
+                        "source_node": 0,
+                        "source_pin": "part",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 17,
+                        "sink_pin": "points",
+                        "sink_slot": 0,
+                        "source_node": 3,
+                        "source_pin": "points",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 17,
+                        "sink_pin": "index",
+                        "sink_slot": 1,
+                        "source_node": 16,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "i",
+                        "sink_slot": 0,
+                        "source_node": 16,
+                        "source_pin": "index",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "n",
+                        "sink_slot": 1,
+                        "source_node": 16,
+                        "source_pin": "count",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "seed",
+                        "sink_slot": 2,
+                        "source_node": 6,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "number",
+                        "sink_slot": 3,
+                        "source_node": 17,
+                        "source_pin": "x",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "form",
+                        "sink_slot": 4,
+                        "source_node": 7,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "radius",
+                        "sink_slot": 5,
+                        "source_node": 8,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "spread",
+                        "sink_slot": 6,
+                        "source_node": 9,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "about",
+                        "sink_slot": 7,
+                        "source_node": 11,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "largest",
+                        "sink_slot": 8,
+                        "source_node": 12,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "x",
+                        "sink_slot": 9,
+                        "source_node": 13,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "z",
+                        "sink_slot": 10,
+                        "source_node": 14,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 18,
+                        "sink_pin": "high",
+                        "sink_slot": 11,
+                        "source_node": 15,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 19,
+                        "sink_pin": "worn",
+                        "sink_slot": 0,
+                        "source_node": 18,
+                        "source_pin": "worn",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 20,
+                        "sink_pin": "index",
+                        "sink_slot": 0,
+                        "source_node": 18,
+                        "source_pin": "worn",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 20,
+                        "sink_pin": "option 0",
+                        "sink_slot": 1,
+                        "source_node": 4,
+                        "source_pin": "profile",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 20,
+                        "sink_pin": "option 1",
+                        "sink_slot": 2,
+                        "source_node": 5,
+                        "source_pin": "profile",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "stations",
+                        "sink_slot": 1,
+                        "source_node": 20,
+                        "source_pin": "out",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "origin",
+                        "sink_slot": 2,
+                        "source_node": 18,
+                        "source_pin": "at",
+                        "source_slot": 10
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "size",
+                        "sink_slot": 3,
+                        "source_node": 18,
+                        "source_pin": "wide",
+                        "source_slot": 4
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "height",
+                        "sink_slot": 4,
+                        "source_node": 18,
+                        "source_pin": "tall",
+                        "source_slot": 5
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "turn",
+                        "sink_slot": 5,
+                        "source_node": 18,
+                        "source_pin": "turn",
+                        "source_slot": 11
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "roughness",
+                        "sink_slot": 6,
+                        "source_node": 10,
+                        "source_pin": "float",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "side choices",
+                        "sink_slot": 8,
+                        "source_node": 19,
+                        "source_pin": "choices",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "depth",
+                        "sink_slot": 9,
+                        "source_node": 19,
+                        "source_pin": "deep",
+                        "source_slot": 2
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "base",
+                        "sink_slot": 10,
+                        "source_node": 19,
+                        "source_pin": "base",
+                        "source_slot": 3
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "least chamfer",
+                        "sink_slot": 11,
+                        "source_node": 19,
+                        "source_pin": "least_cut",
+                        "source_slot": 4
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "most chamfer",
+                        "sink_slot": 12,
+                        "source_node": 19,
+                        "source_pin": "most_cut",
+                        "source_slot": 5
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "dip",
+                        "sink_slot": 14,
+                        "source_node": 19,
+                        "source_pin": "dip",
+                        "source_slot": 6
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "lean",
+                        "sink_slot": 15,
+                        "source_node": 19,
+                        "source_pin": "lean",
+                        "source_slot": 7
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "top tilt",
+                        "sink_slot": 16,
+                        "source_node": 19,
+                        "source_pin": "level",
+                        "source_slot": 8
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "crown",
+                        "sink_slot": 17,
+                        "source_node": 19,
+                        "source_pin": "crown",
+                        "source_slot": 9
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "fracture",
+                        "sink_slot": 18,
+                        "source_node": 19,
+                        "source_pin": "fracture",
+                        "source_slot": 1
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "tilt",
+                        "sink_slot": 19,
+                        "source_node": 18,
+                        "source_pin": "tilt",
+                        "source_slot": 12
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "tilt azimuth",
+                        "sink_slot": 20,
+                        "source_node": 18,
+                        "source_pin": "azimuth",
+                        "source_slot": 13
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "seed",
+                        "sink_slot": 21,
+                        "source_node": 6,
+                        "source_pin": "int",
+                        "source_slot": 0
+                    },
+                    {
+                        "sink_node": 0,
+                        "sink_pin": "first draw",
+                        "sink_slot": 22,
+                        "source_node": 18,
+                        "source_pin": "own",
+                        "source_slot": 14
+                    }
+                ],
+                "nodes": [
+                    {
+                        "parameters": {
+                            "base": 1.0,
+                            "crown": 0.0,
+                            "depth": 0.8500000238418579,
+                            "dip": 0.25,
+                            "first_draw": 0,
+                            "fracture": 4,
+                            "height": 0.5,
+                            "lean": 0.20000000298023224,
+                            "least_chamfer": 0.10000000149011612,
+                            "least_sides": 5,
+                            "most_chamfer": 0.20000000298023224,
+                            "origin": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "roughness": 0.5,
+                            "seed": 1,
+                            "side_choices": 2,
+                            "size": 1.0,
+                            "slot": 0,
+                            "stream": "boulder cluster",
+                            "tilt": 0.0,
+                            "tilt_azimuth": 0.0,
+                            "top_tilt": 0.5,
+                            "turn": 0.0,
+                            "variation": 0.30000001192092896
+                        },
+                        "type": "stone",
+                        "x": 1400.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "part",
+                            "order": 0,
+                            "type": "part"
+                        },
+                        "type": "group_output",
+                        "x": 1780.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "count",
+                            "order": 0,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "firsts",
+                            "order": 1,
+                            "type": "points"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 170.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "angular",
+                            "order": 2,
+                            "type": "profile"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 340.0
+                    },
+                    {
+                        "parameters": {
+                            "name": "worn_stations",
+                            "order": 3,
+                            "type": "profile"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 510.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "seed",
+                            "order": 4,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 680.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 1,
+                            "name": "form",
+                            "order": 5,
+                            "type": "int"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 850.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "radius",
+                            "order": 6,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1020.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "spread",
+                            "order": 7,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1190.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "roughness",
+                            "order": 8,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1360.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "about",
+                            "order": 9,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1530.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "largest",
+                            "order": 10,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1700.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "x",
+                            "order": 11,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 1870.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "z",
+                            "order": 12,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 2040.0
+                    },
+                    {
+                        "parameters": {
+                            "default": 0.0,
+                            "name": "high",
+                            "order": 13,
+                            "type": "float"
+                        },
+                        "type": "group_input",
+                        "x": 0.0,
+                        "y": 2210.0
+                    },
+                    {
+                        "parameters": {},
+                        "type": "for_each_index",
+                        "x": 0.0,
+                        "y": 2380.0
+                    },
+                    {
+                        "parameters": {
+                            "index": -1
+                        },
+                        "type": "point_at",
+                        "x": 340.0,
+                        "y": -300.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "i",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "n",
+                                    "type": "int",
+                                    "value": 0
+                                },
+                                {
+                                    "name": "seed",
+                                    "type": "int",
+                                    "value": 0
+                                },
+                                {
+                                    "name": "number",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "form",
+                                    "type": "int",
+                                    "value": 0
+                                },
+                                {
+                                    "name": "radius",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "spread",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "about",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "largest",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "x",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "z",
+                                    "value": 0.0
+                                },
+                                {
+                                    "name": "high",
+                                    "value": 0.0
+                                }
+                            ],
+                            "rows": [
+                                "int first = number",
+                                "bool worn = or(eq(form, 1), and(eq(form, 2), stream_draw_int('boulder cluster', seed, first, 2)))",
+                                "bool lies = and(gt(i, 0), eq(i % 3, 0))",
+                                "size = largest * single(1 + -single(single(single(0.85) * spread) * single((i / max(n - 1, 1)) ^ single(0.7)))) * single(1 + single(single(0.08) * (2 * stream_draw('boulder cluster', seed, first + 1) - 1)))",
+                                "wide = select(lies, single(0.62), 1) * size",
+                                "tall = select(worn, single(0.58), single(0.78)) * wide * single(1 + single(single(0.15) * (2 * stream_draw('boulder cluster', seed, first + 2) - 1)))",
+                                "angle = single(single(about + single(single(2.39996323) * i)) + single(single(0.3) * (2 * stream_draw('boulder cluster', seed, first + 3) - 1)))",
+                                "flank = single(0.31) * single(largest + size)",
+                                "edge = max(radius - 0.5 * size, flank)",
+                                "reach = select(lies, single(0.22) * largest, flank + single(0.4) * stream_draw('boulder cluster', seed, first + 4) * (edge - flank))",
+                                "vec3 at = single(select(eq(i, 0), 0, x) + single(select(eq(i, 0), single(0.06) * radius, reach) * single(cos(angle)))); select(lies, 0.5 * high, 0); single(select(eq(i, 0), 0, z) + -single(select(eq(i, 0), single(0.06) * radius, reach) * single(sin(angle))))",
+                                "turn = single(2 * pi) * stream_draw('boulder cluster', seed, first + 5)",
+                                "tilt = select(lies, single(single(0.15) + single(single(single(0.4) - single(0.15)) * stream_draw('boulder cluster', seed, first + 6))), 0)",
+                                "azimuth = single(2 * pi) * stream_draw('boulder cluster', seed, first + 7)",
+                                "int own = first + 8"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 620.0,
+                        "x": 680.0,
+                        "y": 0.0
+                    },
+                    {
+                        "parameters": {
+                            "inputs": [
+                                {
+                                    "name": "worn",
+                                    "type": "bool",
+                                    "value": false
+                                }
+                            ],
+                            "rows": [
+                                "int choices = select(eq(worn, 0), 2, 3)",
+                                "int fracture = select(worn, 4, 2)",
+                                "deep = select(eq(worn, 0), 0.72, 0.85)",
+                                "base = select(eq(worn, 0), 1.05, 0.88)",
+                                "least_cut = select(eq(worn, 0), 0.05, 0.18)",
+                                "most_cut = select(eq(worn, 0), 0.14, 0.3)",
+                                "dip = select(eq(worn, 0), 0.4, 0.25)",
+                                "lean = select(eq(worn, 0), 0.3, 0.2)",
+                                "level = select(eq(worn, 0), 0.8, 0.5)",
+                                "crown = select(eq(worn, 0), 0.0, 0.07)"
+                            ]
+                        },
+                        "type": "formulas",
+                        "width": 460.0,
+                        "x": 680.0,
+                        "y": 760.0
+                    },
+                    {
+                        "parameters": {
+                            "index": 0
+                        },
+                        "type": "switch_profile",
+                        "x": 1160.0,
+                        "y": 1240.0
+                    }
+                ],
+                "version": 1
+            },
+            "name": "geometry_group_8e61eb1facfb5e69"
+        }
+    ],
+    "label": "Boulder Cluster",
+    "links": [
+        {
+            "sink_node": 0,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 1,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 2,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 3,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 4,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "seed",
+            "sink_slot": 0,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "radius",
+            "sink_slot": 1,
+            "source_node": 0,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "count",
+            "sink_slot": 2,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 6,
+            "sink_pin": "form",
+            "sink_slot": 3,
+            "source_node": 3,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "seed",
+            "sink_slot": 4,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "form",
+            "sink_slot": 5,
+            "source_node": 3,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 7,
+            "sink_pin": "count",
+            "sink_slot": 1,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "count",
+            "sink_slot": 0,
+            "source_node": 1,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "firsts",
+            "sink_slot": 1,
+            "source_node": 7,
+            "source_pin": "points",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "angular",
+            "sink_slot": 2,
+            "source_node": 8,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "worn_stations",
+            "sink_slot": 3,
+            "source_node": 9,
+            "source_pin": "profile",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "seed",
+            "sink_slot": 4,
+            "source_node": 5,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "form",
+            "sink_slot": 5,
+            "source_node": 3,
+            "source_pin": "int",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "radius",
+            "sink_slot": 6,
+            "source_node": 0,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "spread",
+            "sink_slot": 7,
+            "source_node": 2,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "roughness",
+            "sink_slot": 8,
+            "source_node": 4,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "about",
+            "sink_slot": 9,
+            "source_node": 6,
+            "source_pin": "about",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "largest",
+            "sink_slot": 10,
+            "source_node": 6,
+            "source_pin": "largest",
+            "source_slot": 1
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "x",
+            "sink_slot": 11,
+            "source_node": 6,
+            "source_pin": "x",
+            "source_slot": 7
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "z",
+            "sink_slot": 12,
+            "source_node": 6,
+            "source_pin": "z",
+            "source_slot": 8
+        },
+        {
+            "sink_node": 10,
+            "sink_pin": "high",
+            "sink_slot": 13,
+            "source_node": 6,
+            "source_pin": "high",
+            "source_slot": 4
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "mesh",
+            "sink_slot": 0,
+            "source_node": 10,
+            "source_pin": "part",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 12,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 12,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "float",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 11,
+            "sink_pin": "handles",
+            "sink_slot": 10,
+            "source_node": 13,
+            "source_pin": "handle",
+            "source_slot": 0
+        },
+        {
+            "sink_node": 13,
+            "sink_pin": "parameter",
+            "sink_slot": 0,
+            "source_node": 0,
+            "source_pin": "float",
+            "source_slot": 0
+        }
+    ],
+    "nodes": [
+        {
+            "parameters": {
+                "default": 2.0,
+                "default_scale": "modules",
+                "derive": {
+                    "by_default": true,
+                    "max": 4.0,
+                    "min": 1.0,
+                    "step": 0.25
+                },
+                "description": "Radius of the footprint",
+                "max": 16.0,
+                "min": 0.3,
+                "name": "radius",
+                "order": 0,
+                "type": "float",
+                "unit": "m"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "default": 5,
+                "derive": {
+                    "by_default": true,
+                    "max": 9,
+                    "min": 3
+                },
+                "description": "Boulders",
+                "max": 10,
+                "min": 2,
+                "name": "count",
+                "order": 1,
+                "type": "int",
+                "unit": "count"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "default": 0.5,
+                "derive": {
+                    "max": 0.8,
+                    "min": 0.3,
+                    "step": 0.05
+                },
+                "description": "How much smaller the smallest boulder is than the largest",
+                "max": 1.0,
+                "min": 0.0,
+                "name": "size_spread",
+                "order": 2,
+                "type": "float",
+                "unit": "ratio"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 740.0
+        },
+        {
+            "parameters": {
+                "default": 2,
+                "derive": {},
+                "description": "Angular, worn or both",
+                "labels": [
+                    "angular",
+                    "worn",
+                    "mixed"
+                ],
+                "name": "form",
+                "order": 3,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1160.0
+        },
+        {
+            "parameters": {
+                "default": 0.6,
+                "derive": {
+                    "max": 0.9,
+                    "min": 0.3,
+                    "step": 0.05
+                },
+                "description": "Irregular sides, lean and tilted tops",
+                "max": 1.0,
+                "min": 0.0,
+                "name": "roughness",
+                "order": 4,
+                "type": "float",
+                "unit": "ratio"
+            },
+            "type": "group_input",
+            "x": 0.0,
+            "y": 1480.0
+        },
+        {
+            "parameters": {
+                "default": 1,
+                "description": "Random seed; equal seeds give equal meshes and equal derived values",
+                "max": 1000000,
+                "min": 0,
+                "name": "seed",
+                "order": 5,
+                "type": "int"
+            },
+            "type": "group_input",
+            "x": -300.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "inputs": [
+                    {
+                        "name": "seed",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "radius",
+                        "value": 0.0
+                    },
+                    {
+                        "name": "count",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "form",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "about = single(2 * pi) * stream_draw('boulder cluster', seed, 0)",
+                    "largest = radius * single(single(1.16) - single(single(0.045) * count))",
+                    "int first = 1",
+                    "bool worn = or(eq(form, 1), and(eq(form, 2), stream_draw_int('boulder cluster', seed, first, 2)))",
+                    "high = select(worn, single(0.58), single(0.78)) * single(largest * single(1 + single(single(0.08) * (2 * stream_draw('boulder cluster', seed, first + 1) - 1)))) * single(1 + single(single(0.15) * (2 * stream_draw('boulder cluster', seed, first + 2) - 1)))",
+                    "angle = single(about + single(single(0.3) * (2 * stream_draw('boulder cluster', seed, first + 3) - 1)))",
+                    "vec3 at = single(0 + single(single(single(0.06) * radius) * single(cos(angle)))); 0; single(0 + -single(single(single(0.06) * radius) * single(sin(angle))))",
+                    "x = at.x",
+                    "z = at.z"
+                ]
+            },
+            "type": "formulas",
+            "width": 560.0,
+            "x": 400.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "around": 1,
+                "count": 1,
+                "inputs": [
+                    {
+                        "name": "seed",
+                        "type": "int",
+                        "value": 0
+                    },
+                    {
+                        "name": "form",
+                        "type": "int",
+                        "value": 0
+                    }
+                ],
+                "rows": [
+                    "int first = select(eq(i, 0), 1, next)",
+                    "int sides = 5 + stream_draw_int('boulder cluster', seed, first + 8, select(or(eq(form, 1), and(eq(form, 2), stream_draw_int('boulder cluster', seed, first, 2))), 3, 2))",
+                    "int next = first + 8 + 9 + 7 * sides + 5 * (1 + sides)",
+                    "first; 0; 0"
+                ]
+            },
+            "type": "formula_points",
+            "width": 460.0,
+            "x": 1040.0,
+            "y": 420.0
+        },
+        {
+            "parameters": {
+                "offset": [
+                    0.0,
+                    0.0
+                ],
+                "rows": [
+                    [
+                        1.0,
+                        0.2800000011920929
+                    ],
+                    [
+                        0.9300000071525574,
+                        0.3499999940395355
+                    ],
+                    [
+                        0.800000011920929,
+                        0.7599999904632568
+                    ],
+                    [
+                        0.5199999809265137,
+                        1.0
+                    ]
+                ],
+                "scale": [
+                    1.0,
+                    1.0
+                ]
+            },
+            "type": "profile",
+            "x": 1040.0,
+            "y": 860.0
+        },
+        {
+            "parameters": {
+                "offset": [
+                    0.0,
+                    0.0
+                ],
+                "rows": [
+                    [
+                        1.0,
+                        0.25999999046325684
+                    ],
+                    [
+                        0.9300000071525574,
+                        0.5799999833106995
+                    ],
+                    [
+                        0.7200000286102295,
+                        0.8600000143051147
+                    ],
+                    [
+                        0.46000000834465027,
+                        1.0
+                    ]
+                ],
+                "scale": [
+                    1.0,
+                    1.0
+                ]
+            },
+            "type": "profile",
+            "x": 1040.0,
+            "y": 1120.0
+        },
+        {
+            "parameters": {
+                "for_each": true,
+                "interface": {
+                    "inputs": [
+                        {
+                            "name": "count",
+                            "type": "int"
+                        },
+                        {
+                            "name": "firsts",
+                            "type": "points"
+                        },
+                        {
+                            "name": "angular",
+                            "type": "profile"
+                        },
+                        {
+                            "name": "worn_stations",
+                            "type": "profile"
+                        },
+                        {
+                            "name": "seed",
+                            "type": "int"
+                        },
+                        {
+                            "name": "form",
+                            "type": "int"
+                        },
+                        {
+                            "name": "radius",
+                            "type": "float"
+                        },
+                        {
+                            "name": "spread",
+                            "type": "float"
+                        },
+                        {
+                            "name": "roughness",
+                            "type": "float"
+                        },
+                        {
+                            "name": "about",
+                            "type": "float"
+                        },
+                        {
+                            "name": "largest",
+                            "type": "float"
+                        },
+                        {
+                            "name": "x",
+                            "type": "float"
+                        },
+                        {
+                            "name": "z",
+                            "type": "float"
+                        },
+                        {
+                            "name": "high",
+                            "type": "float"
+                        }
+                    ],
+                    "outputs": [
+                        {
+                            "name": "part",
+                            "type": "part"
+                        }
+                    ]
+                },
+                "values": {}
+            },
+            "type": "geometry_group_8e61eb1facfb5e69",
+            "x": 1700.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "ceiling_scale": 1.0,
+                "collision": "triangle_mesh",
+                "default_shading": "smooth",
+                "description": "Heap of boulders in a round footprint: the largest over the origin, smaller ones leaning on its flank out to the footprint's edge, every third one lying tilted on its shoulder. Each is a stack of convex rings with planar sides and chamfered corners: angular (few sides, fracture planes, a tilted flat top), worn (more sides, wide chamfers, a rounded top) or mixed.",
+                "display_name": "Boulder cluster",
+                "foliage_radius": null,
+                "hard_edge_angle": 50.0,
+                "id": "nature.boulder_cluster",
+                "kit": "nature",
+                "material_slots": [
+                    "rock"
+                ],
+                "mesh_kind": "solid",
+                "mirror_planes": [],
+                "normal_style": "smooth",
+                "origin_rule": "base_center",
+                "seam_sides": [],
+                "tags": [
+                    "obstacle",
+                    "rock",
+                    "size:4x4x2"
+                ],
+                "wind": null
+            },
+            "type": "shape_output",
+            "x": 2460.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.20000000298023224
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 0,
+                "side": "+x",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 2100.0,
+            "y": 0.0
+        },
+        {
+            "parameters": {
+                "at": [
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.20000000298023224
+                    },
+                    {
+                        "unit": "bounds_share",
+                        "value": 0.5
+                    }
+                ],
+                "condition_values": [],
+                "kind": "face",
+                "order": 1,
+                "side": "-x",
+                "span": "proportional"
+            },
+            "type": "handle",
+            "x": 2100.0,
+            "y": 120.0
+        }
+    ],
+    "version": 1
+}

@@ -767,7 +767,7 @@ TEST(Geometry_graph_nodes, formulas_read_ints_bools_and_the_components_of_a_vec3
 TEST(Geometry_graph_nodes, a_node_tells_what_parameters_it_refused_until_it_changes)
 {
     Test_graph test;
-    for (const char* const type : {"formulas", "formula_profile", "formula_points", "point_at", "extrusion", "loft", "sweep", "bored_plate", "ring_wall", "faces", "weld", "rock_piece", "trunk", "limb", "foliage_clump", "foliage_tier", "leaf", "leaf_shell", "wind_branch", "leaf_coordinate", "check", "box", "lathe", "shape_output"}) {
+    for (const char* const type : {"formulas", "formula_profile", "formula_points", "point_at", "extrusion", "loft", "sweep", "bored_plate", "ring_wall", "faces", "weld", "rock_piece", "stone", "rock_shaft", "rock_face", "grid_solid", "loft_lengths", "hex_lattice", "limit_rise", "trunk", "limb", "foliage_clump", "foliage_tier", "leaf", "leaf_shell", "wind_branch", "leaf_coordinate", "check", "box", "lathe", "shape_output"}) {
         Geometry_graph_node& node = test.add(type);
         EXPECT_EQ(node.get_refused_parameters(), "") << type;
         node.read_parameters({{"no_such_field", 1}});
@@ -988,7 +988,7 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"formula_points", {{"rows", {"int k = i % 2", "if k: a + p.x; j; m"}}, {"count", 3}, {"around", 5}, {"inputs", {{{"name", "a"}, {"value", 0.5f}}}}}},
         {"point_at",     {{"index", -3}}},
         {"loft",         {{"ring_points", 6}, {"first_end", "point"}, {"last_end", "open"}, {"first_point", {1.0f, 2.0f, 3.0f}}, {"last_point", {4.0f, 5.0f, 6.0f}}, {"map", "along"},
-                          {"around", "widest_cell"}, {"around_length", 2.5f}, {"along", "profile"}, {"seam_point", 3}, {"cells", "1 + j % 2"}, {"hard_rings", "eq(i, 1)"}, {"hard_lines", "eq(j, 0)"},
+                          {"around", "widest_cell"}, {"around_length", 2.5f}, {"along", "profile"}, {"along_length", 1.5f}, {"seam_point", 3}, {"cells", "1 + j % 2"}, {"hard_rings", "eq(i, 1)"}, {"hard_lines", "eq(j, 0)"},
                           {"pieces", {{0, "i+1", 3}}}, {"piece_count", 2}, {"slot", 1}, {"first_slot", 2}, {"last_slot", -1}}},
         {"sweep",        {{"side", {1.0f, 0.0f, 0.0f}}, {"up", {0.0f, 0.0f, 1.0f}}, {"side_scale", -0.25f}, {"up_scale", 0.5f}, {"cell", "diagonal_b"}, {"shading", "smooth"}, {"along", "longest_cell"}, {"slot", 2}}},
         {"faces",        {{"rows", {"int s = i", "if gt(i, 0): slot s: 0; 1; k", "planar 0; k; 3", "hard 0; 1"}}, {"count", 2}, {"around", 3}, {"inputs", {{{"name", "k"}, {"type", "int"}, {"value", 2}}}},
@@ -998,6 +998,17 @@ TEST(Geometry_graph_nodes, parameters_round_trip)
         {"ring_wall",    {{"low_y", -1.0f}, {"high_y", 2.0f}, {"clearance", 0.25f}, {"slot", 3}}},
         {"rock_piece",   {{"origin", {1.0f, 2.0f, 3.0f}}, {"size", 2.0f}, {"turn", 0.25f}, {"roughness", 0.75f}, {"least_sides", 5}, {"side_choices", 2}, {"height", 0.5f}, {"depth", 0.25f}, {"flare", 0.0f},
                           {"dip", 1.0f}, {"lean", 0.5f}, {"top_tilt", 0.125f}, {"crown", 0.0f}, {"fracture", 3}, {"seed", 1000000001}, {"first_draw", 9}, {"stream", "hill rocks"}, {"slot", 2}}},
+        {"stone",        {{"origin", {1.0f, 2.0f, 3.0f}}, {"size", 2.0f}, {"height", 0.75f}, {"turn", 0.25f}, {"roughness", 0.75f}, {"least_sides", 6}, {"side_choices", 3}, {"depth", 0.25f}, {"base", 0.5f},
+                          {"least_chamfer", 0.125f}, {"most_chamfer", 0.375f}, {"variation", 0.25f}, {"dip", 1.0f}, {"lean", 0.5f}, {"top_tilt", 0.125f}, {"crown", 0.0f}, {"fracture", 3}, {"tilt", 0.5f},
+                          {"tilt_azimuth", 1.5f}, {"seed", 3}, {"first_draw", 9}, {"stream", "a"}, {"slot", 2}}},
+        {"rock_shaft",   {{"columns", 9}, {"radius", 2.0f}, {"height", 3.0f}, {"lean", 0.25f}, {"roughness", 0.75f}, {"ledge_depth", 0.125f}, {"least_ledge", 30.0f}, {"most_ledge", 90.0f}, {"top_shift", 0.5f},
+                          {"apex_rise", 0.25f}, {"apex_drift", 0.5f}, {"shelf_slot", 1}, {"top_slot", 2}, {"seed", 3}, {"first_draw", 9}, {"stream", "a"}, {"cell_stream", "b"}, {"ledge_stream", "c"}, {"slot", 3}}},
+        {"rock_face",    {{"columns", 9}, {"length", 2.0f}, {"relief", 0.25f}, {"side_jitter", 0.125f}, {"noise", 0.5f}, {"bulge_weight", 1.5f}, {"patch_width", 3}, {"rim", 0.25f}, {"least_z", -1.0f},
+                          {"seed", 3}, {"first_draw", 9}, {"stream", "a"}}},
+        {"grid_solid",   {{"side", "ground"}, {"row_points", 7}, {"end", -1.0f}, {"top_slot", 2}, {"slot", 1}}},
+        {"loft_lengths", {{"ring_points", 7}, {"wrap", "open"}}},
+        {"hex_lattice",  {{"radius", 2.0f}, {"spacing", 0.25f}, {"most", 9}}},
+        {"limit_rise",   {{"reach", 2.0f}, {"rise", 0.25f}}},
         {"trunk",        {{"height", 3.0f}, {"radius", 0.5f}, {"bend", {1.0f, 0.0f, 2.0f}}, {"detail", 0.5f}, {"seed", 2}, {"first_draw", 3}, {"stream", ""}, {"slot", 1}}},
         {"limb",         {{"start", {1.0f, 2.0f, 3.0f}}, {"elbow", {4.0f, 5.0f, 6.0f}}, {"end", {7.0f, 8.0f, 9.0f}}, {"start_radius", 0.5f}, {"elbow_radius", 0.25f}, {"end_radius", 0.125f}, {"sides", 9},
                           {"weight", "along"}, {"slot", 3}}},
