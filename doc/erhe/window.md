@@ -80,6 +80,9 @@ not the features that erhe needs; the program ends when the box is closed. A hea
 automated tests use it, shows no box, since nobody would close it. Android and the other window libraries have none. The Metal
 device has no such call: every Mac with macOS 26 has Metal.
 
+`show_start_failure(title, reason)` is for a failure before the window and the log are there. The editor, hextiles and bfxr call it when
+`erhe::file::enter_program_directories()` fails, so when the files of the program are missing or the directory of the user cannot be written.
+
 ## File drop
 
 Files dropped on the window arrive as one `Input_event` of the type

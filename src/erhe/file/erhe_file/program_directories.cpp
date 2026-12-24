@@ -2,9 +2,12 @@
 #include "erhe_file/file.hpp"
 #include "erhe_file/file_log.hpp"
 
+#include <fmt/format.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <system_error>
+#include <utility>
 
 #if defined(ERHE_OS_WINDOWS)
 #   include <Windows.h>
@@ -24,6 +27,7 @@ namespace {
 constexpr const char* c_package_marker = "erhe_package.txt"; // written by the install rules, never in a clone
 
 Program_directories s_program_directories; // written by enter_program_directories() only
+std::string         s_enter_failure;       // too
 
 enum class Search_start : unsigned int { working_directory = 0, executable };
 
@@ -268,6 +272,11 @@ auto find_program_directories(const Program_directory_search& search) -> std::op
     };
 }
 
+auto get_enter_failure() -> const std::string&
+{
+    return s_enter_failure;
+}
+
 auto enter_program_directories(const std::string_view program) -> Enter_result
 {
 #if defined(ERHE_OS_ANDROID)
@@ -275,6 +284,11 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
     static_cast<void>(program);
     return Enter_result::entered;
 #else
+    const auto fail = [](const Enter_result result, std::string reason) -> Enter_result {
+        s_enter_failure = std::move(reason);
+        std::fprintf(stderr, "%s\n", s_enter_failure.c_str());
+        return result;
+    };
     std::error_code error_code;
     const Program_directory_search search{
         .program             = std::string{program},
@@ -286,23 +300,23 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
     s_program_directories.start_directory = search.working_directory; // for a program that goes on without a resource root
     const std::optional<Program_directories> found = find_program_directories(search);
     if (!found.has_value()) {
-        std::fprintf(
-            stderr,
-            "There is no directory with res/fonts/ and config/%s/ at or above the working directory '%s' or the executable '%s'\n",
-            search.program.c_str(), to_string(search.working_directory).c_str(), to_string(search.executable).c_str()
+        return fail(
+            Enter_result::no_resource_root,
+            fmt::format(
+                "The files of the program are missing. Unpack the whole archive, and keep the program in the directory that it came in.\n"
+                "\nNo directory with res/fonts/ and config/{}/ is at or above\nthe working directory '{}'\nor the executable '{}'", // short lines: a message box may not wrap them
+                search.program, to_string(search.working_directory), to_string(search.executable)
+            )
         );
-        return Enter_result::no_resource_root;
     }
     Program_directories directories = found.value();
     if (directories.user_root.empty()) {
-        std::fprintf(stderr, "The system names no directory for the files of the user; ERHE_USER_DIRECTORY can name one\n");
-        return Enter_result::no_user_root;
+        return fail(Enter_result::no_user_root, "The system names no directory for the files of the user; ERHE_USER_DIRECTORY can name one");
     }
     const std::string user_root = to_string(directories.user_root);
     std::filesystem::create_directories(directories.user_root / "config" / search.program, error_code); // the settings are written there
     if (error_code) {
-        std::fprintf(stderr, "The directory '%s' can not be made: %s\n", user_root.c_str(), error_code.message().c_str());
-        return Enter_result::no_user_root;
+        return fail(Enter_result::no_user_root, fmt::format("The directory '{}' cannot be made: {}", user_root, error_code.message()));
     }
     // Canonical, as the working directory and the paths of files are that a program compares with them
     for (std::filesystem::path* const directory : {&directories.resource_root, &directories.user_root, &directories.start_directory}) {
@@ -313,12 +327,10 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
     }
     std::filesystem::current_path(directories.user_root, error_code);
     if (error_code) {
-        std::fprintf(stderr, "The directory '%s' can not be entered: %s\n", user_root.c_str(), error_code.message().c_str());
-        return Enter_result::no_user_root;
+        return fail(Enter_result::no_user_root, fmt::format("The directory '{}' cannot be entered: {}", user_root, error_code.message()));
     }
     if ((directories.user_root != directories.resource_root) && !can_write_to_working_directory()) {
-        std::fprintf(stderr, "The directory '%s' can not be written to; ERHE_USER_DIRECTORY can name another one\n", user_root.c_str());
-        return Enter_result::no_user_root;
+        return fail(Enter_result::no_user_root, fmt::format("The directory '{}' cannot be written to; ERHE_USER_DIRECTORY can name another one", user_root));
     }
     s_program_directories = directories;
     return Enter_result::entered;

@@ -13,6 +13,19 @@
 
 namespace erhe::window {
 
+void show_start_failure(const std::string& title, const std::string& reason)
+{
+#if defined(ERHE_WINDOW_LIBRARY_SDL) && !defined(ERHE_OS_ANDROID)
+    const std::string text = fmt::format("The program cannot start.\n\n{}", reason);
+    if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), text.c_str(), nullptr) && log_window) { // no log yet at the start
+        log_window->error("SDL_ShowSimpleMessageBox() failed: {}", SDL_GetError());
+    }
+#else
+    static_cast<void>(title);
+    static_cast<void>(reason);
+#endif
+}
+
 void show_start_failure(const Window_configuration& configuration, const std::string& reason)
 {
 #if defined(ERHE_WINDOW_LIBRARY_SDL) && !defined(ERHE_OS_ANDROID)
@@ -27,10 +40,7 @@ void show_start_failure(const Window_configuration& configuration, const std::st
 #   endif
     std::error_code   error;
     const std::string log  = std::filesystem::absolute("logs/log.txt", error).string();
-    const std::string text = fmt::format("The program cannot start.\n\n{}Reason: {}\n\nMore is in the log:\n{}", need, reason, log);
-    if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, configuration.title.c_str(), text.c_str(), nullptr)) {
-        log_window->error("SDL_ShowSimpleMessageBox() failed: {}", SDL_GetError());
-    }
+    show_start_failure(configuration.title, fmt::format("{}Reason: {}\n\nMore is in the log:\n{}", need, reason, log));
 #else
     static_cast<void>(configuration);
     static_cast<void>(reason);

@@ -62,8 +62,9 @@ enum class Enter_result : unsigned int
 };
 
 // Once, at the start of a program: before its log is opened and before it has threads.
-// Makes the user root the working directory. When it is not entered, stderr has the reason.
+// Makes the user root the working directory. When it is not entered, stderr and get_enter_failure() have the reason.
 [[nodiscard]] auto enter_program_directories(std::string_view program) -> Enter_result;
+[[nodiscard]] auto get_enter_failure() -> const std::string&;
 
 // The first line of the log, which starts with version_line; after initialize_logging()
 void log_program_directories(std::string_view version_line);

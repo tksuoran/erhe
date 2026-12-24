@@ -35,6 +35,7 @@
 #include "erhe_verify/verify.hpp"
 #include "erhe_version/version.hpp"
 #include "erhe_window/clipboard.hpp"
+#include "erhe_window/start_failure.hpp"
 #include "erhe_window/window.hpp"
 #include "erhe_window/window_event_handler.hpp"
 #include "erhe_window/window_log.hpp"
@@ -406,6 +407,9 @@ private:
 auto run_bfxr(const Run_options& given_options) -> int
 {
     if (erhe::file::enter_program_directories("bfxr") != erhe::file::Enter_result::entered) {
+        if (!is_automated(given_options)) {
+            erhe::window::show_start_failure("Bfxr", erhe::file::get_enter_failure());
+        }
         return EXIT_FAILURE;
     }
     using erhe::file::Command_line_path_use;

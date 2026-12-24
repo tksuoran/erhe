@@ -28,6 +28,8 @@ MAX_NOTES = 125000
 START_NOTES = """\
 ### Starting a download
 
+Unpack the whole archive first, and start the program from the directory that it came in.
+
 The programs are not signed with a certificate of a vendor.
 
 - Windows: when SmartScreen says "Windows protected your PC", choose "More info" and "Run anyway".

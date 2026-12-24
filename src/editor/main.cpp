@@ -7,6 +7,7 @@
 #include "erhe_file/program_directories.hpp"
 #include "erhe_log/log.hpp"
 #include "erhe_version/version.hpp"
+#include "erhe_window/start_failure.hpp"
 
 #include <cxxopts.hpp>
 
@@ -162,6 +163,9 @@ auto main(int argc, char** argv) -> int
     (void)erhe::file::migrate_android_assets_to_writable("erhe_migrate_manifest.txt");
 #endif
     if (erhe::file::enter_program_directories("editor") != erhe::file::Enter_result::entered) {
+        if ((window_mode != erhe::window::Window_mode::headless) && !editor::is_automated_test_run()) {
+            erhe::window::show_start_failure("erhe editor", erhe::file::get_enter_failure());
+        }
         return EXIT_FAILURE;
     }
     if (window_mode != erhe::window::Window_mode::headless) {

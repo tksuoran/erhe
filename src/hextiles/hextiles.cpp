@@ -5,6 +5,7 @@
 #include "hextiles_settings.hpp"
 
 #include "erhe_window/clipboard.hpp"
+#include "erhe_window/start_failure.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include "map_editor/map_editor.hpp"
@@ -779,6 +780,9 @@ public:
 auto run_hextiles(const Run_options& given_options) -> int
 {
     if (erhe::file::enter_program_directories("hextiles") != erhe::file::Enter_result::entered) {
+        if (get_run_kind(given_options) == Run_kind::by_a_person) {
+            erhe::window::show_start_failure(get_window_name(), erhe::file::get_enter_failure());
+        }
         return EXIT_FAILURE;
     }
     using erhe::file::Command_line_path_use;

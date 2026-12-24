@@ -31,7 +31,7 @@ Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `
 - `to_string(path)` / `from_string(str)` -- Convert between `filesystem::path` and `string`.
 - `check_is_existing_non_empty_regular_file(description, path)` -- Validate a file path.
 - `ensure_directory_exists(path)` -- Create directory tree if needed.
-- `enter_program_directories(program)`, `get_resource_path(path)`, `get_configuration_path(path)`, `get_user_path(path)`, `get_command_line_path(text, use)`, `get_resource_root_kind()`, `log_program_directories(version_line)` -- see "Program directories".
+- `enter_program_directories(program)`, `get_enter_failure()`, `get_resource_path(path)`, `get_configuration_path(path)`, `get_user_path(path)`, `get_command_line_path(text, use)`, `get_resource_root_kind()`, `log_program_directories(version_line)` -- see "Program directories".
 - `select_file_for_read()` / `select_file_for_write()` -- Native file dialogs returning optional paths.
 
 ## Program directories
