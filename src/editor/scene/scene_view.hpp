@@ -280,6 +280,9 @@ public:
     // toolbar's shader debug combo. The base view has neither.
     [[nodiscard]] virtual auto get_shader_debug     () const -> erhe::scene_renderer::Shader_debug;
     virtual void               set_shader_debug     (erhe::scene_renderer::Shader_debug shader_debug);
+    // The value the debug mode shows at full color; a value is_valid_shader_debug_range() rejects changes nothing.
+    [[nodiscard]] virtual auto get_shader_debug_range() const -> float;
+    virtual void               set_shader_debug_range(float range);
     [[nodiscard]] virtual auto get_overdraw_mode    () const -> Overdraw_mode;
     [[nodiscard]] virtual auto is_overdraw_supported() const -> bool;
     // Main thread, ImGui time: the overdraw mode change is queued (the

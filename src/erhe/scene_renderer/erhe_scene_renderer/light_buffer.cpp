@@ -88,6 +88,7 @@ Light_interface::Light_interface(erhe::graphics::Device& graphics_device, const 
         .lightmap_flags            = light_block.add_uint ("lightmap_flags"           )->get_offset_in_parent(),
         .brdf_phi_incident_phi     = light_block.add_vec2 ("brdf_phi_incident_phi"    )->get_offset_in_parent(),
         .shadow_debug_light_index  = light_block.add_uint ("shadow_debug_light_index" )->get_offset_in_parent(),
+        .shader_debug_range        = light_block.add_float("shader_debug_range"       )->get_offset_in_parent(),
         .ambient_light             = light_block.add_vec4 ("ambient_light"            )->get_offset_in_parent(),
         .shadow_bias_scales        = light_block.add_vec2 ("shadow_bias_scales"       )->get_offset_in_parent(),
         .shadow_normal_offset      = light_block.add_vec2 ("shadow_normal_offset"     )->get_offset_in_parent(),
@@ -1161,7 +1162,8 @@ auto Light_buffer::update(
     const glm::vec3&         ambient_light,
     const uint32_t           lightmap_flags,
     const Ddgi_parameters*   ddgi,
-    const uint32_t           shadow_debug_light_index
+    const uint32_t           shadow_debug_light_index,
+    const float              shader_debug_range
 ) -> Light_buffer_ranges
 {
     ERHE_PROFILE_FUNCTION();
@@ -1264,6 +1266,7 @@ auto Light_buffer::update(
 
     write(header_gpu_data, common_offset + offsets.brdf_phi_incident_phi,     as_span(brdf_phi_incident_phi)   );
     write(header_gpu_data, common_offset + offsets.shadow_debug_light_index,  as_span(shadow_debug_light_index));
+    write(header_gpu_data, common_offset + offsets.shader_debug_range,        as_span(shader_debug_range)      );
 
     write(header_gpu_data, common_offset + offsets.ambient_light,             as_span(ambient_light)          );
     write(header_gpu_data, common_offset + offsets.shadow_bias_scales,        as_span(shadow_bias_scales)     );

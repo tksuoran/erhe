@@ -153,6 +153,9 @@ Viewport_scene_view::Viewport_scene_view(
         if ((shader_debug_value >= 0) && (shader_debug_value < IM_ARRAYSIZE(erhe::scene_renderer::c_shader_debug_strings))) {
             m_shader_debug = static_cast<erhe::scene_renderer::Shader_debug>(shader_debug_value);
         }
+        if (erhe::scene_renderer::is_valid_shader_debug_range(m_pending_scene_and_camera.shader_debug_range)) {
+            m_shader_debug_range = m_pending_scene_and_camera.shader_debug_range;
+        }
         const int renderer_value = m_pending_scene_and_camera.renderer_choice;
         if ((renderer_value >= 0) && (renderer_value < IM_ARRAYSIZE(c_renderer_choice_strings))) {
             m_renderer_choice = static_cast<Renderer_choice>(renderer_value);
@@ -201,6 +204,7 @@ void Viewport_scene_view::prepare_render(erhe::graphics::Command_buffer& upload_
         state.clear_color = {clear_color.r * clear_color.a, clear_color.g * clear_color.a, clear_color.b * clear_color.a, clear_color.a};
     }
     state.shader_debug          = m_shader_debug;
+    state.shader_debug_range    = m_shader_debug_range;
     state.overdraw              = is_overdraw_supported() ? m_overdraw_mode : Overdraw_mode::off;
     state.mesh_form             = get_drawn_mesh_form();
     state.overdraw_max_count    = m_overdraw_max_count;
@@ -269,6 +273,7 @@ void Viewport_scene_view::prepare_render(erhe::graphics::Command_buffer& upload_
         .render_state        = &state,
         .viewport            = m_projection_viewport,
         .shader_debug        = m_shader_debug,
+        .shader_debug_range  = m_shader_debug_range,
         .views               = std::span<const erhe::scene_renderer::Camera_view_input>(&single_view_input, 1)
     };
 
@@ -346,6 +351,7 @@ void Viewport_scene_view::prepare_composition(const uint64_t frame_index, const 
         .render_state        = &state,
         .viewport            = state.projection_viewport,
         .shader_debug        = state.shader_debug,
+        .shader_debug_range  = state.shader_debug_range,
         .views               = std::span<const erhe::scene_renderer::Camera_view_input>(&single_view_input, 1),
         .overdraw            = to_overdraw_count(state.overdraw),
         .mesh_form           = state.mesh_form
@@ -413,6 +419,7 @@ void Viewport_scene_view::pre_execute_rendergraph_node(erhe::graphics::Command_b
             .render_state        = &state,
             .viewport            = projection_viewport,
             .shader_debug        = state.shader_debug,
+            .shader_debug_range  = state.shader_debug_range,
             .views               = state.camera
                 ? std::span<const erhe::scene_renderer::Camera_view_input>(&m_frame_view_input, 1)
                 : std::span<const erhe::scene_renderer::Camera_view_input>{},
@@ -1409,6 +1416,20 @@ auto Viewport_scene_view::get_shader_debug() const -> erhe::scene_renderer::Shad
     return m_shader_debug;
 }
 
+void Viewport_scene_view::set_shader_debug_range(const float range)
+{
+    if (!erhe::scene_renderer::is_valid_shader_debug_range(range)) {
+        return;
+    }
+    m_shader_debug_range = range;
+    touch_settings();
+}
+
+auto Viewport_scene_view::get_shader_debug_range() const -> float
+{
+    return m_shader_debug_range;
+}
+
 void Viewport_scene_view::queue_mesh_form(const Mesh_form form)
 {
     Scene_views* const               scene_views = m_context.scene_views;
@@ -1525,8 +1546,9 @@ void Viewport_scene_view::write_scene_and_camera_settings(Scene_and_camera_setti
         std::shared_ptr<erhe::scene::Camera> camera = m_camera.lock();
         out.camera_name = camera ? camera->get_name() : std::string{};
     }
-    out.shader_debug    = static_cast<int>(m_shader_debug);
-    out.renderer_choice = static_cast<int>(m_renderer_choice);
+    out.shader_debug       = static_cast<int>(m_shader_debug);
+    out.shader_debug_range = m_shader_debug_range;
+    out.renderer_choice    = static_cast<int>(m_renderer_choice);
 }
 
 auto Viewport_scene_view::resolve_pending_scene_and_camera() -> bool

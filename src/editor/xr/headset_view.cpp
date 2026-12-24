@@ -1770,6 +1770,7 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
                     .scene_root          = frame_scene_root,
                     .viewport            = viewport_xy,
                     .shader_debug        = static_cast<erhe::scene_renderer::Shader_debug>(m_selected_shader_debug),
+                    .shader_debug_range  = m_shader_debug_range,
                     .views               = std::span<const erhe::scene_renderer::Camera_view_input>{view_inputs},
                     .overdraw              = count_overdraw ? to_overdraw_count(overdraw_slot.mode) : erhe::scene_renderer::Overdraw_count::off,
                     .overdraw_count_buffer = count_overdraw ? m_overdraw_view_state.get_count_buffer(overdraw_frame_index) : nullptr,
@@ -1967,6 +1968,7 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
                 .scene_root          = frame_scene_root,
                 .viewport            = viewport,
                 .shader_debug        = static_cast<erhe::scene_renderer::Shader_debug>(m_selected_shader_debug),
+                .shader_debug_range  = m_shader_debug_range,
                 .views               = std::span<const erhe::scene_renderer::Camera_view_input>(&single_view_input, 1),
                 // Both eyes draw with the union eye frustum's culling view
                 // (add_render_cull_view()).
@@ -2619,6 +2621,7 @@ void Headset_view::add_render_cull_view()
         .viewport_config                = m_viewport_config,
         .scene_root                     = scene_root,
         .shader_debug                   = static_cast<erhe::scene_renderer::Shader_debug>(m_selected_shader_debug),
+        .shader_debug_range             = m_shader_debug_range,
         .views                          = {},
         .immediate_cull_draw_list_scene = m_render_cull_draw_list_scene,
         .immediate_cull_view            = m_render_cull_view
@@ -2838,6 +2841,18 @@ void Headset_view::set_shader_debug(const erhe::scene_renderer::Shader_debug sha
 {
     m_selected_shader_debug = static_cast<int>(shader_debug);
     update_terrain_walkability_view();
+}
+
+auto Headset_view::get_shader_debug_range() const -> float
+{
+    return m_shader_debug_range;
+}
+
+void Headset_view::set_shader_debug_range(const float range)
+{
+    if (erhe::scene_renderer::is_valid_shader_debug_range(range)) {
+        m_shader_debug_range = range;
+    }
 }
 
 auto Headset_view::get_overdraw_mode() const -> Overdraw_mode

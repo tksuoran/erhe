@@ -118,9 +118,11 @@ public:
 
     std::size_t  brdf_phi_incident_phi;        // vec2
     // Index into lights[] of the light Shader_debug::shadow_visibility shows
-    // (the bucketed UBO slot, Light_projection_transforms::index). Fills the
-    // std140 padding between the vec2 above and the vec4 below.
+    // (the bucketed UBO slot, Light_projection_transforms::index). With the
+    // float below fills the std140 padding between the vec2 above and the
+    // vec4 below.
     std::size_t  shadow_debug_light_index;     // uint
+    std::size_t  shader_debug_range;           // float - Base_render_parameters::shader_debug_range
 
     std::size_t  ambient_light;                // vec4
 
@@ -658,7 +660,8 @@ public:
         const glm::vec3&         ambient_light,
         uint32_t                 lightmap_flags = 0u, // bit 0: bicubic lightmap sampling
         const Ddgi_parameters*   ddgi            = nullptr,
-        uint32_t                 shadow_debug_light_index = 0u // light slot Shader_debug::shadow_visibility shows
+        uint32_t                 shadow_debug_light_index = 0u, // light slot Shader_debug::shadow_visibility shows
+        float                    shader_debug_range = 1.0f    // Base_render_parameters::shader_debug_range
     ) -> Light_buffer_ranges;
 
     // Bind the DDGI probe atlases (or the 1x1 black fallbacks when null) to

@@ -93,6 +93,7 @@ public:
     // The content render target's clear color, premultiplied (shows where the sky is off).
     std::array<double, 4>                clear_color          {0.0, 0.0, 0.0, 0.0};
     erhe::scene_renderer::Shader_debug   shader_debug         {erhe::scene_renderer::Shader_debug::none};
+    float                                shader_debug_range   {erhe::scene_renderer::c_shader_debug_range_default};
     Overdraw_mode                        overdraw             {Overdraw_mode::off};
     Mesh_form                            mesh_form            {Mesh_form::source}; // what the view draws (Viewport_scene_view::get_mesh_form() when available)
     uint32_t                             overdraw_max_count   {8};

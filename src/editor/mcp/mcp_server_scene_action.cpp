@@ -1405,9 +1405,15 @@ auto Mcp_server::action_push_shader_debug(const json& args) -> std::string
             fmt::format("shader_debug out of range: {} (valid range 0..{})", value, value_count - 1)
         );
     }
+    std::string                range_error;
+    const std::optional<float> range = parse_shader_debug_range(args, range_error);
+    if (!range_error.empty()) {
+        return make_error_content("push_shader_debug: " + range_error);
+    }
     const std::string viewport_title = args.value("viewport", std::string{});
 
     std::vector<Saved_shader_debug> saved{};
+    json                            views = json::array();
     for (const std::shared_ptr<Viewport_window>& viewport_window : m_context.scene_views->get_viewport_windows()) {
         const std::shared_ptr<Viewport_scene_view> scene_view = viewport_window->viewport_scene_view();
         if (!scene_view) {
@@ -1418,11 +1424,16 @@ auto Mcp_server::action_push_shader_debug(const json& args) -> std::string
         }
         saved.push_back(
             Saved_shader_debug{
-                .scene_view   = scene_view,
-                .shader_debug = scene_view->get_shader_debug()
+                .scene_view         = scene_view,
+                .shader_debug       = scene_view->get_shader_debug(),
+                .shader_debug_range = scene_view->get_shader_debug_range()
             }
         );
         scene_view->set_shader_debug(static_cast<erhe::scene_renderer::Shader_debug>(value));
+        if (range.has_value()) {
+            scene_view->set_shader_debug_range(range.value());
+        }
+        views.push_back(json{{"viewport", viewport_window->get_title()}, {"shader_debug_range", scene_view->get_shader_debug_range()}});
     }
     if (saved.empty()) {
         return make_error_content(
@@ -1437,6 +1448,7 @@ auto Mcp_server::action_push_shader_debug(const json& args) -> std::string
         {"shader_debug", value},
         {"mode",         erhe::scene_renderer::c_shader_debug_strings[value]},
         {"viewports",    viewport_count},
+        {"views",        views},
         {"depth",        m_shader_debug_stack.size()}
     }).dump();
 }
@@ -1454,6 +1466,7 @@ auto Mcp_server::action_pop_shader_debug(const json& args) -> std::string
         const std::shared_ptr<Viewport_scene_view> scene_view = entry.scene_view.lock();
         if (scene_view) {
             scene_view->set_shader_debug(entry.shader_debug);
+            scene_view->set_shader_debug_range(entry.shader_debug_range);
             ++restored;
         }
     }

@@ -103,6 +103,9 @@ auto make_error_content(const std::string& message) -> std::string;
 // The reply fields of get_lod_selection for a captured frame (also render_scene_image lod_nodes).
 [[nodiscard]] auto make_lod_level_capture_json(const erhe::scene_renderer::Lod_level_capture& capture) -> json;
 
+// The shader_debug_range argument: empty when absent; error is set for a value is_valid_shader_debug_range() rejects.
+[[nodiscard]] auto parse_shader_debug_range(const json& args, std::string& error) -> std::optional<float>;
+
 auto get_vec3(const json& args, const char* key, const glm::vec3 fallback) -> glm::vec3;
 
 // A rotation argument given as [x, y, z, w] must be a unit quaternion

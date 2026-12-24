@@ -238,6 +238,44 @@ already keys. `Layer_height_blend_gpu_test` compiles it on the layered
 variants and, with a plain material, on the layer weight formats and the
 plain formats.
 
+### Normal curvature
+
+`Shader_debug::normal_curvature` (44, "Normal Curvature",
+`ERHE_SHADER_DEBUG_NORMAL_CURVATURE`) colors a surface by the signed mean
+curvature H, in 1 / world length, of its interpolated vertex normals `n`
+before normal mapping, so it shows an edited normal (a sphere of radius r
+reads 1 / r). `erhe_normal_curvature()` in `standard.frag` takes the screen
+derivatives of `n` (normalized) and of the view-relative position `P`, in
+uniform control flow ahead of the discards:
+
+- E, F, G = Px.Px, Px.Py, Py.Py; L, M, N = nx.Px, (nx.Py + ny.Px) / 2, ny.Py;
+  H = (E N - 2 F M + G L) / (2 (E G - F F)). The code computes the same over
+  the unit tangents Px / |Px| and Py / |Py|, so no term under- or overflows
+  with the scale of the scene.
+- Where the two tangents are closer to parallel than a sine of 1e-3 (a surface
+  seen edge-on) and where the interpolated normal is zero, H is 0.
+- H is positive where the surface is convex seen from the side the stored
+  normal points to. The stored normal is not flipped for a back face, so both
+  sides of a double-sided surface show the same sign.
+- The color is linear and unlit: with t = clamp(H / range, -1, 1), white at 0,
+  toward red (1, 0, 0) for t > 0 and toward blue (0, 0, 1) for t < 0. Red
+  minus blue is t, which is how a linear image is read back.
+- A variant without the normal varying and a raymarched SDF draw, which has no
+  vertex normals, draw white.
+- Every triangle takes its own derivatives: a flat-shaded face reads 0, a hard
+  edge is a step without a spike, and a coarse mesh shows its triangles.
+
+The range is `light_block.shader_debug_range`, written per pass from
+`Base_render_parameters::shader_debug_range`. It sits beside
+`shadow_debug_light_index` in the padding before `ambient_light`, so the block
+keeps its size and the offsets of its other members.
+`is_valid_shader_debug_range()` accepts [1e-6, 1e6]: the MCP tools refuse
+another value, a view keeps its range when given one, and the toolbar field
+clamps to it. In the editor each viewport has its range (default 1, saved with
+its shader debug mode); the field stands beside the shader debug combo while
+the mode is on. `push_shader_debug` and `render_scene_image` take it as
+`shader_debug_range`.
+
 ### Terrain checker
 
 `Shader_debug::terrain_checker` (39, "Terrain Checker" in the viewport's
@@ -439,7 +477,7 @@ The instruction counts of these variants are in
 | `ERHE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED` | non-shadow tail size for spots |
 | `ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED` | shadow-mapped prefix size for points |
 | `ERHE_LIGHT_COUNT_POINT_NOT_SHADOWMAPPED` | non-shadow tail size for points |
-| `ERHE_SHADER_DEBUG` | `Shader_debug` enum value selecting a debug-visualization override (0 = none; 38 `detail_blend_weight`, "Detail blend" above; 43 `terrain_walkability`, "Terrain walkability" above) |
+| `ERHE_SHADER_DEBUG` | `Shader_debug` enum value selecting a debug-visualization override (0 = none; 38 `detail_blend_weight`, "Detail blend" above; 43 `terrain_walkability`, "Terrain walkability" above; 44 `normal_curvature`, "Normal curvature" above) |
 | `ERHE_SHADER_MULTIVIEW_COUNT` | view count passed to `Shader_stages_create_info`; 0 / 1 = single-view, >= 2 = multiview |
 
 Counts are **exact** (one variant per observed tuple). No tier

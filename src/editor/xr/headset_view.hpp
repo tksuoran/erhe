@@ -340,6 +340,8 @@ public:
     // Implements Scene_view
     auto get_shader_debug      () const -> erhe::scene_renderer::Shader_debug override;
     void set_shader_debug      (erhe::scene_renderer::Shader_debug shader_debug) override;
+    auto get_shader_debug_range() const -> float override;
+    void set_shader_debug_range(float range) override;
     // Overdraw visualization of the headset (doc/plans/overdraw_visualization.md
     // "Headset"): the multiview path's content passes count, and a heat map
     // pass covers the eye images before the overlay passes. Main thread; the
@@ -694,7 +696,8 @@ private:
 
     // TODO Shader_debug selection
     //Shader_stages_variant                                m_shader_stages_variant{Shader_stages_variant::not_set};    
-    int                                                  m_selected_shader_debug{0};                                
+    int                                                  m_selected_shader_debug{0};
+    float                                                m_shader_debug_range{1.0f};
 
     float                                                m_finger_to_viewport_distance_threshold{0.1f};
 

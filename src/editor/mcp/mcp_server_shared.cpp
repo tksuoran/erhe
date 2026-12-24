@@ -166,6 +166,23 @@ auto make_error_content(const std::string& message) -> std::string
     return r.dump();
 }
 
+auto parse_shader_debug_range(const json& args, std::string& error) -> std::optional<float>
+{
+    using namespace erhe::scene_renderer;
+    if (!args.contains("shader_debug_range")) {
+        return {};
+    }
+    const json& argument = args["shader_debug_range"];
+    if (argument.is_number()) {
+        const float range = argument.get<float>();
+        if (is_valid_shader_debug_range(range)) {
+            return range;
+        }
+    }
+    error = fmt::format("'shader_debug_range' must be a number in [{}, {}]", c_shader_debug_range_min, c_shader_debug_range_max);
+    return {};
+}
+
 auto get_stopped_scene_refusal(const Scene_root& scene_root) -> std::string
 {
     if (scene_root.get_scene_play().is_playing()) {

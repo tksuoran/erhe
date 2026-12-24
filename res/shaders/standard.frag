@@ -695,6 +695,44 @@ float erhe_shadow_cube_caster_value()
 }
 #endif
 
+#if !defined(ERHE_VARIANT_POSITION_PASS) && (ERHE_SHADER_DEBUG == 44) && defined(ERHE_USE_VERTEX_VARYING_NORMAL) && !defined(ERHE_VARIANT_SDF_RAYMARCH)
+#  define ERHE_USE_NORMAL_CURVATURE 1
+// Signed mean curvature of the interpolated vertex normals, 1 / world length (doc/erhe/shader_variants.md "Normal
+// curvature"). Called in uniform control flow (its derivatives).
+float erhe_normal_curvature()
+{
+    float normal_length = length(v_N);
+    vec3  n     = (normal_length > 0.0) ? (v_N / normal_length) : vec3(0.0);
+#  if __VERSION__ >= 450
+    vec3  dp_dx = dFdxFine(v_view_relative_position);
+    vec3  dp_dy = dFdyFine(v_view_relative_position);
+    vec3  dn_dx = dFdxFine(n);
+    vec3  dn_dy = dFdyFine(n);
+#  else
+    vec3  dp_dx = dFdx(v_view_relative_position);
+    vec3  dp_dy = dFdy(v_view_relative_position);
+    vec3  dn_dx = dFdx(n);
+    vec3  dn_dy = dFdy(n);
+#  endif
+    float length_x = length(dp_dx);
+    float length_y = length(dp_dy);
+    if ((normal_length <= 0.0) || (length_x <= 0.0) || (length_y <= 0.0)) {
+        return 0.0;
+    }
+    // (E N - 2 F M + G L) / (2 (E G - F F)) over unit tangents: no term depends on the scale of the scene.
+    vec3  a           = dp_dx / length_x;
+    vec3  b           = dp_dy / length_y;
+    vec3  dn_da       = dn_dx / length_x;
+    vec3  dn_db       = dn_dy / length_y;
+    vec3  a_cross_b   = cross(a, b);
+    float sin_squared = dot(a_cross_b, a_cross_b);
+    if (sin_squared < 1.0e-6) {
+        return 0.0; // edge-on: the two tangents are parallel
+    }
+    return (dot(dn_da, a) + dot(dn_db, b) - (dot(a, b) * (dot(dn_da, b) + dot(dn_db, a)))) / (2.0 * sin_squared);
+}
+#endif
+
 void main()
 {
 #if defined(ERHE_VARIANT_SDF_RAYMARCH)
@@ -908,6 +946,10 @@ void main()
     vec3 N = normalize(v_N);
 #  else
     vec3 N = vec3(0.0, 1.0, 0.0);
+#  endif
+
+#  if defined(ERHE_USE_NORMAL_CURVATURE)
+    float normal_curvature = erhe_normal_curvature(); // ahead of the discards
 #  endif
 
     // A back face is drawn only for a double-sided material; it shades with
@@ -1963,6 +2005,16 @@ void main()
         }
 #    else
         out_color.rgb = vec3(0.0);
+#    endif
+#  elif ERHE_SHADER_DEBUG == 44 // normal_curvature
+        // White 0, red convex, blue concave: red minus blue is the clamped value. White without vertex normals.
+#    if defined(ERHE_USE_NORMAL_CURVATURE)
+        {
+            float t = clamp(normal_curvature / light_block.shader_debug_range, -1.0, 1.0);
+            out_color.rgb = vec3(1.0 + min(t, 0.0), 1.0 - abs(t), 1.0 - max(t, 0.0));
+        }
+#    else
+        out_color.rgb = vec3(1.0);
 #    endif
 #  elif ERHE_SHADER_DEBUG == 36 // world_position
         // Receiver world position, unscaled: this override comes after the

@@ -36,7 +36,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 
 - **S1 Frame library:** built (`doc/erhe/geometry.md` "Corner frames"). For S4: `Frame_carry::capture()` runs while the mesh has its positions from before the move, once per drag. The corner sets need `process_flag_build_edges`.
 - **S2 Operation and MCP:** built (`doc/editor/operations.md` "Corner frame edits"). `make_set_corner_frames_operation()` is the entry point for S7, S9 and S10. For S4: `Move_mesh_vertices_operation` still reads its before state when it is made, not at its first execute.
-- **S3 Curvature debug shader:** see below; independent of S1 and S2 apart from its live-edit check, which runs after S7.
+- **S3 Curvature debug shader:** built (`doc/erhe/shader_variants.md` "Normal curvature"). Its live-edit check is part of S7. Open: Metal, and the headset view on a device.
 - **S4 Vertex moves keep frames:** `move_mesh_vertices_operation.*`, `mesh_component_transform.cpp`. Check: a held box vertex drag matches the committed result, and hard edges stay.
 - **S5 Corner selection:** a corner mode, picking one corner among several at a point, overlay, spreadsheet and MCP. Check: `--only corner` plus the affected `mesh_modeling_verify.py` sections.
 - **S6 Vector display:** new `tools/mesh_frame_overlay.*`. The line list is rebuilt only on change. The current line API still copies it each frame, so S6 measures that cost and sets the cap from it.
@@ -46,15 +46,6 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
 - **S10 Commands:** Reset (smooth, flat, by angle), Flatten, Average, Split, Align, Copy, Paste, Flip Handedness, Regenerate Tangents. Check: one test per command.
 - **S11 USD:** write and read tangents; only normals are saved there today. Check: new `scene_roundtrip_verify.py` cases.
 - **S12 Final pass:** documentation, changelog and the full test runs below.
-
-## Curvature debug shader (S3)
-
-- A new "Normal Curvature" entry in the viewport's existing shader debug list, computed in `standard.frag`; also reachable over MCP.
-- It shows signed mean curvature of the shading normals before normal mapping, so edited normals show up in it. Unit: 1 / world length.
-- It uses screen derivatives of normal and position. Zoom largely cancels out, and it follows a drag with no extra CPU work.
-- White is flat, red convex, blue concave. A per-viewport range sets the scale.
-- Limits: flat-shaded faces read 0, hard edges show as a step with no spike, coarse meshes show their triangles, and silhouettes fall back to white.
-- Check: a radius 2 sphere reads 1/2, a plane 0, a sphere scaled by 2 half its value; a held normal drag changes the image. Checked on Vulkan; Metal in a macOS session.
 
 ## Risks
 

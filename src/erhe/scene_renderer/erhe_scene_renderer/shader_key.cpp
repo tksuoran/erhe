@@ -152,7 +152,8 @@ namespace {
                 {"ERHE_SHADER_DEBUG_TERRAIN_HEIGHT_MAP", u(Shader_debug::terrain_height_map)},
                 {"ERHE_SHADER_DEBUG_TERRAIN_LAYER_WEIGHTS", u(Shader_debug::terrain_layer_weights)},
                 {"ERHE_SHADER_DEBUG_TERRAIN_LAYER_BLEND_WEIGHTS", u(Shader_debug::terrain_layer_blend_weights)},
-                {"ERHE_SHADER_DEBUG_TERRAIN_WALKABILITY", u(Shader_debug::terrain_walkability)}
+                {"ERHE_SHADER_DEBUG_TERRAIN_WALKABILITY", u(Shader_debug::terrain_walkability)},
+                {"ERHE_SHADER_DEBUG_NORMAL_CURVATURE", u(Shader_debug::normal_curvature)}
             });
         }
         case Shader_int::SHADOW_FILTER: {

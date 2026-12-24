@@ -1108,6 +1108,7 @@ private:
     public:
         std::weak_ptr<Viewport_scene_view> scene_view;
         erhe::scene_renderer::Shader_debug shader_debug;
+        float                              shader_debug_range;
     };
     std::vector<std::vector<Saved_shader_debug>>     m_shader_debug_stack;
 

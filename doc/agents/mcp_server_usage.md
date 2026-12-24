@@ -1935,7 +1935,8 @@ Two tools write images; choose by what is being verified.
   with `overdraw_statistics` in the reply in the shape `get_overdraw_stats`
   reports; occlusion culling culls nothing in a one-frame capture). Options: `scene`, `path`, `shader_debug`,
   `shadow_debug_light` (the light, by name or id, that `shader_debug` 30
-  shadow_visibility shows), `msaa_samples`, `color_format` (`rgba16f`
+  shadow_visibility shows), `shader_debug_range` (the mean curvature
+  `shader_debug` 44 normal_curvature shows at full color, default 1), `msaa_samples`, `color_format` (`rgba16f`
   default, `rgba32f` for `output: "linear"`), `navigation_mesh` (`off`
   default, `reachable`, `all`: the navigation mesh fills and borders,
   `doc/editor/navigation.md` "Visualization"), `navigation_span_tops`

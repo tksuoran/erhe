@@ -65,6 +65,7 @@ Scene_image_view::Scene_image_view(
     const erhe::dataformat::Format              color_format,
     const Render_content                        content,
     const erhe::scene_renderer::Shader_debug    shader_debug,
+    const float                                 shader_debug_range,
     const std::shared_ptr<erhe::scene::Light>&  shadow_debug_light,
     const Overdraw_frame&                       overdraw,
     erhe::graphics::Gpu_timer* const            forward_pass_timer,
@@ -86,6 +87,7 @@ Scene_image_view::Scene_image_view(
     , m_viewport    {0, 0, width, height}
     , m_content     {content}
     , m_shader_debug{shader_debug}
+    , m_shader_debug_range{shader_debug_range}
     , m_overdraw    {overdraw}
     , m_shadow_debug_light_id{shadow_debug_light ? std::optional<std::size_t>{shadow_debug_light->get_id()} : std::nullopt}
     , m_forward_pass_timer{forward_pass_timer}
@@ -176,6 +178,7 @@ void Scene_image_view::prepare_composition(const uint64_t frame_index, const std
         .scene_root          = scene_root,
         .viewport            = m_viewport,
         .shader_debug        = m_shader_debug,
+        .shader_debug_range  = m_shader_debug_range,
         .views               = std::span<const erhe::scene_renderer::Camera_view_input>(&single_view_input, 1),
         .overdraw            = to_overdraw_count(m_overdraw.mode),
         .content             = m_content,
@@ -337,6 +340,7 @@ void Scene_image_view::pre_execute_rendergraph_node(erhe::graphics::Command_buff
             .scene_root          = scene_root,
             .viewport            = m_viewport,
             .shader_debug        = m_shader_debug,
+            .shader_debug_range  = m_shader_debug_range,
             .views               = std::span<const erhe::scene_renderer::Camera_view_input>(&m_frame_view_input, 1),
             .overdraw            = to_overdraw_count(m_overdraw.mode),
             .content             = m_content,
@@ -647,6 +651,7 @@ Scene_image_capture::Scene_image_capture(App_context& context, const Scene_image
         // (alpha 0), which the readback turns into the NaN marker.
         (create_info.background == Scene_image_background::marked) ? Render_content::scene_surfaces : Render_content::scene_only,
         create_info.shader_debug,
+        create_info.shader_debug_range,
         create_info.shadow_debug_light,
         create_info.overdraw,
         create_info.forward_pass_timer,

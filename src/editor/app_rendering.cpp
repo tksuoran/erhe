@@ -192,6 +192,7 @@ public:
                 .ambient_light            = settings.ambient_light,
                 .light_projections        = light_projections,
                 .shadow_debug_light_index = context.shadow_debug_light_index,
+                .shader_debug_range       = context.shader_debug_range,
                 // The forward set, whose slots the draws carry, whichever path the fill passes take.
                 .material_source          = &scene_root.get_material_set(),
                 .reverse_depth            = context.scene_view.get_reverse_depth(),

@@ -105,7 +105,8 @@ auto Scene_pass_resources::begin_pass(
         base.ambient_light,
         m_lightmap_bicubic ? 1u : 0u,
         &m_ddgi,
-        base.shadow_debug_light_index
+        base.shadow_debug_light_index,
+        base.shader_debug_range
     );
     m_light_buffer.bind_light_buffer(render_encoder, state.light_range);
     m_light_buffer.bind_shadow_samplers(render_encoder, base.light_projections);

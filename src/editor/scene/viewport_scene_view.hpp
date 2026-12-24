@@ -200,6 +200,8 @@ public:
     
     void set_shader_debug            (erhe::scene_renderer::Shader_debug shader_debug) override;
     auto get_shader_debug            () const -> erhe::scene_renderer::Shader_debug override;
+    void set_shader_debug_range      (float range) override;
+    auto get_shader_debug_range      () const -> float override;
 
     // Main thread: the overdraw visualization of the view, applied from the
     // next prepared frame (Viewport_render_state::overdraw). Only on devices
@@ -294,6 +296,7 @@ private:
     int                                m_msaa_sample_count    {0};
 
     erhe::scene_renderer::Shader_debug m_shader_debug                   {erhe::scene_renderer::Shader_debug::none};
+    float                              m_shader_debug_range             {erhe::scene_renderer::c_shader_debug_range_default};
     Overdraw_mode                      m_overdraw_mode                  {Overdraw_mode::off};
     Mesh_form                          m_mesh_form                      {Mesh_form::source};
     uint32_t                           m_overdraw_max_count             {8};

@@ -75,8 +75,22 @@ enum class Shader_debug : uint16_t
     terrain_height_map = 40,
     terrain_layer_weights = 41,
     terrain_layer_blend_weights = 42,
-    terrain_walkability = 43
+    terrain_walkability = 43,
+    normal_curvature = 44
 };
+
+// The value a debug mode shows at full color (normal_curvature: 1 / world length); a value outside is refused.
+inline constexpr float c_shader_debug_range_default = 1.0f;
+inline constexpr float c_shader_debug_range_min     = 1.0e-6f;
+inline constexpr float c_shader_debug_range_max     = 1.0e6f;
+[[nodiscard]] constexpr auto is_valid_shader_debug_range(const float range) -> bool
+{
+    return (range >= c_shader_debug_range_min) && (range <= c_shader_debug_range_max); // false for NaN
+}
+[[nodiscard]] constexpr auto uses_shader_debug_range(const Shader_debug shader_debug) -> bool
+{
+    return shader_debug == Shader_debug::normal_curvature;
+}
 
 // User-visible display strings matching the Shader_debug enum, in
 // enum order. Used by the Scene_view_config_window combo.
@@ -124,7 +138,8 @@ inline constexpr const char* c_shader_debug_strings[] = {
     "Terrain Height Map",
     "Terrain Layer Weights",
     "Terrain Layer Blend Weights",
-    "Terrain Walkability"
+    "Terrain Walkability",
+    "Normal Curvature"
 };
 
 #define ERHE_SHADER_BOOL(X) \

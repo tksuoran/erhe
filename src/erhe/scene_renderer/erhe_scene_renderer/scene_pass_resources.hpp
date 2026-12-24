@@ -64,6 +64,8 @@ public:
     // visibility Shader_debug::shadow_visibility shows. Set per render by the
     // request that wants a specific light (render_scene_image); 0 otherwise.
     uint32_t                                                           shadow_debug_light_index{0};
+    // The value the debug mode shows at full color (uses_shader_debug_range()).
+    float                                                              shader_debug_range{1.0f};
     std::span<const Joint_pose>                                        joint_poses      {}; // the frame's posed joints (Joint_poses::capture)
     // The material slot space this pass resolves through, already updated for
     // this frame (doc/erhe/draw_list_material_set.md D5). The pass binds it

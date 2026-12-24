@@ -1244,6 +1244,23 @@ void Scene_view::shader_debug_toolbar_combo()
             set_overdraw_max_count(static_cast<uint32_t>(max_count));
         }
         ImGui::SetItemTooltip("Overdraw count shown white");
+    } else if (erhe::scene_renderer::uses_shader_debug_range(get_shader_debug())) {
+        float range = get_shader_debug_range();
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+        const bool edited = ImGui::DragFloat(
+            "##ViewportShaderDebugRange",
+            &range,
+            0.01f * range,
+            erhe::scene_renderer::c_shader_debug_range_min,
+            erhe::scene_renderer::c_shader_debug_range_max,
+            "%.4g",
+            ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat
+        );
+        if (edited) {
+            set_shader_debug_range(range);
+        }
+        ImGui::SetItemTooltip("Mean curvature shown at full color (1 / world length); white is flat, red convex, blue concave");
     }
 }
 
@@ -1278,6 +1295,16 @@ auto Scene_view::get_shader_debug() const -> erhe::scene_renderer::Shader_debug
 void Scene_view::set_shader_debug(const erhe::scene_renderer::Shader_debug shader_debug)
 {
     static_cast<void>(shader_debug);
+}
+
+auto Scene_view::get_shader_debug_range() const -> float
+{
+    return erhe::scene_renderer::c_shader_debug_range_default;
+}
+
+void Scene_view::set_shader_debug_range(const float range)
+{
+    static_cast<void>(range);
 }
 
 auto Scene_view::get_overdraw_mode() const -> Overdraw_mode

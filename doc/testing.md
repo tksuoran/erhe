@@ -179,7 +179,12 @@ The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 (`doc/editor/operations.md` "Corner frame edits"); `--only numeric` covers the
 MCP tools: Geometry values, GPU vertex bytes, undo and redo, addressing, the
 normal style change on a shared Geometry, refused input and a glTF scene save
-and open. It launches through `prepared_asset_verify.editor_client()`.
+and open. `--only curvature` reads the Normal Curvature debug mode
+(`doc/erhe/shader_variants.md` "Normal curvature") back from linear images:
+spheres at two scales and distances and with inward faces, a plane, a box, the
+range argument, and a normal edit with its undo. A sphere's value is the median
+over the inner 90 % of its disc's radius, which leaves out the silhouette. The
+script launches through `prepared_asset_verify.editor_client()`.
 
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,
 body poses and both ways to end a play (`doc/editor/physics.md` "Controls").

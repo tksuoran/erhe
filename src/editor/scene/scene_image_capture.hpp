@@ -122,6 +122,7 @@ public:
         erhe::dataformat::Format                    color_format,
         Render_content                              content,
         erhe::scene_renderer::Shader_debug          shader_debug,
+        float                                       shader_debug_range,
         const std::shared_ptr<erhe::scene::Light>&  shadow_debug_light,
         const Overdraw_frame&                       overdraw,
         erhe::graphics::Gpu_timer*                  forward_pass_timer,
@@ -146,6 +147,7 @@ public:
     auto get_camera_viewport   () const -> erhe::math::Viewport                 override { return m_viewport; }
     // The request's mode: a capture in Terrain Walkability is a view of the overlay until its chain is destroyed.
     auto get_shader_debug      () const -> erhe::scene_renderer::Shader_debug   override { return m_shader_debug; }
+    auto get_shader_debug_range() const -> float                                override { return m_shader_debug_range; }
 
     // Implements Rendergraph_node
     auto get_type_name           () const -> std::string_view override { return "Scene_image_view"; }
@@ -213,6 +215,7 @@ private:
     erhe::math::Viewport                 m_viewport{0, 0, 0, 0};
     Render_content                        m_content     {Render_content::scene_only};
     erhe::scene_renderer::Shader_debug    m_shader_debug{erhe::scene_renderer::Shader_debug::none};
+    float                                 m_shader_debug_range{erhe::scene_renderer::c_shader_debug_range_default};
     Overdraw_frame                        m_overdraw{};
     // Render phase owned until the view rendered; then read once by
     // collect_overdraw_statistics().
@@ -355,6 +358,7 @@ public:
     erhe::dataformat::Format             color_format     {erhe::dataformat::Format::format_16_vec4_float};
     Scene_image_background               background       {Scene_image_background::sky};
     erhe::scene_renderer::Shader_debug   shader_debug     {erhe::scene_renderer::Shader_debug::none};
+    float                                shader_debug_range{erhe::scene_renderer::c_shader_debug_range_default};
     // Light whose visibility Shader_debug::shadow_visibility shows. Resolved
     // to its light slot by the render itself, from the light set that render's
     // shadow pass built; null keeps slot 0.

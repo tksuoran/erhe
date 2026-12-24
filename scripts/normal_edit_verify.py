@@ -7,17 +7,21 @@ Launches a headless editor, makes a scene with a box (corner_normals) and two in
 Groups (--only <group>, repeatable; default: all):
     numeric   set_mesh_corner_frames / get_mesh_corner_frames: values, GPU bytes, undo / redo, addressing,
               normal style change, shared geometry, refused input, glTF scene save and open
+    curvature the Normal Curvature shader debug mode (doc/erhe/shader_variants.md "Normal curvature"): linear images
+              of spheres, a plane, a box and an inward-facing sphere, the range argument, an edit and its undo
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only curvature]
 
 Exit code 0 when every check passes.
 """
 
 import argparse
+import array
 import base64
 import math
 import os
+import statistics
 import struct
 import sys
 import time
@@ -30,6 +34,11 @@ BOX    = "ne_box"
 SPHERE = "ne_sphere"
 TWIN   = "ne_sphere_twin"  # second instance of the sphere brush: the same Geometry
 OUTPUT = os.path.join("logs", "normal_edit_verify")
+
+NORMAL_CURVATURE = 44    # erhe::scene_renderer::Shader_debug::normal_curvature
+IMAGE_SIZE       = 256
+DISC_FRACTION    = 0.9   # of the disc radius: the outer ring, the silhouette, is left out of sphere readings
+FLAT_TOLERANCE   = 1e-3  # |t| that counts as 0
 
 WAIT_TIMEOUT_S = 120.0  # only a hung editor or a condition that never holds reaches it
 
@@ -412,8 +421,150 @@ def run_numeric(e):
     group_save_open(e)
 
 
+def read_curvature(path):
+    """The covered pixels of a linear Normal Curvature image: {(x, y): t}, where t = red - blue (NaN: no surface)."""
+    with open(path, "rb") as handle:
+        magic, size, scale, data = handle.read().split(b"\n", 3)
+    if (magic != b"PF") or (float(scale) >= 0.0):
+        raise RuntimeError(f"{path} is not a little-endian RGB PFM")
+    width, height = (int(value) for value in size.split())
+    floats = array.array("f", data[:width * height * 12])
+    if sys.byteorder == "big":
+        floats.byteswap()
+    return {(i % width, i // width): floats[3 * i] - floats[(3 * i) + 2]
+            for i in range(width * height) if not math.isnan(floats[3 * i])}
+
+
+def disc_values(pixels):
+    """The values inside DISC_FRACTION of the radius of the disc the pixels cover."""
+    xs, ys = [x for x, _ in pixels], [y for _, y in pixels]
+    center_x, center_y = (min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0
+    radius = DISC_FRACTION * (max(xs) - min(xs) + 1) / 2.0
+    return [t for (x, y), t in pixels.items() if math.hypot(x - center_x, y - center_y) <= radius]
+
+
+class Curvature_images:
+    def __init__(self, editor):
+        self.e = editor
+
+    def render(self, name, center, offset, output="linear", **options):
+        """Renders toward center from center + offset; returns the file path."""
+        path = os.path.abspath(os.path.join(OUTPUT, f"curvature_{name}.{'png' if output == 'png' else 'pfm'}"))
+        self.e.call("render_scene_image", dict({
+            "scene": self.e.scene, "width": IMAGE_SIZE, "height": IMAGE_SIZE, "output": output, "path": path,
+            "shader_debug": NORMAL_CURVATURE, "msaa_samples": 0,
+            "camera": {"eye": [c + o for c, o in zip(center, offset)], "target": center, "fov_y_degrees": 35.0}
+        }, **options))
+        return path
+
+    def pixels(self, name, center, offset, **options):
+        return read_curvature(self.render(name, center, offset, **options))
+
+    def check_sphere(self, label, name, center, offset, expected, **options):
+        """The median over the disc is within 5 % of expected; prints the 5th and 95th percentiles."""
+        values = sorted(disc_values(self.pixels(name, center, offset, **options)))
+        median, count = statistics.median(values), len(values)
+        spread = f"median {median:.4f}, 5..95 % {values[count // 20]:.4f}..{values[(count * 19) // 20]:.4f}, {count} pixels"
+        check_true(f"{label}: t = {expected}", (count > 1000) and (abs(median - expected) <= 0.05 * abs(expected)), spread)
+        return median
+
+
+def run_curvature(e):
+    before = e.scene_names()
+    e.call("create_scene")
+    e.scene = e.wait_new_scene(before)
+    os.makedirs(OUTPUT, exist_ok=True)
+    ball    = {"shape": "uv_sphere", "radius": 2.0, "slice_count": 64, "stack_count": 32, "motion_mode": "none"}
+    centers = {
+        "ball":   [0.0, 0.0, 0.0],
+        "scaled": [30.0, 0.0, 0.0],
+        "inward": [60.0, 0.0, 0.0],
+        "plane":  [90.0, 0.0, 0.0],
+        "box":    [120.0, 0.0, 0.0],
+        "remote": [20000.0, 0.0, 0.0],
+        "two":    [150.0, 0.0, 0.0],
+    }
+    e.scene_call("create_material", {"name": "nc_double_sided", "double_sided": True})
+    e.settle()
+    for name in ("ball", "scaled", "inward", "remote"):
+        e.scene_call("create_shape", dict(ball, name=f"nc_{name}", position=centers[name]))
+    e.scene_call("create_shape", dict(ball, name="nc_two", position=centers["two"], material_name="nc_double_sided"))
+    e.scene_call("create_shape", {"shape": "rectangle", "width": 6.0, "height": 6.0, "name": "nc_plane", "position": centers["plane"], "motion_mode": "none"})
+    e.scene_call("create_shape", {"shape": "box", "size": [3.0, 3.0, 3.0], "name": "nc_box", "position": centers["box"], "motion_mode": "none"})
+    e.settle()
+    e.scene_call("set_node_transform", {"node_name": "nc_scaled", "scale": [2.0, 2.0, 2.0]})
+    e.scene_call("select_mesh_components", {
+        "node_name": "nc_inward", "mode": "face", "facets": list(range(e.counts("nc_inward")["facets"]))
+    })
+    e.call("flip_mesh_facets")
+    e.settle()
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    images  = Curvature_images(e)
+    front   = [0.0, 0.0, 9.0]
+    oblique = [3.0, 4.0, 7.5]
+
+    print("\n[curvature] value, scale, distance")
+    ball_path = images.render("ball", centers["ball"], front)
+    images.check_sphere("radius 2 at range 1", "ball", centers["ball"], front, 0.5)
+    images.check_sphere("oblique view", "oblique", centers["ball"], oblique, 0.5)
+    images.check_sphere("twice the camera distance", "distant", centers["ball"], [0.0, 0.0, 18.0], 0.5)
+    images.check_sphere("scaled by 2", "scaled", centers["scaled"], [0.0, 0.0, 18.0], 0.25)
+    images.check_sphere("20 km from the origin", "remote", centers["remote"], front, 0.5)
+    images.check_sphere("4 MSAA samples", "msaa", centers["ball"], front, 0.5, msaa_samples=4)
+    images.check_sphere("faces turned inward (concave)", "inward", centers["inward"], front, -0.5)
+    inside = list(images.pixels("back_faces", centers["two"], [0.0, 0.0, 0.5]).values())
+    check_true("back faces of a double-sided material keep the sign of the stored normal",
+               (len(inside) == IMAGE_SIZE * IMAGE_SIZE) and (abs(statistics.median(inside) - 0.5) <= 0.025), f"median {statistics.median(inside):.4f}")
+    for name in ("plane", "box"):
+        values = images.pixels(name, centers[name], oblique).values()
+        largest = max(abs(t) for t in values)
+        check_true(f"{name}: 0 at every covered pixel, edges included", (len(values) > 1000) and (largest <= FLAT_TOLERANCE), f"largest {largest:.2e}")
+
+    print("\n[curvature] range")
+    images.check_sphere("range 2", "range_2", centers["ball"], front, 0.25, shader_debug_range=2.0)
+    clamped = disc_values(images.pixels("range_low", centers["ball"], front, shader_debug_range=0.25))
+    check_true("range 0.25: clamped to 1", min(clamped) == 1.0, f"smallest {min(clamped):.4f}")
+
+    def refused(tool, args, value):
+        try:
+            e.call(tool, dict(args, shader_debug=NORMAL_CURVATURE, shader_debug_range=value))
+        except RuntimeError as error:
+            return "shader_debug_range" in str(error)
+        return False
+
+    camera = {"scene": e.scene, "width": 16, "height": 16, "camera": {"eye": front, "target": centers["ball"]}}
+    for value in (0.0, -1.0, 1e39, "1"):
+        check_true(f"range {value!r}: refused by both tools", refused("render_scene_image", camera, value) and refused("push_shader_debug", {}, value))
+    start = e.call("push_shader_debug", {"shader_debug": NORMAL_CURVATURE})["views"]
+    kept  = [view["shader_debug_range"] for view in start]
+    e.call("push_shader_debug", {"shader_debug": NORMAL_CURVATURE, "shader_debug_range": 4.0})
+    held  = e.call("push_shader_debug", {"shader_debug": NORMAL_CURVATURE})["views"]
+    check_true("a viewport holds the pushed range", bool(held) and all(view["shader_debug_range"] == 4.0 for view in held), str(held))
+    e.call("pop_shader_debug")
+    e.call("pop_shader_debug")
+    after = e.call("push_shader_debug", {"shader_debug": NORMAL_CURVATURE})["views"]
+    check_true("pop restores the range", [view["shader_debug_range"] for view in after] == kept, str(after))
+    e.call("pop_shader_debug")
+    e.call("pop_shader_debug")
+
+    print("\n[curvature] normal edit")
+
+    def file_bytes(path):
+        with open(path, "rb") as handle:
+            return handle.read()
+
+    original = file_bytes(ball_path)
+    facets   = list(range(e.counts("nc_ball")["facets"]))
+    e.set_frames("nc_ball", facets=facets, normal=[0.0, 0.0, 1.0])
+    flat = images.pixels("edited", centers["ball"], front).values()
+    check_true("one normal for every corner reads 0", max(abs(t) for t in flat) <= FLAT_TOLERANCE, f"largest {max(abs(t) for t in flat):.2e}")
+    e.undo()
+    check_true("undo restores the image exactly", file_bytes(images.render("undone", centers["ball"], front)) == original)
+
+
 GROUPS = {
     "numeric": run_numeric,
+    "curvature": run_curvature,
 }
 
 

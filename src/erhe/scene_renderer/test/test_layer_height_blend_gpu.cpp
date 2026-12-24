@@ -88,7 +88,7 @@ TEST_F(Layer_height_blend_gpu_test, standard_variants_compile)
     std::vector<Shader_debug> debug_modes{
         Shader_debug::none, Shader_debug::terrain_checker, Shader_debug::base_color,
         Shader_debug::terrain_height_map, Shader_debug::terrain_layer_weights, Shader_debug::terrain_layer_blend_weights,
-        Shader_debug::terrain_walkability, Shader_debug::roughness, Shader_debug::vertex_color_alpha
+        Shader_debug::terrain_walkability, Shader_debug::normal_curvature, Shader_debug::roughness, Shader_debug::vertex_color_alpha
     };
     std::vector<uint32_t>     fp16_masks{0u};
     if (device().get_info().shader_float16) {

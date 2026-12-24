@@ -2157,6 +2157,12 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
     if ((shader_debug_value < 0) || (shader_debug_value >= static_cast<int>(std::size(erhe::scene_renderer::c_shader_debug_strings)))) {
         return make_error_content("render_scene_image: 'shader_debug' is out of range");
     }
+    std::string                range_error;
+    const std::optional<float> shader_debug_range_argument = parse_shader_debug_range(args, range_error);
+    if (!range_error.empty()) {
+        return make_error_content("render_scene_image: " + range_error);
+    }
+    const float shader_debug_range = shader_debug_range_argument.value_or(erhe::scene_renderer::c_shader_debug_range_default);
     // Output overdraw (doc/plans/overdraw_visualization.md O6): the counting
     // mode and the heat map's max count, with the viewport's defaults.
     Overdraw_frame overdraw{};
@@ -2422,6 +2428,7 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
             .color_format      = color_format,
             .background        = background,
             .shader_debug      = static_cast<erhe::scene_renderer::Shader_debug>(shader_debug_value),
+            .shader_debug_range = shader_debug_range,
             .shadow_debug_light = shadow_debug_light,
             .overdraw           = overdraw,
             .forward_pass_timer = m_scene_image_forward_timer.get(),
@@ -2448,6 +2455,9 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         {"navigation_depth_bias", navigation_depth_bias},
         {"navigation_span_tops", navigation_span_tops}
     };
+    if (erhe::scene_renderer::uses_shader_debug_range(static_cast<erhe::scene_renderer::Shader_debug>(shader_debug_value))) {
+        m_scene_image_header["shader_debug_range"] = shader_debug_range;
+    }
     if (background == Scene_image_background::marked) {
         m_scene_image_header["background"] = json{{"marker", "nan"}};
     }

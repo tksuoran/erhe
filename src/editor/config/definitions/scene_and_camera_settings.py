@@ -11,7 +11,7 @@ from erhe_codegen import *
 # string tokens are wanted later, they can be migrated to codegen enums
 # (the config codegen already wires the erhe_scene_renderer definitions).
 struct("Scene_and_camera_settings",
-    version=1,
+    version=2,
     short_desc="Scene and Camera Settings",
     long_desc="Per scene view persisted scene / camera selection",
     developer=False,
@@ -20,6 +20,7 @@ struct("Scene_and_camera_settings",
         field("camera_name",                     String, added_in=1, default='""', short_desc="Camera"),
         field("shadow_fit_override_camera_name", String, added_in=1, default='""', short_desc="Shadow Camera Override"),
         field("shader_debug",                    Int,    added_in=1, default="0",  short_desc="Shader Debug"),
+        field("shader_debug_range",              Float,  added_in=2, default="1.0f", short_desc="Shader Debug Range", long_desc="Value the shader debug mode shows at full color (Normal Curvature: 1 / world length)"),
         field("renderer_choice",                 Int,    added_in=1, default="0",  short_desc="Renderer"),
     ],
 )
