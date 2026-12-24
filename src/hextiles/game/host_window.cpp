@@ -756,7 +756,7 @@ void Host_window::settings_imgui()
     if (ImGui::Checkbox("Require Invitation", &is_invitation_required)) {
         set_access(is_invitation_required ? Host_access::by_invitation : Host_access::open);
     }
-    ImGui::SetItemTooltip("Only who has the invitation from the lobby can join, and the connection is encrypted. hextiles_agent can not join such a game.");
+    ImGui::SetItemTooltip("Only who has the invitation from the lobby can join, and the connection is encrypted.");
     ImGui::EndDisabled();
     if (m_settings.reach == Host_reach::forwarded_by_hand) {
         public_address_imgui();
