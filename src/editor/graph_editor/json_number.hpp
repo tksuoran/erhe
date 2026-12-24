@@ -33,7 +33,9 @@ template <typename T>
         const double whole = std::trunc(value.get<double>());
         return (whole >= static_cast<double>(std::numeric_limits<T>::min())) && (whole < std::ldexp(1.0, std::numeric_limits<T>::digits));
     } else {
-        return std::abs(value.get<double>()) <= static_cast<double>(std::numeric_limits<T>::max());
+        // A NaN and an infinity are of T too; no file has them, a live node's values can.
+        const double number = value.get<double>();
+        return !std::isfinite(number) || (std::abs(number) <= static_cast<double>(std::numeric_limits<T>::max()));
     }
 }
 

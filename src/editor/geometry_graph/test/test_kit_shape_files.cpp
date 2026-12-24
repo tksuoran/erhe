@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -506,7 +507,13 @@ TEST(Json_number, a_number_is_read_where_its_type_holds_it)
     EXPECT_FALSE(is_json_number<std::size_t>(json(two_64)));
     EXPECT_TRUE (is_json_number<float>(json(static_cast<double>(std::numeric_limits<float>::max()))));
     EXPECT_FALSE(is_json_number<float>(json(-1.0e39)));
-    EXPECT_FALSE(is_json_number<float>(json(std::numeric_limits<double>::infinity())));
+    // The evaluation snapshot passes the values of a live node through json; text gives neither.
+    EXPECT_TRUE (std::isnan(get_json_number<float>(json(std::numeric_limits<float>::quiet_NaN()))));
+    EXPECT_EQ   (get_json_number<float>(json(-std::numeric_limits<float>::infinity())), -std::numeric_limits<float>::infinity());
+    EXPECT_FALSE(is_json_number<int>(json(std::numeric_limits<double>::quiet_NaN())));
+    EXPECT_FALSE(is_json_number<int>(json(std::numeric_limits<double>::infinity())));
+    EXPECT_THROW(static_cast<void>(json::parse("1e999")), json::out_of_range);
+    EXPECT_THROW(static_cast<void>(json::parse("NaN")),   json::parse_error);
     for (const json& other : {json("1"), json(nullptr), json(true), json::array({1})}) {
         EXPECT_FALSE(is_json_number<int>(other)) << other;
     }
