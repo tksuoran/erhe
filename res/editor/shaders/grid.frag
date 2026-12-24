@@ -3,39 +3,31 @@
 
 layout(location = 0) in vec4 v_position;
 
-// Adapted from https://bgolus.medium.com/the-best-darn-grid-shader-yet-727f9278b9d8
-float PristineGrid(vec2 uv, vec2 lineWidth)
+// uv relative to the nearest line, cut off at the edges of that line
+vec2 grid_line_part(vec2 uv, vec2 line_width, out vec2 nearest_line)
 {
-    vec2 uvDDX = dFdx(uv);
-    vec2 uvDDY = dFdy(uv);
-    float epsilon = 0.00001;
-    // Clamp the derivative away from zero instead of early-outing: a
-    // tiny derivative is normal when the camera is close to the plane
-    // and a coarse level's uv changes slowly per pixel (an early-out
-    // here made the coarsest level's lines vanish on close-ups). The
-    // clamp keeps drawWidth > 0 so targetWidth / drawWidth below stays
-    // finite even for a zero derivative.
-    vec2 uvDeriv = max(
-        vec2(length(vec2(uvDDX.x, uvDDY.x)), length(vec2(uvDDX.y, uvDDY.y))),
-        vec2(epsilon)
-    );
-    bvec2 invertLine = bvec2(lineWidth.x > 0.5, lineWidth.y > 0.5);
-    vec2 targetWidth = vec2(
-        invertLine.x ? 1.0 - lineWidth.x : lineWidth.x,
-        invertLine.y ? 1.0 - lineWidth.y : lineWidth.y
-    );
-    vec2 drawWidth = clamp(targetWidth, uvDeriv, vec2(0.5));
-    vec2 lineAA = max(uvDeriv, epsilon) * 1.5;
-    vec2 gridUV = abs(fract(uv) * 2.0 - 1.0);
-    gridUV.x = invertLine.x ? gridUV.x : 1.0 - gridUV.x;
-    gridUV.y = invertLine.y ? gridUV.y : 1.0 - gridUV.y;
-    vec2 grid2 = smoothstep(drawWidth + lineAA, drawWidth - lineAA, gridUV);
+    nearest_line = floor(uv + 0.5);
+    return clamp(uv - nearest_line, -0.5 * line_width, 0.5 * line_width);
+}
 
-    grid2 *= clamp(targetWidth / drawWidth, 0.0, 1.0);
-    grid2 = mix(grid2, targetWidth, clamp(uvDeriv * 2.0 - 1.0, 0.0, 1.0));
-    grid2.x = invertLine.x ? 1.0 - grid2.x : grid2.x;
-    grid2.y = invertLine.y ? 1.0 - grid2.y : grid2.y;
-    return mix(grid2.x, 1.0, grid2.y);
+// Share of the pixel that lines at the integers of uv cover, box filtered (doc/editor/grid.md "Line coverage")
+float grid_line_coverage(vec2 uv, float line_width)
+{
+    const float filter_pixels = 1.4; // more than one pixel, so that thin lines show no steps
+    const float min_filter    = 1e-5; // in cells; a coarse level seen from close by barely changes between pixels
+    vec2 uv_dx        = dFdx(uv);
+    vec2 uv_dy        = dFdy(uv);
+    vec2 filter_width = max(filter_pixels * sqrt((uv_dx * uv_dx) + (uv_dy * uv_dy)), vec2(min_filter));
+    vec2 width        = vec2(clamp(line_width, 0.0, 1.0));
+
+    vec2 center   = uv - floor(uv + 0.5);
+    vec2 line_begin;
+    vec2 line_end;
+    vec2 part_begin = grid_line_part(center - (0.5 * filter_width), width, line_begin);
+    vec2 part_end   = grid_line_part(center + (0.5 * filter_width), width, line_end);
+    vec2 covered    = clamp((((line_end - line_begin) * width) + (part_end - part_begin)) / filter_width, 0.0, 1.0);
+
+    return 1.0 - ((1.0 - covered.x) * (1.0 - covered.y)); // the lines of the two axes overlap
 }
 
 bool intersect_plane(vec3 plane_normal, vec3 point_on_plane, vec3 ray_origin, vec3 ray_direction, out float t)
@@ -122,10 +114,10 @@ void main()
     float grid_l2_line_width = camera.cameras[c_view_index].grid_line_width[2];
     float grid_l3_cell_size  = camera.cameras[c_view_index].grid_size      [3];
     float grid_l3_line_width = camera.cameras[c_view_index].grid_line_width[3];
-    float grid_l0 = PristineGrid(uv / grid_l0_cell_size, vec2(grid_l0_line_width));
-    float grid_l1 = PristineGrid(uv / grid_l1_cell_size, vec2(grid_l1_line_width));
-    float grid_l2 = PristineGrid(uv / grid_l2_cell_size, vec2(grid_l2_line_width));
-    float grid_l3 = PristineGrid(uv / grid_l3_cell_size, vec2(grid_l3_line_width));
+    float grid_l0 = grid_line_coverage(uv / grid_l0_cell_size, grid_l0_line_width);
+    float grid_l1 = grid_line_coverage(uv / grid_l1_cell_size, grid_l1_line_width);
+    float grid_l2 = grid_line_coverage(uv / grid_l2_cell_size, grid_l2_line_width);
+    float grid_l3 = grid_line_coverage(uv / grid_l3_cell_size, grid_l3_line_width);
 
     // Composite all levels with the premultiplied "over" operator
     // (finer levels under coarser ones) so that crossing lines from

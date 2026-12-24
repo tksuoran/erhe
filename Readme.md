@@ -326,7 +326,6 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [sqlite3](https://www.sqlite.org/) | blessing | asset store database |
 | [Superluminal PerformanceAPI](https://superluminal.eu/) | BSD-2-Clause | profiler annotations |
 | [taskflow](https://github.com/taskflow/taskflow) | MIT | task-parallel worker threads |
-| [The Best Darn Grid Shader (Ben Golus)](https://bgolus.medium.com/the-best-darn-grid-shader-yet-727f9278b9d8) | no licence stated | grid rendering |
 | [tinybvh](https://github.com/jbikker/tinybvh) | MIT | CPU ray tracing |
 | [TinyExpr](https://github.com/codeplea/tinyexpr) | Zlib | property expressions |
 | [tracy](https://github.com/wolfpld/tracy) | BSD-3-Clause | profiler client |

@@ -54,6 +54,20 @@ level 0 cell) from it. `grid.frag` intersects the view ray with the plane in
 wrapped world space and takes line and label coordinates from
 `grid_from_world`.
 
+### Line coverage
+
+`grid_line_coverage()` gives the share of a pixel that one level's lines
+cover. Lines are centered on the integers of `uv` (in cells) and `w` wide, a
+fraction of a cell. Along one axis the length covered by lines up to `x` is,
+but for a constant, `A(x) = w n + clamp(x - n, -w / 2, w / 2)` with the
+nearest line `n = floor(x + 1/2)`, so the mean over a filter of width `f`
+around `x` is `(A(x + f / 2) - A(x - f / 2)) / f`. `f` is 1.4 times the width
+of the pixel, which is the length of the screen gradient of that axis of
+`uv`; a filter of one pixel shows steps on thin slanted lines. A line thinner
+than a pixel fades by its share of the pixel, and cells much smaller than a
+pixel give their mean `w`. The two axes combine as
+`1 - (1 - c_x) (1 - c_y)`, since crossing lines overlap.
+
 ## View frame
 
 `Grid::get_view_frame(camera)` returns the plane one view shows and hovers

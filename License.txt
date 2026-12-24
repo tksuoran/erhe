@@ -897,15 +897,6 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Copyright: Copyright (c) 2018-2026 Dr. Tsung-Wei Huang
         File:      LICENSE of the package
 
- * The Best Darn Grid Shader (Ben Golus)
-        Origin:    <https://bgolus.medium.com/the-best-darn-grid-shader-yet-727f9278b9d8>
-        Comes in:  copied to res/editor/shaders/grid.frag
-        Used for:  grid rendering
-        License:   no licence stated
-        Copyright: Ben Golus
-        File:      none
-        Note:      no licence stated
-
  * tinybvh
         Origin:    <https://github.com/jbikker/tinybvh>
         Comes in:  fetched by CMake (CPM); with ERHE_RAYTRACE_LIBRARY=tinybvh
