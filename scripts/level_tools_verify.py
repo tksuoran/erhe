@@ -23983,13 +23983,16 @@ def pointer_motion_along(viewport, start, end, point, direction):
     return (b * e - c * d) / (c - b * b)
 
 
+LOOSE_PIXELS = 2.15
+
+
 @gives_back_tool_settings
 def check_piece_handle_pointer_drag(editor):
     """The pointer drag of the parameter handles (doc/editor/level_tools.md "Parameter handles"): each step against the
     motion computed here from the pixels, the readout, the snap and anchor modifiers, and every end of a drag."""
     import curve_verify as cv  # noqa: E402 - frames the camera from the viewport's real size
     windows = shown_windows(editor, editor.scene_names())
-    tight, loose = 1.0e-4, 0.012  # loose: a pixel is some 5 mm in these views
+    tight = 1.0e-4
     snap = 0.1  # the Move tool's Snap Value of a fresh editor, Snap Absolute on
     scene = create_scene(editor)
     editor.call("set_active_scene", {"scene_name": scene})
@@ -24061,6 +24064,10 @@ def check_piece_handle_pointer_drag(editor):
 
     # A step: values, bounds, pose and readout are those of the motion; the release is one entry and shows the same.
     view = frame(block, [3.0, 3.0, 5.0], [0.0, 0.0, 0.0], corners)
+    eye = view["camera_world_from_camera"][12:15]
+    pixel = 2.0 * math.dist(eye, [0.0, 1.0, 0.0]) * math.tan(0.5 * view["camera_fov_y"]) / view["height"]
+    loose = LOOSE_PIXELS * pixel  # the pointer is on whole pixels, whose size goes with the window's
+    print(f"note: a pixel is {1000.0 * pixel:.2f} mm, the tolerance {1000.0 * loose:.2f} mm")
     right, left = handle_of(block, "width", "+x"), handle_of(block, "width", "-x")
     editor.call("mouse_wheel", {"x": round(right["window_position"][0]), "y": round(right["window_position"][1]), "dy": 0.0})
     editor.wait_frames()
