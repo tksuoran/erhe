@@ -5,6 +5,7 @@
 
 #include <geogram/mesh/mesh.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -255,6 +256,32 @@ TEST(Kit_mesh_builder_texcoords, planar_map_follows_the_box_table)
     expect_near(texcoord_at(slope_mesh, 0, 3), glm::vec2{0.0f, 0.0f});
     expect_near(texcoord_at(slope_mesh, 0, 2), glm::vec2{1.0f, 0.0f} / c_kit_metres_per_tile);
     expect_near(texcoord_at(slope_mesh, 0, 0), glm::vec2{0.0f, diagonal} / c_kit_metres_per_tile);
+}
+
+// The corners of a thin side, rounded far from the origin, do not turn the texture.
+TEST(Kit_mesh_builder_texcoords, a_thin_box_maps_alike_wherever_it_stands)
+{
+    using editor::Kit_box_map_mode;
+    const glm::vec3 lo{-0.5f, 0.0f, -0.3f};
+    const glm::vec3 hi{ 0.5f, 0.004f, 0.3f};
+    for (const Kit_box_map_mode mode : {Kit_box_map_mode::upright, Kit_box_map_mode::along}) {
+        for (const float degrees : {17.0f, 33.0f, 71.0f, 140.0f}) {
+            const glm::mat3 turn{glm::rotate(glm::mat4{1.0f}, glm::radians(degrees), glm::normalize(glm::vec3{0.3f, 1.0f, 0.2f}))};
+            std::array<GEO::Mesh, 2> meshes{GEO::Mesh{3, true}, GEO::Mesh{3, true}};
+            for (std::size_t k = 0; k < 2; ++k) {
+                const glm::vec3 origin = (k == 0) ? glm::vec3{0.0f} : glm::vec3{23.0f, 9.0f, -19.0f};
+                Kit_mesh_builder builder;
+                builder.add_box(editor::Kit_frame{.origin = origin, .x = turn[0], .y = turn[1], .z = turn[2]}, lo, hi, {.mode = mode});
+                builder.write(meshes[k]);
+            }
+            for (GEO::index_t facet = 0; facet < 6; ++facet) {
+                for (GEO::index_t corner = 0; corner < 4; ++corner) {
+                    SCOPED_TRACE(degrees);
+                    expect_near(texcoord_at(meshes[1], facet, corner), texcoord_at(meshes[0], facet, corner));
+                }
+            }
+        }
+    }
 }
 
 // add_mesh() takes a source's corner texture coordinate 0, splitting quads; extract_kit_slot_mesh() copies it.
