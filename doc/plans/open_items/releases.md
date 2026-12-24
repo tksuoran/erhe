@@ -13,6 +13,6 @@ and `doc/cmake_conventions.md`.
 
 ## Needs the user
 
-- Ask Andy Farnell for permission to ship the footstep patches of bfxr, or rule that Footsteppr stays out of packages
-  (D12 in `doc/plans/releases.md`).
+- After the first release: when Andy Farnell gives permission for the footstep patches, ship Footsteppr
+  (`ERHE_BFXR_FOOTSTEPPR` in the release wrappers; D12 in `doc/plans/releases.md`).
 - Start the workflow runs, read the manual, do the hands-on row of "Package test", publish the draft (step 12).

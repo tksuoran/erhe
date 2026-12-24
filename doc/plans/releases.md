@@ -213,7 +213,8 @@ Reason: two of three platforms cannot be run on a hosted runner (P14).
 
 Ruled on 2026-12-23, later ("Proceed as recommended. erhe is opensource and non commercial."): D15 as recommended;
 UnRAR inside mango, libdwarf and the CC BY-SA shader function (P18) are shipped with their notices. The footstep
-patches stay open, since nobody has given a permission for them.
+patches stay open, since nobody has given a permission for them. The user on 2026-12-24: "No response from Andy yet - we can leave
+out from initial release", so the first release ships bfxr without Footsteppr.
 
 D15. HLBFGS (P18): done, `GEOGRAM_WITH_HLBFGS` is `OFF` for every build. Reason: its non-commercial term is no part of an
 open source licence, and binds who takes erhe further. `remesh()` runs 200 Lloyd iterations in place of 5 and 30 Newton
@@ -419,7 +420,7 @@ needs 2 - 6; 8 needs 7; 9 needs 7; 11 needs 8 - 10.
   checks reach, so R14's list of directories has to be kept with P4.
 - An Ubuntu 24.04 build excludes older distributions (D6).
 - The first start of a package compiles every shader (P6): seconds for hextiles, longer for the editor.
-- An open part of D12 (the footstep patches) holds up bfxr's Footsteppr only.
+- The footstep patches of D12 hold up nothing: Footsteppr comes with a later release, when Andy Farnell gives permission.
 - Notarization later changes the bundle (hardened runtime, entitlements for the sound device and the network).
 
 ## Harness

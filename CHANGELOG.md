@@ -28,11 +28,11 @@ A sandbox for making 3D scenes. What it does and how it looks still changes, so 
 
 #### hextiles
 
-A turn based strategy game on a map of hexes, for two to four players, after PowerBattle for the Amiga.
+A turn-based strategy game on a map of hexes, for two to four players, after PowerBattle for the Amiga.
 
 - Play against bots, or with friends in the same network or over the internet. For the internet you send them an invitation.
 - Continue a game later, come back into one after a lost connection, watch bots play, and replay finished games.
-- Read the manual, with a first game to follow step by step: **Manual** in the menu.
+- Read the manual, with a first game to follow step by step: **Manual** in the menu. F1 shows the keys at any time.
 - The Battle Oracle tells how a fight between two types of units goes.
 - Editors for the map, the units and the terrain are included.
 
