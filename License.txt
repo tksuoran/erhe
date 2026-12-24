@@ -470,10 +470,10 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Origin:    <https://github.com/B-Con/crypto-algorithms>
         Comes in:  inside mango
         Used for:  AES decryption
-        License:   no licence stated
+        License:   LicenseRef-public-domain
         Copyright: Brad Conte
         File:      source/external/aes/bc_aes.h of mango
-        Note:      no licence stated in the copy
+        Note:      released into the public domain by its README, https://github.com/B-Con/crypto-algorithms
 
  * mango: BC block compression
         Origin:    <https://github.com/microsoft/DirectXTex>
@@ -503,10 +503,10 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Origin:    <https://github.com/fastfloat/fast_float>
         Comes in:  inside mango
         Used for:  number parsing
-        License:   no licence stated
-        Copyright: fast_float authors
-        File:      none
-        Note:      no licence stated in the copy
+        License:   Apache-2.0 OR MIT OR BSL-1.0
+        Copyright: Copyright (c) 2021 The fast_float authors
+        File:      cmake/licenses/MIT.txt
+        Note:      the copy states no licence; the project offers these three, the MIT text follows
 
  * mango: inflatelib
         Origin:    <https://github.com/microsoft/inflatelib>

@@ -273,11 +273,11 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [LightUSD](https://github.com/tksuoran/LightUSD) | Apache-2.0 | USD reading and writing |
 | [Line intersection (softSurfer)](https://wiki.secondlife.com/wiki/Geometric) | CC-BY-SA-3.0 | brick pattern of the texture graph |
 | [mango](https://github.com/tksuoran/mango) | Zlib | memory mapped files, image codecs |
-| [mango: AES (Brad Conte)](https://github.com/B-Con/crypto-algorithms) | no licence stated | AES decryption |
+| [mango: AES (Brad Conte)](https://github.com/B-Con/crypto-algorithms) | LicenseRef-public-domain | AES decryption |
 | [mango: BC block compression](https://github.com/microsoft/DirectXTex) | MIT | BC texture coding |
 | [mango: concurrentqueue](https://github.com/cameron314/concurrentqueue) | BSD-2-Clause OR BSL-1.0 | lock-free queue |
 | [mango: ETC coding (Google)](https://github.com/google/etc1) | Apache-2.0 | ETC texture coding |
-| [mango: fast_float](https://github.com/fastfloat/fast_float) | no licence stated | number parsing |
+| [mango: fast_float](https://github.com/fastfloat/fast_float) | Apache-2.0 OR MIT OR BSL-1.0 | number parsing |
 | [mango: inflatelib](https://github.com/microsoft/inflatelib) | MIT | deflate64 decompression |
 | [mango: lzav](https://github.com/avaneev/lzav) | MIT | compression |
 | [mango: UnRAR](https://www.rarlab.com/rar_add.htm) | LicenseRef-unRAR | RAR archive reading |
