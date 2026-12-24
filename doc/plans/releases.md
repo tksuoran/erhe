@@ -395,8 +395,10 @@ that the user starts.
 11. Done, not run on GitHub: `release.yml` (R16), `scripts/release_check.py`, "Releases" in `doc/building.md`, the changelog
     rule of `doc/README.md`. Left:
     - check: a run by hand gives nine archives and `SHA256SUMS` (with Linux alone selected, three, before step 9);
-    - `package_verify.py` has not run on a hosted macOS or Windows runner. The Windows job runs it with `--no-device`, since that
-      runner has no Vulkan driver: run the whole script on its archives on a real machine. No GPU is promised on the macOS one;
+    - the Windows and macOS jobs run `package_verify.py` with `--no-device`: the Windows runner has no Vulkan driver, and on
+      the macOS runner every run that draws ends with an abort (exit code -6, the reason is in a log that the run does not
+      show). Run the whole script on their archives on a real machine;
+    - the Metal backend aborts where it finds no usable device; the Vulkan one ends with a reason and a message box;
     - without a usable Vulkan driver a program ends with a line in its log only, so a double click shows nothing: the user
       rules whether a message box names the cause before the first release;
     - the `### Programs` group of 0.1.0 is in `CHANGELOG.md` under `[Unreleased]`: rename the section before the first tag,
@@ -448,8 +450,8 @@ package and its test, before the workflow), and in step 12 before the first tag.
 - Nothing at present.
 - Whether an unsigned bundle from a downloaded `zip` is run from a read-only translocated place on current
   macOS, which is one reason for D3: start one from the Downloads folder and read the roots in the log.
-- Whether the hosted runners allow `strace` and have a Metal or Vulkan device (R13, "Package test"): the first
-  run by hand.
+- Why the programs abort on the hosted macOS runner: no Metal device, or one without Metal 3
+  (`metal_device.cpp`); the log of a failed run is not shown.
 - Which GCC and Clang versions an Ubuntu 22.04 runner has, should D6 ask for an older floor.
 - Availability and price of Windows code signing for an individual (D5).
 - The MSVC instruction set floor (P12 is measured for clang and GCC only): `dumpbin /headers` and Jolt's options.

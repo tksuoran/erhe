@@ -437,8 +437,9 @@ What the workflow checks, with `scripts/release_check.py`:
 - before anything is built, on a tag: the tag is `v` and `project(VERSION)`, and `CHANGELOG.md` has the section of the version
   with a `### Programs` group. A tag with a suffix, such as a release candidate, is refused: a candidate is a run by hand;
 - the job "Manual" makes `manual.html` of hextiles once, on Linux, and the three package jobs give it to `package.py --manual`;
-- each package job: the test of "Testing a package" on the archives that it made, on Windows with `--no-device`, since the
-  hosted runner has no Vulkan driver: test the Windows archives of the run by hand with the whole script on a real machine;
+- each package job: the test of "Testing a package" on the archives that it made, on Windows and macOS with `--no-device`:
+  the hosted Windows runner has no Vulkan driver, and on the hosted macOS runner every run that draws ends with an abort.
+  Test the Windows and macOS archives of the run by hand with the whole script on a real machine;
 - before the draft: the nine archives and nothing else, each with the version and the commit of the tag in `erhe_package.txt`,
   and no release of the tag yet.
 
