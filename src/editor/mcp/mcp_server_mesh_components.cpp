@@ -3429,6 +3429,82 @@ auto Mcp_server::weld_mesh_normals(const erhe::geometry::Weld_action action) -> 
     return make_json_content(reply).dump();
 }
 
+auto Mcp_server::action_reset_mesh_normals_smooth(const json& args) -> std::string
+{
+    return run_normal_command(Normal_command::reset_smooth, args);
+}
+
+auto Mcp_server::action_reset_mesh_normals_flat(const json& args) -> std::string
+{
+    return run_normal_command(Normal_command::reset_flat, args);
+}
+
+auto Mcp_server::action_reset_mesh_normals_by_angle(const json& args) -> std::string
+{
+    return run_normal_command(Normal_command::reset_by_angle, args);
+}
+
+auto Mcp_server::action_flatten_mesh_normals(const json& args) -> std::string
+{
+    return run_normal_command(Normal_command::flatten, args);
+}
+
+auto Mcp_server::action_align_mesh_normals(const json& args) -> std::string
+{
+    return run_normal_command(Normal_command::align, args);
+}
+
+auto Mcp_server::action_copy_mesh_frame(const json& args) -> std::string
+{
+    return run_normal_command(Normal_command::copy, args);
+}
+
+auto Mcp_server::action_paste_mesh_normal(const json& args) -> std::string
+{
+    return run_normal_command(Normal_command::paste_normal, args);
+}
+
+auto Mcp_server::action_paste_mesh_frame(const json& args) -> std::string
+{
+    return run_normal_command(Normal_command::paste_frame, args);
+}
+
+auto Mcp_server::action_flip_mesh_handedness(const json& args) -> std::string
+{
+    return run_normal_command(Normal_command::flip_handedness, args);
+}
+
+auto Mcp_server::action_regenerate_mesh_tangents(const json& args) -> std::string
+{
+    return run_normal_command(Normal_command::regenerate_tangents, args);
+}
+
+auto Mcp_server::run_normal_command(const Normal_command command, const json& args) -> std::string
+{
+    if (m_context.operations == nullptr) {
+        return make_error_content("Operations not available");
+    }
+    // Options not given take the defaults, never the Operations window's widgets.
+    Normal_command_options options{};
+    options.reset_angle_degrees = args.value("angle", options.reset_angle_degrees);
+    const Normal_command_result result = m_context.operations->run_normal_command(command, options);
+    if (result.status == Normal_command_status::refused) {
+        return make_error_content(fmt::format("{}: {}", c_str(command), result.message));
+    }
+    if (result.status == Normal_command_status::copied) {
+        return make_json_content({{"copied", true}}).dump();
+    }
+    json reply = {
+        {"queued",          result.is_queued()},
+        {"changed_corners", result.changed_corners},
+        {"changed_meshes",  result.changed_meshes}
+    };
+    if (!result.is_queued()) {
+        reply["reason"] = result.message;
+    }
+    return make_json_content(reply).dump();
+}
+
 auto Mcp_server::query_mesh_weld_state(const json& args) -> std::string
 {
     if (m_context.mesh_component_selection_tool == nullptr) {

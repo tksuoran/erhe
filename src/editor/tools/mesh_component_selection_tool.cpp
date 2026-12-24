@@ -5163,7 +5163,7 @@ void Mesh_component_selection_tool::weld_toolbar()
 {
     using erhe::geometry::Weld_action;
     const Mesh_component_mode    mode      = m_mesh_component_selection.get_mode();
-    const erhe::imgui::Item_mode item_mode = can_weld_normals(m_context) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
+    const erhe::imgui::Item_mode item_mode = can_edit_selected_normals(m_context) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
     for (const Weld_action action : {Weld_action::weld, Weld_action::unweld}) {
         if (erhe::imgui::make_button((action == Weld_action::weld) ? "Weld" : "Unweld", item_mode)) {
             m_context.operations->weld_normals(action);

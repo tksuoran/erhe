@@ -127,6 +127,56 @@ void compute_weld_normals(
     std::vector<Corner_normal>&   out_normals
 );
 
+// Which corners of a point get one normal in a reset.
+enum class Normal_reset : unsigned int
+{
+    smooth   = 0, // the smooth normal of the point
+    flat     = 1, // each corner its facet's normal
+    by_angle = 2  // facets that meet at less than the angle across edges at the point share one
+};
+
+// The new normals of the corners (of Weld_elements::corners kind) a reset changes, ascending. The angle is in radians
+// and is read by by_angle only, which looks at all facets of each point.
+void compute_reset_normals(
+    const Geometry&               geometry,
+    Normal_style                  normal_style,
+    Normal_reset                  reset,
+    float                         angle,
+    std::span<const GEO::index_t> corners,
+    std::vector<Corner_normal>&   out_normals
+);
+
+// The unit normal of the facets of the corners, each facet once, weighted by area; empty when they name no direction.
+[[nodiscard]] auto get_area_weighted_normal(const Geometry& geometry, std::span<const GEO::index_t> corners) -> std::optional<GEO::vec3f>;
+
+// The corners that do not show the normal yet, each with it, ascending.
+void compute_set_normals(
+    const Geometry&               geometry,
+    Normal_style                  normal_style,
+    std::span<const GEO::index_t> corners,
+    const GEO::vec3f&             normal,
+    std::vector<Corner_normal>&   out_normals
+);
+
+// Same handedness, and normals and tangents that differ by rounding only.
+[[nodiscard]] auto is_same_frame(const Corner_frame& lhs, const Corner_frame& rhs) -> bool;
+
+class Corner_frame_value
+{
+public:
+    GEO::index_t corner{GEO::NO_INDEX};
+    Corner_frame frame;
+};
+
+// The frames compute_mesh_tangents() gives the corners from texture coordinate set 0 and the shown normals; those
+// that change go to out_frames, ascending. Returns how many of the corners have tangents from texture coordinates.
+[[nodiscard]] auto compute_regenerated_tangents(
+    const Geometry&                  geometry,
+    Normal_style                     normal_style,
+    std::span<const GEO::index_t>    corners,
+    std::vector<Corner_frame_value>& out_frames
+) -> std::size_t;
+
 // The stored attributes of one element; an attribute the element does not carry is empty.
 class Stored_frame
 {

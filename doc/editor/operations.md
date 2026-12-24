@@ -305,6 +305,54 @@ It is reached from the viewport toolbar (Weld, Unweld), the Operations window
 `changed_meshes` and, when nothing changed, `reason`. All of them decline without
 a live selection and while a modal component edit runs.
 
+## Normal commands
+
+`Operations::run_normal_command()` runs one command on the corners the component
+selection names (`doc/editor/mesh_component_selection.md` "The corners a selection
+names"), in Point, Corner, Edge and Face mode, over all selected meshes.
+`make_normal_command()` (`operations/normal_commands.hpp`) makes one undo entry
+with one corner frame edit per mesh primitive ("Corner frame edits"); meshes that
+share a Geometry and are not forked count as one. Corners that show the result
+already are not written, and a command that changes no corner queues nothing and
+says why. A normal edit keeps each corner's tangent, made square to the new normal.
+
+| Command | Selected corners get |
+|---------|----------------------|
+| Reset Smooth | the smooth normal of their point: the direction of the sum of the unit normals of its faces |
+| Reset Flat | the normal of their face |
+| Reset By Angle | the smooth normal of their group of the point's faces; faces that meet across an edge at the point at less than the angle (default 30 degrees) are in one group |
+| Flatten | per mesh, one normal: the area weighted average of the normals of their faces |
+| Align | one normal for all meshes: the average, in world space, of the normals they show |
+| Copy Frame | nothing; the frame of the selection (the average, made orthonormal, when corners differ) is remembered |
+| Paste Normal | the copied normal |
+| Paste Frame | the copied normal, tangent and handedness |
+| Flip Handedness | the negated handedness; normal and tangent stay |
+| Regenerate Tangents | the tangent and handedness `compute_mesh_tangents()` gives them from texture coordinate set 0 and the shown normals |
+
+The copied frame is plain world space values that `Operations` holds: it
+references no scene, mesh or Geometry. A paste takes it into the mesh's space (the
+normal through the transpose of the node's matrix, the tangent through its
+inverse), so it shows the copied directions on a turned or unevenly scaled node;
+the handedness is pasted as it is, on a mirrored node too. Where one unforked
+Geometry is selected through several nodes, the first of them gives its transform.
+
+The commands are refused without a live component selection, while a component
+edit is held, during play, and on meshes corner frame edits refuse. Regenerate
+Tangents is also refused when a mesh has no texture coordinates at its selected
+corners, Flatten and Align when the normals to average cancel out, and the paste
+commands before the first Copy Frame.
+
+The Operations window's "Normals" section holds a button per command and the angle
+of Reset By Angle. The `erhe::commands` names are `Geometry.Normals.ResetSmooth`,
+`.ResetFlat`, `.ResetByAngle`, `.Flatten`, `.Align`, `.CopyFrame`, `.PasteNormal`,
+`.PasteFrame`, `.FlipHandedness` and `.RegenerateTangents`, without default keys.
+MCP has one tool per command: `reset_mesh_normals_smooth`,
+`reset_mesh_normals_flat`, `reset_mesh_normals_by_angle` (`angle` in degrees),
+`flatten_mesh_normals`, `align_mesh_normals`, `copy_mesh_frame`,
+`paste_mesh_normal`, `paste_mesh_frame`, `flip_mesh_handedness` and
+`regenerate_mesh_tangents`. `scripts/normal_edit_verify.py` (group `commands`)
+checks them.
+
 ## Refused geometry operations
 
 `Operations::resolve_operation_items()` decides whether a geometry operation may

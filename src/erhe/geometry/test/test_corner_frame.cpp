@@ -1407,3 +1407,106 @@ TEST(Corner_frame, weld_state_covers_every_corner_once)
     }
     EXPECT_EQ(sorted(corners), get_all(geometry.get_mesh().facet_corners));
 }
+
+namespace {
+
+[[nodiscard]] auto get_reset(const Geometry& geometry, const erhe::geometry::Normal_reset reset, const float angle, const std::vector<GEO::index_t>& corners)
+    -> std::vector<erhe::geometry::Corner_normal>
+{
+    std::vector<erhe::geometry::Corner_normal> normals;
+    erhe::geometry::compute_reset_normals(geometry, Normal_style::corner_normals, reset, angle, corners, normals);
+    return normals;
+}
+
+} // anonymous namespace
+
+TEST(Corner_frame, reset_smooth_flat_and_by_angle)
+{
+    using erhe::geometry::Normal_reset;
+    Geometry geometry{"box"};
+    make_box(geometry, 1);
+    const std::vector<GEO::index_t> all    = get_all(geometry.get_mesh().facet_corners);
+    const GEO::index_t              vertex = find_vertex(geometry, GEO::vec3f{1.0f, 1.0f, 1.0f});
+    const std::vector<GEO::index_t> one    = {geometry.get_vertex_corners(vertex)[0]};
+
+    EXPECT_TRUE(get_reset(geometry, Normal_reset::flat, 0.0f, all).empty()); // flat already
+    EXPECT_TRUE(get_reset(geometry, Normal_reset::by_angle, glm::radians(30.0f), all).empty());
+
+    // One corner alone takes the normal of the whole point; the others are not written.
+    const std::vector<erhe::geometry::Corner_normal> smooth = get_reset(geometry, Normal_reset::smooth, 0.0f, one);
+    ASSERT_EQ(smooth.size(), 1u);
+    EXPECT_EQ(smooth[0].corner, one[0]);
+    expect_vector(smooth[0].normal, GEO::normalize(GEO::vec3f{1.0f, 1.0f, 1.0f}));
+    const std::vector<erhe::geometry::Corner_normal> wide = get_reset(geometry, Normal_reset::by_angle, glm::radians(100.0f), one);
+    ASSERT_EQ(wide.size(), 1u);
+    expect_vector(wide[0].normal, smooth[0].normal);
+    EXPECT_EQ(get_reset(geometry, Normal_reset::smooth, 0.0f, all).size(), all.size());
+}
+
+TEST(Corner_frame, area_weighted_normal_and_set_normals)
+{
+    Geometry geometry{"box"};
+    erhe::geometry::shapes::make_box(geometry.get_mesh(), GEO::vec3f{4.0f, 2.0f, 1.0f}, GEO::vec3i{0, 0, 0}, 1.0f);
+    process(geometry);
+    const GEO::index_t              vertex = find_vertex(geometry, GEO::vec3f{2.0f, 1.0f, 0.5f});
+    const std::span<const GEO::index_t> at = geometry.get_vertex_corners(vertex);
+    const std::vector<GEO::index_t> corners{at.begin(), at.end()};
+    const std::optional<GEO::vec3f> average = erhe::geometry::get_area_weighted_normal(geometry, corners);
+    ASSERT_TRUE(average.has_value());
+    expect_vector(average.value(), GEO::normalize(GEO::vec3f{2.0f, 4.0f, 8.0f}));
+
+    // Opposite facets of equal area name no direction.
+    const std::vector<GEO::index_t> all = get_all(geometry.get_mesh().facet_corners);
+    EXPECT_FALSE(erhe::geometry::get_area_weighted_normal(geometry, all).has_value());
+
+    std::vector<erhe::geometry::Corner_normal> normals;
+    erhe::geometry::compute_set_normals(geometry, Normal_style::corner_normals, corners, unit_y, normals);
+    EXPECT_EQ(normals.size(), 2u); // one of the three shows +Y already
+}
+
+TEST(Corner_frame, same_frame_is_exact_but_for_rounding)
+{
+    const Corner_frame frame{};
+    Corner_frame       other = frame;
+    other.normal.x = 1.0e-7f;
+    EXPECT_TRUE(erhe::geometry::is_same_frame(frame, other));
+    EXPECT_FALSE(erhe::geometry::is_same_frame(frame, erhe::geometry::flip_handedness(frame)));
+    other = erhe::geometry::set_normal(frame, GEO::normalize(GEO::vec3f{0.0f, 1.0f, 0.01f}));
+    EXPECT_FALSE(erhe::geometry::is_same_frame(frame, other));
+}
+
+TEST(Corner_frame, regenerated_tangents_follow_texture_coordinates_and_normals)
+{
+    Geometry geometry{"grid"};
+    make_grid(geometry, 2);
+    Mesh_attributes& attributes = geometry.get_attributes();
+    const GEO::Mesh& mesh       = geometry.get_mesh();
+    const std::vector<GEO::index_t> all = get_all(mesh.facet_corners);
+
+    std::vector<erhe::geometry::Corner_frame_value> frames;
+    EXPECT_EQ(erhe::geometry::compute_regenerated_tangents(geometry, Normal_style::corner_normals, all, frames), 0u);
+    EXPECT_TRUE(frames.empty());
+
+    for (const GEO::index_t corner : mesh.facet_corners) {
+        const GEO::vec3f p = get_pointf(mesh.vertices, mesh.facet_corners.vertex(corner));
+        attributes.corner_texcoord_0.set(corner, GEO::vec2f{p.z, p.x}); // u runs along +Z
+    }
+    const GEO::index_t tilted = all[0];
+    const Corner_frame frame  = erhe::geometry::set_normal(
+        erhe::geometry::resolve_corner_frame(geometry, tilted, Normal_style::corner_normals), GEO::normalize(GEO::vec3f{0.0f, 1.0f, 1.0f})
+    );
+    erhe::geometry::write_corner_frame(attributes, tilted, frame);
+
+    const std::vector<GEO::index_t> some = {tilted, all[5]};
+    EXPECT_EQ(erhe::geometry::compute_regenerated_tangents(geometry, Normal_style::corner_normals, some, frames), 2u);
+    ASSERT_EQ(frames.size(), 2u);
+    EXPECT_EQ(frames[0].corner, tilted);
+    EXPECT_EQ(frames[1].corner, all[5]);
+    expect_vector(frames[0].frame.normal, frame.normal);
+    expect_vector(frames[0].frame.tangent, GEO::normalize(GEO::vec3f{0.0f, -1.0f, 1.0f}), 1.0e-4f);
+    expect_vector(frames[1].frame.tangent, unit_z, 1.0e-4f);
+    expect_orthonormal(frames[0].frame);
+
+    // The generator ran on a copy.
+    EXPECT_TRUE(erhe::geometry::is_same_frame(erhe::geometry::resolve_corner_frame(geometry, tilted, Normal_style::corner_normals), frame));
+}

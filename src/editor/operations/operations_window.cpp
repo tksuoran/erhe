@@ -887,6 +887,16 @@ Operations::Operations(
     , m_recalculate_normals_inside_command {commands, "Geometry.Normals.RecalculateInside",  [this]() -> bool { return recalculate_normals(erhe::geometry::operation::Normal_side::inside); } }
     , m_weld_normals_command               {commands, "Geometry.Normals.Weld",               [this]() -> bool { return weld_normals(erhe::geometry::Weld_action::weld  ).is_queued(); } }
     , m_unweld_normals_command             {commands, "Geometry.Normals.Unweld",             [this]() -> bool { return weld_normals(erhe::geometry::Weld_action::unweld).is_queued(); } }
+    , m_normals_reset_smooth_command         {commands, "Geometry.Normals.ResetSmooth",         [this]() -> bool { return try_normal_command(Normal_command::reset_smooth); } }
+    , m_normals_reset_flat_command           {commands, "Geometry.Normals.ResetFlat",           [this]() -> bool { return try_normal_command(Normal_command::reset_flat); } }
+    , m_normals_reset_by_angle_command       {commands, "Geometry.Normals.ResetByAngle",        [this]() -> bool { return try_normal_command(Normal_command::reset_by_angle); } }
+    , m_normals_flatten_command              {commands, "Geometry.Normals.Flatten",             [this]() -> bool { return try_normal_command(Normal_command::flatten); } }
+    , m_normals_align_command                {commands, "Geometry.Normals.Align",               [this]() -> bool { return try_normal_command(Normal_command::align); } }
+    , m_normals_copy_command                 {commands, "Geometry.Normals.CopyFrame",           [this]() -> bool { return try_normal_command(Normal_command::copy); } }
+    , m_normals_paste_normal_command         {commands, "Geometry.Normals.PasteNormal",         [this]() -> bool { return try_normal_command(Normal_command::paste_normal); } }
+    , m_normals_paste_frame_command          {commands, "Geometry.Normals.PasteFrame",          [this]() -> bool { return try_normal_command(Normal_command::paste_frame); } }
+    , m_normals_flip_handedness_command      {commands, "Geometry.Normals.FlipHandedness",      [this]() -> bool { return try_normal_command(Normal_command::flip_handedness); } }
+    , m_normals_regenerate_tangents_command  {commands, "Geometry.Normals.RegenerateTangents",  [this]() -> bool { return try_normal_command(Normal_command::regenerate_tangents); } }
     , m_smooth_vertices_command            {commands, "Geometry.Smooth.Vertices",            [this]() -> bool { return smooth_vertices(); } }
 
     , m_generate_tangents_command {commands, "Geometry.GenerateTangents",          [this]() -> bool { generate_tangents(); return true; } }
@@ -973,6 +983,16 @@ Operations::Operations(
     commands.register_command(&m_recalculate_normals_inside_command);
     commands.register_command(&m_weld_normals_command);
     commands.register_command(&m_unweld_normals_command);
+    commands.register_command(&m_normals_reset_smooth_command);
+    commands.register_command(&m_normals_reset_flat_command);
+    commands.register_command(&m_normals_reset_by_angle_command);
+    commands.register_command(&m_normals_flatten_command);
+    commands.register_command(&m_normals_align_command);
+    commands.register_command(&m_normals_copy_command);
+    commands.register_command(&m_normals_paste_normal_command);
+    commands.register_command(&m_normals_paste_frame_command);
+    commands.register_command(&m_normals_flip_handedness_command);
+    commands.register_command(&m_normals_regenerate_tangents_command);
     commands.register_command(&m_smooth_vertices_command);
     commands.register_command(&m_generate_tangents_command );
     commands.register_command(&m_generate_frame_field_tangents_command );
@@ -1056,6 +1076,16 @@ Operations::Operations(
     commands.bind_command_to_menu(&m_recalculate_normals_inside_command,  "Geometry.Normals.Recalculate Inside");
     commands.bind_command_to_menu(&m_weld_normals_command,                "Geometry.Normals.Weld");
     commands.bind_command_to_menu(&m_unweld_normals_command,              "Geometry.Normals.Unweld");
+    commands.bind_command_to_menu(&m_normals_reset_smooth_command,       "Geometry.Normals.Reset Smooth");
+    commands.bind_command_to_menu(&m_normals_reset_flat_command,         "Geometry.Normals.Reset Flat");
+    commands.bind_command_to_menu(&m_normals_reset_by_angle_command,     "Geometry.Normals.Reset By Angle");
+    commands.bind_command_to_menu(&m_normals_flatten_command,            "Geometry.Normals.Flatten");
+    commands.bind_command_to_menu(&m_normals_align_command,              "Geometry.Normals.Align");
+    commands.bind_command_to_menu(&m_normals_copy_command,               "Geometry.Normals.Copy Frame");
+    commands.bind_command_to_menu(&m_normals_paste_normal_command,       "Geometry.Normals.Paste Normal");
+    commands.bind_command_to_menu(&m_normals_paste_frame_command,        "Geometry.Normals.Paste Frame");
+    commands.bind_command_to_menu(&m_normals_flip_handedness_command,    "Geometry.Normals.Flip Handedness");
+    commands.bind_command_to_menu(&m_normals_regenerate_tangents_command, "Geometry.Normals.Regenerate Tangents");
     commands.bind_command_to_menu(&m_smooth_vertices_command,             "Geometry.Smooth Vertices");
     commands.bind_command_to_menu(&m_dissolve_faces_command,              "Geometry.Dissolve.Faces");
     commands.bind_command_to_menu(&m_dissolve_edges_command,              "Geometry.Dissolve.Edges");
@@ -1745,7 +1775,7 @@ void Operations::imgui()
         for (const erhe::geometry::Weld_action action : {erhe::geometry::Weld_action::weld, erhe::geometry::Weld_action::unweld}) {
             const char* const label = (action == erhe::geometry::Weld_action::weld) ? "Weld Normals" : "Unweld Normals";
             if (visible(label)) {
-                if (make_button(label, can_weld_normals(m_context) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled, button_size)) {
+                if (make_button(label, can_edit_selected_normals(m_context) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled, button_size)) {
                     weld_normals(action);
                 }
                 if (ImGui::IsItemHovered()) {
@@ -1765,6 +1795,42 @@ void Operations::imgui()
             ImGui::SliderInt  ("Repeat",    &m_smooth_vertices_options.repeat, 1, 100);
             ImGui::PopID();
         }
+    }
+
+    if (section("Normals")) {
+        const Play_gate_scope play_gate{operation_stack, play_hold, "Normals", Play_gate_extent::group};
+        const auto normal_button = [&](const Normal_command command) {
+            const char* const label = c_str(command);
+            const char* const shown =
+                (command == Normal_command::reset_smooth)   ? "Reset Smooth" :
+                (command == Normal_command::reset_flat)     ? "Reset Flat"   :
+                (command == Normal_command::reset_by_angle) ? "Reset By Angle" : label;
+            if (!visible(shown)) {
+                return;
+            }
+            const bool is_paste   = (command == Normal_command::paste_normal) || (command == Normal_command::paste_frame);
+            const bool is_enabled = can_edit_selected_normals(m_context) && (!is_paste || m_copied_frame.has_value());
+            if (make_button(shown, is_enabled ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled, button_size)) {
+                run_normal_command(command);
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", get_tooltip(command));
+            }
+            if (command == Normal_command::reset_by_angle) {
+                ImGui::SetNextItemWidth(button_size.x);
+                ImGui::DragFloat("##reset_angle", &m_normal_command_options.reset_angle_degrees, 0.5f, 0.0f, 180.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
+            }
+        };
+        normal_button(Normal_command::reset_smooth);
+        normal_button(Normal_command::reset_flat);
+        normal_button(Normal_command::reset_by_angle);
+        normal_button(Normal_command::flatten);
+        normal_button(Normal_command::align);
+        normal_button(Normal_command::copy);
+        normal_button(Normal_command::paste_normal);
+        normal_button(Normal_command::paste_frame);
+        normal_button(Normal_command::flip_handedness);
+        normal_button(Normal_command::regenerate_tangents);
     }
 
     if (section("Transform & Joints")) {
@@ -3592,6 +3658,30 @@ auto Operations::weld_normals(const erhe::geometry::Weld_action action) -> Norma
         log_operations->info("{}: {}", c_str(action), result.message);
     }
     return result;
+}
+
+auto Operations::run_normal_command(const Normal_command command, const Normal_command_options& options) -> Normal_command_result
+{
+    Normal_command_result result = make_normal_command(m_context, command, options, m_copied_frame);
+    if (result.is_queued() && (m_context.operation_stack->queue(result.operation) == Operation_outcome::refused)) {
+        result.status  = Normal_command_status::refused;
+        result.message = result.operation->get_error();
+    }
+    if (!result.message.empty()) {
+        log_operations->info("{}: {}", c_str(command), result.message);
+    }
+    return result;
+}
+
+auto Operations::run_normal_command(const Normal_command command) -> Normal_command_result
+{
+    return run_normal_command(command, m_normal_command_options);
+}
+
+auto Operations::try_normal_command(const Normal_command command) -> bool
+{
+    const Normal_command_status status = run_normal_command(command).status;
+    return (status == Normal_command_status::queued) || (status == Normal_command_status::copied);
 }
 
 auto Operations::smooth_vertices() -> bool

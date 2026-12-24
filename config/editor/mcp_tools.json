@@ -12604,6 +12604,91 @@
     "name": "unweld_mesh_normals"
   },
   {
+    "description": "Give each selected corner the smooth normal of its point. Acts on the corners the live mesh component selection names, one undo entry (doc/editor/operations.md \"Normal commands\"). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "reset_mesh_normals_smooth"
+  },
+  {
+    "description": "Give each selected corner the normal of its face. Acts on the corners the live mesh component selection names, one undo entry (doc/editor/operations.md \"Normal commands\"). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "reset_mesh_normals_flat"
+  },
+  {
+    "description": "Recompute the selected corners' normals: faces of a point that meet at less than angle degrees share one. Acts on the corners the live mesh component selection names, one undo entry (doc/editor/operations.md \"Normal commands\"). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change.",
+    "inputSchema": {
+      "properties": {
+        "angle": {
+          "description": "Degrees in [0, 180] (default 30)",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "name": "reset_mesh_normals_by_angle"
+  },
+  {
+    "description": "Give the selected corners of each mesh the area weighted average normal of their faces. Acts on the corners the live mesh component selection names, one undo entry (doc/editor/operations.md \"Normal commands\"). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "flatten_mesh_normals"
+  },
+  {
+    "description": "Give all selected corners the average of their current normals, averaged in world space. Acts on the corners the live mesh component selection names, one undo entry (doc/editor/operations.md \"Normal commands\"). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "align_mesh_normals"
+  },
+  {
+    "description": "Remember the frame of the selected corners (the average when they differ) in world space, for paste_mesh_normal and paste_mesh_frame. Changes nothing; returns copied.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "copy_mesh_frame"
+  },
+  {
+    "description": "Give all selected corners the copied normal; each keeps its tangent, made square. Acts on the corners the live mesh component selection names, one undo entry (doc/editor/operations.md \"Normal commands\"). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "paste_mesh_normal"
+  },
+  {
+    "description": "Give all selected corners the copied normal, tangent and handedness. Acts on the corners the live mesh component selection names, one undo entry (doc/editor/operations.md \"Normal commands\"). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "paste_mesh_frame"
+  },
+  {
+    "description": "Negate the handedness of the selected corners; normal and tangent stay. Acts on the corners the live mesh component selection names, one undo entry (doc/editor/operations.md \"Normal commands\"). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "flip_mesh_handedness"
+  },
+  {
+    "description": "Recompute the tangents of the selected corners from texture coordinate set 0 and the shown normals. An error when a mesh has no texture coordinates there. Acts on the corners the live mesh component selection names, one undo entry (doc/editor/operations.md \"Normal commands\"). Returns queued, changed_corners, changed_meshes, and reason when nothing had to change.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "regenerate_mesh_tangents"
+  },
+  {
     "description": "Read which corners of each point are welded (their normals agree) and which edges are hard, as the Corner and Edge modes draw them (doc/editor/mesh_component_selection.md \"Welded corners and hard edges\"). points lists per vertex its groups of corners, one marker each in Corner mode; hard_edges lists vertex pairs. Give vertices to read those points and the hard edges at them; required for a mesh of more than 4096 corners.",
     "inputSchema": {
       "properties": {

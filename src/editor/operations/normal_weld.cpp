@@ -110,7 +110,7 @@ auto get_normal_weld_tooltip(const Weld_action action, const Mesh_component_mode
     }
 }
 
-auto can_weld_normals(const App_context& context) -> bool
+auto can_edit_selected_normals(const App_context& context) -> bool
 {
     return
         (context.mesh_component_selection != nullptr) &&
@@ -122,7 +122,7 @@ auto can_weld_normals(const App_context& context) -> bool
 auto make_normal_weld_operation(App_context& context, const Weld_action action) -> Normal_weld_result
 {
     Normal_weld_result result{};
-    if (!can_weld_normals(context)) {
+    if (!can_edit_selected_normals(context)) {
         result.message = "needs a live selection in Point, Corner, Edge or Face mode, and no running component edit";
         return result;
     }

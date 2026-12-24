@@ -69,6 +69,8 @@ namespace erhe::scene_renderer {
 
 namespace editor {
 
+enum class Normal_command : unsigned int;
+
 enum class Prepare_target : unsigned int; // parsers/gltf.hpp
 enum class Prepared_drop : unsigned int; // assets/prepared_status.hpp
 enum class Scene_save_job : unsigned int; // scene/scene_save_service.hpp
@@ -669,6 +671,17 @@ private:
     auto action_weld_mesh_normals             (const nlohmann::json& args) -> std::string;
     auto action_unweld_mesh_normals           (const nlohmann::json& args) -> std::string;
     auto weld_mesh_normals                    (erhe::geometry::Weld_action action) -> std::string;
+    auto action_reset_mesh_normals_smooth     (const nlohmann::json& args) -> std::string;
+    auto action_reset_mesh_normals_flat       (const nlohmann::json& args) -> std::string;
+    auto action_reset_mesh_normals_by_angle   (const nlohmann::json& args) -> std::string;
+    auto action_flatten_mesh_normals          (const nlohmann::json& args) -> std::string;
+    auto action_align_mesh_normals            (const nlohmann::json& args) -> std::string;
+    auto action_copy_mesh_frame               (const nlohmann::json& args) -> std::string;
+    auto action_paste_mesh_normal             (const nlohmann::json& args) -> std::string;
+    auto action_paste_mesh_frame              (const nlohmann::json& args) -> std::string;
+    auto action_flip_mesh_handedness          (const nlohmann::json& args) -> std::string;
+    auto action_regenerate_mesh_tangents      (const nlohmann::json& args) -> std::string;
+    auto run_normal_command                   (Normal_command command, const nlohmann::json& args) -> std::string;
     auto query_mesh_weld_state                (const nlohmann::json& args) -> std::string;
     auto query_mesh_frame_vectors             (const nlohmann::json& args) -> std::string;
     auto action_set_mesh_frame_vector_display (const nlohmann::json& args) -> std::string;

@@ -18,6 +18,7 @@
 #include <vector>
 #include "scene/scene_builder.hpp"
 #include "operations/mesh_operation.hpp"
+#include "operations/normal_commands.hpp"
 #include "operations/normal_weld.hpp"
 #include "erhe_geometry/corner_frame.hpp"
 #include "erhe_geometry/operation/dissolve.hpp"
@@ -339,6 +340,11 @@ public:
     // Welds or unwelds the normals of the component selection's corners (doc/editor/operations.md "Weld and unweld").
     auto weld_normals(erhe::geometry::Weld_action action) -> Normal_weld_result;
 
+    // Runs a normal command on the component selection and queues its undo entry.
+    auto run_normal_command(Normal_command command, const Normal_command_options& options) -> Normal_command_result;
+    auto run_normal_command(Normal_command command) -> Normal_command_result; // with the window's options
+    auto try_normal_command(Normal_command command) -> bool;                  // true when it queued or copied
+
     // Runs `operation`, a call of an operation above, and returns why resolve_operation_items() refused it; empty when it did not.
     auto run_reporting_refusal(const std::function<void()>& operation) -> std::string;
 
@@ -555,6 +561,19 @@ private:
     erhe::commands::Lambda_command m_recalculate_normals_inside_command;
     erhe::commands::Lambda_command m_weld_normals_command;
     erhe::commands::Lambda_command m_unweld_normals_command;
+    erhe::commands::Lambda_command m_normals_reset_smooth_command;
+    erhe::commands::Lambda_command m_normals_reset_flat_command;
+    erhe::commands::Lambda_command m_normals_reset_by_angle_command;
+    erhe::commands::Lambda_command m_normals_flatten_command;
+    erhe::commands::Lambda_command m_normals_align_command;
+    erhe::commands::Lambda_command m_normals_copy_command;
+    erhe::commands::Lambda_command m_normals_paste_normal_command;
+    erhe::commands::Lambda_command m_normals_paste_frame_command;
+    erhe::commands::Lambda_command m_normals_flip_handedness_command;
+    erhe::commands::Lambda_command m_normals_regenerate_tangents_command;
+
+    Normal_command_options                      m_normal_command_options{};
+    std::optional<erhe::geometry::Corner_frame> m_copied_frame{}; // world space values, no scene reference
     erhe::commands::Lambda_command m_smooth_vertices_command;
 
     // Dissolve options edited in the Operations window "Components" section and

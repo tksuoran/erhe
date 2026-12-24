@@ -38,8 +38,8 @@ public:
 // What the action does to the selection of `mode`.
 [[nodiscard]] auto get_normal_weld_tooltip(erhe::geometry::Weld_action action, Mesh_component_mode mode) -> const char*;
 
-// A live selection in a mesh component mode, and no modal component edit running.
-[[nodiscard]] auto can_weld_normals(const App_context& context) -> bool;
+// A live selection in a mesh component mode and no held component edit: what weld and the normal commands need.
+[[nodiscard]] auto can_edit_selected_normals(const App_context& context) -> bool;
 
 // Welds or unwelds the corners of the component selection, following the geometry edit mode for a shared Geometry.
 [[nodiscard]] auto make_normal_weld_operation(App_context& context, erhe::geometry::Weld_action action) -> Normal_weld_result;

@@ -39,9 +39,12 @@ Groups (--only <group>, repeatable; default: all):
     properties the "Selected Elements" rows of the Properties window (doc/editor/properties_window.md "Selected elements"):
               shown with the selection, equal and mixed values, typed and dragged values against the Geometry and the GPU,
               one undo entry, Escape, refused input, two meshes, a brush instance in Fork mode, an image
+    commands  the normal commands (doc/editor/operations.md "Normal commands"): each against frames computed here from the
+              positions, several meshes, turned, unevenly scaled and mirrored nodes, Fork and Shared, undo and redo, one
+              undo entry, nothing to change, refusals, a button of the Operations window
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only held] [--only tip] [--only frame_gizmo] [--only properties]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only held] [--only tip] [--only frame_gizmo] [--only properties] [--only commands]
 
 Exit code 0 when every check passes.
 """
@@ -4444,6 +4447,409 @@ def run_properties(e):
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
+NK_BOX    = "nk_box"     # 2 x 1 x 0.5, so its faces differ in area
+NK_BALL   = "nk_ball"    # point_normals until a command edits it
+NK_SLANT  = "nk_slant"   # rotated, scaled unevenly
+NK_MIRROR = "nk_mirror"  # mirrored
+NK_BARE   = "nk_bare"    # without texture coordinates
+NK_BRUSH  = "nk_brush"   # with a second instance, turned differently
+NK_TWIN   = "nk_brush_twin"
+
+# translation, rotation_xyzw, scale
+NK_POSES = {
+    NK_BOX:    ([0.0, 0.0, 0.0],  quaternion(normalized([1.0, 2.0, 0.5]), 35.0), [1.0, 1.0, 1.0]),
+    NK_BALL:   ([4.0, 0.0, 0.0],  quaternion(normalized([0.0, 1.0, 1.0]), 70.0), [1.0, 1.0, 1.0]),
+    NK_SLANT:  ([8.0, 0.0, 0.0],  quaternion(normalized([2.0, 1.0, 1.0]), 50.0), [1.0, 0.5, 1.6]),
+    NK_MIRROR: ([12.0, 0.0, 0.0], quaternion(normalized([0.0, 0.0, 1.0]), 25.0), [-1.0, 0.7, 1.3]),
+    NK_BARE:   ([16.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0],                          [1.0, 1.0, 1.0]),
+}
+
+
+def conjugate(q):
+    return [-q[0], -q[1], -q[2], q[3]]
+
+
+def vector_to_world(node, v):
+    _, q, s = NK_POSES[node]
+    return rotated(q, [a * b for a, b in zip(v, s)])
+
+
+def normal_to_world(node, n):
+    _, q, s = NK_POSES[node]
+    return normalized(rotated(q, [a / b for a, b in zip(n, s)]))
+
+
+def normal_to_node(node, n):
+    _, q, s = NK_POSES[node]
+    return normalized([a * b for a, b in zip(rotated(conjugate(q), n), s)])
+
+
+def vector_to_node(node, v):
+    _, q, s = NK_POSES[node]
+    return normalized([a / b for a, b in zip(rotated(conjugate(q), v), s)])
+
+
+def total(vectors):
+    return [sum(v[axis] for v in vectors) for axis in range(3)]
+
+
+def square(tangent, normal):
+    return normalized([t - dot(tangent, normal) * n for t, n in zip(tangent, normal)])
+
+
+def with_normal(frame, normal):
+    """A normal edit: the tangent is made square to the new normal, the handedness stays."""
+    normal = normalized(normal)
+    return (normal, square(frame[1], normal), frame[2])
+
+
+def same_frame(a, b):
+    return (angle(a[0], b[0]) < 0.05) and (angle(a[1], b[1]) < 0.05) and (a[2] == b[2])
+
+
+class Command_mesh:
+    """A node's topology and face normals from its positions."""
+
+    def __init__(self, e, node):
+        self.e, self.node, self.topology = e, node, Topology(e, node)
+        positions = e.positions(node)
+        self.area, self.point_corners = [], {}
+        for corners, vertices in self.topology.facets:
+            ring = [positions[v] for v in vertices]
+            self.area.append(total([cross(a, b) for a, b in zip(ring, ring[1:] + ring[:1])]))
+        self.flat = [normalized(a) for a in self.area]
+        for corner, vertex in sorted(self.topology.corner_vertex.items()):
+            self.point_corners.setdefault(vertex, []).append(corner)
+        self.positions = positions
+
+    def frames(self):
+        return {x["corner"]: (x["normal"], x["tangent"], x["handedness"]) for x in self.e.all_frames(self.node)["corners"]}
+
+    def flat_of(self, corner):
+        return self.flat[self.topology.corner_facet[corner]]
+
+    def smooth_of(self, corner):
+        return normalized(total([self.flat_of(c) for c in self.point_corners[self.topology.corner_vertex[corner]]]))
+
+    def by_angle_of(self, corner, degrees):
+        """The normal of the faces of the corner's point joined across edges at the point that meet at less than the angle."""
+        topology, vertex = self.topology, self.topology.corner_vertex[corner]
+        group = {corner}
+        while True:
+            edges = set().union(*(topology.corner_edges[c] for c in group))
+            more = {
+                other for other in self.point_corners[vertex]
+                if (other not in group) and any(
+                    (edge in edges) and (angle(self.flat_of(other), self.flat_of(c)) < degrees)
+                    for c in group for edge in topology.corner_edges[other] & topology.corner_edges[c]
+                )
+            }
+            if not more:
+                return normalized(total([self.flat_of(c) for c in group]))
+            group |= more
+
+
+def run_command(e, label, tool, name, expected, args=None, act=None, changed_meshes=None):
+    """expected: {mesh: {corner: frame}} of the corners the command may change; every other corner keeps its frame."""
+    before     = {m: m.frames() for m in expected}
+    attributes = {m: e.attributes(m.node) for m in expected}
+    gpu        = {m: e.gpu(m.node) for m in expected}
+    entries    = e.undo_entries()
+    reply = act() if act else e.call(tool, args or {})
+    e.settle()
+    changed = {m: [c for c, f in expected[m].items() if not same_frame(f, before[m][c])] for m in expected}
+    count   = sum(len(c) for c in changed.values())
+    if not act:
+        meshes = sum(bool(c) for c in changed.values()) if changed_meshes is None else changed_meshes
+        check_true(f"{label}: queued for the corners that change", reply["queued"] and (reply["changed_corners"] == count) and (reply["changed_meshes"] == meshes), f"{reply}, expected {count} on {meshes}")
+    after = {m: m.frames() for m in expected}
+    wrong = [(m.node, c) for m in expected for c in after[m] if not same_frame(after[m][c], expected[m].get(c, before[m][c]))]
+    check_true(f"{label}: the frames of every corner", (not wrong) and (count > 0), f"{count} change, wrong: {wrong[:4]}")
+    check_true(f"{label}: one undo entry", (len(e.undo_entries()) == len(entries) + 1) and (name in e.undo_entries()[-1]), str(e.undo_entries()[len(entries):]))
+    after_attributes = {m: e.attributes(m.node) for m in expected}
+    after_gpu        = {m: e.gpu(m.node) for m in expected}
+    e.undo()
+    check_true(f"{label}: undo exact", all((e.attributes(m.node) == attributes[m]) and (gpu_bytes(e.gpu(m.node)) == gpu_bytes(gpu[m])) for m in expected))
+    e.redo()
+    check_true(f"{label}: redo exact", all((e.attributes(m.node) == after_attributes[m]) and (gpu_bytes(e.gpu(m.node)) == gpu_bytes(after_gpu[m])) for m in expected))
+
+
+def unchanged_command(e, label, tool, args=None, text="nothing to change"):
+    entries = e.undo_entries()
+    reply = e.call(tool, args or {})
+    e.settle()
+    check_true(f"{label}: nothing to change queues nothing", (not reply["queued"]) and (text in reply["reason"]) and (e.undo_entries() == entries), str(reply))
+
+
+def refused_command(e, label, tool, text, args=None):
+    entries = e.undo_entries()
+    check_refused(label, lambda: e.call(tool, args or {}), text)
+    e.settle()
+    check_true(f"refused: {label}: no undo entry", e.undo_entries() == entries)
+
+
+def normals_of(mesh, corners, normal_of):
+    frames = mesh.frames()
+    return {c: with_normal(frames[c], normal_of(c)) for c in corners}
+
+
+def commands_reset(e, box, ball):
+    print("\n[commands] Reset: smooth, flat, by angle")
+    every = box.topology.all["corner"]
+    select(e, NK_BOX, "vertex", box.topology.all["vertex"])
+    unchanged_command(e, "flat on a hard edged box", "reset_mesh_normals_flat")
+    unchanged_command(e, "by 30 degrees on a box", "reset_mesh_normals_by_angle")
+
+    point = box.point_corners[0]
+    select(e, NK_BOX, "corner", {point[0]})
+    run_command(e, "smooth, one corner", "reset_mesh_normals_smooth", "Reset Normals Smooth", {box: normals_of(box, [point[0]], box.smooth_of)})
+    run_command(e, "flat, one corner", "reset_mesh_normals_flat", "Reset Normals Flat", {box: normals_of(box, [point[0]], box.flat_of)})
+    select(e, NK_BOX, "vertex", box.topology.all["vertex"])
+    run_command(e, "by 100 degrees, a box", "reset_mesh_normals_by_angle", "Reset Normals By Angle", {box: normals_of(box, every, box.smooth_of)}, args={"angle": 100.0})
+    run_command(e, "by the default angle, a welded box", "reset_mesh_normals_by_angle", "Reset Normals By Angle", {box: normals_of(box, every, box.flat_of)})
+    refused_command(e, "an angle of 200", "reset_mesh_normals_by_angle", "[0, 180]", {"angle": 200.0})
+
+    check_true("the sphere shows point normals", e.all_frames(NK_BALL)["normal_style"] == "point_normals")
+    select(e, NK_BALL, "vertex", ball.topology.all["vertex"])
+    all_corners = ball.topology.all["corner"]
+    degrees = 26.0  # joins across the rings of the sphere, not across its slices at the equator
+    expected = normals_of(ball, all_corners, lambda c: ball.by_angle_of(c, degrees))
+    groups = {len({tuple(round(x, 4) for x in expected[c][0]) for c in corners}) for corners in ball.point_corners.values()}
+    check_true("this angle splits some points and not others", (1 in groups) and (max(groups) > 1), str(sorted(groups)))
+    run_command(e, "by 26 degrees, a sphere", "reset_mesh_normals_by_angle", "Reset Normals By Angle", {ball: expected}, args={"angle": degrees})
+    run_command(e, "flat, a sphere", "reset_mesh_normals_flat", "Reset Normals Flat", {ball: normals_of(ball, all_corners, ball.flat_of)})
+    run_command(e, "smooth, a faceted sphere", "reset_mesh_normals_smooth", "Reset Normals Smooth", {ball: normals_of(ball, all_corners, ball.smooth_of)})
+    unchanged_command(e, "smooth on a smooth sphere", "reset_mesh_normals_smooth")
+
+
+def commands_flatten(e, box, ball):
+    print("\n[commands] Flatten: two meshes")
+    large = max(range(len(box.area)), key=lambda f: math.dist(box.area[f], [0.0, 0.0, 0.0]))
+    other = next(f for f in range(len(box.area)) if (abs(dot(box.flat[f], box.flat[large])) < 0.5))
+    faces = {box: {large, other}, ball: {0, 1}}
+    select(e, NK_BOX, "face", faces[box])
+    select(e, NK_BALL, "face", faces[ball], extend=True)
+    expected = {}
+    for mesh, facets in faces.items():
+        normal = total([mesh.area[f] for f in facets])
+        expected[mesh] = normals_of(mesh, mesh.topology.named("face", facets), lambda _: normal)
+    check_true("the average is weighted by area", angle(total([box.area[f] for f in faces[box]]), total([box.flat[f] for f in faces[box]])) > 5.0)
+    run_command(e, "two meshes", "flatten_mesh_normals", "Flatten Normals", expected)
+    unchanged_command(e, "flatten again", "flatten_mesh_normals")
+    e.undo()
+
+
+def commands_align(e, box, slant):
+    print("\n[commands] Align: one normal in the world, over two turned nodes")
+    picked = {box: box.point_corners[0][:2], slant: [slant.point_corners[1][0]]}
+    select(e, NK_BOX, "corner", set(picked[box]))
+    select(e, NK_SLANT, "corner", set(picked[slant]), extend=True)
+    world = normalized(total([normal_to_world(m.node, m.frames()[c][0]) for m, corners in picked.items() for c in corners]))
+    expected = {m: normals_of(m, corners, lambda _: normal_to_node(m.node, world)) for m, corners in picked.items()}
+    run_command(e, "two meshes", "align_mesh_normals", "Align Normals", expected)
+    unchanged_command(e, "align again", "align_mesh_normals")
+    e.undo()
+
+
+def commands_copy_paste(e, box, slant, mirror):
+    print("\n[commands] Copy and Paste")
+    source = box.point_corners[0]  # three faces: three different frames
+    select(e, NK_BOX, "corner", set(source))
+    frames = box.frames()
+    normal  = normalized(total([normal_to_world(NK_BOX, frames[c][0]) for c in source]))
+    tangent = square(total([normalized(vector_to_world(NK_BOX, frames[c][1])) for c in source]), normal)
+    handedness = 1.0 if sum(frames[c][2] for c in source) >= 0 else -1.0
+    entries, attributes = e.undo_entries(), e.attributes(NK_BOX)
+    reply = e.call("copy_mesh_frame")
+    e.settle()
+    check_true("copy changes nothing", reply["copied"] and (e.undo_entries() == entries) and (e.attributes(NK_BOX) == attributes), str(reply))
+
+    target = slant.point_corners[2]
+    select(e, NK_SLANT, "corner", set(target))
+    local_normal = normal_to_node(NK_SLANT, normal)
+    before = slant.frames()
+    run_command(e, "paste normal on a turned, unevenly scaled node", "paste_mesh_normal", "Paste Normal", {slant: {c: with_normal(before[c], local_normal) for c in target}})
+    pasted = (local_normal, square(vector_to_node(NK_SLANT, tangent), local_normal), handedness)
+    run_command(e, "paste frame on it", "paste_mesh_frame", "Paste Frame", {slant: {c: pasted for c in target}})
+    check_true("the pasted frame shows the copied normal in the world", angle(normal_to_world(NK_SLANT, slant.frames()[target[0]][0]), normal) < 0.05)
+    unchanged_command(e, "paste frame again", "paste_mesh_frame")
+    unchanged_command(e, "paste normal again", "paste_mesh_normal")
+    e.undo()
+    e.undo()
+
+    print("\n[commands] a mirrored frame")
+    corner = box.point_corners[3][0]
+    frame = box.frames()[corner]
+    e.set_frames(NK_BOX, corners=[corner], normal=frame[0], tangent=frame[1], handedness=-1)
+    select(e, NK_BOX, "corner", {corner})
+    e.call("copy_mesh_frame")
+    # The clipboard holds values: the source can change afterwards.
+    e.set_frames(NK_BOX, corners=[corner], normal=[0.0, 1.0, 0.0], tangent=[1.0, 0.0, 0.0], handedness=1)
+    target = mirror.point_corners[0]
+    select(e, NK_MIRROR, "vertex", {0})
+    local_normal = normal_to_node(NK_MIRROR, normal_to_world(NK_BOX, frame[0]))
+    pasted = (local_normal, square(vector_to_node(NK_MIRROR, normalized(vector_to_world(NK_BOX, frame[1]))), local_normal), -1.0)
+    run_command(e, "paste a handedness -1 frame on a mirrored node", "paste_mesh_frame", "Paste Frame", {mirror: {c: pasted for c in target}})
+    for _ in range(3):
+        e.undo()
+
+
+def commands_flip(e, box):
+    print("\n[commands] Flip Handedness, the Operations window's button")
+    corners = box.point_corners[1]
+    select(e, NK_BOX, "corner", set(corners))
+    frames = box.frames()
+    flipped = {box: {c: (frames[c][0], frames[c][1], -frames[c][2]) for c in corners}}
+    run_command(e, "flip", "flip_mesh_handedness", "Flip Handedness", flipped)
+    e.undo()
+
+    def click():
+        e.call("set_window_visibility", {"title": "Operations", "visible": True, "focus": True})
+        e.call("wait_frames", {"frames": 3})
+        e.call("imgui_scroll_to_item", {"window": "Operations", "label": "Flip Handedness"})
+        e.call("wait_frames", {"frames": 2})
+        e.call("imgui_click", {"window": "Operations", "label": "Flip Handedness"})
+        e.call("wait_frames", {"frames": 2})
+
+    run_command(e, "the button", None, "Flip Handedness", flipped, act=click)
+    e.undo()
+
+
+def commands_regenerate(e, box, bare):
+    print("\n[commands] Regenerate Tangents")
+    facet = 0
+    corners, vertices = box.topology.facets[facet]
+    values = e.scene_call("get_mesh_attribute_values", {"node_name": NK_BOX, "domain": "corner", "indices": corners, "attributes": ["corner_texcoord_0"]})["elements"]
+    uv = [x["attributes"]["corner_texcoord_0"]["value"] for x in values]
+    p = [box.positions[v] for v in vertices]
+    e1, e2 = [[a - b for a, b in zip(p[i], p[0])] for i in (1, 2)]
+    d1, d2 = [(uv[i][0] - uv[0][0], -(uv[i][1] - uv[0][1])) for i in (1, 2)]
+    det = d1[0] * d2[1] - d1[1] * d2[0]
+    along_u = [(a * d2[1] - b * d1[1]) / det for a, b in zip(e1, e2)]
+    along_v = [(b * d1[0] - a * d2[0]) / det for a, b in zip(e1, e2)]
+
+    # A tilted normal and a tangent that has nothing to do with the texture coordinates.
+    edited = corners[:2]
+    normal = normalized([a + 0.3 * b for a, b in zip(box.flat[facet], normalized(along_v))])
+    skew = square([a + b for a, b in zip(normalized(along_u), normalized(along_v))], normal)
+    e.set_frames(NK_BOX, corners=edited, normal=normal, tangent=skew, handedness=1)
+    tangent = square(along_u, normal)
+    handedness = 1.0 if dot(cross(normal, tangent), along_v) > 0 else -1.0
+    select(e, NK_BOX, "corner", set(edited))
+    run_command(e, "from the texture coordinates and the normals", "regenerate_mesh_tangents", "Regenerate Tangents", {box: {c: (normal, tangent, handedness) for c in edited}})
+    unchanged_command(e, "regenerate again", "regenerate_mesh_tangents")
+    e.undo()
+    e.undo()
+
+    every = sorted(bare.topology.all["corner"])
+    e.scene_call("set_mesh_attribute_values", {"node_name": NK_BARE, "attribute": "corner_texcoord_0", "elements": every, "clear": True})
+    e.scene_call("set_mesh_attribute_values", {"node_name": NK_BARE, "attribute": "vertex_texcoord_0", "elements": sorted(bare.topology.all["vertex"]), "clear": True})
+    e.settle()
+    select(e, NK_BOX, "corner", set(edited))
+    select(e, NK_BARE, "corner", {0}, extend=True)
+    attributes = e.attributes(NK_BOX)
+    refused_command(e, "a mesh without texture coordinates", "regenerate_mesh_tangents", "no texture coordinates")
+    check_true("and the other mesh is untouched", e.attributes(NK_BOX) == attributes)
+
+
+def commands_shared(e):
+    print("\n[commands] a shared Geometry: Fork and Shared")
+    mesh, twin = Command_mesh(e, NK_BRUSH), Command_mesh(e, NK_TWIN)
+    face = mesh.topology.facets[0][0]
+    try:
+        for edit_mode in ("fork", "shared"):
+            e.call("set_transform_mode", {"geometry_edit_mode": edit_mode})
+            select(e, NK_BRUSH, "face", {0})
+            frames, start = mesh.frames(), {n: e.gpu(n) for n in (NK_BRUSH, NK_TWIN)}
+            run_command(e, edit_mode, "reset_mesh_normals_by_angle", "Reset Normals By Angle", {mesh: {c: with_normal(frames[c], mesh.smooth_of(c)) for c in face}}, args={"angle": 100.0})
+            if edit_mode == "fork":
+                check_true("fork: the twin keeps its bytes", gpu_bytes(e.gpu(NK_TWIN)) == gpu_bytes(start[NK_TWIN]))
+            else:
+                check_true("shared: the twin changes with it", gpu_bytes(e.gpu(NK_TWIN)) == gpu_bytes(e.gpu(NK_BRUSH)) != gpu_bytes(start[NK_TWIN]))
+            e.undo()
+        beside = next(f for f in range(len(mesh.flat)) if abs(dot(mesh.flat[f], mesh.flat[0])) < 0.5)
+        select(e, NK_BRUSH, "face", {0})
+        select(e, NK_TWIN, "face", {beside}, extend=True)
+        frames = mesh.frames()
+        picked = face + mesh.topology.facets[beside][0]
+        normal = total([mesh.area[0], mesh.area[beside]])
+        run_command(e, "shared, two instances selected", "flatten_mesh_normals", "Flatten Normals", {mesh: {c: with_normal(frames[c], normal) for c in picked}})
+        check_true("shared: one Geometry, one value", gpu_bytes(e.gpu(NK_TWIN)) == gpu_bytes(e.gpu(NK_BRUSH)))
+        e.undo()
+    finally:
+        e.call("set_transform_mode", {"geometry_edit_mode": "shared"})
+
+
+def commands_refusals(e, box):
+    print("\n[commands] refusals")
+    tools = ("reset_mesh_normals_smooth", "reset_mesh_normals_flat", "reset_mesh_normals_by_angle", "flatten_mesh_normals", "align_mesh_normals",
+             "copy_mesh_frame", "paste_mesh_normal", "paste_mesh_frame", "flip_mesh_handedness", "regenerate_mesh_tangents")
+    e.call("clear_mesh_component_selection")
+    for tool in tools:
+        refused_command(e, f"{tool} without a selection", tool, "live selection")
+
+    select(e, NK_BOX, "face", {0})
+    node_id = e.frames(NK_BOX, corners=[0])["node_id"]
+    e.scene_call("lock_items", {"ids": [node_id]})
+    e.settle()
+    for tool in tools:
+        refused_command(e, f"{tool} on a locked mesh", tool, "locked")
+    e.scene_call("unlock_items", {"ids": [node_id]})
+    e.settle()
+
+    drag = Component_drag(e, NK_BOX, "face", facets=[0])
+    drag.step([0.0, 0.1, 0.0])
+    for tool in tools:
+        refused_command(e, f"{tool} during a held edit", tool, "edit")
+    drag.cancel()
+
+    select(e, NK_BOX, "face", {0})
+    e.scene_call("physics_play")
+    try:
+        e.call("wait_frames", {"frames": 3})
+        for tool in tools:
+            refused_command(e, f"{tool} during play", tool, "play")
+    finally:
+        e.scene_call("physics_stop", {"result": "revert"})
+        e.settle()
+
+
+def run_commands(e):
+    e.scene = e.scene_names()[0]  # the scene the first viewport shows
+    shapes = {
+        NK_BOX:    {"shape": "box", "size": [2.0, 1.0, 0.5]},
+        NK_BALL:   {"shape": "uv_sphere", "slice_count": 12, "stack_count": 8},
+        NK_SLANT:  {"shape": "box"},
+        NK_MIRROR: {"shape": "box"},
+        NK_BARE:   {"shape": "box"},
+        NK_BRUSH:  {"shape": "box", "add_brush": True, "position": [20.0, 100.0, 0.0]},
+    }
+    for name, args in shapes.items():
+        e.scene_call("create_shape", dict({"name": name, "motion_mode": "none", "steps": [0, 0, 0]} if args["shape"] == "box" else {"name": name, "motion_mode": "none"}, **args))
+    e.settle()
+    e.scene_call("place_brush", {"brush_name": NK_BRUSH, "name": NK_TWIN, "position": [24.0, 100.0, 0.0], "motion_mode": "none"})
+    e.settle()
+    for name, (translation, rotation, scale) in NK_POSES.items():
+        e.scene_call("set_node_transform", {"node_name": name, "translation": [translation[0], translation[1] + 100.0, translation[2]], "rotation_xyzw": rotation, "scale": scale})
+    e.scene_call("set_node_transform", {"node_name": NK_TWIN, "rotation_xyzw": quaternion([0.0, 1.0, 0.0], 40.0)})
+    e.call("set_transform_mode", {"geometry_edit_mode": "shared"})
+    e.settle()
+    select(e, NK_BOX, "face", {0})
+    for tool in ("paste_mesh_normal", "paste_mesh_frame"):
+        refused_command(e, f"{tool} with nothing copied", tool, "nothing copied")
+    box, ball, slant, mirror, bare = (Command_mesh(e, name) for name in (NK_BOX, NK_BALL, NK_SLANT, NK_MIRROR, NK_BARE))
+    commands_reset(e, box, ball)
+    commands_flatten(e, box, ball)
+    commands_align(e, box, slant)
+    commands_copy_paste(e, box, slant, mirror)
+    commands_flip(e, box)
+    commands_regenerate(e, box, bare)
+    commands_shared(e)
+    commands_refusals(e, box)
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+
+
 GROUPS = {
     "numeric": run_numeric,
     "move": run_move,
@@ -4456,6 +4862,7 @@ GROUPS = {
     "tip": run_tip,
     "frame_gizmo": run_frame_gizmo,
     "properties": run_properties,
+    "commands": run_commands,
 }
 
 

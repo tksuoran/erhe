@@ -210,6 +210,20 @@ those vertices. The rules:
   is recomputed, and created where it is absent. No other absent attribute is
   created.
 
+The values of the editor's normal commands (`doc/editor/operations.md` "Normal
+commands") come from these functions, which change nothing themselves:
+
+- `compute_reset_normals()` gives the new normals of the given corners: `smooth`
+  the sum of the unit facet normals of the point, `flat` the facet's own, and
+  `by_angle` the sum over the corner's group of facets, joined across edges at
+  the point where two facet normals differ by less than the angle.
+- `get_area_weighted_normal()` averages the facets of the corners by area, and
+  `compute_set_normals()` lists the corners that do not show a given normal.
+- `compute_regenerated_tangents()` runs `compute_mesh_tangents()` on a copy of
+  the mesh that stores the shown normals and returns the frames of the given
+  corners that change ("Tangents").
+- `is_same_frame()` tells whether two frames differ by more than rounding.
+
 ### Welded corners and hard edges
 
 Whether the corners of a point share a normal is read from the normals a mesh

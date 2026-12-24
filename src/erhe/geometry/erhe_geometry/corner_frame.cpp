@@ -419,6 +419,39 @@ public:
         set(corner, get_facet_normal(corner));
     }
 
+    void set_normal(const GEO::index_t corner, const GEO::vec3f& direction)
+    {
+        set(corner, direction);
+    }
+
+    // The selected corners (ascending, all of `vertex`) get the normal of their group of the point's facets.
+    void reset_point(const GEO::index_t vertex, const std::span<const GEO::index_t> selected, const Normal_reset reset, const float min_cosine)
+    {
+        get_point_corners(m_geometry, vertex, m_corners);
+        for (std::size_t i = 0, end = m_corners.size(); i < end; ++i) {
+            m_corners[i].group_after = (reset == Normal_reset::smooth) ? 0 : i;
+        }
+        if (reset == Normal_reset::by_angle) {
+            for_each_side_pair(m_corners, [this, min_cosine](const std::size_t i, const std::size_t j, const std::size_t, const std::size_t) {
+                if (GEO::dot(get_facet_normal(m_corners[i].corner), get_facet_normal(m_corners[j].corner)) > min_cosine) {
+                    join_groups(m_corners, &Point_corner::group_after, i, j);
+                }
+            });
+        }
+        for (const Point_corner& corner : m_corners) {
+            if (!std::binary_search(selected.begin(), selected.end(), corner.corner)) {
+                continue;
+            }
+            GEO::vec3f sum{0.0f, 0.0f, 0.0f};
+            for (const Point_corner& other : m_corners) {
+                if (other.group_after == corner.group_after) {
+                    sum += get_facet_normal(other.corner);
+                }
+            }
+            set(corner.corner, sum);
+        }
+    }
+
     enum class Edge_edit : unsigned int { keep, join, split };
 
     // The far end of the one unselected edge whose hard line an unweld takes on through the point; none when several
@@ -731,6 +764,132 @@ void compute_weld_normals(
         }
     }
     builder.finish();
+}
+
+void compute_reset_normals(
+    const Geometry&                     geometry,
+    const Normal_style                  normal_style,
+    const Normal_reset                  reset,
+    const float                         angle,
+    const std::span<const GEO::index_t> corners,
+    std::vector<Corner_normal>&         out_normals
+)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    if (reset == Normal_reset::flat) {
+        compute_weld_normals(geometry, normal_style, Weld_action::unweld, Weld_elements::corners, corners, out_normals);
+        return;
+    }
+    const GEO::Mesh&          mesh = geometry.get_mesh();
+    Weld_builder              builder{geometry, normal_style, out_normals};
+    std::vector<GEO::index_t> sorted{corners.begin(), corners.end()};
+    std::sort(sorted.begin(), sorted.end(), [&mesh](const GEO::index_t lhs, const GEO::index_t rhs) {
+        const GEO::index_t lhs_vertex = mesh.facet_corners.vertex(lhs);
+        const GEO::index_t rhs_vertex = mesh.facet_corners.vertex(rhs);
+        return (lhs_vertex != rhs_vertex) ? (lhs_vertex < rhs_vertex) : (lhs < rhs);
+    });
+    const float min_cosine = std::cos(angle);
+    for (std::size_t first = 0, end = sorted.size(); first < end;) {
+        const GEO::index_t vertex = mesh.facet_corners.vertex(sorted[first]);
+        std::size_t        last   = first + 1;
+        while ((last < end) && (mesh.facet_corners.vertex(sorted[last]) == vertex)) {
+            ++last;
+        }
+        builder.reset_point(vertex, std::span<const GEO::index_t>{sorted}.subspan(first, last - first), reset, min_cosine);
+        first = last;
+    }
+    builder.finish();
+}
+
+auto get_area_weighted_normal(const Geometry& geometry, const std::span<const GEO::index_t> corners) -> std::optional<GEO::vec3f>
+{
+    std::vector<GEO::index_t> facets;
+    facets.reserve(corners.size());
+    for (const GEO::index_t corner : corners) {
+        facets.push_back(geometry.get_corner_facet(corner));
+    }
+    sort_unique(facets);
+    GEO::vec3f sum  {0.0f, 0.0f, 0.0f};
+    float      total{0.0f};
+    for (const GEO::index_t facet : facets) {
+        const GEO::vec3f area = mesh_facet_normalf(geometry.get_mesh(), facet); // twice the area long
+        sum   += area;
+        total += GEO::length(area);
+    }
+    // Relative to the summed areas, so that the size of the mesh does not matter.
+    const float length = GEO::length(sum);
+    if (!(length > (c_min_direction_length * total))) {
+        return {};
+    }
+    return (1.0f / length) * sum;
+}
+
+void compute_set_normals(
+    const Geometry&                     geometry,
+    const Normal_style                  normal_style,
+    const std::span<const GEO::index_t> corners,
+    const GEO::vec3f&                   normal,
+    std::vector<Corner_normal>&         out_normals
+)
+{
+    Weld_builder              builder{geometry, normal_style, out_normals};
+    std::vector<GEO::index_t> sorted{corners.begin(), corners.end()};
+    sort_unique(sorted);
+    for (const GEO::index_t corner : sorted) {
+        builder.set_normal(corner, normal);
+    }
+}
+
+auto is_same_frame(const Corner_frame& lhs, const Corner_frame& rhs) -> bool
+{
+    return
+        (lhs.handedness == rhs.handedness) &&
+        (GEO::length(lhs.normal  - rhs.normal ) <= c_min_direction_length) &&
+        (GEO::length(lhs.tangent - rhs.tangent) <= c_min_direction_length);
+}
+
+auto compute_regenerated_tangents(
+    const Geometry&                     geometry,
+    const Normal_style                  normal_style,
+    const std::span<const GEO::index_t> corners,
+    std::vector<Corner_frame_value>&    out_frames
+) -> std::size_t
+{
+    ERHE_PROFILE_FUNCTION();
+
+    out_frames.clear();
+    // The generator works on a whole mesh, so it runs on a copy that stores the shown normals.
+    GEO::Mesh scratch{3, true};
+    scratch.copy(geometry.get_mesh(), true);
+    Mesh_attributes scratch_attributes{scratch};
+    std::vector<GEO::vec3f> normals;
+    get_shown_normals(geometry, normal_style, normals);
+    for (const GEO::index_t facet : scratch.facets) {
+        for (const GEO::index_t corner : scratch.facets.corners(facet)) {
+            scratch_attributes.corner_normal .set  (corner, normals[corner]);
+            scratch_attributes.corner_tangent.unset(corner);
+        }
+    }
+    if (!compute_mesh_tangents(scratch, {.texcoord_usage_index = 0})) {
+        return 0;
+    }
+
+    std::vector<GEO::index_t> sorted{corners.begin(), corners.end()};
+    sort_unique(sorted);
+    std::size_t generated_count = 0;
+    for (const GEO::index_t corner : sorted) {
+        const std::optional<GEO::vec4f> tangent = scratch_attributes.corner_tangent.try_get(corner);
+        if (!tangent.has_value()) {
+            continue;
+        }
+        ++generated_count;
+        const Corner_frame frame = orthonormalize(Raw_corner_frame{.normal = normals[corner], .tangent = tangent.value()});
+        if (!is_same_frame(frame, resolve_corner_frame(geometry, corner, normal_style))) {
+            out_frames.push_back(Corner_frame_value{.corner = corner, .frame = frame});
+        }
+    }
+    return generated_count;
 }
 
 void Frame_carry::clear()

@@ -767,6 +767,8 @@ erhe_target_sources_grouped(
     operations/library_attach_operation.hpp
     operations/geometry_operations.cpp
     operations/geometry_operations.hpp
+    operations/normal_commands.cpp
+    operations/normal_commands.hpp
     operations/normal_weld.cpp
     operations/normal_weld.hpp
     operations/operation.cpp

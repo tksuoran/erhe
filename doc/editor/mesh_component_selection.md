@@ -178,6 +178,11 @@ Bone mode the key falls through to other bindings.
 | `Mesh_component_selection.grow` | Ctrl+Numpad+ / Ctrl+= | Grow the selection by one border ring |
 | `Mesh_component_selection.shrink` | Ctrl+Numpad- / Ctrl+- | Shrink the selection by one border ring |
 
+The commands on the normals and tangent frames of the selected corners (reset,
+flatten, align, copy, paste, flip handedness, regenerate tangents) are
+`Geometry.Normals.*` commands without default keys
+(`doc/editor/operations.md` "Normal commands").
+
 ### Delete and dissolve keys
 
 Delete and Ctrl+X act on the components while a mesh component mode has a
