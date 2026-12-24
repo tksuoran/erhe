@@ -26,6 +26,14 @@ erhe::log::get_tail_store_log().access_entries([](auto& entries){ ... });
 - `timestamp()` / `timestamp_short()` -- formatted timestamp strings
 - `get_groupname()` / `get_basename()` / `get_levelname()` -- string utilities
 
+### The console on Windows
+
+`editor`, `hextiles` and `bfxr` are console programs, so in a terminal their output, their exit code and the wait for their end are
+as on the other platforms. A double click opens no console window: the manifest of the programs (`cmake/windows_executable.manifest`)
+asks for it with `consoleAllocationPolicy` `detached`, which Windows 11 24H2 and later follow. On an older Windows the console
+opens, and `release_own_console()`, which the programs call at the start of a windowed run, closes it when no other process has it.
+The log is in `logs/log.txt` and what goes to stderr in `logs/stderr.txt`, with a console and without.
+
 ## Dependencies
 - External: spdlog, fmt, glm, simdjson (private)
 - erhe::hash, erhe::verify (private)

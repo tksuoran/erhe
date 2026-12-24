@@ -73,8 +73,7 @@ only for this reason (`android-project/app/build.gradle:164`).
 
 ### Build, libraries, CI
 
-P10. The Linux and macOS packages are made by `scripts/package.py` ([../building.md](../building.md) "Release packages"). No release
-wrapper for Windows exists.
+P10. The packages of the three platforms are made by `scripts/package.py` ([../building.md](../building.md) "Release packages").
 P11. The wrappers for development put their own options after the caller's, so a caller cannot turn Tracy or the tests
 off (`doc/building.md` "Notes on Specific Options"): a release has wrappers of its own (R10). The Windows wrappers
 set `ERHE_PROFILE_LIBRARY=tracy`, `ERHE_XR_LIBRARY=openxr`, `ERHE_USD_LIBRARY=lightusd`; Linux sets `box3d`
@@ -100,8 +99,8 @@ P12. Linux, measured with `readelf -d` and `objdump -T` on the packages, built w
 - `hextiles_agent` needs `libz` and the C and C++ runtimes only.
 P13. Windows: the C runtime is the DLL one (`CMakeLists.txt:219`): `MSVCP140.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`, and for the
 editor `MSVCP140_ATOMIC_WAIT.dll`; the editor also needs `tbb12.dll` of `bin/` (measured with `dumpbin`), the Vulkan loader
-is the one of the GPU driver. The programs are console programs (`main()`, no `WIN32_EXECUTABLE`), so a double
-click opens a console window too. macOS: the install rules make the bundle ([../building.md](../building.md) "Packages of macOS"), and the Vulkan build looks for an installed Vulkan SDK
+is the one of the GPU driver. The programs are console programs (`main()`, no `WIN32_EXECUTABLE`), whose manifest keeps a double
+click from opening a console window ([../erhe/log.md](../erhe/log.md) "The console on Windows"). macOS: the install rules make the bundle ([../building.md](../building.md) "Packages of macOS"), and the Vulkan build looks for an installed Vulkan SDK
 (`src/erhe/graphics/erhe_graphics/vulkan/vulkan_device_init.cpp:246`); the Metal build needs nothing installed.
 Measured on macOS with `otool -L` (Metal, arm64): outside the system the programs need `libgeogram.1.10.3.dylib` and
 `libtbb.12.dylib`, both through `@rpath`; the run paths are build tree paths; the least macOS is the one of the build
@@ -386,15 +385,13 @@ that the user starts.
    [../building.md](../building.md) "Testing a package"). Left:
    - Windowed checks run under Xvfb: the NVIDIA driver crashes with `SDL_VIDEODRIVER=offscreen`.
 8b. Done on Linux: the fixes of the review of 7 and 8. Left:
-   - Windows: the script is not run there. Not run: `dumpbin` and its list (P13), `taskkill`, `SO_EXCLUSIVEADDRUSE` of `find_free_port()`;
    - without `build_release_<platform>/` beside the scripts, a library that only the link closure tells is not missed in the notices.
 9. macOS is done: the wrapper, the bundle, the signature, the symbols and the package test on Apple silicon
    ([../building.md](../building.md) "Packages of macOS"). Left there: a first start of a downloaded, quarantined package through "Open Anyway" (D4);
    an icon, which no program has; the local network question of macOS, which hextiles gets without a text of its own
    (`NSLocalNetworkUsageDescription`).
-   Windows packaging: C runtime, the windowed subsystem (P13). Check: the automatic rows of "Package test". To do in `cmake/package.cmake`:
-   - MSVC gets no `/Zi` (and `/DEBUG`), so there is no PDB, and no path trimming: the binaries name the paths of the build machine;
-   - `InstallRequiredSystemLibraries` (R8) is not included yet: the package test fails for a C runtime DLL that the package has not.
+   Windows packaging: built and tested there ([../building.md](../building.md) "Packages of Windows"). Left: a double click on Windows
+   before 11 24H2, where the console is closed by `release_own_console()`.
 10. Built on Linux: [../hextiles_manual.md](../hextiles_manual.md), `scripts/hextiles_manual.py`, the menu item, `manual.html` in the package
     (D13; [../hextiles.md](../hextiles.md) "The manual"). Left:
     - the user reads it;
@@ -403,7 +400,6 @@ that the user starts.
 11. Done, not run on GitHub: `release.yml` (R16), `scripts/release_check.py`, "Releases" in `doc/building.md`, the changelog
     rule of `doc/README.md`. Left:
     - check: a run by hand gives nine archives and `SHA256SUMS` (with Linux alone selected, three, before step 9);
-    - the Windows job waits for step 9: `scripts/configure_release_windows.bat`, symbols in `build_release_windows/symbols/`;
     - `package_verify.py` has not run on a hosted macOS or Windows runner (no GPU is promised there, and the Windows runner has no
       Vulkan driver);
     - the `### Programs` group of 0.1.0 is in `CHANGELOG.md` under `[Unreleased]`: rename the section before the first tag,
@@ -453,7 +449,6 @@ package and its test, before the workflow), and in step 12 before the first tag.
 ## Unverified
 
 - Nothing at present.
-- Whether `InstallRequiredSystemLibraries` finds the C runtime DLLs of P13 (R8): step 9.
 - Whether an unsigned bundle from a downloaded `zip` is run from a read-only translocated place on current
   macOS, which is one reason for D3: start one from the Downloads folder and read the roots in the log.
 - Whether the hosted runners allow `strace` and have a Metal or Vulkan device (R13, "Package test"): the first

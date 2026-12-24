@@ -65,9 +65,9 @@ LINUX_SYSTEM_LIBRARIES = [
 MACOS_SYSTEM_PREFIXES    = ["/usr/lib/", "/System/"]
 WINDOWS_SYSTEM_LIBRARIES = [
     "api-ms-win-*.dll", "advapi32.dll",
-    "bcrypt.dll", "cfgmgr32.dll", "comdlg32.dll", "crypt32.dll", "dbghelp.dll", "dwmapi.dll", "gdi32.dll", "imm32.dll",
+    "bcrypt.dll", "cfgmgr32.dll", "comdlg32.dll", "crypt32.dll", "dbghelp.dll", "dwmapi.dll", "gdi32.dll", "hid.dll", "imm32.dll",
     "iphlpapi.dll", "kernel32.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll", "setupapi.dll", "shell32.dll", "shlwapi.dll",
-    "user32.dll", "uxtheme.dll", "version.dll", "winmm.dll", "ws2_32.dll",
+    "user32.dll", "uxtheme.dll", "version.dll", "winmm.dll", "ws2_32.dll", "wtsapi32.dll",
 ]
 
 # Variables of the caller that a run does not get, but for those that choose the Vulkan driver
@@ -441,6 +441,8 @@ class Package:
     def environment(self, user_directory):
         environment = {key: value for key, value in os.environ.items()
                        if key in DRIVER_VARIABLES or not any(fnmatch.fnmatchcase(key, pattern) for pattern in DROPPED_VARIABLES)}
+        if sys.platform == "win32":
+            environment.update(USERPROFILE=self.home, APPDATA=os.path.join(self.home, "Roaming"), LOCALAPPDATA=os.path.join(self.home, "Local"))
         environment.update(HOME=self.home, TMPDIR=self.temporary, TEMP=self.temporary, TMP=self.temporary,
                            PYTHONUSERBASE=site.getuserbase(), # the verify scripts import Pillow, which may be below the home of the caller
                            ERHE_USER_DIRECTORY=user_directory, ERHE_DETERMINISTIC_CLOCK="1", ERHE_DEFAULT_LAYOUT="1", ERHE_AUTOMATED_TEST="1")
@@ -734,7 +736,15 @@ def check_editor(package):
 
 
 def get_listening_ports(pid):
-    """The TCP ports on which the process listens (Linux)."""
+    """The TCP ports on which the process listens (Linux and Windows)."""
+    if sys.platform == "win32":
+        ports = []
+        for line in run_library_tool(["netstat", "-a", "-n", "-o"], None).splitlines():
+            fields = line.split()
+            # the name of the state is translated; a listening socket has no peer
+            if len(fields) == 5 and fields[0] == "TCP" and fields[2] in ("0.0.0.0:0", "[::]:0") and fields[4] == str(pid):
+                ports.append(int(fields[1].rsplit(":", 1)[1]))
+        return ports
     inodes = set()
     for entry in os.listdir(f"/proc/{pid}/fd"):
         try:
@@ -771,11 +781,11 @@ def run_without_mcp(package, report):
         editor_build.wait_for_log_marker(child, log, "Main loop: completed frame 12", RUN_TIMEOUT_S)
         with open(log, encoding="utf-8", errors="replace") as file:
             report.check("MCP server: listening" not in file.read(), "without --mcp the log names no MCP server")
-        if sys.platform.startswith("linux"):
+        if sys.platform.startswith("linux") or sys.platform == "win32":
             ports = get_listening_ports(get_traced_pid(child.pid) if package.is_traced else child.pid)
             report.check(not ports, f"without --mcp the editor listens on no port: {ports}")
         else:
-            report.note("the ports of the process are looked at on Linux only")
+            report.note("the ports of the process are looked at on Linux and Windows only")
         note_device(report, user)
     except RuntimeError as error:
         report.check(False, str(error))
@@ -887,7 +897,7 @@ def scenario_editor_mcp(executable, user):
         client = Editor_client(port)
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=CALL_TIMEOUT_S) as response:
             check(response.status == 200, f"--mcp: /health answers on port {port}")
-        if sys.platform.startswith("linux"):
+        if sys.platform.startswith("linux") or sys.platform == "win32":
             check(port in get_listening_ports(process.pid), "and the process listens on that port")
 
         def is_idle(status):

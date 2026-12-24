@@ -116,6 +116,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 - `erhe::raytrace`: with the `bvh` backend a ray tests the bounding box of a recently modified instance before it enters it; `commit()` reads the boxes (`doc/erhe/raytrace.md` "Backends").
 - `erhe::scene_renderer`: `Material_set::get_tint_caster_serial()`, for `Shadow_renderer::Render_parameters::tint_material_serial`: it moves only with a change of a material a tint caster may read (`doc/erhe/shadows.md` "Transparent shadows").
 - `erhe::scene_renderer`: `Forward_renderer::Prewarm_parameters::ddgi`, `lightmap` and `flat_draw_color`: the prewarmed values of those axes (`doc/erhe/shader_variants.md` "Environment key").
+- `erhe::log`: `release_own_console()` closes the console window that a double click opened on Windows (`doc/erhe/log.md`).
 - `erhe::log`: the environment variable `ERHE_LOG_FILE` names the main log file in place of `logs/log.txt` (`doc/erhe/log.md`).
 - `erhe::raytrace`: with the `bvh` backend a ray through an edge two triangles share hits one of them at any distance (`doc/erhe/raytrace.md` "Shared edges").
 - `erhe::scene`: `Physics_node_geometry::node` is removed; no importer filled it.

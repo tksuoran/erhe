@@ -205,6 +205,16 @@ void console_init()
 #endif
 }
 
+void release_own_console()
+{
+#if defined _WIN32
+    DWORD process_id = 0;
+    if (GetConsoleProcessList(&process_id, 1) == 1) { // the count: a terminal has its shell too
+        FreeConsole();
+    }
+#endif
+}
+
 Store_log_sink::Store_log_sink()
 {
 }

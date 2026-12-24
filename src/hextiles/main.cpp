@@ -1,6 +1,7 @@
 #include "hextiles.hpp"
 
 #include "erhe_codegen/config_persistence.hpp"
+#include "erhe_log/log.hpp"
 #include "erhe_version/version.hpp"
 
 #include <cxxopts.hpp>
@@ -75,5 +76,8 @@ auto main(int argc, char** argv) -> int
         return EXIT_FAILURE;
     }
 
+    if (run_options.window_mode != erhe::window::Window_mode::headless) {
+        erhe::log::release_own_console();
+    }
     return hextiles::run_hextiles(run_options);
 }

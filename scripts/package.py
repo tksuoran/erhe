@@ -3,7 +3,7 @@
 
 Configures and builds build_release_<platform>/, makes an archive of each program with CPack and SHA256SUMS over the
 archives, and keeps the symbols of the stripped files: beside them on Linux (<file>.debug), in symbols/ of the build tree on
-macOS (<file>.dSYM).
+macOS (<file>.dSYM) and Windows (<file>.pdb).
 """
 import argparse
 import concurrent.futures
@@ -204,6 +204,25 @@ def find_unstripped_libraries(archive, build):
     return paths
 
 
+def get_packed_binaries(archive):
+    """The names of the programs and libraries in a .zip of Windows."""
+    with zipfile.ZipFile(archive) as file:
+        return [Path(name).name for name in file.namelist() if Path(name).suffix.lower() in (".exe", ".dll")]
+
+
+def keep_pdb_files(archives, build, symbols):
+    """The .pdb of every binary that this build has linked; those of the C runtime are on the symbol server of Microsoft."""
+    binaries = build / "bin" / "Release"
+    shutil.rmtree(symbols, ignore_errors=True) # all of it is of this run, as on macOS
+    symbols.mkdir()
+    names = {name for archive in archives for name in get_packed_binaries(archive) if (binaries / name).is_file()}
+    for name in sorted(names):
+        pdb = (binaries / name).with_suffix(".pdb")
+        if not pdb.is_file():
+            raise Package_error(f"{name} has no {pdb.name} in {binaries}")
+        shutil.copy2(pdb, symbols / pdb.name)
+
+
 def find_archives(output):
     return sorted(path for path in output.iterdir() if ARCHIVE_NAME.fullmatch(path.name))
 
@@ -259,6 +278,8 @@ def make_packages(arguments):
     if not arguments.no_build:
         configure(platform, package_source)
         jobs = ["-j", str(arguments.jobs)] if arguments.jobs else []
+        if platform == "windows" and not jobs: # MSBuild builds one project at a time without it, each with a compiler per thread
+            jobs = ["-j", str(max(1, (os.cpu_count() or 1) // 2))]
         run_shown(["cmake", "--build", str(build), "--config", "Release", *jobs, "--target", *programs])
     cache = read_cache(build)
     if Path(cache.get("ERHE_PACKAGE_SOURCE_DIR", "")) != package_source:
@@ -283,6 +304,8 @@ def make_packages(arguments):
             remove_old_symbols(output)
     if platform == "macos":
         keep_macos_symbols(build, binaries.values(), archives)
+    elif platform == "windows":
+        keep_pdb_files(archives, build, build / "symbols")
     write_checksums(output)
 
     for archive in archives:
