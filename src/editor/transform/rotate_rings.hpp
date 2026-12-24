@@ -91,17 +91,6 @@ public:
     [[nodiscard]] static auto get_sample_angle(int sample, int sample_count) -> float;
 };
 
-// The place around a gizmo's center that its plane handles leave free, in gizmo units.
-class Ring_room
-{
-public:
-    [[nodiscard]] auto operator==(const Ring_room&) const -> bool = default;
-
-    glm::vec3 center{0.0f};
-    float     inner {0.0f};
-    float     outer {0.0f};
-};
-
 // How large the frame gizmos (doc/editor/transform.md "Frame gizmos") are in a view, and where its eye is.
 class Frame_gizmo_view
 {
@@ -112,17 +101,17 @@ public:
     [[nodiscard]] auto get_unit(const glm::vec3& position) const -> float;
     [[nodiscard]] auto get_eye (const glm::vec3& position) const -> glm::vec3;
 
-    // The gizmos of one point are around each other: index counts them from the inside.
-    [[nodiscard]] auto get_radius(const glm::vec3& position, std::size_t index, std::size_t count) const -> float;
+    // At rest the gizmos of one point are around each other: index counts them from the inside.
+    [[nodiscard]] auto get_rest_radius (const glm::vec3& position, std::size_t index, std::size_t count) const -> float;
+    [[nodiscard]] auto get_large_radius(const glm::vec3& position) const -> float; // that of the transform gizmo's rings
 
-    glm::vec3                camera_position{0.0f};
-    glm::vec3                camera_back    {0.0f, 0.0f, 1.0f};
-    bool                     is_orthographic{false};
-    float                    unit_offset    {0.0f}; // of the length of a gizmo unit, a linear function of the distance to the camera
-    float                    unit_slope     {0.0f};
-    float                    ring_radius    {0.0f}; // of the transform gizmo, in units
-    std::optional<Ring_room> room;                  // of a move or scale gizmo that is shown too
-    Ring_arcs                arcs{Ring_arcs::all};
+    glm::vec3 camera_position{0.0f};
+    glm::vec3 camera_back    {0.0f, 0.0f, 1.0f};
+    bool      is_orthographic{false};
+    float     unit_offset    {0.0f}; // of the length of a gizmo unit, a linear function of the distance to the camera
+    float     unit_slope     {0.0f};
+    float     ring_radius    {0.0f}; // of the transform gizmo, in units
+    Ring_arcs arcs           {Ring_arcs::all};
 };
 
 [[nodiscard]] auto make_frame_gizmo_view(const App_context& context, const Scene_view& scene_view) -> std::optional<Frame_gizmo_view>;

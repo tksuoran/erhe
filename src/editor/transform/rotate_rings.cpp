@@ -3,7 +3,6 @@
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "scene/scene_view.hpp"
-#include "transform/transform_tool.hpp"
 
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/projection.hpp"
@@ -16,9 +15,8 @@ namespace editor {
 
 namespace {
 
-constexpr float c_frame_gizmo_radius {0.36f}; // of the transform gizmo's rings: those of the points of a face stay apart
+constexpr float c_frame_gizmo_radius {0.36f}; // at rest, of the transform gizmo's rings: those of the points of a face stay apart
 constexpr float c_frame_gizmo_spacing{0.1f};  // between the gizmos of one point
-constexpr float c_same_center        {0.05f}; // of the transform gizmo's ring radius
 
 } // anonymous namespace
 
@@ -161,18 +159,17 @@ auto Frame_gizmo_view::get_eye(const glm::vec3& position) const -> glm::vec3
     return is_orthographic ? (position + (1000.0f * ring_radius * get_unit(position) * camera_back)) : camera_position;
 }
 
-auto Frame_gizmo_view::get_radius(const glm::vec3& position, const std::size_t index, const std::size_t count) const -> float
+auto Frame_gizmo_view::get_rest_radius(const glm::vec3& position, const std::size_t index, const std::size_t count) const -> float
 {
-    const float unit    = get_unit(position);
-    const float spacing = c_frame_gizmo_spacing * ring_radius;
-    if (room.has_value() && (glm::distance(room->center, position) < (c_same_center * ring_radius * unit))) {
-        const float step = std::max((room->outer - room->inner) / static_cast<float>(count + 1), spacing);
-        return unit * (room->inner + (static_cast<float>(index + 1) * step));
-    }
     // Of many the largest is twice the smallest.
     const float base = c_frame_gizmo_radius * ring_radius;
-    const float step = (count > 1) ? std::min(spacing, base / static_cast<float>(count - 1)) : 0.0f;
-    return unit * (base + (static_cast<float>(index) * step));
+    const float step = (count > 1) ? std::min(c_frame_gizmo_spacing * ring_radius, base / static_cast<float>(count - 1)) : 0.0f;
+    return get_unit(position) * (base + (static_cast<float>(index) * step));
+}
+
+auto Frame_gizmo_view::get_large_radius(const glm::vec3& position) const -> float
+{
+    return get_unit(position) * ring_radius;
 }
 
 auto make_frame_gizmo_view(const App_context& context, const Scene_view& scene_view) -> std::optional<Frame_gizmo_view>
@@ -191,7 +188,6 @@ auto make_frame_gizmo_view(const App_context& context, const Scene_view& scene_v
         .unit_offset     = offset,
         .unit_slope      = (scale * scene_view.get_projection_scale(1.0f)) - offset,
         .ring_radius     = config.rotate_ring_radius,
-        .room            = context.transform_tool->get_component_gizmo_room(),
         .arcs            = config.rotate_visible_arcs_only ? Ring_arcs::visible : Ring_arcs::all
     };
 }

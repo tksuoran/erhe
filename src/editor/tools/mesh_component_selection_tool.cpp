@@ -1204,8 +1204,10 @@ auto Mesh_component_selection_tool::make_frame_overlay_view(const Scene_view& sc
         .scene_root     = scene_view.get_scene_root().get(),
         .hover_vectors  = shows_hover ? Hover_vectors::shown : Hover_vectors::hidden,
         .draggable_tips = get_draggable_tips(),
-        .gizmos         = make_frame_gizmo_view(m_context, scene_view),
-        .dragged_gizmo  = m_context.mesh_frame_gizmo_tool->get_dragged_gizmo()
+        .gizmos         = (get_shown_gizmos() == Shown_gizmos::frame_gizmos) ? make_frame_gizmo_view(m_context, scene_view) : std::nullopt,
+        .large_gizmo    = m_context.mesh_frame_gizmo_tool->get_large_gizmo(scene_view),
+        .dragged_gizmo  = m_context.mesh_frame_gizmo_tool->get_dragged_gizmo(),
+        .hot_disc       = m_context.mesh_frame_tip_tool->get_hot_disc(scene_view)
     };
 }
 
@@ -1248,7 +1250,7 @@ auto Mesh_component_selection_tool::make_frame_pick(Scene_view& scene_view, cons
         .content_t       = (content.valid && content.position.has_value()) ? std::optional<float>{glm::dot(content.position.value() - ray_origin, ray_direction)} : std::nullopt,
         .stamp           = m_frame_overlay.get_pick_stamp(),
         .draggable_tips  = draggable_tips,
-        .gizmos          = make_frame_gizmo_view(m_context, scene_view)
+        .gizmos          = (get_shown_gizmos() == Shown_gizmos::frame_gizmos) ? make_frame_gizmo_view(m_context, scene_view) : std::nullopt
     };
 }
 
@@ -1257,9 +1259,16 @@ auto Mesh_component_selection_tool::pick_frame_vector_tip(const Frame_pick& pick
     return m_frame_overlay.pick_tip(make_frame_overlay_view(*pick.scene_view), pick, radius);
 }
 
-auto Mesh_component_selection_tool::pick_frame_gizmo_ring(const Frame_pick& pick, const float radius) -> std::optional<Frame_gizmo_ring>
+auto Mesh_component_selection_tool::pick_frame_gizmo_area(const Frame_pick& pick) -> std::optional<Frame_gizmo_id>
 {
-    return m_frame_overlay.pick_ring(make_frame_overlay_view(*pick.scene_view), pick, radius);
+    return m_frame_overlay.pick_area(make_frame_overlay_view(*pick.scene_view), pick);
+}
+
+auto Mesh_component_selection_tool::pick_frame_gizmo_part(const Frame_pick& pick, const std::optional<Frame_gizmo_id>& large_gizmo) -> std::optional<Frame_gizmo_part>
+{
+    Frame_overlay_view view = make_frame_overlay_view(*pick.scene_view);
+    view.large_gizmo = large_gizmo;
+    return m_frame_overlay.pick_part(view, pick);
 }
 
 void Mesh_component_selection_tool::get_frame_gizmos(const Viewport_scene_view& view, std::vector<Frame_gizmo>& out_gizmos)
@@ -1269,7 +1278,15 @@ void Mesh_component_selection_tool::get_frame_gizmos(const Viewport_scene_view& 
 
 auto Mesh_component_selection_tool::has_frame_gizmos() -> bool
 {
-    return m_frame_overlay.has_gizmos();
+    return (get_shown_gizmos() == Shown_gizmos::frame_gizmos) && m_frame_overlay.has_gizmos();
+}
+
+auto Mesh_component_selection_tool::get_shown_gizmos() const -> Shown_gizmos
+{
+    // One kind of rings at a time: with several points, an edge or a face the transform gizmo has them.
+    return (is_frame_transform_mode(get_component_transform_mode(m_context)) || m_mesh_component_selection.is_one_point_selected())
+        ? Shown_gizmos::frame_gizmos
+        : Shown_gizmos::transform_gizmo;
 }
 
 void Mesh_component_selection_tool::select_vector_element(
@@ -1346,7 +1363,7 @@ void Mesh_component_selection_tool::get_frame_vectors(const Viewport_scene_view&
 
 auto Mesh_component_selection_tool::get_frame_overlay_statistics() -> Frame_overlay_statistics
 {
-    return m_frame_overlay.get_statistics();
+    return m_frame_overlay.get_statistics(get_shown_gizmos());
 }
 
 auto Mesh_component_selection_tool::get_loop_delimit() const -> erhe::geometry::Edge_loop_delimit
@@ -4365,48 +4382,26 @@ void Mesh_component_selection_tool::append_facet_triangles(const erhe::geometry:
 
 auto Mesh_component_selection_tool::make_mark_view(const Render_context& context, const glm::vec3& camera_position) const -> Mark_view
 {
-    Mark_view view{};
+    Mark_view view{.dots = make_dot_view(m_context, context)};
     view.transform.camera_position = camera_position;
-    if (context.camera != nullptr) {
-        view.clip_from_world = context.camera->projection_transforms(
-            context.viewport, context.scene_view.get_reverse_depth(), context.scene_view.get_depth_range(), context.scene_view.get_conventions()
-        ).clip_from_world.get_matrix();
-        const glm::vec3 up{view.clip_from_world[0][1], view.clip_from_world[1][1], view.clip_from_world[2][1]};
-        view.pixels = 0.5f * static_cast<float>(context.viewport.height) * glm::length(up) / m_context.context_window->get_scale_factor();
-    }
     return view;
-}
-
-void Mesh_component_selection_tool::append_dot(const Mark_view& view, const glm::vec3& position, const float radius)
-{
-    const float w = (view.clip_from_world * glm::vec4{position, 1.0f}).w;
-    if (w > 0.0f) {
-        m_scratch_dots.push_back(erhe::renderer::Dot{.position = position, .diameter = -2.0f * radius * view.pixels / w});
-    }
 }
 
 void Mesh_component_selection_tool::append_cut_point(const Mark_view& view, const glm::vec3& position, const float mark_size)
 {
     // Moved toward the camera by its radius: a preview point is on a surface or an edge.
-    append_dot(view, position + (mark_size * (view.transform.camera_position - position)), mark_size * glm::distance(view.transform.camera_position, position));
+    view.dots.append(position + (mark_size * (view.transform.camera_position - position)), mark_size * glm::distance(view.transform.camera_position, position), m_scratch_dots);
 }
 
 void Mesh_component_selection_tool::append_mark(const Mark_view& view, const glm::vec3& position, const glm::vec3& normal, const float radius, const Corner_mark_facing facing)
 {
-    // Moved along the view ray, so that a facet seen at an angle does not cut the disc; one facing away keeps hiding it.
+    // A facet facing away keeps hiding the disc.
     const glm::vec3 to_camera = view.transform.camera_position - position;
-    const float     distance  = glm::length(to_camera);
-    const float     cosine    = (distance > 0.0f) ? (glm::dot(normal, to_camera) / distance) : 0.0f;
-    if (!(cosine > 0.0f)) {
-        if (facing == Corner_mark_facing::front) {
-            return;
-        }
-        append_dot(view, position, radius);
+    if ((facing == Corner_mark_facing::front) && !(glm::dot(normal, to_camera) > 0.0f)) {
         return;
     }
-    const float slope = std::clamp(std::sqrt(std::max(0.0f, 1.0f - (cosine * cosine))) / cosine, 1.0f, 8.0f);
-    const float lift  = std::min(1.5f * radius * slope / distance, 0.5f); // of the way to the camera
-    append_dot(view, position + (lift * to_camera), (1.0f - lift) * radius);
+    const float lift = get_surface_lift(to_camera, normal, radius);
+    view.dots.append(position + (lift * to_camera), (1.0f - lift) * radius, m_scratch_dots);
 }
 
 void Mesh_component_selection_tool::append_vertex_mark(const Mark_view& view, const erhe::geometry::Geometry& geometry, const GEO::index_t vertex, const float scale)
@@ -5300,17 +5295,17 @@ void Mesh_component_selection_tool::select_menu()
 // The quick settings of the frame vectors; the others are in the Settings window, "Mesh Component Style".
 void Mesh_component_selection_tool::vectors_menu()
 {
-    const bool is_capped = m_frame_overlay.is_capped();
+    const bool is_capped = m_frame_overlay.is_capped(get_shown_gizmos());
     const bool is_open   = ImGui::BeginMenu(is_capped ? "Vectors*###vectors" : "Vectors###vectors");
     if (ImGui::IsItemHovered() && !is_open) {
-        ImGui::SetTooltip("%s", is_capped ? "Normals, tangents and bitangents of the corners; not all fit the limit" : "Normals, tangents and bitangents of the corners\nA selected normal is a gizmo: drag a ring to turn the selection about the normal (blue), the tangent (red) or the bitangent (green)\nDrag a tip to turn the selection: a normal's swings the normals (whole frames with Rotate Frames), a tangent's or bitangent's twists about the normal\nShift: only the corners of that gizmo or vector; Ctrl: snap the angle");
+        ImGui::SetTooltip("%s", is_capped ? "Normals, tangents and bitangents of the corners; not all fit the limit" : "Normals, tangents and bitangents of the corners\nWith Rotate Normals or Rotate Frames, and for one selected point, a selected normal is a gizmo that grows under the pointer: drag its disc to swing the normal, a ring to turn about the normal (blue), the tangent (red) or the bitangent (green)\nDrag the tip of a line to turn the selection: a normal's swings the normals (whole frames with Rotate Frames), a tangent's or bitangent's twists about the normal\nShift: only the corners of that gizmo or vector; Ctrl: snap the angle");
     }
     if (!is_open) {
         return;
     }
     Mesh_component_style& style   = m_context.editor_settings->mesh_component_style;
     bool                  changed = false;
-    bool                  all     = style.vector_elements == Mesh_vector_elements::all;
+    bool                  all     = style.vectors_of == Mesh_vector_elements::all;
     changed = ImGui::Checkbox("Normals",    &style.show_normals)    || changed;
     changed = ImGui::Checkbox("Tangents",   &style.show_tangents)   || changed;
     changed = ImGui::Checkbox("Bitangents", &style.show_bitangents) || changed;
@@ -5319,7 +5314,7 @@ void Mesh_component_selection_tool::vectors_menu()
     }
     ImGui::Separator();
     if (ImGui::Checkbox("Unselected Too", &all)) {
-        style.vector_elements = all ? Mesh_vector_elements::all : Mesh_vector_elements::selected;
+        style.vectors_of = all ? Mesh_vector_elements::all : Mesh_vector_elements::selected;
         changed = true;
     }
     if (ImGui::IsItemHovered()) {
@@ -5337,11 +5332,13 @@ void Mesh_component_selection_tool::vectors_menu()
         m_context.app_settings->settings_store().touch();
     }
     if (is_capped) {
-        const Frame_overlay_statistics statistics = m_frame_overlay.get_statistics();
+        const Frame_overlay_statistics statistics = get_frame_overlay_statistics();
         ImGui::Separator();
         ImGui::Text("Limit of %zu vectors", Mesh_frame_overlay::c_max_vectors);
         ImGui::Text("Left out: %zu selected, %zu others", statistics.selected_left_out, statistics.other_left_out);
-        ImGui::Text("Limit of %zu gizmos: %zu selected normals are lines", Mesh_frame_overlay::c_max_gizmos, statistics.gizmos_left_out);
+        if (statistics.gizmos_left_out > 0) {
+            ImGui::Text("Limit of %zu gizmos: %zu selected normals are lines", Mesh_frame_overlay::c_max_gizmos, statistics.gizmos_left_out);
+        }
     }
     ImGui::EndMenu();
 }

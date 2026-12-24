@@ -1485,6 +1485,20 @@ auto Mesh_component_selection::is_live(
     return shape->get_geometry_const() == geometry;
 }
 
+auto Mesh_component_selection::is_one_point_selected() const -> bool
+{
+    if (m_mode != Mesh_component_mode::vertex) {
+        return false;
+    }
+    std::size_t count = 0;
+    for (const Mesh_component_entry& entry : m_entries) {
+        if (!entry.vertices.empty() && (count <= 1) && is_live(entry)) {
+            count += entry.vertices.size();
+        }
+    }
+    return count == 1;
+}
+
 auto Mesh_component_selection::get_entries() -> std::vector<Mesh_component_entry>&
 {
     return m_entries;

@@ -10,6 +10,7 @@
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
+#include "tools/mesh_frame_tip_tool.hpp"
 #include "transform/transform_tool.hpp"
 
 #include "erhe_commands/commands.hpp"
@@ -35,16 +36,16 @@ constexpr int          c_segments                {48};    // a wide line of many
 constexpr float        c_line_width              {-2.0f}; // pixels
 constexpr float        c_hot_line_width          {-3.5f};
 constexpr float        c_other_ring_alpha        {0.5f};  // during a drag
-constexpr float        c_min_protractor_ratio    {1.6f};  // of its radius to the ring's: the readouts of a small gizmo stay clear of it
 
-void set_ring(Mesh_frame_gizmo_tool::Ring& ring, const Frame_gizmo_ring& found)
+void set_part(Mesh_frame_gizmo_tool::Part& part, const Frame_gizmo_part& found)
 {
-    ring.mesh = std::static_pointer_cast<erhe::scene::Mesh>(const_cast<erhe::scene::Mesh*>(found.gizmo.id.mesh)->shared_from_this());
-    ring.corners.assign(found.gizmo.corners.begin(), found.gizmo.corners.end());
-    ring.gizmo         = found.gizmo;
-    ring.gizmo.corners = {};
-    ring.axis          = found.axis;
-    ring.position      = found.position;
+    part.mesh = std::static_pointer_cast<erhe::scene::Mesh>(const_cast<erhe::scene::Mesh*>(found.gizmo.id.mesh)->shared_from_this());
+    part.corners.assign(found.gizmo.corners.begin(), found.gizmo.corners.end());
+    part.gizmo         = found.gizmo;
+    part.gizmo.corners = {};
+    part.kind          = found.kind;
+    part.axis          = found.axis;
+    part.position      = found.position;
 }
 
 } // anonymous namespace
@@ -80,6 +81,12 @@ Mesh_frame_gizmo_tool::Mesh_frame_gizmo_tool(
 void Mesh_frame_gizmo_tool::on_hover_scene_view(Hover_scene_view_message& message)
 {
     Tool::on_message(message);
+    // A view the pointer has left makes no other pick that would say so.
+    m_hover_view = (m_hover_view == message.scene_view) ? m_hover_view : nullptr;
+    m_disc_view  = (m_disc_view  == message.scene_view) ? m_disc_view  : nullptr;
+    if (m_large_view != message.scene_view) {
+        forget();
+    }
     if ((message.destroyed_scene_view != nullptr) && m_press.has_value() && (m_press->view == message.destroyed_scene_view)) {
         cancel_pointer_drag();
         m_press.reset();
@@ -99,10 +106,40 @@ auto Mesh_frame_gizmo_tool::get_analytic_hover_merge() const -> Analytic_hover_m
     return Analytic_hover_merge::replace;
 }
 
+void Mesh_frame_gizmo_tool::leave(const Scene_view& scene_view)
+{
+    m_hover_view = (m_hover_view == &scene_view) ? nullptr : m_hover_view;
+    m_disc_view  = (m_disc_view  == &scene_view) ? nullptr : m_disc_view;
+}
+
+void Mesh_frame_gizmo_tool::forget()
+{
+    m_large.reset();
+    m_large_view = nullptr;
+    m_last_pick.reset(); // the same ray grows it again
+    m_is_found = false;
+}
+
 void Mesh_frame_gizmo_tool::clear_analytic_hover(Scene_view& scene_view)
 {
-    if (m_hover_view == &scene_view) {
-        m_hover_view = nullptr;
+    leave(scene_view);
+    if (m_large_view == &scene_view) {
+        forget();
+    }
+}
+
+void Mesh_frame_gizmo_tool::pick(const Frame_pick& pick)
+{
+    Mesh_component_selection_tool&        selection_tool = *m_context.mesh_component_selection_tool;
+    const std::optional<Frame_gizmo_id>   area           = selection_tool.pick_frame_gizmo_area(pick);
+    const std::optional<Frame_gizmo_part> part           = selection_tool.pick_frame_gizmo_part(pick, area);
+    ++m_pick_count;
+    m_last_pick  = pick;
+    m_is_found   = part.has_value();
+    m_large      = m_is_found ? std::optional<Frame_gizmo_id>{part->gizmo.id} : area; // the disc of another one on the point takes over
+    m_large_view = pick.scene_view;
+    if (m_is_found) {
+        set_part(m_found, part.value());
     }
 }
 
@@ -112,7 +149,7 @@ auto Mesh_frame_gizmo_tool::pick_analytic_hover(
     const glm::vec3 ray_direction
 ) -> std::optional<Hover_entry>
 {
-    clear_analytic_hover(scene_view);
+    leave(scene_view);
     const auto make_entry = [&](const glm::vec3& position) -> Hover_entry {
         m_hover_view = &scene_view;
         return Hover_entry{
@@ -128,24 +165,48 @@ auto Mesh_frame_gizmo_tool::pick_analytic_hover(
         m_context.transform_tool->clear_analytic_hover(scene_view);
         return make_entry(m_press->ring.position);
     }
-    const std::optional<Frame_pick> pick = m_context.mesh_component_selection_tool->make_frame_pick(scene_view, ray_origin, ray_direction);
-    if (!pick.has_value()) {
-        m_last_pick.reset();
-        m_is_found = false;
+    // Another edit that is held leaves the gizmos as they are.
+    if (m_context.transform_tool->is_component_edit_active()) {
         return std::nullopt;
     }
-    if (m_last_pick != pick) {
-        const std::optional<Frame_gizmo_ring> ring = m_context.mesh_component_selection_tool->pick_frame_gizmo_ring(pick.value(), c_grab_radius);
-        m_is_found  = ring.has_value();
-        m_last_pick = pick;
-        if (m_is_found) {
-            set_ring(m_found, ring.value());
-        }
-    }
-    if (!m_is_found || !m_context.transform_tool->yield_area_hover(scene_view)) {
+    const std::optional<Frame_pick> pointer = m_context.mesh_component_selection_tool->make_frame_pick(scene_view, ray_origin, ray_direction);
+    if (!pointer.has_value()) {
+        forget();
         return std::nullopt;
     }
-    return make_entry(m_found.position);
+    if (m_last_pick != pointer) {
+        pick(pointer.value());
+    }
+    if (!m_is_found) {
+        return std::nullopt;
+    }
+    if (m_found.kind == Frame_gizmo_part_kind::disc) {
+        m_disc_view = &scene_view;
+        return std::nullopt;
+    }
+    return m_context.transform_tool->yield_area_hover(scene_view) ? std::optional<Hover_entry>{make_entry(m_found.position)} : std::nullopt;
+}
+
+auto Mesh_frame_gizmo_tool::get_large_gizmo(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>
+{
+    if (is_dragging()) {
+        return (m_press->view == &scene_view) ? get_dragged_gizmo() : std::nullopt;
+    }
+    const std::optional<Frame_gizmo_id> dragged_disc = m_context.mesh_frame_tip_tool->get_dragged_disc(scene_view);
+    if (dragged_disc.has_value()) {
+        return dragged_disc;
+    }
+    return (m_large_view == &scene_view) ? m_large : std::nullopt;
+}
+
+auto Mesh_frame_gizmo_tool::get_disc(const Scene_view& scene_view) const -> const Part*
+{
+    return (m_disc_view == &scene_view) ? &m_found : nullptr;
+}
+
+auto Mesh_frame_gizmo_tool::get_pick_count() const -> std::uint64_t
+{
+    return m_pick_count;
 }
 
 auto Mesh_frame_gizmo_tool::is_on_ring() const -> bool
@@ -158,7 +219,7 @@ auto Mesh_frame_gizmo_tool::is_dragging() const -> bool
     return m_press.has_value() && m_press->is_dragged;
 }
 
-auto Mesh_frame_gizmo_tool::get_ring() const -> const Ring*
+auto Mesh_frame_gizmo_tool::get_ring() const -> const Part*
 {
     if (is_dragging()) {
         return &m_press->ring;
@@ -214,7 +275,7 @@ auto Mesh_frame_gizmo_tool::is_frame_turn(const Frame_vector_kind axis) const ->
 
 auto Mesh_frame_gizmo_tool::begin_drag() -> bool
 {
-    const Ring&                              ring = m_press->ring;
+    const Part&                              ring = m_press->ring;
     const std::shared_ptr<erhe::scene::Mesh> mesh = ring.mesh.lock();
     if (
         !mesh ||
@@ -283,7 +344,7 @@ auto Mesh_frame_gizmo_tool::cancel_pointer_drag() -> bool
 #pragma region Render
 void Mesh_frame_gizmo_tool::tool_render(const Render_context& context)
 {
-    const Ring* const ring = get_ring();
+    const Part* const ring = get_ring();
     if ((ring == nullptr) || (context.viewport_scene_view == nullptr) || (m_hover_view != &context.scene_view)) {
         return;
     }
@@ -295,7 +356,7 @@ void Mesh_frame_gizmo_tool::tool_render(const Render_context& context)
     }
 }
 
-void Mesh_frame_gizmo_tool::render_rings(const Render_context& context, const Ring& ring)
+void Mesh_frame_gizmo_tool::render_rings(const Render_context& context, const Part& ring)
 {
     const std::optional<Frame_gizmo_view> view = make_frame_gizmo_view(m_context, context.scene_view);
     if (!view.has_value()) {
@@ -310,14 +371,14 @@ void Mesh_frame_gizmo_tool::render_rings(const Render_context& context, const Ri
     // Lines of one bucket: the first is in front.
     for (const bool is_hot : {true, false}) {
         for (int k = 0; k < 3; ++k) {
-            if ((static_cast<int>(ring.axis) == k) != is_hot) {
-                continue;
+            if (((static_cast<int>(ring.axis) == k) != is_hot) || (!is_hot && !is_dragging())) {
+                continue; // at rest the overlay draws the others
             }
             glm::vec4 color = colors[k];
             if (is_hot && !is_dragging()) {
                 color = m_context.editor_settings->debug_visualizations_style.point_hover_color; // as a hovered tip
             }
-            if (!is_hot && is_dragging()) {
+            if (!is_hot) {
                 color.a *= c_other_ring_alpha;
             }
             m_lines.clear();
@@ -350,7 +411,7 @@ void Mesh_frame_gizmo_tool::render_protractor(const Render_context& context)
             .start_angle            = is_axis_absolute ? m_press->initial_twist : 0.0f,
             .turn                   = m_press->angle,
             .initial_twist          = m_press->initial_twist,
-            .radius                 = gizmo.radius * std::max(config.rotate_ring_size / config.rotate_ring_radius, c_min_protractor_ratio),
+            .radius                 = gizmo.radius * (config.rotate_ring_size / config.rotate_ring_radius),
             .sector_inner           = gizmo.radius,
             .axis_inner             = gizmo.radius,
             .axis_color             = axis_color,
@@ -360,7 +421,7 @@ void Mesh_frame_gizmo_tool::render_protractor(const Render_context& context)
     );
 }
 
-void Mesh_frame_gizmo_tool::render_description(const Render_context& context, const Ring& ring)
+void Mesh_frame_gizmo_tool::render_description(const Render_context& context, const Part& ring)
 {
     erhe::renderer::Text_renderer* const text_renderer = m_context.text_renderer;
     const erhe::scene::Node* const       camera_node   = context.get_camera_node();

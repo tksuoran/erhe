@@ -18,7 +18,7 @@
 #include <vector>
 
 namespace erhe::commands { class Commands; }
-namespace erhe::scene    { class Mesh; }
+namespace erhe::scene    { class Mesh; class Xformable; using Node = Xformable; }
 
 namespace editor {
 
@@ -26,7 +26,8 @@ class App_message_bus;
 struct Hover_scene_view_message;
 class Viewport_scene_view;
 
-// Hovers and drags the tip of a normal, tangent or bitangent drawn in the component modes (doc/editor/transform.md "Tip drag").
+// Hovers and drags the tip of a normal, tangent or bitangent drawn in the component modes (doc/editor/transform.md "Tip drag"),
+// and the disc of a frame gizmo as the tip of a normal as long as the gizmo's radius ("Frame gizmos").
 class Mesh_frame_tip_tool
     : public Tool
     , public Analytic_hover_provider
@@ -34,7 +35,7 @@ class Mesh_frame_tip_tool
 {
 public:
     static constexpr int   c_priority {4};
-    static constexpr float c_grab_radius{12.0f}; // pixels, that of the point handles
+    static constexpr float c_grab_radius{12.0f}; // pixels, that of the point handles and the discs
 
     // The vector of a tip, by value: the overlay's lists change under it.
     class Tip
@@ -48,6 +49,8 @@ public:
         glm::vec3                        start          {0.0f}; // world space
         glm::vec3                        tip            {0.0f};
         glm::vec3                        normal         {0.0f};
+        std::optional<Frame_gizmo_id>    disc;                  // of a gizmo; none: the vector is a line
+        float                            disc_radius    {0.0f};
     };
 
     Mesh_frame_tip_tool(erhe::commands::Commands& commands, App_context& context, App_message_bus& app_message_bus, Tools& tools);
@@ -70,6 +73,8 @@ public:
     [[nodiscard]] auto is_dragging   () const -> bool;
     [[nodiscard]] auto get_tip       () const -> const Tip*; // the dragged one, else the hovered one; null for none
     [[nodiscard]] auto get_turn_angle() const -> float;      // radians, of the drag
+    [[nodiscard]] auto get_hot_disc    (const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>; // hovered or dragged: drawn here
+    [[nodiscard]] auto get_dragged_disc(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>;
 
 private:
     enum class Sphere_side : unsigned int
@@ -130,15 +135,19 @@ private:
     [[nodiscard]] auto get_aimed_direction(const Aim_ray& ray) const -> std::optional<glm::dvec3>;
     [[nodiscard]] auto is_twist() const -> bool;
     [[nodiscard]] auto is_snapping() const -> bool;
+    void render_vector(const Render_context& context, const erhe::scene::Node& camera_node, const Tip& tip);
+    void render_disc  (const Render_context& context, const Tip& tip);
 
     std::optional<Frame_pick> m_last_pick;  // what m_found was picked with
     Tip                     m_found;        // under the pointer; the capacity of its corners is kept
     bool                    m_is_found{false};
+    std::uint64_t           m_gizmo_pick_count{0}; // of Mesh_frame_gizmo_tool, at that pick
     const Scene_view*       m_hover_view{nullptr}; // compared only; null while a gizmo handle or ring has the pointer
     std::optional<Press>    m_press;        // from the press on a tip to the release
     std::optional<Drag>     m_drag;         // from the first motion
 
-    std::string             m_text;         // scratch
+    std::string                      m_text; // scratch
+    std::vector<erhe::renderer::Dot> m_dots; // scratch
 
     Kit_handle_drag_command        m_drag_command;
     Kit_handle_cancel_drag_command m_cancel_drag_command;

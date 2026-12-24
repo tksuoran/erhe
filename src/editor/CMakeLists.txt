@@ -1349,6 +1349,8 @@ erhe_target_sources_grouped(
     tools/vertex_walk.hpp
     tools/weld_state_cache.cpp
     tools/weld_state_cache.hpp
+    tools/dot_view.cpp
+    tools/dot_view.hpp
     tools/mesh_frame_gizmo_tool.cpp
     tools/mesh_frame_gizmo_tool.hpp
     tools/mesh_frame_overlay.cpp

@@ -222,7 +222,11 @@ every mode, on welded points, on stretched and mirrored nodes, held against comm
 undo entry, undo and Escape, what turns with a selected and an unselected vector and with
 Shift, twists that keep the normals, also seen along their plane, snapping, the pointer over
 the silhouette and back, clicks, the Box gesture, the gizmo's rings, a resting pointer, vectors
-off, and an instance in Fork mode; it writes `tip_*.png`. The
+off, and an instance in Fork mode; it writes `tip_*.png`.
+`--only frame_gizmo` and `--only frame_disc` check the gizmos on the selected normals
+(`doc/editor/transform.md` "Frame gizmos"), the first the rings, the second the size under the
+pointer, the discs, what each transform mode shows and the round ends of the tapered lines; they
+write `frame_gizmo_*.png` and `frame_disc_*.png`. The
 script launches through `prepared_asset_verify.editor_client()`.
 `--only properties` checks the Properties window's selected element rows
 (`doc/editor/properties_window.md` "Selected elements") with scripted pointer and keyboard

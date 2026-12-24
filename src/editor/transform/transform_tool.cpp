@@ -3751,19 +3751,12 @@ auto Transform_tool::get_shown_handle_tools() const -> Shown_handle_tools
         const bool is_replaced = (visualizations != nullptr) && visualizations->is_in_viewport() && m_context.mesh_component_selection_tool->has_frame_gizmos();
         return Shown_handle_tools{.translate = false, .rotate = !is_replaced, .scale = false};
     }
-    return Shown_handle_tools{.translate = shared.settings.show_translate, .rotate = shared.settings.show_rotate, .scale = shared.settings.show_scale};
-}
-
-auto Transform_tool::get_component_gizmo_room() const -> std::optional<Ring_room>
-{
-    const Handle_visualizations* const visualizations = shared.get_visualizations();
-    if (
-        (visualizations == nullptr) || (m_component_source != Component_source::mesh_components) || !shared.component_mode ||
-        is_frame_transform_mode(get_component_transform_mode(m_context))
-    ) {
-        return std::nullopt;
-    }
-    return visualizations->get_ring_room();
+    const bool is_one_point = (m_component_source == Component_source::mesh_components) && m_context.mesh_component_selection->is_one_point_selected();
+    return Shown_handle_tools{
+        .translate = shared.settings.show_translate,
+        .rotate    = shared.settings.show_rotate && !is_one_point,
+        .scale     = shared.settings.show_scale
+    };
 }
 
 auto Transform_tool::get_point_set_edit() const -> const IPoint_set*

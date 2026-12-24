@@ -362,6 +362,9 @@ public:
         const std::shared_ptr<erhe::geometry::Geometry>& geometry
     ) const -> bool;
 
+    // Point mode with one point in all live entries.
+    [[nodiscard]] auto is_one_point_selected() const -> bool;
+
     [[nodiscard]] auto get_entries()       ->       std::vector<Mesh_component_entry>&;
     [[nodiscard]] auto get_entries() const -> const std::vector<Mesh_component_entry>&;
 

@@ -5,6 +5,7 @@
 #include "app_message.hpp"
 #include "tools/corner_mark.hpp"
 #include "tools/mesh_component_selection.hpp" // Mesh_component_mode
+#include "tools/dot_view.hpp"
 #include "tools/mesh_frame_overlay.hpp"
 #include "tools/screen_snap.hpp"
 #include "tools/vertex_walk.hpp"
@@ -743,10 +744,14 @@ public:
     // None where neither a tip nor a ring can be dragged.
     [[nodiscard]] auto make_frame_pick(Scene_view& scene_view, const glm::vec3& ray_origin, const glm::vec3& ray_direction) const -> std::optional<Frame_pick>;
     [[nodiscard]] auto pick_frame_vector_tip(const Frame_pick& pick, float radius) -> std::optional<Frame_vector>;
-    [[nodiscard]] auto pick_frame_gizmo_ring(const Frame_pick& pick, float radius) -> std::optional<Frame_gizmo_ring>;
+    // The gizmo whose rotation area the pointer is over, and what of a large gizmo is under it.
+    [[nodiscard]] auto pick_frame_gizmo_area(const Frame_pick& pick) -> std::optional<Frame_gizmo_id>;
+    [[nodiscard]] auto pick_frame_gizmo_part(const Frame_pick& pick, const std::optional<Frame_gizmo_id>& large_gizmo) -> std::optional<Frame_gizmo_part>;
     void get_frame_gizmos(const Viewport_scene_view& view, std::vector<Frame_gizmo>& out_gizmos); // clears and fills
     // The selected normals have gizmos of their own, in place of the one of the selection.
     [[nodiscard]] auto has_frame_gizmos() -> bool;
+    // The transform mode and the selection call for them; otherwise the selected normals are lines.
+    [[nodiscard]] auto get_shown_gizmos() const -> Shown_gizmos;
     // The selection from before select_vector_element(), for a drag that ends without an edit.
     void restore_selection(std::vector<Mesh_component_entry>&& entries);
     // Replaces the selection by the element of the current mode that a vector of these corners belongs to.
@@ -1174,9 +1179,8 @@ private:
     class Mark_view
     {
     public:
-        Corner_mark_transform transform      {};
-        glm::mat4             clip_from_world{1.0f};
-        float                 pixels         {0.0f}; // logical, of a unit length across the view where the clip space w is 1
+        Corner_mark_transform transform{};
+        Dot_view              dots;
     };
     // front: nothing for a facet that faces away, whose mark would show past the silhouette.
     enum class Corner_mark_facing : unsigned int {
@@ -1184,7 +1188,6 @@ private:
         front = 1
     };
     [[nodiscard]] auto make_mark_view(const Render_context& context, const glm::vec3& camera_position) const -> Mark_view; // without a node
-    void append_dot        (const Mark_view& view, const glm::vec3& position, float radius);
     void append_cut_point  (const Mark_view& view, const glm::vec3& position, float mark_size); // of the loop cut and the knife
     void append_mark       (const Mark_view& view, const glm::vec3& position, const glm::vec3& normal, float radius, Corner_mark_facing facing);
     void append_vertex_mark(const Mark_view& view, const erhe::geometry::Geometry& geometry, GEO::index_t vertex, float scale);

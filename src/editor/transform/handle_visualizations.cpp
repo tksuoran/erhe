@@ -263,9 +263,9 @@ constexpr vec4 origin_indicator_color{0.85f, 0.85f, 0.85f, 0.85f};
 // order - so layering cannot come from submission order. The gizmo layers
 // front-to-back purely by stencil reference instead:
 //   7 = controller ray (headset_view.cpp)
-//   6 = single-axis translate arrows, scale-axis shafts and cubes
-//   5 = the hovered or dragged frame vector (mesh_frame_tip_tool.cpp)
-//   4 = the frame vectors (mesh_frame_overlay.cpp)
+//   6 = single-axis translate arrows, scale-axis shafts and cubes; the discs of the frame gizmos (mesh_frame_overlay.cpp)
+//   5 = the hovered or dragged frame vector or ring (mesh_frame_tip_tool.cpp, mesh_frame_gizmo_tool.cpp)
+//   4 = the frame vectors and frame gizmos (mesh_frame_overlay.cpp)
 //   3 = plane translate quads, plane-scale outline squares; point and corner marks
 //   2 = rotate rings, center cube, everything else
 //   1 = rotate ring hover band (Transform_tool::render_hover_preview)
@@ -604,20 +604,6 @@ auto Handle_visualizations::get_view_ring_radius() const -> float
 {
     const Gizmo_sizes gz = get_gizmo_sizes(m_context.editor_settings->transform_tool);
     return gz.view_ring_radius * m_view_scale;
-}
-
-auto Handle_visualizations::get_ring_room() const -> std::optional<Ring_room>
-{
-    const Transform_tool_settings& settings = m_context.transform_tool->shared.settings;
-    if (!settings.show_translate && !settings.show_scale) {
-        return std::nullopt;
-    }
-    const Gizmo_sizes gz = get_gizmo_sizes(m_context.editor_settings->transform_tool);
-    return Ring_room{
-        .center = m_world_from_anchor.get_translation(),
-        .inner  = gz.rotate_ring_major_radius - gz.ring_sector_gap, // as get_plane_shell_layout()
-        .outer  = settings.show_rotate ? gz.rotate_ring_major_radius : gz.arrow_start
-    };
 }
 
 void Handle_visualizations::update_transforms()

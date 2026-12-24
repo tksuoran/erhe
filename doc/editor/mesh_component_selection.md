@@ -625,7 +625,8 @@ The tool draws, for the active mesh:
 
 What lies over what is set by the stencil reference, from below: the face fill (1),
 which so never tints a line; the edges (2); the point and corner marks (3); the frame
-vectors and frame gizmos (4); the hovered or dragged vector or ring (5); the gizmo's arrows (6). The gizmo's rings
+vectors and frame gizmos (4); the hovered or dragged vector or ring (5); the gizmo's arrows
+and the discs of the frame gizmos (6). The gizmo's rings
 have 2 and its planes 3.
 
 `tool_render` clears and refills persistent scratch buffers each frame
@@ -700,24 +701,28 @@ tangent with the node's matrix, the bitangent from both and the handedness.
   differ inside a welded group are drawn apart.
 - **Tapered.** A vector is a line that narrows from its point to nothing at the tip, so its
   direction shows at every length and nothing covers the tip
-  (`doc/erhe/renderer.md` "Line widths").
-- **Selected.** The normal of a selected element is a rotation gizmo in place of the line
-  (`doc/editor/transform.md` "Frame gizmos"), up to 64 of them; its tangent and bitangent stay
+  (`doc/erhe/renderer.md` "Line widths"). The round end at the point has the depth of the point, so
+  a surface that rises toward the eye would cut it off: the start of a normal's line is moved
+  along the view ray toward the eye as a mark is, by the facet at the point that faces the eye most
+  (`get_surface_lift()`). Where no facet does, it is not moved, and the surface hides it.
+- **Selected.** In Rotate Normals and Rotate Frames, and for one selected point, the normal of a
+  selected element is a rotation gizmo in place of the line (`doc/editor/transform.md` "Frame
+  gizmos"), up to 64 of them, one for a point in Point mode; its tangent and bitangent stay
   lines, which show the direction that the rings do not. In Corner mode a selected corner of a larger group has its own
   vectors, as it has its own mark. In the other modes the vectors are those of the
   groups with a corner the selection names (section 3): an edge shows its ends in
   both faces, a face its own corners.
 - **Hovered.** The component under the pointer shows its vectors too, a pixel
   thicker, in the view the pointer is over.
-- **Others**, with "Unselected Too" (`Mesh_vector_elements::all`): dimmed and a
+- **Others**, with "Unselected Too" (`Mesh_vector_elements::all`), the default: dimmed and a
   pixel thinner, for the meshes with a selection and the hovered mesh.
 - **Tips.** The tip of a vector can be dragged to swing it (`doc/editor/transform.md` "Tip
   drag"). Under the pointer it has a circle; there is no other mark.
 - Hidden parts are drawn at the debug lines' hidden strength. A tangent that is turned
   into the surface is one.
 
-The settings are fields of `Mesh_component_style`: by default the normals of the
-selected and hovered elements, 0.5 times the mean edge length of the mesh long
+The settings are fields of `Mesh_component_style`: by default the normals of all
+elements, 0.5 times the mean edge length of the mesh long
 (the mean over the sides of all faces, times the node's mean scale), 6 pixels wide at the point.
 The toolbar's Vectors menu has the switches and the length, the Settings window all
 of them. A writer of these fields calls
@@ -759,10 +764,15 @@ renderer and the weld state optimized and in a debug build:
 |---|---|---|
 | Submitting a line through `Primitive_renderer::add_lines()` | 0.007 us | 0.35 us |
 | Placing a vector | 0.005 us | 0.45 us |
-| A frame at the limit | 0.1 ms | 7 ms |
+| A frame at the limit, without moving the starts of the lines | 0.1 ms | 7 ms |
 | Lists at the limit, at each hovered point | 4 ms | 9 ms |
 | Vectors of a dragged point, a step | 0.04 ms | 0.4 ms |
 | Lists after a geometry change (weld state, edge lengths) | 90 ms | 100 ms |
+
+With the default display on a sphere of 294144 corners, the whole editor in a debug build: a steady
+frame at the limit takes 14 ms against 3.5 ms with the selected ones alone, 7.6 ms of it to place the
+vectors and move their starts and 3 ms to submit them; the lists at the limit 12 ms, at each hovered
+point; a tip search 8 ms, at each pointer move. A steady view makes nothing again.
 
 ## 6. Multiview / headset limitation
 

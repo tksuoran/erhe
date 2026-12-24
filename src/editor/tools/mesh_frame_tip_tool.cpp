@@ -19,6 +19,7 @@
 #include "erhe_renderer/text_renderer.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/mesh.hpp"
+#include "erhe_scene/node.hpp"
 #include "erhe_scene/projection.hpp"
 
 #include <fmt/format.h>
@@ -47,6 +48,21 @@ void set_tip(Mesh_frame_tip_tool::Tip& tip, const Frame_vector& vector)
     tip.start           = vector.start;
     tip.tip             = vector.tip;
     tip.normal          = vector.normal;
+    tip.disc.reset();
+}
+
+void set_tip(Mesh_frame_tip_tool::Tip& tip, const Mesh_frame_gizmo_tool::Part& disc)
+{
+    tip.mesh            = disc.mesh;
+    tip.primitive_index = disc.gizmo.id.primitive_index;
+    tip.corners.assign(disc.corners.begin(), disc.corners.end());
+    tip.kind            = Frame_vector_kind::normal;
+    tip.strength        = Frame_vector_strength::selected;
+    tip.start           = disc.gizmo.center;
+    tip.tip             = disc.position;
+    tip.normal          = disc.gizmo.axes[0];
+    tip.disc            = disc.gizmo.id;
+    tip.disc_radius     = disc.gizmo.get_disc_radius();
 }
 
 [[nodiscard]] auto get_any_perpendicular(const glm::dvec3& v) -> glm::dvec3
@@ -89,6 +105,7 @@ Mesh_frame_tip_tool::Mesh_frame_tip_tool(
 void Mesh_frame_tip_tool::on_hover_scene_view(Hover_scene_view_message& message)
 {
     Tool::on_message(message);
+    m_hover_view = (m_hover_view == message.scene_view) ? m_hover_view : nullptr; // a view the pointer has left makes no other pick
     if ((message.destroyed_scene_view != nullptr) && m_press.has_value() && (m_press->view == message.destroyed_scene_view)) {
         cancel_pointer_drag();
         m_drag.reset();
@@ -144,11 +161,17 @@ auto Mesh_frame_tip_tool::pick_analytic_hover(
         m_is_found = false;
         return std::nullopt;
     }
-    if (m_last_pick != pick) {
-        const std::optional<Frame_vector> vector = m_context.mesh_component_selection_tool->pick_frame_vector_tip(pick.value(), c_grab_radius);
-        m_is_found  = vector.has_value();
-        m_last_pick = pick;
-        if (m_is_found) {
+    // Mesh_frame_gizmo_tool has picked before: a disc wins over a tip.
+    const std::uint64_t gizmo_pick_count = m_context.mesh_frame_gizmo_tool->get_pick_count();
+    if ((m_last_pick != pick) || (m_gizmo_pick_count != gizmo_pick_count)) {
+        m_last_pick        = pick;
+        m_gizmo_pick_count = gizmo_pick_count;
+        const Mesh_frame_gizmo_tool::Part* const disc   = m_context.mesh_frame_gizmo_tool->get_disc(scene_view);
+        const std::optional<Frame_vector>        vector = (disc == nullptr) ? m_context.mesh_component_selection_tool->pick_frame_vector_tip(pick.value(), c_grab_radius) : std::nullopt;
+        m_is_found = (disc != nullptr) || vector.has_value();
+        if (disc != nullptr) {
+            set_tip(m_found, *disc);
+        } else if (m_is_found) {
             set_tip(m_found, vector.value());
         }
     }
@@ -175,6 +198,17 @@ auto Mesh_frame_tip_tool::get_tip() const -> const Tip*
         return &m_press->tip;
     }
     return ((m_hover_view != nullptr) && m_is_found) ? &m_found : nullptr;
+}
+
+auto Mesh_frame_tip_tool::get_hot_disc(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>
+{
+    const Tip* const tip = get_tip();
+    return ((tip != nullptr) && (m_hover_view == &scene_view)) ? tip->disc : std::nullopt;
+}
+
+auto Mesh_frame_tip_tool::get_dragged_disc(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>
+{
+    return (is_dragging() && (m_press->view == &scene_view)) ? m_press->tip.disc : std::nullopt;
 }
 
 auto Mesh_frame_tip_tool::get_turn_angle() const -> float
@@ -433,6 +467,62 @@ auto Mesh_frame_tip_tool::cancel_pointer_drag() -> bool
 }
 #pragma endregion Drag
 
+void Mesh_frame_tip_tool::render_vector(const Render_context& context, const erhe::scene::Node& camera_node, const Tip& tip)
+{
+    // As a hovered point handle (Point_set_tool), over the vectors (4) and under the gizmo's arrows (6).
+    const Debug_visualizations_style& style         = m_context.editor_settings->debug_visualizations_style;
+    const Mesh_component_style&       vector_style  = m_context.editor_settings->mesh_component_style;
+    const glm::mat4                   world_from_camera = camera_node.world_from_node();
+    const float                       radius        = style.point_hover_size * glm::distance(glm::vec3{world_from_camera[3]}, tip.tip);
+    const glm::vec3                   right         = radius * glm::normalize(glm::vec3{world_from_camera[0]});
+    const glm::vec3                   up            = radius * glm::normalize(glm::vec3{world_from_camera[1]});
+    const glm::vec4                   color         = style.point_hover_color;
+    const float                       width         = style.point_circle_width;
+    erhe::renderer::Primitive_renderer line_renderer = context.get(
+        {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = 5, .draw_visible = true, .draw_hidden = true, .xray = true}
+    );
+    constexpr int segment_count = 24;
+    glm::vec3     previous      = tip.tip + right;
+    for (int i = 1; i <= segment_count; ++i) {
+        const float     angle = glm::two_pi<float>() * static_cast<float>(i) / static_cast<float>(segment_count);
+        const glm::vec3 point = tip.tip + (std::cos(angle) * right) + (std::sin(angle) * up);
+        line_renderer.add_line(color, width, previous, color, width, point);
+        previous = point;
+    }
+    line_renderer.add_line(color, vector_style.vector_thickness, tip.start, color, 0.0f, tip.tip);
+    if (is_dragging()) {
+        const glm::vec4 start_color{glm::vec3{color}, 0.4f};
+        line_renderer.add_line(
+            start_color, width, tip.start,
+            start_color, width, glm::vec3{glm::dvec3{tip.start} + (m_drag->length * m_drag->start_direction)}
+        );
+    }
+}
+
+void Mesh_frame_tip_tool::render_disc(const Render_context& context, const Tip& tip)
+{
+    const std::optional<Frame_gizmo_view> view = make_frame_gizmo_view(m_context, context.scene_view);
+    if (!view.has_value()) {
+        return;
+    }
+    // As the overlay draws the others.
+    erhe::renderer::Primitive_renderer line_renderer = context.get(
+        {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = 6, .draw_visible = true, .draw_hidden = true, .xray = true}
+    );
+    const Dot_view  dots  = make_dot_view(m_context, context);
+    const glm::vec4 color = m_context.editor_settings->debug_visualizations_style.point_hover_color;
+    const glm::vec3 eye   = view->get_eye(tip.start);
+    const auto      draw  = [&](const glm::vec3& position, const float alpha) {
+        m_dots.clear();
+        dots.append(position, tip.disc_radius, m_dots);
+        line_renderer.add_dots(glm::vec4{glm::vec3{color}, alpha * get_disc_strength(tip.start, position, eye) * color.a}, m_dots);
+    };
+    if (is_dragging()) {
+        draw(glm::vec3{glm::dvec3{tip.start} + (m_drag->length * m_drag->start_direction)}, 0.4f);
+    }
+    draw(tip.tip, 1.0f);
+}
+
 void Mesh_frame_tip_tool::tool_render(const Render_context& context)
 {
     const Tip* const tip = get_tip();
@@ -443,33 +533,10 @@ void Mesh_frame_tip_tool::tool_render(const Render_context& context)
     if (camera_node == nullptr) {
         return;
     }
-    // As a hovered point handle (Point_set_tool), over the vectors (4) and under the gizmo's arrows (6).
-    const Debug_visualizations_style& style         = m_context.editor_settings->debug_visualizations_style;
-    const Mesh_component_style&       vector_style  = m_context.editor_settings->mesh_component_style;
-    const glm::mat4                   world_from_camera = camera_node->world_from_node();
-    const float                       radius        = style.point_hover_size * glm::distance(glm::vec3{world_from_camera[3]}, tip->tip);
-    const glm::vec3                   right         = radius * glm::normalize(glm::vec3{world_from_camera[0]});
-    const glm::vec3                   up            = radius * glm::normalize(glm::vec3{world_from_camera[1]});
-    const glm::vec4                   color         = style.point_hover_color;
-    const float                       width         = style.point_circle_width;
-    erhe::renderer::Primitive_renderer line_renderer = context.get(
-        {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = 5, .draw_visible = true, .draw_hidden = true, .xray = true}
-    );
-    constexpr int segment_count = 24;
-    glm::vec3     previous      = tip->tip + right;
-    for (int i = 1; i <= segment_count; ++i) {
-        const float     angle = glm::two_pi<float>() * static_cast<float>(i) / static_cast<float>(segment_count);
-        const glm::vec3 point = tip->tip + (std::cos(angle) * right) + (std::sin(angle) * up);
-        line_renderer.add_line(color, width, previous, color, width, point);
-        previous = point;
-    }
-    line_renderer.add_line(color, vector_style.vector_thickness, tip->start, color, 0.0f, tip->tip);
-    if (is_dragging()) {
-        const glm::vec4 start_color{glm::vec3{color}, 0.4f};
-        line_renderer.add_line(
-            start_color, width, tip->start,
-            start_color, width, glm::vec3{glm::dvec3{tip->start} + (m_drag->length * m_drag->start_direction)}
-        );
+    if (tip->disc.has_value()) {
+        render_disc(context, *tip);
+    } else {
+        render_vector(context, *camera_node, *tip);
     }
 
     erhe::renderer::Text_renderer* const text_renderer = m_context.text_renderer;

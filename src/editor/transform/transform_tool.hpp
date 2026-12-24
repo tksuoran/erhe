@@ -513,10 +513,9 @@ public:
     // The point set whose selected or hovered point anchors the gizmo; null when another producer does.
     [[nodiscard]] auto get_gizmo_point_set   () const -> const IPoint_set*;
     // The tool toggles; on a point gizmo the translate handles alone, and only while a point is hovered; the rotate handles
-    // alone for a frame rotation, and none while the selected normals have gizmos of their own.
+    // alone for a frame rotation, and none while the selected normals have gizmos of their own; no rotate handles for one
+    // selected point, which they would turn about itself.
     [[nodiscard]] auto get_shown_handle_tools() const -> Shown_handle_tools;
-    // The place for frame gizmos around a move or scale gizmo of mesh components (doc/editor/transform.md "Frame gizmos").
-    [[nodiscard]] auto get_component_gizmo_room() const -> std::optional<Ring_room>;
     // The point set whose gesture is in progress; null outside one.
     [[nodiscard]] auto get_point_set_edit() const -> const IPoint_set*;
     // A scalar edit the caller drives itself (the inset mode of

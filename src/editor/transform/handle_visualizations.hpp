@@ -84,8 +84,6 @@ public:
     [[nodiscard]] auto get_view_scale  () const -> float;
     // World-space radius of the camera-aligned view-rotate ring.
     [[nodiscard]] auto get_view_ring_radius() const -> float;
-    // Between the plane handles and what is outside them, by the tools' toggles; none without plane handles.
-    [[nodiscard]] auto get_ring_room() const -> std::optional<Ring_room>;
     // The handles are evaluated for a desktop viewport, not for the headset.
     [[nodiscard]] auto is_in_viewport() const -> bool { return m_is_in_viewport; }
     // The eye position every view-dependent gizmo decision uses (view ring

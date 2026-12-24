@@ -3584,7 +3584,7 @@ namespace {
         {"normals",    style.show_normals},
         {"tangents",   style.show_tangents},
         {"bitangents", style.show_bitangents},
-        {"elements",   std::string{::to_string(style.vector_elements)}},
+        {"elements",   std::string{::to_string(style.vectors_of)}},
         {"length",     style.vector_length},
         {"thickness",  style.vector_thickness}
     };
@@ -3627,12 +3627,20 @@ namespace {
         {"bitangent",       frame_vec3_json(gizmo.axes[2])},
         {"handedness",      gizmo.handedness},
         {"radius",          gizmo.radius},
+        {"size",            c_str(gizmo.state)},
         {"blocked",         gizmo.is_blocked}
     };
 }
 
-// Whether a press on a window pixel grabs the ring.
-[[nodiscard]] auto is_ring_at_pixel(App_context& context, Viewport_scene_view& view, const glm::vec2 pixel, const Frame_gizmo_id& id, const Frame_vector_kind axis) -> bool
+// Whether a press on a window pixel grabs the ring or the disc of a gizmo that is large.
+[[nodiscard]] auto is_gizmo_part_at_pixel(
+    App_context&                context,
+    Viewport_scene_view&        view,
+    const glm::vec2             pixel,
+    const Frame_gizmo_id&       id,
+    const Frame_gizmo_part_kind kind,
+    const Frame_vector_kind     axis
+) -> bool
 {
     const erhe::math::Viewport& window    = view.get_window_viewport();
     const bool                  is_y_up   = view.get_conventions().framebuffer_origin == erhe::math::Framebuffer_origin::bottom_left;
@@ -3652,10 +3660,10 @@ namespace {
         return false;
     }
     pick->content_t.reset(); // it is that of the pointer
-    const std::optional<Frame_gizmo_ring> ring   = context.mesh_component_selection_tool->pick_frame_gizmo_ring(pick.value(), Mesh_frame_gizmo_tool::c_grab_radius);
+    const std::optional<Frame_gizmo_part> part   = context.mesh_component_selection_tool->pick_frame_gizmo_part(pick.value(), id);
     const Handle                          handle = context.transform_tool->pick_handle(view, near_position.value(), direction);
     return
-        ring.has_value() && (ring->gizmo.id == id) && (ring->axis == axis) &&
+        part.has_value() && (part->gizmo.id == id) && (part->kind == kind) && (part->axis == axis) &&
         ((handle == Handle::e_handle_none) || (handle == Handle::e_handle_rotate_free));
 }
 
@@ -3679,12 +3687,12 @@ namespace {
             continue;
         }
         const glm::vec2 pixel = glm::round(window_position.value());
-        if (!is_ring_at_pixel(context, view, pixel, gizmo.id, axis)) {
+        if (!is_gizmo_part_at_pixel(context, view, pixel, gizmo.id, Frame_gizmo_part_kind::ring, axis)) {
             continue;
         }
         int count = 1;
         for (const glm::vec2 offset : {glm::vec2{c_neighbour, 0.0f}, glm::vec2{-c_neighbour, 0.0f}, glm::vec2{0.0f, c_neighbour}, glm::vec2{0.0f, -c_neighbour}}) {
-            count += is_ring_at_pixel(context, view, pixel + offset, gizmo.id, axis) ? 1 : 0;
+            count += is_gizmo_part_at_pixel(context, view, pixel + offset, gizmo.id, Frame_gizmo_part_kind::ring, axis) ? 1 : 0;
         }
         if (count > best_count) {
             best_count = count;
@@ -3741,13 +3749,14 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
             {"start",           frame_vec3_json(tip->start)},
             {"tip",             frame_vec3_json(tip->tip)},
             {"tip_in_window",   frame_window_json(*pointer_view, tip->tip)},
+            {"disc",            tip->disc.has_value()},
             {"dragged",         tip_tool.is_dragging()},
             {"angle",           glm::degrees(tip_tool.get_turn_angle())}
         };
     }
     // The hovered or dragged ring of a gizmo.
     const Mesh_frame_gizmo_tool&             gizmo_tool = *m_context.mesh_frame_gizmo_tool;
-    const Mesh_frame_gizmo_tool::Ring* const ring       = gizmo_tool.get_ring();
+    const Mesh_frame_gizmo_tool::Part* const ring       = gizmo_tool.get_ring();
     result["ring"] = nullptr;
     if ((ring != nullptr) && !ring->mesh.expired() && (pointer_view != nullptr)) {
         result["ring"] = frame_gizmo_json(ring->gizmo, ring->corners);
@@ -3766,11 +3775,28 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
         tool.get_frame_gizmos(*pointer_view, gizmos);
         json entries = json::array();
         for (std::size_t i = 0, end = std::min(gizmos.size(), gizmo_limit); i < end; ++i) {
-            const Frame_gizmo gizmo = gizmos[i];
+            const Frame_gizmo& gizmo = gizmos[i];
             json entry = frame_gizmo_json(gizmo, std::vector<GEO::index_t>{gizmo.corners.begin(), gizmo.corners.end()});
+            const glm::vec3 disc = gizmo.get_disc_position();
             entry["center_in_window"] = frame_window_json(*pointer_view, gizmo.center);
+            entry["rest_radius"]      = gizmo.rest_area;
+            entry["large_radius"]     = gizmo_view->get_large_radius(gizmo.center);
+            entry["disc"]             = {
+                {"position",  frame_vec3_json(disc)},
+                {"in_window", frame_window_json(*pointer_view, disc)},
+                {"radius",    gizmo.get_disc_radius()},
+                {"side",      (get_disc_strength(gizmo.center, disc, gizmo_view->get_eye(gizmo.center)) < 1.0f) ? "back" : "front"}
+            };
+            // Where they are while the gizmo is large, which it is not until the pointer has been over it.
+            Frame_gizmo large = gizmo;
+            large.radius = gizmo_view->get_large_radius(gizmo.center);
+            const std::optional<glm::vec2> disc_pixel = frame_window_position(*pointer_view, large.get_disc_position());
+            entry["grab"]["disc"] = nullptr;
+            if (disc_pixel.has_value() && is_gizmo_part_at_pixel(m_context, *pointer_view, glm::round(disc_pixel.value()), gizmo.id, Frame_gizmo_part_kind::disc, Frame_vector_kind::normal)) {
+                entry["grab"]["disc"] = json::array({std::round(disc_pixel->x), std::round(disc_pixel->y)});
+            }
             for (const Frame_vector_kind axis : {Frame_vector_kind::normal, Frame_vector_kind::tangent, Frame_vector_kind::bitangent}) {
-                entry["grab"][c_str(axis)] = find_ring_grab_pixel(m_context, *pointer_view, gizmo_view.value(), gizmo, axis);
+                entry["grab"][c_str(axis)] = find_ring_grab_pixel(m_context, *pointer_view, gizmo_view.value(), large, axis);
             }
             entries.push_back(std::move(entry));
         }
@@ -3812,7 +3838,7 @@ auto Mcp_server::action_set_mesh_frame_vector_display(const json& args) -> std::
     Mesh_component_style style = m_context.editor_settings->mesh_component_style;
     if (args.contains("elements")) {
         const json& value = args.at("elements");
-        if (!value.is_string() || !::from_string(value.get<std::string>(), style.vector_elements)) {
+        if (!value.is_string() || !::from_string(value.get<std::string>(), style.vectors_of)) {
             return make_error_content("Invalid elements: " + value.dump() + " (selected, all)");
         }
     }
