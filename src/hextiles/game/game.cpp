@@ -19,7 +19,9 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <initializer_list>
 #include <optional>
+#include <span>
 #include <utility>
 
 namespace hextiles {
@@ -146,15 +148,16 @@ Game::Game(
     );
 
     using namespace erhe::window;
-    const auto add_move = [this](const std::string_view name, const Keycode key, const Keycode keypad_key, const direction_t direction) -> void {
-        add_key(Key_use::move, name, std::array{key, keypad_key}, [this, direction]() -> void { move_selected(direction); });
+    const auto add_move = [this](const std::string_view name, const std::initializer_list<Keycode> keys, const direction_t direction) -> void {
+        add_key(Key_use::move, name, std::span<const Keycode>{keys.begin(), keys.size()}, [this, direction]() -> void { move_selected(direction); });
     };
-    add_move("Game.move_unit_n",  Key_home,      Key_kp_8, direction_north);
-    add_move("Game.move_unit_ne", Key_page_up,   Key_kp_9, direction_north_east);
-    add_move("Game.move_unit_se", Key_page_down, Key_kp_3, direction_south_east);
-    add_move("Game.move_unit_s",  Key_end,       Key_kp_2, direction_south);
-    add_move("Game.move_unit_sw", Key_delete,    Key_kp_1, direction_south_west);
-    add_move("Game.move_unit_nw", Key_insert,    Key_kp_7, direction_north_west);
+    // Three blocks of keys, each laid out as the hexes around the unit. The letters are for keyboards without the others.
+    add_move("Game.move_unit_n",  {Key_i, Key_home,      Key_kp_8},           direction_north);
+    add_move("Game.move_unit_ne", {Key_o, Key_page_up,   Key_kp_9},           direction_north_east);
+    add_move("Game.move_unit_se", {Key_l, Key_page_down, Key_kp_6, Key_kp_3}, direction_south_east);
+    add_move("Game.move_unit_s",  {Key_k, Key_end,       Key_kp_5, Key_kp_2}, direction_south);
+    add_move("Game.move_unit_sw", {Key_j, Key_delete,    Key_kp_4, Key_kp_1}, direction_south_west);
+    add_move("Game.move_unit_nw", {Key_u, Key_insert,    Key_kp_7},           direction_north_west);
     add_key(Key_use::other, "Game.select_previous_unit", std::array{Key_left},  [this]() -> void { m_control.select_next(Search_direction::previous); });
     add_key(Key_use::other, "Game.select_next_unit",     std::array{Key_right}, [this]() -> void { m_control.select_next(Search_direction::next); });
     add_key(Key_use::other, "Game.skip_unit",            std::array{Key_space}, [this]() -> void { m_control.skip_selected(); });
@@ -882,7 +885,7 @@ void Game::status_imgui()
     }
     ImGui::TextDisabled(
         "Left click: select    Right click: go, attack, fire, unload; Shift: fire at any hex, or demolish    Right drag: scroll    Wheel: zoom    "
-        "Left / Right: next unit    Keypad: move    Space: skip    F: sentry    H: hide    R T B C P: build    M: demolish    X: cancel    F1: help"
+        "Left / Right: next unit    U I O J K L: move    Space: skip    F: sentry    H: hide    R T B C P: build    M: demolish    X: cancel    F1: help"
     );
 }
 

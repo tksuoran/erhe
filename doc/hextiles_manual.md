@@ -71,15 +71,18 @@ you get the same land and the same cities as in the pictures.
 
 You can play with the mouse alone, but the keyboard is faster, and a few keys are enough for most of a turn. Press
 <kbd>F1</kbd> at any time to open the **Help** window. It shows the keys on a picture of the keyboard, lists the mouse
-actions, and has a link to this manual.
+actions, and has a link to this manual. On many laptops you hold <kbd>Fn</kbd> for <kbd>F1</kbd>; **Help > Keys and
+Mouse** in the menu bar opens the window too.
 
-<!-- picture: help: The **Help** window. The six keys above the arrow keys stand for the six hexes around your unit. -->
+<!-- picture: help: The **Help** window. Each yellow block of six keys stands for the six hexes around your unit. -->
 
 - <kbd>Right</kbd> selects the next unit that can still do something, and <kbd>Left</kbd> selects the previous one.
   Your orders go to the selected unit.
-- <kbd>Insert</kbd>, <kbd>Home</kbd>, <kbd>Page Up</kbd>, <kbd>Delete</kbd>, <kbd>End</kbd>, and <kbd>Page Down</kbd>
-  move the selected unit one hex. These six keys are arranged on the keyboard as the six hexes are arranged around the
-  unit: <kbd>Home</kbd> moves the unit up, for example, and <kbd>Page Down</kbd> moves it down and to the right.
+- <kbd>U</kbd>, <kbd>I</kbd>, <kbd>O</kbd>, <kbd>J</kbd>, <kbd>K</kbd>, and <kbd>L</kbd> move the selected unit one
+  hex. These six keys are arranged on the keyboard as the six hexes are arranged around the unit: <kbd>I</kbd> moves
+  the unit up, for example, and <kbd>L</kbd> moves it down and to the right. If your keyboard has them,
+  <kbd>Insert</kbd>, <kbd>Home</kbd>, <kbd>Page Up</kbd>, <kbd>Delete</kbd>, <kbd>End</kbd>, and <kbd>Page Down</kbd>
+  do the same.
 - <kbd>Space</kbd> skips the selected unit for this turn and selects the next one.
 
 A turn can therefore go like this: move a unit and press <kbd>Right</kbd>, or skip the unit with <kbd>Space</kbd>, and
@@ -309,8 +312,9 @@ never attacks on its own. It stops when an enemy unit comes next to it. To stop 
 own hex or press <kbd>X</kbd>.
 
 You can also move a unit one hex at a time, either with the six keys described in [The controls](#the-controls) or
-with the number pad: <kbd>Keypad 8</kbd> moves the unit up, <kbd>Keypad 2</kbd> moves it down, and the four corner
-keys move it in the other four directions.
+with the number pad: <kbd>Keypad 7</kbd>, <kbd>Keypad 8</kbd>, and <kbd>Keypad 9</kbd> are the three upper hexes, and
+<kbd>Keypad 4</kbd>, <kbd>Keypad 5</kbd>, and <kbd>Keypad 6</kbd> the three lower ones. <kbd>Keypad 1</kbd>,
+<kbd>Keypad 2</kbd>, and <kbd>Keypad 3</kbd> do the same as the row above them.
 
 <kbd>Space</kbd> skips a unit for one turn only. <kbd>F</kbd> puts a unit on sentry duty: <kbd>Right</kbd> and
 <kbd>Left</kbd> pass over the unit until you wake it with <kbd>F</kbd>. A unit on sentry duty does not wake on its own
@@ -651,12 +655,12 @@ The keys work whenever you are not typing text and no question is open.
 | <kbd>Space</kbd> <!-- keys: Game.skip_unit --> | Skip the unit for this turn |
 | <kbd>F</kbd> <!-- keys: Game.sentry --> | Put the unit on sentry duty, or wake it |
 | <kbd>X</kbd> <!-- keys: Game.cancel_orders --> | Cancel the unit's order to go somewhere |
-| <kbd>Keypad 8</kbd> <kbd>Home</kbd> <!-- keys: Game.move_unit_n --> | Move up |
-| <kbd>Keypad 9</kbd> <kbd>Page Up</kbd> <!-- keys: Game.move_unit_ne --> | Move up and to the right |
-| <kbd>Keypad 3</kbd> <kbd>Page Down</kbd> <!-- keys: Game.move_unit_se --> | Move down and to the right |
-| <kbd>Keypad 2</kbd> <kbd>End</kbd> <!-- keys: Game.move_unit_s --> | Move down |
-| <kbd>Keypad 1</kbd> <kbd>Delete</kbd> <!-- keys: Game.move_unit_sw --> | Move down and to the left |
-| <kbd>Keypad 7</kbd> <kbd>Insert</kbd> <!-- keys: Game.move_unit_nw --> | Move up and to the left |
+| <kbd>I</kbd> <kbd>Home</kbd> <kbd>Keypad 8</kbd> <!-- keys: Game.move_unit_n --> | Move up |
+| <kbd>O</kbd> <kbd>Page Up</kbd> <kbd>Keypad 9</kbd> <!-- keys: Game.move_unit_ne --> | Move up and to the right |
+| <kbd>L</kbd> <kbd>Page Down</kbd> <kbd>Keypad 6</kbd> <kbd>Keypad 3</kbd> <!-- keys: Game.move_unit_se --> | Move down and to the right |
+| <kbd>K</kbd> <kbd>End</kbd> <kbd>Keypad 5</kbd> <kbd>Keypad 2</kbd> <!-- keys: Game.move_unit_s --> | Move down |
+| <kbd>J</kbd> <kbd>Delete</kbd> <kbd>Keypad 4</kbd> <kbd>Keypad 1</kbd> <!-- keys: Game.move_unit_sw --> | Move down and to the left |
+| <kbd>U</kbd> <kbd>Insert</kbd> <kbd>Keypad 7</kbd> <!-- keys: Game.move_unit_nw --> | Move up and to the left |
 | <kbd>H</kbd> <!-- keys: Game.toggle_mode --> | Hide or dive, or come up again |
 | <kbd>R</kbd> <!-- keys: Game.build_road --> | Build a road |
 | <kbd>T</kbd> <!-- keys: Game.build_fortress --> | Build a fortress |

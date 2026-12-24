@@ -259,7 +259,7 @@ public:
 };
 
 constexpr std::array<Legend_line, 1> c_move_lines{{
-    {{}, "Keypad", "7 8 9 and 1 2 3 move the unit too"}
+    {{}, "Keypad", "7 8 9 and 4 5 6 (or 1 2 3) move the unit too"}
 }};
 constexpr std::array<Legend_line, 1> c_choose_lines{{
     {{"Game.select_previous_unit", "Game.select_next_unit"}, nullptr, "Previous and next unit that can still act"}
@@ -445,13 +445,13 @@ private:
         return nullptr;
     }
 
-    // The first key of the command that this keyboard has
-    [[nodiscard]] auto find_key(const std::string_view command) const -> const Key_cell*
+    // The keys of the command that this keyboard has, in the order of their bindings
+    [[nodiscard]] auto find_key(const std::string_view command, std::size_t index = 0) const -> const Key_cell*
     {
         for (const erhe::commands::Key_binding& binding : m_commands.get_key_bindings()) {
             if (command == binding.get_command()->get_name()) {
                 const Key_cell* const cell = find_cell(binding.get_keycode());
-                if (cell != nullptr) {
+                if ((cell != nullptr) && (index-- == 0)) {
                     return cell;
                 }
             }
@@ -543,6 +543,12 @@ private:
             to_screen(keyboard_origin.x + 15.18f, keyboard_origin.y + 1.43f), to_screen(keyboard_origin.x + 18.32f, keyboard_origin.y + 3.57f),
             style.color, 0.15f * m_pitch, get_line_width(0.03f)
         );
+        // U I O and J K L, along the gaps between the keys: the lower row is a quarter of a key to the right
+        std::array<ImVec2, 8> outline{{{7.5f, 2.5f}, {10.5f, 2.5f}, {10.5f, 3.5f}, {10.75f, 3.5f}, {10.75f, 4.5f}, {7.75f, 4.5f}, {7.75f, 3.5f}, {7.5f, 3.5f}}};
+        for (ImVec2& point : outline) {
+            point = to_screen(keyboard_origin.x + point.x, keyboard_origin.y + point.y);
+        }
+        m_draw_list.AddPolyline(outline.data(), static_cast<int>(outline.size()), style.color, get_line_width(0.03f), ImDrawFlags_Closed);
         for (const float y : {center_y - 0.08f, center_y + 0.08f}) {
             line(equal_x - 0.13f, y, equal_x + 0.13f, y, 0.055f, style.color);
         }
@@ -559,7 +565,13 @@ private:
             const float x       = center_x + (distance * std::cos(radians));
             const float y       = center_y - (distance * std::sin(radians));
             hexagon(x, y, radius - inset, style.fill, style.color, 0.025f);
-            centered_text(x, y + 0.095f, cell->name, large_text, name_text);
+            const Key_cell* const other_cell = find_key(label.command, 1);
+            if (other_cell == nullptr) {
+                centered_text(x, y + 0.095f, cell->name, large_text, name_text);
+                continue;
+            }
+            centered_text(x, y - 0.02f, cell->name,       large_text, name_text);
+            centered_text(x, y + 0.26f, other_cell->name, small_text, style.color);
         }
     }
 

@@ -621,7 +621,7 @@ TABLES = {"units": table_of_units, "strengths": table_of_strengths, "cities": ta
 # ------------------------------------------------------------------------------------------------------------------------
 
 UNLISTED_COMMANDS = {"Logs.toggle_pause"} # for developers
-MODIFIERS         = {"Shift"}
+MODIFIERS         = {"Shift", "Fn"}
 KEY_NAMES         = {"period": ".", "comma": ","} # others as the program has them, with capitals
 
 

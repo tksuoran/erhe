@@ -459,7 +459,7 @@ def check_waiting_player(client):
     """Commands of the player who waits do nothing."""
     unit = units_of_type(client.view, "Engineers")[0]
     before = client.view
-    view = client.play(click_hex(unit["location"]), click_hex(unit["location"]), {"key": "end"}, {"key": "keypad 8"})
+    view = client.play(click_hex(unit["location"]), click_hex(unit["location"]), {"key": "end"}, {"key": "i"}, {"key": "keypad 8"})
     check(view["own_units"] == before["own_units"] and view["turn"] == before["turn"], "a waiting player can look but not move")
     check(view["selected_unit"] != 0 and view["neighbors"] == [], "a waiting player can select")
     check(view["marks"]["has_move_marks"] and view["marks"]["moving_units"] == [], "and none of its units has a move mark")
@@ -483,7 +483,12 @@ def select_unit(player, unit):
     raise RuntimeError(f"clicks do not select unit {unit['id']}")
 
 
+MOVE_KEYS = {"nw": ["u", "insert", "keypad 7"], "n": ["i", "home", "keypad 8"], "ne": ["o", "page up",   "keypad 9"],
+             "sw": ["j", "delete", "keypad 4", "keypad 1"], "s": ["k", "end", "keypad 5", "keypad 2"], "se": ["l", "page down", "keypad 6", "keypad 3"]}
+
+
 def move_engineers(player):
+    check(all(player.view["keys"][f"Game.move_unit_{direction}"] == keys for direction, keys in MOVE_KEYS.items()), "letters, the keys above the cursor keys and those of the keypad move a unit in each direction")
     engineers = units_of_type(player.view, "Engineers")[0]
     select_unit(player, engineers)
     check(player.view["selected_unit"] == engineers["id"], "repeated clicks reach the engineers in the city")
@@ -600,7 +605,7 @@ def capture_city(player, other):
                     break
             else:
                 # Nothing to go to yet: look around with the first engineers
-                player.play(*[{"key": "end"}] * 2)
+                player.play(*[{"key": "k"}] * 2)
         end_round(player)
         finish_turn(other, player)
     check(False, "no free city was reached")
@@ -617,7 +622,7 @@ def check_keys_of_the_windows(player):
     city = cities(player.view)[0]
     engineers = next(unit for unit in units_of_type(player.view, "Engineers") if unit["is_waiting"])
     select_unit(player, engineers)
-    game_keys = [{"key": name} for name in ("f", "x", "right", "keypad 8", "end", "space")]
+    game_keys = [{"key": name} for name in ("f", "x", "right", "keypad 8", "end", "i", "space")]
     before = orders(player.view)
     view = player.play(click("Leave Game", "Game"), {"wait": {"item": "Stay"}}, *game_keys[:-1], {"wait": {"item": "Stay"}}, click("Stay"))
     check(orders(view) == before, "the keys do nothing while the question to leave is open")

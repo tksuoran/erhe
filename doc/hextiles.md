@@ -103,7 +103,7 @@ The area includes hexes where the unit can stay. A carried unit has green marker
 | Shift and right click | Fires at any explored hex in range, also without an enemy in sight; Engineers demolish the hex instead (violet dots) |
 | Right click on another hex | Move-to: goes there step by step, also in the next turns |
 | Right click on the hex of the unit, X | Cancels the move-to, wakes the unit |
-| Keypad 7 8 9 1 2 3, or Insert Home Page Up Delete End Page Down | Moves in that direction, as a right click on that neighbor |
+| U I O J K L, or Insert Home Page Up Delete End Page Down, or keypad 7 8 9 4 5 6, where 1 2 3 do the same as 4 5 6 | Moves in that direction, as a right click on that neighbor. The letters are for keyboards without the other blocks, as those of most laptops |
 | Left, Right | Previous and next unit that can act: move, attack, or fire at an enemy in sight; the map centers on it |
 | Space, F | Skip for this turn, sentry until it wakes up |
 | H | Hides or dives, and comes up again |
