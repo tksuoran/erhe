@@ -38,6 +38,7 @@
 #include "erhe_commands/command.hpp"
 #include "erhe_commands/commands.hpp"
 #include "erhe_defer/defer.hpp"
+#include "erhe_imgui/flow_toolbar.hpp"
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_host.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -256,10 +257,8 @@ void Viewport_window::draw_toolbar()
         return;
     }
 
-    if (ImGui::BeginMenuBar()) {
-        viewport_scene_view->viewport_toolbar();
-        ImGui::EndMenuBar();
-    }
+    const erhe::imgui::Flow_toolbar toolbar;
+    viewport_scene_view->viewport_toolbar();
 }
 
 void Viewport_window::hidden()
@@ -296,7 +295,7 @@ void Viewport_window::hidden()
 
 auto Viewport_window::flags() -> ImGuiWindowFlags
 {
-    return ImGuiWindowFlags_MenuBar;
+    return ImGuiWindowFlags_None;
 }
 
 void Viewport_window::cancel_brush_drag_and_drop()

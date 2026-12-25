@@ -63,6 +63,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtx/norm.hpp>
 
+#include "erhe_imgui/flow_toolbar.hpp"
 #include "erhe_imgui/imgui_helpers.hpp"
 
 #include <imgui/imgui.h>
@@ -5186,6 +5187,7 @@ void Mesh_component_selection_tool::mode_toolbar()
     };
     const Mesh_component_mode active_mode = selection.get_mode();
     for (const Mode_button& button : mode_buttons) {
+        const erhe::imgui::Flow_item flow_item{c_str(button.mode)};
         const erhe::imgui::Item_mode item_mode = (button.mode == active_mode) ? erhe::imgui::Item_mode::active : erhe::imgui::Item_mode::normal;
         if (erhe::imgui::make_button(c_str(button.mode), item_mode)) {
             // Blender's Ctrl+click on a mode button.
@@ -5203,6 +5205,7 @@ void Mesh_component_selection_tool::weld_toolbar()
     const Mesh_component_mode    mode      = m_mesh_component_selection.get_mode();
     const erhe::imgui::Item_mode item_mode = can_edit_selected_normals(m_context) ? erhe::imgui::Item_mode::normal : erhe::imgui::Item_mode::disabled;
     for (const Weld_action action : {Weld_action::weld, Weld_action::unweld}) {
+        const erhe::imgui::Flow_item flow_item{(action == Weld_action::weld) ? "weld" : "unweld"};
         if (erhe::imgui::make_button((action == Weld_action::weld) ? "Weld" : "Unweld", item_mode)) {
             m_context.operations->weld_normals(action);
         }
@@ -5214,6 +5217,7 @@ void Mesh_component_selection_tool::weld_toolbar()
 
 void Mesh_component_selection_tool::gesture_toolbar()
 {
+    const erhe::imgui::Flow_item flow_item{"gesture_toolbar"};
     // Gesture sub-mode (Click / Box / Paint). Box and Paint select the
     // components in a screen region: the id-buffer scan in Face mode, the CPU
     // projection in the other modes. The B / C hotkeys switch to Box / Paint as a shortcut for this combo.
@@ -5240,6 +5244,7 @@ void Mesh_component_selection_tool::gesture_toolbar()
 // Geometry edit mode: Shared edits a Geometry other meshes share in place, Fork copies it for this instance at the first edit.
 void Mesh_component_selection_tool::edit_mode_toolbar()
 {
+    const erhe::imgui::Flow_item flow_item{"edit_mode_toolbar"};
     int               edit_index    = static_cast<int>(m_context.editor_settings->geometry_edit_mode);
     const char* const edit_items[]  = {"Shared", "Fork"};
     if (erhe::imgui::combo_fit_width("##geometry_edit_mode", &edit_index, edit_items, IM_ARRAYSIZE(edit_items))) {
@@ -5253,6 +5258,7 @@ void Mesh_component_selection_tool::edit_mode_toolbar()
 
 void Mesh_component_selection_tool::transform_toolbar()
 {
+    const erhe::imgui::Flow_item flow_item{"transform_toolbar"};
     // What the gizmo does to the selected components. Corner mode has the frame rotations only, and its own setting, so
     // the mode of the other component modes stays (doc/editor/transform.md "Frame rotation").
     class Mode_item
@@ -5307,6 +5313,7 @@ void Mesh_component_selection_tool::transform_toolbar()
 
 void Mesh_component_selection_tool::select_menu()
 {
+    const erhe::imgui::Flow_item flow_item{"select_menu"};
     const bool is_open = ImGui::BeginMenu("Select");
     if (ImGui::IsItemHovered() && !is_open) {
         ImGui::SetTooltip("Select all, none, invert, linked");
@@ -5338,6 +5345,7 @@ void Mesh_component_selection_tool::select_menu()
 // The quick settings of the frame vectors; the others are in the Settings window, "Mesh Component Style".
 void Mesh_component_selection_tool::vectors_menu()
 {
+    const erhe::imgui::Flow_item flow_item{"vectors_menu"};
     const bool is_capped = m_frame_overlay.is_capped(get_shown_gizmos());
     const bool is_open   = ImGui::BeginMenu(is_capped ? "Vectors*###vectors" : "Vectors###vectors");
     if (ImGui::IsItemHovered() && !is_open) {
@@ -5389,6 +5397,7 @@ void Mesh_component_selection_tool::vectors_menu()
 // Edge mode: the edge loop's crease delimit and the sharpness of the selected edges (doc/erhe/subdivision_crease_edges.md).
 void Mesh_component_selection_tool::crease_menu()
 {
+    const erhe::imgui::Flow_item flow_item{"crease_menu"};
     const bool is_open = ImGui::BeginMenu("Crease");
     if (ImGui::IsItemHovered() && !is_open) {
         ImGui::SetTooltip("Loop select at creases; crease sharpness of the selected edges");

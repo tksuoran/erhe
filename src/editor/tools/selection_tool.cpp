@@ -38,6 +38,7 @@
 #include "tools/tools.hpp"
 
 #include "erhe_commands/commands.hpp"
+#include "erhe_imgui/flow_toolbar.hpp"
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_item/item_host.hpp"
 #include "erhe_scene/mesh.hpp"
@@ -1991,6 +1992,7 @@ void Selection::sanity_check()
 
 void Selection_tool::viewport_toolbar()
 {
+    const erhe::imgui::Flow_item flow_item{"selection_tool"};
     ImGui::PushID("Selection_tool::viewport_toolbar");
     const auto& icon_set = m_context.icon_set;
 

@@ -79,6 +79,23 @@ swapchain render pass when `Device::get_surface_color_format()` changes. With
 a shader encode, blending happens on encoded values instead of linear ones,
 which shows only on translucent edges.
 
+## Flow toolbar
+
+`Flow_toolbar` and `Flow_item` (`erhe_imgui/flow_toolbar.hpp`) draw a toolbar
+that uses as many lines as the width of its window needs. A menu bar of Dear
+ImGui has one line and clips the rest.
+
+- `Flow_toolbar` lives while the toolbar is drawn, at the top of a window
+  without `ImGuiWindowFlags_MenuBar`. Its items lie beside each other as in a
+  menu bar, `ImGui::BeginMenu()` works in it, and the window's content goes on
+  below its last line.
+- `Flow_item` lives while one item is drawn, or several that stay together. It
+  starts a new line when the item is wider than what is left of the line. The
+  width is that of the frame before.
+- Outside a `Flow_toolbar`, `Flow_item` does nothing, so a toolbar function can
+  be drawn in a plain window too (`Scene_view::viewport_toolbar()` in the
+  headset's window).
+
 ## Cross splitter (Dear ImGui fork feature)
 
 erhe's Dear ImGui (the in-tree copy `src/imgui/imgui/`, file-identical to the

@@ -30,6 +30,7 @@
 #include "windows/scene_view_config_window.hpp"
 #include "windows/viewport_config_window.hpp"
 
+#include "erhe_imgui/flow_toolbar.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene/camera.hpp"
@@ -1170,6 +1171,7 @@ void Scene_view::popup_button(
     const std::function<void()>& content_fn
 )
 {
+    const erhe::imgui::Flow_item flow_item{title};
     ImGui::PushFont(icon_font, font_size);
     const bool pressed = ImGui::Button(icon);
     ImGui::PopFont();
@@ -1270,6 +1272,7 @@ void Scene_view::queue_shader_cost(const Shader_cost_metric metric)
 
 void Scene_view::shader_debug_toolbar_combo()
 {
+    const erhe::imgui::Flow_item flow_item{"shader_debug"};
     const Overdraw_mode     overdraw_mode      = get_overdraw_mode();
     const bool              overdraw_supported = is_overdraw_supported();
     const Shader_analytics* analytics          = m_context.shader_analytics;

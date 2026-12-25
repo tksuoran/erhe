@@ -85,7 +85,9 @@ mode as in the other three. Edits of corner frames start from
 ### Toolbar
 
 The viewport toolbar shows each control in the modes where it acts, so the
-whole toolbar fits the viewport of the default layout:
+whole toolbar fits one line of the viewport of the default layout. In a
+narrower viewport what does not fit goes to more lines (`doc/erhe/imgui.md`
+"Flow toolbar"):
 
 | Control | Modes |
 |---------|-------|

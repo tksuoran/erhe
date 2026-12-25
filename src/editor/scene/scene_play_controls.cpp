@@ -13,6 +13,7 @@
 #include "windows/armed_accent.hpp"
 
 #include "erhe_commands/commands.hpp"
+#include "erhe_imgui/flow_toolbar.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
@@ -198,6 +199,7 @@ void Scene_play_controls::queue_stop(const std::shared_ptr<Scene_root>& scene_ro
 
 void Scene_play_controls::imgui(const std::shared_ptr<Scene_root>& scene_root, const Play_controls_style style)
 {
+    const erhe::imgui::Flow_item flow_item{"scene_play_controls"};
     ImGui::PushID("Scene_play_controls");
     ImFont*     icon_font = m_context.imgui_renderer->material_design_font();
     const float font_size =

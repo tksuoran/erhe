@@ -16,6 +16,7 @@
 #include "transform/transform_tool.hpp"
 
 #include "erhe_verify/verify.hpp"
+#include "erhe_imgui/flow_toolbar.hpp"
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_hash/xxhash.hpp"
 #include "erhe_math/math_util.hpp"
@@ -2010,13 +2011,16 @@ void Handle_visualizations::viewport_toolbar()
 
     auto& settings = m_context.transform_tool->shared.settings;
     const auto reference_mode_button = [&](const char* label, const Transform_reference_mode mode, const char* tooltip) {
-        const bool pressed = erhe::imgui::make_button(label, (settings.reference_mode == mode) ? erhe::imgui::Item_mode::active : erhe::imgui::Item_mode::normal);
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", tooltip);
-        }
-        if (pressed && (settings.reference_mode != mode)) {
-            settings.reference_mode = mode;
-            m_context.transform_tool->on_reference_settings_changed();
+        {
+            const erhe::imgui::Flow_item flow_item{label};
+            const bool pressed = erhe::imgui::make_button(label, (settings.reference_mode == mode) ? erhe::imgui::Item_mode::active : erhe::imgui::Item_mode::normal);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", tooltip);
+            }
+            if (pressed && (settings.reference_mode != mode)) {
+                settings.reference_mode = mode;
+                m_context.transform_tool->on_reference_settings_changed();
+            }
         }
         ImGui::SameLine();
     };
@@ -2027,6 +2031,7 @@ void Handle_visualizations::viewport_toolbar()
     reference_mode_button("B", Transform_reference_mode::bbox,      "Transform about the Bounding box center, in World space");
 
     {
+        const erhe::imgui::Flow_item flow_item{"show_translate"};
         const auto mode = settings.show_translate ? erhe::imgui::Item_mode::active : erhe::imgui::Item_mode::normal;
 
         erhe::imgui::begin_button_style(mode);
@@ -2042,6 +2047,7 @@ void Handle_visualizations::viewport_toolbar()
 
     ImGui::SameLine();
     {
+        const erhe::imgui::Flow_item flow_item{"show_rotate"};
         const auto mode = settings.show_rotate ? erhe::imgui::Item_mode::active : erhe::imgui::Item_mode::normal;
         erhe::imgui::begin_button_style(mode);
         const bool rotate_pressed = icon_set->icon_button(ERHE_HASH("rotate"), m_context.icon_set->icons.rotate);
@@ -2056,6 +2062,7 @@ void Handle_visualizations::viewport_toolbar()
 
     ImGui::SameLine();
     {
+        const erhe::imgui::Flow_item flow_item{"show_scale"};
         const auto mode = settings.show_scale ? erhe::imgui::Item_mode::active : erhe::imgui::Item_mode::normal;
         erhe::imgui::begin_button_style(mode);
         const bool scale_pressed = icon_set->icon_button(ERHE_HASH("scale"), m_context.icon_set->icons.scale);

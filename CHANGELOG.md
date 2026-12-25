@@ -39,6 +39,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::gltf`, `erhe::usd`: `Gltf_export::write_document()` and `Usd_save::write()` refuse a second call with an error; `Gltf_export_arguments::image_source_provider` is asked once per texture on the thread that makes the `Gltf_export`.
 - `erhe::commands`: `Commands::is_drag_open()` tells whether a drag is pressed or running (`doc/erhe/commands.md`).
 - `erhe::commands`: `Command::is_key_fallback()` makes the key bindings of a command dispatch after those of all others (`doc/erhe/commands.md` "Binding model").
+- `erhe::imgui`: `Flow_toolbar` and `Flow_item` draw a toolbar whose items go to more lines in a narrow window (`doc/erhe/imgui.md` "Flow toolbar").
 - `erhe::imgui`: `Imgui_host::is_popup_escape()` tells whether an Escape press closes an open combo or menu; the host marks such a press handled (`doc/erhe/imgui.md` "Input routing").
 - `erhe::imgui`: `make_line_width_edit()` edits a line width of `Primitive_renderer::set_thickness()` as a size and a choice of pixels or a size in the scene.
 - `erhe::usd`: tangents and their handedness are written to and read from `primvars:tangents` and `primvars:bitangents`; a mesh whose normals or tangents are stored on some corners only is written as it is shown (`doc/erhe/usd.md` "Tangents").

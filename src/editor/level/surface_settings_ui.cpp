@@ -3,6 +3,7 @@
 #include "level/level_kits.hpp"
 #include "level/level_queries.hpp"
 
+#include "erhe_imgui/flow_toolbar.hpp"
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
@@ -275,70 +276,79 @@ void surface_settings_toolbar_buttons(Level_kits& level_kits, ImFont* const icon
     const Surface_options options = level_kits.get_surface_settings();
     const bool snap   = (level_kits.get_surface_snap() == Surface_snap::on);
     const bool orient = (options.orient == Surface_orient::on);
-    if (toggle_button(icon_font, font_size, ICON_MDI_ARROW_COLLAPSE_DOWN "##snap_to_surface", "Snap##snap_to_surface", c_snap_label, snap)) {
-        level_kits.set_surface_snap(snap ? Surface_snap::off : Surface_snap::on);
+    {
+        const erhe::imgui::Flow_item flow_item{"surface_snap"};
+        if (toggle_button(icon_font, font_size, ICON_MDI_ARROW_COLLAPSE_DOWN "##snap_to_surface", "Snap##snap_to_surface", c_snap_label, snap)) {
+            level_kits.set_surface_snap(snap ? Surface_snap::off : Surface_snap::on);
+        }
+        tooltip(c_snap_tooltip);
+        ImGui::SameLine(0.0f, 2.0f);
+        const bool rest_anchor = (level_kits.get_surface_rest() == Surface_snap_rest::anchor);
+        if (toggle_button(icon_font, font_size, ICON_MDI_ANCHOR "##surface_rest", "Anchor##surface_rest", c_rest_anchor_label, rest_anchor)) {
+            level_kits.set_surface_rest(rest_anchor ? Surface_snap_rest::leading_face : Surface_snap_rest::anchor);
+        }
+        tooltip(c_rest_anchor_tooltip);
+        ImGui::SameLine(0.0f, 2.0f);
+        ImGui::SetNextItemWidth(4.0f * font_size);
+        surface_max_distance_input(level_kits, Surface_widget_label::hidden);
     }
-    tooltip(c_snap_tooltip);
-    ImGui::SameLine(0.0f, 2.0f);
-    const bool rest_anchor = (level_kits.get_surface_rest() == Surface_snap_rest::anchor);
-    if (toggle_button(icon_font, font_size, ICON_MDI_ANCHOR "##surface_rest", "Anchor##surface_rest", c_rest_anchor_label, rest_anchor)) {
-        level_kits.set_surface_rest(rest_anchor ? Surface_snap_rest::leading_face : Surface_snap_rest::anchor);
-    }
-    tooltip(c_rest_anchor_tooltip);
-    ImGui::SameLine(0.0f, 2.0f);
-    ImGui::SetNextItemWidth(4.0f * font_size);
-    surface_max_distance_input(level_kits, Surface_widget_label::hidden);
     ImGui::SameLine();
-    if (toggle_button(icon_font, font_size, ICON_MDI_SLOPE_UPHILL "##orient_to_surface", "Orient##orient_to_surface", c_orient_label, orient)) {
-        level_kits.set_surface_orient(orient ? Surface_orient::off : Surface_orient::on);
+    {
+        const erhe::imgui::Flow_item flow_item{"surface_orient"};
+        if (toggle_button(icon_font, font_size, ICON_MDI_SLOPE_UPHILL "##orient_to_surface", "Orient##orient_to_surface", c_orient_label, orient)) {
+            level_kits.set_surface_orient(orient ? Surface_orient::off : Surface_orient::on);
+        }
+        tooltip(c_orient_tooltip);
+        ImGui::SameLine(0.0f, 2.0f);
+        const bool camera_ray = (level_kits.get_surface_drag_direction_mode() == Surface_drag_direction::camera_ray);
+        if (toggle_button(icon_font, font_size, ICON_MDI_CAMERA_OUTLINE "##surface_camera_ray", "Ray##surface_camera_ray", c_camera_ray_label, camera_ray)) {
+            level_kits.set_surface_drag_direction_mode(camera_ray ? Surface_drag_direction::explicit_vector : Surface_drag_direction::camera_ray);
+        }
+        tooltip(c_camera_ray_tooltip);
     }
-    tooltip(c_orient_tooltip);
-    ImGui::SameLine(0.0f, 2.0f);
-    const bool camera_ray = (level_kits.get_surface_drag_direction_mode() == Surface_drag_direction::camera_ray);
-    if (toggle_button(icon_font, font_size, ICON_MDI_CAMERA_OUTLINE "##surface_camera_ray", "Ray##surface_camera_ray", c_camera_ray_label, camera_ray)) {
-        level_kits.set_surface_drag_direction_mode(camera_ray ? Surface_drag_direction::explicit_vector : Surface_drag_direction::camera_ray);
-    }
-    tooltip(c_camera_ray_tooltip);
     ImGui::SameLine();
-    // The drag's label in the toolbar's style: the magnet icon, or short text without the icon font.
-    ImGui::AlignTextToFramePadding();
-    if (icon_font != nullptr) {
-        ImGui::PushFont(icon_font, font_size);
-        ImGui::TextUnformatted(ICON_MDI_MAGNET);
-        ImGui::PopFont();
-    } else {
-        ImGui::TextUnformatted("Connect");
+    {
+        const erhe::imgui::Flow_item flow_item{"connector_snap"};
+        // The drag's label in the toolbar's style: the magnet icon, or short text without the icon font.
+        ImGui::AlignTextToFramePadding();
+        if (icon_font != nullptr) {
+            ImGui::PushFont(icon_font, font_size);
+            ImGui::TextUnformatted(ICON_MDI_MAGNET);
+            ImGui::PopFont();
+        } else {
+            ImGui::TextUnformatted("Connect");
+        }
+        tooltip(c_connector_tooltip);
+        ImGui::SameLine(0.0f, 2.0f);
+        ImGui::SetNextItemWidth(4.0f * font_size);
+        connector_snap_distance_input(level_kits, Surface_widget_label::hidden);
+        ImGui::SameLine(0.0f, 2.0f);
+        const bool on_axis = (level_kits.get_connector_snap_axis_mode() == Connector_snap_axis_mode::stay_on_axis);
+        if (toggle_button(icon_font, font_size, ICON_MDI_AXIS_ARROW_LOCK "##connector_snap_axis_mode", "Axis##connector_snap_axis_mode", c_connector_axis_label, on_axis)) {
+            level_kits.set_connector_snap_axis_mode(on_axis ? Connector_snap_axis_mode::full_offset : Connector_snap_axis_mode::stay_on_axis);
+        }
+        tooltip(c_connector_axis_tooltip);
+        ImGui::SameLine(0.0f, 2.0f);
+        // U50: one button cycles Off, Rotate, Full; its icon and text name the mode, the ### id stays the same.
+        const Connector_snap_orientation orientation = level_kits.get_connector_snap_orientation();
+        const bool rotate = (orientation == Connector_snap_orientation::rotate);
+        if (
+            toggle_button(
+                icon_font, font_size,
+                rotate ? (ICON_MDI_AXIS_Y_ROTATE_COUNTERCLOCKWISE "###connector_snap_orientation") : (ICON_MDI_ROTATE_3D_VARIANT "###connector_snap_orientation"),
+                rotate ? "Rotate###connector_snap_orientation" : (orientation == Connector_snap_orientation::full) ? "Full###connector_snap_orientation" : "Turn###connector_snap_orientation",
+                c_connector_orientation_label,
+                orientation != Connector_snap_orientation::off
+            )
+        ) {
+            level_kits.set_connector_snap_orientation(
+                (orientation == Connector_snap_orientation::off) ? Connector_snap_orientation::rotate :
+                rotate                                           ? Connector_snap_orientation::full   :
+                                                                   Connector_snap_orientation::off
+            );
+        }
+        tooltip(c_connector_orientation_tooltip);
     }
-    tooltip(c_connector_tooltip);
-    ImGui::SameLine(0.0f, 2.0f);
-    ImGui::SetNextItemWidth(4.0f * font_size);
-    connector_snap_distance_input(level_kits, Surface_widget_label::hidden);
-    ImGui::SameLine(0.0f, 2.0f);
-    const bool on_axis = (level_kits.get_connector_snap_axis_mode() == Connector_snap_axis_mode::stay_on_axis);
-    if (toggle_button(icon_font, font_size, ICON_MDI_AXIS_ARROW_LOCK "##connector_snap_axis_mode", "Axis##connector_snap_axis_mode", c_connector_axis_label, on_axis)) {
-        level_kits.set_connector_snap_axis_mode(on_axis ? Connector_snap_axis_mode::full_offset : Connector_snap_axis_mode::stay_on_axis);
-    }
-    tooltip(c_connector_axis_tooltip);
-    ImGui::SameLine(0.0f, 2.0f);
-    // U50: one button cycles Off, Rotate, Full; its icon and text name the mode, the ### id stays the same.
-    const Connector_snap_orientation orientation = level_kits.get_connector_snap_orientation();
-    const bool rotate = (orientation == Connector_snap_orientation::rotate);
-    if (
-        toggle_button(
-            icon_font, font_size,
-            rotate ? (ICON_MDI_AXIS_Y_ROTATE_COUNTERCLOCKWISE "###connector_snap_orientation") : (ICON_MDI_ROTATE_3D_VARIANT "###connector_snap_orientation"),
-            rotate ? "Rotate###connector_snap_orientation" : (orientation == Connector_snap_orientation::full) ? "Full###connector_snap_orientation" : "Turn###connector_snap_orientation",
-            c_connector_orientation_label,
-            orientation != Connector_snap_orientation::off
-        )
-    ) {
-        level_kits.set_connector_snap_orientation(
-            (orientation == Connector_snap_orientation::off) ? Connector_snap_orientation::rotate :
-            rotate                                           ? Connector_snap_orientation::full   :
-                                                               Connector_snap_orientation::off
-        );
-    }
-    tooltip(c_connector_orientation_tooltip);
     ImGui::PopID();
 }
 

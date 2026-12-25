@@ -46,6 +46,7 @@
 #include "erhe_graphics/texture.hpp"
 #include "erhe_hash/xxhash.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
+#include "erhe_imgui/flow_toolbar.hpp"
 #include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_log/log_glm.hpp"
@@ -1273,6 +1274,7 @@ void Viewport_scene_view::mesh_form_toolbar_combo()
     const bool world_drawn = (m_mesh_form == Mesh_form::world_space) && available;
     const char* const preview = world_drawn ? "World-Space Meshes" : "Source Meshes";
     ImGui::SameLine();
+    const erhe::imgui::Flow_item flow_item{"mesh_form"};
     const bool combo_open = ImGui::BeginCombo("##ViewportMeshForm", preview, ImGuiComboFlags_WidthFitPreview);
     if (!combo_open) {
         erhe::imgui::set_item_debug_label(world_drawn ? "Mesh form: World-Space Meshes" : "Mesh form: Source Meshes");
