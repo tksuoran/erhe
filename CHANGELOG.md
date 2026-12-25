@@ -8,6 +8,48 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
+### Programs
+
+The first release: three programs, each complete in its own archive for Windows, macOS 26 and newer (Apple silicon) and
+Linux (x86-64). All three are experimental.
+
+They run from the directory you unpack them to and write nothing there: settings, saves and logs go to a directory of your
+own. `--version` tells the version, and `--help` the other options. A save replaces a file in one step, so a crash or a power
+cut leaves the old file or the new one, and a damaged settings file is kept as a copy and reported.
+
+#### erhe editor
+
+A sandbox for making 3D scenes. What it does and how it looks still changes, so keep copies of what you make.
+
+- The editor starts with a light and the grid. **Add Default Scene** in the Operations window adds lights, a floor and solids to it.
+- Make scenes from shapes, brushes and level kit pieces, move and edit them in several viewports, and try them with physics.
+- Shape meshes with subdivision, Conway operators and Booleans, and with node graphs.
+- Edit normals: turn, weld and unweld them for vertices, edges, faces or single corners.
+- Make textures and materials with node graphs, also from imported Material Maker files.
+- Open and save scenes as glTF or USD. USD support is partial.
+- Other programs can control the editor over MCP when you start it with `--mcp`. It is off otherwise.
+
+#### hextiles
+
+A turn-based strategy game on a map of hexes, for two to four players, after PowerBattle for the Amiga.
+
+- Play against bots, or with friends in the same network or over the internet. For the internet you send them an invitation.
+- Continue a game later, come back into one after a lost connection, watch bots play, and replay finished games.
+- Read the manual, with a first game to follow step by step: **Manual** in the menu. F1 shows the keys at any time.
+- The Battle Oracle tells how a fight between two types of units goes.
+- Editors for the map, the units and the terrain are included.
+
+#### bfxr
+
+Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
+
+- Start from a preset, a random sound or a mutation, lock the values you want to keep, and adjust the rest.
+- Reads and writes the `.bfxr` and `.bcol` files of bfxr2.
+- There is no WAV export yet.
+- Footsteppr, the synthesizer of footsteps, is not included.
+
 ### Added
 
 - `erhe::renderer`: `Debug_renderer_config::clip_by_quads` and `View::world_from_clip_quads` keep lines and triangles from showing behind a quad that a compositor draws (`doc/erhe/renderer.md` "Compositor quads").
@@ -73,119 +115,6 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::property`: the function `draw(seed, number)` of the formula language gives a draw of a seed by its number; `Formula::get_problem()` tells a wrong use of it and `Formula::has_draw()` whether a formula makes one (`doc/erhe/property.md`).
 - `erhe::utility`: `Seeded_random` (`seeded_random.hpp`) gives the random numbers of a seed, the same bits on every platform, and skips draws in constant time (`doc/erhe/utility.md`).
 - `erhe::physics`: `ICollision_shape::get_hull_reach()` tells how far a convex hull reaches along a direction, and `get_hull_point_count()` how many points it has (`doc/erhe/physics.md`).
-
-### Changed
-
-- Type names follow the naming rule: `erhe::utility::pimpl_ptr` is `Pimpl_ptr`, `erhe::math::vector_types` is `Vector_types`, and of `erhe::geometry` `attribute_transform_traits` is `Attribute_transform_traits` and `pair_hash` is `Pair_hash`.
-- `erhe::ui`: `Font::ft_char` is `Font_char` and `Glyph::BitmapLayout` is `Bitmap_layout`.
-- `erhe::graphics`: the generated shader prelude of the Metal backends has no `ERHE_BACKEND_METAL`; shaders branch on a capability or a workaround (`doc/erhe/shader_workarounds.md`).
-- `erhe::item`: `Hierarchy::hierarchy_sanity_check()`, `item_sanity_check()` and `sanity_check_root_path()` return the number of errors they log.
-- `erhe::gltf`: `parse_gltf()` reports what the parse or one of its tasks throws in `Gltf_data::errors` (`doc/erhe/gltf.md`).
-- `erhe::scene_renderer`: `Content_wide_line_renderer::render()` takes the render pass after the encoder.
-- `erhe::property`: `Property_registry::invalidate_bridged_inheriting_properties()` is `invalidate_property_lists()`.
-- `erhe::rendergraph`: `Rendergraph_node::get_debug_label()` returns a reference.
-- `erhe::file`: `migrate_android_assets_to_writable()` takes the directories that it copies to the writable storage from the program.
-- `erhe::commands`: `Commands::bind_command_to_menu()` has no enabled callback; `Command::is_enabled()` answers it.
-- `erhe::defer`: `Defer` is a callback that runs at the end of a scope, without release, move or a second constructor.
-- The CMake targets state the libraries of their public headers as `PUBLIC` and link no library that they do not use; a program links by name what it includes.
-- `erhe::usd`: `load_usd()` and `convert_stage()` report what the reading of a file throws as `Usd_load_result::error`; sizes, sample times and stage units that are not usable are left out with a warning (`doc/erhe/usd.md` "Import").
-- `erhe::texgen`: `Composer::compose()` ends for parameter values and default expressions that name themselves, with an error marker (`doc/erhe/texgen.md`).
-- `erhe::task`: `spawn()` and `spawn_dependent()` log an exception that leaves the task, and `for_each_index()` rethrows the first exception of its function instead of forbidding one.
-- `erhe::primitive`: a buffer mesh build only reads its `Geometry` (it no longer writes the `facet_id` attribute), and `Primitive::make_raytrace()` and `make_renderable_mesh()` hold the content read lock of the `Geometry` while they read it (`doc/erhe/primitive_shape_locking.md` "Builds and in-place edits").
-- `erhe::graphics`: `Image_loader` and `parse_ktx2()` refuse a KTX2 or DDS image wider or higher than 16384 texels and a PNG or JPEG image above 65535, one with more levels than its full mip chain, and a KTX2 file with layers, faces or depth; `write_ktx2_raw_blocks()` refuses the same.
-- `erhe::dataformat`: `convert()` reads scaled, 16 bit float, packed 1010102 and packed 111110 sources, and takes the nearest end of a 32 bit integer range for a float outside it.
-- `erhe::file`: `write_file_via_temp()`, `write_files_via_temp()` and `replace_file_with_temp()` put the new file on the disk before the rename, so a power cut leaves the old or the new one. On Windows a rename onto a file that another program holds open is tried again for up to 310 ms.
-- `erhe::geometry`: `geometry_from_flat_data()` checks all of its input first and leaves the geometry unchanged when it returns false (`doc/erhe/geometry.md` "Flat data").
-- `erhe::gltf`: `parse_gltf()` and `scan_gltf()` check every reference, range and type of a file before they read it. What cannot be used is left out with a warning that names it, and nodes nested more than 256 deep refuse the file; an entry of `Gltf_data::skins` is null for a skin that is left out (`doc/erhe/gltf.md` "Checking a file").
-- `erhe::log`: `Store_log_sink::get_serial()` locks the mutex of the sink and is no longer `const`.
-- `erhe::net`: `Server::disconnect()` and `Client::disconnect()` have one deadline, counted from the first call, also for a peer that keeps sending; a request of `Port_mapping` has 3 seconds from the connect to the last byte, and ends when the object is destroyed.
-- `erhe::codegen`: `load_config()` reports a damaged file and keeps a copy of it, and reads nothing from text that is not well formed; `save_config()` is `[[nodiscard]]` (`doc/erhe/codegen.md` "Damaged configuration files"). Its second argument, `out_needs_save`, is also set for a damaged file whose text is kept.
-- `erhe::net`: `Server::listen()` lets the system queue as many new connections as it allows, instead of 8 (`doc/erhe/net.md` "Limits of a server").
-- `erhe::imgui`: `Imgui_host` writes the layout file itself, through a temporary file; `io.IniFilename` is always null.
-- `erhe::log`: `load_log_configuration()` returns whether the whole text could be read.
-- `erhe::geometry`: `Normal_style` moves here from `erhe::primitive` (`erhe_geometry/normal_style.hpp`); `erhe::primitive::Normal_style` is an alias of it.
-- `erhe::graphics`: `Shader_resource::add_sampler()` and the sampler constructor of `Shader_resource` take no `Sampler_aspect`; the aspect of a sampler is that of its `Bind_group_layout_binding`.
-- `erhe::geometry`: `Geometry::validate()` and `Geometry::sanitize()` accept a facet that comes back to a vertex later, such as a polygon with a hole; operations removed it (`doc/erhe/geometry.md` "Flat data").
-
-### Removed
-
-- Functions that no program calls:
-  - `erhe::buffer`, `erhe::file`, `erhe::log`, `erhe::item`: `Buffer_allocation::get_byte_offset()`, `get_current_breadcrumb()`, `Item_base::is_transform_world_normative()`, `Item_type::get_application_types()`.
-  - `erhe::commands`: `Command_binding::get_command_host_description()`, `Menu_binding::get_enabled()`, and of `Commands` `bind_command_to_controller_button()`, `get_controller_axis_bindings()`, `get_controller_button_bindings()` and `last_mouse_position_delta()`.
-  - `erhe::dataformat`: `Vertex_stream::is_buffer_compatible()` and `get_unsigned_integer_format()`.
-  - `erhe::geometry`: `property_map_collection.hpp`, `types.hpp`, `Geometry_operation::add_edge_source()`, `build_edge_to_facets_map()` and `is_boundary_vertex()`.
-  - `erhe::gl`: `gl.hpp` and seven functions of `gl_helpers.hpp`.
-  - `erhe::graph`: `Link::has_routing()`; `erhe::physics`: `Box3d_collision_filter_table::get_compiled_filter()`; `erhe::terrain`: `get_chunk_quad_rectangle()`; `erhe::window`: `Context_window::get_pixel_density()`.
-  - `erhe::graphics`: `graphics_buffer_sink.hpp`, `Buffer_transfer_queue::get_queued_byte_count()`, `Rasterization_state::with_face_culling_disabled_if()`, `Ring_buffer_pool::get_buffer_count()` and `get_total_byte_count()`, `get_depth_clear_value_pointer()`, two states of `Depth_stencil_state`, and of `Shader_resource` `add_uint64()`, `get_member()`, `get_sampler_aspect()` and the getters and setters of `readonly` and `writeonly`.
-  - `erhe::imgui`: `file_dialog.hpp`, `make_check_box()`, `make_drag_vec4()`, `make_text_with_background()`, `Imgui_renderer::vr_mono_font()`, `Imgui_host::is_item_recording_requested()`, `Graph_plotter::sample_y_line()` and `widget_to_sample()`.
-  - `erhe::math`: `Curve_path_table::get_derivative()`, `cartesian_to_spherical_iso()`, `spherical_to_cartesian_iso()`, `create_projection()` and `create_orthographic_centered()`.
-  - `erhe::primitive`: `Index_range::get_primitive_count()`, `reset_lod_totals()` and `reset_mesh_optimize_totals()`; `erhe::raytrace`: the buffer classes of the bvh and null backends.
-  - `erhe::renderer`: `Debug_renderer::get_frame_slot()`, `get_multiview_views()` and `is_multiview_active()`, `Primitive_renderer::reserve_lines()`; `erhe::scene_renderer`: `Content_wide_line_renderer::get_interface()`, `Pvs_residency::is_stored()`.
-  - `erhe::scene`: `Scene::get_camera_by_id()`, `Node_transforms::get_current_serial()`, `Xformable::clear_xform_op_stack()`, `draw_mode_card_face_from_string()`, the projection setters of `Transform`, and `translate_by()`, `rotate_by()` and `scale_by()` of `Trs_transform`.
-  - `erhe::ui`: `dump()` of `Glyph` and `Bitmap`; `erhe::xr`: `Quad_layer::set_eye_visibility()`, `Swapchain_image::get_image_index()`, `Xr_instance::get_pose_actions()`, and three getters of `Xr_session`.
-- `erhe::scene_renderer`: the lightmap and DDGI setters and getters of `Scene_pass_resources` and `Forward_renderer`; use `Base_render_parameters::indirect_light`.
-- `erhe::graphics`: `Ring_buffer_range::flush()` and `Ring_buffer::flush()`, which had no user and flushed the wrong bytes; `Ring_buffer_range::close()` flushes what was written.
-- `erhe::net`: `Server::max_handshake_count`; use `Server::set_connection_limits()`.
-- `erhe::file`: `write_file()`, which truncated the target before it wrote; use `write_file_via_temp()`.
-
-### Fixed
-
-- `erhe::geometry`: `Frame_carry` moves the stored `facet_centroid` of the facets a vertex move changes; `get_facets()` gives `Facet_element` (`doc/erhe/geometry.md` "Corner frames").
-- `erhe::usd`: `normals` whose count does not fit their interpolation, in one time sample too, are ignored with a warning; they failed the whole stage or left corners without a normal (`doc/erhe/usd.md` "Tangents").
-- `erhe::scene`: `Animation_sampler::evaluate()` takes key times that are close to each other for their size, or not finite.
-- `erhe::usd`: a mesh with repeated corners in a face, or with points that are not finite, loads without the faces that cannot be shown (`doc/erhe/usd.md`).
-- `erhe::scene_renderer`: `Shader_variant_cache` may be used by several threads.
-- `erhe::circular_ring_buffer`: `frame_completed()` also takes the entries of earlier frames, and `erhe::graphics` runs a completion handler whose frame completed before it was added; both were kept forever.
-- `erhe::graphics`: the image views of a Vulkan texture may be asked for by several threads.
-- `erhe::scene`: a node system may lock the scene's host in a callback; `Scene` holds no lock while it calls its systems.
-- `erhe::imgui`: a texture reference that changes its answer while a frame is drawn no longer ends the program.
-- `erhe::dataformat`: `convert()` reads signed bytes of one and two components, reads one component of scalar formats, and reads sRGB components as unsigned with a linear alpha; a value above 255 for a `uint8` destination is an error.
-- `erhe::graphics`: a DDS file shorter than its levels is refused.
-- `erhe::primitive`: `mesh_from_triangle_soup()` takes attributes of every component type, and leaves out an attribute that a mesh has no place for.
-- `erhe::gltf`, `erhe::usd`: an export fails, and names the mesh, when the released triangle data of a mesh cannot be read back; the mesh was left out of the file.
-- `erhe::gltf`: spot light angles are halved on export and doubled on import, as `KHR_lights_punctual` states them from the axis of the cone and `Light` across it; a spot light wider than 90 degrees exports. Spot lights of files written before come in twice as wide.
-
-## [0.1.0] - 2026-12-24
-
-### Programs
-
-The first release: three programs, each complete in its own archive for Windows, macOS 26 and newer (Apple silicon) and
-Linux (x86-64). All three are experimental.
-
-They run from the directory you unpack them to and write nothing there: settings, saves and logs go to a directory of your
-own. `--version` tells the version, and `--help` the other options.
-
-#### erhe editor
-
-A sandbox for making 3D scenes. What it does and how it looks still changes, so keep copies of what you make.
-
-- Make scenes from shapes, brushes and level kit pieces, move and edit them in several viewports, and try them with physics.
-- Shape meshes with subdivision, Conway operators and Booleans, and with node graphs.
-- Make textures and materials with node graphs, also from imported Material Maker files.
-- Open and save scenes as glTF or USD. USD support is partial.
-- Other programs can control the editor over MCP when you start it with `--mcp`. It is off otherwise.
-
-#### hextiles
-
-A turn-based strategy game on a map of hexes, for two to four players, after PowerBattle for the Amiga.
-
-- Play against bots, or with friends in the same network or over the internet. For the internet you send them an invitation.
-- Continue a game later, come back into one after a lost connection, watch bots play, and replay finished games.
-- Read the manual, with a first game to follow step by step: **Manual** in the menu. F1 shows the keys at any time.
-- The Battle Oracle tells how a fight between two types of units goes.
-- Editors for the map, the units and the terrain are included.
-
-#### bfxr
-
-Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
-
-- Start from a preset, a random sound or a mutation, lock the values you want to keep, and adjust the rest.
-- Reads and writes the `.bfxr` and `.bcol` files of bfxr2.
-- There is no WAV export yet.
-- Footsteppr, the synthesizer of footsteps, is not included.
-
-### Added
-
 - `erhe::xr`: `Quad_layer::set_pose_in_view()` locks a quad layer to the head, and `is_head_locked()` tells it; `build_layer()` and `build_back_layer()` take the space that fits.
 - `erhe::window`: `request_x11_alpha_visual()` (`sdl_window_x11.hpp`) asks for a window visual with an alpha channel, for a transparent window with Vulkan on X11.
 - `erhe::net`: `Socket_io_result` is the type that `send()` and `recv()` return on the platform.
@@ -934,6 +863,20 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Fixed
 
+- `erhe::geometry`: `Frame_carry` moves the stored `facet_centroid` of the facets a vertex move changes; `get_facets()` gives `Facet_element` (`doc/erhe/geometry.md` "Corner frames").
+- `erhe::usd`: `normals` whose count does not fit their interpolation, in one time sample too, are ignored with a warning; they failed the whole stage or left corners without a normal (`doc/erhe/usd.md` "Tangents").
+- `erhe::scene`: `Animation_sampler::evaluate()` takes key times that are close to each other for their size, or not finite.
+- `erhe::usd`: a mesh with repeated corners in a face, or with points that are not finite, loads without the faces that cannot be shown (`doc/erhe/usd.md`).
+- `erhe::scene_renderer`: `Shader_variant_cache` may be used by several threads.
+- `erhe::circular_ring_buffer`: `frame_completed()` also takes the entries of earlier frames, and `erhe::graphics` runs a completion handler whose frame completed before it was added; both were kept forever.
+- `erhe::graphics`: the image views of a Vulkan texture may be asked for by several threads.
+- `erhe::scene`: a node system may lock the scene's host in a callback; `Scene` holds no lock while it calls its systems.
+- `erhe::imgui`: a texture reference that changes its answer while a frame is drawn no longer ends the program.
+- `erhe::dataformat`: `convert()` reads signed bytes of one and two components, reads one component of scalar formats, and reads sRGB components as unsigned with a linear alpha; a value above 255 for a `uint8` destination is an error.
+- `erhe::graphics`: a DDS file shorter than its levels is refused.
+- `erhe::primitive`: `mesh_from_triangle_soup()` takes attributes of every component type, and leaves out an attribute that a mesh has no place for.
+- `erhe::gltf`, `erhe::usd`: an export fails, and names the mesh, when the released triangle data of a mesh cannot be read back; the mesh was left out of the file.
+- `erhe::gltf`: spot light angles are halved on export and doubled on import, as `KHR_lights_punctual` states them from the axis of the cone and `Light` across it; a spot light wider than 90 degrees exports. Spot lights of files written before come in twice as wide.
 - `erhe::geometry`: `Geometry::copy_with_transform()`, `transform()` and `bake_transform()` with a reflection give connectivity tables that fit the flipped facets; the tables of the source were kept. `transform()` copies the name and the tables too.
 
 - `erhe::geometry`: `Geometry::merge_with_transform()` transforms the attributes of the merged elements by their `Transform_mode`, and a reflection flips the merged facets and negates the tangent `w`, as `transform_mesh()` does; it transformed the positions alone, so turned parts kept unturned normals and tangents (`doc/erhe/geometry.md`).
@@ -988,6 +931,24 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Removed
 
+- Functions that no program calls:
+  - `erhe::buffer`, `erhe::file`, `erhe::log`, `erhe::item`: `Buffer_allocation::get_byte_offset()`, `get_current_breadcrumb()`, `Item_base::is_transform_world_normative()`, `Item_type::get_application_types()`.
+  - `erhe::commands`: `Command_binding::get_command_host_description()`, `Menu_binding::get_enabled()`, and of `Commands` `bind_command_to_controller_button()`, `get_controller_axis_bindings()`, `get_controller_button_bindings()` and `last_mouse_position_delta()`.
+  - `erhe::dataformat`: `Vertex_stream::is_buffer_compatible()` and `get_unsigned_integer_format()`.
+  - `erhe::geometry`: `property_map_collection.hpp`, `types.hpp`, `Geometry_operation::add_edge_source()`, `build_edge_to_facets_map()` and `is_boundary_vertex()`.
+  - `erhe::gl`: `gl.hpp` and seven functions of `gl_helpers.hpp`.
+  - `erhe::graph`: `Link::has_routing()`; `erhe::physics`: `Box3d_collision_filter_table::get_compiled_filter()`; `erhe::terrain`: `get_chunk_quad_rectangle()`; `erhe::window`: `Context_window::get_pixel_density()`.
+  - `erhe::graphics`: `graphics_buffer_sink.hpp`, `Buffer_transfer_queue::get_queued_byte_count()`, `Rasterization_state::with_face_culling_disabled_if()`, `Ring_buffer_pool::get_buffer_count()` and `get_total_byte_count()`, `get_depth_clear_value_pointer()`, two states of `Depth_stencil_state`, and of `Shader_resource` `add_uint64()`, `get_member()`, `get_sampler_aspect()` and the getters and setters of `readonly` and `writeonly`.
+  - `erhe::imgui`: `file_dialog.hpp`, `make_check_box()`, `make_drag_vec4()`, `make_text_with_background()`, `Imgui_renderer::vr_mono_font()`, `Imgui_host::is_item_recording_requested()`, `Graph_plotter::sample_y_line()` and `widget_to_sample()`.
+  - `erhe::math`: `Curve_path_table::get_derivative()`, `cartesian_to_spherical_iso()`, `spherical_to_cartesian_iso()`, `create_projection()` and `create_orthographic_centered()`.
+  - `erhe::primitive`: `Index_range::get_primitive_count()`, `reset_lod_totals()` and `reset_mesh_optimize_totals()`; `erhe::raytrace`: the buffer classes of the bvh and null backends.
+  - `erhe::renderer`: `Debug_renderer::get_frame_slot()`, `get_multiview_views()` and `is_multiview_active()`, `Primitive_renderer::reserve_lines()`; `erhe::scene_renderer`: `Content_wide_line_renderer::get_interface()`, `Pvs_residency::is_stored()`.
+  - `erhe::scene`: `Scene::get_camera_by_id()`, `Node_transforms::get_current_serial()`, `Xformable::clear_xform_op_stack()`, `draw_mode_card_face_from_string()`, the projection setters of `Transform`, and `translate_by()`, `rotate_by()` and `scale_by()` of `Trs_transform`.
+  - `erhe::ui`: `dump()` of `Glyph` and `Bitmap`; `erhe::xr`: `Quad_layer::set_eye_visibility()`, `Swapchain_image::get_image_index()`, `Xr_instance::get_pose_actions()`, and three getters of `Xr_session`.
+- `erhe::scene_renderer`: the lightmap and DDGI setters and getters of `Scene_pass_resources` and `Forward_renderer`; use `Base_render_parameters::indirect_light`.
+- `erhe::graphics`: `Ring_buffer_range::flush()` and `Ring_buffer::flush()`, which had no user and flushed the wrong bytes; `Ring_buffer_range::close()` flushes what was written.
+- `erhe::net`: `Server::max_handshake_count`; use `Server::set_connection_limits()`.
+- `erhe::file`: `write_file()`, which truncated the target before it wrote; use `write_file_via_temp()`.
 - `erhe::xr`: `check_gl_context_in_current_in_this_thread()`, which nothing called.
 - `erhe::hash`: `compiletime_strlen()` and the namespace `compiletime_xxhash::detail` of `xxhash.hpp`, which nothing calls; `ERHE_HASH()` and `compiletime_xxhash::xxh32()` give the same values (`doc/erhe/hash.md` "XXH32").
 - `erhe::file`: `ensure_working_directory_contains()`; a program calls `enter_program_directories()` (`doc/erhe/file.md` "Program directories").
@@ -1089,6 +1050,36 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Changed
 
+- Type names follow the naming rule: `erhe::utility::pimpl_ptr` is `Pimpl_ptr`, `erhe::math::vector_types` is `Vector_types`, and of `erhe::geometry` `attribute_transform_traits` is `Attribute_transform_traits` and `pair_hash` is `Pair_hash`.
+- `erhe::ui`: `Font::ft_char` is `Font_char` and `Glyph::BitmapLayout` is `Bitmap_layout`.
+- `erhe::graphics`: the generated shader prelude of the Metal backends has no `ERHE_BACKEND_METAL`; shaders branch on a capability or a workaround (`doc/erhe/shader_workarounds.md`).
+- `erhe::item`: `Hierarchy::hierarchy_sanity_check()`, `item_sanity_check()` and `sanity_check_root_path()` return the number of errors they log.
+- `erhe::gltf`: `parse_gltf()` reports what the parse or one of its tasks throws in `Gltf_data::errors` (`doc/erhe/gltf.md`).
+- `erhe::scene_renderer`: `Content_wide_line_renderer::render()` takes the render pass after the encoder.
+- `erhe::property`: `Property_registry::invalidate_bridged_inheriting_properties()` is `invalidate_property_lists()`.
+- `erhe::rendergraph`: `Rendergraph_node::get_debug_label()` returns a reference.
+- `erhe::file`: `migrate_android_assets_to_writable()` takes the directories that it copies to the writable storage from the program.
+- `erhe::commands`: `Commands::bind_command_to_menu()` has no enabled callback; `Command::is_enabled()` answers it.
+- `erhe::defer`: `Defer` is a callback that runs at the end of a scope, without release, move or a second constructor.
+- The CMake targets state the libraries of their public headers as `PUBLIC` and link no library that they do not use; a program links by name what it includes.
+- `erhe::usd`: `load_usd()` and `convert_stage()` report what the reading of a file throws as `Usd_load_result::error`; sizes, sample times and stage units that are not usable are left out with a warning (`doc/erhe/usd.md` "Import").
+- `erhe::texgen`: `Composer::compose()` ends for parameter values and default expressions that name themselves, with an error marker (`doc/erhe/texgen.md`).
+- `erhe::task`: `spawn()` and `spawn_dependent()` log an exception that leaves the task, and `for_each_index()` rethrows the first exception of its function instead of forbidding one.
+- `erhe::primitive`: a buffer mesh build only reads its `Geometry` (it no longer writes the `facet_id` attribute), and `Primitive::make_raytrace()` and `make_renderable_mesh()` hold the content read lock of the `Geometry` while they read it (`doc/erhe/primitive_shape_locking.md` "Builds and in-place edits").
+- `erhe::graphics`: `Image_loader` and `parse_ktx2()` refuse a KTX2 or DDS image wider or higher than 16384 texels and a PNG or JPEG image above 65535, one with more levels than its full mip chain, and a KTX2 file with layers, faces or depth; `write_ktx2_raw_blocks()` refuses the same.
+- `erhe::dataformat`: `convert()` reads scaled, 16 bit float, packed 1010102 and packed 111110 sources, and takes the nearest end of a 32 bit integer range for a float outside it.
+- `erhe::file`: `write_file_via_temp()`, `write_files_via_temp()` and `replace_file_with_temp()` put the new file on the disk before the rename, so a power cut leaves the old or the new one. On Windows a rename onto a file that another program holds open is tried again for up to 310 ms.
+- `erhe::geometry`: `geometry_from_flat_data()` checks all of its input first and leaves the geometry unchanged when it returns false (`doc/erhe/geometry.md` "Flat data").
+- `erhe::gltf`: `parse_gltf()` and `scan_gltf()` check every reference, range and type of a file before they read it. What cannot be used is left out with a warning that names it, and nodes nested more than 256 deep refuse the file; an entry of `Gltf_data::skins` is null for a skin that is left out (`doc/erhe/gltf.md` "Checking a file").
+- `erhe::log`: `Store_log_sink::get_serial()` locks the mutex of the sink and is no longer `const`.
+- `erhe::net`: `Server::disconnect()` and `Client::disconnect()` have one deadline, counted from the first call, also for a peer that keeps sending; a request of `Port_mapping` has 3 seconds from the connect to the last byte, and ends when the object is destroyed.
+- `erhe::codegen`: `load_config()` reports a damaged file and keeps a copy of it, and reads nothing from text that is not well formed; `save_config()` is `[[nodiscard]]` (`doc/erhe/codegen.md` "Damaged configuration files"). Its second argument, `out_needs_save`, is also set for a damaged file whose text is kept.
+- `erhe::net`: `Server::listen()` lets the system queue as many new connections as it allows, instead of 8 (`doc/erhe/net.md` "Limits of a server").
+- `erhe::imgui`: `Imgui_host` writes the layout file itself, through a temporary file; `io.IniFilename` is always null.
+- `erhe::log`: `load_log_configuration()` returns whether the whole text could be read.
+- `erhe::geometry`: `Normal_style` moves here from `erhe::primitive` (`erhe_geometry/normal_style.hpp`); `erhe::primitive::Normal_style` is an alias of it.
+- `erhe::graphics`: `Shader_resource::add_sampler()` and the sampler constructor of `Shader_resource` take no `Sampler_aspect`; the aspect of a sampler is that of its `Bind_group_layout_binding`.
+- `erhe::geometry`: `Geometry::validate()` and `Geometry::sanitize()` accept a facet that comes back to a vertex later, such as a polygon with a hole; operations removed it (`doc/erhe/geometry.md` "Flat data").
 - `erhe::net`: after `disconnect()` a `Client` or `Server` connection stays `closing` until the peer has closed too or the connect timeout has passed, so the peer gets the last messages also when it still sends (`doc/erhe/net.md` "Connection rules").
 - `erhe::graph`: `max_pin_count`, the most input pins and output pins of a node, is 32 instead of 16 (`doc/erhe/graph.md`).
 - `erhe::geometry`: `operation::union_()`, `intersection()` and `difference()` take a `Boolean_mode`: `fast` is the way they ran before, `repeatable` gives equal meshes for equal inputs, to the bit, on the calling thread.
