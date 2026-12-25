@@ -68,8 +68,9 @@ void register_geogram_attribute_types();
 
 // Rebuilds geometry (expected freshly constructed) from flat data:
 // vertices / facets / edges recreated in order, attribute stores restored
-// byte-exact, facet adjacency reconnected. Returns false (leaving geometry
-// partially filled) when the data is structurally inconsistent.
+// byte-exact, facet adjacency reconnected. Returns false, with the reason
+// logged and geometry unchanged, when the data cannot be a geometry
+// (doc/erhe/geometry.md "Flat data").
 [[nodiscard]] auto geometry_from_flat_data(const Geometry_flat_data& data, Geometry& geometry) -> bool;
 
 }

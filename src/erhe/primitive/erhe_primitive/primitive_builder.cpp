@@ -501,8 +501,11 @@ void include_joint_influences_in_bounding_boxes(
 )
 {
     const auto include = [&boxes, &position](const uint32_t joint_index) {
+        if (joint_index >= c_max_joint_count) {
+            return;
+        }
         if (joint_index >= boxes.size()) {
-            boxes.resize(joint_index + 1);
+            boxes.resize(std::size_t{joint_index} + 1);
         }
         boxes[joint_index].include(position);
     };

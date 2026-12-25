@@ -145,6 +145,22 @@ TEST(AttributeEncodings, joint_bounding_boxes_follow_skinning)
     EXPECT_EQ(buffer_mesh.joint_bounding_boxes[2].max, glm::max(p0, p3));
 }
 
+// An index above every possible joint is left out; the other influences of the vertex count.
+TEST(AttributeEncodings, joint_bounding_boxes_leave_out_impossible_joints)
+{
+    std::vector<erhe::math::Aabb> boxes;
+    const glm::vec3  position{1.0f, 2.0f, 3.0f};
+    const GEO::vec4f weights{0.25f, 0.25f, 0.25f, 0.25f};
+    const GEO::vec4u joints{1u, erhe::primitive::c_max_joint_count, 0x7fffffffu, 0xffffffffu};
+    erhe::primitive::include_joint_influences_in_bounding_boxes(boxes, position, joints, weights, &joints, &weights);
+    ASSERT_EQ(boxes.size(), 2u);
+    EXPECT_EQ(boxes[1].min, position);
+
+    const GEO::vec4u largest{erhe::primitive::c_max_joint_count - 1u, 0u, 0u, 0u};
+    erhe::primitive::include_joint_influences_in_bounding_boxes(boxes, position, largest, weights, nullptr, nullptr);
+    EXPECT_EQ(boxes.size(), std::size_t{erhe::primitive::c_max_joint_count});
+}
+
 // Build-time weight normalization: negative and non-finite weights drop,
 // the rest sum to one, an all-zero vertex takes its first influence.
 // The triangle-soup build fills the joint boxes with the same rule as the

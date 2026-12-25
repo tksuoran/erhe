@@ -241,6 +241,46 @@ performs all mapping to/from erhe::physics (see `doc/erhe/khr_physics_rigid_bodi
   extras carrier (`roughness_y`, `bxdf_model`, `blending_mode`, ...) are parsed but no
   longer written.
 
+## Checking a file
+
+`parse_gltf()` and `scan_gltf()` check the parsed document before anything
+else reads it: `check_gltf()` (`gltf_check.hpp`) looks at every index, count,
+buffer view and accessor range, element type, the node tree, skins,
+animations and the accessors and views that `ERHE_geometry` names. The rest
+of the importer indexes the asset without checks of its own. A scan has no
+buffers, so it checks the ranges against the sizes that the file states, and
+leaves it to the parse to log the warnings.
+
+What cannot be used is left out, with a warning that names the element
+(`glTF 'a.glb': mesh 0 'triangle' primitive 0: accessor 99 is not in the
+file, which has 5 - left out`), at most 50 of them for one file. Elements
+keep their index: only what refers to them changes.
+
+| Element | What the importer does |
+|---|---|
+| nodes nested more than 256 deep (`c_max_node_depth`) | the file is refused: `Gltf_data::errors` |
+| a buffer that is needed and cannot be read | the file is refused |
+| child or scene root that is not in the file | the reference is left out |
+| node named by two parents, by itself or in a loop, or as a child and as a root | placed once, the other references are left out |
+| buffer view outside its buffer (the bytes there are, not only `byteLength`) | everything that reads it is left out |
+| accessor outside its view, with a stride below its element size, or with more than 1048576 elements and no view; sparse data outside its views | everything that reads it is left out |
+| primitive without `POSITION`, with unusable indices or with an attribute that cannot be read | the primitive is left out |
+| primitive with a position that is not finite | the primitive is left out (found when its data is read) |
+| `ERHE_geometry` that names unusable accessors or views, or whose data is no mesh (`doc/erhe/geometry.md` "Flat data") | its triangles are read instead |
+| material, variant, texture, sampler, image, mesh, skin, camera, light, external asset, physics shape, material, filter or joint that is not in the file | the reference is left out |
+| image in an unusable view | the image is left out |
+| skin with a joint that is not in the file or not in the scene, or with unusable or too few matrices | the skin is left out (its entry in `Gltf_data::skins` is null), its meshes are drawn without skinning |
+| animation channel of a sampler or node that is not in the file; sampler with unusable accessors or a key time that is not finite | the channels are left out |
+| `EXT_mesh_gpu_instancing` with unusable attributes | the mesh is placed once |
+
+The depth limit exists because the importer and the scene walk the node tree
+recursively, on worker threads with a stack of 512 KB on macOS. In a debug
+build 500 levels fit there; `parse_node()` keeps its own frame small for this
+reason.
+
+`test_gltf_check.cpp` has a case for each kind: one value changed in a
+document that loads.
+
 ## Reading buffers by range
 
 A parse from a file never holds a GLB BIN chunk or an external `.bin` whole;

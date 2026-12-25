@@ -15,6 +15,8 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <cmath>
+#include <limits>
+#include <vector>
 
 namespace {
 
@@ -270,4 +272,25 @@ TEST(animation_sampler, empty_sampler_time_range_is_safe)
         static_cast<void>(animation.get_first_time());
         static_cast<void>(animation.get_last_time());
     });
+}
+
+// Between two keys that are close to each other for their size, the position rounds to the end of the span.
+TEST(animation_sampler, keys_that_are_close_for_their_size)
+{
+    erhe::scene::Animation_sampler sampler{erhe::scene::Animation_interpolation_mode::LINEAR};
+    sampler.set(std::vector<float>{-1e10f, 1.0f}, std::vector<float>{3.0f, 0.0f, 0.0f, 7.0f, 0.0f, 0.0f});
+    erhe::scene::Animation_channel channel = make_channel(erhe::scene::Animation_path::TRANSLATION, 0);
+    EXPECT_NEAR(sampler.evaluate(channel, 0.4f).x, 7.0f, tol);
+}
+
+TEST(animation_sampler, a_key_time_that_is_not_finite_holds_a_key)
+{
+    const float infinity = std::numeric_limits<float>::infinity();
+    const float nan      = std::numeric_limits<float>::quiet_NaN();
+    for (const std::vector<float>& times : {std::vector<float>{-infinity, 1.0f}, std::vector<float>{0.0f, infinity}, std::vector<float>{nan, 1.0f}, std::vector<float>{0.0f, nan}}) {
+        erhe::scene::Animation_sampler sampler{erhe::scene::Animation_interpolation_mode::LINEAR};
+        sampler.set(std::vector<float>{times}, std::vector<float>{3.0f, 0.0f, 0.0f, 7.0f, 0.0f, 0.0f});
+        erhe::scene::Animation_channel channel = make_channel(erhe::scene::Animation_path::TRANSLATION, 0);
+        EXPECT_NEAR(sampler.evaluate(channel, 0.5f).x, 3.0f, tol);
+    }
 }

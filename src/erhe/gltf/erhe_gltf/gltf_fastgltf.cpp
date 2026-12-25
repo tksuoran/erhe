@@ -2,6 +2,7 @@
 
 #include "gltf_fastgltf.hpp"
 #include "gltf_animation.hpp"
+#include "gltf_check.hpp"
 #include "gltf_curve.hpp"
 #include "gltf_item_flags.hpp"
 #include "gltf_log.hpp"
@@ -1312,6 +1313,23 @@ enum class Soup_tangents : unsigned int {
     generate_when_missing = 1
 };
 
+[[nodiscard]] auto has_finite_positions(const erhe::primitive::Triangle_soup& triangle_soup, const std::size_t vertex_count) -> bool
+{
+    const erhe::dataformat::Attribute_stream position = triangle_soup.vertex_format.find_attribute(erhe::dataformat::Vertex_attribute_usage::position);
+    if ((position.attribute == nullptr) || (position.attribute->format != erhe::dataformat::Format::format_32_vec3_float)) {
+        return true; // integers are finite
+    }
+    const std::uint8_t* source = triangle_soup.vertex_data.data() + position.attribute->offset;
+    for (std::size_t vertex = 0; vertex < vertex_count; ++vertex, source += position.stream->stride) {
+        float value[3];
+        std::memcpy(&value[0], source, sizeof(value));
+        if (!std::isfinite(value[0]) || !std::isfinite(value[1]) || !std::isfinite(value[2])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // The triangle soup of one glTF primitive: indices as uint32, every
 // attribute copied into one interleaved stream in the accessor's own format,
 // a mikktspace TANGENT when `tangents` asks for one and the primitive has
@@ -1493,6 +1511,11 @@ enum class Soup_tangents : unsigned int {
             accessor.count,
             accessor.byteOffset
         );
+    }
+
+    if (!has_finite_positions(triangle_soup, vertex_count)) {
+        log_gltf->error("glTF primitive has a position that is not a finite number - primitive skipped");
+        return {};
     }
 
     if (generate_tangents) {
@@ -3675,6 +3698,8 @@ public:
     const std::set<std::pair<std::size_t, std::size_t>>&   geometry_primitives,
     const std::map<std::pair<std::size_t, std::size_t>, std::vector<std::uint64_t>>& payload_views,
     const std::set<std::uint64_t>&                         payload_accessors,
+    const std::set<std::size_t>&                           geometry_accessors, // what ERHE_geometry names: read through the asset
+    const std::set<std::size_t>&                           geometry_views,
     std::size_t&                                           out_eager_byte_count,
     std::size_t&                                           out_lazy_view_count
 ) -> bool
@@ -3789,6 +3814,13 @@ public:
         for (const fastgltf::Attribute& attribute : node.instancingAttributes) {
             mark_eager(attribute.accessorIndex);
         }
+    }
+
+    for (const std::size_t accessor_index : geometry_accessors) {
+        mark_eager(accessor_index);
+    }
+    for (const std::size_t view_index : geometry_views) {
+        view_payload_needed[view_index] = true;
     }
 
     // A view stays unread only when every accessor on it is lazy and
@@ -4103,6 +4135,7 @@ public:
         m_data_out.prims.resize(m_asset->nodes.size());
         m_data_out.node_external_assets.resize(m_asset->nodes.size());
         m_data_out.skins.resize(m_asset->skins.size()); // Skins are parsed just in time during node parsing
+        m_skin_is_parsed.resize(m_asset->skins.size(), false);
         if (!m_asset->scenes.empty()) {
             // TODO For now, only one scene per glTF is supported.
             const fastgltf::Scene& scene = m_asset->scenes.front();
@@ -4136,9 +4169,7 @@ public:
 
         log_gltf->trace("parsing skins");
         for (std::size_t i = 0, end = m_asset->skins.size(); i < end; ++i) {
-            if (!m_data_out.skins[i]) {
-                parse_skin(i);
-            }
+            parse_skin(i);
         }
 
         log_gltf->trace("parsing animations");
@@ -4277,8 +4308,8 @@ private:
         erhe_animation->samplers.resize(animation.samplers.size());
         for (std::size_t sampler_index = 0, end = animation.samplers.size(); sampler_index < end; ++sampler_index) {
             const fastgltf::AnimationSampler& sampler = animation.samplers[sampler_index];
-            const fastgltf::Accessor& inputAccessor = m_asset->accessors.at(sampler.inputAccessor);
-            const fastgltf::Accessor& outputAccessor = m_asset->accessors.at(sampler.outputAccessor);
+            const fastgltf::Accessor& inputAccessor = m_asset->accessors[sampler.inputAccessor];
+            const fastgltf::Accessor& outputAccessor = m_asset->accessors[sampler.outputAccessor];
             auto& erhe_sampler = erhe_animation->samplers[sampler_index];
             log_gltf->trace(
                 "Animation `{}` sampler index = {}, "
@@ -4359,6 +4390,11 @@ private:
                 }
             }
 
+            if (!std::all_of(timestamps.begin(), timestamps.end(), [](const float time) -> bool { return std::isfinite(time); })) {
+                log_gltf->warn("Animation `{}` sampler {} has a key time that is not a finite number - its channels are left out", animation_name, sampler_index);
+                timestamps.clear();
+                values    .clear();
+            }
             erhe_sampler.set(std::move(timestamps), std::move(values));
         }
         // The sampler only the placeholder channel uses is not content.
@@ -4380,7 +4416,7 @@ private:
             }
             erhe::scene::Animation_path path = to_erhe(channel.path);
             size_t target_node_index = channel.nodeIndex.value();
-            const auto& target_node = m_data_out.nodes.at(target_node_index);
+            const auto& target_node = m_data_out.nodes[target_node_index];
             if (!target_node) {
                 log_gltf->warn("Animation `{}` channel {} targets node {}, which has no transform - skipping channel", animation_name, channel_index, target_node_index);
                 continue;
@@ -4422,7 +4458,11 @@ private:
                 );
                 continue;
             }
-            const fastgltf::AnimationSampler& sampler = animation.samplers.at(channel.samplerIndex);
+            const fastgltf::AnimationSampler& sampler = animation.samplers[channel.samplerIndex];
+            if (erhe_animation->samplers[channel.samplerIndex].timestamps.empty()) {
+                log_gltf->warn("Animation `{}` channel {} has no keys - skipping channel", animation_name, channel_index);
+                continue;
+            }
             erhe_animation->channels.push_back(
                 erhe::scene::make_transform_channel(
                     target_node,
@@ -5397,7 +5437,7 @@ private:
     // geometry-normative: the full erhe::geometry::Geometry is rebuilt
     // instead of the Triangle_soup path.
     std::map<std::pair<std::size_t, std::size_t>, std::string> m_primitive_geometry_extensions;
-    // The prim class of the glTF nodes that name one, see parse_prim_node.
+    // The prim class of the glTF nodes that name one, see make_untransformed_prim.
     std::map<std::size_t, Gltf_node_prim_class>               m_node_prim_classes;
     // The path of each glTF node carrying ERHE_curve: the node is a Curve prim.
     std::map<std::size_t, erhe::math::Curve_path>             m_node_curves;
@@ -5417,7 +5457,7 @@ public:
     }
     // The prim class of each glTF node whose ERHE_node extension names one,
     // read out of the captured extension payloads before the parse (see
-    // parse_prim_node). Handed in by parse_gltf().
+    // make_untransformed_prim). Handed in by parse_gltf().
     void set_node_prim_classes(std::map<std::size_t, Gltf_node_prim_class>&& node_prim_classes)
     {
         m_node_prim_classes = std::move(node_prim_classes);
@@ -6427,7 +6467,7 @@ private:
             ? is_tangent_frame_needed(primitive.materialIndex.value())
             : false;
         std::shared_ptr<erhe::primitive::Material> erhe_material = primitive.materialIndex.has_value()
-            ? m_data_out.materials.at(primitive.materialIndex.value())
+            ? m_data_out.materials[primitive.materialIndex.value()]
             : std::shared_ptr<erhe::primitive::Material>{};
 
         const auto geometry_extension_it = m_primitive_geometry_extensions.find({mesh_index, primitive_index});
@@ -6552,12 +6592,32 @@ private:
         );
     }
 
+    // Leaves Gltf_data::skins null at the index when the skin is left out.
+    std::vector<bool> m_skin_is_parsed;
     void parse_skin(const std::size_t skin_index)
     {
         ERHE_PROFILE_FUNCTION();
 
+        if (m_skin_is_parsed[skin_index]) {
+            return;
+        }
+        m_skin_is_parsed[skin_index] = true;
+
         const fastgltf::Skin& skin = m_asset->skins[skin_index];
         const std::string skin_name = safe_resource_name(skin.name, "skin", skin_index);
+        if (skin.joints.empty()) {
+            return; // left out by check_gltf()
+        }
+        // A valid file may have a skin of another scene, of which no node is here.
+        for (const std::size_t joint_node_index : skin.joints) {
+            if (!m_data_out.nodes[joint_node_index]) {
+                log_gltf->warn(
+                    "glTF skin '{}': joint node {} is not in the scene or has no transform - skin left out, its meshes are not skinned",
+                    skin_name, joint_node_index
+                );
+                return;
+            }
+        }
         log_gltf->info("Skin: skin index = {}, name = {}", skin_index, skin_name);
 
         auto erhe_skin = std::make_shared<erhe::scene::Skin>(skin_name);
@@ -6572,10 +6632,7 @@ private:
         erhe_skin->skin_data.joints.resize(skin.joints.size());
         erhe_skin->skin_data.inverse_bind_matrices.resize(skin.joints.size());
         for (std::size_t i = 0, end = skin.joints.size(); i < end; ++i) {
-            const std::size_t joint_node_index = skin.joints[i];
-            auto& erhe_joint_node = m_data_out.nodes.at(joint_node_index);
-            ERHE_VERIFY(erhe_joint_node);
-            erhe_skin->skin_data.joints[i] = erhe_joint_node;
+            erhe_skin->skin_data.joints[i] = m_data_out.nodes[skin.joints[i]];
         }
 
         // glTF `skin.skeleton` is optional and carries no skinning semantics -
@@ -6593,8 +6650,10 @@ private:
             fastgltf::iterateAccessorWithIndex<fastgltf::math::fmat4x4>(
                 m_asset.get(), inverseBindMatrixAccessor,
                 [&](const fastgltf::math::fmat4x4 matrix, std::size_t index) {
-                    glm::mat4 glm_matrix = glm::make_mat4x4(matrix.data());
-                    erhe_skin->skin_data.inverse_bind_matrices[index] = glm_matrix;
+                    // The accessor may have more matrices than the skin has joints.
+                    if (index < erhe_skin->skin_data.inverse_bind_matrices.size()) {
+                        erhe_skin->skin_data.inverse_bind_matrices[index] = glm::make_mat4x4(matrix.data());
+                    }
                 }
             );
         }
@@ -6626,7 +6685,7 @@ private:
 
     std::vector<std::size_t> m_nodes_with_skin;
     // Per glTF mesh: has a node clone already claimed the mesh's uid
-    // (see the mesh instantiation in parse_node)?
+    // (see the mesh instantiation in make_node_prim)?
     std::vector<bool> m_mesh_uid_claimed;
     // Per glTF camera / light: has a node already taken the parsed prim
     // itself (see instantiate_camera / instantiate_light)?
@@ -6652,7 +6711,7 @@ private:
         // same count; take the minimum so a malformed file cannot over-read.
         std::size_t instance_count = std::numeric_limits<std::size_t>::max();
         for (const fastgltf::Attribute& attribute : node.instancingAttributes) {
-            instance_count = std::min(instance_count, m_asset->accessors.at(attribute.accessorIndex).count);
+            instance_count = std::min(instance_count, m_asset->accessors[attribute.accessorIndex].count);
         }
         if ((instance_count == 0) || (instance_count == std::numeric_limits<std::size_t>::max())) {
             return instances;
@@ -6664,7 +6723,7 @@ private:
 
         const fastgltf::Asset& asset = m_asset.get();
         for (const fastgltf::Attribute& attribute : node.instancingAttributes) {
-            const fastgltf::Accessor& accessor = asset.accessors.at(attribute.accessorIndex);
+            const fastgltf::Accessor& accessor = asset.accessors[attribute.accessorIndex];
             const std::string_view name{attribute.name.c_str(), attribute.name.size()};
             if (name == "TRANSLATION") {
                 fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(
@@ -6749,13 +6808,12 @@ private:
     // becomes. Its name, its place in the tree and its children are what the
     // glTF node carries; the writer gives it the identity transform and this
     // reads none.
-    void parse_prim_node(
+    [[nodiscard]] auto make_untransformed_prim(
         const std::size_t                       node_index,
-        const fastgltf::Node&                   node,
         const std::string&                      node_name,
         const Gltf_node_prim_class&             prim_class,
         const std::shared_ptr<erhe::Hierarchy>& parent
-    )
+    ) -> std::shared_ptr<erhe::Hierarchy>
     {
         std::shared_ptr<erhe::Typed> prim = (prim_class.prim_class == "Scope")
             ? std::static_pointer_cast<erhe::Typed>(std::make_shared<erhe::Scope>(node_name))
@@ -6765,13 +6823,38 @@ private:
         prim->enable_flag_bits(Item_flags::content | Item_flags::show_in_ui);
         m_data_out.prims[node_index] = prim;
         prim->set_parent(parent);
-
-        for (std::size_t i = 0, end = node.children.size(); i < end; ++i) {
-            parse_node(node.children[i], prim);
-        }
+        return prim;
     }
 
+    // Recurses to c_max_node_depth on the stack of a worker thread: what a node needs is in the functions it calls.
     void parse_node(const std::size_t node_index, const std::shared_ptr<erhe::Hierarchy>& parent)
+    {
+        const std::shared_ptr<erhe::Hierarchy> prim = make_node_prim(node_index, parent);
+        for (const std::size_t child_index : m_asset->nodes[node_index].children) {
+            parse_node(child_index, prim);
+        }
+        add_node_prims(node_index);
+    }
+
+    [[nodiscard]] auto clone_mesh(const std::size_t mesh_index, const std::string& name) -> std::shared_ptr<erhe::scene::Mesh>
+    {
+        // Mesh needs to be cloned, because erhe currently puts skin into the mesh.
+        const erhe::scene::Mesh& template_mesh = *m_data_out.meshes[mesh_index].get();
+        std::shared_ptr<erhe::scene::Mesh> clone = std::make_shared<erhe::scene::Mesh>(
+            template_mesh,
+            erhe::for_clone{true}
+        );
+        clone->set_name(name);
+        clone->set_source_path(m_arguments.path);
+        clone->enable_flag_bits(Item_flags::content | Item_flags::show_in_ui);
+        // KHR_materials_variants binds materials on the instantiated
+        // prims, not on the template mesh.
+        m_mesh_instances.emplace_back(mesh_index, clone);
+        return clone;
+    }
+
+    // The prim a glTF node is, placed under its parent, without its children.
+    [[nodiscard]] auto make_node_prim(const std::size_t node_index, const std::shared_ptr<erhe::Hierarchy>& parent) -> std::shared_ptr<erhe::Hierarchy>
     {
         ERHE_PROFILE_FUNCTION();
 
@@ -6783,26 +6866,8 @@ private:
         const std::map<std::size_t, Gltf_node_prim_class>::const_iterator prim_class = m_node_prim_classes.find(node_index);
         const bool declares_mesh = (prim_class != m_node_prim_classes.end()) && (prim_class->second.prim_class == "Mesh");
         if ((prim_class != m_node_prim_classes.end()) && !declares_mesh) {
-            parse_prim_node(node_index, node, node_name, prim_class->second, parent);
-            return;
+            return make_untransformed_prim(node_index, node_name, prim_class->second, parent);
         }
-
-        // Mesh needs to be cloned, because erhe currently puts skin into the mesh.
-        const auto clone_mesh = [&](const std::string& name) -> std::shared_ptr<erhe::scene::Mesh> {
-            const std::size_t mesh_index = node.meshIndex.value();
-            const erhe::scene::Mesh& template_mesh = *m_data_out.meshes[mesh_index].get();
-            std::shared_ptr<erhe::scene::Mesh> clone = std::make_shared<erhe::scene::Mesh>(
-                template_mesh,
-                erhe::for_clone{true}
-            );
-            clone->set_name(name);
-            clone->set_source_path(m_arguments.path);
-            clone->enable_flag_bits(Item_flags::content | Item_flags::show_in_ui);
-            // KHR_materials_variants binds materials on the instantiated
-            // prims, not on the template mesh.
-            m_mesh_instances.emplace_back(mesh_index, clone);
-            return clone;
-        };
 
         // EXT_mesh_gpu_instancing: the node draws its mesh once per instance
         // transform. erhe has no instanced draw path, so each instance
@@ -6810,7 +6875,7 @@ private:
         // extension forbids combining it with a skin, and a skinned mesh
         // here would carry the skin on only one of the clones, so instancing
         // is ignored in that (invalid) case.
-        const std::vector<erhe::scene::Trs_transform> instances =
+        std::vector<erhe::scene::Trs_transform> instances =
             (node.meshIndex.has_value() && !node.skinIndex.has_value())
                 ? parse_instance_transforms(node)
                 : std::vector<erhe::scene::Trs_transform>{};
@@ -6838,7 +6903,7 @@ private:
         };
         const auto make_mesh = [&]() -> std::shared_ptr<erhe::scene::Mesh> {
             if (node.meshIndex.has_value()) {
-                return clone_mesh(node_name);
+                return clone_mesh(node.meshIndex.value(), node_name);
             }
             const std::shared_ptr<erhe::scene::Mesh> mesh = std::make_shared<erhe::scene::Mesh>(node_name);
             mesh->layer_id = m_arguments.mesh_layer_id;
@@ -6863,24 +6928,30 @@ private:
         erhe::scene::set_prim_parent(erhe_node, parent);
         parse_node_transform(node, erhe_node);
 
-        for (std::size_t i = 0, end = node.children.size(); i < end; ++i) {
-            std::size_t child_index = node.children[i];
-            // parse_node() / parse_prim_node() parent the child under
-            // erhe_node themselves. No second set_parent here: on an
-            // Xformable it is the world-preserving override, which would
-            // replace the child's TRS as read from the file with
-            // inverse(parent world) * world - a matrix a few ulps away from
-            // it, decomposed again on the next save.
-            parse_node(child_index, erhe_node);
+        if (!instances.empty()) {
+            m_node_instances.emplace(node_index, std::move(instances));
         }
+        return erhe_node;
+    }
 
-        if (node.cameraIndex.has_value() && !node_is_camera) {
+    // The prims that follow the node's children: a further camera or light, and the instances.
+    std::map<std::size_t, std::vector<erhe::scene::Trs_transform>> m_node_instances;
+    void add_node_prims(const std::size_t node_index)
+    {
+        const std::shared_ptr<erhe::scene::Xformable>& erhe_node = m_data_out.nodes[node_index];
+        if (!erhe_node) {
+            return; // a prim without a transform: Gltf_data::prims has it
+        }
+        const fastgltf::Node& node      = m_asset->nodes[node_index];
+        const std::string     node_name = safe_resource_name(node.name, "node", node_index);
+
+        if (node.cameraIndex.has_value() && !erhe::is<erhe::scene::Camera>(erhe_node)) {
             const std::shared_ptr<erhe::scene::Camera> camera = instantiate_camera(node.cameraIndex.value(), node_name);
             camera->set_gltf_uid(derive_unique_uid(uid_seed("node_camera", node_index)));
             erhe::scene::set_prim_parent(camera, erhe_node);
         }
 
-        if (node.lightIndex.has_value() && !node_is_light) {
+        if (node.lightIndex.has_value() && !erhe::is<erhe::scene::Light>(erhe_node)) {
             const std::shared_ptr<erhe::scene::Light> light = instantiate_light(node.lightIndex.value(), node_name);
             light->set_gltf_uid(derive_unique_uid(uid_seed("node_light", node_index)));
             erhe::scene::set_prim_parent(light, erhe_node);
@@ -6893,13 +6964,16 @@ private:
             m_data_out.node_external_assets[node_index] = node.externalAssetIndex.value();
         }
         if (node.meshIndex.has_value()) {
-            if (!instances.empty()) {
+            const std::map<std::size_t, std::vector<erhe::scene::Trs_transform>>::const_iterator i_instances = m_node_instances.find(node_index);
+            if (i_instances != m_node_instances.end()) {
+                const std::vector<erhe::scene::Trs_transform>& instances = i_instances->second;
                 log_gltf->info(
                     "Node '{}': EXT_mesh_gpu_instancing with {} instances - expanding into child nodes",
                     node_name, instances.size()
                 );
                 for (std::size_t i = 0, end = instances.size(); i < end; ++i) {
                     std::shared_ptr<erhe::scene::Mesh> instance_node = clone_mesh(
+                        node.meshIndex.value(),
                         fmt::format("{} instance {}", node_name, i)
                     );
                     instance_node->set_gltf_uid(derive_unique_uid(fmt::format("{}|{}", uid_seed("node_instance", node_index), i)));
@@ -6927,9 +7001,7 @@ private:
 
         const fastgltf::Node& node = m_asset->nodes[node_index];
         const std::size_t skin_index = node.skinIndex.value();
-        if (!m_data_out.skins[skin_index]) {
-            parse_skin(skin_index);
-        }
+        parse_skin(skin_index);
         std::shared_ptr<erhe::scene::Node> erhe_node = m_data_out.nodes[node_index];
         std::shared_ptr<erhe::scene::Mesh> erhe_mesh = erhe::scene::get_mesh(erhe_node.get());
         erhe_mesh->skin = m_data_out.skins[skin_index];
@@ -8316,6 +8388,53 @@ void finish_prepared_mesh_statistics(Gltf_data& data, const std::filesystem::pat
     }
 }
 
+namespace {
+
+// How many bytes of each glTF buffer are there to read; nullopt for a buffer that is in no file.
+[[nodiscard]] auto get_buffer_sizes(
+    const fastgltf::Asset&           asset,
+    const Gltf_buffer_origins* const origins,
+    const Gltf_parse_arguments&      arguments
+) -> std::vector<std::optional<std::uint64_t>>
+{
+    std::vector<std::optional<std::uint64_t>> sizes(asset.buffers.size());
+    for (std::size_t i = 0, end = asset.buffers.size(); i < end; ++i) {
+        const fastgltf::Buffer& buffer = asset.buffers[i];
+        if (is_buffer_resident(buffer)) {
+            sizes[i] = get_resident_buffer_bytes(buffer).size();
+            continue;
+        }
+        if ((origins == nullptr) || (i >= origins->buffers.size()) || !origins->buffers[i].has_value()) {
+            continue;
+        }
+        const Gltf_buffer_origin& origin = origins->buffers[i].value();
+        const Gltf_byte_source&   source = origins->sources[origin.source_index];
+        if (!source.is_named_buffer()) {
+            sizes[i] = (source.size > origin.source_offset) ? (source.size - origin.source_offset) : 0;
+        } else if (source.reader == arguments.glb_reader) {
+            sizes[i] = (arguments.glb_size > origin.source_offset) ? (arguments.glb_size - origin.source_offset) : 0;
+        } else {
+            sizes[i] = buffer.byteLength; // a named buffer does not tell its size: read_at() refuses a range it does not have
+        }
+    }
+    return sizes;
+}
+
+void log_check_warnings(const Gltf_check_result& check_result, const std::filesystem::path& path)
+{
+    constexpr std::size_t max_logged_count = 50;
+    const std::string     file_name        = erhe::file::to_string(path.filename());
+    const std::size_t     count            = check_result.warnings.size();
+    for (std::size_t i = 0, end = std::min(count, max_logged_count); i < end; ++i) {
+        log_gltf->warn("glTF '{}': {}", file_name, check_result.warnings[i]);
+    }
+    if (count > max_logged_count) {
+        log_gltf->warn("glTF '{}': {} more elements are left out", file_name, count - max_logged_count);
+    }
+}
+
+} // anonymous namespace
+
 auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
 {
     ERHE_PROFILE_FUNCTION();
@@ -8607,7 +8726,8 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
         has_unloaded_buffer = has_unloaded_buffer || !is_buffer_resident(buffer);
     }
     const bool resolve_from_memory = !arguments.glb_data.empty() && has_unloaded_buffer && static_cast<bool>(arguments.buffer_resolver);
-    if (arguments.glb_data.empty() || resolve_from_memory) {
+    const bool resolve_buffers = arguments.glb_data.empty() || resolve_from_memory;
+    if (resolve_buffers) {
         std::shared_ptr<const Gltf_buffer_origins> resolved =
             arguments.glb_reader ? resolve_gltf_buffer_origins_from_reader(arguments.glb_reader, arguments.glb_size, arguments.path, asset.get().buffers.size(), arguments.buffer_resolver) :
             resolve_from_memory  ? resolve_gltf_buffer_origins_in_memory(arguments.glb_data, gltf_base_directory(arguments.path), asset.get().buffers.size(), arguments.buffer_resolver) :
@@ -8616,13 +8736,35 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
             buffer_origins = std::make_shared<Gltf_buffer_origins>(*resolved);
             buffer_origins->make_source_files();
         }
-        std::set<std::pair<std::size_t, std::size_t>> geometry_primitives;
-        for (const auto& [key, captured] : parse_extras_context.mesh_primitive_extensions) {
-            for (const auto& [extension_name, extension_value] : captured.entries) {
-                if (extension_name == "ERHE_geometry") {
-                    geometry_primitives.insert(key);
-                }
+    }
+
+    std::map<Gltf_primitive_key, std::string> geometry_extensions;
+    for (const auto& [key, captured] : parse_extras_context.mesh_primitive_extensions) {
+        for (const auto& [extension_name, extension_value] : captured.entries) {
+            if (extension_name == "ERHE_geometry") {
+                geometry_extensions[key] = extension_value;
             }
+        }
+    }
+
+    // Everything below relies on the indices, ranges and types this checks.
+    const std::vector<std::optional<std::uint64_t>> buffer_sizes = get_buffer_sizes(asset.get(), buffer_origins.get(), arguments);
+    const Gltf_check_result check_result = check_gltf(asset.get(), Gltf_check_arguments{.buffer_sizes = buffer_sizes, .geometry_extensions = &geometry_extensions});
+    log_check_warnings(check_result, arguments.path);
+    if (!check_result.errors.empty()) {
+        Gltf_data failed;
+        failed.errors = check_result.errors;
+        log_gltf->error("glTF '{}' is refused: {}", erhe::file::to_string(arguments.path), failed.errors.front());
+        return failed;
+    }
+    for (const Gltf_primitive_key& key : check_result.refused_geometries) {
+        geometry_extensions.erase(key);
+    }
+
+    if (resolve_buffers || has_unloaded_buffer) {
+        std::set<Gltf_primitive_key> geometry_primitives;
+        for (const auto& [key, extension_json] : geometry_extensions) {
+            geometry_primitives.insert(key);
         }
         Gltf_buffer_origins no_origins;
         no_origins.buffers.resize(asset.get().buffers.size());
@@ -8658,7 +8800,7 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
                 payload_accessors.insert(accessor_index);
             }
         }
-        if (!load_eager_buffer_views(asset.get(), buffer_origins ? *buffer_origins : no_origins, geometry_primitives, payload_views, payload_accessors, eager_byte_count, lazy_view_count)) {
+        if (!load_eager_buffer_views(asset.get(), buffer_origins ? *buffer_origins : no_origins, geometry_primitives, payload_views, payload_accessors, check_result.geometry_accessors, check_result.geometry_views, eager_byte_count, lazy_view_count)) {
             Gltf_data failed;
             failed.errors.push_back(fmt::format("cannot read the buffers of '{}'", arguments.path.string()));
             log_gltf->error("glTF load error: {}", failed.errors.back());
@@ -8705,17 +8847,7 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
     // Hand captured ERHE_geometry payloads to the parser: primitives
     // carrying them are geometry-normative and rebuild a full
     // erhe::geometry::Geometry instead of a Triangle_soup.
-    {
-        std::map<std::pair<std::size_t, std::size_t>, std::string> geometry_extensions;
-        for (const auto& [key, captured] : parse_extras_context.mesh_primitive_extensions) {
-            for (const auto& [extension_name, extension_value] : captured.entries) {
-                if (extension_name == "ERHE_geometry") {
-                    geometry_extensions[key] = extension_value;
-                }
-            }
-        }
-        erhe_parser.set_primitive_geometry_extensions(std::move(geometry_extensions));
-    }
+    erhe_parser.set_primitive_geometry_extensions(std::move(geometry_extensions));
 
     // R4.5: the LOD request of ERHE_mesh_lod is authoring data, read with or
     // without a chain and in every document.
@@ -8794,7 +8926,7 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
 
     // Hand the prim classes the captured ERHE_node payloads name to the
     // parser: a node listed here is created as that class instead of an
-    // Xform (see parse_prim_node).
+    // Xform (see make_untransformed_prim).
     {
         std::map<std::size_t, Gltf_node_prim_class> node_prim_classes;
         std::map<std::size_t, erhe::math::Curve_path> node_curves;
@@ -9435,6 +9567,14 @@ auto scan_gltf(std::filesystem::path path) -> Gltf_scan
         const std::string error_message = "asset nullptr";
         log_gltf->error(error_message);
         result.errors.push_back(error_message);
+        return result;
+    }
+
+    // What is left out is told by the parse; a scan reads no buffer.
+    const Gltf_check_result check_result = check_gltf(*asset, Gltf_check_arguments{});
+    if (!check_result.errors.empty()) {
+        result.errors = check_result.errors;
+        log_gltf->error("glTF '{}' is refused: {}", erhe::file::to_string(path), result.errors.front());
         return result;
     }
 
