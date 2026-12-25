@@ -13,8 +13,9 @@ On `main` since 2026-12-07 (3d6adbb3e). Verification: `ctest -L
 `scripts/texture_graph_smoke_test.py` 819 of 819, and every CI build job
 and the tests workflow green (Windows, Linux, macOS, Android).
 
-- erhe fetches mango with CPM from the fork `tksuoran/mango` at `60c9cedd`
-  (branch `astc-high-kernel`, tksuoran/mango#2 on top of #1: upstream
+- erhe fetches mango with CPM from the fork `tksuoran/mango` at `14878026`
+  (branch `storage-buffer-range`: the ASTC High chunk limit by `maxStorageBufferRange` on
+  `astc-high-kernel`, tksuoran/mango#2 on top of #1: upstream
   `6fd95d49` plus the two fixes of "Upstream issues", the block kernels header
   and the ASTC `High` kernel header; then upstream again):
   mango-core, mango-image and, on Vulkan, `mango-vulkan-codec`; the

@@ -27,7 +27,8 @@ compression", in place of the review and the final pass). State:
   (4096); the first encode adds about 0.3 s for the shader.
 - Unit 10, ASTC: `High` (dual plane) and `Fast` are built on Metal and
   Metal 4. mango exports the `High` kernel on the branch `astc-high-kernel`
-  (60c9cedd, pull request tksuoran/mango#2 on top of #1), which is erhe's pin.
+  (60c9cedd, pull request tksuoran/mango#2 on top of #1); erhe's pin is that
+  plus the chunk limit by `maxStorageBufferRange` (14878026, branch `storage-buffer-range`).
   Against KosmicKrisp, `High` blocks are identical on the 128 and 1024 test
   images and 20 of 262144 differ at 2048, with the same PSNR. A Release chain
   of the normal image, GPU against the CPU's `medium_dual_plane`: 12 / 1258 ms
