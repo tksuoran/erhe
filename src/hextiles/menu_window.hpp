@@ -10,6 +10,8 @@
 
 #include "erhe_imgui/imgui_window.hpp"
 
+#include <string>
+
 namespace erhe::commands { class Commands; }
 namespace erhe::graphics { class Device; }
 namespace erhe::imgui    { class Imgui_windows; }
@@ -71,6 +73,7 @@ private:
     Settings_window                    m_settings_window;
     Manual                             m_manual;
     Help_window                        m_help_window;
+    std::string                        m_file_notice;
 };
 
 } // namespace hextiles

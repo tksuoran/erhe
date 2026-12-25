@@ -7,38 +7,28 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <string>
 #include <vector>
 
 namespace hextiles {
 
-class File_write_stream
+// Collects the bytes of a file, for erhe::file::write_file_via_temp()
+class Write_stream
 {
 public:
-    explicit File_write_stream(const std::filesystem::path& path);
-    explicit File_write_stream(const char* path);
-    ~File_write_stream() noexcept;
+    void op(const uint8_t&  v);
+    void op(const uint16_t& v);
+    void op(const uint32_t& v);
+    void op(const int8_t&   v);
+    void op(const int16_t&  v);
+    void op(const int32_t&  v);
 
-    void op(const uint8_t&  v) const;
-    void op(const uint16_t& v) const;
-    void op(const uint32_t& v) const;
-    void op(const int8_t&   v) const;
-    void op(const int16_t&  v) const;
-    void op(const int32_t&  v) const;
-
-    template<typename T>
-    void op(const std::vector<T>& v)
-    {
-        const size_t size = v.size();
-        ERHE_VERIFY(size <= std::numeric_limits<uint32_t>::max());
-        const uint32_t size_u32 = static_cast<uint32_t>(size);
-        op(size_u32);
-        for (const auto& element : v) {
-            op(v);
-        }
-    }
+    [[nodiscard]] auto get_bytes() const -> const std::string&;
 
 private:
-    FILE* m_file{nullptr}; // owning pointer
+    void append(const void* data, std::size_t size);
+
+    std::string m_bytes;
 };
 
 class File_read_stream

@@ -4,9 +4,11 @@
 
 #include <fmt/std.h>
 
+#include <cerrno>
 #include <cstdint>
 #include <mutex>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #if defined(ERHE_OS_WINDOWS)
@@ -15,6 +17,8 @@
 #endif
 
 #if !defined(ERHE_OS_WINDOWS)
+#   include <fcntl.h>
+#   include <sys/stat.h>
 #   include <unistd.h>
 #endif
 
@@ -211,7 +215,7 @@ auto read(const std::string_view description, const std::filesystem::path& path)
             return {};
         }
 
-        const std::size_t file_length = std::filesystem::file_size(path);
+        const std::size_t file_length = std::filesystem::file_size(path); // throws for one that is gone now
         std::FILE* file =
     #if defined(_WIN32) // _MSC_VER
             _wfopen(path.c_str(), L"rb");
@@ -222,6 +226,7 @@ auto read(const std::string_view description, const std::filesystem::path& path)
             if (log_file) log_file->error("{}: Could not open file '{}' for reading", description, to_string(path));
             return {};
         }
+        ERHE_DEFER( std::fclose(file); );
 
         std::size_t bytes_to_read = file_length;
         std::size_t bytes_read = 0;
@@ -236,8 +241,6 @@ auto read(const std::string_view description, const std::filesystem::path& path)
             bytes_to_read -= read_byte_count;
         } while (bytes_to_read > 0);
 
-        std::fclose(file);
-
         return std::optional<std::string>(result);
     } catch (...) {
         if (log_file) log_file->error("Exception was thrown in erhe::file::read()");
@@ -247,32 +250,6 @@ auto read(const std::string_view description, const std::filesystem::path& path)
 }
 
 #if defined(ERHE_OS_WINDOWS)
-auto write_file(std::filesystem::path path, const std::string& text) -> bool
-{
-    try {
-        if (path.empty()) {
-            if (log_file) log_file->error("write_file(): path is empty");
-            return false;
-        }
-
-        FILE* const file = _wfopen(path.wstring().c_str(), L"wb");
-        if (file == nullptr) {
-            if (log_file) log_file->error("Failed to open '{}' for writing", path);
-            return false;
-        }
-        const size_t res = std::fwrite(text.data(), 1, text.size(), file);
-        std::fclose(file);
-        if (res != text.size()) {
-            if (log_file) log_file->error("Failed to write '{}'", path);
-            return false;
-        }
-        return true;
-    } catch (...) {
-        if (log_file) log_file->error("Exception was thrown in erhe::file::write_file()");
-        return false;
-    }
-}
-
 auto select_file_for_read() -> std::optional<std::filesystem::path>
 {
     try {
@@ -449,30 +426,6 @@ auto select_folder(const std::filesystem::path& default_dir) -> std::optional<st
 
 #else
 
-auto write_file(std::filesystem::path path, const std::string& text) -> bool
-{
-    if (path.empty()) {
-        if (log_file) log_file->error("write_file(): path is empty");
-        return false;
-    }
-
-    FILE* file = std::fopen(path.c_str(), "wb");
-    if (file == nullptr) {
-        if (log_file) log_file->error("Failed to open '{}' for writing", path.string());
-        return false;
-    }
-
-    const size_t res = std::fwrite(text.data(), 1, text.size(), file);
-    std::fclose(file);
-
-    if (res != text.size()) {
-        if (log_file) log_file->error("Failed to write '{}'", path.string());
-        return false;
-    }
-
-    return true;
-}
-
 auto select_file_for_read() -> std::optional<std::filesystem::path>
 {
     // TODO
@@ -488,7 +441,22 @@ auto select_file_for_write() -> std::optional<std::filesystem::path>
 
 namespace {
 
-[[nodiscard]] auto make_temp_path(const std::filesystem::path& path) -> std::filesystem::path
+[[nodiscard]] auto get_errno_text(const int error) -> std::string
+{
+    return std::generic_category().message(error);
+}
+
+// Logs why 'path' was not written, and hands the text to the caller
+void set_write_error(const std::filesystem::path& path, const std::string_view reason, std::string* const out_error)
+{
+    std::string text = fmt::format("cannot write '{}': {}", to_string(path), reason);
+    if (log_file) log_file->error("{}", text);
+    if (out_error != nullptr) {
+        *out_error = std::move(text);
+    }
+}
+
+[[nodiscard]] auto make_temp_name(const std::filesystem::path& target) -> std::filesystem::path
 {
     static std::mutex    s_counter_mutex;
     static std::uint64_t s_counter{0};
@@ -502,17 +470,92 @@ namespace {
 #else
     const unsigned long process_id = static_cast<unsigned long>(getpid());
 #endif
-    std::filesystem::path temp_path = path;
+    std::filesystem::path temp_path = target;
     temp_path += std::filesystem::path{fmt::format(".{}.{}.tmp", process_id, counter)};
     return temp_path;
 }
 
-[[nodiscard]] auto open_for_write(const std::filesystem::path& path) -> std::FILE*
+// 'path' with a symbolic link followed to its file, which need not exist
+[[nodiscard]] auto follow_links(const std::filesystem::path& path, std::error_code& error_code) -> std::filesystem::path
+{
+    constexpr int max_link_count = 40;
+    std::filesystem::path target = path;
+    for (int i = 0; i < max_link_count; ++i) {
+        std::error_code status_error; // the open reports a path that cannot be looked at
+        if (!std::filesystem::is_symlink(std::filesystem::symlink_status(target, status_error))) {
+            return target;
+        }
+        const std::filesystem::path link = std::filesystem::read_symlink(target, error_code);
+        if (error_code) {
+            return {};
+        }
+        target = link.is_absolute() ? link : (target.parent_path() / link);
+    }
+    error_code = std::make_error_code(std::errc::too_many_symbolic_link_levels);
+    return {};
+}
+
+// The file that a write to 'path' replaces; empty with the reason when it must not be replaced
+[[nodiscard]] auto find_write_target(const std::filesystem::path& path, std::string& out_reason) -> std::filesystem::path
+{
+    if (path.empty()) {
+        out_reason = "the path is empty";
+        return {};
+    }
+    std::error_code             error_code;
+    const std::filesystem::path target = follow_links(path, error_code);
+    if (error_code) {
+        out_reason = error_code.message();
+        return {};
+    }
+    std::error_code                    status_error;
+    const std::filesystem::file_status status = std::filesystem::status(target, status_error);
+    if (!std::filesystem::exists(status)) {
+        return target;
+    }
+    if (!std::filesystem::is_regular_file(status)) {
+        out_reason = "it exists and is not a regular file";
+        return {};
+    }
+#if !defined(ERHE_OS_WINDOWS)
+    // A rename would replace a write protected file (Windows refuses that itself)
+    if (access(target.c_str(), W_OK) != 0) {
+        out_reason = get_errno_text(errno);
+        return {};
+    }
+#endif
+    return target;
+}
+
+// Opens a new file beside 'target', with the permissions of 'target' when that exists
+[[nodiscard]] auto open_temp(const std::filesystem::path& target, std::filesystem::path& out_temp_path) -> std::FILE*
 {
 #if defined(ERHE_OS_WINDOWS)
-    return _wfopen(path.wstring().c_str(), L"wb");
+    out_temp_path = make_temp_name(target);
+    return _wfopen(out_temp_path.wstring().c_str(), L"wb");
 #else
-    return std::fopen(path.c_str(), "wb");
+    struct stat  target_status{};
+    const bool   has_target = (stat(target.c_str(), &target_status) == 0);
+    const mode_t mode       = has_target ? (target_status.st_mode & 0777) : 0666;
+    int          fd         = -1;
+    do {
+        out_temp_path = make_temp_name(target);
+        fd = open(out_temp_path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, has_target ? (mode & 0600) : mode);
+    } while ((fd < 0) && (errno == EEXIST)); // left by a program that ended in a write
+    if (fd < 0) {
+        return nullptr;
+    }
+    if (has_target) {
+        static_cast<void>(fchmod(fd, mode)); // fails where a file system has no permissions; the file is then private
+    }
+    std::FILE* const file = fdopen(fd, "wb");
+    if (file == nullptr) {
+        const int fdopen_error = errno;
+        close(fd);
+        unlink(out_temp_path.c_str());
+        errno = fdopen_error;
+    }
+    return file;
 #endif
 }
 
@@ -521,79 +564,127 @@ void remove_temp(const std::filesystem::path& temp_path)
     std::error_code error_code;
     std::filesystem::remove(temp_path, error_code);
     if (error_code && log_file) {
-        log_file->error("write_file_via_temp(): failed to remove temporary file '{}': {}", temp_path, error_code.message());
+        log_file->error("failed to remove temporary file '{}': {}", to_string(temp_path), error_code.message());
     }
 }
 
-// Fills a new temporary next to 'path'; empty when it could not be written (logged, removed).
-[[nodiscard]] auto write_temp(const std::filesystem::path& path, const std::function<bool(std::FILE*)>& write) -> std::filesystem::path
+// Fills a new temporary beside 'target'; empty with the reason when it could not be written (then it is removed)
+[[nodiscard]] auto write_temp(
+    const std::filesystem::path&            target,
+    const std::function<bool(std::FILE*)>& write,
+    std::string&                            out_reason
+) -> std::filesystem::path
 {
-    if (path.empty()) {
-        if (log_file) log_file->error("write_file_via_temp(): path is empty");
-        return {};
-    }
-    const std::filesystem::path temp_path = make_temp_path(path);
-    std::FILE* const file = open_for_write(temp_path);
+    std::filesystem::path temp_path;
+    std::FILE*            file = open_temp(target, temp_path);
     if (file == nullptr) {
-        if (log_file) log_file->error("write_file_via_temp(): failed to open temporary file '{}' for writing; '{}' is unchanged", temp_path, path);
+        out_reason = fmt::format("a temporary file beside it cannot be made: {}", get_errno_text(errno));
         return {};
     }
-    const bool written = write(file);
-    const bool flushed = written && (std::fflush(file) == 0);
-    const bool closed  = (std::fclose(file) == 0);
-    if (!written || !flushed || !closed) {
-        if (log_file) {
-            log_file->error(
-                "write_file_via_temp(): {} temporary file '{}' failed; '{}' is unchanged",
-                !written ? "writing" : (!flushed ? "flushing" : "closing"),
-                temp_path,
-                path
-            );
+    bool is_complete = false;
+    ERHE_DEFER(
+        if (file != nullptr) { // 'write' threw
+            std::fclose(file);
         }
-        remove_temp(temp_path);
+        if (!is_complete) {
+            remove_temp(temp_path);
+        }
+    );
+    errno = 0;
+    const bool written     = write(file) && (std::ferror(file) == 0) && (std::fflush(file) == 0);
+    const int  write_error = errno;
+    const bool closed      = (std::fclose(file) == 0); // also when the write failed
+    const int  close_error = errno;
+    file = nullptr;
+    if (!written || !closed) {
+        const int error = written ? close_error : write_error;
+        out_reason = (error != 0) ? get_errno_text(error) : std::string{"the write failed"};
         return {};
     }
+    is_complete = true;
     return temp_path;
 }
 
-// Moves 'temp_path' over 'path' in one rename; on failure the temporary is removed (logged).
-[[nodiscard]] auto replace_with_temp(const std::filesystem::path& temp_path, const std::filesystem::path& path) -> bool
+[[nodiscard]] auto make_text_writer(const std::string_view text) -> std::function<bool(std::FILE*)>
 {
-    if (!rename_file(temp_path, path)) {
-        if (log_file) log_file->error("write_file_via_temp(): '{}' is unchanged", path);
-        remove_temp(temp_path);
-        return false;
-    }
-    return true;
+    return [text](std::FILE* const file) -> bool {
+        return std::fwrite(text.data(), 1, text.size(), file) == text.size();
+    };
 }
 
-} // anonymous namespace
-
-auto write_file_via_temp(const std::filesystem::path& path, const std::function<bool(std::FILE*)>& write) -> bool
-{
-    const std::filesystem::path temp_path = write_temp(path, write);
-    if (temp_path.empty()) {
-        return false;
-    }
-    return replace_with_temp(temp_path, path);
-}
-
-auto rename_file(const std::filesystem::path& from, const std::filesystem::path& to) -> bool
+[[nodiscard]] auto move_file(const std::filesystem::path& from, const std::filesystem::path& to, std::string& out_reason) -> bool
 {
 #if defined(ERHE_OS_WINDOWS)
     if (MoveFileExW(from.wstring().c_str(), to.wstring().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0) {
-        const DWORD error = GetLastError();
-        if (log_file) log_file->error("rename_file(): moving '{}' to '{}' failed: {}", from, to, std::system_category().message(static_cast<int>(error)));
+        out_reason = std::system_category().message(static_cast<int>(GetLastError()));
         return false;
     }
 #else
     std::error_code error_code;
     std::filesystem::rename(from, to, error_code);
     if (error_code) {
-        if (log_file) log_file->error("rename_file(): moving '{}' to '{}' failed: {}", from, to, error_code.message());
+        out_reason = error_code.message();
         return false;
     }
 #endif
+    return true;
+}
+
+} // anonymous namespace
+
+auto write_file_via_temp(const std::filesystem::path& path, const std::function<bool(std::FILE*)>& write, std::string* const out_error) -> bool
+{
+    std::string                 reason;
+    const std::filesystem::path target    = find_write_target(path, reason);
+    const std::filesystem::path temp_path = target.empty() ? std::filesystem::path{} : write_temp(target, write, reason);
+    if (temp_path.empty()) {
+        set_write_error(path, reason, out_error);
+        return false;
+    }
+    if (!move_file(temp_path, target, reason)) {
+        remove_temp(temp_path);
+        set_write_error(path, reason, out_error);
+        return false;
+    }
+    return true;
+}
+
+auto write_file_via_temp(const std::filesystem::path& path, const std::string_view text, std::string* const out_error) -> bool
+{
+    return write_file_via_temp(path, make_text_writer(text), out_error);
+}
+
+auto replace_file_with_temp(const std::filesystem::path& temp_path, const std::filesystem::path& path, std::string* const out_error) -> bool
+{
+    std::string                 reason;
+    const std::filesystem::path target = find_write_target(path, reason);
+    if (target.empty()) {
+        remove_temp(temp_path);
+        set_write_error(path, reason, out_error);
+        return false;
+    }
+#if !defined(ERHE_OS_WINDOWS)
+    std::error_code                    error_code;
+    const std::filesystem::file_status status = std::filesystem::status(target, error_code);
+    if (std::filesystem::exists(status)) {
+        std::filesystem::permissions(temp_path, status.permissions(), error_code); // not on each file system
+    }
+#endif
+    if (!move_file(temp_path, target, reason)) {
+        remove_temp(temp_path);
+        set_write_error(path, reason, out_error);
+        return false;
+    }
+    return true;
+}
+
+auto rename_file(const std::filesystem::path& from, const std::filesystem::path& to) -> bool
+{
+    std::string reason;
+    if (!move_file(from, to, reason)) {
+        if (log_file) log_file->error("rename_file(): moving '{}' to '{}' failed: {}", to_string(from), to_string(to), reason);
+        return false;
+    }
     return true;
 }
 
@@ -605,25 +696,25 @@ auto write_files_via_temp(const std::span<const File_write> files) -> bool
 auto write_files_via_temp(const std::span<const File_write> files, const Rename_function& rename) -> bool
 {
     const std::size_t count = files.size();
+    std::vector<std::filesystem::path> targets;
+    targets.reserve(count);
     for (const File_write& file_write : files) {
-        std::error_code error_code;
-        const std::filesystem::file_status status = std::filesystem::status(file_write.path, error_code);
-        if (std::filesystem::exists(status) && !std::filesystem::is_regular_file(status)) {
-            if (log_file) log_file->error("write_files_via_temp(): '{}' exists and is not a regular file; no file is replaced", file_write.path);
+        std::string reason;
+        targets.push_back(find_write_target(file_write.path, reason));
+        if (targets.back().empty()) {
+            set_write_error(file_write.path, reason, nullptr);
             return false;
         }
     }
     std::vector<std::filesystem::path> temp_paths;
     temp_paths.reserve(count);
-    for (const File_write& file_write : files) {
-        const std::span<const std::byte> bytes = file_write.bytes;
-        const std::filesystem::path temp_path = write_temp(
-            file_write.path,
-            [bytes](std::FILE* const file) -> bool {
-                return std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
-            }
-        );
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::span<const std::byte> bytes = files[i].bytes;
+        const std::string_view           text{reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+        std::string                      reason;
+        const std::filesystem::path      temp_path = write_temp(targets[i], make_text_writer(text), reason);
         if (temp_path.empty()) {
+            set_write_error(files[i].path, reason, nullptr);
             for (const std::filesystem::path& written_temp_path : temp_paths) {
                 remove_temp(written_temp_path);
             }
@@ -634,7 +725,7 @@ auto write_files_via_temp(const std::span<const File_write> files, const Rename_
 
     // One file: one rename over the target, which is never absent.
     if (count == 1) {
-        if (!rename(temp_paths[0], files[0].path)) {
+        if (!rename(temp_paths[0], targets[0])) {
             remove_temp(temp_paths[0]);
             return false;
         }
@@ -643,10 +734,10 @@ auto write_files_via_temp(const std::span<const File_write> files, const Rename_
 
     // Empty: the target did not exist.
     std::vector<std::filesystem::path> old_paths(count);
-    const auto restore_old_files = [&files, &old_paths, &rename]() {
+    const auto restore_old_files = [&targets, &old_paths, &rename]() {
         for (std::size_t i = 0, end = old_paths.size(); i < end; ++i) {
-            if (!old_paths[i].empty() && !rename(old_paths[i], files[i].path)) {
-                if (log_file) log_file->error("write_files_via_temp(): restoring '{}' failed; its old content is in '{}'", files[i].path, old_paths[i]);
+            if (!old_paths[i].empty() && !rename(old_paths[i], targets[i])) {
+                if (log_file) log_file->error("write_files_via_temp(): restoring '{}' failed; its old content is in '{}'", targets[i], old_paths[i]);
             }
         }
     };
@@ -660,12 +751,12 @@ auto write_files_via_temp(const std::span<const File_write> files, const Rename_
     // cannot be renamed (Windows: held open) fails here, with nothing replaced.
     for (std::size_t i = 0; i < count; ++i) {
         std::error_code error_code;
-        if (!std::filesystem::exists(files[i].path, error_code)) {
+        if (!std::filesystem::exists(targets[i], error_code)) {
             continue;
         }
-        const std::filesystem::path old_path = make_temp_path(files[i].path);
-        if (!rename(files[i].path, old_path)) {
-            if (log_file) log_file->error("write_files_via_temp(): moving '{}' aside failed; no file is replaced", files[i].path);
+        const std::filesystem::path old_path = make_temp_name(targets[i]);
+        if (!rename(targets[i], old_path)) {
+            if (log_file) log_file->error("write_files_via_temp(): moving '{}' aside failed; no file is replaced", targets[i]);
             restore_old_files();
             remove_temps_from(0);
             return false;
@@ -674,10 +765,10 @@ auto write_files_via_temp(const std::span<const File_write> files, const Rename_
     }
 
     for (std::size_t i = 0; i < count; ++i) {
-        if (!rename(temp_paths[i], files[i].path)) {
-            if (log_file) log_file->error("write_files_via_temp(): moving '{}' in failed; the old files are restored", files[i].path);
+        if (!rename(temp_paths[i], targets[i])) {
+            if (log_file) log_file->error("write_files_via_temp(): moving '{}' in failed; the old files are restored", targets[i]);
             for (std::size_t j = 0; j < i; ++j) {
-                remove_temp(files[j].path);
+                remove_temp(targets[j]);
             }
             remove_temps_from(i);
             restore_old_files();
@@ -693,14 +784,15 @@ auto write_files_via_temp(const std::span<const File_write> files, const Rename_
     return true;
 }
 
-auto write_file_via_temp(const std::filesystem::path& path, const std::string_view text) -> bool
+auto list_directory(const std::filesystem::path& path, std::error_code& out_error) -> std::vector<std::filesystem::directory_entry>
 {
-    return write_file_via_temp(
-        path,
-        [text](std::FILE* const file) -> bool {
-            return std::fwrite(text.data(), 1, text.size(), file) == text.size();
-        }
-    );
+    std::vector<std::filesystem::directory_entry> entries;
+    out_error.clear();
+    std::filesystem::directory_iterator i{path, out_error};
+    for (const std::filesystem::directory_iterator end; !out_error && (i != end); i.increment(out_error)) {
+        entries.push_back(*i);
+    }
+    return entries;
 }
 
 auto ensure_directory_exists(std::filesystem::path path) -> bool
@@ -717,7 +809,7 @@ auto ensure_directory_exists(std::filesystem::path path) -> bool
         return false;
     }
     if (exists) {
-        return std::filesystem::is_directory(path);
+        return std::filesystem::is_directory(path, error_code);
     }
 
     std::filesystem::create_directories(path, error_code);
@@ -730,7 +822,7 @@ auto ensure_directory_exists(std::filesystem::path path) -> bool
         );
         return false;
     }
-    return std::filesystem::is_directory(path);
+    return std::filesystem::is_directory(path, error_code);
 }
 
 #if defined(ERHE_OS_ANDROID)
@@ -854,7 +946,7 @@ auto migrate_android_assets_to_writable(const std::string& manifest_asset_path) 
             }
         }
 
-        if (!write_file(dest, content)) {
+        if (!write_file_via_temp(dest, content)) {
             ++failed;
             continue;
         }

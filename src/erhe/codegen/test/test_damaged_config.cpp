@@ -1,0 +1,134 @@
+#include "demo_params_serialization.hpp"
+#include "settings_serialization.hpp"
+
+#include <erhe_codegen/config_io.hpp>
+#include <erhe_file/damaged_file.hpp>
+#include <erhe_file/file.hpp>
+
+#include "test_check.hpp"
+
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <system_error>
+
+namespace {
+
+class Fixture
+{
+public:
+    Fixture()
+        : directory{std::filesystem::temp_directory_path() / "erhe_codegen_test_damaged"}
+        , path     {(directory / "params.json").string()}
+    {
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+        std::filesystem::create_directories(directory);
+        std::string notice;
+        while (erhe::file::get_file_notice(notice)) {
+            erhe::file::dismiss_file_notice();
+        }
+    }
+    ~Fixture()
+    {
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+    }
+
+    void write(const std::string& text) const
+    {
+        CODEGEN_TEST_CHECK(erhe::file::write_file_via_temp(path, text));
+    }
+    [[nodiscard]] auto get_copy() const -> std::string
+    {
+        return std::filesystem::exists(path + ".damaged") ? erhe::file::read("test", path + ".damaged").value_or("") : std::string{};
+    }
+    [[nodiscard]] static auto get_notice() -> std::string
+    {
+        std::string notice;
+        return erhe::file::get_file_notice(notice) ? notice : std::string{};
+    }
+
+    std::filesystem::path directory;
+    std::string           path;
+};
+
+const float c_default_scale = Demo_params{}.scale;
+
+void test_good_file_is_not_reported()
+{
+    std::printf("test_good_file_is_not_reported... ");
+    const Fixture fixture;
+    Demo_params params{};
+    CODEGEN_TEST_CHECK(erhe::codegen::load_config<Demo_params>(fixture.path).scale == c_default_scale); // no file
+    params.scale = 3.25f;
+    CODEGEN_TEST_CHECK(erhe::codegen::save_config(params, fixture.path));
+    CODEGEN_TEST_CHECK(erhe::codegen::load_config<Demo_params>(fixture.path).scale == 3.25f);
+    CODEGEN_TEST_CHECK(Fixture::get_notice().empty());
+    CODEGEN_TEST_CHECK(fixture.get_copy().empty());
+    std::printf("PASSED\n");
+}
+
+// Text that is not well formed is not read at all, whatever comes before the damage.
+void test_malformed_file_is_kept()
+{
+    std::printf("test_malformed_file_is_kept... ");
+    for (const char* const text : {
+        "x{ \"_version\": 2, \"scale\": 3.25 }",
+        "{ \"_version\": 2, \"scale\": 3.25",
+        "{ \"_version\": 2, \"scale\": 3.25 \"a\" }",
+        "[ 1 ]"
+    }) {
+        const Fixture fixture;
+        fixture.write(text);
+        const Demo_params params = erhe::codegen::load_config<Demo_params>(fixture.path);
+        CODEGEN_TEST_CHECK(params.scale == c_default_scale);
+        CODEGEN_TEST_CHECK(erhe::codegen::save_config(params, fixture.path));
+        CODEGEN_TEST_CHECK(fixture.get_copy() == text);
+        CODEGEN_TEST_CHECK(Fixture::get_notice().find("params.json.damaged") != std::string::npos);
+    }
+    std::printf("PASSED\n");
+}
+
+void test_wrong_values_keep_the_right_ones()
+{
+    std::printf("test_wrong_values_keep_the_right_ones... ");
+    const Fixture     fixture;
+    const std::string text = R"({ "_version": 3, "window_width": "wide", "window_height": 99999999999, "fullscreen": true, "render_scale": [1], "username": null })";
+    fixture.write(text);
+    const Settings settings = erhe::codegen::load_config<Settings>(fixture.path);
+    CODEGEN_TEST_CHECK(settings.window_width  == Settings{}.window_width);
+    CODEGEN_TEST_CHECK(settings.window_height == Settings{}.window_height);
+    CODEGEN_TEST_CHECK(settings.fullscreen);
+    CODEGEN_TEST_CHECK(fixture.get_copy() == text);
+    const std::string notice = Fixture::get_notice();
+    CODEGEN_TEST_CHECK(notice.find("window_width, window_height, render_scale") != std::string::npos);
+    CODEGEN_TEST_CHECK(notice.find("username") == std::string::npos); // null is no value
+    std::printf("PASSED\n");
+}
+
+void test_empty_file_and_read_only()
+{
+    std::printf("test_empty_file_and_read_only... ");
+    const Fixture fixture;
+    fixture.write("");
+    CODEGEN_TEST_CHECK(erhe::codegen::load_config<Demo_params>(fixture.path).scale == c_default_scale);
+    CODEGEN_TEST_CHECK(Fixture::get_notice().find("empty") != std::string::npos);
+    fixture.write("{");
+    erhe::codegen::set_config_persistence(erhe::codegen::Config_persistence::read_only);
+    CODEGEN_TEST_CHECK(erhe::codegen::load_config<Demo_params>(fixture.path).scale == c_default_scale);
+    CODEGEN_TEST_CHECK(!erhe::codegen::save_config(Demo_params{}, fixture.path));
+    erhe::codegen::set_config_persistence(erhe::codegen::Config_persistence::read_write);
+    CODEGEN_TEST_CHECK(fixture.get_copy().empty());
+    std::printf("PASSED\n");
+}
+
+} // namespace
+
+void run_damaged_config_tests()
+{
+    test_good_file_is_not_reported();
+    test_malformed_file_is_kept();
+    test_wrong_values_keep_the_right_ones();
+    test_empty_file_and_read_only();
+}

@@ -194,7 +194,7 @@ enum class Root_requirement : unsigned int { any = 0, package };
     const unsigned long process_id = static_cast<unsigned long>(getpid());
 #endif
     const std::filesystem::path path{"erhe_write_test." + std::to_string(process_id) + ".tmp"};
-    const bool                  is_written = write_file(path, "erhe");
+    const bool                  is_written = write_file_via_temp(path, "erhe");
     std::error_code             error_code;
     std::filesystem::remove(path, error_code);
     return is_written;

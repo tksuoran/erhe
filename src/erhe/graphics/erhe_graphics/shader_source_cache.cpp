@@ -12,13 +12,13 @@ void Shader_source_cache::preload(const std::filesystem::path& directory)
     // APK assets are not filesystem entries (Android): the iteration finds
     // nothing there and every file is read through find_or_read() instead.
     std::error_code error_code{};
-    std::filesystem::directory_iterator directory_iterator{directory, error_code};
-    if (error_code) {
+    const std::vector<std::filesystem::directory_entry> entries = erhe::file::list_directory(directory, error_code);
+    if (error_code && entries.empty()) {
         log_glsl->info("Shader_source_cache: '{}' is not a readable directory", erhe::file::to_string(directory));
         return;
     }
     std::size_t file_count = 0;
-    for (const std::filesystem::directory_entry& entry : directory_iterator) {
+    for (const std::filesystem::directory_entry& entry : entries) {
         if (!entry.is_regular_file(error_code)) {
             continue;
         }

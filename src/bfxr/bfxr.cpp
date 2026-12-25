@@ -425,11 +425,7 @@ auto run_bfxr(const Run_options& given_options) -> int
 
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");
     erhe::log::initialize_log_sinks();
-    const std::optional<std::string> logging_config = erhe::file::read("logging config", erhe::file::get_configuration_path("config/bfxr/logging.json"));
-    if (logging_config.has_value()) {
-        erhe::log::load_log_configuration(logging_config.value());
-    }
-    erhe::file::initialize_logging();
+    erhe::file::initialize_logging("config/bfxr/logging.json");
     erhe::file::log_program_directories(erhe::version::get_version_line("bfxr"));
 #if defined(ERHE_GRAPHICS_API_OPENGL)
     gl::initialize_logging();

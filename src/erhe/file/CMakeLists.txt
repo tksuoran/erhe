@@ -4,6 +4,8 @@ add_library(erhe::file ALIAS ${_target})
 
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    erhe_file/damaged_file.cpp
+    erhe_file/damaged_file.hpp
     erhe_file/file.cpp
     erhe_file/file.hpp
     erhe_file/file_log.cpp

@@ -21,7 +21,7 @@ namespace {
     for (std::size_t i = 0; i < size; ++i) {
         text[i] = static_cast<char>(i * 7);
     }
-    EXPECT_TRUE(erhe::file::write_file(path, text));
+    EXPECT_TRUE(erhe::file::write_file_via_temp(path, text));
     return path;
 }
 

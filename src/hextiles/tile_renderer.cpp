@@ -710,7 +710,7 @@ void Tile_renderer::scan_terrain_sets()
 {
     m_terrain_sets.clear();
     std::error_code error;
-    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{get_terrain_sets_directory(), error}) {
+    for (const std::filesystem::directory_entry& entry : erhe::file::list_directory(get_terrain_sets_directory(), error)) {
         if (!entry.is_directory(error)) {
             continue;
         }

@@ -7,6 +7,7 @@
 #include "scene/scene_save_service.hpp"
 #include "time.hpp"
 
+#include "erhe_file/damaged_file.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
 #include <imgui/imgui.h>
@@ -68,6 +69,16 @@ void Status_line::imgui(App_context& context)
         ImGui::Text("%s %u%%", m_geogram_progress.task_name.c_str(), m_geogram_progress.percent);
         ImGui::SameLine();
         ImGui::ProgressBar(static_cast<float>(m_geogram_progress.percent) / 100.0f, ImVec2{160.0f, 0.0f});
+        ImGui::SameLine();
+    }
+
+    if (erhe::file::get_file_notice(m_file_notice)) {
+        if (ImGui::SmallButton("Dismiss")) {
+            erhe::file::dismiss_file_notice();
+        }
+        ImGui::SameLine();
+        erhe::imgui::recorded_text(m_file_notice);
+        ImGui::SetItemTooltip("%s", m_file_notice.c_str());
         ImGui::SameLine();
     }
 }

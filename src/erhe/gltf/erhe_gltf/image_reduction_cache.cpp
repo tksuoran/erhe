@@ -136,33 +136,17 @@ void store_reduced_image(
         .row_stride     = info.row_stride,
         .payload_bytes  = pixels.size()
     };
-    const std::filesystem::path path = get_entry_path(cache_directory, key);
-    // Unique per writing thread: two decode tasks may store the same entry.
-    char temp_suffix[48];
-    std::snprintf(temp_suffix, sizeof(temp_suffix), ".%016llx.tmp", static_cast<unsigned long long>(std::hash<std::thread::id>{}(std::this_thread::get_id())));
-    std::filesystem::path temp_path = path;
-    temp_path += std::filesystem::path{temp_suffix};
-    {
-        std::ofstream file{temp_path, std::ios::binary | std::ios::trunc};
-        if (!file.is_open()) {
-            log_gltf->warn("image reduction cache: cannot create '{}'", erhe::file::to_string(temp_path));
-            return;
-        }
-        file.write(reinterpret_cast<const char*>(&header), sizeof(header));
-        file.write(reinterpret_cast<const char*>(pixels.data()), static_cast<std::streamsize>(pixels.size()));
-        if (!file) {
-            file.close();
-            std::error_code discard;
-            std::filesystem::remove(temp_path, discard);
-            return;
-        }
-    }
-    std::error_code error_code;
-    std::filesystem::rename(temp_path, path, error_code);
-    if (error_code) {
-        std::error_code discard;
-        std::filesystem::remove(temp_path, discard);
-    }
+    // A failure is logged there
+    static_cast<void>(
+        erhe::file::write_file_via_temp(
+            get_entry_path(cache_directory, key),
+            [&header, pixels](std::FILE* const file) -> bool {
+                return
+                    (std::fwrite(&header, sizeof(header), 1, file) == 1) &&
+                    (std::fwrite(pixels.data(), 1, pixels.size(), file) == pixels.size());
+            }
+        )
+    );
 }
 
 } // namespace erhe::gltf

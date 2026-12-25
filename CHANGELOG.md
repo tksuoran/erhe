@@ -10,6 +10,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::file`: `write_file_via_temp()` gives the reason of a failure in `out_error`, keeps the permissions of the target and follows a symbolic link; `replace_file_with_temp()` is its last step for a writer that makes its own temporary file (`doc/erhe/file.md` "Writing a file").
+- `erhe::file`: `damaged_file.hpp`: `report_damaged_file()` keeps a copy of a damaged file and tells it; `add_file_notice()`, `get_file_notice()` and `dismiss_file_notice()` are the texts that a program shows (`doc/erhe/file.md` "Damaged files").
+- `erhe::file`: `list_directory()` lists a directory without an exception; `initialize_logging(configuration_path)` also reads the log levels of the program.
 - `erhe::commands`: `Command::is_key_fallback()` makes the key bindings of a command dispatch after those of all others (`doc/erhe/commands.md` "Binding model").
 - `erhe::imgui`: `Imgui_host::is_popup_escape()` tells whether an Escape press closes an open combo or menu; the host marks such a press handled (`doc/erhe/imgui.md` "Input routing").
 - `erhe::imgui`: `make_line_width_edit()` edits a line width of `Primitive_renderer::set_thickness()` as a size and a choice of pixels or a size in the scene.
@@ -47,7 +50,14 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::codegen`: `load_config()` reports a damaged file and keeps a copy of it, and reads nothing from text that is not well formed; `save_config()` is `[[nodiscard]]` (`doc/erhe/codegen.md` "Damaged configuration files").
+- `erhe::imgui`: `Imgui_host` writes the layout file itself, through a temporary file; `io.IniFilename` is always null.
+- `erhe::log`: `load_log_configuration()` returns whether the whole text could be read.
 - `erhe::geometry`: `Normal_style` moves here from `erhe::primitive` (`erhe_geometry/normal_style.hpp`); `erhe::primitive::Normal_style` is an alias of it.
+
+### Removed
+
+- `erhe::file`: `write_file()`, which truncated the target before it wrote; use `write_file_via_temp()`.
 
 ### Fixed
 

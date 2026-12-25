@@ -40,7 +40,7 @@ class Graphics_settings
 public:
     void get_limits                   (const erhe::graphics::Device& instance, erhe::dataformat::Format format, int max_light_count);
     void read_presets                 (bool openxr);
-    void write_presets                (bool openxr);
+    [[nodiscard]] auto write_presets  (bool openxr) -> bool;
     void apply_limits                 (Graphics_preset_entry& graphics_preset);
     void select_active_graphics_preset(App_message_bus& app_message_bus);
 
@@ -67,6 +67,9 @@ public:
     // false while a mouse button is held so a slider drag coalesces into a
     // single write. Steady-state (not dirty) cost is a bool test.
     void save_presets_if_dirty        (bool openxr, bool allow_save);
+
+    // At exit: writes what is dirty, and tries a write that failed once more.
+    void flush_presets                (bool openxr);
 
     Graphics_preset_entry              current_graphics_preset;
     std::vector<Graphics_preset_entry> graphics_presets;
@@ -97,6 +100,7 @@ private:
     // Set by Settings window preset edits; cleared when the preset file is
     // written by save_presets_if_dirty().
     bool                               m_presets_dirty{false};
+    bool                               m_presets_saved{true}; // false after a write that failed
 };
 
 // The editor's settings root: owns Editor_settings_store (which owns the

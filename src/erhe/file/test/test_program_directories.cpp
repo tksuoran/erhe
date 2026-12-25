@@ -44,7 +44,7 @@ protected:
     static void write(const std::filesystem::path& path, const std::string& text)
     {
         std::filesystem::create_directories(path.parent_path());
-        ASSERT_TRUE(erhe::file::write_file(path, text));
+        ASSERT_TRUE(erhe::file::write_file_via_temp(path, text));
     }
 
     static void make_resource_root(const std::filesystem::path& root)

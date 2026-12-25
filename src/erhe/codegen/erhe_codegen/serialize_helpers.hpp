@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_codegen/deserialize_problems.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -8,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -84,7 +87,20 @@ inline void collapse_single_line_object(std::string& out)
 
 ERHE_CODEGEN_NOINLINE inline auto find_field(simdjson::ondemand::object& obj, std::string_view key, simdjson::ondemand::value& out) -> bool
 {
-    return obj[key].get(out) == simdjson::SUCCESS;
+    const bool is_found = (obj[key].get(out) == simdjson::SUCCESS);
+    if (is_found) {
+        Deserialize_problems::set_current_key(key);
+    }
+    return is_found;
+}
+
+// A value that the field cannot take, which keeps its default. null is how a float that is not finite is written.
+ERHE_CODEGEN_NOINLINE inline void report_wrong_value(simdjson::ondemand::value val)
+{
+    simdjson::ondemand::json_type type;
+    if (val.type().get(type) || (type != simdjson::ondemand::json_type::null)) {
+        Deserialize_problems::add_wrong_value();
+    }
 }
 
 ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, bool& out)
@@ -92,69 +108,38 @@ ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value va
     bool v;
     if (!val.get_bool().get(v)) {
         out = v;
+    } else {
+        report_wrong_value(val);
     }
 }
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, int8_t& out)
+
+// An integer that does not fit the field is a wrong value
+template <typename T>
+    requires (std::is_integral_v<T> && !std::is_same_v<T, bool>)
+ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, T& out)
 {
-    int64_t v;
-    if (!val.get_int64().get(v)) {
-        out = static_cast<int8_t>(v);
+    if constexpr (std::is_signed_v<T>) {
+        int64_t v;
+        if (!val.get_int64().get(v) && std::in_range<T>(v)) {
+            out = static_cast<T>(v);
+            return;
+        }
+    } else {
+        uint64_t v;
+        if (!val.get_uint64().get(v) && std::in_range<T>(v)) {
+            out = static_cast<T>(v);
+            return;
+        }
     }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, uint8_t& out)
-{
-    uint64_t v;
-    if (!val.get_uint64().get(v)) {
-        out = static_cast<uint8_t>(v);
-    }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, int16_t& out)
-{
-    int64_t v;
-    if (!val.get_int64().get(v)) {
-        out = static_cast<int16_t>(v);
-    }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, uint16_t& out)
-{
-    uint64_t v;
-    if (!val.get_uint64().get(v)) {
-        out = static_cast<uint16_t>(v);
-    }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, int32_t& out)
-{
-    int64_t v;
-    if (!val.get_int64().get(v)) {
-        out = static_cast<int32_t>(v);
-    }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, uint32_t& out)
-{
-    uint64_t v;
-    if (!val.get_uint64().get(v)) {
-        out = static_cast<uint32_t>(v);
-    }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, int64_t& out)
-{
-    int64_t v;
-    if (!val.get_int64().get(v)) {
-        out = v;
-    }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, uint64_t& out)
-{
-    uint64_t v;
-    if (!val.get_uint64().get(v)) {
-        out = v;
-    }
+    report_wrong_value(val);
 }
 ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, float& out)
 {
     double v;
     if (!val.get_double().get(v)) {
         out = static_cast<float>(v);
+    } else {
+        report_wrong_value(val);
     }
 }
 ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, double& out)
@@ -162,6 +147,8 @@ ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value va
     double v;
     if (!val.get_double().get(v)) {
         out = v;
+    } else {
+        report_wrong_value(val);
     }
 }
 ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, std::string& out)
@@ -169,111 +156,45 @@ ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value va
     std::string_view v;
     if (!val.get_string().get(v)) {
         out = v;
+    } else {
+        report_wrong_value(val);
     }
-}
-// int/unsigned int: only if distinct from int32_t/uint32_t (platform-dependent)
-template <typename T, std::enable_if_t<std::is_same_v<T, int> && !std::is_same_v<int, int32_t>, int> = 0>
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, T& out)
-{
-    int64_t tmp;
-    if (!val.get_int64().get(tmp)) { out = static_cast<T>(tmp); }
-}
-template <typename T, std::enable_if_t<std::is_same_v<T, unsigned int> && !std::is_same_v<unsigned int, uint32_t>, int> = 0>
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, T& out)
-{
-    uint64_t tmp;
-    if (!val.get_uint64().get(tmp)) { out = static_cast<T>(tmp); }
 }
 
 // Deserialization helpers (glm) -- inline for same reason
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, glm::vec2& out)
+template <glm::length_t N, typename T, glm::qualifier Q>
+ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, glm::vec<N, T, Q>& out)
 {
     simdjson::ondemand::array arr;
-    if (!val.get_array().get(arr)) {
-        std::size_t i = 0;
-        for (auto element : arr) {
-            if (i >= 2) break;
-            double v;
-            if (!element.get_double().get(v)) {
-                out[static_cast<glm::length_t>(i)] = static_cast<float>(v);
-            }
-            ++i;
-        }
+    if (val.get_array().get(arr)) {
+        report_wrong_value(val);
+        return;
     }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, glm::vec3& out)
-{
-    simdjson::ondemand::array arr;
-    if (!val.get_array().get(arr)) {
-        std::size_t i = 0;
-        for (auto element : arr) {
-            if (i >= 3) break;
-            double v;
-            if (!element.get_double().get(v)) {
-                out[static_cast<glm::length_t>(i)] = static_cast<float>(v);
-            }
-            ++i;
+    glm::length_t i = 0;
+    for (auto element : arr) {
+        if (i >= N) break;
+        simdjson::ondemand::value elem_val;
+        if (!element.get(elem_val)) {
+            deserialize_field(elem_val, out[i]);
         }
-    }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, glm::vec4& out)
-{
-    simdjson::ondemand::array arr;
-    if (!val.get_array().get(arr)) {
-        std::size_t i = 0;
-        for (auto element : arr) {
-            if (i >= 4) break;
-            double v;
-            if (!element.get_double().get(v)) {
-                out[static_cast<glm::length_t>(i)] = static_cast<float>(v);
-            }
-            ++i;
-        }
-    }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, glm::ivec2& out)
-{
-    simdjson::ondemand::array arr;
-    if (!val.get_array().get(arr)) {
-        std::size_t i = 0;
-        for (auto element : arr) {
-            if (i >= 2) break;
-            int64_t v;
-            if (!element.get_int64().get(v)) {
-                out[static_cast<glm::length_t>(i)] = static_cast<int>(v);
-            }
-            ++i;
-        }
-    }
-}
-ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, glm::ivec3& out)
-{
-    simdjson::ondemand::array arr;
-    if (!val.get_array().get(arr)) {
-        std::size_t i = 0;
-        for (auto element : arr) {
-            if (i >= 3) break;
-            int64_t v;
-            if (!element.get_int64().get(v)) {
-                out[static_cast<glm::length_t>(i)] = static_cast<int>(v);
-            }
-            ++i;
-        }
+        ++i;
     }
 }
 ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, glm::mat4& out)
 {
     simdjson::ondemand::array arr;
-    if (!val.get_array().get(arr)) {
-        std::size_t i = 0;
-        for (auto element : arr) {
-            if (i >= 16) break;
-            double v;
-            if (!element.get_double().get(v)) {
-                out[static_cast<glm::length_t>(i / 4)][static_cast<glm::length_t>(i % 4)] = static_cast<float>(v);
-            }
-            ++i;
+    if (val.get_array().get(arr)) {
+        report_wrong_value(val);
+        return;
+    }
+    glm::length_t i = 0;
+    for (auto element : arr) {
+        if (i >= 16) break;
+        simdjson::ondemand::value elem_val;
+        if (!element.get(elem_val)) {
+            deserialize_field(elem_val, out[i / 4][i % 4]);
         }
+        ++i;
     }
 }
 
@@ -323,6 +244,8 @@ ERHE_CODEGEN_NOINLINE void deserialize_field(simdjson::ondemand::value val, std:
             }
             ++i;
         }
+    } else {
+        report_wrong_value(val);
     }
 }
 
@@ -340,6 +263,8 @@ ERHE_CODEGEN_NOINLINE void deserialize_field(simdjson::ondemand::value val, std:
             }
             out.push_back(std::move(item));
         }
+    } else {
+        report_wrong_value(val);
     }
 }
 

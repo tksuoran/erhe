@@ -56,9 +56,14 @@ void Map_tool_window::imgui()
     if (ImGui::Button("Save Map")) {
         const auto path_opt = erhe::file::select_file_for_write();
         if (path_opt.has_value()) {
-            File_write_stream file{path_opt.value()};
-            m_map_editor.get_map()->write(file);
+            Write_stream stream;
+            m_map_editor.get_map()->write(stream);
+            m_save_error.clear();
+            static_cast<void>(erhe::file::write_file_via_temp(path_opt.value(), stream.get_bytes(), &m_save_error));
         }
+    }
+    if (!m_save_error.empty()) {
+        ImGui::TextWrapped("The map was not saved: %s", m_save_error.c_str());
     }
 
     const auto hover_pos_opt = m_map_editor.get_hover_tile_position();

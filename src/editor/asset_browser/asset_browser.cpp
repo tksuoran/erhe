@@ -262,15 +262,14 @@ void Asset_walk::walk_directory(const std::filesystem::path& path, const std::st
     log_asset_browser->trace("Scanning {}", erhe::file::to_string(path));
 
     std::error_code error_code;
-    std::filesystem::directory_iterator directory_iterator{path, error_code};
+    const std::vector<std::filesystem::directory_entry> entries = erhe::file::list_directory(path, error_code);
     if (error_code) {
         log_asset_browser->warn(
-            "Scanning {}: directory_iterator() failed with error {} - {}",
+            "Scanning {}: the directory cannot be read: {} - {}",
             erhe::file::to_string(path), error_code.value(), error_code.message()
         );
-        return;
     }
-    for (const std::filesystem::directory_entry& entry : directory_iterator) {
+    for (const std::filesystem::directory_entry& entry : entries) {
         const bool is_directory = std::filesystem::is_directory(entry, error_code);
         if (error_code) {
             log_asset_browser->warn(

@@ -34,6 +34,7 @@
 #include "config/generated/window_config.hpp"
 #include "config/generated/window_config_serialization.hpp"
 #include "erhe_codegen/config_io.hpp"
+#include "erhe_codegen/config_persistence.hpp"
 #include "erhe_codegen/migration.hpp"
 #include "erhe_graphics/generated/graphics_config.hpp"
 #include "erhe_graphics/generated/graphics_config_serialization.hpp"
@@ -6553,15 +6554,12 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
     }
 
     {
-        std::optional<std::string> contents = erhe::file::read("logging config", erhe::file::get_configuration_path("config/editor/logging.json"));
-        if (contents.has_value()) {
-            erhe::log::load_log_configuration(contents.value());
-        }
-    }
-
-    {
         ERHE_PROFILE_SCOPE("initialize logging");
-        erhe::file::initialize_logging();
+        const bool is_config_written = (erhe::codegen::get_config_persistence() == erhe::codegen::Config_persistence::read_write);
+        erhe::file::initialize_logging(
+            "config/editor/logging.json",
+            is_config_written ? erhe::file::Damaged_file_copy::make : erhe::file::Damaged_file_copy::none
+        );
         erhe::file::log_program_directories(erhe::version::get_version_line("editor"));
 #if defined(ERHE_GRAPHICS_API_OPENGL)
         gl::initialize_logging();

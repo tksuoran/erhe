@@ -5,6 +5,7 @@ add_executable(${_target})
 
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    test_damaged_config.cpp
     test_migration.cpp
     test_omit_defaults.cpp
     test_renamed_fields.cpp
@@ -49,6 +50,7 @@ target_include_directories(${_target}
 target_link_libraries(${_target}
     PRIVATE
         erhe::codegen
+        erhe::file
 )
 
 erhe_target_settings(${_target} "erhe")

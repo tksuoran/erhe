@@ -69,6 +69,15 @@ def _has_float_comparison(s: StructSchema) -> bool:
     return False
 
 
+def _wrong_value_code(value: str, indent: str) -> list[str]:
+    """The end of an if statement that tests the type of a value: the field keeps its default, which is reported."""
+    return [
+        f"{indent}}} else {{",
+        f"{indent}    erhe::codegen::report_wrong_value({value});",
+        f"{indent}}}",
+    ]
+
+
 def _deserialize_element_code(t: TypeBase, target: str, indent: str) -> list[str]:
     """Generate deserialization for an element inside a vector/array loop (uses elem_val)."""
     lines: list[str] = []
@@ -76,11 +85,11 @@ def _deserialize_element_code(t: TypeBase, target: str, indent: str) -> list[str
         lines.append(f"{indent}simdjson::ondemand::object nested_obj;")
         lines.append(f"{indent}if (!elem_val.get_object().get(nested_obj)) {{")
         lines.append(f"{indent}    deserialize(nested_obj, {target});")
-        lines.append(f"{indent}}}")
+        lines.extend(_wrong_value_code("elem_val", indent))
     elif isinstance(t, EnumRefType):
         lines.append(f"{indent}std::string_view str;")
-        lines.append(f"{indent}if (!elem_val.get_string().get(str)) {{")
-        lines.append(f"{indent}    from_string(str, {target});")
+        lines.append(f"{indent}if (elem_val.get_string().get(str) || !from_string(str, {target})) {{")
+        lines.append(f"{indent}    erhe::codegen::report_wrong_value(elem_val);")
         lines.append(f"{indent}}}")
     else:
         lines.append(f"{indent}erhe::codegen::deserialize_field(elem_val, {target});")
@@ -278,7 +287,7 @@ def _deserialize_value_code(t: TypeBase, target: str, indent: str) -> list[str]:
             lines.append(f"{indent}            }}")
             lines.append(f"{indent}            {target}.push_back(std::move(item));")
             lines.append(f"{indent}        }}")
-            lines.append(f"{indent}    }}")
+            lines.extend(_wrong_value_code("val", indent + "    "))
             lines.append(f"{indent}}}")
     elif isinstance(t, ArrayType):
         if _can_use_serialize_template(t.element_type):
@@ -297,14 +306,14 @@ def _deserialize_value_code(t: TypeBase, target: str, indent: str) -> list[str]:
             lines.append(f"{indent}            }}")
             lines.append(f"{indent}            ++i;")
             lines.append(f"{indent}        }}")
-            lines.append(f"{indent}    }}")
+            lines.extend(_wrong_value_code("val", indent + "    "))
             lines.append(f"{indent}}}")
     elif isinstance(t, StructRefType):
         # Nested struct: get as object, call deserialize recursively
         lines.append(f"{indent}simdjson::ondemand::object nested_obj;")
         lines.append(f"{indent}if (!val.get_object().get(nested_obj)) {{")
         lines.append(f"{indent}    deserialize(nested_obj, {target});")
-        lines.append(f"{indent}}}")
+        lines.extend(_wrong_value_code("val", indent))
     elif isinstance(t, MapType):
         value_cpp = t.value_type.cpp_type
         lines.append(f"{indent}{{")
@@ -324,13 +333,13 @@ def _deserialize_value_code(t: TypeBase, target: str, indent: str) -> list[str]:
         lines.append(f"{indent}            erhe::codegen::deserialize_field(map_val, map_value_tmp);")
         lines.append(f"{indent}            {target}.emplace(std::string{{map_key_view}}, std::move(map_value_tmp));")
         lines.append(f"{indent}        }}")
-        lines.append(f"{indent}    }}")
+        lines.extend(_wrong_value_code("val", indent + "    "))
         lines.append(f"{indent}}}")
     elif isinstance(t, EnumRefType):
         # Enum: read as string, call from_string
         lines.append(f"{indent}std::string_view str;")
-        lines.append(f"{indent}if (!val.get_string().get(str)) {{")
-        lines.append(f"{indent}    from_string(str, {target});")
+        lines.append(f"{indent}if (val.get_string().get(str) || !from_string(str, {target})) {{")
+        lines.append(f"{indent}    erhe::codegen::report_wrong_value(val);")
         lines.append(f"{indent}}}")
     elif isinstance(t, OptionalType):
         # Optional: null -> nullopt, otherwise deserialize inner value
@@ -433,8 +442,9 @@ def emit_struct_cpp(s: StructSchema) -> str:
     lines.append("    {")
     lines.append("        simdjson::ondemand::value v;")
     lines.append('        if (erhe::codegen::find_field(obj, "_version", v)) {')
-    lines.append("            simdjson::error_code version_error = v.get_uint64().get(version);")
-    lines.append("            static_cast<void>(version_error);")
+    lines.append("            if (v.get_uint64().get(version)) {")
+    lines.append("                erhe::codegen::report_wrong_value(v);")
+    lines.append("            }")
     lines.append("        }")
     lines.append("    }")
     lines.append("")

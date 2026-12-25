@@ -109,7 +109,7 @@ Unit_icons::Unit_icons(erhe::graphics::Device& graphics_device, const Icon_alpha
 #if defined(ERHE_SVG_LIBRARY_PLUTOSVG)
     const std::filesystem::path directory = erhe::file::get_resource_path("res/hextiles/unit_icons");
     std::error_code             error;
-    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{directory, error}) {
+    for (const std::filesystem::directory_entry& entry : erhe::file::list_directory(directory, error)) {
         const std::string name = entry.path().filename().string();
         int               unit = 0;
         const bool        has_place = std::from_chars(name.data(), name.data() + name.size(), unit).ec == std::errc{};

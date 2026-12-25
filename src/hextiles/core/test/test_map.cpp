@@ -1,6 +1,9 @@
 #include "game_fixture.hpp"
 
+#include "erhe_file/file.hpp"
+
 #include <algorithm>
+#include <filesystem>
 #include <queue>
 #include <set>
 #include <vector>
@@ -107,6 +110,23 @@ TEST(Map, hex_circle)
             );
         }
     }
+}
+
+TEST(Map, the_written_bytes_are_read_back)
+{
+    Map map = make_map(12, 10, Terrain_default);
+    map.set_terrain_tile(Tile_coordinate{3, 4}, static_cast<terrain_tile_t>(7));
+    Write_stream stream;
+    map.write(stream);
+    const std::filesystem::path path = std::filesystem::path{testing::TempDir()} / "hextiles_map_written.bin";
+    ASSERT_TRUE(erhe::file::write_file_via_temp(path, stream.get_bytes()));
+    Map read_map;
+    {
+        File_read_stream read_stream{path.string()};
+        read_map.read(read_stream);
+    }
+    EXPECT_TRUE(read_map == map);
+    std::filesystem::remove(path);
 }
 
 } // namespace hextiles::test

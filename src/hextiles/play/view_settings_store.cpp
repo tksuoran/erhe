@@ -1,7 +1,9 @@
 #include "view_settings_store.hpp"
 
 #include "session_log.hpp"
+#include "settings_reader.hpp"
 
+#include "erhe_file/damaged_file.hpp"
 #include "erhe_file/file.hpp"
 
 #include <nlohmann/json.hpp>
@@ -16,10 +18,12 @@ namespace hextiles {
 
 namespace {
 
-void read_display(const nlohmann::json& json, const char* const key, Mark_display& out_display)
+template <typename T>
+void read_choice(Settings_reader& reader, const char* const key, const T on, const T off, T& out_choice)
 {
-    if (json.contains(key) && json[key].is_boolean()) {
-        out_display = json[key].get<bool>() ? Mark_display::on : Mark_display::off;
+    const std::optional<bool> is_on = reader.get_bool(key);
+    if (is_on.has_value()) {
+        out_choice = is_on.value() ? on : off;
     }
 }
 
@@ -51,53 +55,41 @@ auto get_rate(const Recap_speed speed) -> double
 View_settings_store::View_settings_store(const std::filesystem::path& path)
     : m_path{path}
 {
-    std::error_code error;
-    if (!std::filesystem::exists(m_path, error)) {
-        return;
+    Settings_reader reader{m_path};
+    const auto read_display = [&reader](const char* const key, Mark_display& out_display) {
+        read_choice(reader, key, Mark_display::on, Mark_display::off, out_display);
+    };
+    read_choice(reader, "animation", Animation_mode::on, Animation_mode::off, m_settings.animation);
+    if (const std::optional<std::string> selection = reader.get_string("selection"); selection.has_value()) {
+        m_settings.selection = (selection.value() == "blink") ? Selection_style::blink : Selection_style::pulse;
     }
-    const std::optional<std::string> text = erhe::file::read("view settings", m_path);
-    const nlohmann::json             json = nlohmann::json::parse(text.value_or(""), nullptr, false);
-    if (!json.is_object()) {
-        return;
+    read_choice(reader, "sound", Sound_mode::on, Sound_mode::off, m_settings.sound);
+    if (const std::optional<int64_t> volume = reader.get_integer("volume"); volume.has_value()) {
+        m_settings.volume = static_cast<int>(std::clamp<int64_t>(volume.value(), 0, 100));
     }
-    if (json.contains("animation") && json["animation"].is_boolean()) {
-        m_settings.animation = json["animation"].get<bool>() ? Animation_mode::on : Animation_mode::off;
-    }
-    if (json.contains("selection") && json["selection"].is_string()) {
-        m_settings.selection = (json["selection"].get_ref<const std::string&>() == "blink") ? Selection_style::blink : Selection_style::pulse;
-    }
-    if (json.contains("sound") && json["sound"].is_boolean()) {
-        m_settings.sound = json["sound"].get<bool>() ? Sound_mode::on : Sound_mode::off;
-    }
-    if (json.contains("volume") && json["volume"].is_number_integer()) {
-        m_settings.volume = static_cast<int>(std::clamp<int64_t>(json["volume"].get<int64_t>(), 0, 100));
-    }
-    read_display(json, "move_point_marks", m_settings.move_marks);
-    read_display(json, "health_bars",      m_settings.health_bars);
-    read_display(json, "fuel_range",       m_settings.fuel_range);
-    read_display(json, "city_production",  m_settings.production);
-    read_display(json, "city_names",       m_settings.city_names);
-    read_display(json, "svg_icons",        m_settings.svg_icons);
-    if (json.contains("fuel_warning") && json["fuel_warning"].is_boolean()) {
-        m_settings.fuel_warning = json["fuel_warning"].get<bool>() ? Fuel_warning::on : Fuel_warning::off;
-    }
-    if (json.contains("play_recap_at_turn_start") && json["play_recap_at_turn_start"].is_boolean()) {
-        m_settings.recap_start = json["play_recap_at_turn_start"].get<bool>() ? Recap_start::at_once : Recap_start::by_hand;
-    }
-    if (json.contains("recap_speed") && json["recap_speed"].is_string()) {
+    read_display("move_point_marks", m_settings.move_marks);
+    read_display("health_bars",      m_settings.health_bars);
+    read_display("fuel_range",       m_settings.fuel_range);
+    read_display("city_production",  m_settings.production);
+    read_display("city_names",       m_settings.city_names);
+    read_display("svg_icons",        m_settings.svg_icons);
+    read_choice(reader, "fuel_warning",             Fuel_warning::on,     Fuel_warning::off,    m_settings.fuel_warning);
+    read_choice(reader, "play_recap_at_turn_start", Recap_start::at_once, Recap_start::by_hand, m_settings.recap_start);
+    if (const std::optional<std::string> recap_speed = reader.get_string("recap_speed"); recap_speed.has_value()) {
         for (int i = 0; i < recap_speed_count; ++i) {
             const Recap_speed speed = static_cast<Recap_speed>(i);
-            if (json["recap_speed"].get_ref<const std::string&>() == c_str(speed)) {
+            if (recap_speed.value() == c_str(speed)) {
                 m_settings.recap_speed = speed;
             }
         }
     }
-    if (json.contains("ui_font_size") && json["ui_font_size"].is_number()) {
-        m_settings.ui_font_size = std::clamp(json["ui_font_size"].get<float>(), smallest_ui_font_size, largest_ui_font_size);
+    if (const std::optional<float> font_size = reader.get_float("ui_font_size"); font_size.has_value()) {
+        m_settings.ui_font_size = std::clamp(font_size.value(), smallest_ui_font_size, largest_ui_font_size);
     }
-    if (json.contains("tile_set") && json["tile_set"].is_string() && !json["tile_set"].get_ref<const std::string&>().empty()) {
-        m_settings.tile_set = json["tile_set"].get<std::string>();
+    if (const std::optional<std::string> tile_set = reader.get_string("tile_set"); tile_set.has_value() && !tile_set.value().empty()) {
+        m_settings.tile_set = tile_set.value();
     }
+    reader.finish();
     m_saved_settings = m_settings;
 }
 
@@ -111,7 +103,6 @@ void View_settings_store::save()
     if (m_settings == m_saved_settings) {
         return;
     }
-    m_saved_settings = m_settings;
     const nlohmann::json json{
         {"animation", m_settings.animation == Animation_mode::on},
         {"selection", (m_settings.selection == Selection_style::blink) ? "blink" : "pulse"},
@@ -131,9 +122,12 @@ void View_settings_store::save()
     };
     std::error_code error;
     std::filesystem::create_directories(m_path.parent_path(), error);
-    if (error || !erhe::file::write_file_via_temp(m_path, json.dump(1))) {
+    if (error || !erhe::file::write_file_via_temp(m_path, json.dump(1, ' ', false, nlohmann::json::error_handler_t::replace))) {
         log_session->warn("The settings of the map could not be stored for the next time");
+        erhe::file::add_file_notice("The settings of the map could not be stored for the next time");
+        return;
     }
+    m_saved_settings = m_settings;
 }
 
 auto View_settings_store::get() const -> const View_settings&

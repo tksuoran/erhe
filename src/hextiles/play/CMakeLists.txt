@@ -89,6 +89,8 @@ erhe_target_sources_grouped(
     report.hpp
     route_planner.cpp
     route_planner.hpp
+    settings_reader.cpp
+    settings_reader.hpp
     siege.hpp
     rules_text.cpp
     rules_text.hpp

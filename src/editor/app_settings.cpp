@@ -183,7 +183,7 @@ void Graphics_settings::read_presets(const bool openxr)
     }
 }
 
-void Graphics_settings::write_presets(const bool openxr)
+auto Graphics_settings::write_presets(const bool openxr) -> bool
 {
     log_startup->debug("Graphics_settings::write_presets()");
     const char* const path = openxr
@@ -191,7 +191,7 @@ void Graphics_settings::write_presets(const bool openxr)
         : c_graphics_presets_file_path;
     Graphics_presets_config presets_config;
     presets_config.presets = graphics_presets;
-    erhe::codegen::save_config(presets_config, path);
+    return erhe::codegen::save_config(presets_config, path);
 }
 
 void Graphics_settings::apply_limits(Graphics_preset_entry& graphics_preset)
@@ -318,8 +318,8 @@ void Graphics_settings::save_presets_if_dirty(const bool openxr, const bool allo
     if (!m_presets_dirty || !allow_save) {
         return;
     }
-    write_presets(openxr);
     m_presets_dirty = false;
+    m_presets_saved = write_presets(openxr);
 }
 
 void App_settings::update(const bool allow_save)
@@ -328,10 +328,16 @@ void App_settings::update(const bool allow_save)
     graphics.save_presets_if_dirty(m_openxr, allow_save);
 }
 
+void Graphics_settings::flush_presets(const bool openxr)
+{
+    m_presets_dirty = m_presets_dirty || !m_presets_saved;
+    save_presets_if_dirty(openxr, true);
+}
+
 void App_settings::flush()
 {
     m_store.flush();
-    graphics.save_presets_if_dirty(m_openxr, true);
+    graphics.flush_presets(m_openxr);
 }
 
 void App_settings::read(const bool openxr)

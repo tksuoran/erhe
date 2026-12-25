@@ -813,7 +813,7 @@ void Benchmark_driver::finish(const Benchmark_frame_inputs& inputs)
     const std::string output_directory = get_benchmark_output_directory();
     const std::string output_path      = fmt::format("{}/benchmark_{}.json", output_directory, m_name);
     static_cast<void>(erhe::file::ensure_directory_exists(output_directory));
-    if (!erhe::file::write_file(output_path, result.dump(2))) {
+    if (!erhe::file::write_file_via_temp(output_path, result.dump(2))) {
         log_frame->error("Benchmark {}: writing {} failed", m_name, output_path);
     } else {
         log_frame->info("Benchmark {}: wrote {}", m_name, output_path);

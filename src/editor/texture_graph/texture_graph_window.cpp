@@ -38,6 +38,7 @@
 #include "tools/selection_tool.hpp"
 #include "windows/item_reference.hpp"
 
+#include "erhe_file/file.hpp"
 #include "erhe_file/program_directories.hpp"
 #include "erhe_graph/link.hpp"
 #include "erhe_graph/pin.hpp"
@@ -60,7 +61,6 @@
 #include <optional>
 #include <utility>
 #include <cctype>
-#include <fstream>
 #include <string>
 
 namespace editor {
@@ -1372,15 +1372,10 @@ auto Texture_graph_window::save_group_asset(const std::string& path) -> std::str
         m_group_status = fmt::format("Save refused: {}", error);
         return error;
     }
-    {
-        std::ofstream stream{erhe::file::get_user_path(target_path)};
-        if (stream) {
-            stream << root.dump(4) << '\n';
-        }
-        if (!stream) {
-            m_group_status = fmt::format("Save failed: cannot write '{}'", target_path);
-            return fmt::format("cannot write '{}'", target_path);
-        }
+    std::string write_error;
+    if (!erhe::file::write_file_via_temp(erhe::file::get_user_path(target_path), root.dump(4) + '\n', &write_error)) {
+        m_group_status = fmt::format("Save failed: {}", write_error);
+        return write_error;
     }
     m_group_document->path = target_path;
     m_group_path_edit      = target_path;
