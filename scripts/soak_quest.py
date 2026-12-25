@@ -96,6 +96,8 @@ HANG_LINGER_S = 8.0  # after a stall is detected, keep capturing this long so th
                      # watchdog's breadcrumb-ring dump (culprit brush + build
                      # sequence) and its 5 s re-report land in the capture file
                      # before we force-stop the app.
+TOMBSTONE_TIMEOUT_S  = 30.0
+FORCE_STOP_TIMEOUT_S = 10.0
 
 
 def find_adb() -> str:
@@ -158,6 +160,24 @@ def do_prep(apk: Path) -> bool:
     return True
 
 
+def wait_until(condition, timeout_s: float) -> bool:
+    """Polls a condition the device reports; False when it does not hold in time."""
+    deadline = time.monotonic() + timeout_s
+    while not condition():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.2)
+    return True
+
+
+def newest_tombstone() -> str:
+    """The `ls -l` line (size, time, path) of the newest tombstone, or ''."""
+    return adb(
+        "shell",
+        "ls -lt /data/tombstones/tombstone_* 2>/dev/null | grep -v '[.]pb' | head -1",
+    ).stdout.strip()
+
+
 def capture_tombstone(iteration: int, stamp: str):
     """Force a debuggerd tombstone (full all-thread native backtrace) on the
     still-alive app, then pull it to logs/. Returns the local Path or None.
@@ -173,15 +193,16 @@ def capture_tombstone(iteration: int, stamp: str):
     if not pid:
         print("  tombstone: process already gone, cannot capture")
         return None
+    before = newest_tombstone()
     adb("shell", "run-as", PKG, "kill", "-6", pid)
-    time.sleep(5.0)  # let debuggerd unwind all threads + write the tombstone
-    newest = adb(
-        "shell",
-        "ls -t /data/tombstones/tombstone_* 2>/dev/null | grep -v '[.]pb' | head -1",
-    ).stdout.strip()
-    if not newest:
-        print("  tombstone: none found under /data/tombstones")
+    # The process stays until debuggerd has written the dump of its threads.
+    if not wait_until(lambda: pid not in adb("shell", "pidof", PKG).stdout.split(), TOMBSTONE_TIMEOUT_S):
+        print(f"  tombstone: process {pid} still runs {TOMBSTONE_TIMEOUT_S:.0f} s after SIGABRT")
         return None
+    if not wait_until(lambda: newest_tombstone() != before, TOMBSTONE_TIMEOUT_S):
+        print("  tombstone: no new one under /data/tombstones")
+        return None
+    newest = newest_tombstone().split()[-1]
     local = LOGDIR / f"soak_iter{iteration:02d}_{stamp}_tombstone.txt"
     pull = adb("pull", newest, str(local))
     if pull.returncode != 0 or not local.exists():
@@ -315,6 +336,8 @@ def do_run(iteration: int, init_ceiling: float, post_window: float,
         except Exception:
             pass
         adb("shell", "am", "force-stop", PKG)
+        if not wait_until(lambda: not adb("shell", "pidof", PKG).stdout.strip(), FORCE_STOP_TIMEOUT_S):
+            print(f"  WARNING {PKG} still runs {FORCE_STOP_TIMEOUT_S:.0f} s after force-stop")
 
     end_elapsed = round(decided_elapsed if decided_elapsed is not None else (time.monotonic() - t0), 1)
     if init_s is None:
@@ -388,7 +411,6 @@ def cmd_batch(a: argparse.Namespace) -> int:
                 break
         else:
             consecutive_incon = 0
-        time.sleep(2)  # settle between clean reinstalls
     counts: dict = {}
     for _, r in results:
         counts[r] = counts.get(r, 0) + 1

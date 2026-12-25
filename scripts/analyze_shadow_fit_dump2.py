@@ -4,6 +4,8 @@
 import json
 import sys
 
+from shadow_fit_floats import decode
+
 LOG_PATH = "logs/log.txt"
 with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
     lines = f.readlines()
@@ -27,7 +29,7 @@ for line in lines[start:]:
     depth += line.count("{") - line.count("}")
     if started and depth == 0:
         break
-dump = json.loads("".join(json_lines))
+dump = decode(json.loads("".join(json_lines)))
 
 light = next(l for l in dump["lights"] if l.get("valid", False))
 planes = light["view_frustum_planes"]
