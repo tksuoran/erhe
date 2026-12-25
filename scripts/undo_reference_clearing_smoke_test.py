@@ -20,6 +20,7 @@ import sys
 import time
 
 import editor_build
+from erhe_mcp import skip, wait_for_scene_release
 from prepared_asset_verify import add_editor_arguments, editor_client
 
 CLIENT = None
@@ -231,7 +232,7 @@ def section_usd_import():
     """The USD import takes the same undoable path: undo clears and announces."""
     section = "usd import"
     if not usd_support_built():
-        print(f"[SKIP] {section}: USD support not built (ERHE_USD_LIBRARY=none)")
+        skip(section, "USD support not built (ERHE_USD_LIBRARY=none)")
         return None
 
     before_scenes = set(scene_names())
@@ -662,15 +663,14 @@ def section_no_close_regression():
     scene, imported_nodes, imported_materials = import_into_new_scene()
     baseline = LOG_PATH.stat().st_size if LOG_PATH.exists() else 0
     call("close_scene", {"scene_name": scene})
-    # The watchdog is frame-delayed; give it more than its check window.
-    advance(90)
-    tail = ""
-    if LOG_PATH.exists():
+
+    def read_log():
         with LOG_PATH.open("rb") as handle:
             handle.seek(baseline)
-            tail = handle.read().decode("utf-8", errors="replace")
-    check(section, "no scene-close leak reported", "scene-close leak" not in tail,
-          tail[-500:] if "scene-close leak" in tail else "")
+            return handle.read().decode("utf-8", errors="replace")
+
+    released, leaks = wait_for_scene_release(read_log, lambda: advance(1), scene)
+    check(section, "the closed scene is released", released, leaks)
 
 
 def main():

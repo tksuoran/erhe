@@ -25,7 +25,7 @@ import tempfile
 import time
 
 import editor_build
-from erhe_mcp import check_true, report
+from erhe_mcp import check_true, report, skip
 from prepared_asset_verify import add_editor_arguments, editor_client
 
 GLTF_PATH = "res/editor/assets/RiggedFigure/RiggedFigure.glb"
@@ -466,7 +466,7 @@ def run(client, args):
 
         # --- criterion 12: a USD save names the IK settings it drops (R26) ---
         if not usd_support_available(client):
-            print("  [SKIP] 12 USD save warning (editor built with ERHE_USD_LIBRARY=none)")
+            skip("12 USD save warning", "the editor is built without USD (ERHE_USD_LIBRARY=none)")
         else:
             usd_scene = load_scene_file(client, USD_PATH)
             opened.append(usd_scene)

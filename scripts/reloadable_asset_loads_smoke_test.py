@@ -22,6 +22,7 @@ import sys
 import time
 
 import editor_build
+from erhe_mcp import skip
 from prepared_asset_verify import add_editor_arguments, editor_client
 
 CLIENT = None
@@ -340,8 +341,7 @@ def section_blas_released():
     section = "blas"
     memory_before = memory()
     if memory_before.get("blas_count", 0) == 0:
-        check(section, "ray tracing populated the BLAS cache (skipped: none)", True,
-              "no acceleration structures in this session")
+        skip(section, "no acceleration structures in this session")
         return
     scene = new_scene()
     call("import_gltf", {"scene_name": scene, "path": GLTF})

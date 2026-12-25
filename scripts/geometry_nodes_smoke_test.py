@@ -36,7 +36,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import editor_build  # noqa: E402
-from erhe_mcp import IMGUI_CTRL, McpClient, wait_for_save  # noqa: E402
+from erhe_mcp import IMGUI_CTRL, McpClient, skip, wait_for_save, wait_for_scene_release  # noqa: E402
 from prepared_asset_verify import REPO_ROOT, Editor  # noqa: E402
 import verify_jobs  # noqa: E402
 
@@ -4619,10 +4619,10 @@ def group_edit_file(S, folder):
     set_param(node_of_type("mesh_box"), {"subdivisions": [4, 4, 4]})
     mark = log_size()
     close_scenes_except(scene_names() - {other})
-    wait_frames(10)
+    released, leaks = wait_for_scene_release(lambda: log_tail(mark), lambda: wait_frames(1), other)
     written = json.loads(path.read_text(encoding="utf-8"))
     check(S, "a scene that closes writes the edits of a group file", next(n for n in written["nodes"] if n["type"] == "mesh_box")["parameters"]["subdivisions"] == [4, 4, 4], str(written)[:400])
-    check(S, "the closed scene leaves nothing behind", "scene-close leak" not in log_tail(mark))
+    check(S, "the closed scene leaves nothing behind", released, leaks)
     mutate("set_geometry_graph_target", {"graph_mesh": graph_name, "scene_name": scene})
     check(S, "the instances of the open scene follow", geometry_counts(first) == geometry_counts(second) and geometry_counts(first)[1] > 0)
 
@@ -6415,7 +6415,7 @@ def group_failed_run(S):
     """An inner change taken by a run that failed before it reached the group is evaluated when the group next runs,
     also when runs without the group come in between."""
     if call_expect_error("geometry_graph_add_node", {"type": "sdf_grid_sphere"}) is not None:
-        print("group_failed_run: skipped, this build has no grid SDF node to fail a run with")
+        skip("group_failed_run", "this build has no grid SDF node to fail a run with")
         return
     scene = scene_name_of_test()
     count = {"name": "count", "type": "int", "default": 8}
@@ -6573,7 +6573,7 @@ def section_group_usd():
     cube = pathlib.Path(REPO_ROOT) / "src/erhe/usd/test/data/cube.usda"
     error = call_expect_error("describe_usd_file", {"path": str(cube)})
     if error is not None and "USD support not built" in error:
-        print(f"[SKIP] {S}: this editor is built without USD (ERHE_USD_LIBRARY=none)")
+        skip(S, "this editor is built without USD (ERHE_USD_LIBRARY=none)")
         return
     if not check(S, "describe_usd_file reads the fixture", error is None, str(error)):
         return

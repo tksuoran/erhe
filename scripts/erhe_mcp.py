@@ -9,6 +9,7 @@ McpClient.call() unwraps and parses it.
 # system python3) evaluates only as postponed annotations.
 from __future__ import annotations
 
+import atexit
 import http.client
 import json
 import math
@@ -140,10 +141,46 @@ def wait_for_save(call, job, timeout_s: float = 900.0) -> dict:
         call("wait_frames", {"frames": 1})
 
 
+def wait_for_scene_release(read_log, wait_frame, scene: str, timeout_s: float = 120.0) -> tuple[bool, str]:
+    """(released, detail): the verdict of the scene-close watchdog (doc/editor/coding_rules.md) on a closed scene.
+    read_log() returns the editor's log from before the close on; wait_frame() lets a frame pass. The watchdog reports
+    60 frames after the close and waits for asynchronous operations; without its report the scene is not released."""
+    def report() -> list[str]:
+        return [line for line in read_log().splitlines()
+                if (f"'{scene}'" in line) and (("scene-close leak" in line) or ("scene-close check: all" in line))]
+
+    deadline = time.monotonic() + timeout_s
+    while not report():
+        if time.monotonic() > deadline:
+            return False, f"no scene-close report on '{scene}' in {timeout_s:.0f} s"
+        wait_frame()
+    wait_frame()  # the lines of one report are written in one frame
+    leaks = [line for line in report() if "scene-close leak" in line]
+    return not leaks, "\n".join(leaks[:5])
+
+
 FAILURES: list[str] = []
+SKIPS: list[str] = []
+check_count = 0
+
+
+def skip(label: str, reason: str) -> None:
+    """Checks that cannot run here. They count neither as passed nor as failed; the last line of the run names them."""
+    print(f"[SKIP] {label}: {reason}", flush=True)
+    SKIPS.append(label)
+
+
+def print_skips() -> None:
+    if SKIPS:
+        print(f"Not checked, {len(SKIPS)} skipped: {'; '.join(SKIPS)}", flush=True)
+
+
+atexit.register(print_skips)
 
 
 def check_close(label: str, actual, expected, tolerance: float = 1.0e-4) -> None:
+    global check_count
+    check_count += 1
     ok = (len(actual) == len(expected)) and all(math.isclose(a, e, abs_tol=tolerance) for a, e in zip(actual, expected))
     status = "PASS" if ok else "FAIL"
     print(f"  [{status}] {label}: actual={actual} expected={expected}")
@@ -152,11 +189,23 @@ def check_close(label: str, actual, expected, tolerance: float = 1.0e-4) -> None
 
 
 def check_true(label: str, condition: bool, detail: str = "") -> None:
+    global check_count
+    check_count += 1
     status = "PASS" if condition else "FAIL"
     suffix = f" ({detail})" if detail else ""
     print(f"  [{status}] {label}{suffix}")
     if not condition:
         FAILURES.append(label)
+
+
+def check_refused(label: str, call, reason: str) -> None:
+    """call() ends in an error reply that says reason; another error (an unknown tool, bad arguments) is no refusal."""
+    try:
+        call()
+    except RuntimeError as error:
+        check_true(label, reason in str(error), str(error))
+    else:
+        check_true(label, False, "no error")
 
 
 def report() -> int:
@@ -166,7 +215,10 @@ def report() -> int:
         for failure in FAILURES:
             print(f"  - {failure}")
         return 1
-    print("\nAll checks passed.")
+    if check_count == 0:
+        print("\nNo check ran.")
+        return 1
+    print(f"\nAll {check_count} checks passed.")
     return 0
 
 

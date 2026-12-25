@@ -44,7 +44,7 @@ import zlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import editor_build  # noqa: E402
 import verify_jobs  # noqa: E402
-from erhe_mcp import McpClient, wait_for_save  # noqa: E402
+from erhe_mcp import McpClient, skip, wait_for_save  # noqa: E402
 from prepared_asset_verify import REPO_ROOT, Editor, png_bytes  # noqa: E402
 from verify_window_layout import Window_layout  # noqa: E402
 
@@ -2528,7 +2528,7 @@ def section_usd_output_pin_names():
     except RuntimeError as error:
         probe = str(error)
     if "USD support not built" in probe:
-        print(f"[SKIP] {S}: the editor is built without USD (ERHE_USD_LIBRARY=none)", flush=True)
+        skip(S, "the editor is built without USD (ERHE_USD_LIBRARY=none)")
         return
     mutate("load_scene", {"path": str(source)})
     scene_name = source.stem
@@ -3721,10 +3721,10 @@ def section_stored_bakes():
         loaded_perlin = next(n["id"] for n in get_graph()["nodes"] if n.get("type") == "perlin")
         before_edit = keys_in_store()
         mutate("texture_graph_set_parameter", {"node_id": loaded_perlin, "parameters": {"scale_x": 11.0}})
-        wait_until(settled)
+        check(S, "the edit is baked", wait_until(settled)[0])
         check(S, "an edit stores nothing", keys_in_store() == before_edit)
         wait_for_save(call, mutate("save_scene", {"scene_name": name, "path": str(path)}))
-        wait_until(settled)
+        check(S, "the save after the edit ends", wait_until(settled)[0])
         check(S, "the save after the edit stores its bakes", len(keys_in_store()) > len(before_edit), f"{len(before_edit)} -> {len(keys_in_store())}")
         check(S, "the edited scene closes", close_scene_and_wait(name))
         text, entry, edited = load()

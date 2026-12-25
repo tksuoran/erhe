@@ -39,7 +39,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
-from erhe_mcp import IMGUI_CTRL  # noqa: E402
+from erhe_mcp import IMGUI_CTRL, skip  # noqa: E402
 import kit_shape_files_verify as files  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import check  # noqa: E402
@@ -1557,7 +1557,7 @@ def refuse_graph_writes(exe, work):
     text = open(path, encoding="utf-8").read()
     os.chmod(user_shapes, stat.S_IRUSR | stat.S_IXUSR)
     if os.access(user_shapes, os.W_OK):
-        print("[SKIP] a directory that cannot be written: the permission bits do not hold for this user", flush=True)
+        skip("a directory that cannot be written", "the permission bits do not hold for this user")
         os.chmod(user_shapes, stat.S_IRWXU)
         editor.stop()
         return
@@ -1587,7 +1587,7 @@ def save_with_unsaved_graph(exe, work, extension):
         source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "erhe", "usd", "test", "data", "cube.usda")
         if "USD support not built" in (editor.refusal("describe_usd_file", {"path": source}) or ""):
             editor.stop()
-            print("[SKIP] .usda: this editor is built without USD (ERHE_USD_LIBRARY=none)", flush=True)
+            skip(".usda", "this editor is built without USD (ERHE_USD_LIBRARY=none)")
             return
         scene = editor.load(source)
         editor.call("level_place_pieces", {"scene_name": scene, "pieces": [piece]})
