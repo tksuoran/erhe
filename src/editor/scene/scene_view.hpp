@@ -327,6 +327,8 @@ public:
     [[nodiscard]] auto get_control_position_in_world_at_distance(float distance) const -> std::optional<glm::vec3>;
     [[nodiscard]] auto get_hover                                (std::size_t slot) const -> const Hover_entry&;
     [[nodiscard]] auto get_nearest_hover                        (uint32_t slot_mask) const -> const Hover_entry*;
+    // The pointer is on the Hotbar quad, which the desktop draws over everything else in the view.
+    [[nodiscard]] auto is_pointer_on_hotbar                     () const -> bool;
 
     // Adjusts a caller's get_nearest_hover() mask for the active selection
     // mode. Pass the slots the caller wants in ordinary object mode; in bone

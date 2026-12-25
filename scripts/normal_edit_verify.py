@@ -41,6 +41,7 @@ Groups (--only <group>, repeatable; default: all):
               stuck, hover and clicks inside; the disc's place and its drags on a sphere point, a box point and corner, scaled and
               mirrored nodes, the silhouette and the far side, Shift, snapping; several corners of a point; which of transform
               gizmo, frame gizmos and lines each mode shows; the round root of a tapered line; the colors of the corner marks
+    hotbar    the Hotbar covers the frame gizmos, the transform gizmo and the elements behind it, and a drag goes on over it
     properties the "Selected Elements" rows of the Properties window (doc/editor/properties_window.md "Selected elements"):
               shown with the selection, equal and mixed values, typed and dragged values against the Geometry and the GPU,
               one undo entry, Escape, refused input, two meshes, a brush instance in Fork mode, an image
@@ -3321,13 +3322,13 @@ def twist(named, vector, axis):
     return turns
 
 
-def click_gesture(e, view):
-    """The Click gesture, in the combo right of Unweld, which reports no label."""
+def click_gesture(e, view, label="Click"):
+    """A gesture of the combo right of Unweld, which reports no label."""
     item = e.call("get_imgui_item_rect", {"window": view.viewport["title"], "label": "Unweld"})
     rect = item.get("rect", item)
     view.click([rect["x"] + rect["width"] + 25, rect["y"] + 0.5 * rect["height"]])
     e.call("wait_frames", {"frames": 3})
-    e.call("imgui_click", {"label": "Click"})
+    e.call("imgui_click", {"label": label})
     e.call("wait_frames", {"frames": 3})
 
 
@@ -4203,10 +4204,7 @@ def rings_escape(e, pointer, view, box):
             gizmo    = ring_gizmo(e, pointer, box, "face", {facet}, corner)
             elements = {facet}
             if part == "ring":
-                # Above the hotbar: a release on one of its buttons is a click of the button.
-                bottom  = view.viewport["y"] + view.viewport["height"] - 160
-                kind    = next(k for k in KINDS if (gizmo["grab"][k] is not None) and (gizmo["grab"][k][1] < bottom))
-                pixel, hovered = gizmo["grab"][kind], bool(pointer.hover_ring(gizmo, kind))
+                pixel, hovered = gizmo["grab"]["normal"], bool(pointer.hover_ring(gizmo, "normal"))
             else:
                 disc = disc_vector(view, gizmo)
                 pixel, hovered = disc["tip_in_window"], bool(pointer.hover(disc))
@@ -4797,6 +4795,7 @@ def ring_scene(e):
         mesh.place([0.0, home, 0.0])
     set_vectors(e, elements="selected", normals=True, tangents=False, bitangents=False, length=0.5)
     view = Corner_view(e, RING_BOX)
+    view.translation = [t + 0.15 * up for t, up in zip(view.translation, view.axes[1])]  # its rings are above the Hotbar
     box.place(view.translation, view.rotation)
     pointer = Ring_pointer(e, view)
     click_gesture(e, view)
@@ -4836,6 +4835,123 @@ def run_frame_disc(e):
     disc_table(e, pointer, view, box)
     disc_roots(e, pointer, view, box, ball)
     disc_corner_marks(e, pointer, view, box, ball)
+    end_ring_scene(e, pointer)
+
+
+def hotbar_rows(e, view):
+    """The window x of the middle of the view, and the first and last window row of the Hotbar there."""
+    v, x = view.viewport, round(0.5 * view.viewport["width"])
+    rows = [v["y"] + y for y in range(round(0.5 * v["height"]), v["height"] - 1, 4) if hover_slot(e, x, y, "rendertarget")]
+    return v["x"] + x, min(rows), max(rows)
+
+
+def hover_slot(e, x, y, name):
+    """Whether something of the slot is under a viewport pixel, y from the top."""
+    return any(s["valid"] for s in e.call("pick_at", {"x": x, "y": y})["slots"] if s["slot"] == name)
+
+
+def bring_to(view, box, pixel_of, target):
+    """Moves the box across the view until the pixel pixel_of() gives is the target."""
+    for _ in range(16):
+        pixel = pixel_of()
+        if math.dist(pixel, target) < 8.0:
+            break
+        depth = -dot([a - b for a, b in zip(box.translation, view.eye)], view.axes[2])
+        scale = 0.6 * depth / view.pixels(1.0)  # what is nearer than the box moves further
+        right, up = (target[0] - pixel[0]) * scale, (pixel[1] - target[1]) * scale
+        box.place([a + right * b + up * c for a, b, c in zip(box.translation, view.axes[0], view.axes[1])], view.rotation)
+        box.read()
+
+
+def run_hotbar(e):
+    print("\n[hotbar] handles and elements behind the Hotbar")
+    view, pointer, box, ball, bare = ring_scene(e)
+    e.call("set_mesh_component_mode", {"mode": "face"})
+    corner = view_corner(view, box.topology)
+    facet  = box.topology.corner_facet[corner]
+    pointer.move([v + 0.5 * s for v, s in zip((view.viewport["x"], view.viewport["y"]), (view.viewport["width"], view.viewport["height"]))])
+    e.call("wait_frames", {"frames": 5})  # the Hotbar goes to the hovered view
+    x, top, bottom = hotbar_rows(e, view)
+    target = [x, round(0.5 * (top + bottom))]
+    check_true("the Hotbar is found", bottom - top > 20, f"rows {top} to {bottom} at {x}")
+
+    def gizmo_now():
+        return ring_gizmo(e, pointer, box, "face", {facet}, corner)
+
+    def press_through(label, pixel):
+        """A press on the Hotbar and a drag up from it."""
+        start, entries, selected = Frame_state(e, [box.node]), e.undo_entries(), selection_of(e, box.node)["face"]
+        e.call("mouse_drag", {"from": pixel, "to": [pixel[0] + 40, pixel[1] - 120], "frames": 4, "hold": True})
+        e.call("wait_frames", {"frames": 2})
+        dragged = [name for name in ("ring", "tip") if (pointer.state()[name] or {}).get("dragged")]
+        pointer.release()
+        after = selection_of(e, box.node)["face"]
+        check_true(f"{label}: a drag from the Hotbar turns and selects nothing", not dragged and not start.differences(Frame_state(e, [box.node])) and (e.undo_entries() == entries) and (after == selected), f"dragged {dragged}, selected {selected} then {after}, {e.undo_entries()[len(entries):]}")
+
+    bring_to(view, box, lambda: gizmo_now()["grab"]["normal"], target)
+    gizmo = gizmo_now()
+    pixel = gizmo["grab"]["normal"]
+    check_true("a ring is behind the Hotbar", top < pixel[1] < bottom, f"{pixel}, rows {top} to {bottom}")
+    view.shot("hotbar_ring")
+    ring = pointer.hover_ring(gizmo, "normal")
+    check_true("the ring does not take the pointer", ring is None, str(ring)[:200])
+    press_through("ring", pixel)
+
+    # Of a face whose normal points down on the screen: the center, which makes the gizmo large, stays in the view.
+    box.place(view.translation, view.rotation)
+    box.read()
+    seen   = [f for f in range(6) if view.facing(box.topology, f) > 0.2]
+    facet  = min(seen, key=lambda f: dot(box.direction(box.topology.facets[f][0][0], "normal"), view.axes[1]))
+    corner = box.topology.facets[facet][0][0]
+    bring_to(view, box, lambda: disc_vector(view, gizmo_now())["tip_in_window"], target)
+    disc = disc_vector(view, gizmo_now())
+    pixel = [round(v) for v in disc["tip_in_window"]]
+    check_true("the normal disc is behind the Hotbar", hover_slot(e, pixel[0] - view.viewport["x"], pixel[1] - view.viewport["y"], "rendertarget"), f"{pixel}, center {disc['gizmo']['center_in_window']}")
+    view.shot("hotbar_disc")
+    pointer.enter(disc["gizmo"])
+    pointer.move(disc["tip_in_window"])
+    tip = pointer.state()["tip"]
+    check_true("the normal disc does not take the pointer", tip is None, str(tip)[:200])
+    press_through("disc", pixel)
+
+    # A drag that began above the Hotbar goes on over it.
+    bring_to(view, box, lambda: gizmo_now()["center_in_window"], [x, top - 200])
+    gizmo = gizmo_now()
+    kind  = next(k for k in KINDS if (gizmo["grab"][k] is not None) and (gizmo["grab"][k][1] < top - 20))
+    ring  = pointer.drag_ring(gizmo, kind, target)
+    check_true("a drag begun above goes on over the Hotbar", bool(ring) and ring["dragged"] and (abs(ring["angle"]) > 1.0), str(ring)[:200])
+    e.call("key_press", {"key": "escape"})
+    pointer.move([x, top - 60])
+    pointer.release()
+
+    # Another face than the selected one behind the Hotbar.
+    set_vectors(e, normals=False)
+    hidden = min(range(6), key=lambda f: view.facing(box.topology, f))
+    e.call("set_transform_mode", {"mode": "move"})
+    bring_to(view, box, lambda: view.window_of(box.translation), target)
+    for gesture in ("Click", "Box", "Paint"):
+        click_gesture(e, view, gesture)
+        select(e, box.node, "face", {hidden})
+        press_through(gesture, target)
+    click_gesture(e, view)
+    tool = e.call("get_input_state")["active_tool"]
+    view.click(target)
+    check_true("a click on the Hotbar selects nothing behind it", selection_of(e, box.node)["face"] == {hidden}, str(selection_of(e, box.node)["face"]))
+    e.call("set_active_tool", {"tool": tool})
+
+    # The transform gizmo of the box in Object mode.
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    e.scene_call("select_items", {"ids": [box.node_id]})
+    bring_to(view, box, lambda: view.window_of(box.translation), [x, top - 200])
+    v, center = view.viewport, view.window_of(box.translation)
+    def tool_at(pixel):
+        return hover_slot(e, pixel[0] - v["x"], pixel[1] - v["y"], "tool")
+    offset = next((d for r in range(20, 160, 10) for d in ((0, -r), (r, 0), (-r, 0), (0, r), (r, r), (-r, r), (r, -r), (-r, -r)) if tool_at([center[0] + d[0], center[1] + d[1]])), None)
+    check_true("a handle of the transform gizmo is found above the Hotbar", offset is not None)
+    if offset is not None:
+        bring_to(view, box, lambda: [a + b for a, b in zip(view.window_of(box.translation), offset)], target)
+        found = [d for d in range(-12, 13, 4) if tool_at([target[0] + d, target[1]])]
+        check_true("behind it no handle takes the pointer", not found, str(found))
     end_ring_scene(e, pointer)
 
 
@@ -5549,6 +5665,7 @@ GROUPS = {
     "tip": run_tip,
     "frame_gizmo": run_frame_gizmo,
     "frame_disc": run_frame_disc,
+    "hotbar": run_hotbar,
     "properties": run_properties,
     "commands": run_commands,
 }

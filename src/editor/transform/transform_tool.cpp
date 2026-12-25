@@ -2221,6 +2221,11 @@ auto Transform_tool::pick_analytic_hover(
     };
 }
 
+auto Transform_tool::is_analytic_drag_held(const Scene_view& scene_view) const -> bool
+{
+    return (m_active_handle != Handle::e_handle_none) && (m_drag_scene_view == &scene_view);
+}
+
 void Transform_tool::clear_analytic_hover(Scene_view& scene_view)
 {
     if (m_hover_state_scene_view == &scene_view) {

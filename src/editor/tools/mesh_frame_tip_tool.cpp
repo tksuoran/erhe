@@ -125,6 +125,11 @@ auto Mesh_frame_tip_tool::get_analytic_hover_merge() const -> Analytic_hover_mer
     return Analytic_hover_merge::replace;
 }
 
+auto Mesh_frame_tip_tool::is_analytic_drag_held(const Scene_view& scene_view) const -> bool
+{
+    return is_dragging() && (m_press->view == &scene_view);
+}
+
 void Mesh_frame_tip_tool::clear_analytic_hover(Scene_view& scene_view)
 {
     if (m_hover_view == &scene_view) {

@@ -379,6 +379,11 @@ auto Kit_piece_handle_tool::get_analytic_hover_merge() const -> Analytic_hover_m
     return Analytic_hover_merge::replace;
 }
 
+auto Kit_piece_handle_tool::is_analytic_drag_held(const Scene_view& scene_view) const -> bool
+{
+    return is_pointer_drag_live() && (&m_pointer_drag.value().get_scene_view() == &scene_view);
+}
+
 void Kit_piece_handle_tool::clear_analytic_hover(Scene_view& scene_view)
 {
     if (m_hovered.has_value() && (m_hovered.value().scene_view == &scene_view)) {

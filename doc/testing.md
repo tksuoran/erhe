@@ -241,6 +241,8 @@ write `frame_gizmo_*.png`, `frame_disc_*.png`, `frame_length_*.png`, `frame_fill
 input: the rows with the selection, equal and mixed values, typed and dragged values against
 the Geometry and the GPU vertices, one undo entry, Escape, refused input, two meshes and a
 brush instance in Fork mode; it writes `selected_elements.png`.
+`--only hotbar` checks that the Hotbar covers the gizmos and mesh components behind it
+(`doc/editor/tools.md` "Hotbar"); it writes `hotbar_*.png`.
 `--only commands` checks the normal commands (`doc/editor/operations.md` "Normal commands").
 The script launches through `prepared_asset_verify.editor_client()`.
 

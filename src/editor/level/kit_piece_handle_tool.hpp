@@ -63,6 +63,7 @@ public:
         glm::vec3   ray_origin,
         glm::vec3   ray_direction
     ) -> std::optional<Hover_entry> override;
+    [[nodiscard]] auto is_analytic_drag_held(const Scene_view& scene_view) const -> bool override;
     void clear_analytic_hover(Scene_view& scene_view) override;
 
     [[nodiscard]] auto get_target        () const -> std::shared_ptr<erhe::scene::Mesh>; // null when no handles are shown

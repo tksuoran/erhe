@@ -162,7 +162,10 @@ facing it, offset by `hotbar.x` and touching the top or bottom of the view
 the view's vertical extent at that depth, capped so that every slot fits the
 horizontal extent. On the desktop it is drawn on top of the scene, so a
 floor or wall nearer than `hotbar.z` does not hide it; under OpenXR it is an
-object in the world and is depth tested. On the desktop the extents are the camera's frustum at the
+object in the world and is depth tested. On the desktop it also covers what is
+behind it for the pointer (`Scene_view::is_pointer_on_hotbar()`): gizmo handles,
+the other analytic hover sources and mesh components take no press through it,
+and a drag that began beside it goes on over it. On the desktop the extents are the camera's frustum at the
 hotbar's depth. Under OpenXR, with the headset camera, they are the rectangle
 at that depth that both eyes see (`Headset_view::get_binocular_extents_at_depth()`,
 from each eye's located pose and fov), inset on every side by

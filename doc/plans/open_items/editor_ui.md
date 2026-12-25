@@ -34,8 +34,7 @@ physics: `doc/editor/physics.md`.
 ## An agent can close
 
 - Mesh normal and tangent frame editing: `doc/plans/mesh_normal_editing.md`;
-  every step is built, the "Open" points of the steps are left, first the
-  press through the Hotbar (S12).
+  every step is built, the "Open" points of the steps are left.
 
 ## Needs the user
 

@@ -120,6 +120,11 @@ void Mesh_frame_gizmo_tool::forget()
     m_is_found = false;
 }
 
+auto Mesh_frame_gizmo_tool::is_analytic_drag_held(const Scene_view& scene_view) const -> bool
+{
+    return is_dragging() && (m_press->view == &scene_view);
+}
+
 void Mesh_frame_gizmo_tool::clear_analytic_hover(Scene_view& scene_view)
 {
     leave(scene_view);

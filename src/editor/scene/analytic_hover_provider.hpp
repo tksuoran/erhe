@@ -48,6 +48,9 @@ public:
         glm::vec3   ray_direction
     ) -> std::optional<Hover_entry> = 0;
 
+    // A pointer drag of the provider runs in scene_view: it keeps the pointer over the Hotbar too.
+    [[nodiscard]] virtual auto is_analytic_drag_held(const Scene_view& scene_view) const -> bool = 0;
+
     // The hover slots of scene_view were cleared without a pick (pointer left
     // the view, no control ray, ...): drop any per-pick state kept for it.
     virtual void clear_analytic_hover(Scene_view& scene_view) = 0;

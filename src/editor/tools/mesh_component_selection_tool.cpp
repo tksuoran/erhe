@@ -1507,6 +1507,9 @@ void Mesh_component_selection_tool::update_loop_preview()
 auto Mesh_component_selection_tool::pick(Scene_view& scene_view) const -> Pick_result
 {
     Pick_result result;
+    if (scene_view.is_pointer_on_hotbar()) {
+        return result;
+    }
 
     const Hover_entry& content = scene_view.get_hover(Hover_entry::content_slot);
     std::shared_ptr<erhe::scene::Mesh> mesh = content.scene_mesh_weak.lock();
@@ -5710,8 +5713,8 @@ auto Mesh_component_selection_tool::box_select_try_ready() const -> bool
     if (scene_view == nullptr) {
         return false;
     }
-    if (is_on_frame_handle()) {
-        return false; // the drag turns the frame
+    if (is_on_frame_handle() || scene_view->is_pointer_on_hotbar()) {
+        return false; // the drag turns the frame, the press is the Hotbar's
     }
     // Desktop viewport only (the id-buffer scan and the CPU projection need a
     // Viewport_scene_view).
@@ -5797,7 +5800,7 @@ auto Mesh_component_selection_tool::paint_select_try_ready() const -> bool
     if (scene_view == nullptr) {
         return false;
     }
-    return scene_view->as_viewport_scene_view() != nullptr;
+    return (scene_view->as_viewport_scene_view() != nullptr) && !scene_view->is_pointer_on_hotbar();
 }
 
 auto Mesh_component_selection_tool::is_gesture_paint_mode() const -> bool

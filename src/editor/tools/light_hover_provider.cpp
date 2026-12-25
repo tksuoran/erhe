@@ -102,6 +102,11 @@ auto Light_hover_provider::pick_analytic_hover(
     return entry;
 }
 
+auto Light_hover_provider::is_analytic_drag_held(const Scene_view&) const -> bool
+{
+    return false;
+}
+
 void Light_hover_provider::clear_analytic_hover(Scene_view&)
 {
 }

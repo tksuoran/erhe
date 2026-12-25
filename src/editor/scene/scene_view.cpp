@@ -550,6 +550,17 @@ auto Scene_view::get_nearest_hover(uint32_t slot_mask) const -> const Hover_entr
     return &m_hover_entries.at(nearest_slot.value());
 }
 
+auto Scene_view::is_pointer_on_hotbar() const -> bool
+{
+    if (m_context.OpenXR) {
+        return false; // the quad is depth tested there
+    }
+    const Hover_entry& entry = m_hover_entries[Hover_entry::rendertarget_slot];
+    const std::shared_ptr<erhe::scene::Mesh> mesh = entry.scene_mesh_weak.lock();
+    constexpr uint64_t required = erhe::Item_flags::visible | Editor_item_flags::view_anchored;
+    return entry.valid && mesh && ((mesh->get_flag_bits() & required) == required);
+}
+
 auto Scene_view::get_camera_viewport() const -> erhe::math::Viewport
 {
     return erhe::math::Viewport{};
@@ -628,7 +639,13 @@ void Scene_view::update_hover_with_analytic_tools()
 {
     const std::optional<glm::vec3> origin_opt    = get_control_ray_origin_in_world();
     const std::optional<glm::vec3> direction_opt = get_control_ray_direction_in_world();
-    if (!origin_opt.has_value() || !direction_opt.has_value()) {
+    const bool is_drag_held = std::any_of(
+        m_context.analytic_hover_providers.begin(),
+        m_context.analytic_hover_providers.end(),
+        [this](const Analytic_hover_provider* const provider) -> bool { return provider->is_analytic_drag_held(*this); }
+    );
+    const bool is_covered = is_pointer_on_hotbar() && !is_drag_held;
+    if (!origin_opt.has_value() || !direction_opt.has_value() || is_covered) {
         for (Analytic_hover_provider* provider : m_context.analytic_hover_providers) {
             provider->clear_analytic_hover(*this);
         }
