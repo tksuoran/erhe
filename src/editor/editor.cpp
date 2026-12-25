@@ -2014,6 +2014,11 @@ public:
         // a hidden frame runs no rendergraph, so nothing would draw them.
         if (packet.should_render) {
             erhe::log::set_breadcrumb("tick: prepare_render");
+#if defined(ERHE_XR_LIBRARY_OPENXR)
+            if (m_app_context.OpenXR) {
+                m_headset_view->prepare_tools();
+            }
+#endif
             m_viewport_scene_views->prepare_render(command_buffer);
             // Every shadow node copies its requested configuration (with the
             // preset's shadow technique) into this frame's slot; the render
@@ -4286,6 +4291,7 @@ public:
 #if defined(ERHE_XR_LIBRARY_OPENXR)
         if (m_app_context.OpenXR) {
             m_selection->setup_xr_bindings(*m_commands.get(), *m_headset_view.get());
+            m_mesh_component_selection_tool->setup_xr_bindings(*m_commands.get(), *m_headset_view.get());
         }
 #endif
 

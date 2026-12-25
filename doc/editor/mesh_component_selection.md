@@ -27,7 +27,7 @@ Implemented scope:
   (section 3).
 - Faces drawn as filled translucent triangles, edges as lines, vertices and
   corners as round marks, plus a highlight of the component under the pointer.
-- Desktop viewport only (see section 6).
+- In the headset with some limits (section 6).
 
 The transform gizmo moves, rotates and scales the selection (section 8).
 Skinned-mesh selection, compute-shader vertex and edge selection over the GPU
@@ -775,25 +775,20 @@ frame at the limit takes 14 ms against 3.5 ms with the selected ones alone, 7.6 
 vectors and move their starts and 3 ms to submit them; the lists at the limit 12 ms, at each hovered
 point; a tip search 8 ms, at each pointer move. A steady view makes nothing again.
 
-## 6. Multiview / headset limitation
+## 6. The headset
 
-The triangle (and point) direct path of `Debug_renderer` is single-view only;
-the non-compute render path asserts `!multiview`. The shared `Debug_renderer`
-renders both the single-view desktop viewport and the multiview headset, so:
+The headset draws the selection, the hovered component, the marks and the frame vectors as a
+viewport does. The selected normals are lines there: the frame gizmos, the tip drag, the Box and
+Paint gestures and the modal edits are for viewports, and Rotate Normals and Rotate Frames turn the
+selection with the rings of the transform gizmo.
 
-- `tool_render` returns early unless `Render_context::viewport_scene_view` is
-  non-null. That is the desktop viewport only -- it is null for the headset
-  (multiview) and for preview renders -- so triangle primitives are never
-  queued during a multiview frame.
-- `Debug_renderer_bucket::render()` additionally returns before the
-  `!multiview` assert when the bucket has no draws this frame, so a persistent
-  triangle bucket left over from a desktop frame does not trip the assert
-  during the headset's multiview render. A genuine multiview direct-path
-  submission still asserts loudly.
-
-Lifting the desktop-only restriction would require a multiview variant of the
-`line_simple` shader (and feeding per-eye view data on the direct path), the
-same way the wide-line compute path already has a multiview graphics stage.
+- **Controller.** The right trigger selects the component under the ray alone, A adds it to the
+  selection or takes it out. Both act at the press, and a hovered gizmo handle takes it.
+- **Drawing.** `Headset_view::prepare_tools()` calls `render_components()` in the prepare phase,
+  into a `Debug_renderer` slot of its own: the ImGui windows, which change the selection and the
+  vector lists, run beside the headset's render phase (`doc/editor/render_thread.md` section 2.2).
+  The slot starts with the head's view for every eye; the render phase puts in the eyes it has
+  located with `Debug_renderer::set_slot_views()`. `tool_render()` draws in viewports alone.
 
 ## 7. Region and brush selection
 
@@ -897,8 +892,8 @@ in place of the object selection:
     component selection clears rather than rendering stale indices;
   - switch to Object mode: left-click selects whole objects as before.
 - Confirm existing line debug rendering (grid, fly-camera, physics) is
-  unchanged, and that the headset / XR viewport still renders (the tool is
-  inactive there).
+  unchanged, and that the headset shows the selection and the vectors
+  (section 6).
 - `py -3 scripts/mesh_modeling_verify.py [--editor <editor.exe>]` launches a
   headless editor and checks the flush rules, both mode conversions, invert,
   select all / none, select linked and their keys, and vertex / edge mode

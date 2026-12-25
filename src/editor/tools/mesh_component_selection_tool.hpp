@@ -43,6 +43,7 @@ namespace editor {
 
 class App_context;
 class App_message_bus;
+class Headset_view;
 class Mesh_component_selection;
 class Mesh_component_selection_tool;
 class Scene_view;
@@ -71,15 +72,22 @@ enum class Region_select_operation : unsigned int {
 // under the pointer. It only becomes ready while a component mode is active,
 // so in Object mode it stays inactive and the object Selection handles the
 // click unchanged.
+enum class Component_click : unsigned int
+{
+    replace = 0, // Ctrl or Shift held: toggle
+    toggle  = 1
+};
+
 class Component_select_command : public erhe::commands::Command
 {
 public:
-    Component_select_command(erhe::commands::Commands& commands, App_context& context);
+    Component_select_command(erhe::commands::Commands& commands, App_context& context, const char* name, Component_click click);
     void try_ready() override;
     auto try_call () -> bool override;
 
 private:
-    App_context& m_context;
+    App_context&    m_context;
+    Component_click m_click;
 };
 
 // Left-mouse drag that box-selects components. Ready only in Box gesture
@@ -535,6 +543,12 @@ public:
 
     // Implements Tool
     void tool_render(const Render_context& context) override;
+    // What tool_render() draws in a viewport. The headset calls it in its prepare phase (Headset_view::prepare_tools()).
+    void render_components(const Render_context& context);
+
+#if defined(ERHE_XR_LIBRARY_OPENXR)
+    void setup_xr_bindings(erhe::commands::Commands& commands, Headset_view& headset_view);
+#endif
 
     // Contributes the component mode controls to the viewport toolbar
     // (called from Viewport_scene_view::viewport_toolbar).
@@ -542,7 +556,7 @@ public:
 
     // Called by Component_select_command.
     [[nodiscard]] auto try_ready() const -> bool;
-    auto               on_select()       -> bool;
+    auto on_select(Component_click click) -> bool;
 
     // Gesture sub-mode (click / box / paint), surfaced in viewport_toolbar and
     // settable from the B / C hotkeys.
@@ -1293,6 +1307,7 @@ private:
     erhe::message_bus::Subscription<Mesh_geometry_changed_message>       m_mesh_geometry_changed_subscription;
     erhe::message_bus::Subscription<Mesh_component_selection_changed_message> m_selection_changed_subscription;
     Component_select_command                                  m_select_command;
+    Component_select_command                                  m_select_toggle_command; // controller only
     Component_box_select_command                              m_box_select_command;
     Component_gesture_update_command                          m_gesture_update_command;
     Component_paint_select_command                            m_paint_select_command;

@@ -86,7 +86,7 @@ Mesh_frame_tip_tool::Mesh_frame_tip_tool(
     set_description  ("Frame Vector Tips");
 
     // Any modifiers. The press is not consumed, so a click on a tip selects what is under the pointer as any click does.
-    // No headset binding: the headset draws no vectors.
+    // No headset binding: a tip is picked in the pixels of a viewport.
     m_drag_command.set_host(this);
     commands.register_command          (&m_drag_command);
     commands.bind_command_to_mouse_drag(&m_drag_command, erhe::window::Mouse_button_left, false);

@@ -157,6 +157,8 @@ public:
     // first start_view() of a device frame claims the frame's entry,
     // verifying the frame that used it before released it.
     void start_view      (std::span<const View> views, uint64_t frame_index, std::size_t frame_slot);
+    // Debug_renderer::set_slot_views()
+    void set_slot_views  (std::span<const View> views, uint64_t frame_index, std::size_t frame_slot);
 
 private:
     enum class Pass_kind : unsigned int { visible, hidden };

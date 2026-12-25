@@ -252,6 +252,10 @@ public:
         std::span<const View> views
     ) -> std::size_t;
 
+    // Replaces the views a slot was begun with, before compute(): the headset
+    // locates its eyes after the main thread has recorded the slot.
+    void set_slot_views(std::size_t frame_slot, std::span<const View> views);
+
     // Helper: derive a single View from a Camera, viewport, pixel scale
     // (View::pixel_scale) and depth conventions. Callers that drive
     // Debug_renderer with a Camera (no explicit per-eye View setup) use this

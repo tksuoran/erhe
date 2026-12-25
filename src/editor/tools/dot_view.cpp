@@ -53,7 +53,9 @@ auto make_dot_view(const App_context& context, const Render_context& render_cont
     ).clip_from_world.get_matrix();
     const glm::vec3 up             {view.clip_from_world[0][1], view.clip_from_world[1][1], view.clip_from_world[2][1]};
     const float     physical_pixels{0.5f * static_cast<float>(render_context.viewport.height) * glm::length(up)};
-    view.pixels = physical_pixels / context.context_window->get_scale_factor();
+    // The headset draws its lines with a pixel scale of 1 (erhe::renderer::View::pixel_scale).
+    const bool is_in_viewport = render_context.scene_view.as_viewport_scene_view() != nullptr;
+    view.pixels = physical_pixels / (is_in_viewport ? context.context_window->get_scale_factor() : 1.0f);
     // As get_line_width() in res/shaders/compute_before_line.comp.
     const erhe::scene::Projection::Fov_sides fov_sides = render_context.camera->projection()->get_fov_sides(render_context.viewport);
     view.world_line_factor = static_cast<float>(render_context.viewport.width) / (1024.0f * (fov_sides.right - fov_sides.left) * physical_pixels);
