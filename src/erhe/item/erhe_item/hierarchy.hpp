@@ -127,9 +127,10 @@ public:
     void set_parent                     (Hierarchy* parent, std::size_t position);
     void adopt_orphan_children          ();
     void set_depth_recursive            (std::size_t depth);
-    void hierarchy_sanity_check         (bool destruction_in_progress = false) const;
-    void item_sanity_check              (bool destruction_in_progress, std::vector<const Hierarchy*>& out_children) const;
-    void sanity_check_root_path         () const;
+    // Each logs what does not fit and returns how many errors it found.
+    auto hierarchy_sanity_check         (bool destruction_in_progress = false) const -> std::size_t;
+    auto item_sanity_check              (bool destruction_in_progress, std::vector<const Hierarchy*>& out_children) const -> std::size_t;
+    auto sanity_check_root_path         () const -> std::size_t;
     void trace                          ();
 
     template <std::invocable<Hierarchy&> F>

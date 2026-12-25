@@ -53,7 +53,7 @@ Foundational entity system for erhe. Provides identity, flags, naming, tags, par
 - `recursive_remove()` - remove node and all descendants
 - `for_each<T>(callback)`, `for_each_child<T>(callback)` - type-filtered subtree traversal with early termination
 - `adopt_orphan_children()` - fix parent back-pointers after copy construction
-- `hierarchy_sanity_check()` - validates parent/child consistency and detects cycles
+- `hierarchy_sanity_check()` - validates parent/child consistency and detects cycles; logs each error and returns their count
 
 ### Typed / Scope
 - `get_prim_type_name()`, `set_prim_type_name(token)`, `get_class_type_name()` (virtual), `type_name_property` - the prim's USD `typeName` token, see "Prim classes"
@@ -328,7 +328,7 @@ and is the identifier a USD prim path is.
   (protected), the copy constructor and copy assignment build the index of
   the cloned children, and a parent's destructor releases its children
   from it. `is_child_name_index_consistent()` compares the index with the
-  children, and `hierarchy_sanity_check()` logs a mismatch in a Debug build.
+  children, and `hierarchy_sanity_check()` counts a mismatch in a Debug build.
   The index shares the protection of `m_children`: one writer per parent at
   a time, the main thread or a worker holding the scene's `item_host_mutex`.
   It costs 16 bytes per item (the index pointer and the owner pointer) and,

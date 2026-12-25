@@ -260,7 +260,7 @@ auto run_hierarchy_smoke(const uint64_t seed, const double duration_seconds) -> 
             // SANITY CHECK: verify tree invariants
             auto node = pick_random(rng, roots);
             if (node) {
-                node->hierarchy_sanity_check();
+                result.errors += node->hierarchy_sanity_check();
                 result.sanity_checks++;
             }
         }
@@ -268,7 +268,7 @@ auto run_hierarchy_smoke(const uint64_t seed, const double duration_seconds) -> 
 
     // Final sanity check on all roots
     for (const auto& root : roots) {
-        root->hierarchy_sanity_check();
+        result.errors += root->hierarchy_sanity_check();
         result.sanity_checks++;
     }
 

@@ -813,21 +813,21 @@ auto Hierarchy::get_mutable_children() -> std::vector<std::shared_ptr<Hierarchy>
 }
 
 // A loop and no recursion: a set_parent() on a worker thread runs it over a whole subtree.
-void Hierarchy::hierarchy_sanity_check(bool destruction_in_progress) const
+auto Hierarchy::hierarchy_sanity_check(bool destruction_in_progress) const -> std::size_t
 {
     std::vector<const Hierarchy*> items;
-    item_sanity_check(destruction_in_progress, items);
+    std::size_t error_count = item_sanity_check(destruction_in_progress, items);
     while (!items.empty()) {
         const Hierarchy* const item = items.back();
         items.pop_back();
-        item->item_sanity_check(false, items);
+        error_count += item->item_sanity_check(false, items);
     }
+    return error_count;
 }
 
-void Hierarchy::item_sanity_check(const bool destruction_in_progress, std::vector<const Hierarchy*>& out_children) const
+auto Hierarchy::item_sanity_check(const bool destruction_in_progress, std::vector<const Hierarchy*>& out_children) const -> std::size_t
 {
-#if 1
-    sanity_check_root_path();
+    std::size_t error_count = sanity_check_root_path();
 
     const auto& current_parent = m_parent.lock();
     if (current_parent) {
@@ -840,6 +840,7 @@ void Hierarchy::item_sanity_check(const bool destruction_in_progress, std::vecto
         }
         if (!child_found_in_parent) {
             log->error("Item {0} parent {1} does not have item {0} as child", describe(), current_parent->describe());
+            ++error_count;
         }
     }
 
@@ -853,6 +854,7 @@ void Hierarchy::item_sanity_check(const bool destruction_in_progress, std::vecto
                     child->describe(),
                     expected_missing_parent->describe()
                 );
+                ++error_count;
             }
         } else if (child->get_parent().lock().get() != this) {
             log->error(
@@ -861,28 +863,32 @@ void Hierarchy::item_sanity_check(const bool destruction_in_progress, std::vecto
                 child->describe(),
                 (child->get_parent().lock()) ? child->get_parent().lock()->describe() : "(none)"
             );
+            ++error_count;
         }
         if (child->get_depth() != get_depth() + 1) {
             log->error("Item {} depth = {}, child {} depth = {}", describe(), get_depth(), child->describe(), child->get_depth());
+            ++error_count;
         }
         out_children.push_back(child.get());
     }
-#endif
 #if !defined(NDEBUG)
     if (!is_child_name_index_consistent()) {
         log->error("Item {}: its child name index does not match its children", describe());
+        ++error_count;
     }
 #endif
+    return error_count;
 }
 
-void Hierarchy::sanity_check_root_path() const
+auto Hierarchy::sanity_check_root_path() const -> std::size_t
 {
     for (std::shared_ptr<Hierarchy> ancestor = m_parent.lock(); ancestor; ancestor = ancestor->m_parent.lock()) {
         if (ancestor.get() == this) {
             log->error("Item {} has itself as an ancestor", describe());
-            return;
+            return 1;
         }
     }
+    return 0;
 }
 
 void Hierarchy::trace()
