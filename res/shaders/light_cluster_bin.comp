@@ -225,7 +225,6 @@ void main()
         uint total       = 0u;
         uint stored      = 0u;
         uint counts[4]   = uint[4](0u, 0u, 0u, 0u);
-        uint category    = 0u;
         uint pending     = 0u;
         for (uint slot = slot_begin; slot < slot_end; ++slot) {
             vec4 light = light_cluster_bin_input.data[light_base + (slot - slot_begin)];
@@ -243,9 +242,11 @@ void main()
                 continue;
             }
             // The category: the last range whose first slot is <= slot.
-            while ((category < 3u) && (slot >= header1[category + 1u])) {
-                ++category;
-            }
+            // No loop over header1[]: the OpenGL compiler of NVIDIA ends such a loop too late.
+            uint category =
+                (slot >= header1.w) ? 3u :
+                (slot >= header1.z) ? 2u :
+                (slot >= header1.y) ? 1u : 0u;
             ++counts[category];
             if ((stored & 1u) == 0u) {
                 pending = slot;

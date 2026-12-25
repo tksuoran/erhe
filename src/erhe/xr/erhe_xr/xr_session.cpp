@@ -740,9 +740,7 @@ auto Xr_session::enumerate_swapchain_formats() -> bool
     // it, while preferring stencil-bearing formats so the selection
     // outline stencil scheme works on the headset. The full mask
     // (DS+SAMPLED+TSRC+TDST+STORAGE) is logged for diagnostic context
-    // only; on GL probe_image_format_support returns true unconditionally
-    // so the highest-scored candidate always wins. See
-    // doc/erhe/vulkan_backend.md log.
+    // only. See doc/erhe/vulkan_backend.md log.
     {
         constexpr uint64_t full_usage_mask =
             erhe::graphics::Image_usage_flag_bit_mask::depth_stencil_attachment |

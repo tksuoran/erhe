@@ -909,8 +909,8 @@ public:
     // Probe whether a 2D VK_IMAGE_TILING_OPTIMAL image of the given format with
     // the supplied Image_usage_flag_bit_mask combination can actually be
     // created on this device. On Vulkan this calls
-    // vkGetPhysicalDeviceImageFormatProperties2; on other backends it returns
-    // true unconditionally (the probe concept is Vulkan-specific). Intended
+    // vkGetPhysicalDeviceImageFormatProperties2; on OpenGL it asks the driver
+    // for the format and its use as an attachment. Intended
     // for diagnosing XR swapchain usage-mask issues where the runtime may
     // allocate images with more usage bits than the app requests.
     [[nodiscard]] auto probe_image_format_support         (erhe::dataformat::Format format, uint64_t usage_mask) const -> bool;

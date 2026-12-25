@@ -1624,12 +1624,33 @@ auto Device_impl::get_format_properties(const erhe::dataformat::Format format) c
 
 auto Device_impl::probe_image_format_support(const erhe::dataformat::Format format, const uint64_t usage_mask) const -> bool
 {
-    // OpenGL has no direct equivalent of vkGetPhysicalDeviceImageFormatProperties2.
-    // The probe concept is Vulkan-specific; on GL we conservatively report "supported"
-    // and let downstream texture creation fail if the combination is not renderable.
-    // The undefined format is never a usable image format, so reject it explicitly.
-    static_cast<void>(usage_mask);
-    return format != erhe::dataformat::Format::format_undefined;
+    if (format == erhe::dataformat::Format::format_undefined) {
+        return false;
+    }
+    const std::optional<gl::Internal_format> gl_format = gl_helpers::convert_to_gl(format);
+    if (!gl_format.has_value()) {
+        return false;
+    }
+    const auto is_true = [&gl_format](const gl::Internal_format_p_name p_name) -> bool
+    {
+        GLint value{0};
+        gl::get_internalformat_iv(gl::Texture_target::texture_2d, gl_format.value(), p_name, 1, &value);
+        return value == GL_TRUE;
+    };
+    if (!is_true(gl::Internal_format_p_name::internalformat_supported)) {
+        return false;
+    }
+    if (((usage_mask & Image_usage_flag_bit_mask::color_attachment) != 0) && !is_true(gl::Internal_format_p_name::color_renderable)) {
+        return false;
+    }
+    if (
+        ((usage_mask & Image_usage_flag_bit_mask::depth_stencil_attachment) != 0) &&
+        !is_true(gl::Internal_format_p_name::depth_renderable) &&
+        !is_true(gl::Internal_format_p_name::stencil_renderable)
+    ) {
+        return false;
+    }
+    return true;
 }
 
 void Device_impl::clear_texture(const Texture& texture, const std::array<double, 4> value)

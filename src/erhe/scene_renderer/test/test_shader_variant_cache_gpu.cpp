@@ -10,6 +10,7 @@
 #include "erhe_scene_renderer/shader_variant_cache.hpp"
 #include "erhe_scene_renderer/generated/mesh_memory_config.hpp"
 
+#include "erhe_graphics/scoped_worker_context.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_primitive/material.hpp"
 
@@ -30,6 +31,9 @@ class Shader_variant_cache_gpu_test : public erhe::graphics::test::Gpu_test
 
 TEST_F(Shader_variant_cache_gpu_test, two_threads_get_the_same_stages)
 {
+    if (!device().supports_worker_contexts()) {
+        GTEST_SKIP() << "no worker contexts in this configuration";
+    }
     initialize_scene_renderer_test_logging();
     Mesh_memory_config       mesh_memory_config{};
     Mesh_memory              mesh_memory{mesh_memory_config, device()};
@@ -50,7 +54,12 @@ TEST_F(Shader_variant_cache_gpu_test, two_threads_get_the_same_stages)
             out[i] = cache.get(environment.derive(&material, &format, Vertex_space::node, Vertex_motion::rest), &format);
         }
     };
-    std::thread other{[&]() { get_all(results[1]); }};
+    std::thread other{
+        [&]() {
+            const erhe::graphics::Scoped_worker_context worker_context{device()};
+            get_all(results[1]);
+        }
+    };
     get_all(results[0]);
     other.join();
     for (std::size_t i = 0; i < key_count; ++i) {
