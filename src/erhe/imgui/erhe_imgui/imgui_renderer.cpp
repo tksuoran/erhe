@@ -1493,6 +1493,7 @@ void Imgui_renderer::render_draw_data(
             int cmd_batch_start = cmd_batch_end;
             const erhe::graphics::Texture* batch_array_texture = nullptr;
             const erhe::graphics::Sampler* batch_array_sampler = nullptr;
+            m_batch_textures.clear();
             {
                 int cmd_i;
                 for (cmd_i = cmd_batch_start; cmd_i < command_count; cmd_i++) {
@@ -1522,6 +1523,7 @@ void Imgui_renderer::render_draw_data(
                                 break;
                             }
                         }
+                        m_batch_textures.push_back(texture);
                         draw_parameter_byte_count += draw_parameter_entry_size;
                         draw_indirect_byte_count  += sizeof(erhe::graphics::Draw_indexed_primitives_indirect_command);
                     }
@@ -1627,15 +1629,9 @@ void Imgui_renderer::render_draw_data(
 
                         // Write texture indices and array layer
                         {
-                            const ImTextureID                        texture_id        = pcmd->TexRef.GetTexID();
-                            const erhe::graphics::Texture_reference* texture_reference = texture_id.texture_reference;
-                            const erhe::graphics::Texture*           texture           = (texture_reference != nullptr) ? texture_reference->get_referenced_texture() : nullptr;
-                            const erhe::graphics::Sampler&           sampler           = get_sampler(texture_id);
-
-                            if (texture == nullptr) {
-                                texture = m_dummy_texture.get();
-                            }
-                            ERHE_VERIFY(texture != nullptr);
+                            const ImTextureID              texture_id = pcmd->TexRef.GetTexID();
+                            const erhe::graphics::Texture* texture    = m_batch_textures[static_cast<std::size_t>(cmd_i - cmd_batch_start)];
+                            const erhe::graphics::Sampler& sampler    = get_sampler(texture_id);
 
                             uint64_t shader_handle;
                             uint32_t array_layer;
