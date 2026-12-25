@@ -116,7 +116,7 @@ auto Mcp_server::query_fragment_invocations(const json& args) -> std::string
     m_fragment_capture_request = nullptr;
 
     const bool        include_defines = args.value("include_defines", false);
-    const std::size_t top             = args.value("top", std::size_t{50});
+    const std::size_t top             = get_integer(args, "top", std::size_t{50});
 
     uint64_t                              total_invocations = 0;
     std::map<std::string, Program_total>  programs;

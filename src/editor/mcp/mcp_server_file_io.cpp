@@ -778,7 +778,7 @@ auto Mcp_server::action_cancel_save(const json& args) -> std::string
     if (!args.contains("job_id") || !args["job_id"].is_number_unsigned()) {
         return make_error_content("cancel_save: missing required 'job_id'");
     }
-    const std::uint64_t job_id = args["job_id"].get<std::uint64_t>();
+    const std::uint64_t job_id = to_integer<std::uint64_t>(args["job_id"], "job_id");
     const std::map<std::uint64_t, std::uint64_t>::const_iterator i = m_save_request_ids.find(job_id);
     if (i == m_save_request_ids.end()) {
         return make_error_content(fmt::format("cancel_save: unknown save job {}", job_id));
@@ -807,7 +807,7 @@ auto Mcp_server::query_save_status(const json& args) -> std::string
 {
     std::lock_guard<std::mutex> lock{m_save_jobs_mutex};
     if (args.contains("job_id")) {
-        const std::uint64_t job_id = args.value("job_id", std::uint64_t{0});
+        const std::uint64_t job_id = get_integer(args, "job_id", std::uint64_t{0});
         for (const json& job : m_save_jobs) {
             if (job.value("job_id", std::uint64_t{0}) == job_id) {
                 const auto running_export = m_running_exports.find(job_id);
@@ -2152,7 +2152,7 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         "path",
         std::string{(output == Scene_image_output::linear) ? "logs/render_scene_image.pfm" : "logs/render_scene_image.png"}
     );
-    const int shader_debug_value = args.value("shader_debug", 0);
+    const int shader_debug_value = get_integer(args, "shader_debug", 0);
     if ((shader_debug_value < 0) || (shader_debug_value >= static_cast<int>(std::size(erhe::scene_renderer::c_shader_debug_strings)))) {
         return make_error_content("render_scene_image: 'shader_debug' is out of range");
     }
@@ -2220,7 +2220,7 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         return make_error_content("render_scene_image: 'overdraw_mode', 'max_count', 'metric' and 'max_value' apply to output \"overdraw\" only");
     }
     const int preset_msaa  = (m_context.app_settings != nullptr) ? m_context.app_settings->graphics.current_graphics_preset.msaa_sample_count : 0;
-    const int msaa_samples = args.value("msaa_samples", preset_msaa);
+    const int msaa_samples = get_integer(args, "msaa_samples", preset_msaa);
     if ((msaa_samples < 0) || (msaa_samples > 16)) {
         return make_error_content("render_scene_image: 'msaa_samples' must be in [0, 16]");
     }
@@ -2302,7 +2302,7 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         const json& selector = args["camera_node"];
         for (const std::shared_ptr<erhe::scene::Camera>& candidate : scene_root->get_scene().get_cameras()) {
             const bool match = selector.is_number_integer()
-                ? (candidate->get_id() == selector.get<std::size_t>())
+                ? (candidate->get_id() == to_integer<std::size_t>(selector, "camera_node"))
                 : (selector.is_string() && (candidate->get_name() == selector.get<std::string>()));
             if (match) {
                 camera = candidate;
@@ -2365,7 +2365,7 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         for (const std::shared_ptr<erhe::scene::Light_layer>& light_layer : scene_root->get_scene().get_light_layers()) {
             for (const std::shared_ptr<erhe::scene::Light>& candidate : light_layer->lights) {
                 const bool match = selector.is_number_integer()
-                    ? (candidate->get_id() == selector.get<std::size_t>())
+                    ? (candidate->get_id() == to_integer<std::size_t>(selector, "shadow_debug_light"))
                     : (selector.is_string() && (candidate->get_name() == selector.get<std::string>()));
                 if (match) {
                     shadow_debug_light = candidate;
@@ -2637,8 +2637,8 @@ auto Mcp_server::action_get_visible_entries(const json& args) -> std::string
     }
 
     constexpr int c_max_size = 8192;
-    const int width  = args.value("width",  1024);
-    const int height = args.value("height", 1024);
+    const int width  = get_integer(args, "width",  1024);
+    const int height = get_integer(args, "height", 1024);
     if ((width < 1) || (height < 1) || (width > c_max_size) || (height > c_max_size)) {
         return make_error_content(fmt::format("get_visible_entries: width and height must be in [1, {}]", c_max_size));
     }

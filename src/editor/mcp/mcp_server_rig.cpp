@@ -63,7 +63,7 @@ namespace {
         if (!by_id && !entry.is_string()) {
             return "bones entries are names (string) or node ids (integer): " + entry.dump();
         }
-        const std::size_t id   = by_id ? entry.get<std::size_t>() : std::size_t{0};
+        const std::size_t id   = by_id ? to_integer<std::size_t>(entry, "bones") : std::size_t{0};
         const std::string name = by_id ? std::string{} : entry.get<std::string>();
         std::shared_ptr<erhe::scene::Node> found;
         scene_root.get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) {
@@ -410,7 +410,7 @@ auto Mcp_server::action_create_bone(const json& args) -> std::string
         if (!by_id && !parent_arg.is_string()) {
             return error_result("parent is a node name (string) or node id (integer): " + parent_arg.dump());
         }
-        const std::size_t id   = by_id ? parent_arg.get<std::size_t>() : std::size_t{0};
+        const std::size_t id   = by_id ? to_integer<std::size_t>(parent_arg, "parent") : std::size_t{0};
         const std::string name = by_id ? std::string{} : parent_arg.get<std::string>();
         sr->get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) {
             const bool match = by_id ? (node->get_id() == id) : (node->get_name() == name);
@@ -590,7 +590,7 @@ auto Mcp_server::action_bind_mesh_to_bones(const json& args) -> std::string
     if (!by_id && !mesh_arg.is_string()) {
         return error_result("mesh must be a node name (string) or node id (integer)");
     }
-    const std::size_t mesh_id   = by_id ? mesh_arg.get<std::size_t>() : std::size_t{0};
+    const std::size_t mesh_id   = by_id ? to_integer<std::size_t>(mesh_arg, "mesh") : std::size_t{0};
     const std::string mesh_name = by_id ? std::string{} : mesh_arg.get<std::string>();
     std::shared_ptr<erhe::scene::Node> mesh_node;
     sr->get_scene().for_each_node([&](const std::shared_ptr<erhe::scene::Node>& node) {

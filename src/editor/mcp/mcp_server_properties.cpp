@@ -78,7 +78,7 @@ auto find_grid(App_context& context, const std::size_t item_id, const std::strin
 // grids.
 auto resolve_item(App_context& context, const json& args, std::string& out_error) -> std::shared_ptr<erhe::Item_base>
 {
-    const std::size_t item_id    = args.value("item_id", std::size_t{0});
+    const std::size_t item_id    = get_integer(args, "item_id", std::size_t{0});
     const std::string item_name  = args.value("item_name", "");
     const std::string scene_name = args.value("scene_name", "");
 
