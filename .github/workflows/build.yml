@@ -57,7 +57,9 @@ jobs:
       CMAKE_C_COMPILER_LAUNCHER: ${{ matrix.ccache && 'ccache' || '' }}
       CMAKE_CXX_COMPILER_LAUNCHER: ${{ matrix.ccache && 'ccache' || '' }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: ${{ matrix.ccache_size || '600M' }}
+      CCACHE_MAXSIZE: ${{ matrix.ccache_size || '500M' }}
+      # Smaller files for the 10 GB that GitHub keeps
+      CCACHE_COMPRESSLEVEL: 10
       # The compiler of a new runner image has a new date and the same content.
       CCACHE_COMPILERCHECK: content
     # A step's `shell:` key does not accept ${{ }} expressions (no context,
@@ -135,6 +137,7 @@ jobs:
             build_dir: build_ninja_macos_vulkan
             config: Debug
             ccache: macos-vulkan
+            ccache_size: 800M
             save_dependencies: true
 
           # Visual Studio 2026 is preinstalled on the "windows-2025-vs2026"
@@ -287,27 +290,25 @@ jobs:
         run: ccache --show-stats
 
       # Also from a job that ran out of time: its next run then compiles less.
-      # Only a job that got as far as reading the cache saves one, so a run
-      # cancelled at its start does not replace a full cache by an empty one.
+      # Only a job that got as far as reading the cache replaces it, so a run
+      # cancelled at its start leaves the cache alone. The older ones go
+      # first: the caches of the repository are close to GitHub's 10 GB,
+      # past which it drops the dependency sources too.
+      - name: Remove the older compiler caches
+        if: always() && steps.ccache_restore.outcome == 'success' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key "ccache-${{ matrix.ccache }}-" --limit 100 --json id --jq '.[].id' |
+            while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true; done
+
       - name: Save compiler cache
-        id: ccache_save
         if: always() && steps.ccache_restore.outcome == 'success' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.ccache
           key: ccache-${{ matrix.ccache }}-${{ github.run_id }}
-
-      # So that the caches of the repository stay under GitHub's 10 GB, past
-      # which it drops the dependency sources too.
-      - name: Remove the older compiler caches
-        if: always() && steps.ccache_save.outcome == 'success'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --key "ccache-${{ matrix.ccache }}-" --limit 100 --json id,key \
-            --jq '.[] | select(.key != "ccache-${{ matrix.ccache }}-${{ github.run_id }}") | .id' |
-            while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true; done
 
       - name: Save dependency sources
         if: matrix.save_dependencies && steps.dependencies.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
