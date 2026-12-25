@@ -5927,10 +5927,10 @@ public:
             if (name == "scene.load_scene") {
                 std::string_view path_sv;
                 if (has_args && (args_obj.find_field_unordered("path").get_string().get(path_sv) == simdjson::SUCCESS)) {
-                    const std::filesystem::path path = erhe::file::get_configuration_path(erhe::file::from_string(std::string{path_sv}));
-                    log_startup->info("commands.json: scene.load_scene '{}'", erhe::file::to_string(path));
+                    const std::filesystem::path scene_path = erhe::file::get_configuration_path(erhe::file::from_string(std::string{path_sv}));
+                    log_startup->info("commands.json: scene.load_scene '{}'", erhe::file::to_string(scene_path));
                     m_app_message_bus->load_scene_file.queue_message(
-                        Load_scene_file_message{ .path = path }
+                        Load_scene_file_message{ .path = scene_path }
                     );
                 } else {
                     log_startup->warn("commands.json: scene.load_scene requires a string 'args.path'");
