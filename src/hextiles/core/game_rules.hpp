@@ -146,6 +146,11 @@ using Game_command = std::variant<
     Build_command
 >;
 
+constexpr int max_turn_order_count = 1000; // of one player in its turn, of those with is_free_order()
+
+// The rules bound how many moves, loads, shots, captures and disbands fit in a turn, but not how often a player can change its mind
+[[nodiscard]] auto is_free_order(const Game_command& command) -> bool;
+
 enum class Command_result : unsigned int {
     ok = 0,
     not_current_player,
@@ -195,7 +200,8 @@ enum class Command_result : unsigned int {
     unit_could_not_stay, // one in the hex could not be on the new terrain
     not_own_hex,         // only a demolition reaches a neighbor hex
     player_is_out, // can not resign
-    game_over
+    game_over,
+    order_limit_reached // by the host, not by the rules: see is_free_order()
 };
 
 [[nodiscard]] auto c_str(Command_result result) -> const char*;

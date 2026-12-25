@@ -78,7 +78,8 @@ constexpr std::array c_command_advice{
     Advice<Command_result>{Command_result::unit_could_not_stay,    "unit_could_not_stay",    "Move your ship out of the hex first."},
     Advice<Command_result>{Command_result::not_own_hex,            "not_own_hex",            "Give a direction only to a demolition: build <unit> demolition <direction>."},
     Advice<Command_result>{Command_result::player_is_out,          "player_is_out",          "There is nothing left to command."},
-    Advice<Command_result>{Command_result::game_over,              "game_over",              "Nothing can be commanded any more; note can still send a comment."}
+    Advice<Command_result>{Command_result::game_over,              "game_over",              "Nothing can be commanded any more; note can still send a comment."},
+    Advice<Command_result>{Command_result::order_limit_reached,    "order_limit_reached",    "Only move, load, unload, fire, capture and disband are left in this turn: use them or end_round."}
 };
 
 constexpr std::array c_tool_advice{
@@ -139,7 +140,7 @@ template <typename T, std::size_t Count>
     return Count == (static_cast<std::size_t>(last) + 1);
 }
 
-static_assert(is_complete(c_command_advice, Command_result::game_over));
+static_assert(is_complete(c_command_advice, Command_result::order_limit_reached));
 static_assert(is_complete(c_tool_advice,    Tool_error::not_sent));
 
 class Value_writer

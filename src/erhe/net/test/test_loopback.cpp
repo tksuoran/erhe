@@ -906,9 +906,11 @@ TEST_F(Connect_test, strangers_that_hold_handshakes_do_not_keep_others_out)
     ASSERT_TRUE(m_client.connect("127.0.0.1", m_port, make_key(1)));
     ASSERT_TRUE(poll_until([this]() { return m_server_events.size() == 1; }));
 
+    constexpr std::size_t                  held_count  = Connection_limits{}.handshakes_per_address;
+    static_assert(held_count < Connection_limits{}.handshakes);
     constexpr std::size_t                  extra_count = 3;
     std::vector<std::unique_ptr<Raw_peer>> strangers;
-    for (std::size_t i = 0; i < Server::max_handshake_count + extra_count; ++i) {
+    for (std::size_t i = 0; i < held_count + extra_count; ++i) {
         strangers.push_back(std::make_unique<Raw_peer>(m_port));
         m_server.poll(0); // the system holds a few connections only until the server accepts them
     }
@@ -927,6 +929,59 @@ TEST_F(Connect_test, strangers_that_hold_handshakes_do_not_keep_others_out)
     ASSERT_TRUE(poll_until([&received]() { return !received.empty(); }));
     EXPECT_EQ(received.front(), "still here");
     EXPECT_EQ(m_client_events, Events{"connected"});
+}
+
+// All of the addresses together, also when no address has too many
+TEST_F(Connect_test, the_unfinished_handshakes_of_all_addresses_are_limited)
+{
+    m_server.set_connection_limits(Connection_limits{.handshakes = 4, .handshakes_per_address = 100});
+    ASSERT_TRUE(m_server.listen("127.0.0.1", m_port, make_key(1)));
+    std::vector<std::unique_ptr<Raw_peer>> strangers;
+    for (std::size_t i = 0; i < 5; ++i) {
+        strangers.push_back(std::make_unique<Raw_peer>(m_port));
+        ASSERT_TRUE(poll_until([&]() -> bool { return (i < 4) || strangers.front()->is_closed_by_server(); })) << i;
+        m_server.poll(100);
+    }
+    poll_some_more();
+    EXPECT_FALSE(strangers[1]->is_closed_by_server());
+    EXPECT_FALSE(strangers[4]->is_closed_by_server());
+}
+
+TEST_F(Connect_test, connections_without_a_key_are_limited)
+{
+    class Case
+    {
+    public:
+        const char*       name;
+        Connection_limits limits;
+    };
+    constexpr std::size_t held_count = 6;
+    const std::vector<Case> cases{
+        {"of all addresses", Connection_limits{.connections = held_count}},
+        {"of one address",   Connection_limits{.connections_per_address = held_count}}
+    };
+    for (const Case& test_case : cases) {
+        SCOPED_TRACE(test_case.name);
+        const int port = find_free_port();
+        Server    server;
+        server.set_connection_limits(test_case.limits);
+        ASSERT_TRUE(server.listen("127.0.0.1", port));
+        std::vector<std::unique_ptr<Raw_peer>> peers;
+        for (std::size_t i = 0; i < held_count; ++i) {
+            peers.push_back(std::make_unique<Raw_peer>(port));
+            ASSERT_TRUE(poll_until([&]() -> bool { server.poll(1); return server.get_client_count() == peers.size(); }));
+        }
+        Raw_peer refused{port};
+        ASSERT_TRUE(poll_until([&]() -> bool { server.poll(1); return refused.is_closed_by_server(); }));
+        EXPECT_EQ(server.get_client_count(), held_count);
+        EXPECT_FALSE(peers.front()->is_closed_by_server()) << "who is there stays";
+
+        // A place that is free again can be taken
+        peers.erase(peers.begin());
+        ASSERT_TRUE(poll_until([&]() -> bool { server.poll(1); return server.get_client_count() == (held_count - 1); }));
+        peers.push_back(std::make_unique<Raw_peer>(port));
+        ASSERT_TRUE(poll_until([&]() -> bool { server.poll(1); return server.get_client_count() == held_count; }));
+    }
 }
 
 TEST_F(Connect_test, a_silent_peer_does_not_hold_a_tls_handshake)

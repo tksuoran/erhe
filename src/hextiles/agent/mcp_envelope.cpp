@@ -1,6 +1,7 @@
 #include "mcp_envelope.hpp"
 
 #include "command_batch.hpp"
+#include "json_reader.hpp"
 #include "line_reader.hpp"
 #include "moves_text.hpp"
 #include "protocol.hpp"
@@ -24,6 +25,7 @@ constexpr std::size_t max_center_text_length  = 32;
 constexpr std::size_t max_command_length      = 1024; // skip and sentry list many units
 constexpr std::size_t max_command_count       = 4 * max_batch_size; // up to here the tool itself tells how many are too many
 constexpr std::size_t max_name_text_length    = 64;
+constexpr int         max_line_depth          = 64; // a client can add fields of its own to a message
 
 constexpr std::array<const char*, 3> c_supported_versions = {"2025-06-18", "2025-03-26", "2024-11-05"};
 
@@ -322,6 +324,9 @@ auto Mcp_envelope::read_line(const std::string_view line) const -> Envelope_inpu
     const std::string_view::size_type first = line.find_first_not_of(" \t\r");
     if (first == std::string_view::npos) {
         return {}; // an empty line says nothing
+    }
+    if (is_too_deep(line, max_line_depth)) {
+        return Envelope_input{.reply = make_error("null", jsonrpc_invalid_request, fmt::format("The line has more than {} levels of brackets", max_line_depth))};
     }
     const json message = json::parse(line.begin(), line.end(), nullptr, false);
     if (message.is_discarded()) {

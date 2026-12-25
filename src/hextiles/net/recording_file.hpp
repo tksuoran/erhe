@@ -19,7 +19,9 @@ namespace hextiles {
 
 constexpr int           recording_format_version = 2;
 constexpr std::size_t   max_recording_header_size = 2 * 1024 * 1024; // bytes of the first line
-constexpr std::size_t   max_recording_line_size   = 64 * 1024;       // bytes of every other line
+constexpr std::size_t   max_recording_event_count = 4096;            // of one command
+constexpr std::size_t   max_recorded_event_size   = 320;             // bytes, each number with the most digits, without a battle
+constexpr std::size_t   max_recording_line_size   = (max_recording_event_count * max_recorded_event_size) + (64 * 1024); // bytes of every other line; the rest is for the command and its battle
 constexpr std::uint64_t max_recording_file_size   = 128ull * 1024 * 1024;
 constexpr std::size_t   max_recording_command_count = 2'000'000;
 constexpr const char*   c_recording_extension     = ".jsonl";
@@ -114,10 +116,12 @@ public:
 private:
     class File;
 
-    void write_line(const std::string& line, std::size_t limit);
+    void write_line (const std::string& line, std::size_t limit);
+    void write_bytes(std::string_view bytes); // unless the file would become larger than a reader takes
 
     std::unique_ptr<File> m_file;
     std::filesystem::path m_path;
+    std::uint64_t         m_size{0};
     std::string           m_error;
 };
 

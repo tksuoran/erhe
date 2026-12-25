@@ -3,6 +3,7 @@ add_executable(${_target}
     fake_router.cpp
     fake_router.hpp
     main.cpp
+    test_http_exchange.cpp
     test_local_address.cpp
     test_loopback.cpp
     test_port_mapping.cpp

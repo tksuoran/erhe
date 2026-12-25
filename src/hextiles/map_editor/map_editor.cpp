@@ -8,6 +8,7 @@
 
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/input_arguments.hpp"
+#include "erhe_file/damaged_file.hpp"
 #include "erhe_file/program_directories.hpp"
 
 #include <fmt/format.h>
@@ -94,7 +95,12 @@ Map_editor::Map_editor(
     File_read_stream file{erhe::file::get_resource_path("res/hextiles/map_new")};
 
     m_map = new Map{}; // TODO
-    m_map->read(file);
+    std::string error;
+    if (!m_map->read(tiles, file, error)) {
+        constexpr int new_map_size = 64;
+        m_map->reset(new_map_size, new_map_size);
+        erhe::file::add_file_notice(fmt::format("The map editor starts with an empty map: {}", error));
+    }
 
     commands.register_command(&m_map_hover_command);
     commands.register_command(&m_map_primary_brush_command);

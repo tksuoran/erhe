@@ -431,6 +431,15 @@ TEST_F(View_limits, the_counts_of_the_lists)
     expect_count("removed own units", static_cast<int>(view.own_units.size()), [this](View_update& changed, const int count) -> void {
         changed.removed_own_units.assign(static_cast<std::size_t>(count), infantry[0]);
     });
+    ASSERT_TRUE(view.known_terrain.city_names.empty());
+    expect_count("city names", max_city_count, [this](View_update& changed, const int count) -> void {
+        for (int i = 0; i < count; ++i) {
+            changed.city_names.push_back(City_name{.location = get_hex(i), .name = "Oulu"});
+        }
+    });
+    // Without a known one there is none to remove
+    ASSERT_TRUE(view.enemy_units.empty());
+    expect_count("removed enemy units", 0, [](View_update& changed, const int count) -> void { changed.removed_enemy_units.assign(static_cast<std::size_t>(count), 5); });
     // Of all battles of a view together
     expect_count("strikes", max_strike_count, [](View_update& changed, const int count) -> void {
         Known_event event{
@@ -454,6 +463,14 @@ TEST_F(View_limits, the_units_of_a_player_and_of_a_hex)
     expect_count("enemy units of a player", max_unit_count, [this](View_update& changed, const int count) -> void {
         for (int i = 0; i < count; ++i) {
             changed.enemy_units.push_back(Enemy_unit{.id = static_cast<unit_id_t>(1000 + i), .player = 1, .type = infantry_unit_type, .location = get_hex(319 - (i % 200))});
+        }
+    });
+    Unit new_infantry = *view.find_own_unit(infantry[0]);
+    expect_count("own units", max_unit_count - static_cast<int>(view.own_units.size()), [this, &new_infantry](View_update& changed, const int count) -> void {
+        for (int i = 0; i < count; ++i) {
+            new_infantry.id       = static_cast<unit_id_t>(1000 + i);
+            new_infantry.location = get_hex(319 - (i % 200));
+            changed.own_units.push_back(new_infantry);
         }
     });
     const auto add_stack = [](View_update& changed, const int count) -> void {

@@ -1,14 +1,10 @@
 #pragma once
 
-#include "erhe_verify/verify.hpp"
-
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <filesystem>
-#include <limits>
 #include <string>
-#include <vector>
 
 namespace hextiles {
 
@@ -31,34 +27,33 @@ private:
     std::string m_bytes;
 };
 
+// After the first failure everything reads as 0
 class File_read_stream
 {
 public:
     explicit File_read_stream(const std::filesystem::path& path);
-    explicit File_read_stream(const char* path);
     ~File_read_stream() noexcept;
+    File_read_stream(const File_read_stream&) = delete;
+    auto operator=(const File_read_stream&) -> File_read_stream& = delete;
 
-    void op(uint8_t&  v) const;
-    void op(uint16_t& v) const;
-    void op(uint32_t& v) const;
-    void op(int8_t&   v) const;
-    void op(int16_t&  v) const;
-    void op(int32_t&  v) const;
+    void op(uint8_t&  v);
+    void op(uint16_t& v);
+    void op(uint32_t& v);
+    void op(int8_t&   v);
+    void op(int16_t&  v);
+    void op(int32_t&  v);
 
-    template<typename T>
-    void op(const std::vector<T>& v)
-    {
-        uint32_t size_u32;
-        op(size_u32);
-        v.resize(size_u32);
-        v.shrink_to_fit();
-        for (auto& element : v) {
-            op(v);
-        }
-    }
+    [[nodiscard]] auto is_at_end() -> bool; // nothing is left to read
+
+    // Of the first failure, with the path; empty when all could be read
+    [[nodiscard]] auto get_error() const -> const std::string&;
 
 private:
-    FILE* m_file{nullptr}; // owning pointer
+    void read(void* data, std::size_t size);
+
+    std::filesystem::path m_path;
+    std::FILE*            m_file{nullptr}; // owning pointer
+    std::string           m_error;
 };
 
 } // namespace hextiles

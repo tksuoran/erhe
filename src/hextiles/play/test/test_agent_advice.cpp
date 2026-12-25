@@ -9,9 +9,9 @@ namespace hextiles::test {
 
 TEST(Agent_advice, every_refusal_and_every_error_has_a_name_and_an_advice)
 {
-    ASSERT_STREQ(c_str(static_cast<Command_result>(static_cast<unsigned int>(Command_result::game_over) + 1)), "?"); // it is the last one
+    ASSERT_STREQ(c_str(static_cast<Command_result>(static_cast<unsigned int>(Command_result::order_limit_reached) + 1)), "?"); // it is the last one
     std::set<std::string> names;
-    for (unsigned int i = 0; i <= static_cast<unsigned int>(Command_result::game_over); ++i) {
+    for (unsigned int i = 0; i <= static_cast<unsigned int>(Command_result::order_limit_reached); ++i) {
         const Command_result result = static_cast<Command_result>(i);
         EXPECT_TRUE(names.insert(get_name(result)).second) << get_name(result);
         EXPECT_GT(std::string{get_advice(result)}.size(), 10u) << get_name(result);

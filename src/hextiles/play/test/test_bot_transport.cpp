@@ -205,7 +205,8 @@ void play_crossing(const Map& map, const Game_parameters& parameters, const uint
 {
     Map              map;
     File_read_stream file{path};
-    map.read(file);
+    std::string      error;
+    EXPECT_TRUE(map.read(get_tiles(), file, error)) << error;
     return map;
 }
 

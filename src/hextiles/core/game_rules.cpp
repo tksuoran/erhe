@@ -373,8 +373,18 @@ auto c_str(const Command_result result) -> const char*
         case Command_result::not_own_hex:            return "Only a demolition reaches a neighbor hex; the rest is built where the unit stands";
         case Command_result::player_is_out:          return "The player is out of the game";
         case Command_result::game_over:              return "The game is over";
+        case Command_result::order_limit_reached:    return "The player has given as many orders as one turn allows";
         default:                                  return "?";
     }
+}
+
+auto is_free_order(const Game_command& command) -> bool
+{
+    return
+        std::holds_alternative<Rename_city_command   >(command) ||
+        std::holds_alternative<Set_production_command>(command) ||
+        std::holds_alternative<Set_mode_command      >(command) ||
+        std::holds_alternative<Build_command         >(command);
 }
 
 namespace {

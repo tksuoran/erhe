@@ -244,6 +244,14 @@ TEST_F(Untrusted_input, connections_that_do_not_join_are_limited_in_number_and_t
     ASSERT_TRUE(poll_until([&first]() -> bool { return first.is_closed(); }));
     join("Bob");
 
+    // Those of one address
+    open(Host_settings{.waiting_limit_per_address = 2, .join_timeout = std::chrono::hours{1}});
+    clients.clear();
+    join("Ann");
+    add_raw();
+    add_raw();
+    expect_refused(add_raw(), Refusal_reason::too_many_connections);
+
     open(Host_settings{.join_timeout = std::chrono::milliseconds{20}});
     clients.clear();
     join("Ann");
@@ -296,7 +304,7 @@ TEST_F(Untrusted_input, a_client_refuses_a_host_that_sends_something_else)
         {encode(Welcome_message{.token = make_test_token()}), lobby, start_text, encode(View_update{.shown = {Tile_coordinate{4, 0}}})},
         {encode(Welcome_message{.token = make_test_token()}), lobby, start_text, encode(Result_message{.request = 5})},
         {encode(Welcome_message{.token = make_test_token()}), lobby, start_text, encode(View_update{.turn = 0})},
-        {encode(Welcome_message{.token = make_test_token()}), lobby, start_text, encode(View_update{.own_units = {Unit{.id = 1, .player = 1, .type = 2, .carrier = 7}}})},
+        {encode(Welcome_message{.token = make_test_token()}), lobby, start_text, encode(View_update{.own_units = {Unit{.id = 1, .player = 1, .type = 2, .hit_points = 1, .carrier = 7}}})},
         {encode(Welcome_message{.token = make_test_token()}), lobby, start_text, encode(Away_message{.away_players = {2}})}, // has two players
         {encode(Welcome_message{.token = make_test_token()}), lobby, encode(Away_message{.away_players = {1}})},
         {encode(Welcome_message{.token = make_test_token()}), lobby, encode(Turn_limit_message{.seconds_left = 5})},              // not playing
@@ -457,20 +465,8 @@ TEST_F(Host_values, damage_below_zero_does_not_decide_the_size_of_a_buffer)
 {
     ASSERT_NO_FATAL_FAILURE(connect(fair_parameters, 0));
     ASSERT_FALSE(is_closed());
-    const int full = get_tiles().get_unit_type(infantry_unit_type).hit_points;
-    ASSERT_NO_FATAL_FAILURE(send_damage(-2'000'000, 2)); // a small one, so that the test can go on
-    if (is_closed()) {
-        return; // refused, as it has to be
-    }
-    ADD_FAILURE() << "damage below zero was taken";
-    EXPECT_LE(control.get_enemy_memory().get_hit_points(get_tiles(), 2, infantry_unit_type), full);
-    control.select_unit(1);
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
-    control.set_pointed_hex(Tile_coordinate{1, 2});
-    const std::chrono::duration<double> time = std::chrono::steady_clock::now() - start;
-    ASSERT_NE(control.get_attack_odds(), nullptr);
-    GTEST_LOG_(INFO) << "the odds took " << time.count() << " s, for a defender of " << control.get_attack_odds()->duel.defender.hit_points << " hit points";
-    EXPECT_LE(control.get_attack_odds()->duel.defender.hit_points, full);
+    ASSERT_NO_FATAL_FAILURE(send_damage(-2'000'000, 2));
+    EXPECT_TRUE(is_closed());
 }
 
 TEST_F(Host_values, damage_does_not_overflow)
@@ -490,12 +486,6 @@ TEST_F(Host_values, parameters_out_of_range_are_refused)
     parameters.technology_factor = std::numeric_limits<int>::max();
     ASSERT_NO_FATAL_FAILURE(connect(parameters, std::numeric_limits<int>::max()));
     EXPECT_TRUE(is_closed());
-    if (!is_closed()) {
-        // What the windows and the texts of an agent call; UBSan: signed integer overflow
-        const Player_view& view = *control.get_view();
-        static_cast<void>(get_usable_technology(view.technology, view.parameters.technology_factor));
-        static_cast<void>(get_production_time(get_tiles(), get_tiles().get_city_unit_type(4), infantry_unit_type, view.parameters.production_factor, 0));
-    }
 }
 
 TEST_F(Host_values, a_client_keeps_no_more_messages_than_a_game_can_have)

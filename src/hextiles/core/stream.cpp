@@ -1,6 +1,14 @@
 #include "stream.hpp"
 #include "core_log.hpp"
 
+#include "erhe_file/file.hpp"
+
+#include <fmt/format.h>
+
+#include <cerrno>
+#include <cstring>
+#include <system_error>
+
 namespace hextiles
 {
 
@@ -22,33 +30,52 @@ void Write_stream::append(const void* const data, const std::size_t size)
 }
 
 File_read_stream::File_read_stream(const std::filesystem::path& path)
+    : m_path{path}
 {
-    m_file = fopen(path.string().c_str(), "rb");
-    if (!m_file) {
-        log_stream->error("File open fail: {} - {}", path.string(), strerror(errno));
-        abort();
+#if defined(_WIN32)
+    m_file = _wfopen(path.c_str(), L"rb");
+#else
+    m_file = std::fopen(path.c_str(), "rb");
+#endif
+    if (m_file == nullptr) {
+        m_error = fmt::format("{} cannot be opened: {}", erhe::file::to_string(path), std::generic_category().message(errno));
+        log_stream->error("{}", m_error);
     }
 }
-
-File_read_stream::File_read_stream(const char* path)
-{
-    m_file = fopen(path, "rb");
-    if (!m_file) {
-        log_stream->error("File open fail: {} - {}", path, strerror(errno));
-        abort();
-    }
-}                                                                       
 
 File_read_stream::~File_read_stream() noexcept
 {
-    fclose(m_file);
+    if (m_file != nullptr) {
+        std::fclose(m_file);
+    }
 }
 
-void File_read_stream::op(uint8_t&  v) const { const auto read_count = fread(&v, 1, sizeof(uint8_t ), m_file); if (read_count != sizeof(uint8_t )) { log_stream->error("failed to read uint8_t "); } }
-void File_read_stream::op(uint16_t& v) const { const auto read_count = fread(&v, 1, sizeof(uint16_t), m_file); if (read_count != sizeof(uint16_t)) { log_stream->error("failed to read uint16_t"); } }
-void File_read_stream::op(uint32_t& v) const { const auto read_count = fread(&v, 1, sizeof(uint32_t), m_file); if (read_count != sizeof(uint32_t)) { log_stream->error("failed to read uint32_t"); } }
-void File_read_stream::op(int8_t&   v) const { const auto read_count = fread(&v, 1, sizeof(int8_t  ), m_file); if (read_count != sizeof(int8_t  )) { log_stream->error("failed to read int8_t  "); } }
-void File_read_stream::op(int16_t&  v) const { const auto read_count = fread(&v, 1, sizeof(int16_t ), m_file); if (read_count != sizeof(int16_t )) { log_stream->error("failed to read int16_t "); } }
-void File_read_stream::op(int32_t&  v) const { const auto read_count = fread(&v, 1, sizeof(int32_t ), m_file); if (read_count != sizeof(int32_t )) { log_stream->error("failed to read int32_t "); } }
+void File_read_stream::read(void* const data, const std::size_t size)
+{
+    if (m_error.empty() && (std::fread(data, 1, size, m_file) != size)) {
+        m_error = fmt::format("{} {}", erhe::file::to_string(m_path), (std::ferror(m_file) != 0) ? "cannot be read" : "is too short");
+        log_stream->error("{}", m_error);
+    }
+    if (!m_error.empty()) {
+        std::memset(data, 0, size);
+    }
+}
+
+void File_read_stream::op(uint8_t&  v) { read(&v, sizeof(v)); }
+void File_read_stream::op(uint16_t& v) { read(&v, sizeof(v)); }
+void File_read_stream::op(uint32_t& v) { read(&v, sizeof(v)); }
+void File_read_stream::op(int8_t&   v) { read(&v, sizeof(v)); }
+void File_read_stream::op(int16_t&  v) { read(&v, sizeof(v)); }
+void File_read_stream::op(int32_t&  v) { read(&v, sizeof(v)); }
+
+auto File_read_stream::is_at_end() -> bool
+{
+    return m_error.empty() && (std::fgetc(m_file) == EOF);
+}
+
+auto File_read_stream::get_error() const -> const std::string&
+{
+    return m_error;
+}
 
 } // namespace hextiles

@@ -3,6 +3,7 @@
 #include <chrono>
 #include <string>
 #include <system_error>
+#include <utility>
 
 namespace hextiles {
 
@@ -23,9 +24,11 @@ Terrain_set_watcher::~Terrain_set_watcher() noexcept
 
 void Terrain_set_watcher::watch(const std::filesystem::path& directory)
 {
+    File_states states = read_file_states(directory);
     const std::lock_guard<std::mutex> lock{m_mutex};
+    ++m_watch_count;
     m_directory  = directory;
-    m_reported   = read_file_states(directory);
+    m_reported   = std::move(states);
     m_previous   = m_reported;
     m_has_change = false;
 }
@@ -67,7 +70,14 @@ void Terrain_set_watcher::run()
 
     std::unique_lock<std::mutex> lock{m_mutex};
     while (!m_stop_condition.wait_for(lock, interval, [this]() -> bool { return m_stop; })) {
-        File_states states = read_file_states(m_directory);
+        const std::filesystem::path directory   = m_directory;
+        const std::uint64_t         watch_count = m_watch_count;
+        lock.unlock(); // a slow disk must not hold up a frame
+        File_states states = read_file_states(directory);
+        lock.lock();
+        if (m_watch_count != watch_count) {
+            continue; // the look was at the directory before
+        }
         // Two equal looks: the program that saves has finished writing
         if ((states == m_previous) && (states != m_reported)) {
             m_reported   = states;

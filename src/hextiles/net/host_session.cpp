@@ -134,6 +134,13 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
             return Host_result::no_key;
         }
     }
+    // Each player and each place to wait twice: a connection that ends, or that the player lost, stays for a moment
+    m_server.set_connection_limits(
+        erhe::net::Connection_limits{
+            .connections             = 2 * (settings.player_limit + settings.waiting_limit),
+            .connections_per_address = 2 * (settings.player_limit + settings.waiting_limit_per_address)
+        }
+    );
     const bool is_listening = m_key.has_value()
         ? m_server.listen(settings.address.c_str(), settings.port, m_key.value())
         : m_server.listen(settings.address.c_str(), settings.port);
@@ -501,19 +508,21 @@ auto Host_session::get_view() const -> const Player_view*
 
 void Host_session::on_connected(const erhe::net::Connection_id connection, const std::string& address)
 {
-    const int waiting_count = static_cast<int>(
-        std::count_if(
-            m_peers.begin(),
-            m_peers.end(),
-            [](const Peer& peer) -> bool { return !peer.has_joined; }
-        )
-    );
+    int waiting_count         = 0;
+    int waiting_address_count = 0;
+    for (const Peer& peer : m_peers) {
+        if (!peer.has_joined) {
+            ++waiting_count;
+            waiting_address_count += (peer.address == address) ? 1 : 0;
+        }
+    }
     log_session->info("Connection from {}", address);
     Peer& peer = m_peers.emplace_back();
     peer.connection    = connection;
+    peer.address       = address;
     peer.last_heard    = now();
     peer.join_deadline = peer.last_heard + m_settings.join_timeout;
-    if (waiting_count >= m_settings.waiting_limit) {
+    if ((waiting_count >= m_settings.waiting_limit) || (waiting_address_count >= m_settings.waiting_limit_per_address)) {
         refuse(peer, Refusal_reason::too_many_connections);
     }
 }
@@ -988,6 +997,7 @@ void Host_session::on_turn_changed()
     m_seats[state.current_player].sent_command = false;
     for (Seat& seat : m_seats) {
         seat.turn_message_count = 0;
+        seat.turn_order_count   = 0;
     }
     m_clock_turn   = state.turn;
     m_clock_player = state.current_player;
@@ -1036,11 +1046,17 @@ void Host_session::run_turn_limit()
 
 void Host_session::execute_command(const int player, const uint32_t request, const Game_command& command)
 {
-    const Command_result result = run_command(player, Command_issuer::player, command);
+    Seat&                seat           = m_seats[player];
+    const bool           is_counted     = is_free_order(command);
+    const bool           is_over_budget = is_counted && (seat.turn_order_count >= max_turn_order_count);
+    const Command_result result         = is_over_budget ? Command_result::order_limit_reached : run_command(player, Command_issuer::player, command);
+    if (is_counted && (result == Command_result::ok)) {
+        ++seat.turn_order_count; // an order never ends the turn
+    }
     if (is_local(player)) {
         report_result(request, result);
     } else {
-        m_seats[player].waiting_results.push_back(Result_message{.request = request, .result = result});
+        seat.waiting_results.push_back(Result_message{.request = request, .result = result});
         send_results(player);
     }
 }

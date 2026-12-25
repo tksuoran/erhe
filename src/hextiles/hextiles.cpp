@@ -54,7 +54,6 @@
 #include "erhe_version/version.hpp"
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -218,7 +217,7 @@ public:
 
         m_window.register_redraw_callback(
             [this](){
-                if (m_in_tick.load()) {
+                if (m_in_tick) {
                     return;
                 }
                 if ((m_last_window_width < 1) || (m_last_window_height < 1)) {
@@ -228,7 +227,7 @@ public:
                     (m_last_window_width  != m_window.get_width()) ||
                     (m_last_window_height != m_window.get_height())
                 ) {
-                    m_request_resize_pending.store(true);
+                    m_request_resize_pending = true;
                     m_last_window_width  = m_window.get_width();
                     m_last_window_height = m_window.get_height();
                 }
@@ -264,8 +263,8 @@ public:
     int               m_last_window_height    {0};
     uint32_t          m_swapchain_width       {0};
     uint32_t          m_swapchain_height      {0};
-    std::atomic<bool> m_request_resize_pending{false};
-    std::atomic<bool> m_in_tick              {false};
+    bool              m_request_resize_pending{false};
+    bool              m_in_tick               {false}; // the redraw callback comes from the thread of the window events, also inside of a tick
 
     auto on_window_resize_event(const erhe::window::Input_event& input_event) -> bool override
     {
@@ -299,7 +298,6 @@ public:
                                                                      : Frame_activity::active;
     }
 
-    std::mutex m_mutex;
     [[nodiscard]] auto run() -> int
     {
         if (!m_options.script_path.empty()) {
@@ -348,7 +346,7 @@ public:
                 static_cast<void>(this->dispatch_input_event(input_event));
             }
             if (m_window_resize_event.has_value()) {
-                m_request_resize_pending.store(true);
+                m_request_resize_pending = true;
                 m_window_resize_event.reset();
                 m_last_window_width  = m_window.get_width();
                 m_last_window_height = m_window.get_height();
@@ -640,8 +638,7 @@ public:
 
     void tick(float dt_s, int64_t timestamp_ns)
     {
-        m_in_tick.store(true);
-        std::lock_guard<std::mutex> lock{m_mutex};
+        m_in_tick = true;
 
         // Also when nothing is rendered: the other players go on
         m_menu_window.get_game().update(static_cast<double>(timestamp_ns) / 1'000'000'000.0);
@@ -649,7 +646,7 @@ public:
         if (m_frame_activity == Frame_activity::hidden) {
             m_imgui_windows.process_events(dt_s, timestamp_ns); // the loss of the focus, for example
             m_commands.tick(timestamp_ns, m_window.get_input_events());
-            m_in_tick.store(false);
+            m_in_tick = false;
             return;
         }
 
@@ -659,9 +656,9 @@ public:
         const erhe::graphics::Frame_begin_info frame_begin_info{
             .resize_width   = static_cast<uint32_t>(m_last_window_width),
             .resize_height  = static_cast<uint32_t>(m_last_window_height),
-            .request_resize = m_request_resize_pending.load()
+            .request_resize = m_request_resize_pending
         };
-        m_request_resize_pending.store(false);
+        m_request_resize_pending = false;
 
         // Allocate this frame's command buffer + drive the swapchain through
         // it (acquire + per-slot acquire/present semaphore setup).
@@ -726,7 +723,7 @@ public:
 
         const bool end_frame_ok = m_graphics_device.end_frame();
         ERHE_VERIFY(end_frame_ok);
-        m_in_tick.store(false);
+        m_in_tick = false;
     }
 
     auto on_window_close_event(const erhe::window::Input_event&) -> bool override

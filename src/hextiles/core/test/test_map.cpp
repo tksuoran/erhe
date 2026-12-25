@@ -120,13 +120,51 @@ TEST(Map, the_written_bytes_are_read_back)
     map.write(stream);
     const std::filesystem::path path = std::filesystem::path{testing::TempDir()} / "hextiles_map_written.bin";
     ASSERT_TRUE(erhe::file::write_file_via_temp(path, stream.get_bytes()));
-    Map read_map;
+    Map         read_map;
+    std::string error;
     {
-        File_read_stream read_stream{path.string()};
-        read_map.read(read_stream);
+        File_read_stream read_stream{path};
+        EXPECT_TRUE(read_map.read(get_tiles(), read_stream, error)) << error;
     }
     EXPECT_TRUE(read_map == map);
     std::filesystem::remove(path);
+}
+
+TEST(Map, a_file_that_is_no_map_is_refused_and_the_map_stays)
+{
+    const std::filesystem::path path = std::filesystem::path{testing::TempDir()} / "hextiles_map_refused.bin";
+    const Map                   old  = make_map(6, 4, Terrain_default);
+    const auto find_error = [&path, &old](const std::string& bytes) -> std::string {
+        EXPECT_TRUE(erhe::file::write_file_via_temp(path, bytes));
+        Map              map = old;
+        std::string      error;
+        File_read_stream stream{path};
+        EXPECT_EQ(map.read(get_tiles(), stream, error), error.empty());
+        EXPECT_EQ(map == old, !error.empty());
+        return error;
+    };
+    const auto make_bytes = [](const std::vector<uint16_t>& values) -> std::string {
+        Write_stream stream;
+        for (const uint16_t value : values) {
+            stream.op(value);
+        }
+        return stream.get_bytes();
+    };
+    EXPECT_EQ(find_error(make_bytes({1, 2, 5, 0, 6, 0})), "");
+    EXPECT_NE(find_error(make_bytes({1, 2, 5, 0, 6})).find("too short"), std::string::npos);
+    EXPECT_NE(find_error(make_bytes({1})).find("too short"), std::string::npos);
+    EXPECT_NE(find_error(make_bytes({1, 2, 5, 0, 6, 0, 0})).find("longer"), std::string::npos);
+    EXPECT_NE(find_error(make_bytes({0, 2})).find("0 x 2"), std::string::npos);
+    EXPECT_NE(find_error(make_bytes({161, 160})).find("161 x 160"), std::string::npos);
+    EXPECT_NE(find_error(make_bytes({1, 1, 60000, 0})).find("60000"), std::string::npos);
+    std::filesystem::remove(path);
+
+    Map              map = old;
+    std::string      error;
+    File_read_stream missing{path};
+    EXPECT_FALSE(map.read(get_tiles(), missing, error));
+    EXPECT_NE(error.find("cannot be opened"), std::string::npos) << error;
+    EXPECT_TRUE(map == old);
 }
 
 } // namespace hextiles::test

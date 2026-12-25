@@ -14,10 +14,6 @@
 #include <cstdint>
 #include <utility>
 
-#if !defined(ERHE_OS_WINDOWS)
-#   include <signal.h>
-#endif
-
 namespace erhe::net {
 
 namespace {
@@ -45,17 +41,6 @@ constexpr std::chrono::milliseconds shortest_wait{250};
         closenatpmp(&nat_pmp);
     }
     return ((result == 0) && (address.s_addr != 0)) ? std::optional<in_addr>{address} : std::nullopt;
-}
-
-// Blocked for the thread, a write to a closed connection is an error result; httplib has no flag for it
-void block_broken_pipe_signal()
-{
-#if !defined(ERHE_OS_WINDOWS)
-    sigset_t signals;
-    sigemptyset(&signals);
-    sigaddset(&signals, SIGPIPE);
-    pthread_sigmask(SIG_BLOCK, &signals, nullptr);
-#endif
 }
 
 // What the router has opened for the port of this computer
@@ -351,7 +336,6 @@ auto Port_mapping::wait_for_stop(const std::chrono::milliseconds time) -> bool
 
 void Port_mapping::run()
 {
-    block_broken_pipe_signal();
     std::unique_lock<std::mutex> lock{m_mutex};
     for (;;) {
         m_changed.wait(lock, [this]() -> bool { return m_wanted.has_value() || m_is_ending; });

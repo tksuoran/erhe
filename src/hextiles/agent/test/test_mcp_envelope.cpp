@@ -87,6 +87,20 @@ TEST(Mcp_envelope, malformed_lines_get_errors_with_a_null_id)
     EXPECT_EQ(parse(envelope.read_too_long_line().reply)["error"]["code"], jsonrpc_invalid_request);
 }
 
+TEST(Mcp_envelope, a_line_has_a_limited_depth)
+{
+    const Mcp_envelope envelope;
+    const auto make_ping = [](const std::size_t depth) -> std::string {
+        return R"({"jsonrpc":"2.0","id":5,"method":"ping","params":)" + std::string(depth, '[') + std::string(depth, ']') + "}";
+    };
+    EXPECT_EQ(parse(envelope.read_line(make_ping(63)).reply)["id"], 5); // the object of the message is one level
+    const json refused = parse(envelope.read_line(make_ping(64)).reply);
+    EXPECT_EQ(refused["error"]["code"], jsonrpc_invalid_request);
+    EXPECT_TRUE(refused["id"].is_null());
+    // Brackets in a string are text
+    EXPECT_EQ(parse(envelope.read_line(R"({"jsonrpc":"2.0","id":5,"method":"ping","params":[")" + std::string(100, '[') + "\"]}").reply)["id"], 5);
+}
+
 TEST(Mcp_envelope, an_unknown_method_is_an_error_only_with_an_id)
 {
     const Mcp_envelope envelope;

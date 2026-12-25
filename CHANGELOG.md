@@ -11,6 +11,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 ### Added
 
 - `erhe::file`: `write_file_via_temp()` gives the reason of a failure in `out_error`, keeps the permissions of the target and follows a symbolic link; `replace_file_with_temp()` is its last step for a writer that makes its own temporary file (`doc/erhe/file.md` "Writing a file").
+- `erhe::file`: `write_private_file()` writes a file that only the user can read (`doc/erhe/file.md` "Writing a file").
+- `erhe::net`: `Server::set_connection_limits()` takes `Connection_limits`: unfinished handshakes and connections, of all and of one address (`doc/erhe/net.md` "Limits of a server").
 - `erhe::file`: `damaged_file.hpp`: `report_damaged_file()` keeps a copy of a damaged file and tells it; `add_file_notice()`, `get_file_notice()` and `dismiss_file_notice()` are the texts that a program shows (`doc/erhe/file.md` "Damaged files").
 - `erhe::file`: `list_directory()` lists a directory without an exception; `initialize_logging(configuration_path)` also reads the log levels of the program.
 - `erhe::commands`: `Command::is_key_fallback()` makes the key bindings of a command dispatch after those of all others (`doc/erhe/commands.md` "Binding model").
@@ -50,6 +52,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::file`: `write_file_via_temp()`, `write_files_via_temp()` and `replace_file_with_temp()` put the new file on the disk before the rename, so a power cut leaves the old or the new one.
+- `erhe::log`: `Store_log_sink::get_serial()` locks the mutex of the sink and is no longer `const`.
+- `erhe::net`: `Server::disconnect()` and `Client::disconnect()` have one deadline, counted from the first call, also for a peer that keeps sending; a request of `Port_mapping` has 3 seconds from the connect to the last byte, and ends when the object is destroyed.
 - `erhe::codegen`: `load_config()` reports a damaged file and keeps a copy of it, and reads nothing from text that is not well formed; `save_config()` is `[[nodiscard]]` (`doc/erhe/codegen.md` "Damaged configuration files").
 - `erhe::imgui`: `Imgui_host` writes the layout file itself, through a temporary file; `io.IniFilename` is always null.
 - `erhe::log`: `load_log_configuration()` returns whether the whole text could be read.
@@ -57,6 +62,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::net`: `Server::max_handshake_count`; use `Server::set_connection_limits()`.
 - `erhe::file`: `write_file()`, which truncated the target before it wrote; use `write_file_via_temp()`.
 
 ### Fixed

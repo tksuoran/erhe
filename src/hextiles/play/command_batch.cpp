@@ -658,7 +658,12 @@ auto Command_batch::send(const Game_command& command) -> Progress
 
 auto Command_batch::send_step() -> Progress
 {
-    const Unit& unit = *m_control.get_view()->find_own_unit(m_steps->unit);
+    const Unit* const own_unit = m_control.get_view()->find_own_unit(m_steps->unit);
+    if (own_unit == nullptr) { // the host can send a view between two steps, for example after a lost connection
+        succeed(fmt::format("{} is lost; the last {} steps were not made", to_unit_text(m_steps->unit), m_steps->directions.size() - m_steps->next));
+        return Progress::go_on;
+    }
+    const Unit& unit = *own_unit;
     m_steps->target = m_control.get_known_state().map.neighbor(unit.location, m_steps->directions[m_steps->next]);
     if ((unit.carrier != no_unit_id) && (m_steps->next == 0)) {
         return send(Unload_command{.unit = unit.id, .target = m_steps->target});
