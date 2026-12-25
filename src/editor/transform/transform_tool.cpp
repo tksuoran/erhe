@@ -1,4 +1,4 @@
-﻿#include "transform/transform_tool.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "brushes/brush_tool.hpp"
 #include "transform/channel_locks.hpp"

@@ -402,7 +402,7 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
 
     if (s_window_count == 0) {
         if (glfwInit() != GLFW_TRUE) {
-            fputs("Failed to initialize GLFW\n", stderr);
+            log_window->error("Failed to initialize GLFW");
             return false;
         }
     }

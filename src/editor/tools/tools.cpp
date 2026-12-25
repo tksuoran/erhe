@@ -1,4 +1,4 @@
-﻿#include "tools/tools.hpp"
+#include "tools/tools.hpp"
 
 #include "app_context.hpp"
 #include "app_message_bus.hpp"

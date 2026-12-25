@@ -60,12 +60,12 @@ public:
         }
         const glm::vec3   extent     = box.max - box.min;
         const std::size_t count      = end - begin;
-        const bool        small      = (extent.x <= m_max_extent) && (extent.y <= m_max_extent) && (extent.z <= m_max_extent);
+        const bool        fits       = (extent.x <= m_max_extent) && (extent.y <= m_max_extent) && (extent.z <= m_max_extent);
         const bool        few        = count <= m_max_triangles;
         const bool        splittable = (count >= 2) && ((extent.x > 0.0f) || (extent.y > 0.0f) || (extent.z > 0.0f));
         const uint32_t    node_index = static_cast<uint32_t>(m_out.nodes.size());
         m_out.nodes.push_back(Piece_partition::Node{});
-        if ((small && few) || !splittable) {
+        if ((fits && few) || !splittable) {
             const uint32_t piece = static_cast<uint32_t>(m_out.piece_count++);
             m_out.nodes[node_index] = Piece_partition::Node{.axis = 3u, .piece = piece};
             for (std::size_t i = begin; i < end; ++i) {

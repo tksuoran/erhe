@@ -40,14 +40,13 @@ py -3 scripts/setup_renderdoc_mcp.py --skip-build   # rewire an already-built fo
 py -3 scripts/setup_renderdoc_mcp.py --help         # options (paths, port, skips)
 ```
 
-**`--renderdoc-dir` is the flag you almost always need.** It defaults to
-`D:\renderdoc` on Windows (`<erhe>/../renderdoc` elsewhere) -- one machine's
-checkout location, not a convention. Point it at your own clone, or every step
-below silently wires up a path that does not exist:
+`--renderdoc-dir` names the fork checkout. It defaults to `<erhe>/../renderdoc`;
+pass it when your clone is elsewhere, or every step below wires up a path that
+does not exist:
 
 ```sh
 py -3 scripts/setup_renderdoc_mcp.py --skip-clone --skip-build \
-    --renderdoc-dir C:\git\tksuoran\renderdoc
+    --renderdoc-dir <renderdoc clone>
 ```
 
 That one command does steps 1, 3 and the schema capture: it writes
@@ -66,7 +65,7 @@ In `config/editor/erhe_graphics.json`:
 ```json
 "renderdoc_capture_support": true,
 "renderdoc_library_path_override_enable": true,
-"renderdoc_library_path_override": "D:\\renderdoc\\x64\\Development\\renderdoc.dll",
+"renderdoc_library_path_override": "<renderdoc clone>\\x64\\Development\\renderdoc.dll",
 ```
 
 `renderdoc_capture_support` makes erhe load the RenderDoc in-application API at
@@ -79,9 +78,8 @@ DLL: a target-control connection is version-sensitive, so the editor's in-app
 layer and the connecting `qrenderdoc` have to be the **same build**.
 
 This path is machine-specific -- an absolute path into your local clone/build of
-the fork ([`tksuoran/renderdoc`](https://github.com/tksuoran/renderdoc)). The
-`D:\renderdoc\...` paths throughout this doc are just this machine's checkout
-location; substitute your own. The setup script writes both for you.
+the fork ([`tksuoran/renderdoc`](https://github.com/tksuoran/renderdoc)), written
+`<renderdoc clone>` in this document. The setup script writes both for you.
 
 > **`config/editor/erhe_graphics.json` is a temporary local change -- keep it out
 > of commits.**
@@ -113,7 +111,7 @@ capture layer* win over the stock install (see the next section). Confirm it too
 effect in `logs/log.txt`:
 
 ```
-[erhe.window.renderdoc] RenderDoc: override library 'D:\renderdoc\x64\Development\renderdoc.dll' active, VK_IMPLICIT_LAYER_PATH='D:\renderdoc\x64\Development'
+[erhe.window.renderdoc] RenderDoc: override library '<renderdoc clone>\x64\Development\renderdoc.dll' active, VK_IMPLICIT_LAYER_PATH='<renderdoc clone>\x64\Development'
 ```
 
 ### 2. Layer coexistence (fork 1.46 vs stock 1.45) -- why it doesn't `__debugbreak`
@@ -172,7 +170,7 @@ tears down a `qrenderdoc` the proxy itself launched.
 In `.mcp.json` (project-local, uncommitted):
 
 ```json
-"renderdoc": { "command": "py", "args": ["-3", "D:/alt/erhe/scripts/renderdoc_mcp_proxy.py"] }
+"renderdoc": { "command": "py", "args": ["-3", "<erhe clone>/scripts/renderdoc_mcp_proxy.py"] }
 ```
 
 If you previously ran `claude mcp add --transport http renderdoc ...`, remove it
@@ -193,7 +191,7 @@ proxy's own management tools (`renderdoc_launch`, `renderdoc_status`,
 once it is generated.
 
 The proxy honors these environment overrides (defaults shown):
-`ERHE_RENDERDOC_QRENDERDOC=D:\renderdoc\x64\Development\qrenderdoc.exe`,
+`ERHE_RENDERDOC_QRENDERDOC=<erhe>\..\renderdoc\x64\Development\qrenderdoc.exe`,
 `ERHE_RENDERDOC_MCP_HOST=127.0.0.1`, `ERHE_RENDERDOC_MCP_PORT=7398`,
 `ERHE_RENDERDOC_LAUNCH_TIMEOUT=60`.
 
@@ -219,7 +217,7 @@ this checklist (or just re-run the setup script with `--skip-clone --skip-build`
   A quick check:
 
   ```powershell
-  Get-Item C:\git\tksuoran\renderdoc\x64\Development\renderdoc.dll,
+  Get-Item <renderdoc clone>\x64\Development\renderdoc.dll,
            "C:\Program Files\RenderDoc\renderdoc.dll" |
       Select-Object FullName, @{n='Ver';e={$_.VersionInfo.FileVersion}}
   ```
@@ -253,7 +251,7 @@ not pay the cold-start delay) and `mcp__renderdoc__renderdoc_status` to confirm.
 You only need the manual command below for the HTTP-fallback path:
 
 ```powershell
-Start-Process "D:\renderdoc\x64\Development\qrenderdoc.exe" -ArgumentList "--mcp-server","--mcp-port","7398"
+Start-Process "<renderdoc clone>\x64\Development\qrenderdoc.exe" -ArgumentList "--mcp-server","--mcp-port","7398"
 ```
 
 It listens on `127.0.0.1:7398`. Sanity-check the handshake:
@@ -323,7 +321,7 @@ ran-but-wrote-black.
 1. Edit the source.
 2. `mcp__visualstudio__debugger_stop`
 3. `mcp__visualstudio__build_project`
-   `projectName=D:\alt\erhe\build_vs2026_vulkan\src\editor\editor.vcxproj`, then
+   `projectName=<erhe clone>\build_vs2026_vulkan\src\editor\editor.vcxproj`, then
    poll `mcp__visualstudio__build_status` until `State=="Done"` /
    `FailedProjects==0` (confirm with the `editor.exe` mtime -- `build_status` can
    read `Done` from the previous build for a moment).
@@ -420,7 +418,7 @@ fix -> prove cycle was driven from the agent via these two MCP servers.
   relative to what the editor shows after bloom+tonemap. Read the **stats**, don't
   judge brightness by the PNG.
 - **`save_texture` path escaping.** Pass the `path` with forward slashes
-  (`D:/alt/erhe/logs/x.png`); back-to-back backslashes in a hand-built JSON string
+  (`<erhe clone>/logs/x.png`); back-to-back backslashes in a hand-built JSON string
   can collapse and write to a mangled path. The parent directory must already
   exist and `overwrite:true` is required to replace a file.
 - **`build_status` can read stale `Done`.** The VS build is async; confirm the
