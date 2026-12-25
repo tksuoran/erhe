@@ -19768,9 +19768,12 @@ def click_menu_path(editor, window_prefix, labels):
 
 
 def close_menus(editor):
+    def closed():
+        return not popup_open(editor) and not any(w.get("name", "").find("###Menu_") >= 0 and w.get("active") and not w.get("hidden")
+                                                  for w in editor.call("get_imgui_windows").get("windows", []))
     for _ in range(4):
-        if not popup_open(editor) and not any(w.get("name", "").find("###Menu_") >= 0 and w.get("active") and not w.get("hidden")
-                                              for w in editor.call("get_imgui_windows").get("windows", [])):
+        # A menu whose entry was chosen is listed for a frame more; an Escape then would clear the selection.
+        if wait_until(editor, closed, frames=3):
             return
         editor.call("key_press", {"key": "escape"})
         editor.wait_frames()
