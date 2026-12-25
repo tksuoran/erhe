@@ -566,12 +566,35 @@ auto Scene_view::is_behind_ui_quad(const glm::vec3& position) const -> bool
     if (!m_context.OpenXR) {
         return is_pointer_on_hotbar();
     }
-    const Hover_entry&             quad      = m_hover_entries[Hover_entry::rendertarget_slot];
+    const std::optional<float> quad_distance = get_ui_quad_distance();
+    const std::optional<float> distance      = get_front_distance(Hover_entry{.valid = true, .position = position});
+    return quad_distance.has_value() && distance.has_value() && (quad_distance.value() < distance.value());
+}
+
+auto Scene_view::get_ui_quad_distance() const -> std::optional<float>
+{
+    return m_context.OpenXR ? get_front_distance(m_hover_entries[Hover_entry::rendertarget_slot]) : std::nullopt;
+}
+
+auto Scene_view::get_front_distance(const Hover_entry& entry) const -> std::optional<float>
+{
     const std::optional<glm::vec3> origin    = get_control_ray_origin_in_world();
     const std::optional<glm::vec3> direction = get_control_ray_direction_in_world();
-    return
-        quad.valid && quad.position.has_value() && origin.has_value() && direction.has_value() &&
-        (glm::dot(quad.position.value() - origin.value(), direction.value()) < glm::dot(position - origin.value(), direction.value()));
+    if (!entry.valid || !entry.position.has_value() || !origin.has_value() || !direction.has_value()) {
+        return std::nullopt;
+    }
+    return entry.front_distance.has_value()
+        ? entry.front_distance
+        : std::optional<float>{glm::dot(entry.position.value() - origin.value(), direction.value())};
+}
+
+auto Scene_view::is_analytic_drag_held() const -> bool
+{
+    return std::any_of(
+        m_context.analytic_hover_providers.begin(),
+        m_context.analytic_hover_providers.end(),
+        [this](const Analytic_hover_provider* const provider) -> bool { return provider->is_analytic_drag_held(*this); }
+    );
 }
 
 auto Scene_view::get_camera_viewport() const -> erhe::math::Viewport
@@ -652,24 +675,21 @@ void Scene_view::update_hover_with_analytic_tools()
 {
     const std::optional<glm::vec3> origin_opt    = get_control_ray_origin_in_world();
     const std::optional<glm::vec3> direction_opt = get_control_ray_direction_in_world();
-    const bool is_drag_held = std::any_of(
-        m_context.analytic_hover_providers.begin(),
-        m_context.analytic_hover_providers.end(),
-        [this](const Analytic_hover_provider* const provider) -> bool { return provider->is_analytic_drag_held(*this); }
-    );
-    const bool is_covered = is_pointer_on_hotbar() && !is_drag_held;
+    const bool is_drag_held = is_analytic_drag_held();
+    const bool is_covered   = is_pointer_on_hotbar() && !is_drag_held;
     if (!origin_opt.has_value() || !direction_opt.has_value() || is_covered) {
         for (Analytic_hover_provider* provider : m_context.analytic_hover_providers) {
             provider->clear_analytic_hover(*this);
         }
         return;
     }
+    const std::optional<float> quad_distance = is_drag_held ? std::nullopt : get_ui_quad_distance();
     for (Analytic_hover_provider* provider : m_context.analytic_hover_providers) {
         std::optional<Hover_entry> entry = provider->pick_analytic_hover(*this, origin_opt.value(), direction_opt.value());
         if (!entry.has_value()) {
             continue;
         }
-        if (!is_drag_held && is_behind_ui_quad(entry->position.value())) {
+        if (quad_distance.has_value() && (quad_distance.value() < get_front_distance(entry.value()).value_or(0.0f))) {
             provider->clear_analytic_hover(*this);
             continue;
         }

@@ -638,6 +638,7 @@ private:
     bool                                m_box_face_hover_active   {false};
     // World-space grab point from the analytic handle pick (Handle_visualizations::pick).
     glm::vec3                           m_pick_position          {0.0f};
+    float                               m_pick_front_t           {0.0f}; // Handle_pick::front_t
     // Control-ray intersections with the rotation sphere this frame
     // (independent of the handle pick): the XR controller ray recolors at
     // the entry and stops at the exit when no visible handle is in front.

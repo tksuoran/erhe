@@ -977,6 +977,8 @@ void Headset_view::update_pointer_context_from_controller()
 {
     ERHE_PROFILE_FUNCTION();
 
+    m_hovered_quad_view = nullptr;
+
     erhe::xr::Xr_actions*     left_actions   = m_headset->get_actions_left();
     erhe::xr::Xr_actions*     right_actions  = m_headset->get_actions_right();
     erhe::xr::Xr_action_pose* left_aim_pose  = (left_actions  != nullptr) ? left_actions ->aim_pose : nullptr;
@@ -1046,6 +1048,7 @@ void Headset_view::update_quad_layer_hover()
     if (!origin_opt.has_value() || !direction_opt.has_value()) {
         return;
     }
+    float nearest_distance{std::numeric_limits<float>::max()};
     for (Quad_view* quad_view : m_quad_views) {
         if ((quad_view == nullptr) || !quad_view->is_quad_visible()) {
             continue;
@@ -1053,6 +1056,11 @@ void Headset_view::update_quad_layer_hover()
         const std::optional<glm::vec3> hit_position = quad_view->intersect_ray(origin_opt.value(), direction_opt.value());
         if (!hit_position.has_value()) {
             continue;
+        }
+        const float distance = glm::dot(hit_position.value() - origin_opt.value(), direction_opt.value());
+        if (distance < nearest_distance) {
+            nearest_distance    = distance;
+            m_hovered_quad_view = quad_view;
         }
         // Mesh-less entry: the quad layer is not a scene mesh. Consumers of
         // the rendertarget slot null-check scene_mesh_weak; the ones that
@@ -1080,6 +1088,25 @@ void Headset_view::unregister_quad_view(Quad_view* quad_view)
         std::remove(m_quad_views.begin(), m_quad_views.end(), quad_view),
         m_quad_views.end()
     );
+    if (m_hovered_quad_view == quad_view) {
+        m_hovered_quad_view = nullptr;
+    }
+}
+
+auto Headset_view::is_quad_view_covered(const Rendertarget_view& quad_view) const -> bool
+{
+    if (is_analytic_drag_held()) {
+        return true;
+    }
+    if (m_hovered_quad_view == nullptr) {
+        return false;
+    }
+    if (m_hovered_quad_view != &quad_view) {
+        return true;
+    }
+    // update_hover_with_analytic_tools() has left out what is behind the quad.
+    const Hover_entry& tool = get_hover(Hover_entry::tool_slot);
+    return tool.valid && (tool.analytic_provider != nullptr);
 }
 
 void Headset_view::update_id_render(erhe::graphics::Command_buffer& command_buffer)

@@ -122,6 +122,8 @@ public:
     std::optional<glm::vec2>                  uv                        {};
     uint32_t                                  triangle                  {std::numeric_limits<uint32_t>::max()};
     GEO::index_t                              facet                     {GEO::NO_INDEX};
+    // Where what is drawn begins along the control ray, when that is not at the position: an arrow head around its axis.
+    std::optional<float>                      front_distance            {};
 };
 
 class Scene_view
@@ -332,6 +334,11 @@ public:
     // A UI quad is in front of what the control ray meets at the position: the Hotbar on the desktop, wherever that is, and
     // a nearer Hud or Hotbar in the headset, which draws them depth tested.
     [[nodiscard]] auto is_behind_ui_quad                        (const glm::vec3& position) const -> bool;
+    // Along the control ray to the nearest Hud or Hotbar in the headset; none on the desktop.
+    [[nodiscard]] auto get_ui_quad_distance                     () const -> std::optional<float>;
+    // Along the control ray to where the drawn thing begins; none without a hit.
+    [[nodiscard]] auto get_front_distance                       (const Hover_entry& entry) const -> std::optional<float>;
+    [[nodiscard]] auto is_analytic_drag_held                    () const -> bool;
 
     // Adjusts a caller's get_nearest_hover() mask for the active selection
     // mode. Pass the slots the caller wants in ordinary object mode; in bone

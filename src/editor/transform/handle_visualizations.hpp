@@ -9,6 +9,7 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -43,6 +44,7 @@ public:
     Handle    handle  {};
     float     t       {0.0f};   // distance along the pick ray
     glm::vec3 position{0.0f};   // world-space point on the handle
+    float     front_t {0.0f};   // where the drawn handle begins along the pick ray: before t for an arrow head or a cube
 };
 
 // Whether a handle should be pickable from the view (Handle_visualizations::get_grab_candidates):
@@ -125,7 +127,12 @@ public:
     // desktop viewports the two coincide; in XR the ray is the controller
     // aim ray, and passing it as the eye would pick against a different
     // handle arrangement than the one rendered.
-    [[nodiscard]] auto pick(const glm::vec3& eye_position, const glm::vec3& ray_origin, const glm::vec3& ray_direction) const -> std::optional<Handle_pick>;
+    [[nodiscard]] auto pick(
+        const glm::vec3& eye_position,
+        const glm::vec3& ray_origin,
+        const glm::vec3& ray_direction,
+        float            max_front_t = std::numeric_limits<float>::max() // handles drawn wholly behind it are left out
+    ) const -> std::optional<Handle_pick>;
 
     // World points on the shown handles' geometry, best first per handle: arrow
     // heads, cube centers, the middle of plane sectors, ring points nearest the
