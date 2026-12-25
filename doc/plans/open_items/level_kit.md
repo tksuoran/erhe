@@ -127,9 +127,6 @@ one support carrying 1,000 items.
   the connectors by position.
 - Regenerating a kit layout of 500 children takes over 5 s (Debug) and blocks
   the main loop; find the cause (`scripts/schematic_verify.py --only-scale`).
-- The editor crashes at exit after `level_tools_verify.py --only-connectors`:
-  the copied property values of `Clipboard` hold a brush after its buffer
-  allocator is gone. The script passes and does not notice.
 - Parameter handles, possible extensions (`doc/editor/level_tools.md` "Parameter
   handles"): an arc handle for angles, one drag for several selected pieces of
   one shape, handles on the Brush tool's placement preview, corner and edge
