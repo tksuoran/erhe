@@ -40,6 +40,7 @@ public:
     erhe::primitive::Build_info build_info;
     std::optional<glm::mat4>    transform{};
 
+    // Content items only (no hotbar etc.): filtered on the main thread, which owns the item flags. A worker reads this list.
     std::vector<std::shared_ptr<erhe::Item_base>> items{};
 
     // Per-Geometry selected-facet snapshot, taken on the main thread from the

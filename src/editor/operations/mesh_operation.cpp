@@ -386,11 +386,6 @@ auto Mesh_operation::capture_meshes(std::vector<Captured_mesh>& out_meshes) -> b
 #endif
 
     for (const std::shared_ptr<erhe::Item_base>& item : m_parameters.items) {
-        // Prevent hotbar etc. from being operated
-        const bool is_content = erhe::utility::test_bit_set(item->get_flag_bits(), erhe::Item_flags::content);
-        if (!is_content) {
-            continue;
-        }
         const std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(item);
         if (!node) {
             continue;

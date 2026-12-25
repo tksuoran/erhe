@@ -1068,9 +1068,6 @@ auto Binary_mesh_operation::make_operations(
 
     // The host of the first mesh-carrying content node; the inputs are read under its lock.
     for (const auto& item : parameters.items) {
-        if (!erhe::utility::test_bit_set(item->get_flag_bits(), erhe::Item_flags::content)) {
-            continue;
-        }
         const std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(item);
         if (node && erhe::scene::get_mesh(node.get())) {
             item_host = node->get_item_host();
@@ -1093,9 +1090,6 @@ auto Binary_mesh_operation::make_operations(
     }
 
     for (const auto& item : parameters.items) {
-        if (!erhe::utility::test_bit_set(item->get_flag_bits(), erhe::Item_flags::content)) {
-            continue;
-        }
         std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(item);
         if (!node) {
             continue;
