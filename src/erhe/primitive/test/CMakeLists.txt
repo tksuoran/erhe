@@ -18,6 +18,7 @@ add_executable(${_target}
     test_derived_triangles.cpp
     test_bake_transform.cpp
     test_build_timing.cpp
+    test_triangle_soup_formats.cpp
     test_triangle_soup_release.cpp
     mesh_compare.hpp
 )
