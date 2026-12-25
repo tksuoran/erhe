@@ -540,12 +540,17 @@ TEST_F(Rejoin, only_so_many_results_wait)
     for (uint32_t i = 0; i <= static_cast<uint32_t>(max_pending_commands); ++i) {
         send_raw_command(100 + i);
     }
-    host.poll(0);
+    // The commands can arrive after the first poll, and what the raw client reads makes room for their results: it reads when all is over
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    while (!host.is_away(2)) {
+        ASSERT_LT(std::chrono::steady_clock::now(), deadline) << "the host takes more results than may wait";
+        host.poll(0);
+    }
     ASSERT_TRUE(
         poll_until(
             [this]() -> bool {
                 read_raw();
-                return raw->is_closed() && host.is_away(2);
+                return raw->is_closed();
             }
         )
     );
