@@ -7,6 +7,7 @@ add_executable(${_deviceless_target}
     test_basis_encoder.cpp
     test_display_refresh_resolver.cpp
     test_image_encoder.cpp
+    test_image_file_limits.cpp
     test_image_loader_malformed.cpp
     test_ktx2_container.cpp
     test_zstd_codec.cpp

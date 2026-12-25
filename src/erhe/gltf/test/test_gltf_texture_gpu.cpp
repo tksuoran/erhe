@@ -12,6 +12,7 @@
 #include "erhe_geometry/geometry_log.hpp"
 #include "erhe_geometry/geometry_serialization.hpp"
 #include "erhe_gltf/gltf_log.hpp"
+#include "erhe_gltf/image_transfer.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_item/item_log.hpp"
@@ -461,6 +462,56 @@ TEST_F(Gltf_texture_gpu_test, unused_library_texture_and_material_round_trip)
     ASSERT_EQ(bindings.size(), 1u);
     EXPECT_EQ(bindings[0].material_index, 0u);
     EXPECT_EQ(bindings[0].image_index, 0u);
+}
+
+// An image outside the image file limits (doc/erhe/graphics.md) has no texture; the import goes on with the next image.
+TEST_F(Gltf_texture_gpu_test, image_outside_the_limits_settles_without_a_texture)
+{
+    std::shared_ptr<erhe::gltf::Gltf_image_source> good = make_png_source();
+    std::vector<std::byte>                         wide = good->encoded_bytes;
+    const std::byte ihdr[] = { // width 16385, height 1, RGBA8, and its CRC
+        std::byte{0x00}, std::byte{0x00}, std::byte{0x40}, std::byte{0x01}, std::byte{0x00}, std::byte{0x00}, std::byte{0x00}, std::byte{0x01},
+        std::byte{0x08}, std::byte{0x06}, std::byte{0x00}, std::byte{0x00}, std::byte{0x00}
+    };
+    std::memcpy(wide.data() + 16, ihdr, sizeof(ihdr));
+    uint32_t crc = 0xffffffffu;
+    for (std::size_t i = 12; i < 29; ++i) {
+        crc ^= static_cast<uint32_t>(wide[i]);
+        for (int bit = 0; bit < 8; ++bit) {
+            crc = ((crc & 1u) != 0) ? ((crc >> 1) ^ 0xedb88320u) : (crc >> 1);
+        }
+    }
+    crc ^= 0xffffffffu;
+    for (std::size_t i = 0; i < 4; ++i) {
+        wide[29 + i] = static_cast<std::byte>((crc >> (24 - (8 * i))) & 0xffu);
+    }
+    const auto write_image = [](const char* name, const std::vector<std::byte>& bytes) {
+        static_cast<void>(write_temporary_file(name, std::string_view{reinterpret_cast<const char*>(bytes.data()), bytes.size()}));
+    };
+    write_image("limits_wide.png", wide);
+    write_image("limits_good.png", good->encoded_bytes);
+
+    erhe::scene::Scene    scene{"limits", nullptr};
+    erhe::gltf::Gltf_data data = parse_file(
+        write_temporary_file(
+            "limits.gltf",
+            R"({"asset":{"version":"2.0"},"images":[{"uri":"limits_wide.png"},{"uri":"limits_good.png"}],"textures":[{"source":0},{"source":1}],
+"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}},"emissiveTexture":{"index":1}}]})"
+        ),
+        scene
+    );
+    ASSERT_TRUE(device().wait_frame());
+    {
+        erhe::gltf::Image_transfer image_transfer{device(), erhe::gltf::Image_transfer_mode::blocking_drain, 4096};
+        data.image_residency.drain(data, device(), image_transfer);
+        image_transfer.flush();
+    }
+    ASSERT_TRUE(device().end_frame());
+    EXPECT_EQ(data.image_residency.get_pending_image_count(), 0u);
+    EXPECT_EQ(data.image_residency.get_pending_byte_count(), 0u);
+    ASSERT_EQ(data.images.size(), 2u);
+    EXPECT_FALSE(data.images[0]);
+    EXPECT_TRUE (data.images[1]);
 }
 
 } // anonymous namespace

@@ -57,6 +57,8 @@ erhe_target_sources_grouped(
     erhe_graphics/gpu_timer.hpp
     erhe_graphics/graphics_log.cpp
     erhe_graphics/graphics_log.hpp
+    erhe_graphics/image_file_limits.cpp
+    erhe_graphics/image_file_limits.hpp
     erhe_graphics/image_loader.hpp
     erhe_graphics/image_loader_dds.cpp
     erhe_graphics/basis_encoder.hpp

@@ -4,6 +4,7 @@
 
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_graphics/image_file_limits.hpp"
 #include "erhe_hash/hash.hpp"
 #include "erhe_profile/profile.hpp"
 
@@ -87,15 +88,22 @@ auto load_reduced_image(
         return false;
     }
     const erhe::dataformat::Format format = static_cast<erhe::dataformat::Format>(header.format);
-    if ((header.width <= 0) || (header.height <= 0) || (header.level_count <= 0)) {
-        return false;
+    if (
+        !erhe::dataformat::is_block_compressed(format) &&
+        (format != erhe::dataformat::Format::format_8_vec4_srgb) &&
+        (format != erhe::dataformat::Format::format_8_vec4_unorm)
+    ) {
+        return false; // not a format that store_reduced_image() is given
     }
-    const std::size_t expected = erhe::dataformat::get_mip_chain_byte_count(
-        format,
-        static_cast<std::size_t>(header.width),
-        static_cast<std::size_t>(header.height),
-        static_cast<std::size_t>(header.level_count)
-    );
+    const erhe::graphics::Image_info info{
+        .width       = header.width,
+        .height      = header.height,
+        .depth       = 1,
+        .level_count = header.level_count,
+        .row_stride  = header.row_stride,
+        .format      = format
+    };
+    const std::size_t expected = erhe::graphics::get_image_byte_count(info);
     if ((expected == 0) || (header.payload_bytes != expected)) {
         return false;
     }

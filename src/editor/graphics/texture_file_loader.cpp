@@ -10,6 +10,7 @@
 #include "erhe_gltf/gltf.hpp"
 #include "erhe_gltf/image_transfer.hpp"
 #include "erhe_graphics/device.hpp"
+#include "erhe_graphics/image_file_limits.hpp"
 #include "erhe_graphics/image_loader.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -22,8 +23,11 @@
 
 #include <imgui/imgui.h>
 
+#include <fmt/format.h>
+
 #include <algorithm>
 #include <cctype>
+#include <exception>
 
 namespace editor {
 
@@ -145,25 +149,21 @@ auto Texture_file_loader::start_request(const std::filesystem::path& path, const
             return;
         }
         const erhe::graphics::Image_info& info = request->info;
-        std::size_t byte_count = 0;
-        if (erhe::dataformat::is_block_compressed(info.format) || (info.level_count > 1)) {
-            // Container formats (KTX2 / DDS) carry a tightly packed mip chain
-            byte_count = erhe::dataformat::get_mip_chain_byte_count(
-                info.format,
-                static_cast<std::size_t>(info.width),
-                static_cast<std::size_t>(info.height),
-                static_cast<std::size_t>(info.level_count)
-            );
-        } else {
-            byte_count = static_cast<std::size_t>(info.row_stride) * static_cast<std::size_t>(info.height);
-        }
+        const std::size_t byte_count = erhe::graphics::get_image_byte_count(info);
         if (byte_count == 0) {
             request->error = "image is empty";
             loader.close();
             request->finished.store(true, std::memory_order_release);
             return;
         }
-        request->pixels.resize(byte_count);
+        try {
+            request->pixels.resize(byte_count);
+        } catch (const std::exception& e) {
+            request->error = fmt::format("out of memory for {} bytes of pixels: {}", byte_count, e.what());
+            loader.close();
+            request->finished.store(true, std::memory_order_release);
+            return;
+        }
         request->ok = loader.load(std::span<std::uint8_t>{request->pixels.data(), request->pixels.size()});
         loader.close();
         if (!request->ok) {

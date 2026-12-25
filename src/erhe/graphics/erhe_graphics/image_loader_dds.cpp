@@ -1,11 +1,14 @@
 #include "erhe_graphics/image_loader_dds.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_graphics/image_file_limits.hpp"
 #include "erhe_profile/profile.hpp"
 
 #include <dds.hpp>
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
+#include <string>
 #include <vector>
 
 namespace erhe::graphics {
@@ -43,15 +46,42 @@ auto dxgi_to_erhe(const DXGI_FORMAT dxgi_format, const bool supports_alpha) -> e
     }
 }
 
+// Checks the header before dds::readImage(), which trusts the sizes in it.
+[[nodiscard]] auto check_header(const std::span<const std::uint8_t> file) -> bool
+{
+    dds::FileHeader header;
+    if (file.size() < (sizeof(dds_magic) + sizeof(header))) {
+        log_texture->warn("DDS: the file ends inside its header ({} bytes)", file.size());
+        return false;
+    }
+    std::memcpy(&header, file.data() + sizeof(dds_magic), sizeof(header));
+    if (header.size != sizeof(header)) {
+        log_texture->warn("DDS: header size {} is not {}", header.size, sizeof(header));
+        return false;
+    }
+    const std::string layout_error = get_image_file_layout_error(
+        Image_file_layout{
+            .width       = header.width,
+            .height      = header.height,
+            .level_count = std::max(header.mipmapCount, 1u)
+        }
+    );
+    if (!layout_error.empty()) {
+        log_texture->warn("DDS: {}", layout_error);
+        return false;
+    }
+    return true;
+}
+
 } // anonymous namespace
 
 class Image_loader_dds_impl_state
 {
 public:
-    dds::Image                image;
-    std::vector<std::uint8_t> owned_data;   // backing storage for the path-based open()
-    Image_info                info;
-    bool                      is_open{false};
+    std::span<const std::uint8_t> levels;     // all levels, largest first, inside the buffer passed to open()
+    std::vector<std::uint8_t>     owned_data; // backing storage for the path-based open()
+    Image_info                    info;
+    bool                          is_open{false};
 };
 
 Image_loader_dds::Image_loader_dds()
@@ -106,13 +136,16 @@ auto Image_loader_dds::open(const std::span<const std::uint8_t>& buffer_view, Im
     static_cast<void>(linear); // the DXGI format in the file is authoritative for color space
 
     m_state->is_open = false;
-    m_state->image   = dds::Image{};
-    const dds::ReadResult read_result = dds::readImage(buffer_view.data(), buffer_view.size(), &m_state->image);
+    m_state->levels  = {};
+    if (!check_header(buffer_view)) {
+        return false;
+    }
+    dds::Image image;
+    const dds::ReadResult read_result = dds::readImage(buffer_view.data(), buffer_view.size(), &image);
     if (read_result != dds::ReadResult::Success) {
         log_texture->warn("DDS: container parse failed (result {})", static_cast<int>(read_result));
         return false;
     }
-    const dds::Image& image = m_state->image;
     const erhe::dataformat::Format format = dxgi_to_erhe(image.format, image.supportsAlpha);
     if (format == erhe::dataformat::Format::format_undefined) {
         log_texture->warn("DDS: unsupported DXGI format {}", static_cast<int>(image.format));
@@ -139,6 +172,14 @@ auto Image_loader_dds::open(const std::span<const std::uint8_t>& buffer_view, Im
         .row_stride  = static_cast<int>(level0_row_size),
         .format      = format
     };
+    // The levels follow the header without gaps; the sizes are erhe's, not those of dds::readImage().
+    const std::size_t header_byte_count = static_cast<std::size_t>(image.mipmaps.front().data() - buffer_view.data());
+    const std::size_t level_byte_count  = get_image_byte_count(m_state->info);
+    if ((level_byte_count == 0) || (header_byte_count > buffer_view.size()) || (level_byte_count > (buffer_view.size() - header_byte_count))) {
+        log_texture->warn("DDS: the levels of a {}x{} image take {} bytes, the file has {}", image.width, image.height, level_byte_count, buffer_view.size());
+        return false;
+    }
+    m_state->levels  = buffer_view.subspan(header_byte_count, level_byte_count);
     image_info       = m_state->info;
     m_state->is_open = true;
     return true;
@@ -151,27 +192,19 @@ auto Image_loader_dds::load(std::span<std::uint8_t> transfer_buffer) -> bool
     if (!m_state->is_open) {
         return false;
     }
-    const dds::Image& image = m_state->image;
-    std::size_t total_byte_count = 0;
-    for (const auto& mip : image.mipmaps) {
-        total_byte_count += mip.size();
-    }
-    if (transfer_buffer.size() < total_byte_count) {
-        log_texture->warn("DDS: transfer buffer too small: {} < {}", transfer_buffer.size(), total_byte_count);
+    const std::span<const std::uint8_t> levels = m_state->levels;
+    if (transfer_buffer.size() < levels.size()) {
+        log_texture->warn("DDS: transfer buffer too small: {} < {}", transfer_buffer.size(), levels.size());
         return false;
     }
-    std::size_t write_offset = 0;
-    for (const auto& mip : image.mipmaps) {
-        std::memcpy(transfer_buffer.data() + write_offset, mip.data(), mip.size());
-        write_offset += mip.size();
-    }
+    std::memcpy(transfer_buffer.data(), levels.data(), levels.size());
     return true;
 }
 
 void Image_loader_dds::close()
 {
     m_state->is_open = false;
-    m_state->image   = dds::Image{};
+    m_state->levels  = {};
     m_state->owned_data.clear();
 }
 

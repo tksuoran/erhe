@@ -1,4 +1,5 @@
 #include "erhe_graphics/image_loader.hpp"
+#include "erhe_graphics/image_file_limits.hpp"
 #include "erhe_graphics/image_loader_dds.hpp"
 #include "erhe_graphics/image_loader_ktx2.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
@@ -9,6 +10,7 @@
 
 #include <mango/mango.hpp>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #define WUFFS_IMPLEMENTATION
@@ -283,11 +285,11 @@ auto Image_loader_impl::open_bytes(
         return Image_prefix_result::malformed;
     }
 
-    constexpr uint32_t max_dimension = 65535;
     uint32_t width = wuffs_base__pixel_config__width(&m_image_config.pixcfg);
     uint32_t height = wuffs_base__pixel_config__height(&m_image_config.pixcfg);
-    if ((width == 0) || (height == 0) || (width > max_dimension) || (height > max_dimension)) {
-        log_texture->warn("Image: unsupported dimensions {}x{} (1..{} supported)", width, height, max_dimension);
+    const std::string layout_error = get_image_file_layout_error(Image_file_layout{.width = width, .height = height});
+    if (!layout_error.empty()) {
+        log_texture->warn("Image: {}", layout_error);
         m_image_decoder = nullptr;
         return Image_prefix_result::malformed;
     }

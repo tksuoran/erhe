@@ -16,6 +16,7 @@
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_serialization.hpp"
 #include "erhe_graphics/device.hpp"
+#include "erhe_graphics/image_file_limits.hpp"
 #include "erhe_graphics/image_loader.hpp"
 #include "erhe_utility/memory_budget.hpp"
 #include "erhe_file/positional_file_reader.hpp"
@@ -7294,22 +7295,6 @@ public:
 
 namespace {
 
-[[nodiscard]] auto get_decoded_pixel_byte_count(const erhe::graphics::Image_info& info) -> std::size_t
-{
-    // TODO Handle depth > 1
-    if (erhe::dataformat::is_block_compressed(info.format) || (info.level_count > 1)) {
-        // Container formats (DDS, KTX2) carry a tightly packed mip chain
-        return erhe::dataformat::get_mip_chain_byte_count(
-            info.format,
-            static_cast<std::size_t>(info.width),
-            static_cast<std::size_t>(info.height),
-            static_cast<std::size_t>(info.level_count)
-        );
-    }
-    ERHE_VERIFY(info.width * erhe::dataformat::get_format_size_bytes(info.format) == info.row_stride);
-    return static_cast<std::size_t>(info.row_stride) * static_cast<std::size_t>(info.height);
-}
-
 [[nodiscard]] auto is_single_level_rgba8(const erhe::graphics::Image_info& info) -> bool
 {
     return (info.level_count <= 1) && (info.depth <= 1) && (
@@ -7403,23 +7388,36 @@ void run_image_decode(
     erhe::graphics::Image_loader loader;
     erhe::graphics::Image_info   info{};
     std::vector<std::byte>       encoded_bytes;
-    const bool read_ok = source->read(encoded_bytes);
-    if (!read_ok) {
-        log_gltf->error("Image '{}': reading the source stream failed", name);
+    std::size_t                  pixel_byte_count = 0;
+    bool                         ok               = false;
+    // Whatever fails in here, an allocation included, has to reach the code below that settles the
+    // slot: process_next_image() waits for it.
+    try {
+        const bool read_ok = source->read(encoded_bytes);
+        if (!read_ok) {
+            log_gltf->error("Image '{}': reading the source stream failed", name);
+        }
+        // R3.5: the image's content hash, while its stream is in memory.
+        if (read_ok && (content_hashes == Gltf_content_hash_load::compute) && !source->get_content_hash().has_value()) {
+            source->set_content_hash(erhe::hash::Xxh3_128_hasher::hash(encoded_bytes));
+        }
+        const std::span<const std::uint8_t> encoded{
+            reinterpret_cast<const std::uint8_t*>(encoded_bytes.data()),
+            encoded_bytes.size()
+        };
+        ok = read_ok && (header != Gltf_image_header::malformed) && loader.open(encoded, info, linear, transcode_format_preference, erhe::graphics::Alpha_mode::premultiplied, astc_support);
+        pixel_byte_count = ok ? erhe::graphics::get_image_byte_count(info) : 0;
+        if (ok && (pixel_byte_count == 0)) {
+            log_gltf->error("Image '{}': unsupported layout {}x{}, {} levels, {}", name, info.width, info.height, info.level_count, erhe::dataformat::c_str(info.format));
+            ok = false;
+        }
+    } catch (const std::exception& e) {
+        log_gltf->error("Image '{}': opening failed: {}", name, e.what());
+        ok = false;
     }
-    // R3.5: the image's content hash, while its stream is in memory.
-    if (read_ok && (content_hashes == Gltf_content_hash_load::compute) && !source->get_content_hash().has_value()) {
-        source->set_content_hash(erhe::hash::Xxh3_128_hasher::hash(encoded_bytes));
-    }
-    const std::span<const std::uint8_t> encoded{
-        reinterpret_cast<const std::uint8_t*>(encoded_bytes.data()),
-        encoded_bytes.size()
-    };
-    bool ok = read_ok && (header != Gltf_image_header::malformed) && loader.open(encoded, info, linear, transcode_format_preference, erhe::graphics::Alpha_mode::premultiplied, astc_support);
     // The lease covers the decoded pixels plus the encoded stream (dropped
     // after the decode; the lease goes at the upload).
-    const std::size_t pixel_byte_count = ok ? get_decoded_pixel_byte_count(info) : 0;
-    const std::size_t byte_count       = ok ? (pixel_byte_count + encoded_bytes.size()) : 0;
+    const std::size_t byte_count = ok ? (pixel_byte_count + encoded_bytes.size()) : 0;
     {
         const std::lock_guard<std::mutex> lock{queue->m_mutex};
         Gltf_image_decode_slot& slot = queue->m_slots[image_index];
@@ -7448,31 +7446,37 @@ void run_image_decode(
 
     // A cache hit replaces both the decode and the encode.
     std::vector<std::uint8_t> pixels;
-    const bool use_cache = ok && !cache_directory.empty() && !erhe::graphics::is_identity(reduction) && is_single_level_rgba8(info);
-    Image_reduction_cache_key cache_key{};
-    bool from_cache = false;
-    if (use_cache) {
-        cache_key = make_image_reduction_cache_key(encoded_bytes, reduction, linear);
-        erhe::graphics::Image_info cached_info = info;
-        if (load_reduced_image(cache_directory, cache_key, cached_info, pixels)) {
-            info       = cached_info;
-            from_cache = true;
+    try {
+        const bool use_cache = ok && !cache_directory.empty() && !erhe::graphics::is_identity(reduction) && is_single_level_rgba8(info);
+        Image_reduction_cache_key cache_key{};
+        bool from_cache = false;
+        if (use_cache) {
+            cache_key = make_image_reduction_cache_key(encoded_bytes, reduction, linear);
+            erhe::graphics::Image_info cached_info = info;
+            if (load_reduced_image(cache_directory, cache_key, cached_info, pixels)) {
+                info       = cached_info;
+                from_cache = true;
+            }
         }
+        if (ok && !from_cache) {
+            pixels.resize(pixel_byte_count);
+            ok = loader.load(std::span<std::uint8_t>{pixels.data(), pixels.size()});
+        }
+        loader.close();
+        encoded_bytes = std::vector<std::byte>{};
+        if (ok && !from_cache && !erhe::graphics::is_identity(reduction)) {
+            apply_image_reduction(reduction, block_compressor, info, pixels);
+            if (use_cache) {
+                store_reduced_image(cache_directory, cache_key, info, pixels);
+            }
+        }
+    } catch (const std::exception& e) {
+        log_gltf->error("Image '{}': {} bytes of pixels: {}", name, pixel_byte_count, e.what());
+        ok = false;
     }
-    if (ok && !from_cache) {
-        pixels.resize(pixel_byte_count);
-        ok = loader.load(std::span<std::uint8_t>{pixels.data(), pixels.size()});
-    }
-    loader.close();
-    encoded_bytes = std::vector<std::byte>{};
     if (!ok) {
         log_gltf->error("Image '{}': decode failed", name);
         pixels = std::vector<std::uint8_t>{};
-    } else if (!from_cache && !erhe::graphics::is_identity(reduction)) {
-        apply_image_reduction(reduction, block_compressor, info, pixels);
-        if (use_cache) {
-            store_reduced_image(cache_directory, cache_key, info, pixels);
-        }
     }
 
     {

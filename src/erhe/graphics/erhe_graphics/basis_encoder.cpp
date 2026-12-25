@@ -1,5 +1,6 @@
 #include "erhe_graphics/basis_encoder.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_graphics/image_file_limits.hpp"
 #include "erhe_graphics/image_loader.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_profile/profile.hpp"
@@ -66,13 +67,13 @@ auto encode_image_to_basis_ktx2(
     }
     if (
         ((info.format != erhe::dataformat::Format::format_8_vec4_srgb) && (info.format != erhe::dataformat::Format::format_8_vec4_unorm)) ||
-        (info.width <= 0) || (info.height <= 0) || (info.level_count != 1) || (info.row_stride < (info.width * 4))
+        (info.level_count != 1) || (get_image_byte_count(info) == 0)
     ) {
         log_texture->error("Basis encoder: the image decodes to {} {}x{} with {} levels, not one RGBA8 level", erhe::dataformat::c_str(info.format), info.width, info.height, info.level_count);
         loader.close();
         return {};
     }
-    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(info.row_stride) * static_cast<std::size_t>(info.height));
+    std::vector<std::uint8_t> pixels(get_image_byte_count(info));
     const bool loaded = loader.load(pixels);
     loader.close();
     if (!loaded) {
