@@ -350,6 +350,15 @@ jobs:
         shell: bash
         run: py -3 scripts/package_verify.py --no-device build_release_windows/packages/*.zip
 
+      # A fault of cl that crashes a correct program rarely (doc/cmake_conventions.md); dumpbin is from "Set up MSVC"
+      - name: Look for wide loads of one integer
+        shell: bash
+        run: |
+          for archive in build_release_windows/packages/*.zip; do
+            7z x -y -o"$RUNNER_TEMP/wide_loads" "$archive" > /dev/null
+          done
+          find "$RUNNER_TEMP/wide_loads" -name '*.exe' -print0 | xargs -0 py -3 scripts/check_wide_loads.py
+
       - name: Upload the packages
         uses: actions/upload-artifact@v7
         with:

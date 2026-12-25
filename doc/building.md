@@ -463,6 +463,8 @@ What the workflow checks, with `scripts/release_check.py`:
 - each package job: the test of "Testing a package" on the archives that it made, on Windows and macOS with `--no-device`:
   the hosted Windows runner has no Vulkan driver, and on the hosted macOS runner every run that draws ends with an abort.
   Test the Windows and macOS archives of the run by hand with the whole script on a real machine;
+- the Windows package job: `scripts/check_wide_loads.py` on the three programs, for a fault of the compiler
+  ([cmake_conventions.md](cmake_conventions.md));
 - before the draft: the nine archives and nothing else, each with the version and the commit of the tag in `erhe_package.txt`,
   and no release of the tag yet.
 
