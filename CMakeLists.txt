@@ -76,6 +76,7 @@ set_option(ERHE_USE_ASAN                   "Enable AddressSanitizer"            
 set_option(ERHE_USE_UBSAN                  "Enable UndefinedBehaviorSanitizer (Clang / GCC / AppleClang)"               "OFF"      "ON;OFF")
 set_option(ERHE_USE_TSAN                   "Enable ThreadSanitizer (Clang / GCC / AppleClang; not with ASan)"                        "OFF"      "ON;OFF")
 set_option(ERHE_WARNINGS_AS_ERRORS         "Compile erhe targets with warnings as errors (MSVC /WX only)"               "ON"       "ON;OFF")
+set_option(ERHE_STANDARD_LIBRARY_CHECKS    "The cheap checks of the C++ standard library (index, front, back, iterator ranges) in every configuration" "ON" "ON;OFF")
 set_option(ERHE_OPTIMIZE_GEOMETRY_IN_DEBUG  "Compile the heavy geometry code (Geogram, meshoptimizer, erhe_geometry, mesh building, ray tracing shapes) with -O2 in Debug builds, keeping debug info and asserts. Turn OFF to step through it in a debugger" "ON" "ON;OFF")
 set_option(ERHE_USE_FPNG                   "Build the fpng image writer (fast PNG save), independent of window lib"     "ON"       "ON;OFF")
 set_option(ERHE_BASIS_ENCODER              "Build the Basis Universal encoder (Export's Basis texture items); forced OFF on Android" "ON" "ON;OFF")
@@ -139,6 +140,9 @@ elseif (${CMAKE_SYSTEM_NAME} STREQUAL "Darwin")
     # on every std::set / std::map insert and erase makes Debug builds unusably
     # slow (SPIR-V optimizer: minutes per module); "extensive" keeps the checks.
     set(CMAKE_XCODE_ATTRIBUTE_CLANG_CXX_STANDARD_LIBRARY_HARDENING[variant=Debug] "extensive")
+    if (ERHE_STANDARD_LIBRARY_CHECKS)
+        set(CMAKE_XCODE_ATTRIBUTE_CLANG_CXX_STANDARD_LIBRARY_HARDENING "fast")
+    endif ()
 elseif (${CMAKE_SYSTEM_NAME} STREQUAL "Android")
     message("Detected Android platform")
     set(ERHE_TARGET_OS_ANDROID TRUE)
@@ -194,6 +198,15 @@ endif ()
 
 if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
     include(JoltPhysicsCompatibility)
+endif ()
+
+# For every target, the dependencies too. A library ignores the macros of the others; Xcode passes its own (above).
+if (ERHE_STANDARD_LIBRARY_CHECKS AND NOT XCODE)
+    add_compile_definitions(
+        _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST
+        _GLIBCXX_ASSERTIONS=1
+        _MSVC_STL_HARDENING=1
+    )
 endif ()
 
 # GCC and Clang fuse multiply-adds by default, MSVC does not; float results must match between compilers (doc/cmake_conventions.md).
