@@ -8,7 +8,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-25
+## [0.1.0] - 2026-12-26
 
 ### Programs
 
