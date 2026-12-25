@@ -11,8 +11,11 @@ USD, a USD scene, with groups:
          scene root's children
   brush  the pointer moves over the scene and out of the view until the save ends,
          with a brush active: its preview is taken out of the children and added again
+  paint  the Paint tool drags over a box while the save runs: the drag is refused and no
+         vertex changes; the same drag paints once the save has ended
 
-What one save meets depends on timing, so each group saves --rounds times.
+What one save meets depends on timing, so each group saves --rounds times. A round counts only
+when a pointer move, or the paint drag, came between two readings of the save as "running".
 
 Every file of these groups must hold every node the script made, and the same other nodes as a
 file saved with the pointer at rest.
@@ -27,6 +30,7 @@ incomplete files, exit code 1 when any check fails.
 """
 
 import argparse
+import itertools
 import json
 import os
 import re
@@ -39,6 +43,7 @@ from prepared_asset_verify import Editor, add_editor_arguments, editor_client, m
 
 BRUSH = "Overlap Brush"
 BATCH_SIZE = 200
+PAINT_SETTING_KEYS = ("paint_mode", "paints", "radius", "strength", "target", "blend", "channel")
 
 USD_SCENE = """#usda 1.0
 (
@@ -116,9 +121,9 @@ def drag_button(pressed):
 
 
 class Session:
-    def __init__(self, client, directory, args, wait_idle=None):
+    def __init__(self, client, directory, args, editor=None):
         self.client = client
-        self.wait_idle = wait_idle
+        self.editor = editor # the one this script launched for the unreadable group
         self.directory = directory
         self.args = args
         self.incomplete = 0
@@ -128,6 +133,18 @@ class Session:
 
     def frames(self, count=10):
         self.call("wait_frames", {"frames": count})
+
+    def settle(self):
+        """Returns once get_async_status reads idle in three consecutive frames."""
+        count = 0
+        for _ in range(6000):
+            status = self.call("get_async_status")
+            idle = status.get("idle", False) and all(status.get(field, 0) == 0 for field in ("pending_scene_commits", "queued_operations", "asset_loads"))
+            count = (count + 1) if idle else 0
+            if count >= 3:
+                return
+            self.frames(1)
+        raise RuntimeError("the editor does not become idle")
 
     def has_usd(self):
         path = os.path.join(self.directory, "probe.usda")
@@ -162,6 +179,22 @@ class Session:
     def viewport(self, scene):
         return next(v for v in self.call("get_viewports")["viewports"] if v.get("scene") == scene)
 
+    def save_state(self, job):
+        return self.call("get_save_status", {"job_id": job["job_id"]}).get("state")
+
+    def undo_depth(self):
+        return len(self.call("get_undo_redo_stack")["undo"])
+
+    def during_save(self, job, act):
+        """Calls act() until the save has ended; how many of the calls lay between two readings of it as running."""
+        count = 0
+        state = self.save_state(job)
+        while state not in ("done", "failed"):
+            act()
+            before, state = state, self.save_state(job)
+            count += 1 if (before == "running") and (state == "running") else 0
+        return count
+
     @staticmethod
     def moves(points, first_frame=0):
         """One pointer position per frame."""
@@ -173,7 +206,7 @@ class Session:
     def run(self, file_format):
         print(f"\n== {file_format} ==")
         others = self.run_group(file_format, "rest", 0, None)
-        for group in ("leave", "brush"):
+        for group in ("leave", "brush", "paint"):
             for index in range(self.args.rounds):
                 self.run_group(file_format, group, index, others)
 
@@ -194,9 +227,18 @@ class Session:
         outside = (2.0, 2.0)
         sweep   = [outside] + [at(0.3 + 0.05 * i, 0.55 + 0.02 * i) for i in range(4)] + [outside]
         tool    = self.call("get_input_state")["active_tool"]
+        paint_settings = self.call("get_paint_brush_settings")
+        paint_drag     = [{"type": "mouse_move", "x": at(0.5, 0.5)[0], "y": at(0.5, 0.5)[1], "frame": 0},
+                          {"type": "mouse_button", "button": "left", "pressed": True, "frame": 2}]
+        paint_drag    += self.moves([at(0.5 + 0.005 * i, 0.5) for i in range(1, 5)], 3)
+        paint_drag    += [{"type": "mouse_button", "button": "left", "pressed": False, "frame": 8}]
         if group == "brush":
             self.call("set_tool_asset", {"tool": "brush", "scene_name": scene, "name": BRUSH})
             self.call("set_active_tool", {"tool": "brush"})
+        if group == "paint":
+            self.call("set_paint_brush_settings", {"paint_mode": "brush", "paints": "weight", "radius": 2.0, "strength": 1.0, "target": 0.25,
+                                                   "blend": "mix", "channel": "r"})
+            self.call("set_active_tool", {"tool": "paint"})
         self.move([at(0.45, 0.6), at(0.5, 0.4), at(0.45, 0.6)])
         self.frames()
         made = [f"made_{number:05}" for number in range(self.args.nodes)]
@@ -204,33 +246,58 @@ class Session:
             self.call("batch", {"calls": [
                 {"tool": "create_node", "arguments": {"scene_name": scene, "name": name}} for name in made[first:first + BATCH_SIZE]
             ]})
-        self.frames()
+        # A save of the nodes alone can end within a few frames.
+        grid = os.path.join(self.directory, "long_grid.glb")
+        if not os.path.isfile(grid):
+            write_grid(grid, 400)
+        self.call("import_gltf", {"scene_name": scene, "path": grid})
+        self.settle()
         path = os.path.join(self.directory, f"{group}_{index}.{file_format}")
+        label = f"{file_format} {group} {index}"
         moves = 0
         if group == "rest":
             job = self.client.save("save_scene", {"scene_name": scene, "path": path})
+        elif group == "paint":
+            depth  = self.undo_depth()
+            job    = self.call("save_scene", {"scene_name": scene, "path": path})
+            moves  = self.during_save(job, lambda: self.call("inject_input_events", {"events": paint_drag}))
+            job    = wait_for_save(self.call, job)
+            self.settle()
+            # The last drag can be pressed after the save has ended, and paints then.
+            painted = self.undo_depth() - depth
+            check_true(f"{label}: the paint drags during the save add no undo entry", (moves >= 2) and (painted <= 1), f"{moves} drags, {painted} entries")
+            depth  = self.undo_depth()
+            self.call("inject_input_events", {"events": paint_drag})
+            self.frames(20)
+            self.settle()
+            after  = self.call("get_paint_brush_settings").get("last_stroke") or {}
+            check_true(f"{label}: the same drag paints after the save", bool(after.get("recorded")) and (self.undo_depth() == depth + 1), json.dumps(after))
         else:
             points = [outside] if (group == "leave") else sweep
             # A held camera drag keeps the save back; it starts as the button is released, and the next frame finds the
             # pointer outside the viewport.
             self.call("inject_input_events", {"events": [drag_button(True)] + self.moves([at(0.45 + 0.002 * i, 0.6) for i in range(6)], 1)})
             self.frames()
-            check_true(f"{file_format} {group} {index}: a camera drag is held", bool(self.call("get_input_state")["active_mouse_command"]))
+            check_true(f"{label}: a camera drag is held", bool(self.call("get_input_state")["active_mouse_command"]))
             job = self.call("save_scene", {"scene_name": scene, "path": path})
+            self.frames()
+            check_true(f"{label}: the save waits for the drag", self.save_state(job) not in ("running", "done", "failed"), str(self.save_state(job)))
             self.call("inject_input_events", {"events": [drag_button(False)] + self.moves(points, 1)})
-            while self.call("get_save_status", {"job_id": job["job_id"]}).get("state") not in ("done", "failed"):
-                moves += 1
-                self.move(points)
+            cycle = itertools.cycle(points)
+            moves = self.during_save(job, lambda: self.move([next(cycle)])) # one frame each, so that some lie within a short save
             job = wait_for_save(self.call, job)
-        if group == "brush":
+        if group != "rest":
+            check_true(f"{label}: the pointer moved while the save ran", moves > 0, f"{moves} times")
+        if group in ("brush", "paint"):
             self.call("set_active_tool", {"tool": tool})
-        label = f"{file_format} {group} {index}"
+        if group == "paint":
+            self.call("set_paint_brush_settings", {key: paint_settings[key] for key in PAINT_SETTING_KEYS})
         check_true(f"{label}: the save reports success", (job.get("state") == "done") and bool(job.get("saved")), str(job.get("error", "")))
         found = names_in(path) if os.path.isfile(path) else []
         found_set = set(found)
         missing = [name for name in made if name not in found_set]
         self.incomplete += 1 if missing else 0
-        check_true(f"{label}: the file holds every node", not missing, f"{len(missing)} missing {missing[:4]}, {moves} moves")
+        check_true(f"{label}: the file holds every node", not missing, f"{len(missing)} missing {missing[:4]}")
         check_true(f"{label}: no node is written twice", len([name for name in found if name.startswith("made_")]) == len(made) - len(missing))
         other = sorted(name for name in found if not name.startswith("made_"))
         check_true(f"{label}: no editor node is in the file", (others is None) or (other == others), f"{other[:8]}")
@@ -241,11 +308,14 @@ class Session:
     def check_merge(self, scene):
         """A Merge that cannot read a source's triangle data leaves both nodes in the scene."""
         self.call("create_shape", {"scene_name": scene, "shape": "box", "size": [1.0, 1.0, 1.0], "name": "Box", "motion_mode": "none"})
-        self.wait_idle()
+        self.settle()
         ids = {node["name"]: node["id"] for node in self.call("get_scene_nodes", {"scene_name": scene})["nodes"]}
         self.call("select_items", {"scene_name": scene, "ids": [ids["Box"], ids["grid"]]})
-        self.call("Geometry.Merge")
-        self.wait_idle()
+        reply = self.call("Geometry.Merge")
+        check_true("the Merge command ran", "executed successfully" in json.dumps(reply), json.dumps(reply))
+        self.settle()
+        refusal = "Merge refused: the triangle data of mesh 'grid' cannot be read"
+        check_true("the Merge is refused for the mesh whose file is away", refusal in self.editor.read_log(), refusal)
         names = {node["name"] for node in self.call("get_scene_nodes", {"scene_name": scene})["nodes"]}
         check_true("merge without the source file leaves both nodes in the scene", {"Box", "grid"} <= names, str(sorted(names & {"Box", "grid"})))
 
@@ -256,7 +326,7 @@ class Session:
         path = os.path.join(self.directory, f"unreadable.{file_format}")
         write_grid(source)
         self.call("import_gltf", {"scene_name": scene, "path": source})
-        self.wait_idle()
+        self.settle()
         first = self.client.save("save_scene", {"scene_name": scene, "path": path})
         check_true(f"{file_format}: a save with the source file in place reports success", bool(first.get("saved")), str(first.get("error", "")))
         before = read_file(path)
@@ -266,6 +336,8 @@ class Session:
         error = str(second.get("error", ""))
         check_true(f"{file_format}: a save without the source file fails", (second.get("state") == "failed") and not second.get("saved"), str(second.get("state")))
         check_true(f"{file_format}: the error names the mesh and its file", ("'grid" in error) and (os.path.basename(source) in error), error)
+        log_line = next((line for line in self.editor.read_log().splitlines() if error and (error.splitlines()[0] in line) and ("] [E] [" in line)), "")
+        check_true(f"{file_format}: the log has the error at level error", log_line != "")
         check_true(f"{file_format}: the old file is as it was", read_file(path) == before)
         if file_format == "glb":
             self.check_merge(scene)
@@ -275,9 +347,13 @@ class Session:
 
 
 def run_formats(args, session, run):
-    if not args.only_usd:
+    if args.only_usd:
+        print("[SKIP] glb: --only-usd", flush=True)
+    else:
         run("glb")
-    if not args.only_gltf:
+    if args.only_gltf:
+        print("[SKIP] usda: --only-gltf", flush=True)
+    else:
         if session.has_usd():
             run("usda")
         else:
@@ -294,7 +370,7 @@ def run_unreadable_group(args, directory):
         json.dump(settings, handle, indent=4)
     editor = Editor(args.editor, workdir)
     try:
-        session = Session(editor.client, directory, args, editor.wait_idle)
+        session = Session(editor.client, directory, args, editor)
         run_formats(args, session, session.run_unreadable)
     finally:
         editor.stop()
@@ -317,7 +393,13 @@ def main():
                 session = Session(client, directory, args)
                 run_formats(args, session, session.run)
                 incomplete = session.incomplete
-        if not args.only_overlap and (args.port == 0):
+        else:
+            print("[SKIP] rest, leave, brush, paint: --only-unreadable", flush=True)
+        if args.only_overlap:
+            print("[SKIP] unreadable: --only-overlap", flush=True)
+        elif args.port != 0:
+            print("[SKIP] unreadable: it launches its own editor, so not with --port", flush=True)
+        else:
             run_unreadable_group(args, directory)
     print(f"\n{incomplete} incomplete files")
     return report()
