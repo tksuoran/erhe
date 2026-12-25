@@ -175,7 +175,7 @@ attempt and the launch must be retried.
 | `ERHE_GLTF_LIBRARY` | glTF library | `fastgltf`, `none` | `fastgltf` |
 | `ERHE_GUI_LIBRARY` | GUI library | `imgui`, `none` | `imgui` |
 | `ERHE_SVG_LIBRARY` | SVG loading | `plutosvg`, `none` | `plutosvg` |
-| `ERHE_TEXT_LAYOUT_LIBRARY` | Text layout | `harfbuzz`, `freetype`, `none` | `harfbuzz` |
+| `ERHE_TEXT_LAYOUT_LIBRARY` | Text layout | `harfbuzz`, `none` | `harfbuzz` |
 | `ERHE_TERMINAL_LIBRARY` | Terminal integration | `cpp-terminal`, `none` | `none` |
 | `ERHE_SPIRV` | Enable SPIR-V shader compilation | `ON`, `OFF` | `OFF` |
 | `ERHE_BFXR_FOOTSTEPPR` | The synth Footsteppr of bfxr, whose patches have no licence (`doc/bfxr.md` "Footsteppr"); `ERHE_BUILD_TESTS` needs it | `ON`, `OFF` | `ON` |

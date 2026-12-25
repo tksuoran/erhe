@@ -296,6 +296,8 @@ android {
         // vulkan_device_init.cpp comment on khronos_validation_layer.html).
         // Bump in lock-step with the SDK upgrade.
         def validationLayerVersion = "1.4.328.1"
+        // Of the .zip below; changes with the version.
+        def validationLayerSha256 = "af0b635992b0f4cc20cb04ac17f5915c36d81eb492c65d63e3d4975c2e409465"
         def validationLayerUrl = "https://github.com/KhronosGroup/Vulkan-ValidationLayers/releases/download/vulkan-sdk-${validationLayerVersion}/android-binaries-${validationLayerVersion}.zip"
         def cacheDir = layout.buildDirectory.dir("vulkan-validation-layer-cache").get().asFile
         def cacheZip = new File(cacheDir, "android-binaries-${validationLayerVersion}.zip")
@@ -319,6 +321,11 @@ android {
                 if (!cacheZip.exists()) {
                     logger.lifecycle("Downloading Vulkan validation layer ${validationLayerVersion}")
                     ant.get(src: validationLayerUrl, dest: cacheZip, verbose: false, usetimestamp: true)
+                }
+                ant.checksum(file: cacheZip, algorithm: "SHA-256", property: validationLayerSha256, verifyProperty: "validationLayerHashMatches")
+                if (ant.properties["validationLayerHashMatches"] != "true") {
+                    cacheZip.delete()
+                    throw new GradleException("${validationLayerUrl}: the SHA-256 is not ${validationLayerSha256}")
                 }
                 jniLibsDir.mkdirs()
                 copy {
