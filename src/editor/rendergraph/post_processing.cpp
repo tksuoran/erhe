@@ -919,13 +919,6 @@ void Post_processing::post_process(Post_processing_node& node, erhe::graphics::C
         encoder.draw_primitives(erhe::graphics::Primitive_type::triangle, 0, 3);
     }
 
-    erhe::math::Viewport viewport{
-        .x      = 0,
-        .y      = 0,
-        .width  = input_texture->get_width(),
-        .height = input_texture->get_height()
-    };
-
     // Upsample passes. Each pass reads two pyramid levels and writes one:
     // - curr: the destination-level content, bound to s_downsample_dst (or
     //   s_input for the final pass that writes pyramid level 0).

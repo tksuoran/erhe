@@ -388,13 +388,11 @@ protected:
         EXPECT_EQ(result.blocks.size(), erhe::dataformat::get_image_level_size_bytes(result.format, c_size, c_size));
 
         const bool is_astc = (format == Format::format_astc_4x4_unorm) || (format == Format::format_astc_4x4_srgb);
-        double lowest  = std::numeric_limits<double>::infinity();
-        bool   decoded = false;
+        double lowest = std::numeric_limits<double>::infinity();
         if (can_sample(result.format)) {
             const double gpu_psnr = psnr(source, decode_on_gpu(result), channels);
             EXPECT_GE(gpu_psnr, floor) << erhe::dataformat::c_str(format) << " GPU decode";
-            lowest  = std::min(lowest, gpu_psnr);
-            decoded = true;
+            lowest = std::min(lowest, gpu_psnr);
         }
         // The CPU decode always runs: it is the only decode where the device does not sample the format.
         {

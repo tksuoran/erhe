@@ -54,18 +54,9 @@ public:
             facet = mesh.facets.create_quads(get_grid_count(major_axis_steps, minor_axis_steps));
         }
         for (int major = 0; major < major_axis_steps; ++major) {
-            const int  next_major         = (major + 1);
-            const auto rel_major          = static_cast<float>(major     ) / static_cast<float>(major_axis_steps);
-            const auto rel_next_major     = static_cast<float>(next_major) / static_cast<float>(major_axis_steps);
-            const auto rel_centroid_major = (rel_major + rel_next_major) / 2.0f;
-
+            const int next_major = (major + 1);
             for (int minor = 0; minor < minor_axis_steps; ++minor) {
-                const int  next_minor         = (minor + 1);
-                const auto rel_minor          = static_cast<float>(minor     ) / static_cast<float>(minor_axis_steps);
-                const auto rel_next_minor     = static_cast<float>(next_minor) / static_cast<float>(minor_axis_steps);
-                const auto rel_centroid_minor = (rel_minor + rel_next_minor) / 2.0f;
-
-
+                const int next_minor = (minor + 1);
                 make_corner(facet, 0, next_major, minor);
                 make_corner(facet, 1, major,      minor);
                 make_corner(facet, 2, major,      next_minor);

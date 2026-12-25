@@ -3437,8 +3437,6 @@ void Transform_tool::render_hover_preview(const Render_context& context)
         ? rings.colors[ring_index]
         : get_axis_color(get_axis_mask(handle), context.app_context.editor_settings->transform_tool);
 
-    erhe::renderer::Primitive_renderer line_renderer = context.get_gizmo(handle_line_config);
-
     if (rotate) {
         // Free (arcball) rotation has no rotation plane to preview.
         if (handle == Handle::e_handle_rotate_free) {

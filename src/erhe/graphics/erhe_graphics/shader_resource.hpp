@@ -131,7 +131,6 @@ public:
         Shader_resource*           parent,
         int                        location,
         Glsl_type                  sampler_type,
-        Sampler_aspect             sampler_aspect,
         bool                       is_texture_heap,
         std::optional<std::size_t> array_size = {},
         std::optional<int>         dedicated_texture_unit = {}
@@ -211,7 +210,6 @@ public:
     auto add_sampler(
         std::string_view           name,
         Glsl_type                  sampler_type,
-        Sampler_aspect             sampler_aspect,
         bool                       is_texture_heap,
         std::optional<uint32_t>    dedicated_texture_unit = {},
         std::optional<std::size_t> array_size = {}
@@ -344,11 +342,6 @@ private:
 
     // For default uniform block hosted blocks and texture samplers (texture unit)
     int               m_binding_point{-1};
-
-    // Only used when m_type == Type::sampler. Annotates which image aspect
-    // (color/depth/stencil) the sampler reads, so the texture heap can pick
-    // the right VkImageView aspect mask without inspecting texture formats.
-    Sampler_aspect    m_sampler_aspect{Sampler_aspect::color};
 
     // Only used when m_type == Type::sampler. true means this sampler is
     // bound through the bindless Texture_heap (argument buffer on Metal,
