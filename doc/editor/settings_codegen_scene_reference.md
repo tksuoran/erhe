@@ -19,8 +19,10 @@ saved to `config/editor/editor_settings.json`.
 
 - Owner: `Editor_settings_store` (`src/editor/editor_settings_store.{hpp,cpp}`).
   Wrapped by `App_settings` (`src/editor/app_settings.{hpp,cpp}`).
-- Load: `erhe::codegen::load_config<Editor_settings_config>(path, &upgraded)` at
-  startup; codegen handles version migration.
+- Load: `erhe::codegen::load_config<Editor_settings_config>(path, &needs_save)` at
+  startup; codegen handles version migration. Each file that an older version
+  wrote, or that is damaged, is saved at once
+  ([codegen.md](../erhe/codegen.md) "Damaged configuration files").
 - Save: per-frame `Editor_settings_store::update(allow_save)` runs registered
   "collect" callbacks (each subsystem writes its live state back into the struct),
   serializes, diffs against the last saved string, and writes only on change

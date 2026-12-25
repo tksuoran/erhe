@@ -46,6 +46,7 @@ public:
     void imgui() override;
     auto flags() -> ImGuiWindowFlags override;
 
+    void file_notice_imgui(); // the oldest notice about a file, with a button; in the window that calls it
     void show_menu(); // leaves the game, if there is one
     void show_host_window();
     void show_join_window();

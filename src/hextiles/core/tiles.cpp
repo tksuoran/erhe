@@ -46,7 +46,7 @@ auto Tiles::get_definitions() const -> Definitions
     };
 }
 
-// Those with a bad reference are refused. A value that only a game can not take is told: the editors can repair it.
+// Those with an index that would be read out of range are refused. What only a game can not take is told: the editors can repair it.
 auto Tiles::set_definitions(Definitions&& definitions, std::string& out_error) -> bool
 {
     constexpr std::size_t max_unit_type_count = static_cast<std::size_t>(Unit_group::width * Unit_group::height); // of these there are images
@@ -55,7 +55,7 @@ auto Tiles::set_definitions(Definitions&& definitions, std::string& out_error) -
     }
     const bool is_empty = definitions.terrain_types.empty() && definitions.terrain_groups.empty() && definitions.terrain_replacement_rules.empty() && definitions.unit_types.empty();
     if (!is_empty) {
-        const std::optional<std::string> reference_error = find_terrain_reference_error(definitions);
+        const std::optional<std::string> reference_error = find_reference_error(definitions);
         if (reference_error.has_value()) {
             out_error = fmt::format("{}: {}", erhe::file::to_string(m_definitions_directory), reference_error.value());
             return false;
@@ -135,6 +135,24 @@ auto Tiles::load_file(const char* const file_name, Reader<T>* const read_types, 
         out_error = fmt::format("{}: {}", erhe::file::to_string(path), error.value());
     }
     return !error.has_value();
+}
+
+// The text is read back as the next start reads it
+template <typename T>
+void Tiles::save(const char* const file_name, const std::string& text, Reader<T>* const read_types, std::vector<T> Definitions::* const types) const
+{
+    Definitions                definitions = get_definitions();
+    std::optional<std::string> error       = read_types(text, definitions.*types);
+    if (!error.has_value()) {
+        error = find_reference_error(definitions, file_name);
+    }
+    if (error.has_value()) {
+        const std::string notice = fmt::format("{} was not saved, the program could not start with it: {}", erhe::file::to_string(m_definitions_directory / file_name), error.value());
+        log_file->error("{}", notice);
+        erhe::file::add_file_notice(notice);
+        return;
+    }
+    save_file(file_name, text);
 }
 
 void Tiles::save_file(const char* const file_name, const std::string& text) const
@@ -312,7 +330,7 @@ void Tiles::load_terrain_defs()
 
 void Tiles::save_terrain_defs()
 {
-    save_file(c_terrain_types_file, write_terrain_types(m_terrain_types));
+    save(c_terrain_types_file, write_terrain_types(m_terrain_types), read_terrain_types, &Definitions::terrain_types);
 }
 #pragma endregion Terrain type IO
 #pragma region Terrain group IO
@@ -444,7 +462,7 @@ void Tiles::load_terrain_group_defs()
 
 void Tiles::save_terrain_group_defs()
 {
-    save_file(c_terrain_groups_file, write_terrain_groups(m_terrain_groups));
+    save(c_terrain_groups_file, write_terrain_groups(m_terrain_groups), read_terrain_groups, &Definitions::terrain_groups);
 }
 #pragma endregion Terrain group IO
 #pragma region Terrain replacement rule IO
@@ -584,7 +602,7 @@ void Tiles::fit_terrain_replacement_rules()
 
 void Tiles::save_terrain_replacement_rule_defs()
 {
-    save_file(c_terrain_replacement_rules_file, write_terrain_replacement_rules(m_terrain_replacement_rules));
+    save(c_terrain_replacement_rules_file, write_terrain_replacement_rules(m_terrain_replacement_rules), read_terrain_replacement_rules, &Definitions::terrain_replacement_rules);
 }
 #pragma endregion Terrain replacement rule IO
 #pragma region Unit type IO
@@ -613,7 +631,7 @@ void Tiles::load_unit_defs()
 
 void Tiles::save_unit_defs()
 {
-    save_file(c_unit_types_file, write_unit_types(m_unit_types));
+    save(c_unit_types_file, write_unit_types(m_unit_types), read_unit_types, &Definitions::unit_types);
 }
 
 void Tiles::load_unit_defs_v1()

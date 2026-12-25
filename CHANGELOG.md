@@ -15,7 +15,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::file`: `write_file_via_temp()` gives the reason of a failure in `out_error`, keeps the permissions of the target and follows a symbolic link; `replace_file_with_temp()` is its last step for a writer that makes its own temporary file (`doc/erhe/file.md` "Writing a file").
 - `erhe::file`: `write_private_file()` writes a file that only the user can read (`doc/erhe/file.md` "Writing a file").
 - `erhe::net`: `Server::set_connection_limits()` takes `Connection_limits`: unfinished handshakes and connections, of all and of one address (`doc/erhe/net.md` "Limits of a server").
-- `erhe::file`: `damaged_file.hpp`: `report_damaged_file()` keeps a copy of a damaged file and tells it; `add_file_notice()`, `get_file_notice()` and `dismiss_file_notice()` are the texts that a program shows (`doc/erhe/file.md` "Damaged files").
+- `erhe::file`: `damaged_file.hpp`: `report_damaged_file()` keeps a copy of a damaged file, tells it and returns whether the file can be written anew without a loss; `add_file_notice()`, `get_file_notice()` and `dismiss_file_notice()` are the texts that a program shows (`doc/erhe/file.md` "Damaged files").
 - `erhe::file`: `list_directory()` lists a directory without an exception; `initialize_logging(configuration_path)` also reads the log levels of the program.
 - `erhe::commands`: `Command::is_key_fallback()` makes the key bindings of a command dispatch after those of all others (`doc/erhe/commands.md` "Binding model").
 - `erhe::imgui`: `Imgui_host::is_popup_escape()` tells whether an Escape press closes an open combo or menu; the host marks such a press handled (`doc/erhe/imgui.md` "Input routing").
@@ -56,10 +56,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::graphics`: `Image_loader` and `parse_ktx2()` refuse a KTX2 or DDS image wider or higher than 16384 texels and a PNG or JPEG image above 65535, one with more levels than its full mip chain, and a KTX2 file with layers, faces or depth; `write_ktx2_raw_blocks()` refuses the same.
 - `erhe::dataformat`: `convert()` reads scaled, 16 bit float, packed 1010102 and packed 111110 sources, and takes the nearest end of a 32 bit integer range for a float outside it.
-- `erhe::file`: `write_file_via_temp()`, `write_files_via_temp()` and `replace_file_with_temp()` put the new file on the disk before the rename, so a power cut leaves the old or the new one.
+- `erhe::file`: `write_file_via_temp()`, `write_files_via_temp()` and `replace_file_with_temp()` put the new file on the disk before the rename, so a power cut leaves the old or the new one. On Windows a rename onto a file that another program holds open is tried again for up to 310 ms.
 - `erhe::log`: `Store_log_sink::get_serial()` locks the mutex of the sink and is no longer `const`.
 - `erhe::net`: `Server::disconnect()` and `Client::disconnect()` have one deadline, counted from the first call, also for a peer that keeps sending; a request of `Port_mapping` has 3 seconds from the connect to the last byte, and ends when the object is destroyed.
-- `erhe::codegen`: `load_config()` reports a damaged file and keeps a copy of it, and reads nothing from text that is not well formed; `save_config()` is `[[nodiscard]]` (`doc/erhe/codegen.md` "Damaged configuration files").
+- `erhe::codegen`: `load_config()` reports a damaged file and keeps a copy of it, and reads nothing from text that is not well formed; `save_config()` is `[[nodiscard]]` (`doc/erhe/codegen.md` "Damaged configuration files"). Its second argument, `out_needs_save`, is also set for a damaged file whose text is kept.
+- `erhe::net`: `Server::listen()` lets the system queue as many new connections as it allows, instead of 8 (`doc/erhe/net.md` "Limits of a server").
 - `erhe::imgui`: `Imgui_host` writes the layout file itself, through a temporary file; `io.IniFilename` is always null.
 - `erhe::log`: `load_log_configuration()` returns whether the whole text could be read.
 - `erhe::geometry`: `Normal_style` moves here from `erhe::primitive` (`erhe_geometry/normal_style.hpp`); `erhe::primitive::Normal_style` is an alias of it.

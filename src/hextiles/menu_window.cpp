@@ -32,7 +32,7 @@ Menu_window::Menu_window(
     , m_tile_renderer      {tile_renderer}
     , m_map_window         {map_window}
     , m_map_editor         {commands, imgui_renderer, imgui_windows, m_map_window, *this, m_tile_renderer, m_tiles}
-    , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, sound_device, router_settings}
+    , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, sound_device, router_settings, is_automated_run(run_kind) ? Settings_repair::none : Settings_repair::write_anew}
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
     , m_oracle_window      {imgui_renderer, imgui_windows, m_game, *this, m_tile_renderer, m_tiles}
     , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings, m_tile_renderer}
@@ -135,19 +135,24 @@ auto Menu_window::get_oracle_window() -> Oracle_window&
     return m_oracle_window;
 }
 
-void Menu_window::imgui()
+void Menu_window::file_notice_imgui()
 {
-    const ImVec2 button_size{scaled(130.0f), 0.0f};
-
     if (erhe::file::get_file_notice(m_file_notice)) {
         ImGui::PushTextWrapPos(scaled(400.0f));
         ImGui::TextUnformatted(m_file_notice.c_str());
         ImGui::PopTextWrapPos();
-        if (ImGui::Button("Dismiss", button_size)) {
+        if (ImGui::Button("Dismiss", ImVec2{scaled(130.0f), 0.0f})) {
             erhe::file::dismiss_file_notice();
         }
         ImGui::Separator();
     }
+}
+
+void Menu_window::imgui()
+{
+    const ImVec2 button_size{scaled(130.0f), 0.0f};
+
+    file_notice_imgui();
 
     if (ImGui::Button("Host Game", button_size)) {
         show_host_window();

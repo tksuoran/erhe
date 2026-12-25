@@ -30,6 +30,8 @@ void Terrain_group_editor_window::imgui()
 {
     const ImVec2 button_size{scaled(110.0f), 0.0f};
 
+    m_menu_window.file_notice_imgui(); // why Load or Save was refused
+
     if (ImGui::Button("Back to Menu", button_size)) {
         m_menu_window.show_menu();
     }

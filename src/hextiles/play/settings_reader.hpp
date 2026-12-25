@@ -9,6 +9,12 @@
 
 namespace hextiles {
 
+// What a store does at the start with a file that it reported as damaged
+enum class Settings_repair : unsigned int {
+    none = 0,   // an automated run
+    write_anew  // once, so that the next start does not report it again
+};
+
 // Reads a JSON file of the user, whose values may all be missing. finish() reports a file that is
 // not an object, or has a value of a wrong type, before the program writes it anew.
 class Settings_reader
@@ -22,7 +28,7 @@ public:
     [[nodiscard]] auto get_string (const char* key) -> std::optional<std::string>;
     void add_wrong_value(const char* key); // one that the caller cannot use
 
-    void finish() const;
+    [[nodiscard]] auto finish() const -> Settings_repair; // write_anew: the file is damaged, and a copy keeps its content
 
 private:
     template <typename T>

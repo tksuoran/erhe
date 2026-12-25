@@ -1,7 +1,6 @@
 #include "view_settings_store.hpp"
 
 #include "session_log.hpp"
-#include "settings_reader.hpp"
 
 #include "erhe_file/damaged_file.hpp"
 #include "erhe_file/file.hpp"
@@ -52,7 +51,7 @@ auto get_rate(const Recap_speed speed) -> double
     }
 }
 
-View_settings_store::View_settings_store(const std::filesystem::path& path)
+View_settings_store::View_settings_store(const std::filesystem::path& path, const Settings_repair repair)
     : m_path{path}
 {
     Settings_reader reader{m_path};
@@ -89,8 +88,11 @@ View_settings_store::View_settings_store(const std::filesystem::path& path)
     if (const std::optional<std::string> tile_set = reader.get_string("tile_set"); tile_set.has_value() && !tile_set.value().empty()) {
         m_settings.tile_set = tile_set.value();
     }
-    reader.finish();
+    const Settings_repair needed_repair = reader.finish();
     m_saved_settings = m_settings;
+    if ((needed_repair == Settings_repair::write_anew) && (repair == Settings_repair::write_anew)) {
+        write();
+    }
 }
 
 void View_settings_store::set(const View_settings& settings)
@@ -100,9 +102,13 @@ void View_settings_store::set(const View_settings& settings)
 
 void View_settings_store::save()
 {
-    if (m_settings == m_saved_settings) {
-        return;
+    if (m_settings != m_saved_settings) {
+        write();
     }
+}
+
+void View_settings_store::write()
+{
     const nlohmann::json json{
         {"animation", m_settings.animation == Animation_mode::on},
         {"selection", (m_settings.selection == Selection_style::blink) ? "blink" : "pulse"},

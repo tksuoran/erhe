@@ -1,5 +1,8 @@
 #include "view_settings_store.hpp"
 
+#include "erhe_file/damaged_file.hpp"
+#include "erhe_file/file.hpp"
+
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -9,6 +12,23 @@
 #include <string>
 
 namespace hextiles::test {
+
+namespace {
+
+[[nodiscard]] auto has_notice() -> bool
+{
+    std::string text;
+    return erhe::file::get_file_notice(text);
+}
+
+void dismiss_notices()
+{
+    while (has_notice()) {
+        erhe::file::dismiss_file_notice();
+    }
+}
+
+}
 
 TEST(View_settings_store, keeps_the_settings_and_ignores_what_it_can_not_read)
 {
@@ -68,6 +88,30 @@ TEST(View_settings_store, a_damaged_file_is_kept_beside_the_new_one)
     const std::string kept{std::istreambuf_iterator<char>{stream}, {}};
     EXPECT_EQ(kept, text);
     stream.close();
+    std::filesystem::remove_all(directory);
+}
+
+TEST(View_settings_store, a_damaged_file_is_reported_once)
+{
+    const long long             time      = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path directory = std::filesystem::path{testing::TempDir()} / ("hextiles_view_once_" + std::to_string(time));
+    const std::filesystem::path path      = directory / "view.json";
+    std::filesystem::create_directories(directory);
+    for (const std::string& text : {"", "{", "{\"volume\":\"9\",\"ui_font_size\":19}"}) {
+        std::ofstream{path} << text;
+        dismiss_notices();
+        const View_settings read_by_automated_run = View_settings_store{path, Settings_repair::none}.get();
+        EXPECT_TRUE(has_notice()) << text;
+        EXPECT_EQ(erhe::file::read("test", path).value_or(""), text) << "an automated run leaves the file";
+
+        dismiss_notices();
+        const View_settings read = View_settings_store{path}.get();
+        EXPECT_TRUE(has_notice()) << text;
+        EXPECT_TRUE(read == read_by_automated_run) << text;
+        dismiss_notices();
+        EXPECT_TRUE(View_settings_store{path}.get() == read) << text;
+        EXPECT_FALSE(has_notice()) << text;
+    }
     std::filesystem::remove_all(directory);
 }
 

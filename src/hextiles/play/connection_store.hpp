@@ -1,6 +1,7 @@
 #pragma once
 
 #include "invitation.hpp"
+#include "settings_reader.hpp"
 
 #include <filesystem>
 #include <optional>
@@ -27,7 +28,7 @@ public:
 class Connection_store
 {
 public:
-    explicit Connection_store(const std::filesystem::path& path);
+    explicit Connection_store(const std::filesystem::path& path, Settings_repair repair = Settings_repair::write_anew);
 
     // Each reads the file again first, since other programs write too
     void remember_host(const std::string& player_name, int port, Host_access access, Host_reach reach, const std::string& public_address);
@@ -36,7 +37,7 @@ public:
     [[nodiscard]] auto get_settings() const -> const Connection_settings&;
 
 private:
-    void load();
+    auto load() -> Settings_repair; // that the file needs
     void save() const;
 
     std::filesystem::path m_path;

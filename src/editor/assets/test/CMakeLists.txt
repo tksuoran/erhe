@@ -25,6 +25,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation_stack_selection.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../scene/world_space_validity.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graphics/texture_file_decode.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../windows/item_tree_state_store.cpp
     test_asset_paths.cpp
     test_derived_data_cache.cpp
     test_editor_asset.cpp
@@ -33,6 +34,7 @@ add_executable(${_target}
     test_free_undone_loads.cpp
     test_operation_group.cpp
     test_item_keys.cpp
+    test_item_tree_state_store.cpp
     test_graph_mesh_bake_item.cpp
     test_preview_texture_size.cpp
     test_prepared_asset.cpp

@@ -1,5 +1,8 @@
 #include "connection_store.hpp"
 
+#include "erhe_file/damaged_file.hpp"
+#include "erhe_file/file.hpp"
+
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -8,6 +11,23 @@
 #include <string>
 
 namespace hextiles::test {
+
+namespace {
+
+[[nodiscard]] auto has_notice() -> bool
+{
+    std::string text;
+    return erhe::file::get_file_notice(text);
+}
+
+void dismiss_notices()
+{
+    while (has_notice()) {
+        erhe::file::dismiss_file_notice();
+    }
+}
+
+}
 
 class Connection_store_test : public testing::Test
 {
@@ -91,6 +111,24 @@ TEST_F(Connection_store_test, what_can_not_be_used_is_ignored)
     }
     std::ofstream{path} << "{\"name\":\"Ann\",\"port\":99999999999}";
     EXPECT_TRUE(Connection_store{path}.get_settings() == Connection_settings{.player_name = "Ann"});
+}
+
+TEST_F(Connection_store_test, a_damaged_file_is_reported_once)
+{
+    std::filesystem::create_directories(path.parent_path());
+    const std::string text = "{\"name\":\"Ann\",\"port\":\"x\"}";
+    std::ofstream{path} << text;
+    dismiss_notices();
+    static_cast<void>(Connection_store{path, Settings_repair::none});
+    EXPECT_TRUE(has_notice());
+    EXPECT_EQ(erhe::file::read("test", path).value_or(""), text) << "an automated run leaves the file";
+
+    dismiss_notices();
+    static_cast<void>(Connection_store{path});
+    EXPECT_TRUE(has_notice());
+    dismiss_notices();
+    EXPECT_TRUE(Connection_store{path}.get_settings() == Connection_settings{.player_name = "Ann"}) << "what is right is kept";
+    EXPECT_FALSE(has_notice());
 }
 
 } // namespace hextiles::test

@@ -54,6 +54,7 @@ public:
     void add_terrain_group              ();
     void add_terrain_replacement_rule   ();
 
+    // A failed load keeps the types. A save that the next start would refuse is not written. A notice tells why.
     void load_terrain_defs   ();
     void save_terrain_defs   ();
     void load_unit_defs      ();
@@ -78,6 +79,8 @@ private:
     template <typename T>
     [[nodiscard]] auto load_file(const char* file_name, Reader<T>* read_types, std::vector<T>& out_types, std::string& out_error) const -> bool;
 
+    template <typename T>
+    void save(const char* file_name, const std::string& text, Reader<T>* read_types, std::vector<T> Definitions::* types) const;
     void save_file(const char* file_name, const std::string& text) const;
     auto definition_path(const char* file_name) const -> std::string;
     void fit_terrain_replacement_rules();

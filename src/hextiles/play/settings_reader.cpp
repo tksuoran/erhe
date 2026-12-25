@@ -48,13 +48,14 @@ void Settings_reader::add_wrong_value(const char* const key)
     m_wrong_keys += m_wrong_keys.empty() ? key : (std::string{", "} + key);
 }
 
-void Settings_reader::finish() const
+auto Settings_reader::finish() const -> Settings_repair
 {
     if (m_problem.empty() && m_wrong_keys.empty()) {
-        return;
+        return Settings_repair::none;
     }
     const std::string problem = m_problem.empty() ? ("values that cannot be used have their defaults: " + m_wrong_keys) : m_problem;
-    erhe::file::report_damaged_file(m_path, problem, erhe::file::Damaged_file_copy::make);
+    const bool        is_kept = erhe::file::report_damaged_file(m_path, problem, erhe::file::Damaged_file_copy::make);
+    return is_kept ? Settings_repair::write_anew : Settings_repair::none;
 }
 
 } // namespace hextiles

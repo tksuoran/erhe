@@ -250,6 +250,8 @@ erhe_codegen_unity(TARGET ${_target} OUTPUT_DIR "${_config_out}" SOURCES ${_conf
   only; the other fields are read. `null` counts as a missing value, since the writer puts it for a number that is not finite.
 - Both are reported through `erhe::file::report_damaged_file()` ([file.md](file.md) "Damaged files") with the names of
   the fields, so the old text is kept beside the file before `save_config()` replaces it. Under `Config_persistence::read_only` no copy is made.
+- `load_config(path, &needs_save)` tells the owner to call `save_config()` once: an older schema version wrote a part of the file,
+  or it is damaged and its text is kept, and would be reported again at each start.
 
 The generated `deserialize()` reports a wrong value to the `Deserialize_problems` of the thread (`deserialize_problems.hpp`), if there is one.
 `save_config()` returns false when the file was not written; the old file is then unchanged, and a notice tells it.

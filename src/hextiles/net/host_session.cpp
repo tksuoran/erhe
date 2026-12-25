@@ -134,11 +134,16 @@ auto Host_session::open(const Host_settings& settings) -> Host_result
             return Host_result::no_key;
         }
     }
-    // Each player and each place to wait twice: a connection that ends, or that the player lost, stays for a moment
+    // Each player and each place to wait twice: a connection that ends, or that the player lost, stays for a moment.
+    // All of them can start their handshake at once, as the agents and observers that one script starts.
+    const std::size_t connection_limit             = 2 * (m_settings.player_limit + m_settings.waiting_limit);
+    const std::size_t connection_limit_per_address = 2 * (m_settings.player_limit + m_settings.waiting_limit_per_address);
     m_server.set_connection_limits(
         erhe::net::Connection_limits{
-            .connections             = 2 * (settings.player_limit + settings.waiting_limit),
-            .connections_per_address = 2 * (settings.player_limit + settings.waiting_limit_per_address)
+            .handshakes              = connection_limit,
+            .handshakes_per_address  = connection_limit_per_address,
+            .connections             = connection_limit,
+            .connections_per_address = connection_limit_per_address
         }
     );
     const bool is_listening = m_key.has_value()

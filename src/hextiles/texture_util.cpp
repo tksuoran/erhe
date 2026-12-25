@@ -47,13 +47,13 @@ auto load_png(const std::filesystem::path& path) -> Image
 
     const bool linear = false;
     if (!loader.open(path, image.info, linear)) {
-        log_image->error("Unable to load image '{}'", path.string());
+        log_image->error("Unable to load image '{}'", erhe::file::to_string(path));
         return {};
     }
 
     const std::size_t byte_count = erhe::graphics::get_image_byte_count(image.info);
     if (byte_count == 0) {
-        log_image->error("Unable to load image '{}': unsupported layout", path.string());
+        log_image->error("Unable to load image '{}': unsupported layout", erhe::file::to_string(path));
         return {};
     }
     image.data.resize(byte_count);
@@ -61,7 +61,7 @@ auto load_png(const std::filesystem::path& path) -> Image
     const bool ok = loader.load(image.data);
     loader.close();
     if (!ok) {
-        log_image->error("File PNG load error {}", path.string());
+        log_image->error("File PNG load error {}", erhe::file::to_string(path));
         return {};
     }
     return image;

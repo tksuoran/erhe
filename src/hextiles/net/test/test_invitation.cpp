@@ -2,8 +2,10 @@
 
 #include "invitation.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -213,6 +215,37 @@ TEST_F(Invited_game, a_key_does_not_open_a_game_without_one)
     EXPECT_EQ(get_end_of_join(make_key(1)).get_end(), Session_end::connect_failed);
     EXPECT_EQ(host.get_lobby().player_names, std::vector<std::string>{"Host"});
     join("Ann");
+}
+
+// The agents and observers that a script starts: more than have a place, and none loses its connection before the host answers it
+TEST_F(Invited_game, all_places_of_one_address_can_connect_at_once)
+{
+    const Host_settings settings{};
+    const int           count = 2 * (settings.player_limit + settings.waiting_limit_per_address);
+    for (int i = 0; i < count; ++i) {
+        add_client("Agent " + std::to_string(i));
+    }
+    for (int i = 0; i < 10 * count; ++i) {
+        host.poll(0); // takes the connections while no client goes on with its handshake
+    }
+    ASSERT_TRUE(
+        poll_until(
+            [this]() -> bool {
+                return std::all_of(
+                    clients.begin(), clients.end(),
+                    [](const std::unique_ptr<Client_session>& client) -> bool {
+                        const Session_state state = client->get_session_state();
+                        return (state == Session_state::lobby) || (state == Session_state::closed);
+                    }
+                );
+            }
+        )
+    );
+    for (const std::unique_ptr<Client_session>& client : clients) {
+        if (client->get_session_state() == Session_state::closed) {
+            EXPECT_EQ(client->get_end(), Session_end::refused) << client->get_player_name() << ": " << client->get_end_text();
+        }
+    }
 }
 
 } // namespace hextiles::test

@@ -181,6 +181,8 @@ map or a key of the game ends what still runs, and the next move of a unit joins
 for 0.7 seconds, then down to a third and back within 0.3. The Options menu of the menu bar has both: Animate Moves and Battles, and
 Pulse Selected Unit, without which the unit blinks. Mute Sound, Volume and Warn Before Fuel Runs Out are there too. Menu > Settings has UI Font Size ("Size of the user interface") and
 Tile Set, the images of the terrain ("Drawing the map"). All are kept, with the View menu, in `state/hextiles/view.json` (`View_settings_store`).
+That file and `connection.json` beside it are written anew at the start when a value in them cannot be used, with a copy and a notice
+([erhe/file.md](erhe/file.md) "Damaged files"); an automated run leaves them.
 
 A player without units and cities is out and can watch what it knows of the map while the others play on. The last
 player left wins.
@@ -318,7 +320,8 @@ The host limits what a player can make it do and store, and a refusal never move
   240 units. The next one is `Command_result::order_limit_reached`; moves, loads, shots, captures, disbands, the end of the round and resigning have no such limit, since move points, ammunition and units end them. The
   budget belongs to the host and not to the rules, so older recordings replay.
 - `Host_settings::waiting_limit` (16) connections can wait to join, `waiting_limit_per_address` (8) of them from one address, so one computer can not take all places; the rest is refused as `too_many_connections`. The players
-  of one network can share an address, and the agents of one computer start together. The listener takes twice the players and waiting places, since a connection that a player lost can stay for a moment.
+  of one network can share an address, and the agents of one computer start together. The listener takes twice the players and waiting places, since a connection that a player lost can stay for a moment, and as many
+  unfinished handshakes, so all that one script starts at once can connect.
 
 `order_limit_reached` came after protocol version 20 and did not change it: a client of an older program can join and play, and only one that spends the budget gets a result that it does not know and leaves.
 
@@ -493,8 +496,9 @@ every number that the rules use as an index, a size, a divisor or a bound of a l
 A map file (Load Map in the map editor, `res/hextiles/map_new`) is checked in the same way: `Map::read()` takes 1 to 160 * 160 tiles, terrain tiles that the definitions have, and a file of exactly that length. The unit tile in each cell is not used.
 When it refuses a file, the window tells why and the map stays; without a readable `map_new` the editor starts with an empty map and a notice.
 
-The program checks its own files when it starts, and when an editor loads one again. A group or a rule that names a terrain that does not exist, or a wrong number of terrain types, ends the start with the file and the value
-(`find_terrain_reference_error()`), and an editor keeps the types it has. Any other value that no game takes is a notice, since the editors can repair it; a game then can not be started.
+The program checks its own files when it starts, and when an editor loads or saves one. An index that the editors or the map generator would read out of range, or a wrong number of terrain types, is refused with the file, the type and
+the value (`find_reference_error()`): the start ends with this text before the window opens, an editor that loads keeps the types it has, and an editor that saves writes nothing. The type editors show the text. Any other value that no
+game takes is a notice, since the editors can repair it, such as two terrain groups with one base terrain type; a game then can not be started.
 
 When the definitions of a game are not those of the program, the lobby, the Game window and the battle oracle say so. `hextiles_sim` always uses the ones of its directory.
 

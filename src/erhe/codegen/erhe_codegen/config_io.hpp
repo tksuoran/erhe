@@ -14,23 +14,24 @@
 
 namespace erhe::codegen {
 
-// Empty when there is no such file, and when it is damaged (then reported)
-[[nodiscard]] auto read_config_text(std::string_view file_path) -> std::optional<std::string>;
-void               report_damaged_config(std::string_view file_path, std::string_view problem);
+// Empty when there is no such file, and when it is damaged (then reported; out_needs_save as for load_config())
+[[nodiscard]] auto read_config_text(std::string_view file_path, bool& out_needs_save) -> std::optional<std::string>;
+[[nodiscard]] auto report_damaged_config(std::string_view file_path, std::string_view problem) -> bool; // whether the file can be written anew without a loss
 [[nodiscard]] auto save_config_text(std::string_view file_path, std::string_view text) -> bool;
 
 // Loads a generated struct from a JSON file, that of erhe::file::get_configuration_path().
 // What the file does not have, or not as the field takes it, keeps its default; a damaged
 // file is reported and kept as a copy (doc/erhe/codegen.md "Damaged configuration files").
-// out_upgraded tells that an older schema version wrote a part of the file.
+// out_needs_save tells the owner to save the file once: an older schema version wrote a part
+// of it, or it was damaged, and the next start would report it again.
 template <typename T>
-[[nodiscard]] auto load_config(std::string_view file_path, bool* out_upgraded = nullptr) -> T
+[[nodiscard]] auto load_config(std::string_view file_path, bool* out_needs_save = nullptr) -> T
 {
-    if (out_upgraded != nullptr) {
-        *out_upgraded = false;
-    }
+    bool  unused_needs_save = false;
+    bool& needs_save        = (out_needs_save != nullptr) ? *out_needs_save : unused_needs_save;
+    needs_save = false;
     T config{};
-    const std::optional<std::string> contents = read_config_text(file_path);
+    const std::optional<std::string> contents = read_config_text(file_path, needs_save);
     if (!contents.has_value()) {
         return config;
     }
@@ -40,7 +41,7 @@ template <typename T>
     simdjson::dom::parser  checker;
     simdjson::dom::element root;
     if (const simdjson::error_code error = checker.parse(padded).get(root); error) {
-        report_damaged_config(file_path, std::string{"it is not valid JSON ("} + simdjson::error_message(error) + "), the defaults are used");
+        needs_save = report_damaged_config(file_path, std::string{"it is not valid JSON ("} + simdjson::error_message(error) + "), the defaults are used");
         return config;
     }
 
@@ -48,18 +49,16 @@ template <typename T>
     simdjson::ondemand::document doc;
     simdjson::ondemand::object   obj;
     if (parser.iterate(padded).get(doc) || doc.get_object().get(obj)) {
-        report_damaged_config(file_path, "it is not a JSON object, the defaults are used");
+        needs_save = report_damaged_config(file_path, "it is not a JSON object, the defaults are used");
         return config;
     }
     const Deserialize_problems problems;
     clear_deserialized_old_version_flag();
     deserialize(obj, config);
-    if (out_upgraded != nullptr) {
-        *out_upgraded = deserialized_old_version();
-    }
-    if (!problems.is_empty()) {
-        report_damaged_config(file_path, "values that cannot be used have their defaults: " + problems.get_text());
-    }
+    // A damaged file whose content could not be kept is not replaced, also when it is an old one
+    needs_save = problems.is_empty()
+        ? deserialized_old_version()
+        : report_damaged_config(file_path, "values that cannot be used have their defaults: " + problems.get_text());
     return config;
 }
 

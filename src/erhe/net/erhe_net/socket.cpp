@@ -354,7 +354,7 @@ auto Socket::bind(const char* const address, const int port, const std::shared_p
 #endif
         const int   enable       = 1;
         const int   ipv6_only    = 0; // the default depends on the system
-        const int   backlog      = 8;
+        const int   backlog      = SOMAXCONN; // clients that arrive between two calls of poll(); the system refuses more
         const char* failed_call  = nullptr;
         if (setsockopt(m_socket, SOL_SOCKET, address_option, reinterpret_cast<const char*>(&enable), sizeof(enable)) == SOCKET_ERROR) {
             failed_call = "setsockopt(address option)";

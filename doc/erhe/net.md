@@ -136,6 +136,9 @@ The owner of a `Server` sets `Connection_limits` with `set_connection_limits()`;
 | `connections`: all of them, also those that are closing | 128 | Is closed at once, without an event |
 | `connections_per_address`: the same, with one address | 64 | Is closed at once, without an event |
 
+The queue of the system for connections that `poll()` has not taken yet is as long as the system allows (`SOMAXCONN`), so
+clients that connect at the same time are not refused before these limits count them.
+
 So strangers who only hold connections open keep nobody out for long, and connected clients are not touched. In plain text there is no
 handshake: every connection counts for the lower two rows only, and the owner drops who does not say what it expects.
 

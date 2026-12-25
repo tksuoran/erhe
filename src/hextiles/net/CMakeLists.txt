@@ -34,6 +34,7 @@ target_link_libraries(${_target}
         erhe::net
         hextiles_core
     PRIVATE
+        erhe::file
         erhe::log
         erhe::verify
         fmt::fmt

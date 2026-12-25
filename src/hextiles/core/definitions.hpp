@@ -53,8 +53,10 @@ public:
 [[nodiscard]] auto write_terrain_replacement_rules(std::span<const Terrain_replacement_rule> rules ) -> std::string;
 [[nodiscard]] auto write_unit_types               (std::span<const Unit_type>                types ) -> std::string;
 
-// The part that every use of Tiles relies on: the number of terrain types, and that groups and rules name those that exist
-[[nodiscard]] auto find_terrain_reference_error(const Definitions& definitions) -> std::optional<std::string>;
+// The part that every use of Tiles relies on, the editors too: the number of terrain types, and that each index names something that exists
+[[nodiscard]] auto find_reference_error(const Definitions& definitions) -> std::optional<std::string>;
+// The same for the values of one file
+[[nodiscard]] auto find_reference_error(const Definitions& definitions, std::string_view file_name) -> std::optional<std::string>;
 // Why no game can be played with them: a value that the rules, the bot or the drawing can not take; or empty
 [[nodiscard]] auto find_definition_error(const Definitions& definitions) -> std::optional<std::string>;
 
