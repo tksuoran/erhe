@@ -3,8 +3,6 @@
 #include "erhe_geometry/shapes/sphere.hpp"
 #include "erhe_geometry/shapes/torus.hpp"
 
-#include <geogram/basic/command_line.h>
-#include <geogram/basic/command_line_args.h>
 #include <geogram/mesh/mesh.h>
 #include <geogram/mesh/mesh_geometry.h>
 
@@ -69,12 +67,6 @@ auto measure(const GEO::Mesh& mesh) -> Remesh_quality
 class Remesh_test : public ::testing::Test
 {
 protected:
-    static void SetUpTestSuite()
-    {
-        GEO::CmdLine::import_arg_group("algo"); // remesh_smooth() reads both, as in the editor
-        GEO::CmdLine::import_arg_group("remesh");
-    }
-
     static auto remesh(Geometry& source, const double anisotropy) -> Remesh_quality
     {
         source.process({.flags = Geometry::process_flag_connect | Geometry::process_flag_build_edges});

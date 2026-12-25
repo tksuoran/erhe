@@ -32,7 +32,7 @@ void compute_frame_field_tangents(GEO::Mesh& mesh, Mesh_attributes& attributes, 
     tri_mesh.copy(mesh, true);
     tri_mesh.vertices.set_double_precision();
     tri_mesh.facets.triangulate();
-    tri_mesh.facets.connect();
+    connect_facets(tri_mesh);
     if (tri_mesh.facets.nb() == 0) {
         log_tangent_gen->warn("Frame field tangents: triangulated surface is empty; nothing to do");
         return;

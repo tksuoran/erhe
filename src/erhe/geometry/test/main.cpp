@@ -1,6 +1,8 @@
 #include "erhe_geometry/geometry_log.hpp"
 #include "erhe_geometry/geometry_serialization.hpp"
 
+#include <geogram/basic/command_line.h>
+#include <geogram/basic/command_line_args.h>
 #include <geogram/basic/common.h>
 #include <gtest/gtest.h>
 #include <spdlog/spdlog.h>
@@ -8,6 +10,8 @@
 void initialize_test_logging()
 {
     GEO::initialize(GEO::GEOGRAM_INSTALL_NONE);
+    GEO::CmdLine::import_arg_group("algo"); // remesh() reads both, as in the editor
+    GEO::CmdLine::import_arg_group("remesh");
     erhe::geometry::register_geogram_attribute_types();
 
     erhe::geometry::log_geometry          = spdlog::default_logger();
