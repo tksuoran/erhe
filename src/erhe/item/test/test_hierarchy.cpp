@@ -591,7 +591,7 @@ TEST(Hierarchy, AssignmentDoesNotDetachFromOldParent)
 
 // --- Sanity Check ---
 
-TEST(Hierarchy, SanityCheckPasses)
+TEST(Hierarchy, SanityCheckCountsErrors)
 {
     auto root = make("root");
     auto a    = make("A");
@@ -599,9 +599,21 @@ TEST(Hierarchy, SanityCheckPasses)
 
     a->set_parent(root);
     b->set_parent(a);
+    EXPECT_EQ(root->hierarchy_sanity_check(), 0u);
 
-    // Should not crash or assert
-    root->hierarchy_sanity_check();
+    // The parent of A does not list it.
+    root->get_mutable_children().clear();
+    EXPECT_EQ(root->hierarchy_sanity_check(), 0u);
+    EXPECT_EQ(a->hierarchy_sanity_check(), 1u);
+
+    // Another item lists A.
+    auto other = make("other");
+    other->get_mutable_children().push_back(a);
+    EXPECT_GE(other->hierarchy_sanity_check(), 2u);
+
+    other->get_mutable_children().clear();
+    root->get_mutable_children().push_back(a);
+    EXPECT_EQ(root->hierarchy_sanity_check(), 0u);
 }
 
 } // namespace

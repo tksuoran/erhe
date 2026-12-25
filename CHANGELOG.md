@@ -74,6 +74,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::item`: `Hierarchy::hierarchy_sanity_check()`, `item_sanity_check()` and `sanity_check_root_path()` return the number of errors they log.
 - `erhe::gltf`: `parse_gltf()` reports what the parse or one of its tasks throws in `Gltf_data::errors` (`doc/erhe/gltf.md`).
 - `erhe::scene_renderer`: `Content_wide_line_renderer::render()` takes the render pass after the encoder.
 - `erhe::property`: `Property_registry::invalidate_bridged_inheriting_properties()` is `invalidate_property_lists()`.
