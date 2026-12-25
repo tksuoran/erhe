@@ -5,6 +5,7 @@
 
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_file/program_directories.hpp"
+#include "erhe_file/file.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/shapes/box.hpp"
 #include "erhe_geometry/shapes/capsule.hpp"
@@ -508,6 +509,10 @@ template <typename T>
         if (!sample_time) {
             return false;
         }
+        if (!std::isfinite(sample_time.value())) {
+            log_usd->warn("USD: a time sample of an xformOp '{}' is left out, its time is not finite", usd_op.suffix);
+            continue;
+        }
         T sample_value{};
         if (!samples->get(&sample_value, sample_time.value(), lightusd::value::TimeSampleInterpolationType::Linear)) {
             return false;
@@ -534,8 +539,11 @@ template <typename T>
         if (!samples || samples.value().empty()) {
             continue;
         }
-        const nonstd::optional<double> time = samples.value().get_time(0);
-        if (!time) {
+        nonstd::optional<double> time = samples.value().get_time(0);
+        for (std::size_t i = 1, end = samples.value().size(); (i < end) && time && !std::isfinite(time.value()); ++i) {
+            time = samples.value().get_time(i);
+        }
+        if (!time || !std::isfinite(time.value())) {
             continue;
         }
         if (!found || (time.value() < out_time_code)) {
@@ -1061,6 +1069,10 @@ public:
 
         m_result.data.up_axis         = scene.meta.upAxis;
         m_result.data.meters_per_unit = scene.meta.metersPerUnit;
+        if (!std::isfinite(m_result.data.meters_per_unit) || (m_result.data.meters_per_unit <= 0.0)) {
+            log_usd->warn("USD stage: metersPerUnit {} cannot be used - 1 is", m_result.data.meters_per_unit);
+            m_result.data.meters_per_unit = 1.0;
+        }
         m_result.data.default_prim    = stage.metas().defaultPrim.str();
         for (const lightusd::SubLayer& sub_layer : stage.metas().subLayers) {
             m_result.data.sublayers.push_back(sub_layer.assetPath.GetAssetPath());
@@ -1156,6 +1168,11 @@ private:
         Usd_time_codes&             out   = m_result.data.time_codes;
         out.time_codes_per_second          = metas.timeCodesPerSecond.get_value();
         out.time_codes_per_second_authored = metas.timeCodesPerSecond.authored();
+        if (!std::isfinite(out.time_codes_per_second) || (out.time_codes_per_second <= 0.0)) {
+            log_usd->warn("USD stage: timeCodesPerSecond {} cannot be used - 24 is", out.time_codes_per_second);
+            out.time_codes_per_second          = 24.0;
+            out.time_codes_per_second_authored = false;
+        }
         out.start_time_code                = metas.startTimeCode.get_value();
         out.start_time_code_authored       = metas.startTimeCode.authored();
         out.end_time_code                  = metas.endTimeCode.get_value();
@@ -1176,7 +1193,7 @@ private:
                 find_earliest_attribute_sample_time(entry.second, earliest_sample_time, m_has_time_samples);
             }
         }
-        m_import_time_code = out.start_time_code_authored ? out.start_time_code : earliest_sample_time;
+        m_import_time_code = (out.start_time_code_authored && std::isfinite(out.start_time_code)) ? out.start_time_code : earliest_sample_time;
     }
 
     // The earliest time any prim spec of the layer keys one of the attributes
@@ -1191,7 +1208,7 @@ private:
     )
     {
         const auto consider = [&out_time_code, &out_found](const double time) {
-            if (!out_found || (time < out_time_code)) {
+            if (std::isfinite(time) && (!out_found || (time < out_time_code))) {
                 out_time_code = time;
                 out_found     = true;
             }
@@ -1315,6 +1332,10 @@ private:
                 glm::vec4 previous_rotation{0.0f, 0.0f, 0.0f, 1.0f};
                 bool      has_previous_rotation{false};
                 for (std::size_t key = 0; key < source.times.size(); ++key) {
+                    if (!std::isfinite(source.times[key])) {
+                        log_usd->warn("USD: a key of a skeleton animation is left out, its time is not finite");
+                        continue;
+                    }
                     timestamps.push_back(static_cast<float>(static_cast<double>(source.times[key]) / time_codes_per_second));
                     if (path == erhe::scene::Animation_path::ROTATION) {
                         // Tydra copies a `quatf` sample as its four floats,
@@ -1345,6 +1366,9 @@ private:
                     }
                 }
 
+                if (timestamps.empty()) {
+                    continue;
+                }
                 ensure_animation(animation);
                 erhe::scene::Animation_sampler sampler{erhe::scene::Animation_interpolation_mode::LINEAR};
                 sampler.set(std::move(timestamps), std::move(values));
@@ -1474,6 +1498,10 @@ private:
         bool dual_valued = false;
         for (const lightusd::primvar::PrimVar::SplineKnotData& knot : spline.knots) {
             double value{0.0};
+            if (!std::isfinite(knot.time) || !std::isfinite(knot.preTangentSlope) || !std::isfinite(knot.postTangentSlope)) {
+                log_usd->warn("USD prim '{}': the Ts spline of '{}' has a knot that is not finite - the attribute is not animated", absolute_path, attribute_name);
+                return;
+            }
             if (!read_spline_knot_value(knot.val, value)) {
                 log_usd->warn(
                     "USD prim '{}': the Ts spline of '{}' has knots of a value type erhe does not read - the attribute is not animated",
@@ -1682,6 +1710,10 @@ private:
             if (sample.blocked) {
                 continue;
             }
+            if (!std::isfinite(sample.t)) {
+                log_usd->warn("USD prim '{}': a time sample of '{}' is left out, its time is not finite", absolute_path, attribute_name);
+                continue;
+            }
             glm::vec4 value{0.0f, 0.0f, 0.0f, 0.0f};
             if (!read_sampled_attribute_value(sample.value, kind, value)) {
                 log_usd->warn(
@@ -1736,6 +1768,10 @@ private:
         }
         for (const lightusd::value::TimeSamples::Sample& sample : samples->get_samples()) {
             if (sample.blocked) {
+                continue;
+            }
+            if (!std::isfinite(sample.t)) {
+                log_usd->warn("USD prim '{}': a time sample of '{}' is left out, its time is not finite", absolute_path, attribute_name);
                 continue;
             }
             glm::vec4 value{0.0f, 0.0f, 0.0f, 0.0f};
@@ -5091,6 +5127,19 @@ private:
     // local space: USD centers each of these shapes on the origin, so the
     // generator output is centered too and only the axis rotation is baked
     // in. Null when the prim is not of the type its `typeName` names.
+    // Whether a shape can be built from a size of a file: a radius has to be positive, a length only finite.
+    [[nodiscard]] static auto is_shape_length(const float value) -> bool
+    {
+        constexpr float max_length = 1.0e12f; // products of three still are floats
+        return std::isfinite(value) && (std::abs(value) <= max_length);
+    }
+
+    [[nodiscard]] static auto is_shape_radius(const float value) -> bool
+    {
+        return is_shape_length(value) && (value > 0.0f);
+    }
+
+    // Null when the prim has no such attributes, or none that a shape can be built from.
     [[nodiscard]] auto build_primitive_schema_geometry(
         const lightusd::Prim& prim,
         const std::string&    type_name,
@@ -5109,6 +5158,9 @@ private:
             }
             gprim = cube;
             const float size = static_cast<float>(read_schema_double(cube->size, 2.0));
+            if (!is_shape_length(size)) {
+                return {};
+            }
             erhe::geometry::shapes::make_box(geo_mesh, size, size, size);
         } else if (type_name == "Sphere") {
             const lightusd::GeomSphere* sphere = prim.as<lightusd::GeomSphere>();
@@ -5116,9 +5168,13 @@ private:
                 return {};
             }
             gprim = sphere;
+            const float radius = static_cast<float>(read_schema_double(sphere->radius, 1.0));
+            if (!is_shape_length(radius)) {
+                return {};
+            }
             erhe::geometry::shapes::make_sphere(
                 geo_mesh,
-                static_cast<float>(read_schema_double(sphere->radius, 1.0)),
+                radius,
                 c_schema_sphere_slice_count,
                 c_schema_sphere_stack_count
             );
@@ -5130,6 +5186,9 @@ private:
             gprim = cone;
             const float height = static_cast<float>(read_schema_double(cone->height, 2.0));
             const float radius = static_cast<float>(read_schema_double(cone->radius, 1.0));
+            if (!is_shape_length(height) || !is_shape_radius(radius)) {
+                return {};
+            }
             erhe::geometry::shapes::make_cone(
                 geo_mesh,
                 -0.5f * height,
@@ -5148,6 +5207,9 @@ private:
             gprim = cylinder;
             const float height = static_cast<float>(read_schema_double(cylinder->height, 2.0));
             const float radius = static_cast<float>(read_schema_double(cylinder->radius, 1.0));
+            if (!is_shape_length(height) || !is_shape_radius(radius)) {
+                return {};
+            }
             erhe::geometry::shapes::make_cylinder(
                 geo_mesh,
                 -0.5f * height,
@@ -5168,6 +5230,10 @@ private:
             const float height        = static_cast<float>(read_schema_double(cylinder->height,       2.0));
             const float radius_top    = static_cast<float>(read_schema_double(cylinder->radiusTop,    1.0));
             const float radius_bottom = static_cast<float>(read_schema_double(cylinder->radiusBottom, 1.0));
+            // One end can be a tip
+            if (!is_shape_length(height) || !is_shape_length(radius_top) || !is_shape_length(radius_bottom) || (std::min(radius_top, radius_bottom) < 0.0f) || !is_shape_radius(std::max(radius_top, radius_bottom))) {
+                return {};
+            }
             erhe::geometry::shapes::make_conical_frustum(
                 geo_mesh,
                 -0.5f * height,
@@ -5189,10 +5255,15 @@ private:
             // USD's `height` is the length of the cylindrical mid-section,
             // which is erhe's `length`; the total height is height + 2 *
             // radius in both.
+            const float radius = static_cast<float>(read_schema_double(capsule->radius, 0.5));
+            const float height = static_cast<float>(read_schema_double(capsule->height, 2.0));
+            if (!is_shape_length(height) || !is_shape_radius(radius)) {
+                return {};
+            }
             erhe::geometry::shapes::make_capsule(
                 geo_mesh,
-                static_cast<float>(read_schema_double(capsule->radius, 0.5)),
-                static_cast<float>(read_schema_double(capsule->height, 2.0)),
+                radius,
+                height,
                 c_schema_slice_count,
                 c_schema_capsule_stack_count
             );
@@ -5206,6 +5277,9 @@ private:
             const float height        = static_cast<float>(read_schema_double(capsule->height,       1.0));
             const float radius_top    = static_cast<float>(read_schema_double(capsule->radiusTop,    0.5));
             const float radius_bottom = static_cast<float>(read_schema_double(capsule->radiusBottom, 0.5));
+            if (!is_shape_length(height) || !is_shape_radius(radius_top) || !is_shape_radius(radius_bottom)) {
+                return {};
+            }
             // The tapered generator needs a tangent cone between the two cap
             // spheres, which exists only while neither sphere contains the
             // other. A prim that authors radii too far apart for its height
@@ -5302,7 +5376,7 @@ private:
         if (!geometry) {
             add_warning(
                 fmt::format(
-                    "USD prim '{}' of type '{}' carries no readable schema attributes - it becomes a mesh with no geometry",
+                    "USD prim '{}' of type '{}' has no schema attributes a shape can be built from - it becomes a mesh with no geometry",
                     absolute_path,
                     type_name
                 )
@@ -9112,17 +9186,36 @@ auto convert_stage(const Stage& stage, const Usd_load_arguments& arguments) -> U
 {
     ERHE_PROFILE_FUNCTION();
 
-    Usd_load_result result{};
-    Importer        importer{arguments, result};
-    importer.convert(stage.get_impl());
-    return result;
+    const std::size_t old_child_count = arguments.root_node ? arguments.root_node->get_child_count() : 0;
+    try {
+        Usd_load_result result{};
+        Importer        importer{arguments, result};
+        importer.convert(stage.get_impl());
+        return result;
+    } catch (const std::exception& exception) {
+        // The geometry library and the USD reader report with exceptions; a file must not end the program.
+        while (arguments.root_node && (arguments.root_node->get_child_count() > old_child_count)) {
+            arguments.root_node->get_children().back()->recursive_remove();
+        }
+        Usd_load_result failed{};
+        failed.error = fmt::format("USD file '{}' cannot be converted: {}", erhe::file::to_string(arguments.path), exception.what());
+        log_usd->error("{}", failed.error);
+        return failed;
+    }
 }
 
 auto load_usd(const Usd_load_arguments& arguments) -> Usd_load_result
 {
     ERHE_PROFILE_FUNCTION();
 
-    Load_stage_result load_stage_result = load_stage(arguments.path, arguments.variant_selections);
+    Load_stage_result load_stage_result;
+    try {
+        load_stage_result = load_stage(arguments.path, arguments.variant_selections);
+    } catch (const std::exception& exception) {
+        load_stage_result.stage.reset();
+        load_stage_result.error = fmt::format("USD file '{}' cannot be read: {}", erhe::file::to_string(arguments.path), exception.what());
+        log_usd->error("{}", load_stage_result.error);
+    }
     if (!load_stage_result.stage) {
         Usd_load_result result{};
         result.error   = load_stage_result.error;

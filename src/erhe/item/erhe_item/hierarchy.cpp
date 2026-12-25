@@ -812,10 +812,22 @@ auto Hierarchy::get_mutable_children() -> std::vector<std::shared_ptr<Hierarchy>
     return m_children;
 }
 
+// A loop and no recursion: a set_parent() on a worker thread runs it over a whole subtree.
 void Hierarchy::hierarchy_sanity_check(bool destruction_in_progress) const
 {
+    std::vector<const Hierarchy*> items;
+    item_sanity_check(destruction_in_progress, items);
+    while (!items.empty()) {
+        const Hierarchy* const item = items.back();
+        items.pop_back();
+        item->item_sanity_check(false, items);
+    }
+}
+
+void Hierarchy::item_sanity_check(const bool destruction_in_progress, std::vector<const Hierarchy*>& out_children) const
+{
 #if 1
-    sanity_check_root_path(this);
+    sanity_check_root_path();
 
     const auto& current_parent = m_parent.lock();
     if (current_parent) {
@@ -853,7 +865,7 @@ void Hierarchy::hierarchy_sanity_check(bool destruction_in_progress) const
         if (child->get_depth() != get_depth() + 1) {
             log->error("Item {} depth = {}, child {} depth = {}", describe(), get_depth(), child->describe(), child->get_depth());
         }
-        child->hierarchy_sanity_check();
+        out_children.push_back(child.get());
     }
 #endif
 #if !defined(NDEBUG)
@@ -863,14 +875,13 @@ void Hierarchy::hierarchy_sanity_check(bool destruction_in_progress) const
 #endif
 }
 
-void Hierarchy::sanity_check_root_path(const Hierarchy* item) const
+void Hierarchy::sanity_check_root_path() const
 {
-    const auto& current_parent = m_parent.lock();
-    if (current_parent) {
-        if (current_parent.get() == item) {
-            log->error("Item {} has itself as an ancestor", item->describe());
+    for (std::shared_ptr<Hierarchy> ancestor = m_parent.lock(); ancestor; ancestor = ancestor->m_parent.lock()) {
+        if (ancestor.get() == this) {
+            log->error("Item {} has itself as an ancestor", describe());
+            return;
         }
-        current_parent->sanity_check_root_path(item);
     }
 }
 

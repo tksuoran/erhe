@@ -1132,6 +1132,71 @@ void transform_mesh(GEO::Mesh& mesh, const GEO::mat4f& transform)
     transform_mesh(mesh, mesh, attributes, transform);
 }
 
+namespace {
+
+[[nodiscard]] auto has_facet_with_repeated_vertex(const GEO::Mesh& mesh) -> bool
+{
+    std::vector<GEO::index_t> last_facets(mesh.vertices.nb(), GEO::NO_FACET);
+    for (const GEO::index_t facet : mesh.facets) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            GEO::index_t& last_facet = last_facets[mesh.facet_corners.vertex(corner)];
+            if (last_facet == facet) {
+                return true;
+            }
+            last_facet = facet;
+        }
+    }
+    return false;
+}
+
+} // anonymous namespace
+
+void connect_facets(GEO::Mesh& mesh)
+{
+    if (!has_facet_with_repeated_vertex(mesh)) {
+        mesh.facets.connect();
+        return;
+    }
+
+    // The same connections, corner by corner: two facet edges that run in opposite directions, when each has one candidate.
+    const GEO::index_t        corner_count = mesh.facet_corners.nb();
+    std::vector<GEO::index_t> corner_facets       (corner_count, GEO::NO_FACET);
+    std::vector<GEO::index_t> next_vertex_corners (corner_count, GEO::NO_CORNER);
+    std::vector<GEO::index_t> first_vertex_corners(mesh.vertices.nb(), GEO::NO_CORNER);
+    for (const GEO::index_t facet : mesh.facets) {
+        for (const GEO::index_t corner : mesh.facets.corners(facet)) {
+            GEO::index_t& first_corner = first_vertex_corners[mesh.facet_corners.vertex(corner)];
+            corner_facets[corner]       = facet;
+            next_vertex_corners[corner] = first_corner;
+            first_corner                = corner;
+            mesh.facet_corners.set_adjacent_facet(corner, GEO::NO_FACET);
+        }
+    }
+    for (GEO::index_t corner = 0; corner < corner_count; ++corner) {
+        if (mesh.facet_corners.adjacent_facet(corner) != GEO::NO_FACET) {
+            continue;
+        }
+        const GEO::index_t facet           = corner_facets[corner];
+        const GEO::index_t end_vertex      = mesh.facet_corners.vertex(mesh.facets.next_corner_around_facet(facet, corner));
+        GEO::index_t       candidate       = GEO::NO_CORNER;
+        std::size_t        candidate_count = 0;
+        for (GEO::index_t other = first_vertex_corners[mesh.facet_corners.vertex(corner)]; other != GEO::NO_CORNER; other = next_vertex_corners[other]) {
+            if (other == corner) {
+                continue;
+            }
+            const GEO::index_t previous = mesh.facets.prev_corner_around_facet(corner_facets[other], other);
+            if ((mesh.facet_corners.vertex(previous) == end_vertex) && (mesh.facet_corners.adjacent_facet(previous) == GEO::NO_FACET)) {
+                candidate = previous;
+                ++candidate_count;
+            }
+        }
+        if (candidate_count == 1) {
+            mesh.facet_corners.set_adjacent_facet(corner,    corner_facets[candidate]);
+            mesh.facet_corners.set_adjacent_facet(candidate, facet);
+        }
+    }
+}
+
 Geometry::Geometry()
     : m_mesh      {3, true}
     , m_attributes{m_mesh}
@@ -1247,7 +1312,7 @@ void Geometry::merge_with_transform(const Geometry& src, const GEO::mat4f& trans
     //dst_mesh.vertices.bind();
     get_attributes().bind();
 
-    dst_mesh.facets.connect();
+    connect_facets(dst_mesh);
 }
 
 void transform(const Geometry& source, Geometry& destination, const GEO::mat4f& transform)
@@ -1679,8 +1744,8 @@ void Geometry::process(const Geometry_process_parameters& parameters)
 
     if (flags & process_flag_connect) {
         const operation::Scoped_phase_timer phase_timer{"process_connect"};
-        ERHE_PROFILE_SCOPE("process: facets.connect");
-        m_mesh.facets.connect();
+        ERHE_PROFILE_SCOPE("process: connect_facets");
+        connect_facets(m_mesh);
     }
 
     if (flags & process_flag_merge_coplanar_neighbors) {
@@ -2060,7 +2125,7 @@ void Geometry::merge_coplanar_neighbors()
             m_mesh.facets.set_vertex(new_facet, local_corner, new_facet_corners[local_corner]);
         }
     }
-    m_mesh.facets.connect();
+    connect_facets(m_mesh);
 }
 
 auto Geometry::get_aabb(const glm::mat4& transform) const -> erhe::math::Aabb

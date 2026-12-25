@@ -91,6 +91,14 @@ translation units.
   spheres, so radii further apart than the height cost one warning and
   become a capsule of the larger radius. The prim binds a material the way
   any Gprim does; it holds no `GeomSubset`, so the mesh has one primitive.
+  A size no shape can be made of (not finite, over 1e12, or a radius of zero
+  or less where the shape needs one) gives a warning and a mesh without
+  geometry.
+- Numbers that cannot be used are left out where they are read, with a
+  warning: a time sample at a time that is not finite, a spline with such a
+  knot, and a `timeCodesPerSecond` or `metersPerUnit` that is not above zero
+  (24 and 1 are used). What the reading throws is the `error` of the result,
+  and the nodes added so far are removed.
   Its `primvars:displayColor` / `primvars:displayOpacity` become the corner
   color of every corner of the generated geometry, the same attribute a
   `Mesh` prim's primvars fill: a schema prim authors no topology, so the

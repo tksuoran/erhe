@@ -10,6 +10,7 @@
 #include <charconv>
 #include <condition_variable>
 #include <iterator>
+#include <limits>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -553,6 +554,36 @@ private:
     Connection*       m_connection;
 };
 
+[[nodiscard]] auto read_database_size(Connection& connection) -> std::optional<std::uint64_t>
+{
+    std::array<std::int64_t, 2> values{};
+    const std::array<Statement, 2> statements{Statement::page_count, Statement::page_size};
+    for (std::size_t i = 0; i < 2; ++i) {
+        sqlite3_stmt* statement = connection.get_statement(statements[i]);
+        if (statement == nullptr) {
+            return {};
+        }
+        const Statement_scope scope{statement};
+        if (sqlite3_step(statement) != SQLITE_ROW) {
+            return {};
+        }
+        values[i] = sqlite3_column_int64(statement, 0);
+    }
+    return static_cast<std::uint64_t>(values[0]) * static_cast<std::uint64_t>(values[1]);
+}
+
+// What an item row states about its payload is only a number: a caller allocates that many bytes, so no more than the
+// file has. That it is the size of the payload is known at the read, which opens the payload.
+[[nodiscard]] auto get_max_payload_size(Connection& connection) -> sqlite3_int64
+{
+    return static_cast<sqlite3_int64>(std::min(read_database_size(connection).value_or(0), static_cast<std::uint64_t>(std::numeric_limits<int>::max())));
+}
+
+[[nodiscard]] auto is_in_range(const sqlite3_int64 payload_size, const sqlite3_int64 max_payload_size) -> bool
+{
+    return (payload_size >= 0) && (payload_size <= max_payload_size);
+}
+
 auto open_writer(Asset_store_impl& impl, std::string& out_error) -> bool
 {
     const bool wal = (impl.mode == Open_mode::editor_read_write);
@@ -786,6 +817,10 @@ auto Asset_store::get_info(const Key& key) const -> std::optional<Item_info>
         log_asset_store->error("Item {} in '{}' has an unknown kind", key.to_hex(), erhe::file::to_string(m_impl->path));
         return {};
     }
+    if (!is_in_range(sqlite3_column_int64(statement, 5), get_max_payload_size(lease.connection()))) {
+        log_asset_store->error("Item {} in '{}' states a payload of {} bytes, which the file does not have", key.to_hex(), erhe::file::to_string(m_impl->path), sqlite3_column_int64(statement, 5));
+        return {};
+    }
     return Item_info{
         .key          = key,
         .kind         = kind.value(),
@@ -879,6 +914,7 @@ auto Asset_store::for_each_item(const std::function<void(const Item_info& info)>
     if (statement == nullptr) {
         return false;
     }
+    const sqlite3_int64 max_payload_size = get_max_payload_size(lease.connection());
     const Statement_scope scope{statement};
     for (;;) {
         const int result = sqlite3_step(statement);
@@ -891,7 +927,7 @@ auto Asset_store::for_each_item(const std::function<void(const Item_info& info)>
         }
         const std::optional<Key>       key  = column_key(statement, 0);
         const std::optional<Item_kind> kind = item_kind_from_value(static_cast<std::uint32_t>(sqlite3_column_int64(statement, 1)));
-        if (!key.has_value() || !kind.has_value()) {
+        if (!key.has_value() || !kind.has_value() || !is_in_range(sqlite3_column_int64(statement, 6), max_payload_size)) {
             log_asset_store->error("Skipping malformed item row in '{}'", erhe::file::to_string(m_impl->path));
             continue;
         }
@@ -915,6 +951,7 @@ auto Asset_store::get_item_headers() const -> std::optional<std::vector<Item_inf
     if (statement == nullptr) {
         return {};
     }
+    const sqlite3_int64 max_payload_size = get_max_payload_size(lease.connection());
     const Statement_scope scope{statement};
     std::vector<Item_info> headers;
     for (;;) {
@@ -928,7 +965,7 @@ auto Asset_store::get_item_headers() const -> std::optional<std::vector<Item_inf
         }
         const std::optional<Key>       key  = column_key(statement, 0);
         const std::optional<Item_kind> kind = item_kind_from_value(static_cast<std::uint32_t>(sqlite3_column_int64(statement, 1)));
-        if (!key.has_value() || !kind.has_value()) {
+        if (!key.has_value() || !kind.has_value() || !is_in_range(sqlite3_column_int64(statement, 4), max_payload_size)) {
             log_asset_store->error("Skipping malformed item row in '{}'", erhe::file::to_string(m_impl->path));
             continue;
         }
@@ -1070,20 +1107,7 @@ auto Asset_store::vacuum() -> bool
 auto Asset_store::get_database_size() const -> std::optional<std::uint64_t>
 {
     const Read_lease lease{*m_impl};
-    std::array<std::int64_t, 2> values{};
-    const std::array<Statement, 2> statements{Statement::page_count, Statement::page_size};
-    for (std::size_t i = 0; i < 2; ++i) {
-        sqlite3_stmt* statement = lease.connection().get_statement(statements[i]);
-        if (statement == nullptr) {
-            return {};
-        }
-        const Statement_scope scope{statement};
-        if (sqlite3_step(statement) != SQLITE_ROW) {
-            return {};
-        }
-        values[i] = sqlite3_column_int64(statement, 0);
-    }
-    return static_cast<std::uint64_t>(values[0]) * static_cast<std::uint64_t>(values[1]);
+    return read_database_size(lease.connection());
 }
 
 auto Asset_store::is_intact() const -> bool
@@ -1263,6 +1287,10 @@ auto Write_transaction::copy_item_from(const Asset_store& source, const Key& key
     // Columns: id, kind, target, stamp, payload_size, meta, info.
     const sqlite3_int64 source_id = sqlite3_column_int64(source_statement, 0);
     const sqlite3_int64 size      = sqlite3_column_int64(source_statement, 4);
+    if (!is_in_range(size, get_max_payload_size(source_connection))) {
+        log_asset_store->error("copy_item_from: item {} in '{}' states a payload of {} bytes, which the file does not have", key.to_hex(), erhe::file::to_string(source.get_path()), size);
+        return false;
+    }
 
     Connection& connection = *m_store.m_impl->writer;
     if (remove_item_rows(connection, key) == Remove_result::failed) {
@@ -1308,6 +1336,11 @@ auto Write_transaction::copy_item_from(const Asset_store& source, const Key& key
     Blob_handle destination_blob;
     if (sqlite3_blob_open(source_connection.get_db(), "main", "item_payload", "payload", source_id, 0, &source_blob.blob) != SQLITE_OK) {
         log_asset_store->error("copy_item_from: opening source payload failed: {}", source_connection.error_message());
+        m_failed = true;
+        return false;
+    }
+    if (sqlite3_blob_bytes(source_blob.blob) != size) {
+        log_asset_store->error("copy_item_from: item {} has a payload of {} bytes and states {}", key.to_hex(), sqlite3_blob_bytes(source_blob.blob), size);
         m_failed = true;
         return false;
     }

@@ -190,7 +190,10 @@ private:
     {
         m_view_problems.resize(m_asset.bufferViews.size());
         for (std::size_t view_index = 0; view_index < m_asset.bufferViews.size(); ++view_index) {
-            const fastgltf::BufferView& view = m_asset.bufferViews[view_index];
+            fastgltf::BufferView& view = m_asset.bufferViews[view_index];
+            if (view.byteStride.has_value() && (view.byteStride.value() == 0)) {
+                view.byteStride.reset(); // tightly packed, as without one
+            }
             if (view.bufferIndex >= m_asset.buffers.size()) {
                 m_view_problems[view_index] = fmt::format("bufferView {} names buffer {}, the file has {}", view_index, view.bufferIndex, m_asset.buffers.size());
                 continue;
@@ -224,10 +227,10 @@ private:
         if (!m_view_problems[view_index].empty()) {
             return m_view_problems[view_index];
         }
-        if (count == 0) {
-            return {};
-        }
         const std::size_t view_size = m_asset.bufferViews[view_index].byteLength;
+        if (count == 0) {
+            return (byte_offset > view_size) ? fmt::format("starts at {}, bufferView {} has {} bytes", byte_offset, view_index, view_size) : std::string{};
+        }
         if (stride < element_size) {
             return fmt::format("has elements of {} bytes, bufferView {} has a stride of {}", element_size, view_index, stride);
         }

@@ -17,7 +17,9 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -192,26 +194,6 @@ TEST(GeometrySerialization, ElementsThatAreNoMeshAreRefused)
     }
     {
         Geometry_flat_data broken = flat;
-        broken.facet_vertex_indices[1] = broken.facet_vertex_indices[0];
-        expect_refused(broken, "repeated corner");
-    }
-    {
-        Geometry_flat_data broken = flat;
-        broken.facet_vertex_indices[3] = broken.facet_vertex_indices[0]; // the last corner of a quad and its first
-        expect_refused(broken, "repeated corner at the end");
-    }
-    {
-        Geometry_flat_data broken = flat;
-        broken.facet_vertex_indices[2] = broken.facet_vertex_indices[0]; // opposite corners of a quad
-        expect_refused(broken, "repeated corner across");
-    }
-    {
-        Geometry_flat_data broken = flat;
-        broken.edge_vertex_indices[1] = broken.edge_vertex_indices[0];
-        expect_refused(broken, "edge without length");
-    }
-    {
-        Geometry_flat_data broken = flat;
         broken.facet_vertex_counts[0] = 0xffffffffu;
         expect_refused(broken, "corner count");
     }
@@ -264,11 +246,6 @@ TEST(GeometrySerialization, AttributesOfAnotherKindAreRefused)
     }
     {
         Geometry_attribute_record record = good;
-        record.element = "face";
-        expect_record_refused(record, "element");
-    }
-    {
-        Geometry_attribute_record record = good;
         record.item_count = item_count - 1;
         record.bytes.resize((item_count - 1) * 12);
         expect_record_refused(record, "item count");
@@ -307,10 +284,195 @@ TEST(GeometrySerialization, AttributesOfOtherNamesAndTypesAreAccepted)
     ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(flat, restored));
     expect_flat_data_equal(flat, erhe::geometry::geometry_to_flat_data(restored));
 
-    // A type this program does not know: the attribute is skipped, the rest is read.
-    flat.attributes.back().element_type = "a_type_of_the_future";
-    Geometry without{"without"};
-    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(flat, without));
+    // An element or a type this program does not know: the attribute is skipped, whatever it holds, and the rest is read.
+    Geometry_attribute_record unknown_type    = own;
+    Geometry_attribute_record unknown_element = own;
+    unknown_type.element_type = "a_type_of_the_future";
+    unknown_type.item_count   = 1;
+    unknown_element.element   = "cell";
     flat.attributes.pop_back();
+    Geometry_flat_data newer = flat;
+    newer.attributes.push_back(unknown_type);
+    newer.attributes.push_back(unknown_type);
+    newer.attributes.push_back(unknown_element);
+    Geometry without{"without"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(newer, without));
     expect_flat_data_equal(flat, erhe::geometry::geometry_to_flat_data(without));
+}
+
+namespace {
+
+// Two quads side by side: 3-2-5
+//                         0-1-4
+[[nodiscard]] auto make_two_quads() -> Geometry_flat_data
+{
+    Geometry_flat_data data;
+    data.vertex_count         = 6;
+    data.facet_count          = 2;
+    data.corner_count         = 8;
+    data.positions            = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 2.0f, 0.0f, 0.0f, 2.0f, 1.0f, 0.0f};
+    data.facet_vertex_counts  = {4, 4};
+    data.facet_vertex_indices = {0, 1, 2, 3, 1, 4, 5, 2};
+    return data;
+}
+
+void add_numbers(Geometry_flat_data& data, const char* const element, const std::size_t count)
+{
+    std::vector<int32_t> numbers(count);
+    std::iota(numbers.begin(), numbers.end(), 0);
+    Geometry_attribute_record record{};
+    record.name         = "number";
+    record.element      = element;
+    record.element_type = "int";
+    record.element_size = 4;
+    record.dimension    = 1;
+    record.item_count   = count;
+    record.bytes.resize(count * 4);
+    std::memcpy(record.bytes.data(), numbers.data(), record.bytes.size());
+    data.attributes.push_back(record);
+}
+
+[[nodiscard]] auto get_numbers(const Geometry_flat_data& data, const char* const element) -> std::vector<int32_t>
+{
+    const Geometry_attribute_record* const record = find_record(data, element, "number");
+    if (record == nullptr) {
+        return {};
+    }
+    std::vector<int32_t> numbers(record->item_count);
+    std::memcpy(numbers.data(), record->bytes.data(), record->bytes.size());
+    return numbers;
+}
+
+constexpr uint64_t k_edge_flags = Geometry::process_flag_connect | Geometry::process_flag_build_edges | Geometry::process_flag_compute_smooth_vertex_normals;
+
+} // anonymous namespace
+
+TEST(GeometrySerialization, FacetThatComesBackToAVertexKeepsItsCorners)
+{
+    // A square with a square hole: one polygon with a seam 0-4, whose two ends are there twice.
+    Geometry_flat_data data;
+    data.vertex_count         = 8;
+    data.facet_count          = 1;
+    data.corner_count         = 10;
+    data.positions            = {
+        0.0f, 0.0f, 0.0f, 3.0f, 0.0f, 0.0f, 3.0f, 3.0f, 0.0f, 0.0f, 3.0f, 0.0f,
+        1.0f, 1.0f, 0.0f, 1.0f, 2.0f, 0.0f, 2.0f, 2.0f, 0.0f, 2.0f, 1.0f, 0.0f
+    };
+    data.facet_vertex_counts  = {10};
+    data.facet_vertex_indices = {0, 1, 2, 3, 0, 4, 5, 6, 7, 4};
+    Geometry geometry{"square with a hole"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(data, geometry));
+    EXPECT_EQ(erhe::geometry::geometry_to_flat_data(geometry).facet_vertex_indices, data.facet_vertex_indices);
+    const GEO::Mesh& mesh = geometry.get_mesh();
+    EXPECT_EQ(mesh.facet_corners.adjacent_facet(4), 0u); // the seam joins the facet to itself
+    EXPECT_EQ(mesh.facet_corners.adjacent_facet(9), 0u);
+    EXPECT_EQ(mesh.facet_corners.adjacent_facet(0), GEO::NO_FACET);
+
+    geometry.process({.flags = k_edge_flags});
+    EXPECT_EQ(mesh.edges.nb(), 9u);
+
+    // With its edges it is what a saved scene has.
+    const Geometry_flat_data saved = erhe::geometry::geometry_to_flat_data(geometry);
+    Geometry                 again{"again"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(saved, again));
+    again.update_connectivity();
+    EXPECT_TRUE(again.restore_edge_connectivity());
+    expect_flat_data_equal(saved, erhe::geometry::geometry_to_flat_data(again));
+}
+
+TEST(GeometrySerialization, ConnectFacetsConnectsAsGeogramDoes)
+{
+    // The facet that comes back to a vertex makes connect_facets() take its own way; the torus beside it must not notice.
+    Geometry_flat_data       data      = erhe::geometry::geometry_to_flat_data(*make_processed_torus());
+    const std::size_t        corners   = data.corner_count;
+    const uint32_t           base      = static_cast<uint32_t>(data.vertex_count);
+    data.attributes.clear();
+    data.edge_vertex_indices.clear();
+    data.edge_count = 0;
+    Geometry torus{"torus"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(data, torus));
+
+    data.vertex_count += 5;
+    data.positions.insert(data.positions.end(), {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, -1.0f, 0.0f, 0.0f, -1.0f, -1.0f, 0.0f});
+    data.facet_vertex_counts.push_back(6);
+    data.facet_vertex_indices.insert(data.facet_vertex_indices.end(), {base, base + 1, base + 2, base, base + 3, base + 4});
+    data.facet_count  += 1;
+    data.corner_count += 6;
+    Geometry both{"both"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(data, both));
+    ASSERT_EQ(both.get_mesh().facet_corners.nb(), corners + 6);
+    for (GEO::index_t corner = 0; corner < corners; ++corner) {
+        ASSERT_NE(torus.get_mesh().facet_corners.adjacent_facet(corner), GEO::NO_FACET);
+        ASSERT_EQ(both.get_mesh().facet_corners.adjacent_facet(corner), torus.get_mesh().facet_corners.adjacent_facet(corner));
+    }
+}
+
+TEST(GeometrySerialization, RepeatedCornerIsLeftOutWithItsAttributes)
+{
+    class Case
+    {
+    public:
+        std::vector<uint32_t> indices;
+        std::vector<uint32_t> expected_counts;
+        std::vector<uint32_t> expected_indices;
+        std::vector<int32_t>  expected_corners;
+        std::vector<int32_t>  expected_facets;
+    };
+    for (const Case& test_case : {
+        Case{{0, 1, 1, 3, 1, 4, 5, 2}, {3, 4}, {0, 1, 3, 1, 4, 5, 2}, {0, 1, 3, 4, 5, 6, 7}, {0, 1}}, // after its first
+        Case{{0, 1, 2, 0, 1, 4, 5, 2}, {3, 4}, {0, 1, 2, 1, 4, 5, 2}, {0, 1, 2, 4, 5, 6, 7}, {0, 1}}, // over the end
+        Case{{0, 1, 1, 0, 1, 4, 5, 2}, {4},    {1, 4, 5, 2},          {4, 5, 6, 7},          {1}},    // a line
+        Case{{0, 0, 0, 0, 1, 4, 5, 2}, {4},    {1, 4, 5, 2},          {4, 5, 6, 7},          {1}}     // a point
+    }) {
+        Geometry_flat_data data = make_two_quads();
+        data.facet_vertex_indices = test_case.indices;
+        add_numbers(data, "vertex", 6);
+        add_numbers(data, "facet",  2);
+        add_numbers(data, "corner", 8);
+        Geometry geometry{"repaired"};
+        ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(data, geometry));
+        const Geometry_flat_data result = erhe::geometry::geometry_to_flat_data(geometry);
+        EXPECT_EQ(result.vertex_count,           6u);
+        EXPECT_EQ(result.facet_vertex_counts,    test_case.expected_counts);
+        EXPECT_EQ(result.facet_vertex_indices,   test_case.expected_indices);
+        EXPECT_EQ(get_numbers(result, "corner"), test_case.expected_corners);
+        EXPECT_EQ(get_numbers(result, "facet"),  test_case.expected_facets);
+        EXPECT_EQ(get_numbers(result, "vertex"), (std::vector<int32_t>{0, 1, 2, 3, 4, 5}));
+        geometry.process({.flags = k_edge_flags}); // needs edges with two ends
+        EXPECT_GE(geometry.get_mesh().edges.nb(), 4u);
+    }
+
+    // No facet is left: there is no geometry.
+    Geometry_flat_data data = make_two_quads();
+    data.facet_vertex_indices = {0, 1, 1, 0, 4, 4, 5, 5};
+    Geometry geometry{"nothing"};
+    EXPECT_FALSE(erhe::geometry::geometry_from_flat_data(data, geometry));
+}
+
+TEST(GeometrySerialization, EdgeWithOneVertexIsLeftOut)
+{
+    Geometry geometry{"two quads"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(make_two_quads(), geometry));
+    geometry.process({.flags = k_edge_flags});
+    const Geometry_flat_data good = erhe::geometry::geometry_to_flat_data(geometry);
+    ASSERT_EQ(good.edge_count, 7u);
+
+    Geometry_flat_data data = good;
+    data.edge_vertex_indices.insert(data.edge_vertex_indices.begin(), {3, 3});
+    data.edge_count = 8;
+    for (Geometry_attribute_record& record : data.attributes) {
+        if (record.element == "edge") {
+            record.bytes.insert(record.bytes.begin(), record.dimension * record.element_size, std::byte{0});
+            record.item_count = 8;
+        }
+    }
+    add_numbers(data, "edge", 8);
+    Geometry repaired{"repaired"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(data, repaired));
+    repaired.update_connectivity();
+    EXPECT_TRUE(repaired.restore_edge_connectivity());
+    Geometry_flat_data result = erhe::geometry::geometry_to_flat_data(repaired);
+    EXPECT_EQ(get_numbers(result, "edge"), (std::vector<int32_t>{1, 2, 3, 4, 5, 6, 7}));
+    std::erase_if(result.attributes, [](const Geometry_attribute_record& record) -> bool { return record.name == "number"; });
+    expect_flat_data_equal(good, result);
 }

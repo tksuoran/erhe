@@ -292,14 +292,20 @@ false the reason is logged and the geometry is unchanged. The data has to
 have:
 
 - arrays of the sizes that the counts state, and finite positions;
-- facets of at least 3 corners, all of them different vertices, and edges
-  between two different vertices (Geogram connects facets on that condition);
+- corners and edges that name vertices of the data, and at least one facet that can be used;
 - attribute records for vertices, facets, corners or edges, each name once
   per element, with an item for each element and the bytes for them;
 - the type of the `Mesh_attributes` member, and dimension 1, for a record
   with the name of one (or of its presence flag). Other names may have any
-  type of at most 256 dimensions; one of an element type that this program
-  does not know is skipped with a warning.
+  type of at most 256 dimensions; a record of an element or an element type
+  that this program does not know is skipped with a warning.
+
+A corner equal to the one before it in its facet, a facet of fewer than 3
+corners after that and an edge between a vertex and itself are left out with
+their attribute items, and one warning tells it. A facet that comes back to a
+vertex later keeps its corners. `connect_facets()` (`geometry.hpp`) connects
+the facets of such a mesh too, which Geogram's own connect refuses in a debug
+build; everything in erhe that connects facets calls it.
 
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.
