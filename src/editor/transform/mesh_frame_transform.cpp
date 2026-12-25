@@ -210,7 +210,7 @@ auto Mesh_frame_transform::update_anchor(App_context& context, Transform_tool_sh
     position /= static_cast<double>(count);
 
     glm::quat rotation = node_rotation.value();
-    if (shared.settings.reference_mode == Transform_reference_mode::selection) {
+    if (shared.settings.get_reference_mode() == Transform_reference_mode::selection) {
         const glm::dvec3 up = (glm::length(normal) > 1.0e-3) ? normal : first_normal; // normals all around cancel
         if (is_finite(up) && (glm::length(up) > 0.0)) {
             rotation = make_frame_rotation_normal_up(glm::vec3{up}, glm::vec3{tangent});

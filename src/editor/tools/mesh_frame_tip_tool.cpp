@@ -38,6 +38,8 @@ namespace {
 constexpr double c_edge_on_sine     {0.1};  // a twist plane seen at a lower angle is a line on the screen
 constexpr double c_min_twist_radius {0.05}; // in vector lengths: nearer to the start the pointer gives no direction
 
+constexpr float c_cross_line_width{-3.0f}; // pixels
+
 void set_tip(Mesh_frame_tip_tool::Tip& tip, const Frame_vector& vector)
 {
     tip.mesh            = std::static_pointer_cast<erhe::scene::Mesh>(const_cast<erhe::scene::Mesh*>(vector.mesh)->shared_from_this());
@@ -48,20 +50,20 @@ void set_tip(Mesh_frame_tip_tool::Tip& tip, const Frame_vector& vector)
     tip.start           = vector.start;
     tip.tip             = vector.tip;
     tip.normal          = vector.normal;
-    tip.disc.reset();
+    tip.sphere.reset();
 }
 
-void set_tip(Mesh_frame_tip_tool::Tip& tip, const Mesh_frame_gizmo_tool::Part& disc)
+void set_tip(Mesh_frame_tip_tool::Tip& tip, const Mesh_frame_gizmo_tool::Part& sphere)
 {
-    tip.mesh            = disc.mesh;
-    tip.primitive_index = disc.gizmo.id.primitive_index;
-    tip.corners.assign(disc.corners.begin(), disc.corners.end());
+    tip.mesh            = sphere.mesh;
+    tip.primitive_index = sphere.gizmo.id.primitive_index;
+    tip.corners.assign(sphere.corners.begin(), sphere.corners.end());
     tip.kind            = Frame_vector_kind::normal;
     tip.strength        = Frame_vector_strength::selected;
-    tip.start           = disc.gizmo.center;
-    tip.tip             = disc.position;
-    tip.normal          = disc.gizmo.axes[0];
-    tip.disc            = disc.gizmo.id;
+    tip.start           = sphere.gizmo.center;
+    tip.tip             = sphere.position;
+    tip.normal          = sphere.gizmo.axes[0];
+    tip.sphere          = sphere.gizmo.id;
 }
 
 [[nodiscard]] auto get_any_perpendicular(const glm::dvec3& v) -> glm::dvec3
@@ -165,16 +167,16 @@ auto Mesh_frame_tip_tool::pick_analytic_hover(
         m_is_found = false;
         return std::nullopt;
     }
-    // Mesh_frame_gizmo_tool has picked before: a disc wins over a tip.
+    // Mesh_frame_gizmo_tool has picked before: a sphere wins over a tip.
     const std::uint64_t gizmo_pick_count = m_context.mesh_frame_gizmo_tool->get_pick_count();
     if ((m_last_pick != pick) || (m_gizmo_pick_count != gizmo_pick_count)) {
         m_last_pick        = pick;
         m_gizmo_pick_count = gizmo_pick_count;
-        const Mesh_frame_gizmo_tool::Part* const disc   = m_context.mesh_frame_gizmo_tool->get_disc(scene_view);
-        const std::optional<Frame_vector>        vector = (disc == nullptr) ? m_context.mesh_component_selection_tool->pick_frame_vector_tip(pick.value(), c_grab_radius) : std::nullopt;
-        m_is_found = (disc != nullptr) || vector.has_value();
-        if (disc != nullptr) {
-            set_tip(m_found, *disc);
+        const Mesh_frame_gizmo_tool::Part* const sphere = m_context.mesh_frame_gizmo_tool->get_sphere(scene_view);
+        const std::optional<Frame_vector>        vector = (sphere == nullptr) ? m_context.mesh_component_selection_tool->pick_frame_vector_tip(pick.value(), c_grab_radius) : std::nullopt;
+        m_is_found = (sphere != nullptr) || vector.has_value();
+        if (sphere != nullptr) {
+            set_tip(m_found, *sphere);
         } else if (m_is_found) {
             set_tip(m_found, vector.value());
         }
@@ -191,6 +193,12 @@ auto Mesh_frame_tip_tool::is_on_tip() const -> bool
     return get_tip() != nullptr;
 }
 
+auto Mesh_frame_tip_tool::is_on_sphere(const Scene_view& scene_view) const -> bool
+{
+    const Tip* const tip = get_tip();
+    return (tip != nullptr) && tip->sphere.has_value() && (m_hover_view == &scene_view);
+}
+
 auto Mesh_frame_tip_tool::is_dragging() const -> bool
 {
     return m_drag.has_value();
@@ -204,15 +212,9 @@ auto Mesh_frame_tip_tool::get_tip() const -> const Tip*
     return ((m_hover_view != nullptr) && m_is_found) ? &m_found : nullptr;
 }
 
-auto Mesh_frame_tip_tool::get_hot_disc(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>
+auto Mesh_frame_tip_tool::get_dragged_sphere(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>
 {
-    const Tip* const tip = get_tip();
-    return ((tip != nullptr) && (m_hover_view == &scene_view)) ? tip->disc : std::nullopt;
-}
-
-auto Mesh_frame_tip_tool::get_dragged_disc(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>
-{
-    return (is_dragging() && (m_press->view == &scene_view)) ? m_press->tip.disc : std::nullopt;
+    return (is_dragging() && (m_press->view == &scene_view)) ? m_press->tip.sphere : std::nullopt;
 }
 
 auto Mesh_frame_tip_tool::get_dragged_length() const -> std::optional<float>
@@ -349,28 +351,6 @@ auto Mesh_frame_tip_tool::get_aim_ray() const -> std::optional<Aim_ray>
     };
 }
 
-// The two sides meet in the silhouette, where a ray that misses the sphere ends: a drag keeps its side, and so has no jump.
-auto Mesh_frame_tip_tool::aim_at_sphere(const Aim_ray& ray, const glm::dvec3& center, const double radius, const Sphere_side side) -> glm::dvec3
-{
-    const glm::dvec3 to_center = center - ray.origin;
-    const double     along     = glm::dot(to_center, ray.direction);
-    const glm::dvec3 nearest   = (along * ray.direction) - to_center; // of the ray to the center, from the center
-    const double     distance  = glm::length(nearest);
-    if (distance < radius) {
-        const double half    = std::sqrt((radius * radius) - (distance * distance));
-        const bool   is_back = (side == Sphere_side::back) || (along < half); // the front one is behind the ray's origin
-        return (nearest + ((is_back ? half : -half) * ray.direction)) / radius;
-    }
-    const double center_distance = glm::length(to_center);
-    if (ray.is_orthographic || !(center_distance > radius)) {
-        return nearest / distance;
-    }
-    const glm::dvec3 axis    = to_center / center_distance;
-    const glm::dvec3 outward = glm::normalize(ray.direction - (glm::dot(ray.direction, axis) * axis));
-    const double     sine    = radius / center_distance;
-    return (std::sqrt(1.0 - (sine * sine)) * outward) - (sine * axis);
-}
-
 auto Mesh_frame_tip_tool::get_aimed_direction(const Aim_ray& ray) const -> std::optional<glm::dvec3>
 {
     const Drag&      drag  = m_drag.value();
@@ -408,19 +388,25 @@ void Mesh_frame_tip_tool::step_drag()
     }
     drag.last_ray  = ray;
     drag.last_snap = is_snap;
-    const std::optional<glm::dvec3> direction = get_aimed_direction(ray.value());
-    if (!direction.has_value()) {
-        return;
-    }
-    const glm::dvec3 across = glm::cross(drag.start_direction, direction.value());
-    const double     sine   = glm::length(across);
-    const double     cosine = glm::dot(drag.start_direction, direction.value());
-    if (is_twist()) {
-        drag.angle = std::atan2(glm::dot(drag.normal, across), cosine);
+    if (m_press->tip.sphere.has_value()) {
+        const glm::dquat turn = turn_sphere(ray.value(), glm::dvec3{m_press->tip.start}, drag.length, drag.start_direction);
+        drag.angle = glm::angle(turn);
+        drag.axis  = (drag.angle > 1.0e-9) ? glm::axis(turn) : drag.axis;
     } else {
-        // Straight back the last axis goes on.
-        drag.axis  = (sine > 1.0e-9) ? (across / sine) : drag.axis;
-        drag.angle = std::atan2(sine, cosine);
+        const std::optional<glm::dvec3> direction = get_aimed_direction(ray.value());
+        if (!direction.has_value()) {
+            return;
+        }
+        const glm::dvec3 across = glm::cross(drag.start_direction, direction.value());
+        const double     sine   = glm::length(across);
+        const double     cosine = glm::dot(drag.start_direction, direction.value());
+        if (is_twist()) {
+            drag.angle = std::atan2(glm::dot(drag.normal, across), cosine);
+        } else {
+            // Straight back the last axis goes on.
+            drag.axis  = (sine > 1.0e-9) ? (across / sine) : drag.axis;
+            drag.angle = std::atan2(sine, cosine);
+        }
     }
     if (is_snap) {
         const double step = glm::radians(static_cast<double>(m_context.transform_tool->shared.settings.rotate_snap));
@@ -508,28 +494,26 @@ void Mesh_frame_tip_tool::render_vector(const Render_context& context, const erh
     }
 }
 
-void Mesh_frame_tip_tool::render_disc(const Render_context& context, const Tip& tip)
+void Mesh_frame_tip_tool::render_cross(const Render_context& context, const Tip& tip)
 {
     const std::optional<Frame_gizmo_view> view = make_frame_gizmo_view(m_context, context.scene_view);
     if (!view.has_value()) {
         return;
     }
-    // As the overlay draws the others.
+    const glm::vec3 radial     = tip.tip - tip.start;
+    const float     radius     = glm::length(radial);
+    // The same on the screen however long the normal is.
+    const float     half_angle = c_sphere_cross_half_angle * std::min(1.0f, (view->ring_radius * view->get_unit(tip.tip)) / radius);
+    // The pole is the normal, which turns with the drag.
+    const glm::dvec3 pole  = is_dragging() ? (glm::angleAxis(m_drag->angle, m_drag->axis) * m_drag->normal) : glm::dvec3{tip.normal};
+    m_lines.clear();
+    append_sphere_cross(tip.start, radius, radial / radius, glm::vec3{pole}, glm::vec3{get_any_perpendicular(pole)}, half_angle, m_lines);
     erhe::renderer::Primitive_renderer line_renderer = context.get(
-        {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = 6, .draw_visible = true, .draw_hidden = true, .xray = true}
+        {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = 5, .draw_visible = true, .draw_hidden = false}
     );
-    const Dot_view  dots  = make_dot_view(m_context, context);
-    const glm::vec4 color = m_context.editor_settings->debug_visualizations_style.point_hover_color;
-    const glm::vec3 eye   = view->get_eye(tip.start);
-    const auto      draw  = [&](const glm::vec3& position, const float alpha) {
-        m_dots.clear();
-        dots.append(position, view->get_large_disc_radius(position), m_dots);
-        line_renderer.add_dots(glm::vec4{glm::vec3{color}, alpha * get_disc_strength(tip.start, position, eye) * color.a}, m_dots);
-    };
-    if (is_dragging()) {
-        draw(glm::vec3{glm::dvec3{tip.start} + (m_drag->length * m_drag->start_direction)}, 0.4f);
-    }
-    draw(tip.tip, 1.0f);
+    line_renderer.set_thickness(c_cross_line_width);
+    line_renderer.set_line_color(m_context.editor_settings->debug_visualizations_style.point_hover_color);
+    line_renderer.add_lines(m_lines);
 }
 
 void Mesh_frame_tip_tool::tool_render(const Render_context& context)
@@ -542,8 +526,8 @@ void Mesh_frame_tip_tool::tool_render(const Render_context& context)
     if (camera_node == nullptr) {
         return;
     }
-    if (tip->disc.has_value()) {
-        render_disc(context, *tip);
+    if (tip->sphere.has_value()) {
+        render_cross(context, *tip);
     } else {
         render_vector(context, *camera_node, *tip);
     }

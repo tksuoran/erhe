@@ -1,4 +1,5 @@
 #include "tools/mesh_frame_overlay.hpp"
+#include "transform/sphere_aim.hpp"
 
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
@@ -46,14 +47,11 @@ constexpr float c_tip_grab_limit  {0.35f}; // of the grab radius, in vector leng
 constexpr float c_tip_cover_margin{0.5f};  // how far behind the content a tip still counts as on it, in vector lengths
 constexpr float c_same_place      {1.0f};  // pixels: of tips this close together a selected one is picked, then the nearest to the camera
 
-constexpr unsigned int c_disc_stencil_reference{6}; // over the rings, the hovered one (5) too
 
 constexpr int   c_rest_segments      {32};    // of a ring: a quarter of a pixel off the circle
 constexpr float c_gizmo_line_width   {-2.0f}; // pixels
 constexpr float c_gizmo_blocked_alpha{0.35f};
-constexpr float c_rest_disc_size     {0.1f};  // of the sphere's radius
-constexpr float c_far_disc_alpha     {0.35f};
-constexpr float c_enter_margin       {4.0f};  // pixels: a disc at the outline of the sphere sticks out
+constexpr float c_enter_margin       {4.0f};  // pixels, outside the sphere at rest
 
 [[nodiscard]] auto count_kinds(const unsigned int kinds) -> std::size_t
 {
@@ -172,15 +170,9 @@ auto c_str(const Frame_gizmo_state state) -> const char*
     return "";
 }
 
-auto Frame_gizmo::get_disc_position() const -> glm::vec3
+auto Frame_gizmo::get_tip_position() const -> glm::vec3
 {
     return center + (radius * axes[static_cast<int>(Frame_vector_kind::normal)]);
-}
-
-auto get_disc_strength(const glm::vec3& center, const glm::vec3& position, const glm::vec3& eye) -> float
-{
-    const bool is_far_side = (glm::dot(position - center, eye - position) < 0.0f) && (glm::distance(eye, center) > glm::distance(position, center));
-    return is_far_side ? c_far_disc_alpha : 1.0f;
 }
 
 auto make_rings(const Frame_gizmo_view& view, const Frame_gizmo& gizmo) -> Rotate_rings
@@ -1126,7 +1118,6 @@ void Mesh_frame_overlay::for_each_gizmo(const Frame_overlay_view& view, F&& f)
                 is_hidden(center)                                              ? Frame_gizmo_state::hidden       : Frame_gizmo_state::rest;
             const bool is_on_large_sphere = (state == Frame_gizmo_state::large) || (state == Frame_gizmo_state::beside_large);
             const float     rest_radius = view.gizmos->get_rest_radius(center, gizmo.nest_index, gizmo.nest_count);
-            const glm::vec3 large_disc  = center + (large_radius * normal);
             f(Frame_gizmo{
                 .id           = Frame_gizmo_id{.mesh = mesh.get(), .primitive_index = target.primitive_index, .corner = gizmo.corner},
                 .corners      = std::span<const GEO::index_t>{target.gizmo_corners}.subspan(gizmo.first, gizmo.count),
@@ -1134,7 +1125,6 @@ void Mesh_frame_overlay::for_each_gizmo(const Frame_overlay_view& view, F&& f)
                 .axes         = glm::mat3{normal, tangent, gizmo.handedness * glm::cross(normal, tangent)},
                 .handedness   = gizmo.handedness,
                 .radius       = is_on_large_sphere ? large_radius : rest_radius,
-                .disc_radius  = is_on_large_sphere ? view.gizmos->get_large_disc_radius(large_disc) : (c_rest_disc_size * rest_radius),
                 .line_length  = line_length,
                 .large_radius = is_on_large_sphere ? large_radius : get_large_radius(center, gizmo.nest_count, line_length),
                 .rest_area    = view.gizmos->get_rest_radius(center, gizmo.nest_count - 1, gizmo.nest_count),
@@ -1167,7 +1157,6 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
     const std::optional<Frame_gizmo_view> eye  = make_frame_gizmo_view(m_context, context.scene_view);
     const Dot_view                        dots = make_dot_view(m_context, context);
     render_gizmos(context, view);
-    render_discs (context, view, dots);
     for (const Pass pass : {Pass::others, Pass::selected, Pass::highlighted}) {
         const float root_width = get_root_width(style.vector_thickness, pass);
         for_each_vector(view, pass, [&](const Drawn_vector& drawn) {
@@ -1183,7 +1172,13 @@ void Mesh_frame_overlay::render(const Render_context& context, const Frame_overl
             if (m_lines[color].empty()) {
                 continue;
             }
-            erhe::renderer::Primitive_renderer line_renderer = context.get({erhe::graphics::Primitive_type::line, c_vector_stencil_reference, true, true});
+            erhe::renderer::Primitive_renderer line_renderer = context.get({
+                .primitive_type    = erhe::graphics::Primitive_type::line,
+                .stencil_reference = c_vector_stencil_reference,
+                .draw_visible      = true,
+                .draw_hidden       = true,
+                .write_depth       = context.viewport_scene_view == nullptr // the headset's Hud is tested against it; no clip_by_quads, there can be many
+            });
             const float alpha = (pass == Pass::others) ? style.unselected_vector_strength : 1.0f;
             line_renderer.add_lines(
                 glm::mat4{1.0f}, glm::vec4{glm::vec3{colors[color]}, alpha * colors[color].a}, root_width, 0.0f,
@@ -1200,7 +1195,7 @@ void Mesh_frame_overlay::render_gizmos(const Render_context& context, const Fram
 {
     const Mesh_component_style&    style = m_context.editor_settings->mesh_component_style;
     const std::array<glm::vec4, 4> colors{style.normal_color, style.tangent_color, style.bitangent_color, style.mirrored_bitangent_color};
-    // Those that can be dragged, then the others, dimmed; the large one is seen through the surface, as the transform gizmo is.
+    // Those that can be dragged, then the others, dimmed. The surface hides them, unlike the transform gizmo.
     for (const Frame_gizmo_state state : {Frame_gizmo_state::large, Frame_gizmo_state::rest}) {
         const bool is_large = state == Frame_gizmo_state::large;
         for (const bool is_usable : {true, false}) {
@@ -1221,7 +1216,7 @@ void Mesh_frame_overlay::render_gizmos(const Render_context& context, const Fram
                     continue;
                 }
                 erhe::renderer::Primitive_renderer line_renderer = context.get(
-                    {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = c_vector_stencil_reference, .draw_visible = true, .draw_hidden = true, .xray = is_large}
+                    {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = c_vector_stencil_reference, .draw_visible = true, .draw_hidden = false}
                 );
                 line_renderer.set_thickness(c_gizmo_line_width);
                 line_renderer.set_line_color(glm::vec4{glm::vec3{colors[color]}, (is_usable ? 1.0f : c_gizmo_blocked_alpha) * colors[color].a});
@@ -1230,23 +1225,6 @@ void Mesh_frame_overlay::render_gizmos(const Render_context& context, const Fram
             }
         }
     }
-}
-
-void Mesh_frame_overlay::render_discs(const Render_context& context, const Frame_overlay_view& view, const Dot_view& dots)
-{
-    const Mesh_component_style& style = m_context.editor_settings->mesh_component_style;
-    for_each_gizmo(view, [&](const Frame_gizmo& gizmo) {
-        if ((gizmo.state == Frame_gizmo_state::hidden) || (view.hot_disc == gizmo.id)) {
-            return;
-        }
-        const glm::vec3 position = gizmo.get_disc_position();
-        const float     strength = get_disc_strength(gizmo.center, position, view.gizmos->get_eye(gizmo.center)) * (is_draggable(view, gizmo) ? 1.0f : c_gizmo_blocked_alpha);
-        m_dots.clear();
-        dots.append(position, gizmo.disc_radius, m_dots);
-        context.get(
-            {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = c_disc_stencil_reference, .draw_visible = true, .draw_hidden = true, .xray = true}
-        ).add_dots(glm::vec4{glm::vec3{style.normal_color}, strength * style.normal_color.a}, m_dots);
-    });
 }
 
 auto Mesh_frame_overlay::is_draggable(const Frame_overlay_view& view, const Frame_gizmo& gizmo) -> bool
@@ -1330,7 +1308,7 @@ auto Mesh_frame_overlay::pick_area(const Frame_overlay_view& view, const Frame_p
             // What sticks out of the sphere can be grabbed there. The eye can be inside, with the center behind it.
             const glm::vec3 nearest = pick.ray_origin + (std::max(t, 0.0f) * pick.ray_direction);
             const float     there   = get_pixels_per_length(pick, scale, nearest);
-            const float     margin  = ((t > 0.0f) && (there > 0.0f)) ? (c_disc_grab_radius / there) : 0.0f;
+            const float     margin  = ((t > 0.0f) && (there > 0.0f)) ? (c_leave_margin / there) : 0.0f;
             if (glm::distance(gizmo.center, nearest) <= (gizmo.radius + margin)) {
                 large            = gizmo;
                 is_at_large_rest = is_at_rest_area;
@@ -1357,7 +1335,11 @@ auto Mesh_frame_overlay::pick_area(const Frame_overlay_view& view, const Frame_p
         }
     });
     if (large.has_value()) {
-        const bool gives_way = large->fills_view && !is_at_large_rest && best.has_value() && !best_is_covered && !pick_part(view, pick).has_value();
+        const auto is_on_part = [&]() -> bool {
+            const std::optional<Frame_gizmo_part> part = pick_part(view, pick);
+            return part.has_value() && ((part->kind == Frame_gizmo_part_kind::ring) || (part->gizmo.id != large->id));
+        };
+        const bool gives_way = large->fills_view && !is_at_large_rest && best.has_value() && !best_is_covered && !is_on_part();
         return gives_way ? best->id : large->id;
     }
     return best.has_value() ? std::optional<Frame_gizmo_id>{best->id} : std::nullopt;
@@ -1372,10 +1354,11 @@ auto Mesh_frame_overlay::pick_part(const Frame_overlay_view& view, const Frame_p
     }
     update();
     const float scale = get_pixel_scale(pick);
-    std::optional<Frame_gizmo_part> best_disc;
+    std::optional<Frame_gizmo_part> best_tip; // the sphere, for another normal of the point
     std::optional<Frame_gizmo_part> best_ring;
-    float                           best_disc_distance{0.0f};
-    float                           best_disc_t       {0.0f};
+    std::optional<Frame_gizmo_part> sphere;
+    float                           best_tip_distance {0.0f};
+    float                           best_tip_t        {0.0f};
     float                           best_ring_distance{0.0f};
     float                           best_ring_t       {0.0f};
     const auto take = [](std::optional<Frame_gizmo_part>& best, float& best_distance, float& best_t, const Frame_gizmo_part& part, const float distance, const float t) {
@@ -1393,14 +1376,24 @@ auto Mesh_frame_overlay::pick_part(const Frame_overlay_view& view, const Frame_p
         }
         // Each by the pixels at its own place: a large sphere is much nearer to the eye on one side.
         const auto      get_pixels    = [&](const glm::vec3& position) { return get_pixels_per_length(pick, scale, position); };
-        const glm::vec3 disc          = gizmo.get_disc_position();
-        const float     disc_t        = glm::dot(disc - pick.ray_origin, pick.ray_direction);
-        const float     disc_distance = get_pixels(disc) * glm::distance(disc, pick.ray_origin + (disc_t * pick.ray_direction));
-        if ((disc_t > 0.0f) && (get_pixels(disc) > 0.0f) && (disc_distance <= c_disc_grab_radius)) {
-            take(best_disc, best_disc_distance, best_disc_t, Frame_gizmo_part{.gizmo = gizmo, .kind = Frame_gizmo_part_kind::disc, .position = disc}, disc_distance, disc_t);
-        }
+        // The sphere is opaque to the pointer: what is on its far side is not under it.
+        const std::optional<float> sphere_t = get_sphere_entry(pick.ray_origin, pick.ray_direction, gizmo.center, gizmo.radius);
+        const auto is_behind_sphere = [&](const float t, const glm::vec3& position, const float grab_pixels) -> bool {
+            const float pixels = get_pixels(position);
+            return sphere_t.has_value() && (pixels > 0.0f) && (t > (sphere_t.value() + (grab_pixels / pixels)));
+        };
+        const bool is_on_sphere = sphere_t.has_value() && !(pick.content_t.has_value() && (pick.content_t.value() < sphere_t.value()));
+        const Frame_gizmo_part place{.gizmo = gizmo, .kind = Frame_gizmo_part_kind::sphere, .position = pick.ray_origin + (sphere_t.value_or(0.0f) * pick.ray_direction)};
         if (!is_large) {
+            const glm::vec3 tip      = gizmo.get_tip_position();
+            const float     distance = get_pixels(tip) * glm::distance(tip, place.position);
+            if (is_on_sphere && (get_pixels(tip) > 0.0f) && (distance <= c_tip_radius)) {
+                take(best_tip, best_tip_distance, best_tip_t, place, distance, sphere_t.value());
+            }
             return;
+        }
+        if (is_on_sphere) {
+            sphere = place;
         }
         const Rotate_rings rings = make_rings(view.gizmos.value(), gizmo);
         const auto get_grab_radius = [&](const glm::vec3& point) -> float {
@@ -1409,11 +1402,14 @@ auto Mesh_frame_overlay::pick_part(const Frame_overlay_view& view, const Frame_p
         };
         for (const Frame_vector_kind kind : c_kinds) {
             rings.for_each_hit(static_cast<int>(kind), pick.ray_origin, pick.ray_direction, get_grab_radius, [&](const float t, const glm::vec3& point, const float length) {
+                if ((pick.content_t.has_value() && (pick.content_t.value() < (t - get_grab_radius(point)))) || is_behind_sphere(t, point, c_ring_grab_radius)) {
+                    return; // hidden by the content or the sphere
+                }
                 take(best_ring, best_ring_distance, best_ring_t, Frame_gizmo_part{.gizmo = gizmo, .kind = Frame_gizmo_part_kind::ring, .axis = kind, .position = point}, get_pixels(point) * length, t);
             });
         }
     });
-    return best_disc.has_value() ? best_disc : best_ring;
+    return best_tip.has_value() ? best_tip : (best_ring.has_value() ? best_ring : sphere);
 }
 
 void Mesh_frame_overlay::get_vectors(const Frame_overlay_view& view, std::vector<Frame_vector>& out_vectors)

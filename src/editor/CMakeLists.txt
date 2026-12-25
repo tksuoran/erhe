@@ -1415,6 +1415,8 @@ erhe_target_sources_grouped(
     transform/rotate_rings.hpp
     transform/rotate_tool.cpp
     transform/rotate_tool.hpp
+    transform/sphere_aim.cpp
+    transform/sphere_aim.hpp
     transform/rotation_inspector.cpp
     transform/rotation_inspector.hpp
     transform/scale_tool.cpp

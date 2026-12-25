@@ -665,7 +665,7 @@ void Transform_tool::window_imgui()
 
 void Transform_tool_shared::apply_reference_frame()
 {
-    if (settings.reference_mode == Transform_reference_mode::reference) {
+    if (settings.get_reference_mode() == Transform_reference_mode::reference) {
         const std::shared_ptr<erhe::scene::Node> node = reference_node.lock();
         if (node) {
             world_from_anchor_initial_state = node->world_from_node_transform();
@@ -2242,7 +2242,7 @@ auto Transform_tool::yield_area_hover(Scene_view& scene_view) -> bool
     if ((m_hover_state_scene_view != &scene_view) || (m_hover_handle == Handle::e_handle_none)) {
         return true;
     }
-    if ((m_hover_handle != Handle::e_handle_rotate_free) && !m_box_face_hover_active) {
+    if (!is_hover_in_sphere() && !m_box_face_hover_active) {
         return false;
     }
     clear_hover_state();
@@ -2261,6 +2261,7 @@ void Transform_tool::clear_hover_state()
     m_box_face_hover_active  = false;
     m_pick_active            = false;
     m_hover_tool             = nullptr;
+    m_drag_ray_stop.reset();
     m_ray_sphere_entry.reset();
     m_ray_sphere_exit.reset();
     m_ray_sphere_plane_crossing.reset();
@@ -2281,6 +2282,7 @@ void Transform_tool::update_hover(Scene_view& scene_view, const glm::vec3 ray_or
     m_hover_state_scene_view = &scene_view;
     m_box_face_hover_active  = false;
     m_pick_active            = false;
+    m_drag_ray_stop.reset();
     m_ray_sphere_entry.reset();
     m_ray_sphere_exit.reset();
     m_ray_sphere_plane_crossing.reset();
@@ -2304,7 +2306,11 @@ void Transform_tool::update_hover(Scene_view& scene_view, const glm::vec3 ray_or
         const float max_front_t = (m_active_handle == Handle::e_handle_none)
             ? scene_view.get_ui_quad_distance().value_or(std::numeric_limits<float>::max())
             : std::numeric_limits<float>::max();
-        const std::optional<Handle_pick> pick = visualizations->pick(eye_position, ray_origin, ray_direction, max_front_t);
+        const Hover_entry&         content   = scene_view.get_hover(Hover_entry::content_slot);
+        const std::optional<float> content_t = (content.valid && content.position.has_value())
+            ? std::optional<float>{glm::dot(content.position.value() - ray_origin, glm::normalize(ray_direction))}
+            : std::nullopt;
+        const std::optional<Handle_pick> pick = visualizations->pick(eye_position, ray_origin, ray_direction, max_front_t, content_t);
         if (pick.has_value()) {
             new_handle      = pick->handle;
             m_pick_position = pick->position;
@@ -2317,7 +2323,14 @@ void Transform_tool::update_hover(Scene_view& scene_view, const glm::vec3 ray_or
         // (invisible) sphere interior.
         const std::optional<Handle_visualizations::Rotate_sphere_intersection> sphere =
             visualizations->intersect_rotate_sphere(ray_origin, ray_direction);
-        if (sphere.has_value()) {
+        if (shared.settings.uses_selection_frame) {
+            // The normals' gizmo is opaque to the ray. Off the sphere a drag ends it beside the center.
+            if (m_active_handle != Handle::e_handle_none) {
+                const glm::vec3 direction = glm::normalize(ray_direction);
+                const glm::vec3 center    = shared.world_from_anchor.get_translation();
+                m_drag_ray_stop = sphere.has_value() ? sphere->entry : (ray_origin + (glm::dot(center - ray_origin, direction) * direction));
+            }
+        } else if (sphere.has_value()) {
             m_ray_sphere_entry          = sphere->entry;
             m_ray_sphere_exit           = sphere->exit;
             m_ray_sphere_plane_crossing = sphere->first_plane_crossing;
@@ -2327,7 +2340,7 @@ void Transform_tool::update_hover(Scene_view& scene_view, const glm::vec3 ray_or
     // When no handle is picked, fall back to the ray vs bounding-box-face test
     // so every box face is draggable, not only the face-center cones.
     // Nothing is drawn on a face, so it takes no press from a Hud or Hotbar.
-    const bool is_on_quad = (m_active_handle == Handle::e_handle_none) && scene_view.get_ui_quad_distance().has_value();
+    const bool is_on_quad = (m_active_handle == Handle::e_handle_none) && m_context.OpenXR && scene_view.get_hover(Hover_entry::rendertarget_slot).valid;
     if ((new_handle == Handle::e_handle_none) && !is_on_quad && update_box_face_hover(&scene_view)) {
         new_handle              = m_box_face_hover_handle;
         m_box_face_hover_active = true;
@@ -2620,6 +2633,9 @@ auto Transform_tool::get_hover_handle() const -> Handle
 
 auto Transform_tool::get_hover_handle_position_in_world() const -> std::optional<glm::vec3>
 {
+    if (m_drag_ray_stop.has_value()) {
+        return m_drag_ray_stop;
+    }
     // Visible handle first: the ray stops at its first intersection point
     // (arrows, rings, quads, center cube, view ring). The arcball region
     // (e_handle_rotate_free) is the INVISIBLE rotation sphere interior, so
@@ -2627,9 +2643,9 @@ auto Transform_tool::get_hover_handle_position_in_world() const -> std::optional
     // deliberately excluded: the box hugs the selection's surface, so for
     // the XR ray it reads as the mesh surface, not as a distinct handle.
     if (
-        (m_hover_handle != Handle::e_handle_none)        &&
-        (m_hover_handle != Handle::e_handle_rotate_free) &&
-        m_pick_active                                    &&
+        (m_hover_handle != Handle::e_handle_none) &&
+        !is_hover_in_sphere()                     &&
+        m_pick_active                             &&
         !m_box_face_hover_active
     ) {
         return m_pick_position;
@@ -2892,7 +2908,7 @@ void Transform_tool::render_ik_drag(const Render_context& context)
     };
     build_ik_drag_lines(input, m_ik_drag_lines);
 
-    erhe::renderer::Primitive_renderer line_renderer = context.get(handle_line_config);
+    erhe::renderer::Primitive_renderer line_renderer = context.get_gizmo(handle_line_config);
     for (const Ik_drag_line& line : m_ik_drag_lines.path_lines) {
         line_renderer.add_line(line.color, style.ik_chain_width, line.p0, line.color, style.ik_chain_width, line.p1);
     }
@@ -3144,7 +3160,7 @@ void Transform_tool::render_translate_drag_guides(const Render_context& context)
     const vec3 p0 = shared.world_from_anchor_initial_state.get_translation();
     const vec3 p1 = shared.world_from_anchor.get_translation();
 
-    erhe::renderer::Primitive_renderer line_renderer = context.get(handle_line_config);
+    erhe::renderer::Primitive_renderer line_renderer = context.get_gizmo(handle_line_config);
     line_renderer.set_thickness(guide_width);
 
     // End-stop markers: a short line across each end of a traveled segment,
@@ -3421,7 +3437,7 @@ void Transform_tool::render_hover_preview(const Render_context& context)
         ? rings.colors[ring_index]
         : get_axis_color(get_axis_mask(handle), context.app_context.editor_settings->transform_tool);
 
-    erhe::renderer::Primitive_renderer line_renderer = context.get(handle_line_config);
+    erhe::renderer::Primitive_renderer line_renderer = context.get_gizmo(handle_line_config);
 
     if (rotate) {
         // Free (arcball) rotation has no rotation plane to preview.
@@ -3483,7 +3499,7 @@ void Transform_tool::render_hover_preview(const Render_context& context)
         // highlights, and buckets of one reference layer first-drawn-wins in
         // bucket creation order, which is not defined between this triangle
         // bucket and the ring line bucket.
-        erhe::renderer::Primitive_renderer triangle_renderer = context.get(
+        erhe::renderer::Primitive_renderer triangle_renderer = context.get_gizmo(
             erhe::renderer::Debug_renderer_config{
                 .primitive_type    = erhe::graphics::Primitive_type::triangle,
                 .stencil_reference = 1,
@@ -3512,6 +3528,7 @@ void Transform_tool::update_for_view(Scene_view* scene_view)
         const bool want_component =
             (mesh_component_selection != nullptr) &&
             is_mesh_component_mode(mesh_component_selection->get_mode());
+        shared.settings.uses_selection_frame = m_context.OpenXR && want_component && is_frame_transform_mode(get_component_transform_mode(m_context));
         IPoint_set* point_set = nullptr;
         if (!want_component) {
             // A designated lattice bound into the active scene owns the gizmo
@@ -3647,6 +3664,25 @@ void Transform_tool::commit_component_edit()
 auto Transform_tool::is_component_edit_active() const -> bool
 {
     return m_component_transform.is_active() || m_frame_transform.is_active() || m_point_set_transform.is_active();
+}
+
+auto Transform_tool::is_hover_in_sphere() const -> bool
+{
+    return (m_hover_handle == Handle::e_handle_rotate_free) && !shared.settings.uses_selection_frame;
+}
+
+auto Transform_tool::is_on_normal_sphere(const Scene_view& scene_view) const -> bool
+{
+    return (m_hover_state_scene_view == &scene_view) && (m_hover_handle == Handle::e_handle_rotate_free) && m_pick_active && shared.settings.uses_selection_frame;
+}
+
+auto Transform_tool::get_sphere_point() const -> std::optional<glm::vec3>
+{
+    if (m_active_handle == Handle::e_handle_rotate_free) {
+        return m_context.rotate_tool->get_sphere_point();
+    }
+    const bool is_hovered = (m_active_handle == Handle::e_handle_none) && (m_hover_handle == Handle::e_handle_rotate_free) && m_pick_active && shared.settings.uses_selection_frame;
+    return is_hovered ? std::optional<glm::vec3>{m_pick_position} : std::nullopt;
 }
 
 auto Transform_tool::is_frame_rotation_gizmo() const -> bool

@@ -626,8 +626,7 @@ The tool draws, for the active mesh:
 
 What lies over what is set by the stencil reference, from below: the face fill (1),
 which so never tints a line; the edges (2); the point and corner marks (3); the frame
-vectors and frame gizmos (4); the hovered or dragged vector or ring (5); the gizmo's arrows
-and the discs of the frame gizmos (6). The gizmo's rings
+vectors and frame gizmos (4); the hovered or dragged vector or ring (5); the gizmo's arrows (6). The gizmo's rings
 have 2 and its planes 3.
 
 `tool_render` clears and refills persistent scratch buffers each frame

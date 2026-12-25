@@ -6,10 +6,13 @@
 #include "graphics/icon_set.hpp"
 #include "renderers/render_context.hpp"
 #include "scene/scene_view.hpp"
+#include "tools/dot_view.hpp"
+#include "tools/mesh_frame_overlay.hpp"
 #include "transform/handle_enums.hpp"
 #include "transform/move_tool.hpp"
 #include "transform/rotate_tool.hpp"
 #include "transform/scale_tool.hpp"
+#include "transform/sphere_aim.hpp"
 #include "transform/transform_tool.hpp"
 
 #include "erhe_verify/verify.hpp"
@@ -263,7 +266,7 @@ constexpr vec4 origin_indicator_color{0.85f, 0.85f, 0.85f, 0.85f};
 // order - so layering cannot come from submission order. The gizmo layers
 // front-to-back purely by stencil reference instead:
 //   7 = controller ray (headset_view.cpp)
-//   6 = single-axis translate arrows, scale-axis shafts and cubes; the discs of the frame gizmos (mesh_frame_overlay.cpp)
+//   6 = single-axis translate arrows, scale-axis shafts and cubes
 //   5 = the hovered or dragged frame vector or ring (mesh_frame_tip_tool.cpp, mesh_frame_gizmo_tool.cpp)
 //   4 = the frame vectors and frame gizmos (mesh_frame_overlay.cpp)
 //   3 = plane translate quads, plane-scale outline squares; point and corner marks
@@ -275,6 +278,13 @@ constexpr erhe::renderer::Debug_renderer_config handle_line_config{
     .draw_visible      = true,
     .draw_hidden       = true,
     .xray              = true
+};
+// The rings of a frame rotation: the surface hides them (doc/editor/transform.md "Frame gizmos").
+constexpr erhe::renderer::Debug_renderer_config depth_tested_line_config{
+    .primitive_type    = erhe::graphics::Primitive_type::line,
+    .stencil_reference = 2,
+    .draw_visible      = true,
+    .draw_hidden       = false
 };
 constexpr erhe::renderer::Debug_renderer_config handle_fill_config{
     .primitive_type    = erhe::graphics::Primitive_type::triangle,
@@ -584,6 +594,11 @@ auto Handle_visualizations::get_gizmo_radius() const -> float
     return gz.rotate_ring_major_radius * m_view_scale;
 }
 
+auto Handle_visualizations::has_normal_sphere() const -> bool
+{
+    return m_context.transform_tool->shared.settings.uses_selection_frame;
+}
+
 auto Handle_visualizations::get_eye(const erhe::scene::Camera& camera) const -> vec3
 {
     if (!camera.projection()->is_orthographic()) {
@@ -662,10 +677,10 @@ auto Handle_visualizations::is_handle_shown(const Handle handle) const -> bool
 
     const Handle_type type     = get_handle_type(handle);
     const bool        box_mode = settings.scale_gizmo_mode == Scale_gizmo_mode::bounding_box;
-    if ((handle == Handle::e_handle_rotate_view) && !m_context.editor_settings->transform_tool.rotate_view_ring) {
+    if ((handle == Handle::e_handle_rotate_view) && (has_normal_sphere() || !m_context.editor_settings->transform_tool.rotate_view_ring)) {
         return false;
     }
-    if ((handle == Handle::e_handle_rotate_free) && !m_context.editor_settings->transform_tool.rotate_arcball) {
+    if ((handle == Handle::e_handle_rotate_free) && !has_normal_sphere() && !m_context.editor_settings->transform_tool.rotate_arcball) {
         return false;
     }
     if (box_mode && ((type == Handle_type::e_handle_type_scale_axis) || (type == Handle_type::e_handle_type_scale_plane))) {
@@ -794,7 +809,7 @@ void Handle_visualizations::render_origin_indicator(const Render_context& contex
     const float origin_scale = (tt_config.gizmo_scale / 100.0f) * m_scene_view->get_projection_scale(glm::distance(eye, origin));
     if (std::isfinite(origin_scale) && (origin_scale > 0.0f)) {
         const float axis_length = 0.5f * gz.rotate_ring_major_radius * origin_scale;
-        erhe::renderer::Primitive_renderer line_renderer = context.get(handle_line_config);
+        erhe::renderer::Primitive_renderer line_renderer = context.get_gizmo(handle_line_config);
         for (int axis = 0; axis < 3; ++axis) {
             line_renderer.add_line(
                 axis_colors[axis], gz.line_width, origin,
@@ -813,7 +828,7 @@ void Handle_visualizations::render_origin_indicator(const Render_context& contex
     const vec3 side1     = glm::normalize(glm::cross(direction, helper));
     const vec3 side2     = glm::cross(direction, side1);
     const vec3 base      = c + (1.08f * gz.view_ring_radius * s) * direction;
-    erhe::renderer::Primitive_renderer triangle_renderer = context.get(handle_fill_config);
+    erhe::renderer::Primitive_renderer triangle_renderer = context.get_gizmo(handle_fill_config);
     draw_cone_fill(
         triangle_renderer, origin_indicator_color, eye, base, direction, side1, side2,
         1.5f * gz.translate_cone_length * s, 1.5f * gz.translate_cone_radius * s,
@@ -882,12 +897,12 @@ void Handle_visualizations::render(const Render_context& context, const Handle h
     const vec4 axis_outline_colors[3] = {tt_config.axis_outline_color_x, tt_config.axis_outline_color_y, tt_config.axis_outline_color_z};
     const vec4 hover_axis_colors[3]   = {tt_config.hover_color_x,        tt_config.hover_color_y,        tt_config.hover_color_z};
 
-    erhe::renderer::Primitive_renderer line_renderer           = context.get(handle_line_config);
-    erhe::renderer::Primitive_renderer triangle_renderer       = context.get(handle_fill_config);
-    erhe::renderer::Primitive_renderer plane_line_renderer     = context.get(plane_line_config);
-    erhe::renderer::Primitive_renderer plane_triangle_renderer = context.get(plane_fill_config);
-    erhe::renderer::Primitive_renderer arrow_line_renderer     = context.get(arrow_line_config);
-    erhe::renderer::Primitive_renderer arrow_triangle_renderer = context.get(arrow_fill_config);
+    erhe::renderer::Primitive_renderer line_renderer           = context.get_gizmo(handle_line_config);
+    erhe::renderer::Primitive_renderer triangle_renderer       = context.get_gizmo(handle_fill_config);
+    erhe::renderer::Primitive_renderer plane_line_renderer     = context.get_gizmo(plane_line_config);
+    erhe::renderer::Primitive_renderer plane_triangle_renderer = context.get_gizmo(plane_fill_config);
+    erhe::renderer::Primitive_renderer arrow_line_renderer     = context.get_gizmo(arrow_line_config);
+    erhe::renderer::Primitive_renderer arrow_triangle_renderer = context.get_gizmo(arrow_fill_config);
 
     const auto is_hot = [&](const Handle handle) {
         return (hover_handle == handle) || (active_handle == handle);
@@ -1031,6 +1046,8 @@ void Handle_visualizations::render(const Render_context& context, const Handle h
         const bool  rotate_drag_active = m_context.rotate_tool->is_active();
         const float drag_alpha         = rotate_drag_active ? 0.5f : 1.0f;
         std::vector<erhe::renderer::Line>& visible_lines = m_lines;
+        erhe::renderer::Primitive_renderer ring_renderer =
+            context.get_gizmo(m_context.transform_tool->is_frame_rotation_gizmo() ? depth_tested_line_config : handle_line_config);
         for (int axis = 0; axis < 3; ++axis) {
             if (!rings.shown[axis]) {
                 continue;
@@ -1056,9 +1073,9 @@ void Handle_visualizations::render(const Render_context& context, const Handle h
             }
             const float width = (is_hot(handle) && !dragged) ? gz.ring_width_hot : gz.ring_width;
             if (!visible_lines.empty()) {
-                line_renderer.set_thickness(width);
-                line_renderer.set_line_color(color);
-                line_renderer.add_lines(visible_lines);
+                ring_renderer.set_thickness(width);
+                ring_renderer.set_line_color(color);
+                ring_renderer.add_lines(visible_lines);
             }
             // Single shown ring (e.g. during a rotate drag): tangent and
             // bitangent guides in the ring plane, from the axes' intersection
@@ -1068,7 +1085,7 @@ void Handle_visualizations::render(const Render_context& context, const Handle h
                 const vec4 opaque      = vec4{vec3{color}, 1.0f};
                 const vec3 directions[4] = { side1, -side1, side2, -side2 };
                 for (const vec3& direction : directions) {
-                    line_renderer.add_line(transparent, width, c, opaque, width, c + radius * direction);
+                    ring_renderer.add_line(transparent, width, c, opaque, width, c + radius * direction);
                 }
             }
         }
@@ -1129,6 +1146,20 @@ void Handle_visualizations::render(const Render_context& context, const Handle h
         line_renderer.set_thickness(is_hot(handle) ? gz.ring_width_hot : gz.ring_width);
         line_renderer.set_line_color(handle_color(handle, view_ring_color, tt_config.hover_view_ring_color));
         line_renderer.add_lines(lines);
+    }
+
+    if (has_normal_sphere() && m_context.transform_tool->get_shown_handle_tools().rotate) {
+        const std::optional<vec3> sphere_point = m_context.transform_tool->get_sphere_point();
+        if (sphere_point.has_value()) {
+            erhe::renderer::Debug_renderer_config cross_config = depth_tested_line_config;
+            cross_config.stencil_reference = 5;
+            m_lines.clear();
+            append_sphere_cross(c, get_gizmo_radius(), normalize(sphere_point.value() - c), basis[1], basis[0], c_sphere_cross_half_angle, m_lines);
+            erhe::renderer::Primitive_renderer cross_renderer = context.get_gizmo(cross_config);
+            cross_renderer.set_thickness(gz.ring_width_hot);
+            cross_renderer.set_line_color(m_context.editor_settings->debug_visualizations_style.point_hover_color);
+            cross_renderer.add_lines(m_lines);
+        }
     }
 
     // The solid handle tips (translate cones, scale cubes) all land in the
@@ -1365,11 +1396,42 @@ void Handle_visualizations::render(const Render_context& context, const Handle h
     }
 }
 
+namespace {
+
+// Where a ray enters what is drawn around a segment with a radius, or passes nearest to the segment when it misses that.
+[[nodiscard]] auto get_front_t(const vec3& ray_origin, const vec3& ray_direction, const vec3& a, const vec3& b, const float radius, const float fallback) -> float
+{
+    float t{0.0f};
+    vec3  q{0.0f};
+    float distance{0.0f};
+    if (!ray_segment_distance(ray_origin, ray_direction, a, b, t, q, distance)) {
+        return fallback;
+    }
+    if (distance >= radius) {
+        return t;
+    }
+    // The distance to a segment is convex along the ray.
+    const vec3  ab         = b - a;
+    const float ab_squared = std::max(dot(ab, ab), 1.0e-12f);
+    float       outside    = t - (glm::length(ab) + (2.0f * radius));
+    float       inside     = t;
+    for (int i = 0; i < 12; ++i) {
+        const float middle  = 0.5f * (outside + inside);
+        const vec3  point   = ray_origin + (middle * ray_direction);
+        const vec3  nearest = a + (glm::clamp(dot(point - a, ab) / ab_squared, 0.0f, 1.0f) * ab);
+        ((glm::distance(point, nearest) < radius) ? inside : outside) = middle;
+    }
+    return inside;
+}
+
+} // anonymous namespace
+
 auto Handle_visualizations::pick(
     const glm::vec3& eye_position,
     const glm::vec3& ray_origin,
     const glm::vec3& ray_direction,
-    const float      max_front_t
+    const float      max_front_t,
+    const std::optional<float> content_t
 ) const -> std::optional<Handle_pick>
 {
     if (!has_target()) {
@@ -1512,11 +1574,9 @@ auto Handle_visualizations::pick(
             ) {
                 // Direct core: the cone's base radius - the ray visibly goes
                 // through the drawn arrow head.
-                const float cosine  = dot(d, dir);
-                const float base_t  = dot(c + (s * (start + gz.arrow_shaft_length)) * dir - ray_origin, d);
-                const float tip_t   = base_t + (s * gz.translate_cone_length * cosine);
-                const float rim     = s * gz.translate_cone_radius * std::sqrt(std::max(0.0f, 1.0f - (cosine * cosine)));
-                const float front_t = std::min(base_t - rim, tip_t);
+                const vec3  cone_base = c + (s * (start + gz.arrow_shaft_length)) * dir;
+                const vec3  cone_tip  = cone_base + (s * gz.translate_cone_length) * dir;
+                const float front_t   = get_front_t(ray_origin, d, cone_base, cone_tip, s * gz.translate_cone_radius, t);
                 consider_front(handle, t, q, capsule_miss(dist, s * std::min(gz.translate_cone_radius, gz.translate_head_pick_radius), s * gz.translate_head_pick_radius), front_t);
             }
         }
@@ -1629,9 +1689,8 @@ auto Handle_visualizations::pick(
                 // Direct core: the tip cube's half edge length.
                 const float half_length = s * gz.scale_cube_half_length;
                 const vec3  cube_center = c + ((s * (start + shaft)) + half_length) * dir;
-                const float cube_extent = half_length * (std::abs(dot(d, basis[0])) + std::abs(dot(d, basis[1])) + std::abs(dot(d, basis[2])));
                 const bool  is_on_shaft = dot(q - c, dir) < (s * (start + shaft));
-                const float front_t     = is_on_shaft ? t : (dot(cube_center - ray_origin, d) - cube_extent);
+                const float front_t     = is_on_shaft ? t : get_front_t(ray_origin, d, cube_center, cube_center, half_length, t);
                 consider_front(handle, t, q, capsule_miss(dist, s * std::min(gz.scale_cube_half_length, gz.arrow_head_pick_radius), s * gz.arrow_head_pick_radius), front_t);
             }
         }
@@ -1641,6 +1700,12 @@ auto Handle_visualizations::pick(
         pick_sector(scale_plane_handles[perp], perp, shells.scale_inner, shells.scale_outer);
     }
 
+    // The sphere of a normal's gizmo is opaque to the pointer: what is on its far side is not under it.
+    const std::optional<float> sphere_t         = has_normal_sphere() ? get_sphere_entry(ray_origin, d, c, get_gizmo_radius()) : std::nullopt;
+    const auto                 is_behind_sphere = [&sphere_t](const float t, const float margin) -> bool {
+        return sphere_t.has_value() && (t > (sphere_t.value() + margin));
+    };
+
     // Rotate rings: test the ring's segments; in visible-arcs mode the
     // points occluded by other SHOWN rings' discs are not pickable
     // (matching render). A ray that already hit a translate arrow never picks a ring:
@@ -1649,6 +1714,7 @@ auto Handle_visualizations::pick(
     if (!best.has_value() || (get_handle_type(best->handle) != Handle_type::e_handle_type_translate_axis)) {
         const Rotate_rings rings       = make_rings(m_context.transform_tool->get_rotate_ring_frames(basis), c, eye_position);
         const float        pick_radius = s * m_context.editor_settings->transform_tool.ring_pick_radius;
+        const bool         is_depth_tested = m_context.transform_tool->is_frame_rotation_gizmo();
         for (int axis = 0; axis < 3; ++axis) {
             // The drawn ring line is pixel-thin: every ring point is a
             // tolerance-only candidate, so a direct hit on any other
@@ -1656,7 +1722,9 @@ auto Handle_visualizations::pick(
             // tolerance candidates the ring competes by miss distance,
             // not by being nearer along the ray.
             rings.for_each_hit(axis, ray_origin, d, [pick_radius](const vec3&) { return pick_radius; }, [&](const float t, const vec3& point, const float distance) {
-                consider(ring_handles[axis], t, point, distance / pick_radius);
+                if ((!is_depth_tested || !content_t.has_value() || (t <= (content_t.value() + pick_radius))) && !is_behind_sphere(t, pick_radius)) {
+                    consider(ring_handles[axis], t, point, distance / pick_radius);
+                }
             });
         }
     }
@@ -1684,6 +1752,18 @@ auto Handle_visualizations::pick(
             }
             consider(handle, t, point, dist / pick_radius);
         }
+    }
+
+    if (has_normal_sphere() && is_handle_shown(Handle::e_handle_rotate_free)) {
+        if (!best.has_value() && sphere_t.has_value() && (sphere_t.value() <= max_front_t) && !(content_t.has_value() && (content_t.value() < sphere_t.value()))) {
+            best = Handle_pick{
+                .handle   = Handle::e_handle_rotate_free,
+                .t        = sphere_t.value(),
+                .position = ray_origin + (sphere_t.value() * d),
+                .front_t  = sphere_t.value()
+            };
+        }
+        return best;
     }
 
     // Free (arcball) rotation: the whole rotate sphere, but only when the ray

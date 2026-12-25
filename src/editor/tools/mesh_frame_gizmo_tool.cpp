@@ -83,7 +83,7 @@ void Mesh_frame_gizmo_tool::on_hover_scene_view(Hover_scene_view_message& messag
     Tool::on_message(message);
     // A view the pointer has left makes no other pick that would say so.
     m_hover_view = (m_hover_view == message.scene_view) ? m_hover_view : nullptr;
-    m_disc_view  = (m_disc_view  == message.scene_view) ? m_disc_view  : nullptr;
+    m_sphere_view = (m_sphere_view == message.scene_view) ? m_sphere_view  : nullptr;
     if (m_large_view != message.scene_view) {
         forget();
     }
@@ -109,7 +109,7 @@ auto Mesh_frame_gizmo_tool::get_analytic_hover_merge() const -> Analytic_hover_m
 void Mesh_frame_gizmo_tool::leave(const Scene_view& scene_view)
 {
     m_hover_view = (m_hover_view == &scene_view) ? nullptr : m_hover_view;
-    m_disc_view  = (m_disc_view  == &scene_view) ? nullptr : m_disc_view;
+    m_sphere_view = (m_sphere_view == &scene_view) ? nullptr : m_sphere_view;
 }
 
 void Mesh_frame_gizmo_tool::forget()
@@ -141,7 +141,7 @@ void Mesh_frame_gizmo_tool::pick(const Frame_pick& pick)
     ++m_pick_count;
     m_last_pick  = pick;
     m_is_found   = part.has_value();
-    m_large      = m_is_found ? std::optional<Frame_gizmo_id>{part->gizmo.id} : area; // the disc of another one on the point takes over
+    m_large      = m_is_found ? std::optional<Frame_gizmo_id>{part->gizmo.id} : area; // another one on the point takes over at its tip
     m_large_view = pick.scene_view;
     if (m_is_found) {
         set_part(m_found, part.value());
@@ -185,8 +185,8 @@ auto Mesh_frame_gizmo_tool::pick_analytic_hover(
     if (!m_is_found) {
         return std::nullopt;
     }
-    if (m_found.kind == Frame_gizmo_part_kind::disc) {
-        m_disc_view = &scene_view;
+    if (m_found.kind != Frame_gizmo_part_kind::ring) {
+        m_sphere_view = &scene_view;
         return std::nullopt;
     }
     return m_context.transform_tool->yield_area_hover(scene_view) ? std::optional<Hover_entry>{make_entry(m_found.position)} : std::nullopt;
@@ -197,9 +197,9 @@ auto Mesh_frame_gizmo_tool::get_large_gizmo(const Scene_view& scene_view) const 
     if (is_dragging()) {
         return (m_press->view == &scene_view) ? get_dragged_gizmo() : std::nullopt;
     }
-    const std::optional<Frame_gizmo_id> dragged_disc = m_context.mesh_frame_tip_tool->get_dragged_disc(scene_view);
-    if (dragged_disc.has_value()) {
-        return dragged_disc;
+    const std::optional<Frame_gizmo_id> dragged_sphere = m_context.mesh_frame_tip_tool->get_dragged_sphere(scene_view);
+    if (dragged_sphere.has_value()) {
+        return dragged_sphere;
     }
     return (m_large_view == &scene_view) ? m_large : std::nullopt;
 }
@@ -209,12 +209,12 @@ auto Mesh_frame_gizmo_tool::get_held_radius(const Scene_view& scene_view) const 
     if (is_dragging()) {
         return (m_press->view == &scene_view) ? std::optional<float>{m_press->ring.gizmo.radius} : std::nullopt;
     }
-    return m_context.mesh_frame_tip_tool->get_dragged_disc(scene_view).has_value() ? m_context.mesh_frame_tip_tool->get_dragged_length() : std::nullopt;
+    return m_context.mesh_frame_tip_tool->get_dragged_sphere(scene_view).has_value() ? m_context.mesh_frame_tip_tool->get_dragged_length() : std::nullopt;
 }
 
-auto Mesh_frame_gizmo_tool::get_disc(const Scene_view& scene_view) const -> const Part*
+auto Mesh_frame_gizmo_tool::get_sphere(const Scene_view& scene_view) const -> const Part*
 {
-    return (m_disc_view == &scene_view) ? &m_found : nullptr;
+    return (m_sphere_view == &scene_view) ? &m_found : nullptr;
 }
 
 auto Mesh_frame_gizmo_tool::get_pick_count() const -> std::uint64_t
@@ -225,6 +225,11 @@ auto Mesh_frame_gizmo_tool::get_pick_count() const -> std::uint64_t
 auto Mesh_frame_gizmo_tool::is_on_ring() const -> bool
 {
     return get_ring() != nullptr;
+}
+
+auto Mesh_frame_gizmo_tool::is_on_ring(const Scene_view& scene_view) const -> bool
+{
+    return is_on_ring() && (m_hover_view == &scene_view);
 }
 
 auto Mesh_frame_gizmo_tool::is_dragging() const -> bool
@@ -379,7 +384,7 @@ void Mesh_frame_gizmo_tool::render_rings(const Render_context& context, const Pa
     const std::array<glm::vec4, 3> colors{style.normal_color, style.tangent_color, (ring.gizmo.handedness < 0.0f) ? style.mirrored_bitangent_color : style.bitangent_color};
     const Rotate_rings             rings = make_rings(view.value(), ring.gizmo);
     erhe::renderer::Primitive_renderer line_renderer = context.get(
-        {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = c_ring_stencil_reference, .draw_visible = true, .draw_hidden = true, .xray = true}
+        {.primitive_type = erhe::graphics::Primitive_type::line, .stencil_reference = c_ring_stencil_reference, .draw_visible = true, .draw_hidden = false}
     );
     const int segment_count = view->get_large_segment_count(ring.gizmo.center, ring.gizmo.radius);
     // Lines of one bucket: the first is in front.

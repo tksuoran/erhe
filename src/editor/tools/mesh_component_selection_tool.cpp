@@ -1177,11 +1177,12 @@ void Mesh_component_selection_tool::on_corner_frames_edited(
 
 void Mesh_component_selection_tool::update_hovered_component()
 {
-    // The vectors of the hovered component stay while the pointer is on a tip or a ring, which can be beside the component.
-    if (is_on_frame_handle()) {
+    // The vectors of the hovered component stay while the pointer is on the tip of one, which can be beside the component.
+    Scene_view* const                     scene_view = get_hover_scene_view();
+    const Mesh_frame_tip_tool::Tip* const tip        = m_context.mesh_frame_tip_tool->get_tip();
+    if ((tip != nullptr) && !tip->sphere.has_value()) {
         return;
     }
-    Scene_view* const scene_view = get_hover_scene_view();
     const bool        is_picked  = is_mesh_component_mode(m_mesh_component_selection.get_mode()) && (scene_view != nullptr);
     const Pick_result hover      = is_picked ? pick(*scene_view) : Pick_result{};
     // A pick from before a swap names the geometry that is gone: a later one is taken.
@@ -1222,8 +1223,7 @@ auto Mesh_component_selection_tool::make_frame_overlay_view(const Scene_view& sc
         .gizmos         = (get_shown_gizmos() == Shown_gizmos::frame_gizmos) ? make_frame_gizmo_view(m_context, scene_view) : std::nullopt,
         .large_gizmo    = m_context.mesh_frame_gizmo_tool->get_large_gizmo(scene_view),
         .held_radius    = m_context.mesh_frame_gizmo_tool->get_held_radius(scene_view),
-        .dragged_gizmo  = m_context.mesh_frame_gizmo_tool->get_dragged_gizmo(),
-        .hot_disc       = m_context.mesh_frame_tip_tool->get_hot_disc(scene_view)
+        .dragged_gizmo  = m_context.mesh_frame_gizmo_tool->get_dragged_gizmo()
     };
 }
 
@@ -1522,6 +1522,14 @@ void Mesh_component_selection_tool::update_loop_preview()
 auto Mesh_component_selection_tool::pick(Scene_view& scene_view) const -> Pick_result
 {
     Pick_result result;
+    // The gizmo of a normal is opaque to the pointer.
+    if (
+        m_context.mesh_frame_tip_tool->is_on_sphere(scene_view) ||
+        m_context.mesh_frame_gizmo_tool->is_on_ring(scene_view) ||
+        m_context.transform_tool->is_on_normal_sphere(scene_view)
+    ) {
+        return result;
+    }
     const Hover_entry& content = scene_view.get_hover(Hover_entry::content_slot);
     std::shared_ptr<erhe::scene::Mesh> mesh = content.scene_mesh_weak.lock();
     if (

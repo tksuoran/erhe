@@ -116,8 +116,6 @@ public:
 
     // At rest the gizmos of one point are around each other: index counts them from the inside.
     [[nodiscard]] auto get_rest_radius (const glm::vec3& position, std::size_t index, std::size_t count) const -> float;
-    // Of the disc on a large gizmo, at its place: the same on the screen however long the normal is.
-    [[nodiscard]] auto get_large_disc_radius  (const glm::vec3& position) const -> float;
     [[nodiscard]] auto get_large_segment_count(const glm::vec3& center, float radius) const -> int; // to draw a ring with
 
     [[nodiscard]] auto is_seen_in_sphere(const glm::vec3& position, const glm::vec3& center, float radius) const -> bool;

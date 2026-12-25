@@ -86,6 +86,9 @@ public:
     [[nodiscard]] auto get_view_scale  () const -> float;
     // World-space radius of the camera-aligned view-rotate ring.
     [[nodiscard]] auto get_view_ring_radius() const -> float;
+
+    // The headset's gizmo of the normals turns them freely from any place on its sphere, which is opaque to the pointer.
+    [[nodiscard]] auto has_normal_sphere       () const -> bool;
     // The handles are evaluated for a desktop viewport, not for the headset.
     [[nodiscard]] auto is_in_viewport() const -> bool { return m_is_in_viewport; }
     // The eye position every view-dependent gizmo decision uses (view ring
@@ -131,7 +134,8 @@ public:
         const glm::vec3& eye_position,
         const glm::vec3& ray_origin,
         const glm::vec3& ray_direction,
-        float            max_front_t = std::numeric_limits<float>::max() // handles drawn wholly behind it are left out
+        float            max_front_t = std::numeric_limits<float>::max(), // handles drawn wholly behind it are left out
+        std::optional<float> content_t = {} // where the ray meets the content, which hides the rings of a frame rotation
     ) const -> std::optional<Handle_pick>;
 
     // World points on the shown handles' geometry, best first per handle: arrow

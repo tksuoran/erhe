@@ -3634,7 +3634,7 @@ namespace {
     };
 }
 
-// Whether a press on a window pixel grabs the ring or the disc of a gizmo that is large.
+// Whether a press on a window pixel grabs the ring or the sphere of a gizmo that is large.
 [[nodiscard]] auto is_gizmo_part_at_pixel(
     App_context&                context,
     Viewport_scene_view&        view,
@@ -3667,6 +3667,34 @@ namespace {
     return
         part.has_value() && (part->gizmo.id == id) && (part->kind == kind) && (part->axis == axis) &&
         ((handle == Handle::e_handle_none) || (handle == Handle::e_handle_rotate_free));
+}
+
+// The middle of an octant between the rings where a press grabs the sphere, nearest to the eye first; null when none does.
+[[nodiscard]] auto find_sphere_grab_pixel(App_context& context, Viewport_scene_view& view, const Frame_gizmo& gizmo) -> json
+{
+    class Candidate
+    {
+    public:
+        glm::vec2 pixel;
+        float     distance;
+    };
+    const glm::vec3        eye = glm::vec3{view.get_camera()->position_in_world()};
+    std::vector<Candidate> candidates;
+    for (int i = 0; i < 8; ++i) {
+        const glm::vec3 octant{((i & 1) != 0) ? 1.0f : -1.0f, ((i & 2) != 0) ? 1.0f : -1.0f, ((i & 4) != 0) ? 1.0f : -1.0f};
+        const glm::vec3 position = gizmo.center + (gizmo.radius * (gizmo.axes * glm::normalize(octant)));
+        const std::optional<glm::vec2> pixel = frame_window_position(view, position);
+        if (pixel.has_value()) {
+            candidates.push_back({glm::round(pixel.value()), glm::distance(eye, position)});
+        }
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const Candidate& lhs, const Candidate& rhs) { return lhs.distance < rhs.distance; });
+    for (const Candidate& candidate : candidates) {
+        if (is_gizmo_part_at_pixel(context, view, candidate.pixel, gizmo.id, Frame_gizmo_part_kind::sphere, Frame_vector_kind::normal)) {
+            return json::array({candidate.pixel.x, candidate.pixel.y});
+        }
+    }
+    return nullptr;
 }
 
 // The point of the ring whose neighbouring pixels grab it too, nearest to the eye first; null when no point does.
@@ -3751,7 +3779,7 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
             {"start",           frame_vec3_json(tip->start)},
             {"tip",             frame_vec3_json(tip->tip)},
             {"tip_in_window",   frame_window_json(*pointer_view, tip->tip)},
-            {"disc",            tip->disc.has_value()},
+            {"sphere",          tip->sphere.has_value()},
             {"dragged",         tip_tool.is_dragging()},
             {"angle",           glm::degrees(tip_tool.get_turn_angle())}
         };
@@ -3779,24 +3807,15 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
         for (std::size_t i = 0, end = std::min(gizmos.size(), gizmo_limit); i < end; ++i) {
             const Frame_gizmo& gizmo = gizmos[i];
             json entry = frame_gizmo_json(gizmo, std::vector<GEO::index_t>{gizmo.corners.begin(), gizmo.corners.end()});
-            const glm::vec3 disc = gizmo.get_disc_position();
+            const glm::vec3 normal_tip = gizmo.get_tip_position();
             entry["center_in_window"] = frame_window_json(*pointer_view, gizmo.center);
             entry["rest_radius"]      = gizmo.rest_area;
             entry["large_radius"]     = gizmo.large_radius;
-            entry["disc"]             = {
-                {"position",  frame_vec3_json(disc)},
-                {"in_window", frame_window_json(*pointer_view, disc)},
-                {"radius",    gizmo.disc_radius},
-                {"side",      (get_disc_strength(gizmo.center, disc, gizmo_view->get_eye(gizmo.center)) < 1.0f) ? "back" : "front"}
-            };
+            entry["tip"]              = {{"position", frame_vec3_json(normal_tip)}, {"in_window", frame_window_json(*pointer_view, normal_tip)}};
             // Where they are while the gizmo is large, which it is not until the pointer has been over it.
             Frame_gizmo large = gizmo;
             large.radius = gizmo.large_radius;
-            const std::optional<glm::vec2> disc_pixel = frame_window_position(*pointer_view, large.get_disc_position());
-            entry["grab"]["disc"] = nullptr;
-            if (disc_pixel.has_value() && is_gizmo_part_at_pixel(m_context, *pointer_view, glm::round(disc_pixel.value()), gizmo.id, Frame_gizmo_part_kind::disc, Frame_vector_kind::normal)) {
-                entry["grab"]["disc"] = json::array({std::round(disc_pixel->x), std::round(disc_pixel->y)});
-            }
+            entry["grab"]["sphere"] = find_sphere_grab_pixel(m_context, *pointer_view, large);
             for (const Frame_vector_kind axis : {Frame_vector_kind::normal, Frame_vector_kind::tangent, Frame_vector_kind::bitangent}) {
                 entry["grab"][c_str(axis)] = find_ring_grab_pixel(m_context, *pointer_view, gizmo_view.value(), large, axis);
             }

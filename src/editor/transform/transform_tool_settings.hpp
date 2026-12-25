@@ -85,19 +85,28 @@ public:
     float                    rotate_snap          {15.0f};
     Scale_gizmo_mode         scale_gizmo_mode     {Scale_gizmo_mode::basic};
 
+    // A frame rotation in the headset, which has no gizmo for each normal: the axes are those of the selection's frame
+    // whatever reference_mode says. Kept by Transform_tool::update_for_view().
+    bool                     uses_selection_frame {false};
+
+    [[nodiscard]] auto get_reference_mode() const -> Transform_reference_mode
+    {
+        return uses_selection_frame ? Transform_reference_mode::selection : reference_mode;
+    }
+
     // The gizmo uses the anchor's stored orientation in every mode except Global
     // and BBox, which strip it back to world axes (identity basis).
     [[nodiscard]] auto use_anchor_orientation() const -> bool
     {
-        return (reference_mode != Transform_reference_mode::global) && (reference_mode != Transform_reference_mode::bbox);
+        return (get_reference_mode() != Transform_reference_mode::global) && (get_reference_mode() != Transform_reference_mode::bbox);
     }
     [[nodiscard]] auto is_bbox() const -> bool
     {
-        return reference_mode == Transform_reference_mode::bbox;
+        return get_reference_mode() == Transform_reference_mode::bbox;
     }
     [[nodiscard]] auto is_local() const -> bool
     {
-        return reference_mode == Transform_reference_mode::local;
+        return get_reference_mode() == Transform_reference_mode::local;
     }
 };
 

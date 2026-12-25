@@ -231,10 +231,10 @@ undo entry, undo and Escape, what turns with a selected and an unselected vector
 Shift, twists that keep the normals, also seen along their plane, snapping, the pointer over
 the silhouette and back, clicks, the Box gesture, the gizmo's rings, a resting pointer, vectors
 off, and an instance in Fork mode; it writes `tip_*.png`.
-`--only frame_gizmo` and `--only frame_disc` check the gizmos on the selected normals
+`--only frame_gizmo` and `--only frame_sphere` check the gizmos on the selected normals
 (`doc/editor/transform.md` "Frame gizmos"), the first the rings, the second the size under the
-pointer against the length of the line, a sphere larger than the view, the discs, what each transform mode shows and the round ends of the tapered lines; they
-write `frame_gizmo_*.png`, `frame_disc_*.png`, `frame_length_*.png`, `frame_fill_*.png` and
+pointer against the length of the line, a sphere larger than the view, the drags of the sphere, what each transform mode shows and the round ends of the tapered lines; they
+write `frame_gizmo_*.png`, `frame_sphere_*.png`, `frame_length_*.png`, `frame_fill_*.png` and
 `frame_corner_marks.png`. `--only held` checks other edits of a mesh while an edit of it is held
 (`doc/editor/transform.md` "Other edits of the mesh meanwhile").
 `--only properties` checks the Properties window's selected element rows
