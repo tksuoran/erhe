@@ -108,10 +108,9 @@ instead of hanging.
   single choke point for every library removal: a resource prim leaving the
   scene tree reaches `Content_library::unregister_prim` through the item-host
   hook (`erhe::Typed::handle_item_host_update`), and that announces. It covers
-  every flavour of
-  `Content_library_attach_operation` an import compound builds (textures,
-  materials, skins, animations, physics materials, collision filters, physics
-  joints, brushes, `Graph_texture`, `Graph_mesh`).
+  every kind of resource an import compound inserts (textures, materials,
+  skins, animations, physics materials, collision filters, physics joints,
+  brushes, `Graph_texture`, `Graph_mesh`).
 
   The note is routed off the library's manager pointer, not off the item's
   owner, and it is made for EVERY kind rather than only the manager-owned
@@ -138,9 +137,9 @@ instead of hanging.
   an insert is never announced: in `execute()` after the `m_parent_changes`
   loop and before `set_parent`, and in `undo()` after its `set_parent` and
   before the `m_parent_changes` undo loop. The `undo()` point yields the right
-  subtree only because `Skin_registered_message` is queued rather than sync,
-  so `Bone_visualization::remove_skin_proxies` has not yet detached the
-  proxies; if that ever becomes synchronous, snapshot before `set_parent`.
+  subtree only because `Bone_changed_message` is queued rather than sync, so
+  `Bone_visualization::reconcile_bone()` has not yet detached the proxies; if
+  that ever becomes synchronous, snapshot before `set_parent`.
   Bone proxies are deliberately excluded from `m_parent_changes` and do leave
   with the item, so they are announced, which is correct.
 

@@ -136,7 +136,7 @@ repacking stays out of scope until the lightmap has mips at all.
 ```
 
 The bake core is `src/editor/renderers/lightmap_baker.{hpp,cpp}` with shaders in
-`res/editor/shaders/`; `Lightmap_partitioner` and `Lightmap_grid` own the
+`res/editor/shaders/`; `Lightmap_partitioner` owns the
 world-space partition (sections 9 and 10), `Lightmap_streamer` the disk
 residency, and the Lightmap window plus the `lightmap_*` MCP tools are thin
 clients of all of them.

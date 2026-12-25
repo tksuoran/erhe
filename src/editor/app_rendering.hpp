@@ -354,15 +354,8 @@ private:
 };
 
 static constexpr unsigned int s_stencil_edge_lines               =  1u; // 0 inc
-// 2 and 3 were the tool-mesh hidden / visible tags of the mesh-rendered
-// transform gizmo; left unused so the values below keep their meaning.
 // Hidden / visible tags of the solid bone pass.
 static constexpr unsigned int s_stencil_bone_mesh_hidden         =  4u;
 static constexpr unsigned int s_stencil_bone_mesh_visible        =  5u;
-
-static constexpr unsigned int s_stencil_line_renderer_grid_minor =  8u;
-static constexpr unsigned int s_stencil_line_renderer_grid_major =  9u;
-static constexpr unsigned int s_stencil_line_renderer_selection  = 10u;
-static constexpr unsigned int s_stencil_line_renderer_tools      = 11u;
 
 }

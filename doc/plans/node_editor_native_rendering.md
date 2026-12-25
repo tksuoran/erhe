@@ -3,8 +3,9 @@
 Status: in progress
 
 Extends `doc/editor/graph_editor.md` "Canvas rendering (native resolution)", which
-describes the canvas as built. What is left is verification that needs a
-display and a mouse, which the headless MCP loop cannot drive.
+describes the canvas as built. What is left is verification of the canvas under
+the mouse. The MCP tools `mouse_drag` and `inject_input_events` drive a headless
+editor's mouse, so a script can do most of it.
 
 Issue: https://github.com/tksuoran/erhe/issues/251
 
@@ -24,7 +25,7 @@ capture and after each run.
 
 ## Open: live mouse interaction
 
-With a display and a user at the controls, verify in a graph window:
+Verify in a graph window, by script or with a user at the controls:
 
 - Open a combo inside a node and the canvas background "Add node" context menu
   by clicking; both should render and hit-test where they are drawn.

@@ -109,10 +109,10 @@ in_line_index`.
 
 Graphics has two variants:
 
-- `graphics_shader_stages` (single-view): vertex stage reads the
+- `Line_view::single` of `line_shader_stage_variants`: vertex stage reads the
   triangle SSBO via the input assembler, fragment stage uses
   `gl_FragCoord` directly.
-- `multiview_graphics_shader_stages` (built only when
+- `Line_view::multiview` of the same array (built only when
   `view_count >= 2`): the same `line_after_compute.{vert,frag}`
   source recompiled with `Shader_stages_create_info::view_count = N`
   and `no_vertex_input = true`. The vertex stage's
@@ -260,9 +260,3 @@ also idle. The single trailing memory barrier covers both with
   caller exercises that pipeline.
 
 ## Out of scope
-
-- **Geometry-shader fallback** (`debug_line.geom`).
-  Geometry-shader builds (`!use_compute`) originally targeted the
-  since-removed OpenGL 4.1 / macOS path, where multiview is not
-  relevant; the geometry-shader path stays single-view. Only the
-  compute path is multiview-aware.

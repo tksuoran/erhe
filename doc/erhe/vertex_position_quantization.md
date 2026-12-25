@@ -184,14 +184,8 @@ half extent clamped to epsilon) and `position_offset` (xyz = center),
 registered in `Primitive_interface`. They are stored as scale / offset rather
 than raw min / max because the decode is then one `fma`.
 
-`Primitive_interface(..., max_primitive_count)` sizes the block from the
-struct size, so growing the struct shrinks primitives per ring-buffer block -
-but **only on the UBO path**; the SSBO path uses `Shader_resource::unsized_array`
-and leaves `max_primitive_count` alone. The UBO branch logs the resulting
-primitives-per-block. Every Vulkan and Metal device takes the SSBO path
-(`use_shader_storage_buffers` is set unconditionally there), so the UBO branch
-is reachable only on the OpenGL backend without compute shaders - exercise it
-by forcing that backend, not by reaching for a mobile device.
+The block is a storage buffer with an unsized array on every backend, so
+growing the struct leaves `Primitive_interface::max_primitive_count` alone.
 
 **Rejected alternative:** folding the dequantization affine into
 `world_from_node` costs zero bytes, but it is wrong for skinned meshes
@@ -323,8 +317,8 @@ vec3 erhe_decode_vertex_position(vec3 scale, vec3 offset)
 ```
 
 One function, not two, taking the two vectors as parameters. **It must not
-reference `primitive.primitives[]`**: `content_edge_lines.vert` is built with
-only its own view block and never goes through `Program_interface::make_prototype()`,
+reference `primitive.primitives[]`**: the vertex programs of the lightmap
+baker have only their own draw block and never go through `Program_interface::make_prototype()`,
 so `primitive` is undeclared there and an unguarded reference is a compile
 error the moment the quantized branch is taken. Each shader passes the
 vectors from wherever its own per-draw data lives.
@@ -346,9 +340,8 @@ Call sites split into two classes over *where the scale and offset come from*:
   brush preview, shadow distance, shadow cube, points, solid wireframe and the
   edge-lines-from-id variants) and `tool.vert`.
 - **Class B** has no `primitive.primitives[]` in scope and carries the two
-  vectors in its own per-draw block: `content_edge_lines.vert` (the wide-line
-  renderer's view UBO) and the lightmap baker's G-buffer and origins vertex
-  programs (`m_draw_block`). A define alone compiles and renders garbage here.
+  vectors in its own per-draw block: the lightmap baker's G-buffer and origins
+  vertex programs (`m_draw_block`). A define alone compiles and renders garbage here.
   Every lightmap draw record is pre-filled with the identity affine right
   after its `memset`, so a record the draw filter skips is wrong-but-finite
   instead of collapsing its mesh to a point.
@@ -385,7 +378,7 @@ conditions come with it:
 with the macro undefined evaluates to `0 == 1` in the GLSL preprocessor, that
 is, passthrough, with no diagnostic.
 
-Not affected: `debug_line.vert`, `line_simple.vert`, `line_after_compute.vert`,
+Not affected: `content_line_ribbon.vert` (reads float3 edge line vertices), `line_simple.vert`, `line_after_compute.vert`,
 `text.vert`, `sky*.vert`, `grid.vert`, `shadow_debug.vert`,
 `post_processing.vert` (own formats, SSBO structs, fullscreen passes).
 

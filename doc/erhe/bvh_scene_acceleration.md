@@ -19,7 +19,7 @@ masked rays per frame.
 ## Why hybrid, and why the build is asynchronous
 
 A TLAS rebuilt every frame is not affordable:
-`Mesh::handle_node_transform_update()` fires per primitive on every transform
+`Mesh::handle_transform_update()` fires per primitive on every transform
 change, so a moving subtree dirties the whole top level each frame and a
 synchronous rebuild would land on the frame time.
 
@@ -97,7 +97,8 @@ Mesh visibility toggles are frequent and must not evict anything.
 
 ## Build state machine
 
-`Tlas_state` is `none`, `building` or `ready`:
+The state follows from two members of `Bvh_scene`: `m_build_task`, a build in
+flight, and `m_tlas_ready`.
 
 - **none** - no TLAS; `intersect()` is linear over all children.
 - **building** - a worker is building from a snapshot; `intersect()` is still
@@ -111,7 +112,7 @@ Mesh visibility toggles are frequent and must not evict anything.
 ++m_tick
 if (state == building && the async result is ready)
     take the result;
-    discard it if m_build_generation changed while it was building
+    discard it if m_build_aborted was set while it was building
     (a member was modified or detached mid-build), else state = ready
 
 if (state != building) {
@@ -162,9 +163,8 @@ moving object does not throw away the other thousands. A rebuild is then needed
 only to reclaim quality, which the hysteresis schedules in the background.
 
 Detach does both: eviction plus nulling the pointer, so a destroyed object is
-never dereferenced. `m_build_generation` is incremented on every modification
-and detach, and a build result carrying a stale generation is dropped on
-arrival.
+never dereferenced. `m_build_aborted` is set when a member of the build in flight is
+modified or detached, and the result of that build is dropped on arrival.
 
 ## intersect()
 

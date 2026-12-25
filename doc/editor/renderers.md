@@ -8,7 +8,7 @@ Low-level rendering infrastructure for the editor: shader programs, GPU memory m
 
 ## Key Types
 
-- **`Programs`** -- Loads and manages all shader programs (standard, debug visualizations, tools, sky, grid, etc.). Provides `get_variant_shader_stages()` for selecting debug visualization modes. Uses `Shader_stages_builder` for deferred shader compilation.
+- **`Programs`** -- Loads and manages all shader programs (standard, debug visualizations, tools, sky, grid, etc.). Uses `Shader_stages_builder` for deferred shader compilation.
 
 - **`Mesh_memory`** -- Allocates and manages shared GPU buffers for vertex and index data. Provides three vertex buffer streams (position, non-position attributes, custom attributes) and a single index buffer. Includes a `Buffer_transfer_queue` for staging uploads. All editor meshes share this memory pool. Uses `Free_list_allocator` per `Pool_block` for reclaimable allocation; a destroyed mesh's ranges are RETIRED (Pool_block implements `Buffer_allocation_owner`) and freed from a device frame-completion handler registered in `Mesh_memory::flush()`, so no in-flight frame can still read memory a new mesh is uploaded into.
 
@@ -34,9 +34,9 @@ Low-level rendering infrastructure for the editor: shader programs, GPU memory m
 The viewport stencil buffer is shared by several unrelated effects, and passes run in the order they were created (`Composer::render` walks `composition_passes` in sequence; `overlay` passes are split out and run after post-processing). Two rules follow, and violating either produces "geometry mysteriously missing" bugs that look like a draw problem but are not:
 
 - **Bit 7 (`0x80`) is the selection silhouette mask.** Written with reference 128 by the "Content fill selected" passes (or, with the selection fill off and for proxy-hidden sources, the selection stencil masks, `doc/editor/rendering.md`) over every pixel of a selected mesh, and read by the outline pass. Every *other* stencil user must exclude it from both `write_mask` and `test_mask` -- the convention in this codebase is masks of `0b01111111`. Reading it by accident is a real historical bug: the debug renderer's hidden pass tested with `0xff` while its visible pass used `0x7f`, so with the comparison `reference > stencil` every hidden-pass fragment inside a selected mesh failed, and all hidden debug lines (grid, tools, selection, bones) vanished over the selected object and nowhere else.
-- **Tag values live in bits 0..6 and are left behind.** Allocated in `app_rendering.hpp`: edge lines 1, tool mesh hidden/visible 2/3, bone mesh hidden/visible 4/5, line renderer grid minor/major, selection, tools 8..11. A pass that writes tags there must be ordered *after* every pass that requires a zero stencil in those bits -- notably the edge-line pipelines, which draw only where `stencil == 0` under mask `0x7f`. This is why the bone pass sits after all other content passes rather than next to the other bone-related work.
+- **Tag values live in bits 0..6 and are left behind.** Allocated in `app_rendering.hpp`: edge lines 1, bone mesh hidden/visible 4/5; the lines of `Debug_renderer` write the `stencil_reference` of their bucket (1..7) after every composition pass. A pass that writes tags there must be ordered *after* every pass that requires a zero stencil in those bits -- notably the edge-line pipelines, which draw only where `stencil == 0` under mask `0x7f`. This is why the bone pass sits after all other content passes rather than next to the other bone-related work.
 
-The tool handles and the solid bones share one technique: a single `Composition_pass` carrying SIX pipelines in `base_render_pipelines` -- tag hidden parts in the stencil, tag visible parts, clear depth under the geometry, lay down its own depth, then draw the visible part solid and the hidden part blended. The depth clear + own-depth pair is not optional: the hidden colour pass's fragments are behind content by construction and would otherwise fail the depth test entirely. It does not make the geometry float, because occlusion is still decided by the stencil tags; what it buys is correct sorting of the overlay geometry against *itself*. See `Tools_pipeline_renderpasses` (tool1..tool6) and `Pipeline_renderpasses` (bone1..bone6).
+The solid bones are drawn by a single `Composition_pass` carrying SIX pipelines in `base_render_pipelines` -- tag hidden parts in the stencil, tag visible parts, clear depth under the geometry, lay down its own depth, then draw the visible part solid and the hidden part blended. The depth clear + own-depth pair is not optional: the hidden colour pass's fragments are behind content by construction and would otherwise fail the depth test entirely. It does not make the geometry float, because occlusion is still decided by the stencil tags; what it buys is correct sorting of the overlay geometry against *itself*. See `Pipeline_renderpasses` (bone1..bone6) and `doc/editor/rendering.md` "Solid bones".
 
 Two per-pass knobs worth knowing, both used by the bone pass:
 
@@ -47,7 +47,6 @@ Diagnosing a pass that draws nothing: the GPU debug marker uses the *pipeline's*
 
 ## Public API / Integration Points
 
-- `Programs::get_variant_shader_stages()` -- get shader for a debug visualization mode
 - `Mesh_memory::buffer_info` -- used by `erhe::primitive` to build GPU meshes
 - `Id_renderer::prepare()` / `render()` / `get()` -- prepare (M2), render (R) and query object IDs
 - `Render_context` -- passed to all `tool_render()` and `render_viewport_*()` calls

@@ -1504,9 +1504,6 @@ disconnect link, graph load / clear) goes through the editor `Operation_stack`
 - `Geometry_graph_link_insert_remove_operation` - connect and disconnect.
 - `Geometry_graph_replace_nodes_operation` - nodes for other nodes, with the
   links around them (Group Selected, Ungroup).
-- `Geometry_graph_replace_operation` - whole-graph replacement, used by load
-  and clear; it captures the previous nodes, links and positions on first
-  execute, so undoing a load restores the prior graph exactly.
 - `Geometry_graph_parameter_operation` - node parameter edits. It holds before
   and after state as `write_parameters()` JSON dumps applied through
   `read_parameters()`; the values are already live when the operation is
@@ -1540,7 +1537,8 @@ too, and so does a material value. `get_graph_meshes` reports the key as `baked_
 See `doc/editor/geometry_graph_mesh.md` "Stored mesh bakes" for publication
 and loading.
 
-`save_graph()` / `load_graph()` / `clear_graph()`, JSON version 1:
+`write_graph_asset_json()` / `read_graph_asset_json()`
+(`graph_editor/graph_serialization.hpp`), JSON version 1:
 
 ```json
 {
@@ -1562,9 +1560,7 @@ and loading.
 - Parameters go through the per-node `write_parameters()` / `read_parameters()`
   virtuals. The output node saves its scene and material by name and
   re-resolves them on load.
-- Canvas positions round-trip. ax::NodeEditor reports `ImVec2{FLT_MAX}` for a
-  node it has never drawn, so `is_valid_node_position()` filters those on both
-  save and restore.
+- Canvas positions round-trip.
 - `groups` holds the embedded groups the nodes use ("Groups").
 - A malformed graph file fails the load with the graph left unchanged.
 - A number out of the range of the field it is read into (1e30 or -1 for a slot,
@@ -1577,8 +1573,7 @@ and loading.
 The geometry graph is fully scriptable over the in-editor MCP server:
 `get_geometry_graph`, `geometry_graph_add_node`, `geometry_graph_remove_node`,
 `geometry_graph_set_parameter`, `geometry_graph_connect`,
-`geometry_graph_disconnect`, `geometry_graph_save`, `geometry_graph_load`,
-`geometry_graph_clear`, `get_geometry_graph_palette` (the palette categories
+`geometry_graph_disconnect`, `get_geometry_graph_palette` (the palette categories
 and their factory type names), `get_geometry_graph_memory` ("Residency"). Every mutation is undoable and re-evaluates the graph
 immediately, with no window visibility needed. `get_geometry_graph` and
 `geometry_graph_add_node` report each node's current `parameters` object and

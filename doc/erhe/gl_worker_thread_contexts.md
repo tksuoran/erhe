@@ -155,10 +155,8 @@ Traps).
   enqueues into them during `~Device_impl`.
 - **`Gpu_timer_impl` is excluded** from the accessor mechanism and is
   main-thread-only: its per-context state is a ring of four queries, and
-  nothing wants worker-side GPU timing. Its migration hooks and
-  `m_owner_thread` were deleted like the others'; `s_all_gpu_timers` +
-  mutex stay because `end_frame` walks the registry to poll -- that is not
-  migration.
+  nothing wants worker-side GPU timing. `s_all_gpu_timers` and its mutex exist
+  because `end_frame` walks the registry to poll.
 - **The default vertex input state** (substituted for VAO-less draws inside
   the const per-draw path) is per-context and **eager**: the main context's
   instance is created in `Device::Device`'s *body* (while `Device_impl`'s
@@ -167,10 +165,10 @@ Traps).
   context, while it is current. The pool is *declared* in `Device_impl` (for
   destruction order against the per-context objects) but *populated* from
   `Device::Device`'s body, after the main instance exists.
-- Worker-context `Gl_vertex_array` / `Gl_framebuffer` instances carry a
-  **null `binding_state`** -- their destructors must not write another
-  context's cache, and container names are per-context so the scrub would be
-  wrong anyway.
+- `Vertex_input_state_impl` and `Render_pass_impl` hold one container name per
+  context. A destructor deletes the name of its own context and queues the
+  others on theirs, so each context scrubs **its own binding cache** when it
+  deletes the name.
 - `Render_pass_impl::m_draw_buffers` is computed once in the constructor
   (context-independent), and `reset()` does not clear it -- `create()` /
   `reset()` run per context under this design, and a shared member either
@@ -381,7 +379,7 @@ repeatable tests runnable on the OpenGL `build_tests` tree and under ASAN
 Each of these cost a review or debugging round. Do not rediscover them.
 
 - **The naive fix corrupts main rendering.** Wiring the old draw-capable
-  `Scoped_gl_context` into a worker loads the scene and then fails
+  GL context scope into a worker loads the scene and then fails
   `ERHE_VERIFY(vao != 0)` on the main thread: its enter / exit hooks write
   what were then shared caches. The worker API never runs those hooks.
 - **Fence-then-flush, in that order, and the flush is mandatory** --

@@ -221,7 +221,7 @@ Khronos context; the USD naming mapping is in `doc/erhe/usd_compatibility.md`.
 
 ## Phase 3 - `ERHE_*` extensions for editor state
 
-All payloads are built by the editor layer (as `build_gltf_physics_data` is)
+All payloads are built by the editor layer (as `build_physics_description()` is)
 and carried through the phase-1 generic extension passthrough, so `erhe::gltf`
 stays editor-agnostic. The exporter offers a hook so the editor can attach
 extension JSON to an arbitrary exported object and can exclude
@@ -332,8 +332,7 @@ plus imgui.ini) is gone, and with it:
   stays, because the content library uses it,
 - geogram `mesh_save` / `mesh_load` in the save path,
 - asset browser `.erhescene` directory handling,
-- `scene_imgui_ini_path()` and every per-scene imgui.ini save and restore call
-  site.
+- the save and restore of an imgui.ini per scene.
 
 ## Phase 6 - Verification
 

@@ -203,8 +203,9 @@ until it starts. `scripts/texture_graph_bake_profile.py` summarizes the reply of
 
 Each bake of an Output or Material output node has a key made from what
 decides its pixels (`src/editor/texture_graph/bake_key.hpp`), known without
-baking: equal keys mean equal bakes. `Texture_graph_node::collect_bake_keys()`
-makes them, one per channel a node bakes; the graph has to be evaluated.
+baking: equal keys mean equal bakes. `Texture_graph_node::collect_bakes()`
+makes them, one per channel a node bakes (`Node_bake::key`); the graph has to
+be evaluated.
 
 `Bake_key_builder` composes the graph as the bake does and renders nothing.
 A key hashes the composed GLSL, its uniform values, the keys of the textures

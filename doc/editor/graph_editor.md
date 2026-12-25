@@ -500,7 +500,7 @@ double click (`on_node_double_clicked()`), hover record, node resize, model
 sync, automatic layout, paste, drop target (`canvas_drop_target()`), zoom
 overlay.
 
-- The link hooks `is_link_allowed()`, `create_link()` and `delete_link()` take
+- The link hooks `is_link_allowed()` and `create_link()` take
   canvas ids. The base takes these for pins and links of the graph and asks the
   graph's `are_keys_compatible()` and `would_create_cycle()`; a window that
   draws links of its own in `draw_links()` handles their ids first.

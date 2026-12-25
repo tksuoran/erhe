@@ -82,8 +82,8 @@ modules this path produces on Bifrost cores once it lands.
   Compiler (the two others use ray query); they pass `spirv-val` for
   Vulkan 1.3 (a 74-module sample; the full sweep of 862 modules is in
   `doc/erhe/graphics.md` "Mali analytics").
-- **Heap demand**: the material set keeps one persistent heap per set
-  (`doc/erhe/draw_list_material_set.md` 6.3); Bistro references 343
+- **Heap demand**: the material set keeps persistent heaps, one per written copy
+  (`doc/erhe/draw_list_material_set.md` D9); Bistro references 343
   material textures, above the 128 samplers per stage a Mali-G52 allows,
   before the dedicated samplers (shadow maps, lightmap, DDGI) are counted.
 - **Other capabilities erhe modules declare**: `SampledCubeArray` (782 of

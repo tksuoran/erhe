@@ -8,6 +8,7 @@ cmake ^
     -G "Ninja" ^
     -B build_ninja ^
     -S . ^
+    %* ^
     -DCMAKE_EXPORT_COMPILE_COMMANDS=1 ^
     -Wno-dev ^
     -DERHE_FONT_RASTERIZATION_LIBRARY=freetype ^

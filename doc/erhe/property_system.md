@@ -409,8 +409,7 @@ table, see D2a), and references to other objects (D28).
   `Property_ui` fields); the label carries a `*` prefix when a local
   value differs from the default; the context menu offers "Reset to default"
   (a clear). Drag edits follow the existing
-  begin-edit-snapshot / commit-on-release pattern used by material editing
-  (`m_material_state`), producing exactly one `Property_set_operation` per
+  begin-edit-snapshot / commit-on-release pattern, producing exactly one `Property_set_operation` per
   completed drag. With several items selected the window draws one
   section per selected property owner type (a physics material and a
   body selected together keep their full row sets), in the order the
@@ -440,7 +439,7 @@ table, see D2a), and references to other objects (D28).
   "Add Property" row whose button opens a popup with a text filter
   (focused on open) over the candidates: the attached registrations the
   listing rule does not list for the item
-  (`collect_addable_attached_properties`; `developer_only` ones in
+  (`collect_addable_properties`; `developer_only` ones in
   developer mode only; with several items selected, the union over
   them), grouped by the registering owner type's name and matched
   case-insensitively against the qualified name and the label. Choosing
@@ -781,10 +780,10 @@ table, see D2a), and references to other objects (D28).
     a derived bit in the mask is a programming error: it logs one error
     naming the bit and drops those bits from the mask. `set_visible` /
     `show` / `hide` write the `visible` property (local value), which is
-    what the item tree, the tools and the raytrace hide-restore need;
-    `Node_raytrace` restores the previous *local state* (`read_local_state`
-    / `apply_local_state`) around its hide, so an inherited value is not
-    baked into a local one. Construction-site
+    what the item tree and the tools need. Code that hides an item for a
+    while restores the previous *local state* (`read_local_state` /
+    `apply_local_state`), so an inherited value is not baked into a local
+    one. Construction-site
     `enable_flag_bits(... | visible | ...)` masks dropped the `visible` bit:
     with the default `true` the item is visible, and a local `true` on a
     mesh would stop the node's hide from reaching it (the point of the
@@ -1024,7 +1023,7 @@ table, see D2a), and references to other objects (D28).
     two classes deriving from it, both list it.
   - Mesh. `world_bounds_min` and `world_bounds_max` (vec3, group `World Transform`)
     read `get_aabb_world()`; a mesh whose box is invalid (no primitives)
-    reports `0 0 0` for both. `Mesh::handle_node_transform_update` and
+    reports `0 0 0` for both. `Mesh::handle_transform_update` and
     the primitive mutation paths (`clear_primitives`, `add_primitive`,
     `set_primitives`, the primitive-data change notification) invalidate
     both. A skinned mesh's posed bounds move with its joints without any of
@@ -1049,7 +1048,7 @@ table, see D2a), and references to other objects (D28).
     paste, style) act on the item and stay. MCP `get_item_properties` reports `source`
     `computed`, `local` `null` and `read_only` `true`; `set_item_property`
     refuses it as read-only. Expression references (D22) reach a
-    computed property through `find_for_type` and `get_value` with no
+    computed property through `find_for_object` and `get_value` with no
     special case: `{cube/world_translation.y}` is a valid source.
 
 - D27 Owner type id (WPF per-class `DependencyObjectType` keying). The
@@ -2203,7 +2202,7 @@ local value overrides it.
 
 Readers go through `read_ik_settings(const erhe::scene::Node&) ->
 Ik_settings_data`, a plain record of one node's effective values that the
-IK drag's `resolve_constraint` fills once per chain joint, and through
+IK drag's `resolve_ik_constraint()` fills once per chain joint, and through
 `get_ik_pole_target` / `set_ik_pole_target` for the reference, which the
 record does not hold. `has_local_ik_value` answers "does this node hold
 any local `Ik.*` value", which the USD writer counts because USD has no

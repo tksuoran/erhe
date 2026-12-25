@@ -83,15 +83,9 @@ is a design decision rather than an enforcement mechanism.
 - **Optional gate collapse** (required by nothing): the remaining
   constant-true capability gates (`use_texture_view`, `use_clear_texture`,
   `use_base_instance`, `use_debug_output` / `use_debug_groups`,
-  `use_clip_control`, `use_solid_wireframe`, `use_multi_draw_indirect_core`,
-  `primitive_restart_fixed_index`) and the GLSL-version emulation for
+  `use_clip_control`, `use_solid_wireframe`, `use_multi_draw_indirect_core`) and the GLSL-version emulation for
   `glsl_version < 420/430`. Bindless textures stay conditional (an extension,
   not 4.5 core), as does the `GL_ARB_shading_language_packing` polyfill.
-- **`Vertex_input_state::set()` is dormant and silently broken** under
-  per-context instances: reconfiguring in place would need to re-run
-  `update()` on every context's VAO. It has no caller in the tree. Delete it,
-  or give it an explicit invalidation rule (clear every slot under the
-  adoption mutex; contexts re-adopt on next use).
 - **`Programs`' shader compile / link taskflow** is commented out; reviving it
   needs a worker context.
 - **Worker-side rendering / compute** is structurally possible - per-context
