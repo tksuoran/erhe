@@ -1,7 +1,6 @@
 #include "renderers/radiance_cascades_renderer.hpp"
 
 #include "app_context.hpp"
-#include "app_message_bus.hpp"
 #include "config/generated/ddgi_config.hpp"
 #include "config/generated/indirect_diffuse_bounces.hpp"
 #include "config/generated/radiance_cascades_config.hpp"
@@ -175,7 +174,6 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
     erhe::graphics::Device&                  graphics_device,
     erhe::graphics::Command_buffer&          init_command_buffer,
     App_context&                             context,
-    App_message_bus&                         app_message_bus,
     erhe::scene_renderer::Program_interface& program_interface,
     erhe::scene_renderer::Mesh_memory&       mesh_memory,
     const Radiance_cascades_merge_mode       merge_mode,
@@ -598,32 +596,6 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
     );
     m_visibility_timer = std::make_unique<Gpu_timer>(graphics_device, "RC visibility");
 
-    // The visibility depends on the scene geometry: recompute it when an
-    // edit changes a transform or a mesh's geometry, or removes content.
-    // Committed changes of the light transport reset the temporal history
-    // of the traced texels (doc/editor/ddgi.md "History reset"): geometry
-    // edits, removals and Scene_lighting_changed_message (committed node
-    // transforms, content or lights added or removed, light and material
-    // edits). A live transform touch does not: a drag keeps blending.
-    m_node_touched_subscription = app_message_bus.node_touched.subscribe(
-        [this](Node_touched_message&) { m_visibility_dirty = true; }
-    );
-    m_mesh_geometry_changed_subscription = app_message_bus.mesh_geometry_changed.subscribe(
-        [this](Mesh_geometry_changed_message&) {
-            m_visibility_dirty = true;
-            m_history.request_reset();
-        }
-    );
-    m_items_removed_subscription = app_message_bus.items_removed.subscribe(
-        [this](Items_removed_message&) {
-            m_visibility_dirty = true;
-            m_history.request_reset();
-        }
-    );
-    m_scene_lighting_changed_subscription = app_message_bus.scene_lighting_changed.subscribe(
-        [this](Scene_lighting_changed_message&) { m_history.request_reset(); }
-    );
-
     m_light_buffer = std::make_unique<erhe::scene_renderer::Light_buffer>(
         graphics_device,
         init_command_buffer,
@@ -957,9 +929,16 @@ auto Radiance_cascades_renderer::is_selected() const -> bool
     return m_context.render_settings->indirect_diffuse_source == Indirect_diffuse_source::radiance_cascades;
 }
 
-void Radiance_cascades_renderer::apply_frame_settings()
+void Radiance_cascades_renderer::apply_frame_settings(const Indirect_light_changes& changes)
 {
     erhe::utility::Thread_roles::assert_frame_phase(erhe::utility::Frame_phase::r_render);
+    // The next update that needs them applies both.
+    if (changes.geometry) {
+        m_visibility_dirty = true;
+    }
+    if (changes.light_transport) {
+        m_history.request_reset();
+    }
     const Producer_selection selection = get_producer_selection(
         m_context.render_settings->indirect_diffuse_source,
         Indirect_diffuse_source::radiance_cascades

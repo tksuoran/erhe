@@ -65,23 +65,6 @@ class Forward_renderer
 public:
     using Mesh_layer_collection = std::vector<const erhe::scene::Mesh_layer*>;
 
-    // Lightmap / DDGI environment state lives with the pass resources
-    // (Scene_pass_resources), which both binds it and exposes it to the
-    // shader-variant key derivation here. These forward for the callers that
-    // reach the renderer rather than the resources.
-    void set_lightmap_texture(const std::shared_ptr<erhe::graphics::Texture>& texture) { m_pass_resources.set_lightmap_texture(texture); }
-    void set_lightmap_bicubic(const bool enabled) { m_pass_resources.set_lightmap_bicubic(enabled); }
-    void set_ddgi(
-        const Ddgi_parameters&                          parameters,
-        const std::shared_ptr<erhe::graphics::Texture>& irradiance_texture,
-        const std::shared_ptr<erhe::graphics::Texture>& distance_texture,
-        const std::shared_ptr<erhe::graphics::Texture>& probe_data_texture
-    )
-    {
-        m_pass_resources.set_ddgi(parameters, irradiance_texture, distance_texture, probe_data_texture);
-    }
-    void clear_ddgi() { m_pass_resources.clear_ddgi(); }
-
     [[nodiscard]] auto get_pass_resources() -> Scene_pass_resources& { return m_pass_resources; }
 
     // pass_resources is shared with Draw_list_renderer and owned by neither:
@@ -326,7 +309,6 @@ private:
     // The snapshot render(const Render_parameters&) prepares and draws, and
     // the debug label of one bucket; cleared at use so the capacity is kept.
     Render_bucket_snapshot                        m_immediate_snapshot;
-    std::string                                   m_bucket_label;
 };
 
 } // namespace erhe::scene_renderer

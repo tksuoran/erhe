@@ -52,7 +52,7 @@ selects the producer of the one probe field the forward pass samples:
   (`src/editor/renderers/indirect_diffuse.{hpp,cpp}`), a `Probe_field` of
   `Ddgi_parameters` and the three atlases from `Ddgi_renderer::get_field()`
   or `Radiance_cascades_renderer::get_field()` - to
-  `Forward_renderer::set_ddgi()`, and clears it when there is none (source
+  the frame's `Indirect_light_binding`, and clears it when there is none (source
   `ambient`, or a producer without a field yet). That is the single
   publishing site; the MCP irradiance query samples the same field.
 
@@ -406,7 +406,9 @@ count, not to the trace budget.
   per frame: after every allocation (refit), after switching into the mode,
   and after the change messages
   `Node_touched_message`, `Mesh_geometry_changed_message` and
-  `Items_removed_message`, in the next tick before the trace. It is timed
+  `Items_removed_message` (carried by the `Frame_packet`,
+  [ddgi.md](ddgi.md) "History reset"), in the tick of that frame before the
+  trace. It is timed
   by its own `Gpu_timer` (`RC visibility`), reported as the last
   measurement and a run count. Content added without a refit and without
   one of those messages (a new part inside the current volume) does not

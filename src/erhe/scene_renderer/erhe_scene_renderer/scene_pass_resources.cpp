@@ -32,6 +32,43 @@ Scene_pass_resources::Scene_pass_resources(
 
 Scene_pass_resources::~Scene_pass_resources() noexcept = default;
 
+auto has_ddgi(const Indirect_light_binding* const binding) -> bool
+{
+    return (binding != nullptr) && binding->ddgi.is_valid();
+}
+
+auto has_lightmap(const Indirect_light_binding* const binding) -> bool
+{
+    return (binding != nullptr) && binding->lightmap_texture;
+}
+
+auto Scene_pass_resources::update_and_bind_lights(const Base_render_parameters& base) -> Light_buffer_ranges
+{
+    erhe::graphics::Render_command_encoder& render_encoder = base.render_encoder;
+    const Indirect_light_binding* const     indirect_light = base.indirect_light;
+
+    // This must be done even if lights is empty.
+    // For example, the number of lights is read from the light buffer.
+    Light_buffer_ranges light_range = m_light_buffer.update(
+        base.light_projections,
+        base.ambient_light,
+        ((indirect_light != nullptr) && indirect_light->lightmap_bicubic) ? 1u : 0u,
+        (indirect_light != nullptr) ? &indirect_light->ddgi : nullptr,
+        base.shadow_debug_light_index,
+        base.shader_debug_range
+    );
+    m_light_buffer.bind_light_buffer(render_encoder, light_range);
+    m_light_buffer.bind_shadow_samplers(render_encoder, base.light_projections);
+    m_light_buffer.bind_lightmap(render_encoder, (indirect_light != nullptr) ? indirect_light->lightmap_texture.get() : nullptr);
+    m_light_buffer.bind_ddgi(
+        render_encoder,
+        (indirect_light != nullptr) ? indirect_light->ddgi_irradiance_texture.get() : nullptr,
+        (indirect_light != nullptr) ? indirect_light->ddgi_distance_texture  .get() : nullptr,
+        (indirect_light != nullptr) ? indirect_light->ddgi_probe_data_texture.get() : nullptr
+    );
+    return light_range;
+}
+
 auto Scene_pass_resources::resolve_material_source(Material_set* material_source) -> Material_set&
 {
     return (material_source != nullptr) ? *material_source : m_empty_material_set;
@@ -98,25 +135,7 @@ auto Scene_pass_resources::begin_pass(
     state.joint_range = m_joint_buffer.update(debug_joint_indices, debug_joint_colors, base.joint_poses, debug_target_joint);
     m_joint_buffer.bind(render_encoder, state.joint_range);
 
-    // This must be done even if lights is empty.
-    // For example, the number of lights is read from the light buffer.
-    state.light_range = m_light_buffer.update(
-        base.light_projections,
-        base.ambient_light,
-        m_lightmap_bicubic ? 1u : 0u,
-        &m_ddgi,
-        base.shadow_debug_light_index,
-        base.shader_debug_range
-    );
-    m_light_buffer.bind_light_buffer(render_encoder, state.light_range);
-    m_light_buffer.bind_shadow_samplers(render_encoder, base.light_projections);
-    m_light_buffer.bind_lightmap(render_encoder, m_lightmap_texture.get());
-    m_light_buffer.bind_ddgi(
-        render_encoder,
-        m_ddgi_irradiance_texture.get(),
-        m_ddgi_distance_texture  .get(),
-        m_ddgi_probe_data_texture.get()
-    );
+    state.light_range = update_and_bind_lights(base);
 
     // After the light buffer's set_sampled_image() calls, as the heap bind
     // has always been.

@@ -15,6 +15,7 @@
 #include "renderers/composition_pass.hpp"
 #include "renderers/viewport_config.hpp"
 #include "scene/scene_root.hpp"
+#include "time.hpp"
 
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
@@ -510,6 +511,7 @@ void Brush_preview::render_primitives(
             .camera_snapshot     = &camera_snapshot,
             .viewport_scene_view = nullptr,
             .scene_root          = m_scene_root_shared,
+            .host_system_time_ns = m_context.time->get_host_system_time_ns(),
             .viewport            = viewport,
             .views               = std::span<const erhe::scene_renderer::Camera_view_input>(&single_view_input, 1)
         };

@@ -1821,7 +1821,7 @@ registration and unregistration, primitives changed (from
 `Async_raytrace_kickoff_operation`, under `item_host_mutex`), while the draws
 run on the editor's render thread (R, `doc/editor/editor.md` "Frame phases and
 the render thread"), which never takes that mutex, and
-`Shader_variant_cache::get` is an unlocked map plus a compile. Therefore **no `Scene_host` hook reads or mutates
+`Shader_variant_cache::get` may compile. Therefore **no `Scene_host` hook reads or mutates
 draw-list state or resolves variants directly.** Every hook only enqueues an
 operation (mesh plus kind: register, unregister, reregister, flags, transform,
 refresh) into a mutex-protected pending queue on `Draw_list_scene`;

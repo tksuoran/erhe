@@ -965,6 +965,9 @@ erhe_target_sources_grouped(
     renderers/content_bounds.hpp
     renderers/indirect_diffuse.cpp
     renderers/indirect_diffuse.hpp
+    renderers/indirect_light_change_tracker.cpp
+    renderers/indirect_light_change_tracker.hpp
+    renderers/indirect_light_changes.hpp
     renderers/probe_grid.cpp
     renderers/probe_grid.hpp
     renderers/radiance_cascades_layout.cpp

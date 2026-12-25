@@ -9,7 +9,6 @@
 #include "renderable.hpp"
 
 #include "erhe_graphics/shader_resource.hpp"
-#include "erhe_message_bus/message_bus.hpp"
 
 #include <glm/glm.hpp>
 
@@ -53,7 +52,6 @@ enum class Radiance_cascades_probe_overlay : unsigned int;
 namespace editor {
 
 class App_context;
-class App_message_bus;
 class Ray_trace_slot;
 class Scene_root;
 
@@ -239,7 +237,6 @@ public:
         erhe::graphics::Device&                  graphics_device,
         erhe::graphics::Command_buffer&          init_command_buffer,
         App_context&                             context,
-        App_message_bus&                         app_message_bus,
         erhe::scene_renderer::Program_interface& program_interface,
         erhe::scene_renderer::Mesh_memory&       mesh_memory,
         Radiance_cascades_merge_mode             merge_mode,
@@ -265,7 +262,8 @@ public:
     // atlases are part of the layout and start with a fresh first fill).
     // The change reaches the render phase only as the frame's settings copy,
     // so this compares the copy with what the previous frame applied.
-    void               apply_frame_settings();
+    // changes are those of the frame's scene copies.
+    void               apply_frame_settings(const Indirect_light_changes& changes);
     // Render phase: selected AND supported AND a layout was fitted and
     // allocated. The main thread reads Rendered_state::active.
     [[nodiscard]] auto is_active   () const -> bool;
@@ -607,7 +605,6 @@ private:
     // reset on every allocation and by the change messages
     // (doc/editor/ddgi.md "History reset").
     Temporal_history                                          m_history{};
-    erhe::message_bus::Subscription<Scene_lighting_changed_message> m_scene_lighting_changed_subscription;
     // Per-update direction jitter seed (Radiance_cascades_direction_jitter).
     std::mt19937                                              m_random_engine{0x5eed5eedu};
 
@@ -659,10 +656,7 @@ private:
     std::unique_ptr<erhe::graphics::Gpu_timer>                m_visibility_timer;
     uint64_t                                                  m_visibility_last_ns     {0};
     uint64_t                                                  m_visibility_update_count{0};
-    bool                                                      m_visibility_dirty       {true};
-    erhe::message_bus::Subscription<Node_touched_message>          m_node_touched_subscription;
-    erhe::message_bus::Subscription<Mesh_geometry_changed_message> m_mesh_geometry_changed_subscription;
-    erhe::message_bus::Subscription<Items_removed_message>         m_items_removed_subscription;
+    bool                                                      m_visibility_dirty       {true}; // render phase
 
     // Probe field (rc_reduce.comp): the three DDGI-format atlases for
     // cascade 0's grid, the settings they were allocated with, and the

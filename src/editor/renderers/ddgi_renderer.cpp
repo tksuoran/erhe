@@ -1,7 +1,6 @@
 #include "renderers/ddgi_renderer.hpp"
 
 #include "app_context.hpp"
-#include "app_message_bus.hpp"
 #include "config/generated/ddgi_config.hpp"
 #include "config/generated/indirect_diffuse_bounces.hpp"
 #include "content_library/content_library.hpp"
@@ -163,7 +162,6 @@ Ddgi_renderer::Ddgi_renderer(
     erhe::graphics::Device&                  graphics_device,
     erhe::graphics::Command_buffer&          init_command_buffer,
     App_context&                             context,
-    App_message_bus&                         app_message_bus,
     erhe::scene_renderer::Program_interface& program_interface,
     erhe::scene_renderer::Mesh_memory&       mesh_memory,
     const Producer_selection                 selection
@@ -264,21 +262,6 @@ Ddgi_renderer::Ddgi_renderer(
     // Temporal history of the update (Temporal_history::get_shader_parameters(),
     // erhe_temporal_history.glsl): the blend's per-probe hysteresis.
     m_control_offsets.history         = m_control_block.add_uvec4("history"        )->get_offset_in_parent();
-
-    // A committed change of the light transport resets the probes' temporal
-    // history (doc/editor/ddgi.md "History reset"): geometry edits, removals
-    // and Scene_lighting_changed_message (committed node transforms, content
-    // or lights added or removed, light and material edits). Live transform
-    // touches during a drag do not.
-    m_mesh_geometry_changed_subscription = app_message_bus.mesh_geometry_changed.subscribe(
-        [this](Mesh_geometry_changed_message&) { m_history.request_reset(); }
-    );
-    m_items_removed_subscription = app_message_bus.items_removed.subscribe(
-        [this](Items_removed_message&) { m_history.request_reset(); }
-    );
-    m_scene_lighting_changed_subscription = app_message_bus.scene_lighting_changed.subscribe(
-        [this](Scene_lighting_changed_message&) { m_history.request_reset(); }
-    );
 
     // Stream-1 attribute offsets (in uints) for the shared hit path's manual
     // vertex fetch, derived from the Mesh_memory vertex format so they stay
@@ -1303,9 +1286,12 @@ auto Ddgi_renderer::is_selected() const -> bool
     return m_context.render_settings->indirect_diffuse_source == Indirect_diffuse_source::ddgi;
 }
 
-void Ddgi_renderer::apply_frame_settings()
+void Ddgi_renderer::apply_frame_settings(const Indirect_light_changes& changes)
 {
     erhe::utility::Thread_roles::assert_frame_phase(erhe::utility::Frame_phase::r_render);
+    if (changes.light_transport) {
+        m_history.request_reset(); // the next update applies it
+    }
     const Producer_selection selection = get_producer_selection(
         m_context.render_settings->indirect_diffuse_source,
         Indirect_diffuse_source::ddgi

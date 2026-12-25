@@ -155,7 +155,10 @@ radiance cascades raw texels) resets the history instead:
   first update instead of fading in from black. So does every COMMITTED
   change of the light transport, announced on `App_message_bus` (no
   polling): `Mesh_geometry_changed_message`, `Items_removed_message` and
-  `Scene_lighting_changed_message`. The last is queued only at commit sites:
+  `Scene_lighting_changed_message`. `Indirect_light_change_tracker` collects
+  them on the main thread and the `Frame_packet` carries them to the
+  producers, which alone write their reset flags, on the render thread. The
+  last message is queued only at commit sites:
   `Node_transform_operation` execute / undo / redo and the end of its
   transform animation, for a node whose subtree holds a content-layer mesh
   or a light (`announce_committed_node_transform()`,
@@ -250,10 +253,11 @@ lifecycle:
   `context.editor_settings` - it is assigned after part construction.
 - Ticked from `Editor::frame_render_phase()` (R, `doc/editor/editor.md`
   "Frame phases and the render thread"), recording into the frame command
-  buffer passed to it. `frame_render_phase()` then publishes
+  buffer passed to it. `frame_render_phase()` then stores
   the selected producer's field (`get_indirect_diffuse_field()`,
-  `Ddgi_renderer::get_field()` while DDGI is selected) with
-  `m_forward_renderer->set_ddgi(params, irradiance, distance, probe_data)`.
+  `Ddgi_renderer::get_field()` while DDGI is selected) in the frame's
+  `Indirect_light_binding`, which the scene views pass as
+  `Base_render_parameters::indirect_light`.
   The volume is scene-global, so it is neither a rendergraph node nor per-view.
 - `is_supported()` mirrors `Ray_trace_renderer::is_supported()`.
 - `Ddgi_renderer` is also a `Renderable`: the probe overlay
@@ -521,7 +525,7 @@ count and memory, and the MCP `set_ddgi` tool.
 **5. `ddgi_relocate.comp`** - relocation and inactive-probe classification.
 
 **6. Runtime sampling** - heap slots, `Light_block` fields, `erhe_ddgi.glsl`,
-the `USE_DDGI` axis, the `standard.frag` branch, `Forward_renderer::set_ddgi`,
+the `USE_DDGI` axis, the `standard.frag` branch, `Indirect_light_binding`,
 prewarm.
 
 **7. Debug and tooling** - the probe overlay, the `DDGI Irradiance` shader debug

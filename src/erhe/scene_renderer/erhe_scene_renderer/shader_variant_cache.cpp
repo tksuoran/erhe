@@ -32,19 +32,33 @@ Shader_variant_cache::~Shader_variant_cache() noexcept
 
 void Shader_variant_cache::set_overdraw_weight_provider(Overdraw_weight_provider provider)
 {
+    const std::lock_guard<std::mutex> lock{m_mutex};
     m_overdraw_weight_provider = std::move(provider);
     m_overdraw_weights.clear();
     ++m_overdraw_weight_serial;
 }
 
+auto Shader_variant_cache::get_overdraw_weight_serial() const -> uint64_t
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    return m_overdraw_weight_serial;
+}
+
 auto Shader_variant_cache::get_overdraw_weight(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) -> uint32_t
 {
-    const auto it = m_overdraw_weights.find(key);
-    if (it != m_overdraw_weights.end()) {
-        return it->second;
+    Overdraw_weight_provider provider;
+    uint64_t                 serial = 0;
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        const auto it = m_overdraw_weights.find(key);
+        if (it != m_overdraw_weights.end()) {
+            return it->second;
+        }
+        provider = m_overdraw_weight_provider;
+        serial   = m_overdraw_weight_serial;
     }
     uint32_t weight = 0;
-    if (m_overdraw_weight_provider) {
+    if (provider) {
         Shader_key twin = key;
         twin.set(Shader_int::OVERDRAW, static_cast<uint32_t>(Overdraw_count::off));
         // The twin's identity as get() and make_prototype() build its create info.
@@ -54,9 +68,12 @@ auto Shader_variant_cache::get_overdraw_weight(const Shader_key& key, const erhe
             .vertex_format = vertex_format
         };
         m_program_interface.add_program_defines(twin_create_info.defines);
-        weight = m_overdraw_weight_provider(twin_create_info.name, twin_create_info.get_variant_defines());
+        weight = provider(twin_create_info.name, twin_create_info.get_variant_defines());
     }
-    m_overdraw_weights.emplace(key, weight);
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if (serial == m_overdraw_weight_serial) { // else the weight is of a replaced provider
+        m_overdraw_weights.emplace(key, weight);
+    }
     return weight;
 }
 
@@ -74,11 +91,16 @@ auto Shader_variant_cache::get(
     } else {
         shader_key.set(Shader_int::OVERDRAW_WEIGHT, 0);
     }
-    const auto it = m_entries.find(shader_key);
-    if (it != m_entries.end()) {
-        erhe::graphics::Reloadable_shader_stages* entry = it->second.get();
-        ERHE_VERIFY(entry->shader_stages.is_valid());
-        return entry;
+    std::size_t entry_count = 0;
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        const auto it = m_entries.find(shader_key);
+        if (it != m_entries.end()) {
+            erhe::graphics::Reloadable_shader_stages* entry = it->second.get();
+            ERHE_VERIFY(entry->shader_stages.is_valid());
+            return entry;
+        }
+        entry_count = m_entries.size();
     }
 
     // Cache miss: compile a new variant. Logged so the prewarm acceptance
@@ -87,7 +109,7 @@ auto Shader_variant_cache::get(
     // The key description shows which variant axes drove the miss, so
     // gaps in the prewarm walk can be identified without re-instrumenting;
     // it is a multi-line dump, so it is emitted at trace level only.
-    log_startup->info("Shader_variant_cache miss: compiling new variant (entries now {})", m_entries.size() + 1);
+    log_startup->info("Shader_variant_cache miss: compiling new variant (entries now {})", entry_count + 1);
     if (log_startup->should_log(spdlog::level::trace)) {
         log_startup->trace("Shader_variant_cache miss key:\n{}", shader_key.describe());
     }
@@ -138,6 +160,14 @@ auto Shader_variant_cache::get(
         return nullptr;
     }
 
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        const auto [it, inserted] = m_entries.try_emplace(shader_key, std::move(entry));
+        if (!inserted) {
+            return it->second.get();
+        }
+    }
+
     // Register for hot reload unconditionally so a future edit to the
     // .vert / .frag source can recover a variant whose initial compile
     // failed. Stable pointer guaranteed by the unique_ptr; entries are
@@ -149,9 +179,7 @@ auto Shader_variant_cache::get(
         m_graphics_device.get_shader_monitor().add(*entry_ptr, dependency_paths);
     }
 
-    m_entries[shader_key] = std::move(entry);
     return entry_ptr;
 }
-
 
 } // namespace erhe::scene_renderer

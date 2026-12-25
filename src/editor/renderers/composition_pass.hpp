@@ -174,7 +174,7 @@ enum class Composition_pass_result : unsigned int {
 
 // The selection outline settings at the rendered frame's host time
 // (Frame_packet::frame_host_system_time_ns; the render phase reads it as
-// App_context::render_phase_host_system_time_ns): color, active item color
+// Render_context::host_system_time_ns): color, active item color
 // and width pulse between the editor-global Selection_outline_style low /
 // high values. A per-frame animation, computed where it is used.
 [[nodiscard]] auto make_selection_outline_settings(const App_context& context, int64_t host_system_time_ns) -> erhe::scene_renderer::Primitive_interface_settings;

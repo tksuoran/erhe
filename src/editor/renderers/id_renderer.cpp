@@ -835,6 +835,7 @@ void Id_renderer::submit_scan_compute(
         erhe::graphics::Blit_command_encoder blit = m_graphics_device.make_blit_command_encoder(command_buffer);
         blit.copy_from_buffer(output_buf, output_off, result_buf, result_off, output_bytes);
     }
+    command_buffer.buffer_barrier(*result_buf, erhe::graphics::Buffer_usage_flag_bit_mask::transfer_dst, erhe::graphics::Buffer_usage_flag_bit_mask::host_read);
 
     // The region was claimed (Waiting_for_read) by render().
     m_graphics_device.add_completion_handler(
@@ -1123,6 +1124,11 @@ void Id_renderer::render(const Render_parameters& parameters, const Id_pass_prep
             }
         );
     }
+    parameters.command_buffer.buffer_barrier(
+        *entry.buffer_range.get_buffer()->get_buffer(),
+        erhe::graphics::Buffer_usage_flag_bit_mask::transfer_dst,
+        erhe::graphics::Buffer_usage_flag_bit_mask::host_read
+    );
 
     // Region selection scan readback (box / paint). Two compute passes scan the
     // id buffer into a bitmask then compact it to a small { count, ids } vector

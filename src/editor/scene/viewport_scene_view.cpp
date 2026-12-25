@@ -417,6 +417,7 @@ void Viewport_scene_view::pre_execute_rendergraph_node(erhe::graphics::Command_b
             .viewport_scene_view = this,
             .scene_root          = state.scene_root,
             .render_state        = &state,
+            .indirect_light      = m_context.render_phase_indirect_light,
             .viewport            = projection_viewport,
             .shader_debug        = state.shader_debug,
             .shader_debug_range  = state.shader_debug_range,

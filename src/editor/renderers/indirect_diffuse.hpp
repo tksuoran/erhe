@@ -1,5 +1,7 @@
 #pragma once
 
+#include "renderers/indirect_light_changes.hpp"
+
 #include "erhe_scene_renderer/light_buffer.hpp"
 
 #include <glm/glm.hpp>
@@ -103,7 +105,7 @@ public:
     // Starts the history over at the item the cursor points at: the
     // allocation, or the first update after request_reset().
     void reset(int64_t item_count, int64_t cursor);
-    // A change message: the next update starts the history over at its
+    // A change of the frame: the next update starts the history over at its
     // cursor. Cheap; any number of requests in one frame make one reset.
     void request_reset();
     // Called once per update before its dispatches: applies a requested

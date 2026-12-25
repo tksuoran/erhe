@@ -15,6 +15,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::renderer`: `Debug_renderer::set_slot_views()` replaces the views of a recorded frame slot before `compute()`.
 - `erhe::codegen`: `load_and_repair_config()` loads a configuration file that the program also writes and saves it once when it was damaged or of an older version (`doc/erhe/codegen.md` "Damaged configuration files").
 - `erhe::primitive`: `c_max_joint_count` is the number of joints a mesh can name; joint boxes leave out an index above it.
+- `erhe::scene_renderer`: `Indirect_light_binding` holds the lightmap and probe field textures of a render, and `Base_render_parameters::indirect_light` points at it; `has_lightmap()` and `has_ddgi()` read it.
 - `erhe::graphics`: `image_file_limits.hpp`: `Image_file_layout`, `get_image_file_layout_error()` with `max_texture_file_extent` (KTX2, DDS) or `max_pixel_file_extent` (PNG, JPEG), and `get_image_byte_count()` are what an image file may state and the size of its pixels; `get_texture_extent_error()` tells why an image is too large for a device (`doc/erhe/graphics.md` "Key Types").
 - `erhe::dataformat`: `convert_clamped()` limits a value to the range of the destination format (`doc/erhe/dataformat.md`).
 - `erhe::file`: `write_file_via_temp()` gives the reason of a failure in `out_error`, keeps the permissions of the target and follows a symbolic link; `replace_file_with_temp()` is its last step for a writer that makes its own temporary file (`doc/erhe/file.md` "Writing a file").
@@ -78,6 +79,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- `erhe::scene_renderer`: the lightmap and DDGI setters and getters of `Scene_pass_resources` and `Forward_renderer`; use `Base_render_parameters::indirect_light`.
+- `erhe::graphics`: `Ring_buffer_range::flush()` and `Ring_buffer::flush()`, which had no user and flushed the wrong bytes; `Ring_buffer_range::close()` flushes what was written.
 - `erhe::net`: `Server::max_handshake_count`; use `Server::set_connection_limits()`.
 - `erhe::file`: `write_file()`, which truncated the target before it wrote; use `write_file_via_temp()`.
 
@@ -87,6 +90,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::usd`: `normals` whose count does not fit their interpolation, in one time sample too, are ignored with a warning; they failed the whole stage or left corners without a normal (`doc/erhe/usd.md` "Tangents").
 - `erhe::scene`: `Animation_sampler::evaluate()` takes key times that are close to each other for their size, or not finite.
 - `erhe::usd`: a mesh with repeated corners in a face, or with points that are not finite, loads without the faces that cannot be shown (`doc/erhe/usd.md`).
+- `erhe::scene_renderer`: `Shader_variant_cache` may be used by several threads.
+- `erhe::circular_ring_buffer`: `frame_completed()` also takes the entries of earlier frames, and `erhe::graphics` runs a completion handler whose frame completed before it was added; both were kept forever.
+- `erhe::graphics`: the image views of a Vulkan texture may be asked for by several threads.
+- `erhe::scene`: a node system may lock the scene's host in a callback; `Scene` holds no lock while it calls its systems.
+- `erhe::imgui`: a texture reference that changes its answer while a frame is drawn no longer ends the program.
 - `erhe::dataformat`: `convert()` reads signed bytes of one and two components, reads one component of scalar formats, and reads sRGB components as unsigned with a linear alpha; a value above 255 for a `uint8` destination is an error.
 - `erhe::graphics`: a DDS file shorter than its levels is refused.
 - `erhe::primitive`: `mesh_from_triangle_soup()` takes attributes of every component type, and leaves out an attribute that a mesh has no place for.

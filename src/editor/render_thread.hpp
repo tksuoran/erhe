@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config/generated/render_thread_mode.hpp"
+#include "renderers/indirect_light_changes.hpp"
 
 #include "erhe_graphics/swapchain.hpp"
 #include "erhe_xr/frame_timing.hpp"
@@ -53,9 +54,10 @@ public:
     erhe::graphics::Frame_begin_info      frame_begin_info     {};
     int                                   window_width         {0};  // the desktop window size M2 saw; R sizes the window ImGui host's swapchain render pass from it
     int                                   window_height        {0};
-    std::shared_ptr<erhe::graphics::Texture> lightmap_texture   {};  // M2: App_rendering's lightmap atlas binding; R hands it to the forward renderer
+    std::shared_ptr<erhe::graphics::Texture> lightmap_texture   {};  // M2: App_rendering's lightmap atlas binding; R binds it (App_context::render_phase_indirect_light)
     bool                                  ray_trace_enabled    {false}; // M2: Ray_trace_renderer's live switch; R hands it to the renderer (set_render_enabled)
     std::shared_ptr<Scene_root>           indirect_diffuse_scene_root{}; // M2: App_scenes::get_single_scene_root(); R ticks the DDGI / radiance cascades producers on it
+    Indirect_light_changes                indirect_light_changes{}; // M2: the changes that the frame's scene copies have and the previous frame's lack
 };
 
 // What the render phase reports back to the main thread through

@@ -26,6 +26,8 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
+#include <array>
 #include <iterator>
 
 #include <functional>
@@ -265,8 +267,8 @@ void Forward_renderer::render(const Draw_parameters& parameters, const Render_bu
             .specular_anti_aliasing = parameters.specular_anti_aliasing,
             .fp16_paths             = parameters.fp16_paths,
             .multiview_count        = shader_multiview_count,
-            .ddgi_enabled           = m_pass_resources.get_ddgi().is_valid(),
-            .lightmap_enabled       = (m_pass_resources.get_lightmap_texture() != nullptr),
+            .ddgi_enabled           = has_ddgi(base.indirect_light),
+            .lightmap_enabled       = has_lightmap(base.indirect_light),
             .flat_draw_color        = parameters.flat_draw_color,
             .shadow_tint_enabled    = (base.light_projections != nullptr) && base.light_projections->has_shadow_tint()
         }
@@ -348,9 +350,11 @@ void Forward_renderer::render(const Draw_parameters& parameters, const Render_bu
                     continue;
                 }
 
-                m_bucket_label.clear();
-                fmt::format_to(
-                    std::back_inserter(m_bucket_label),
+                // A preview (main thread) and the render phase can be here at the same time: no member scratch.
+                std::array<char, 160> bucket_label;
+                const auto bucket_label_result = fmt::format_to_n(
+                    bucket_label.data(),
+                    bucket_label.size(),
                     "bucket {}/{} prims={} streams={} shader key {:016x}",
                     bucket_index,
                     buckets.size(),
@@ -358,7 +362,7 @@ void Forward_renderer::render(const Draw_parameters& parameters, const Render_bu
                     bucket.buffer_set.vertex_buffers.size(),
                     shader_key.get_hash()
                 );
-                erhe::graphics::Scoped_debug_group bucket_scope{render_encoder.get_command_buffer(), std::string_view{m_bucket_label}};
+                erhe::graphics::Scoped_debug_group bucket_scope{render_encoder.get_command_buffer(), std::string_view{bucket_label.data(), std::min(bucket_label_result.size, bucket_label.size())}};
 
                 base.render_encoder.set_render_pipeline(*render_pipeline);
 
@@ -471,16 +475,7 @@ void Forward_renderer::draw_primitives(
         }
     }
 
-    Light_buffer_ranges light_range = m_pass_resources.get_light_buffer().update(base.light_projections, base.ambient_light, m_pass_resources.get_lightmap_bicubic() ? 1u : 0u, &m_pass_resources.get_ddgi());
-    m_pass_resources.get_light_buffer().bind_light_buffer(render_encoder, light_range);
-    m_pass_resources.get_light_buffer().bind_shadow_samplers(render_encoder, base.light_projections);
-    m_pass_resources.get_light_buffer().bind_lightmap(render_encoder, m_pass_resources.get_lightmap_texture());
-    m_pass_resources.get_light_buffer().bind_ddgi(
-        render_encoder,
-        m_pass_resources.get_ddgi_irradiance_texture(),
-        m_pass_resources.get_ddgi_distance_texture(),
-        m_pass_resources.get_ddgi_probe_data_texture()
-    );
+    Light_buffer_ranges light_range = m_pass_resources.update_and_bind_lights(base);
 
     material_set.bind(render_encoder);
 
