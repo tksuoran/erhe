@@ -1,4 +1,5 @@
 #include "level/kit_shape.hpp"
+#include "editor_log.hpp"
 #include "level/kit_connector.hpp"
 #include "level/kit_mesh_builder.hpp"
 #include "level/kit_random.hpp"
@@ -426,7 +427,7 @@ auto Kit_parameter_values::validate() const -> std::string
         const Kit_parameter_value& value     = m_values[i];
         switch (parameter.type) {
             case Kit_parameter_type::float_value: {
-                // L23: the declared range is where the UI's drags run, not a limit: any finite value of the range's sign is
+                // L23: the declared range is where the UI's drags run, not a limit: any value of the range's sign that limit_kit_value() keeps is
                 // taken (a range starting above zero takes any positive value, one starting at zero any non-negative one).
                 const float v = value.float_value;
                 const bool  positive     = (parameter.float_min > 0.0f);
@@ -436,6 +437,12 @@ auto Kit_parameter_values::validate() const -> std::string
                         "{}: parameter '{}' is {}{}; it must be a finite number{}",
                         m_shape->id, parameter.name, format_number(v), unit_suffix(parameter.unit),
                         positive ? " above zero" : (non_negative ? " of zero or more" : "")
+                    );
+                }
+                if (const float limited = limit_kit_value(parameter, value).float_value; limited != v) {
+                    return fmt::format(
+                        "{}: parameter '{}' is {}{}; the nearest value the shape can be made with is {}{}",
+                        m_shape->id, parameter.name, format_number(v), unit_suffix(parameter.unit), format_number(limited), unit_suffix(parameter.unit)
                     );
                 }
                 break;
@@ -711,6 +718,21 @@ private:
 
 } // anonymous namespace
 
+auto limit_kit_value(const Kit_parameter& parameter, const Kit_parameter_value& value) -> Kit_parameter_value
+{
+    Kit_parameter_value limited = value;
+    if (parameter.type == Kit_parameter_type::int_value) {
+        limited.int_value = std::clamp(value.int_value, parameter.int_min, parameter.int_max);
+    } else if ((parameter.type == Kit_parameter_type::float_value) && std::isfinite(value.float_value)) {
+        const float largest = c_kit_float_range_factor * std::max(std::abs(parameter.float_min), std::abs(parameter.float_max));
+        limited.float_value = std::clamp(value.float_value, -largest, largest);
+        if ((parameter.float_min > 0.0f) && (value.float_value > 0.0f)) {
+            limited.float_value = std::max(limited.float_value, parameter.float_min / c_kit_float_range_factor);
+        }
+    }
+    return limited;
+}
+
 auto parse_canonical_text(const Kit_shape_definition& shape, const std::string_view text, Kit_parameter_values& out_values) -> std::string
 {
     Kit_parameter_values values{shape};
@@ -780,7 +802,15 @@ auto parse_canonical_text(const Kit_shape_definition& shape, const std::string_v
                     return fmt::format("{}: parameter '{}' has an unknown type", shape.id, key);
                 }
             }
-            values.set_value(index.value(), value);
+            const Kit_parameter_value limited = limit_kit_value(parameter, value);
+            if (parameter.type == Kit_parameter_type::float_value) {
+                if (limited.float_value != value.float_value) {
+                    log_scene->warn("{}: parameter '{}' is {}, taken as {}", shape.id, key, value.float_value, limited.float_value);
+                }
+            } else if (limited.int_value != value.int_value) {
+                log_scene->warn("{}: parameter '{}' is {}, taken as {}", shape.id, key, value.int_value, limited.int_value);
+            }
+            values.set_value(index.value(), limited);
             if (reader.expect(',')) {
                 continue;
             }

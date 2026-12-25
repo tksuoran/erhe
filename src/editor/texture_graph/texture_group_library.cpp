@@ -1,4 +1,5 @@
 #include "texture_graph/texture_group_library.hpp"
+#include "json_read.hpp"
 #include "texture_graph/nodes/texture_group_node.hpp"
 #include "texture_graph/nodes/texture_iterate_node.hpp"
 #include "texture_graph/nodes/texture_node_descriptors.hpp"
@@ -115,15 +116,15 @@ public:
             if (!text.has_value()) {
                 slot.error = fmt::format("cannot read '{}'", slot.entry.path);
             } else {
-                slot.root = nlohmann::json::parse(text.value(), nullptr, false);
+                slot.root = parse_json(text.value());
                 if (slot.root.is_discarded() || !slot.root.is_object()) {
                     slot.root  = nlohmann::json{};
                     slot.error = fmt::format("'{}' is not a JSON object", slot.entry.path);
                 } else {
-                    slot.entry.label    = slot.root.value("label",    slot.entry.label);
-                    slot.entry.category = slot.root.value("category", slot.entry.category);
-                    slot.entry.stem     = slot.root.value("stem",     std::string{});
-                    if (slot.root.value("hidden", false)) {
+                    slot.entry.label    = get_json_string(slot.root, "label",    slot.entry.label);
+                    slot.entry.category = get_json_string(slot.root, "category", slot.entry.category);
+                    slot.entry.stem     = get_json_string(slot.root, "stem");
+                    if (get_json_bool(slot.root, "hidden", false)) {
                         slot.entry.visibility = Palette_visibility::hidden;
                     }
                 }

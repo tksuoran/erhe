@@ -66,6 +66,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 ### Changed
 
 - `erhe::usd`: `load_usd()` and `convert_stage()` report what the reading of a file throws as `Usd_load_result::error`; sizes, sample times and stage units that are not usable are left out with a warning (`doc/erhe/usd.md` "Import").
+- `erhe::texgen`: `Composer::compose()` ends for parameter values and default expressions that name themselves, with an error marker (`doc/erhe/texgen.md`).
 - `erhe::graphics`: `Image_loader` and `parse_ktx2()` refuse a KTX2 or DDS image wider or higher than 16384 texels and a PNG or JPEG image above 65535, one with more levels than its full mip chain, and a KTX2 file with layers, faces or depth; `write_ktx2_raw_blocks()` refuses the same.
 - `erhe::dataformat`: `convert()` reads scaled, 16 bit float, packed 1010102 and packed 111110 sources, and takes the nearest end of a 32 bit integer range for a float outside it.
 - `erhe::file`: `write_file_via_temp()`, `write_files_via_temp()` and `replace_file_with_temp()` put the new file on the disk before the rename, so a power cut leaves the old or the new one. On Windows a rename onto a file that another program holds open is tried again for up to 310 ms.

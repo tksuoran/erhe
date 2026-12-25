@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/mesh_torus_node.hpp"
+#include "geometry_graph/nodes/mesh_count.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 #include "graph_editor/json_number.hpp"
@@ -9,7 +10,6 @@
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
 
 namespace editor {
 
@@ -94,12 +94,12 @@ void Mesh_torus_node::evaluate(Geometry_graph&)
 
 auto Mesh_torus_node::get_major_steps() const -> int
 {
-    return std::max(3, get_input(2).get_int(m_major_steps));
+    return get_mesh_count(get_input(2).get_int(m_major_steps), 3);
 }
 
 auto Mesh_torus_node::get_minor_steps() const -> int
 {
-    return std::max(3, get_input(3).get_int(m_minor_steps));
+    return get_mesh_count(get_input(3).get_int(m_minor_steps), 3);
 }
 
 auto Mesh_torus_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
@@ -141,6 +141,8 @@ void Mesh_torus_node::read_parameters(const nlohmann::json& in)
     m_minor_radius = read_json_number(in, "minor_radius", m_minor_radius);
     m_major_steps  = read_json_number(in, "major_steps",  m_major_steps);
     m_minor_steps  = read_json_number(in, "minor_steps",  m_minor_steps);
+    report_mesh_count("Mesh Torus", "major_steps", m_major_steps);
+    report_mesh_count("Mesh Torus", "minor_steps", m_minor_steps);
     mark_dirty();
 }
 

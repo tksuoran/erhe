@@ -6,15 +6,20 @@
 #include "erhe_asset_store/item_kind.hpp"
 
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 #include <array>
+#include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -648,6 +653,47 @@ TEST_F(Prepared_write_test, replaces_the_target_with_a_new_container)
     EXPECT_EQ(store->get_prepared_scene()->scene_key, m_scene_key);
     EXPECT_EQ(store->get_record(editor::c_prepared_bvh_stamp_record), std::optional<std::string>{"none"});
     EXPECT_EQ(store->get_record(editor::c_prepared_texture_stamps_record), std::optional<std::string>{""});
+}
+
+// The meta states the sizes of the two stages; what the payload cannot have is refused before it is allocated.
+TEST(Graph_program_item, stated_sizes_that_are_not_the_payload_are_refused)
+{
+    using erhe::graphics::Shader_stage_module;
+    using erhe::graphics::Shader_type;
+    const std::vector<Shader_stage_module> modules{
+        Shader_stage_module{.type = Shader_type::vertex_shader,   .spirv = {0x07230203u, 1u, 2u}},
+        Shader_stage_module{.type = Shader_type::fragment_shader, .spirv = {0x07230203u, 3u, 4u, 5u}}
+    };
+    const erhe::hash::Content_hash            program{.bytes = {1}};
+    const std::optional<editor::Graph_program_item> item = editor::make_graph_program_item(program, modules);
+    ASSERT_TRUE(item.has_value());
+    const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / ("graph_program_" + std::to_string(tick) + ".pc.erhe_prepared");
+    {
+        const std::unique_ptr<Asset_store> store = Asset_store::open(path, Open_mode::prepared_create);
+        ASSERT_TRUE(store);
+        const auto read_with_stages = [&store, &item, &program](const nlohmann::json& stages) -> std::size_t {
+            EXPECT_TRUE(store->put(erhe::asset_store::Item_data{
+                .key     = item->key,
+                .kind    = Item_kind::graph_program,
+                .stamp   = "zstd",
+                .meta    = nlohmann::json{{"stages", stages}}.dump(),
+                .payload = std::as_bytes(std::span<const std::uint8_t>{item->payload})
+            }));
+            return editor::read_graph_program_item(*store, program).size();
+        };
+        const nlohmann::json vertex  {{"type", "vertex"},   {"word_count", 3}};
+        const nlohmann::json fragment{{"type", "fragment"}, {"word_count", 4}};
+        EXPECT_EQ(read_with_stages({vertex, fragment}), 2u);
+        EXPECT_EQ(read_with_stages({vertex}), 0u);
+        EXPECT_EQ(read_with_stages({vertex, fragment, fragment}), 0u);
+        EXPECT_EQ(read_with_stages({vertex, {{"type", "fragment"}, {"word_count", 5}}}), 0u);
+        EXPECT_EQ(read_with_stages({vertex, {{"type", "fragment"}, {"word_count", 16u << 20u}}}), 0u); // 64 MB of a few bytes
+        EXPECT_EQ(read_with_stages({vertex, {{"type", "fragment"}, {"word_count", "4"}}}), 0u);
+        EXPECT_EQ(read_with_stages({vertex, 1}), 0u);
+    }
+    std::error_code error_code;
+    std::filesystem::remove(path, error_code);
 }
 
 TEST_F(Prepared_write_test, graph_programs_read_back)

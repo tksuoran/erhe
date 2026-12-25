@@ -1,4 +1,5 @@
 #include "level/kit_piece.hpp"
+#include "json_read.hpp"
 #include "level/kit_shape.hpp"
 #include "editor_item_bits.hpp"
 
@@ -300,7 +301,7 @@ auto make_attachment_text(const Kit_attachment& attachment) -> std::string
 
 auto parse_attachment_text(const std::string_view text, Kit_attachment& out_attachment) -> std::string
 {
-    return parse_attachment_object(nlohmann::json::parse(text, nullptr, false), out_attachment);
+    return parse_attachment_object(parse_json(text), out_attachment);
 }
 
 auto make_attachments_text(std::vector<Kit_attachment> attachments) -> std::string
@@ -322,7 +323,7 @@ auto make_attachments_text(std::vector<Kit_attachment> attachments) -> std::stri
 auto parse_attachments_text(const std::string_view text, std::vector<Kit_attachment>& out_attachments) -> std::string
 {
     out_attachments.clear();
-    const nlohmann::json value = nlohmann::json::parse(text, nullptr, false);
+    const nlohmann::json value = parse_json(text);
     if (value.is_object()) {
         Kit_attachment attachment;
         std::string error = parse_attachment_object(value, attachment);
@@ -443,7 +444,7 @@ auto make_surface_attachment_text(const Kit_surface_attachment& attachment) -> s
 
 auto parse_surface_attachment_text(const std::string_view text, Kit_surface_attachment& out_attachment) -> std::string
 {
-    const nlohmann::json object = nlohmann::json::parse(text, nullptr, false);
+    const nlohmann::json object = parse_json(text);
     if (!object.is_object()) {
         return "the surface attachment is not a JSON object";
     }

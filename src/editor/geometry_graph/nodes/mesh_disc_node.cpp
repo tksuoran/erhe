@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/mesh_disc_node.hpp"
+#include "geometry_graph/nodes/mesh_count.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 #include "graph_editor/json_number.hpp"
@@ -9,7 +10,6 @@
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
 
 namespace editor {
 
@@ -81,8 +81,8 @@ void Mesh_disc_node::evaluate(Geometry_graph&)
     pull_inputs();
     const float outer_radius = get_input(0).get_float(m_outer_radius);
     const float inner_radius = get_input(1).get_float(m_inner_radius);
-    const int   slice_count  = std::max(3, m_slice_count);
-    const int   stack_count  = std::max(1, m_stack_count);
+    const int   slice_count  = get_mesh_count(m_slice_count, 3);
+    const int   stack_count  = get_mesh_count(m_stack_count, 1);
 
     std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("disc");
     erhe::geometry::shapes::make_disc(geometry->get_mesh(), outer_radius, inner_radius, slice_count, stack_count);
@@ -129,6 +129,8 @@ void Mesh_disc_node::read_parameters(const nlohmann::json& in)
     m_inner_radius = read_json_number(in, "inner_radius", m_inner_radius);
     m_slice_count  = read_json_number(in, "slices",       m_slice_count);
     m_stack_count  = read_json_number(in, "stacks",       m_stack_count);
+    report_mesh_count("Mesh Disc", "slices", m_slice_count);
+    report_mesh_count("Mesh Disc", "stacks", m_stack_count);
     mark_dirty();
 }
 

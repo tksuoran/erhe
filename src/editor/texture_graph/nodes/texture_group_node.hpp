@@ -124,6 +124,8 @@ enum class Texture_group_target_map : unsigned int
 
 // Reads the kind a linked parameter states (kind bool, float or size; default; min and max for float and size)
 // into out_statement, null when the entry states none; returns the reason when the statement is malformed.
+// Why an entry of "parameters" has a member of a wrong type; empty for one whose members can be read.
+[[nodiscard]] auto get_texture_group_parameter_refusal(const nlohmann::json& entry) -> std::string;
 [[nodiscard]] auto read_texture_group_parameter_statement(const nlohmann::json& entry, nlohmann::json& out_statement) -> std::string;
 
 class Texture_group_parameter_target

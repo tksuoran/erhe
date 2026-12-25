@@ -14,6 +14,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -464,6 +465,129 @@ TEST(Navigation, byte_form_keeps_the_terrain_slope_radius)
     ASSERT_TRUE(read_back) << error;
     EXPECT_EQ(std::bit_cast<uint32_t>(read_back->get_settings().terrain_slope_radius), std::bit_cast<uint32_t>(settings.terrain_slope_radius));
     EXPECT_EQ(editor::write_navigation_mesh(*read_back, record), bytes);
+}
+
+// The byte form of a floor of several tiles, one value of which a test changes.
+class Changed_navigation
+{
+public:
+    Changed_navigation()
+    {
+        Test_geometry geometry;
+        geometry.add_floor(-15.0f, -15.0f, 15.0f, 15.0f, 0.0f);
+        geometry.add_box({2.0f, 0.0f, 2.0f}, {4.0f, 2.0f, 5.0f});
+        const std::unique_ptr<Navigation_mesh> mesh = build(geometry);
+        editor::Navigation_build_record record;
+        record.seeds.push_back(editor::Navigation_record_seed{.uid = "seed", .result = {.found = true, .polygon = 0}});
+        bytes         = editor::write_navigation_mesh(*mesh, record);
+        polygon_count = static_cast<uint32_t>(mesh->get_polygons().size());
+        const int magic = DT_NAVMESH_MAGIC;
+        const std::vector<uint8_t>::const_iterator tile = std::search(
+            bytes.begin(), bytes.end(), reinterpret_cast<const uint8_t*>(&magic), reinterpret_cast<const uint8_t*>(&magic) + sizeof(magic)
+        );
+        tile_offset = static_cast<std::size_t>(tile - bytes.begin());
+        std::memcpy(&header, bytes.data() + tile_offset, sizeof(header));
+        polygons_offset         = tile_offset + sizeof(dtMeshHeader) + (static_cast<std::size_t>(header.vertCount) * 12);
+        detail_meshes_offset    = polygons_offset + (static_cast<std::size_t>(header.polyCount) * sizeof(dtPoly)) + (static_cast<std::size_t>(header.maxLinkCount) * sizeof(dtLink));
+        detail_triangles_offset = detail_meshes_offset + (static_cast<std::size_t>(header.detailMeshCount) * sizeof(dtPolyDetail)) + (static_cast<std::size_t>(header.detailVertCount) * 12);
+        volume_nodes_offset     = detail_triangles_offset + (static_cast<std::size_t>(header.detailTriCount) * 4);
+    }
+
+    // The error of reading the bytes with one value changed; empty when they are read
+    template <typename T>
+    [[nodiscard]] auto read_with(const std::size_t offset, const T value) const -> std::string
+    {
+        std::vector<uint8_t> changed = bytes;
+        std::memcpy(changed.data() + offset, &value, sizeof(T));
+        editor::Navigation_build_record record;
+        std::string                     error;
+        return editor::read_navigation_mesh(changed, record, error) ? std::string{} : error;
+    }
+
+    std::vector<uint8_t> bytes;
+    dtMeshHeader         header{};
+    uint32_t             polygon_count          {0};
+    std::size_t          tile_offset            {0};
+    std::size_t          polygons_offset        {0};
+    std::size_t          detail_meshes_offset   {0};
+    std::size_t          detail_triangles_offset{0};
+    std::size_t          volume_nodes_offset    {0};
+};
+
+TEST(Navigation, a_tile_with_a_value_out_of_range_is_refused)
+{
+    const Changed_navigation navigation;
+    const dtMeshHeader&      header = navigation.header;
+    const std::size_t        tile   = navigation.tile_offset;
+    EXPECT_EQ(navigation.read_with(tile + offsetof(dtMeshHeader, x), header.x), "");
+
+    const auto expect_refused = [](const std::string& error, const char* const part) {
+        EXPECT_NE(error.find("tile 0: "), std::string::npos) << part << ": " << error;
+        EXPECT_NE(error.find(part),       std::string::npos) << part << ": " << error;
+    };
+    expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, x),               -1),                         "outside the grid");
+    expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, layer),           1),                          "outside the grid");
+    expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, polyCount),       0),                          "0 polygons");
+    expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, maxLinkCount),    0),                          "0 links");
+    expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, offMeshConCount), 1),                          "1 off-mesh");
+    expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, vertCount),       header.vertCount + 1),       "its counts need");
+    expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, detailVertCount), header.detailVertCount + 1), "its counts need");
+    expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, bvNodeCount),     header.bvNodeCount + 1),     "its counts need");
+    expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, bmin),            std::numeric_limits<float>::quiet_NaN()), "bounds");
+    expect_refused(navigation.read_with(tile + sizeof(dtMeshHeader),                    std::numeric_limits<float>::infinity()),  "vertex is not finite");
+
+    const std::size_t polygon = navigation.polygons_offset;
+    expect_refused(navigation.read_with(polygon + offsetof(dtPoly, verts),       static_cast<unsigned short>(header.vertCount)),     "names vertex");
+    expect_refused(navigation.read_with(polygon + offsetof(dtPoly, neis),        static_cast<unsigned short>(header.polyCount + 1)), "names neighbour");
+    expect_refused(navigation.read_with(polygon + offsetof(dtPoly, neis),        static_cast<unsigned short>(DT_EXT_LINK | 8)),      "names neighbour");
+    expect_refused(navigation.read_with(polygon + offsetof(dtPoly, vertCount),   static_cast<unsigned char>(7)),                     "with 7 vertices");
+    expect_refused(navigation.read_with(polygon + offsetof(dtPoly, areaAndtype), static_cast<unsigned char>(DT_POLYTYPE_OFFMESH_CONNECTION << 6)), "of type 1");
+
+    const std::size_t detail = navigation.detail_meshes_offset;
+    expect_refused(navigation.read_with(detail + offsetof(dtPolyDetail, triBase),  static_cast<unsigned int>(header.detailTriCount)),      "detail mesh of polygon 0");
+    expect_refused(navigation.read_with(detail + offsetof(dtPolyDetail, vertBase), static_cast<unsigned int>(header.detailVertCount + 1)), "detail mesh of polygon 0");
+    expect_refused(navigation.read_with(detail + offsetof(dtPolyDetail, triCount), static_cast<unsigned char>(0)),                         "no boundary");
+    expect_refused(navigation.read_with(navigation.detail_triangles_offset,        static_cast<unsigned char>(250)),                       "names vertex 250");
+
+    const std::size_t node = navigation.volume_nodes_offset + offsetof(dtBVNode, i);
+    expect_refused(navigation.read_with(node, header.polyCount),          "volume node 0");
+    expect_refused(navigation.read_with(node, -(header.bvNodeCount + 1)), "volume node 0");
+}
+
+TEST(Navigation, settings_and_parameters_out_of_range_are_refused)
+{
+    const Changed_navigation navigation;
+    const std::size_t        params_offset = navigation.tile_offset - sizeof(uint32_t) - sizeof(uint32_t) - sizeof(dtNavMeshParams);
+    const float              nan           = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_NE(navigation.read_with(8, nan).find("settings: cell_size"), std::string::npos); // after the magic and the version
+    EXPECT_NE(navigation.read_with(8, 0.0f).find("settings: cell_size"), std::string::npos);
+    EXPECT_NE(navigation.read_with(params_offset + offsetof(dtNavMeshParams, orig),      nan).find("origin"), std::string::npos);
+    EXPECT_NE(navigation.read_with(params_offset + offsetof(dtNavMeshParams, tileWidth), 0.0f).find("tiles of 0 x"), std::string::npos);
+    EXPECT_NE(navigation.read_with(params_offset + offsetof(dtNavMeshParams, maxTiles),  0).find("tiles of at most 0"), std::string::npos);
+    EXPECT_NE(navigation.read_with(params_offset + offsetof(dtNavMeshParams, maxTiles),  1 << 20).find("tiles of at most"), std::string::npos);
+    EXPECT_NE(navigation.read_with(params_offset + offsetof(dtNavMeshParams, maxPolys),  -1).find("-1 polygons"), std::string::npos);
+
+    // The found seed names a polygon of the mesh; the search is of its last bytes: point, empty reason, no input
+    const std::size_t polygon_offset = navigation.bytes.size() - 4 - 4 - 12 - 4;
+    EXPECT_EQ(navigation.read_with(polygon_offset, navigation.polygon_count - 1), "");
+    EXPECT_NE(navigation.read_with(polygon_offset, navigation.polygon_count).find("a seed"), std::string::npos);
+}
+
+TEST(Navigation, build_settings_that_are_no_numbers_are_refused)
+{
+    Test_geometry geometry;
+    geometry.add_floor(-10.0f, -10.0f, 10.0f, 10.0f, 0.0f);
+    for (float Navigation_build_settings::* const member : {
+        &Navigation_build_settings::cell_size, &Navigation_build_settings::agent_max_slope, &Navigation_build_settings::agent_radius,
+        &Navigation_build_settings::region_min_size, &Navigation_build_settings::tile_size, &Navigation_build_settings::detail_sample_distance
+    }) {
+        Navigation_build_settings settings;
+        settings.*member = std::numeric_limits<float>::quiet_NaN();
+        tf::Executor executor{1};
+        std::string  error;
+        EXPECT_FALSE(editor::build_navigation_mesh(geometry.make_input(), settings, executor, {}, {}, error));
+        EXPECT_FALSE(error.empty());
+    }
 }
 
 TEST(Navigation, older_byte_form_version_is_refused)

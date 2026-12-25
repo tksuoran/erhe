@@ -1,5 +1,6 @@
 #include "level/kit_layout_values.hpp"
 
+#include "json_read.hpp"
 #include "level/kit_random.hpp"
 #include "level/kit_shape.hpp"
 
@@ -313,7 +314,7 @@ auto to_canonical_text(const Kit_layout_pattern& pattern) -> std::string
 
 auto parse_layout_pattern(const std::string_view text, Kit_layout_pattern& out_pattern) -> std::string
 {
-    const json object = json::parse(text, nullptr, false);
+    const json object = parse_json(text);
     if (!object.is_object()) {
         return "the pattern text is not a JSON object";
     }
@@ -406,7 +407,7 @@ auto to_canonical_text(const std::span<const Kit_layout_item> items) -> std::str
     json list = json::array();
     for (const Kit_layout_item& item : items) {
         // The parameters are the item's canonical text as an object; a text that is not JSON is kept as a string.
-        json parameters = json::parse(item.parameters, nullptr, false);
+        json parameters = parse_json(item.parameters);
         if (parameters.is_discarded()) {
             parameters = json(item.parameters);
         }
@@ -422,7 +423,7 @@ auto to_canonical_text(const std::span<const Kit_layout_item> items) -> std::str
 
 auto parse_layout_items(const std::string_view text, std::vector<Kit_layout_item>& out_items) -> std::string
 {
-    const json list = json::parse(text, nullptr, false);
+    const json list = parse_json(text);
     if (!list.is_array()) {
         return "the items text is not a JSON list";
     }
@@ -793,7 +794,7 @@ auto make_stairs_source_text(const erhe::math::Curve_path& path, const Stairs_va
 
 auto parse_stairs_source_text(const std::string_view text, erhe::math::Curve_path& out_path, Stairs_values& out_values) -> std::string
 {
-    const json object = json::parse(text, nullptr, false);
+    const json object = parse_json(text);
     if (!object.is_object() || !object.contains("generator") || !object.at("generator").is_number_integer()) {
         return "the stairs source text does not read";
     }

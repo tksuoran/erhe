@@ -1,5 +1,6 @@
 #include "level/foliage_palette.hpp"
 
+#include "json_read.hpp"
 #include "level/kit_layout_values.hpp"
 #include "level/kit_shape.hpp"
 #include "level/kit_shape_library.hpp"
@@ -284,7 +285,7 @@ auto parse_foliage_palette_text(const std::string_view text, std::vector<Foliage
     if (!json::sax_parse(text, &checker)) {
         return checker.get_error();
     }
-    const json list = json::parse(text, nullptr, false);
+    const json list = parse_json(text);
     if (!list.is_array()) {
         return "the palette text is not a JSON list";
     }

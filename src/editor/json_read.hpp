@@ -1,0 +1,95 @@
+#pragma once
+
+// JSON text of a file and the values in it (doc/editor/coding_rules.md "Reading JSON"). Nothing here throws.
+
+#include <nlohmann/json.hpp>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace editor {
+
+// Arrays and objects inside each other. A copy, a dump and a compare of a value recurse once per level.
+inline constexpr std::size_t c_max_json_file_depth = 256;
+
+[[nodiscard]] inline auto is_json_nested_too_deep(const std::string_view text) -> bool
+{
+    std::size_t depth     = 0;
+    bool        in_string = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (in_string) {
+            if (c == '\\') {
+                ++i;
+            } else if (c == '"') {
+                in_string = false;
+            }
+        } else if (c == '"') {
+            in_string = true;
+        } else if ((c == '[') || (c == '{')) {
+            if (++depth > c_max_json_file_depth) {
+                return true;
+            }
+        } else if (((c == ']') || (c == '}')) && (depth > 0)) {
+            --depth;
+        }
+    }
+    return false;
+}
+
+// is_discarded() for a text that is no JSON or is nested too deep.
+template <typename Json = nlohmann::json>
+[[nodiscard]] auto parse_json(const std::string_view text) -> Json
+{
+    return is_json_nested_too_deep(text) ? Json(Json::value_t::discarded) : Json::parse(text, nullptr, false);
+}
+
+// The member of an object, or nullptr when it is missing or 'object' is none.
+[[nodiscard]] inline auto find_json(const nlohmann::json& object, const char* const key) -> const nlohmann::json*
+{
+    if (!object.is_object()) {
+        return nullptr;
+    }
+    const nlohmann::json::const_iterator i = object.find(key);
+    return (i != object.end()) ? &*i : nullptr;
+}
+
+// Each gives the fallback when the member is missing, has another type or is outside the range.
+[[nodiscard]] inline auto get_json_string(const nlohmann::json& object, const char* const key, const std::string& fallback = {}) -> std::string
+{
+    const nlohmann::json* const value = find_json(object, key);
+    return ((value != nullptr) && value->is_string()) ? value->get<std::string>() : fallback;
+}
+
+[[nodiscard]] inline auto get_json_bool(const nlohmann::json& object, const char* const key, const bool fallback) -> bool
+{
+    const nlohmann::json* const value = find_json(object, key);
+    return ((value != nullptr) && value->is_boolean()) ? value->get<bool>() : fallback;
+}
+
+[[nodiscard]] inline auto get_json_number(const nlohmann::json& object, const char* const key, const double fallback) -> double
+{
+    const nlohmann::json* const value  = find_json(object, key);
+    const double                number = ((value != nullptr) && value->is_number()) ? value->get<double>() : fallback;
+    return std::isfinite(number) ? number : fallback;
+}
+
+[[nodiscard]] inline auto find_json_integer(const nlohmann::json& object, const char* const key, const std::int64_t min_value, const std::int64_t max_value) -> std::optional<std::int64_t>
+{
+    const nlohmann::json* const value = find_json(object, key);
+    if ((value == nullptr) || !value->is_number_integer()) {
+        return std::nullopt;
+    }
+    if (value->is_number_unsigned() && (value->get<std::uint64_t>() > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))) {
+        return std::nullopt;
+    }
+    const std::int64_t integer = value->get<std::int64_t>();
+    return ((integer >= min_value) && (integer <= max_value)) ? std::optional<std::int64_t>{integer} : std::nullopt;
+}
+
+} // namespace editor

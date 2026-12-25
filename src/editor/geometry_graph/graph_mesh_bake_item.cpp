@@ -1,4 +1,5 @@
 #include "geometry_graph/graph_mesh_bake_item.hpp"
+#include "json_read.hpp"
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_geometry/geometry.hpp"
@@ -255,7 +256,7 @@ auto decode_graph_mesh_bake(const std::string_view meta, const std::span<const s
     if (std::endian::native != std::endian::little) {
         return {};
     }
-    const nlohmann::json     description = nlohmann::json::parse(meta, nullptr, false);
+    const nlohmann::json     description = parse_json(meta);
     Graph_mesh_bake_geometry bake;
     if (
         !description.is_object() ||

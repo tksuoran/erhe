@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/mesh_box_node.hpp"
+#include "geometry_graph/nodes/mesh_count.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 #include "graph_editor/json_number.hpp"
@@ -80,7 +81,11 @@ void Mesh_box_node::evaluate(Geometry_graph&)
     erhe::geometry::shapes::make_box(
         geometry->get_mesh(),
         GEO::vec3f{size.x, size.y, size.z},
-        erhe::geometry::to_geo_vec3i(m_subdivisions),
+        GEO::vec3i{
+            get_mesh_count(m_subdivisions.x, 0, mesh_box_max_subdivisions),
+            get_mesh_count(m_subdivisions.y, 0, mesh_box_max_subdivisions),
+            get_mesh_count(m_subdivisions.z, 0, mesh_box_max_subdivisions)
+        },
         m_power
     );
     process_for_graph(*geometry.get());
@@ -132,6 +137,9 @@ void Mesh_box_node::read_parameters(const nlohmann::json& in)
     m_size         = read_vec3 (in, "size",         m_size);
     m_subdivisions = read_ivec3(in, "subdivisions", m_subdivisions);
     m_power        = read_json_number(in, "power", m_power);
+    for (glm::length_t axis = 0; axis < 3; ++axis) {
+        report_mesh_count("Mesh Box", "subdivisions", m_subdivisions[axis], mesh_box_max_subdivisions);
+    }
     mark_dirty();
 }
 

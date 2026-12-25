@@ -253,7 +253,13 @@ private:
 // the shape's default mask and its values derived from the default seed.
 [[nodiscard]] auto make_default_values(const Kit_shape_definition& shape, float module, float wall_height) -> Kit_parameter_values;
 
+// The value a shape can be made of: a float is held within c_kit_float_range_factor of its declared range, which is
+// where the UI's drags run and no limit; an integer within its range. A value of a wrong sign or no number stays as it is.
+constexpr float c_kit_float_range_factor = 100.0f;
+[[nodiscard]] auto limit_kit_value(const Kit_parameter& parameter, const Kit_parameter_value& value) -> Kit_parameter_value;
+
 // Parses the text of Kit_parameter_values::to_canonical_text(); returns an error message, empty on success.
+// A value that limit_kit_value() changes is taken as changed, with a warning in the log.
 [[nodiscard]] auto parse_canonical_text(const Kit_shape_definition& shape, std::string_view text, Kit_parameter_values& out_values) -> std::string;
 
 // Hexadecimal float in glibc's %a form on every platform (sign, "0x", shortest exact digits).

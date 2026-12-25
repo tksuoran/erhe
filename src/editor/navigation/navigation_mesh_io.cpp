@@ -1,4 +1,5 @@
 #include "navigation/navigation_mesh_io.hpp"
+#include "navigation/navigation_check.hpp"
 #include "navigation/navigation_mesh.hpp"
 
 #include <DetourAlloc.h>
@@ -280,6 +281,21 @@ void write_record(Byte_writer& writer, const Navigation_build_record& record)
     return true;
 }
 
+[[nodiscard]] auto is_seed_search_usable(const Navigation_build_record& record) -> bool
+{
+    Navigation_build_settings settings{};
+    settings.seed_search_radius = record.seed_search_radius;
+    settings.seed_search_height = record.seed_search_height;
+    return get_navigation_settings_error(settings).empty();
+}
+
+[[nodiscard]] auto are_seed_polygons_known(const Navigation_build_record& record, const std::size_t polygon_count) -> bool
+{
+    return std::all_of(record.seeds.begin(), record.seeds.end(), [polygon_count](const Navigation_record_seed& seed) -> bool {
+        return !seed.result.found || (seed.result.polygon < polygon_count);
+    });
+}
+
 [[nodiscard]] auto fail(std::string& out_error, std::string message) -> std::unique_ptr<Navigation_mesh>
 {
     out_error = std::move(message);
@@ -370,6 +386,9 @@ auto read_navigation_mesh(
     if (!read_settings(reader, settings) || !reader.read_vec3(bounds_min) || !reader.read_vec3(bounds_max)) {
         return fail(out_error, "truncated settings");
     }
+    if (const std::string error = get_navigation_settings_error(settings); !error.empty()) {
+        return fail(out_error, fmt::format("settings: {}", error));
+    }
 
     dtNavMeshParams params{};
     int32_t max_tiles = 0;
@@ -384,6 +403,9 @@ auto read_navigation_mesh(
     }
     params.maxTiles = max_tiles;
     params.maxPolys = max_polys;
+    if (std::string error = get_detour_params_error(params, tile_count); !error.empty()) {
+        return fail(out_error, std::move(error));
+    }
 
     std::unique_ptr<dtNavMesh, Detour_nav_mesh_deleter> nav_mesh{dtAllocNavMesh()};
     if (!nav_mesh || dtStatusFailed(nav_mesh->init(&params))) {
@@ -394,6 +416,9 @@ auto read_navigation_mesh(
         std::span<const uint8_t> data;
         if (!reader.read(data_size) || !reader.read_span(data_size, data)) {
             return fail(out_error, fmt::format("truncated tile {}", i));
+        }
+        if (const std::string error = get_detour_tile_error(params, data); !error.empty()) {
+            return fail(out_error, fmt::format("tile {}: {}", i, error));
         }
         unsigned char* tile_data = static_cast<unsigned char*>(dtAlloc(data_size, DT_ALLOC_PERM));
         if (tile_data == nullptr) {
@@ -489,6 +514,10 @@ auto read_navigation_mesh(
     navigation_mesh->set_reachable(reachable_flags); // keeps the islands' reachable flags current
     if (!read_record(reader, out_record)) {
         return fail(out_error, "truncated build record");
+    }
+    if (!is_seed_search_usable(out_record) || !are_seed_polygons_known(out_record, polygons.size())) {
+        out_record = Navigation_build_record{};
+        return fail(out_error, "a seed of the build record is not usable");
     }
     if (!reader.at_end()) {
         return fail(out_error, "trailing bytes");

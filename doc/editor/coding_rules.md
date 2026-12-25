@@ -199,6 +199,19 @@ The ImGui-time draw of a texture passes it as a `Texture_reference`, which
 the ImGui host resolves in the render phase; after a resize the window shows
 the previous render for one frame.
 
+## Reading JSON
+
+JSON text that comes from a file, an asset or an item is read with
+`parse_json()` (`src/editor/json_read.hpp`), never with
+`nlohmann::json::parse()`. It gives a discarded value for a text that is no
+JSON or nests deeper than `c_max_json_file_depth` (256): nlohmann parses any
+depth, and copies, dumps and compares with one stack frame per level.
+
+`json.value(key, fallback)` and `get<T>()` throw on a value of another type.
+A reader uses `get_json_string()`, `get_json_bool()`, `get_json_number()` and
+`find_json_integer()` (with its range), or runs inside a `try` that turns the
+exception into the refusal of the file, as the graph loads do.
+
 ## Config JSON formatting
 
 Applies to JSON files consumed by `erhe_codegen`-generated loaders (the

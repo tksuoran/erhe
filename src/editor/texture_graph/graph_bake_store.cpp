@@ -1,4 +1,5 @@
 #include "texture_graph/bake_profile.hpp"
+#include "json_read.hpp"
 #include "texture_graph/graph_bake_store.hpp"
 
 #include "texture_graph/bake_encode_jobs.hpp"
@@ -15,6 +16,7 @@
 #include "assets/editor_asset.hpp"
 #include "assets/item_keys.hpp"
 #include "assets/prepared_keys.hpp"
+#include "assets/zstd_payload.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "scene/generated/graph_bake_format.hpp"
@@ -161,22 +163,21 @@ auto read_graph_bake_item(Asset_store& store, const Key& key, Graph_bake_image& 
     if (!info.has_value()) {
         return false;
     }
-    const nlohmann::json meta = nlohmann::json::parse(info->meta, nullptr, false);
-    if (meta.is_object()) {
-        out.format      = find_item_format(meta.value("format", std::string{}));
-        out.width       = meta.value("width", 0);
-        out.height      = meta.value("height", 0);
-        out.level_count = meta.value("level_count", 0);
-    }
     constexpr int max_size = 16384;
+    const nlohmann::json meta = parse_json(info->meta);
+    const auto get_size = [&meta](const char* const key, const int max_value) -> int {
+        return static_cast<int>(find_json_integer(meta, key, 1, max_value).value_or(0));
+    };
+    if (meta.is_object()) {
+        out.format      = find_item_format(get_json_string(meta, "format"));
+        out.width       = get_size("width",       max_size);
+        out.height      = get_size("height",      max_size);
+        out.level_count = get_size("level_count", 15);
+    }
     const bool valid =
         meta.is_object() && (info->kind == Item_kind::graph_bake) && (out.format != erhe::dataformat::Format::format_undefined) &&
-        (out.width > 0) && (out.width <= max_size) && (out.height > 0) && (out.height <= max_size) && (out.level_count > 0) && (out.level_count <= 15);
-    std::vector<std::uint8_t> payload(valid ? static_cast<std::size_t>(info->payload_size) : 0);
-    if (valid) {
-        out.data.resize(get_image_byte_count(out));
-    }
-    if (!valid || !store.read_payload(key, 0, std::as_writable_bytes(std::span<std::uint8_t>{payload})) || !erhe::graphics::zstd_decompress(payload, out.data)) {
+        (out.width > 0) && (out.height > 0) && (out.level_count > 0);
+    if (!valid || !read_zstd_payload(store, info.value(), get_image_byte_count(out), out.data)) {
         log_textures->warn("Texture graph bake item {} of '{}' cannot be read; it is removed and made again", key.to_hex(), store.get_path().string());
         static_cast<void>(store.remove(key));
         return false;

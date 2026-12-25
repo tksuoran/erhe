@@ -710,6 +710,10 @@ private:
     std::set<const Compose_node*> m_active;         // nodes on the current recursion path
     int                           m_depth{0};       // current recursion depth
     static constexpr int          s_max_depth{256}; // hard cap for pathologically deep acyclic chains
+    std::size_t                   m_replacement_count{0}; // of the whole composition, as the bytes below
+    std::size_t                   m_replaced_bytes{0};    // text searched and copied by the replacements
+    static constexpr std::size_t  s_max_replacement_count{1u << 20};
+    static constexpr std::size_t  s_max_replaced_bytes{std::size_t{1} << 32};
 };
 
 auto Compose_engine::register_uniform(
@@ -788,6 +792,12 @@ auto Compose_engine::replace_variables(
         const std::size_t dollar_position = head.rfind('$');
         if (dollar_position == std::string::npos) {
             break;
+        }
+        // A value can name itself, or others that name others: the texts are searched again after each replacement.
+        ++m_replacement_count;
+        m_replaced_bytes += head.length() + tail.length();
+        if ((m_replacement_count > s_max_replacement_count) || (m_replaced_bytes > s_max_replaced_bytes)) {
+            return std::string{"(error: too many replacements)"};
         }
         std::size_t variable_end{0};
         std::string variable{};
@@ -932,6 +942,11 @@ auto Compose_engine::replace_input(
         // (using the owning node's seed, resolved through
         // scope.variables["seed"]). Default expressions are authored in the
         // input's own type, so no type conversion is applied.
+        // A default expression can sample its own input.
+        if (m_depth >= s_max_depth) {
+            return std::string{"(error: max depth)"};
+        }
+        ++m_depth;
         const std::string old_uv = scope.variables["uv"];
         scope.variables["uv"] = coordinate;
         const std::string replaced = replace_variables(
@@ -941,6 +956,7 @@ auto Compose_engine::replace_input(
             context
         );
         scope.variables["uv"] = old_uv;
+        --m_depth;
         // Parenthesize so precedence matches the connected path, which yields
         // an atomic local. Skip the wrap when the result is already one
         // parenthesized group (avoids "((x))").
