@@ -625,6 +625,7 @@ void Composition_pass::render(const Render_context& context, const Composition_p
         for (auto* base_render_pipeline : data.base_render_pipelines) {
             content_wide_line_renderer->render(
                 *context.encoder,
+                *context.render_pass,
                 *base_render_pipeline,
                 &erhe::graphics::Color_blend_state::color_blend_premultiplied, // TODO configurable?
                 data.content_wide_line_group,

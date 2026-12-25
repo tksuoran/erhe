@@ -5,7 +5,6 @@
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/render_command_encoder.hpp"
 #include "erhe_graphics/render_pass.hpp"
-#include "erhe_graphics/render_pipeline_state.hpp"
 #include "erhe_graphics/ring_buffer.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/span.hpp"
@@ -606,10 +605,7 @@ void Debug_renderer_bucket::render(
         // triangle vertices from the triangle SSBO (binding 1, read-only
         // declaration) and per-eye viewport from the view UBO (binding 3).
         // The multiview vertex shader resolves c_view_index to
-        // gl_ViewIndex; the single-view variant uses 0u. The Base_render_pipeline
-        // cache (m_pipeline_visible/hidden) is keyed on single-view shader
-        // stages, so both compiles bypass it via set_render_pipeline_state()
-        // -- the encoder's internal pipeline cache handles VkPipeline reuse.
+        // gl_ViewIndex; the single-view variant uses 0u.
         const Debug_renderer_program_interface& pi = m_debug_renderer.get_program_interface();
 
         using Line_pass = Debug_renderer_program_interface::Line_pass;
@@ -629,31 +625,22 @@ void Debug_renderer_bucket::render(
             if ((shader_stages == nullptr) || !shader_stages->is_valid()) {
                 return;
             }
-            // Temp pipeline state mirrors the cached pipeline's
-            // depth/stencil/blend etc. but overrides shader_stages.
-            // pipeline.data is Render_pipeline_create_info (the cache
-            // key); it has no scissor field, so the temp
-            // Render_pipeline_data leaves scissor default-initialised.
-            erhe::graphics::Render_pipeline_state temp_state{
-                erhe::graphics::Render_pipeline_data{
-                    .debug_label          = pipeline.data.debug_label,
-                    .shader_stages        = shader_stages,
-                    // Empty (no attributes) but non-null: OpenGL core
-                    // profile requires a non-default VAO bound for the
-                    // draw to fire. The triangles are read from the SSBO
-                    // via gl_VertexID, not through the input assembler.
-                    .vertex_input         = m_debug_renderer.get_empty_vertex_input(),
-                    .input_assembly       = pipeline.data.input_assembly,
-                    .multisample          = pipeline.data.multisample,
-                    .viewport_depth_range = pipeline.data.viewport_depth_range,
-                    .rasterization        = pipeline.data.rasterization,
-                    .depth_stencil        = pipeline.data.depth_stencil,
-                    .color_blend          = pi.color_blend_visible
-                }
-            };
+            erhe::graphics::Render_pipeline* const render_pipeline = pipeline.get_pipeline_for(
+                render_pass.get_descriptor(),
+                &pi.color_blend_visible,
+                shader_stages,
+                // Empty (no attributes) but non-null: OpenGL core profile
+                // requires a non-default VAO bound for the draw to fire. The
+                // triangles are read from the SSBO via gl_VertexID.
+                m_debug_renderer.get_empty_vertex_input(),
+                nullptr
+            );
+            if (render_pipeline == nullptr) {
+                return;
+            }
 
             render_encoder.set_bind_group_layout(pi.graphics_bind_group_layout.get());
-            render_encoder.set_render_pipeline_state(temp_state);
+            render_encoder.set_render_pipeline(*render_pipeline);
 
             for (const Debug_draw_view_span& view_span : frame->view_spans) {
                 if (view_span.frame_slot != frame_slot) {

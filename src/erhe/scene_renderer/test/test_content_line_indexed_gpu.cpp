@@ -370,7 +370,7 @@ protected:
                     const erhe::graphics::Scoped_render_pass scoped{render_pass, command_buffer};
                     encoder.set_viewport_rect(0, 0, c_target_width, c_target_height);
                     encoder.set_scissor_rect (0, 0, c_target_width, c_target_height);
-                    m_renderer->render(encoder, pipeline, &color_blend, 0);
+                    m_renderer->render(encoder, render_pass, pipeline, &color_blend, 0);
                 }
                 m_renderer->end_frame();
             }

@@ -860,10 +860,12 @@ Cached entries are owned by `Shader_variant_cache` for the editor's
 lifetime. Each entry registers with `Shader_monitor` so a saved edit
 to `standard.{vert,frag}` reloads every active variant in place; the
 cached `Reloadable_shader_stages*` stays stable across reloads.
-`Shader_monitor::update_once_per_frame` calls
-`Device::clear_render_pipeline_cache()` after any reload so the
-format-hashed `Render_pipeline` variants in each `Base_render_pipeline`
-do not keep referencing the old shader module.
+A reload raises `Shader_stages::get_reload_serial()`, which is part of the
+key of the `Render_pipeline` variants in each `Base_render_pipeline`, so the
+next draw makes a pipeline of the new modules.
+`Shader_monitor::update_once_per_frame` also calls
+`Device::clear_render_pipeline_cache()` after any reload, for the caches of
+the backends that key by the state itself.
 
 Runtime material edits do not need a per-edit invalidation hook.
 `bucket_primitives()` re-derives the `Shader_key` from the live

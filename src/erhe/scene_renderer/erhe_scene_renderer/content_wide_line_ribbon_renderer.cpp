@@ -6,8 +6,8 @@
 #include "erhe_graphics/buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/render_command_encoder.hpp"
+#include "erhe_graphics/render_pass.hpp"
 #include "erhe_graphics/render_pipeline.hpp"
-#include "erhe_graphics/render_pipeline_state.hpp"
 #include "erhe_graphics/ring_buffer_client.hpp"
 #include "erhe_graphics/ring_buffer_range.hpp"
 #include "erhe_graphics/scoped_debug_group.hpp"
@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 namespace erhe::scene_renderer {
@@ -53,6 +54,7 @@ public:
 
     void render(
         erhe::graphics::Render_command_encoder& render_encoder,
+        const erhe::graphics::Render_pass&      render_pass,
         erhe::graphics::Base_render_pipeline&   pipeline_state,
         erhe::graphics::Color_blend_state*      color_blend_state,
         uint32_t                                group,
@@ -102,6 +104,14 @@ private:
     Content_wide_line_shader_set       m_shaders;
     // Empty but non-null: OpenGL core profile draws nothing with VAO 0 bound.
     erhe::graphics::Vertex_input_state m_empty_vertex_input;
+    // By Render_pipeline_create_info::get_hash(): the caller's state with this renderer's stages, layout and topology.
+    class Kept_pipeline
+    {
+    public:
+        erhe::graphics::Color_blend_state                color_blend; // the pipeline points at it as long as it lives
+        std::unique_ptr<erhe::graphics::Render_pipeline> pipeline;
+    };
+    std::unordered_map<uint64_t, Kept_pipeline> m_pipelines;
     std::vector<Draw_entry>            m_entries;
     // The frame's wind block, written by the first render() that draws a wind entry, held until end_frame().
     erhe::graphics::Ring_buffer_client m_wind_buffer;
@@ -270,6 +280,7 @@ auto Content_wide_line_ribbon_renderer::get_layout(const Line_variant variant) c
 
 void Content_wide_line_ribbon_renderer::render(
     erhe::graphics::Render_command_encoder& render_encoder,
+    const erhe::graphics::Render_pass&      render_pass,
     erhe::graphics::Base_render_pipeline&   pipeline_state,
     erhe::graphics::Color_blend_state*      color_blend_state,
     const uint32_t                          group,
@@ -288,28 +299,30 @@ void Content_wide_line_ribbon_renderer::render(
     erhe::graphics::Ring_buffer_client* joint_buffer_client = get_joint_buffer_client();
     erhe::graphics::Ring_buffer_range&  joint_buffer_range  = get_joint_buffer_range();
 
+    erhe::graphics::Render_pipeline_create_info create_info{.base = pipeline_state.data};
+    // The caller's state was built for line topology.
+    create_info.base.input_assembly = erhe::graphics::Input_assembly_state::triangle;
     // Back-face culling stays off: the ribbon's screen-space winding says
     // nothing about the surface's facing.
-    erhe::graphics::Rasterization_state rasterization = pipeline_state.data.rasterization;
-    rasterization.face_cull_enable = false;
+    create_info.base.rasterization.face_cull_enable = false;
+    create_info.base.color_blend                    = color_blend_state;
+    create_info.base.color_blend_attachments        = {};
+    create_info.vertex_input                        = &m_empty_vertex_input;
+    create_info.set_format_from_render_pass(render_pass.get_descriptor());
 
-    const auto make_state = [&](erhe::graphics::Shader_stages* shader_stages) -> erhe::graphics::Render_pipeline_state {
-        return erhe::graphics::Render_pipeline_state{
-            erhe::graphics::Render_pipeline_data{
-                .debug_label          = pipeline_state.data.debug_label,
-                .shader_stages        = shader_stages,
-                .vertex_input         = &m_empty_vertex_input,
-                // The caller's state was built for line topology.
-                .input_assembly       = erhe::graphics::Input_assembly_state::triangle,
-                .multisample          = pipeline_state.data.multisample,
-                .viewport_depth_range = pipeline_state.data.viewport_depth_range,
-                .rasterization        = rasterization,
-                .depth_stencil        = pipeline_state.data.depth_stencil,
-                .color_blend          = (color_blend_state != nullptr)
-                    ? *color_blend_state
-                    : erhe::graphics::Color_blend_state::color_blend_disabled
+    const auto get_pipeline = [&](const Line_variant variant) -> const erhe::graphics::Render_pipeline* {
+        create_info.base.bind_group_layout = get_layout(variant);
+        create_info.shader_stages          = get_stages(variant, multiview);
+        Kept_pipeline& kept = m_pipelines[create_info.get_hash()];
+        if (!kept.pipeline) {
+            erhe::graphics::Render_pipeline_create_info kept_create_info{create_info};
+            if (color_blend_state != nullptr) {
+                kept.color_blend                  = *color_blend_state;
+                kept_create_info.base.color_blend = &kept.color_blend;
             }
-        };
+            kept.pipeline = std::make_unique<erhe::graphics::Render_pipeline>(m_graphics_device, kept_create_info);
+        }
+        return kept.pipeline->is_valid() ? kept.pipeline.get() : nullptr;
     };
 
     // A variant whose shaders are missing or invalid draws the entry at rest (bind pose for a skinned mesh).
@@ -347,8 +360,12 @@ void Content_wide_line_ribbon_renderer::render(
             continue;
         }
         if (variant != bound_variant) {
+            const erhe::graphics::Render_pipeline* const pipeline = get_pipeline(variant);
+            if (pipeline == nullptr) {
+                continue;
+            }
             render_encoder.set_bind_group_layout(get_layout(variant));
-            render_encoder.set_render_pipeline_state(make_state(get_stages(variant, multiview)));
+            render_encoder.set_render_pipeline(*pipeline);
             if (variant == Line_variant::skinned) {
                 joint_buffer_client->bind(render_encoder, joint_buffer_range);
             }

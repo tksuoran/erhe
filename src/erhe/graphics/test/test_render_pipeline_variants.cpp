@@ -83,6 +83,7 @@ public:
         Shader_stages_prototype prototype = build_shader_stages(device(), shader_create_info);
         ASSERT_TRUE(prototype.is_valid());
         m_shader_stages = std::make_unique<Shader_stages>(device(), std::move(prototype));
+        m_reload_prototype = std::make_unique<Shader_stages_prototype>(build_shader_stages(device(), shader_create_info));
 
         m_output = make_color_target(16, 16);
         m_descriptor.color_attachments[0].texture       = m_output.get();
@@ -111,6 +112,7 @@ public:
     {
         m_base.reset();
         m_shader_stages.reset();
+        m_reload_prototype.reset();
         Gpu_test::TearDown();
     }
 
@@ -129,6 +131,7 @@ public:
     std::unique_ptr<Bind_group_layout>               m_layout;
     std::unique_ptr<Fragment_outputs>                m_fragment_outputs;
     std::unique_ptr<Shader_stages>                   m_shader_stages;
+    std::unique_ptr<Shader_stages_prototype>         m_reload_prototype;
     std::shared_ptr<Texture>                         m_output;
     Render_pass_descriptor                           m_descriptor;
     Render_pass_format                               m_format;
@@ -170,6 +173,20 @@ TEST_F(Base_render_pipeline_variants, two_threads_creating_one_key_leave_one_var
     EXPECT_EQ(results[0], results[1]);
     EXPECT_EQ(find(Front_face_flip::enabled), results[0]);
     EXPECT_EQ(find(Front_face_flip::disabled), nullptr);
+}
+
+// The variant made before a reload is of the replaced shader modules.
+TEST_F(Base_render_pipeline_variants, a_reload_of_the_stages_leaves_the_old_variant_unused)
+{
+    Render_pipeline* const before = get(Front_face_flip::disabled);
+    ASSERT_NE(before, nullptr);
+    ASSERT_TRUE(m_reload_prototype->is_valid());
+    m_shader_stages->reload(std::move(*m_reload_prototype));
+    EXPECT_EQ(find(Front_face_flip::disabled), nullptr);
+    Render_pipeline* const after = get(Front_face_flip::disabled);
+    ASSERT_NE(after, nullptr);
+    EXPECT_NE(after, before);
+    EXPECT_EQ(find(Front_face_flip::disabled), after);
 }
 
 } // namespace erhe::graphics::test

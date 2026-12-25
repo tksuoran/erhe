@@ -217,6 +217,8 @@ public:
     // Shader_stages_create_info::get_variant_defines() of the create info the stages were built from.
     [[nodiscard]] auto get_variant_defines  () const -> const std::vector<std::pair<std::string, std::string>>&;
     [[nodiscard]] auto is_valid             () const -> bool;
+    // Moves with each reload(): part of a pipeline's cache key, so a pipeline of the replaced modules is not used again.
+    [[nodiscard]] auto get_reload_serial    () const -> uint64_t;
     [[nodiscard]] auto get_bind_group_layout() const -> const Bind_group_layout*;
     [[nodiscard]] auto get_impl             () -> Shader_stages_impl&;
     [[nodiscard]] auto get_impl             () const -> const Shader_stages_impl&;
@@ -224,6 +226,7 @@ public:
 private:
     std::unique_ptr<Shader_stages_impl>                      m_impl;
     mutable std::vector<std::pair<std::string, std::string>> m_defines; // replaced with the impl's modules by reload()
+    mutable uint64_t                                         m_reload_serial{0};
 };
 
 class Reloadable_shader_stages
