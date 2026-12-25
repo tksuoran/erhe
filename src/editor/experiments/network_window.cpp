@@ -15,11 +15,32 @@
 #include <fmt/format.h>
 
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <system_error>
+#include <utility>
 
 namespace editor {
+
+namespace {
+
+constexpr std::size_t max_shown_message_count = 200;  // of each list
+constexpr std::size_t max_shown_message_size  = 1000; // bytes
+
+// The newest ones; what a peer sends can be 4 MiB each
+void add_message(std::deque<std::string>& messages, std::string message)
+{
+    if (message.size() > max_shown_message_size) {
+        const std::size_t size = message.size();
+        message.resize(max_shown_message_size);
+        message += fmt::format("... ({} bytes)", size);
+    }
+    messages.push_back(std::move(message));
+    if (messages.size() > max_shown_message_count) {
+        messages.pop_front();
+    }
+}
+
+}
 
 Network_window::Network_window(
     const Network_config&        network_config,
@@ -40,35 +61,35 @@ Network_window::Network_window(
 
     m_client.set_receive_handler(
         [this](const std::span<const std::byte> message) {
-            m_upstream_messages.push_back(fmt::format("received {}", erhe::net::to_string_view(message)));
+            add_message(m_upstream_messages, fmt::format("received {}", erhe::net::to_string_view(message)));
         }
     );
     m_client.set_connected_handler(
         [this]() {
-            m_upstream_messages.push_back("connected");
+            add_message(m_upstream_messages, "connected");
         }
     );
     m_client.set_disconnected_handler(
         [this](const erhe::net::Disconnect_reason reason) {
-            m_upstream_messages.push_back(fmt::format("disconnected: {}", c_str(reason)));
+            add_message(m_upstream_messages, fmt::format("disconnected: {}", c_str(reason)));
         }
     );
 
     m_server.set_receive_handler(
         [this](const erhe::net::Connection_id client, const std::span<const std::byte> message) {
-            m_downstream_messages.push_back(
+            add_message(m_downstream_messages,
                 fmt::format("client {} sent {}", static_cast<uint64_t>(client), erhe::net::to_string_view(message))
             );
         }
     );
     m_server.set_connected_handler(
         [this](const erhe::net::Connection_id client, const std::string& address) {
-            m_downstream_messages.push_back(fmt::format("client {} connected from {}", static_cast<uint64_t>(client), address));
+            add_message(m_downstream_messages, fmt::format("client {} connected from {}", static_cast<uint64_t>(client), address));
         }
     );
     m_server.set_disconnected_handler(
         [this](const erhe::net::Connection_id client, const erhe::net::Disconnect_reason reason) {
-            m_downstream_messages.push_back(fmt::format("client {} disconnected: {}", static_cast<uint64_t>(client), c_str(reason)));
+            add_message(m_downstream_messages, fmt::format("client {} disconnected: {}", static_cast<uint64_t>(client), c_str(reason)));
         }
     );
 
@@ -86,12 +107,12 @@ void Network_window::connect()
         "trusted certificates", erhe::file::from_string(m_upstream_trusted_certificates_file)
     );
     if (!certificates.has_value()) {
-        m_upstream_messages.push_back(fmt::format("cannot read {}", m_upstream_trusted_certificates_file));
+        add_message(m_upstream_messages, fmt::format("cannot read {}", m_upstream_trusted_certificates_file));
         return;
     }
     const erhe::net::Tls_client_config config{.trusted_certificates = certificates.value(), .server_name = {}};
     if (!m_client.connect(m_upstream_address.c_str(), m_upstream_port, config)) {
-        m_upstream_messages.push_back("could not start connecting, see the log");
+        add_message(m_upstream_messages, "could not start connecting, see the log");
     }
 }
 
@@ -104,7 +125,7 @@ void Network_window::listen()
         const std::optional<std::string> certificate = erhe::file::read("certificate", erhe::file::from_string(m_downstream_certificate_file));
         const std::optional<std::string> private_key = erhe::file::read("private key", erhe::file::from_string(m_downstream_private_key_file));
         if (!certificate.has_value() || !private_key.has_value()) {
-            m_downstream_messages.push_back("cannot read the certificate or its private key");
+            add_message(m_downstream_messages, "cannot read the certificate or its private key");
             return;
         }
         is_ok = m_server.listen(
@@ -114,7 +135,7 @@ void Network_window::listen()
         );
     }
     if (!is_ok) {
-        m_downstream_messages.push_back("could not start the server, see the log");
+        add_message(m_downstream_messages, "could not start the server, see the log");
     }
 }
 
@@ -124,7 +145,7 @@ void Network_window::create_certificate()
     const std::filesystem::path private_key_path = erhe::file::from_string(m_downstream_private_key_file);
     std::error_code error_code;
     if (std::filesystem::exists(certificate_path, error_code) || std::filesystem::exists(private_key_path, error_code)) {
-        m_downstream_messages.push_back("a certificate or private key file exists, not replaced");
+        add_message(m_downstream_messages, "a certificate or private key file exists, not replaced");
         return;
     }
 
@@ -143,21 +164,11 @@ void Network_window::create_certificate()
     constexpr int valid_days = 365;
     const std::optional<erhe::net::Tls_certificate> certificate = erhe::net::make_self_signed_certificate(names, valid_days);
 
-    // The key file is made private before the key is in it
-    bool is_ok = certificate.has_value() && erhe::file::write_file_via_temp(certificate_path, certificate->certificate);
-    if (is_ok) {
-        std::ofstream private_key_file{private_key_path, std::ios::binary};
-        std::filesystem::permissions(
-            private_key_path, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write, error_code
-        );
-        is_ok = !error_code && private_key_file.good();
-        if (is_ok) {
-            private_key_file << certificate->private_key;
-            private_key_file.close();
-            is_ok = private_key_file.good();
-        }
-    }
-    m_downstream_messages.push_back(
+    const bool is_ok =
+        certificate.has_value() &&
+        erhe::file::write_file_via_temp(certificate_path, certificate->certificate) &&
+        erhe::file::write_private_file(private_key_path, certificate->private_key);
+    add_message(m_downstream_messages,
         is_ok
             ? fmt::format("created {}: clients need it as their trusted certificate", m_downstream_certificate_file)
             : "could not create the certificate, see the log"
@@ -195,7 +206,7 @@ void Network_window::imgui()
                 std::string message;
                 if (ImGui::InputText("Say", &message, ImGuiInputTextFlags_EnterReturnsTrue)) {
                     const Send_result result = m_client.send(message);
-                    m_upstream_messages.push_back(
+                    add_message(m_upstream_messages,
                         (result == Send_result::queued)
                             ? fmt::format("sent {}", message)
                             : fmt::format("not sent ({}): {}", c_str(result), message)
@@ -241,7 +252,7 @@ void Network_window::imgui()
                 std::string message;
                 if (ImGui::InputText("Say", &message, ImGuiInputTextFlags_EnterReturnsTrue)) {
                     const std::size_t client_count = m_server.broadcast(message);
-                    m_downstream_messages.push_back(fmt::format("sent to {} clients: {}", client_count, message));
+                    add_message(m_downstream_messages, fmt::format("sent to {} clients: {}", client_count, message));
                 }
             }
             if (ImGui::Button("Stop")) {

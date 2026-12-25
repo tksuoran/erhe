@@ -26,6 +26,9 @@ auto from_string(const std::string& path) -> std::filesystem::path;
 [[nodiscard]] auto write_file_via_temp(const std::filesystem::path& path, const std::function<bool(std::FILE*)>& write, std::string* out_error = nullptr) -> bool;
 [[nodiscard]] auto write_file_via_temp(const std::filesystem::path& path, std::string_view text, std::string* out_error = nullptr) -> bool;
 
+// The same for a file with a secret: only the user can read it, from the moment it is made (on Windows who can read the directory).
+[[nodiscard]] auto write_private_file(const std::filesystem::path& path, std::string_view text, std::string* out_error = nullptr) -> bool;
+
 // The last step of write_file_via_temp(), for a writer that made its complete and
 // closed 'temp_path' in the directory of 'path' itself; it is gone afterwards.
 [[nodiscard]] auto replace_file_with_temp(const std::filesystem::path& temp_path, const std::filesystem::path& path, std::string* out_error = nullptr) -> bool;
