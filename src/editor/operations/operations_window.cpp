@@ -3941,7 +3941,7 @@ void Operations::export_gltf_to(const std::filesystem::path& requested_path)
         path
     );
     if (document.empty()) {
-        log_operations->error("glTF export of '{}' failed - nothing written", erhe::file::to_string(path));
+        log_operations->error("glTF export of '{}' failed - nothing written: {}", erhe::file::to_string(path), document.error);
     } else if (!erhe::gltf::write_gltf_document(path, document)) {
         log_operations->error("glTF export: writing '{}' failed", erhe::file::to_string(path));
     }

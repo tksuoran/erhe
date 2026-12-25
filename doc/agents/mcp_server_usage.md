@@ -821,7 +821,7 @@ as File > Save does (doc/editor/scene_serialization.md "Saving in the
 background"): `running` once the queued operations have drained, on a worker
 thread while the editor keeps rendering. While a save runs every tool except
 `get_save_status`, `cancel_save`, `get_async_status`, `get_navigation_status`, `get_viewports`, `list_scenes`,
-`capture_screenshot` and the save tools themselves (with
+`capture_screenshot`, `inject_input_events` and the save tools themselves (with
 `get_prepared_status` and `drop_prepared_items`) is refused with an error
 naming the running save; `get_save_status` is answered by the server thread
 directly from the job table. Poll `get_save_status {job_id}` until `state` is
@@ -836,7 +836,7 @@ dropped_degenerate_triangles, preparation_ms}` and `sources{overwrote_sources,
 rebound_primitive_count, detached_primitive_count, rebound_image_count}`
 (a save onto the scene's own source file, doc/editor/scene_serialization.md
 "Saving onto the source file"); an Export job is described with
-`prepare_scene` below. A failed job carries `error` (a scene closed before its save ran, a write
+`prepare_scene` below. A failed job carries `error` (a scene closed before its save ran, mesh or image data that cannot be read back, a write
 failure; details in `logs/log.txt`). Without `job_id` the tool returns
 `{jobs: [...]}`, the most recent 64 jobs.
 

@@ -475,9 +475,10 @@ namespace {
 
 [[nodiscard]] auto is_allowed_during_scene_save(const std::string& tool_name) -> bool
 {
-    static constexpr std::array<std::string_view, 16> allowed{
+    static constexpr std::array<std::string_view, 17> allowed{
         "cancel_save",
         "get_async_status",
+        "inject_input_events", // the pointer of a user moves during a save too
         "wait_frames",
         "get_navigation_status",
         "get_navigation_summary",

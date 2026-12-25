@@ -314,9 +314,9 @@ enum class Gltf_scene_save_kind : unsigned int
 };
 
 // One scene save split by thread (doc/editor/scene_serialization.md "Saving
-// in the background"): begin_scene_save_gltf() and finish_scene_save_gltf()
-// run on the main thread, write_scene_save_gltf() on any thread while the
-// scene is read-only.
+// in the background"): begin_scene_save_gltf(), capture_scene_save_gltf() and
+// finish_scene_save_gltf() run on the main thread, write_scene_save_gltf() on
+// any thread.
 class Gltf_scene_save
 {
 public:
@@ -333,7 +333,8 @@ public:
 // be made resident, a prepared run. A Scene item save takes the export settings in
 // export_settings, null for a plain save: among others the LOD request of the
 // primitives that carry none, whose chains are generated into the item (the
-// scene is left as it is).
+// scene is left as it is). A scene save is captured when this returns; the
+// caller of a Scene item save captures it, once its arguments are complete.
 [[nodiscard]] auto begin_scene_save_gltf(
     App_context&                                        context,
     Scene_root&                                         scene_root,
@@ -342,10 +343,14 @@ public:
     erhe::gltf::Gltf_texture_export                     texture_export,
     const Scene_export_settings*                        export_settings
 ) -> std::unique_ptr<Gltf_scene_save>;
-// Exports and writes the file; false when nothing was written (logged).
+// Main thread: reads the scene. The write and the export read no scene item after it.
+void capture_scene_save_gltf(Gltf_scene_save& save);
+// Why a write or an export failed, when a source it needs cannot be read; else empty.
+[[nodiscard]] auto get_scene_save_error(const Gltf_scene_save& save) -> const std::string&;
+// Exports and writes the file; false when nothing was written (logged). Once per save, as export_scene_save_gltf().
 [[nodiscard]] auto write_scene_save_gltf(Gltf_scene_save& save) -> bool;
 // The export arguments begin_scene_save_gltf() collected, for a caller that
-// adds to them (a mesh item provider) before the export.
+// adds to them (a mesh item provider) before capture_scene_save_gltf().
 [[nodiscard]] auto get_scene_save_export_arguments(Gltf_scene_save& save) -> erhe::gltf::Gltf_export_arguments&;
 // Exports without writing a file: the document, empty when the export failed (logged).
 [[nodiscard]] auto export_scene_save_gltf(Gltf_scene_save& save) -> std::string;

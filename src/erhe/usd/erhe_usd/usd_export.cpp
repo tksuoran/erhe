@@ -36,6 +36,7 @@
 #include "erhe_scene/skin.hpp"
 #include "erhe_scene/trs_transform.hpp"
 #include "erhe_scene/xform_op.hpp"
+#include "erhe_verify/verify.hpp"
 
 // LightUSD headers. Together with usd.cpp and usd_import.cpp this is the
 // only place in erhe that includes them; everything the rest of erhe sees is
@@ -55,6 +56,7 @@
 #include "pprint-enum.hh"
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
@@ -68,6 +70,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -1162,7 +1165,8 @@ public:
         }
     }
 
-    void write()
+    // Reads every item the file is written from. The scene may change once this has returned: write() reads no item.
+    void capture()
     {
         ERHE_PROFILE_FUNCTION();
 
@@ -1177,8 +1181,7 @@ public:
 
         report_lost_animation_channels();
 
-        // Pass two: the prims themselves.
-        lightusd::Stage             stage;
+        // Pass two: the prims themselves, without the vertex data of the meshes.
         std::vector<lightusd::Prim> content_prims;
         write_plan_prims(plan, content_prims);
 
@@ -1190,7 +1193,7 @@ public:
                 if (plan[i].name == default_prim_name) {
                     add_collections(content_prims[i]);
                 }
-                add_root_prim(stage, std::move(content_prims[i]));
+                m_root_prims.push_back(std::move(content_prims[i]));
             }
         } else {
             lightusd::Xform world;
@@ -1209,7 +1212,7 @@ public:
                 }
             }
             add_collections(world_prim);
-            add_root_prim(stage, std::move(world_prim));
+            m_root_prims.push_back(std::move(world_prim));
         }
 
         // The domes a load recorded, as top-level `DomeLight` prims beside
@@ -1225,9 +1228,33 @@ public:
                 root_prim_names.push_back(prim.name);
             }
         }
-        write_dome_lights(stage, root_prim_names);
+        write_dome_lights(root_prim_names);
+        m_default_prim_name = default_prim_name;
+        m_is_captured       = true;
+    }
 
-        stage.metas().defaultPrim = lightusd::value::token{default_prim_name};
+    // The bulk of the work: the vertex data and the file. Runs on any thread.
+    void write()
+    {
+        ERHE_PROFILE_FUNCTION();
+
+        if (!m_is_captured) {
+            return; // capture() stored the error
+        }
+        lightusd::Stage stage;
+        for (lightusd::Prim& prim : m_root_prims) {
+            fill_pending_meshes(prim);
+            add_root_prim(stage, std::move(prim));
+        }
+        m_root_prims.clear();
+        ERHE_VERIFY(m_filled_mesh_count == m_pending_meshes.size());
+        if (!m_unreadable_meshes.empty()) {
+            m_result.error = fmt::format("the triangle data of these meshes cannot be read back: {}", fmt::join(m_unreadable_meshes, ", "));
+            log_usd->error("Writing USD stage '{}' failed: {}", m_arguments.path.generic_string(), m_result.error);
+            return;
+        }
+
+        stage.metas().defaultPrim = lightusd::value::token{m_default_prim_name};
         stage.metas().upAxis.set_value(
             (m_arguments.up_axis == "Z") ? lightusd::Axis::Z :
             (m_arguments.up_axis == "X") ? lightusd::Axis::X : lightusd::Axis::Y
@@ -1301,7 +1328,7 @@ private:
     // One `DomeLight` root prim per recorded dome (Usd_save_arguments::
     // dome_lights). erhe holds a dome as the scene's ambient light, so the
     // values written are the ones the load read back out of the prim.
-    void write_dome_lights(lightusd::Stage& stage, const std::vector<std::string>& root_prim_names)
+    void write_dome_lights(const std::vector<std::string>& root_prim_names)
     {
         if (m_arguments.dome_lights.empty()) {
             return;
@@ -1321,7 +1348,7 @@ private:
             if (!dome.texture_file.empty()) {
                 dome_light.file.set_value(lightusd::value::AssetPath{dome.texture_file});
             }
-            add_root_prim(stage, lightusd::Prim{dome_light});
+            m_root_prims.push_back(lightusd::Prim{dome_light});
         }
     }
 
@@ -3863,7 +3890,7 @@ private:
             return prim;
         }
         std::string error;
-        if (!prim.add_child(write_geometry_mesh_prim(*brush.geometry.get(), std::string{c_brush_geometry_prim_name}), false, &error)) {
+        if (!prim.add_child(write_geometry_mesh_prim(brush.geometry, std::string{c_brush_geometry_prim_name}), false, &error)) {
             add_warning(fmt::format("the geometry of brush '{}' could not be added: {}", prim_name, error));
         }
         return prim;
@@ -4083,7 +4110,7 @@ private:
             std::string error;
             if (
                 !prim.add_child(
-                    write_geometry_mesh_prim(*record.geometry.get(), std::string{c_node_graph_result_prim_name}),
+                    write_geometry_mesh_prim(record.geometry, std::string{c_node_graph_result_prim_name}),
                     false,
                     &error
                 )
@@ -6233,20 +6260,113 @@ private:
         return geometry_name;
     }
 
-    // One primitive of an erhe mesh: the facets it contributed to the shared
-    // arrays, and the material bound to them.
+    // One primitive of an erhe mesh: the name of its group of facets, and the
+    // material bound to them.
     class Facet_group final
     {
     public:
         std::string                      name;
-        int32_t                          first_facet{0};
-        int32_t                          facet_count{0};
-        const erhe::primitive::Material* material   {nullptr};
+        const erhe::primitive::Material* material{nullptr};
     };
+
+    // One primitive of a pending mesh, as the scene held it when it was captured.
+    class Pending_primitive final
+    {
+    public:
+        std::shared_ptr<const erhe::geometry::Geometry>          geometry;
+        erhe::geometry::Normal_style                             normal_style{erhe::geometry::Normal_style::corner_normals};
+        std::shared_ptr<erhe::primitive::Primitive_render_shape> soup_shape; // when there is no geometry
+    };
+
+    // What write() adds to a Mesh prim capture() made: its vertex data, and the facet indices of its GeomSubset
+    // children, which are the first children of the prim, one per primitive.
+    class Pending_mesh final
+    {
+    public:
+        std::string                    name;
+        std::vector<Pending_primitive> primitives;
+        std::optional<glm::vec3>       display_color; // the local value
+        Skin_influences                skin_influences{Skin_influences::skip};
+    };
+
+    // A pending mesh is named by the id of its prim, which follows the prim into its place on the stage. The ids are
+    // below -1, the value of a prim without one.
+    static constexpr int64_t c_no_prim_id            = -1;
+    static constexpr int64_t c_first_pending_prim_id = -2;
+
+    void add_pending_mesh(lightusd::Prim& prim, Pending_mesh&& pending)
+    {
+        prim.prim_id() = c_first_pending_prim_id - static_cast<int64_t>(m_pending_meshes.size());
+        m_pending_meshes.push_back(std::move(pending));
+    }
+
+    void fill_pending_meshes(lightusd::Prim& prim)
+    {
+        if (prim.prim_id() <= c_first_pending_prim_id) {
+            Pending_mesh& pending = m_pending_meshes.at(static_cast<std::size_t>(c_first_pending_prim_id - prim.prim_id()));
+            prim.prim_id() = c_no_prim_id;
+            fill_pending_mesh(prim, pending);
+            ++m_filled_mesh_count;
+        }
+        for (lightusd::Prim& child : prim.children()) {
+            fill_pending_meshes(child);
+        }
+        for (std::pair<const std::string, lightusd::VariantSet>& entry : prim.variantSets()) {
+            fill_pending_meshes(entry.second);
+        }
+    }
+
+    void fill_pending_meshes(lightusd::VariantSet& variant_set)
+    {
+        for (std::pair<const std::string, lightusd::Variant>& entry : variant_set.variantSet) {
+            for (lightusd::Prim& child : entry.second.primChildren()) {
+                fill_pending_meshes(child);
+            }
+            for (std::pair<const std::string, lightusd::VariantSet>& nested : entry.second.variantSets()) {
+                fill_pending_meshes(nested.second);
+            }
+        }
+    }
+
+    void fill_pending_mesh(lightusd::Prim& prim, const Pending_mesh& pending)
+    {
+        lightusd::GeomMesh* const geom_mesh = prim.get_data().as<lightusd::GeomMesh>();
+        ERHE_VERIFY(geom_mesh != nullptr);
+
+        Mesh_accumulator accumulator;
+        accumulator.skin_influences = pending.skin_influences;
+        const bool  has_subsets = pending.primitives.size() > 1;
+        std::size_t child_index = 0;
+        for (const Pending_primitive& primitive : pending.primitives) {
+            const int32_t first_facet = static_cast<int32_t>(accumulator.face_vertex_counts.size());
+            if (primitive.geometry) {
+                append_geometry(accumulator, *primitive.geometry.get(), primitive.normal_style);
+            } else {
+                const std::shared_ptr<erhe::primitive::Triangle_soup> soup = primitive.soup_shape->get_triangle_soup();
+                if (!soup) {
+                    const std::shared_ptr<const erhe::primitive::Triangle_soup_source> source = primitive.soup_shape->get_triangle_soup_source();
+                    m_unreadable_meshes.push_back(fmt::format("'{}' ({})", pending.name, source ? source->describe() : std::string{"no source"}));
+                    return;
+                }
+                append_triangle_soup(accumulator, *soup.get());
+            }
+            if (has_subsets) {
+                lightusd::GeomSubset* const subset = prim.children().at(child_index++).get_data().as<lightusd::GeomSubset>();
+                ERHE_VERIFY(subset != nullptr);
+                std::vector<int32_t> indices(accumulator.face_vertex_counts.size() - static_cast<std::size_t>(first_facet));
+                std::iota(indices.begin(), indices.end(), first_facet);
+                subset->indices.set_value(std::move(indices));
+            }
+        }
+        fill_geom_mesh(*geom_mesh, accumulator, pending);
+        if (pending.skin_influences == Skin_influences::collect) {
+            write_skin_influences(accumulator, *geom_mesh);
+        }
+    }
 
     // The vertex arrays of one accumulator on a GeomMesh, with the
     // interpolation each of them is authored at.
-    void fill_geom_mesh(lightusd::GeomMesh& geom_mesh, const Mesh_accumulator& accumulator, const erhe::scene::Gprim* gprim)
+    void fill_geom_mesh(lightusd::GeomMesh& geom_mesh, const Mesh_accumulator& accumulator, const Pending_mesh& pending)
     {
         geom_mesh.points.set_value(accumulator.points);
         geom_mesh.faceVertexCounts.set_value(accumulator.face_vertex_counts);
@@ -6268,18 +6388,17 @@ private:
         // also the form the reader reads back as the property. The
         // faceVarying arrays are what a color that actually varies needs.
         const bool constant_display_color =
-            (gprim != nullptr) &&
-            is_local(*gprim, erhe::scene::Gprim::display_color_property.get()) &&
-            colors_equal_display_color(accumulator, gprim->get_display_color());
+            pending.display_color.has_value() &&
+            colors_equal_display_color(accumulator, pending.display_color.value());
         if (constant_display_color) {
-            add_constant_display_color(geom_mesh.props, gprim->get_display_color());
+            add_constant_display_color(geom_mesh.props, pending.display_color.value());
             return;
         }
-        if ((gprim != nullptr) && is_local(*gprim, erhe::scene::Gprim::display_color_property.get())) {
+        if (pending.display_color.has_value()) {
             add_warning(
                 fmt::format(
                     "'{}' authors a display color its vertex colors do not carry - the vertex colors are written and the property is lost",
-                    gprim->get_name()
+                    pending.name
                 )
             );
         }
@@ -6322,17 +6441,22 @@ private:
     // build erhe geometry back rather than a triangle soup. An erhe geometry
     // binds no material of its own, so the prim carries no GeomSubset: a
     // material a brush hands on is the brush prim's binding.
-    [[nodiscard]] auto write_geometry_mesh_prim(const erhe::geometry::Geometry& geometry, const std::string& prim_name) -> lightusd::Prim
+    [[nodiscard]] auto write_geometry_mesh_prim(
+        const std::shared_ptr<const erhe::geometry::Geometry>& geometry,
+        const std::string&                                     prim_name
+    ) -> lightusd::Prim
     {
         ++m_mesh_count;
         lightusd::GeomMesh geom_mesh;
         geom_mesh.name = prim_name;
         geom_mesh.subdivisionScheme.set_value(lightusd::GeomMesh::SubdivisionScheme::SubdivisionSchemeNone);
 
-        Mesh_accumulator accumulator;
-        append_geometry(accumulator, geometry, erhe::geometry::Normal_style::corner_normals);
-        fill_geom_mesh(geom_mesh, accumulator, nullptr);
-        return lightusd::Prim{geom_mesh};
+        lightusd::Prim prim{geom_mesh};
+        Pending_mesh   pending{};
+        pending.name = prim_name;
+        pending.primitives.push_back(Pending_primitive{.geometry = geometry});
+        add_pending_mesh(prim, std::move(pending));
+        return prim;
     }
 
     [[nodiscard]] auto write_mesh_prim(
@@ -6352,44 +6476,40 @@ private:
         // soup (doc/erhe/usd_compatibility.md, geometry attributes).
         geom_mesh.subdivisionScheme.set_value(lightusd::GeomMesh::SubdivisionScheme::SubdivisionSchemeNone);
 
-        Mesh_accumulator         accumulator;
-        accumulator.skin_influences = mesh.skin ? Skin_influences::collect : Skin_influences::skip;
+        Pending_mesh pending{};
+        pending.name = mesh.get_name();
+        if (is_local(mesh, erhe::scene::Gprim::display_color_property.get())) {
+            pending.display_color = mesh.get_display_color();
+        }
         std::vector<Facet_group> groups;
         for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh.get_primitives()) {
-            const erhe::primitive::Primitive_render_shape* render_shape =
-                mesh_primitive.primitive ? mesh_primitive.primitive->render_shape.get() : nullptr;
-            if (render_shape == nullptr) {
+            const std::shared_ptr<erhe::primitive::Primitive_render_shape> render_shape =
+                mesh_primitive.primitive ? mesh_primitive.primitive->render_shape : std::shared_ptr<erhe::primitive::Primitive_render_shape>{};
+            if (!render_shape) {
                 continue;
             }
-            const int32_t                                    first_facet = static_cast<int32_t>(accumulator.face_vertex_counts.size());
-            const std::shared_ptr<erhe::geometry::Geometry>& geometry    = render_shape->get_geometry_const();
-            if (geometry) {
-                const erhe::geometry::Normal_style normal_style = render_shape->get_normal_style();
-                append_geometry(
-                    accumulator,
-                    *geometry.get(),
-                    (normal_style != erhe::geometry::Normal_style::none) ? normal_style : erhe::geometry::Normal_style::corner_normals
-                );
-            } else {
-                const std::shared_ptr<erhe::primitive::Triangle_soup>& soup = render_shape->get_triangle_soup();
-                if (!soup) {
-                    continue;
-                }
-                append_triangle_soup(accumulator, *soup.get());
-            }
-            const int32_t facet_count = static_cast<int32_t>(accumulator.face_vertex_counts.size()) - first_facet;
+            const std::shared_ptr<erhe::geometry::Geometry> geometry    = render_shape->get_geometry_const();
+            const std::size_t                               facet_count = geometry
+                ? static_cast<std::size_t>(geometry->get_mesh().facets.nb())
+                : (render_shape->get_triangle_soup_counts().index_count / 3);
             if (facet_count == 0) {
                 continue;
             }
-            Facet_group group{};
-            group.name        = geometry ? subset_name_of(geometry->get_name(), prim_name) : fmt::format("{}_{}", prim_name, groups.size());
-            group.first_facet = first_facet;
-            group.facet_count = facet_count;
-            group.material    = mesh_primitive.material.get();
-            groups.push_back(std::move(group));
+            const erhe::geometry::Normal_style normal_style = render_shape->get_normal_style();
+            pending.primitives.push_back(
+                Pending_primitive{
+                    .geometry     = geometry,
+                    .normal_style = (normal_style != erhe::geometry::Normal_style::none) ? normal_style : erhe::geometry::Normal_style::corner_normals,
+                    .soup_shape   = geometry ? std::shared_ptr<erhe::primitive::Primitive_render_shape>{} : render_shape
+                }
+            );
+            groups.push_back(
+                Facet_group{
+                    .name     = geometry ? subset_name_of(geometry->get_name(), prim_name) : fmt::format("{}_{}", prim_name, groups.size()),
+                    .material = mesh_primitive.material.get()
+                }
+            );
         }
-
-        fill_geom_mesh(geom_mesh, accumulator, &mesh);
 
         write_visibility_and_purpose(node, geom_mesh);
         write_double_sided(mesh, geom_mesh);
@@ -6401,8 +6521,10 @@ private:
         // the whole mesh and reproduces it. Several primitives become one
         // materialBind GeomSubset each.
         const bool mesh_bound = (groups.size() == 1) && bind_material(geom_mesh, groups.front().material);
-        const bool skin_bound = write_skin_binding(mesh, accumulator, geom_mesh);
+        const bool skin_bound = write_skin_binding(mesh, geom_mesh);
+        pending.skin_influences = skin_bound ? Skin_influences::collect : Skin_influences::skip;
         lightusd::Prim prim{geom_mesh};
+        add_pending_mesh(prim, std::move(pending));
         if (mesh_bound) {
             apply_material_binding_api(prim);
         }
@@ -6416,12 +6538,6 @@ private:
                 subset.name = subset_names.make_unique(group.name);
                 subset.elementType.set_value(lightusd::GeomSubset::ElementType::Face);
                 subset.familyName.set_value(lightusd::value::token{"materialBind"});
-                std::vector<int32_t> indices;
-                indices.reserve(static_cast<std::size_t>(group.facet_count));
-                for (int32_t facet = 0; facet < group.facet_count; ++facet) {
-                    indices.push_back(group.first_facet + facet);
-                }
-                subset.indices.set_value(std::move(indices));
                 const bool subset_bound = bind_material(subset, group.material);
                 lightusd::Prim subset_prim{subset};
                 if (subset_bound) {
@@ -6437,13 +6553,10 @@ private:
     }
 
     // The `SkelBindingAPI` of one skinned mesh (doc/erhe/usd_compatibility_design.md
-    // K1): the skeleton it binds, the influences its vertices carry and the
-    // geometry bind transform the skin was written with. The influences are
-    // `vertex` primvars indexed by the point index, which is the domain the
-    // accumulator filled them in. Reports whether the schema was applied.
+    // K1): the skeleton it binds and the geometry bind transform the skin was
+    // written with. Reports whether the schema was applied.
     [[nodiscard]] auto write_skin_binding(
         const erhe::scene::Mesh& mesh,
-        const Mesh_accumulator&  accumulator,
         lightusd::GeomMesh&      geom_mesh
     ) -> bool
     {
@@ -6477,6 +6590,13 @@ private:
             geom_mesh.props.emplace("primvars:skel:geomBindTransform", lightusd::Property{std::move(attribute), false});
         }
 
+        return true;
+    }
+
+    // The influences the vertices carry, as `vertex` primvars indexed by the
+    // point index, which is the domain the accumulator filled them in.
+    static void write_skin_influences(const Mesh_accumulator& accumulator, lightusd::GeomMesh& geom_mesh)
+    {
         // The influences erhe carries per vertex, with the trailing slots no
         // vertex weights dropped: erhe pads a vertex out to the width of the
         // sets it fills and reading a narrower `elementSize` back pads it
@@ -6503,7 +6623,6 @@ private:
         }
         add_vertex_primvar(geom_mesh, "primvars:skel:jointIndices", indices, element_size);
         add_vertex_primvar(geom_mesh, "primvars:skel:jointWeights", weights, element_size);
-        return true;
     }
 
     template <typename T, typename V>
@@ -8250,6 +8369,14 @@ private:
     const Usd_save_arguments& m_arguments;
     Usd_save_result&          m_result;
 
+    // What capture() hands to write().
+    std::vector<lightusd::Prim> m_root_prims;
+    std::string                 m_default_prim_name;
+    std::vector<Pending_mesh>   m_pending_meshes;
+    std::size_t                 m_filled_mesh_count{0};
+    std::vector<std::string>    m_unreadable_meshes;
+    bool                        m_is_captured{false};
+
     // The physics records of the arguments, by the item each names, and where
     // every prim of the tree landed (doc/erhe/usd_compatibility.md, "Physics").
     std::map<const erhe::Item_base*, std::size_t>              m_physics_body_index;
@@ -8339,10 +8466,34 @@ auto save_usda(const Usd_save_arguments& arguments) -> Usd_save_result
 {
     ERHE_PROFILE_FUNCTION();
 
-    Usd_save_result result{};
-    Exporter        exporter{arguments, result};
-    exporter.write();
-    return result;
+    Usd_save save{arguments};
+    return save.write();
+}
+
+class Usd_save::Impl final
+{
+public:
+    explicit Impl(const Usd_save_arguments& arguments)
+        : exporter{arguments, result}
+    {
+        exporter.capture();
+    }
+
+    Usd_save_result result;
+    Exporter        exporter;
+};
+
+Usd_save::Usd_save(const Usd_save_arguments& arguments)
+    : m_impl{std::make_unique<Impl>(arguments)}
+{
+}
+
+Usd_save::~Usd_save() noexcept = default;
+
+auto Usd_save::write() -> Usd_save_result
+{
+    m_impl->exporter.write();
+    return m_impl->result;
 }
 
 auto plan_usd_prim_paths(const Usd_save_arguments& arguments) -> std::map<const erhe::Item_base*, std::string>

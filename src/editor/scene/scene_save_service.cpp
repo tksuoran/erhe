@@ -763,8 +763,12 @@ void Scene_save_service::finish_running()
         result.error = get_scene_export_error(*m_running_export);
     } else if (!m_running_error.empty()) {
         result.error = m_running_error;
+    } else if (m_running_save && !get_scene_save_error(*m_running_save).empty()) {
+        result.error = fmt::format("save of '{}' failed, nothing was written: {}", erhe::file::to_string(get_running_path()), get_scene_save_error(*m_running_save));
+    } else if (m_running_usd_save && !get_scene_save_error(*m_running_usd_save).empty()) {
+        result.error = fmt::format("save of '{}' failed, nothing was written: {}", erhe::file::to_string(get_running_path()), get_scene_save_error(*m_running_usd_save));
     } else {
-        result.error = "save failed: " + get_running_path().string() + " (details in logs/log.txt)";
+        result.error = "save failed: " + erhe::file::to_string(get_running_path()) + " (details in logs/log.txt)";
     }
     if (!ok && m_cancel_requested) {
         result.cancelled = true;

@@ -1375,6 +1375,26 @@ public:
 // values, not exceptions.
 [[nodiscard]] auto save_usda(const Usd_save_arguments& arguments) -> Usd_save_result;
 
+// save_usda() in two steps, for a caller that writes on a worker thread
+// (doc/erhe/usd.md, "Saving on a worker thread").
+class Usd_save final
+{
+public:
+    // Reads every item the file is written from; on the thread that owns the scene. `arguments` outlives this object.
+    explicit Usd_save(const Usd_save_arguments& arguments);
+    ~Usd_save() noexcept;
+
+    Usd_save(const Usd_save&)            = delete;
+    Usd_save& operator=(const Usd_save&) = delete;
+
+    // The vertex data and the file; once, on any thread, while the scene may change.
+    [[nodiscard]] auto write() -> Usd_save_result;
+
+private:
+    class Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
 // Where each prim of `arguments` lands on the stage, by the item it is: the
 // paths pass one of save_usda() assigns, without writing anything. The writer
 // decides a prim's path from the tree, the identifier spelling of its name,
