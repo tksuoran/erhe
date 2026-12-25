@@ -44,6 +44,10 @@ jobs:
     # hosted runner has taken twice as long as usual to compile - enough to
     # cancel the sanitizer entry (Build editor 55 -> 100 min) before its tests ran.
     timeout-minutes: ${{ matrix.timeout || 120 }}
+    # actions: write removes the older compiler caches
+    permissions:
+      contents: read
+      actions: write
     env:
       # CPM caches fetched dependency sources here; the cache step below
       # persists it between runs so heavy deps (Jolt, Geogram, ...) are not
@@ -106,7 +110,7 @@ jobs:
             results: build_ninja_linux_vulkan_sanitizers
             config: Release
             timeout: 180
-            ccache: linux-vulkan-sanitizers
+            ccache: linux-sanitizers
             ccache_size: 1G
             tests: true
             asan_options: detect_leaks=0
@@ -162,7 +166,8 @@ jobs:
             shell: cmd
             configure: call scripts\configure_vs2026_headless.bat
             build_dir: build_vs2026_headless
-            config: Debug
+            # Release: the tests of a Debug build take over 40 minutes here
+            config: Release
             tests: true
 
     steps:
@@ -254,7 +259,7 @@ jobs:
         if: matrix.tests
         id: ctest
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 45
         env:
           ASAN_OPTIONS: ${{ matrix.asan_options }}
           UBSAN_OPTIONS: ${{ matrix.ubsan_options }}
@@ -281,6 +286,17 @@ jobs:
         run: ccache --show-stats
 
       # Also from a job that ran out of time: its next run then compiles less.
+      # Before the save, so that the caches of the repository stay under
+      # GitHub's 10 GB, past which it drops the dependency sources too.
+      - name: Remove the older compiler caches
+        if: always() && matrix.ccache && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key "ccache-${{ matrix.ccache }}-" --limit 100 --json id --jq '.[].id' |
+            while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true; done
+
       - name: Save compiler cache
         if: always() && matrix.ccache && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6

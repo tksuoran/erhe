@@ -102,26 +102,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 pandoc python3-pil python3-numpy ccache
 
-      - name: Restore compiler cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ runner.temp }}/ccache
-          key: ccache-release-linux-${{ github.run_id }}-manual
-          restore-keys: |
-            ccache-release-linux-
-
       - name: Build hextiles
         run: |
           bash scripts/configure_release_linux.sh
           cmake --build build_release_linux --target hextiles
           ccache --show-stats
 
-      # For the job "Package Linux" of this run, which compiles the same files again
-      - name: Save compiler cache
-        uses: actions/cache/save@v6
+      # For the job "Package Linux" of this run, which compiles the same files
+      # again. An artifact, not a cache: it is of use to this run alone.
+      - name: Upload the compiler cache
+        uses: actions/upload-artifact@v7
         with:
+          name: compiler-cache-linux
           path: ${{ runner.temp }}/ccache
-          key: ccache-release-linux-${{ github.run_id }}-manual
+          include-hidden-files: true
+          retention-days: 1
+          compression-level: 0
 
       - name: Make the manual
         run: python3 scripts/hextiles_manual.py --hextiles build_release_linux/bin/hextiles --output "$RUNNER_TEMP/manual.html"
@@ -180,15 +176,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 strace python3-pil python3-numpy ccache
 
-      # That of the job "Manual" of this run, which has built hextiles; else the newest of main
-      - name: Restore compiler cache
-        uses: actions/cache/restore@v6
+      # That of the job "Manual" of this run, which has built hextiles
+      - name: Download the compiler cache
+        uses: actions/download-artifact@v8
         with:
+          name: compiler-cache-linux
           path: ${{ runner.temp }}/ccache
-          key: ccache-release-linux-${{ github.run_id }}-package
-          restore-keys: |
-            ccache-release-linux-${{ github.run_id }}-
-            ccache-release-linux-
 
       - name: Download the manual
         uses: actions/download-artifact@v8
@@ -200,14 +193,6 @@ jobs:
         run: |
           python3 scripts/package.py --manual "$RUNNER_TEMP/manual/manual.html"
           ccache --show-stats
-
-      # A tag reads the caches of main, so only a run of main saves one
-      - name: Save compiler cache
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ runner.temp }}/ccache
-          key: ccache-release-linux-${{ github.run_id }}-package
 
       - name: Test the packages
         run: python3 scripts/package_verify.py build_release_linux/packages/*.tar.gz
@@ -238,12 +223,6 @@ jobs:
     timeout-minutes: 300
     env:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
-      CMAKE_C_COMPILER_LAUNCHER: ccache
-      CMAKE_CXX_COMPILER_LAUNCHER: ccache
-      # Outside the checkout
-      CCACHE_DIR: ${{ runner.temp }}/ccache
-      CCACHE_MAXSIZE: 600M
-      CCACHE_COMPILERCHECK: content
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -268,17 +247,6 @@ jobs:
           path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
           key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
 
-      - name: Install ccache
-        run: brew install ccache
-
-      - name: Restore compiler cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ runner.temp }}/ccache
-          key: ccache-release-macos-${{ github.run_id }}
-          restore-keys: |
-            ccache-release-macos-
-
       # package_verify.py needs Python 3.13
       - name: Set up Python
         run: |
@@ -296,14 +264,6 @@ jobs:
       - name: Package
         run: |
           python3 scripts/package.py --manual "$RUNNER_TEMP/manual/manual.html"
-          ccache --show-stats
-
-      - name: Save compiler cache
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ runner.temp }}/ccache
-          key: ccache-release-macos-${{ github.run_id }}
 
       # The programs do not draw on the runner: its Metal device is that of a virtual machine
       - name: Test the packages
