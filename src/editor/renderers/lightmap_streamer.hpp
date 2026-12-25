@@ -46,8 +46,15 @@ public:
     void set_budget(int resident_tile_budget);
 
     // Drop the loaded manifest and all residency (e.g. after a new bake
-    // wrote fresh tiles); the next update() reloads from disk.
+    // wrote fresh tiles); the next update() reloads from disk. Every writer
+    // of a tile set calls this: a missing manifest is looked for only once.
     void invalidate();
+
+    // The scene closes: another one can get its address.
+    void forget_scene(const Scene_root& scene_root);
+
+    // The tile set lies beside the scene file: looks for one there, unless a set is loaded.
+    void on_scene_source_path_changed(const Scene_root& scene_root);
 
     // Per-frame: (re)load the manifest for the scene when needed, poll the
     // worker-thread file read, upload / evict, and keep the affected mesh
@@ -111,7 +118,7 @@ private:
     App_context&                             m_context;
     int                                      m_budget{9};
     bool                                     m_manifest_loaded{false};
-    bool                                     m_manifest_missing_logged{false};
+    bool                                     m_no_manifest{false}; // the search failed; cleared by reset()
     bool                                     m_piece_hint_logged{false};
     // The on-disk set belongs to a different scene (manifest scene_id
     // mismatch); skip it without re-parsing every frame. Cleared by

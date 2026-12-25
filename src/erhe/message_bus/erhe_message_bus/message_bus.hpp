@@ -103,7 +103,7 @@ public:
             }
             {
                 std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock_3{m_queued_messages_mutex};
-                m_messages = std::move(m_queued_messages);
+                m_messages.swap(m_queued_messages); // m_messages is empty: the two keep their storage
             }
         }
     }

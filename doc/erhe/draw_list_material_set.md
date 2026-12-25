@@ -823,13 +823,16 @@ this frame.
 Three steps, of which only the middle one is per root:
 
 1. `App_scenes::flush_draw_lists()` (`editor.cpp:796`) - unchanged, and already
-   its own loop over a copy of `m_scene_roots` taken under `m_mutex`
-   (`app_scenes.cpp:152-162`). Draw-list records are written and draw-list
+   its own loop over `m_scene_roots`. Draw-list records are written and draw-list
    object materials referenced here, for the roots that have a draw list.
-2. For every root in `App_scenes::m_scene_roots`, iterated over a copy taken
-   under `m_mutex` - the same pattern and for the same documented deadlock
-   reason as `App_scenes::flush_draw_lists`:
-   a. `sync_library()` on the forward set, from the root's own content library
+2. For every root in `App_scenes::m_scene_roots`, on the main thread and without
+   `m_mutex` - for the same documented deadlock reason as
+   `App_scenes::flush_draw_lists`:
+   a. `Scene_root::sync_library_materials()`, which does nothing unless a
+      material entered or left the root's hierarchy since the last call
+      (`register_prim()` / `unregister_prim()`, the way of every load, edit,
+      undo and script). It calls
+      `sync_library()` on the forward set, from the root's own content library
       (`content_library->materials->get_all<Material>()`, the list
       `composition_pass.cpp:160` assembles per pass today), and on the
       draw-list set if the root has one - the two sets reconcile the same

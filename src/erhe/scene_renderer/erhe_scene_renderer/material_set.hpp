@@ -65,6 +65,8 @@ public:
     // leak - every material ever previewed would hold a slot and a strong
     // reference for the session.
     bool     in_library {false};
+    // The sync_library() call that listed the material last.
+    uint64_t library_sync_serial{0};
     uint32_t use_count  {0};
     // References from the layer lists of other slots (sync_layer_materials()).
     uint32_t layer_use_count{0};
@@ -161,7 +163,7 @@ public:
     Material_set   (Material_set&&)      = delete;
     void operator= (Material_set&&)      = delete;
 
-    // Library membership, once per update. Materials that left the library
+    // Library membership, after each change of the list. Materials that left the library
     // lose their library reference; their slot survives while object
     // references remain. Main thread only.
     void sync_library(std::span<const std::shared_ptr<erhe::primitive::Material>> materials);
@@ -206,7 +208,7 @@ public:
     // the one already there: a frame in which no material changed costs one
     // integer compare per live slot and nothing else.
     //
-    // Call once per frame, after sync_library() and flush_pending() have
+    // Call once per frame, after the frame's sync_library(), if any, and flush_pending() have
     // settled membership: the slots a record can name this frame must all be
     // covered by the copy this writes. Every call - written or clean -
     // publishes the current copy and its texture heap as the pair the
@@ -300,6 +302,7 @@ private:
     // ops ran, so both vectors keep their capacity across frames.
     std::vector<Pending_op>                                        m_flushing;
 
+    uint64_t                                                       m_library_sync_serial{0};
     bool                                                           m_membership_dirty{true};
     uint64_t                                                       m_tint_caster_serial{0};
 

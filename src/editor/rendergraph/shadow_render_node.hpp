@@ -248,6 +248,7 @@ private:
     std::size_t m_execute_count_baseline    {0};
     App_context&                                              m_context;
     Scene_view&                                               m_scene_view;
+    const bool                                                m_tint_supported; // is_shadow_tint_supported(), which asks the driver
     std::shared_ptr<erhe::graphics::Texture>                  m_texture;
     // Shadow_technique_mode::distance R32F distance map (color attachment of the
     // render passes). Allocated only while the distance technique is active;

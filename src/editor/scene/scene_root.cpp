@@ -3867,6 +3867,23 @@ void Scene_root::update_pointer_for_rendertarget_meshes(Scene_view* scene_view)
     }
 }
 
+void Scene_root::sync_library_materials()
+{
+    if (!m_library_materials_changed) {
+        return;
+    }
+    m_library_materials_changed = false;
+    if (!m_content_library) {
+        return;
+    }
+    const std::vector<std::shared_ptr<erhe::primitive::Material>>& materials = m_content_library->get_all<erhe::primitive::Material>();
+    m_material_set.sync_library(materials);
+    // The two sets are independent: a material normally holds a different slot in each.
+    if (m_draw_list_scene) {
+        m_draw_list_scene->get_material_set().sync_library(materials);
+    }
+}
+
 auto Scene_root::get_content_library() const -> std::shared_ptr<Content_library>
 {
     return m_content_library;
@@ -3876,6 +3893,9 @@ void Scene_root::register_prim(const std::shared_ptr<erhe::Typed>& prim)
 {
     if (m_content_library) {
         m_content_library->register_prim(prim);
+    }
+    if (erhe::is<erhe::primitive::Material>(prim.get())) {
+        m_library_materials_changed = true;
     }
     const std::shared_ptr<Joint> joint = std::dynamic_pointer_cast<Joint>(prim);
     if (joint && m_joint_system) {
@@ -3890,6 +3910,9 @@ void Scene_root::unregister_prim(const std::shared_ptr<erhe::Typed>& prim)
 {
     if (m_content_library) {
         m_content_library->unregister_prim(prim);
+    }
+    if (erhe::is<erhe::primitive::Material>(prim.get())) {
+        m_library_materials_changed = true;
     }
     const std::shared_ptr<Joint> joint = std::dynamic_pointer_cast<Joint>(prim);
     if (joint && m_joint_system) {

@@ -139,6 +139,9 @@ void Hover_tool::update_ancestor_hover_flags()
 
 void Hover_tool::reset_item_tree_hover()
 {
+    if (m_hovered_node_in_item_tree.expired()) {
+        return; // a message still on its way sets it, and the next frame resets it
+    }
     m_context.app_message_bus->hover_tree_node.queue_message(Hover_tree_node_message{.item = {}});
 }
 
