@@ -145,6 +145,7 @@
 #include "renderers/lightmap_tile_io.hpp"
 #include "renderers/ddgi_renderer.hpp"
 #include "renderers/indirect_diffuse.hpp"
+#include "renderers/indirect_light_change_tracker.hpp"
 #include "renderers/radiance_cascades_renderer.hpp"
 #include "renderers/ray_trace_renderer.hpp"
 #include "renderers/sdf_raymarch_renderer.hpp"
@@ -918,6 +919,8 @@ public:
             joined = join_outstanding_frame();
             record_join_wait(packet.device_frame_id, joined.value());
         }
+        // Reloads shader stages in place. No render phase runs here, and the previews of this frame are recorded.
+        m_graphics_device->get_shader_monitor().update_once_per_frame();
         erhe::log::set_breadcrumb("tick: kick");
         m_render_thread->kick(packet);
         m_frame_outstanding = true;
@@ -2080,6 +2083,8 @@ public:
         // The scene the indirect diffuse producers of this frame tick on;
         // null with no scene or several.
         packet.indirect_diffuse_scene_root = m_app_scenes->get_single_scene_root();
+        // Taken before the ray trace copies below, so that they have every change that is taken.
+        packet.indirect_light_changes = m_indirect_light_change_tracker->take();
 
         // The ray-query consumers' view of each scene, published into the
         // frame's slot after the forward material sets settled their slots.
@@ -2301,8 +2306,8 @@ public:
         // The lightmap atlas M2 chose for this frame, and its filtering from
         // the frame's Render_settings copy: the forward passes of this render
         // phase sample it.
-        m_forward_renderer->set_lightmap_texture(packet.lightmap_texture);
-        m_forward_renderer->set_lightmap_bicubic(m_app_context.render_settings->lightmap_bicubic_sampling);
+        m_render_phase_indirect_light.lightmap_texture = packet.lightmap_texture;
+        m_render_phase_indirect_light.lightmap_bicubic = m_app_context.render_settings->lightmap_bicubic_sampling;
         if (m_ray_trace_renderer) {
             m_ray_trace_renderer->set_render_enabled(packet.ray_trace_enabled);
         }
@@ -2383,8 +2388,6 @@ public:
         // M1 advances Time while R runs.
         m_app_context.render_phase_host_system_time_ns = packet.frame_host_system_time_ns;
 
-        m_graphics_device->get_shader_monitor().update_once_per_frame();
-
         // Under OpenXR the headset owns display: the desktop window swapchain
         // is not rendered into, so do not acquire/present it (otherwise the
         // Vulkan Swapchain_impl::end_frame assert would fire because no
@@ -2416,10 +2419,10 @@ public:
             // the previous frame releases its textures here, before anything
             // of this frame reads them.
             if (m_ddgi_renderer) {
-                m_ddgi_renderer->apply_frame_settings();
+                m_ddgi_renderer->apply_frame_settings(packet.indirect_light_changes);
             }
             if (m_radiance_cascades_renderer) {
-                m_radiance_cascades_renderer->apply_frame_settings();
+                m_radiance_cascades_renderer->apply_frame_settings(packet.indirect_light_changes);
             }
             // The scene M2 chose for the frame (the packet's copy): the live
             // scene list changes in M2 of the next frame while this runs.
@@ -2444,11 +2447,11 @@ public:
             // irradiance query (sample_indirect_diffuse) samples the same
             // field, after this frame's update wrote it.
             const Probe_field field = get_indirect_diffuse_field(m_app_context);
-            if (field.is_valid()) {
-                m_forward_renderer->set_ddgi(field.parameters, field.irradiance, field.distance, field.probe_data);
-            } else {
-                m_forward_renderer->clear_ddgi();
-            }
+            const bool        valid = field.is_valid();
+            m_render_phase_indirect_light.ddgi                    = valid ? field.parameters : erhe::scene_renderer::Ddgi_parameters{};
+            m_render_phase_indirect_light.ddgi_irradiance_texture = valid ? field.irradiance : nullptr;
+            m_render_phase_indirect_light.ddgi_distance_texture   = valid ? field.distance   : nullptr;
+            m_render_phase_indirect_light.ddgi_probe_data_texture = valid ? field.probe_data : nullptr;
             if (m_ddgi_renderer && field_scene_root) {
                 m_ddgi_renderer->record_irradiance_query(command_buffer, *field_scene_root.get(), field);
             }
@@ -3035,6 +3038,7 @@ public:
             m_input_bindings_store = std::make_unique<Input_bindings_store       >(*m_commands.get());
             m_item_tree_state_store = std::make_unique<Item_tree_state_store    >(is_ai_driver() ? Item_tree_state_file::none : Item_tree_state_file::used);
             m_app_message_bus   = std::make_unique<App_message_bus               >();
+            m_indirect_light_change_tracker = std::make_unique<Indirect_light_change_tracker>(*m_app_message_bus.get());
             m_app_settings.read(m_editor_settings.headset.openxr);
             // --no-headset-culling: session-only, never persisted.
             m_app_settings.headset_culling_session = (headset_culling == Headset_culling::enabled);
@@ -3712,7 +3716,6 @@ public:
                     *m_graphics_device.get(),
                     *m_app_context.current_command_buffer,
                     m_app_context,
-                    *m_app_message_bus.get(),
                     *m_program_interface.get(),
                     *m_mesh_memory.get(),
                     get_producer_selection(m_editor_settings.indirect_diffuse_source, Indirect_diffuse_source::ddgi)
@@ -3721,7 +3724,6 @@ public:
                     *m_graphics_device.get(),
                     *m_app_context.current_command_buffer,
                     m_app_context,
-                    *m_app_message_bus.get(),
                     *m_program_interface.get(),
                     *m_mesh_memory.get(),
                     m_editor_settings.radiance_cascades.merge_mode,
@@ -4874,6 +4876,7 @@ public:
         m_app_context.rendergraph              = m_rendergraph           .get();
         m_app_context.text_renderer            = m_text_renderer         .get();
         m_app_context.forward_renderer         = m_forward_renderer      .get();
+        m_app_context.render_phase_indirect_light = &m_render_phase_indirect_light;
         m_app_context.shadow_renderer          = m_shadow_renderer       .get();
         m_app_context.gpu_cull_classifier      = m_gpu_cull_classifier   .get();
         m_app_context.overdraw_counter         = m_overdraw_counter      .get();
@@ -6293,6 +6296,7 @@ public:
     std::unique_ptr<Input_bindings_store          > m_input_bindings_store;
     std::unique_ptr<Item_tree_state_store         > m_item_tree_state_store;
     std::unique_ptr<App_message_bus               > m_app_message_bus;
+    std::unique_ptr<Indirect_light_change_tracker > m_indirect_light_change_tracker;
     std::unique_ptr<Input_state                   > m_input_state;
     std::unique_ptr<Time                          > m_time;
     std::unique_ptr<Frame_tick_history            > m_frame_tick_history;
@@ -6348,6 +6352,7 @@ public:
     // Declared before the two renderers that hold a reference to it.
     std::unique_ptr<erhe::scene_renderer::Scene_pass_resources>       m_scene_pass_resources;
     std::unique_ptr<erhe::scene_renderer::Forward_renderer>           m_forward_renderer;
+    erhe::scene_renderer::Indirect_light_binding                      m_render_phase_indirect_light; // written and read by R
     std::unique_ptr<erhe::scene_renderer::Draw_list_renderer>         m_draw_list_renderer;
     std::unique_ptr<erhe::scene_renderer::Shadow_renderer >           m_shadow_renderer;
     std::unique_ptr<erhe::scene_renderer::Gpu_cull_classifier>        m_gpu_cull_classifier;

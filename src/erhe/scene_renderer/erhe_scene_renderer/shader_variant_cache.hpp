@@ -43,6 +43,7 @@ public:
     Shader_variant_cache& operator=(const Shader_variant_cache&) = delete;
     Shader_variant_cache& operator=(Shader_variant_cache&&)      = delete;
 
+    // Any thread. A miss compiles outside the lock; when two threads miss the same key, the first entry stays.
     [[nodiscard]] auto get(
         const Shader_key&                      key,
         const erhe::dataformat::Vertex_format* vertex_format // = nullptr
@@ -51,7 +52,7 @@ public:
     // Replaces the weights of the cost counting variants; bumps get_overdraw_weight_serial().
     void set_overdraw_weight_provider(Overdraw_weight_provider provider);
     // Resolutions of OVERDRAW cost variants are current while this is unchanged.
-    [[nodiscard]] auto get_overdraw_weight_serial() const -> uint64_t { return m_overdraw_weight_serial; }
+    [[nodiscard]] auto get_overdraw_weight_serial() const -> uint64_t;
 
 private:
     [[nodiscard]] auto get_overdraw_weight(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) -> uint32_t;
@@ -59,12 +60,13 @@ private:
     erhe::graphics::Device& m_graphics_device;
     Program_interface&      m_program_interface;
 
+    mutable std::mutex      m_mutex; // guards every member below; not held while compiling or calling the provider
+
     std::unordered_map<
         Shader_key,
         std::unique_ptr<erhe::graphics::Reloadable_shader_stages>,
         Shader_key_hash
     > m_entries;
-    mutable std::mutex m_mutex;
 
     Overdraw_weight_provider                                m_overdraw_weight_provider;
     uint64_t                                                m_overdraw_weight_serial{0};

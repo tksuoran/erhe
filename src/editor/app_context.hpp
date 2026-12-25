@@ -30,6 +30,7 @@ namespace erhe::scene_renderer {
     class Scene_pass_resources;
     class Content_wide_line_renderer;
     class Forward_renderer;
+    class Indirect_light_binding;
     class Mesh_memory;
     class Program_interface;
     class Cull_frame_registry;
@@ -317,6 +318,9 @@ public:
     // time of the frame being rendered (the selection outline pulse). Time
     // itself advances in M1 of the next frame while R runs.
     int64_t                                 render_phase_host_system_time_ns{0};
+    // Render phase (R) state: the lightmap and probe volume of the frame being rendered, for the Render_context of a
+    // view that R draws. The main thread's previews have none.
+    const erhe::scene_renderer::Indirect_light_binding* render_phase_indirect_light{nullptr};
     // Main thread, prepare phase (or outside the frame loop): joins the
     // render phase still in flight, as the next kick would, so a standalone
     // submit (record + submit + Device::wait_idle on the main thread) that

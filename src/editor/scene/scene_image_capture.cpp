@@ -338,6 +338,7 @@ void Scene_image_view::pre_execute_rendergraph_node(erhe::graphics::Command_buff
             .camera_snapshot     = get_render_camera(),
             .viewport_scene_view = nullptr,
             .scene_root          = scene_root,
+            .indirect_light      = m_context.render_phase_indirect_light,
             .viewport            = m_viewport,
             .shader_debug        = m_shader_debug,
             .shader_debug_range  = m_shader_debug_range,

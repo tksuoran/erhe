@@ -1303,8 +1303,8 @@ public:
 
     // Diagnostics: how many times the color environment changed (each change
     // re-resolves every color list) and how many lazy resolutions happened.
-    [[nodiscard]] auto get_color_environment_change_count() const -> std::size_t { return m_color_environment_change_count; }
-    [[nodiscard]] auto get_lazy_resolution_count         () const -> std::size_t { return m_lazy_resolution_count; }
+    [[nodiscard]] auto get_color_environment_change_count() const -> std::size_t;
+    [[nodiscard]] auto get_lazy_resolution_count         () const -> std::size_t;
     [[nodiscard]] auto get_material_change_count         () const -> std::size_t { return m_material_change_count; }
     // Record maintenance counters: objects whose records were rewritten by
     // the transform hook / refresh hook / joint slot sync (publish).
@@ -2144,6 +2144,8 @@ private:
     std::vector<Draw_list_object_id>                                 m_lod_capture_objects;
     std::optional<uint64_t>                                          m_lod_capture_target_frame;
     Lod_level_capture                                                m_lod_capture{};
+    void count_lazy_resolution();
+    mutable std::mutex                                               m_resolution_counters_mutex; // the two counts below: the render phase writes, the main thread reads
     std::size_t                                                      m_color_environment_change_count{0};
     std::size_t                                                      m_lazy_resolution_count{0};
 

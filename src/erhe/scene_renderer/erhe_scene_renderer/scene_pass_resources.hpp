@@ -37,6 +37,23 @@ namespace erhe::scene_renderer {
 
 class Program_interface;
 
+// The lightmap atlas and the probe volume (doc/editor/ddgi.md) that standard.frag samples. The thread that records
+// the pass owns the object; it keeps the textures alive until the pass is recorded.
+class Indirect_light_binding
+{
+public:
+    std::shared_ptr<erhe::graphics::Texture> lightmap_texture;        // null: no lightmap
+    bool                                     lightmap_bicubic{true};  // B-spline reconstruction, else bilinear
+    Ddgi_parameters                          ddgi{};                  // default constructed: no probe volume
+    std::shared_ptr<erhe::graphics::Texture> ddgi_irradiance_texture;
+    std::shared_ptr<erhe::graphics::Texture> ddgi_distance_texture;
+    std::shared_ptr<erhe::graphics::Texture> ddgi_probe_data_texture;
+};
+
+// The USE_DDGI and USE_LIGHTMAP axes of a pass with this binding (null: neither).
+[[nodiscard]] auto has_ddgi    (const Indirect_light_binding* binding) -> bool;
+[[nodiscard]] auto has_lightmap(const Indirect_light_binding* binding) -> bool;
+
 // Everything a pass needs that does not depend on how its draws are produced.
 // Filled by the caller and consumed by Scene_pass_resources::begin_pass();
 // re-bucketed mesh spans, cached draw lists and bare fullscreen triangles all
@@ -60,6 +77,8 @@ public:
     float                                                              exposure         {1.0f};
     const glm::vec3                                                    ambient_light    {0.0f};
     const Light_projections*                                           light_projections{nullptr};
+    // Null: the pass has no lightmap and no probe volume (previews, depth and id passes).
+    const Indirect_light_binding*                                      indirect_light   {nullptr};
     // Slot in light_projections (Light_projection_transforms::index) whose
     // visibility Shader_debug::shadow_visibility shows. Set per render by the
     // request that wants a specific light (render_scene_image); 0 otherwise.
@@ -106,8 +125,7 @@ public:
 };
 
 // The per-pass environment resources of the standard.{vert,frag} shader pair:
-// the buffers and the texture heap a pass must update and bind before any draw,
-// plus the lightmap / DDGI state those binds and the shader-variant keys read.
+// the buffers and the texture heap a pass must update and bind before any draw.
 //
 // Nothing here knows how the draws are produced. That is the point: the
 // bucket path (Forward_renderer::render), the draw-list path
@@ -168,45 +186,8 @@ public:
     ) -> Pass_state;
     void end_pass(Pass_state& state, erhe::graphics::Render_command_encoder& render_encoder);
 
-    // Baked lightmap atlas sampled by standard.frag through s_lightmap
-    // (doc/editor/lightmap_baking.md phase 5). Null binds the black fallback
-    // and turns the USE_LIGHTMAP variant axis off, so no draw compiles the
-    // lightmap path; with an atlas, per-primitive lightmap_scale_offset gates
-    // sampling per draw.
-    void set_lightmap_texture(const std::shared_ptr<erhe::graphics::Texture>& texture) { m_lightmap_texture = texture; }
-    // Viewport lightmap filtering: bicubic B-spline reconstruction when
-    // true (the default), plain bilinear when false.
-    void set_lightmap_bicubic(const bool enabled) { m_lightmap_bicubic = enabled; }
-
-    // DDGI probe volume sampled by standard.frag (doc/editor/ddgi.md phase 6).
-    // A default-constructed Ddgi_parameters (or null textures) means no
-    // volume: the USE_DDGI variant axis stays off and the flat ambient term
-    // is used, exactly as before DDGI existed.
-    void set_ddgi(
-        const Ddgi_parameters&                          parameters,
-        const std::shared_ptr<erhe::graphics::Texture>& irradiance_texture,
-        const std::shared_ptr<erhe::graphics::Texture>& distance_texture,
-        const std::shared_ptr<erhe::graphics::Texture>& probe_data_texture
-    )
-    {
-        m_ddgi                    = parameters;
-        m_ddgi_irradiance_texture = irradiance_texture;
-        m_ddgi_distance_texture   = distance_texture;
-        m_ddgi_probe_data_texture = probe_data_texture;
-    }
-    void clear_ddgi()
-    {
-        m_ddgi = Ddgi_parameters{};
-        m_ddgi_irradiance_texture.reset();
-        m_ddgi_distance_texture  .reset();
-        m_ddgi_probe_data_texture.reset();
-    }
-
-    // Read by the shader-variant key derivation in the owning renderer, which
-    // must select the USE_DDGI / lightmap axes from the same state begin_pass()
-    // binds.
-    [[nodiscard]] auto get_ddgi            () const -> const Ddgi_parameters& { return m_ddgi; }
-    [[nodiscard]] auto get_lightmap_bicubic() const -> bool                   { return m_lightmap_bicubic; }
+    // The light buffer of a pass with its shadow, lightmap and probe volume textures (fallbacks for what it lacks).
+    [[nodiscard]] auto update_and_bind_lights(const Base_render_parameters& base) -> Light_buffer_ranges;
 
     // The buffers, for the parts of a pass that are not the prologue: filling
     // per-primitive ranges, binding the per-light control buffer, and the
@@ -218,10 +199,6 @@ public:
     // The set a pass would bind for the given source: the source itself, or
     // the shared empty set when it is null.
     [[nodiscard]] auto resolve_material_source(Material_set* material_source) -> Material_set&;
-    [[nodiscard]] auto get_lightmap_texture         () const -> erhe::graphics::Texture* { return m_lightmap_texture.get(); }
-    [[nodiscard]] auto get_ddgi_irradiance_texture  () const -> erhe::graphics::Texture* { return m_ddgi_irradiance_texture.get(); }
-    [[nodiscard]] auto get_ddgi_distance_texture    () const -> erhe::graphics::Texture* { return m_ddgi_distance_texture.get(); }
-    [[nodiscard]] auto get_ddgi_probe_data_texture  () const -> erhe::graphics::Texture* { return m_ddgi_probe_data_texture.get(); }
 
 private:
     erhe::graphics::Device&                       m_graphics_device;
@@ -236,12 +213,6 @@ private:
     // persistence only for as long as that heap keeps the allocation, so the
     // two are reset and rewritten together in the one place either is written.
     Material_set&                                 m_empty_material_set;
-    std::shared_ptr<erhe::graphics::Texture>      m_lightmap_texture;
-    Ddgi_parameters                               m_ddgi{};
-    std::shared_ptr<erhe::graphics::Texture>      m_ddgi_irradiance_texture;
-    std::shared_ptr<erhe::graphics::Texture>      m_ddgi_distance_texture;
-    std::shared_ptr<erhe::graphics::Texture>      m_ddgi_probe_data_texture;
-    bool                                          m_lightmap_bicubic{true};
 };
 
 } // namespace erhe::scene_renderer

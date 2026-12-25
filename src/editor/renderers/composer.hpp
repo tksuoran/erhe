@@ -141,7 +141,8 @@ public:
 
     void imgui();
 
-    // TODO Move to children
+    // Held by the render phase while it reads the passes, and by the main thread while it edits them (imgui()).
+    // The main thread reads them without it: nothing else writes them.
     ERHE_PROFILE_MUTEX(std::mutex,                 mutex);
     std::vector<std::shared_ptr<Composition_pass>> composition_passes;
 

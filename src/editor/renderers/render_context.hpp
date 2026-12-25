@@ -10,6 +10,7 @@
 #include "erhe_scene_renderer/draw_list.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
 
+#include <cstdint>
 #include <memory>
 #include <span>
 
@@ -27,6 +28,7 @@ namespace erhe::scene {
 }
 namespace erhe::scene_renderer {
     class Draw_list_scene;
+    class Indirect_light_binding;
 }
 
 struct Viewport_config;
@@ -93,6 +95,11 @@ public:
     // phase); null for the other views (previews, scene images, headset),
     // whose consumers read the live state on the thread that renders them.
     const Viewport_render_state*            render_state       {nullptr};
+    // Time::get_host_system_time_ns() of the frame, for a context whose passes prepare where they render
+    // (composer_prepared is null): App_context::render_phase_host_system_time_ns in the render phase.
+    int64_t                                 host_system_time_ns{0};
+    // App_context::render_phase_indirect_light in the render phase; null for the previews.
+    const erhe::scene_renderer::Indirect_light_binding* indirect_light{nullptr};
     erhe::math::Viewport                    viewport           {0, 0, 0, 0};
     erhe::scene_renderer::Shader_debug      shader_debug       {erhe::scene_renderer::Shader_debug::none};
     // Light slot Shader_debug::shadow_visibility shows

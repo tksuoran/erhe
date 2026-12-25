@@ -407,7 +407,7 @@ auto get_color_view_parameters(const Render_context& context) -> erhe::scene_ren
 
 void Composition_pass::render_immediate(const Render_context& context, const Composition_pass_views* const pass_views)
 {
-    prepare(context, context.app_context.render_phase_host_system_time_ns, m_immediate_prepared);
+    prepare(context, context.host_system_time_ns, m_immediate_prepared);
     m_immediate_prepared.cull_view         = erhe::scene_renderer::Cull_view::none;
     m_immediate_prepared.command_selection = erhe::scene_renderer::Command_selection_id::none;
     // The views the context's pre-execute hook registered for this pass
@@ -678,6 +678,7 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                     .exposure          = exposure,
                     .ambient_light     = scene_render_settings.ambient_light,
                     .light_projections = context.scene_view.get_light_projections(),
+                    .indirect_light    = context.indirect_light,
                     .shadow_debug_light_index = context.shadow_debug_light_index,
                     .shader_debug_range = context.shader_debug_range,
                     .joint_poses       = scene_root->get_render_joint_poses(context.app_context.graphics_device->get_frame_index()),
@@ -765,6 +766,7 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                 .exposure          = exposure,
                 .ambient_light     = scene_render_settings.ambient_light,
                 .light_projections = context.scene_view.get_light_projections(),
+                .indirect_light    = context.indirect_light,
                 .shadow_debug_light_index = context.shadow_debug_light_index,
                 .shader_debug_range = context.shader_debug_range,
                 .joint_poses       = scene_root->get_render_joint_poses(context.app_context.graphics_device->get_frame_index()),

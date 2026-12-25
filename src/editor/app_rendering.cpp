@@ -167,7 +167,6 @@ public:
         // The fill passes' environment (one preset read, get_color_pass_preset_axes()), with the axes the
         // lit SDF key forces off left off: specular anti-aliasing, flat draw color, overdraw.
         const Color_pass_preset_axes preset_axes = get_color_pass_preset_axes(context);
-        erhe::scene_renderer::Scene_pass_resources& pass_resources = context.app_context.forward_renderer->get_pass_resources();
         const erhe::scene_renderer::Shader_key environment_key = erhe::scene_renderer::make_environment_key(
             erhe::scene_renderer::Color_pass_environment{
                 .light_partition     = (light_projections != nullptr) ? light_projections->light_partition : erhe::scene_renderer::Light_layer_partition{},
@@ -177,8 +176,8 @@ public:
                 .shadow_technique    = preset_axes.shadow_technique,
                 .shadow_depth_bits   = preset_axes.shadow_depth_bits,
                 .fp16_paths          = preset_axes.fp16_paths,
-                .ddgi_enabled        = pass_resources.get_ddgi().is_valid(),
-                .lightmap_enabled    = (pass_resources.get_lightmap_texture() != nullptr),
+                .ddgi_enabled        = erhe::scene_renderer::has_ddgi(context.indirect_light),
+                .lightmap_enabled    = erhe::scene_renderer::has_lightmap(context.indirect_light),
                 .shadow_tint_enabled = (light_projections != nullptr) && light_projections->has_shadow_tint()
             }
         );
@@ -191,6 +190,7 @@ public:
                 .exposure                 = exposure,
                 .ambient_light            = settings.ambient_light,
                 .light_projections        = light_projections,
+                .indirect_light           = context.indirect_light,
                 .shadow_debug_light_index = context.shadow_debug_light_index,
                 .shader_debug_range       = context.shader_debug_range,
                 // The forward set, whose slots the draws carry, whichever path the fill passes take.

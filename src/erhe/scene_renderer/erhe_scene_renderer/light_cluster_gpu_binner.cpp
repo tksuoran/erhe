@@ -400,6 +400,7 @@ void Light_cluster_gpu_binner::dispatch(
                         read_bytes
                     );
                 }
+                command_buffer.buffer_barrier(*range->get_buffer()->get_buffer(), Buffer_usage_flag_bit_mask::transfer_dst, Buffer_usage_flag_bit_mask::host_read);
                 m_graphics_device.add_completion_handler(
                     [check = m_check, range, generation = check_generation.value(), view_index, target]() {
                         const std::span<std::byte> gpu_data = range->get_span();

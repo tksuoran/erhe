@@ -6,6 +6,7 @@ add_executable(${_target}
     # are pure glm math over erhe::math::Aabb.
     ${CMAKE_CURRENT_SOURCE_DIR}/../probe_grid.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../radiance_cascades_layout.cpp
+    test_indirect_light_changes.cpp
     test_radiance_cascades_layout.cpp
 )
 

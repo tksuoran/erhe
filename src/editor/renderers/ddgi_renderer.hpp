@@ -10,7 +10,6 @@
 #include "erhe_graphics/sampler.hpp"
 #include "erhe_graphics/shader_resource.hpp"
 #include "erhe_math/aabb.hpp"
-#include "erhe_message_bus/message_bus.hpp"
 #include "erhe_scene_renderer/light_buffer.hpp"
 
 #include <glm/glm.hpp>
@@ -55,7 +54,6 @@ struct Ddgi_config;
 namespace editor {
 
 class App_context;
-class App_message_bus;
 class Render_context;
 class Ray_trace_slot;
 class Scene_root;
@@ -179,7 +177,6 @@ public:
         erhe::graphics::Device&                  graphics_device,
         erhe::graphics::Command_buffer&          init_command_buffer,
         App_context&                             context,
-        App_message_bus&                         app_message_bus,
         erhe::scene_renderer::Program_interface& program_interface,
         erhe::scene_renderer::Mesh_memory&       mesh_memory,
         Producer_selection                       selection
@@ -200,8 +197,8 @@ public:
     // textures, the grid and the pass timings; selecting leaves the refit to
     // the next tick. The change reaches the render phase only as the frame's
     // settings copy, so this compares the copy with what the previous frame
-    // applied.
-    void               apply_frame_settings();
+    // applied. changes are those of the frame's scene copies.
+    void               apply_frame_settings(const Indirect_light_changes& changes);
 
     // Render phase: the probe atlases the ticks create and replace. The main
     // thread shows them through get_texture_reference().
@@ -526,9 +523,6 @@ private:
     // allocation and by the change messages (doc/editor/ddgi.md "History
     // reset").
     Temporal_history                                                m_history{};
-    erhe::message_bus::Subscription<Mesh_geometry_changed_message>  m_mesh_geometry_changed_subscription;
-    erhe::message_bus::Subscription<Items_removed_message>          m_items_removed_subscription;
-    erhe::message_bus::Subscription<Scene_lighting_changed_message> m_scene_lighting_changed_subscription;
     // The probe trace samples the previous field at hits (bounces multi):
     // user binding points of the irradiance and distance atlas samplers.
     uint32_t                                                        m_trace_irradiance_binding_point{0};

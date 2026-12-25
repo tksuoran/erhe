@@ -872,6 +872,7 @@ void Draw_list_scene::dispatch_gpu_cull_views(const uint64_t frame_index, erhe::
                     mask_bytes
                 );
             }
+            command_buffer.buffer_barrier(*readback->get_buffer()->get_buffer(), Buffer_usage_flag_bit_mask::transfer_dst, Buffer_usage_flag_bit_mask::host_read);
             {
                 const std::lock_guard<std::mutex> lock{m_gpu_cull_check->mutex};
                 m_gpu_cull_check->dispatch_count = 1;
@@ -892,6 +893,7 @@ void Draw_list_scene::dispatch_gpu_cull_views(const uint64_t frame_index, erhe::
                         mask_bytes
                     );
                 }
+                command_buffer.buffer_barrier(*culled_readback->get_buffer()->get_buffer(), Buffer_usage_flag_bit_mask::transfer_dst, Buffer_usage_flag_bit_mask::host_read);
                 {
                     const std::lock_guard<std::mutex> lock{m_gpu_cull_check->mutex};
                     ++m_gpu_cull_check->pending_reads;
@@ -927,6 +929,7 @@ void Draw_list_scene::dispatch_gpu_cull_views(const uint64_t frame_index, erhe::
                         lod_region_slot.region_bytes
                     );
                 }
+                command_buffer.buffer_barrier(*lod_readback->get_buffer()->get_buffer(), Buffer_usage_flag_bit_mask::transfer_dst, Buffer_usage_flag_bit_mask::host_read);
                 {
                     const std::lock_guard<std::mutex> lock{m_gpu_cull_check->mutex};
                     ++m_gpu_cull_check->pending_reads;
@@ -962,6 +965,7 @@ void Draw_list_scene::dispatch_gpu_cull_views(const uint64_t frame_index, erhe::
                         mask_bytes
                     );
                 }
+                command_buffer.buffer_barrier(*pvs_readback->get_buffer()->get_buffer(), Buffer_usage_flag_bit_mask::transfer_dst, Buffer_usage_flag_bit_mask::host_read);
                 {
                     const std::lock_guard<std::mutex> lock{m_gpu_cull_check->mutex};
                     ++m_gpu_cull_check->pending_reads;
@@ -1687,6 +1691,7 @@ void Draw_list_scene::generate_gpu_commands(
             Blit_command_encoder blit = device.make_blit_command_encoder(command_buffer);
             blit.copy_from_buffer(count_buffer_object, m_gpu_count_byte_offset, readback.buffer.get(), 0, count_bytes);
         }
+        command_buffer.buffer_barrier(*readback.buffer, Buffer_usage_flag_bit_mask::transfer_dst, Buffer_usage_flag_bit_mask::host_read);
         readback.byte_count  = count_bytes;
         readback.frame_index = frame_index;
         readback.view_count  = view_count;
@@ -1801,6 +1806,7 @@ void Draw_list_scene::record_gpu_command_check(
                 byte_count
             );
         }
+        command_buffer.buffer_barrier(*readback->get_buffer()->get_buffer(), Buffer_usage_flag_bit_mask::transfer_dst, Buffer_usage_flag_bit_mask::host_read);
         device.add_completion_handler(
             [check = m_gpu_cull_check, readback, check_generation, target]() {
                 const std::span<std::byte> gpu_data = readback->get_span();
@@ -2230,6 +2236,7 @@ void Draw_list_scene::record_lod_level_readback(const uint64_t frame_index, erhe
         blit.copy_from_buffer(region_slot.buffer.get(), region_slot.region_bytes, readback.buffer.get(), 0, change_bytes);
         blit.copy_from_buffer(region_slot.buffer.get(), 0, readback.buffer.get(), change_bytes, region_slot.region_bytes);
     }
+    command_buffer.buffer_barrier(*readback.buffer, Buffer_usage_flag_bit_mask::transfer_dst, Buffer_usage_flag_bit_mask::host_read);
     readback.byte_count          = byte_count;
     readback.frame_index         = frame_index;
     readback.entry_count         = region_slot.entry_count;

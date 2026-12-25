@@ -224,7 +224,7 @@ void Composer::add_immediate_cull_views(
         if ((cull_view == erhe::scene_renderer::Cull_view::none) || !is_drawn_for_content(composition_pass, context.content)) {
             continue;
         }
-        composition_pass.prepare(context, context.app_context.render_phase_host_system_time_ns, s_gating, Composition_prepare_scope::gating_only);
+        composition_pass.prepare(context, context.host_system_time_ns, s_gating, Composition_prepare_scope::gating_only);
         if (s_gating.result != Composition_pass_result::submitted) {
             continue;
         }
@@ -258,8 +258,7 @@ void Composer::add_immediate_cull_views(
 void Composer::prepare(const Render_context& context, const int64_t host_system_time_ns, Composer_prepared& out)
 {
     ERHE_PROFILE_FUNCTION();
-
-    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{mutex};
+    erhe::utility::Thread_roles::assert_main_thread(); // reads without the mutex
 
     if (out.passes.size() != composition_passes.size()) {
         out.passes.resize(composition_passes.size());

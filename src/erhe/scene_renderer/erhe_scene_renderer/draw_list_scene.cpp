@@ -2451,6 +2451,24 @@ auto Draw_list_scene::get_resolutions(const std::size_t draw_list_index, const D
     return resolutions;
 }
 
+auto Draw_list_scene::get_color_environment_change_count() const -> std::size_t
+{
+    const std::lock_guard<std::mutex> lock{m_resolution_counters_mutex};
+    return m_color_environment_change_count;
+}
+
+auto Draw_list_scene::get_lazy_resolution_count() const -> std::size_t
+{
+    const std::lock_guard<std::mutex> lock{m_resolution_counters_mutex};
+    return m_lazy_resolution_count;
+}
+
+void Draw_list_scene::count_lazy_resolution()
+{
+    const std::lock_guard<std::mutex> lock{m_resolution_counters_mutex};
+    ++m_lazy_resolution_count;
+}
+
 void Draw_list_scene::set_color_environment(const Color_pass_environment& environment)
 {
     // Compared by key: the resolutions depend on the key only, and in
@@ -2462,7 +2480,10 @@ void Draw_list_scene::set_color_environment(const Color_pass_environment& enviro
     }
     m_color_environment_key = environment_key;
     m_color_environment_set = true;
-    ++m_color_environment_change_count;
+    {
+        const std::lock_guard<std::mutex> lock{m_resolution_counters_mutex};
+        ++m_color_environment_change_count;
+    }
     // R18/R21: only cached resolutions change - never list contents.
     for (Draw_list_resolutions& resolutions : m_resolutions) {
         resolutions.color.clear();
@@ -2643,7 +2664,7 @@ auto Draw_list_scene::resolve_shadow_stages(
         }
         return nullptr;
     }
-    ++m_lazy_resolution_count;
+    count_lazy_resolution();
     resolutions.shadow[slot] = stages;
     return stages;
 }
@@ -2686,7 +2707,7 @@ auto Draw_list_scene::resolve_pvs_stages(
         }
         return nullptr;
     }
-    ++m_lazy_resolution_count;
+    count_lazy_resolution();
     resolutions.pvs[slot] = stages;
     return stages;
 }
@@ -4437,7 +4458,7 @@ auto Draw_list_scene::draw_color(const Draw_color_parameters& parameters) -> Dra
                 parameters.sub_variant
             );
             if (resolutions.color.size() != resolution_count_before) {
-                ++m_lazy_resolution_count;
+                count_lazy_resolution();
             }
             if (stages == nullptr) {
                 continue;

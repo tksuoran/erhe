@@ -214,7 +214,10 @@ constructed after the parts it drives:
   present-wait id, frame number, host times, fixed-step dt, the OpenXR
   `Frame_timing`) and M2 (the upload command buffer, `should_render`, the
   `Frame_begin_info`, the window size, the lightmap atlas binding, the ray
-  trace switch, the scene the indirect diffuse producers tick on). Fixed
+  trace switch, the scene the indirect diffuse producers tick on, and the
+  scene changes since the last packet that those producers react to,
+  `Indirect_light_changes`, collected from the message bus by
+  `Indirect_light_change_tracker`). Fixed
   size; one instance owned by `Editor`, rewritten each frame; `kick()`
   copies it, so M1 of the next frame rewrites the editor's copy while R
   renders from `Render_thread`'s.
@@ -229,8 +232,9 @@ constructed after the parts it drives:
   M1; with pipelining `Editor::kick_frame()` first joins the frame kicked by
   the previous `frame()` (`join()`) and accounts it (`on_frame_joined()`),
   so the join reads R's objects (the GPU timers the Performance window
-  samples) while no R runs. In inline mode `kick()` runs R on the calling
-  thread.
+  samples) while no R runs. Between the join and the kick the shader monitor
+  reloads edited shader stages, which both threads read. In inline mode
+  `kick()` runs R on the calling thread.
 - `publish_draw_data(frame_number)` / `wait_for_draw_data(frame_number)`:
   the ImGui handoff. M3 publishes once every host's draw data is copied
   (`Imgui_windows::end_frame`); each ImGui host node in R waits, through
@@ -323,6 +327,11 @@ new code.
   work"). `current_command_buffer` is null in M3 and
   `Thread_roles::assert_command_recording_allowed` refuses the main thread
   there, so a window that still records aborts instead of racing R.
+- **The lightmap and probe field binding is a render parameter**
+  (`Base_render_parameters::indirect_light`), not state of the shared
+  renderers. R fills one `Indirect_light_binding` per frame, which owns its
+  textures, and its scene views point at it; the previews of M2 pass none and
+  are lit by the ambient light.
 - **Requests from the main thread into R go under a mutex** (the DDGI probe
   state request, the radiance cascades preview request, the MCP diagnostics
   that hand a request to R and read the answer once the frame retired on
@@ -540,8 +549,7 @@ for frames 1 to 12; run scripts wait for frame 12.
   dependent; pre-existing). The standalone main-thread submits outside the
   lightmap baker and streamer (`Texture_renderer::render_and_read`,
   the mesh pool read) and the windowed capture path are unaudited for the
-  pipelined schedule; `Scene_pass_resources` state set in R (lightmap
-  texture, bicubic, DDGI) may be read by previews rendered in M2.
+  pipelined schedule.
 - **Allocation follow-ups.** `Vulkan_submit_info` holds four vectors built
   per `submit_command_buffers` call (two submits per frame now);
   `Device_impl::ensure_device_frame_slot` has no callers;
