@@ -185,6 +185,10 @@ public:
     // have their instances refreshed.
     auto reload(const std::filesystem::path& path) -> bool;
 
+    // Why a tree cannot be written as this glTF file: it holds an instance of the file, directly or through
+    // other files, and glTF 2.1 prohibits the cycle. Empty when it can.
+    [[nodiscard]] auto get_self_reference_refusal(const erhe::scene::Node& root_node, const std::filesystem::path& gltf_path) const -> std::string;
+
     [[nodiscard]] auto get_prefabs() const -> const std::map<Prefab_key, std::shared_ptr<Prefab>>&;
 
     // True when a loaded template supplies `material`, or supplies the

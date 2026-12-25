@@ -3937,6 +3937,11 @@ void Operations::export_gltf_to(const std::filesystem::path& requested_path)
     save_scene_geometry_group_edits(m_context, *scene_root);
     m_context.geometry_graph_window->wait_for_evaluation(*scene_root); // the file holds the meshes of the edits
 
+    if (const std::string refusal = m_context.prefab_library->get_self_reference_refusal(*root_node, path); !refusal.empty()) {
+        log_operations->error("glTF export of '{}' refused: {}", erhe::file::to_string(path), refusal);
+        return;
+    }
+
     // A .gltf is text with its buffer in <stem>.bin; anything else a .glb.
     const bool binary = path.extension() != std::filesystem::path{".gltf"};
     const erhe::scene::Physics_description physics_data = build_physics_description(scene, scene_root->get_content_library().get());

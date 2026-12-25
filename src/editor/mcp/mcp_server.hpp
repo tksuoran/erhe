@@ -34,7 +34,8 @@
 struct ImGuiContext;
 
 namespace httplib {
-    class Server;
+    struct Request;
+    struct Response;
 }
 
 namespace erhe::geometry { enum class Weld_action : unsigned int; }
@@ -69,6 +70,7 @@ namespace erhe::scene_renderer {
 
 namespace editor {
 
+class Mcp_http_server;
 enum class Normal_command : unsigned int;
 
 enum class Prepare_target : unsigned int; // parsers/gltf.hpp
@@ -180,6 +182,7 @@ private:
 
     // JSON-RPC handlers. The id parameter is the request id echoed verbatim
     // (string, number or null) - see make_jsonrpc_response.
+    void handle_rpc       (const httplib::Request& req, httplib::Response& res);
     auto handle_initialize(const nlohmann::json& id, const nlohmann::json& params) -> std::string;
     auto handle_tools_list(const nlohmann::json& id) -> std::string;
     auto handle_tools_call(const nlohmann::json& id, const std::string& tool_name, const nlohmann::json& arguments) -> std::string;
@@ -894,15 +897,14 @@ private:
     // ~Mcp_server so the m_http_server / m_server_thread pair cannot
     // be observed in a half-torn-down state.
     std::mutex                       m_lifecycle_mutex;
-    std::unique_ptr<httplib::Server> m_http_server;
+    std::unique_ptr<Mcp_http_server> m_http_server;
     std::thread                      m_server_thread;
     std::atomic<bool>                m_running{false};
 
-    // Bearer token loaded from $HOME/.agents/erhe_mcp_token (file
-    // mode 0600 on POSIX). Empty when auth is disabled (the token
-    // file is missing). When set, every /mcp request must present
-    // Authorization: Bearer <m_auth_token>.
+    // Empty when no token file is configured; otherwise every /mcp request presents it (load_auth_token()).
     std::string                      m_auth_token;
+    // Why the configured token file cannot be used; start() then refuses.
+    std::string                      m_auth_token_error;
 
     // Maximum HTTP payload size (in bytes) accepted by httplib's POST
     // parser. Requests larger than this are rejected by httplib with
@@ -950,6 +952,16 @@ private:
     [[nodiscard]] static auto start_unless_stalled(Request_progress& progress, std::chrono::steady_clock::time_point now) -> bool;
     static void end_running(Request_progress& progress);
     void mark_current_request_progress();
+    // Ends what the request left behind for its later passes; for a request that gets no further pass.
+    void abandon_request(const Queued_request& request);
+    // Drops the remaining events and releases the buttons and keys the gesture holds.
+    void end_input_gesture_early();
+    // Injects one event and follows it in m_input_pointer_state.
+    void inject_tracked_input_event(const erhe::window::Input_event& event);
+    // Answers a request that waits or steps without running it.
+    void refuse_request (Queued_request& request, const std::string& reason);
+    // stop(): answers every request nothing processes any more.
+    void settle_all_requests();
     std::mutex                                       m_queue_mutex;
     std::vector<std::unique_ptr<Queued_request>>     m_request_queue;
     // True once process_queued_requests() has run: the main loop is
@@ -959,6 +971,8 @@ private:
     // the first frame and a client that treats "listening" as "ready"
     // has its first calls expire. Guarded by m_queue_mutex.
     bool                                             m_serving{false};
+    // Set by stop(): no request is queued any more. Guarded by m_queue_mutex.
+    bool                                             m_stopping{false};
 
     // One-frame request deferral (main thread only, no lock needed). A
     // handler that needs the editor to render a frame before it can produce
@@ -970,6 +984,8 @@ private:
     // requests. The k_request_timeout expiry check bounds repeated deferral
     // (e.g. a minimized window that never renders).
     bool                                             m_defer_current_request{false};
+    // A call of a batch is dispatched: it cannot wait for a later frame.
+    bool                                             m_batch_running{false};
     std::vector<std::unique_ptr<Queued_request>>     m_deferred_requests;
     // The request being dispatched (main thread only): lets a deferring
     // handler tell its own re-run from a new call of the same tool.

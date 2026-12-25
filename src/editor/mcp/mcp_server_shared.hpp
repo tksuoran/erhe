@@ -97,6 +97,12 @@ auto make_json_content(const json& data) -> json;
 // Error result for tools/call: a text content block with isError set.
 auto make_error_content(const std::string& message) -> std::string;
 
+// Reads args[key] into io_value, which stays when the key is missing. Returns why it is refused, else an empty string.
+[[nodiscard]] auto read_integer(const json& args, const char* key, int min_value, int max_value, int& io_value) -> std::string;
+
+// The most frames a drag or a wait takes.
+inline constexpr int c_max_request_frames = 3600;
+
 // Why a tool that moves bodies refuses the scene: it does not play (doc/editor/physics.md "Bodies of a stopped scene"); else empty.
 [[nodiscard]] auto get_stopped_scene_refusal(const Scene_root& scene_root) -> std::string;
 
@@ -313,17 +319,6 @@ auto schema_no_args() -> json;
 auto schema_scene_name() -> json;
 
 auto schema_scene_and_item(const char* item_key, const char* item_desc) -> json;
-
-// Returns the path named by ERHE_MCP_TOKEN_FILE when set, else
-// $HOME/.agents/erhe_mcp_token (or %USERPROFILE%\.agents\... on Windows).
-// The directory is not created here; the file is optional.
-auto auth_token_path() -> std::filesystem::path;
-
-// Returns the trimmed file contents, or an empty string if the file
-// is missing or unreadable. On POSIX the file must be mode 0600
-// (owner read/write only); other modes are refused with a warning so
-// a world-readable token is not picked up silently.
-auto load_auth_token() -> std::string;
 
 // Constant-time comparison so the response timing does not reveal how
 // far the first mismatch was. Both inputs are short opaque tokens; the

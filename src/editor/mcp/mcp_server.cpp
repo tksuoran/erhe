@@ -2,6 +2,9 @@
 // Split out of mcp_server.cpp; shares helpers via mcp_server_shared.hpp.
 
 #include "mcp/mcp_server.hpp"
+#include "mcp/mcp_auth_token.hpp"
+#include "mcp/mcp_http_server.hpp"
+#include "json_read.hpp"
 #include "scene/scene_save_service.hpp"
 #include "mcp/mcp_server_shared.hpp"
 
@@ -18,6 +21,7 @@
 #include "config/generated/ray_trace_config.hpp"
 #include "editor_log.hpp"
 #include "operations/operation_stack.hpp"
+#include "physics/physics_tool.hpp"
 #include "renderers/ddgi_renderer.hpp"
 #include "renderers/indirect_diffuse.hpp"
 #include "renderers/radiance_cascades_renderer.hpp"
@@ -25,6 +29,7 @@
 #include "scene/scene_id_capture.hpp"
 #include "scene/scene_image_capture.hpp"
 #include "scene/scene_root.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "erhe_commands/commands.hpp"
 #include "erhe_graphics/gpu_timer.hpp"
@@ -67,6 +72,19 @@ using namespace mcp_server_detail;
 
 namespace {
 
+// parse_json() limits the depth.
+[[nodiscard]] auto contains_nul(const json& value) -> bool
+{
+    if (value.is_string()) {
+        return value.get_ref<const std::string&>().find('\0') != std::string::npos;
+    }
+    if (value.is_object()) {
+        return std::any_of(value.items().begin(), value.items().end(), [](const auto& item) {
+            return (item.key().find('\0') != std::string::npos) || contains_nul(item.value());
+        });
+    }
+    return value.is_array() && std::any_of(value.begin(), value.end(), [](const json& element) { return contains_nul(element); });
+}
 
 } // anonymous namespace
 
@@ -94,14 +112,24 @@ Mcp_server::Mcp_server(
         }
     }
 
-    m_auth_token = load_auth_token();
-    if (m_auth_token.empty()) {
-        log_mcp->warn(
-            "MCP server: no bearer token loaded (write a secret to ~/.agents/erhe_mcp_token "
-            "with mode 0600, or name a token file in ERHE_MCP_TOKEN_FILE, to require Authorization: Bearer)"
-        );
-    } else {
-        log_mcp->info("MCP server: bearer-token auth enabled");
+    Auth_token auth_token = load_auth_token();
+    switch (auth_token.state) {
+        case Auth_token_state::none: {
+            log_mcp->warn(
+                "MCP server: no bearer token configured (write a secret to ~/.agents/erhe_mcp_token "
+                "with mode 0600, or name a token file in ERHE_MCP_TOKEN_FILE, to require Authorization: Bearer)"
+            );
+            break;
+        }
+        case Auth_token_state::loaded: {
+            m_auth_token = std::move(auth_token.token);
+            log_mcp->info("MCP server: bearer-token auth enabled");
+            break;
+        }
+        case Auth_token_state::unusable: {
+            m_auth_token_error = std::move(auth_token.message);
+            break;
+        }
     }
 }
 
@@ -131,6 +159,11 @@ void Mcp_server::start()
         return;
     }
 
+    if (!m_auth_token_error.empty()) {
+        log_mcp->error("MCP server: not started, {}", m_auth_token_error);
+        return;
+    }
+
     log_mcp->info("MCP server: starting on port {}", m_port);
 
     refresh_tool_list();
@@ -150,7 +183,7 @@ void Mcp_server::start()
     const int     preferred_port     = m_port;
     int           bound_port         = -1;
     for (int candidate = preferred_port; candidate < (preferred_port + k_port_retry_count); ++candidate) {
-        m_http_server = std::make_unique<httplib::Server>();
+        m_http_server = std::make_unique<Mcp_http_server>();
         m_http_server->set_payload_max_length(k_max_payload_bytes);
         // The port scan below relies on bind() FAILING on a port another
         // editor is LISTENing on; httplib's default socket options break
@@ -193,8 +226,14 @@ void Mcp_server::start()
         log_mcp->warn("MCP server: port {} unavailable; bound to {} instead", preferred_port, bound_port);
     }
 
+    {
+        const std::lock_guard<std::mutex> queue_lock{m_queue_mutex};
+        m_stopping = false;
+    }
     m_running.store(true);
     m_server_thread = std::thread{&Mcp_server::server_thread_main, this};
+    // httplib's stop() does nothing before its accept loop runs.
+    m_http_server->wait_until_ready();
 }
 
 void Mcp_server::stop()
@@ -212,8 +251,12 @@ void Mcp_server::stop()
     log_mcp->info("MCP server: stopping");
 
     m_running.store(false);
+    settle_all_requests();
     if (m_http_server) {
+        // A reply written now (that of request_exit) has this long to reach its client.
+        constexpr std::chrono::milliseconds reply_grace{1000};
         m_http_server->stop();
+        m_http_server->close_connections(reply_grace);
     }
     if (m_server_thread.joinable()) {
         m_server_thread.join();
@@ -246,69 +289,36 @@ void Mcp_server::server_thread_main()
 
 void Mcp_server::setup_routes()
 {
-    m_http_server->Post("/mcp", [this](const httplib::Request& req, httplib::Response& res) {
-        res.set_header("Content-Type", "application/json");
-
-        // Auth check first. When m_auth_token is empty (token file not
-        // present or unreadable) auth is disabled and any request is
-        // accepted; the operator gets a startup warning so disabled
-        // auth is loud rather than silent.
-        if (!m_auth_token.empty()) {
+    m_http_server->set_pre_routing_handler([this](const httplib::Request& req, httplib::Response& res) {
+        const auto refuse = [&res](const int status, const std::string& message) {
+            res.status = status;
+            res.set_header("Content-Type", "application/json");
+            res.body = make_jsonrpc_error(nullptr, -32001, message);
+            return httplib::Server::HandlerResponse::Handled;
+        };
+        const Http_refusal refusal = check_request_headers(req, m_port);
+        if (refusal.status != 0) {
+            log_mcp->warn("MCP server: request refused: {}", refusal.message);
+            return refuse(refusal.status, refusal.message);
+        }
+        if (!m_auth_token.empty() && (req.path == "/mcp")) {
             const std::optional<std::string> presented = bearer_token_from(req);
             if (!presented.has_value() || !constant_time_equal(*presented, m_auth_token)) {
-                res.status = 401;
                 res.set_header("WWW-Authenticate", "Bearer realm=\"erhe-mcp\"");
-                res.body = make_jsonrpc_error(nullptr, -32001, "Unauthorized");
-                return;
+                return refuse(401, "Unauthorized");
             }
         }
+        return httplib::Server::HandlerResponse::Unhandled;
+    });
 
-        json request;
+    m_http_server->Post("/mcp", [this](const httplib::Request& req, httplib::Response& res) {
+        res.set_header("Content-Type", "application/json");
         try {
-            request = json::parse(req.body);
-        } catch (const json::parse_error&) {
-            res.body = make_jsonrpc_error(nullptr, -32700, "Parse error");
-            return;
-        }
-
-        const std::string method = request.value("method", "");
-
-        // A request without an id is a JSON-RPC notification (the MCP client
-        // sends notifications/initialized after the initialize handshake, and
-        // may send notifications/cancelled). Notifications must not receive a
-        // response body; acknowledge with 202 Accepted per MCP streamable
-        // HTTP. Nothing here acts on notifications yet.
-        if (!request.contains("id")) {
-            log_mcp->debug("MCP server: notification '{}' acknowledged", method);
-            res.status = 202;
-            res.body.clear();
-            return;
-        }
-
-        // JSON-RPC allows the id to be a string, a number, or null, and the
-        // response must echo it with the same type. Anything else (array,
-        // object, bool) is invalid; echo null for those rather than throwing
-        // (json::type_error would surface as an opaque HTTP 500).
-        json id = request.at("id");
-        if (!id.is_string() && !id.is_number() && !id.is_null()) {
-            id = nullptr;
-        }
-
-        if (method == "initialize") {
-            res.body = handle_initialize(id, request.value("params", json::object()));
-        } else if (method == "tools/list") {
-            res.body = handle_tools_list(id);
-        } else if (method == "tools/call") {
-            const auto& params    = request.value("params", json::object());
-            const std::string tool_name = params.value("name", "");
-            const json arguments = params.value("arguments", json::object());
-            if (tool_name.empty()) {
-                res.body = make_jsonrpc_error(id, -32602, "Missing tool name in params.name");
-            } else {
-                res.body = handle_tools_call(id, tool_name, arguments);
-            }
-        } else {
-            res.body = make_jsonrpc_error(id, -32601, "Method not found: " + method);
+            handle_rpc(req, res);
+        } catch (const std::exception& e) {
+            log_mcp->error("MCP server: request handling threw: {}", e.what());
+            res.status = 200;
+            res.body   = make_jsonrpc_error(nullptr, -32603, "Internal error");
         }
     });
 
@@ -330,6 +340,63 @@ void Mcp_server::setup_routes()
     });
 }
 
+void Mcp_server::handle_rpc(const httplib::Request& req, httplib::Response& res)
+{
+    const json request = parse_json(req.body);
+    if (request.is_discarded()) {
+        res.body = make_jsonrpc_error(nullptr, -32700, "Parse error");
+        return;
+    }
+
+    // The envelope of JSON-RPC 2.0; a batch (an array) is none, as in MCP 2025-06-18.
+    const json* const id_member     = find_json(request, "id");
+    const json* const method_member = find_json(request, "method");
+    const bool        valid_id      = (id_member == nullptr) || id_member->is_string() || id_member->is_number() || id_member->is_null();
+    if ((get_json_string(request, "jsonrpc") != "2.0") || (method_member == nullptr) || !method_member->is_string() || !valid_id) {
+        const json id = ((id_member != nullptr) && valid_id) ? *id_member : json(nullptr);
+        res.body = make_jsonrpc_error(id, -32600, "Invalid Request");
+        return;
+    }
+    const std::string method = method_member->get<std::string>();
+
+    // A request without an id is a notification: 202 Accepted without a body. Nothing here acts on one.
+    if (id_member == nullptr) {
+        log_mcp->debug("MCP server: notification '{}' acknowledged", method);
+        res.status = 202;
+        res.body.clear();
+        return;
+    }
+
+    const json  id            = *id_member; // echoed with its type
+    const json* params_member = find_json(request, "params");
+    if ((params_member != nullptr) && !params_member->is_object()) {
+        res.body = make_jsonrpc_error(id, -32602, "params must be an object");
+        return;
+    }
+    const json params = (params_member != nullptr) ? *params_member : json::object();
+
+    if (method == "initialize") {
+        res.body = handle_initialize(id, params);
+    } else if (method == "tools/list") {
+        res.body = handle_tools_list(id);
+    } else if (method == "tools/call") {
+        const std::string tool_name        = get_json_string(params, "name");
+        const json* const arguments_member = find_json(params, "arguments");
+        if (tool_name.empty()) {
+            res.body = make_jsonrpc_error(id, -32602, "Missing tool name in params.name");
+        } else if ((arguments_member != nullptr) && !arguments_member->is_object()) {
+            res.body = make_jsonrpc_error(id, -32602, "params.arguments must be an object");
+        } else if (contains_nul(params)) {
+            // Names and paths go to C strings, which end there.
+            res.body = make_jsonrpc_error(id, -32602, "a string of params contains the character NUL");
+        } else {
+            res.body = handle_tools_call(id, tool_name, (arguments_member != nullptr) ? *arguments_member : json::object());
+        }
+    } else {
+        res.body = make_jsonrpc_error(id, -32601, "Method not found: " + method);
+    }
+}
+
 auto Mcp_server::handle_initialize(const json& id, const json& params) -> std::string
 {
     // Version negotiation per the MCP lifecycle spec: if the client requests
@@ -343,7 +410,7 @@ auto Mcp_server::handle_initialize(const json& id, const json& params) -> std::s
         "2024-11-05"
     };
     std::string protocol_version = k_supported_protocol_versions[0];
-    const std::string requested_version = params.value("protocolVersion", "");
+    const std::string requested_version = get_json_string(params, "protocolVersion");
     for (const char* supported : k_supported_protocol_versions) {
         if (requested_version == supported) {
             protocol_version = requested_version;
@@ -413,6 +480,9 @@ auto Mcp_server::handle_tools_call(
 
     {
         std::lock_guard<std::mutex> lock{m_queue_mutex};
+        if (m_stopping) {
+            return make_jsonrpc_error(id, -32000, "The editor is closing");
+        }
         if (m_request_queue.size() >= k_max_queue_depth) {
             // Drop without enqueuing so process_queued_requests cannot
             // pop a stale entry whose HTTP client has already timed
@@ -535,6 +605,107 @@ void Mcp_server::mark_current_request_progress()
     }
 }
 
+void Mcp_server::abandon_request(const Queued_request& request)
+{
+    // A drag none of whose later steps comes is given up: its nodes go back, its body is let go.
+    if (m_selection_drag_steps.has_value() && (m_selection_drag_steps->request == &request)) {
+        m_selection_drag_steps.reset();
+        if ((m_context.transform_tool != nullptr) && m_context.transform_tool->is_scripted_drag_active()) {
+            static_cast<void>(m_context.transform_tool->cancel_node_drag());
+        }
+        log_mcp->warn("MCP server: drag_selection ended before its last step; the drag is cancelled");
+    }
+    if (m_physics_drag_steps.has_value() && (m_physics_drag_steps->request == &request)) {
+        m_physics_drag_steps.reset();
+        if ((m_context.physics_tool != nullptr) && m_context.physics_tool->is_scripted_drag_active()) {
+            m_context.physics_tool->release_target();
+        }
+        log_mcp->warn("MCP server: physics_drag ended before its last step; the body is released");
+    }
+    if (m_input_gesture_steps.request == &request) {
+        log_mcp->warn(
+            "MCP server: {} ended after {} of {} events; what it held is released",
+            request.tool_name,
+            m_input_gesture_steps.injected,
+            m_input_gesture_steps.events.size()
+        );
+        end_input_gesture_early();
+    }
+    if (m_reference_query_request == &request) {
+        // Stop tracing chunks nobody will read.
+        m_reference_query_request = nullptr;
+        if (m_context.ddgi_renderer != nullptr) {
+            m_context.ddgi_renderer->cancel_reference_query();
+        }
+        log_mcp->warn("MCP server: reference_indirect_diffuse ended early; its remaining chunks are cancelled");
+    }
+    if (m_ray_trace_save_request == &request) {
+        // A copy not recorded yet is dropped; a recorded one completes and the next request replaces it.
+        m_ray_trace_save_request = nullptr;
+        if (m_context.ray_trace_renderer != nullptr) {
+            m_context.ray_trace_renderer->cancel_output_readback();
+        }
+    }
+    // Their GPU copies complete by themselves; the next request takes or replaces the result.
+    for (const Queued_request** const slot : {
+        &m_rc_texels_request, &m_irradiance_query_request, &m_cull_check_request, &m_occlusion_check_request,
+        &m_light_cluster_check_request, &m_fragment_capture_request, &m_lod_selection_request, &m_lod_info_request,
+        &m_imgui_recording_request, &m_screenshot_annotation_request
+    }) {
+        if (*slot == &request) {
+            *slot = nullptr;
+        }
+    }
+    if (m_imgui_scroll_to_item_request == &request) {
+        // Withdraw a scroll the recorders have not run yet, so the next recorded frame
+        // some other tool asks for does not scroll that window as a side effect.
+        m_imgui_scroll_to_item_request = nullptr;
+        m_imgui_scroll_to_item_phase   = Imgui_scroll_to_item_phase::find;
+        m_imgui_scroll_to_item_before  = nlohmann::json{};
+        if (m_context.imgui_renderer != nullptr) {
+            for (erhe::imgui::Imgui_host* const host : m_context.imgui_renderer->get_imgui_hosts()) {
+                static_cast<void>(host->get_item_recorder().take_scroll_to_item_result());
+            }
+        }
+        log_mcp->warn("MCP server: imgui_scroll_to_item ended early; its pending scroll is withdrawn");
+    }
+    if (m_scene_image_capture && (m_scene_image_request == &request)) {
+        m_scene_image_request = nullptr;
+        log_mcp->warn("MCP server: render_scene_image ended early; its capture is released once its GPU copy has retired");
+        release_abandoned_scene_image_capture();
+    }
+    if (m_scene_id_capture && (m_scene_id_request == &request)) {
+        m_scene_id_request = nullptr;
+        log_mcp->warn("MCP server: get_visible_entries ended early; its capture is released once its GPU copy has retired");
+        release_abandoned_scene_id_capture();
+    }
+    if (request.tool_name == "reset_editor_state") {
+        m_reset_pending = false; // the closes it asked for still run
+    }
+}
+
+void Mcp_server::refuse_request(Queued_request& request, const std::string& reason)
+{
+    abandon_request(request);
+    request.result_promise.set_value(make_error_content(reason));
+    log_mcp->info("MCP server: {}", reason);
+}
+
+void Mcp_server::settle_all_requests()
+{
+    std::vector<std::unique_ptr<Queued_request>> requests;
+    {
+        const std::lock_guard<std::mutex> lock{m_queue_mutex};
+        m_stopping = true;
+        requests.swap(m_request_queue);
+    }
+    requests.insert(requests.end(), std::make_move_iterator(m_deferred_requests.begin()), std::make_move_iterator(m_deferred_requests.end()));
+    m_deferred_requests.clear();
+    for (const std::unique_ptr<Queued_request>& request : requests) {
+        request->result_promise.set_value(make_error_content(fmt::format("'{}' ended: the editor is closing", request->tool_name)));
+    }
+}
+
 auto Mcp_server::process_queued_requests() -> int
 {
     std::vector<std::unique_ptr<Queued_request>> requests;
@@ -573,75 +744,7 @@ auto Mcp_server::process_queued_requests() -> int
             req->result_promise.set_value(
                 make_jsonrpc_error(nullptr, -32000, "Request expired before processing: " + req->tool_name)
             );
-            if (m_selection_drag_steps.has_value() && (m_selection_drag_steps->request == req.get())) {
-                // The steps stop; the scripted drag stays held until a
-                // drag_selection release.
-                m_selection_drag_steps.reset();
-                log_mcp->warn("MCP server: drag_selection expired mid-drag; the drag is held - release it with action 'release'");
-            }
-            if (m_physics_drag_steps.has_value() && (m_physics_drag_steps->request == req.get())) {
-                m_physics_drag_steps.reset();
-                log_mcp->warn("MCP server: physics_drag expired mid-drag; the drag is held - release it with action 'release'");
-            }
-            if (m_input_gesture_steps.request == req.get()) {
-                // The remaining events are dropped; what was already injected
-                // has been dispatched, so a held button stays held until the
-                // caller injects its release.
-                log_mcp->warn(
-                    "MCP server: {} expired after {} of {} events; the rest are dropped",
-                    req->tool_name,
-                    m_input_gesture_steps.injected,
-                    m_input_gesture_steps.events.size()
-                );
-                m_input_gesture_steps.clear();
-            }
-            if ((m_reference_query_request == req.get()) && (m_context.ddgi_renderer != nullptr)) {
-                // Stop tracing chunks nobody will read.
-                m_reference_query_request = nullptr;
-                m_context.ddgi_renderer->cancel_reference_query();
-                log_mcp->warn("MCP server: reference_indirect_diffuse expired; its remaining chunks are cancelled");
-            }
-            if ((m_ray_trace_save_request == req.get()) && (m_context.ray_trace_renderer != nullptr)) {
-                // A copy not recorded yet is dropped; a recorded one
-                // completes and the next request replaces it.
-                m_ray_trace_save_request = nullptr;
-                m_context.ray_trace_renderer->cancel_output_readback();
-            }
-            if (m_rc_texels_request == req.get()) {
-                // A recorded copy still completes; a request arriving while
-                // it is in flight reads it (its counters say when it was
-                // taken).
-                m_rc_texels_request = nullptr;
-            }
-            if (m_imgui_recording_request == req.get()) {
-                // The recorded frame it asked for is not read; the next
-                // request asks for its own.
-                m_imgui_recording_request = nullptr;
-            }
-            if (m_imgui_scroll_to_item_request == req.get()) {
-                // Withdraw a scroll the recorders have not run yet, so the
-                // next recorded frame some other tool asks for does not
-                // scroll that window as a side effect.
-                m_imgui_scroll_to_item_request = nullptr;
-                m_imgui_scroll_to_item_phase   = Imgui_scroll_to_item_phase::find;
-                m_imgui_scroll_to_item_before  = nlohmann::json{};
-                if (m_context.imgui_renderer != nullptr) {
-                    for (erhe::imgui::Imgui_host* const host : m_context.imgui_renderer->get_imgui_hosts()) {
-                        static_cast<void>(host->get_item_recorder().take_scroll_to_item_result());
-                    }
-                }
-                log_mcp->warn("MCP server: imgui_scroll_to_item expired; its pending scroll is withdrawn");
-            }
-            if (m_scene_image_capture && (m_scene_image_request == req.get())) {
-                m_scene_image_request = nullptr;
-                log_mcp->warn("MCP server: render_scene_image expired; its capture is released once its GPU copy has retired");
-                release_abandoned_scene_image_capture();
-            }
-            if (m_scene_id_capture && (m_scene_id_request == req.get())) {
-                m_scene_id_request = nullptr;
-                log_mcp->warn("MCP server: get_visible_entries expired; its capture is released once its GPU copy has retired");
-                release_abandoned_scene_id_capture();
-            }
+            abandon_request(*req);
             log_mcp->warn("MCP server: dropped expired '{}' before processing", req->tool_name);
             continue;
         }
@@ -661,34 +764,32 @@ auto Mcp_server::process_queued_requests() -> int
         const Running_scope running_scope{*running_progress};
 
         // A running scene save reads the scenes on a worker: only tools that
-        // neither edit the editor state nor wait for it run meanwhile.
-        if ((m_context.scene_save_service != nullptr) && m_context.scene_save_service->is_active() && !is_allowed_during_scene_save(req->tool_name)) {
+        // neither edit the editor state nor wait for it run meanwhile. A gesture that
+        // started before the save ends as that of a user does (inject_input_events runs too).
+        const bool is_stepping_gesture = (m_input_gesture_steps.request == req.get());
+        if (
+            (m_context.scene_save_service != nullptr) && m_context.scene_save_service->is_active() &&
+            !is_stepping_gesture && !is_allowed_during_scene_save(req->tool_name)
+        ) {
             // A status job the editor started on its own (Prepared_keys) is short and
             // not the client's: the request waits for it instead of failing.
             if (m_context.scene_save_service->is_automatic_status_job_active()) {
                 m_deferred_requests.push_back(std::move(req));
                 continue;
             }
-            req->result_promise.set_value(
-                make_error_content(fmt::format("'{}' refused: a scene save is in progress - poll get_save_status until it is done", req->tool_name))
-            );
-            log_mcp->info("MCP server: '{}' refused while a scene save runs", req->tool_name);
+            refuse_request(*req, fmt::format("'{}' refused: a scene save is in progress - poll get_save_status until it is done", req->tool_name));
             continue;
         }
 
         // A live edit (a foliage stroke of the tool) excludes other changes until it ends.
         if ((m_context.operation_stack != nullptr) && m_context.operation_stack->is_live_edit_open() && !is_allowed_during_live_edit(req->tool_name)) {
-            req->result_promise.set_value(
-                make_error_content(fmt::format("'{}' refused: {}", req->tool_name, m_context.operation_stack->get_live_edit_reason()))
-            );
-            log_mcp->info("MCP server: '{}' refused while a live edit is open", req->tool_name);
+            refuse_request(*req, fmt::format("'{}' refused: {}", req->tool_name, m_context.operation_stack->get_live_edit_reason()));
             continue;
         }
 
         // While a scene plays, every scene's recorded state is frozen.
         if (const std::string refusal = get_play_tool_refusal(req->tool_name, req->arguments); !refusal.empty()) {
-            req->result_promise.set_value(make_error_content(refusal));
-            log_mcp->info("MCP server: {}", refusal);
+            refuse_request(*req, refusal);
             continue;
         }
 
@@ -700,16 +801,22 @@ auto Mcp_server::process_queued_requests() -> int
         // bad tool call must instead become a JSON-RPC tool error. The throw is
         // logged loudly so the offending handler can still be tracked down.
         std::string result;
+        bool        threw = true;
+        m_current_request = req.get();
         try {
-            m_current_request = req.get();
             result = dispatch_tool_call(req->tool_name, req->arguments);
-            m_current_request = nullptr;
+            threw  = false;
         } catch (const std::exception& e) {
             log_mcp->error("MCP server: handler for '{}' threw: {}", req->tool_name, e.what());
             result = make_error_content(std::string{"Handler '"} + req->tool_name + "' threw an exception: " + e.what());
         } catch (...) {
             log_mcp->error("MCP server: handler for '{}' threw a non-standard exception", req->tool_name);
             result = make_error_content(std::string{"Handler '"} + req->tool_name + "' threw a non-standard exception");
+        }
+        m_current_request = nullptr;
+        if (threw) {
+            m_defer_current_request = false;
+            abandon_request(*req);
         }
 
         if (m_defer_current_request) {
@@ -1686,6 +1793,57 @@ auto Mcp_server::dispatch_tool_call(const std::string& tool_name, const json& ar
     return execute_command(tool_name);
 }
 
+namespace {
+
+// The tools that answer in a later frame than the one that starts them, by their arguments.
+// Those that wait only while a graph evaluates are not here: they keep nothing between the frames.
+[[nodiscard]] auto needs_later_frames(const std::string_view tool, const json& arguments) -> bool
+{
+    static constexpr std::string_view tools[]{
+        "capture_fragment_invocations",
+        "get_cull_classification_check",
+        "get_imgui_item_rect",
+        "get_imgui_items",
+        "get_light_cluster_check",
+        "get_lod_info",
+        "get_lod_selection",
+        "get_occlusion_check",
+        "get_radiance_cascades_texels",
+        "get_visible_entries",
+        "imgui_click",
+        "imgui_hover",
+        "imgui_scroll",
+        "imgui_scroll_to_item",
+        "inject_input_events",
+        "key_press",
+        "mouse_click",
+        "mouse_drag",
+        "mouse_release",
+        "mouse_wheel",
+        "reference_indirect_diffuse",
+        "render_scene_image",
+        "reset_editor_state",
+        "sample_indirect_diffuse",
+        "type_text",
+        "wait_frames"
+    };
+    if (std::find(std::begin(tools), std::end(tools), tool) != std::end(tools)) {
+        return true;
+    }
+    if (tool == "set_ray_trace") {
+        return arguments.contains("save_path");
+    }
+    if (tool == "capture_screenshot") {
+        return get_json_bool(arguments, "annotate_imgui_items", false);
+    }
+    if ((tool == "drag_selection") || (tool == "physics_drag")) {
+        return (get_json_string(arguments, "action", "drag") == "drag") && (get_json_number(arguments, "frames", 30.0) > 1.0);
+    }
+    return false;
+}
+
+} // anonymous namespace
+
 auto Mcp_server::action_batch(const json& args) -> std::string
 {
     const auto calls_it = args.find("calls");
@@ -1715,27 +1873,14 @@ auto Mcp_server::action_batch(const json& args) -> std::string
             r["isError"] = true;
             return r.dump();
         }
-        // render_scene_image spans several frames (render, then readback) and
-        // owns rendergraph nodes meanwhile; a batch answers within one pass.
-        if (tool == "render_scene_image") {
-            json r = make_text_content("render_scene_image needs several rendered frames and cannot run inside a batch; call it on its own");
-            r["isError"] = true;
-            return r.dump();
-        }
-        if (tool == "wait_frames") {
-            json r = make_text_content("wait_frames spans frames and cannot run inside a batch; call it on its own");
-            r["isError"] = true;
-            return r.dump();
-        }
-        if (tool == "get_visible_entries") {
-            json r = make_text_content("get_visible_entries needs several rendered frames and cannot run inside a batch; call it on its own");
-            r["isError"] = true;
-            return r.dump();
-        }
         if (entry.contains("arguments") && !entry["arguments"].is_object()) {
             json r = make_text_content("Batch entry 'arguments' must be an object when present");
             r["isError"] = true;
             return r.dump();
+        }
+        // A batch answers within one pass.
+        if (needs_later_frames(tool, entry.value("arguments", json::object()))) {
+            return make_error_content(fmt::format("{} needs several frames and cannot run inside a batch; call it on its own", tool));
         }
     }
 
@@ -1754,6 +1899,7 @@ auto Mcp_server::action_batch(const json& args) -> std::string
 
     json        results     = json::array();
     std::size_t error_count = 0;
+    m_batch_running = true;
     for (const json& entry : *calls_it) {
         const std::string tool      = entry["tool"].get<std::string>();
         const json        arguments = entry.value("arguments", json::object());
@@ -1802,6 +1948,7 @@ auto Mcp_server::action_batch(const json& args) -> std::string
         });
     }
 
+    m_batch_running = false;
     const std::size_t grouped = (operation_stack != nullptr) ? operation_stack->end_group() : 0;
 
     json r = make_json_content({

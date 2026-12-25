@@ -450,16 +450,16 @@ auto Mcp_server::action_subdivide_bones(const json& args) -> std::string
     if (sr == nullptr) {
         return error_result("Scene not found: " + scene_name);
     }
-    const json count_arg = args.value("count", json(2));
-    if (!count_arg.is_number_integer() || (count_arg.get<long long>() < 2)) {
-        return error_result("count must be an integer >= 2; got " + count_arg.dump());
+    int count = 2;
+    if (const std::string error = read_integer(args, "count", 2, static_cast<int>(max_bone_pieces), count); !error.empty()) {
+        return error_result(error);
     }
     std::vector<std::shared_ptr<erhe::scene::Node>> targets;
     const std::optional<std::string> error = resolve_bones(*sr, args.value("bones", json{}), targets);
     if (error.has_value()) {
         return error_result(error.value());
     }
-    return structure_result(subdivide_bones(m_context, targets, static_cast<std::size_t>(count_arg.get<long long>())));
+    return structure_result(subdivide_bones(m_context, targets, static_cast<std::size_t>(count)));
 }
 
 auto Mcp_server::action_delete_bones(const json& args) -> std::string

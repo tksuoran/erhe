@@ -7,6 +7,8 @@
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "editor_item_bits.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "json_read.hpp"
+#include "geometry_graph/nodes/mesh_count.hpp"
 
 #include "app_context.hpp"
 #include "app_settings.hpp"
@@ -202,11 +204,11 @@ auto read_int_argument(const json& args, const char* key, const int min_value, i
     if (!args.contains(key)) {
         return {};
     }
-    const json& value = args[key];
-    if (!value.is_number_integer() || (value.get<int>() < min_value)) {
+    const std::optional<std::int64_t> value = find_json_integer(args, key, min_value, std::numeric_limits<int>::max());
+    if (!value.has_value()) {
         return fmt::format("{} must be an integer >= {}", key, min_value);
     }
-    out = value.get<int>();
+    out = static_cast<int>(value.value());
     return {};
 }
 
@@ -1196,8 +1198,16 @@ auto Mcp_server::action_lightmap_prepare_tiles(const json& args) -> std::string
         );
     }
     const Lightmap_config& config = m_context.editor_settings->lightmap;
-    const int tile_texture_size    = args.value("tile_texture_size",    config.tile_texture_size);
-    const int resident_tile_budget = args.value("resident_tile_budget", config.resident_tile_budget);
+    int tile_texture_size    = config.tile_texture_size;
+    int resident_tile_budget = config.resident_tile_budget;
+    // The baker brings the size to the sizes it has; the budget has the range of the Lightmap window.
+    std::string integer_error = read_integer(args, "tile_texture_size", 1, std::numeric_limits<int>::max(), tile_texture_size);
+    if (integer_error.empty()) {
+        integer_error = read_integer(args, "resident_tile_budget", 1, 64, resident_tile_budget);
+    }
+    if (!integer_error.empty()) {
+        return make_error_content(integer_error);
+    }
     const Lightmap_partitioner::Params params{
         .min_face_texels  = config.uv_min_chart_texels,
         .hard_angles_deg  = config.hard_angles_deg,
@@ -2057,9 +2067,9 @@ auto Mcp_server::action_drag_selection(const json& args) -> std::string
             apply_step(held, 1.0f);
             return make_json_content({{"moved", true}, {"nodes", nodes_json()}, {"connector_snap", connector_snap_json(transform_tool->get_connector_snap())}}).dump();
         }
-        steps.frame_count = args.value("frames", 30);
-        if (steps.frame_count < 1) {
-            return make_error_content("frames must be at least 1");
+        steps.frame_count = 30;
+        if (const std::string error = read_integer(args, "frames", 1, c_max_request_frames, steps.frame_count); !error.empty()) {
+            return make_error_content("drag_selection: " + error);
         }
         steps.release = args.value("release", true);
         if (!read_surface_arguments(args, steps.surface, parse_error) || !read_surface_drag_direction(args, steps.surface, steps.surface_direction_mode, parse_error)) {
@@ -2293,9 +2303,9 @@ auto Mcp_server::action_physics_drag(const json& args) -> std::string
         Physics_drag_steps steps{};
         steps.start_goal  = grab_point;
         steps.end_goal    = has_target ? target : (grab_point + translation);
-        steps.frame_count = args.value("frames", 30);
-        if (steps.frame_count < 1) {
-            return make_error_content("frames must be at least 1");
+        steps.frame_count = 30;
+        if (const std::string error = read_integer(args, "frames", 1, c_max_request_frames, steps.frame_count); !error.empty()) {
+            return make_error_content("physics_drag: " + error);
         }
         steps.release = args.value("release", true);
 
@@ -3199,10 +3209,12 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
             out_value = glm::vec3{value[0].get<float>(), value[1].get<float>(), value[2].get<float>()};
         }
     };
-    auto read_ivec3 = [&args](const char* key, glm::ivec3& out_value) {
-        const json value = args.value(key, json());
-        if (value.is_array() && (value.size() == 3)) {
-            out_value = glm::ivec3{value[0].get<int>(), value[1].get<int>(), value[2].get<int>()};
+    // The counts have the limits of the mesh nodes of a geometry graph.
+    std::string count_error;
+    const auto read_count = [&args, &shape, &count_error](const char* key, const int min_value, int& io_value) {
+        const std::string error = read_integer(args, key, min_value, mesh_count_max, io_value);
+        if (count_error.empty() && !error.empty()) {
+            count_error = fmt::format("create_shape ({}): {}", shape, error);
         }
     };
 
@@ -3228,7 +3240,18 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
     if (shape == "box") {
         Box_parameters parameters;
         read_vec3 ("size",  parameters.size);
-        read_ivec3("steps", parameters.subdivisions);
+        if (args.contains("steps")) {
+            const json& steps = args["steps"];
+            if (!steps.is_array() || (steps.size() != 3)) {
+                return make_error_content("create_shape (box): steps must be an array of 3 integers");
+            }
+            for (int axis = 0; axis < 3; ++axis) {
+                const json step{{"steps", steps[static_cast<std::size_t>(axis)]}};
+                if (const std::string error = read_integer(step, "steps", 0, mesh_box_max_subdivisions, parameters.subdivisions[axis]); !error.empty()) {
+                    return make_error_content("create_shape (box): each of " + error);
+                }
+            }
+        }
         parameters.power = args.value("power", parameters.power);
         brush = Create_box::create_brush(brush_create_info, parameters);
         parameters_echo = {
@@ -3239,16 +3262,10 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
     } else if (shape == "uv_sphere") {
         Uv_sphere_parameters parameters;
         parameters.radius      = args.value("radius",      parameters.radius);
-        parameters.slice_count = args.value("slice_count", parameters.slice_count);
-        parameters.stack_count = args.value("stack_count", parameters.stack_count);
-        if ((parameters.slice_count < erhe::geometry::shapes::sphere_min_slice_count) ||
-            (parameters.stack_count < erhe::geometry::shapes::sphere_min_stack_count)) {
-            json r = make_text_content(fmt::format(
-                "create_shape (uv_sphere): needs slice_count >= {} and stack_count >= {}",
-                erhe::geometry::shapes::sphere_min_slice_count, erhe::geometry::shapes::sphere_min_stack_count
-            ));
-            r["isError"] = true;
-            return r.dump();
+        read_count("slice_count", erhe::geometry::shapes::sphere_min_slice_count, parameters.slice_count);
+        read_count("stack_count", erhe::geometry::shapes::sphere_min_stack_count, parameters.stack_count);
+        if (!count_error.empty()) {
+            return make_error_content(count_error);
         }
         if (args.contains("uv_scale")) {
             const json& uv_scale = args["uv_scale"];
@@ -3273,8 +3290,11 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
         parameters.top_radius    = args.value("top_radius",    parameters.top_radius);
         parameters.use_top       = args.value("use_top",       parameters.use_top);
         parameters.use_bottom    = args.value("use_bottom",    parameters.use_bottom);
-        parameters.slice_count   = args.value("slice_count",   parameters.slice_count);
-        parameters.stack_count   = args.value("stack_count",   parameters.stack_count);
+        read_count("slice_count", 3, parameters.slice_count);
+        read_count("stack_count", 1, parameters.stack_count);
+        if (!count_error.empty()) {
+            return make_error_content(count_error);
+        }
         brush = Create_cone::create_brush(brush_create_info, parameters);
         parameters_echo = {
             {"height",        parameters.height},
@@ -3290,8 +3310,11 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
         parameters.length                 = args.value("length",        parameters.length);
         parameters.bottom_radius          = args.value("bottom_radius", parameters.bottom_radius);
         parameters.top_radius             = args.value("top_radius",    parameters.top_radius);
-        parameters.slice_count            = args.value("slice_count",   parameters.slice_count);
-        parameters.hemisphere_stack_count = args.value("stack_count",   parameters.hemisphere_stack_count);
+        read_count("slice_count", 3, parameters.slice_count);
+        read_count("stack_count", 1, parameters.hemisphere_stack_count);
+        if (!count_error.empty()) {
+            return make_error_content(count_error);
+        }
         // make_capsule() requires |bottom_radius - top_radius| < length when the
         // radii differ: the tangent cone between the cap spheres exists only
         // while neither sphere contains the other.
@@ -3316,8 +3339,11 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
         Torus_parameters parameters;
         parameters.major_radius = args.value("major_radius", parameters.major_radius);
         parameters.minor_radius = args.value("minor_radius", parameters.minor_radius);
-        parameters.major_steps  = args.value("major_steps",  parameters.major_steps);
-        parameters.minor_steps  = args.value("minor_steps",  parameters.minor_steps);
+        read_count("major_steps", 3, parameters.major_steps);
+        read_count("minor_steps", 3, parameters.minor_steps);
+        if (!count_error.empty()) {
+            return make_error_content(count_error);
+        }
         brush = Create_torus::create_brush(brush_create_info, parameters);
         parameters_echo = {
             {"major_radius", parameters.major_radius},
@@ -3349,8 +3375,13 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
         if (shape == "disc") {
             const float outer_radius = args.value("outer_radius", 1.0f);
             const float inner_radius = args.value("inner_radius", 0.0f);
-            const int   slice_count  = std::max(3, args.value("slice_count", 32));
-            const int   stack_count  = std::max(1, args.value("stack_count", 2));
+            int         slice_count  = 32;
+            int         stack_count  = 2;
+            read_count("slice_count", 3, slice_count);
+            read_count("stack_count", 1, stack_count);
+            if (!count_error.empty()) {
+                return make_error_content(count_error);
+            }
             auto geometry = std::make_shared<erhe::geometry::Geometry>("disc");
             erhe::geometry::shapes::make_disc(geometry->get_mesh(), outer_radius, inner_radius, slice_count, stack_count);
             brush_create_info.collision_shape = erhe::physics::ICollision_shape::create_box_shape_shared(
@@ -3449,12 +3480,20 @@ auto Mcp_server::action_create_shape(const json& args) -> std::string
             if (parse_error.empty() && (parameters.spine.size() < 2)) {
                 parse_error = "sweep needs a spine of at least 2 [x, y, z] bezier control points";
             }
+            constexpr std::size_t max_points = static_cast<std::size_t>(mesh_count_max);
+            if (parse_error.empty() && ((parameters.profile.size() > max_points) || (parameters.spine.size() > max_points) || (parameters.taper.size() > max_points))) {
+                parse_error = fmt::format("sweep takes at most {} points in profile, spine and taper", max_points);
+            }
+            parameters.spine_steps = 16;
+            read_count("spine_steps", 1, parameters.spine_steps);
+            if (parse_error.empty()) {
+                parse_error = count_error;
+            }
             if (!parse_error.empty()) {
                 json r = make_text_content(parse_error);
                 r["isError"] = true;
                 return r.dump();
             }
-            parameters.spine_steps = std::max(1, args.value("spine_steps", 16));
             parameters.twist       = glm::radians(args.value("twist_deg", 0.0f));
             parameters.start_cap   = args.value("start_cap", true);
             parameters.end_cap     = args.value("end_cap", true);
@@ -4025,10 +4064,11 @@ auto Mcp_server::action_advance_time(const json& args) -> std::string
 
     const double seconds     = args.value("seconds", 0.0);
     const double max_step_ms = args.value("max_step_ms", 0.0);
-    if ((seconds < 0.0) || (max_step_ms < 0.0)) {
-        json r = make_text_content("seconds and max_step_ms must be >= 0");
-        r["isError"] = true;
-        return r.dump();
+    // A frame runs all physics steps of its max_step_ms before it answers a request.
+    constexpr double c_max_seconds = 3600.0;
+    constexpr double c_max_step_ms = 1000.0;
+    if (!(seconds >= 0.0) || !(seconds <= c_max_seconds) || !(max_step_ms >= 0.0) || !(max_step_ms <= c_max_step_ms)) {
+        return make_error_content(fmt::format("seconds must be in [0, {}] and max_step_ms in [0, {}]", c_max_seconds, c_max_step_ms));
     }
     const int64_t advance_ns  = static_cast<int64_t>(std::llround(seconds * 1e9));
     const int64_t max_step_ns = static_cast<int64_t>(std::llround(max_step_ms * 1e6));
@@ -4056,7 +4096,7 @@ auto Mcp_server::action_advance_time(const json& args) -> std::string
 // k_request_timeout expires it (doc/agents/mcp_ui_driving.md "Standing rules").
 auto Mcp_server::action_wait_frames(const json& args) -> std::string
 {
-    constexpr int64_t c_max_wait_frames = 3600;
+    constexpr int64_t c_max_wait_frames = c_max_request_frames;
     if (m_current_request->wait_frames_remaining < 0) {
         const json frames_value = args.contains("frames") ? args.at("frames") : json(1);
         if (!frames_value.is_number_integer() || (frames_value.get<int64_t>() < 1) || (frames_value.get<int64_t>() > c_max_wait_frames)) {

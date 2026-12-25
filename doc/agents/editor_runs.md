@@ -197,7 +197,10 @@ is taken the server falls back to the next free port within `[3743, 3763)`.
 It runs on a background thread and dispatches each call to the main thread
 (`process_queued_requests()` once per frame), so it is safe to drive a
 running editor. Auth is off unless `~/.agents/erhe_mcp_token` exists (mode
-0600); when present, every request needs `Authorization: Bearer <token>`.
+0600); when present, every request needs `Authorization: Bearer <token>`, and a token
+file that cannot be used keeps the server off. The server takes requests with a
+loopback `Host` and `application/json` only (`doc/agents/mcp_server_usage.md`
+"Requests").
 The server can be registered as native `mcp__erhe__*` tools ("Registering as
 an HTTP MCP server" in `doc/agents/mcp_server_usage.md`); registration only
 helps sessions that start while an editor already runs on the registered

@@ -878,6 +878,7 @@ def run_once(args, bench: dict, run_index: int, stamp: str) -> dict:
                 break
             if (not warmup_done) and mcp_ready and (device_port is not None):
                 adb("forward", f"tcp:{args.mcp_port}", f"tcp:{device_port}", check=True)
+                os.environ["ERHE_MCP_SERVER_PORT"] = str(device_port)  # mcp_call.py names it to the server
                 forwarded = True
                 print(f"[{run_index}] MCP: host tcp:{args.mcp_port} -> device tcp:{device_port}")
                 mcp_host["warmup"] = make_mcp_calls(args.mcp_port, args.mcp, scene_name, run_index)

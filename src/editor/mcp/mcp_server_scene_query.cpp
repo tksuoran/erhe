@@ -4143,7 +4143,11 @@ auto Mcp_server::action_set_frame_pacing_capture(const json& args) -> std::strin
         return r.dump();
     }
     if (args.contains("max_frames")) {
-        window->set_max_capture_frames(static_cast<std::size_t>(std::max(0, args.value("max_frames", 0))));
+        int max_frames = 0;
+        if (const std::string error = read_integer(args, "max_frames", 0, std::numeric_limits<int>::max(), max_frames); !error.empty()) {
+            return make_error_content(error);
+        }
+        window->set_max_capture_frames(static_cast<std::size_t>(max_frames));
     }
     if (args.value("clear", false)) {
         window->clear_capture();

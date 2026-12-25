@@ -11,6 +11,7 @@
 #include "texture_graph/texture_graph_baker.hpp"
 #include "operations/operation_stack.hpp"
 #include "parsers/usd.hpp"
+#include "prefabs/prefab_library.hpp"
 #include "renderers/pvs_baker.hpp"
 #include "scene/scene_root.hpp"
 #include "time.hpp"
@@ -31,6 +32,7 @@
 #include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
+#include "erhe_scene/scene.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -557,6 +559,12 @@ void Scene_save_service::start_job(Scene_save_request& request, const std::share
     } else if (scene_root->get_source_format() == Scene_source_format::usd) {
         usd_save = begin_scene_save_usd(*scene_root, request.path);
     } else {
+        const std::shared_ptr<erhe::scene::Node> root_node = scene_root->get_hosted_scene()->get_root_node();
+        const std::string                        refusal   = m_context.prefab_library->get_self_reference_refusal(*root_node, request.path);
+        if (!refusal.empty()) {
+            refuse_request(request, fmt::format("{} of '{}' refused: {}", get_request_action(request), scene_root->get_name(), refusal));
+            return;
+        }
         save = begin_scene_save_gltf(m_context, *scene_root, request.path, Gltf_scene_save_kind::scene, erhe::gltf::Gltf_texture_export::source, nullptr);
     }
     if (!save && !usd_save && !scene_export) {

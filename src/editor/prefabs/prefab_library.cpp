@@ -368,12 +368,7 @@ auto Prefab_library::get_or_load(
     for (;;) {
         Prefab_key key{canonical_path, prim_path, load_selections};
 
-        const auto existing = m_prefabs.find(key);
-        if (existing != m_prefabs.end()) {
-            record_reference(key);
-            return existing->second;
-        }
-
+        // Before the lookup: a template that a reload rebuilds is in both.
         // glTF 2.1 strictly prohibits cyclical references between assets, and a
         // USD reference cycle is prohibited the same way; a cycle here would
         // otherwise recurse forever through reference resolution.
@@ -387,6 +382,12 @@ auto Prefab_library::get_or_load(
             cycle_description += to_string(key);
             log_parsers->error("Prefab reference cycle detected: {}", cycle_description);
             return {};
+        }
+
+        const auto existing = m_prefabs.find(key);
+        if (existing != m_prefabs.end()) {
+            record_reference(key);
+            return existing->second;
         }
 
         std::shared_ptr<Prefab> prefab = std::make_shared<Prefab>();
@@ -468,14 +469,6 @@ void Prefab_library::get_or_load_async(
     const std::filesystem::path canonical_path = make_asset_path_key(path);
     const Prefab_key            key = make_key(canonical_path, prim_path, variant_selections);
 
-    // Already loaded: no task, no frame of latency.
-    const auto existing = m_prefabs.find(key);
-    if (existing != m_prefabs.end()) {
-        record_reference(key);
-        on_ready(existing->second);
-        return;
-    }
-
     // Cycle detection still works on the call stack here: a nested prefab
     // load runs synchronously inside finish_load_template, so anything that
     // reaches this while a template is being finished is on the stack.
@@ -489,6 +482,14 @@ void Prefab_library::get_or_load_async(
         cycle_description += to_string(key);
         log_parsers->error("Prefab reference cycle detected: {}", cycle_description);
         on_ready({});
+        return;
+    }
+
+    // Already loaded: no task, no frame of latency.
+    const auto existing = m_prefabs.find(key);
+    if (existing != m_prefabs.end()) {
+        record_reference(key);
+        on_ready(existing->second);
         return;
     }
 
@@ -750,6 +751,57 @@ auto Prefab_library::collect_affected_in_dependency_order(const std::vector<Pref
         }
     }
     return order;
+}
+
+namespace {
+
+// Calls visit(item, arc) for every arc at or below `item` until it returns true.
+template <typename Visitor>
+[[nodiscard]] auto visit_instance_arcs(const erhe::Hierarchy& item, const Visitor& visit) -> bool
+{
+    for (const erhe::Composition_arc& arc : get_instance_arcs(item)) {
+        if (visit(item, arc)) {
+            return true;
+        }
+    }
+    for (const std::shared_ptr<erhe::Hierarchy>& child : item.get_children()) {
+        if (visit_instance_arcs(*child, visit)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // anonymous namespace
+
+auto Prefab_library::get_self_reference_refusal(const erhe::scene::Node& root_node, const std::filesystem::path& gltf_path) const -> std::string
+{
+    const std::filesystem::path target = make_asset_path_key(gltf_path);
+
+    // The files whose loaded templates reach the target.
+    std::set<std::filesystem::path> reaching{target};
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (const auto& [referencing, referenced] : m_references) {
+            const bool reaches = std::any_of(referenced.begin(), referenced.end(), [&reaching](const Prefab_key& key) { return reaching.contains(key.source_path); });
+            if (reaches && reaching.insert(referencing.source_path).second) {
+                grew = true;
+            }
+        }
+    }
+
+    std::string refusal;
+    static_cast<void>(visit_instance_arcs(root_node, [&](const erhe::Hierarchy& item, const erhe::Composition_arc& arc) -> bool {
+        if (!reaching.contains(make_asset_path_key(arc.source_path))) {
+            return false;
+        }
+        refusal = fmt::format(
+            "'{}' is an instance of '{}', which would then contain itself through '{}'; save to another file or remove the instance",
+            item.get_name(), erhe::file::to_string(arc.source_path), erhe::file::to_string(target)
+        );
+        return true;
+    }));
+    return refusal;
 }
 
 auto Prefab_library::reload(const std::filesystem::path& path) -> bool

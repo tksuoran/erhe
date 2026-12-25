@@ -2,7 +2,7 @@
 
 Stability: mostly stable
 
-The editor embeds an MCP (Model Context Protocol) server that exposes editor commands and scene/content-library queries over HTTP using JSON-RPC 2.0. The server starts automatically with the editor on `127.0.0.1:3743` ("erhe" on a phone keypad). The `ERHE_MCP_PORT` environment variable overrides the preferred port, and `ERHE_MCP_TOKEN_FILE` names the bearer-token file explicitly (default `~/.agents/erhe_mcp_token`; the mode 0600 requirement applies to both). If the preferred port is already in use the server falls back to the next free port, scanning 20 successors (`[3743, 3763)` by default); the port it actually bound is logged as `MCP server: listening on 127.0.0.1:<port>`. The client scripts (`scripts/mcp_call.py`, `scripts/erhe_mcp.py`) also honor `ERHE_MCP_PORT` for their default port.
+The editor embeds an MCP (Model Context Protocol) server that exposes editor commands and scene/content-library queries over HTTP using JSON-RPC 2.0. The server starts automatically with the editor on `127.0.0.1:3743` ("erhe" on a phone keypad). The `ERHE_MCP_PORT` environment variable overrides the preferred port, and `ERHE_MCP_TOKEN_FILE` names the bearer-token file explicitly (default `~/.agents/erhe_mcp_token`; "Authentication" below). If the preferred port is already in use the server falls back to the next free port, scanning 20 successors (`[3743, 3763)` by default); the port it actually bound is logged as `MCP server: listening on 127.0.0.1:<port>`. The client scripts (`scripts/mcp_call.py`, `scripts/erhe_mcp.py`) also honor `ERHE_MCP_PORT` for their default port.
 
 ## Endpoints
 
@@ -10,6 +10,45 @@ The editor embeds an MCP (Model Context Protocol) server that exposes editor com
 |--------|------|-------------|
 | POST | `/mcp` | JSON-RPC 2.0 endpoint for MCP protocol |
 | GET | `/health` | Readiness check: `200 {"status":"ok"}` once the main loop serves requests, `503 {"status":"starting"}` while the editor is still starting (the HTTP thread is up seconds before the first frame; a `tools/call` sent then expires) |
+
+## Requests
+
+The server checks every request before a tool sees it:
+
+| Checked | Accepted | Otherwise |
+|---|---|---|
+| `Host` header | `127.0.0.1`, `localhost` or `[::1]`, with the port the server listens on | 403 |
+| `Origin` header | none, or a loopback origin (any port) | 403 |
+| `Content-Type` of a `POST` | `application/json` | 415 |
+| Bearer token | "Authentication" | 401 |
+| JSON text | at most 256 arrays and objects inside each other | error -32700 |
+| Envelope | one JSON-RPC 2.0 object with `"jsonrpc": "2.0"`, a string `method` and a string, number or null `id` | error -32600 |
+| `params`, `params.arguments` | objects, whose strings hold no NUL character | error -32602 |
+
+`scripts/mcp_call.py` and MCP clients send these headers by themselves; curl needs `-H "Content-Type: application/json"`.
+A client that reaches the server through a forwarded port with another number
+names the port of the server in its `Host` header (`mcp_call.py --server-port`
+or `ERHE_MCP_SERVER_PORT`; `scripts/quest_bench.py` sets it).
+
+A client has 10 s to send a request and 30 s to take the reply. At most 128
+connections are open; the server closes further ones. When the
+editor exits, a request that waits is answered "the editor is closing" and
+every connection ends within about a second.
+
+Counts and sizes in tool arguments have the limits of the same value in the
+UI or in the graph nodes (a mesh shape takes at most 1024 slices, a drag at
+most 3600 frames); a value outside is refused with the range, before anything
+changes.
+
+### Authentication
+
+Without a token file the server takes requests without a token. With one,
+every `/mcp` request needs `Authorization: Bearer <token>`. The file is the one
+`ERHE_MCP_TOKEN_FILE` names, else `~/.agents/erhe_mcp_token` when it exists. On
+POSIX it has mode 0600 and belongs to the user. A file that cannot be used
+(missing although it is named, another mode or owner, unreadable, empty, not a
+regular file) keeps the server off, and the log says why ("MCP server: not
+started, ...").
 
 ## Registering as an HTTP MCP server
 
@@ -91,8 +130,12 @@ requests. A request expires 5 s after its last progress. `get_geometry_graph`
 is the geometry graph evaluation barrier: it defers while an evaluation run
 (and the raymarch program compile it carries) is in flight, counts each such
 pass as progress, and answers in the pass that finds every graph evaluated;
-without worker contexts the run completes inside the request. Inside `batch`
-a deferring tool reports an error instead.
+without worker contexts the run completes inside the request.
+
+`batch` answers within one frame. It is refused as a whole, before its first
+call runs, when one of its calls needs several frames (`wait_frames`, the input
+gestures, the image and readback tools, a `drag_selection` or `physics_drag`
+of more than one frame); make that call on its own.
 
 ```bash
 curl -X POST http://127.0.0.1:3743/mcp \
@@ -2011,6 +2054,8 @@ adb shell dumpsys package org.libsdl.app.quest | grep INTERNET
 
 - `src/editor/mcp/mcp_server.hpp` - Server class declaration
 - `src/editor/mcp/mcp_server.cpp` - Implementation (queries + command dispatch)
+- `src/editor/mcp/mcp_http_server.{hpp,cpp}` - Header checks, connection limits and deadlines
+- `src/editor/mcp/mcp_auth_token.{hpp,cpp}` - Token file
 - `src/editor/editor.cpp` - Startup/shutdown/tick integration
 
 ## Dependencies

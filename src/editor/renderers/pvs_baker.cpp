@@ -502,11 +502,11 @@ auto Pvs_baker::begin(const std::shared_ptr<Scene_root>& scene_root, const Pvs_b
         );
     }
     const glm::vec3  extent = region_max - region_min;
-    const glm::uvec3 cell_counts{
-        static_cast<uint32_t>(std::max(1.0f, std::ceil(extent.x / cell_size))),
-        static_cast<uint32_t>(std::max(1.0f, std::ceil(extent.y / cell_size))),
-        static_cast<uint32_t>(std::max(1.0f, std::ceil(extent.z / cell_size)))
-    };
+    const glm::vec3  wanted_cells = glm::max(glm::vec3{1.0f}, glm::ceil(extent / cell_size));
+    if (!glm::all(glm::lessThanEqual(wanted_cells, glm::vec3{static_cast<float>(c_max_cell_count)}))) {
+        return fmt::format("{} x {} x {} cells is more than {}; use a larger cell size or a smaller region", wanted_cells.x, wanted_cells.y, wanted_cells.z, c_max_cell_count);
+    }
+    const glm::uvec3 cell_counts{wanted_cells};
     const uint64_t cell_count = uint64_t{cell_counts.x} * uint64_t{cell_counts.y} * uint64_t{cell_counts.z};
     if (cell_count > c_max_cell_count) {
         return fmt::format("{} x {} x {} cells is more than {}; use a larger cell size or a smaller region", cell_counts.x, cell_counts.y, cell_counts.z, c_max_cell_count);

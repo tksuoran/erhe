@@ -78,6 +78,8 @@ public:
     [[nodiscard]] auto get_property_owner_type() const -> erhe::property::Owner_type override;
     [[nodiscard]] auto has_unregistered_parameters() const -> bool override { return true; }
     void unregistered_parameters_imgui(App_context& context) override;
+    static constexpr int max_divisions = 16;
+
     static const erhe::property::Property<bool>       auto_fit_property;
     static const erhe::property::Property<glm::vec3>  cage_min_property;
     static const erhe::property::Property<glm::vec3>  cage_max_property;
@@ -103,8 +105,6 @@ private:
     // field (trilinearly) so an authored deformation survives a resolution
     // change. The single place that resizes m_offsets.
     void resample_offsets(glm::ivec3 old_divisions, const std::vector<glm::vec3>& old_offsets);
-
-    static constexpr int max_divisions = 16;
 
     App_context&           m_context;
     Asset_reference        m_transform_node_reference;

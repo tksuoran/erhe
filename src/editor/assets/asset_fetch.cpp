@@ -4,7 +4,6 @@
 #include "asset_browser/asset_browser.hpp"
 #include "assets/asset_paths.hpp"
 #include "editor_log.hpp"
-#include "json_read.hpp"
 #include "scene/scene_commit_queue.hpp"
 
 #include "erhe_defer/defer.hpp"
@@ -14,17 +13,12 @@
 
 #include <fmt/format.h>
 #include <imgui/imgui.h>
-#include <httplib.h>
-#include <miniz.h>
 #include <nlohmann/json.hpp>
 
-#include <array>
-#include <fstream>
-#include <functional>
-#include <limits>
+#include <algorithm>
+#include <exception>
 #include <optional>
 #include <set>
-#include <regex>
 #include <system_error>
 #include <vector>
 
@@ -35,7 +29,7 @@ namespace {
 // The same archive scripts/bistro_frame_bench.py fetches.
 constexpr const char* c_bistro_google_drive_file_id = "1GlmOPAURKOgwAshlP8hhiUwg-US-l9JI";
 
-constexpr std::size_t c_max_html_page_size = 1024 * 1024;
+constexpr std::uint64_t c_mebibyte = 1024 * 1024;
 
 // The last commit that changed Models/Sponza, so the fetched file set is fixed.
 constexpr const char* c_khronos_sample_assets_url =
@@ -45,130 +39,6 @@ constexpr const char* c_khronos_sample_assets_url =
 constexpr const char* c_sponza_base_entry_prefix = "main_sponza";
 constexpr const char* c_sponza_base_gltf         = "NewSponza_Main_glTF_003.gltf";
 constexpr const char* c_sponza_base_license      = "credits_license.txt";
-
-// httplib reads the certificate store of Windows and the keychain of macOS. Elsewhere it would
-// take the directory compiled into OpenSSL, which is not the system's.
-#if defined(__ANDROID__)
-auto get_ca_directory() -> std::string
-{
-    std::error_code error_code;
-    if (std::filesystem::is_directory("/apex/com.android.conscrypt/cacerts", error_code)) {
-        return "/apex/com.android.conscrypt/cacerts";
-    }
-    return "/system/etc/security/cacerts";
-}
-#elif defined(__linux__)
-auto get_ca_file() -> std::string
-{
-    constexpr std::array<const char*, 5> candidates{
-        "/etc/ssl/certs/ca-certificates.crt", // Debian, Ubuntu, Arch
-        "/etc/pki/tls/certs/ca-bundle.crt",   // Fedora, RHEL
-        "/etc/ssl/ca-bundle.pem",             // openSUSE
-        "/etc/pki/tls/cacert.pem",
-        "/etc/ssl/cert.pem"                   // Alpine
-    };
-    for (const char* const candidate : candidates) {
-        std::error_code error_code;
-        if (std::filesystem::is_regular_file(candidate, error_code)) {
-            return candidate;
-        }
-    }
-    return {};
-}
-#endif
-
-// False for a path that would land outside the directory it is relative to.
-auto is_safe_relative_path(const std::filesystem::path& normal_path) -> bool
-{
-    if (normal_path.empty() || normal_path.has_root_path() || normal_path.is_absolute()) {
-        return false;
-    }
-    const std::filesystem::path::const_iterator first = normal_path.begin();
-    return (first == normal_path.end()) || (*first != "..");
-}
-
-// Empty for an entry that would land outside the extraction directory.
-auto to_safe_relative_path(const char* entry_name) -> std::filesystem::path
-{
-    const std::u8string u8_name{reinterpret_cast<const char8_t*>(entry_name)};
-    const std::filesystem::path path = std::filesystem::path{u8_name}.lexically_normal();
-    return is_safe_relative_path(path) ? path : std::filesystem::path{};
-}
-
-// "https://host/a/b" -> "https://host" and "/a/b".
-auto split_url(const std::string& url, std::string& scheme_host, std::string& path) -> bool
-{
-    const std::size_t scheme_end = url.find("://");
-    if (scheme_end == std::string::npos) {
-        return false;
-    }
-    const std::size_t path_begin = url.find('/', scheme_end + 3);
-    scheme_host = url.substr(0, path_begin);
-    path        = (path_begin == std::string::npos) ? std::string{} : url.substr(path_begin);
-    return true;
-}
-
-void configure_client(httplib::Client& client)
-{
-    client.set_follow_location(true);
-    client.set_connection_timeout(30, 0);
-    client.set_read_timeout(120, 0);
-    client.set_payload_max_length((std::numeric_limits<std::size_t>::max)());
-#if defined(__ANDROID__)
-    client.set_ca_cert_path(std::string{}, get_ca_directory());
-#elif defined(__linux__)
-    client.set_ca_cert_path(get_ca_file());
-#endif
-}
-
-
-// The part of path below prefix, or nothing when path is not under prefix.
-auto strip_prefix(const std::filesystem::path& path, const std::filesystem::path& prefix) -> std::optional<std::filesystem::path>
-{
-    std::filesystem::path::const_iterator path_it = path.begin();
-    for (const std::filesystem::path& prefix_part : prefix) {
-        if (prefix_part.empty()) {
-            continue;
-        }
-        if ((path_it == path.end()) || (*path_it != prefix_part)) {
-            return std::nullopt;
-        }
-        ++path_it;
-    }
-    std::filesystem::path result;
-    for (; path_it != path.end(); ++path_it) {
-        result /= *path_it;
-    }
-    return result;
-}
-
-// Buffer and image URIs relative to the glTF's directory; data URIs skipped.
-auto get_gltf_dependencies(const std::string& gltf_text, std::string& error) -> std::vector<std::filesystem::path>
-{
-    std::vector<std::filesystem::path> result;
-    const nlohmann::json json = parse_json(gltf_text);
-    if (json.is_discarded() || !json.is_object()) {
-        error = "glTF JSON does not parse";
-        return result;
-    }
-    for (const char* key : {"buffers", "images"}) {
-        const nlohmann::json::const_iterator array = json.find(key);
-        if ((array == json.end()) || !array->is_array()) {
-            continue;
-        }
-        for (const nlohmann::json& item : *array) {
-            const nlohmann::json::const_iterator uri = item.find("uri");
-            if ((uri == item.end()) || !uri->is_string()) {
-                continue;
-            }
-            const std::optional<std::filesystem::path> path = erhe::gltf::gltf_uri_to_file_path(uri->get<std::string>());
-            if (path.has_value()) {
-                result.push_back(path.value());
-            }
-        }
-    }
-    return result;
-}
 
 auto make_host_gltf(const Asset_fetch_source& source) -> std::string
 {
@@ -195,26 +65,6 @@ auto make_host_gltf(const Asset_fetch_source& source) -> std::string
     return host.dump(4);
 }
 
-class Extract_context
-{
-public:
-    std::ofstream*                         file;
-    std::function<bool(std::uint64_t)>*    on_bytes;
-};
-
-auto extract_write(void* opaque, mz_uint64 /*file_offset*/, const void* data, std::size_t size) -> std::size_t
-{
-    Extract_context* context = static_cast<Extract_context*>(opaque);
-    context->file->write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
-    if (!context->file->good()) {
-        return 0;
-    }
-    if (!(*context->on_bytes)(size)) {
-        return 0;
-    }
-    return size;
-}
-
 } // anonymous namespace
 
 auto get_bistro_fetch_source() -> Asset_fetch_source
@@ -229,7 +79,9 @@ auto get_bistro_fetch_source() -> Asset_fetch_source
             Asset_fetch_archive{
                 .google_drive_file_id = c_bistro_google_drive_file_id,
                 .selection            = Archive_selection::all_entries,
-                .gltf_path            = gltf_path
+                .gltf_path            = gltf_path,
+                .max_received_bytes   = 512 * c_mebibyte, // 268 MB
+                .max_extracted_bytes  = 2048 * c_mebibyte // 945 MB
             }
         }
     };
@@ -248,20 +100,24 @@ auto get_intel_sponza_fetch_source() -> Asset_fetch_source
         .marker_path  = sponza_directory / "sponza.gltf",
         .archives     = {
             Asset_fetch_archive{
-                .url          = "https://cdrdv2.intel.com/v1/dl/getContent/830833",
-                .entry_prefix = c_sponza_base_entry_prefix,
-                .selection    = Archive_selection::gltf_dependencies,
-                .gltf_path    = base_gltf,
-                .extra_paths  = {c_sponza_base_license},
-                .destination  = sponza_directory / "base"
+                .url                 = "https://cdrdv2.intel.com/v1/dl/getContent/830833",
+                .entry_prefix        = c_sponza_base_entry_prefix,
+                .selection           = Archive_selection::gltf_dependencies,
+                .gltf_path           = base_gltf,
+                .extra_paths         = {c_sponza_base_license},
+                .destination         = sponza_directory / "base",
+                .max_received_bytes  = 5120 * c_mebibyte, // 3988 MB
+                .max_extracted_bytes = 4096 * c_mebibyte  // 2.2 GB of the 6.7 GB
             },
             Asset_fetch_archive{
-                .url          = "https://cdrdv2.intel.com/v1/dl/getContent/726650",
-                .entry_prefix = "pkg_a_curtains",
-                .selection    = Archive_selection::gltf_dependencies,
-                .gltf_path    = curtains_gltf,
-                .extra_paths  = {"credits_license.txt"},
-                .destination  = sponza_directory / "curtains"
+                .url                 = "https://cdrdv2.intel.com/v1/dl/getContent/726650",
+                .entry_prefix        = "pkg_a_curtains",
+                .selection           = Archive_selection::gltf_dependencies,
+                .gltf_path           = curtains_gltf,
+                .extra_paths         = {"credits_license.txt"},
+                .destination         = sponza_directory / "curtains",
+                .max_received_bytes  = 1536 * c_mebibyte, // 787 MB
+                .max_extracted_bytes = 3072 * c_mebibyte
             }
         },
         .host_path      = sponza_directory / "sponza.gltf",
@@ -283,16 +139,17 @@ auto get_khronos_sponza_fetch_source() -> Asset_fetch_source
         .marker_path  = sponza_directory / "Sponza.gltf",
         .archives     = {
             Asset_fetch_archive{
-                .packaging        = Archive_packaging::loose_files,
-                .url              = c_khronos_sample_assets_url,
-                .entry_prefix     = std::filesystem::path{"Models"} / "Sponza" / "glTF",
-                .selection        = Archive_selection::gltf_dependencies,
-                .gltf_path        = "Sponza.gltf",
-                .root_extra_paths = {
+                .packaging          = Archive_packaging::loose_files,
+                .url                = c_khronos_sample_assets_url,
+                .entry_prefix       = std::filesystem::path{"Models"} / "Sponza" / "glTF",
+                .selection          = Archive_selection::gltf_dependencies,
+                .gltf_path          = "Sponza.gltf",
+                .root_extra_paths   = {
                     std::filesystem::path{"Models"} / "Sponza" / "LICENSE.md",
                     std::filesystem::path{"LICENSES"} / "LicenseRef-CRYENGINE-Agreement.txt"
                 },
-                .destination      = sponza_directory
+                .destination        = sponza_directory,
+                .max_received_bytes = 128 * c_mebibyte // 52.7 MB
             }
         }
     };
@@ -356,21 +213,20 @@ void Asset_fetch::fetch(const Asset_fetch_source& source)
     {
         std::lock_guard<std::mutex> lock{m_mutex};
         m_running          = true;
-        m_cancel_requested = false;
         m_status           = Asset_fetch_status{
             .state         = Asset_fetch_state::downloading,
             .source_name   = source.name,
             .archive_count = source.archives.size()
         };
     }
+    m_download.reset();
     log_asset->info("Fetch {}: {} archive(s)", source.name, source.archives.size());
     m_thread = std::thread{[this, source]() { run(source); }};
 }
 
 void Asset_fetch::request_cancel()
 {
-    std::lock_guard<std::mutex> lock{m_mutex};
-    m_cancel_requested = true;
+    m_download.cancel();
 }
 
 void Asset_fetch::imgui(const Asset_fetch_source& source, const float button_width)
@@ -392,8 +248,8 @@ void Asset_fetch::imgui(const Asset_fetch_source& source, const float button_wid
         );
         *overlay_end.out = '\0';
         ImGui::ProgressBar(fraction, ImVec2{button_width, 0.0f}, overlay);
-        if (!m_cancel_requested && ImGui::SmallButton("Cancel Fetch")) {
-            m_cancel_requested = true;
+        if (!m_download.is_cancelled() && ImGui::SmallButton("Cancel Fetch")) {
+            m_download.cancel();
         }
         return;
     }
@@ -425,12 +281,6 @@ auto Asset_fetch::is_running() const -> bool
 {
     std::lock_guard<std::mutex> lock{m_mutex};
     return m_running;
-}
-
-auto Asset_fetch::is_cancel_requested() const -> bool
-{
-    std::lock_guard<std::mutex> lock{m_mutex};
-    return m_cancel_requested;
 }
 
 void Asset_fetch::set_state(const Asset_fetch_state state, const std::string& message)
@@ -470,6 +320,31 @@ void Asset_fetch::set_progress(const std::uint64_t bytes_done, const std::uint64
 void Asset_fetch::run(const Asset_fetch_source& source)
 {
     const std::filesystem::path staging_directory = source.archive_root / fmt::format(".fetch_{}", source.name);
+    std::string error;
+    try {
+        error = fetch_to_root(source, staging_directory);
+    } catch (const std::exception& e) {
+        error = fmt::format("exception: {}", e.what());
+    }
+    std::error_code error_code;
+    std::filesystem::remove_all(staging_directory, error_code);
+
+    if (error.empty()) {
+        log_asset->info("Fetch {}: completed", source.name);
+        set_state(Asset_fetch_state::completed, erhe::file::to_string(source.archive_root / source.marker_path));
+    } else if (m_download.is_cancelled()) {
+        log_asset->info("Fetch {}: cancelled", source.name);
+        set_state(Asset_fetch_state::cancelled, {});
+    } else {
+        log_asset->error("Fetch {}: {}", source.name, error);
+        set_state(Asset_fetch_state::failed, error);
+    }
+
+    m_context.scene_commit_queue->enqueue([this]() { on_worker_done(); });
+}
+
+auto Asset_fetch::fetch_to_root(const Asset_fetch_source& source, const std::filesystem::path& staging_directory) -> std::string
+{
     const std::filesystem::path archive_path      = staging_directory / "archive.zip";
     const std::filesystem::path extract_directory = staging_directory / "extracted";
 
@@ -493,7 +368,13 @@ void Asset_fetch::run(const Asset_fetch_source& source)
         if (error.empty()) {
             log_asset->info("Fetch {}: archive {} downloaded, {} bytes", source.name, i, std::filesystem::file_size(archive_path, error_code));
             set_state(Asset_fetch_state::extracting, {});
-            error = extract_archive(archive_path, archive, extract_directory);
+            error = extract_archive(
+                archive_path, archive, extract_directory,
+                Archive_extract_monitor{
+                    .is_cancelled = [this]() { return m_download.is_cancelled(); },
+                    .on_progress  = [this](const std::uint64_t bytes_done, const std::uint64_t bytes_total) { set_progress(bytes_done, bytes_total); }
+                }
+            );
         }
         std::filesystem::remove(archive_path, error_code);
     }
@@ -532,20 +413,7 @@ void Asset_fetch::run(const Asset_fetch_source& source)
         }
     }
 
-    std::filesystem::remove_all(staging_directory, error_code);
-
-    if (error.empty()) {
-        log_asset->info("Fetch {}: completed", source.name);
-        set_state(Asset_fetch_state::completed, erhe::file::to_string(source.archive_root / source.marker_path));
-    } else if (is_cancel_requested()) {
-        log_asset->info("Fetch {}: cancelled", source.name);
-        set_state(Asset_fetch_state::cancelled, {});
-    } else {
-        log_asset->error("Fetch {}: {}", source.name, error);
-        set_state(Asset_fetch_state::failed, error);
-    }
-
-    m_context.scene_commit_queue->enqueue([this]() { on_worker_done(); });
+    return error;
 }
 
 // Main thread, from the scene commit queue flush.
@@ -565,134 +433,43 @@ void Asset_fetch::on_worker_done()
     }
 }
 
-auto Asset_fetch::download_archive(const Asset_fetch_archive& archive, const std::filesystem::path& target_path) -> std::string
+auto Asset_fetch::download_file(const Download_url& url, const std::filesystem::path& target_path, const std::uint64_t max_bytes, const std::string& sha256) -> Download_result
 {
-    if (!archive.url.empty()) {
-        std::string html_page;
-        std::string error = download_url(archive.url, target_path, html_page);
-        if (error.empty() && !html_page.empty()) {
-            error = fmt::format("{} answered with a page instead of the archive: {}", archive.url, html_page.substr(0, 200));
-        }
-        return error;
-    }
-    return download_google_drive_file(archive.google_drive_file_id, target_path);
-}
-
-// A large file first answers with the virus-scan page; its form is the download.
-auto Asset_fetch::download_google_drive_file(const std::string& file_id, const std::filesystem::path& target_path) -> std::string
-{
-    std::string html_page;
-    const std::string url = fmt::format("https://drive.google.com/uc?export=download&id={}", erhe::gltf::percent_encode_uri_segment(file_id));
-    std::string error = download_url(url, target_path, html_page);
-    if (!error.empty() || html_page.empty()) {
-        return error;
-    }
-
-    std::smatch action_match;
-    if (!std::regex_search(html_page, action_match, std::regex{"action=\"([^\"]+)\""})) {
-        return fmt::format("Google Drive did not offer a download for {}: {}", file_id, html_page.substr(0, 200));
-    }
-    std::string confirm_url = action_match[1].str();
-    char separator = '?';
-    bool has_confirm = false;
-    const std::regex field_regex{"name=\"([a-z]+)\" value=\"([^\"]*)\""};
-    for (std::sregex_iterator i{html_page.begin(), html_page.end(), field_regex}, end; i != end; ++i) {
-        const std::string name  = (*i)[1].str();
-        const std::string value = (*i)[2].str();
-        has_confirm = has_confirm || (name == "confirm");
-        confirm_url += fmt::format("{}{}={}", separator, erhe::gltf::percent_encode_uri_segment(name), erhe::gltf::percent_encode_uri_segment(value));
-        separator = '&';
-    }
-    if (!has_confirm) {
-        return fmt::format("Google Drive did not offer a download for {}: {}", file_id, html_page.substr(0, 200));
-    }
-
-    html_page.clear();
-    error = download_url(confirm_url, target_path, html_page);
-    if (!error.empty()) {
-        return error;
-    }
-    if (!html_page.empty()) {
-        return fmt::format("Google Drive answered {} with a page instead of the file: {}", file_id, html_page.substr(0, 200));
-    }
-    return {};
-}
-
-auto Asset_fetch::download_url(const std::string& url, const std::filesystem::path& target_path, std::string& html_page) -> std::string
-{
-    std::string scheme_host;
-    std::string path;
-    if (!split_url(url, scheme_host, path)) {
-        return fmt::format("malformed URL {}", url);
-    }
-    if (path.empty()) {
-        path = "/";
-    }
-    httplib::Client client{scheme_host};
-    configure_client(client);
-    return download_with_client(client, scheme_host, path, target_path, html_page);
-}
-
-// Streams a 200 response to target_path; HTML or another status goes to html_page.
-auto Asset_fetch::download_with_client(
-    httplib::Client&             client,
-    const std::string&           scheme_host,
-    const std::string&           path,
-    const std::filesystem::path& target_path,
-    std::string&                 html_page
-) -> std::string
-{
-    std::ofstream file;
-    bool          to_page{false};
-    const httplib::Result result = client.Get(
-        path,
-        httplib::Headers{},
-        [&](const httplib::Response& response) -> bool {
-            to_page = (response.status != 200) || response.get_header_value("Content-Type").starts_with("text/html");
-            if (to_page) {
-                return true;
-            }
-            file.open(target_path, std::ios::binary | std::ios::trunc);
-            return file.is_open();
-        },
-        [&](const char* data, const std::size_t length) -> bool {
-            if (is_cancel_requested()) {
-                return false;
-            }
-            if (to_page) {
-                if (html_page.size() < c_max_html_page_size) {
-                    html_page.append(data, length);
-                }
-                return true;
-            }
-            file.write(data, static_cast<std::streamsize>(length));
-            return file.good();
-        },
-        [&](const std::size_t current, const std::size_t total) -> bool {
-            if (!to_page) {
-                set_progress(current, total);
-            }
-            return !is_cancel_requested();
+    return m_download.get(
+        Download_request{
+            .url         = url,
+            .target_path = target_path,
+            .max_bytes   = max_bytes,
+            .sha256      = sha256,
+            .on_progress = [this](const std::uint64_t bytes_done, const std::uint64_t bytes_total) { set_progress(bytes_done, bytes_total); }
         }
     );
-    file.close();
+}
 
-    if (!result) {
-        if (is_cancel_requested()) {
-            return "cancelled";
+auto Asset_fetch::download_archive(const Asset_fetch_archive& archive, const std::filesystem::path& target_path) -> std::string
+{
+    // A large file on Google Drive first answers with the virus-scan page; its form is the download.
+    const bool        google_drive = archive.url.empty();
+    const std::string text         = google_drive
+        ? fmt::format("https://drive.google.com/uc?export=download&id={}", erhe::gltf::percent_encode_uri_segment(archive.google_drive_file_id))
+        : archive.url;
+    Download_url url{};
+    std::string error = parse_download_url(text, url);
+    if (!error.empty()) {
+        return fmt::format("{}: {}", text, error);
+    }
+    Download_result result = download_file(url, target_path, archive.max_received_bytes, archive.sha256);
+    if (google_drive && result.error.empty() && !result.page.empty()) {
+        error = parse_google_drive_page(result.page, url);
+        if (!error.empty()) {
+            return fmt::format("Google Drive did not offer a download for {}: {}: {}", archive.google_drive_file_id, error, result.page.substr(0, 200));
         }
-        return fmt::format(
-            "{}{}: {} (TLS error {})",
-            scheme_host, path.substr(0, path.find('?')), httplib::to_string(result.error()), result.ssl_backend_error()
-        );
+        result = download_file(url, target_path, archive.max_received_bytes, archive.sha256);
     }
-    if (result->status != 200) {
-        return fmt::format("{}{}: HTTP status {}", scheme_host, path.substr(0, path.find('?')), result->status);
+    if (result.error.empty() && !result.page.empty()) {
+        return fmt::format("{} answered with a page instead of the archive: {}", text, result.page.substr(0, 200));
     }
-    if (!to_page && !file.good()) {
-        return fmt::format("cannot write {}", erhe::file::to_string(target_path));
-    }
-    return {};
+    return result.error;
 }
 
 // The glTF, then each file it names, extra_paths and root_extra_paths, over one connection.
@@ -701,18 +478,11 @@ auto Asset_fetch::download_loose_files(const Asset_fetch_archive& archive, const
     if (archive.selection != Archive_selection::gltf_dependencies) {
         return fmt::format("{}: loose files take the glTF dependency selection only", archive.url);
     }
-    std::string scheme_host;
-    std::string root_path;
-    if (!split_url(archive.url, scheme_host, root_path)) {
-        return fmt::format("malformed URL {}", archive.url);
-    }
-    httplib::Client client{scheme_host};
-    configure_client(client);
-    client.set_keep_alive(true);
+    std::uint64_t remaining_bytes = archive.max_received_bytes;
 
     const std::filesystem::path target_directory = extract_root / archive.destination;
-    const auto download_file = [&](const std::filesystem::path& remote_path, const std::filesystem::path& local_path) -> std::string {
-        if (is_cancel_requested()) {
+    const auto download = [&](const std::filesystem::path& remote_path, const std::filesystem::path& local_path, const std::uint64_t max_bytes) -> std::string {
+        if (m_download.is_cancelled()) {
             return "cancelled";
         }
         std::error_code error_code;
@@ -720,13 +490,18 @@ auto Asset_fetch::download_loose_files(const Asset_fetch_archive& archive, const
         if (error_code) {
             return fmt::format("cannot create {}: {}", erhe::file::to_string(local_path.parent_path()), error_code.message());
         }
-        const std::string path = root_path + "/" + erhe::gltf::make_gltf_file_uri(remote_path);
-        std::string html_page;
-        std::string error = download_with_client(client, scheme_host, path, local_path, html_page);
-        if (error.empty() && !html_page.empty()) {
-            error = fmt::format("{}{} answered with a page instead of the file: {}", scheme_host, path, html_page.substr(0, 200));
+        const std::string text = archive.url + "/" + erhe::gltf::make_gltf_file_uri(remote_path);
+        Download_url url{};
+        const std::string url_error = parse_download_url(text, url);
+        if (!url_error.empty()) {
+            return fmt::format("{}: {}", text, url_error);
         }
-        return error;
+        const Download_result result = download_file(url, local_path, std::min(max_bytes, remaining_bytes), {});
+        if (result.error.empty() && !result.page.empty()) {
+            return fmt::format("{} answered with a page instead of the file: {}", text, result.page.substr(0, 200));
+        }
+        remaining_bytes -= result.byte_count;
+        return result.error;
     };
 
     const std::filesystem::path gltf_path = archive.gltf_path.lexically_normal();
@@ -734,7 +509,7 @@ auto Asset_fetch::download_loose_files(const Asset_fetch_archive& archive, const
         return fmt::format("{} is not a relative path", erhe::file::to_string(gltf_path));
     }
     set_file_index(0, 1);
-    std::string error = download_file(archive.entry_prefix / gltf_path, target_directory / gltf_path);
+    std::string error = download(archive.entry_prefix / gltf_path, target_directory / gltf_path, c_max_gltf_text_size);
     if (!error.empty()) {
         return error;
     }
@@ -774,147 +549,17 @@ auto Asset_fetch::download_loose_files(const Asset_fetch_archive& archive, const
         downloads.push_back(File_download{.remote_path = root_extra_path, .local_path = target_directory / root_extra_path.filename()});
     }
     const std::size_t file_count = 1 + downloads.size();
+    if (file_count > c_max_archive_file_count) {
+        return fmt::format("{} names {} files, at most {} are taken", erhe::file::to_string(gltf_path), file_count, c_max_archive_file_count);
+    }
     for (std::size_t i = 0, end = downloads.size(); i < end; ++i) {
         set_file_index(1 + i, file_count);
-        error = download_file(downloads[i].remote_path, downloads[i].local_path);
+        error = download(downloads[i].remote_path, downloads[i].local_path, remaining_bytes);
         if (!error.empty()) {
             return error;
         }
     }
     log_asset->info("Fetch: {} file(s) from {}", file_count, archive.url);
-    return {};
-}
-
-auto Asset_fetch::extract_archive(
-    const std::filesystem::path& archive_path,
-    const Asset_fetch_archive&   archive,
-    const std::filesystem::path& extract_root
-) -> std::string
-{
-    const std::string archive_name = erhe::file::to_string(archive_path);
-    mz_zip_archive zip{};
-    mz_zip_zero_struct(&zip);
-    if (!mz_zip_reader_init_file(&zip, archive_name.c_str(), 0)) {
-        return fmt::format("{}: {}", archive_name, mz_zip_get_error_string(mz_zip_get_last_error(&zip)));
-    }
-    ERHE_DEFER( mz_zip_reader_end(&zip); );
-
-    // Entry paths relative to the entry prefix; empty for entries outside it.
-    const mz_uint entry_count = mz_zip_reader_get_num_files(&zip);
-    std::vector<std::filesystem::path> entry_paths(entry_count);
-    std::optional<mz_uint> gltf_index{};
-    const std::filesystem::path gltf_path = archive.gltf_path.lexically_normal();
-    for (mz_uint i = 0; i < entry_count; ++i) {
-        mz_zip_archive_file_stat stat{};
-        if (!mz_zip_reader_file_stat(&zip, i, &stat)) {
-            return fmt::format("{}: entry {}: {}", archive_name, i, mz_zip_get_error_string(mz_zip_get_last_error(&zip)));
-        }
-        const std::filesystem::path entry_path = to_safe_relative_path(stat.m_filename);
-        if (entry_path.empty()) {
-            return fmt::format("{}: entry {} is not a relative path inside the archive root", archive_name, stat.m_filename);
-        }
-        const std::optional<std::filesystem::path> relative = strip_prefix(entry_path, archive.entry_prefix);
-        if (relative.has_value()) {
-            entry_paths[i] = relative.value();
-            if (entry_paths[i] == gltf_path) {
-                gltf_index = i;
-            }
-        }
-    }
-    if (!gltf_index.has_value()) {
-        return fmt::format("{} does not contain {}", archive_name, erhe::file::to_string(archive.entry_prefix / gltf_path));
-    }
-
-    std::vector<bool> selected(entry_count, false);
-    if (archive.selection == Archive_selection::all_entries) {
-        for (mz_uint i = 0; i < entry_count; ++i) {
-            selected[i] = !entry_paths[i].empty();
-        }
-    } else {
-        std::size_t gltf_size = 0;
-        void* gltf_data = mz_zip_reader_extract_to_heap(&zip, gltf_index.value(), &gltf_size, 0);
-        if (gltf_data == nullptr) {
-            return fmt::format("{}: {}: {}", archive_name, erhe::file::to_string(gltf_path), mz_zip_get_error_string(mz_zip_get_last_error(&zip)));
-        }
-        const std::string gltf_text{static_cast<const char*>(gltf_data), gltf_size};
-        mz_free(gltf_data);
-
-        std::string parse_error;
-        std::set<std::filesystem::path> wanted;
-        wanted.insert(gltf_path);
-        for (const std::filesystem::path& dependency : get_gltf_dependencies(gltf_text, parse_error)) {
-            wanted.insert((gltf_path.parent_path() / dependency).lexically_normal());
-        }
-        if (!parse_error.empty()) {
-            return fmt::format("{}: {}: {}", archive_name, erhe::file::to_string(gltf_path), parse_error);
-        }
-        for (const std::filesystem::path& extra_path : archive.extra_paths) {
-            wanted.insert(extra_path.lexically_normal());
-        }
-        for (mz_uint i = 0; i < entry_count; ++i) {
-            if (!entry_paths[i].empty() && (wanted.erase(entry_paths[i]) > 0)) {
-                selected[i] = true;
-            }
-        }
-        if (!wanted.empty()) {
-            return fmt::format("{} lacks {} file(s) its glTF needs, e.g. {}", archive_name, wanted.size(), erhe::file::to_string(*wanted.begin()));
-        }
-    }
-
-    std::uint64_t total_bytes = 0;
-    for (mz_uint i = 0; i < entry_count; ++i) {
-        if (selected[i]) {
-            mz_zip_archive_file_stat stat{};
-            static_cast<void>(mz_zip_reader_file_stat(&zip, i, &stat));
-            total_bytes += stat.m_uncomp_size;
-        }
-    }
-    const std::filesystem::path target_directory = extract_root / archive.destination;
-
-    std::uint64_t done_bytes = 0;
-    set_progress(0, total_bytes);
-    std::function<bool(std::uint64_t)> on_bytes = [&](const std::uint64_t byte_count) -> bool {
-        done_bytes += byte_count;
-        set_progress(done_bytes, total_bytes);
-        return !is_cancel_requested();
-    };
-
-    std::error_code error_code;
-    for (mz_uint i = 0; i < entry_count; ++i) {
-        if (is_cancel_requested()) {
-            return "cancelled";
-        }
-        if (!selected[i]) {
-            continue;
-        }
-        const std::filesystem::path output_path = target_directory / entry_paths[i];
-        if (mz_zip_reader_is_file_a_directory(&zip, i)) {
-            std::filesystem::create_directories(output_path, error_code);
-            if (error_code) {
-                return fmt::format("cannot create {}: {}", erhe::file::to_string(output_path), error_code.message());
-            }
-            continue;
-        }
-        std::filesystem::create_directories(output_path.parent_path(), error_code);
-        if (error_code) {
-            return fmt::format("cannot create {}: {}", erhe::file::to_string(output_path.parent_path()), error_code.message());
-        }
-        std::ofstream file{output_path, std::ios::binary | std::ios::trunc};
-        if (!file.is_open()) {
-            return fmt::format("cannot write {}", erhe::file::to_string(output_path));
-        }
-        Extract_context context{.file = &file, .on_bytes = &on_bytes};
-        if (!mz_zip_reader_extract_to_callback(&zip, i, extract_write, &context, 0)) {
-            if (is_cancel_requested()) {
-                return "cancelled";
-            }
-            return fmt::format("{}: {}: {}", archive_name, erhe::file::to_string(entry_paths[i]), mz_zip_get_error_string(mz_zip_get_last_error(&zip)));
-        }
-        file.close();
-        if (!file.good()) {
-            return fmt::format("cannot write {}", erhe::file::to_string(output_path));
-        }
-    }
     return {};
 }
 
