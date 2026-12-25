@@ -15,7 +15,9 @@
 #include "core/prim.hh"
 #include "core/prim-metas.hh"
 #include "layer.hh"
+#include "pprint-enum.hh"
 #include "stage.hh"
+#include "usdGeom.hh"
 
 #include <fmt/format.h>
 
@@ -878,6 +880,52 @@ auto node_graph_node_id_prefix(std::string_view format) -> std::string_view
     return std::string_view{};
 }
 
+namespace {
+
+// Tydra fails the whole stage on some normals whose count does not fit their interpolation and reads others short, so
+// they are taken off the mesh first, as OpenUSD ignores them. Values at the default time are checked.
+void drop_wrong_sized_normals(lightusd::Prim& prim, std::string& warning)
+{
+    lightusd::GeomMesh* const mesh = prim.get_data().as<lightusd::GeomMesh>();
+    while (mesh != nullptr) {
+        const bool        is_primvar = mesh->has_primvar("normals"); // it wins over the attribute
+        const std::size_t count      = mesh->get_normals().size();
+        const auto        needed     = [mesh]() -> std::size_t {
+            switch (mesh->get_normalsInterpolation()) {
+                case lightusd::Interpolation::Constant:    return 1;
+                case lightusd::Interpolation::Uniform:     return mesh->get_faceVertexCounts().size();
+                case lightusd::Interpolation::Varying:     return mesh->get_points().size();
+                case lightusd::Interpolation::Vertex:      return mesh->get_points().size();
+                case lightusd::Interpolation::FaceVarying: return mesh->get_faceVertexIndices().size();
+                default:                                   return 0;
+            }
+        };
+        const std::size_t needed_count = (count > 0) ? needed() : 0;
+        if ((needed_count == 0) || (count == needed_count)) {
+            break;
+        }
+        const std::string text = fmt::format(
+            "USD mesh '{}': `{}` is ignored: it has {} values and its interpolation '{}' needs {}",
+            prim.absolute_path().full_path_name(), is_primvar ? "primvars:normals" : "normals", count,
+            lightusd::to_string(mesh->get_normalsInterpolation()), needed_count
+        );
+        log_usd->warn("{}", text);
+        warning += (warning.empty() ? "" : "\n") + text;
+        if (is_primvar) {
+            mesh->props.erase("primvars:normals");
+            mesh->props.erase("primvars:normals:indices");
+        } else {
+            mesh->normals = decltype(mesh->normals){};
+            mesh->props.erase("normals:indices");
+        }
+    }
+    for (lightusd::Prim& child : prim.children()) {
+        drop_wrong_sized_normals(child, warning);
+    }
+}
+
+} // anonymous namespace
+
 auto load_stage(const std::filesystem::path& path, const Usd_variant_selections& variant_selections) -> Load_stage_result
 {
     ERHE_PROFILE_FUNCTION();
@@ -994,6 +1042,10 @@ auto load_stage(const std::filesystem::path& path, const Usd_variant_selections&
 
     impl->variant_selections = std::move(kept_selections);
 
+    for (lightusd::Prim& prim : impl->stage.root_prims()) {
+        drop_wrong_sized_normals(prim, result.warning);
+    }
+
     log_usd->info("Loaded USD stage '{}'", filename);
     result.stage = std::make_unique<Stage>(std::move(impl));
     return result;
@@ -1038,7 +1090,7 @@ void count_prims(
     }
 }
 
-auto to_string(const lightusd::Axis axis) -> std::string
+auto axis_name(const lightusd::Axis axis) -> std::string
 {
     switch (axis) {
         case lightusd::Axis::X: return "X";
@@ -1059,7 +1111,7 @@ auto describe_stage(const Stage& stage) -> Stage_description
     const lightusd::StageMetas& metas = usd_stage.metas();
 
     Stage_description description{};
-    description.up_axis         = to_string(metas.upAxis.get_value());
+    description.up_axis         = axis_name(metas.upAxis.get_value());
     description.default_prim    = metas.defaultPrim.str();
     description.meters_per_unit = metas.metersPerUnit.get_value();
 

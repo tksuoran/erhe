@@ -335,6 +335,10 @@ computed:
   out of range or another value type is one warning in the log, and the
   primvar is ignored;
 - a zero tangent leaves the corner without one;
+- `normals` or `primvars:normals` of the wrong size are one warning and are
+  ignored too, by `load_stage()` before Tydra sees them: it fails the whole
+  stage on some and reads others short. The mesh gets the normals of its
+  surface. Of sampled normals the value at the default time is checked;
 - the normals are taken as authored whatever the `orientation`, the
   transforms, `upAxis` and `metersPerUnit` are, and so are the tangents. The
   handedness is measured between the vectors, so none of these changes it.

@@ -51,6 +51,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Fixed
 
+- `erhe::usd`: `normals` whose count does not fit their interpolation are ignored with a warning; they failed the whole stage or left corners without a normal (`doc/erhe/usd.md` "Tangents").
 - `erhe::gltf`: spot light angles are halved on export and doubled on import, as `KHR_lights_punctual` states them from the axis of the cone and `Light` across it; a spot light wider than 90 degrees exports. Spot lights of files written before come in twice as wide.
 
 ## [0.1.0] - 2026-12-24

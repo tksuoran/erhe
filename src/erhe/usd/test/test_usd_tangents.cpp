@@ -331,6 +331,48 @@ TEST(Usd_tangents, wrong_sized_array_is_ignored)
     EXPECT_EQ(describe_tangents(loaded.geometry()), "XXXXXXXX");
 }
 
+// Without the check Tydra fails the whole stage for constant and uniform normals, and leaves corners without a direction for the others.
+TEST(Usd_normals, wrong_sized_array_is_ignored)
+{
+    const std::string authored = "normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = \"vertex\")";
+    const std::string text     = two_quads("");
+    const std::size_t at       = text.find(authored);
+    ASSERT_NE(at, std::string::npos);
+    const auto array = [](const std::string& name, const int count, const std::string& interpolation) -> std::string {
+        std::string values = "(0, 1, 0)";
+        for (int i = 1; i < count; ++i) {
+            values += ", (0, 1, 0)";
+        }
+        return "normal3f[] " + name + " = [" + values + "] (interpolation = \"" + interpolation + "\")";
+    };
+    // The y of the normal of each corner: 1 of the array, 0 of the surface or the attribute; `.` for none.
+    const auto read = [&](const std::string& normals) -> std::string {
+        std::string changed = text;
+        changed.replace(at, authored.size(), normals);
+        const Loaded loaded = load_text(changed, "normals.usda");
+        if (loaded.result.data.meshes.size() != 1u) {
+            return "no mesh";
+        }
+        const erhe::geometry::Mesh_attributes& attributes = loaded.geometry().get_attributes();
+        std::string result;
+        for (GEO::index_t corner = 0; corner < 8; ++corner) {
+            result += attributes.corner_normal.has(corner) ? ((attributes.corner_normal.get(corner).y > 0.5f) ? "1" : "0") : ".";
+        }
+        return result + (loaded.result.warning.empty() ? "" : " warned");
+    };
+    const std::vector<std::pair<std::string, int>> needed{{"constant", 1}, {"uniform", 2}, {"vertex", 6}, {"varying", 6}, {"faceVarying", 8}};
+    for (const auto& [interpolation, count] : needed) {
+        for (const std::string name : {"normals", "primvars:normals"}) {
+            EXPECT_EQ(read(array(name, count, interpolation)), "11111111") << name << " " << interpolation;
+            for (const int wrong : {3, 9}) {
+                EXPECT_EQ(read(array(name, wrong, interpolation)), "00000000 warned") << name << " " << interpolation << " " << wrong;
+            }
+        }
+        // The attribute is read in place of a primvar that is ignored.
+        EXPECT_EQ(read(authored + "\n        " + array("primvars:normals", 3, interpolation)), "00000000 warned") << interpolation;
+    }
+}
+
 TEST(Usd_tangents, zero_tangent_is_no_tangent)
 {
     const Loaded loaded = load_text(two_quads(primvar("float3[]", "tangents", "[(0, 0, 0), (0, 1, 0)]", "uniform")), "zero.usda");
