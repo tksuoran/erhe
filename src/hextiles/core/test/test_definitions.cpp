@@ -11,6 +11,8 @@
 #include <functional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace hextiles::test {
@@ -45,6 +47,11 @@ public:
     change(root[get_list_name(file)]);
     texts[file].text = root.dump();
     return texts;
+}
+
+[[nodiscard]] auto set_unit(const std::size_t index, const char* const key, json value) -> std::function<void(json&)>
+{
+    return [index, key, value = std::move(value)](json& list) -> void { list[index][key] = value; };
 }
 
 void expect_refused(const std::vector<Definition_text>& texts, const std::string& reason)
@@ -122,9 +129,6 @@ TEST(Definitions, a_list_of_files_that_is_not_complete_is_refused)
 
 TEST(Definitions, every_value_that_a_game_can_not_take_is_refused_with_its_name)
 {
-    const auto set_unit = [](const std::size_t index, const char* const key, json value) -> std::function<void(json&)> {
-        return [index, key, value = std::move(value)](json& list) -> void { list[index][key] = value; };
-    };
     const std::vector<Broken_case> cases{
         // Types and ranges of the numbers
         {unit_types, [](json& list) -> void { list[3].erase("fuel"); },                  "unit type 3: fuel is missing"},
@@ -246,12 +250,17 @@ protected:
         directory = std::filesystem::path{testing::TempDir()} / "hextiles_own_definitions";
         std::filesystem::remove_all(directory);
         std::filesystem::create_directories(directory);
+        dismiss_notices();
+    }
+    void TearDown() override { std::filesystem::remove_all(directory); }
+
+    static void dismiss_notices()
+    {
         std::string notice;
         while (erhe::file::get_file_notice(notice)) {
             erhe::file::dismiss_file_notice();
         }
     }
-    void TearDown() override { std::filesystem::remove_all(directory); }
 
     void write(const std::vector<Definition_text>& texts)
     {
@@ -303,6 +312,78 @@ TEST_F(Own_definitions, a_reload_that_fails_keeps_the_types)
     EXPECT_EQ(get_definition_hash(tiles), get_definition_hash(get_tiles()));
     std::string notice;
     EXPECT_TRUE(erhe::file::get_file_notice(notice));
+}
+
+// Every index that the editors and the map generator read
+TEST_F(Own_definitions, an_index_that_would_be_read_out_of_range_is_refused)
+{
+    const std::vector<std::tuple<std::size_t, const char*, json>> cases{
+        {terrain_types,     "damaged_version",   56},
+        {terrain_types,     "generate_base",     -1},
+        {terrain_groups,    "shape_group",       7},
+        {terrain_groups,    "link_last",         json::array({0, 0, 56})},
+        {terrain_groups,    "promoted",          7},
+        {replacement_rules, "primary",           56},
+        {unit_types,        "stealth_version",   56}
+    };
+    for (const auto& [file, key, value] : cases) {
+        const std::vector<Definition_text> texts = change_file(file, set_unit(1, key, value));
+        ASSERT_NO_FATAL_FAILURE(write(texts));
+        const std::string error = find_error();
+        EXPECT_NE(error.find(key), std::string::npos) << key << ": " << error;
+        EXPECT_NE(error.find(texts[file].name), std::string::npos) << error;
+    }
+}
+
+// What only a game can not take can be repaired with the editors
+TEST_F(Own_definitions, groups_that_no_game_takes_are_told_and_can_be_repaired)
+{
+    const std::vector<std::pair<std::function<void(json&)>, std::string>> cases{
+        {set_unit(2, "base_terrain_type", 20),                          "base_terrain_type is that of group 0 too"},
+        {set_unit(2, "link_group", json::array({7, -1, -1})),           "link_group is 7"},
+        {[](json& list) -> void { list.push_back(list[0]); },           "8 terrain groups"}
+    };
+    for (const std::pair<std::function<void(json&)>, std::string>& item : cases) {
+        dismiss_notices();
+        ASSERT_NO_FATAL_FAILURE(write(change_file(terrain_groups, item.first)));
+        EXPECT_EQ(find_error(), "");
+        std::string notice;
+        ASSERT_TRUE(erhe::file::get_file_notice(notice)) << item.second;
+        EXPECT_NE(notice.find(item.second), std::string::npos) << notice;
+    }
+}
+
+TEST_F(Own_definitions, a_save_that_the_next_start_would_refuse_is_not_written)
+{
+    ASSERT_NO_FATAL_FAILURE(write(get_tiles().get_definition_texts()));
+    Tiles             tiles{directory};
+    const std::string before = erhe::file::read("test", directory / c_unit_types_file).value_or("");
+    ASSERT_FALSE(before.empty());
+
+    const int stealth_version = tiles.get_unit_type(3).stealth_version;
+    tiles.get_unit_type(3).stealth_version = 200;
+    tiles.save_unit_defs();
+    EXPECT_EQ(erhe::file::read("test", directory / c_unit_types_file).value_or(""), before);
+    std::string notice;
+    ASSERT_TRUE(erhe::file::get_file_notice(notice));
+    EXPECT_NE(notice.find("stealth_version is 200"), std::string::npos) << notice;
+    dismiss_notices();
+
+    tiles.save_terrain_defs(); // the other files can be saved
+    EXPECT_FALSE(erhe::file::get_file_notice(notice)) << notice;
+
+    tiles.get_unit_type(3).stealth_version = stealth_version;
+    tiles.get_unit_type(3).vision_range[0] = 7;
+    tiles.save_unit_defs();
+    EXPECT_FALSE(erhe::file::get_file_notice(notice)) << notice;
+    EXPECT_EQ(find_error(), "");
+    EXPECT_EQ(Tiles{directory}.get_unit_type(3).vision_range[0], 7);
+
+    // Two groups with one base terrain are for the author of the types to repair, now or later
+    tiles.get_terrain_group(2).base_terrain_type = tiles.get_terrain_group(0).base_terrain_type;
+    tiles.save_terrain_group_defs();
+    EXPECT_EQ(find_error(), "");
+    EXPECT_EQ(Tiles{directory}.get_terrain_group(2).base_terrain_type, tiles.get_terrain_group(0).base_terrain_type);
 }
 
 } // namespace hextiles::test

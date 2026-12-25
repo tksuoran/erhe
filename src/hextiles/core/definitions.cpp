@@ -4,6 +4,8 @@
 #include "name_text.hpp"
 #include "tile_shape.hpp"
 
+#include "erhe_verify/verify.hpp"
+
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
@@ -262,7 +264,7 @@ private:
 };
 
 // The values that a game runs on; a terrain that can not be entered is never paid for
-[[nodiscard]] auto find_terrain_type_error(const Terrain_type& type, const std::size_t index, const int terrain_count) -> std::optional<std::string>
+[[nodiscard]] auto find_terrain_type_error(const Terrain_type& type, const std::size_t index) -> std::optional<std::string>
 {
     Limit_check limits{make_type_name("terrain type", index, type.name)};
     if (!is_valid_city_name(type.name)) {
@@ -273,13 +275,11 @@ private:
     limits.check_bits("flags",                type.flags,                static_cast<uint32_t>(Terrain_flags::bit_count));
     limits.check("move_cost",          type.move_cost, (type.move_type_allow_mask != 0u) ? 1 : 0, max_value);
     limits.check("threat",             type.threat,             0, max_value);
-    limits.check("damaged_version",    type.damaged_version,    0, terrain_count - 1);
     limits.check("defence_bonus",      type.defence_bonus,      0, max_modifier);
     limits.check("city_size",          type.city_size,          0, max_city_size);
     limits.check("strength",           type.strength,           0, max_value);
     limits.check("generate_elevation", type.generate_elevation, -max_generate_value, max_generate_value);
     limits.check("generate_priority",  type.generate_priority,  -max_generate_value, max_generate_value);
-    limits.check("generate_base",      type.generate_base,      0, terrain_count - 1);
     limits.check("generate_min_temperature", type.generate_min_temperature, -max_generate_value, max_generate_value);
     limits.check("generate_max_temperature", type.generate_max_temperature, -max_generate_value, max_generate_value);
     limits.check("generate_min_humidity",    type.generate_min_humidity,    -max_generate_value, max_generate_value);
@@ -290,8 +290,28 @@ private:
     return limits.get_error();
 }
 
-// The group of a tile of a map is found by shape_group, so each one names a group
-[[nodiscard]] auto find_terrain_group_error(const std::vector<Terrain_group>& groups, const int terrain_count) -> std::optional<std::string>
+// The indexes that the map editor, the type editors and the map generator read. The group of a tile of a map is
+// found by shape_group, so each one names a group.
+[[nodiscard]] auto find_terrain_group_reference_error(const std::vector<Terrain_group>& groups, const int terrain_count) -> std::optional<std::string>
+{
+    const int group_count = static_cast<int>(groups.size());
+    for (std::size_t index = 0; index < groups.size(); ++index) {
+        const Terrain_group& group = groups[index];
+        Limit_check          limits{fmt::format("terrain group {}", index)};
+        limits.check("shape_group",       group.shape_group,       0, std::min(group_count, Tile_group::count) - 1);
+        limits.check("base_terrain_type", group.base_terrain_type, 0, terrain_count - 1);
+        limits.check("link_first",        group.link_first,        0, terrain_count - 1);
+        limits.check("link_last",         group.link_last,         0, terrain_count - 1);
+        limits.check("promoted",          group.promoted,          -1, group_count - 1);
+        limits.check("demoted",           group.demoted,           -1, group_count - 1);
+        if (limits.get_error().has_value()) {
+            return limits.get_error();
+        }
+    }
+    return std::nullopt;
+}
+
+[[nodiscard]] auto find_terrain_group_error(const std::vector<Terrain_group>& groups) -> std::optional<std::string>
 {
     const int group_count = static_cast<int>(groups.size());
     if (group_count > Tile_group::count) {
@@ -300,13 +320,7 @@ private:
     for (std::size_t index = 0; index < groups.size(); ++index) {
         const Terrain_group& group = groups[index];
         Limit_check          limits{fmt::format("terrain group {}", index)};
-        limits.check("shape_group",       group.shape_group,       0, group_count - 1);
-        limits.check("base_terrain_type", group.base_terrain_type, 0, terrain_count - 1);
-        limits.check("link_first",        group.link_first,        0, terrain_count - 1);
-        limits.check("link_last",         group.link_last,         0, terrain_count - 1);
-        limits.check("link_group",        group.link_group,        -1, group_count - 1);
-        limits.check("promoted",          group.promoted,          -1, group_count - 1);
-        limits.check("demoted",           group.demoted,           -1, group_count - 1);
+        limits.check("link_group", group.link_group, -1, group_count - 1);
         for (std::size_t other = 0; other < index; ++other) {
             if (groups[other].base_terrain_type == group.base_terrain_type) {
                 limits.fail(fmt::format("base_terrain_type is that of group {} too", other));
@@ -319,11 +333,8 @@ private:
     return std::nullopt;
 }
 
-[[nodiscard]] auto find_replacement_rule_error(const std::vector<Terrain_replacement_rule>& rules, const int terrain_count) -> std::optional<std::string>
+[[nodiscard]] auto find_replacement_rule_reference_error(const std::vector<Terrain_replacement_rule>& rules, const int terrain_count) -> std::optional<std::string>
 {
-    if (rules.size() > static_cast<std::size_t>(max_rule_count)) {
-        return fmt::format("{} terrain replacement rules, and there can be {}", rules.size(), max_rule_count);
-    }
     for (std::size_t index = 0; index < rules.size(); ++index) {
         const Terrain_replacement_rule& rule = rules[index];
         Limit_check                     limits{fmt::format("terrain replacement rule {}", index)};
@@ -332,6 +343,32 @@ private:
         for (const terrain_t terrain : rule.secondary) {
             limits.check("secondary", terrain, 0, terrain_count - 1);
         }
+        if (limits.get_error().has_value()) {
+            return limits.get_error();
+        }
+    }
+    return std::nullopt;
+}
+
+[[nodiscard]] auto find_terrain_type_reference_error(const std::vector<Terrain_type>& types) -> std::optional<std::string>
+{
+    const int terrain_count = static_cast<int>(types.size());
+    for (std::size_t index = 0; index < types.size(); ++index) {
+        Limit_check limits{make_type_name("terrain type", index, types[index].name)};
+        limits.check("damaged_version", types[index].damaged_version, 0, terrain_count - 1);
+        limits.check("generate_base",   types[index].generate_base,   0, terrain_count - 1);
+        if (limits.get_error().has_value()) {
+            return limits.get_error();
+        }
+    }
+    return std::nullopt;
+}
+
+[[nodiscard]] auto find_unit_type_reference_error(const std::vector<Unit_type>& types) -> std::optional<std::string>
+{
+    for (std::size_t index = 0; index < types.size(); ++index) {
+        Limit_check limits{make_type_name("unit type", index, types[index].name)};
+        limits.check("stealth_version", types[index].stealth_version, 0, static_cast<int>(types.size()) - 1);
         if (limits.get_error().has_value()) {
             return limits.get_error();
         }
@@ -379,7 +416,6 @@ constexpr std::size_t min_unit_type_count = 2; // none and the start unit
     }
     limits.check("attack",                       type.attack,                       0, max_value);
     limits.check("defense",                      type.defense,                      0, max_value);
-    limits.check("stealth_version",              type.stealth_version,              0, max_unit_type_count - 1);
     limits.check("vision_range",                 type.vision_range,                 0, max_range);
     limits.check("visible_from",                 type.visible_from_range,           0, max_range);
     limits.check("range",                        type.range,                        0, max_range);
@@ -611,35 +647,57 @@ namespace {
 
 }
 
-auto find_terrain_reference_error(const Definitions& definitions) -> std::optional<std::string>
+auto find_reference_error(const Definitions& definitions, const std::string_view file_name) -> std::optional<std::string>
 {
-    const std::size_t count = definitions.terrain_types.size();
-    if ((count < static_cast<std::size_t>(min_terrain_type_count)) || (count > static_cast<std::size_t>(Base_tiles::count))) {
-        return fmt::format("{}: {} terrain types, and there can be {} to {}", c_terrain_types_file, count, min_terrain_type_count, Base_tiles::count);
+    const int terrain_count = static_cast<int>(definitions.terrain_types.size());
+    if (file_name == c_terrain_types_file) {
+        if ((terrain_count < min_terrain_type_count) || (terrain_count > Base_tiles::count)) {
+            return fmt::format("{}: {} terrain types, and there can be {} to {}", c_terrain_types_file, terrain_count, min_terrain_type_count, Base_tiles::count);
+        }
+        return in_file(c_terrain_types_file, find_terrain_type_reference_error(definitions.terrain_types));
     }
-    const int                        terrain_count = static_cast<int>(count);
-    const std::optional<std::string> group_error   = find_terrain_group_error(definitions.terrain_groups, terrain_count);
-    return group_error.has_value()
-        ? in_file(c_terrain_groups_file, group_error)
-        : in_file(c_terrain_replacement_rules_file, find_replacement_rule_error(definitions.terrain_replacement_rules, terrain_count));
+    if (file_name == c_terrain_groups_file) {
+        return in_file(c_terrain_groups_file, find_terrain_group_reference_error(definitions.terrain_groups, terrain_count));
+    }
+    if (file_name == c_terrain_replacement_rules_file) {
+        return in_file(c_terrain_replacement_rules_file, find_replacement_rule_reference_error(definitions.terrain_replacement_rules, terrain_count));
+    }
+    ERHE_VERIFY(file_name == c_unit_types_file);
+    return in_file(c_unit_types_file, find_unit_type_reference_error(definitions.unit_types));
+}
+
+auto find_reference_error(const Definitions& definitions) -> std::optional<std::string>
+{
+    for (const char* const file_name : {c_terrain_types_file, c_terrain_groups_file, c_terrain_replacement_rules_file, c_unit_types_file}) {
+        const std::optional<std::string> error = find_reference_error(definitions, file_name);
+        if (error.has_value()) {
+            return error;
+        }
+    }
+    return std::nullopt;
 }
 
 auto find_definition_error(const Definitions& definitions) -> std::optional<std::string>
 {
     const std::vector<Terrain_type>& terrain_types = definitions.terrain_types;
     const std::vector<Unit_type>&    unit_types    = definitions.unit_types;
-    const std::optional<std::string> reference_error = find_terrain_reference_error(definitions);
+    const std::optional<std::string> reference_error = find_reference_error(definitions);
     if (reference_error.has_value()) {
         return reference_error;
     }
-    const int terrain_count = static_cast<int>(terrain_types.size());
+    if (const std::optional<std::string> group_error = find_terrain_group_error(definitions.terrain_groups); group_error.has_value()) {
+        return in_file(c_terrain_groups_file, group_error);
+    }
+    if (definitions.terrain_replacement_rules.size() > static_cast<std::size_t>(max_rule_count)) {
+        return fmt::format("{}: {} terrain replacement rules, and there can be {}", c_terrain_replacement_rules_file, definitions.terrain_replacement_rules.size(), max_rule_count);
+    }
     if ((unit_types.size() < min_unit_type_count) || (unit_types.size() > static_cast<std::size_t>(max_unit_type_count))) {
         return fmt::format("{}: {} unit types, and there can be {} to {}", c_unit_types_file, unit_types.size(), min_unit_type_count, max_unit_type_count);
     }
 
     int highest_defence_bonus = 0;
     for (std::size_t index = 0; index < terrain_types.size(); ++index) {
-        const std::optional<std::string> error = find_terrain_type_error(terrain_types[index], index, terrain_count);
+        const std::optional<std::string> error = find_terrain_type_error(terrain_types[index], index);
         if (error.has_value()) {
             return in_file(c_terrain_types_file, error);
         }

@@ -48,18 +48,28 @@ void register_editor_settings_migrations()
     );
 }
 
+// A file of an older schema version, or with values that could not be used, is written at once:
+// else each start would upgrade or report it again. Before the caller changes a value for the session.
+template <typename T>
+[[nodiscard]] auto load_and_repair(const std::string& file_path) -> T
+{
+    bool needs_save = false;
+    T    config     = erhe::codegen::load_config<T>(file_path, &needs_save);
+    log_startup->info("Loaded {} (current schema version {}, needs a rewrite: {})", file_path, T::current_version, needs_save);
+    if (needs_save) {
+        const bool ok = erhe::codegen::save_config(config, file_path);
+        log_startup->info("Rewrote {} in current schema format (ok={})", file_path, ok);
+    }
+    return config;
+}
+
 } // anonymous namespace
 
 Editor_settings_store::Editor_settings_store(const erhe::window::Window_mode window_mode)
     : m_persist_user_state{!is_ai_driver()}
 {
     register_editor_settings_migrations();
-    bool upgraded = false;
-    m_settings = erhe::codegen::load_config<Editor_settings_config>(c_editor_settings_file_path, &upgraded);
-    log_startup->info(
-        "Editor settings loaded from {} (current schema version {}, older-version detected: {})",
-        c_editor_settings_file_path, Editor_settings_config::current_version, upgraded
-    );
+    m_settings = load_and_repair<Editor_settings_config>(c_editor_settings_file_path);
 
 #if defined(ERHE_OS_ANDROID) && defined(ERHE_XR_LIBRARY_OPENXR)
     // The only Android flavor that links OpenXR is `quest`, which always runs
@@ -85,7 +95,7 @@ Editor_settings_store::Editor_settings_store(const erhe::window::Window_mode win
         m_user_state_file_path = c_user_state_openxr_file_path;
         std::error_code ec{};
         if (std::filesystem::exists(erhe::file::get_configuration_path(c_editor_settings_openxr_file_path), ec)) {
-            m_settings = erhe::codegen::load_config<Editor_settings_config>(c_editor_settings_openxr_file_path, &upgraded);
+            m_settings = load_and_repair<Editor_settings_config>(c_editor_settings_openxr_file_path);
             // Mode selection lives in the shared file only.
             m_settings.headset.openxr = true;
             log_startup->info("OpenXR mode: editor settings loaded from {}", c_editor_settings_openxr_file_path);
@@ -93,14 +103,6 @@ Editor_settings_store::Editor_settings_store(const erhe::window::Window_mode win
             const bool ok = erhe::codegen::save_config(m_settings, c_editor_settings_openxr_file_path);
             log_startup->info("OpenXR mode: seeded {} from {} (ok={})", c_editor_settings_openxr_file_path, c_editor_settings_file_path, ok);
         }
-    }
-
-    if (upgraded) {
-        // The file (or a nested section) was written by an older schema version. Rewrite
-        // it now in the current format so the on-disk file is upgraded immediately on
-        // load, instead of waiting for the next settings change to trigger an autosave.
-        const bool ok = erhe::codegen::save_config(m_settings, m_file_path.c_str());
-        log_startup->info("Rewrote {} in current schema format (ok={})", m_file_path, ok);
     }
 
     if (!m_persist_user_state) {
@@ -112,16 +114,7 @@ Editor_settings_store::Editor_settings_store(const erhe::window::Window_mode win
 
     std::error_code user_state_ec{};
     if (std::filesystem::exists(std::filesystem::path{m_user_state_file_path}, user_state_ec)) {
-        bool user_state_upgraded = false;
-        m_user_state = erhe::codegen::load_config<User_state_config>(m_user_state_file_path, &user_state_upgraded);
-        log_startup->info(
-            "User state loaded from {} (current schema version {}, older-version detected: {})",
-            m_user_state_file_path, User_state_config::current_version, user_state_upgraded
-        );
-        if (user_state_upgraded) {
-            const bool ok = erhe::codegen::save_config(m_user_state, m_user_state_file_path.c_str());
-            log_startup->info("Rewrote {} in current schema format (ok={})", m_user_state_file_path, ok);
-        }
+        m_user_state = load_and_repair<User_state_config>(m_user_state_file_path);
     }
 }
 

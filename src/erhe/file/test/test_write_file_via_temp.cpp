@@ -15,7 +15,10 @@
 #include <string>
 #include <system_error>
 
-#if !defined(ERHE_OS_WINDOWS)
+#if defined(ERHE_OS_WINDOWS)
+#   include <chrono>
+#   include <thread>
+#else
 #   include <sys/resource.h>
 #   include <unistd.h>
 #endif
@@ -283,6 +286,24 @@ TEST_F(Write_file_via_temp_test, a_failed_replace_keeps_the_old_file)
     EXPECT_FALSE(ok);
     EXPECT_EQ(read_back(), "original bytes");
     EXPECT_EQ(entry_count(), 1u) << "the temporary file is removed";
+}
+
+// A virus scanner lets go of the file after a moment: the replace waits for that (doc/erhe/file.md "Writing a file").
+TEST_F(Write_file_via_temp_test, a_target_that_is_held_for_a_moment_is_replaced)
+{
+    ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"original bytes"}));
+    std::FILE* const holder = _wfopen(m_path.wstring().c_str(), L"rb");
+    ASSERT_NE(holder, nullptr);
+    std::thread scanner{
+        [holder]() {
+            std::this_thread::sleep_for(std::chrono::milliseconds{30});
+            std::fclose(holder);
+        }
+    };
+    const bool ok = erhe::file::write_file_via_temp(m_path, std::string_view{"new"});
+    scanner.join();
+    EXPECT_TRUE(ok);
+    EXPECT_EQ(read_back(), "new");
 }
 #endif
 

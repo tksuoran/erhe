@@ -53,11 +53,15 @@
 #include "erhe_ui/ui_log.hpp"
 #include "erhe_version/version.hpp"
 
+#include <fmt/format.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <exception>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -122,7 +126,7 @@ constexpr float hidden_update_time_s   = 1.0f / 30.0f; // a bot of this computer
 class Hextiles : public erhe::window::Input_event_handler
 {
 public:
-    explicit Hextiles(const Run_options& options)
+    Hextiles(const Run_options& options, Tiles& tiles)
         : m_options{options}
         , m_graphics_config{
             erhe::codegen::load_config<Graphics_config>("config/hextiles/erhe_graphics.json")
@@ -195,10 +199,9 @@ public:
         , m_tail_log_window     {m_imgui_renderer, m_imgui_windows, m_logs}
         , m_frame_log_window    {m_imgui_renderer, m_imgui_windows, m_logs}
         , m_performance_window  {m_imgui_renderer, m_imgui_windows}
-        , m_tiles               {}
         , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer}
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer}
-        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, m_tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options)), get_run_kind(options)}
+        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options)), get_run_kind(options)}
     {
         m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;
         m_settings.imgui.scale_factor = m_window.get_scale_factor();
@@ -753,7 +756,6 @@ public:
     erhe::imgui::Frame_log_window    m_frame_log_window;
     erhe::imgui::Performance_window  m_performance_window;
 
-    Tiles                          m_tiles;
     Tile_renderer                  m_tile_renderer;
     Map_window                     m_map_window;
     Menu_window                    m_menu_window;
@@ -811,7 +813,19 @@ auto run_hextiles(const Run_options& given_options) -> int
         return EXIT_FAILURE;
     }
 
-    std::unique_ptr<Hextiles> hextiles = std::make_unique<Hextiles>(options);
+    std::optional<Tiles> tiles;
+    try {
+        tiles.emplace();
+    } catch (const std::exception& e) {
+        const std::string reason = fmt::format("The unit and terrain types cannot be used: {}", e.what());
+        log_startup->error("{}", reason);
+        if (get_run_kind(options) == Run_kind::by_a_person) {
+            erhe::window::show_start_failure(get_window_name(), reason);
+        }
+        return EXIT_FAILURE;
+    }
+
+    std::unique_ptr<Hextiles> hextiles = std::make_unique<Hextiles>(options, tiles.value());
     return hextiles->run();
 }
 

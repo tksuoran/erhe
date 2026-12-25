@@ -66,7 +66,7 @@ using erhe::file::Damaged_file_copy;
 TEST_F(Damaged_file_test, the_content_is_kept_beside_the_file)
 {
     write("{ first");
-    erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make);
+    static_cast<void>(erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make));
     EXPECT_EQ(read("settings.json"), "{ first");
     EXPECT_EQ(read("settings.json.damaged"), "{ first");
 
@@ -79,11 +79,11 @@ TEST_F(Damaged_file_test, the_content_is_kept_beside_the_file)
 TEST_F(Damaged_file_test, another_content_does_not_replace_an_earlier_copy)
 {
     write("{ first");
-    erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make);
-    erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make);
+    static_cast<void>(erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make));
+    static_cast<void>(erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make));
     EXPECT_FALSE(exists("settings.json.damaged.2")) << "the same content is kept once";
     write("{ second");
-    erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make);
+    static_cast<void>(erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make));
     EXPECT_EQ(read("settings.json.damaged"), "{ first");
     EXPECT_EQ(read("settings.json.damaged.2"), "{ second");
 }
@@ -91,10 +91,10 @@ TEST_F(Damaged_file_test, another_content_does_not_replace_an_earlier_copy)
 TEST_F(Damaged_file_test, no_copy_of_an_empty_file_or_when_none_is_wanted)
 {
     write("");
-    erhe::file::report_damaged_file(m_path, "it is empty", Damaged_file_copy::make);
+    static_cast<void>(erhe::file::report_damaged_file(m_path, "it is empty", Damaged_file_copy::make));
     EXPECT_FALSE(exists("settings.json.damaged"));
     write("{");
-    erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::none);
+    static_cast<void>(erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::none));
     EXPECT_FALSE(exists("settings.json.damaged"));
 }
 
@@ -111,4 +111,14 @@ TEST_F(Damaged_file_test, notices_stay_until_each_is_dismissed)
     EXPECT_EQ(text, "two");
     erhe::file::dismiss_file_notice();
     EXPECT_FALSE(erhe::file::get_file_notice(text));
+}
+
+TEST_F(Damaged_file_test, tells_whether_the_file_can_be_written_anew)
+{
+    write("{");
+    EXPECT_FALSE(erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::none));
+    EXPECT_TRUE (erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make));
+    EXPECT_TRUE (erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make)) << "the copy is there";
+    write("");
+    EXPECT_TRUE (erhe::file::report_damaged_file(m_path, "it is empty", Damaged_file_copy::make));
 }

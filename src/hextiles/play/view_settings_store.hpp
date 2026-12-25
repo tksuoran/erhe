@@ -1,5 +1,7 @@
 #pragma once
 
+#include "settings_reader.hpp"
+
 #include <filesystem>
 #include <string>
 
@@ -83,7 +85,7 @@ public:
 class View_settings_store
 {
 public:
-    explicit View_settings_store(const std::filesystem::path& path);
+    explicit View_settings_store(const std::filesystem::path& path, Settings_repair repair = Settings_repair::write_anew);
 
     void set (const View_settings& settings);
     void save(); // writes the file when they have changed since
@@ -91,6 +93,8 @@ public:
     [[nodiscard]] auto get() const -> const View_settings&;
 
 private:
+    void write();
+
     std::filesystem::path m_path;
     View_settings         m_settings;
     View_settings         m_saved_settings;

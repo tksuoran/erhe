@@ -160,7 +160,7 @@ Whether a row is open lives in ImGui's per-window storage, under the ID `TreeNod
 - the scope is `asset_browser` for the Asset Browser, `scene:<source file>` (or `scene:<scene name>` for a scene with no source file) for a scene hierarchy window, else the window title (`Item_tree::set_open_state_scope()`);
 - a row key is the path of names from the row's top ancestor, the top one prefixed by its type (`Asset_folder:editor/assets/sponza`, `Xform:root/Materials`); a name repeated among siblings gets `#<n>` from its second occurrence.
 
-A row with no stored state opens when its item carries `Editor_item_flags::expand`. An AI-driven run neither reads nor writes the file; its open states last for the session.
+A row with no stored state opens when its item carries `Editor_item_flags::expand`. An AI-driven run neither reads nor writes the file; its open states last for the session. A file with another `_version` number is that of another build of the editor: the rows start folded, the log says so, and the next click replaces it. A file without a version number or a table of trees is damaged: it is reported once, with a copy (`doc/erhe/file.md` "Damaged files"), and written anew.
 
 ## Geometry Spreadsheet
 

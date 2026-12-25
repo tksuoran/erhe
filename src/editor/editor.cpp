@@ -3042,7 +3042,7 @@ public:
         try {
             m_commands          = std::make_unique<erhe::commands::Commands      >();
             m_input_bindings_store = std::make_unique<Input_bindings_store       >(*m_commands.get());
-            m_item_tree_state_store = std::make_unique<Item_tree_state_store    >();
+            m_item_tree_state_store = std::make_unique<Item_tree_state_store    >(is_ai_driver() ? Item_tree_state_file::none : Item_tree_state_file::used);
             m_app_message_bus   = std::make_unique<App_message_bus               >();
             m_app_settings.read(m_editor_settings.headset.openxr);
             // --no-headset-culling: session-only, never persisted.

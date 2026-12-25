@@ -65,16 +65,17 @@ Game::Game(
     Tile_renderer&               tile_renderer,
     const Tiles&                 tiles,
     const Sound_device           sound_device,
-    const Router_settings&       router_settings
+    const Router_settings&       router_settings,
+    const Settings_repair        settings_repair
 )
     : m_commands        {commands}
     , m_map_window      {map_window}
     , m_program_tiles   {tiles}
     , m_listen_address  {make_listen_address()}
     , m_internet_port   {router_settings}
-    , m_view_settings_store{c_view_path}
+    , m_view_settings_store{c_view_path, settings_repair}
     , m_rejoin_store    {c_rejoin_directory}
-    , m_connection_store{c_connection_path}
+    , m_connection_store{c_connection_path, settings_repair}
     , m_recording_directory{c_recording_path}
     , m_sound_player    {sound_device}
     , m_map_presenter   {map_window, m_control, tile_renderer, m_sound_player}

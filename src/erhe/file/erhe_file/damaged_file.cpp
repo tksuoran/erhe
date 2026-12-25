@@ -58,15 +58,17 @@ public:
 
 } // anonymous namespace
 
-void report_damaged_file(const std::filesystem::path& path, const std::string_view problem, const Damaged_file_copy copy)
+auto report_damaged_file(const std::filesystem::path& path, const std::string_view problem, const Damaged_file_copy copy) -> bool
 {
     const std::filesystem::path read_path = get_configuration_path(path);
     std::string                 text      = fmt::format("{} is damaged: {}", to_string(read_path), problem);
     std::error_code             equivalent_error;
+    bool                        is_kept   = false;
     if ((copy == Damaged_file_copy::make) && std::filesystem::equivalent(path, read_path, equivalent_error)) {
         std::error_code             error_code;
         const bool                  is_empty  = (std::filesystem::file_size(path, error_code) == 0) && !error_code;
         const std::filesystem::path copy_path = is_empty ? std::filesystem::path{} : copy_damaged_file(path);
+        is_kept = is_empty || !copy_path.empty();
         if (!copy_path.empty()) {
             text += fmt::format(". Its content is kept in {}", to_string(copy_path));
         } else if (!is_empty) {
@@ -75,6 +77,7 @@ void report_damaged_file(const std::filesystem::path& path, const std::string_vi
     }
     if (log_file) log_file->error("{}", text);
     add_file_notice(text);
+    return is_kept;
 }
 
 void add_file_notice(const std::string_view text)

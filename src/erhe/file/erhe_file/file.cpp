@@ -674,10 +674,24 @@ void remove_temp(const std::filesystem::path& temp_path)
 [[nodiscard]] auto move_file(const std::filesystem::path& from, const std::filesystem::path& to, std::string& out_reason) -> bool
 {
 #if defined(ERHE_OS_WINDOWS)
-    if (MoveFileExW(from.wstring().c_str(), to.wstring().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0) {
-        out_reason = std::system_category().message(static_cast<int>(GetLastError()));
-        return false;
+    // A virus scanner or an indexer can hold the target open for a moment (doc/erhe/file.md "Writing a file")
+    constexpr int   attempt_count = 6;
+    constexpr DWORD first_wait_ms = 10;
+    for (int attempt = 0; attempt < attempt_count; ++attempt) {
+        if (MoveFileExW(from.wstring().c_str(), to.wstring().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) {
+            return true;
+        }
+        const DWORD error = GetLastError();
+        out_reason = std::system_category().message(static_cast<int>(error));
+        const bool is_held = (error == ERROR_ACCESS_DENIED) || (error == ERROR_SHARING_VIOLATION);
+        if (!is_held) {
+            return false;
+        }
+        if ((attempt + 1) < attempt_count) {
+            Sleep(first_wait_ms << attempt);
+        }
     }
+    return false;
 #else
     std::error_code error_code;
     std::filesystem::rename(from, to, error_code);
@@ -685,8 +699,8 @@ void remove_temp(const std::filesystem::path& temp_path)
         out_reason = error_code.message();
         return false;
     }
-#endif
     return true;
+#endif
 }
 
 [[nodiscard]] auto write_and_replace(

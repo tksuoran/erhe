@@ -10,6 +10,8 @@
 #include "protocol.hpp"
 #include "session_log.hpp"
 
+#include "erhe_file/file.hpp"
+
 #include <fmt/format.h>
 
 #if defined(_WIN32)
@@ -1020,7 +1022,7 @@ auto Recording_writer::open(
     std::error_code directory_error;
     std::filesystem::create_directories(directory, directory_error);
     if (directory_error) {
-        m_error = fmt::format("The directory {} cannot be made: {}", directory.string(), directory_error.message());
+        m_error = fmt::format("The directory {} cannot be made: {}", erhe::file::to_string(directory), directory_error.message());
         return false;
     }
     const std::string stem = make_recording_file_name(started, header.players);
@@ -1035,7 +1037,7 @@ auto Recording_writer::open(
             continue; // a recording is never overwritten
         }
         if (result != Open_result::ok) {
-            m_error = fmt::format("The file {} cannot be made: {}", m_path.string(), error);
+            m_error = fmt::format("The file {} cannot be made: {}", erhe::file::to_string(m_path), error);
             return false;
         }
         is_created = true;
@@ -1105,12 +1107,12 @@ void Recording_writer::write_bytes(const std::string_view bytes)
         return;
     }
     if ((m_size + bytes.size()) > max_recording_file_size) {
-        m_error = fmt::format("The file {} is full: a recording has at most {} bytes. It ends here and can be opened", m_path.string(), max_recording_file_size);
+        m_error = fmt::format("The file {} is full: a recording has at most {} bytes. It ends here and can be opened", erhe::file::to_string(m_path), max_recording_file_size);
         return;
     }
     std::string error;
     if (!m_file->write_all(bytes, error)) {
-        m_error = fmt::format("The file {} cannot be written: {}", m_path.string(), error);
+        m_error = fmt::format("The file {} cannot be written: {}", erhe::file::to_string(m_path), error);
         return;
     }
     m_size += bytes.size();

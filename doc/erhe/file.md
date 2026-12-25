@@ -20,8 +20,8 @@ Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `
   file stays intact and readable until the rename, so a writer can read the file it
   replaces; on any failure (callback returns false, open / write / flush / close /
   rename fails) the temporary file is removed, the old file is unchanged and the
-  call returns false with the failure logged, and its text in `out_error`. On Windows the rename fails while
-  another handle holds the target open without `FILE_SHARE_DELETE`. See "Writing a file".
+  call returns false with the failure logged, and its text in `out_error`. On Windows the rename fails when
+  another handle holds the target open without `FILE_SHARE_DELETE` for longer than the retry waits. See "Writing a file".
 - `replace_file_with_temp(temp_path, path)` -- The last step of the above, for a writer that fills and closes its
   temporary file itself.
 - `list_directory(path, out_error)` -- The entries of a directory, without an exception when reading it fails.
@@ -108,6 +108,9 @@ leaves the old content. What it keeps and refuses:
 - A target that is write protected, or is no regular file, is refused.
 - The directory of the target has to be writable, also when the target itself is.
 - Another hard link to the target keeps the old content.
+- On Windows a virus scanner or the search indexer can hold the target open for a moment, so a rename that ends in
+  `ERROR_ACCESS_DENIED` or `ERROR_SHARING_VIOLATION` is tried up to six times, with waits of 10 to 160 ms between (310 ms in all).
+  Any other error, and a target that is held for longer, is the failure. `rename_file()` and the writers below do the same.
 
 The new file is on the disk before the rename (`fsync()`; `F_BARRIERFSYNC` on macOS, where `fsync()` leaves the bytes in the cache of the
 drive; `_commit()` on Windows), so a power cut leaves the old file or the new one, never an empty or a torn one. It can be the old one also
@@ -125,7 +128,9 @@ Windows it has the access rights of the directory.
 A program that cannot read a file of the user, or only a part of it, goes on with defaults and later writes the file anew.
 `report_damaged_file(path, problem, copy)` keeps the content first, as `<file name>.damaged` beside the file (`.damaged.2` and
 so on when there is another one; the same content is kept once). It logs an error and adds a notice with
-the name of the copy. No copy is made of an empty file, of a shipped file that was read in place of the user's, or with
+the name of the copy. It returns true when `path` can be written anew without a loss, since a copy has the content or the file was
+empty: the owner of the file then writes it once with the values in use, so that the next start does not report it again. It does
+that at the load, and a run that keeps its files as they are (an automated one) does not. No copy is made of an empty file, of a shipped file that was read in place of the user's, or with
 `Damaged_file_copy::none`, which is for a process that does not write the file.
 
 A notice is a text for the user about a file, also from `add_file_notice()` for a file that was not written. Notices wait in a

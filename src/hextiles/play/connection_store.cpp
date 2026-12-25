@@ -2,7 +2,6 @@
 
 #include "protocol.hpp"
 #include "session_log.hpp"
-#include "settings_reader.hpp"
 
 #include "erhe_file/file.hpp"
 
@@ -39,13 +38,15 @@ constexpr int max_port = 65535;
 
 }
 
-Connection_store::Connection_store(const std::filesystem::path& path)
+Connection_store::Connection_store(const std::filesystem::path& path, const Settings_repair repair)
     : m_path{path}
 {
-    load();
+    if ((load() == Settings_repair::write_anew) && (repair == Settings_repair::write_anew)) {
+        save();
+    }
 }
 
-void Connection_store::load()
+auto Connection_store::load() -> Settings_repair
 {
     m_settings = Connection_settings{};
     Settings_reader reader{m_path};
@@ -69,7 +70,7 @@ void Connection_store::load()
     if (m_settings.player_name.has_value() && !is_valid_player_name(m_settings.player_name.value())) {
         m_settings.player_name.reset();
     }
-    reader.finish();
+    return reader.finish();
 }
 
 void Connection_store::save() const

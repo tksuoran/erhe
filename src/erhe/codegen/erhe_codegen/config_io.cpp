@@ -7,22 +7,22 @@
 
 namespace erhe::codegen {
 
-auto read_config_text(const std::string_view file_path) -> std::optional<std::string>
+auto read_config_text(const std::string_view file_path, bool& out_needs_save) -> std::optional<std::string>
 {
     const std::filesystem::path path = erhe::file::get_configuration_path(file_path);
     std::optional<std::string>  text = erhe::file::read("load_config", path);
     std::error_code             error_code;
     if (!text.has_value() && std::filesystem::exists(path, error_code)) {
         const bool is_empty = (std::filesystem::file_size(path, error_code) == 0) && !error_code;
-        report_damaged_config(file_path, is_empty ? "it is empty, the defaults are used" : "it cannot be read, the defaults are used");
+        out_needs_save = report_damaged_config(file_path, is_empty ? "it is empty, the defaults are used" : "it cannot be read, the defaults are used");
     }
     return text;
 }
 
-void report_damaged_config(const std::string_view file_path, const std::string_view problem)
+auto report_damaged_config(const std::string_view file_path, const std::string_view problem) -> bool
 {
     const bool is_written = (get_config_persistence() == Config_persistence::read_write);
-    erhe::file::report_damaged_file(file_path, problem, is_written ? erhe::file::Damaged_file_copy::make : erhe::file::Damaged_file_copy::none);
+    return erhe::file::report_damaged_file(file_path, problem, is_written ? erhe::file::Damaged_file_copy::make : erhe::file::Damaged_file_copy::none);
 }
 
 auto save_config_text(const std::string_view file_path, const std::string_view text) -> bool

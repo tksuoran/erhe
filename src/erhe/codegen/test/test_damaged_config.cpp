@@ -123,6 +123,41 @@ void test_empty_file_and_read_only()
     std::printf("PASSED\n");
 }
 
+// A file that was reported is saved once by its owner, and not reported again
+void test_needs_save()
+{
+    std::printf("test_needs_save... ");
+    for (const char* const text : {
+        "",
+        "{ \"_version\": 3,",
+        "[ 1 ]",
+        R"({ "_version": 3, "window_width": "wide", "fullscreen": true })"
+    }) {
+        const Fixture fixture;
+        fixture.write(text);
+        bool           needs_save = false;
+        const Settings settings   = erhe::codegen::load_config<Settings>(fixture.path, &needs_save);
+        CODEGEN_TEST_CHECK(needs_save);
+        CODEGEN_TEST_CHECK(!Fixture::get_notice().empty());
+        CODEGEN_TEST_CHECK(erhe::codegen::save_config(settings, fixture.path));
+        erhe::file::dismiss_file_notice();
+        const Settings again = erhe::codegen::load_config<Settings>(fixture.path, &needs_save);
+        CODEGEN_TEST_CHECK(!needs_save);
+        CODEGEN_TEST_CHECK(Fixture::get_notice().empty());
+        CODEGEN_TEST_CHECK(again.fullscreen == settings.fullscreen);
+    }
+
+    // No copy keeps the content of a read-only run
+    const Fixture fixture;
+    fixture.write("{");
+    bool needs_save = true;
+    erhe::codegen::set_config_persistence(erhe::codegen::Config_persistence::read_only);
+    static_cast<void>(erhe::codegen::load_config<Settings>(fixture.path, &needs_save));
+    erhe::codegen::set_config_persistence(erhe::codegen::Config_persistence::read_write);
+    CODEGEN_TEST_CHECK(!needs_save);
+    std::printf("PASSED\n");
+}
+
 } // namespace
 
 void run_damaged_config_tests()
@@ -131,4 +166,5 @@ void run_damaged_config_tests()
     test_malformed_file_is_kept();
     test_wrong_values_keep_the_right_ones();
     test_empty_file_and_read_only();
+    test_needs_save();
 }

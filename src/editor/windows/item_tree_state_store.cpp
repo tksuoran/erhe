@@ -1,8 +1,8 @@
 #include "windows/item_tree_state_store.hpp"
 
-#include "ai_driver.hpp"
 #include "editor_log.hpp"
 
+#include "erhe_codegen/config_persistence.hpp"
 #include "erhe_file/damaged_file.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_profile/profile.hpp"
@@ -20,11 +20,12 @@ constexpr int c_item_tree_state_version = 1;
 
 } // anonymous namespace
 
-Item_tree_state_store::Item_tree_state_store()
-    : m_persist{!is_ai_driver()}
+Item_tree_state_store::Item_tree_state_store(const Item_tree_state_file file_use, const std::filesystem::path& path)
+    : m_path    {path}
+    , m_file_use{file_use}
 {
-    if (!m_persist) {
-        log_tree->info("AI-driven run: {} is neither read nor written", m_path.generic_string());
+    if (m_file_use == Item_tree_state_file::none) {
+        log_tree->info("{} is neither read nor written", m_path.generic_string());
         return;
     }
     load();
@@ -33,6 +34,15 @@ Item_tree_state_store::Item_tree_state_store()
 auto Item_tree_state_store::get_path() const -> const std::filesystem::path&
 {
     return m_path;
+}
+
+// The file is written anew at once, else each start would report it again; a read-only run leaves it.
+void Item_tree_state_store::report_damage(const std::string_view problem)
+{
+    const bool is_kept = erhe::file::report_damaged_file(m_path, problem, erhe::file::Damaged_file_copy::make);
+    if (is_kept && (erhe::codegen::get_config_persistence() == erhe::codegen::Config_persistence::read_write)) {
+        save();
+    }
 }
 
 void Item_tree_state_store::load()
@@ -51,12 +61,16 @@ void Item_tree_state_store::load()
     const nlohmann::json root = nlohmann::json::parse(stream, nullptr, false);
     stream.close();
     if (root.is_discarded() || !root.is_object()) {
-        erhe::file::report_damaged_file(m_path, "it is not a JSON object; the trees start folded", erhe::file::Damaged_file_copy::make);
+        report_damage("it is not a JSON object; the trees start folded");
         return;
     }
     const nlohmann::json::const_iterator version = root.find("_version");
-    if ((version == root.end()) || (*version != c_item_tree_state_version)) {
-        erhe::file::report_damaged_file(m_path, "it has another version; the trees start folded", erhe::file::Damaged_file_copy::make);
+    if ((version == root.end()) || !version->is_number_integer()) {
+        report_damage("it has no version; the trees start folded");
+        return;
+    }
+    if (*version != c_item_tree_state_version) { // of another build of the editor, and no damage
+        log_tree->info("{} has version {} and not {}: the trees start folded", m_path.generic_string(), version->dump(), c_item_tree_state_version);
         return;
     }
     const nlohmann::json::const_iterator trees = root.find("trees");
@@ -64,7 +78,7 @@ void Item_tree_state_store::load()
         return;
     }
     if (!trees->is_object()) {
-        erhe::file::report_damaged_file(m_path, "it has no table of trees; the trees start folded", erhe::file::Damaged_file_copy::make);
+        report_damage("it has no table of trees; the trees start folded");
         return;
     }
     std::size_t row_count = 0;
@@ -138,7 +152,7 @@ void Item_tree_state_store::set_open(const std::string_view scope, const std::st
     } else {
         tree_state.emplace(std::string{key}, open);
     }
-    if (m_persist) {
+    if (m_file_use == Item_tree_state_file::used) {
         save();
     }
 }

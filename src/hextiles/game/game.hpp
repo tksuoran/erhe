@@ -103,7 +103,8 @@ public:
         Tile_renderer&               tile_renderer,
         const Tiles&                 tiles, // of the editors: a new game gets a copy
         Sound_device                 sound_device,
-        const Router_settings&       router_settings
+        const Router_settings&       router_settings,
+        Settings_repair              settings_repair
     );
     ~Game() noexcept;
 
