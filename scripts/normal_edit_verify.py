@@ -510,6 +510,51 @@ def group_copies(e):
     e.call("set_transform_mode", {"geometry_edit_mode": "fork"})
 
 
+def group_brush_scales(e):
+    print("\n[numeric] the scales and the body of a brush after an edit in Shared mode")
+    names = iter(range(100))
+
+    def place(scale, **args):
+        name = f"nn_scaled_{next(names)}"
+        e.scene_call("place_brush", dict({"brush_name": SPHERE, "name": name, "position": [12.0, 50.0, 0.0], "scale": scale, "motion_mode": "dynamic"}, **args))
+        e.settle()
+        return name
+
+    def mass(node):
+        return e.scene_call("get_node_details", {"node_name": node})["physics"]["mass"]
+
+    def near(a, b):
+        return abs(a - b) <= 1e-3 * abs(b)
+
+    def placed(scale):
+        """The render data and the mass of a new instance, which is removed again."""
+        name   = place(scale)
+        result = e.gpu_copies(name), mass(name)
+        e.undo()
+        return result
+
+    e.call("set_transform_mode", {"geometry_edit_mode": "shared"})
+    body   = place(1.0)
+    before = {scale: placed(scale) for scale in (1.0, 2.0)}
+    check_true("a scale of 2 has 8 times the mass", near(before[2.0][1], 8.0 * before[1.0][1]), f"{before[1.0][1]} {before[2.0][1]}")
+    edits  = {
+        "normals":     ("set_mesh_corner_frames", {"node_name": body, "facets": [0], "normal": [0.0, 0.6, 0.8]}),
+        "vertex move": ("set_mesh_attribute_values", {"node_name": body, "attribute": "position", "elements": [0], "values": [[0.0, 4.0, 0.0]]})}
+    for label, (tool, args) in edits.items():
+        e.scene_call(tool, args)
+        e.settle()
+        shown, edited_mass = e.gpu_copies(body), mass(body)
+        after = {scale: placed(scale) for scale in (1.0, 2.0)}
+        check_true(f"{label}: a new instance is as the edited one", not changed_by_copy(shown, after[1.0][0]) and near(after[1.0][1], edited_mass), f"{changed_by_copy(shown, after[1.0][0])} mass {edited_mass} {after[1.0][1]}"[:300])
+        check_true(f"{label}: a new instance of the scale made before has the edit too", changed_by_copy(before[2.0][0], after[2.0][0]) == changed_by_copy(before[1.0][0], after[1.0][0]) and bool(changed_by_copy(before[2.0][0], after[2.0][0])), f"{changed_by_copy(before[2.0][0], after[2.0][0])}"[:300])
+        check_true(f"{label}: its mass is 8 times the edited one", near(after[2.0][1], 8.0 * edited_mass) and (near(edited_mass, before[1.0][1]) == (label == "normals")), f"{before[1.0][1]} then {edited_mass} {after[2.0][1]}")
+        e.undo()
+        undone = {scale: placed(scale) for scale in (1.0, 2.0)}
+        check_true(f"{label}: after the undo both scales are as before", all(not changed_by_copy(before[k][0], undone[k][0]) and (before[k][1] == undone[k][1]) for k in before), str([(before[k][1], undone[k][1]) for k in before]))
+    e.undo()  # the placing of the body
+    e.call("set_transform_mode", {"geometry_edit_mode": "fork"})
+
+
 def run_numeric(e):
     before = e.scene_names()
     e.call("create_scene")
@@ -527,6 +572,7 @@ def run_numeric(e):
     e.call("set_transform_mode", {"geometry_edit_mode": "fork"})
     group_refusals(e)
     group_copies(e)
+    group_brush_scales(e)
     group_save_open(e)
 
 
@@ -3159,6 +3205,55 @@ def held_paint(e):
         e.undo()
 
 
+def held_paint_tools(e):
+    print("\n[held] a press of the Paint and Weight Paint tools on a mesh with a held edit")
+    view, pointer, box, ball, bare = ring_scene(e)
+    e.call("set_mesh_component_mode", {"mode": "face"})
+    tool  = e.call("get_input_state")["active_tool"]
+    facet = max(range(6), key=lambda f: view.facing(box.topology, f))
+    pixel = [round(v) for v in view.window(view.center(box.topology, facet))]
+    bone  = "held bone"
+    near  = view.near_corner(box.topology, box.topology.facets[facet][0][0], 0.1)
+
+    def press(at):
+        e.call("mouse_drag", {"from": [round(v) for v in at], "to": [round(at[0]) + 6, round(at[1])], "frames": 3})
+        e.settle()
+
+    def presses(paint_tool, at, edited):
+        e.call("set_active_tool", {"tool": paint_tool})
+        entries = e.undo_entries()
+        press(at)
+        check_true(f"{paint_tool}: without a held edit the press paints", len(e.undo_entries()) == len(entries) + 1, str(e.undo_entries()[len(entries):]))
+        e.undo()
+        start, entries = Frame_state(e, [box.node, edited]), e.undo_entries()
+        for name in HOLDS:
+            hold(e, name, edited)
+            e.call("set_active_tool", {"tool": paint_tool})
+            held = Frame_state(e, [box.node, edited])
+            press(at)
+            check_true(f"{paint_tool}, {name}: the press changes nothing", not held.differences(Frame_state(e, [box.node, edited])) and (e.undo_entries() == entries), str(e.undo_entries()[len(entries):]))
+            check_true(f"{paint_tool}, {name}: the edit was still held and its cancel is exact", is_held(e) and not start.differences(Frame_state(e, [box.node, edited])))
+
+    presses("paint", pixel, box.node)
+    e.scene_call("create_bone", {"name": bone, "position": view.translation})
+    e.scene_call("extrude_bones", {"bones": [bone]})
+    e.settle()
+    e.scene_call("bind_mesh_to_bones", {"mesh": box.node, "bones": [bone, f"{bone}.001"]})
+    e.settle()
+    e.call("set_active_tool", {"tool": "weight_paint"})
+    for name in (bone, f"{bone}.001"):  # the nearest bone has the whole weight already, which a press leaves as it is
+        e.scene_call("select_items", {"ids": [e.scene_call("get_node_details", {"node_name": name})["id"]]})
+        e.settle()
+        entries = e.undo_entries()
+        press(near)
+        if len(e.undo_entries()) > len(entries):
+            e.undo()
+            break
+    presses("weight_paint", near, ball.node)  # a skinned mesh has no component edits
+    e.call("set_active_tool", {"tool": tool})
+    end_ring_scene(e, pointer)
+
+
 def held_writes(e):
     print("\n[held] frames and attributes written over MCP while an edit is held, and in the frame it begins")
     frame = {"node_name": HELD_BOX, "corners": [4], "normal": [0.3, 0.4, 1.0]}
@@ -3254,6 +3349,7 @@ def run_held(e):
     held_paint(e)
     held_writes(e)
     held_builds(e)
+    held_paint_tools(e)
     e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "object"})

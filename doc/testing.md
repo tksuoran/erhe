@@ -185,7 +185,8 @@ The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `scripts/normal_edit_verify.py` checks normal and tangent frame editing
 (`doc/editor/operations.md` "Corner frame edits"); `--only numeric` covers the
 MCP tools: Geometry values, GPU vertex bytes, undo and redo, addressing, the
-normal style change on a shared Geometry, refused input and a glTF scene save
+normal style change on a shared Geometry, refused input, pastes and new brush
+instances at two scales with their body mass after an edit, and a glTF scene save
 and open. `--only move` covers vertex moves (`doc/editor/transform.md` "Live
 vertex writes"): the bytes of every GPU vertex copy held in a drag against the
 committed ones, undo, redo, cancel, hard edges, a tilted normal, smooth, flat
