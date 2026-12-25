@@ -340,11 +340,7 @@ private:
     Layout_system                             m_layout_system;
     Lod_system                                m_lod_system;
 
-    // Node systems and the lock taken for both mutation and dispatch. The
-    // mutex is recursive because a system's callback may write another value
-    // of the same scene, which routes back into the dispatch on the same
-    // thread.
-    mutable std::recursive_mutex              m_node_systems_mutex;
+    // Written only while no other thread can reach the scene (its host's constructor and destructor), so no lock.
     std::vector<INode_system*>                m_node_systems;
 
     // Pending transform propagation (see mark_node_transform_dirty). Raw

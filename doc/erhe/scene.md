@@ -561,8 +561,10 @@ with their effective container values, driven by the key property
 `Layout.type` and run once per frame by `Scene::update_layouts()`; and
 `Lod_system` (`lod_system.hpp`, "Level of detail control" below). Both
 `add_node_system` and `remove_node_system` are called while no notification is
-being delivered, because a callback may write values of the same scene and
-reach the systems again on the same thread.
+being delivered and no other thread can reach the scene (the constructor and
+the destructor of the host): the list is walked in place without a lock. A
+callback may therefore write values of the same scene, which reaches the
+systems again on the same thread, and may lock the host's `item_host_mutex`.
 
 The scene drives a system from three change sites:
 

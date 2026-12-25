@@ -15,7 +15,9 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstddef>
+#include <future>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -177,6 +179,35 @@ TEST(Node_systems, a_system_is_added_and_removed)
     EXPECT_EQ(host.scene.get_node_system_count(), own_systems + 1);
     host.scene.remove_node_system(system);
     EXPECT_EQ(host.scene.get_node_system_count(), own_systems);
+}
+
+// A callback may lock the scene's host, and a thread that holds that lock may reach the systems (linux-7): the
+// dispatch holds no lock of its own.
+TEST(Node_systems, another_thread_reaches_the_systems_during_a_callback)
+{
+    class Asking_system : public Test_feature_system
+    {
+    public:
+        explicit Asking_system(erhe::scene::Scene& scene) : m_scene{scene} {}
+
+        void on_values_changed(Node&, const erhe::property::Dependency_property&) override
+        {
+            m_answer   = std::async(std::launch::async, [this]() { return m_scene.get_node_system_count(); });
+            m_answered = (m_answer.wait_for(std::chrono::seconds{5}) == std::future_status::ready);
+        }
+
+        erhe::scene::Scene&      m_scene;
+        std::future<std::size_t> m_answer;
+        bool                     m_answered{false};
+    };
+
+    Test_scene_host host;
+    Asking_system   system{host.scene};
+    host.scene.add_node_system(system);
+    const std::shared_ptr<Xform> node = make_hosted_node(host, "node");
+    static_cast<void>(node->set_value(feature_enabled_property, true));
+    EXPECT_TRUE(system.m_answered);
+    host.scene.remove_node_system(system);
 }
 
 TEST(Node_systems, the_key_property_creates_and_destroys_the_record)

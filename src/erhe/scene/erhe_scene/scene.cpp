@@ -534,7 +534,6 @@ void Scene::register_node(const std::shared_ptr<erhe::scene::Node>& node)
         node->node_data.transforms.scene_transform_dirty = false;
         mark_node_transform_dirty(*node);
 
-        std::lock_guard<std::recursive_mutex> lock{m_node_systems_mutex};
         for (INode_system* const system : m_node_systems) {
             system->on_node_registered(*node);
         }
@@ -582,7 +581,6 @@ void Scene::unregister_node(const std::shared_ptr<erhe::scene::Node>& node)
     // After the removal, so a system that was never told about the node is
     // not told about its departure either.
     if (removed) {
-        std::lock_guard<std::recursive_mutex> lock{m_node_systems_mutex};
         for (INode_system* const system : m_node_systems) {
             system->on_node_unregistered(*node);
         }
@@ -706,7 +704,6 @@ auto Scene::unregister_skin(const std::shared_ptr<Skin>& skin) -> Skin_registry_
 
 void Scene::add_node_system(INode_system& system)
 {
-    std::lock_guard<std::recursive_mutex> lock{m_node_systems_mutex};
     const auto i = std::find(m_node_systems.begin(), m_node_systems.end(), &system);
     if (i != m_node_systems.end()) {
         log->error("node system already added to scene {}", get_name());
@@ -717,7 +714,6 @@ void Scene::add_node_system(INode_system& system)
 
 void Scene::remove_node_system(INode_system& system)
 {
-    std::lock_guard<std::recursive_mutex> lock{m_node_systems_mutex};
     const auto i = std::remove(m_node_systems.begin(), m_node_systems.end(), &system);
     if (i == m_node_systems.end()) {
         log->error("node system not in scene {}", get_name());
@@ -728,13 +724,11 @@ void Scene::remove_node_system(INode_system& system)
 
 auto Scene::get_node_system_count() const -> std::size_t
 {
-    std::lock_guard<std::recursive_mutex> lock{m_node_systems_mutex};
     return m_node_systems.size();
 }
 
 void Scene::on_node_values_changed(Node& node, const erhe::property::Dependency_property& property)
 {
-    std::lock_guard<std::recursive_mutex> lock{m_node_systems_mutex};
     for (INode_system* const system : m_node_systems) {
         system->on_values_changed(node, property);
     }
@@ -742,7 +736,6 @@ void Scene::on_node_values_changed(Node& node, const erhe::property::Dependency_
 
 void Scene::on_node_active_changed(Node& node)
 {
-    std::lock_guard<std::recursive_mutex> lock{m_node_systems_mutex};
     for (INode_system* const system : m_node_systems) {
         system->on_node_active_changed(node);
     }
