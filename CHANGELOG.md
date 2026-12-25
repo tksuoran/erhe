@@ -13,6 +13,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::renderer`: `Debug_renderer_config::clip_by_quads` and `View::world_from_clip_quads` keep lines and triangles from showing behind a quad that a compositor draws (`doc/erhe/renderer.md` "Compositor quads").
 - `erhe::xr`: `Quad_layer::get_pose_in_stage()`, `get_size()` and `is_quad_in_front()`; depth-tested quad layers of one composition order are submitted far to near.
 - `erhe::renderer`: `Debug_renderer::set_slot_views()` replaces the views of a recorded frame slot before `compute()`.
+- `erhe::property`: `Property_registry::get_properties_of_object()`, `get_attached_properties_of()` and `get_secondary_properties()` return the lists of the `for_each` functions as a kept `Property_list` (`doc/erhe/property.md`).
+- `erhe::graphics`: `Shader_stages::get_reload_serial()` moves with each `reload()`; `Base_render_pipeline` makes a new pipeline for reloaded stages (`doc/erhe/shader_variants.md` "Hot reload + invalidation").
 - `erhe::geometry`: `connect_facets()` connects the facets of a mesh, also when a facet comes back to a vertex (`doc/erhe/geometry.md` "Flat data").
 - `erhe::file`: `report_newer_file()` tells the user that a file is of a newer version of the program; `erhe::codegen`: `load_config()` reads such a file and `save_config()` leaves it as it is (`doc/erhe/codegen.md` "Damaged configuration files").
 - `erhe::geometry`: `shapes/grid_count.hpp`: `get_grid_count()` is the size of a grid of vertices or quads; Torus, Sphere and Cone throw `std::length_error` for more parts than a mesh can have.
@@ -70,6 +72,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 ### Changed
 
 - `erhe::gltf`: `parse_gltf()` reports what the parse or one of its tasks throws in `Gltf_data::errors` (`doc/erhe/gltf.md`).
+- `erhe::scene_renderer`: `Content_wide_line_renderer::render()` takes the render pass after the encoder.
+- `erhe::property`: `Property_registry::invalidate_bridged_inheriting_properties()` is `invalidate_property_lists()`.
+- `erhe::rendergraph`: `Rendergraph_node::get_debug_label()` returns a reference.
 - `erhe::usd`: `load_usd()` and `convert_stage()` report what the reading of a file throws as `Usd_load_result::error`; sizes, sample times and stage units that are not usable are left out with a warning (`doc/erhe/usd.md` "Import").
 - `erhe::texgen`: `Composer::compose()` ends for parameter values and default expressions that name themselves, with an error marker (`doc/erhe/texgen.md`).
 - `erhe::task`: `spawn()` and `spawn_dependent()` log an exception that leaves the task, and `for_each_index()` rethrows the first exception of its function instead of forbidding one.

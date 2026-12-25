@@ -139,15 +139,11 @@ descriptor binding (1). Different GLSL block names (auto-suffixed
 `_block`) avoid duplicate-symbol errors but the descriptor binding
 is shared so a single buffer bind serves both declarations.
 
-Both compute-path render variants bypass the `Base_render_pipeline`
-cache (which is keyed on the single-view shader stages) and construct a
-per-call `Render_pipeline_state` that mirrors the cached pipeline's
-depth / stencil / blend state and overrides the shader stages; the
-encoder's own pipeline cache handles `VkPipeline` reuse. The
-line-topology path instead resolves a pipeline through
+Every path resolves its pipeline through
 `Base_render_pipeline::get_pipeline_for(render_pass_descriptor,
-color_blend, shader_stages, vertex_input, vertex_format)`, which picks
-the single-view or multiview `Shader_stages*` per draw.
+color_blend, shader_stages, vertex_input, vertex_format)`, which takes
+the single-view or multiview `Shader_stages*` per draw and keeps the
+pipeline it made, so a frame makes none.
 
 ## Bucket internals
 

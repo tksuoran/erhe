@@ -152,6 +152,12 @@ void Shader_stages::reload(Shader_stages_prototype&& prototype) const
 {
     m_defines = prototype.create_info().get_variant_defines(); // before the impl consumes the prototype
     m_impl->reload(std::move(prototype));
+    ++m_reload_serial;
+}
+
+auto Shader_stages::get_reload_serial() const -> uint64_t
+{
+    return m_reload_serial;
 }
 
 Shader_stages_prototype::Shader_stages_prototype(Device& device, Shader_stages_create_info&& create_info)

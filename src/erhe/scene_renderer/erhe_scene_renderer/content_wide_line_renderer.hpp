@@ -21,6 +21,7 @@ namespace erhe::graphics {
     class Color_blend_state;
     class Device;
     class Render_command_encoder;
+    class Render_pass;
     class Sampler;
     class Shader_stages;
     class Texture;
@@ -72,7 +73,7 @@ public:
 //   renderer.set_joint_buffer(client, std::move(range));    // optional
 //   renderer.set_wind_parameters(wind_parameters);         // optional, no wind without it
 //   renderer.add_feed(feed, lod_view); // prepared by prepare_mesh(), or add_mesh() per mesh
-//   renderer.render (render_encoder, pipeline_state, blend, group, multiview);
+//   renderer.render (render_encoder, render_pass, pipeline_state, blend, group, multiview);
 //   renderer.end_frame();
 //
 // The view UBO contents and the cached joint buffer are owned by the
@@ -178,7 +179,8 @@ public:
     );
 
 
-    // Issue draw calls for all queued dispatches matching group.
+    // Issue draw calls for all queued dispatches matching group in the active
+    // render_pass.
     // pipeline_state supplies caller-controlled state (debug_label,
     // input_assembly, multisample, viewport_depth_range, rasterization,
     // depth_stencil); the renderer overrides shader stages, vertex
@@ -188,6 +190,7 @@ public:
     // bind_group_layout are ignored.
     virtual void render(
         erhe::graphics::Render_command_encoder& render_encoder,
+        const erhe::graphics::Render_pass&      render_pass,
         erhe::graphics::Base_render_pipeline&   pipeline_state,
         erhe::graphics::Color_blend_state*      color_blend_state,
         uint32_t                                group        = 0,
