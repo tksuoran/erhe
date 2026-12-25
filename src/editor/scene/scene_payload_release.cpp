@@ -82,7 +82,7 @@ void Scene_payload_release::release(std::vector<std::shared_ptr<erhe::primitive:
         *m_executor,
         [this, payload, name = std::string{scene_name}]() {
             on_task_started();
-            destroy_payload(*payload, name);
+            static_cast<void>(erhe::task::run_caught([&payload, &name]() { destroy_payload(*payload, name); }));
             on_task_finished();
         }
     );

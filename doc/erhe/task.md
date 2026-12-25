@@ -51,6 +51,10 @@ finds call sites that reach `tf::Executor` / `tf::Subflow` directly and
   `tf::Executor::silent_dependent_async`; returns the `tf::AsyncTask`.
 - `run(executor, taskflow)` -- `tf::Executor::run` of a built `tf::Taskflow`;
   returns the `tf::Future<void>`.
+- `run_and_wait(executor, taskflow)` -- the same for a caller that waits; it
+  rethrows the first exception of a task.
+- `run_caught(f)` -- calls `f`, not in a task; returns the message of an
+  exception that left it ("Exceptions").
 - `for_each_index(executor, count, f)` -- calls `f(i)` once for every index
   below `count` and returns when all have returned. The calling thread takes
   indices beside the workers, so the call completes also while every worker
@@ -108,6 +112,22 @@ foreground worker may spawn onto the background executor.
 An exception that leaves a worker's scheduling loop is logged as an error on
 `log_task` when the worker stops.
 
+## Exceptions
+Every exception of a task ends at one of these places, and none is lost:
+
+- **A batch** (`run_and_wait()`, `for_each_index()`): the first exception skips
+  the work not started, the call returns when the running work has ended, and
+  the exception is rethrown on the caller, which owns the result. A caller of
+  `run()` takes the exception with `get()` of the future; `wait()` drops it.
+- **A spawned task that something waits for** (a request with a finished flag, a
+  counter, a pending key): the task calls its work through `run_caught()`, and
+  after it settles the state in every case, with the message as the error.
+- **Any other spawned task**: `spawn()` and `spawn_dependent()` call `f` through
+  `run_caught()`. The exception is logged with the spawn site, and the tasks
+  that depend on this one run.
+
+`run_caught()` logs an error on `log_task` with the source location of the call.
+
 ## Dependencies
 - **erhe libraries:** `erhe::graphics` (private: the worker-context slot
   queries of `erhe_graphics/scoped_worker_context.hpp`), `erhe::log`,
@@ -121,6 +141,8 @@ priority they started with, and both report success. `get_inherited()`
 returns the foreground executor on a thread that is not a worker and on a
 foreground worker, the background executor on a background worker; a
 background worker's spawn onto the foreground executor dies (a death test).
+A throw in a batch, in an index loop and in a spawned task ends as
+"Exceptions" states.
 
 ## Notes
 - The check is a proxy for the invariant. It does not see a wait on tasks

@@ -4,7 +4,9 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <source_location>
+#include <string>
 #include <utility>
 
 namespace erhe::task {
@@ -37,7 +39,26 @@ void verify_thread_may_spawn(const std::source_location& location);
 // make_executor() spawns onto another executor. Active in Release.
 void verify_executor_may_spawn(const tf::Executor& target, const std::source_location& location);
 
-// executor.silent_async: schedules immediately.
+// Inside a catch block: logs the exception with the location and returns its message.
+[[nodiscard]] auto log_task_exception(const std::source_location& location) -> std::string;
+
+// Where the work of a task ends (doc/erhe/task.md "Exceptions"): calls f(); an exception that leaves it is logged and
+// its message returned, for the caller to end the state that waits for the work.
+template <typename F>
+[[nodiscard]] auto run_caught(
+    F&&                        f,
+    const std::source_location location = std::source_location::current()
+) -> std::optional<std::string>
+{
+    try {
+        std::forward<F>(f)();
+    } catch (...) {
+        return log_task_exception(location);
+    }
+    return {};
+}
+
+// executor.silent_async: schedules immediately. An exception that leaves f is logged and ends there.
 template <typename F>
 void spawn(
     tf::Executor&              executor,
@@ -47,11 +68,16 @@ void spawn(
 {
     verify_thread_may_spawn(location);
     verify_executor_may_spawn(executor, location);
-    executor.silent_async(std::forward<F>(f));
+    executor.silent_async(
+        [f = std::forward<F>(f), location]() mutable {
+            static_cast<void>(run_caught(f, location));
+        }
+    );
 }
 
 // executor.silent_dependent_async: schedules once the predecessors finish -
 // the join counter is armed at call time, so the call is the schedule point.
+// An exception that leaves f is logged and ends there; the tasks after it run.
 template <typename F, typename I>
 [[nodiscard]] auto spawn_dependent(
     tf::Executor&              executor,
@@ -63,12 +89,18 @@ template <typename F, typename I>
 {
     verify_thread_may_spawn(location);
     verify_executor_may_spawn(executor, location);
-    return executor.silent_dependent_async(std::forward<F>(f), first, last);
+    return executor.silent_dependent_async(
+        [f = std::forward<F>(f), location]() mutable {
+            static_cast<void>(run_caught(f, location));
+        },
+        first,
+        last
+    );
 }
 
 // Calls f(0) .. f(count - 1) once each, in no order, on the calling thread and the executor's workers; returns when
 // every call has returned. The caller takes indices too, so busy or blocked workers delay it and never stop it.
-// f must not throw.
+// The first exception of f skips the indices not started and is rethrown here.
 void for_each_index(
     tf::Executor&                            executor,
     std::size_t                              count,
@@ -76,7 +108,16 @@ void for_each_index(
     const std::source_location               location = std::source_location::current()
 );
 
-// executor.run: the schedule point for a built tf::Taskflow.
+// Runs a built tf::Taskflow and returns when it has ended. The first exception of a task skips the tasks not
+// started and is rethrown here.
+void run_and_wait(
+    tf::Executor&              executor,
+    tf::Taskflow&              taskflow,
+    const std::source_location location = std::source_location::current()
+);
+
+// executor.run: the schedule point for a built tf::Taskflow. The future holds the first exception of a task: the
+// owner takes it with get(), since wait() drops it. A caller that only waits uses run_and_wait().
 [[nodiscard]] inline auto run(
     tf::Executor&              executor,
     tf::Taskflow&              taskflow,

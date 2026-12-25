@@ -276,7 +276,8 @@ Several primitives can share one `Geometry`: every mesh instance, and the
 primitives an undo entry retains. An edit that writes attributes or positions
 of such a `Geometry` in place does it on the main thread, inside
 `lock_content_for_edit()`, which waits for the readers and advances
-`get_content_revision()`. A build on a worker reads inside
+`get_content_revision()`. A build only reads the `Geometry`, so several
+primitives may build from one at the same time. A build on a worker reads inside
 `lock_content_for_read()`, compares the revision with the one its primitive was
 taken at, and leaves an edited `Geometry` unread: the values belong to the
 primitive that replaced it (`doc/erhe/primitive_shape_locking.md` "Builds and

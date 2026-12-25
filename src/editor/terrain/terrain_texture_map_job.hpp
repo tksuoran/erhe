@@ -51,7 +51,7 @@ enum class Texture_map_job_outcome : unsigned int
     applied,
     cancelled,
     discarded, // the heights or the regions changed while it solved (R6)
-    refused    // the apply refused: the terrain left its scene, the regions changed
+    refused    // the solve failed, or the apply refused: the terrain left its scene, the regions changed
 };
 
 [[nodiscard]] auto c_str(Texture_map_job_state state) -> const char*;
@@ -80,6 +80,7 @@ public:
     erhe::terrain::Transport_result     transport;      // area_transport: the solver's report without its displacements
     erhe::terrain::Isotropic_map_result isotropic;      // isotropic: the solver's report without its grids
     bool                                cancelled{false};
+    std::string                         error;            // why the solve failed; empty otherwise
     bool                                converged{false}; // the transport tolerance, or isotropic convergence on every level
 };
 

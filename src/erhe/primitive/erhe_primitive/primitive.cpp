@@ -1487,6 +1487,7 @@ auto Primitive_shape::make_raytrace() -> bool
     //    !m_element_mappings.triangle_to_mesh_facet.empty() &&
     //    !m_element_mappings.mesh_corner_to_vertex_buffer_index.empty();
 
+    const std::shared_lock<std::shared_mutex> content_lock = geometry->lock_content_for_read();
     return make_raytrace_build_locked(geometry->get_mesh());
 }
 
@@ -1978,8 +1979,9 @@ auto Primitive_render_shape::make_buffer_mesh_build_locked(
     }
     // Build into locals and publish under the state lock: m_renderable_mesh
     // and m_element_mappings are state-protected slots.
-    Buffer_mesh      buffer_mesh;
-    Element_mappings element_mappings;
+    Buffer_mesh                         buffer_mesh;
+    Element_mappings                    element_mappings;
+    std::shared_lock<std::shared_mutex> content_lock = m_geometry->lock_content_for_read();
     const bool ok = build_buffer_mesh(
         buffer_mesh,
         m_geometry->get_mesh(),
@@ -1987,7 +1989,8 @@ auto Primitive_render_shape::make_buffer_mesh_build_locked(
         element_mappings,
         normal_style,
         out_optimized_shape,
-        m_geometry->get_name()
+        m_geometry->get_name(),
+        &content_lock
     );
     if (!ok) {
         return false;

@@ -128,6 +128,11 @@ revision with the pending result:
   result of another revision than the current one and return false;
 - a prepare replaces an outdated pending result instead of standing back for it.
 
+`make_raytrace()` and the geometry build of `make_renderable_mesh()` hold the
+read lock in the same way, without a revision: a caller on a worker whose
+result must match the current values compares the revision itself when it
+commits. A caller does not hold the content lock around them.
+
 So a primitive that an undo entry retains keeps the buffers it was replaced
 with. The editor's finalize is queued again by whoever edited: an operation for
 its new primitive, an undo for a restored primitive that misses a part

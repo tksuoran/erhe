@@ -245,7 +245,7 @@ primitive") plus the payloads of `ERHE_mesh_optimized`,
    (`Prepared_bvh_source::reused`). Otherwise a BVH is built over the core
    (`rebuilt`). Backends without BVH export give `none`.
 
-Shapes are prepared in parallel; one shape by one caller at a time. Tests:
+Shapes are prepared in parallel, also shapes of one Geometry. Tests:
 `src/erhe/primitive/test/test_prepared_primitive.cpp`.
 
 ## Pieces
@@ -326,8 +326,8 @@ prepare; its triangles are the ones its content build derives:
   its `vertex_points` builds the triangulated mesh, facet `t` being core
   triangle `t`.
 
-Both run a content build, which writes the Geometry's facet ids: one caller
-per Geometry at a time. Tests: `src/erhe/primitive/test/test_derived_triangles.cpp`.
+Both run a content build, which only reads the Geometry, so callers may
+derive from one Geometry in parallel. Tests: `src/erhe/primitive/test/test_derived_triangles.cpp`.
 
 ## Content hash
 
@@ -339,8 +339,7 @@ hashes the soup's primitive type, its indices and, per attribute in layout
 order, the attribute's usage, usage index and format followed by every
 vertex's bytes of it (padding between attributes is not read). A
 geometry-normative shape (no soup) hashes the triangles its Geometry derives
-(`compute_derived_content_hash()` = that hash of `derive_triangle_soup()`; one
-build of the Geometry at a time, since the build writes its facet ids).
+(`compute_derived_content_hash()` = that hash of `derive_triangle_soup()`).
 
 - A shape whose soup is a prepared core loaded in place of its source
   content (the editor's own loading) is given its source's hash

@@ -1,10 +1,12 @@
 #include "erhe_task/task.hpp"
+#include "erhe_task/task_log.hpp"
 
 #include "erhe_graphics/scoped_worker_context.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <algorithm>
 #include <condition_variable>
+#include <exception>
 #include <memory>
 #include <mutex>
 
@@ -26,6 +28,25 @@ void verify_thread_may_spawn(const std::source_location& location)
     );
 }
 
+auto log_task_exception(const std::source_location& location) -> std::string
+{
+    std::string message;
+    try {
+        throw;
+    } catch (const std::exception& e) {
+        message = e.what();
+    } catch (...) {
+        message = "unknown exception";
+    }
+    log_task->error("{}:{}: task failed: {}", location.file_name(), location.line(), message);
+    return message;
+}
+
+void run_and_wait(tf::Executor& executor, tf::Taskflow& taskflow, const std::source_location location)
+{
+    run(executor, taskflow, location).get();
+}
+
 namespace {
 
 class Index_loop
@@ -44,9 +65,21 @@ public:
         while (m_next < m_count) {
             const std::size_t index = m_next++;
             lock.unlock();
-            (*m_f)(index);
+            std::exception_ptr exception;
+            try {
+                (*m_f)(index);
+            } catch (...) {
+                exception = std::current_exception();
+            }
             lock.lock();
             ++m_finished;
+            if (exception) {
+                if (!m_exception) {
+                    m_exception = exception;
+                }
+                m_finished += m_count - m_next; // skipped
+                m_next      = m_count;
+            }
         }
         if (m_finished == m_count) {
             m_all_finished.notify_all();
@@ -57,6 +90,9 @@ public:
     {
         std::unique_lock<std::mutex> lock{m_mutex};
         m_all_finished.wait(lock, [this]() -> bool { return m_finished == m_count; });
+        if (m_exception) {
+            std::rethrow_exception(m_exception);
+        }
     }
 
 private:
@@ -65,7 +101,8 @@ private:
     const std::size_t                       m_count;
     const std::function<void(std::size_t)>* m_f; // the caller's, valid until wait() returns
     std::size_t                             m_next    {0};
-    std::size_t                             m_finished{0};
+    std::size_t                             m_finished{0}; // or skipped
+    std::exception_ptr                      m_exception;    // the first one
 };
 
 } // anonymous namespace

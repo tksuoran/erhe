@@ -22,6 +22,7 @@
 #include <bvh/v2/stack.h>
 
 #include <algorithm>
+#include <exception>
 
 namespace erhe::raytrace {
 
@@ -340,6 +341,9 @@ void Bvh_scene::collect_tlas_build()
         m_build_aborted = false;
         return;
     }
+    if (task->failed) {
+        return; // the previous one stays; the next build starts after the cooldown
+    }
     take_tlas(std::move(task->result));
     m_tlas_static_child_count = task->static_child_count;
 }
@@ -428,8 +432,14 @@ void Bvh_scene::build_tlas(Tlas_build_task& task)
     // time matters much more than the last bit of traversal quality.
     config.quality = bvh::v2::DefaultBuilder<Tlas_node>::Quality::Low;
 
-    task.result.tlas    = bvh::v2::DefaultBuilder<Tlas_node>::build(task.input.bboxes, task.input.centers, config);
-    task.result.members = task.input.members;
+    // A build that throws ends as a failed one: collect_tlas_build() waits for done.
+    try {
+        task.result.tlas    = bvh::v2::DefaultBuilder<Tlas_node>::build(task.input.bboxes, task.input.centers, config);
+        task.result.members = task.input.members;
+    } catch (const std::exception& e) {
+        log_scene->error("scene BVH build failed: {}", e.what());
+        task.failed = true;
+    }
     task.done.store(true, std::memory_order_release);
 }
 

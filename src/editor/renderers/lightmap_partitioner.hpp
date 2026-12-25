@@ -228,7 +228,7 @@ private:
     void on_partition_released();
     // Cancel / scene-close path: report, record the result, release the
     // pending counter and drop the job.
-    void finish_prepare_discard(const char* reason);
+    void finish_prepare_discard(const std::string& reason);
 
     App_context&                                            m_context;
     Scene_root*                                             m_scene_root{nullptr};

@@ -160,9 +160,8 @@ public:
 // WEIGHTS_2+, or a set with a gap such as TEXCOORD_1 without TEXCOORD_0),
 // or with nothing to draw.
 //
-// Thread safety: shapes may be prepared in parallel; one shape is prepared
-// by one caller at a time (the content build writes the facet id attribute
-// of the Geometry, as every build does).
+// Thread safety: shapes may be prepared in parallel, also shapes of one
+// Geometry, while nothing edits it.
 [[nodiscard]] auto prepare_primitive_for_export(Primitive_shape& shape) -> Prepare_primitive_result;
 
 class Derived_triangle_soup

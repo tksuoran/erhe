@@ -183,6 +183,7 @@ private:
         erhe::primitive::Normal_style                   normal_style {erhe::primitive::Normal_style::none};
         bool                                            skinned      {false};
         std::shared_ptr<erhe::geometry::Geometry>       geometry     {};
+        uint64_t                                        content_revision{0}; // of geometry
         std::shared_ptr<erhe::primitive::Primitive_render_shape> soup_shape{}; // read in the build task
         std::vector<Display_color_target>               targets      {};
     };

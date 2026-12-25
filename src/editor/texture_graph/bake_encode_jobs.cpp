@@ -65,7 +65,14 @@ void Bake_encode_job::run()
     m_blocks.width  = m_layout.width;
     m_blocks.height = m_layout.height;
     std::string error;
-    const bool  ok = encode_bake(m_layout, m_encoder, m_block_compressor, m_blocks.data, m_blocks.level_count, m_blocks.encoder, error);
+    bool        ok = false;
+    const std::optional<std::string> exception = erhe::task::run_caught([this, &ok, &error]() {
+        ok = encode_bake(m_layout, m_encoder, m_block_compressor, m_blocks.data, m_blocks.level_count, m_blocks.encoder, error);
+    });
+    if (exception.has_value()) {
+        ok    = false;
+        error = exception.value();
+    }
     if (!ok) {
         log_textures->warn("Texture graph compression: '{}' to {} failed: {}", m_name, erhe::dataformat::c_str(m_blocks.format), error);
     }

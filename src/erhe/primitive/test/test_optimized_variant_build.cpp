@@ -11,8 +11,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <future>
 #include <mutex>
 #include <set>
 #include <shared_mutex>
@@ -251,4 +253,29 @@ TEST_F(In_place_edit_fixture, raytrace_follows_the_same_rule)
     ASSERT_TRUE(shape.prepare_real_raytrace());
     EXPECT_TRUE(shape.commit_real_raytrace());
     EXPECT_TRUE(shape.has_real_raytrace());
+}
+
+TEST_F(In_place_edit_fixture, a_build_writes_nothing_into_the_geometry)
+{
+    ASSERT_TRUE(shape.make_buffer_mesh(build_info, Normal_style::corner_normals));
+    const erhe::geometry::Mesh_attributes& attributes = geometry->get_attributes();
+    for (const GEO::index_t facet : geometry->get_mesh().facets) {
+        EXPECT_FALSE(attributes.facet_id.has(facet));
+    }
+}
+
+TEST_F(In_place_edit_fixture, a_direct_build_waits_for_the_edit)
+{
+    erhe::primitive::Primitive primitive{geometry};
+    std::future<bool>          built;
+    std::future<bool>          raytrace;
+    {
+        const std::unique_lock<std::shared_mutex> content_lock = geometry->lock_content_for_edit();
+        built    = std::async(std::launch::async, [this]() { return shape.make_buffer_mesh(build_info, Normal_style::corner_normals); });
+        raytrace = std::async(std::launch::async, [&primitive]() { return primitive.make_raytrace(); });
+        EXPECT_EQ(built   .wait_for(std::chrono::milliseconds{100}), std::future_status::timeout);
+        EXPECT_EQ(raytrace.wait_for(std::chrono::milliseconds{100}), std::future_status::timeout);
+    }
+    EXPECT_TRUE(built.get());
+    EXPECT_TRUE(raytrace.get());
 }

@@ -55,7 +55,7 @@ void run_parallel(tf::Executor* const executor, const std::size_t count, F&& tas
         for (std::size_t i = 0; i < count; ++i) {
             taskflow.emplace([&task, i]() { task(i); });
         }
-        erhe::task::run(*executor, taskflow).wait();
+        erhe::task::run_and_wait(*executor, taskflow);
     } else {
         for (std::size_t i = 0; i < count; ++i) {
             task(i);
@@ -175,7 +175,6 @@ private:
     std::size_t                         m_chunk_count{0};        // the admitted chunk meshes, which input_mesh_count counts
     std::vector<Input_shape>            m_shapes;
     std::vector<Input_terrain>          m_terrains;
-    std::unordered_map<const erhe::geometry::Geometry*, std::unique_ptr<std::mutex>> m_geometry_mutexes;
     // Set: the installed mesh was built from this input with these settings, so only the flood runs.
     std::shared_ptr<Navigation_mesh>    m_installed_mesh;
 
@@ -267,9 +266,6 @@ auto Navigation_build_job::begin(Scene_root& scene_root) -> std::string
                     input_shape.shape     = shape;
                     if (!shape->has_triangle_soup()) {
                         input_shape.geometry = shape->get_geometry_const().get();
-                        if (input_shape.geometry != nullptr) {
-                            m_geometry_mutexes.try_emplace(input_shape.geometry, std::make_unique<std::mutex>());
-                        }
                     }
                     m_shapes.push_back(std::move(input_shape));
                 }
@@ -322,8 +318,6 @@ auto Navigation_build_job::read_triangles() -> bool
         } else if (input_shape.geometry == nullptr) {
             input_shape.skip_reason = "it has neither a triangle soup nor a Geometry";
         } else {
-            // Deriving writes the Geometry's facet ids: one build of a Geometry at a time.
-            std::lock_guard<std::mutex> geometry_lock{*m_geometry_mutexes.at(input_shape.geometry)};
             erhe::primitive::Derived_triangle_soup derived = erhe::primitive::derive_triangle_soup(*input_shape.shape);
             soup = std::move(derived.soup);
             if (!soup) {

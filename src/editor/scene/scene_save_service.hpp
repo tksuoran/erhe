@@ -172,7 +172,7 @@ public:
     // Main thread, M2, before Operation_stack::update(): the queued saves, then
     // the scenes' Prepared_keys (doc/editor/prepared_assets.md "Status").
     void update  ();
-    // Waits for a running save to finish (editor shutdown).
+    // Cancels the scenes' key checks and waits for a running save to finish (editor shutdown).
     void shutdown();
 
     // True while a save runs: the editor-wide gates hold.

@@ -34,7 +34,6 @@ using erhe::geometry::mesh_facet_centerf;
 using erhe::geometry::mesh_facet_normalf;
 using erhe::geometry::to_glm_vec3;
 using erhe::geometry::to_glm_vec4;
-using erhe::geometry::vec3_from_index;
 
 namespace erhe::primitive {
 
@@ -1644,8 +1643,6 @@ void Build_context::build_polygon_fill()
         mesh_facet = facet;
         first_index    = vertex_buffer_index;
         previous_index = first_index;
-
-        mesh_attributes.facet_id.set(mesh_facet, vec3_from_index(mesh_facet));
 
         //const Polygon_corner_id polyon_corner_id_end = polygon.first_polygon_corner_id + polygon.corner_count;
         for (GEO::index_t corner : root.mesh.facets.corners(mesh_facet)) {

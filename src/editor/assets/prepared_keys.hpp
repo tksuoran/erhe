@@ -64,6 +64,9 @@ public:
     // the default location) wrote the Scene item of this key (hex): a check of the
     // unchanged scene and that target takes it as the Scene key.
     void on_export_finished(std::string_view target, const std::filesystem::path& prepared_asset_path, const std::string& scene_key);
+    // Main thread: cancels the running key check and waits for its end, which drops the
+    // result. A scene that closes and the editor's shutdown call it: the check runs on the executor.
+    void cancel_check();
     // Main thread: Scene_save_service status jobs of the scene (the Scene key, the drops).
     void on_status_job_queued();
     void on_status_job_finished(const std::shared_ptr<const Prepared_status_report>& status, const std::string& error);
