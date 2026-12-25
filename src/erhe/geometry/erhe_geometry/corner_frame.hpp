@@ -218,6 +218,7 @@ private:
     Values<GEO::vec3f>        m_corner_normal;
     Values<GEO::vec4f>        m_corner_tangent;
     Values<GEO::vec3f>        m_corner_bitangent;
+    Values<GEO::vec3f>        m_facet_centroid;
     Values<GEO::vec3f>        m_facet_normal;
     Values<GEO::vec4f>        m_facet_tangent;
     Values<GEO::vec3f>        m_facet_bitangent;
@@ -248,6 +249,14 @@ public:
         std::optional<GEO::vec3f> smooth_after;
     };
 
+    class Facet_element : public Element
+    {
+    public:
+        std::optional<GEO::vec3f> centroid_before; // facet_centroid
+        std::optional<GEO::vec3f> centroid_after;
+        GEO::vec3f                center_before;   // of the vertices
+    };
+
     // Reads the state before the move, so call it before the positions change. Needs process_flag_build_edges.
     void capture(const Geometry& geometry, std::span<const GEO::index_t> moved_vertices);
 
@@ -262,7 +271,7 @@ public:
 
     [[nodiscard]] auto get_corners () const -> std::span<const Element>;        // of the affected vertices
     [[nodiscard]] auto get_vertices() const -> std::span<const Vertex_element>; // of the moved facets
-    [[nodiscard]] auto get_facets  () const -> std::span<const Element>;        // with a moved vertex
+    [[nodiscard]] auto get_facets  () const -> std::span<const Facet_element>;  // with a moved vertex
 
 private:
     // A facet around an affected vertex.
@@ -337,7 +346,7 @@ private:
 
     std::vector<Element>        m_corners;
     std::vector<Vertex_element> m_vertices;
-    std::vector<Element>        m_facets;
+    std::vector<Facet_element>  m_facets;
     std::vector<Context_facet>  m_context_facets; // ascending facets
     std::vector<Facet_edge>     m_facet_edges;
     std::vector<Support>        m_supports;

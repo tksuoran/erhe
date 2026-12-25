@@ -913,7 +913,7 @@ auto Frame_carry::get_vertices() const -> std::span<const Vertex_element>
     return m_vertices;
 }
 
-auto Frame_carry::get_facets() const -> std::span<const Element>
+auto Frame_carry::get_facets() const -> std::span<const Facet_element>
 {
     return m_facets;
 }
@@ -1119,8 +1119,10 @@ void Frame_carry::capture(const Geometry& geometry, const std::span<const GEO::i
 
     m_scratch_vertices.clear();
     for (const GEO::index_t facet : m_scratch_facets) {
-        Element& element = m_facets.emplace_back();
-        element.index  = facet;
+        Facet_element& element = m_facets.emplace_back();
+        element.index           = facet;
+        element.centroid_before = attributes.facet_centroid.try_get(facet);
+        element.center_before   = mesh_facet_centerf(mesh, facet);
         element.before = Stored_frame{attributes.facet_normal.try_get(facet), attributes.facet_tangent.try_get(facet), attributes.facet_bitangent.try_get(facet)};
         for (const GEO::index_t corner : mesh.facets.corners(facet)) {
             m_scratch_vertices.push_back(mesh.facet_corners.vertex(corner));
@@ -1261,8 +1263,15 @@ void Frame_carry::update(const GEO::Mesh& mesh)
         const GEO::vec3f& sum = m_supports[element.support].after_sum;
         element.smooth_after = has_direction(sum) ? std::optional<GEO::vec3f>{GEO::normalize(sum)} : element.smooth_before;
     }
-    for (Element& element : m_facets) {
+    for (Facet_element& element : m_facets) {
         turn(element);
+        element.centroid_after = element.centroid_before;
+        const GEO::vec3f center = mesh_facet_centerf(mesh, element.index);
+        if (element.centroid_before.has_value() && !is_equal(center, element.center_before)) {
+            // One placed elsewhere than at the center keeps its offset.
+            const GEO::vec3f& before = element.centroid_before.value();
+            element.centroid_after = is_equal(before, element.center_before) ? center : (before + (center - element.center_before));
+        }
     }
     for (const Context_facet& context_facet : m_context_facets) {
         if (context_facet.moved_element.has_value() && has_direction(context_facet.after)) {
@@ -1291,8 +1300,12 @@ void Frame_carry::write(Mesh_attributes& attributes, const Frame_carry_state sta
     for (const Element& element : m_corners) {
         write_frame(element, attributes.corner_normal, attributes.corner_tangent, attributes.corner_bitangent);
     }
-    for (const Element& element : m_facets) {
+    for (const Facet_element& element : m_facets) {
         write_frame(element, attributes.facet_normal, attributes.facet_tangent, attributes.facet_bitangent);
+        const std::optional<GEO::vec3f>& centroid = (state == Frame_carry_state::after) ? element.centroid_after : element.centroid_before;
+        if (centroid.has_value()) {
+            attributes.facet_centroid.set(element.index, centroid.value());
+        }
     }
     for (const Vertex_element& element : m_vertices) {
         write_frame(element, attributes.vertex_normal, attributes.vertex_tangent, attributes.vertex_bitangent);
@@ -1311,6 +1324,7 @@ void Stored_frame_values::for_each(Self& self, F&& f)
     f(self.m_corner_normal,        &Mesh_attributes::corner_normal);
     f(self.m_corner_tangent,       &Mesh_attributes::corner_tangent);
     f(self.m_corner_bitangent,     &Mesh_attributes::corner_bitangent);
+    f(self.m_facet_centroid,       &Mesh_attributes::facet_centroid);
     f(self.m_facet_normal,         &Mesh_attributes::facet_normal);
     f(self.m_facet_tangent,        &Mesh_attributes::facet_tangent);
     f(self.m_facet_bitangent,      &Mesh_attributes::facet_bitangent);
@@ -1334,7 +1348,8 @@ void Frame_carry::get_changed_before_values(Stored_frame_values& out_values) con
         add(out_values.m_corner_tangent,   element.index, element.before.tangent,   element.after.tangent);
         add(out_values.m_corner_bitangent, element.index, element.before.bitangent, element.after.bitangent);
     }
-    for (const Element& element : m_facets) {
+    for (const Facet_element& element : m_facets) {
+        add(out_values.m_facet_centroid,  element.index, element.centroid_before,  element.centroid_after);
         add(out_values.m_facet_normal,    element.index, element.before.normal,    element.after.normal);
         add(out_values.m_facet_tangent,   element.index, element.before.tangent,   element.after.tangent);
         add(out_values.m_facet_bitangent, element.index, element.before.bitangent, element.after.bitangent);

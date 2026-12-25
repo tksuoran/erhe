@@ -161,7 +161,8 @@ adjacent facets) clear and fill a caller-owned vector.
   first turned by the shortest arc from the old normal to the new one.
   `rotate_frame()` turns the whole frame, `flip_handedness()` negates `w`.
 
-`Frame_carry` turns stored frames with the surface through a vertex move.
+`Frame_carry` turns stored frames with the surface through a vertex move. It moves the stored
+`facet_centroid` of the moved facets too; one that is not the center keeps its offset from it.
 `capture(geometry, moved_vertices)` reads the state before the move,
 `update(mesh)` computes the result from that state and the current positions,
 and `write(attributes, state)` stores the `after` or the `before` values. A

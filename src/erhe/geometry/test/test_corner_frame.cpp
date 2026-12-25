@@ -26,6 +26,7 @@ using erhe::geometry::Mesh_attributes;
 using erhe::geometry::Normal_style;
 using erhe::geometry::Raw_corner_frame;
 using erhe::geometry::get_pointf;
+using erhe::geometry::mesh_facet_centerf;
 using erhe::geometry::set_pointf;
 
 constexpr float c_epsilon = 1.0e-5f;
@@ -598,6 +599,53 @@ TEST(Corner_frame, steps_do_not_accumulate_and_before_restores)
     frame_carry.write(attributes, Frame_carry_state::after);
     for (const GEO::index_t corner : mesh.facet_corners) {
         expect_vector(attributes.corner_normal.get(corner), normals[corner], 0.0f);
+    }
+}
+
+TEST(Corner_frame, facet_centroids_follow_a_vertex_move)
+{
+    Geometry geometry{"sphere"};
+    make_sphere(geometry, Sphere_normals::uniform);
+    geometry.process({.flags = Geometry::process_flag_compute_facet_centroids});
+    Mesh_attributes&   attributes = geometry.get_attributes();
+    const GEO::Mesh&   mesh       = geometry.get_mesh();
+    const GEO::index_t vertex     = 25;
+    const GEO::vec3f   offset{0.0f, 0.25f, 0.0f}; // of a centroid that is not the center
+    const GEO::index_t placed     = geometry.get_corner_facet(geometry.get_vertex_corners(vertex)[0]);
+    const GEO::index_t absent     = geometry.get_corner_facet(geometry.get_vertex_corners(vertex)[1]);
+    attributes.facet_centroid.set(placed, attributes.facet_centroid.get(placed) + offset);
+    attributes.facet_centroid.unset(absent);
+    std::vector<std::optional<GEO::vec3f>> before;
+    for (const GEO::index_t facet : mesh.facets) {
+        before.push_back(attributes.facet_centroid.try_get(facet));
+    }
+
+    Frame_carry frame_carry;
+    frame_carry.capture(geometry, std::vector<GEO::index_t>{vertex});
+    set_pointf(geometry.get_mesh().vertices, vertex, get_pointf(mesh.vertices, vertex) + (0.5f * unit_x));
+    frame_carry.update(mesh);
+    frame_carry.write(attributes, Frame_carry_state::after);
+    erhe::geometry::Stored_frame_values changed;
+    frame_carry.get_changed_before_values(changed);
+    std::size_t moved_count = 0;
+    for (const GEO::index_t facet : mesh.facets) {
+        const std::optional<GEO::vec3f> after = attributes.facet_centroid.try_get(facet);
+        ASSERT_EQ(after.has_value(), facet != absent);
+        if (after.has_value()) {
+            const bool is_placed = (facet == placed);
+            expect_vector(after.value(), is_placed ? (mesh_facet_centerf(mesh, facet) + offset) : mesh_facet_centerf(mesh, facet), is_placed ? 1.0e-6f : 0.0f);
+            moved_count += (GEO::length(after.value() - before[facet].value()) > 0.01f) ? 1 : 0;
+        }
+    }
+    EXPECT_EQ(moved_count, 3u); // four facets around the vertex, one without a centroid
+
+    changed.restore(attributes);
+    for (const GEO::index_t facet : mesh.facets) {
+        const std::optional<GEO::vec3f> restored = attributes.facet_centroid.try_get(facet);
+        ASSERT_EQ(restored.has_value(), before[facet].has_value());
+        if (restored.has_value()) {
+            expect_vector(restored.value(), before[facet].value(), 0.0f);
+        }
     }
 }
 
