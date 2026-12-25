@@ -82,9 +82,6 @@ public:
 // `<scene file name>.erhe_terrain` beside the scene file: `level.glb` has `level.glb.erhe_terrain`.
 [[nodiscard]] auto get_terrain_container_path(const std::filesystem::path& scene_path) -> std::filesystem::path;
 
-// The scene has terrains to store: Save Scene makes its scene id before it writes the scene settings.
-[[nodiscard]] auto has_terrains_to_store(const Scene_root& scene_root) -> bool;
-
 // Main thread, as the scene save begins: copies every terrain, region, painted surface map and painted walkability layer. Null with `out_result` set when there is
 // nothing to store or the store is refused (logged).
 [[nodiscard]] auto begin_terrain_store(Scene_root& scene_root, const std::filesystem::path& scene_path, Terrain_store_result& out_result) -> std::unique_ptr<Terrain_store_snapshot>;

@@ -2117,8 +2117,8 @@ auto begin_scene_save_gltf(
         impl.gpu_vertex_formats = make_gltf_gpu_vertex_formats(*context.mesh_memory);
     }
 
-    // A terrain container records the scene id, so the scene file must carry one (get_scene_id() makes it once).
-    if ((kind == Gltf_scene_save_kind::scene) && has_terrains_to_store(scene_root)) {
+    // The terrain container and a lightmap tile set baked later carry the id of the scene file.
+    if (kind == Gltf_scene_save_kind::scene) {
         static_cast<void>(scene_root.get_scene_id());
     }
     impl.physics_data = build_physics_description(scene, scene_root.get_content_library().get(), &impl.physics_items);
@@ -2730,11 +2730,13 @@ auto finish_open_scene_gltf(
     // uids, which the nodes keep in the scene).
     if (gltf_data.pvs_database) {
         // As stored, like the bake: get_scene_id() would generate an id that no bake can carry.
+        // A bake before the first save has none.
         const std::string& stored_scene_id = scene_root->get_scene_settings().scene_id;
-        if (gltf_data.pvs_database->get_header().scene_id != stored_scene_id) {
+        const std::string& baked_scene_id  = gltf_data.pvs_database->get_header().scene_id;
+        if (!baked_scene_id.empty() && (baked_scene_id != stored_scene_id)) {
             log_parsers->warn(
                 "open_scene_gltf: the PVS database of '{}' was baked for scene id '{}', the scene's id is '{}'",
-                erhe::file::to_string(path), gltf_data.pvs_database->get_header().scene_id, stored_scene_id
+                erhe::file::to_string(path), baked_scene_id, stored_scene_id
             );
         }
         scene_root->set_pvs_database(std::move(gltf_data.pvs_database), Mesh_form::source);
