@@ -254,6 +254,14 @@ erhe_codegen_unity(TARGET ${_target} OUTPUT_DIR "${_config_out}" SOURCES ${_conf
   or it is damaged and its text is kept, and would be reported again at each start. `load_and_repair_config(path)` does both; it is
   for every file that the program also writes. A file that comes with the program and is only read is read with `load_config(path)`.
 
+- A file with a `_version` above the one of the program, in any struct of it, was written by a newer version and is not damaged: the
+  values that can be read are used, `erhe::file::report_newer_file()` tells the user, and `save_config()` does not write the file until a
+  `load_config()` finds a known version at that path.
+
+`scripts/check_config_versions.py` (ctest `check_config_versions`) fails when a committed configuration file that the programs also
+write is of an older version than its definition: the first start would change it. To bring one up to date, start the editor with it
+and commit what it saves; a new such file is added to the list in the script.
+
 The generated `deserialize()` reports a wrong value to the `Deserialize_problems` of the thread (`deserialize_problems.hpp`), if there is one.
 `save_config()` returns false when the file was not written; the old file is then unchanged, and a notice tells it.
 

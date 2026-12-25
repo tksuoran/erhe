@@ -80,6 +80,15 @@ auto report_damaged_file(const std::filesystem::path& path, const std::string_vi
     return is_kept;
 }
 
+void report_newer_file(const std::filesystem::path& path)
+{
+    const std::string text = fmt::format(
+        "{} is of a newer version of this program: what this one does not know has its defaults, and the file is not changed", to_string(get_configuration_path(path))
+    );
+    if (log_file) log_file->warn("{}", text);
+    add_file_notice(text);
+}
+
 void add_file_notice(const std::string_view text)
 {
     Notices& notices = get_notices();

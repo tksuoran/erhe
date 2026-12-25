@@ -133,6 +133,9 @@ empty: the owner of the file then writes it once with the values in use, so that
 that at the load, and a run that keeps its files as they are (an automated one) does not. No copy is made of an empty file, of a shipped file that was read in place of the user's, or with
 `Damaged_file_copy::none`, which is for a process that does not write the file.
 
+`report_newer_file(path)` is for a file that a newer version of the program wrote: that is no damage, so no copy is made and
+the caller does not write the file. The user is told, since a change made in this program is then not kept.
+
 A notice is a text for the user about a file, also from `add_file_notice()` for a file that was not written. Notices wait in a
 queue, guarded by a mutex, until the program shows them: the editor in its status bar, hextiles in its menu window, each with
 a "Dismiss" button. `initialize_logging(configuration_path)` reads the log levels of a program and reports that file too.

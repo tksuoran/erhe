@@ -113,6 +113,23 @@ TEST_F(Connection_store_test, what_can_not_be_used_is_ignored)
     EXPECT_TRUE(Connection_store{path}.get_settings() == Connection_settings{.player_name = "Ann"});
 }
 
+TEST_F(Connection_store_test, a_file_of_a_newer_version_is_read_and_not_written)
+{
+    dismiss_notices();
+    const std::string text = "{\"version\":99,\"name\":\"Ann\",\"port\":\"any\",\"new\":1}";
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream{path} << text;
+    Connection_store store{path};
+    EXPECT_EQ(store.get_settings().player_name, "Ann");
+    EXPECT_FALSE(store.get_settings().port.has_value());
+    EXPECT_TRUE(has_notice());
+    store.remember_join("Bob", "example.org", 2000);
+    EXPECT_EQ(store.get_settings().player_name, "Bob");
+    store.remember_host("Bob", 1000, Host_access::open, Host_reach::local_network, "");
+    EXPECT_EQ(erhe::file::read("test", path).value_or(""), text);
+    dismiss_notices();
+}
+
 TEST_F(Connection_store_test, a_damaged_file_is_reported_once)
 {
     std::filesystem::create_directories(path.parent_path());

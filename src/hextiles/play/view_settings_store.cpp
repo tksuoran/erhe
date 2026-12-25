@@ -88,9 +88,9 @@ View_settings_store::View_settings_store(const std::filesystem::path& path, cons
     if (const std::optional<std::string> tile_set = reader.get_string("tile_set"); tile_set.has_value() && !tile_set.value().empty()) {
         m_settings.tile_set = tile_set.value();
     }
-    const Settings_repair needed_repair = reader.finish();
+    m_repair         = reader.finish();
     m_saved_settings = m_settings;
-    if ((needed_repair == Settings_repair::write_anew) && (repair == Settings_repair::write_anew)) {
+    if ((m_repair == Settings_repair::write_anew) && (repair == Settings_repair::write_anew)) {
         write();
     }
 }
@@ -102,7 +102,7 @@ void View_settings_store::set(const View_settings& settings)
 
 void View_settings_store::save()
 {
-    if (m_settings != m_saved_settings) {
+    if ((m_settings != m_saved_settings) && (m_repair != Settings_repair::never_write)) {
         write();
     }
 }
@@ -110,6 +110,7 @@ void View_settings_store::save()
 void View_settings_store::write()
 {
     const nlohmann::json json{
+        {"version",   settings_file_version},
         {"animation", m_settings.animation == Animation_mode::on},
         {"selection", (m_settings.selection == Selection_style::blink) ? "blink" : "pulse"},
         {"sound",     m_settings.sound == Sound_mode::on},

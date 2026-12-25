@@ -98,6 +98,7 @@ private:
     std::filesystem::path m_path;
     View_settings         m_settings;
     View_settings         m_saved_settings;
+    Settings_repair       m_repair{Settings_repair::none}; // what the file needs
 };
 
 } // namespace hextiles

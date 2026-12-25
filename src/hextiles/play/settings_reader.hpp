@@ -12,8 +12,13 @@ namespace hextiles {
 // What a store does at the start with a file that it reported as damaged
 enum class Settings_repair : unsigned int {
     none = 0,   // an automated run
-    write_anew  // once, so that the next start does not report it again
+    write_anew, // once, so that the next start does not report it again
+    never_write // a newer version of the program wrote it: the store does not write it in this run
 };
+
+// Every store writes it as "version"; a file without one is of version 1. Goes up when an older program could not
+// take what a store writes, or would lose it.
+inline constexpr int settings_file_version = 1;
 
 // Reads a JSON file of the user, whose values may all be missing. finish() reports a file that is
 // not an object, or has a value of a wrong type, before the program writes it anew.
@@ -28,7 +33,7 @@ public:
     [[nodiscard]] auto get_string (const char* key) -> std::optional<std::string>;
     void add_wrong_value(const char* key); // one that the caller cannot use
 
-    [[nodiscard]] auto finish() const -> Settings_repair; // write_anew: the file is damaged, and a copy keeps its content
+    [[nodiscard]] auto finish() const -> Settings_repair; // write_anew: the file is damaged, and a copy keeps its content; never_write: it is of a newer version
 
 private:
     template <typename T>
@@ -38,6 +43,7 @@ private:
     nlohmann::json        m_json = nlohmann::json::object();
     std::string           m_problem;
     std::string           m_wrong_keys;
+    bool                  m_is_newer{false};
 };
 
 } // namespace hextiles
