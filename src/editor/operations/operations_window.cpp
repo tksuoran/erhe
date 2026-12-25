@@ -2644,6 +2644,22 @@ void Operations::normalize()
     async_mesh_operation<Normalize_operation>();
 }
 
+namespace {
+
+// Mesh_operation_parameters::items: no hotbar etc.
+[[nodiscard]] auto get_content_items(const std::vector<std::shared_ptr<erhe::Item_base>>& items) -> std::vector<std::shared_ptr<erhe::Item_base>>
+{
+    std::vector<std::shared_ptr<erhe::Item_base>> content_items;
+    for (const std::shared_ptr<erhe::Item_base>& item : items) {
+        if (erhe::utility::test_bit_set(item->get_flag_bits(), erhe::Item_flags::content)) {
+            content_items.push_back(item);
+        }
+    }
+    return content_items;
+}
+
+} // anonymous namespace
+
 void Operations::bake_transform()
 {
     // Active-scene selection (operation scoping policy); also fills the bake
@@ -2657,7 +2673,7 @@ void Operations::bake_transform()
     Compound_operation::Parameters compound_operation_parameters;
     // First: Transform geometries using node transforms
     Mesh_operation_parameters bake_parameters = mesh_context();
-    bake_parameters.items = items;
+    bake_parameters.items = get_content_items(items);
     compound_operation_parameters.operations.push_back(
         std::make_shared<Bake_transform_operation>(std::move(bake_parameters))
     );
@@ -2726,7 +2742,7 @@ void Operations::center_transform()
 
     // First: Transform geometries using node transforms
     Mesh_operation_parameters parameters = mesh_context();
-    parameters.items = items;
+    parameters.items = get_content_items(items);
     //std::unordered_map<uint64_t, glm::mat4> mesh_transform;
     parameters.make_entry_node_callback = [](erhe::scene::Node* node, Mesh_operation_parameters& parameters) {
         const std::shared_ptr<erhe::scene::Mesh> mesh = erhe::scene::get_mesh(node);
