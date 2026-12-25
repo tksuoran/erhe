@@ -57,6 +57,9 @@ public:
     // xrBegin/EndFrame which must not be called from worker threads.
     void pump();
 
+    // Main-thread only: the window was closed, or SIGINT / SIGTERM arrived, during the init.
+    [[nodiscard]] auto is_close_requested() const -> bool;
+
 #if defined(ERHE_XR_LIBRARY_OPENXR)
     // One multiview XR frame of the loading screen: the projection cleared
     // transparent with the text on the world-placed quad (head-locked text
@@ -148,6 +151,7 @@ private:
     erhe::renderer::Text_renderer&    m_text_renderer;
     erhe::xr::Headset*                m_headset{nullptr};
     bool                              m_enabled{false};
+    bool                              m_close_requested{false}; // main thread only
 
     // Shared state written by worker threads via set_line /
     // set_clear_color, drained by pump() on the main thread.
