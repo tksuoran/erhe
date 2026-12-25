@@ -65,7 +65,7 @@ set(ERHE_TRACY_CALLSTACK_DEPTH 32 CACHE STRING "Callstack depth Tracy captures w
 set(ERHE_NSIGHT_GRAPHICS_SDK_DIR "" CACHE PATH "Nsight Graphics SDK include directory (NsightGraphicsSDK/<version>/include); non-empty builds the editor's Nsight GPU Trace / Graphics Capture MCP tools (Vulkan only)")
 set_option(ERHE_RAYTRACE_LIBRARY           "Raytrace library to use with erhe. Either embree, bvh, tinybvh or none"     "bvh"      "embree;bvh;tinybvh;none")
 set_option(ERHE_SVG_LIBRARY                "SVG loading library. Either plutosvg or none"                               "plutosvg" "plutosvg;none")
-set_option(ERHE_TEXT_LAYOUT_LIBRARY        "Text layout library. Either freetype, harfbuzz or none"                     "harfbuzz" "harfbuzz;freetype;none")
+set_option(ERHE_TEXT_LAYOUT_LIBRARY        "Text layout library. Either harfbuzz or none"                               "harfbuzz" "harfbuzz;none")
 set_option(ERHE_WINDOW_LIBRARY             "Window library to use with erhe. Either glfw, sdl or none"                  "sdl"      "sdl;glfw;none")
 set_option(ERHE_XR_LIBRARY                 "XR library to use with erhe. Either openxr, or none"                        "none"     "openxr;none")
 set_option(ERHE_TERMINAL_LIBRARY           "Terminal use with erhe. Either cpp-terminal, or none"                       "none"     "cpp-terminal;none")
@@ -520,6 +520,15 @@ else()
 endif()
 add_definitions(-DERHE_GEOGRAM_GIT_COMMIT="${ERHE_GEOGRAM_GIT_COMMIT}")
 
+# cpptrace fetches zstd without a hash; the first declaration of a name is the one that counts.
+include(FetchContent)
+FetchContent_Declare(
+    zstd
+    URL                        https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
+    URL_HASH                   SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+    SOURCE_SUBDIR              build/cmake
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
 CPMAddPackage(
     NAME              cpptrace
     GIT_TAG           v1.0.4
@@ -733,8 +742,7 @@ elseif ((${ERHE_GRAPHICS_API} STREQUAL "metal") OR (${ERHE_GRAPHICS_API} STREQUA
     CPMAddPackage(
         NAME              metal-cpp
         GITHUB_REPOSITORY bkaradzic/metal-cpp
-        GIT_TAG           metal-cpp_27
-        GIT_SHALLOW       TRUE
+        GIT_TAG           c9727bc9468a90d7ea8fc89d5ee03b8d8992a570 # branch metal-cpp_27
     )
     # Fork: upstream SPIRV-Cross emits the helpers for `precise` arithmetic
     # as [[clang::optnone]] functions, which Apple's compiler cannot inline
@@ -802,6 +810,14 @@ CPMAddPackage(
         "IMAGE_FORMAT_RETRO OFF"
         "IMAGE_FORMAT_KTX2 OFF"
 )
+# The unrar sources in mango use a class whose type information no object of the library has.
+if (ERHE_USE_UBSAN)
+    foreach (mango_target mango-core mango-image mango-vulkan-codec)
+        if (TARGET ${mango_target})
+            target_compile_options(${mango_target} PRIVATE -fno-sanitize=vptr)
+        endif ()
+    endforeach ()
+endif ()
 if (ERHE_TARGET_OS_ANDROID)
     # mango's cpuinfo.cpp includes <cpu-features.h> (doc/android.md).
     set(ERHE_ANDROID_CPUFEATURES_DIR "${ANDROID_NDK}/sources/android/cpufeatures")
@@ -1142,9 +1158,7 @@ erhe_optimize_target_in_debug(meshoptimizer)
 
 CPMAddPackage(
     NAME              wuffs
-    GIT_TAG           126a80a8f1dd62c40ca6391dc37094538dca795a
-    #VERSION           0.4.0-alpha.9
-    GIT_SHALLOW       FALSE
+    GIT_TAG           d78e136370711c9a2938f4d044634ede9821bb5c # v0.4.0-alpha.13
     GITHUB_REPOSITORY google/wuffs
 )
 
@@ -1316,6 +1330,8 @@ else ()
 endif ()
 
 if (${ERHE_SVG_LIBRARY} STREQUAL "plutosvg")
+    # plutosvg takes an installed plutovg before its own copy.
+    set(CMAKE_DISABLE_FIND_PACKAGE_plutovg TRUE)
     CPMAddPackage(
         NAME              plutosvg
         VERSION           0.0.8
@@ -1420,8 +1436,7 @@ if (${ERHE_MALLOC_LIBRARY} STREQUAL "mimalloc")
     if (${ERHE_PROFILE_LIBRARY} STREQUAL "tracy")
         CPMAddPackage(
             NAME              mimalloc
-            GIT_TAG           tracy
-            GIT_SHALLOW       TRUE
+            GIT_TAG           d1dc01e7030fe9732a84d960f4977805c890b40b # branch tracy
             GITHUB_REPOSITORY tksuoran/mimalloc
             OPTIONS
                 "MI_OVERRIDE OFF"
@@ -1436,8 +1451,7 @@ if (${ERHE_MALLOC_LIBRARY} STREQUAL "mimalloc")
     else ()
         CPMAddPackage(
             NAME              mimalloc
-            GIT_TAG           tracy
-            GIT_SHALLOW       TRUE
+            GIT_TAG           d1dc01e7030fe9732a84d960f4977805c890b40b # branch tracy
             GITHUB_REPOSITORY tksuoran/mimalloc
             OPTIONS
                 "MI_OVERRIDE ON"
@@ -1499,6 +1513,8 @@ if (${ERHE_TEXT_LAYOUT_LIBRARY} STREQUAL "harfbuzz")
     )
     message(STATUS "Erhe configured to use harfbuzz for text layout.")
     add_definitions(-DERHE_TEXT_LAYOUT_LIBRARY_HARFBUZZ)
+elseif (NOT ${ERHE_TEXT_LAYOUT_LIBRARY} STREQUAL "none")
+    message(FATAL_ERROR "ERHE_TEXT_LAYOUT_LIBRARY=${ERHE_TEXT_LAYOUT_LIBRARY}: the values are harfbuzz and none.")
 else ()
     message(STATUS "Erhe configured to disable text layout.")
     add_definitions(-DERHE_TEXT_LAYOUT_LIBRARY_NONE)

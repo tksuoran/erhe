@@ -28,6 +28,7 @@ CPMAddPackage(
     NAME          jemalloc
     VERSION       ${ERHE_JEMALLOC_VERSION}
     URL           https://github.com/jemalloc/jemalloc/releases/download/${ERHE_JEMALLOC_VERSION}/jemalloc-${ERHE_JEMALLOC_VERSION}.tar.bz2
+    URL_HASH      SHA256=3826bc80232f22ed5c4662f3034f799ca316e819103bdc7bb99018a421706f92
     DOWNLOAD_ONLY YES
 )
 
