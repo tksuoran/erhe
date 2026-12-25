@@ -12,7 +12,8 @@ namespace editor {
 // scene view's Light_projections into JSON: per shadow-casting light the
 // F_shadow planes, their bounded face quads (the truncated view frustum faces
 // the caster AABBs are tested against), and the receiver (view frustum)
-// corners, plus the view camera name and shadow range.
+// corners, plus the view camera projection and shadow range. Floats are hex
+// float strings (scripts/shadow_fit_floats.py reads them).
 //
 // Shared by the Debug Visualizations "Dump Shadow Fit to Log" button and the
 // MCP get_shadow_fit_debug tool. The geometry is only populated when the fit

@@ -5,6 +5,8 @@
 import json
 import sys
 
+from shadow_fit_floats import decode
+
 LOG_PATH = sys.argv[1] if len(sys.argv) > 1 else "logs/log.txt"
 
 with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
@@ -35,7 +37,7 @@ for line in lines[start:]:
     if started and depth == 0:
         break
 
-dump = json.loads("".join(json_lines))
+dump = decode(json.loads("".join(json_lines)))
 
 def fmt(v, nd=3):
     return "(" + ", ".join(f"{x:.{nd}f}" for x in v) + ")"
@@ -57,7 +59,7 @@ def point_near_set(p, point_set, tol=1e-3):
 def plane_distance(plane, p):
     return plane[0] * p[0] + plane[1] * p[1] + plane[2] * p[2] + plane[3]
 
-print(f"view_camera: {dump['view_camera']}  shadow_range: {dump['shadow_range']}")
+print(f"view_camera_projection_type: {dump.get('view_camera_projection_type')}  shadow_range: {dump['shadow_range']}")
 for light in dump["lights"]:
     if not light.get("valid", False):
         continue

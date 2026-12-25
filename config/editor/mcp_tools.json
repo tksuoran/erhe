@@ -1314,7 +1314,7 @@
     "name": "navigation_find_path"
   },
   {
-    "description": "Dump directional shadow frustum fit debug geometry per shadow node: F_shadow planes, their bounded face quads (the truncated view-frustum faces caster AABBs are tested against), and receiver frustum corners. Needs the Shadow Fit 'Collect Debug' setting enabled.",
+    "description": "Dump directional shadow frustum fit debug geometry per shadow node: F_shadow planes, their bounded face quads (the truncated view-frustum faces caster AABBs are tested against), and receiver frustum corners. Floats are hex float strings (\"0x1.8p+1\"), which read back exactly. Needs the Shadow Fit 'Collect Debug' setting enabled.",
     "inputSchema": {
       "properties": {},
       "type": "object"

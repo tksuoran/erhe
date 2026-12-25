@@ -89,7 +89,7 @@ Subcommands:
                      is replaced by the loaded scene's name.
         --mcp-measure TOOL[=JSON]  (repeatable) calls made once the measured
                      window started (reset_composition_pass_stats first, then
-                     a 3 s wait); the replies are stored in the result's
+                     wait_frames); the replies are stored in the result's
                      host.mcp_measure.
         --config FILE  a bench configuration (scripts/quest_bench_configs/):
                      name, description and the lists mcp, mcp_after_load and
@@ -158,6 +158,7 @@ BENCH_DEVICE_DIR = f"/sdcard/Android/data/{PKG}/files/bench"
 MCP_LISTEN_RE = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+)")
 MCP_READY_LINE = "Main loop: completed frame 12"
 CAPTURE_APPEAR_TIMEOUT_S = 10.0
+MEASURE_FRAMES = 216  # frames the composition pass statistics collect (3 s at 72 Hz)
 
 # Terms of the result JSON "summary", in print order.
 TERMS = ["wall_us", "full_tick_us", "m1_us", "m2_us", "m3_us", "r_us"]
@@ -892,7 +893,9 @@ def run_once(args, bench: dict, run_index: int, stamp: str) -> dict:
                 continue  # lines that arrived during the calls are read next pass
             if settled and (not measure_done):
                 mcp_call(args.mcp_port, "reset_composition_pass_stats")
-                time.sleep(3.0)
+                waited = mcp_call(args.mcp_port, "wait_frames", {"frames": MEASURE_FRAMES})
+                if not (isinstance(waited, dict) and ("frame_number" in waited)):
+                    raise RuntimeError(f"MCP wait_frames failed: {json.dumps(waited)[:500]}")
                 mcp_host["measure"] = make_mcp_calls(args.mcp_port, args.mcp_measure, scene_name, run_index)
                 mcp_host["config_state"].update(measure_config_state(args.mcp_port, scene_name))
                 print(f"[{run_index}] MCP measure calls done ({len(args.mcp_measure)} + configuration state)")
