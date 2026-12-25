@@ -962,12 +962,12 @@ Texture_impl::Texture_impl(Device& device, const Texture_create_info& create_inf
 #if defined(ERHE_PROFILE_LIBRARY_TRACY)
         // TODO Do cubemaps have depth = 6 or depth = 1?
         size_t layer_size = 0;
-        size_t gl_bytes_per_pixel = get_gl_pixel_byte_count(m_pixelformat);
         for (int level = 0; level < m_level_count; level++) {
             const int level_width  = std::max(1, get_width (level));
             const int level_height = std::max(1, get_height(level));
             const int level_depth  = std::max(1, get_depth (level));
-            size_t level_size = level_width * level_height * level_depth * gl_bytes_per_pixel * std::max(1, m_sample_count);
+            const size_t slice_size = erhe::dataformat::get_image_level_size_bytes(m_pixelformat, level_width, level_height);
+            size_t level_size = slice_size * level_depth * std::max(1, m_sample_count);
             layer_size += level_size;
         }
         size_t texture_size = std::max(1, m_array_layer_count) * layer_size;
