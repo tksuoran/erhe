@@ -5,6 +5,8 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -75,6 +77,34 @@ TEST_F(Asset_archive_test, cancel_ends_the_extraction)
 {
     write_zip({{"a.gltf", "{}"}});
     EXPECT_EQ(extract(100, Archive_selection::all_entries, true), "cancelled");
+}
+
+TEST_F(Asset_archive_test, a_move_never_replaces_what_is_there)
+{
+    const std::filesystem::path from = m_directory / "from";
+    const std::filesystem::path to   = m_directory / "to";
+    std::filesystem::create_directories(from / "textures");
+    std::filesystem::create_directories(to);
+    const auto write = [](const std::filesystem::path& path, const std::string& text) { std::ofstream{path, std::ios::binary} << text; };
+    const auto read  = [](const std::filesystem::path& path) {
+        std::ifstream file{path, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+    };
+    write(from / "a.gltf", "fetched");
+    write(from / "z.bin", "fetched");
+    write(from / "textures" / "t.png", "fetched");
+    write(to / "z.bin", "of the user");
+
+    EXPECT_NE(editor::move_into_directory(from, to).find("z.bin exists already"), std::string::npos);
+    EXPECT_EQ(read(to / "z.bin"), "of the user");
+    EXPECT_FALSE(std::filesystem::exists(to / "a.gltf"));
+    EXPECT_FALSE(std::filesystem::exists(to / "textures"));
+
+    std::filesystem::remove(to / "z.bin");
+    EXPECT_EQ(editor::move_into_directory(from, to), "");
+    EXPECT_EQ(read(to / "z.bin"), "fetched");
+    EXPECT_EQ(read(to / "textures" / "t.png"), "fetched");
+    EXPECT_TRUE(std::filesystem::is_empty(from));
 }
 
 }
