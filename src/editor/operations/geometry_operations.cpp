@@ -3,6 +3,7 @@
 
 #include "app_context.hpp"
 #include "app_settings.hpp"
+#include "operations/mesh_primitive_swap.hpp"
 #include "renderers/lightmap_report.hpp"
 #include "tools/selection_tool.hpp"
 #include "scene/node_physics.hpp"
@@ -53,6 +54,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <shared_mutex>
 #include <utility>
 
 using erhe::geometry::to_geo_mat4f;
@@ -1037,6 +1039,22 @@ Binary_mesh_operation::Binary_mesh_operation(
 {
 }
 
+namespace {
+
+// A compound that is refused through its only child (Compound_operation::execute).
+[[nodiscard]] auto make_refused_parameters(const Mesh_operation_parameters& parameters, const char* const reason) -> Compound_operation::Parameters
+{
+    std::shared_ptr<Mesh_operation> refused = std::make_shared<Mesh_operation>(
+        Mesh_operation_parameters{.context = parameters.context, .build_info = parameters.build_info}
+    );
+    refused->set_refused(reason);
+    Compound_operation::Parameters refused_parameters;
+    refused_parameters.operations.push_back(std::move(refused));
+    return refused_parameters;
+}
+
+} // anonymous namespace
+
 auto Binary_mesh_operation::make_operations(
     Mesh_operation_parameters&& parameters,
     const char*                 operation_name,
@@ -1079,14 +1097,7 @@ auto Binary_mesh_operation::make_operations(
     }
     std::optional<Scene_task_lock> scene_lock{std::in_place, *item_host};
     if (!scene_lock->is_scene_open()) {
-        // The compound is refused through this child (Compound_operation::execute).
-        std::shared_ptr<Mesh_operation> refused = std::make_shared<Mesh_operation>(
-            Mesh_operation_parameters{.context = parameters.context, .build_info = parameters.build_info}
-        );
-        refused->set_refused("the scene closed before the operation ran");
-        Compound_operation::Parameters refused_parameters;
-        refused_parameters.operations.push_back(std::move(refused));
-        return refused_parameters;
+        return make_refused_parameters(parameters, "the scene closed before the operation ran");
     }
 
     for (const auto& item : parameters.items) {
@@ -1126,9 +1137,12 @@ auto Binary_mesh_operation::make_operations(
             if (!geometry) {
                 continue;
             }
-            // A copy: in-place edits write the scene's geometry under the lock.
+            // A copy: the main thread edits the scene's geometry in place.
             std::shared_ptr<erhe::geometry::Geometry> geometry_copy = std::make_shared<erhe::geometry::Geometry>();
-            geometry_copy->copy_with_transform(*geometry, to_geo_mat4f(glm::mat4{1.0f}));
+            {
+                const std::shared_lock<std::shared_mutex> content_lock = geometry->lock_content_for_read();
+                geometry_copy->copy_with_transform(*geometry, to_geo_mat4f(glm::mat4{1.0f}));
+            }
             entries.emplace_back(std::move(geometry_copy), target_from_entry_node);
             if (normal_style == erhe::primitive::Normal_style::none) {
                 normal_style = shape->get_normal_style();
@@ -1197,9 +1211,9 @@ auto Binary_mesh_operation::make_operations(
     }
 
     std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(out_geometry);
-    const bool renderable_ok = primitive->make_renderable_mesh(parameters.build_info, normal_style);
-    const bool raytrace_ok   = primitive->make_raytrace();
-    ERHE_VERIFY(renderable_ok && raytrace_ok);
+    if (!build_edit_primitive(*primitive, parameters.build_info, normal_style)) {
+        return make_refused_parameters(parameters, c_primitive_build_refusal);
+    }
 
     // The result replaces the target mesh's primitives in place; the target
     // keeps its material unless it had none (then the first tool material).

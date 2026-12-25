@@ -143,6 +143,7 @@ public:
     // Implements Operation
     void execute(App_context& context) override;
     void undo   (App_context& context) override;
+    void clear_refusal() override;
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
 
     // After the first execute: the pieces whose values the change or this operation changed.

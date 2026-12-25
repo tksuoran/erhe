@@ -43,6 +43,78 @@ auto add_executed(editor::Operation_group& group, editor::App_context& context, 
     return operation;
 }
 
+// Refuses while its flag is set.
+class Refusing_operation : public editor::Operation
+{
+public:
+    explicit Refusing_operation(const bool& refuses) : m_refuses{refuses} {}
+
+    void execute(editor::App_context&) override
+    {
+        if (m_refuses) {
+            set_refused("no room");
+        }
+    }
+    void undo(editor::App_context& context) override { execute(context); }
+
+private:
+    const bool& m_refuses;
+};
+
+TEST(operation_refusal, a_redo_runs_an_entry_that_refused_before)
+{
+    editor::App_context      context{};
+    std::vector<std::string> log;
+    editor::Operation_group  group;
+    bool                     refuses = false;
+    group.open();
+    static_cast<void>(add_executed(group, context, log, "a"));
+    group.add(std::make_shared<Refusing_operation>(refuses));
+    const std::shared_ptr<editor::Operation> entry = group.close();
+    entry->undo(context);
+
+    refuses = true;
+    log.clear();
+    entry->clear_refusal();
+    entry->execute(context);
+    EXPECT_TRUE(entry->is_refused());
+    EXPECT_EQ(log, (std::vector<std::string>{"+a", "-a"})); // as it was found
+
+    refuses = false;
+    log.clear();
+    entry->clear_refusal();
+    entry->execute(context);
+    EXPECT_FALSE(entry->is_refused());
+    EXPECT_FALSE(entry->has_error());
+    EXPECT_EQ(log, (std::vector<std::string>{"+a"}));
+}
+
+TEST(operation_refusal, a_refused_undo_of_a_group_leaves_what_it_found)
+{
+    editor::App_context      context{};
+    std::vector<std::string> log;
+    editor::Operation_group  group;
+    bool                     refuses = false;
+    group.open();
+    static_cast<void>(add_executed(group, context, log, "a"));
+    group.add(std::make_shared<Refusing_operation>(refuses));
+    static_cast<void>(add_executed(group, context, log, "b"));
+    const std::shared_ptr<editor::Operation> entry = group.close();
+
+    refuses = true;
+    log.clear();
+    entry->undo(context);
+    EXPECT_TRUE(entry->is_refused());
+    EXPECT_EQ(log, (std::vector<std::string>{"-b", "+b"}));
+
+    refuses = false;
+    log.clear();
+    entry->clear_refusal();
+    entry->undo(context);
+    EXPECT_FALSE(entry->is_refused());
+    EXPECT_EQ(log, (std::vector<std::string>{"-b", "-a"}));
+}
+
 TEST(operation_follow_up, two_that_wait_become_one_that_joins_the_newest_entry)
 {
     using editor::Follow_up;

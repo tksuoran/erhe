@@ -3859,6 +3859,10 @@ auto Operations::separate_selection() -> std::shared_ptr<Separate_selection_oper
     std::unordered_map<const erhe::geometry::Geometry*, std::set<GEO::index_t>> selected_facets;
     snapshot_component_selection(m_context, selected_facets, parameters.component_selection);
     std::shared_ptr<Separate_selection_operation> operation = std::make_shared<Separate_selection_operation>(std::move(parameters));
+    if (operation->is_refused()) {
+        m_context.operation_stack->note_refusal(fmt::format("Separate refused: {}", operation->get_error()));
+        return operation;
+    }
     if (operation->is_empty()) {
         log_operations->info("Separate: the selection holds no complete face");
         return {};

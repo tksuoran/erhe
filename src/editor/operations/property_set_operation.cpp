@@ -290,6 +290,12 @@ void Property_set_operation::set_follow_ups(const Property_set_follow_ups follow
     m_follow_up_mode = follow_ups;
 }
 
+void Property_set_operation::clear_refusal()
+{
+    Operation::clear_refusal();
+    clear_refusals(m_follow_ups);
+}
+
 void Property_set_operation::undo(App_context& context)
 {
     log_operations->trace("Op Undo {}", describe());
@@ -467,6 +473,12 @@ void Property_set_apply_operation::record_follow_ups(App_context& context)
     for (std::shared_ptr<Operation>& operation : curve_follow_ups) {
         m_follow_ups.push_back(std::move(operation));
     }
+}
+
+void Property_set_apply_operation::clear_refusal()
+{
+    Operation::clear_refusal();
+    clear_refusals(m_follow_ups);
 }
 
 void Property_set_apply_operation::undo(App_context& context)

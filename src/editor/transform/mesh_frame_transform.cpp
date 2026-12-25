@@ -693,6 +693,9 @@ void Mesh_frame_transform::apply(App_context& context, const Frame_turn& turn)
         for (Group& group : m_groups) {
             group.fork_if_shared(context);
         }
+        if (is_geometry_replaced()) {
+            return; // a fork was refused
+        }
         begin_live_writes(context);
     }
     if (m_geometry_edits.empty()) {
@@ -840,7 +843,7 @@ auto Mesh_frame_transform::references_geometry(const erhe::scene::Mesh& mesh, co
 
 auto Mesh_frame_transform::is_geometry_replaced() const -> bool
 {
-    return m_active && std::any_of(m_groups.begin(), m_groups.end(), [](const Group& group) { return group.is_geometry_replaced(); });
+    return m_active && std::any_of(m_groups.begin(), m_groups.end(), [](const Group& group) { return group.refused || group.is_geometry_replaced(); });
 }
 #pragma endregion Edit
 

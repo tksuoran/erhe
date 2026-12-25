@@ -5,14 +5,20 @@
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "operations/fork_geometry_operation.hpp"
 #include "operations/mesh_primitive_swap.hpp"
+#include "operations/operation_stack.hpp"
 #include "operations/set_geometry_attribute_operation.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_math/math_util.hpp"
 #include "erhe_primitive/primitive.hpp"
 
+#include <fmt/format.h>
+
 #include <cmath>
+#include <optional>
 #include <vector>
 
 namespace editor {
@@ -91,12 +97,24 @@ void Mesh_edit_target::fork_if_shared(App_context& context)
     ) {
         return;
     }
-    const Geometry_fork fork = make_geometry_fork(context, locked_mesh, primitive_index);
+    const std::optional<Geometry_fork> made_fork = make_geometry_fork(context, locked_mesh, primitive_index);
+    if (!made_fork.has_value()) {
+        refuse(context, c_primitive_build_refusal);
+        return;
+    }
+    const Geometry_fork& fork = made_fork.value();
     fork_before = fork.before;
     fork_after  = fork.after;
     replace_primitive(context, fork_after);
     geometry = fork.geometry;
     forked   = true;
+}
+
+void Mesh_edit_target::refuse(App_context& context, const char* const reason)
+{
+    refused = true;
+    context.operation_stack->note_refusal(fmt::format("Mesh component edit refused: {}", reason));
+    context.imgui_windows->queue([&context]() { context.transform_tool->cancel_replaced_component_edit(); });
 }
 
 auto Mesh_edit_target::make_fork_operation() const -> std::shared_ptr<Operation>

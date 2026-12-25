@@ -167,9 +167,10 @@ Merge_operation::Merge_operation(Parameters&& parameters)
     combined_geometry->process({.flags = flags});
 
     std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::make_shared<erhe::primitive::Primitive>(combined_geometry);
-    const bool renderable_ok = new_primitive->make_renderable_mesh(m_parameters.build_info, normal_style);
-    const bool raytrace_ok   = new_primitive->make_raytrace();
-    ERHE_VERIFY(renderable_ok && raytrace_ok);
+    if (!build_edit_primitive(*new_primitive, m_parameters.build_info, normal_style)) {
+        m_refusal = fmt::format("Merge refused: {}", c_primitive_build_refusal);
+        return;
+    }
     m_first_mesh_primitives_after.emplace_back(new_primitive, material);
 
     std::stringstream ss;

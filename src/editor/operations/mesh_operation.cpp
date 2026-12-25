@@ -22,6 +22,7 @@
 #include <geogram/mesh/mesh_io.h>
 
 #include <filesystem>
+#include <shared_mutex>
 
 using erhe::geometry::get_pointf;
 using erhe::geometry::make_convex_hull;
@@ -222,6 +223,10 @@ void Mesh_operation::make_entries(
     }
     for (Captured_mesh& captured_mesh : captured_meshes) {
         make_entry(captured_mesh, geometry_operation);
+        if (is_refused()) {
+            m_entries.clear(); // all of the meshes or none
+            return;
+        }
         captured_mesh.primitives.clear(); // the geometry copies are large
     }
 }
@@ -325,9 +330,10 @@ void Mesh_operation::make_entry(
         // The edited primitive keeps the LOD request of the one it
         // replaces; its build regenerates the chain.
         after_primitive->lod_settings = captured.lod_settings;
-        const bool renderable_ok = after_primitive->make_renderable_mesh(m_parameters.build_info, captured.normal_style);
-        const bool raytrace_ok   = after_primitive->make_raytrace();
-        ERHE_VERIFY(renderable_ok && raytrace_ok);
+        if (!build_edit_primitive(*after_primitive, m_parameters.build_info, captured.normal_style)) {
+            set_refused(c_primitive_build_refusal);
+            return;
+        }
         entry.after.primitives.emplace_back(after_primitive, captured.material);
 
         // If this primitive carried a component selection that mapped to a
@@ -415,9 +421,12 @@ auto Mesh_operation::capture_meshes(std::vector<Captured_mesh>& out_meshes) -> b
             if (!scene_geometry) {
                 continue;
             }
-            // A copy: in-place edits (paint, vertex moves) write the scene's geometry under the lock.
+            // A copy: the main thread edits the scene's geometry in place (paint, vertex moves).
             std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>();
-            geometry->copy_with_transform(*scene_geometry, to_geo_mat4f(glm::mat4{1.0f}));
+            {
+                const std::shared_lock<std::shared_mutex> content_lock = scene_geometry->lock_content_for_read();
+                geometry->copy_with_transform(*scene_geometry, to_geo_mat4f(glm::mat4{1.0f}));
+            }
             captured_mesh.primitives.push_back(
                 Captured_primitive{
                     .source = Mesh_operation_source{

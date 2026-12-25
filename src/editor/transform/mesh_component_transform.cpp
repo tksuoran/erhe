@@ -29,7 +29,6 @@
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
-#include "erhe_verify/verify.hpp"
 
 #include <geogram/mesh/mesh.h>
 #include <glm/gtc/quaternion.hpp>
@@ -576,6 +575,9 @@ void Mesh_component_transform::apply(App_context& context, Transform_tool_shared
         } else {
             fork_shared_groups(context);
         }
+        if (is_geometry_replaced()) {
+            return; // a group refused
+        }
         begin_live_writes(context);
     }
     if (m_geometry_edits.empty()) {
@@ -742,9 +744,16 @@ void Mesh_component_transform::commit(App_context& context)
             }
             std::shared_ptr<erhe::primitive::Primitive> after_primitive = std::make_shared<erhe::primitive::Primitive>(group.geometry);
             after_primitive->lod_settings = primitive.lod_settings; // the edit keeps the LOD request
-            const bool renderable_ok = after_primitive->make_renderable_mesh(build_info, primitive.render_shape->get_normal_style());
-            const bool raytrace_ok   = after_primitive->make_raytrace();
-            ERHE_VERIFY(renderable_ok && raytrace_ok);
+            if (!build_edit_primitive(*after_primitive, build_info, primitive.render_shape->get_normal_style())) {
+                // The mesh takes back what it had before the extrusion.
+                context.operation_stack->note_refusal(fmt::format("Extrude refused: {}", c_primitive_build_refusal));
+                group.geometry = primitive.render_shape->get_geometry_const();
+                group.end_cancelled(context, &group.extrude_before);
+                if (topology_step && (context.mesh_component_selection != nullptr)) {
+                    context.mesh_component_selection->set_mode(m_topology_mode_before);
+                }
+                continue;
+            }
             group.extrude_after.primitive = after_primitive;
 
             const std::string description =
@@ -957,9 +966,10 @@ void Mesh_component_transform::extrude_group(App_context& context, Group& group)
     const erhe::primitive::Build_info   build_info   = make_geometry_edit_build_info(context, *mesh);
     std::shared_ptr<erhe::primitive::Primitive> extrude_primitive = std::make_shared<erhe::primitive::Primitive>(extrude.geometry);
     extrude_primitive->lod_settings = original_mesh_primitive.primitive->lod_settings; // the edit keeps the LOD request
-    const bool renderable_ok = extrude_primitive->make_renderable_mesh(build_info, normal_style);
-    const bool raytrace_ok   = extrude_primitive->make_raytrace();
-    ERHE_VERIFY(renderable_ok && raytrace_ok);
+    if (!build_edit_primitive(*extrude_primitive, build_info, normal_style)) {
+        group.refuse(context, c_primitive_build_refusal);
+        return;
+    }
 
     // Record before/after Mesh_primitive for the commit's swap operation.
     group.extrude_before          = original_mesh_primitive;
@@ -1931,6 +1941,9 @@ void Mesh_component_transform::apply_scalar(App_context& context, const Scalar_i
     const bool moved   = (amount != 0.0f) || flipped;
     if (moved && m_geometry_edits.empty()) {
         fork_shared_groups(context);
+        if (is_geometry_replaced()) {
+            return; // a group refused
+        }
         begin_live_writes(context);
     }
     if (m_geometry_edits.empty()) {
@@ -2152,7 +2165,7 @@ auto Mesh_component_transform::references_geometry(const erhe::scene::Mesh& mesh
 
 auto Mesh_component_transform::is_geometry_replaced() const -> bool
 {
-    return m_active && std::any_of(m_groups.begin(), m_groups.end(), [](const Group& group) { return group.is_geometry_replaced(); });
+    return m_active && std::any_of(m_groups.begin(), m_groups.end(), [](const Group& group) { return group.refused || group.is_geometry_replaced(); });
 }
 
 void Mesh_component_transform::collect_corrected_texcoords(const Geometry_edit& edit, std::vector<Corner_texcoord_change>& out)

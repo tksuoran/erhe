@@ -502,6 +502,8 @@ public:
     // scalar drag, or the edit of a gizmo drag - restoring its start state
     // and queueing no operation. False when no such edit is active.
     auto cancel_component_edit    () -> bool;
+    // When something else gave a mesh of the edit another Geometry, or the edit refused.
+    void cancel_replaced_component_edit();
     // For an operation about to write the Geometry in place: a mesh component edit that holds the mesh or the Geometry ends
     // first, so the operation executes, and is undone, on the committed state.
     void cancel_component_edit_on (const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry);
@@ -605,7 +607,6 @@ private:
     // components (used by adjust_* and the numeric edits when component_mode).
     void apply_component_transform(const glm::mat4& updated_world_from_anchor);
     void on_mesh_component_selection_changed();
-    void cancel_replaced_component_edit(); // when something else gave a mesh of it another Geometry
 
     Tool_window                         m_window;
     erhe::message_bus::Subscription<Hover_scene_view_message>  m_hover_scene_view_subscription;

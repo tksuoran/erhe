@@ -636,10 +636,16 @@ void Operation_stack::undo()
     }
     end_live_previews();
     const std::shared_ptr<Operation> operation = m_executed.take_newest();
+    operation->clear_refusal();
     m_executing = true;
     operation->undo(m_context);
     m_executing = false;
     settle();
+    if (operation->is_refused()) { // it left the state as it found it
+        note_refusal(fmt::format("Undo of '{}' refused: {}", operation->describe(), operation->get_error()));
+        m_executed.add(operation);
+        return;
+    }
     mark_prepared_status_stale();
     m_undone.push_back(operation);
 
@@ -861,10 +867,16 @@ void Operation_stack::redo()
     end_live_previews();
     auto operation = m_undone.back(); // intentionally not a reference, otherwise pop_back() below will invalidate
     m_undone.pop_back();
+    operation->clear_refusal();
     m_executing = true;
     operation->execute(m_context);
     m_executing = false;
     settle();
+    if (operation->is_refused()) { // it left the state as it found it
+        note_refusal(fmt::format("Redo of '{}' refused: {}", operation->describe(), operation->get_error()));
+        m_undone.push_back(operation);
+        return;
+    }
     mark_prepared_status_stale();
     m_executed.add(operation);
 }

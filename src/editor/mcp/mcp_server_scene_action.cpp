@@ -4582,6 +4582,9 @@ auto Mcp_server::action_merge_static_subtree(const json& args) -> std::string
             .recurse    = recurse
         }
     );
+    if (op->is_refused()) {
+        return make_error_content(fmt::format("Merge under '{}' refused: {}", node->get_name(), op->get_error()));
+    }
     const std::size_t segments = op->get_target_count();
     const std::size_t merged   = op->get_merged_count();
     if (merged == 0) {

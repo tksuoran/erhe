@@ -4,6 +4,7 @@
 #include "config/generated/editor_settings_config.hpp"
 #include "config/generated/geometry_edit_mode.hpp"
 #include "operations/fork_geometry_operation.hpp"
+#include "operations/mesh_primitive_swap.hpp"
 #include "operations/set_geometry_attribute_operation.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "tools/mesh_component_selection.hpp"
@@ -79,6 +80,9 @@ public:
             context.transform_tool->cancel_component_edit_on(*get_parameters().mesh, *get_parameters().geometry); // before the fork
             prepare(context);
         }
+        if (is_refused()) {
+            return;
+        }
         if (m_fork) {
             m_fork->execute(context);
         }
@@ -93,6 +97,14 @@ public:
         Set_geometry_attribute_operation::undo(context);
         if (m_fork) {
             m_fork->undo(context);
+        }
+    }
+
+    void clear_refusal() override
+    {
+        Set_geometry_attribute_operation::clear_refusal();
+        if (m_fork) {
+            m_fork->clear_refusal();
         }
     }
 
@@ -164,7 +176,12 @@ private:
         if ((m_fork_rule == Fork_rule::never) || !is_geometry_shared(context, *mesh, *geometry)) {
             return;
         }
-        Geometry_fork fork = make_geometry_fork(context, mesh, primitive_index);
+        std::optional<Geometry_fork> made_fork = make_geometry_fork(context, mesh, primitive_index);
+        if (!made_fork.has_value()) {
+            set_refused(c_primitive_build_refusal);
+            return;
+        }
+        Geometry_fork& fork = made_fork.value();
         set_geometry(fork.geometry);
         m_fork = std::make_unique<Fork_geometry_operation>(
             Fork_geometry_operation::Parameters{

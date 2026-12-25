@@ -128,6 +128,7 @@ private:
 
     enum class Step : unsigned int { edit = 0, undo };
     void apply(App_context& context, Step step);
+    [[nodiscard]] auto write_values(Step step) -> bool; // the caller holds the content edit lock when it is needed
 
     Parameters                            m_parameters;
     bool                                  m_is_captured        {false};

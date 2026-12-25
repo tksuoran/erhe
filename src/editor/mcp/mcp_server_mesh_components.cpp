@@ -3908,6 +3908,9 @@ auto Mcp_server::action_separate_mesh_selection(const json& args) -> std::string
     if (!operation) {
         return make_error_content("Separate needs a live selection in a mesh component mode holding at least one complete face");
     }
+    if (operation->is_refused()) {
+        return make_error_content(fmt::format("Separate refused: {}", operation->get_error()));
+    }
     json nodes = json::array();
     for (const std::shared_ptr<erhe::scene::Mesh>& mesh : operation->get_separated_meshes()) {
         nodes.push_back({{"node_id", mesh->get_id()}, {"node_name", mesh->get_name()}});

@@ -18,7 +18,6 @@
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
-#include "erhe_verify/verify.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -76,7 +75,7 @@ auto make_geometry_fork(
     App_context&                              context,
     const std::shared_ptr<erhe::scene::Mesh>& mesh,
     const std::size_t                         primitive_index
-) -> Geometry_fork
+) -> std::optional<Geometry_fork>
 {
     Geometry_fork fork;
     fork.before = mesh->get_primitives().at(primitive_index);
@@ -87,9 +86,9 @@ auto make_geometry_fork(
 
     std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(fork.geometry);
     primitive->lod_settings = fork.before.primitive->lod_settings; // the fork keeps the LOD request
-    const bool renderable_ok = primitive->make_renderable_mesh(make_geometry_edit_build_info(context, *mesh), fork.before.primitive->render_shape->get_normal_style());
-    const bool raytrace_ok   = primitive->make_raytrace();
-    ERHE_VERIFY(renderable_ok && raytrace_ok);
+    if (!build_edit_primitive(*primitive, make_geometry_edit_build_info(context, *mesh), fork.before.primitive->render_shape->get_normal_style())) {
+        return {};
+    }
     fork.after.primitive = primitive;
     fork.after.material  = fork.before.material;
 

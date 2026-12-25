@@ -132,6 +132,14 @@ void Import_gltf_operation::execute(App_context& context)
     update_description();
 }
 
+void Import_gltf_operation::clear_refusal()
+{
+    Operation::clear_refusal();
+    if (m_compound) {
+        m_compound->clear_refusal();
+    }
+}
+
 void Import_gltf_operation::undo(App_context& context)
 {
     if (!m_compound) {

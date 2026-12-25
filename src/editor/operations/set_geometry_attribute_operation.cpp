@@ -306,6 +306,33 @@ void Set_geometry_attribute_operation::undo(App_context& context)
     apply(context, Step::undo);
 }
 
+auto Set_geometry_attribute_operation::write_values(const Step step) -> bool
+{
+    for (const Geometry_attribute_change& change : m_parameters.changes) {
+        const std::vector<Geometry_attribute_value>& values = (step == Step::edit) ? change.after_values : change.before_values;
+        const bool found = visit_attribute(
+            *m_parameters.geometry.get(),
+            change.attribute,
+            [&]<typename T>(erhe::geometry::Attribute_present<T>& attribute_present, const std::size_t element_count) {
+                for (std::size_t i = 0, end = change.elements.size(); i < end; ++i) {
+                    const GEO::index_t element = change.elements[i];
+                    ERHE_VERIFY(element < element_count);
+                    if (values[i].present) {
+                        attribute_present.set(element, to_attribute_value<T>(values[i]));
+                    } else {
+                        attribute_present.unset(element);
+                    }
+                }
+            }
+        );
+        if (!found) {
+            set_error(fmt::format("Set_geometry_attribute_operation: unknown attribute '{}'", change.attribute));
+            return false;
+        }
+    }
+    return true;
+}
+
 void Set_geometry_attribute_operation::apply(App_context& context, const Step step)
 {
     if (!m_parameters.mesh || !m_parameters.geometry) {
@@ -338,27 +365,8 @@ void Set_geometry_attribute_operation::apply(App_context& context, const Step st
     if (feeds_render_stream) {
         content_lock = m_parameters.geometry->lock_content_for_edit();
     }
-    for (const Geometry_attribute_change& change : m_parameters.changes) {
-        const std::vector<Geometry_attribute_value>& values = (step == Step::edit) ? change.after_values : change.before_values;
-        const bool found = visit_attribute(
-            *m_parameters.geometry.get(),
-            change.attribute,
-            [&]<typename T>(erhe::geometry::Attribute_present<T>& attribute_present, const std::size_t element_count) {
-                for (std::size_t i = 0, end = change.elements.size(); i < end; ++i) {
-                    const GEO::index_t element = change.elements[i];
-                    ERHE_VERIFY(element < element_count);
-                    if (values[i].present) {
-                        attribute_present.set(element, to_attribute_value<T>(values[i]));
-                    } else {
-                        attribute_present.unset(element);
-                    }
-                }
-            }
-        );
-        if (!found) {
-            set_error(fmt::format("Set_geometry_attribute_operation: unknown attribute '{}'", change.attribute));
-            return;
-        }
+    if (!write_values(step)) {
+        return;
     }
     if (content_lock.owns_lock()) {
         content_lock.unlock();
@@ -398,9 +406,14 @@ void Set_geometry_attribute_operation::apply(App_context& context, const Step st
     std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
     // The rebuilt primitive keeps the LOD request of the one it replaces.
     new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
-    const bool renderable_ok = new_primitive->make_renderable_mesh(build_info, m_normal_style_after);
-    const bool raytrace_ok   = new_primitive->make_raytrace();
-    ERHE_VERIFY(renderable_ok && raytrace_ok);
+    if (!build_edit_primitive(*new_primitive, build_info, m_normal_style_after)) {
+        {
+            const std::unique_lock<std::shared_mutex> restore_lock = m_parameters.geometry->lock_content_for_edit();
+            static_cast<void>(write_values(Step::undo));
+        }
+        set_refused(c_primitive_build_refusal);
+        return;
+    }
 
     // No physics rebuild: positions are unchanged (position edits are
     // Move_mesh_vertices_operation).

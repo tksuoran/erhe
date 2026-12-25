@@ -88,6 +88,12 @@ void Compound_operation::execute(App_context& context)
     log_operations->trace("Op Execute End {}", describe());
 }
 
+void Compound_operation::clear_refusal()
+{
+    Operation::clear_refusal();
+    clear_refusals(m_parameters.operations);
+}
+
 void Compound_operation::undo(App_context& context)
 {
     log_operations->trace("Op Undo Begin {}", describe());
@@ -95,6 +101,15 @@ void Compound_operation::undo(App_context& context)
     for (auto i = rbegin(m_parameters.operations), end = rend(m_parameters.operations); i < end; ++i) {
         auto& operation = *i;
         operation->undo(context);
+        if (operation->is_refused()) {
+            // The ones undone before it are executed again, so the refused undo leaves the state as it found it.
+            for (auto j = i.base(); j != m_parameters.operations.end(); ++j) {
+                (*j)->execute(context);
+            }
+            set_refused(operation->get_error());
+            log_operations->info("Op Undo {} refused: {}", describe(), get_error());
+            return;
+        }
     }
 
     log_operations->trace("Op Undo End {}", describe());

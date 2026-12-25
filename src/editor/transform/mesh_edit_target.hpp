@@ -35,6 +35,8 @@ public:
 
     // In Fork mode, a Geometry with another user is copied for this mesh. Call it before the first write.
     void fork_if_shared(App_context& context);
+    // The edit cannot go on, for example because a primitive cannot be built: notes it and queues the cancel of the edit.
+    void refuse(App_context& context, const char* reason);
     // Null when the target has not forked.
     [[nodiscard]] auto make_fork_operation() const -> std::shared_ptr<Operation>;
 
@@ -47,6 +49,7 @@ public:
     std::shared_ptr<erhe::geometry::Geometry>   geometry;       // the fork after fork_if_shared()
     std::shared_ptr<erhe::primitive::Primitive> held_primitive; // null without a hold
     bool                                        forked{false};
+    bool                                        refused{false}; // no write follows, and the edit ends by a cancel
     erhe::scene::Mesh_primitive                 fork_before;
     erhe::scene::Mesh_primitive                 fork_after;
 };
