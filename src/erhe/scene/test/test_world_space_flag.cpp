@@ -259,3 +259,40 @@ TEST(World_space_flag, is_read_only)
     EXPECT_FALSE(world_space(*moved));
     EXPECT_FALSE(moved->get_value(erhe::scene::Xformable::world_space_property));
 }
+
+// One propagation pass visits a node once, also when a dirty ancestor reaches it; every later pass visits it again,
+// also after the node moved to another scene.
+TEST(Transform_propagation, a_pass_visits_each_node_once)
+{
+    Test_scene_host     host_a;
+    Test_scene_host     host_b;
+    erhe::scene::Scene& scene_a = host_a.scene;
+    erhe::scene::Scene& scene_b = host_b.scene;
+    const std::shared_ptr<erhe::scene::Xform> parent     = std::make_shared<erhe::scene::Xform>("parent");
+    const std::shared_ptr<erhe::scene::Xform> child      = std::make_shared<erhe::scene::Xform>("child");
+    const std::shared_ptr<erhe::scene::Xform> grandchild = std::make_shared<erhe::scene::Xform>("grandchild");
+    parent->set_parent(scene_a.get_root_node());
+    child->set_parent(parent);
+    grandchild->set_parent(child);
+    scene_a.update_node_transforms();
+    static_cast<void>(scene_a.sample_transform_update_stats());
+
+    for (int pass = 1; pass < 4; ++pass) {
+        const float offset = static_cast<float>(pass);
+        grandchild->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{0.0f, offset, 0.0f}});
+        parent->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{offset, 0.0f, 0.0f}});
+        scene_a.update_node_transforms();
+        const erhe::scene::Scene::Transform_update_stats stats = scene_a.sample_transform_update_stats();
+        EXPECT_EQ(stats.dirty_count, 2u);
+        EXPECT_EQ(stats.visited_count, 3u);
+        EXPECT_EQ(glm::vec3{grandchild->position_in_world()}, glm::vec3(offset, offset, 0.0f));
+    }
+
+    parent->set_parent(scene_b.get_root_node());
+    scene_b.update_node_transforms();
+    static_cast<void>(scene_b.sample_transform_update_stats());
+    parent->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{9.0f, 0.0f, 0.0f}});
+    scene_b.update_node_transforms();
+    EXPECT_EQ(scene_b.sample_transform_update_stats().visited_count, 3u);
+    EXPECT_EQ(glm::vec3{grandchild->position_in_world()}, glm::vec3(9.0f, 3.0f, 0.0f));
+}
