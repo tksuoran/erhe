@@ -39,6 +39,10 @@ public:
     // writer's dirt CARRIES them (ancestor edits move body-driven subtrees).
     mutable bool          scene_transform_dirty_by_owner{false};
 
+    // The Scene::update_node_transforms() pass that visited the node last: a
+    // serial of get_next_serial(), so no pass of another scene shares it.
+    mutable std::uint64_t scene_transform_update_pass{0};
+
     // One of these is normative, and the other is calculated by update_transform()
     Trs_transform         parent_from_node;
     mutable Trs_transform world_from_node;  

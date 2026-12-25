@@ -369,8 +369,8 @@ void Scene::update_node_transforms()
     std::swap(m_transform_dirty_nodes, m_transform_dirty_processing);
 
     // Ancestors first: when a dirty node lies inside another dirty node's
-    // subtree, the ancestor's walk updates it (and records it in the visited
-    // set), so its own entry is skipped instead of re-walking the subtree.
+    // subtree, the ancestor's walk updates it (and marks it with this
+    // pass), so its own entry is skipped instead of re-walking the subtree.
     std::sort(
         m_transform_dirty_processing.begin(),
         m_transform_dirty_processing.end(),
@@ -381,12 +381,12 @@ void Scene::update_node_transforms()
 
     const std::chrono::steady_clock::time_point time_after_sort = std::chrono::steady_clock::now();
 
-    m_transform_update_visited.clear();
+    m_transform_update_pass = Node_transforms::get_next_serial();
     for (Node* node : m_transform_dirty_processing) {
         node->node_data.transforms.scene_transform_dirty = false;
         const bool carry_body_driven = !node->node_data.transforms.scene_transform_dirty_by_owner;
         node->node_data.transforms.scene_transform_dirty_by_owner = false;
-        if (!m_transform_update_visited.insert(node).second) {
+        if (!visit_in_transform_update(*node)) {
             continue;
         }
         update_subtree_transforms(*node, carry_body_driven);
@@ -398,13 +398,22 @@ void Scene::update_node_transforms()
     };
     m_transform_update_stats.pass_count    += 1;
     m_transform_update_stats.dirty_count   += m_transform_dirty_processing.size();
-    m_transform_update_stats.visited_count += m_transform_update_visited.size();
     m_transform_update_stats.lock_wait_ms  += to_ms(time_after_lock      - time_before_lock);
     m_transform_update_stats.sort_ms       += to_ms(time_after_sort      - time_after_lock);
     m_transform_update_stats.propagate_ms  += to_ms(time_after_propagate - time_after_sort);
 
     m_transform_dirty_processing.clear();
     m_updating_node_transforms = false;
+}
+
+auto Scene::visit_in_transform_update(const Node& node) -> bool
+{
+    if (node.node_data.transforms.scene_transform_update_pass == m_transform_update_pass) {
+        return false;
+    }
+    node.node_data.transforms.scene_transform_update_pass = m_transform_update_pass;
+    ++m_transform_update_stats.visited_count;
+    return true;
 }
 
 void Scene::update_subtree_transforms(erhe::Hierarchy& prim, const bool carry_body_driven)
@@ -444,7 +453,7 @@ void Scene::update_subtree_transforms(erhe::Hierarchy& prim, const bool carry_bo
         if (!carry_body_driven && child_node->is_no_transform_update()) {
             continue;
         }
-        if (!m_transform_update_visited.insert(child_node).second) {
+        if (!visit_in_transform_update(*child_node)) {
             continue;
         }
         child_node->update_transform(0);

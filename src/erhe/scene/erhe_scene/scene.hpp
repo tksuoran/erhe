@@ -14,7 +14,6 @@
 #include <mutex>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 #include <vector>
 
 namespace erhe { class Hierarchy; }
@@ -134,7 +133,7 @@ public:
 
         std::size_t pass_count   {0}; // update_node_transforms() passes that had work
         std::size_t dirty_count  {0}; // dirty-list entries swapped in and sorted
-        std::size_t visited_count{0}; // unique nodes recorded in the visited set (dirty roots + subtree descendants updated)
+        std::size_t visited_count{0}; // unique nodes per pass (dirty roots + subtree descendants updated)
         double      lock_wait_ms {0.0};
         double      sort_ms     {0.0};
         double      propagate_ms{0.0};
@@ -317,6 +316,8 @@ private:
     // Recomputes the world transform of every Xformable below `prim`,
     // recursing THROUGH the prims that have no transform of their own.
     void update_subtree_transforms(erhe::Hierarchy& prim, bool carry_body_driven);
+    // False when the running update_node_transforms() pass visited the node already.
+    auto visit_in_transform_update(const Node& node) -> bool;
 
     // Mirror of the effective value of ambient_light_property, refreshed in
     // on_property_changed().
@@ -347,11 +348,11 @@ private:
     // pointers are safe: unregister_node() removes the node from the list,
     // and registered nodes are kept alive by the bucket vectors above.
     // Node_transforms::scene_transform_dirty mirrors list membership so a
-    // node is enqueued at most once per pass. The processing / visited
-    // containers are members only to keep their capacity across frames.
+    // node is enqueued at most once per pass. The processing container is a
+    // member only to keep its capacity across frames.
     std::vector<Node*>                        m_transform_dirty_nodes;
     std::vector<Node*>                        m_transform_dirty_processing;
-    std::unordered_set<const Node*>           m_transform_update_visited;
+    uint64_t                                  m_transform_update_pass{0}; // Node_transforms::scene_transform_update_pass
     Transform_update_stats                    m_transform_update_stats;
     bool                                      m_updating_node_transforms{false};
     // See set_transform_owner_writes().
