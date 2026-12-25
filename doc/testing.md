@@ -615,8 +615,8 @@ longest ago. The workflows keep three kinds:
 - Compiler cache (ccache), key `ccache-<entry>-<run id>`, for the entries that
   build with Ninja: the three Linux entries and macOS Vulkan
   (`CMAKE_<LANG>_COMPILER_LAUNCHER=ccache` in the environment). A job reads the
-  newest cache of its entry and, on `main`, removes the older ones of the
-  entry and saves a new one, also when it ran out of time, so one cache per
+  newest cache of its entry and, on `main`, saves a new one, also when it ran
+  out of time, and then removes the older ones of the entry, so one cache per
   entry exists (0.2 - 1 GB). The GPU test job reads that of "Linux (Ninja / Vulkan)", whose
   tree it builds. A build with an empty cache compiles everything, as every
   build did before: the first run after a change of compiler or of the entry's

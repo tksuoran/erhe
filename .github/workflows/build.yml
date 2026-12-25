@@ -210,6 +210,7 @@ jobs:
 
       # The newest compiler cache of this entry; every run of main saves one.
       - name: Restore compiler cache
+        id: ccache_restore
         if: matrix.ccache
         uses: actions/cache/restore@v6
         with:
@@ -286,23 +287,27 @@ jobs:
         run: ccache --show-stats
 
       # Also from a job that ran out of time: its next run then compiles less.
-      # Before the save, so that the caches of the repository stay under
-      # GitHub's 10 GB, past which it drops the dependency sources too.
-      - name: Remove the older compiler caches
-        if: always() && matrix.ccache && github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --key "ccache-${{ matrix.ccache }}-" --limit 100 --json id --jq '.[].id' |
-            while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true; done
-
+      # Only a job that got as far as reading the cache saves one, so a run
+      # cancelled at its start does not replace a full cache by an empty one.
       - name: Save compiler cache
-        if: always() && matrix.ccache && github.ref == 'refs/heads/main'
+        id: ccache_save
+        if: always() && steps.ccache_restore.outcome == 'success' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.ccache
           key: ccache-${{ matrix.ccache }}-${{ github.run_id }}
+
+      # So that the caches of the repository stay under GitHub's 10 GB, past
+      # which it drops the dependency sources too.
+      - name: Remove the older compiler caches
+        if: always() && steps.ccache_save.outcome == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key "ccache-${{ matrix.ccache }}-" --limit 100 --json id,key \
+            --jq '.[] | select(.key != "ccache-${{ matrix.ccache }}-${{ github.run_id }}") | .id' |
+            while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true; done
 
       - name: Save dependency sources
         if: matrix.save_dependencies && steps.dependencies.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
