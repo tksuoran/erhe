@@ -60,6 +60,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "parsers/gltf_extensions_names.hpp"
 #include "parsers/physics_export.hpp"
 #include "parsers/physics_import.hpp"
+#include "graphics/texture_file_decode.hpp"
 #include "scene/draw_mode_properties.hpp"
 #include "scene/ik_properties.hpp"
 #include "scene/rig_properties.hpp"
@@ -198,7 +199,11 @@ namespace {
         return {};
     }
     std::vector<std::uint8_t> pixels;
-    pixels.resize(byte_count);
+    if (!try_resize_pixels(pixels, byte_count)) {
+        loader.close();
+        log_parsers->error("USD image '{}' has no texture: there is no memory for its {} bytes", erhe::file::to_string(image.path), byte_count);
+        return {};
+    }
     const bool loaded = loader.load(std::span<std::uint8_t>{pixels.data(), pixels.size()});
     loader.close();
     if (!loaded) {

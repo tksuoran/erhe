@@ -13,6 +13,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::renderer`: `Debug_renderer_config::clip_by_quads` and `View::world_from_clip_quads` keep lines and triangles from showing behind a quad that a compositor draws (`doc/erhe/renderer.md` "Compositor quads").
 - `erhe::xr`: `Quad_layer::get_pose_in_stage()`, `get_size()` and `is_quad_in_front()`; depth-tested quad layers of one composition order are submitted far to near.
 - `erhe::renderer`: `Debug_renderer::set_slot_views()` replaces the views of a recorded frame slot before `compute()`.
+- `erhe::codegen`: `load_and_repair_config()` loads a configuration file that the program also writes and saves it once when it was damaged or of an older version (`doc/erhe/codegen.md` "Damaged configuration files").
 - `erhe::primitive`: `c_max_joint_count` is the number of joints a mesh can name; joint boxes leave out an index above it.
 - `erhe::graphics`: `image_file_limits.hpp`: `Image_file_layout`, `get_image_file_layout_error()` with `max_texture_file_extent` (KTX2, DDS) or `max_pixel_file_extent` (PNG, JPEG), and `get_image_byte_count()` are what an image file may state and the size of its pixels; `get_texture_extent_error()` tells why an image is too large for a device (`doc/erhe/graphics.md` "Key Types").
 - `erhe::dataformat`: `convert_clamped()` limits a value to the range of the destination format (`doc/erhe/dataformat.md`).

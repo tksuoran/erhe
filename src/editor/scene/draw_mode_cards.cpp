@@ -2,6 +2,7 @@
 
 #include "app_context.hpp"
 #include "editor_log.hpp"
+#include "graphics/texture_file_decode.hpp"
 #include "scene/draw_mode_properties.hpp"
 #include "scene/scene_root.hpp"
 
@@ -325,7 +326,11 @@ public:
         return {};
     }
     std::vector<std::uint8_t> pixels;
-    pixels.resize(byte_count);
+    if (!try_resize_pixels(pixels, byte_count)) {
+        loader.close();
+        log_scene->error("Draw mode card texture '{}' has no texture: there is no memory for its {} bytes", key, byte_count);
+        return {};
+    }
     const bool loaded = loader.load(std::span<std::uint8_t>{pixels.data(), pixels.size()});
     loader.close();
     if (!loaded) {

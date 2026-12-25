@@ -150,7 +150,7 @@ public:
                 .prefer_low_bandwidth      = false,
                 .prefer_high_dynamic_range = false
             },
-            erhe::codegen::load_config<Graphics_config>("config/hextiles/erhe_graphics.json"),
+            m_graphics_config,
             [](erhe::graphics::Message_severity severity, const std::string& error_message, const std::string& callstack) {
                 if (severity == erhe::graphics::Message_severity::error) {
                     std::string clipboard_text = error_message + "\n=== Callstack ===\n" + callstack;

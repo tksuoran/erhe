@@ -123,6 +123,23 @@ void test_empty_file_and_read_only()
     std::printf("PASSED\n");
 }
 
+void test_load_and_repair()
+{
+    std::printf("test_load_and_repair... ");
+    const Fixture fixture;
+    CODEGEN_TEST_CHECK(erhe::codegen::load_and_repair_config<Settings>(fixture.path).window_width == Settings{}.window_width);
+    CODEGEN_TEST_CHECK(!std::filesystem::exists(fixture.path)); // no file, none is made
+    const std::string text = R"({ "_version": 3, "window_width": "wide", "fullscreen": true })";
+    fixture.write(text);
+    CODEGEN_TEST_CHECK(erhe::codegen::load_and_repair_config<Settings>(fixture.path).fullscreen);
+    CODEGEN_TEST_CHECK(fixture.get_copy() == text);
+    CODEGEN_TEST_CHECK(!Fixture::get_notice().empty());
+    erhe::file::dismiss_file_notice();
+    CODEGEN_TEST_CHECK(erhe::codegen::load_and_repair_config<Settings>(fixture.path).fullscreen);
+    CODEGEN_TEST_CHECK(Fixture::get_notice().empty()); // told once
+    std::printf("PASSED\n");
+}
+
 // A file that was reported is saved once by its owner, and not reported again
 void test_needs_save()
 {
@@ -167,4 +184,5 @@ void run_damaged_config_tests()
     test_wrong_values_keep_the_right_ones();
     test_empty_file_and_read_only();
     test_needs_save();
+    test_load_and_repair();
 }

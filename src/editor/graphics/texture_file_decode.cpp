@@ -7,7 +7,9 @@
 
 #include <cstddef>
 #include <exception>
+#include <new>
 #include <span>
+#include <stdexcept>
 
 namespace editor {
 
@@ -22,6 +24,18 @@ void settle_texture_file_decode(Texture_file_decode& out, const std::function<st
     if (!out.ok) {
         out.pixels = std::vector<std::uint8_t>{};
     }
+}
+
+auto try_resize_pixels(std::vector<std::uint8_t>& pixels, const std::size_t byte_count) -> bool
+{
+    try {
+        pixels.resize(byte_count);
+    } catch (const std::bad_alloc&) {
+        return false;
+    } catch (const std::length_error&) {
+        return false;
+    }
+    return true;
 }
 
 auto decode_texture_file(

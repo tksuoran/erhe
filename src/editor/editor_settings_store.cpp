@@ -48,28 +48,13 @@ void register_editor_settings_migrations()
     );
 }
 
-// A file of an older schema version, or with values that could not be used, is written at once:
-// else each start would upgrade or report it again. Before the caller changes a value for the session.
-template <typename T>
-[[nodiscard]] auto load_and_repair(const std::string& file_path) -> T
-{
-    bool needs_save = false;
-    T    config     = erhe::codegen::load_config<T>(file_path, &needs_save);
-    log_startup->info("Loaded {} (current schema version {}, needs a rewrite: {})", file_path, T::current_version, needs_save);
-    if (needs_save) {
-        const bool ok = erhe::codegen::save_config(config, file_path);
-        log_startup->info("Rewrote {} in current schema format (ok={})", file_path, ok);
-    }
-    return config;
-}
-
 } // anonymous namespace
 
 Editor_settings_store::Editor_settings_store(const erhe::window::Window_mode window_mode)
     : m_persist_user_state{!is_ai_driver()}
 {
     register_editor_settings_migrations();
-    m_settings = load_and_repair<Editor_settings_config>(c_editor_settings_file_path);
+    m_settings = erhe::codegen::load_and_repair_config<Editor_settings_config>(c_editor_settings_file_path);
 
 #if defined(ERHE_OS_ANDROID) && defined(ERHE_XR_LIBRARY_OPENXR)
     // The only Android flavor that links OpenXR is `quest`, which always runs
@@ -95,7 +80,7 @@ Editor_settings_store::Editor_settings_store(const erhe::window::Window_mode win
         m_user_state_file_path = c_user_state_openxr_file_path;
         std::error_code ec{};
         if (std::filesystem::exists(erhe::file::get_configuration_path(c_editor_settings_openxr_file_path), ec)) {
-            m_settings = load_and_repair<Editor_settings_config>(c_editor_settings_openxr_file_path);
+            m_settings = erhe::codegen::load_and_repair_config<Editor_settings_config>(c_editor_settings_openxr_file_path);
             // Mode selection lives in the shared file only.
             m_settings.headset.openxr = true;
             log_startup->info("OpenXR mode: editor settings loaded from {}", c_editor_settings_openxr_file_path);
@@ -114,7 +99,7 @@ Editor_settings_store::Editor_settings_store(const erhe::window::Window_mode win
 
     std::error_code user_state_ec{};
     if (std::filesystem::exists(std::filesystem::path{m_user_state_file_path}, user_state_ec)) {
-        m_user_state = load_and_repair<User_state_config>(m_user_state_file_path);
+        m_user_state = erhe::codegen::load_and_repair_config<User_state_config>(m_user_state_file_path);
     }
 }
 
