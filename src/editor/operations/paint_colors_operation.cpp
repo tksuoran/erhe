@@ -4,6 +4,7 @@
 #include "app_message_bus.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "operations/mesh_primitive_swap.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "erhe_graphics/device.hpp"
 
@@ -58,6 +59,7 @@ void Paint_colors_operation::apply(App_context& context, const std::vector<glm::
         set_error("Paint_colors_operation: item host is null");
         return;
     }
+    context.transform_tool->cancel_component_edit_on(*m_parameters.mesh, *m_parameters.geometry); // before the lock, which a cancel takes
     // unique_lock, not lock_guard: the background-optimize kickoff at the end
     // dispatches through async_for_nodes_with_mesh, which takes this same
     // mutex itself - it must run after an explicit unlock or std::mutex

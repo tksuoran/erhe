@@ -24,6 +24,7 @@
 #include "windows/viewport_window.hpp"
 #include "tools/selection_tool.hpp"
 #include "tools/tools.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/input_arguments.hpp"
@@ -410,6 +411,9 @@ auto Paint_tool::try_ready() -> bool
     }
     if (m_context.operation_stack->refuse_gesture_during_play("Paint")) {
         return false;
+    }
+    if (m_context.transform_tool->is_component_edit_active()) {
+        return false; // it writes the same Geometry in place
     }
 
     auto* scene_view = get_hover_scene_view();

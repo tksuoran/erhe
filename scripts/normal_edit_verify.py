@@ -27,7 +27,8 @@ Groups (--only <group>, repeatable; default: all):
               point_normals, several meshes, Shared and Fork, the single instance of a brush, what ends a held rotation, a
               pointer drag on a ring, the Normal Curvature image and screenshots while held
     held      what happens to a held edit (rotation, move, extrude) when a kit piece, a geometry graph or an operation gives
-              the mesh another Geometry, and to frames and attributes written over MCP while it is held
+              the mesh another Geometry, what the operation reads, and frames, attributes and vertex channels written over MCP
+              while it is held
     tip       dragging the tip of a drawn vector (doc/editor/transform.md "Tip drag"), of unselected normals and of tangents: the
               tip under the pointer in every mode,
               held against committed, undo and Escape, what turns, twists, stretched and mirrored nodes, the silhouette of the
@@ -3060,6 +3061,65 @@ def held_operation(e):
             check_true(f"{node}, {name}: its undo shows the start", not start.differences(after), str(start.differences(after))[:300])
 
 
+def held_operation_source(e):
+    print("\n[held] an operation reads the committed state, not the held one")
+    def subdivide(node):
+        e.scene_call("catmull_clark", {"node_name": node})
+        e.settle()
+    for node, twins in ((HELD_BOX, []), (HELD_BRUSH, [HELD_TWIN])):
+        start, entries = Frame_state(e, [node] + twins), e.undo_entries()
+        select(e, node, "face", {2})  # what hold() selects is what is subdivided
+        subdivide(node)
+        plain = Frame_state(e, start.nodes)
+        e.undo()
+        for name, (kind, transform_mode, step) in HOLDS.items():
+            hold(e, name, node)
+            subdivide(node)
+            check_true(f"{node}, {name}: subdivided while held as without it", not plain.differences(Frame_state(e, start.nodes)), str(plain.differences(Frame_state(e, start.nodes)))[:300])
+            e.undo()
+            drag = kind(e, node, "face", transform_mode, facets=[2])
+            e.call("batch", {"entries": "each", "calls": [
+                {"tool": "catmull_clark", "arguments": {"node_name": node, "scene_name": e.scene}},
+                {"tool": "transform_selection", "arguments": dict(drag.edit(step), end_edit=False)}]})
+            e.settle()
+            held = is_held(e)
+            check_true(f"{node}, {name}: none begins on a mesh that is being subdivided", not held and not plain.differences(Frame_state(e, start.nodes)), f"held {held}, {plain.differences(Frame_state(e, start.nodes))}"[:300])
+            e.undo()
+            check_true(f"{node}, {name}: back at the start", not start.differences(Frame_state(e, start.nodes)) and (e.undo_entries() == entries), str(e.undo_entries()[len(entries):]))
+
+
+def held_paint(e):
+    print("\n[held] vertex channels painted over MCP while an edit is held, and queued before it")
+    paint = {"node_name": HELD_BOX, "channel": "r", "centers": [[0.0, 900.0, 0.0]], "radius": 5.0, "target": 0.25}
+    calls = {"paint_vertex_channel": paint,
+             "fill_vertex_channel": {"node_names": [HELD_BOX], "channel": "r", "value": 0.5},
+             "invert_vertex_channel": {"node_names": [HELD_BOX], "channel": "r"}}
+    e.scene_call("fill_vertex_channel", calls["fill_vertex_channel"])
+    e.settle()
+    e.undo()  # leaves the colors stored
+    start, entries = Frame_state(e, [HELD_BOX]), e.undo_entries()
+    for name, (kind, transform_mode, step) in HOLDS.items():
+        for tool, args in calls.items():
+            hold(e, name, HELD_BOX)
+            held = Frame_state(e, [HELD_BOX])
+            check_refused(f"{tool} while a {name} is held", lambda: e.scene_call(tool, args), "in progress")
+            e.settle()
+            check_true(f"{tool}, {name}: the edit is held as before", not held.differences(Frame_state(e, [HELD_BOX])))
+            check_true(f"{tool}, {name}: its cancel is exact", is_held(e) and not start.differences(Frame_state(e, [HELD_BOX])) and (e.undo_entries() == entries), str(e.undo_entries()[len(entries):]))
+        e.scene_call("fill_vertex_channel", calls["fill_vertex_channel"])
+        e.settle()
+        filled = Frame_state(e, [HELD_BOX])
+        e.undo()
+        drag = kind(e, HELD_BOX, "face", transform_mode, facets=[2])
+        e.call("batch", {"entries": "each", "calls": [
+            {"tool": "fill_vertex_channel", "arguments": dict(calls["fill_vertex_channel"], scene_name=e.scene)},
+            {"tool": "transform_selection", "arguments": dict(drag.edit(step), end_edit=False)}]})
+        e.settle()
+        held = is_held(e)
+        check_true(f"a fill, then a {name} begun in the same frame: the fill is whole", not filled.differences(Frame_state(e, [HELD_BOX])), f"held {held}, {filled.differences(Frame_state(e, [HELD_BOX]))}"[:300])
+        e.undo()
+
+
 def held_writes(e):
     print("\n[held] frames and attributes written over MCP while an edit is held, and in the frame it begins")
     frame = {"node_name": HELD_BOX, "corners": [4], "normal": [0.3, 0.4, 1.0]}
@@ -3098,6 +3158,9 @@ def held_builds(e):
     writes = {
         "set_mesh_corner_frames": ("set_mesh_corner_frames", dict(first, normal=[0.0, 0.6, 0.8])),
         "set_mesh_attribute_values of a position": ("set_mesh_attribute_values", {"node_name": HELD_BOX, "attribute": "position", "elements": [7], "values": [[1.5, 1.4, 1.3]]})}
+    # The first write forks a shared Geometry, and refuses the second its old one: the box gets its own here.
+    e.scene_call("set_mesh_corner_frames", dict(first, normal=[0.1, 0.2, 1.0]))
+    e.settle()
     start, entries = Frame_state(e, [HELD_BOX]), e.undo_entries()
     e.scene_call("set_mesh_corner_frames", first)
     e.settle()
@@ -3148,6 +3211,8 @@ def run_held(e):
                            ("geometry_graph_set_parameter", {"node_id": ids[0], "parameters": {"size": [1.0, 1.0, 1.0]}}))
     })
     held_operation(e)
+    held_operation_source(e)
+    held_paint(e)
     held_writes(e)
     held_builds(e)
     e.call("set_transform_mode", {"mode": "move", "geometry_edit_mode": "fork"})

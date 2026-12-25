@@ -86,6 +86,10 @@ void async_for_nodes_with_mesh(
     bool                                                 op_builds_gpu_meshes = true
 );
 
+// Whether a mesh operation that reads the Geometry waits or runs. An edit held in place does not begin on it: the operation
+// could read it half done, and its result ends the edit. Main thread only.
+[[nodiscard]] auto has_pending_mesh_operation(const erhe::geometry::Geometry& geometry) -> bool;
+
 // Snapshots the live mesh-component selection of the active component mode,
 // keyed by the Geometry its indices index into (main thread only: the
 // Mesh_component_selection store is mutated there). selected_facets receives

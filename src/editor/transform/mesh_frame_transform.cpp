@@ -3,6 +3,7 @@
 #include "app_context.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
+#include "items.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/corner_frame_edit.hpp"
@@ -285,6 +286,9 @@ void Mesh_frame_transform::add_group(
     const erhe::primitive::Primitive_render_shape& render_shape = *mesh->get_primitives()[primitive_index].primitive->render_shape;
     if (render_shape.is_base_deferred()) {
         return; // update_anchor() has asked for its build
+    }
+    if (has_pending_mesh_operation(*render_shape.get_geometry_const())) {
+        return;
     }
     Group& group = m_groups.emplace_back();
     group.mesh            = mesh;

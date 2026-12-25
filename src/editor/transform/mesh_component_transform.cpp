@@ -4,6 +4,7 @@
 
 #include "app_context.hpp"
 #include "editor_log.hpp"
+#include "items.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "config/generated/mesh_transform_mode.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
@@ -279,7 +280,7 @@ auto Mesh_component_transform::gather(App_context& context, const Scalar_topolog
             continue;
         }
         const std::shared_ptr<erhe::geometry::Geometry>& geometry = render_shape->get_geometry();
-        if (!geometry) {
+        if (!geometry || has_pending_mesh_operation(*geometry)) {
             continue;
         }
         const GEO::Mesh& geo_mesh = geometry->get_mesh();

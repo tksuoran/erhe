@@ -6,6 +6,7 @@
 #include "renderers/lightmap_report.hpp"
 #include "scene/scene_root.hpp"
 #include "tools/mesh_component_selection.hpp"
+#include "transform/transform_tool.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -42,9 +43,10 @@ namespace {
 class Item_task
 {
 public:
-    tf::AsyncTask task;
+    tf::AsyncTask                  task;
+    std::weak_ptr<erhe::Item_base> item;
     // The task, or one it is chained after, makes an operation.
-    bool          makes_operation{false};
+    bool                           makes_operation{false};
 };
 
 std::unordered_map<std::size_t, Item_task> s_item_tasks;
@@ -66,6 +68,39 @@ void purge_completed_tasks()
     std::erase_if(s_item_tasks, [](const auto& entry) {
         return entry.second.task.empty() || entry.second.task.is_done();
     });
+}
+
+[[nodiscard]] auto uses_geometry(const erhe::Item_base* const item, const erhe::geometry::Geometry& geometry) -> bool
+{
+    const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(item);
+    return (mesh != nullptr) && std::any_of(
+        mesh->get_primitives().begin(), mesh->get_primitives().end(),
+        [&geometry](const erhe::scene::Mesh_primitive& entry) {
+            return entry.primitive && entry.primitive->render_shape && (entry.primitive->render_shape->get_geometry_const().get() == &geometry);
+        }
+    );
+}
+
+// The worker reads the committed state: a held edit of what it reads ends here, before the scene lock, which a cancel takes.
+void cancel_component_edit_on(App_context& context, const std::vector<std::shared_ptr<erhe::Item_base>>& items)
+{
+    if (context.transform_tool == nullptr) {
+        return;
+    }
+    for (const std::shared_ptr<erhe::Item_base>& item : items) {
+        const std::shared_ptr<erhe::scene::Mesh> mesh = std::dynamic_pointer_cast<erhe::scene::Mesh>(item);
+        if (!mesh) {
+            continue;
+        }
+        // By index: a cancel gives the mesh its start primitives back.
+        for (std::size_t i = 0; i < mesh->get_primitives().size(); ++i) {
+            const std::shared_ptr<erhe::primitive::Primitive>& primitive = mesh->get_primitives()[i].primitive;
+            const std::shared_ptr<erhe::geometry::Geometry>    geometry  = (primitive && primitive->render_shape) ? primitive->render_shape->get_geometry_const() : nullptr;
+            if (geometry) {
+                context.transform_tool->cancel_component_edit_on(*mesh, *geometry);
+            }
+        }
+    }
 }
 
 [[nodiscard]] auto has_common_item(
@@ -113,6 +148,19 @@ void start_item_task(
 );
 
 } // anonymous namespace
+
+auto has_pending_mesh_operation(const erhe::geometry::Geometry& geometry) -> bool
+{
+    for (const Waiting_request& request : s_waiting_requests) {
+        if (std::any_of(request.items.begin(), request.items.end(), [&geometry](const std::shared_ptr<erhe::Item_base>& item) { return uses_geometry(item.get(), geometry); })) {
+            return true;
+        }
+    }
+    return std::any_of(s_item_tasks.begin(), s_item_tasks.end(), [&geometry](const auto& entry) {
+        const Item_task& item_task = entry.second;
+        return item_task.makes_operation && !item_task.task.empty() && !item_task.task.is_done() && uses_geometry(item_task.item.lock().get(), geometry);
+    });
+}
 
 void update_item_async_tasks(App_context& context)
 {
@@ -253,6 +301,9 @@ void start_item_task(
     const bool                                                  op_builds_gpu_meshes
 )
 {
+    if (op_builds_gpu_meshes) {
+        cancel_component_edit_on(context, input_items);
+    }
     std::unique_lock<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{scene_root->item_host_mutex};
 
     // Gather the items with their pending tasks as dependencies. An item that
@@ -365,7 +416,7 @@ void start_item_task(
     tf::AsyncTask task = erhe::task::spawn_dependent(*context.foreground_executor, std::move(run_operation), item_tasks.begin(), item_tasks.end());
 
     for (const std::shared_ptr<erhe::Item_base>& item : items) {
-        s_item_tasks.insert_or_assign(item->get_id(), Item_task{.task = task, .makes_operation = makes_operation});
+        s_item_tasks.insert_or_assign(item->get_id(), Item_task{.task = task, .item = item, .makes_operation = makes_operation});
     }
 }
 

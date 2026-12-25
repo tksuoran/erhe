@@ -95,10 +95,15 @@ may read or write that Geometry as if it were the committed state.
 - An operation that made the change recorded what it replaced. After an edit that had
   forked, its undo shows the start state on the fork, which the other instances do not
   share; after an extrude, the extruded faces as they were at the change.
-- **Writes over MCP.** `set_mesh_corner_frames` and `set_mesh_attribute_values` are
-  refused while an edit is held, as undo and Weld are.
+- **An operation on a worker** (`async_for_nodes_with_mesh()`) reads the committed state:
+  an edit held on the Geometry of one of its meshes is cancelled on the main thread before
+  the worker starts, and none begins on a Geometry that such an operation waits for or
+  reads (`has_pending_mesh_operation()`).
+- **Writes over MCP.** `set_mesh_corner_frames`, `set_mesh_attribute_values` and the
+  vertex channel tools are refused while an edit is held, as undo and Weld are; so are the
+  strokes and fills of the Paint tool and the strokes of the Weight Paint tool.
 - **An operation queued before the edit began** executes under it. The operations that
-  write positions, frames or attributes in place end an edit of their mesh or Geometry
+  write positions, frames, attributes, colors or weights in place end an edit of their mesh or Geometry
   first (`Transform_tool::cancel_component_edit_on()`), so they execute, and are undone,
   on the committed state.
 

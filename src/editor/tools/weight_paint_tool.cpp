@@ -10,6 +10,7 @@
 #include "scene/scene_view.hpp"
 #include "tools/channel_paint.hpp"
 #include "tools/tools.hpp"
+#include "transform/transform_tool.hpp"
 #include "tools/weight_display.hpp"
 
 #include "erhe_commands/commands.hpp"
@@ -210,6 +211,9 @@ auto Weight_paint_tool::try_ready() -> bool
     }
     if (m_context.operation_stack->refuse_gesture_during_play("Weight paint")) {
         return false;
+    }
+    if (m_context.transform_tool->is_component_edit_active()) {
+        return false; // it writes the same Geometry in place
     }
     Scene_view* scene_view = get_hover_scene_view();
     if (scene_view == nullptr) {

@@ -4,6 +4,7 @@
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/paint_colors_operation.hpp"
+#include "transform/transform_tool.hpp"
 
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_graphics/device.hpp"
@@ -27,6 +28,9 @@ using erhe::geometry::get_pointf;
 using erhe::geometry::to_glm_vec3;
 
 namespace {
+
+// A held edit writes the Geometry in place; a rebuild from it would show what a cancel takes back.
+constexpr const char* c_held_edit_refusal = "a mesh component edit is in progress (finish or cancel it first)";
 
 // What the primitive builder renders for a corner: its corner color, else its vertex color, else white.
 [[nodiscard]] auto get_corner_color(const erhe::geometry::Geometry& geometry, const GEO::index_t corner) -> glm::vec4
@@ -143,6 +147,9 @@ auto Channel_paint_stroke::begin(
 {
     if (is_active()) {
         return std::string{"a stroke is already active"};
+    }
+    if (m_context.transform_tool->is_component_edit_active()) {
+        return std::string{c_held_edit_refusal};
     }
     if (!mesh) {
         return std::string{"no mesh"};
@@ -365,6 +372,10 @@ auto make_channel_fill_operation(
     std::string&                                        out_error
 ) -> std::shared_ptr<Operation>
 {
+    if (context.transform_tool->is_component_edit_active()) {
+        out_error = c_held_edit_refusal;
+        return {};
+    }
     std::vector<std::shared_ptr<Operation>>              operations;
     std::vector<const erhe::geometry::Geometry*>          visited;
     for (const std::shared_ptr<erhe::scene::Mesh>& mesh : meshes) {
