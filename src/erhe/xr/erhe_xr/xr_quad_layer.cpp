@@ -8,6 +8,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/constants.hpp>
 
+#include <cmath>
 #include <utility>
 
 namespace erhe::xr {
@@ -170,6 +171,72 @@ auto Quad_layer::is_head_locked() const -> bool
 auto Quad_layer::get_composition_order() const -> int
 {
     return m_composition_order;
+}
+
+auto Quad_layer::get_pose_in_stage(const XrPosef& head_in_stage) const -> XrPosef
+{
+    if (!m_head_locked) {
+        return m_pose;
+    }
+    const glm::quat head_orientation = to_glm(head_in_stage.orientation);
+    return XrPosef{
+        .orientation = from_glm(glm::normalize(head_orientation * to_glm(m_pose.orientation))),
+        .position    = from_glm(to_glm(head_in_stage.position) + (head_orientation * to_glm(m_pose.position)))
+    };
+}
+
+auto Quad_layer::get_size() const -> const XrExtent2Df&
+{
+    return m_size;
+}
+
+namespace {
+
+enum class Plane_side : unsigned int { eye_side = 0, far_side = 1, both = 2 };
+
+// Where a quad is of the plane of another one, seen from the eye.
+[[nodiscard]] auto get_plane_side(
+    const glm::vec3&   eye,
+    const XrPosef&     quad_pose,
+    const XrExtent2Df& quad_size,
+    const XrPosef&     plane_pose
+) -> Plane_side
+{
+    constexpr float c_tolerance = 1.0e-4f; // meters
+
+    const glm::vec3 plane_origin = to_glm(plane_pose.position);
+    const glm::vec3 plane_normal = to_glm(plane_pose.orientation) * glm::vec3{0.0f, 0.0f, 1.0f};
+    const float     eye_sign     = (glm::dot(eye - plane_origin, plane_normal) < 0.0f) ? -1.0f : 1.0f;
+    const glm::quat orientation  = to_glm(quad_pose.orientation);
+    const glm::vec3 half_x       = orientation * glm::vec3{0.5f * quad_size.width, 0.0f, 0.0f};
+    const glm::vec3 half_y       = orientation * glm::vec3{0.0f, 0.5f * quad_size.height, 0.0f};
+    const float     center       = eye_sign * glm::dot(to_glm(quad_pose.position) - plane_origin, plane_normal);
+    const float     extent       = std::abs(glm::dot(half_x, plane_normal)) + std::abs(glm::dot(half_y, plane_normal));
+    if ((center - extent) >= -c_tolerance) {
+        return Plane_side::eye_side;
+    }
+    return ((center + extent) <= c_tolerance) ? Plane_side::far_side : Plane_side::both;
+}
+
+} // anonymous namespace
+
+auto is_quad_in_front(
+    const glm::vec3&   eye,
+    const XrPosef&     a_pose,
+    const XrExtent2Df& a_size,
+    const XrPosef&     b_pose,
+    const XrExtent2Df& b_size
+) -> bool
+{
+    const Plane_side a_side = get_plane_side(eye, a_pose, a_size, b_pose);
+    if (a_side != Plane_side::both) {
+        return a_side == Plane_side::eye_side;
+    }
+    const Plane_side b_side = get_plane_side(eye, b_pose, b_size, a_pose);
+    if (b_side != Plane_side::both) {
+        return b_side == Plane_side::far_side;
+    }
+    return glm::distance(eye, to_glm(a_pose.position)) < glm::distance(eye, to_glm(b_pose.position));
 }
 
 auto Quad_layer::build_layer(XrSpace space, XrCompositionLayerQuad& out) const -> bool

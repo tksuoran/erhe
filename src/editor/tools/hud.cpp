@@ -231,11 +231,8 @@ void Hud::attach_to_scene(const std::shared_ptr<Scene_root>& scene_root)
     // in world space; a true two-sided mirror would need a flipped image copy.)
     m_quad_view->set_double_sided(true);
 
-    // Depth-test the Hud against the scene so geometry can occlude it, and keep
-    // it composited in front of the Hotbar (higher composition order = on top;
-    // the Hotbar uses the default order 0).
+    // Depth-test the Hud against the scene so geometry can occlude it.
     m_quad_view->set_depth_tested(true);
-    m_quad_view->set_composition_order(1);
 
     // Translucent black behind the ImGui windows (premultiplied).
     m_quad_view->set_clear_color({0.0, 0.0, 0.0, 0.3});

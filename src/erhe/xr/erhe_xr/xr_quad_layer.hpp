@@ -4,6 +4,8 @@
 
 #include <openxr/openxr.h>
 
+#include <glm/glm.hpp>
+
 #include <cstdint>
 #include <optional>
 
@@ -86,8 +88,8 @@ public:
     // XrCompositionLayerDepthTestFB so the projection layer's depth can occlude
     // this quad. Requires runtime support and a submitted projection depth.
     void set_depth_tested  (bool depth_tested);
-    // Composition order: quad layers are submitted in ascending order, so a higher
-    // value composites later (on top). Used to keep the Hud in front of the Hotbar.
+    // Quad layers are submitted in ascending order, so a higher value composites later (on top).
+    // Depth-tested layers of the same order are submitted far to near.
     void set_composition_order(int order);
 
     [[nodiscard]] auto is_visible        () const -> bool;
@@ -95,6 +97,10 @@ public:
     [[nodiscard]] auto is_depth_tested   () const -> bool;
     [[nodiscard]] auto is_head_locked    () const -> bool;
     [[nodiscard]] auto get_composition_order() const -> int;
+
+    // The pose in the stage, for a head-locked layer from the head's pose there.
+    [[nodiscard]] auto get_pose_in_stage(const XrPosef& head_in_stage) const -> XrPosef;
+    [[nodiscard]] auto get_size         () const -> const XrExtent2Df&;
 
     // Fill a caller-owned XrCompositionLayerQuad for submission in
     // Xr_session::end_frame(). Returns false (leaving out untouched) when the
@@ -136,5 +142,14 @@ private:
     bool                           m_depth_tested        {false};
     int                            m_composition_order   {0};
 };
+
+// Whether quad a covers quad b for an eye. Quads that cross have one order as a whole.
+[[nodiscard]] auto is_quad_in_front(
+    const glm::vec3&   eye,
+    const XrPosef&     a_pose,
+    const XrExtent2Df& a_size,
+    const XrPosef&     b_pose,
+    const XrExtent2Df& b_size
+) -> bool;
 
 } // namespace erhe::xr
