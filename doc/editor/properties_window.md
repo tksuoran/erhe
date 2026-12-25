@@ -95,7 +95,8 @@ migrated" table lists the hand-written rows that are authored state; section
   in place of a value, per component for a vector (x, y, z, w or the
   color channels each on their own); editing a component sets that
   component on every item and leaves the others as they were, after
-  which the shared value shows. A quaternion, a string, an enumeration
+  which the shared value shows. A typed value that is the first item's
+  own counts as an edit too. A quaternion, a string, an enumeration
   and an object reference are mixed as a whole. A numeric array
   (`float_array`, `int_array`) draws a summary line - the element count
   and the head of the list - and below it one drag field per element, up

@@ -160,11 +160,11 @@ template <typename T>
 // item's own value for the rest - so adjusting one component of a mixed
 // vector leaves the other components of every item alone.
 template <typename V>
-[[nodiscard]] auto merge_vector_components(const V& item, const V& original, const V& edited) -> V
+[[nodiscard]] auto merge_vector_components(const V& item, const V& original, const V& edited, const uint32_t entered) -> V
 {
     V result = item;
     for (int c = 0; c < V::length(); ++c) {
-        if (!(edited[c] == original[c])) {
+        if (!(edited[c] == original[c]) || ((entered & (1u << c)) != 0u)) {
             result[c] = edited[c];
         }
     }
@@ -176,35 +176,36 @@ template <typename V>
 // edited list as a whole; lists of the same length take only the elements
 // the user moved.
 template <typename T>
-[[nodiscard]] auto merge_array_elements(const std::vector<T>& item, const std::vector<T>& original, const std::vector<T>& edited) -> std::vector<T>
+[[nodiscard]] auto merge_array_elements(const std::vector<T>& item, const std::vector<T>& original, const std::vector<T>& edited, const uint32_t entered) -> std::vector<T>
 {
     if ((item.size() != original.size()) || (original.size() != edited.size())) {
         return edited;
     }
     std::vector<T> result = item;
     for (std::size_t k = 0, end = result.size(); k < end; ++k) {
-        if (!(edited[k] == original[k])) {
+        if (!(edited[k] == original[k]) || ((k < 32) && ((entered & (1u << k)) != 0u))) {
             result[k] = edited[k];
         }
     }
     return result;
 }
 
-[[nodiscard]] auto merge_components(const Property_value& item, const Property_value& original, const Property_value& edited) -> Property_value
+// `entered`: the components a typed value was committed for, which can be the first item's own.
+[[nodiscard]] auto merge_components(const Property_value& item, const Property_value& original, const Property_value& edited, const uint32_t entered) -> Property_value
 {
     if ((item.index() != edited.index()) || (original.index() != edited.index())) {
         return edited;
     }
     switch (static_cast<Property_type>(edited.index())) {
-        case Property_type::vec2:  return merge_vector_components(std::get<glm::vec2 >(item), std::get<glm::vec2 >(original), std::get<glm::vec2 >(edited));
-        case Property_type::vec3:  return merge_vector_components(std::get<glm::vec3 >(item), std::get<glm::vec3 >(original), std::get<glm::vec3 >(edited));
-        case Property_type::vec4:  return merge_vector_components(std::get<glm::vec4 >(item), std::get<glm::vec4 >(original), std::get<glm::vec4 >(edited));
-        case Property_type::ivec2: return merge_vector_components(std::get<glm::ivec2>(item), std::get<glm::ivec2>(original), std::get<glm::ivec2>(edited));
-        case Property_type::ivec3: return merge_vector_components(std::get<glm::ivec3>(item), std::get<glm::ivec3>(original), std::get<glm::ivec3>(edited));
-        case Property_type::ivec4: return merge_vector_components(std::get<glm::ivec4>(item), std::get<glm::ivec4>(original), std::get<glm::ivec4>(edited));
-        case Property_type::float_array: return Property_value{merge_array_elements(std::get<std::vector<float>>(item), std::get<std::vector<float>>(original), std::get<std::vector<float>>(edited))};
-        case Property_type::int_array:   return Property_value{merge_array_elements(std::get<std::vector<int  >>(item), std::get<std::vector<int  >>(original), std::get<std::vector<int  >>(edited))};
-        case Property_type::string_array: return Property_value{merge_array_elements(std::get<std::vector<std::string>>(item), std::get<std::vector<std::string>>(original), std::get<std::vector<std::string>>(edited))};
+        case Property_type::vec2:  return merge_vector_components(std::get<glm::vec2 >(item), std::get<glm::vec2 >(original), std::get<glm::vec2 >(edited), entered);
+        case Property_type::vec3:  return merge_vector_components(std::get<glm::vec3 >(item), std::get<glm::vec3 >(original), std::get<glm::vec3 >(edited), entered);
+        case Property_type::vec4:  return merge_vector_components(std::get<glm::vec4 >(item), std::get<glm::vec4 >(original), std::get<glm::vec4 >(edited), entered);
+        case Property_type::ivec2: return merge_vector_components(std::get<glm::ivec2>(item), std::get<glm::ivec2>(original), std::get<glm::ivec2>(edited), entered);
+        case Property_type::ivec3: return merge_vector_components(std::get<glm::ivec3>(item), std::get<glm::ivec3>(original), std::get<glm::ivec3>(edited), entered);
+        case Property_type::ivec4: return merge_vector_components(std::get<glm::ivec4>(item), std::get<glm::ivec4>(original), std::get<glm::ivec4>(edited), entered);
+        case Property_type::float_array: return Property_value{merge_array_elements(std::get<std::vector<float>>(item), std::get<std::vector<float>>(original), std::get<std::vector<float>>(edited), entered)};
+        case Property_type::int_array:   return Property_value{merge_array_elements(std::get<std::vector<int  >>(item), std::get<std::vector<int  >>(original), std::get<std::vector<int  >>(edited), entered)};
+        case Property_type::string_array: return Property_value{merge_array_elements(std::get<std::vector<std::string>>(item), std::get<std::vector<std::string>>(original), std::get<std::vector<std::string>>(edited), entered)};
         default:                   return edited;
     }
 }
@@ -249,6 +250,34 @@ template <typename T>
     return text;
 }
 
+// Tells whether a drag or slider widget commits typed text in this frame. Made right before the widget, under its ID stack.
+class Text_commit
+{
+public:
+    Text_commit()
+        : m_id           {ImGui::GetID("##")}
+        , m_is_active    {ImGui::TempInputIsActive(m_id)}
+        , m_is_left      {ImGui::GetCurrentContext()->InputTextDeactivatedState.ID == m_id} // edited, then Tab or a click elsewhere
+        , m_text         {ImGui::GetInputTextState(m_id)}
+        , m_was_edited   {(m_text != nullptr) && m_text->EditedBefore} // Enter clears it
+    {
+    }
+
+    // After the widget.
+    [[nodiscard]] auto is_committed() const -> bool
+    {
+        const bool is_validated = (m_text != nullptr) && m_text->ValidatedThisFrame && (m_was_edited || m_text->EditedThisFrame);
+        return m_is_active && (m_is_left || is_validated);
+    }
+
+private:
+    ImGuiID                    m_id;
+    bool                       m_is_active;
+    bool                       m_is_left;
+    const ImGuiInputTextState* m_text;
+    bool                       m_was_edited;
+};
+
 } // anonymous namespace
 
 auto drag_components(
@@ -281,18 +310,11 @@ auto drag_components(
         ImGui::PushID(c);
         ImGui::SetNextItemWidth(width);
         void* const value = static_cast<char*>(values) + (static_cast<std::size_t>(c) * stride);
-        const ImGuiID id              = ImGui::GetID("##");
-        const bool    is_text_active  = ImGui::TempInputIsActive(id);
-        const bool    is_text_left    = ImGui::GetCurrentContext()->InputTextDeactivatedState.ID == id; // edited, then Tab or a click elsewhere
-        const ImGuiInputTextState* const text = ImGui::GetInputTextState(id);
-        const bool    was_text_edited = (text != nullptr) && text->EditedBefore; // Enter clears it
+        const Text_commit text_commit;
         ImGui::BeginDisabled((linked & (1u << c)) != 0u);
         changed = ImGui::DragScalar("##", data_type, value, speed, min, max, component_mixed ? c_mixed_format : format) || changed;
-        if ((entered != nullptr) && is_text_active) {
-            const bool is_validated = (text != nullptr) && text->ValidatedThisFrame && (was_text_edited || text->EditedThisFrame);
-            if (is_text_left || is_validated) {
-                *entered |= (1u << c);
-            }
+        if ((entered != nullptr) && text_commit.is_committed()) {
+            *entered |= (1u << c);
         }
         ImGui::EndDisabled();
         if (component_mixed && ImGui::IsItemHovered()) {
@@ -322,7 +344,8 @@ namespace {
     const float         speed,
     const void* const   min,
     const void* const   max,
-    const char* const   format
+    const char* const   format,
+    uint32_t&           entered
 ) -> bool
 {
     constexpr int     per_line = 4;
@@ -344,7 +367,11 @@ namespace {
         ImGui::PushID(k);
         ImGui::SetNextItemWidth(width);
         void* const value = static_cast<char*>(values) + (static_cast<std::size_t>(k) * stride);
+        const Text_commit text_commit;
         changed = ImGui::DragScalar("##", data_type, value, speed, min, max, element_mixed ? c_mixed_format : format) || changed;
+        if ((k < 32) && text_commit.is_committed()) {
+            entered |= (1u << k);
+        }
         if (element_mixed && ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Mixed values across the selection; editing sets this element on every item");
         }
@@ -926,8 +953,9 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
                 if ((linked->components & all_components) == all_components) {
                     Property_value shown     = linked->value;
                     bool           immediate = false;
+                    uint32_t       entered   = 0u;
                     ImGui::BeginDisabled();
-                    static_cast<void>(draw_widget(property, metadata.ui, metadata.ui.get_object_ui(*target(0)), shown, 0u, 0u, immediate));
+                    static_cast<void>(draw_widget(property, metadata.ui, metadata.ui.get_object_ui(*target(0)), shown, 0u, 0u, immediate, entered));
                     ImGui::EndDisabled();
                     if (erhe::imgui::is_item_recording()) {
                         erhe::imgui::set_recorded_item_value(first_recorded_item, erhe::property::to_string(property, shown));
@@ -966,7 +994,10 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
             const bool read_only = property.is_read_only() || sealed || playing;
             ImGui::BeginDisabled(read_only);
             bool immediate = false;
-            const bool changed = draw_widget(property, metadata.ui, metadata.ui.get_object_ui(*target(0)), value, mixed, linked.has_value() ? linked->components : 0u, immediate);
+            uint32_t   entered    = 0u;
+            const bool is_changed = draw_widget(property, metadata.ui, metadata.ui.get_object_ui(*target(0)), value, mixed, linked.has_value() ? linked->components : 0u, immediate, entered);
+            entered &= mixed; // elsewhere the same value is no edit
+            const bool changed = is_changed || (entered != 0u);
             ImGui::EndDisabled();
             if (linked.has_value() && erhe::imgui::is_item_recording()) {
                 erhe::imgui::set_recorded_item_value(first_recorded_item, erhe::property::to_string(property, original));
@@ -1009,13 +1040,15 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
                     }
                     for (std::size_t i = 0; i < m_items->size(); ++i) {
                         adopt_shown_value(i);
-                        target(i)->set_value(property, merge_components(get_edited_value(i, property), original, value));
+                        target(i)->set_value(property, merge_components(get_edited_value(i, property), original, value, entered));
                     }
                     m_edit_written = true;
                     step_edit_hooks(property);
                 }
+                m_edit_entered = m_edit_entered || ((entered != 0u) && is_session_row(property));
                 // Before the activation: Tab to the next component of a row ends one edit and begins the next in one frame.
-                if (ImGui::IsItemDeactivatedAfterEdit()) {
+                // ImGui takes the first item's own value, typed, for no edit.
+                if (ImGui::IsItemDeactivatedAfterEdit() || (is_session_row(property) && m_edit_entered && ImGui::IsItemDeactivated())) {
                     if (hold) {
                         end_held_edit(property);
                     } else {
@@ -1181,7 +1214,8 @@ auto Dependency_property_rows::draw_widget(
     Property_value&            value,
     const uint32_t             mixed,
     const uint32_t             linked,
-    bool&                      immediate
+    bool&                      immediate,
+    uint32_t&                  entered
 ) -> bool
 {
     const float speed = object_ui.step.value_or(0.01f);
@@ -1196,6 +1230,8 @@ auto Dependency_property_rows::draw_widget(
     const int   imax      = static_cast<int>(max);
     const int   ispeed    = static_cast<int>(std::max(speed, 1.0f));
     immediate = false;
+    entered   = 0u;
+    constexpr uint32_t whole_value = ~0u;
 
     // One-component widgets show "mixed" in place of the value; vectors
     // go through drag_components, which marks each mixed component.
@@ -1239,9 +1275,11 @@ auto Dependency_property_rows::draw_widget(
                 return changed;
             }
             const char* const format = any_mixed ? c_mixed_format : "%d";
+            const Text_commit text_commit;
             const bool changed = slider
                 ? ImGui::SliderInt("##", &v, imin, imax, format)
                 : ImGui::DragInt("##", &v, std::max(speed, 1.0f), has_range ? imin : 0, has_range ? imax : 0, format);
+            entered = text_commit.is_committed() ? whole_value : 0u;
             if (changed) {
                 value = v;
             }
@@ -1250,6 +1288,7 @@ auto Dependency_property_rows::draw_widget(
         case Property_type::floating: {
             float v = std::get<float>(value);
             bool changed = false;
+            const Text_commit text_commit;
             if (degrees) {
                 float d = glm::degrees(v);
                 changed = ImGui::DragFloat("##", &d, object_ui.step.value_or(0.5f), has_range ? glm::degrees(min) : 0.0f, has_range ? glm::degrees(max) : 0.0f, any_mixed ? c_mixed_format : "%.2f°");
@@ -1265,6 +1304,7 @@ auto Dependency_property_rows::draw_widget(
                 }
                 changed = ImGui::DragFloat("##", &v, speed, has_range ? min : 0.0f, has_range ? max : 0.0f, any_mixed ? c_mixed_format : format);
             }
+            entered = text_commit.is_committed() ? whole_value : 0u;
             if (changed) {
                 value = v;
             }
@@ -1272,7 +1312,7 @@ auto Dependency_property_rows::draw_widget(
         }
         case Property_type::vec2: {
             glm::vec2 v = std::get<glm::vec2>(value);
-            const bool changed = drag_components(ImGuiDataType_Float, &v.x, 2, mixed, speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f", linked);
+            const bool changed = drag_components(ImGuiDataType_Float, &v.x, 2, mixed, speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f", linked, &entered);
             if (changed) {
                 value = v;
             }
@@ -1285,12 +1325,12 @@ auto Dependency_property_rows::draw_widget(
                 changed = ImGui::ColorEdit3("##", &v.x, ImGuiColorEditFlags_Float);
             } else if (degrees) {
                 glm::vec3 d = glm::degrees(v);
-                changed = drag_components(ImGuiDataType_Float, &d.x, 3, mixed, object_ui.step.value_or(0.5f), nullptr, nullptr, "%.2f°");
+                changed = drag_components(ImGuiDataType_Float, &d.x, 3, mixed, object_ui.step.value_or(0.5f), nullptr, nullptr, "%.2f°", 0u, &entered);
                 v = glm::radians(d);
             } else {
                 // A mixed color edits as three components (the picker has no
                 // per-channel mixed state).
-                changed = drag_components(ImGuiDataType_Float, &v.x, 3, mixed, speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f", linked);
+                changed = drag_components(ImGuiDataType_Float, &v.x, 3, mixed, speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f", linked, &entered);
             }
             if (changed) {
                 value = v;
@@ -1301,7 +1341,7 @@ auto Dependency_property_rows::draw_widget(
             glm::vec4 v = std::get<glm::vec4>(value);
             const bool changed = (color && !any_mixed)
                 ? ImGui::ColorEdit4("##", &v.x, ImGuiColorEditFlags_Float)
-                : drag_components(ImGuiDataType_Float, &v.x, 4, mixed, speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f");
+                : drag_components(ImGuiDataType_Float, &v.x, 4, mixed, speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f", 0u, &entered);
             if (changed) {
                 value = v;
             }
@@ -1317,7 +1357,8 @@ auto Dependency_property_rows::draw_widget(
                 m_edit_euler_degrees = glm::degrees(glm::eulerAngles(q));
             }
             glm::vec3 d = m_edit_euler_degrees;
-            const bool changed = drag_components(ImGuiDataType_Float, &d.x, 3, any_mixed ? 0x7u : 0u, object_ui.step.value_or(0.5f), nullptr, nullptr, "%.2f°");
+            const bool changed = drag_components(ImGuiDataType_Float, &d.x, 3, any_mixed ? 0x7u : 0u, object_ui.step.value_or(0.5f), nullptr, nullptr, "%.2f°", 0u, &entered);
+            entered = (entered != 0u) ? whole_value : 0u;
             if (changed) {
                 m_edit_euler_degrees = d;
                 value = glm::normalize(glm::quat{glm::radians(d)});
@@ -1384,7 +1425,7 @@ auto Dependency_property_rows::draw_widget(
         }
         case Property_type::ivec2: {
             glm::ivec2 v = std::get<glm::ivec2>(value);
-            const bool changed = drag_components(ImGuiDataType_S32, &v.x, 2, mixed, static_cast<float>(ispeed), has_range ? &imin : nullptr, has_range ? &imax : nullptr, "%d");
+            const bool changed = drag_components(ImGuiDataType_S32, &v.x, 2, mixed, static_cast<float>(ispeed), has_range ? &imin : nullptr, has_range ? &imax : nullptr, "%d", 0u, &entered);
             if (changed) {
                 value = v;
             }
@@ -1392,7 +1433,7 @@ auto Dependency_property_rows::draw_widget(
         }
         case Property_type::ivec3: {
             glm::ivec3 v = std::get<glm::ivec3>(value);
-            const bool changed = drag_components(ImGuiDataType_S32, &v.x, 3, mixed, static_cast<float>(ispeed), has_range ? &imin : nullptr, has_range ? &imax : nullptr, "%d");
+            const bool changed = drag_components(ImGuiDataType_S32, &v.x, 3, mixed, static_cast<float>(ispeed), has_range ? &imin : nullptr, has_range ? &imax : nullptr, "%d", 0u, &entered);
             if (changed) {
                 value = v;
             }
@@ -1400,7 +1441,7 @@ auto Dependency_property_rows::draw_widget(
         }
         case Property_type::ivec4: {
             glm::ivec4 v = std::get<glm::ivec4>(value);
-            const bool changed = drag_components(ImGuiDataType_S32, &v.x, 4, mixed, static_cast<float>(ispeed), has_range ? &imin : nullptr, has_range ? &imax : nullptr, "%d");
+            const bool changed = drag_components(ImGuiDataType_S32, &v.x, 4, mixed, static_cast<float>(ispeed), has_range ? &imin : nullptr, has_range ? &imax : nullptr, "%d", 0u, &entered);
             if (changed) {
                 value = v;
             }
@@ -1413,9 +1454,11 @@ auto Dependency_property_rows::draw_widget(
             const double dmin = static_cast<double>(min);
             const double dmax = static_cast<double>(max);
             const char* const format = any_mixed ? c_mixed_format : "%.6f";
+            const Text_commit text_commit;
             const bool changed = slider
                 ? ImGui::SliderScalar("##", ImGuiDataType_Double, &v, &dmin, &dmax, format)
                 : ImGui::DragScalar("##", ImGuiDataType_Double, &v, speed, has_range ? &dmin : nullptr, has_range ? &dmax : nullptr, format);
+            entered = text_commit.is_committed() ? whole_value : 0u;
             if (changed) {
                 value = v;
             }
@@ -1431,10 +1474,11 @@ auto Dependency_property_rows::draw_widget(
             ImGui::BeginGroup();
             for (int column = 0; column < 4; ++column) {
                 ImGui::PushID(column);
-                changed = drag_components(ImGuiDataType_Float, &m[column].x, 4, column_mixed, speed, nullptr, nullptr, "%.3f") || changed;
+                changed = drag_components(ImGuiDataType_Float, &m[column].x, 4, column_mixed, speed, nullptr, nullptr, "%.3f", 0u, &entered) || changed;
                 ImGui::PopID();
             }
             ImGui::EndGroup();
+            entered = (entered != 0u) ? whole_value : 0u;
             if (changed) {
                 value = m;
             }
@@ -1487,7 +1531,7 @@ auto Dependency_property_rows::draw_widget(
                 m_float_array_scratch.insert(m_float_array_scratch.end(), current.begin(), current.end());
                 changed = drag_array_elements(
                     ImGuiDataType_Float, m_float_array_scratch.data(), static_cast<int>(count), mixed,
-                    speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f"
+                    speed, has_range ? &min : nullptr, has_range ? &max : nullptr, "%.3f", entered
                 );
                 if (changed) {
                     value = m_float_array_scratch;
@@ -1498,7 +1542,7 @@ auto Dependency_property_rows::draw_widget(
                 m_int_array_scratch.insert(m_int_array_scratch.end(), current.begin(), current.end());
                 changed = drag_array_elements(
                     ImGuiDataType_S32, m_int_array_scratch.data(), static_cast<int>(count), mixed,
-                    static_cast<float>(ispeed), has_range ? &imin : nullptr, has_range ? &imax : nullptr, "%d"
+                    static_cast<float>(ispeed), has_range ? &imin : nullptr, has_range ? &imax : nullptr, "%d", entered
                 );
                 if (changed) {
                     value = m_int_array_scratch;
@@ -1665,6 +1709,7 @@ void Dependency_property_rows::begin_edit(const Dependency_property& property)
     m_edit_sub_object = m_sub_object;
     m_edit_seen_frame = ImGui::GetFrameCount();
     m_edit_written    = false;
+    m_edit_entered    = false;
     m_edit_before.clear();
     for (std::size_t i = 0; i < m_items->size(); ++i) {
         m_edit_before.push_back(target(i)->read_local_state(recorded));
@@ -1681,6 +1726,7 @@ void Dependency_property_rows::clear_edit_session()
     m_edit_sub_object.reset();
     m_edit_seen_frame = 0;
     m_edit_written    = false;
+    m_edit_entered    = false;
     m_edit_abandoned  = false;
 }
 

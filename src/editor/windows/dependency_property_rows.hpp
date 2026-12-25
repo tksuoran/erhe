@@ -168,6 +168,7 @@ private:
     // `linked` is the mask of the components of a float vector to draw read only.
     // `immediate` is set for widgets that commit on selection (combo)
     // instead of on deactivation.
+    // `entered`: as of drag_components(), all bits for a value without components.
     auto draw_widget(
         const erhe::property::Dependency_property& property,
         const erhe::property::Property_ui&         ui,
@@ -175,7 +176,8 @@ private:
         erhe::property::Property_value&            value,
         uint32_t                                   mixed,
         uint32_t                                   linked,
-        bool&                                      immediate
+        bool&                                      immediate,
+        uint32_t&                                  entered
     ) -> bool;
 
     // The formula row of a driven property; commits on Enter or deactivation.
@@ -281,6 +283,7 @@ private:
     std::optional<std::size_t>                               m_edit_sub_object;
     int                                                      m_edit_seen_frame{0};       // ImGui frame the session's row was last drawn in
     bool                                                     m_edit_written{false};      // a live write changed the items
+    bool                                                     m_edit_entered{false}; // typed text was committed on a mixed value
     bool                                                     m_edit_abandoned{false};    // release_edit_items() gave the session up
     class Key_menu_target
     {
