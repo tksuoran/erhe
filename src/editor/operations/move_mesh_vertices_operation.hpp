@@ -81,6 +81,8 @@ private:
     erhe::geometry::Stored_frame_values          m_before_frames;
     Retained_primitives                          m_before_primitives;
     std::vector<Mesh_operation::Entry::Version>  m_before_physics; // parallel to m_before_primitives
+    // Held from undo to redo: the primitive the edit made.
+    std::shared_ptr<erhe::primitive::Primitive>  m_after_primitive;
 };
 
 }

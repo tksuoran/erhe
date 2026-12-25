@@ -1038,6 +1038,10 @@ public:
     {
         if (m_rest) {
             m_rest->execute(context);
+            if (m_rest->is_refused()) {
+                set_refused(m_rest->get_error());
+                return;
+            }
         }
         for (const Change& change : m_changes) {
             apply(context, change, change.before, change.after);
@@ -1050,7 +1054,15 @@ public:
             apply(context, *i, i->after, i->before);
         }
         if (m_rest) {
-            m_rest->undo(context);
+            undo_operation(context, *m_rest);
+        }
+    }
+
+    void clear_refusal() override
+    {
+        Operation::clear_refusal();
+        if (m_rest) {
+            m_rest->clear_refusal();
         }
     }
 

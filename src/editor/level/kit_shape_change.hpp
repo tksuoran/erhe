@@ -106,9 +106,12 @@ public:
     // Implements Operation
     void execute(App_context& context) override;
     void undo   (App_context& context) override;
+    void clear_refusal() override;
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
 
 private:
+    void put_back(App_context& context); // the shape as it was, with what its pieces carry
+
     std::string                             m_id;
     Kit_shape_state                         m_before;
     Kit_shape_state                         m_after;

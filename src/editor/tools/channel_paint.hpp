@@ -40,7 +40,7 @@ public:
     ) -> std::optional<std::string>;
     // center is in world space.
     void dab(const glm::vec3& center);
-    // The stroke's Paint_colors_operation, null when no corner changed; the caller queues it.
+    // Takes the live writes back and gives the operation that applies them, null when no corner changed; the caller queues it.
     [[nodiscard]] auto end() -> std::shared_ptr<Operation>;
     // Writes the values before the stroke back and queues nothing.
     void cancel();

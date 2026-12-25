@@ -101,6 +101,13 @@ void restore_mesh_primitives(
     const std::function<void(erhe::scene::Mesh&, std::size_t)>& after_swap = {}
 );
 
+// The mesh's primitive built from `geometry`, null when it has none. An in-place edit takes it at undo, so that its redo
+// swaps it back without a build. The caller holds the item host mutex.
+[[nodiscard]] auto get_geometry_primitive(
+    const erhe::scene::Mesh&        mesh,
+    const erhe::geometry::Geometry* geometry
+) -> std::shared_ptr<erhe::primitive::Primitive>;
+
 // The LOD request (Primitive::lod_settings) of the mesh's primitive built from
 // `geometry`, for an edit that rebuilds that primitive as a new Primitive: the
 // new one takes the request over before it is built, so its build (or the

@@ -32,7 +32,8 @@ void Curve_set_operation::execute(App_context& context)
         return;
     }
     m_curve->set_path(m_after);
-    if (!m_follow_ups_recorded) {
+    const bool is_redo = m_follow_ups_recorded;
+    if (!is_redo) {
         m_follow_ups_recorded = true;
         if (context.level_kits != nullptr) {
             context.level_kits->append_curve_follow_ups(*m_curve, m_before, m_follow_ups);
@@ -41,7 +42,9 @@ void Curve_set_operation::execute(App_context& context)
     std::optional<std::string> refusal = execute_unless_refused(context, m_follow_ups);
     if (refusal.has_value()) {
         // A follow-up refused the change (a floor fit, K0.3): the path goes back and the edit is refused with it.
-        m_follow_ups.clear();
+        if (!is_redo) {
+            m_follow_ups.clear();
+        }
         m_curve->set_path(m_before);
         set_refused(std::move(refusal.value()));
     }
@@ -59,9 +62,7 @@ void Curve_set_operation::undo(App_context& context)
     if (!m_curve) {
         return;
     }
-    for (auto i = m_follow_ups.rbegin(), end = m_follow_ups.rend(); i != end; ++i) {
-        (*i)->undo(context);
-    }
+    undo_in_reverse(context, m_follow_ups);
     m_curve->set_path(m_before);
 }
 

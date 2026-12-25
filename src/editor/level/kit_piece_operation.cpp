@@ -190,8 +190,8 @@ Kit_attachment_follow_operation::~Kit_attachment_follow_operation() noexcept = d
 void Kit_attachment_follow_operation::execute(App_context& context)
 {
     if (m_recorded) {
-        for (const std::shared_ptr<Operation>& operation : m_operations) {
-            operation->execute(context);
+        if (std::optional<std::string> refusal = execute_unless_refused(context, m_operations); refusal.has_value()) {
+            set_refused(std::move(refusal.value()));
         }
         return;
     }
@@ -244,9 +244,7 @@ auto Kit_attachment_follow_operation::record(App_context& context, Scene_root& s
         if (!refusal.has_value()) {
             return {};
         }
-        for (std::size_t i = begin; i > 0; --i) {
-            m_operations[i - 1]->undo(context);
-        }
+        undo_in_reverse(context, std::span<const std::shared_ptr<Operation>>{m_operations}.first(begin));
         return std::move(refusal.value());
     };
     // C3.13: the entry's report (an empty one says a flow ran and changed nothing).
@@ -378,9 +376,7 @@ void Kit_attachment_follow_operation::clear_refusal()
 
 void Kit_attachment_follow_operation::undo(App_context& context)
 {
-    for (auto i = m_operations.rbegin(), end = m_operations.rend(); i != end; ++i) {
-        (*i)->undo(context);
-    }
+    undo_in_reverse(context, m_operations);
 }
 
 void Kit_attachment_follow_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const

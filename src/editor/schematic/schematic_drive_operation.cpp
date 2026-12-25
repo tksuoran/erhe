@@ -39,8 +39,8 @@ Schematic_drive_operation::Schematic_drive_operation(const std::shared_ptr<Scene
 void Schematic_drive_operation::execute(App_context& context)
 {
     if (m_recorded) {
-        for (const std::shared_ptr<Operation>& operation : m_operations) {
-            operation->execute(context);
+        if (std::optional<std::string> refusal = execute_unless_refused(context, m_operations); refusal.has_value()) {
+            set_refused(std::move(refusal.value()));
         }
         return;
     }
@@ -138,9 +138,7 @@ auto Schematic_drive_operation::take(
         follow->execute(context);
         m_follow_ms += milliseconds_since(follow_begin);
         if (follow->is_refused()) {
-            for (auto i = operations.rbegin(), end = operations.rend(); i != end; ++i) {
-                (*i)->undo(context);
-            }
+            undo_in_reverse(context, operations);
             return follow->get_error();
         }
         operations.push_back(follow);
@@ -161,9 +159,7 @@ void Schematic_drive_operation::clear_refusal()
 
 void Schematic_drive_operation::undo(App_context& context)
 {
-    for (auto i = m_operations.rbegin(), end = m_operations.rend(); i != end; ++i) {
-        (*i)->undo(context);
-    }
+    undo_in_reverse(context, m_operations);
 }
 
 void Schematic_drive_operation::collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const

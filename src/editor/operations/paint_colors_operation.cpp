@@ -19,6 +19,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace editor {
 
@@ -44,38 +45,35 @@ Paint_colors_operation::Paint_colors_operation(Parameters&& parameters)
 
 void Paint_colors_operation::execute(App_context& context)
 {
-    if (apply(context, m_parameters.after_colors) == Apply_result::refused) {
-        set_refused(c_primitive_build_refusal);
-    }
+    apply(context, Step::edit);
 }
 
 void Paint_colors_operation::undo(App_context& context)
 {
-    if (apply(context, m_parameters.before_colors) == Apply_result::refused) {
-        set_refused(c_primitive_build_refusal);
-    }
+    apply(context, Step::undo);
 }
 
-auto Paint_colors_operation::apply(App_context& context, const std::vector<glm::vec4>& colors) -> Apply_result
+void Paint_colors_operation::apply(App_context& context, const Step step)
 {
+    const std::vector<glm::vec4>& colors = (step == Step::edit) ? m_parameters.after_colors : m_parameters.before_colors;
     if (!m_parameters.mesh || !m_parameters.geometry) {
         set_error("Paint_colors_operation: mesh or geometry is null");
-        return Apply_result::failed;
+        return;
     }
     if (colors.size() != m_parameters.corners.size()) {
         set_error("Paint_colors_operation: color count mismatch");
-        return Apply_result::failed;
+        return;
     }
 
     erhe::scene::Node* node = m_parameters.mesh.get();
     if (node == nullptr) {
         set_error("Paint_colors_operation: mesh node is null");
-        return Apply_result::failed;
+        return;
     }
     erhe::Item_host* item_host = node->get_item_host();
     if (item_host == nullptr) {
         set_error("Paint_colors_operation: item host is null");
-        return Apply_result::failed;
+        return;
     }
     context.transform_tool->cancel_component_edit_on(*m_parameters.mesh, *m_parameters.geometry); // before the lock, which a cancel takes
     // unique_lock, not lock_guard: the background-optimize kickoff at the end
@@ -87,7 +85,7 @@ auto Paint_colors_operation::apply(App_context& context, const std::vector<glm::
     const std::vector<erhe::scene::Mesh_primitive>& current_primitives = m_parameters.mesh->get_primitives();
     if (m_parameters.primitive_index >= current_primitives.size()) {
         set_error("Paint_colors_operation: primitive index out of range");
-        return Apply_result::failed;
+        return;
     }
 
     // Write the target colors into the shared geometry's corner attribute -
@@ -103,6 +101,19 @@ auto Paint_colors_operation::apply(App_context& context, const std::vector<glm::
             found_colors.push_back(attributes.corner_color_0.try_get(corner));
             attributes.corner_color_0.set(corner, GEO::vec4f{color.x, color.y, color.z, color.w});
         }
+    }
+
+    // Undo: the meshes take back the primitives they held before the edit.
+    if (step == Step::undo) {
+        m_after_primitive = get_geometry_primitive(*m_parameters.mesh, m_parameters.geometry.get());
+        restore_mesh_primitives(context, m_before_primitives);
+        const bool finalize = needs_finalize(context, m_before_primitives.meshes, m_parameters.build_info);
+        m_before_primitives.clear();
+        scene_lock.unlock();
+        if (finalize) {
+            kickoff_deferred_finalize(context, m_parameters.mesh);
+        }
+        return;
     }
 
     // Rebuild one Primitive for the (unchanged) Geometry and share it across
@@ -123,20 +134,26 @@ auto Paint_colors_operation::apply(App_context& context, const std::vector<glm::
     if (background_optimize) {
         build_info.buffer_info.optimize_meshes = false;
     }
-    std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
-    // The rebuilt primitive keeps the LOD request of the one it replaces.
-    new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
-    if (!build_edit_primitive(*new_primitive, build_info, m_parameters.normal_style)) {
+    // A redo swaps back the primitive its undo took out: nothing is built that could be refused.
+    std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::exchange(m_after_primitive, {});
+    const bool is_built = static_cast<bool>(new_primitive);
+    if (!is_built) {
+        new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
+        // The rebuilt primitive keeps the LOD request of the one it replaces.
+        new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
+    }
+    if (!is_built && !build_edit_primitive(*new_primitive, build_info, m_parameters.normal_style)) {
         const std::unique_lock<std::shared_mutex> content_lock = m_parameters.geometry->lock_content_for_edit();
         erhe::geometry::Mesh_attributes& attributes = m_parameters.geometry->get_attributes();
         for (std::size_t i = 0, end = m_parameters.corners.size(); i < end; ++i) {
             put_back(attributes.corner_color_0, m_parameters.corners[i], found_colors[i]);
         }
-        return Apply_result::refused;
+        set_refused(c_primitive_build_refusal);
+        return;
     }
 
     // No physics rebuild: vertex positions are unchanged.
-    share_rebuilt_primitive(context, m_parameters.mesh, m_parameters.geometry.get(), new_primitive);
+    share_rebuilt_primitive(context, m_parameters.mesh, m_parameters.geometry.get(), new_primitive, {}, &m_before_primitives);
 
     // Background re-optimization: the finalize's snapshot sees the complete
     // base mesh missing its optimized variant, force-rebuilds it on a worker
@@ -146,7 +163,6 @@ auto Paint_colors_operation::apply(App_context& context, const std::vector<glm::
     if (background_optimize) {
         kickoff_deferred_finalize(context, m_parameters.mesh);
     }
-    return Apply_result::applied;
 }
 
 }

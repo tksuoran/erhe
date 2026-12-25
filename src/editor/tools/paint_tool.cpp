@@ -455,6 +455,25 @@ void Paint_tool::end_stroke()
     }
     m_brush_press = Brush_press::idle;
 
+    // The live writes go back first, so the operation finds, and its undo gives back, the primitive as it was.
+    for (const Stroke_paint& stroke_paint : m_stroke_paints) {
+        const std::shared_ptr<erhe::scene::Mesh> mesh = stroke_paint.mesh.lock();
+        for (std::size_t i = 0, end = stroke_paint.corners.size(); i < end; ++i) {
+            const GEO::index_t corner = stroke_paint.corners[i];
+            const glm::vec4&   before = stroke_paint.before_colors[i];
+            {
+                const std::unique_lock<std::shared_mutex> content_lock = stroke_paint.geometry->lock_content_for_edit();
+                stroke_paint.geometry->get_attributes().corner_color_0.set(corner, GEO::vec4f{before.x, before.y, before.z, before.w});
+            }
+            const std::optional<uint32_t> vertex_id = mesh
+                ? vertex_buffer_index_from_scnene_mesh_primitive_corner(*mesh, stroke_paint.primitive_index, corner)
+                : std::optional<uint32_t>{};
+            if (vertex_id.has_value()) {
+                paint_vertex(*mesh, stroke_paint.primitive_index, vertex_id.value(), before);
+            }
+        }
+    }
+
     // Release the optimization holds first: the operations queued below swap
     // in freshly rebuilt primitives whose optimized variant must be
     // publishable.
@@ -463,11 +482,7 @@ void Paint_tool::end_stroke()
     }
     m_stroke_holds.clear();
 
-    // One undoable Paint_colors_operation per touched geometry. The stroke
-    // already wrote the final ("after") colors into the geometry and the fill
-    // mesh; queueing executes the operation, whose primitive rebuild refreshes
-    // the auxiliary streams and republishes the optimized variant (the
-    // attribute rewrite is idempotent).
+    // One undoable Paint_colors_operation per touched geometry.
     std::vector<std::shared_ptr<Operation>> operations;
     for (Stroke_paint& stroke_paint : m_stroke_paints) {
         const std::shared_ptr<erhe::scene::Mesh> mesh = stroke_paint.mesh.lock();
@@ -516,9 +531,9 @@ void Paint_tool::end_stroke()
         return;
     }
     if (operations.size() == 1) {
-        m_context.operation_stack->queue_applied(operations.front());
+        m_context.operation_stack->queue(operations.front());
     } else {
-        m_context.operation_stack->queue_applied(
+        m_context.operation_stack->queue(
             std::make_shared<Compound_operation>(
                 Compound_operation::Parameters{.operations = std::move(operations)}
             )
@@ -1131,7 +1146,7 @@ void Paint_tool::finish_brush_stroke(const Paint_stroke_outcome outcome)
     if (outcome == Paint_stroke_outcome::ended) {
         const std::shared_ptr<Operation> operation = m_channel_stroke.end();
         if (operation) {
-            last.recorded = (m_context.operation_stack->queue_applied(operation) != Operation_outcome::refused);
+            last.recorded = (m_context.operation_stack->queue(operation) != Operation_outcome::refused);
             if (!last.recorded) {
                 last.outcome = Paint_stroke_outcome::refused;
                 last.refusal = operation->get_error();

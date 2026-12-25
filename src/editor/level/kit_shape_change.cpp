@@ -129,20 +129,29 @@ void Kit_shape_change_operation::execute(App_context& context)
         }
         return;
     }
-    for (const std::shared_ptr<Operation>& operation : m_follow) {
-        operation->execute(context);
+    if (std::optional<std::string> refusal = execute_unless_refused(context, m_follow); refusal.has_value()) {
+        put_back(context);
+        set_refused(std::move(refusal.value()));
     }
+}
+
+void Kit_shape_change_operation::clear_refusal()
+{
+    Operation::clear_refusal();
+    clear_refusals(m_carry);
+    clear_refusals(m_follow);
 }
 
 void Kit_shape_change_operation::undo(App_context& context)
 {
-    for (auto i = m_follow.rbegin(), end = m_follow.rend(); i != end; ++i) {
-        (*i)->undo(context);
-    }
+    undo_in_reverse(context, m_follow);
+    put_back(context);
+}
+
+void Kit_shape_change_operation::put_back(App_context& context)
+{
     const auto carry_back = [this, &context]() {
-        for (auto i = m_carry.rbegin(), end = m_carry.rend(); i != end; ++i) {
-            (*i)->undo(context);
-        }
+        undo_in_reverse(context, m_carry);
     };
     context.level_kits->get_shape_edits().put_in_use(m_id, m_before, m_renames.make_inverse(), carry_back);
 }

@@ -333,7 +333,8 @@ so the paint tools build it before their first write
 scan the corners). Each `dab()` writes every corner of each changed vertex alike in the
 masked channels (the other channels of each corner keep their values),
 patches the GPU vertex buffer, and on its first write takes the primitive's
-optimization hold. `end()` returns one `Paint_colors_operation` for the
+optimization hold. `end()` writes the values before the stroke back and
+returns one `Paint_colors_operation`, which applies the stroke, for the
 caller to queue (a corner without a color before the stroke takes its vertex
 color, else white, as its undo value); `cancel()` writes the values before
 the stroke back. `make_channel_fill_operation()` sets the masked channels of

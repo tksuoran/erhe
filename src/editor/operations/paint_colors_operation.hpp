@@ -1,5 +1,6 @@
 #pragma once
 
+#include "operations/mesh_primitive_swap.hpp"
 #include "operations/operation.hpp"
 
 #include "erhe_primitive/build_info.hpp"
@@ -59,11 +60,14 @@ public:
     void undo   (App_context& context) override;
 
 private:
-    // refused: the primitive cannot be built. The geometry has the values that apply() found, which are the drawn ones.
-    enum class Apply_result : unsigned int { applied = 0, refused, failed };
-    [[nodiscard]] auto apply(App_context& context, const std::vector<glm::vec4>& colors) -> Apply_result;
+    enum class Step : unsigned int { edit = 0, undo };
+    void apply(App_context& context, Step step);
 
-    Parameters m_parameters;
+    Parameters                                  m_parameters;
+    // Held from execute to undo: the primitives the rebuild replaced.
+    Retained_primitives                         m_before_primitives;
+    // Held from undo to redo: the primitive the edit made.
+    std::shared_ptr<erhe::primitive::Primitive> m_after_primitive;
 };
 
 }

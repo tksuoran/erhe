@@ -52,7 +52,7 @@ void Operation_group::undo_after(App_context& context, const std::size_t count)
     while (m_operations.size() > count) {
         const std::shared_ptr<Operation> operation = m_operations.back();
         m_operations.pop_back();
-        operation->undo(context);
+        undo_operation(context, *operation);
     }
 }
 

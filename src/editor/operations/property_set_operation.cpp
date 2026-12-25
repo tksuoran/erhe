@@ -243,7 +243,8 @@ void Property_set_operation::execute(App_context& context)
         set_refused(std::move(binding_refusal));
         return;
     }
-    if (!m_follow_ups_recorded) {
+    const bool is_redo = m_follow_ups_recorded;
+    if (!is_redo) {
         if (!applied) {
             return;
         }
@@ -269,7 +270,9 @@ void Property_set_operation::execute(App_context& context)
     std::optional<std::string> refusal = execute_unless_refused(context, m_follow_ups);
     if (refusal.has_value()) {
         // A follow-up refused the change (a floor fit, K0.3): the write is taken back and the operation refused with it.
-        m_follow_ups.clear();
+        if (!is_redo) {
+            m_follow_ups.clear();
+        }
         static_cast<void>(apply(context, m_before));
         set_refused(std::move(refusal.value()));
     }
@@ -302,9 +305,7 @@ void Property_set_operation::undo(App_context& context)
     if (!m_refusal.empty()) {
         return;
     }
-    for (auto i = m_follow_ups.rbegin(), end = m_follow_ups.rend(); i != end; ++i) {
-        (*i)->undo(context);
-    }
+    undo_in_reverse(context, m_follow_ups);
     apply(context, m_before);
 }
 
@@ -411,14 +412,17 @@ void Property_set_apply_operation::execute(App_context& context)
         set_refused(std::move(binding_refusal));
         return;
     }
-    if (!m_follow_ups_recorded) {
+    const bool is_redo = m_follow_ups_recorded;
+    if (!is_redo) {
         m_follow_ups_recorded = true;
         record_follow_ups(context);
     }
     std::optional<std::string> refusal = execute_unless_refused(context, m_follow_ups);
     if (refusal.has_value()) {
         // A follow-up refused the change (a floor fit, K0.3): the targets take their values back.
-        m_follow_ups.clear();
+        if (!is_redo) {
+            m_follow_ups.clear();
+        }
         restore_before(context);
         set_refused(std::move(refusal.value()));
     }
@@ -484,9 +488,7 @@ void Property_set_apply_operation::clear_refusal()
 void Property_set_apply_operation::undo(App_context& context)
 {
     log_operations->trace("Op Undo {}", describe());
-    for (auto i = m_follow_ups.rbegin(), end = m_follow_ups.rend(); i != end; ++i) {
-        (*i)->undo(context);
-    }
+    undo_in_reverse(context, m_follow_ups);
     restore_before(context);
 }
 

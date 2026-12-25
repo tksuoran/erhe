@@ -8,11 +8,11 @@ Implements the undo/redo operation system and all concrete editor operations.
 
 ## Key Types
 
-- **`Operation`** -- Abstract base class with `execute(App_context&)` and `undo(App_context&)`. Has a unique serial ID, a description string, and an error state (`set_error`/`get_error`/`has_error`). Operations that fail set the error instead of asserting. An operation whose first execute is refused (`set_refused()`, `is_refused()`; the reason is its error) leaves the state as it found it, and the entry it ends is not recorded: the level kit flow refuses a change whose floor fit would make an invalid outline (`doc/editor/level_tools.md` "Property flow"). `execute_unless_refused()` runs a list of operations and, at a refused one, undoes the ones before it in reverse and returns a copy of its reason (no pointer to the child, so a host may drop its children before it reads the reason); every host that runs sub-operations or follow-ups on its first execute goes through it and is refused with the child, after taking back its own write: `Compound_operation`, `Property_set_operation` (the value goes back), `Property_set_apply_operation` (the targets' values go back), `Curve_set_operation` (the path goes back) and `Kit_attachment_follow_operation`.
+- **`Operation`** -- Abstract base class with `execute(App_context&)` and `undo(App_context&)`. Has a unique serial ID, a description string, and an error state (`set_error`/`get_error`/`has_error`). What an execute that changes nothing says is in "Refusals and errors"; the level kit flow refuses a change whose floor fit would make an invalid outline (`doc/editor/level_tools.md` "Property flow").
 
-- **`Operation_stack`** -- Manages three vectors: `m_queued`, `m_executed`, `m_undone`. Operations are queued via `queue()`, then executed during `update()` (called once per frame). Undo moves from `m_executed` to `m_undone`; redo moves back. Also an `Imgui_window` that displays the operation history. Binds Ctrl+Z/Ctrl+Y for undo/redo. A refused operation (`execute_now()`, `update()`, a group's `queue()`) is logged as a warning naming it and is not recorded, and it leaves the redo history as it was. An undo or redo that refuses is noted the same way and keeps its entry where it is; the stack calls `clear_refusal()` before each, so the entry can run again. An edit whose new primitive cannot be built (`build_edit_primitive()` returns false, for example because a mesh memory pool is full) refuses with `c_primitive_build_refusal`: an operation that makes new geometry before it swaps a primitive, one that writes a Geometry in place after it has put the found values back, and a drag of mesh components by a cancel (`Mesh_edit_target::refuse()`). A caller that changes something before it has an operation asks `get_execute_now_refusal()` first. A caller of `execute_now()` reads `is_refused()` afterwards: the level kit entry points return the refusal as their error (`Level_kits::execute_entry()`), and the MCP tools that record at once reply an error naming it. `is_recording()` is true during the first execute of a new entry (not during undo, redo or an operation a tool runs outside the stack for a preview), and `get_recording_serial()` counts those first executes: the level kit flow report keys on them (`doc/editor/level_tools.md` "Flow report").
+- **`Operation_stack`** -- Manages three vectors: `m_queued`, `m_executed`, `m_undone`. Operations are queued via `queue()`, then executed during `update()` (called once per frame). Undo moves from `m_executed` to `m_undone`; redo moves back. Also an `Imgui_window` that displays the operation history. Binds Ctrl+Z/Ctrl+Y for undo/redo. A refused operation (`execute_now()`, `update()`, a group's `queue()`) is logged as a warning naming it and is not recorded, and it leaves the redo history as it was. A redo that refuses is noted the same way and keeps its entry where it is; the stack calls `clear_refusal()` before it, so the entry can run again. An edit whose new primitive cannot be built (`build_edit_primitive()` returns false, for example because a mesh memory pool is full) refuses with `c_primitive_build_refusal`: an operation that makes new geometry before it swaps a primitive, one that writes a Geometry in place after it has put the found values back, and a drag of mesh components by a cancel (`Mesh_edit_target::refuse()`). A caller that changes something before it has an operation asks `get_execute_now_refusal()` first. A caller of `execute_now()` reads `is_refused()` afterwards: the level kit entry points return the refusal as their error (`Level_kits::execute_entry()`), and the MCP tools that record at once reply an error naming it. `is_recording()` is true during the first execute of a new entry (not during undo, redo or an operation a tool runs outside the stack for a preview), and `get_recording_serial()` counts those first executes: the level kit flow report keys on them (`doc/editor/level_tools.md` "Flow report").
 
-- **`Compound_operation`** -- Groups multiple operations into a single undo step. A child refused during the first execute makes the compound undo the children before it, in reverse, and refuse with the child's reason (`execute_unless_refused()`).
+- **`Compound_operation`** -- Groups multiple operations into a single undo step. A child refused during an execute, the first or a redo, makes the compound undo the children before it, in reverse, and refuse with the child's reason (`execute_unless_refused()`).
 
 - **`Mesh_operation`** -- Base for operations that modify mesh geometry. Contains a list of `Entry` objects, each storing before/after mesh primitives and node physics. `make_entries()` helper applies a geometry transformation function to all selected meshes. After each geometry transform, the output is sanitized (`Geometry::sanitize()` - fixes degenerate facets and NaN/Inf vertices) and validated (`Geometry::validate()`). When sanitization fixes problems, the pre-operation input geometry is saved to `debug_geometry/` as a `.geogram` file for investigation. A result with no facets (every face deleted, a merge by distance that collapses the mesh) is a legal result: it yields an empty `Primitive` that renders and raytraces nothing (`doc/erhe/primitive.md` "Empty primitives"), the mesh keeps it (no rigid body, since it has no convex hull), and undo restores the previous primitive like for any other operation.
 
@@ -224,9 +224,32 @@ to the keys it had (doc/editor/prepared_assets.md "Keys"):
   (`Mesh_component_transform::revert_live_writes()`, also its cancel) before
   queueing the `Move_mesh_vertices_operation`, so the primitive the
   operation retains is the one before the drag.
-- `Paint_colors_operation` and `Paint_weights_operation` rebuild on undo: a
-  paint stroke writes into the primitive's GPU buffers as it runs and the
-  stroke end leaves them painted.
+- `Paint_colors_operation` and `Paint_weights_operation` hold the retained
+  primitives the same way. A paint stroke writes into the Geometry and the
+  primitive's GPU buffers as it runs; its end puts the values before the
+  stroke back and queues the operation, which applies the stroke.
+- Every one of these operations also holds, from undo to redo, the primitive
+  that the undo took away. The redo writes the after values and swaps that
+  primitive back, without a build. An entry in the history thus holds the
+  mesh memory of one more primitive.
+
+## Refusals and errors
+
+- **Refused** (`set_refused()`): the execute left the state as it found it,
+  and the entry is not recorded; a redo keeps its entry where it is.
+- **Error** (`set_error()`): the execute did nothing, and the entry is
+  recorded. `undo_operation()` skips an operation with an error, so every undo
+  of a child or an entry goes through it (or `undo_in_reverse()`). An
+  operation that can fail part way refuses, after it has put back what it did.
+- **An undo cannot refuse.** The way back needs no build, no file and no free
+  mesh memory: an operation keeps what it replaced.
+- `clear_refusal()` runs before a redo and forgets the refusal and the error,
+  so the redo tries the edit again. An operation that owns other operations
+  overrides it and passes the call on.
+- An operation that runs others, in its first execute or in a redo, does so
+  through `execute_unless_refused()`: at a refused one it undoes the ones
+  before it in reverse and returns a copy of the reason. The host then takes
+  back its own write and refuses with that reason.
 
 ## Corner frame edits
 

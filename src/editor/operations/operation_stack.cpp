@@ -636,16 +636,10 @@ void Operation_stack::undo()
     }
     end_live_previews();
     const std::shared_ptr<Operation> operation = m_executed.take_newest();
-    operation->clear_refusal();
     m_executing = true;
-    operation->undo(m_context);
+    undo_operation(m_context, *operation);
     m_executing = false;
     settle();
-    if (operation->is_refused()) { // it left the state as it found it
-        note_refusal(fmt::format("Undo of '{}' refused: {}", operation->describe(), operation->get_error()));
-        m_executed.add(operation);
-        return;
-    }
     mark_prepared_status_stale();
     m_undone.push_back(operation);
 

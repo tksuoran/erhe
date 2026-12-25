@@ -146,7 +146,7 @@ void Import_gltf_operation::undo(App_context& context)
         // A failed rebuild left nothing to undo. Inert, not an error.
         return;
     }
-    m_compound->undo(context);
+    undo_operation(context, *m_compound);
 }
 
 void Import_gltf_operation::on_lossless_undo(App_context& context)

@@ -199,17 +199,26 @@ void restore_mesh_primitives(
     }
 }
 
+auto get_geometry_primitive(
+    const erhe::scene::Mesh&        mesh,
+    const erhe::geometry::Geometry* geometry
+) -> std::shared_ptr<erhe::primitive::Primitive>
+{
+    for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh.get_primitives()) {
+        if (references_geometry(mesh_primitive, geometry)) {
+            return mesh_primitive.primitive;
+        }
+    }
+    return {};
+}
+
 auto get_geometry_lod_settings(
     const erhe::scene::Mesh&        mesh,
     const erhe::geometry::Geometry* geometry
 ) -> std::optional<erhe::primitive::Lod_settings>
 {
-    for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh.get_primitives()) {
-        if (references_geometry(mesh_primitive, geometry)) {
-            return mesh_primitive.primitive->lod_settings;
-        }
-    }
-    return std::nullopt;
+    const std::shared_ptr<erhe::primitive::Primitive> primitive = get_geometry_primitive(mesh, geometry);
+    return primitive ? primitive->lod_settings : std::nullopt;
 }
 
 } // namespace editor

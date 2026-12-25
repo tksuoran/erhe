@@ -136,6 +136,8 @@ private:
     erhe::primitive::Normal_style         m_normal_style_after {erhe::primitive::Normal_style::corner_normals};
     // Held from execute to undo: the primitives the rebuild replaced.
     Retained_primitives                   m_before_primitives;
+    // Held from undo to redo: the primitive the edit made.
+    std::shared_ptr<erhe::primitive::Primitive> m_after_primitive;
 };
 
 } // namespace editor
