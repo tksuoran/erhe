@@ -34,6 +34,10 @@ runs under ctest as a short randomized hierarchy stress run.
   more than about 10 s as `<count>` tests `<target>.shard_<index>` (gtest
   sharding), so `ctest -j` runs it on several cores; more shards do not help
   once the longest single case decides the time.
+- ctest raises the stack limit of what it starts, so on Unix a test program is
+  started through `sh` with the 8 MiB of a program started from a shell (not in
+  a sanitizer tree). A case about the depth of a recursion that also runs on
+  worker threads calls it on a `std::thread`, whose stack is 512 KiB on macOS.
 - `-DERHE_TESTS_PER_CASE=ON` registers every deviceless case as its own ctest
   test instead, for a run whose results must survive a crash in one case.
 - The cases of a binary share its process and shards run side by side, so a
@@ -347,6 +351,12 @@ editor: no time-based sleeps"):
   of 55 in curve_verify, whose gizmo shows its XZ plane small); `handles:
   false` answers `probe_points` alone, which the gizmo grab helper uses for
   its probe call.
+- `erhe_mcp.skip(label, reason)` reports checks that cannot run here (a
+  library not built, a download not there): they count neither as passed nor as
+  failed, and the last line of the run names them. A refusal is checked with
+  `erhe_mcp.check_refused()`, which looks for the reason in the error; a closed
+  scene with `erhe_mcp.wait_for_scene_release()`, which waits for the line of the
+  leak watchdog. `erhe_mcp.report()` fails a run without a check.
 - `Editor.call()` takes `timeout_s` (default `erhe_mcp.DEFAULT_TIMEOUT_S`,
   60 s, the `McpClient` socket timeout: a large mesh or terrain takes over
   10 s to make in a Debug build); a tool that defers until editor work ends - `get_geometry_graph`
@@ -600,8 +610,9 @@ files are uploaded as `test-results-*` artifacts and
 `.github/workflows/tests.yml` (triggered when a build run completes)
 summarizes them with `scripts/ci_test_summary.py` and gives the tests badge in
 README.md. A failed test, a test not run because ctest could not start it
-(for example its binary was not built) and a build run that did not succeed each
-fail the tests workflow; disabled and gtest-skipped cases count as skipped.
+(for example its binary was not built) and a build run that did not succeed, one
+with a job that reached its time limit included, each fail the tests workflow; a
+build run that a newer commit superseded is not judged; disabled and gtest-skipped cases count as skipped.
 
 The `gpu` tests run in a job of their own, "Linux (Vulkan headless /
 lavapipe GPU tests)": the Vulkan tree

@@ -49,15 +49,15 @@ protected:
         ++m_frame_index;
     }
 
-    [[nodiscard]] auto is_kept(const glm::mat4& clip_from_world) const -> bool
+    [[nodiscard]] auto is_kept(const glm::mat4& clip_from_world, const Lod_column_change lod_change = Lod_column_change::none) const -> bool
     {
-        return m_cache.is_kept(m_cache.m_passes_2d, c_pass_index, c_light_id, clip_from_world, Cull_view_tests{}, Lod_column_change::none, m_frame_index);
+        return m_cache.is_kept(m_cache.m_passes_2d, c_pass_index, c_light_id, clip_from_world, Cull_view_tests{}, lod_change, m_frame_index);
     }
 
-    void store(const glm::mat4& clip_from_world, const Shadow_extra_caster_result result)
+    void store(const glm::mat4& clip_from_world, const Shadow_extra_caster_result result, const Lod_column_change lod_change = Lod_column_change::none)
     {
         m_cache.store(
-            m_cache.m_passes_2d, c_pass_index, c_light_id, clip_from_world, Cull_view_tests{}, Lod_column_change::none, m_frame_index,
+            m_cache.m_passes_2d, c_pass_index, c_light_id, clip_from_world, Cull_view_tests{}, lod_change, m_frame_index,
             Shadow_map_cache::Pass_wind::rest,
             (result == Shadow_extra_caster_result::pending) ? Shadow_map_cache::Pass_extra_casters::pending : Shadow_map_cache::Pass_extra_casters::complete
         );
@@ -119,6 +119,30 @@ TEST_F(Shadow_map_cache_test, extra_casters_pending_pass_is_drawn_again)
     store(matrix, Shadow_extra_caster_result::complete);
     begin_frame(&extra_casters);
     EXPECT_TRUE(is_kept(matrix));
+}
+
+TEST_F(Shadow_map_cache_test, selected_levels_are_kept_from_the_frame_right_before_only)
+{
+    const glm::mat4 matrix{1.0f};
+    begin_frame(nullptr);
+    store(matrix, Shadow_extra_caster_result::complete, Lod_column_change::unchanged);
+    begin_frame(nullptr);
+    EXPECT_TRUE (is_kept(matrix, Lod_column_change::unchanged));
+    EXPECT_FALSE(is_kept(matrix, Lod_column_change::changed));
+    EXPECT_FALSE(is_kept(matrix, Lod_column_change::none));
+    // The levels of the frame between, in which nothing asked, are not known.
+    begin_frame(nullptr);
+    EXPECT_FALSE(is_kept(matrix, Lod_column_change::unchanged));
+}
+
+TEST_F(Shadow_map_cache_test, template_levels_are_not_kept_for_a_view_with_selected_ones)
+{
+    const glm::mat4 matrix{1.0f};
+    begin_frame(nullptr);
+    store(matrix, Shadow_extra_caster_result::complete);
+    begin_frame(nullptr);
+    EXPECT_FALSE(is_kept(matrix, Lod_column_change::unchanged));
+    EXPECT_TRUE (is_kept(matrix));
 }
 
 TEST_F(Shadow_map_cache_test, extra_casters_pending_replaces_older_complete_pass)

@@ -66,6 +66,13 @@ TEST(Image_encoder, reduced_byte_count_is_the_mip_chain_of_the_result)
     );
 }
 
+TEST(Image_encoder, level_count_follows_the_largest_extent)
+{
+    EXPECT_EQ(erhe::graphics::get_texture_level_count(16, 4, 4), 5);
+    EXPECT_EQ(erhe::graphics::get_texture_level_count(4, 16, 4), 5);
+    EXPECT_EQ(erhe::graphics::get_texture_level_count(4, 4, 16), 5);
+}
+
 TEST(Image_encoder, downscale_averages_unorm_linearly_and_srgb_in_linear_light)
 {
     // 2x1 blocks of black and white: one halving gives one texel per pair.

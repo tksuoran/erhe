@@ -428,6 +428,20 @@ TEST(Ktx2Container, prefix_short_of_level_data)
     }
 
     {
+        // Level count 0 (the levels are to be generated) stores one level, whose index entry follows the header.
+        std::vector<std::uint8_t> one_level = file;
+        std::fill_n(one_level.begin() + 40, 4, std::uint8_t{0});
+        std::fill_n(one_level.begin() + 48, 16, std::uint8_t{0}); // no descriptor and no key values, which would be beyond too
+        const std::span<const std::uint8_t> one_level_view{one_level.data(), one_level.size()};
+        const Scoped_texture_warning_counter warnings;
+        erhe::graphics::Ktx2_container container;
+        EXPECT_EQ(erhe::graphics::parse_ktx2_prefix(one_level_view.first(80), container), erhe::graphics::Ktx2_prefix_result::index_beyond);
+        EXPECT_EQ(erhe::graphics::parse_ktx2_prefix(one_level_view.first(80 + 24), container), erhe::graphics::Ktx2_prefix_result::levels_beyond);
+        EXPECT_EQ(container.levels.size(), 1u);
+        EXPECT_EQ(warnings.get_count(), 0u);
+    }
+
+    {
         // The same bytes as a whole file are truncated: parse_ktx2() fails and warns.
         const Scoped_texture_warning_counter warnings;
         erhe::graphics::Ktx2_container container;
