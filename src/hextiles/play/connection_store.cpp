@@ -76,6 +76,7 @@ auto Connection_store::load() -> Settings_repair
 void Connection_store::save() const
 {
     nlohmann::json json = nlohmann::json::object();
+    json["version"] = settings_file_version;
     if (m_settings.player_name.has_value()) { json["name"     ] = m_settings.player_name.value(); }
     if (m_settings.address    .has_value()) { json["address"  ] = m_settings.address    .value(); }
     if (m_settings.port       .has_value()) { json["port"     ] = m_settings.port       .value(); }
@@ -101,22 +102,26 @@ void Connection_store::remember_host(
     const std::string& public_address
 )
 {
-    load();
+    const Settings_repair repair = load();
     m_settings.player_name = player_name;
     m_settings.host_port   = port;
     m_settings.host_access = access;
     m_settings.host_reach  = reach;
     m_settings.public_address = parse_public_address(public_address).has_value() ? std::optional<std::string>{public_address} : std::nullopt;
-    save();
+    if (repair != Settings_repair::never_write) {
+        save();
+    }
 }
 
 void Connection_store::remember_join(const std::string& player_name, const std::string& address, const int port)
 {
-    load();
+    const Settings_repair repair = load();
     m_settings.player_name = player_name;
     m_settings.address     = address;
     m_settings.port        = port;
-    save();
+    if (repair != Settings_repair::never_write) {
+        save();
+    }
 }
 
 auto Connection_store::get_settings() const -> const Connection_settings&

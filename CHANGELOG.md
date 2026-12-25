@@ -10,6 +10,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::file`: `report_newer_file()` tells the user that a file is of a newer version of the program; `erhe::codegen`: `load_config()` reads such a file and `save_config()` leaves it as it is (`doc/erhe/codegen.md` "Damaged configuration files").
 - `erhe::codegen`: `load_and_repair_config()` loads a configuration file that the program also writes and saves it once when it was damaged or of an older version (`doc/erhe/codegen.md` "Damaged configuration files").
 - `erhe::primitive`: `c_max_joint_count` is the number of joints a mesh can name; joint boxes leave out an index above it.
 - `erhe::scene_renderer`: `Indirect_light_binding` holds the lightmap and probe field textures of a render, and `Base_render_parameters::indirect_light` points at it; `has_lightmap()` and `has_ddgi()` read it.

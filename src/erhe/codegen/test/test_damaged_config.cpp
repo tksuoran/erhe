@@ -175,6 +175,37 @@ void test_needs_save()
     std::printf("PASSED\n");
 }
 
+// A newer version of the program wrote it: what this one can read is read, and the file stays as it is
+void test_newer_file_is_left_alone()
+{
+    std::printf("test_newer_file_is_left_alone... ");
+    for (const char* const text : {
+        R"({ "_version": 99, "window_width": 1234, "fullscreen": true, "a_new_field": [1] })",
+        R"({ "_version": 99, "window_width": 1234, "fullscreen": true, "render_scale": "a new type" })"
+    }) {
+        const Fixture fixture;
+        fixture.write(text);
+        bool     needs_save = true;
+        Settings settings   = erhe::codegen::load_config<Settings>(fixture.path, &needs_save);
+        CODEGEN_TEST_CHECK(!needs_save);
+        CODEGEN_TEST_CHECK(settings.window_width == 1234);
+        CODEGEN_TEST_CHECK(settings.fullscreen);
+        CODEGEN_TEST_CHECK(settings.render_scale == Settings{}.render_scale);
+        CODEGEN_TEST_CHECK(Fixture::get_notice().find("newer version") != std::string::npos);
+        CODEGEN_TEST_CHECK(erhe::codegen::load_and_repair_config<Settings>(fixture.path).window_width == 1234);
+        settings.window_width = 5;
+        CODEGEN_TEST_CHECK(!erhe::codegen::save_config(settings, fixture.path));
+        CODEGEN_TEST_CHECK(fixture.get_copy().empty());
+        CODEGEN_TEST_CHECK(erhe::file::read("test", fixture.path).value_or("") == text);
+
+        // The next file at the same path is this program's again
+        fixture.write(R"({ "_version": 3, "window_width": 7 })");
+        CODEGEN_TEST_CHECK(erhe::codegen::load_config<Settings>(fixture.path).window_width == 7);
+        CODEGEN_TEST_CHECK(erhe::codegen::save_config(settings, fixture.path));
+    }
+    std::printf("PASSED\n");
+}
+
 } // namespace
 
 void run_damaged_config_tests()
@@ -185,4 +216,5 @@ void run_damaged_config_tests()
     test_empty_file_and_read_only();
     test_needs_save();
     test_load_and_repair();
+    test_newer_file_is_left_alone();
 }

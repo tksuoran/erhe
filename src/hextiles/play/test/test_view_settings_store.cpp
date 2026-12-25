@@ -91,6 +91,30 @@ TEST(View_settings_store, a_damaged_file_is_kept_beside_the_new_one)
     std::filesystem::remove_all(directory);
 }
 
+TEST(View_settings_store, a_file_of_a_newer_version_is_read_and_not_written)
+{
+    dismiss_notices();
+    const long long             time      = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path directory = std::filesystem::path{testing::TempDir()} / ("hextiles_view_newer_" + std::to_string(time));
+    const std::filesystem::path path      = directory / "view.json";
+    const std::string           text      = "{\"version\":99,\"volume\":35,\"sound\":\"surround\",\"new\":1}";
+    std::filesystem::create_directories(directory);
+    std::ofstream{path} << text;
+    View_settings_store store{path};
+    EXPECT_EQ(store.get().volume, 35);
+    EXPECT_EQ(store.get().sound,  Sound_mode::on);
+    EXPECT_TRUE(has_notice());
+    dismiss_notices();
+    View_settings changed = store.get();
+    changed.volume = 70;
+    store.set(changed);
+    store.save();
+    EXPECT_EQ(store.get().volume, 70);
+    EXPECT_EQ(erhe::file::read("test", path).value_or(""), text);
+    EXPECT_FALSE(std::filesystem::exists(path.string() + ".damaged"));
+    std::filesystem::remove_all(directory);
+}
+
 TEST(View_settings_store, a_damaged_file_is_reported_once)
 {
     const long long             time      = std::chrono::steady_clock::now().time_since_epoch().count();

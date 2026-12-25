@@ -182,7 +182,7 @@ for 0.7 seconds, then down to a third and back within 0.3. The Options menu of t
 Pulse Selected Unit, without which the unit blinks. Mute Sound, Volume and Warn Before Fuel Runs Out are there too. Menu > Settings has UI Font Size ("Size of the user interface") and
 Tile Set, the images of the terrain ("Drawing the map"). All are kept, with the View menu, in `state/hextiles/view.json` (`View_settings_store`).
 That file and `connection.json` beside it are written anew at the start when a value in them cannot be used, with a copy and a notice
-([erhe/file.md](erhe/file.md) "Damaged files"); an automated run leaves them.
+([erhe/file.md](erhe/file.md) "Damaged files"); an automated run leaves them. Both have a `version` (`settings_file_version`); one that a newer version of the game wrote is read, and not written.
 
 A player without units and cities is out and can watch what it knows of the map while the others play on. The last
 player left wins.

@@ -18,7 +18,8 @@ Settings_reader::Settings_reader(const std::filesystem::path& path)
     const std::optional<std::string> text = erhe::file::read("settings", m_path);
     nlohmann::json                   json = nlohmann::json::parse(text.value_or(""), nullptr, false);
     if (json.is_object()) {
-        m_json = std::move(json);
+        m_json     = std::move(json);
+        m_is_newer = get_integer("version").value_or(1) > settings_file_version;
     } else {
         m_problem = "it is not a JSON object, the defaults are used";
     }
@@ -50,6 +51,10 @@ void Settings_reader::add_wrong_value(const char* const key)
 
 auto Settings_reader::finish() const -> Settings_repair
 {
+    if (m_is_newer) {
+        erhe::file::report_newer_file(m_path);
+        return Settings_repair::never_write;
+    }
     if (m_problem.empty() && m_wrong_keys.empty()) {
         return Settings_repair::none;
     }

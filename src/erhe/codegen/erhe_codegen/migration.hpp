@@ -20,14 +20,23 @@ namespace erhe::codegen {
 // independent; a single load is otherwise sequential on its own thread.
 inline thread_local bool t_deserialized_old_version = false;
 
+// The same for a stored _version that is newer than the code's current_version: load_config() then leaves the file alone.
+inline thread_local bool t_deserialized_newer_version = false;
+
 inline void clear_deserialized_old_version_flag()
 {
-    t_deserialized_old_version = false;
+    t_deserialized_old_version   = false;
+    t_deserialized_newer_version = false;
 }
 
 [[nodiscard]] inline auto deserialized_old_version() -> bool
 {
     return t_deserialized_old_version;
+}
+
+[[nodiscard]] inline auto deserialized_newer_version() -> bool
+{
+    return t_deserialized_newer_version;
 }
 
 template <typename T>
@@ -57,6 +66,7 @@ template <typename T>
 auto run_migrations(T& value, uint32_t old_version, uint32_t new_version) -> bool
 {
     if (old_version >= new_version) {
+        t_deserialized_newer_version = t_deserialized_newer_version || (old_version > new_version);
         return true;
     }
 
