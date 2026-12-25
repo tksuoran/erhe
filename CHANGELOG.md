@@ -14,6 +14,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::xr`: `Quad_layer::get_pose_in_stage()`, `get_size()` and `is_quad_in_front()`; depth-tested quad layers of one composition order are submitted far to near.
 - `erhe::renderer`: `Debug_renderer::set_slot_views()` replaces the views of a recorded frame slot before `compute()`.
 - `erhe::graphics`: `image_file_limits.hpp`: `Image_file_layout`, `get_image_file_layout_error()`, `max_image_file_extent` and `get_image_byte_count()` are what an image file may state and the size of its pixels (`doc/erhe/graphics.md` "Key Types").
+- `erhe::dataformat`: `convert_clamped()` limits a value to the range of the destination format (`doc/erhe/dataformat.md`).
 - `erhe::file`: `write_file_via_temp()` gives the reason of a failure in `out_error`, keeps the permissions of the target and follows a symbolic link; `replace_file_with_temp()` is its last step for a writer that makes its own temporary file (`doc/erhe/file.md` "Writing a file").
 - `erhe::file`: `write_private_file()` writes a file that only the user can read (`doc/erhe/file.md` "Writing a file").
 - `erhe::net`: `Server::set_connection_limits()` takes `Connection_limits`: unfinished handshakes and connections, of all and of one address (`doc/erhe/net.md` "Limits of a server").
@@ -57,6 +58,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 ### Changed
 
 - `erhe::graphics`: `Image_loader` and `parse_ktx2()` refuse an image wider or higher than 16384 texels, one with more levels than its full mip chain, and a KTX2 file with layers, faces or depth; `write_ktx2_raw_blocks()` refuses the same.
+- `erhe::dataformat`: `convert()` reads scaled, 16 bit float, packed 1010102 and packed 111110 sources, and takes the nearest end of a 32 bit integer range for a float outside it.
 - `erhe::file`: `write_file_via_temp()`, `write_files_via_temp()` and `replace_file_with_temp()` put the new file on the disk before the rename, so a power cut leaves the old or the new one.
 - `erhe::log`: `Store_log_sink::get_serial()` locks the mutex of the sink and is no longer `const`.
 - `erhe::net`: `Server::disconnect()` and `Client::disconnect()` have one deadline, counted from the first call, also for a peer that keeps sending; a request of `Port_mapping` has 3 seconds from the connect to the last byte, and ends when the object is destroyed.
@@ -74,6 +76,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::geometry`: `Frame_carry` moves the stored `facet_centroid` of the facets a vertex move changes; `get_facets()` gives `Facet_element` (`doc/erhe/geometry.md` "Corner frames").
 - `erhe::usd`: `normals` whose count does not fit their interpolation, in one time sample too, are ignored with a warning; they failed the whole stage or left corners without a normal (`doc/erhe/usd.md` "Tangents").
+- `erhe::dataformat`: `convert()` reads signed bytes of one and two components, reads one component of scalar formats, and reads sRGB components as unsigned with a linear alpha; a value above 255 for a `uint8` destination is an error.
 - `erhe::graphics`: a DDS file shorter than its levels is refused.
 - `erhe::gltf`: spot light angles are halved on export and doubled on import, as `KHR_lights_punctual` states them from the axis of the cone and `Light` across it; a spot light wider than 90 degrees exports. Spot lights of files written before come in twice as wide.
 

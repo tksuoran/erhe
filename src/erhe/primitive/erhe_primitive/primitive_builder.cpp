@@ -1472,12 +1472,11 @@ auto Build_context::take_optimizable_snapshot(
             // strictly more corners than a float one, and the GPU data equals the
             // staged data exactly).
             for (std::size_t vertex = 0; vertex < corner_count; ++vertex) {
-                erhe::dataformat::convert(
+                erhe::dataformat::convert_clamped(
                     writer.vertex_data.data() + vertex * writer.stride           + source.attribute->offset,
                     source.attribute->format,
                     stream.data.data()        + vertex * optimized_stream.stride + optimized_attribute.offset,
-                    optimized_attribute.format,
-                    1.0f
+                    optimized_attribute.format
                 );
             }
         }

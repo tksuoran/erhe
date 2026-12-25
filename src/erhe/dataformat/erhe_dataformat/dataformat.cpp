@@ -4,8 +4,11 @@
 #include <glm/gtc/packing.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
+#include <optional>
+#include <utility>
 
 namespace erhe::dataformat {
 
@@ -1106,17 +1109,106 @@ auto get_unsigned_integer_format(const Format format) -> Format
     }
 }
 
-auto get_float_format(const Format format) -> Format
+namespace {
+
+// Reads component_count values of type Source (at any alignment) into the first elements of values.
+template <typename Source, typename Value, typename To_value>
+void read_components(const void* src, const std::size_t component_count, Value (&values)[4], const To_value to_value)
 {
-    const std::size_t component_count = get_component_count(format);
-    switch (component_count) {
-        case 1:  return Format::format_32_scalar_float;
-        case 2:  return Format::format_32_vec2_float;
-        case 3:  return Format::format_32_vec2_float;
-        case 4:  return Format::format_32_vec4_float;
-        default: return Format::format_undefined;
+    const std::uint8_t* const bytes = static_cast<const std::uint8_t*>(src);
+    for (std::size_t i = 0; i < component_count; ++i) {
+        Source component{};
+        memcpy(&component, bytes + (i * sizeof(Source)), sizeof(Source));
+        values[i] = to_value(component);
     }
 }
+
+template <typename Source, typename Value>
+void read_components(const void* src, const std::size_t component_count, Value (&values)[4])
+{
+    read_components<Source>(src, component_count, values, [](const Source component) { return static_cast<Value>(component); });
+}
+
+[[nodiscard]] auto srgb8_to_linear(const std::uint8_t v) -> float
+{
+    return srgb_to_linear(unorm8_to_float(v));
+}
+
+[[nodiscard]] auto read_packed(const void* src) -> std::uint32_t
+{
+    std::uint32_t packed{0};
+    memcpy(&packed, src, sizeof(packed));
+    return packed;
+}
+
+// Two's complement value of the low bit_count bits.
+[[nodiscard]] auto sign_extend(const std::uint32_t bits, const std::uint32_t bit_count) -> std::int32_t
+{
+    const std::uint32_t sign_bit = 1u << (bit_count - 1u);
+    const std::uint32_t value    = bits & ((1u << bit_count) - 1u);
+    return static_cast<std::int32_t>(value ^ sign_bit) - static_cast<std::int32_t>(sign_bit);
+}
+
+// NaN is 0, a value outside the range is its nearest end; the plain cast is undefined for both.
+template <typename Integer>
+[[nodiscard]] auto float_to_integer(const float v) -> Integer
+{
+    if (std::isnan(v)) {
+        return Integer{0};
+    }
+    const double lowest  = static_cast<double>(std::numeric_limits<Integer>::lowest());
+    const double highest = static_cast<double>(std::numeric_limits<Integer>::max());
+    return static_cast<Integer>(std::clamp(static_cast<double>(v), lowest, highest));
+}
+
+class Value_range
+{
+public:
+    float lowest {0.0f};
+    float highest{0.0f};
+};
+
+// The values an 8 or 16 bit integer format holds; empty for every other format.
+[[nodiscard]] auto get_value_range(const Format format) -> std::optional<Value_range>
+{
+    switch (format) {
+        case Format::format_8_scalar_unorm:
+        case Format::format_8_vec2_unorm:
+        case Format::format_8_vec3_unorm:
+        case Format::format_8_vec4_unorm:
+        case Format::format_16_scalar_unorm:
+        case Format::format_16_vec2_unorm:
+        case Format::format_16_vec3_unorm:
+        case Format::format_16_vec4_unorm: return Value_range{0.0f, 1.0f};
+        case Format::format_8_scalar_snorm:
+        case Format::format_8_vec2_snorm:
+        case Format::format_8_vec3_snorm:
+        case Format::format_8_vec4_snorm:
+        case Format::format_16_scalar_snorm:
+        case Format::format_16_vec2_snorm:
+        case Format::format_16_vec3_snorm:
+        case Format::format_16_vec4_snorm: return Value_range{-1.0f, 1.0f};
+        case Format::format_8_scalar_uint:
+        case Format::format_8_vec2_uint:
+        case Format::format_8_vec3_uint:
+        case Format::format_8_vec4_uint:   return Value_range{0.0f, 255.0f};
+        case Format::format_8_scalar_sint:
+        case Format::format_8_vec2_sint:
+        case Format::format_8_vec3_sint:
+        case Format::format_8_vec4_sint:   return Value_range{-128.0f, 127.0f};
+        case Format::format_16_scalar_uint:
+        case Format::format_16_vec2_uint:
+        case Format::format_16_vec3_uint:
+        case Format::format_16_vec4_uint:  return Value_range{0.0f, 65535.0f};
+        case Format::format_16_scalar_sint:
+        case Format::format_16_vec2_sint:
+        case Format::format_16_vec3_sint:
+        case Format::format_16_vec4_sint:  return Value_range{-32768.0f, 32767.0f};
+        default:                           return {};
+    }
+}
+
+} // anonymous namespace
 
 void convert(const void* src, const Format src_format, void* dst, const Format dst_format, const float scale)
 {
@@ -1137,352 +1229,156 @@ void convert(const void* src, const Format src_format, void* dst, const Format d
     const Format_kind src_kind    = get_format_kind(src_format);
     const Format_kind dst_kind    = get_format_kind(dst_format);
     switch (src_format) {
-        case Format::format_8_scalar_sint: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            ui_value[0] = i_src[0];
-            break;
-        }
-        case Format::format_8_vec2_sint: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            ui_value[0] = i_src[0];
-            ui_value[1] = i_src[1];
-            break;
-        }
-        case Format::format_8_vec3_sint: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            i_value[0] = i_src[0];
-            i_value[1] = i_src[1];
-            i_value[2] = i_src[2];
-            break;
-        }
-        case Format::format_8_vec4_sint: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            i_value[0] = i_src[0];
-            i_value[1] = i_src[1];
-            i_value[2] = i_src[2];
-            i_value[3] = i_src[3];
-            break;
-        }
+        case Format::format_8_scalar_sint:       read_components<std::int8_t>(src, 1, i_value); break;
+        case Format::format_8_vec2_sint:         read_components<std::int8_t>(src, 2, i_value); break;
+        case Format::format_8_vec3_sint:         read_components<std::int8_t>(src, 3, i_value); break;
+        case Format::format_8_vec4_sint:         read_components<std::int8_t>(src, 4, i_value); break;
 
-        case Format::format_8_scalar_snorm: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            f_value[0] = snorm8_to_float(i_src[0]);
-            f_value[1] = snorm8_to_float(i_src[1]);
-            break;
-        }
-        case Format::format_8_vec2_snorm: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            f_value[0] = snorm8_to_float(i_src[0]);
-            f_value[1] = snorm8_to_float(i_src[1]);
-            break;
-        }
-        case Format::format_8_vec3_snorm: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            f_value[0] = snorm8_to_float(i_src[0]);
-            f_value[1] = snorm8_to_float(i_src[1]);
-            f_value[2] = snorm8_to_float(i_src[2]);
-            break;
-        }
-        case Format::format_8_vec4_snorm: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            f_value[0] = snorm8_to_float(i_src[0]);
-            f_value[1] = snorm8_to_float(i_src[1]);
-            f_value[2] = snorm8_to_float(i_src[2]);
-            f_value[3] = snorm8_to_float(i_src[3]);
-            break;
-        }
+        case Format::format_8_scalar_uint:       read_components<std::uint8_t>(src, 1, ui_value); break;
+        case Format::format_8_vec2_uint:         read_components<std::uint8_t>(src, 2, ui_value); break;
+        case Format::format_8_vec3_uint:         read_components<std::uint8_t>(src, 3, ui_value); break;
+        case Format::format_8_vec4_uint:         read_components<std::uint8_t>(src, 4, ui_value); break;
 
-        case Format::format_8_scalar_uint: {
-            const uint8_t* ui_src = reinterpret_cast<const uint8_t*>(src);
-            ui_value[0] = ui_src[0];
-            break;
-        }
-        case Format::format_8_vec2_uint: {
-            const uint8_t* ui_src = reinterpret_cast<const uint8_t*>(src);
-            ui_value[0] = ui_src[0];
-            ui_value[1] = ui_src[1];
-            break;
-        }
-        case Format::format_8_vec3_uint: {
-            const uint8_t* ui_src = reinterpret_cast<const uint8_t*>(src);
-            ui_value[0] = ui_src[0];
-            ui_value[1] = ui_src[1];
-            ui_value[2] = ui_src[2];
-            break;
-        }
-        case Format::format_8_vec4_uint: {
-            const uint8_t* ui_src = reinterpret_cast<const uint8_t*>(src);
-            ui_value[0] = ui_src[0];
-            ui_value[1] = ui_src[1];
-            ui_value[2] = ui_src[2];
-            ui_value[3] = ui_src[3];
-            break;
-        }
+        case Format::format_8_scalar_snorm:      read_components<std::int8_t>(src, 1, f_value, snorm8_to_float); break;
+        case Format::format_8_vec2_snorm:        read_components<std::int8_t>(src, 2, f_value, snorm8_to_float); break;
+        case Format::format_8_vec3_snorm:        read_components<std::int8_t>(src, 3, f_value, snorm8_to_float); break;
+        case Format::format_8_vec4_snorm:        read_components<std::int8_t>(src, 4, f_value, snorm8_to_float); break;
 
-        case Format::format_8_scalar_srgb: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            f_value[0] = srgb_to_linear(snorm8_to_float(i_src[0]));
-            f_value[1] = srgb_to_linear(snorm8_to_float(i_src[1]));
-            break;
-        }
-        case Format::format_8_vec2_srgb: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            f_value[0] = srgb_to_linear(snorm8_to_float(i_src[0]));
-            f_value[1] = srgb_to_linear(snorm8_to_float(i_src[1]));
-            break;
-        }
-        case Format::format_8_vec3_srgb: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            f_value[0] = srgb_to_linear(snorm8_to_float(i_src[0]));
-            f_value[1] = srgb_to_linear(snorm8_to_float(i_src[1]));
-            f_value[2] = srgb_to_linear(snorm8_to_float(i_src[2]));
-            break;
-        }
-        case Format::format_8_vec4_srgb: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            f_value[0] = srgb_to_linear(snorm8_to_float(i_src[0]));
-            f_value[1] = srgb_to_linear(snorm8_to_float(i_src[1]));
-            f_value[2] = srgb_to_linear(snorm8_to_float(i_src[2]));
-            f_value[3] = snorm8_to_float(i_src[3]);
-            break;
-        }
+        case Format::format_8_scalar_unorm:      read_components<std::uint8_t>(src, 1, f_value, unorm8_to_float); break;
+        case Format::format_8_vec2_unorm:        read_components<std::uint8_t>(src, 2, f_value, unorm8_to_float); break;
+        case Format::format_8_vec3_unorm:        read_components<std::uint8_t>(src, 3, f_value, unorm8_to_float); break;
+        case Format::format_8_vec4_unorm:        read_components<std::uint8_t>(src, 4, f_value, unorm8_to_float); break;
+
+        case Format::format_8_scalar_sscaled:    read_components<std::int8_t>(src, 1, f_value); break;
+        case Format::format_8_vec2_sscaled:      read_components<std::int8_t>(src, 2, f_value); break;
+        case Format::format_8_vec3_sscaled:      read_components<std::int8_t>(src, 3, f_value); break;
+        case Format::format_8_vec4_sscaled:      read_components<std::int8_t>(src, 4, f_value); break;
+
+        case Format::format_8_scalar_uscaled:    read_components<std::uint8_t>(src, 1, f_value); break;
+        case Format::format_8_vec2_uscaled:      read_components<std::uint8_t>(src, 2, f_value); break;
+        case Format::format_8_vec3_uscaled:      read_components<std::uint8_t>(src, 3, f_value); break;
+        case Format::format_8_vec4_uscaled:      read_components<std::uint8_t>(src, 4, f_value); break;
+
+        case Format::format_8_scalar_srgb:       read_components<std::uint8_t>(src, 1, f_value, srgb8_to_linear); break;
+        case Format::format_8_vec2_srgb:         read_components<std::uint8_t>(src, 2, f_value, srgb8_to_linear); break;
+        case Format::format_8_vec3_srgb:         read_components<std::uint8_t>(src, 3, f_value, srgb8_to_linear); break;
+        case Format::format_8_vec4_srgb:
         case Format::format_8_vec4_bgra_srgb: {
-            const int8_t* i_src = reinterpret_cast<const int8_t*>(src);
-            f_value[0] = srgb_to_linear(snorm8_to_float(i_src[2]));
-            f_value[1] = srgb_to_linear(snorm8_to_float(i_src[1]));
-            f_value[2] = srgb_to_linear(snorm8_to_float(i_src[0]));
-            f_value[3] = snorm8_to_float(i_src[3]);
+            std::uint8_t rgba[4];
+            memcpy(&rgba[0], src, sizeof(rgba));
+            if (src_format == Format::format_8_vec4_bgra_srgb) {
+                std::swap(rgba[0], rgba[2]);
+            }
+            f_value[0] = srgb8_to_linear(rgba[0]);
+            f_value[1] = srgb8_to_linear(rgba[1]);
+            f_value[2] = srgb8_to_linear(rgba[2]);
+            f_value[3] = unorm8_to_float(rgba[3]);
             break;
         }
         case Format::format_8_vec4_bgra_unorm: {
-            const uint8_t* ui_src = reinterpret_cast<const uint8_t*>(src);
-            f_value[0] = unorm8_to_float(ui_src[2]);
-            f_value[1] = unorm8_to_float(ui_src[1]);
-            f_value[2] = unorm8_to_float(ui_src[0]);
-            f_value[3] = unorm8_to_float(ui_src[3]);
+            read_components<std::uint8_t>(src, 4, f_value, unorm8_to_float);
+            std::swap(f_value[0], f_value[2]);
             break;
         }
 
-        case Format::format_8_scalar_unorm: {
-            const uint8_t* ui_src = reinterpret_cast<const uint8_t*>(src);
-            f_value[0] = unorm8_to_float(ui_src[0]);
-            f_value[1] = unorm8_to_float(ui_src[1]);
+        case Format::format_16_scalar_sint:      read_components<std::int16_t>(src, 1, i_value); break;
+        case Format::format_16_vec2_sint:        read_components<std::int16_t>(src, 2, i_value); break;
+        case Format::format_16_vec3_sint:        read_components<std::int16_t>(src, 3, i_value); break;
+        case Format::format_16_vec4_sint:        read_components<std::int16_t>(src, 4, i_value); break;
+
+        case Format::format_16_scalar_uint:      read_components<std::uint16_t>(src, 1, ui_value); break;
+        case Format::format_16_vec2_uint:        read_components<std::uint16_t>(src, 2, ui_value); break;
+        case Format::format_16_vec3_uint:        read_components<std::uint16_t>(src, 3, ui_value); break;
+        case Format::format_16_vec4_uint:        read_components<std::uint16_t>(src, 4, ui_value); break;
+
+        case Format::format_16_scalar_snorm:     read_components<std::int16_t>(src, 1, f_value, snorm16_to_float); break;
+        case Format::format_16_vec2_snorm:       read_components<std::int16_t>(src, 2, f_value, snorm16_to_float); break;
+        case Format::format_16_vec3_snorm:       read_components<std::int16_t>(src, 3, f_value, snorm16_to_float); break;
+        case Format::format_16_vec4_snorm:       read_components<std::int16_t>(src, 4, f_value, snorm16_to_float); break;
+
+        case Format::format_16_scalar_unorm:     read_components<std::uint16_t>(src, 1, f_value, unorm16_to_float); break;
+        case Format::format_16_vec2_unorm:       read_components<std::uint16_t>(src, 2, f_value, unorm16_to_float); break;
+        case Format::format_16_vec3_unorm:       read_components<std::uint16_t>(src, 3, f_value, unorm16_to_float); break;
+        case Format::format_16_vec4_unorm:       read_components<std::uint16_t>(src, 4, f_value, unorm16_to_float); break;
+
+        case Format::format_16_scalar_sscaled:   read_components<std::int16_t>(src, 1, f_value); break;
+        case Format::format_16_vec2_sscaled:     read_components<std::int16_t>(src, 2, f_value); break;
+        case Format::format_16_vec3_sscaled:     read_components<std::int16_t>(src, 3, f_value); break;
+        case Format::format_16_vec4_sscaled:     read_components<std::int16_t>(src, 4, f_value); break;
+
+        case Format::format_16_scalar_uscaled:   read_components<std::uint16_t>(src, 1, f_value); break;
+        case Format::format_16_vec2_uscaled:     read_components<std::uint16_t>(src, 2, f_value); break;
+        case Format::format_16_vec3_uscaled:     read_components<std::uint16_t>(src, 3, f_value); break;
+        case Format::format_16_vec4_uscaled:     read_components<std::uint16_t>(src, 4, f_value); break;
+
+        case Format::format_16_scalar_float:     read_components<std::uint16_t>(src, 1, f_value, glm::unpackHalf1x16); break;
+        case Format::format_16_vec2_float:       read_components<std::uint16_t>(src, 2, f_value, glm::unpackHalf1x16); break;
+        case Format::format_16_vec3_float:       read_components<std::uint16_t>(src, 3, f_value, glm::unpackHalf1x16); break;
+        case Format::format_16_vec4_float:       read_components<std::uint16_t>(src, 4, f_value, glm::unpackHalf1x16); break;
+
+        case Format::format_32_scalar_float:     read_components<float>(src, 1, f_value); break;
+        case Format::format_32_vec2_float:       read_components<float>(src, 2, f_value); break;
+        case Format::format_32_vec3_float:       read_components<float>(src, 3, f_value); break;
+        case Format::format_32_vec4_float:       read_components<float>(src, 4, f_value); break;
+
+        case Format::format_32_scalar_sint:      read_components<std::int32_t>(src, 1, i_value); break;
+        case Format::format_32_vec2_sint:        read_components<std::int32_t>(src, 2, i_value); break;
+        case Format::format_32_vec3_sint:        read_components<std::int32_t>(src, 3, i_value); break;
+        case Format::format_32_vec4_sint:        read_components<std::int32_t>(src, 4, i_value); break;
+
+        case Format::format_32_scalar_uint:      read_components<std::uint32_t>(src, 1, ui_value); break;
+        case Format::format_32_vec2_uint:        read_components<std::uint32_t>(src, 2, ui_value); break;
+        case Format::format_32_vec3_uint:        read_components<std::uint32_t>(src, 3, ui_value); break;
+        case Format::format_32_vec4_uint:        read_components<std::uint32_t>(src, 4, ui_value); break;
+
+        case Format::format_packed1010102_vec4_unorm:
+        case Format::format_packed1010102_vec4_bgra_unorm: {
+            const glm::vec4 value = glm::unpackUnorm3x10_1x2(read_packed(src));
+            f_value[0] = value.x;
+            f_value[1] = value.y;
+            f_value[2] = value.z;
+            f_value[3] = value.w;
+            if (src_format == Format::format_packed1010102_vec4_bgra_unorm) {
+                std::swap(f_value[0], f_value[2]);
+            }
             break;
         }
-        case Format::format_8_vec2_unorm: {
-            const uint8_t* ui_src = reinterpret_cast<const uint8_t*>(src);
-            f_value[0] = unorm8_to_float(ui_src[0]);
-            f_value[1] = unorm8_to_float(ui_src[1]);
+        case Format::format_packed1010102_vec4_snorm: {
+            const glm::vec4 value = glm::unpackSnorm3x10_1x2(read_packed(src));
+            f_value[0] = value.x;
+            f_value[1] = value.y;
+            f_value[2] = value.z;
+            f_value[3] = value.w;
             break;
         }
-        case Format::format_8_vec3_unorm: {
-            const uint8_t* ui_src = reinterpret_cast<const uint8_t*>(src);
-            f_value[0] = unorm8_to_float(ui_src[0]);
-            f_value[1] = unorm8_to_float(ui_src[1]);
-            f_value[2] = unorm8_to_float(ui_src[2]);
+        case Format::format_packed1010102_vec4_uint: {
+            const std::uint32_t packed = read_packed(src);
+            ui_value[0] = (packed      ) & 0x3ffu;
+            ui_value[1] = (packed >> 10) & 0x3ffu;
+            ui_value[2] = (packed >> 20) & 0x3ffu;
+            ui_value[3] = (packed >> 30);
             break;
         }
-        case Format::format_8_vec4_unorm: {
-            const uint8_t* ui_src = reinterpret_cast<const uint8_t*>(src);
-            f_value[0] = unorm8_to_float(ui_src[0]);
-            f_value[1] = unorm8_to_float(ui_src[1]);
-            f_value[2] = unorm8_to_float(ui_src[2]);
-            f_value[3] = unorm8_to_float(ui_src[3]);
+        case Format::format_packed1010102_vec4_sint: {
+            const std::uint32_t packed = read_packed(src);
+            i_value[0] = sign_extend(packed,       10);
+            i_value[1] = sign_extend(packed >> 10, 10);
+            i_value[2] = sign_extend(packed >> 20, 10);
+            i_value[3] = sign_extend(packed >> 30,  2);
+            break;
+        }
+        case Format::format_packed111110_vec3_unorm: {
+            // Unsigned small floats, as the write below stores them.
+            const glm::vec3 value = glm::unpackF2x11_1x10(read_packed(src));
+            f_value[0] = value.x;
+            f_value[1] = value.y;
+            f_value[2] = value.z;
             break;
         }
 
-        case Format::format_16_scalar_sint: {
-            const int16_t* i_src = reinterpret_cast<const int16_t*>(src);
-            i_value[0] = i_src[0];
-            break;
-        }
-        case Format::format_16_vec2_sint: {
-            const int16_t* i_src = reinterpret_cast<const int16_t*>(src);
-            i_value[0] = i_src[0];
-            i_value[1] = i_src[1];
-            break;
-        }
-        case Format::format_16_vec3_sint: {
-            const int16_t* i_src = reinterpret_cast<const int16_t*>(src);
-            i_value[0] = i_src[0];
-            i_value[1] = i_src[1];
-            i_value[2] = i_src[2];
-            break;
-        }
-        case Format::format_16_vec4_sint: {
-            const int16_t* i_src = reinterpret_cast<const int16_t*>(src);
-            i_value[0] = i_src[0];
-            i_value[1] = i_src[1];
-            i_value[2] = i_src[2];
-            i_value[3] = i_src[3];
-            break;
-        }
-
-        case Format::format_16_scalar_snorm: {
-            const int16_t* i_src = reinterpret_cast<const int16_t*>(src);
-            f_value[0] = snorm16_to_float(i_src[0]);
-            break;
-        }
-        case Format::format_16_vec2_snorm: {
-            const int16_t* i_src = reinterpret_cast<const int16_t*>(src);
-            f_value[0] = snorm16_to_float(i_src[0]);
-            f_value[1] = snorm16_to_float(i_src[1]);
-            break;
-        }
-        case Format::format_16_vec3_snorm: {
-            const int16_t* i_src = reinterpret_cast<const int16_t*>(src);
-            f_value[0] = snorm16_to_float(i_src[0]);
-            f_value[1] = snorm16_to_float(i_src[1]);
-            f_value[2] = snorm16_to_float(i_src[2]);
-            break;
-        }
-        case Format::format_16_vec4_snorm: {
-            const int16_t* i_src = reinterpret_cast<const int16_t*>(src);
-            f_value[0] = snorm16_to_float(i_src[0]);
-            f_value[1] = snorm16_to_float(i_src[1]);
-            f_value[2] = snorm16_to_float(i_src[2]);
-            f_value[3] = snorm16_to_float(i_src[3]);
-            break;
-        }
-
-        case Format::format_16_scalar_uint: {
-            const uint16_t* ui_src = reinterpret_cast<const uint16_t*>(src);
-            ui_value[0] = ui_src[0];
-            break;
-        }
-        case Format::format_16_vec2_uint: {
-            const uint16_t* ui_src = reinterpret_cast<const uint16_t*>(src);
-            ui_value[0] = ui_src[0];
-            ui_value[1] = ui_src[1];
-            break;
-        }
-        case Format::format_16_vec3_uint: {
-            const uint16_t* ui_src = reinterpret_cast<const uint16_t*>(src);
-            ui_value[0] = ui_src[0];
-            ui_value[1] = ui_src[1];
-            ui_value[2] = ui_src[2];
-            break;
-        }
-        case Format::format_16_vec4_uint: {
-            const uint16_t* ui_src = reinterpret_cast<const uint16_t*>(src);
-            ui_value[0] = ui_src[0];
-            ui_value[1] = ui_src[1];
-            ui_value[2] = ui_src[2];
-            ui_value[3] = ui_src[3];
-            break;
-        }
-
-        case Format::format_16_scalar_unorm: {
-            const uint16_t* ui_src = reinterpret_cast<const uint16_t*>(src);
-            f_value[0] = unorm16_to_float(ui_src[0]);
-            f_value[1] = unorm16_to_float(ui_src[1]);
-            break;
-        }
-        case Format::format_16_vec2_unorm: {
-            const uint16_t* ui_src = reinterpret_cast<const uint16_t*>(src);
-            f_value[0] = unorm16_to_float(ui_src[0]);
-            f_value[1] = unorm16_to_float(ui_src[1]);
-            break;
-        }
-        case Format::format_16_vec3_unorm: {
-            const uint16_t* ui_src = reinterpret_cast<const uint16_t*>(src);
-            f_value[0] = unorm16_to_float(ui_src[0]);
-            f_value[1] = unorm16_to_float(ui_src[1]);
-            f_value[2] = unorm16_to_float(ui_src[2]);
-            break;
-        }
-        case Format::format_16_vec4_unorm: {
-            const uint16_t* ui_src = reinterpret_cast<const uint16_t*>(src);
-            f_value[0] = unorm16_to_float(ui_src[0]);
-            f_value[1] = unorm16_to_float(ui_src[1]);
-            f_value[2] = unorm16_to_float(ui_src[2]);
-            f_value[3] = unorm16_to_float(ui_src[3]);
-            break;
-        }
-
-        case Format::format_32_scalar_float: {
-            const float* f_src = reinterpret_cast<const float*>(src);
-            f_value[0] = f_src[0];
-            break;
-        }
-        case Format::format_32_vec2_float: {
-            const float* f_src = reinterpret_cast<const float*>(src);
-            f_value[0] = f_src[0];
-            f_value[1] = f_src[1];
-            break;
-        }
-        case Format::format_32_vec3_float: {
-            const float* f_src = reinterpret_cast<const float*>(src);
-            f_value[0] = f_src[0];
-            f_value[1] = f_src[1];
-            f_value[2] = f_src[2];
-            break;
-        }
-        case Format::format_32_vec4_float: {
-            const float* f_src = reinterpret_cast<const float*>(src);
-            f_value[0] = f_src[0];
-            f_value[1] = f_src[1];
-            f_value[2] = f_src[2];
-            f_value[3] = f_src[3];
-            break;
-        }
-
-        case Format::format_32_scalar_sint: {
-            const int32_t* i_src = reinterpret_cast<const int32_t*>(src);
-            i_value[0] = i_src[0];
-            break;
-        }
-        case Format::format_32_vec2_sint: {
-            const int32_t* i_src = reinterpret_cast<const int32_t*>(src);
-            i_value[0] = i_src[0];
-            i_value[1] = i_src[1];
-            break;
-        }
-        case Format::format_32_vec3_sint: {
-            const int32_t* i_src = reinterpret_cast<const int32_t*>(src);
-            i_value[0] = i_src[0];
-            i_value[1] = i_src[1];
-            i_value[2] = i_src[2];
-            break;
-        }
-        case Format::format_32_vec4_sint: {
-            const int32_t* i_src = reinterpret_cast<const int32_t*>(src);
-            i_value[0] = i_src[0];
-            i_value[1] = i_src[1];
-            i_value[2] = i_src[2];
-            i_value[3] = i_src[3];
-            break;
-        }
-
-        case Format::format_32_scalar_uint: {
-            const uint32_t* ui_src = reinterpret_cast<const uint32_t*>(src);
-            ui_value[0] = ui_src[0];
-            break;
-        }
-        case Format::format_32_vec2_uint: {
-            const uint32_t* ui_src = reinterpret_cast<const uint32_t*>(src);
-            ui_value[0] = ui_src[0];
-            ui_value[1] = ui_src[1];
-            break;
-        }
-        case Format::format_32_vec3_uint: {
-            const uint32_t* ui_src = reinterpret_cast<const uint32_t*>(src);
-            ui_value[0] = ui_src[0];
-            ui_value[1] = ui_src[1];
-            ui_value[2] = ui_src[2];
-            break;
-        }
-        case Format::format_32_vec4_uint: {
-            const uint32_t* ui_src = reinterpret_cast<const uint32_t*>(src);
-            ui_value[0] = ui_src[0];
-            ui_value[1] = ui_src[1];
-            ui_value[2] = ui_src[2];
-            ui_value[3] = ui_src[3];
-            break;
-        }
-
+        // Undefined, block-compressed and depth / stencil formats have no components to read.
         default: {
-            ERHE_FATAL("Unsupported path in convert()");
+            ERHE_FATAL("convert(): %s is not a source format", c_str(src_format));
         }
     }
 
@@ -1517,10 +1413,10 @@ void convert(const void* src, const Format src_format, void* dst, const Format d
         case Format_kind::format_kind_signed_integer: {
             switch (src_kind) {
                 case Format_kind::format_kind_float: {
-                    i_value[0] = static_cast<int32_t>(f_value[0]);
-                    i_value[1] = static_cast<int32_t>(f_value[1]);
-                    i_value[2] = static_cast<int32_t>(f_value[2]);
-                    i_value[3] = static_cast<int32_t>(f_value[3]);
+                    i_value[0] = float_to_integer<int32_t>(f_value[0]);
+                    i_value[1] = float_to_integer<int32_t>(f_value[1]);
+                    i_value[2] = float_to_integer<int32_t>(f_value[2]);
+                    i_value[3] = float_to_integer<int32_t>(f_value[3]);
                     break;
                 }
                 case Format_kind::format_kind_signed_integer: {
@@ -1544,10 +1440,10 @@ void convert(const void* src, const Format src_format, void* dst, const Format d
         case Format_kind::format_kind_unsigned_integer: {
             switch (src_kind) {
                 case Format_kind::format_kind_float: {
-                    ui_value[0] = static_cast<uint32_t>(f_value[0]);
-                    ui_value[1] = static_cast<uint32_t>(f_value[1]);
-                    ui_value[2] = static_cast<uint32_t>(f_value[2]);
-                    ui_value[3] = static_cast<uint32_t>(f_value[3]);
+                    ui_value[0] = float_to_integer<uint32_t>(f_value[0]);
+                    ui_value[1] = float_to_integer<uint32_t>(f_value[1]);
+                    ui_value[2] = float_to_integer<uint32_t>(f_value[2]);
+                    ui_value[3] = float_to_integer<uint32_t>(f_value[3]);
                     break;
                 }
                 case Format_kind::format_kind_signed_integer: {
@@ -1626,15 +1522,15 @@ void convert(const void* src, const Format src_format, void* dst, const Format d
         }
 
         case Format::format_8_scalar_uint: {
-            ERHE_VERIFY(i_value[0] <= std::numeric_limits<uint8_t>::max());
+            ERHE_VERIFY(ui_value[0] <= std::numeric_limits<uint8_t>::max());
             uint8_t ui[1];
             ui[0] = static_cast<uint8_t>(ui_value[0]);
             memcpy(dst, &ui[0], 1 * sizeof(uint8_t));
             break;
         }
         case Format::format_8_vec2_uint: {
-            ERHE_VERIFY(i_value[0] <= std::numeric_limits<uint8_t>::max());
-            ERHE_VERIFY(i_value[1] <= std::numeric_limits<uint8_t>::max());
+            ERHE_VERIFY(ui_value[0] <= std::numeric_limits<uint8_t>::max());
+            ERHE_VERIFY(ui_value[1] <= std::numeric_limits<uint8_t>::max());
             uint8_t ui[2];
             ui[0] = static_cast<uint8_t>(ui_value[0]);
             ui[1] = static_cast<uint8_t>(ui_value[1]);
@@ -1643,9 +1539,9 @@ void convert(const void* src, const Format src_format, void* dst, const Format d
         }
         case Format::format_8_vec3_uint:
         {
-            ERHE_VERIFY(i_value[0] <= std::numeric_limits<uint8_t>::max());
-            ERHE_VERIFY(i_value[1] <= std::numeric_limits<uint8_t>::max());
-            ERHE_VERIFY(i_value[2] <= std::numeric_limits<uint8_t>::max());
+            ERHE_VERIFY(ui_value[0] <= std::numeric_limits<uint8_t>::max());
+            ERHE_VERIFY(ui_value[1] <= std::numeric_limits<uint8_t>::max());
+            ERHE_VERIFY(ui_value[2] <= std::numeric_limits<uint8_t>::max());
             uint8_t ui[3];
             ui[0] = static_cast<uint8_t>(ui_value[0]);
             ui[1] = static_cast<uint8_t>(ui_value[1]);
@@ -1655,10 +1551,10 @@ void convert(const void* src, const Format src_format, void* dst, const Format d
         }
         case Format::format_8_vec4_uint:
         {
-            ERHE_VERIFY(i_value[0] <= std::numeric_limits<uint8_t>::max());
-            ERHE_VERIFY(i_value[1] <= std::numeric_limits<uint8_t>::max());
-            ERHE_VERIFY(i_value[2] <= std::numeric_limits<uint8_t>::max());
-            ERHE_VERIFY(i_value[3] <= std::numeric_limits<uint8_t>::max());
+            ERHE_VERIFY(ui_value[0] <= std::numeric_limits<uint8_t>::max());
+            ERHE_VERIFY(ui_value[1] <= std::numeric_limits<uint8_t>::max());
+            ERHE_VERIFY(ui_value[2] <= std::numeric_limits<uint8_t>::max());
+            ERHE_VERIFY(ui_value[3] <= std::numeric_limits<uint8_t>::max());
             uint8_t ui[4];
             ui[0] = static_cast<uint8_t>(ui_value[0]);
             ui[1] = static_cast<uint8_t>(ui_value[1]);
@@ -2183,6 +2079,21 @@ void convert(const void* src, const Format src_format, void* dst, const Format d
             break;
         }
     }
+}
+
+void convert_clamped(const void* src, const Format src_format, void* dst, const Format dst_format)
+{
+    const std::optional<Value_range> range = get_value_range(dst_format);
+    if ((src == nullptr) || (src_format == dst_format) || !range.has_value()) {
+        convert(src, src_format, dst, dst_format, 1.0f);
+        return;
+    }
+    float value[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    convert(src, src_format, &value[0], Format::format_32_vec4_float, 1.0f);
+    for (float& component : value) {
+        component = std::isnan(component) ? 0.0f : std::clamp(component, range->lowest, range->highest);
+    }
+    convert(&value[0], Format::format_32_vec4_float, dst, dst_format, 1.0f);
 }
 
 } // namespace erhe::dataformat

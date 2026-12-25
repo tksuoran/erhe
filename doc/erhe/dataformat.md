@@ -22,7 +22,8 @@ provides vertex format descriptions for building vertex attribute layouts.
 
 ## Public API
 - `get_format_size_bytes(format)` / `get_component_count(format)` -- Query format properties.
-- `convert(src, src_format, dst, dst_format, scale)` -- Convert between formats.
+- `convert(src, src_format, dst, dst_format, scale)` -- Convert one element between formats. The source is any format with components, at any alignment: integers of 8, 16 and 32 bits, normalized, scaled and sRGB (alpha is linear) formats, 16 and 32 bit floats, the packed 1010102 formats and packed 111110. A component that the source does not have is 0. A float outside a 32 bit integer range becomes its nearest end and NaN 0. Undefined, block-compressed and depth / stencil sources are fatal, and so is a value that an 8 or 16 bit destination cannot hold. Tests: `src/erhe/dataformat/test/test_convert.cpp`.
+- `convert_clamped(src, src_format, dst, dst_format)` -- `convert()` for values that come from a file: they are limited to the range of an 8 or 16 bit integer destination, NaN becomes 0.
 - `float_to_snorm16()` / `pack_unorm4x8()` / etc. -- Packing/conversion utilities.
 - `srgb_to_linear()` / `linear_rgb_to_srgb()` -- Color space conversions.
 - `Vertex_format::find_attribute(usage_type, index)` -- Look up an attribute in the format.

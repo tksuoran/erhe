@@ -2264,6 +2264,22 @@ void calculate_vertex_data_joint_bounding_boxes(
     }
 }
 
+// A soup holds the values of a file, which the sink format may not. A position is
+// encoded before it is stored, so one out of range is an error of the caller.
+void convert_attribute(
+    const uint8_t* const                      src,
+    const erhe::dataformat::Format            src_format,
+    uint8_t* const                            sink,
+    const erhe::dataformat::Vertex_attribute& sink_attribute
+)
+{
+    if (sink_attribute.usage_type == erhe::dataformat::Vertex_attribute_usage::position) {
+        erhe::dataformat::convert(src, src_format, sink, sink_attribute.format, 1.0f);
+    } else {
+        erhe::dataformat::convert_clamped(src, src_format, sink, sink_attribute.format);
+    }
+}
+
 // The soup build with the LOD levels (and their edge-line data) already in
 // `lod_indices` (empty: no chain).
 [[nodiscard]] auto build_soup_buffer_mesh(
@@ -2573,7 +2589,7 @@ void calculate_vertex_data_joint_bounding_boxes(
                         };
                         std::memcpy(sink, &quantized[0], sizeof(quantized));
                     } else {
-                        erhe::dataformat::convert(src_data, src.attribute->format, sink, sink_attribute.format, 1.0f);
+                        convert_attribute(src_data, src.attribute->format, sink, sink_attribute);
                     }
                 }
             } else if (encode_tbn) {
