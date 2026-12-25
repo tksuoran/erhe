@@ -1,4 +1,5 @@
 #include "parsers/usd.hpp"
+#include "json_read.hpp"
 #include "scene/scene_settings_defaults.hpp"
 
 #include "editor_log.hpp"
@@ -1367,7 +1368,7 @@ void insert_usd_node_graph_parameter(
     }
     const std::string& text = parameter.value;
     if (!text.empty() && ((text.front() == '{') || (text.front() == '['))) {
-        nlohmann::json parsed = nlohmann::json::parse(text, nullptr, false);
+        nlohmann::json parsed = parse_json(text);
         if (parsed.is_discarded()) {
             // A file written before a nested value traveled verbatim spells it
             // with single quotes in place of its own double quotes, which is
@@ -1375,7 +1376,7 @@ void insert_usd_node_graph_parameter(
             // text it rejects is read in the old spelling.
             std::string json_text = text;
             std::replace(json_text.begin(), json_text.end(), '\'', '\"');
-            parsed = nlohmann::json::parse(json_text, nullptr, false);
+            parsed = parse_json(json_text);
         }
         if (!parsed.is_discarded()) {
             out_parameters[parameter.name] = parsed;
@@ -1678,7 +1679,7 @@ void resolve_usd_node_graphs(
             const std::shared_ptr<Graph_texture> graph_texture = std::make_shared<Graph_texture>(record.name);
             // The graph's own node descriptors come before its nodes, which may be of their types.
             if (!record.descriptors.empty()) {
-                const nlohmann::json descriptors = nlohmann::json::parse(record.descriptors, nullptr, false);
+                const nlohmann::json descriptors = parse_json(record.descriptors);
                 Embedded_descriptor_table embedded;
                 const std::string refusal = descriptors.is_discarded()
                     ? std::string{"the text is no JSON"}
@@ -1692,7 +1693,7 @@ void resolve_usd_node_graphs(
             }
             // The group assets resolve the names their nodes use in the descriptors read above.
             if (!record.groups.empty()) {
-                const nlohmann::json groups = nlohmann::json::parse(record.groups, nullptr, false);
+                const nlohmann::json groups = parse_json(record.groups);
                 Embedded_group_table embedded_groups;
                 const std::string refusal = groups.is_discarded()
                     ? std::string{"the text is no JSON"}
@@ -1723,7 +1724,7 @@ void resolve_usd_node_graphs(
             const std::shared_ptr<Graph_mesh> graph_mesh = std::make_shared<Graph_mesh>(record.name);
             // The group assets come before the nodes, which may be instances of them.
             if (!record.groups.empty()) {
-                const nlohmann::json groups = nlohmann::json::parse(record.groups, nullptr, false);
+                const nlohmann::json groups = parse_json(record.groups);
                 Embedded_group_table embedded_groups;
                 const std::string refusal = groups.is_discarded()
                     ? std::string{"the text is no JSON"}
@@ -3057,14 +3058,17 @@ public:
     if (i == usd_data.custom_layer_data.end()) {
         return state;
     }
-    const nlohmann::json payload = nlohmann::json::parse(i->second, nullptr, false);
+    const nlohmann::json payload = parse_json(i->second);
     if (!payload.is_object()) {
         log_parsers->error("open_scene_usd: customLayerData '{}' is not a JSON object - editor defaults are used", c_usd_scene_state_key);
         return state;
     }
     if (payload.contains("ambient_light") && payload["ambient_light"].is_array() && (payload["ambient_light"].size() >= 3)) {
         for (int component = 0; component < 3; ++component) {
-            state.ambient_light[component] = payload["ambient_light"][static_cast<std::size_t>(component)].get<float>();
+            const nlohmann::json& value = payload["ambient_light"][static_cast<std::size_t>(component)];
+            if (value.is_number()) {
+                state.ambient_light[component] = value.get<float>();
+            }
         }
     }
     if (payload.contains("enable_physics") && payload["enable_physics"].is_boolean()) {
@@ -3096,9 +3100,9 @@ public:
                 continue;
             }
             Usd_graph_mesh_state graph_mesh_state{};
-            graph_mesh_state.graph_path   = entry.value("graph",        std::string{});
-            graph_mesh_state.display_node = entry.value("display_node", std::string{});
-            graph_mesh_state.ghost_node   = entry.value("ghost_node",   std::string{});
+            graph_mesh_state.graph_path   = get_json_string(entry, "graph");
+            graph_mesh_state.display_node = get_json_string(entry, "display_node");
+            graph_mesh_state.ghost_node   = get_json_string(entry, "ghost_node");
             if (entry.contains("bound_prims") && entry["bound_prims"].is_array()) {
                 for (const nlohmann::json& prim : entry["bound_prims"]) {
                     if (prim.is_string()) {
@@ -3117,9 +3121,9 @@ public:
                 continue;
             }
             Usd_library_texture texture{
-                .name = entry.value("name", std::string{}),
-                .file = entry.value("file", std::string{}),
-                .srgb = entry.value("srgb", true)
+                .name = get_json_string(entry, "name"),
+                .file = get_json_string(entry, "file"),
+                .srgb = get_json_bool(entry, "srgb", true)
             };
             if (!texture.file.empty()) {
                 state.textures.push_back(std::move(texture));

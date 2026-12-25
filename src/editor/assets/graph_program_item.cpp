@@ -1,7 +1,9 @@
 #include "assets/graph_program_item.hpp"
 
 #include "assets/item_keys.hpp"
+#include "assets/zstd_payload.hpp"
 #include "editor_log.hpp"
+#include "json_read.hpp"
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_asset_store/item_kind.hpp"
@@ -48,10 +50,17 @@ constexpr std::uint64_t c_max_module_word_count = 16u * 1024u * 1024u;
     return std::nullopt;
 }
 
-[[nodiscard]] auto parse_meta(const std::string& text, std::vector<Shader_stage_module>& out_modules) -> bool
+class Stage_size
 {
-    const nlohmann::json meta = nlohmann::json::parse(text, nullptr, false);
-    if (!meta.is_object() || !meta.contains("stages") || !meta["stages"].is_array()) {
+public:
+    Shader_type   type;
+    std::uint64_t word_count;
+};
+
+[[nodiscard]] auto parse_meta(const std::string& text, std::vector<Stage_size>& out_stages) -> bool
+{
+    const nlohmann::json meta = parse_json(text);
+    if (!meta.is_object() || !meta.contains("stages") || !meta["stages"].is_array() || (meta["stages"].size() != 2)) {
         return false;
     }
     for (const nlohmann::json& stage : meta["stages"]) {
@@ -63,9 +72,9 @@ constexpr std::uint64_t c_max_module_word_count = 16u * 1024u * 1024u;
         if (!type.has_value() || (word_count == 0) || (word_count > c_max_module_word_count)) {
             return false;
         }
-        out_modules.push_back(Shader_stage_module{.type = type.value(), .spirv = std::vector<unsigned int>(static_cast<std::size_t>(word_count))});
+        out_stages.push_back(Stage_size{.type = type.value(), .word_count = word_count});
     }
-    return out_modules.size() == 2;
+    return true;
 }
 
 } // anonymous namespace
@@ -129,29 +138,25 @@ auto read_graph_program_item(
     if (!info.has_value()) {
         return {};
     }
-    std::vector<Shader_stage_module> modules;
-    std::vector<std::uint8_t>        data;
-    bool                             valid = (info->kind == Item_kind::graph_program) && parse_meta(info->meta, modules);
-    if (valid) {
-        std::size_t word_count = 0;
-        for (const Shader_stage_module& module : modules) {
-            word_count += module.spirv.size();
-        }
-        data.resize(word_count * sizeof(unsigned int));
-        std::vector<std::uint8_t> payload(static_cast<std::size_t>(info->payload_size));
-        valid =
-            store.read_payload(key, 0, std::as_writable_bytes(std::span<std::uint8_t>{payload})) &&
-            erhe::graphics::zstd_decompress(payload, data);
+    std::vector<Stage_size>   stages;
+    std::vector<std::uint8_t> data;
+    const bool                is_known   = (info->kind == Item_kind::graph_program) && parse_meta(info->meta, stages);
+    std::uint64_t             word_count = 0;
+    for (const Stage_size& stage : stages) {
+        word_count += stage.word_count;
     }
-    if (!valid) {
+    if (!is_known || !read_zstd_payload(store, info.value(), word_count * sizeof(unsigned int), data)) {
         log_textures->warn("Texture graph program item {} of '{}' cannot be read; the program is compiled", key.to_hex(), store.get_path().string());
         return {};
     }
-    std::size_t offset = 0;
-    for (Shader_stage_module& module : modules) {
-        const std::size_t byte_count = module.spirv.size() * sizeof(unsigned int);
+    std::vector<Shader_stage_module> modules;
+    std::size_t                      offset = 0;
+    for (const Stage_size& stage : stages) {
+        Shader_stage_module module{.type = stage.type, .spirv = std::vector<unsigned int>(static_cast<std::size_t>(stage.word_count))};
+        const std::size_t   byte_count = module.spirv.size() * sizeof(unsigned int);
         std::memcpy(module.spirv.data(), data.data() + offset, byte_count);
         offset += byte_count;
+        modules.push_back(std::move(module));
     }
     return modules;
 }

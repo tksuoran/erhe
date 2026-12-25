@@ -428,6 +428,38 @@ TEST(Wrong_values, a_small_part_and_a_far_one_are_one_list)
     return described;
 }
 
+// The counts of a mesh node have a most as well as a least: a file can state any int.
+TEST(Wrong_values, a_mesh_node_makes_at_most_the_parts_of_its_limit)
+{
+    class Case
+    {
+    public:
+        std::string  type;
+        json         parameters;
+        GEO::index_t facet_count;
+    };
+    for (const Case& c : {
+        Case{"mesh_torus",  {{"major_steps", 5},     {"minor_steps", 4}},     20},
+        Case{"mesh_torus",  {{"major_steps", 65536}, {"minor_steps", 3}},     1024 * 3},
+        Case{"mesh_torus",  {{"major_steps", 3},     {"minor_steps", 65536}}, 1024 * 3},
+        Case{"mesh_sphere", {{"slices", 2000000000}, {"stacks", 2}},          1024 * 2},
+        Case{"mesh_cone",   {{"slices", 65536},      {"stacks", 1}, {"use_bottom", false}}, 1024},
+        Case{"mesh_disc",   {{"slices", 65536},      {"stacks", 2}},          1024},
+        Case{"mesh_box",    {{"subdivisions", {65536, 0, 0}}},                (4 * 257) + 2}
+    }) {
+        const std::shared_ptr<Geometry_graph_node> node = editor::make_geometry_graph_node(editor::test::get_empty_context(), c.type);
+        ASSERT_TRUE(node) << c.type;
+        node->read_parameters(c.parameters);
+        editor::Geometry_graph graph;
+        graph.register_node(node.get());
+        graph.evaluate();
+        const std::shared_ptr<erhe::geometry::Geometry> geometry = node->get_output(0).get_geometry();
+        ASSERT_TRUE(geometry) << c.type;
+        EXPECT_EQ(geometry->get_mesh().facets.nb(), c.facet_count) << c.type << " " << c.parameters.dump();
+        graph.unregister_node(node.get());
+    }
+}
+
 class Wrong_values_of : public testing::TestWithParam<std::size_t> {};
 
 TEST_P(Wrong_values_of, a_node_ends_in_a_finite_mesh_or_a_message)

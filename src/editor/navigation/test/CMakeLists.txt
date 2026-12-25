@@ -6,6 +6,7 @@ add_executable(${_target}
     # library to link against. The navigation sources need Recast, Detour,
     # glm, the executor and the editor log only.
     ${CMAKE_CURRENT_SOURCE_DIR}/../navigation_build.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../navigation_check.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../navigation_mesh.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../navigation_mesh_io.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../navigation_span_tops.cpp

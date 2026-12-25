@@ -488,6 +488,19 @@ TEST(Kit_shape_files, a_file_with_a_number_out_of_range_names_it)
     }
 }
 
+TEST(Kit_shape_files, a_file_with_values_deep_inside_each_other_is_refused)
+{
+    const std::string     asset = make_asset("basic.block").dump();
+    const Shape_directory directory;
+    Kit_shape_library     library;
+    for (const std::size_t depth : {std::size_t{10}, std::size_t{300}}) {
+        const std::string nested = "{\"unused\":" + std::string(depth, '[') + std::string(depth, ']') + ",";
+        directory.write("basic.block.json", nested + asset.substr(1));
+        const std::string refusal = load_kit_shape_file(get_empty_context(), directory.get_path() + "/basic.block.json", 1, library);
+        EXPECT_EQ(refusal.find("not valid JSON") != std::string::npos, depth > 256) << depth << ": " << refusal;
+    }
+}
+
 TEST(Json_number, a_number_is_read_where_its_type_holds_it)
 {
     constexpr double two_31 = 2147483648.0;

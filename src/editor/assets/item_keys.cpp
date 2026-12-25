@@ -1,4 +1,5 @@
 #include "assets/item_keys.hpp"
+#include "json_read.hpp"
 
 #include "erhe_asset_store/asset_store.hpp"
 #include "erhe_asset_store/item_kind.hpp"
@@ -363,8 +364,8 @@ auto make_pvs_key(const std::string_view stamp, const std::string_view meta, con
     builder.add_code_version(c_pvs_code_version);
     builder.add_format_stamp(stamp);
     // The bake's wall-clock time is no key input: an equal bake finds its item.
-    nlohmann::json meta_json = nlohmann::json::parse(meta, nullptr, false);
-    if (meta_json.is_object() && meta_json.contains("extension") && meta_json["extension"].contains("bake")) {
+    nlohmann::json meta_json = parse_json(meta);
+    if (meta_json.is_object() && meta_json.contains("extension") && meta_json["extension"].contains("bake") && meta_json["extension"]["bake"].is_object()) {
         meta_json["extension"]["bake"].erase("duration_seconds");
     }
     const std::string key_meta = meta_json.is_discarded() ? std::string{meta} : meta_json.dump();

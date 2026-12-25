@@ -125,6 +125,7 @@ add_library(${_objects} OBJECT EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/join_geometry_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/math_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_box_node.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_count.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_cone_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_disc_node.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/mesh_sphere_node.cpp

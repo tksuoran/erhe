@@ -37,6 +37,9 @@ namespace {
         return "'parameters' is not an array";
     }
     for (const nlohmann::json& entry : array) {
+        if (std::string refusal = get_texture_group_parameter_refusal(entry); !refusal.empty()) {
+            return refusal;
+        }
         Texture_group_document_parameter parameter{};
         parameter.name  = entry.value("name", std::string{});
         parameter.label = entry.value("label", parameter.name);
@@ -69,7 +72,7 @@ namespace {
                     if (!error.empty()) {
                         return fmt::format("parameter '{}': {}", parameter.name, error);
                     }
-                    value.value = value_json.value("value", nlohmann::json{});
+                    value.value = value_json.contains("value") ? value_json["value"] : nlohmann::json{};
                     configuration.values.push_back(std::move(value));
                 }
                 parameter.configurations.push_back(std::move(configuration));

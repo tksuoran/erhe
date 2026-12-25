@@ -1,9 +1,13 @@
 #include "scene/scene_settings_defaults.hpp"
 
 #include "config/generated/editor_settings_config.hpp"
+#include "json_read.hpp"
 #include "scene/generated/scene_settings.hpp"
 
 #include <nlohmann/json.hpp>
+
+#include <cstdint>
+#include <limits>
 
 namespace editor {
 
@@ -40,7 +44,7 @@ void migrate_scene_settings_json(nlohmann::json& settings)
     if (!settings.is_object()) {
         return;
     }
-    const int version = settings.value("_version", 1);
+    const std::int64_t version = find_json_integer(settings, "_version", 1, std::numeric_limits<int>::max()).value_or(1);
     if (version >= 3) {
         return;
     }
@@ -61,7 +65,7 @@ void migrate_scene_settings_json(nlohmann::json& settings)
     }
     // Scene_export_settings v1: a null lod (the editor-global lod) reads as the Lod_config defaults.
     const nlohmann::json::iterator export_settings = settings.find("export_settings");
-    if ((export_settings != settings.end()) && export_settings->is_object() && (export_settings->value("_version", 1) < 2)) {
+    if ((export_settings != settings.end()) && export_settings->is_object() && (find_json_integer(*export_settings, "_version", 1, std::numeric_limits<int>::max()).value_or(1) < 2)) {
         const nlohmann::json::iterator lod = export_settings->find("lod");
         if ((lod != export_settings->end()) && lod->is_null()) {
             export_settings->erase(lod);

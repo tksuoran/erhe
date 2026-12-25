@@ -1808,9 +1808,11 @@ staircase (`Level_kits::build_floor_generation()`,
 `Level_kits::set_parameters(node, values)` gives a placed piece new parameter
 values as one undo entry. It refuses, changing nothing, a node that is not a
 mesh carrying `Kit_piece`, values of another shape and values a parameter
-cannot take (the message names the parameter). A float parameter takes any
-finite value of its declared range's sign - above zero where the range starts
-above zero, zero or more where it starts at zero - and the declared range is
+cannot take (the message names the parameter). A float parameter takes a
+value of its declared range's sign - above zero where the range starts above
+zero, zero or more where it starts at zero - within 100 times the range
+(`limit_kit_value()`; a saved record beyond it, or an integer beyond its
+range, reads as the nearest value with a warning), and the declared range is
 where the UI's drags run (`doc/plans/level_kit_connections.md` L23); an
 integer or enum parameter keeps its range. Values equal to the piece's
 record change nothing and record no entry. Otherwise it gets the brush of the

@@ -35,6 +35,7 @@ add_executable(${_target}
     test_operation_group.cpp
     test_item_keys.cpp
     test_item_tree_state_store.cpp
+    test_json_read.cpp
     test_graph_mesh_bake_item.cpp
     test_preview_texture_size.cpp
     test_prepared_asset.cpp

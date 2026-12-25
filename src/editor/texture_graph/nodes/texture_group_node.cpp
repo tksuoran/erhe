@@ -1,4 +1,5 @@
 #include "texture_graph/nodes/texture_group_node.hpp"
+#include "json_read.hpp"
 #include "texture_graph/nodes/texture_descriptor_node.hpp"
 #include "texture_graph/graph_texture.hpp"
 #include "texture_graph/graph_texture_serialization.hpp"
@@ -76,8 +77,8 @@ public:
             return false;
         }
         Texture_group_pin_spec spec{};
-        spec.name = entry.value("name", std::string{});
-        if (!value_type_from_name(entry.value("type", std::string{}), spec.type)) {
+        spec.name = get_json_string(entry, "name");
+        if (!value_type_from_name(get_json_string(entry, "type"), spec.type)) {
             return false;
         }
         out.push_back(std::move(spec));
@@ -217,6 +218,35 @@ auto apply_texture_group_target_map(const Texture_group_target_map map, const nl
     }
 }
 
+auto get_texture_group_parameter_refusal(const nlohmann::json& entry) -> std::string
+{
+    const auto is_text_or_missing = [](const nlohmann::json& object, const char* const key) -> bool {
+        const nlohmann::json* const value = find_json(object, key);
+        return (value == nullptr) || value->is_string();
+    };
+    if (!entry.is_object()) {
+        return "an entry of 'parameters' is not an object";
+    }
+    if (!is_text_or_missing(entry, "name") || !is_text_or_missing(entry, "label")) {
+        return "the name or label of a parameter is not a text";
+    }
+    const std::string           name           = get_json_string(entry, "name");
+    const nlohmann::json* const configurations = find_json(entry, "configurations");
+    if (entry.contains("targets") || (configurations == nullptr) || !configurations->is_array()) {
+        return {};
+    }
+    if (entry.contains("default") && !find_json_integer(entry, "default", 0, std::numeric_limits<int>::max()).has_value()) {
+        return fmt::format("parameter '{}': default {} is not the index of a configuration", name, entry["default"].dump());
+    }
+    for (const nlohmann::json& configuration : *configurations) {
+        const nlohmann::json* const values = find_json(configuration, "values");
+        if (!configuration.is_object() || !is_text_or_missing(configuration, "label") || ((values != nullptr) && !values->is_array())) {
+            return fmt::format("parameter '{}': a configuration is an object with a text 'label' and an array 'values'", name);
+        }
+    }
+    return {};
+}
+
 auto read_texture_group_parameter_statement(const nlohmann::json& entry, nlohmann::json& out_statement) -> std::string
 {
     out_statement = nlohmann::json{};
@@ -277,7 +307,7 @@ auto read_texture_group_asset_file(const std::filesystem::path& path, nlohmann::
     }
     std::stringstream buffer;
     buffer << stream.rdbuf();
-    out_root = nlohmann::json::parse(buffer.str(), nullptr, false);
+    out_root = parse_json(buffer.str());
     if (out_root.is_discarded() || !out_root.is_object()) {
         out_error = fmt::format("'{}' is not a JSON object", path.string());
         return false;
@@ -781,6 +811,9 @@ auto Texture_group_node::prepare_asset(const nlohmann::json& root, const std::st
         return {};
     };
     for (const nlohmann::json& parameter_json : parameters_json) {
+        if (std::string refusal = get_texture_group_parameter_refusal(parameter_json); !refusal.empty()) {
+            return refusal;
+        }
         Texture_group_parameter parameter{};
         parameter.name  = parameter_json.value("name", std::string{});
         parameter.label = parameter_json.value("label", parameter.name);

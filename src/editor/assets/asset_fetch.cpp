@@ -4,6 +4,7 @@
 #include "asset_browser/asset_browser.hpp"
 #include "assets/asset_paths.hpp"
 #include "editor_log.hpp"
+#include "json_read.hpp"
 #include "scene/scene_commit_queue.hpp"
 
 #include "erhe_defer/defer.hpp"
@@ -145,7 +146,7 @@ auto strip_prefix(const std::filesystem::path& path, const std::filesystem::path
 auto get_gltf_dependencies(const std::string& gltf_text, std::string& error) -> std::vector<std::filesystem::path>
 {
     std::vector<std::filesystem::path> result;
-    const nlohmann::json json = nlohmann::json::parse(gltf_text, nullptr, false);
+    const nlohmann::json json = parse_json(gltf_text);
     if (json.is_discarded() || !json.is_object()) {
         error = "glTF JSON does not parse";
         return result;

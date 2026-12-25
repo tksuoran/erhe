@@ -6,6 +6,7 @@
 #include "assets/editor_asset.hpp"
 #include "assets/graph_program_item.hpp"
 #include "content_library/content_library.hpp"
+#include "json_read.hpp"
 #include "prefabs/instance_structure.hpp"
 #include "prefabs/prefab_library.hpp"
 #include "scene/job_cancel.hpp"
@@ -437,7 +438,7 @@ public:
         return std::nullopt;
     }
     Source_file_state state{};
-    const nlohmann::json document = nlohmann::json::parse(json.value(), nullptr, false);
+    const nlohmann::json document = parse_json(json.value());
     if (!document.is_object()) {
         return std::nullopt;
     }

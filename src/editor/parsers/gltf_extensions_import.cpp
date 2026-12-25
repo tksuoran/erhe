@@ -1,4 +1,5 @@
 #include "parsers/gltf_extensions_import.hpp"
+#include "json_read.hpp"
 #include "scene/scene_settings_defaults.hpp"
 #include "editor_item_bits.hpp"
 
@@ -67,7 +68,7 @@ namespace {
 
 [[nodiscard]] auto parse_extension_object(const std::string& extension_json, const char* extension_name, const std::string& owner_name) -> nlohmann::json
 {
-    nlohmann::json parsed = nlohmann::json::parse(extension_json, nullptr, false);
+    nlohmann::json parsed = parse_json(extension_json);
     if (parsed.is_discarded() || !parsed.is_object()) {
         log_parsers->warn("glTF editor state: {} on '{}' does not parse as an object - ignored", extension_name, owner_name);
         return nlohmann::json{};
@@ -235,7 +236,7 @@ auto parse_gltf_physics_item_names(const erhe::gltf::Gltf_data& gltf_data) -> Gl
         for (const nlohmann::json& entry : *array_it) {
             Gltf_physics_item_record record{};
             if (entry.is_object()) {
-                record.name = entry.value("name", std::string{});
+                record.name = get_json_string(entry, "name");
                 const auto properties_it = entry.find("properties");
                 if ((properties_it != entry.end()) && properties_it->is_object()) {
                     record.has_properties = true;
@@ -271,7 +272,7 @@ auto parse_gltf_physics_joints(const erhe::gltf::Gltf_data& gltf_data) -> std::u
             continue;
         }
         Physics_import_joint joint{};
-        joint.name = payload.value("name", std::string{});
+        joint.name = get_json_string(payload, "name");
         const auto flags_it = payload.find("flags");
         if ((flags_it != payload.end()) && flags_it->is_array()) {
             uint64_t flag_bits = 0;
@@ -408,7 +409,7 @@ void import_brushes(
             log_parsers->warn("glTF editor state: ERHE_brushes entry {} has no mesh index - skipped", brush_index - 1);
             continue;
         }
-        const std::string name       = entry.value("name", fmt::format("Brush {}", brush_index - 1));
+        const std::string name       = get_json_string(entry, "name", fmt::format("Brush {}", brush_index - 1));
         const std::size_t mesh_index = entry["mesh"].get<std::size_t>();
         if ((mesh_index >= gltf_data.meshes.size()) || !gltf_data.meshes[mesh_index]) {
             log_parsers->warn("glTF editor state: brush '{}' references mesh index {} out of range - skipped", name, mesh_index);
@@ -458,9 +459,9 @@ void import_brushes(
             .context      = context,
             .name         = name,
             .build_info   = brush_build_info,
-            .normal_style = normal_style_from_name(entry.value("normal_style", std::string{"corner_normals"})),
+            .normal_style = normal_style_from_name(get_json_string(entry, "normal_style", "corner_normals")),
             .geometry     = geometry,
-            .density      = entry.value("density", 1.0f),
+            .density      = static_cast<float>(get_json_number(entry, "density", 1.0)),
         };
         const std::shared_ptr<Brush> brush = std::make_shared<Brush>(create_info);
         if (material) {
@@ -468,7 +469,7 @@ void import_brushes(
         }
         // folder_path is read from older files only; the writer places
         // brushes through ERHE_scene library_folders (D5).
-        const std::string folder_path = entry.value("folder_path", std::string{});
+        const std::string folder_path = get_json_string(entry, "folder_path");
         const std::shared_ptr<erhe::Scope> folder = folder_path.empty()
             ? std::shared_ptr<erhe::Scope>{}
             : resolve_library_folder(content_library->get_scope(editor::Editor_item_types::brush), folder_path);
@@ -522,7 +523,7 @@ void import_node_graphs(
             if (!entry.is_object() || !entry.contains("graph") || !entry["graph"].is_object()) {
                 continue;
             }
-            const std::string name = entry.value("name", fmt::format("Graph Texture {}", index));
+            const std::string name = get_json_string(entry, "name", fmt::format("Graph Texture {}", index));
             const std::shared_ptr<Graph_texture> graph_texture = std::make_shared<Graph_texture>(name);
             if (!read_graph_texture_graph(*graph_texture, entry["graph"], context)) {
                 log_parsers->warn("glTF editor state: Graph Texture '{}' graph failed to load", name);
@@ -554,7 +555,7 @@ void import_node_graphs(
             if (!entry.is_object() || !entry.contains("graph") || !entry["graph"].is_object()) {
                 continue;
             }
-            const std::string name = entry.value("name", fmt::format("Graph Mesh {}", index));
+            const std::string name = get_json_string(entry, "name", fmt::format("Graph Mesh {}", index));
             const std::shared_ptr<Graph_mesh> graph_mesh = std::make_shared<Graph_mesh>(name);
             if (!read_graph_mesh_graph(*graph_mesh, entry["graph"], context)) {
                 log_parsers->warn("glTF editor state: Graph Mesh '{}' graph failed to load", name);
@@ -586,8 +587,8 @@ void import_node_graphs(
                 continue;
             }
             const std::size_t material_index     = binding["material"].get<std::size_t>();
-            const std::string slot               = binding.value("slot", std::string{});
-            const std::string graph_texture_name = binding.value("graph_texture", std::string{});
+            const std::string slot               = get_json_string(binding, "slot");
+            const std::string graph_texture_name = get_json_string(binding, "graph_texture");
             std::shared_ptr<erhe::primitive::Material> material{};
             if (material_index < gltf_data.materials.size()) {
                 material = gltf_data.materials[material_index];
@@ -657,7 +658,7 @@ void import_node_graphs(
                 continue;
             }
             const std::size_t node_index      = binding["node"].get<std::size_t>();
-            const std::string graph_mesh_name = binding.value("graph_mesh", std::string{});
+            const std::string graph_mesh_name = get_json_string(binding, "graph_mesh");
             std::shared_ptr<Graph_mesh> graph_mesh{};
             for (const std::shared_ptr<Graph_mesh>& candidate : graph_meshes) {
                 if (candidate->get_name() == graph_mesh_name) {
@@ -954,7 +955,7 @@ void append_library_folders_operation(
                 }
             }
         }
-        record.style = entry.value("style", std::string{});
+        record.style = get_json_string(entry, "style");
         records.push_back(std::move(record));
     }
     if (records.empty()) {
@@ -1282,7 +1283,7 @@ void import_node_styles(
         if (!payload.is_object()) {
             continue;
         }
-        const std::string style_name = payload.value("style", std::string{});
+        const std::string style_name = get_json_string(payload, "style");
         if (style_name.empty()) {
             continue;
         }

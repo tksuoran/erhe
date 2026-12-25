@@ -26,6 +26,46 @@ namespace {
 
 } // anonymous namespace
 
+// Values that name parameters again: each composition ends, with an error marker instead of a text without end.
+TEST(Substitution, values_that_name_parameters_without_end_are_an_error)
+{
+    const auto compose = [](const std::vector<std::string>& values) -> std::string {
+        Node_descriptor descriptor = make_expression_descriptor(Value_type::grayscale, "$p0");
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            Parameter_descriptor parameter{};
+            parameter.name = "p" + std::to_string(i);
+            parameter.kind = Parameter_kind::enum_parameter;
+            parameter.enum_values.push_back(Enum_value{.label = "only", .code = values[i]});
+            descriptor.parameters.push_back(parameter);
+        }
+        const Compose_node node{descriptor, 1};
+        return Composer{}.compose(node, 0).get_code();
+    };
+    EXPECT_EQ(compose({"$p1", "$p2 + $p2", "0.5"}), "float o1_0_0_f = 0.5 + 0.5;\n");
+    for (const std::vector<std::string>& values : {
+        std::vector<std::string>{"$p0"},
+        std::vector<std::string>{"$p0$p0"},
+        std::vector<std::string>{"$p1", "$p0"},
+        std::vector<std::string>{"$p1$p1$p1$p1$p1$p1$p1$p1", "$p2$p2$p2$p2$p2$p2$p2$p2", "$p3$p3$p3$p3$p3$p3$p3$p3", "$p4$p4$p4$p4$p4$p4$p4$p4", "$p5$p5$p5$p5$p5$p5$p5$p5", "$p6$p6$p6$p6$p6$p6$p6$p6", "$p7$p7$p7$p7$p7$p7$p7$p7", "$p8$p8$p8$p8$p8$p8$p8$p8", "1"}
+    }) {
+        EXPECT_NE(compose(values).find("(error: too many replacements)"), std::string::npos) << values.front();
+    }
+}
+
+TEST(Substitution, a_default_expression_that_samples_its_own_input_is_an_error)
+{
+    for (const std::string expression : {"$i($uv)", "$i($uv) + $i($uv)"}) {
+        Node_descriptor descriptor = make_expression_descriptor(Value_type::grayscale, "$i($uv)");
+        Input_descriptor input{};
+        input.name               = "i";
+        input.type               = Value_type::grayscale;
+        input.default_expression = expression;
+        descriptor.inputs.push_back(input);
+        const Compose_node node{descriptor, 1};
+        EXPECT_NE(Composer{}.compose(node, 0).get_code().find("(error: "), std::string::npos) << expression;
+    }
+}
+
 TEST(Substitution, float_parameter_becomes_uniform_reference)
 {
     Node_descriptor descriptor = make_expression_descriptor(Value_type::grayscale, "$value");

@@ -1,4 +1,5 @@
 #include "terrain/terrain_store.hpp"
+#include "json_read.hpp"
 #include "terrain/terrain.hpp"
 #include "terrain/terrain_settings.hpp"
 #include "terrain/terrain_system.hpp"
@@ -131,7 +132,7 @@ constexpr std::string_view scene_id_record_name    = "terrain.scene_id";
 // The storage id an item's meta names; empty when it does not read.
 [[nodiscard]] auto read_meta_storage_id(const std::string& text) -> std::optional<std::uint64_t>
 {
-    const nlohmann::json meta = nlohmann::json::parse(text, nullptr, false);
+    const nlohmann::json meta = parse_json(text);
     if (!meta.is_object()) {
         return {};
     }
@@ -373,7 +374,7 @@ public:
 
 [[nodiscard]] auto parse_terrain_meta(const std::string& text, Loaded_terrain& out) -> std::string
 {
-    const nlohmann::json meta = nlohmann::json::parse(text, nullptr, false);
+    const nlohmann::json meta = parse_json(text);
     if (!meta.is_object()) {
         return "the meta is not a JSON object";
     }
@@ -751,7 +752,7 @@ public:
 // A region item's meta against its key; out_payload_hash gets the hash the payload must have.
 [[nodiscard]] auto check_region_meta(const std::string& text, const std::uint64_t storage_id, const glm::ivec2 coordinate, std::string& out_payload_hash) -> std::string
 {
-    const nlohmann::json meta = nlohmann::json::parse(text, nullptr, false);
+    const nlohmann::json meta = parse_json(text);
     if (!meta.is_object()) {
         return "its meta is not a JSON object";
     }
@@ -1464,7 +1465,7 @@ void load_terrain_store(App_context& context, Scene_root& scene_root, const std:
         }
         // The record is a cross-check: the items themselves are what the container holds.
         const std::optional<std::string> items_text = store->get_record(items_record_name);
-        const nlohmann::json listed = items_text.has_value() ? nlohmann::json::parse(items_text.value(), nullptr, false) : nlohmann::json{};
+        const nlohmann::json listed = items_text.has_value() ? parse_json(items_text.value()) : nlohmann::json{};
         std::set<std::string> listed_keys;
         if (listed.is_array()) {
             for (const nlohmann::json& entry : listed) {

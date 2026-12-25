@@ -6,6 +6,7 @@
 #include "assets/prepared_keys.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
+#include "json_read.hpp"
 #include "navigation/navigation_mesh.hpp"
 #include "navigation/navigation_mesh_io.hpp"
 #include "scene/navigation_visualization.hpp"
@@ -26,6 +27,8 @@
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
+#include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -64,18 +67,24 @@ namespace {
 [[nodiscard]] auto read_meta(const std::string& meta_text) -> Navigation_build_statistics
 {
     Navigation_build_statistics statistics{};
-    const nlohmann::json meta = nlohmann::json::parse(meta_text, nullptr, false);
-    if (!meta.is_object()) {
-        return statistics;
+    const nlohmann::json meta = parse_json(meta_text);
+    const auto get_count = [&meta](const char* const key) -> std::size_t {
+        return static_cast<std::size_t>(find_json_integer(meta, key, 0, std::numeric_limits<std::int64_t>::max()).value_or(0));
+    };
+    statistics.tile_count           = get_count("tile_count");
+    statistics.input_mesh_count     = get_count("input_mesh_count");
+    statistics.input_shape_count    = get_count("input_shape_count");
+    statistics.input_triangle_count = get_count("input_triangle_count");
+    statistics.skipped_mesh_count   = get_count("skipped_mesh_count");
+    if (const nlohmann::json* const skipped = find_json(meta, "skipped_meshes"); (skipped != nullptr) && skipped->is_array()) {
+        for (const nlohmann::json& name : *skipped) {
+            if (name.is_string()) {
+                statistics.skipped_meshes.push_back(name.get<std::string>());
+            }
+        }
     }
-    statistics.tile_count           = meta.value("tile_count",           std::size_t{0});
-    statistics.input_mesh_count     = meta.value("input_mesh_count",     std::size_t{0});
-    statistics.input_shape_count    = meta.value("input_shape_count",    std::size_t{0});
-    statistics.input_triangle_count = meta.value("input_triangle_count", std::size_t{0});
-    statistics.skipped_mesh_count   = meta.value("skipped_mesh_count",   std::size_t{0});
-    statistics.skipped_meshes       = meta.value("skipped_meshes",       std::vector<std::string>{});
-    statistics.build_ms             = meta.value("build_ms",             0.0);
-    statistics.flood_ms             = meta.value("flood_ms",             0.0);
+    statistics.build_ms = get_json_number(meta, "build_ms", 0.0);
+    statistics.flood_ms = get_json_number(meta, "flood_ms", 0.0);
     return statistics;
 }
 

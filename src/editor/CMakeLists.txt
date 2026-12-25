@@ -417,6 +417,8 @@ erhe_target_sources_grouped(
     geometry_graph/nodes/outline_pieces.hpp
     geometry_graph/nodes/math_node.cpp
     geometry_graph/nodes/math_node.hpp
+    geometry_graph/nodes/mesh_count.cpp
+    geometry_graph/nodes/mesh_count.hpp
     geometry_graph/nodes/mesh_box_node.cpp
     geometry_graph/nodes/mesh_box_node.hpp
     geometry_graph/nodes/mesh_cone_node.cpp
@@ -1576,6 +1578,8 @@ if (ERHE_USE_DETOUR)
         navigation/make_navigation_build_settings.cpp
         navigation/make_navigation_build_settings.hpp
         navigation/navigation_build_settings.hpp
+        navigation/navigation_check.cpp
+        navigation/navigation_check.hpp
         navigation/navigation_mesh.cpp
         navigation/navigation_mesh.hpp
         navigation/navigation_mesh_io.cpp
@@ -2300,6 +2304,11 @@ if (NOT ERHE_TARGET_OS_ANDROID)
 endif ()
 
 if (${ERHE_BUILD_TESTS})
+    # The committed configuration files are of the version the programs write.
+    add_test(
+        NAME    check_config_versions
+        COMMAND ${ERHE_PYTHON3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/scripts/check_config_versions.py"
+    )
     add_subdirectory(assets/test)
     add_subdirectory(brushes/test)
     # The character controller tests drive the backend's character (doc/editor/character_controller.md).

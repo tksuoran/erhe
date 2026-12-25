@@ -1,4 +1,5 @@
 #include "navigation/navigation_build.hpp"
+#include "navigation/navigation_check.hpp"
 #include "navigation/navigation_mesh.hpp"
 #include "editor_log.hpp"
 
@@ -398,17 +399,8 @@ auto build_navigation_mesh(
 {
     out_error.clear();
 
-    if ((settings.cell_size <= 0.0f) || (settings.cell_height <= 0.0f)) {
-        return fail(out_error, "cell_size and cell_height must be positive");
-    }
-    if ((settings.agent_max_slope < 0.0f) || (settings.agent_max_slope >= 90.0f)) {
-        return fail(out_error, fmt::format("agent_max_slope {} is outside [0, 90)", settings.agent_max_slope));
-    }
-    if ((settings.verts_per_poly < 3) || (settings.verts_per_poly > DT_VERTS_PER_POLYGON)) {
-        return fail(out_error, fmt::format("verts_per_poly {} is outside [3, {}]", settings.verts_per_poly, DT_VERTS_PER_POLYGON));
-    }
-    if ((settings.agent_height <= 0.0f) || (settings.agent_radius < 0.0f) || (settings.agent_max_climb < 0.0f)) {
-        return fail(out_error, "agent_height must be positive, agent_radius and agent_max_climb not negative");
+    if (std::string error = get_navigation_settings_error(settings); !error.empty()) {
+        return fail(out_error, std::move(error));
     }
     const rcConfig base_config = make_recast_config(settings);
     if (base_config.walkableHeight < 3) {

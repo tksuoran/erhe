@@ -461,6 +461,27 @@ TEST(Kit_parameter_values, canonical_text_rejects_malformed_input)
     EXPECT_TRUE(values == defaults(wall));
 }
 
+// L23: a saved value beyond the declared range is kept; one no shape can be made of is taken as the nearest that can.
+TEST(Kit_parameter_values, canonical_text_holds_values_a_shape_can_be_made_of)
+{
+    const Kit_shape_definition&  wall      = get_shape("architecture.wall");
+    const editor::Kit_parameter& length    = wall.parameters[wall.find_parameter("length").value()];
+    const float                  largest   = editor::c_kit_float_range_factor * length.float_max;
+    const float                  least     = length.float_min / editor::c_kit_float_range_factor;
+    ASSERT_GT(length.float_min, 0.0f);
+    for (const auto& [value, expected] : {
+        std::pair<float, float>{2.0f * length.float_max, 2.0f * length.float_max}, {largest, largest}, {least, least}, {1.0e30f, largest}, {1.0e-30f, least}
+    }) {
+        Kit_parameter_values written = defaults(wall);
+        ASSERT_TRUE(written.set_float("length", value));
+        EXPECT_EQ(written.validate().empty(), value == expected) << value << ": " << written.validate();
+        Kit_parameter_values read;
+        ASSERT_EQ(editor::parse_canonical_text(wall, written.to_canonical_text(), read), "") << value;
+        EXPECT_EQ(read.get_float("length"), expected) << value;
+        EXPECT_EQ(read.validate(), "") << value;
+    }
+}
+
 // R3.6, L23: a float beyond its declared range is taken; one of the wrong sign is rejected naming the parameter.
 TEST(Kit_parameter_values, out_of_range_message_names_parameter_and_range)
 {

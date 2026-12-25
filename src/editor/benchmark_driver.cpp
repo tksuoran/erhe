@@ -1,5 +1,6 @@
 #include "benchmark_driver.hpp"
 #include "editor_log.hpp"
+#include "json_read.hpp"
 
 #include "erhe_file/file.hpp"
 #include "erhe_file/program_directories.hpp"
@@ -250,7 +251,7 @@ auto Benchmark_driver::load(const std::string& path) -> std::unique_ptr<Benchmar
         log_startup->error("Benchmark failed {}: file not readable", path);
         return {};
     }
-    const nlohmann::json root = nlohmann::json::parse(content.value(), nullptr, false);
+    const nlohmann::json root = parse_json(content.value());
     if (root.is_discarded() || !root.is_object()) {
         log_startup->error("Benchmark failed {}: not a JSON object", path);
         return {};
@@ -320,12 +321,18 @@ auto Benchmark_driver::load(const std::string& path) -> std::unique_ptr<Benchmar
         return {};
     }
     const nlohmann::json& camera_path = root["camera_path"];
-    const std::string     path_type   = camera_path.value("type", std::string{});
+    const std::string     path_type   = get_json_string(camera_path, "type");
     Benchmark_camera_path& out_path   = driver->m_camera_path;
     if (path_type == "orbit") {
         out_path.type = Benchmark_camera_path_type::orbit;
         if (!read_vec3(camera_path, "center", out_path.center) || !read_vec3(camera_path, "look_at", out_path.look_at)) {
             return {};
+        }
+        for (const char* const key : {"radius", "height", "period_frames"}) {
+            if (const nlohmann::json* const value = find_json(camera_path, key); (value != nullptr) && !value->is_number()) {
+                log_startup->error("Benchmark failed {}: '{}' must be a number", path, key);
+                return {};
+            }
         }
         out_path.radius        = camera_path.value("radius",        out_path.radius);
         out_path.height        = camera_path.value("height",        out_path.height);
@@ -362,8 +369,8 @@ auto Benchmark_driver::load(const std::string& path) -> std::unique_ptr<Benchmar
         }
     } else if (path_type == "animation") {
         out_path.type           = Benchmark_camera_path_type::animation;
-        out_path.animation_name = camera_path.value("animation", std::string{});
-        out_path.node_name      = camera_path.value("node", std::string{});
+        out_path.animation_name = get_json_string(camera_path, "animation");
+        out_path.node_name      = get_json_string(camera_path, "node");
         out_path.frame_dt_s     = static_cast<double>(driver->m_frame_dt_ns) * 1.0e-9;
         if (out_path.animation_name.empty() || out_path.node_name.empty()) {
             log_startup->error("Benchmark failed {}: animation path needs 'animation' and 'node' names", path);

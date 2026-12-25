@@ -508,6 +508,12 @@ nor a prepared asset carries it, and the Scene item does not name it.
   computes), for a terrain (named by its storage id) its navigation content
   hash ("Input"). Its meta is the build statistics (tile and input
   counts, skipped meshes, `build_ms`, `flood_ms`), which the key leaves out.
+- **Checks**: `read_navigation_mesh()` gives a reason and no mesh for bytes it
+  cannot use. `navigation_check` looks at the settings (the build uses the same
+  check), the Detour parameters and every tile before Detour gets it: the array
+  sizes that the header states against the bytes, each index of a polygon, detail
+  mesh and volume node, and finite coordinates. The open then logs a warning and
+  installs no navigation mesh; a build makes it anew.
 - The key (`make_navigation_mesh_key`) is the content hash of the kind, the
   code version `c_navigation_mesh_code_version`, the stamp
   `erhe_navigation=<byte form version>` and the payload, so an unchanged

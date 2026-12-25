@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/mesh_sphere_node.hpp"
+#include "geometry_graph/nodes/mesh_count.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 #include "graph_editor/json_number.hpp"
@@ -9,7 +10,6 @@
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
 
 namespace editor {
 
@@ -115,12 +115,12 @@ void Mesh_sphere_node::evaluate(Geometry_graph&)
 
 auto Mesh_sphere_node::get_slice_count() const -> int
 {
-    return std::max(erhe::geometry::shapes::sphere_min_slice_count, get_input(1).get_int(m_slice_count));
+    return get_mesh_count(get_input(1).get_int(m_slice_count), erhe::geometry::shapes::sphere_min_slice_count);
 }
 
 auto Mesh_sphere_node::get_stack_division() const -> int
 {
-    return std::max(erhe::geometry::shapes::sphere_min_stack_count, get_input(2).get_int(m_stack_division));
+    return get_mesh_count(get_input(2).get_int(m_stack_division), erhe::geometry::shapes::sphere_min_stack_count);
 }
 
 auto Mesh_sphere_node::get_linked_property_value(const erhe::property::Dependency_property& property) const -> std::optional<Linked_property_value>
@@ -166,6 +166,8 @@ void Mesh_sphere_node::read_parameters(const nlohmann::json& in)
     m_stack_division = read_json_number(in, "stacks", m_stack_division);
     m_uv_scale_u     = read_json_number(in, "uv_scale_u", m_uv_scale_u);
     m_uv_scale_v     = read_json_number(in, "uv_scale_v", m_uv_scale_v);
+    report_mesh_count("Mesh Sphere", "slices", m_slice_count);
+    report_mesh_count("Mesh Sphere", "stacks", m_stack_division);
     mark_dirty();
 }
 

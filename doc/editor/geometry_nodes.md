@@ -1027,6 +1027,8 @@ those after it. These limits hold for all parts:
   (`Kit_part_list::check_placed()`). Each part of a list is judged by its own place and scale.
 - **Texture and wind**: the points and lengths that give texture coordinates, and the root and tip of a wind
   branch, reach at most 1e6 m too, so every attribute of the mesh is finite.
+- **Counts of the mesh nodes**: Torus, Sphere, Cone and Disc make at most 1024 parts along each direction and Box 256
+  subdivisions (`geometry_graph/nodes/mesh_count.hpp`); a file that states more gives a warning in the log.
 - **Weld**: a facet of which two corners become one is split there, and what has no area goes.
 
 `Wrong_values_of` (`test_wrong_values.cpp`) gives every value of every node with a `part` output, and of the nodes

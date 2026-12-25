@@ -1,4 +1,5 @@
 #include "geometry_graph/nodes/mesh_cone_node.hpp"
+#include "geometry_graph/nodes/mesh_count.hpp"
 #include "graph_editor/graph_editor_widgets.hpp"
 #include "graph_editor/graph_node_property_bridge.hpp"
 #include "graph_editor/json_number.hpp"
@@ -9,7 +10,6 @@
 #include <imgui/imgui.h>
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
 
 namespace editor {
 
@@ -91,8 +91,8 @@ void Mesh_cone_node::evaluate(Geometry_graph&)
     pull_inputs();
     const float height        = get_input(0).get_float(m_height);
     const float bottom_radius = get_input(1).get_float(m_bottom_radius);
-    const int   slice_count   = std::max(3, m_slice_count);
-    const int   stack_division = std::max(1, m_stack_division);
+    const int   slice_count   = get_mesh_count(m_slice_count, 3);
+    const int   stack_division = get_mesh_count(m_stack_division, 1);
 
     // make_cone() extends along the x axis from min_x to max_x.
     std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>("cone");
@@ -144,6 +144,8 @@ void Mesh_cone_node::read_parameters(const nlohmann::json& in)
     m_use_bottom     = in.value("use_bottom", m_use_bottom);
     m_slice_count    = read_json_number(in, "slices",     m_slice_count);
     m_stack_division = read_json_number(in, "stacks",     m_stack_division);
+    report_mesh_count("Mesh Cone", "slices", m_slice_count);
+    report_mesh_count("Mesh Cone", "stacks", m_stack_division);
     mark_dirty();
 }
 

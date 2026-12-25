@@ -9,6 +9,7 @@
 #include "geometry_graph/nodes/formula_profile_node.hpp"
 #include "geometry_graph/nodes/formulas_node.hpp"
 #include "graph_editor/json_number.hpp"
+#include "json_read.hpp"
 
 #include "erhe_verify/verify.hpp"
 
@@ -210,7 +211,7 @@ auto make_geometry_group_file_key(const std::string& path) -> std::string
 
 auto parse_geometry_group_file(App_context& context, const std::string& path, const std::string_view bytes, Geometry_group_file& out_file) -> std::string
 {
-    out_file.root = nlohmann::json::parse(bytes, nullptr, false);
+    out_file.root = parse_json(bytes);
     if (out_file.root.is_discarded() || !out_file.root.is_object()) {
         return fmt::format("group asset '{}' is not valid JSON", path);
     }
