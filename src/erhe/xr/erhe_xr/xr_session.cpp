@@ -2532,9 +2532,10 @@ auto Xr_session::end_frame(const bool rendered) -> bool
         layers.push_back(reinterpret_cast<XrCompositionLayerBaseHeader*>(&projection_layer));
 
         // Submit quad layers in composition order (ascending: a higher order
-        // composites later, i.e. on top) so e.g. the Hud stays in front of the
-        // Hotbar. Each visible quad contributes a front quad, plus a back-facing
-        // quad when double-sided.
+        // composites later, i.e. on top), and depth-tested ones of one order
+        // (the Hud and the Hotbar) far to near: they blend over each other and
+        // write no depth. Each visible quad contributes a front quad, plus a
+        // back-facing quad when double-sided.
         std::vector<Quad_layer*> ordered_quad_layers = m_quad_layers;
         std::stable_sort(
             ordered_quad_layers.begin(), ordered_quad_layers.end(),
@@ -2542,6 +2543,31 @@ auto Xr_session::end_frame(const bool rendered) -> bool
                 return a->get_composition_order() < b->get_composition_order();
             }
         );
+        if (!m_xr_views.empty()) {
+            const XrPosef&  first_eye     = m_xr_views.front().pose;
+            const XrPosef&  last_eye      = m_xr_views.back().pose;
+            const glm::vec3 head_position = 0.5f * (to_glm(first_eye.position) + to_glm(last_eye.position));
+            const XrPosef   head_in_stage{.orientation = first_eye.orientation, .position = from_glm(head_position)};
+            // Insertion, not a sort: "in front of" is no ordering of three quads or more.
+            for (std::size_t i = 1; i < ordered_quad_layers.size(); ++i) {
+                for (std::size_t j = i; j > 0; --j) {
+                    const Quad_layer* const below = ordered_quad_layers[j - 1];
+                    const Quad_layer* const above = ordered_quad_layers[j];
+                    if (
+                        !below->is_depth_tested() || !above->is_depth_tested() ||
+                        (below->get_composition_order() != above->get_composition_order()) ||
+                        !is_quad_in_front(
+                            head_position,
+                            below->get_pose_in_stage(head_in_stage), below->get_size(),
+                            above->get_pose_in_stage(head_in_stage), above->get_size()
+                        )
+                    ) {
+                        break;
+                    }
+                    std::swap(ordered_quad_layers[j - 1], ordered_quad_layers[j]);
+                }
+            }
+        }
 
         // quad_is_depth_tested[i] mirrors quad_layers[i]. Both quad_layers and
         // quad_depth_tests are reserved up front so they never reallocate, since

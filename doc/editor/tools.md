@@ -165,9 +165,20 @@ floor or wall nearer than `hotbar.z` does not hide it; under OpenXR it is an
 object in the world and is depth tested. On the desktop it also covers what is
 behind it for the pointer (`Scene_view::is_pointer_on_hotbar()`): gizmo handles,
 the other analytic hover sources and mesh components take no press through it,
-and a drag that began beside it goes on over it. In the headset the Hud and the
-Hotbar cover the same things where they are nearer along the controller ray than
-the handle or the surface point (`Scene_view::is_behind_ui_quad()`). On the desktop the extents are the camera's frustum at the
+and a drag that began beside it goes on over it.
+
+In the headset the Hud and the Hotbar are quad layers, depth tested against the
+scene. Of the two the nearer one is drawn over the other: `Xr_session::end_frame()`
+submits depth-tested quads far to near. A press goes to what is drawn in front:
+a quad covers handles and mesh components that are farther along the controller ray
+(`Scene_view::get_ui_quad_distance()`, `is_behind_ui_quad()`), and a handle counts by the nearest
+point of its drawn arrow head or cube, not by its axis (`Handle_pick::front_t`). A quad has no
+cursor while a nearer quad or handle is under the ray or a handle is dragged
+(`Headset_view::is_quad_view_covered()`); a press that began on a quad keeps its cursor.
+The inside of the rotation sphere and the faces of the scale box, where nothing is drawn,
+take no press from a quad.
+
+On the desktop the extents are the camera's frustum at the
 hotbar's depth. Under OpenXR, with the headset camera, they are the rectangle
 at that depth that both eyes see (`Headset_view::get_binocular_extents_at_depth()`,
 from each eye's located pose and fov), inset on every side by
