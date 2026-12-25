@@ -417,7 +417,7 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         File:      LICENSE of the package
 
  * libdwarf
-        Origin:    <https://github.com/davea42/libdwarf-code>
+        Origin:    <https://github.com/jeremy-rifkin/libdwarf-lite>
         Comes in:  fetched by CMake (FetchContent of another package)
         Used for:  debug symbols for stack traces (fetched by cpptrace)
         License:   LGPL-2.1-only
@@ -711,6 +711,22 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         Copyright: Copyright (c) 2020-2026 Samuel Ugochukwu
         File:      LICENSE of the package, plutovg/LICENSE of the package
 
+ * plutosvg: FreeType rasterizer
+        Origin:    <https://github.com/freetype/freetype>
+        Comes in:  inside plutosvg; with ERHE_SVG_LIBRARY=plutosvg
+        Used for:  path rasterization
+        License:   FTL
+        Copyright: Copyright 1996-2013 David Turner, Robert Wilhelm, and Werner Lemberg
+        File:      plutovg/source/FTL.TXT of plutosvg
+
+ * plutosvg: stb
+        Origin:    <https://github.com/nothings/stb>
+        Comes in:  inside plutosvg; with ERHE_SVG_LIBRARY=plutosvg
+        Used for:  fonts and image files
+        License:   MIT OR Unlicense
+        Copyright: Copyright (c) 2017 Sean Barrett
+        File:      plutovg/source/plutovg-stb-image.h of plutosvg
+
  * PNanoVDB shader header
         Origin:    <https://github.com/AcademySoftwareFoundation/openvdb>
         Comes in:  copied to res/shaders/pnanovdb/PNanoVDB.h
@@ -960,7 +976,6 @@ Used by editor, hextiles or bfxr; which ones depends on the build options.
         License:   Apache-2.0 OR MIT
         Copyright: Copyright 2023 The Wuffs Authors
         File:      LICENSE of the package, LICENSE-MIT of the package, LICENSE-APACHE of the package
-        Note:      compiled from the copy src/erhe/graphics/erhe_graphics/wuffs-v0.4.c
 
  * xxhash
         Origin:    <https://github.com/Cyan4973/xxHash>

@@ -34,7 +34,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCAN_ROOTS = ["src/erhe", "src/editor", "src/example", "src/hello_swap", "src/hextiles", "src/bfxr", "src/CMakeLists.txt", "scripts", "doc", ".github", "cmake", ".claude/skills", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "Readme.md", "CMakeLists.txt"]
 SCAN_SUFFIXES = {".cpp", ".hpp", ".h", ".c", ".mm", ".py", ".md", ".txt", ".cmake", ".yml", ".yaml", ".bat", ".sh", ".json", ".glsl", ".frag", ".vert", ".comp"}
 SKIP_DIR_NAMES = {".git", ".cpm_cache", "node_modules", "__pycache__"}
-SKIP_FILE_PREFIXES = ("wuffs-",)  # vendored single-file libraries
 SKIP_DIR_PREFIXES = ("build_",)
 
 DOC_PATH_RE = re.compile(r"\bdoc/[A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:md|json)\b")
@@ -63,8 +62,6 @@ def iter_scan_files() -> list[Path]:
             dirnames[:] = [d for d in dirnames if d not in SKIP_DIR_NAMES and not d.startswith(SKIP_DIR_PREFIXES)]
             for filename in filenames:
                 path = Path(dirpath) / filename
-                if filename.startswith(SKIP_FILE_PREFIXES):
-                    continue
                 if path.suffix.lower() in SCAN_SUFFIXES or filename == "CMakeLists.txt":
                     files.append(path)
     return files

@@ -268,7 +268,7 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [Inigo Quilez shader functions](https://iquilezles.org/) | MIT | distance and noise functions |
 | [jemalloc](https://github.com/jemalloc/jemalloc) | BSD-2-Clause | memory allocator |
 | [JoltPhysics](https://github.com/jrouwe/JoltPhysics) | MIT | physics (Jolt backend) |
-| [libdwarf](https://github.com/davea42/libdwarf-code) | LGPL-2.1-only | debug symbols for stack traces (fetched by cpptrace) |
+| [libdwarf](https://github.com/jeremy-rifkin/libdwarf-lite) | LGPL-2.1-only | debug symbols for stack traces (fetched by cpptrace) |
 | [libnatpmp](https://github.com/miniupnp/libnatpmp) | BSD-3-Clause | opening a router port by NAT-PMP |
 | [LightUSD](https://github.com/tksuoran/LightUSD) | Apache-2.0 | USD reading and writing |
 | [Line intersection (softSurfer)](https://wiki.secondlife.com/wiki/Geometric) | CC-BY-SA-3.0 | brick pattern of the texture graph |
@@ -304,6 +304,8 @@ erhe stands on many excellent open-source projects. Each keeps its own license; 
 | [OpenXR-SDK](https://github.com/tksuoran/OpenXR-SDK-Source) | Apache-2.0 | headset support (loader) |
 | [OpenXR-SDK: JsonCpp](https://github.com/open-source-parsers/jsoncpp) | MIT | JSON of the loader |
 | [plutosvg](https://github.com/sammycage/plutosvg) | MIT | SVG icons and colour emoji |
+| [plutosvg: FreeType rasterizer](https://github.com/freetype/freetype) | FTL | path rasterization |
+| [plutosvg: stb](https://github.com/nothings/stb) | MIT OR Unlicense | fonts and image files |
 | [PNanoVDB shader header](https://github.com/AcademySoftwareFoundation/openvdb) | Apache-2.0 | sampling distance fields in shaders |
 | [Pure Data parts](https://github.com/pure-data/pure-data) | BSD-3-Clause | filters of Footsteppr |
 | [quickhull](https://github.com/akuukka/quickhull) | LicenseRef-public-domain | convex hulls |
