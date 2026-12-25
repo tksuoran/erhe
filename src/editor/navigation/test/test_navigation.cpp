@@ -534,6 +534,7 @@ TEST(Navigation, a_tile_with_a_value_out_of_range_is_refused)
     expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, detailVertCount), header.detailVertCount + 1), "its counts need");
     expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, bvNodeCount),     header.bvNodeCount + 1),     "its counts need");
     expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, bmin),            std::numeric_limits<float>::quiet_NaN()), "bounds");
+    expect_refused(navigation.read_with(tile + offsetof(dtMeshHeader, bvQuantFactor),   65535.0f),                   "more than 65534 steps");
     expect_refused(navigation.read_with(tile + sizeof(dtMeshHeader),                    std::numeric_limits<float>::infinity()),  "vertex is not finite");
 
     const std::size_t polygon = navigation.polygons_offset;
@@ -625,6 +626,22 @@ TEST(Navigation, floor_100m_spans_tiles_and_floods_across_them)
     const double tolerance = 4.0 * static_cast<double>(settings.cell_size);
     EXPECT_GE(totals.reachable_area, (side - tolerance) * (side - tolerance));
     EXPECT_LE(totals.reachable_area, (side + tolerance) * (side + tolerance));
+}
+
+TEST(Navigation, a_tile_higher_than_its_quantization_is_not_built)
+{
+    Test_geometry geometry;
+    geometry.add_floor(-1.0f, -1.0f, 1.0f, 1.0f, 0.0f);
+    geometry.add_floor(-1.0f, -1.0f, 1.0f, 1.0f, 6000.0f);
+    Navigation_build_settings settings{};
+    settings.cell_size    = 0.05f;
+    settings.cell_height  = 1.0f;
+    settings.agent_height = 4.0f;
+    tf::Executor executor{2};
+    std::string  error;
+    std::unique_ptr<Navigation_mesh> mesh = editor::build_navigation_mesh(geometry.make_input(), settings, executor, {}, {}, error);
+    EXPECT_FALSE(mesh);
+    EXPECT_NE(error.find("raise cell_size"), std::string::npos) << error;
 }
 
 TEST(Navigation, empty_bounds_return_null_with_reason)

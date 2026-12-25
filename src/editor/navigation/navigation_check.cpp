@@ -141,6 +141,17 @@ auto get_detour_params_error(const dtNavMeshParams& params, const std::uint32_t 
     return {};
 }
 
+auto get_detour_extent_error(const std::span<const float, 3> bounds_min, const std::span<const float, 3> bounds_max, const float quantization) -> std::string
+{
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        const float steps = ((bounds_max[axis] - bounds_min[axis]) * quantization) + 1.0f;
+        if (!(steps < 65536.0f)) {
+            return fmt::format("it is {} m long on axis {}, more than 65534 steps of {} m", bounds_max[axis] - bounds_min[axis], axis, 1.0f / quantization);
+        }
+    }
+    return {};
+}
+
 auto get_detour_tile_error(const dtNavMeshParams& params, const std::span<const std::uint8_t> tile) -> std::string
 {
     if (tile.size() < sizeof(dtMeshHeader)) {
@@ -186,6 +197,9 @@ auto get_detour_tile_error(const dtNavMeshParams& params, const std::span<const 
         !is_length(header.bvQuantFactor)
     ) {
         return "a value of its header is not usable";
+    }
+    if (std::string error = get_detour_extent_error(header.bmin, header.bmax, header.bvQuantFactor); !error.empty()) {
+        return error;
     }
     if (!are_coordinates(arrays, vertices, header.vertCount) || !are_coordinates(arrays, detail_vertices, header.detailVertCount)) {
         return "a vertex is not finite";

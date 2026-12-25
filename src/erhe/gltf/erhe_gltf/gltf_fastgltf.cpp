@@ -2152,8 +2152,8 @@ namespace {
     return true;
 }
 
-// `count` hexadecimal floats from a JSON array of strings.
-[[nodiscard]] auto parse_hex_float_array(const simdjson::dom::element element, const std::size_t count, float* const out_values) -> bool
+// `count` hexadecimal floats from a JSON array of strings; an absent member is none.
+[[nodiscard]] auto parse_hex_float_array(const simdjson::simdjson_result<simdjson::dom::element> element, const std::size_t count, float* const out_values) -> bool
 {
     simdjson::dom::array array;
     if ((element.get_array().get(array) != simdjson::SUCCESS) || (array.size() != count)) {

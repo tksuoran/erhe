@@ -241,6 +241,24 @@ TEST(DISABLED_Gltf_pvs, item_column_outside_the_export_skips_the_extension)
     EXPECT_FALSE(declares_pvs(glb));
 }
 
+TEST(DISABLED_Gltf_pvs, a_missing_member_skips_the_extension_alone)
+{
+    erhe::scene::Scene scene{"source", nullptr};
+    static_cast<void>(make_node(scene, "A", "uid_a", glm::vec3{0.7f, 0.0f, 0.0f}));
+    static_cast<void>(make_node(scene, "B", "uid_b", glm::vec3{-1.3f, 0.0f, 0.0f}));
+    const std::optional<erhe::gltf::Gltf_pvs_item> item = erhe::gltf::write_pvs_item(*make_database(erhe::scene::Pvs_state::ready));
+    ASSERT_TRUE(item.has_value());
+    std::string       glb = export_with_item(scene, item.value());
+    const std::string key = "\"grid_origin\"";
+    const std::size_t at  = glb.find(key);
+    ASSERT_NE(at, std::string::npos);
+    glb.replace(at, key.size(), "\"grid_absent\"");
+    erhe::scene::Scene loaded{"loaded", nullptr};
+    const erhe::gltf::Gltf_data data = parse_with_item(write_temporary_file("pvs_missing_member.glb", glb), loaded, item.value());
+    EXPECT_FALSE(data.pvs_database);
+    EXPECT_EQ(data.nodes.size(), 2u);
+}
+
 TEST(DISABLED_Gltf_pvs, stale_database_makes_no_item)
 {
     EXPECT_FALSE(erhe::gltf::write_pvs_item(*make_database(erhe::scene::Pvs_state::stale)).has_value());

@@ -340,6 +340,10 @@ void build_tile(
     params.cs               = config.cs;
     params.ch               = config.ch;
     params.buildBvTree      = true;
+    if (const std::string error = get_detour_extent_error(params.bmin, params.bmax, 1.0f / params.cs); !error.empty()) {
+        result.error = fmt::format("{}: {}; raise cell_size", tile_name, error);
+        return;
+    }
 
     unsigned char* data      = nullptr;
     int            data_size = 0;
