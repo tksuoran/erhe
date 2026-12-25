@@ -6,6 +6,9 @@
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_serialization.hpp"
+#include "erhe_geometry/operation/generate_frame_field_tangents.hpp"
+#include "erhe_geometry/operation/make_atlas.hpp"
+#include "erhe_geometry/operation/remesh.hpp"
 #include "erhe_geometry/shapes/regular_polyhedron.hpp"
 #include "erhe_geometry/shapes/torus.hpp"
 
@@ -347,9 +350,9 @@ constexpr uint64_t k_edge_flags = Geometry::process_flag_connect | Geometry::pro
 
 } // anonymous namespace
 
-TEST(GeometrySerialization, FacetThatComesBackToAVertexKeepsItsCorners)
+// A square with a square hole: one polygon with a seam 0-4, whose two ends are there twice.
+[[nodiscard]] auto make_square_with_hole() -> Geometry_flat_data
 {
-    // A square with a square hole: one polygon with a seam 0-4, whose two ends are there twice.
     Geometry_flat_data data;
     data.vertex_count         = 8;
     data.facet_count          = 1;
@@ -360,6 +363,12 @@ TEST(GeometrySerialization, FacetThatComesBackToAVertexKeepsItsCorners)
     };
     data.facet_vertex_counts  = {10};
     data.facet_vertex_indices = {0, 1, 2, 3, 0, 4, 5, 6, 7, 4};
+    return data;
+}
+
+TEST(GeometrySerialization, FacetThatComesBackToAVertexKeepsItsCorners)
+{
+    const Geometry_flat_data data = make_square_with_hole();
     Geometry geometry{"square with a hole"};
     ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(data, geometry));
     EXPECT_EQ(erhe::geometry::geometry_to_flat_data(geometry).facet_vertex_indices, data.facet_vertex_indices);
@@ -378,6 +387,32 @@ TEST(GeometrySerialization, FacetThatComesBackToAVertexKeepsItsCorners)
     again.update_connectivity();
     EXPECT_TRUE(again.restore_edge_connectivity());
     expect_flat_data_equal(saved, erhe::geometry::geometry_to_flat_data(again));
+}
+
+// The operations that connect the facets of the mesh they are given.
+TEST(GeometrySerialization, OperationsTakeAFacetThatComesBackToAVertex)
+{
+    Geometry source{"square with a hole"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(make_square_with_hole(), source));
+    {
+        Geometry result{"atlas"};
+        ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(make_square_with_hole(), result));
+        result.get_attributes().unbind();
+        erhe::geometry::operation::generate_mesh_atlas_texture_coordinates(
+            result.get_mesh(), result.get_attributes(), 0, 45.0, erhe::geometry::operation::Atlas_parameterizer::per_facet, erhe::geometry::operation::Atlas_packer::none
+        );
+        EXPECT_TRUE(result.get_attributes().corner_texcoord(0).has(9));
+    }
+    {
+        Geometry result{"tangents"};
+        erhe::geometry::operation::generate_frame_field_tangents(source, result);
+        EXPECT_EQ(result.get_mesh().facets.nb(), 1u);
+    }
+    {
+        Geometry result{"remesh"};
+        erhe::geometry::operation::remesh(source, result, 100, 0.0, true);
+        EXPECT_GT(result.get_mesh().facets.nb(), 0u);
+    }
 }
 
 TEST(GeometrySerialization, ConnectFacetsConnectsAsGeogramDoes)

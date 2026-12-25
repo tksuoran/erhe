@@ -325,7 +325,7 @@ void Remesh::build()
     // the RDT explodes into a fragmented soup, mesh_postprocess_RDT() strips it
     // all, and mesh_adjust_surface() aborts on the empty mesh. Build adjacency
     // from the (already welded) shared vertices so the surface is connected.
-    input.facets.connect();
+    connect_facets(input);
 
     const bool                anisotropic = (m_anisotropy > 0.0);
     const GEO::coord_index_t  dim         = anisotropic ? GEO::coord_index_t{6} : GEO::coord_index_t{3};

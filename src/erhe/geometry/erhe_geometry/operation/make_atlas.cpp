@@ -581,7 +581,7 @@ void generate_mesh_atlas_texture_coordinates(
 {
     // geogram_lock() is taken only around the Geogram branch below: the
     // per-facet branch reaches no Geogram *algorithm* (see geogram_lock()
-    // docs) - vertices precision toggles, facets.connect(), attribute
+    // docs) - vertices precision toggles, connect_facets(), attribute
     // binds/creates and erhe's own packing are all mesh-local (verified
     // serial at the geogram pin: mesh.cpp has no parallel_for / progress
     // tasks; attribute stores are per-mesh with spinlocked observers and
@@ -592,7 +592,7 @@ void generate_mesh_atlas_texture_coordinates(
     // vertices.point() in double precision and grows charts across facet
     // adjacency, so ensure both are in place before the call.
     mesh.vertices.set_double_precision();
-    mesh.facets.connect();
+    connect_facets(mesh);
 
     // Texel-density-aware chart packing (see header): Geogram must skip its
     // own packing; the charts are packed below at the resolution this unwrap

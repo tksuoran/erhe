@@ -306,7 +306,8 @@ corners after that and an edge between a vertex and itself are left out with
 their attribute items, and one warning tells it. A facet that comes back to a
 vertex later keeps its corners. `connect_facets()` (`geometry.hpp`) connects
 the facets of such a mesh too, which Geogram's own connect refuses in a debug
-build; everything in erhe that connects facets calls it.
+build. Code that connects the facets of a mesh it is given calls it; a shape
+builder whose own facets name each vertex once may call Geogram's.
 
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.
