@@ -3,21 +3,10 @@
 
 #include "erhe_file/file.hpp"
 #include "erhe_file/program_directories.hpp"
+#include "erhe_graphics/image_file_limits.hpp"
 #include "erhe_verify/verify.hpp"
 
 namespace hextiles {
-
-namespace {
-
-auto get_buffer_size(const erhe::graphics::Image_info& info) -> size_t
-{
-    ERHE_VERIFY(info.width >= 1);
-    ERHE_VERIFY(info.height >= 1);
-
-    return static_cast<size_t>(info.width) * static_cast<size_t>(info.height) * erhe::dataformat::get_format_size_bytes(info.format);
-}
-
-} // anonymous namespce
 
 auto Image::get_pixel(size_t x, size_t y) const -> glm::vec4
 {
@@ -62,7 +51,11 @@ auto load_png(const std::filesystem::path& path) -> Image
         return {};
     }
 
-    const auto byte_count = get_buffer_size(image.info);
+    const std::size_t byte_count = erhe::graphics::get_image_byte_count(image.info);
+    if (byte_count == 0) {
+        log_image->error("Unable to load image '{}': unsupported layout", path.string());
+        return {};
+    }
     image.data.resize(byte_count);
 
     const bool ok = loader.load(image.data);

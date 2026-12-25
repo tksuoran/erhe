@@ -282,6 +282,14 @@ TEST(Image_loader_malformed, absurd_dimensions)
     EXPECT_FALSE(decode(make_png(0x7fffffffu, 2)));
 }
 
+TEST(Image_loader_malformed, extent_above_the_limit)
+{
+    erhe::graphics::Image_info info{};
+    EXPECT_EQ(probe(make_png(16384, 1), info), erhe::graphics::Image_prefix_result::complete);
+    EXPECT_EQ(probe(make_png(16385, 1), info), erhe::graphics::Image_prefix_result::malformed);
+    EXPECT_EQ(probe(make_png(1, 16385), info), erhe::graphics::Image_prefix_result::malformed);
+}
+
 TEST(Image_loader_malformed, zero_dimensions)
 {
     EXPECT_FALSE(decode(make_png(0, 2)));

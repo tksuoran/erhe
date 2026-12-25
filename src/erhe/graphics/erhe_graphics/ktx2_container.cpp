@@ -1,5 +1,6 @@
 #include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_graphics/image_file_limits.hpp"
 #include "erhe_graphics/image_loader_ktx2.hpp"
 #include "erhe_profile/profile.hpp"
 
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <fstream>
 #include <limits>
+#include <string>
 
 namespace erhe::graphics {
 
@@ -196,6 +198,20 @@ auto parse_ktx2_prefix(const std::span<const std::uint8_t> prefix, Ktx2_containe
     container.levels.clear();
 
     const std::uint32_t stored_level_count = std::max(container.level_count, 1u);
+    const std::string   layout_error       = get_image_file_layout_error(
+        Image_file_layout{
+            .width       = container.width,
+            .height      = container.height,
+            .depth       = std::max(container.depth, 1u),
+            .layer_count = std::max(container.layer_count, 1u),
+            .face_count  = container.face_count,
+            .level_count = stored_level_count
+        }
+    );
+    if (!layout_error.empty()) {
+        log_texture->warn("KTX2: {}", layout_error);
+        return Ktx2_prefix_result::malformed;
+    }
     const std::uint64_t level_index_end    = c_header_byte_count + (static_cast<std::uint64_t>(stored_level_count) * c_level_index_byte_count);
     if (
         (level_index_end > prefix.size()) ||
@@ -281,8 +297,15 @@ auto write_ktx2_raw_blocks(const Ktx2_raw_blocks_image& image) -> std::vector<st
     ERHE_PROFILE_FUNCTION();
 
     const std::uint32_t vk_format = get_vk_format(image.format);
-    if ((vk_format == ktx2_vk_format_undefined) || image.levels.empty() || (image.width == 0) || (image.height == 0)) {
-        log_texture->warn("KTX2 write: unsupported format or empty image");
+    if (vk_format == ktx2_vk_format_undefined) {
+        log_texture->warn("KTX2 write: unsupported format");
+        return {};
+    }
+    const std::string layout_error = get_image_file_layout_error(
+        Image_file_layout{.width = image.width, .height = image.height, .level_count = image.levels.size()}
+    );
+    if (!layout_error.empty()) {
+        log_texture->warn("KTX2 write: {}", layout_error);
         return {};
     }
     const std::size_t level_count = image.levels.size();
@@ -453,12 +476,10 @@ auto transcode_ktx2_basis_to_raw_blocks(
     if (!loader.open(basis_ktx2, info, linear, preference)) {
         return {};
     }
-    const std::size_t chain_byte_count = erhe::dataformat::get_mip_chain_byte_count(
-        info.format,
-        static_cast<std::size_t>(info.width),
-        static_cast<std::size_t>(info.height),
-        static_cast<std::size_t>(info.level_count)
-    );
+    const std::size_t chain_byte_count = get_image_byte_count(info);
+    if (chain_byte_count == 0) {
+        return {};
+    }
     std::vector<std::uint8_t> blocks(chain_byte_count);
     if (!loader.load(std::span<std::uint8_t>{blocks.data(), blocks.size()})) {
         return {};

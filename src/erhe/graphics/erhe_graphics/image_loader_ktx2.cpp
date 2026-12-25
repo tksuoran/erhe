@@ -1,5 +1,6 @@
 #include "erhe_graphics/image_loader_ktx2.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_graphics/image_file_limits.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_profile/profile.hpp"
 
@@ -10,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <mutex>
 #include <string_view>
 #include <vector>
@@ -145,13 +147,6 @@ namespace {
         log_texture->warn("KTX2: raw block image with supercompression scheme {} is not supported", container.supercompression_scheme);
         return false;
     }
-    if ((container.depth > 1) || (container.layer_count > 1) || (container.face_count != 1) || (container.width == 0) || (container.height == 0)) {
-        log_texture->warn(
-            "KTX2: raw block image must be a single 2D image (depth {}, layers {}, faces {})",
-            container.depth, container.layer_count, container.face_count
-        );
-        return false;
-    }
     for (std::size_t level = 0, end = container.levels.size(); level < end; ++level) {
         const std::size_t level_width  = std::max<std::size_t>(1, container.width  >> level);
         const std::size_t level_height = std::max<std::size_t>(1, container.height >> level);
@@ -245,6 +240,33 @@ namespace {
     return true;
 }
 
+// Checks a Basis Universal KTX2 file before the transcoder reads it: the image file
+// limits, the regions, and that no level inflates to more than its blocks need.
+[[nodiscard]] auto check_basis_file(const std::span<const std::uint8_t> buffer_view) -> bool
+{
+    if (buffer_view.size() > std::numeric_limits<std::uint32_t>::max()) {
+        log_texture->warn("KTX2: a file of {} bytes is not supported", buffer_view.size());
+        return false;
+    }
+    Ktx2_container container;
+    if (!parse_ktx2(buffer_view, container)) {
+        return false;
+    }
+    for (std::size_t level = 0, end = container.levels.size(); level < end; ++level) {
+        // 16 bytes for each 4x4 block is the most that a Basis Universal format stores.
+        const std::size_t limit = erhe::dataformat::get_image_level_size_bytes(
+            erhe::dataformat::Format::format_astc_4x4_unorm,
+            std::max<std::size_t>(1, container.width  >> level),
+            std::max<std::size_t>(1, container.height >> level)
+        );
+        if (container.levels[level].uncompressed_byte_length > limit) {
+            log_texture->warn("KTX2: level {} has {} bytes, at most {} expected", level, container.levels[level].uncompressed_byte_length, limit);
+            return false;
+        }
+    }
+    return true;
+}
+
 } // anonymous namespace
 
 Image_loader_ktx2::Image_loader_ktx2()
@@ -312,6 +334,9 @@ auto Image_loader_ktx2::open(const std::span<const std::uint8_t>& buffer_view, I
     }
     m_state->payload = Ktx2_payload::basis;
 
+    if (!check_basis_file(buffer_view)) {
+        return false;
+    }
     ensure_basisu_transcoder_init();
     basist::ktx2_transcoder& transcoder = m_state->transcoder;
     if (!transcoder.init(buffer_view.data(), static_cast<std::uint32_t>(buffer_view.size()))) {
@@ -419,13 +444,8 @@ auto Image_loader_ktx2::load(std::span<std::uint8_t> transfer_buffer) -> bool
     }
     const Image_info& info = m_state->info;
     const erhe::dataformat::Format format = info.format;
-    const std::size_t total_byte_count = erhe::dataformat::get_mip_chain_byte_count(
-        format,
-        static_cast<std::size_t>(info.width),
-        static_cast<std::size_t>(info.height),
-        static_cast<std::size_t>(info.level_count)
-    );
-    if (transfer_buffer.size() < total_byte_count) {
+    const std::size_t total_byte_count = get_image_byte_count(info);
+    if ((total_byte_count == 0) || (transfer_buffer.size() < total_byte_count)) {
         log_texture->warn("KTX2: transfer buffer too small: {} < {}", transfer_buffer.size(), total_byte_count);
         return false;
     }
@@ -438,6 +458,10 @@ auto Image_loader_ktx2::load(std::span<std::uint8_t> transfer_buffer) -> bool
         std::size_t write_offset = 0;
         for (int level = 0; level < info.level_count; ++level) {
             const std::size_t byte_count = static_cast<std::size_t>(raw_container.levels[static_cast<std::size_t>(level)].uncompressed_byte_length);
+            if (byte_count > (transfer_buffer.size() - write_offset)) {
+                log_texture->warn("KTX2: level {} does not fit the transfer buffer", level);
+                return false;
+            }
             if (!raw_container.read_level(m_state->raw_file, static_cast<std::uint32_t>(level), transfer_buffer.subspan(write_offset, byte_count))) {
                 return false;
             }
@@ -479,6 +503,10 @@ auto Image_loader_ktx2::load(std::span<std::uint8_t> transfer_buffer) -> bool
             block_or_pixel_count = block_count_x * block_count_y;
         } else {
             block_or_pixel_count = level_width * level_height;
+        }
+        if (level_byte_count > (transfer_buffer.size() - write_offset)) {
+            log_texture->warn("KTX2: level {} does not fit the transfer buffer", level);
+            return false;
         }
         const bool transcode_ok = m_state->transcoder.transcode_image_level(
             static_cast<std::uint32_t>(level),

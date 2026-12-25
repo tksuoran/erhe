@@ -89,6 +89,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "erhe_gltf/gltf_item_flags.hpp"
 #include "erhe_gltf/image_transfer.hpp"
 #include "erhe_graphics/device.hpp"
+#include "erhe_graphics/image_file_limits.hpp"
 #include "erhe_graphics/image_loader.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -184,17 +185,7 @@ namespace {
         return {};
     }
 
-    std::size_t byte_count = 0;
-    if (erhe::dataformat::is_block_compressed(info.format) || (info.level_count > 1)) {
-        byte_count = erhe::dataformat::get_mip_chain_byte_count(
-            info.format,
-            static_cast<std::size_t>(info.width),
-            static_cast<std::size_t>(info.height),
-            static_cast<std::size_t>(info.level_count)
-        );
-    } else {
-        byte_count = static_cast<std::size_t>(info.row_stride) * static_cast<std::size_t>(info.height);
-    }
+    const std::size_t byte_count = erhe::graphics::get_image_byte_count(info);
     if (byte_count == 0) {
         loader.close();
         log_parsers->warn("USD image '{}' is empty", image.path.generic_string());

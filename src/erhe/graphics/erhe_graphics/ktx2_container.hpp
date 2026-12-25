@@ -76,8 +76,9 @@ public:
     [[nodiscard]] auto read_level(std::span<const std::uint8_t> file, std::uint32_t level, std::span<std::uint8_t> destination) const -> bool;
 };
 
-// Parses the header and indices and checks that every region lies inside
-// the buffer. Returns false (and logs) on a malformed file.
+// Parses the header and indices and checks the image file limits
+// (image_file_limits.hpp) and that every region lies inside the buffer.
+// Returns false (and logs) on a malformed file.
 [[nodiscard]] auto parse_ktx2(std::span<const std::uint8_t> file, Ktx2_container& container) -> bool;
 
 // Result of parse_ktx2_prefix(): how much of the file the bytes hold.
@@ -86,7 +87,7 @@ enum class Ktx2_prefix_result : unsigned int
     complete       = 0, // every region inside the bytes; as parse_ktx2() returning true
     index_beyond   = 1, // the header, level index, DFD or key/value data end past the bytes
     levels_beyond  = 2, // header and indices parsed; a level's data ends past the bytes
-    malformed      = 3  // not a KTX2 file, or a region whose end overflows (logged)
+    malformed      = 3  // not a KTX2 file, a layout outside the image file limits, or a region whose end overflows (logged)
 };
 
 // parse_ktx2() of the first bytes of a file; running out of bytes is a result, not logged.
