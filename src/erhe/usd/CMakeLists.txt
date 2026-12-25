@@ -42,6 +42,11 @@ target_link_libraries(${_target}
 
 erhe_target_settings(${_target} "erhe")
 
+if (MSVC)
+    # These exceed the default COFF section limit (C1128).
+    set_source_files_properties(erhe_usd/usd_export.cpp erhe_usd/usd_import.cpp PROPERTIES COMPILE_OPTIONS "/bigobj")
+endif ()
+
 if (${ERHE_BUILD_TESTS} STREQUAL "ON")
     add_subdirectory(test)
 endif ()

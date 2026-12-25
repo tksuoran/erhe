@@ -379,6 +379,31 @@ TEST_F(Time_samples, samples_and_time_codes_are_written_back)
     EXPECT_EQ(read_lines(second_path), read_lines(first_path));
 }
 
+// A rate that divides no time code is read as the default of USD, and a save writes the rate the keys were read with.
+TEST_F(Time_samples, an_unusable_rate_is_written_back_as_the_rate_in_use)
+{
+    const std::filesystem::path unusable_path = temporary_path("time_samples_unusable_rate.usda");
+    {
+        std::ofstream file{unusable_path};
+        for (const std::string& line : read_lines(save("time_samples_rate.usda"))) {
+            file << ((line.find("timeCodesPerSecond") != std::string::npos) ? std::string{"    timeCodesPerSecond = 0"} : line) << "\n";
+        }
+    }
+    const std::shared_ptr<erhe::scene::Node> unusable_root = std::make_shared<erhe::scene::Xform>("import_root");
+    const erhe::usd::Usd_load_result         reloaded      = erhe::usd::load_usd(
+        erhe::usd::Usd_load_arguments{.path = unusable_path, .root_node = unusable_root, .mesh_layer_id = 0}
+    );
+    ASSERT_TRUE(reloaded.error.empty()) << reloaded.error;
+    EXPECT_DOUBLE_EQ(reloaded.data.time_codes.time_codes_per_second, 24.0);
+
+    const std::filesystem::path   saved_path = temporary_path("time_samples_rate_again.usda");
+    erhe::usd::Usd_save_arguments save_arguments{.path = saved_path, .root_node = unusable_root};
+    save_arguments.time_codes_per_second = reloaded.data.time_codes.time_codes_per_second;
+    const erhe::usd::Usd_save_result save_result = erhe::usd::save_usda(save_arguments);
+    ASSERT_TRUE(save_result.error.empty()) << save_result.error;
+    EXPECT_TRUE(file_holds(saved_path, "timeCodesPerSecond = 24"));
+}
+
 // A save made while an animation plays writes what the prims authored, not the
 // pose the playback put them in: the animated layer (doc/erhe/property_system.md
 // D5) never reaches a serializer, and stopping leaves the stage byte for byte
