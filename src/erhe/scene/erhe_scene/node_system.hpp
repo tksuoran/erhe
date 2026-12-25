@@ -18,9 +18,10 @@ class Xformable; using Node = Xformable;
 // record in on_node_unregistered, so a scene close releases everything the
 // system holds.
 //
-// A system is added and removed while no notification is being delivered: a
-// callback may change values of the same scene, which reaches the systems
-// again on the same thread, and the list is walked in place.
+// A system is added and removed while no notification is being delivered and
+// no other thread can reach the scene: the list is walked in place without a
+// lock, so a callback may lock the scene's host and may change values of the
+// same scene, which reaches the systems again on the same thread.
 class INode_system
 {
 public:

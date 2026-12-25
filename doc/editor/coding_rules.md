@@ -130,6 +130,9 @@ state (`Scene_root::is_closed()`).
   take `App_scenes::m_mutex` briefly inside it (`is_host_registered()`,
   `copy_scene_roots()`). Code that holds `App_scenes::m_mutex` calls nothing
   that locks a scene.
+- `erhe::scene::Scene` calls its node systems without a lock of its own, so a
+  system may take `item_host_mutex` in a callback that a value change brings;
+  the caller of `register_node()` / `unregister_node()` may hold it already.
 - The set is written on the main thread only (`register_scene_root()`,
   `unregister_scene_root()`), so the main thread reads it through
   `App_scenes::get_scene_roots()`, which checks the thread. Any other thread
