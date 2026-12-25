@@ -49,7 +49,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
-from erhe_mcp import IMGUI_CTRL  # noqa: E402
+from erhe_mcp import IMGUI_CTRL, skip  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 import verify_jobs  # noqa: E402
 from prepared_asset_verify import check  # noqa: E402
@@ -776,7 +776,7 @@ def check_usd(editor, work):
     source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "erhe", "usd", "test", "data", "cube.usda")
     refusal = editor.refusal("describe_usd_file", {"path": source})
     if refusal is not None and "USD support not built" in refusal:
-        print("[SKIP] usd: this editor is built without USD (ERHE_USD_LIBRARY=none)")
+        skip("usd", "this editor is built without USD (ERHE_USD_LIBRARY=none)")
         return
     scene = load(editor, source)
     place(editor, scene, ("architecture.wall", "linked", [0.0, 0.0, 0.0], {}), ("basic.block", "moved", [3.0, 0.0, 0.0], {}),

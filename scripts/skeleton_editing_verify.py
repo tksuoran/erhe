@@ -60,7 +60,7 @@ import os
 import sys
 import tempfile
 
-from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server
+from erhe_mcp import DEFAULT_PORT, IMGUI_CTRL, McpClient, check_true, report, skip, wait_for_server
 import editor_build
 import verify_jobs
 from ik_interactive_pass_verify import (DEFAULT_EDITOR, ROW_PROPERTIES, USD_PATH, Editor, Rig, ensure_group_open,
@@ -133,7 +133,7 @@ class Figure:
     def set_filter(self, text):
         """Type into the Hierarchy filter, then open the rows on the way to the match."""
         self.e.click(self.hierarchy, "##Filter")
-        self.e.key("a", ["ctrl"])
+        self.e.key("a", IMGUI_CTRL)
         self.e.key("backspace")
         if text:
             self.e.call("type_text", {"text": text})
@@ -408,13 +408,13 @@ def usd_warning_check(e: Editor, opened, log_path):
     """Local Rig.* values are counted by the USD save's 'not written' warning, as Ik.* values are."""
     usd_fixture = os.path.join(editor_build.REPO_ROOT, USD_PATH)
     if not usd_supported(e, usd_fixture):
-        print("  [SKIP] C.10 USD save warning (the editor is built without USD)")
+        skip("C.10 USD save warning", "the editor is built without USD")
         return
     usd_scene = load_scene_file(e, usd_fixture)
     opened.append(usd_scene)
     formats = {sc["name"]: sc.get("source_format") for sc in e.call("list_scenes")["scenes"]}
     if formats.get(usd_scene) != "usd":
-        print(f"  [SKIP] C.10 USD save warning ({USD_PATH} did not open as a USD scene)")
+        skip("C.10 USD save warning", f"{USD_PATH} did not open as a USD scene")
         return
     e.call("import_gltf", {"scene_name": usd_scene, "path": ASSET_PATH})
     e.wait_idle()
@@ -546,7 +546,7 @@ def foundations_checks(e: Editor, opened):
                    "new and the old rig_root head-tail segment", (new_part >= 0.6) and (old_part >= 0.6),
                    f"changed along the new tail {new_part:.2f}, along the old tail {old_part:.2f} ({shots})")
     else:
-        print(f"  [SKIP] D.6 proxy redraw (PIL {'present' if have_pil() else 'missing'}, scene camera {'found' if cameras else 'missing'})")
+        skip("D.6 proxy redraw", f"PIL {'present' if have_pil() else 'missing'}, scene camera {'found' if cameras else 'missing'}")
 
     undo_viewport(rig)
     e.advance(4)
@@ -595,7 +595,7 @@ class Skeleton:
 
     def set_filter(self, text):
         self.e.click(self.hierarchy, "##Filter")
-        self.e.key("a", ["ctrl"])
+        self.e.key("a", IMGUI_CTRL)
         self.e.key("backspace")
         if text:
             self.e.call("type_text", {"text": text})
@@ -611,9 +611,11 @@ class Skeleton:
         self.set_filter(node)
         self.e.click(self.hierarchy, node, button="right")
         self.e.advance(2)
+        window = None
         for entry in entries:
-            self.e.click(None, entry)
+            self.e.click(window, entry)
             self.e.advance(2)
+            window = f"{entry}###Menu_00"  # of the submenu: the viewport has items of the same labels
         self.e.advance(4)
         self.set_filter("")
 
@@ -680,14 +682,14 @@ def structure_refusal_checks(figure: Figure, log_path):
     depth = e.undo_depth()
     try:
         e.call("extrude_bones", {"scene_name": figure.scene, "bones": ["arm_joint_L_2"]})
-        refused_call = False
-    except RuntimeError:
-        refused_call = True
+        refusal = ""
+    except RuntimeError as error:
+        refusal = str(error)
     e.advance(2)
     text = log_since(offset, log_path)
     check_true("E.2 extrude_bones on it is refused and the log names the skin; nothing is queued",
-               refused_call and ("is a joint of skin '" in text) and (e.undo_depth() == depth),
-               f"refused={refused_call} logged={'is a joint of skin' in text}")
+               ("is a joint of skin '" in refusal) and ("is a joint of skin '" in text) and (e.undo_depth() == depth),
+               f"refusal={refusal!r} logged={'is a joint of skin' in text}")
 
 
 def structure_checks(e: Editor, opened):
@@ -1049,7 +1051,7 @@ def display_and_bind_checks(e: Editor, opened):
                    picked and (mode == "custom") and (grey_orange < 0.2) and (custom_orange >= 0.8) and (e.undo_depth() == depth + 1),
                    f"mode={mode} orange before {grey_orange:.2f} after {custom_orange:.2f} undo depth {depth} -> {e.undo_depth()} ({shots})")
     else:
-        print("  [SKIP] G.1 display color screenshot (PIL missing)")
+        skip("G.1 display color screenshot", "PIL missing")
 
     # G.2: typing 0 into 'Display Color.x' makes it green (0, 0.45, 0).
     depth = e.undo_depth()
@@ -1075,7 +1077,7 @@ def display_and_bind_checks(e: Editor, opened):
                    picked and (shape == "box") and (octahedral_beside <= 0.2) and (box_beside >= 0.8) and (e.undo_depth() == depth + 1),
                    f"shape={shape} beside the tail: octahedral {octahedral_beside:.2f} box {box_beside:.2f} undo depth {depth} -> {e.undo_depth()}")
     else:
-        print("  [SKIP] G.3 display shape screenshot (PIL missing)")
+        skip("G.3 display shape screenshot", "PIL missing")
     s.undo()
     undone = shot("undone.png") if have_shots else None
     undone_beside = pixel_fraction(undone, rig, beside, is_green) if have_shots else 0.0

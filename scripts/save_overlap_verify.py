@@ -38,7 +38,7 @@ import struct
 import sys
 import tempfile
 
-from erhe_mcp import check_true, report, wait_for_save
+from erhe_mcp import check_true, report, skip, wait_for_save
 from prepared_asset_verify import Editor, add_editor_arguments, editor_client, make_workdir
 
 BRUSH = "Overlap Brush"
@@ -357,7 +357,7 @@ def run_formats(args, session, run):
         if session.has_usd():
             run("usda")
         else:
-            print("[SKIP] usda: this editor is built without USD (ERHE_USD_LIBRARY=none)", flush=True)
+            skip("usda", "this editor is built without USD (ERHE_USD_LIBRARY=none)")
 
 
 def run_unreadable_group(args, directory):

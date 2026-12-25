@@ -79,6 +79,7 @@ import sys
 import tempfile
 import time
 
+import erhe_mcp
 from erhe_mcp import wait_for_save
 from prepared_asset_verify import add_editor_arguments, editor_client, read_log
 
@@ -213,7 +214,7 @@ def guarded(section, name, block):
 
 
 def skip(section, name, reason):
-    print(f"[SKIP] {section}: {name} -- {reason}")
+    erhe_mcp.skip(f"{section}, {name}", reason)
 
 
 # --------------------------------------------------------------------------

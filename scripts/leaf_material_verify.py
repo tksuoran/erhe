@@ -205,6 +205,11 @@ def run_tint(s, front, back):
           f"plain {fmt(restored['plain'])} leaf {fmt(restored['leaf'])}")
 
 
+def is_color(actual, expected):
+    """actual: a field of a reply, None when the reply has no such field."""
+    return (actual is not None) and (len(actual) == len(expected)) and all(abs(a - b) < 1.0e-5 for a, b in zip(actual, expected))
+
+
 def run(s):
     # Import (step 5).
     materials = {m["name"]: m for m in s.e.call("get_scene_materials", {"scene_name": s.scene}).get("materials", [])}
@@ -213,9 +218,9 @@ def run(s):
     check("import: KHR_materials_diffuse_transmission makes a leaf material", details.get("bxdf_model") == "leaf", str(details.get("bxdf_model")))
     check("import: the leaf material is double sided", details.get("double_sided") is True)
     check("import: the transmission factor", abs(details.get("diffuse_transmission", -1.0) - TRANSMISSION) < 1.0e-5, str(details.get("diffuse_transmission")))
-    check("import: the transmission color", all(abs(a - b) < 1.0e-5 for a, b in zip(details.get("diffuse_transmission_color", []), TRANSMISSION_COLOR)),
+    check("import: the transmission color", is_color(details.get("diffuse_transmission_color"), TRANSMISSION_COLOR),
           str(details.get("diffuse_transmission_color")))
-    check("import: the back face copies the front base color", all(abs(a - b) < 1.0e-5 for a, b in zip(details.get("back_base_color", []), LEAF_COLOR)),
+    check("import: the back face copies the front base color", is_color(details.get("back_base_color"), LEAF_COLOR),
           str(details.get("back_base_color")))
 
     # The desktop graphics presets turn the tint maps on; the baseline renders and the occluder check are without them.

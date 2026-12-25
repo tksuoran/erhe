@@ -92,7 +92,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
-from erhe_mcp import McpClient, check_true, report  # noqa: E402
+from erhe_mcp import McpClient, check_refused, check_true, report  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STDERR_PATH = os.path.join(REPO_ROOT, "logs", "editor_stderr.txt")
@@ -303,11 +303,8 @@ def run_loop_select_mcp(e):
     selection = loop(BOX, seed, "face_loop")
     expect("box face loop -> 4 facets (flushing to 8 vertices, 12 edges)",
            (selection["walked"], counts_of(selection, BOX)), (4, (8, 12, 4)))
-    try:
-        loop(BOX, seed, "edge_loop")
-        check_true("edge_loop in face mode is refused", False, "no error")
-    except RuntimeError:
-        check_true("edge_loop in face mode is refused", True)
+    check_refused("edge_loop in face mode is refused",
+                  lambda: loop(BOX, seed, "edge_loop"), "does not apply in face mode")
     e.call("clear_mesh_component_selection")
 
     # Torus: all quads, valence-4 vertices, closed loops and rings.
@@ -703,11 +700,8 @@ def run_delete_dissolve(e):
 
     # A context whose mode does not match is refused.
     select_on(e, CC_BOX, facets=[0])
-    try:
-        e.call("delete_mesh_components", {"context": "vertices"})
-        check_true("delete context vertices in face mode is refused", False, "no error")
-    except RuntimeError:
-        check_true("delete context vertices in face mode is refused", True)
+    check_refused("delete context vertices in face mode is refused",
+                  lambda: e.call("delete_mesh_components", {"context": "vertices"}), "Delete needs a live selection")
 
     # Dissolve one interior edge (edge mode): its two quads join into a hexagon.
     seed = entry_of(e.call("get_mesh_component_selection"), CC_BOX)["edges"][0]
@@ -851,11 +845,8 @@ def run_merge(e):
 
     # at_position without a position is refused.
     select_on(e, CC_BOX, vertices=pair)
-    try:
-        e.call("merge_mesh_vertices", {"type": "at_position"})
-        check_true("merge at_position without position is refused", False, "no error")
-    except RuntimeError:
-        check_true("merge at_position without position is refused", True)
+    check_refused("merge at_position without position is refused",
+                  lambda: e.call("merge_mesh_vertices", {"type": "at_position"}), "needs position")
 
     # The M key (merge at center), with the pointer over a viewport.
     viewport = place_in_front_of_camera(e, CC_BOX, distance=5.0)
@@ -938,11 +929,8 @@ def run_subdivide_edges(e):
 
     # Without a live selection the tool is refused.
     e.call("clear_mesh_component_selection")
-    try:
-        e.call("subdivide_mesh_edges", {"scene_name": e.scene, "node_name": BOX})
-        check_true("subdivide without a selection is refused", False, "no error")
-    except RuntimeError:
-        check_true("subdivide without a selection is refused", True)
+    check_refused("subdivide without a selection is refused",
+                  lambda: e.call("subdivide_mesh_edges", {"scene_name": e.scene, "node_name": BOX}), "needs a live selection")
     e.call("set_mesh_component_mode", {"mode": "object"})
 
 
@@ -1106,11 +1094,8 @@ def run_slide(e):
     corner = min(range(base[0]), key=lambda i: -(p[i][0] + p[i][1] + p[i][2]))
     corner_edges = [edge for edge in edges if corner in edge]
     select_on(e, CC_BOX, edges=corner_edges)
-    try:
-        e.call("slide_mesh_components", {"kind": "edge", "factor": 0.5})
-        check_true("edge slide with a vertex on 3 selected edges is refused", False, "no error")
-    except RuntimeError:
-        check_true("edge slide with a vertex on 3 selected edges is refused", True)
+    check_refused("edge slide with a vertex on 3 selected edges is refused",
+                  lambda: e.call("slide_mesh_components", {"kind": "edge", "factor": 0.5}), "on one or two selected edges")
 
     # Vertex slide: one vertex onto a neighbour.
     v = loop_vertices[0]
@@ -1835,11 +1820,8 @@ def run_split_rip_separate(e):
     # Rip is refused in face mode.
     e.call("set_mesh_component_mode", {"mode": "face"})
     select_on(e, BOX, facets=[0])
-    try:
-        e.call("rip_mesh_vertices")
-        check_true("rip in face mode is refused", False, "no error")
-    except RuntimeError:
-        check_true("rip in face mode is refused", True)
+    check_refused("rip in face mode is refused",
+                  lambda: e.call("rip_mesh_vertices"), "needs a live selection in vertex or edge mode")
 
     # Separate one face from a mesh whose local transform differs from its world transform.
     e.call("create_node", {"scene_name": e.scene, "name": "Separate Parent", "position": [3.0, 7.0, -4.0]})
@@ -2240,11 +2222,8 @@ def run_fill_connect(e):
     # Connect is refused in face mode.
     e.call("set_mesh_component_mode", {"mode": "face"})
     select_on(e, BOX, facets=[0])
-    try:
-        e.call("connect_mesh_vertices")
-        check_true("connect in face mode is refused", False, "no error")
-    except RuntimeError:
-        check_true("connect in face mode is refused", True)
+    check_refused("connect in face mode is refused",
+                  lambda: e.call("connect_mesh_vertices"), "needs a live selection in vertex or edge mode")
 
     # The keys, with the pointer over the box in a viewport.
     e.call("clear_mesh_component_selection")
@@ -2354,11 +2333,8 @@ def run_bridge(e):
 
     # Bad arguments are refused.
     select_on(e, BRIDGE_BOX, facets=faces)
-    try:
-        e.call("bridge_mesh_loops", {"connection": "spiral"})
-        check_true("bridge_mesh_loops refuses an unknown connection", False, "no error")
-    except RuntimeError:
-        check_true("bridge_mesh_loops refuses an unknown connection", True)
+    check_refused("bridge_mesh_loops refuses an unknown connection",
+                  lambda: e.call("bridge_mesh_loops", {"connection": "spiral"}), "connection must be")
 
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "object"})
@@ -2534,16 +2510,10 @@ def run_normals_smooth(e):
 
     # Bad arguments are refused.
     select_on(e, CC_BOX, vertices=[vertex])
-    try:
-        e.call("smooth_mesh_vertices", {"factor": 2.0})
-        check_true("smooth_mesh_vertices refuses factor 2", False, "no error")
-    except RuntimeError:
-        check_true("smooth_mesh_vertices refuses factor 2", True)
-    try:
-        e.call("recalculate_mesh_normals", {"side": "sideways"})
-        check_true("recalculate_mesh_normals refuses an unknown side", False, "no error")
-    except RuntimeError:
-        check_true("recalculate_mesh_normals refuses an unknown side", True)
+    check_refused("smooth_mesh_vertices refuses factor 2",
+                  lambda: e.call("smooth_mesh_vertices", {"factor": 2.0}), "factor must be")
+    check_refused("recalculate_mesh_normals refuses an unknown side",
+                  lambda: e.call("recalculate_mesh_normals", {"side": "sideways"}), "side must be")
 
     e.call("clear_mesh_component_selection")
     e.call("set_mesh_component_mode", {"mode": "object"})

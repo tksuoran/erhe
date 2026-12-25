@@ -23,6 +23,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
+import erhe_mcp  # noqa: E402
 
 JOB_WINDOW_SIZE = (1536, 960)
 
@@ -230,7 +231,9 @@ def run_jobs(args, script_name, merged_files=(), *, keep_directories=False):
                     passed += 1
                 elif check_line.startswith(("FAIL: ", "[FAIL] ")):
                     failed += 1
-                elif ("checks passed" in line) or line.startswith("checks="):
+                elif check_line.startswith("[SKIP] "):
+                    erhe_mcp.SKIPS.append(check_line.split(": ", 1)[0].removeprefix("[SKIP] "))
+                elif ("checks passed" in line) or line.startswith("Not checked, ") or line.startswith("checks="):
                     continue  # the run's own count; the sum is printed below
                 print(line, end="")
             output.close()

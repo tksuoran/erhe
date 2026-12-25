@@ -684,9 +684,9 @@ def run(editor, work):
     job = navigation.build()
     navigation.set_navigation({"cell_size": 0.15, "cell_height": 0.10})
     seen = sorted(s for s in navigation.stages if s)
-    print(f"INFO: get_save_status stages seen while builds ran: {seen if seen else 'none'} (fine build {job.get('state')}, {job.get('save_ms', 0.0):.0f} ms)", flush=True)
-    check("get_save_status reported a stage while a build ran (or the builds were too short to see one)", True,
-          f"stages {seen}" if seen else "not observed")
+    print(f"INFO: get_save_status stages seen while builds ran: {seen if seen else 'none, the builds were too short'} "
+          f"({job.get('save_ms', 0.0):.0f} ms)", flush=True)
+    check("a build with fine cells ends", job.get("state") == "done", str(job))
 
     # Closing the scene releases the visualization with everything else (the scene-close leak watchdog).
     editor.close(scene)

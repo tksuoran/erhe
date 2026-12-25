@@ -33,7 +33,7 @@ import sys
 import tempfile
 import time
 
-from erhe_mcp import DEFAULT_PORT, IMGUI_CTRL, McpClient, check_true, report, wait_for_server
+from erhe_mcp import DEFAULT_PORT, IMGUI_CTRL, McpClient, check_true, report, skip, wait_for_scene_release, wait_for_server
 from mcp_viewport_isolation import isolate_viewport
 import editor_build  # noqa: E402
 
@@ -1787,9 +1787,9 @@ def section_7(rig: Rig):
             opened.append(usd_scene)
             formats = {sc["name"]: sc.get("source_format") for sc in e.call("list_scenes")["scenes"]}
         if not usd:
-            print("  [SKIP] 7.3 USD save warning (the editor is built without USD)")
+            skip("7.3 USD save warning", "the editor is built without USD")
         elif formats.get(usd_scene) != "usd":
-            print(f"  [SKIP] 7.3 USD save warning ({USD_PATH} did not open as a USD scene)")
+            skip("7.3 USD save warning", f"{USD_PATH} did not open as a USD scene")
         else:
             e.call("import_gltf", {"scene_name": usd_scene, "path": ASSET_PATH})
             e.wait_idle()
@@ -1804,13 +1804,13 @@ def section_7(rig: Rig):
                        f"warned={warned} file={os.path.isfile(usd_path)}")
 
         offset = log_size()
-        for scene in reversed(opened):
+        closed = list(reversed(opened))
+        for scene in closed:
             e.close_scene(scene)
         opened.clear()
-        # The scene-close leak watchdog reports 60 frames after a close (editor.cpp).
-        e.call("wait_frames", {"frames": 90})
-        leaked = "scene-close leak" in log_since(offset)
-        check_true("7.4 closing the scenes logs no 'scene-close leak'", not leaked)
+        for scene in closed:
+            released, leaks = wait_for_scene_release(lambda: log_since(offset), lambda: e.call("wait_frames", {"frames": 1}), scene)
+            check_true(f"7.4 the closed scene '{scene}' is released", released, leaks)
     finally:
         for scene in reversed(opened):
             e.close_scene(scene)

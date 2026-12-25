@@ -280,7 +280,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
-from erhe_mcp import IMGUI_CTRL  # noqa: E402
+from erhe_mcp import IMGUI_CTRL, skip  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
@@ -8074,7 +8074,7 @@ def check_properties_layout_write(editor, scene):
     pattern_label = "* Pattern.x"
     row = next((i for i in items("Pattern") if i.get("display_label") == pattern_label), None)
     if row is None:
-        print("Properties Kit Layout rows not shown (developer mode off): the Properties write check is skipped", flush=True)
+        skip("the Properties write of a Kit Layout", "its rows are not shown (developer mode off)")
     else:
         before = layouts_by_id(editor, scene)[made["id"]]
         depth = undo_depth(editor)
@@ -19763,16 +19763,20 @@ def click_menu_path(editor, window_prefix, labels):
             return found[0]
         editor.call("imgui_click", {"window": found[0]["window"], "label": label})
         prefix = label + "###"
+    # The entry closes the menus; an Escape of close_menus() after that would deselect everything.
+    wait_until(editor, lambda: not menus_open(editor), frames=30)
     return found[0]
 
 
+def menus_open(editor):
+    return popup_open(editor) or any(w.get("name", "").find("###Menu_") >= 0 and w.get("active") and not w.get("hidden")
+                                     for w in editor.call("get_imgui_windows").get("windows", []))
+
+
 def close_menus(editor):
-    def closed():
-        return not popup_open(editor) and not any(w.get("name", "").find("###Menu_") >= 0 and w.get("active") and not w.get("hidden")
-                                                  for w in editor.call("get_imgui_windows").get("windows", []))
     for _ in range(4):
         # A menu whose entry was chosen is listed for a frame more; an Escape then would clear the selection.
-        if wait_until(editor, closed, frames=3):
+        if wait_until(editor, lambda: not menus_open(editor), frames=3):
             return
         editor.call("key_press", {"key": "escape"})
         editor.wait_frames()
