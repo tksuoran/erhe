@@ -340,7 +340,8 @@ list ("Formula profile" in `doc/editor/geometry_nodes.md`), as in `ruin.broken_w
 `traversal.rope_bridge`. A piece keeps its look at its seed when its shape becomes a file. Where a last bit shows,
 the generator computes in double and rounds where the rows of the formulas do: `ruin.cracked_floor` in all, the
 break of `ruin.broken_wall` (steep in a high wall), the angle of a tumbled block of `ruin.rubble` (up to 19 turns), the angles of the
-drums of `ruin.broken_pillar` (metres from the origin), the sine and cosine of the columns of `nature.hill` and `nature.land_mass`, and the plan angle of a point of `architecture.tower`.
+drums of `ruin.broken_pillar` (metres from the origin), the sine and cosine of the columns of `nature.hill` and `nature.land_mass` and of the capital leaves of `architecture.column` (small facets
+high up; `get_rounded_around_y()`: Apple's float sine is not always the rounded double one), and the plan angle of a point of `architecture.tower`.
 Elsewhere a formula that decides a count, a comparison or a rounded place has the roundings of the C++ by `single()`, of
 each constant that is no float too: `single(single(0.2) + gap)`. A hard edge angle is one that no count of equal sides
 meets at, such as 50 degrees, else a last bit chooses which edges are hard. This holds while the number of a draw is a formula of the parameters. A shape for which it is not may
