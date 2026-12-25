@@ -8,6 +8,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <vector>
 
 namespace erhe::file {
 
@@ -18,20 +20,15 @@ auto from_string(const std::string& path) -> std::filesystem::path;
 // return value will be empty if file does not exist, or is not regular file, or is empty
 [[nodiscard]] auto read(std::string_view description, const std::filesystem::path& path) -> std::optional<std::string>;
 
-auto write_file(std::filesystem::path path, const std::string& text) -> bool;
+// The way to write a file: 'write' fills a new file beside 'path', which then
+// replaces it in one rename. On any failure 'path' keeps its old content, the
+// reason is logged and goes to 'out_error' (doc/erhe/file.md "Writing a file").
+[[nodiscard]] auto write_file_via_temp(const std::filesystem::path& path, const std::function<bool(std::FILE*)>& write, std::string* out_error = nullptr) -> bool;
+[[nodiscard]] auto write_file_via_temp(const std::filesystem::path& path, std::string_view text, std::string* out_error = nullptr) -> bool;
 
-// Writes 'path' through a temporary file: 'write' fills a new file in the
-// same directory (a unique "<file name>.<pid>.<n>.tmp" name), which is
-// flushed, closed and then moved over 'path' in one rename (Windows
-// MoveFileExW with MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-// elsewhere std::filesystem::rename). Until the rename the old file is
-// untouched, so a writer may still read the file it replaces, and readers
-// never see a partial file. When 'write' returns false, or opening,
-// writing, flushing, closing or the rename fails, the temporary file is
-// removed, 'path' keeps its old content and the function returns false
-// (with the failure logged).
-[[nodiscard]] auto write_file_via_temp(const std::filesystem::path& path, const std::function<bool(std::FILE*)>& write) -> bool;
-[[nodiscard]] auto write_file_via_temp(const std::filesystem::path& path, std::string_view text) -> bool;
+// The last step of write_file_via_temp(), for a writer that made its complete and
+// closed 'temp_path' in the directory of 'path' itself; it is gone afterwards.
+[[nodiscard]] auto replace_file_with_temp(const std::filesystem::path& temp_path, const std::filesystem::path& path, std::string* out_error = nullptr) -> bool;
 
 class File_write
 {
@@ -66,6 +63,10 @@ using Rename_function = std::function<bool(const std::filesystem::path& from, co
     const std::filesystem::path& path,
     bool                         silent_if_not_exists = false
 ) -> bool;
+
+// The entries of a directory, with those read before an error. The range for over a
+// std::filesystem::directory_iterator throws when the directory cannot be read on.
+[[nodiscard]] auto list_directory(const std::filesystem::path& path, std::error_code& out_error) -> std::vector<std::filesystem::directory_entry>;
 
 [[nodiscard]] auto ensure_directory_exists(std::filesystem::path path) -> bool;
 

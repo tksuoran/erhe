@@ -2,6 +2,7 @@
 // erhe_graphics target (see CMakeLists.txt) so the portability-subset structs
 // are visible everywhere in this library, not just in this translation unit.
 #include "erhe_graphics/vulkan/vulkan_device.hpp"
+#include "erhe_file/file.hpp"
 #include "erhe_graphics/vulkan/vulkan_fragment_invocation_capture.hpp"
 #if defined(__APPLE__)
 #   include "erhe_graphics/clock_monitor_apple.hpp"
@@ -121,8 +122,8 @@ auto find_vulkan_sdk_macos_dir() -> std::string
         return {};
     }
     std::vector<std::pair<std::vector<int>, std::filesystem::path>> candidates;
-    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(root, ec)) {
-        if (!entry.is_directory()) {
+    for (const std::filesystem::directory_entry& entry : erhe::file::list_directory(root, ec)) {
+        if (!entry.is_directory(ec)) {
             continue;
         }
         const std::filesystem::path macos_dir = entry.path() / "macOS";

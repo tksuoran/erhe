@@ -9,6 +9,7 @@
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
 
+#include "erhe_file/file.hpp"
 #include "erhe_imgui/imgui_host.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
@@ -20,7 +21,6 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -521,8 +521,6 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
         return Step_state::running;
     }
     const std::filesystem::path path{arguments.get<std::string>()};
-    std::filesystem::path       partial_path = path;
-    partial_path += ".partial";
     nlohmann::json       summary       = make_view_summary(m_context.menu_window.get_game());
     summary["items"]          = list_items(Item_filter::all);
     summary["disabled_items"] = list_items(Item_filter::disabled);
@@ -543,18 +541,9 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     }
     const Oracle_window& oracle_window = m_context.menu_window.get_oracle_window();
     summary["oracle"] = oracle_window.is_window_visible() ? make_oracle_summary(oracle_window.get_tiles(), oracle_window.get_explorer()) : nlohmann::json{};
-    {
-        std::ofstream file{partial_path};
-        file << summary.dump(1, ' ', false, nlohmann::json::error_handler_t::replace) << "\n";
-        if (!file.good()) {
-            m_status = "the file could not be written";
-            return Step_state::failed;
-        }
-    }
-    std::error_code error;
-    std::filesystem::rename(partial_path, path, error);
-    m_status = error.message();
-    return error ? Step_state::failed : Step_state::done;
+    m_status.clear();
+    const std::string text = summary.dump(1, ' ', false, nlohmann::json::error_handler_t::replace) + "\n";
+    return erhe::file::write_file_via_temp(path, text, &m_status) ? Step_state::done : Step_state::failed;
 }
 
 } // namespace hextiles

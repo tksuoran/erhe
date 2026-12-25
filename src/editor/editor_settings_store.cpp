@@ -196,14 +196,13 @@ void Editor_settings_store::update(const bool allow_save)
     }
     collect();
     std::string serialized = serialize(m_settings, 0);
-    if (serialized != m_last_saved_state) {
-        erhe::codegen::save_config(m_settings, m_file_path.c_str());
+    // What could not be saved is tried again with the next change, and at the exit
+    if ((serialized != m_last_saved_state) && erhe::codegen::save_config(m_settings, m_file_path)) {
         m_last_saved_state = std::move(serialized);
     }
     if (m_persist_user_state) {
         std::string serialized_user_state = serialize(m_user_state, 0);
-        if (serialized_user_state != m_last_saved_user_state) {
-            erhe::codegen::save_config(m_user_state, m_user_state_file_path.c_str());
+        if ((serialized_user_state != m_last_saved_user_state) && erhe::codegen::save_config(m_user_state, m_user_state_file_path)) {
             m_last_saved_user_state = std::move(serialized_user_state);
         }
     }
@@ -214,16 +213,18 @@ void Editor_settings_store::flush()
 {
     collect();
     std::string serialized = serialize(m_settings, 0);
-    if (m_baseline_initialized && (serialized != m_last_saved_state)) {
-        erhe::codegen::save_config(m_settings, m_file_path.c_str());
+    if (!m_baseline_initialized || (serialized == m_last_saved_state) || erhe::codegen::save_config(m_settings, m_file_path)) {
+        m_last_saved_state = std::move(serialized);
     }
-    m_last_saved_state = std::move(serialized);
     if (m_persist_user_state) {
         std::string serialized_user_state = serialize(m_user_state, 0);
-        if (m_baseline_initialized && (serialized_user_state != m_last_saved_user_state)) {
-            erhe::codegen::save_config(m_user_state, m_user_state_file_path.c_str());
+        if (
+            !m_baseline_initialized ||
+            (serialized_user_state == m_last_saved_user_state) ||
+            erhe::codegen::save_config(m_user_state, m_user_state_file_path)
+        ) {
+            m_last_saved_user_state = std::move(serialized_user_state);
         }
-        m_last_saved_user_state = std::move(serialized_user_state);
     }
     m_dirty = false;
 }
@@ -231,11 +232,13 @@ void Editor_settings_store::flush()
 void Editor_settings_store::save()
 {
     collect();
-    erhe::codegen::save_config(m_settings, m_file_path.c_str());
-    m_last_saved_state = serialize(m_settings, 0);
+    if (erhe::codegen::save_config(m_settings, m_file_path)) {
+        m_last_saved_state = serialize(m_settings, 0);
+    }
     if (m_persist_user_state) {
-        erhe::codegen::save_config(m_user_state, m_user_state_file_path.c_str());
-        m_last_saved_user_state = serialize(m_user_state, 0);
+        if (erhe::codegen::save_config(m_user_state, m_user_state_file_path)) {
+            m_last_saved_user_state = serialize(m_user_state, 0);
+        }
     }
     m_baseline_initialized = true;
     m_dirty                = false;

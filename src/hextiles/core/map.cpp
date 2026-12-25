@@ -50,7 +50,7 @@ void Map::read(File_read_stream& stream)
     }
 }
 
-void Map::write(File_write_stream& stream)
+void Map::write(Write_stream& stream) const
 {
     const unit_tile_t unused_unit_tile{0u};
     stream.op(m_width);

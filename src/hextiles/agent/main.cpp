@@ -111,11 +111,7 @@ void initialize_logging(const std::string& name, const erhe::file::Enter_result 
     std::filesystem::create_directories(log_path.parent_path(), error);
     set_environment("ERHE_LOG_FILE", log_path.string());
     erhe::log::initialize_log_sinks();
-    const std::optional<std::string> config = erhe::file::read("logging config", erhe::file::get_configuration_path("config/hextiles/logging.json"));
-    if (config.has_value()) {
-        erhe::log::load_log_configuration(config.value());
-    }
-    erhe::file::initialize_logging();
+    erhe::file::initialize_logging("config/hextiles/logging.json");
     if (directories == erhe::file::Enter_result::entered) {
         erhe::file::log_program_directories(erhe::version::get_version_line("hextiles_agent"));
     }

@@ -6,6 +6,7 @@
 #include "map_editor/map_editor.hpp"
 #include "ui_scale.hpp"
 
+#include "erhe_file/damaged_file.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 
 #include <imgui/imgui.h>
@@ -137,6 +138,16 @@ auto Menu_window::get_oracle_window() -> Oracle_window&
 void Menu_window::imgui()
 {
     const ImVec2 button_size{scaled(130.0f), 0.0f};
+
+    if (erhe::file::get_file_notice(m_file_notice)) {
+        ImGui::PushTextWrapPos(scaled(400.0f));
+        ImGui::TextUnformatted(m_file_notice.c_str());
+        ImGui::PopTextWrapPos();
+        if (ImGui::Button("Dismiss", button_size)) {
+            erhe::file::dismiss_file_notice();
+        }
+        ImGui::Separator();
+    }
 
     if (ImGui::Button("Host Game", button_size)) {
         show_host_window();

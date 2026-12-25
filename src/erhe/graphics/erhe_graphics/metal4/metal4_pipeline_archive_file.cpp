@@ -1,4 +1,5 @@
 #include "erhe_graphics/metal4/metal4_pipeline_archive_file.hpp"
+#include "erhe_file/file.hpp"
 
 #include <fmt/format.h>
 
@@ -160,7 +161,7 @@ auto remove_stale_metal4_pipeline_archive_temporaries(const std::filesystem::pat
     constexpr std::string_view suffix = ".tmp";
     std::error_code ec;
     std::size_t removed = 0;
-    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{directory, ec}) {
+    for (const std::filesystem::directory_entry& entry : erhe::file::list_directory(directory, ec)) {
         const std::string name = entry.path().filename().string();
         if ((name.size() <= suffix.size()) || (name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0)) {
             continue;

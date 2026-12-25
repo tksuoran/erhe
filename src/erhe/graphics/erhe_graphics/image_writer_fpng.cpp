@@ -1,9 +1,12 @@
 #include "erhe_graphics/image_writer_fpng.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_file/file.hpp"
 
 #include "fpng.h"
 
+#include <cstdint>
 #include <cstring>
+#include <string_view>
 #include <vector>
 
 namespace erhe::graphics {
@@ -72,16 +75,21 @@ auto Image_writer_fpng::write_png(
 
     ensure_fpng_initialized();
 
-    const bool ok = fpng::fpng_encode_image_to_file(
-        path.string().c_str(),
+    std::vector<std::uint8_t> png;
+    const bool ok = fpng::fpng_encode_image_to_memory(
         image_ptr,
         static_cast<std::uint32_t>(width),
         static_cast<std::uint32_t>(height),
         static_cast<std::uint32_t>(num_chans),
+        png,
         0
     );
     if (!ok) {
-        log_save_png->error("Image_writer_fpng: fpng_encode_image_to_file failed for '{}'", path.string());
+        log_save_png->error("Image_writer_fpng: encoding failed for '{}'", path.string());
+        return false;
+    }
+    if (!erhe::file::write_file_via_temp(path, std::string_view{reinterpret_cast<const char*>(png.data()), png.size()})) {
+        log_save_png->error("Image_writer_fpng: '{}' was not written", path.string());
         return false;
     }
 

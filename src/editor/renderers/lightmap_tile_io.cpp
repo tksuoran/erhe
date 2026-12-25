@@ -1,6 +1,7 @@
 #include "renderers/lightmap_tile_io.hpp"
 #include "assets/asset_paths.hpp"
 
+#include "erhe_file/file.hpp"
 #include "erhe_scene/node.hpp"
 
 #include <fmt/format.h>
@@ -60,10 +61,14 @@ auto Lightmap_tile_io::delete_tile_set(const std::filesystem::path& directory, s
         return 0; // nothing saved - the common quiet case
     }
     int removed = 0;
-    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{directory, ec}) {
-        if (ec) {
-            break;
+    const std::vector<std::filesystem::directory_entry> entries = erhe::file::list_directory(directory, ec);
+    if (ec) {
+        if (error != nullptr) {
+            *error = fmt::format("cannot read {}: {}", directory.string(), ec.message());
         }
+        return -1;
+    }
+    for (const std::filesystem::directory_entry& entry : entries) {
         if (!entry.is_regular_file(ec) || ec) {
             continue;
         }
@@ -187,22 +192,7 @@ auto Lightmap_tile_io::write_manifest(const std::filesystem::path& directory, co
         {"tiles",     tiles}
     };
     const std::filesystem::path file_path = directory / c_manifest_name;
-    std::ofstream stream{file_path, std::ios::binary | std::ios::trunc};
-    if (!stream) {
-        if (error != nullptr) {
-            *error = fmt::format("cannot open {} for writing", file_path.string());
-        }
-        return false;
-    }
-    stream << root.dump(2);
-    stream.flush();
-    if (!stream) {
-        if (error != nullptr) {
-            *error = fmt::format("write to {} failed", file_path.string());
-        }
-        return false;
-    }
-    return true;
+    return erhe::file::write_file_via_temp(file_path, root.dump(2), error);
 }
 
 auto Lightmap_tile_io::read_manifest(const std::filesystem::path& directory, Manifest& out_manifest, std::string* const error) -> bool
@@ -298,23 +288,15 @@ auto Lightmap_tile_io::write_tile_payload(
     std::memcpy(header.bounds_min, &bounds_min, sizeof(float) * 3);
     std::memcpy(header.bounds_max, &bounds_max, sizeof(float) * 3);
 
-    std::ofstream stream{file_path, std::ios::binary | std::ios::trunc};
-    if (!stream) {
-        if (error != nullptr) {
-            *error = fmt::format("cannot open {} for writing", file_path.string());
-        }
-        return false;
-    }
-    stream.write(reinterpret_cast<const char*>(&header), sizeof(header));
-    stream.write(reinterpret_cast<const char*>(rgba16.data()), static_cast<std::streamsize>(rgba16.size() * sizeof(uint16_t)));
-    stream.flush();
-    if (!stream) {
-        if (error != nullptr) {
-            *error = fmt::format("write to {} failed", file_path.string());
-        }
-        return false;
-    }
-    return true;
+    return erhe::file::write_file_via_temp(
+        file_path,
+        [&header, rgba16](std::FILE* const file) -> bool {
+            return
+                (std::fwrite(&header, sizeof(header), 1, file) == 1) &&
+                (std::fwrite(rgba16.data(), sizeof(uint16_t), rgba16.size(), file) == rgba16.size());
+        },
+        error
+    );
 }
 
 auto Lightmap_tile_io::read_tile_payload(

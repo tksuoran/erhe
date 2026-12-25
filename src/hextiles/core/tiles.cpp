@@ -6,6 +6,7 @@
 #include "tile_shape.hpp"
 #include "types.hpp"
 
+#include "erhe_file/damaged_file.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_file/program_directories.hpp"
 #include "erhe_verify/verify.hpp"
@@ -80,8 +81,12 @@ void Tiles::load_file(const char* const file_name, Reader<T>* const read_types, 
 
 void Tiles::save_file(const char* const file_name, const std::string& text) const
 {
-    if (erhe::file::ensure_directory_exists(m_definitions_directory)) { // that of the user can be new
-        static_cast<void>(erhe::file::write_file(m_definitions_directory / file_name, text));
+    std::string error = fmt::format("cannot make the directory {}", erhe::file::to_string(m_definitions_directory));
+    if (
+        !erhe::file::ensure_directory_exists(m_definitions_directory) || // that of the user can be new
+        !erhe::file::write_file_via_temp(m_definitions_directory / file_name, text, &error)
+    ) {
+        erhe::file::add_file_notice(error);
     }
 }
 

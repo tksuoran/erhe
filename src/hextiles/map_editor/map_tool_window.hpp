@@ -4,6 +4,8 @@
 
 #include "erhe_imgui/imgui_window.hpp"
 
+#include <string>
+
 namespace erhe::imgui {
     class Imgui_renderer;
     class Imgui_windows;
@@ -44,6 +46,7 @@ private:
     Menu_window&   m_menu_window;
     Tile_renderer& m_tile_renderer;
     Tiles&         m_tiles;
+    std::string    m_save_error;
 };
 
 } // namespace hextiles

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 namespace hextiles::test {
@@ -43,6 +44,30 @@ TEST(View_settings_store, keeps_the_settings_and_ignores_what_it_can_not_read)
     EXPECT_EQ(View_settings_store{path}.get().volume, 100);
     std::ofstream{path} << "{\"ui_font_size\":1}";
     EXPECT_EQ(View_settings_store{path}.get().ui_font_size, smallest_ui_font_size);
+    std::filesystem::remove_all(directory);
+}
+
+TEST(View_settings_store, a_damaged_file_is_kept_beside_the_new_one)
+{
+    const long long             time      = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path directory = std::filesystem::path{testing::TempDir()} / ("hextiles_view_damaged_" + std::to_string(time));
+    const std::filesystem::path path      = directory / "view.json";
+    std::filesystem::create_directories(directory);
+    const std::string text = "{\"volume\":\"9\",\"ui_font_size\":19}";
+    std::ofstream{path} << text;
+
+    View_settings_store store{path};
+    EXPECT_EQ(store.get().ui_font_size, 19.0f) << "the value that is right is used";
+    View_settings settings = store.get();
+    settings.volume = 12;
+    store.set(settings);
+    store.save();
+    EXPECT_EQ(View_settings_store{path}.get().volume, 12);
+
+    std::ifstream     stream{directory / "view.json.damaged"};
+    const std::string kept{std::istreambuf_iterator<char>{stream}, {}};
+    EXPECT_EQ(kept, text);
+    stream.close();
     std::filesystem::remove_all(directory);
 }
 

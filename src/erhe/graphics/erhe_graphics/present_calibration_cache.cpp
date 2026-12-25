@@ -3,6 +3,7 @@
 
 #include "erhe_graphics/present_calibration_cache.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_file/file.hpp"
 #include "erhe_hash/hash.hpp"
 #include "erhe_version/version.hpp"
 #include "erhe_window/window.hpp"
@@ -16,18 +17,6 @@
 #include <ctime>
 #include <fstream>
 #include <sstream>
-
-#if defined(_WIN32)
-#   ifndef WIN32_LEAN_AND_MEAN
-#       define WIN32_LEAN_AND_MEAN
-#   endif
-#   ifndef NOMINMAX
-#       define NOMINMAX
-#   endif
-#   include <windows.h>
-#else
-#   include <unistd.h>
-#endif
 
 namespace erhe::graphics {
 
@@ -64,15 +53,6 @@ auto c_str(const Present_calibration_source value) -> const char*
 }
 
 namespace {
-
-auto process_suffix() -> std::string
-{
-#if defined(_WIN32)
-    return std::to_string(static_cast<unsigned long>(GetCurrentProcessId()));
-#else
-    return std::to_string(static_cast<long>(getpid()));
-#endif
-}
 
 // Hexfloat text (AGENTS.md "Diagnostic float serialization"): bit-exact.
 auto hexfloat(const double value) -> std::string
@@ -369,26 +349,8 @@ auto write_present_calibration_cache_file(
         {"measured_utc",          entry.measured_utc},
         {"build",                 entry.build}
     };
-    const std::filesystem::path temporary_path = path.parent_path() / (path.filename().string() + ".tmp." + process_suffix());
-    {
-        std::ofstream file{temporary_path, std::ios::trunc};
-        if (!file.is_open()) {
-            log_display_refresh->warn("present calibration cache: cannot write {}", temporary_path.string());
-            return false;
-        }
-        file << root.dump(2) << '\n';
-        if (!file.good()) {
-            log_display_refresh->warn("present calibration cache: cannot write {}", temporary_path.string());
-            file.close();
-            std::filesystem::remove(temporary_path, ec);
-            return false;
-        }
-    }
-    std::filesystem::rename(temporary_path, path, ec);
-    if (ec) {
-        log_display_refresh->warn("present calibration cache: cannot store {}: {}", path.string(), ec.message());
-        std::error_code remove_ec;
-        std::filesystem::remove(temporary_path, remove_ec);
+    if (!erhe::file::write_file_via_temp(path, root.dump(2) + '\n')) {
+        log_display_refresh->warn("present calibration cache: cannot store {}", path.string());
         return false;
     }
     return true;

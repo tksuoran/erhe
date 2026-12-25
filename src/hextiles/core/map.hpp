@@ -20,7 +20,7 @@ public:
 
     void reset           (int width, int height);
     void read            (File_read_stream& stream);
-    void write           (File_write_stream& stream);
+    void write           (Write_stream& stream) const;
     auto get_terrain_tile(Tile_coordinate tile_coordinate) const -> terrain_tile_t;
     void set_terrain_tile(Tile_coordinate tile_coordinate, terrain_tile_t terrain_tile);
     auto contains        (Tile_coordinate tile_coordinate) const -> bool;

@@ -291,7 +291,7 @@ The same functions write the Scene item of an Export
    PVS item of the editor asset, and a Scene item names that item
    (doc/editor/prepared_assets.md "PVS"; doc/editor/pvs.md D1).
 8. `erhe::gltf::export_gltf()` produces the GLB/JSON string;
-   `erhe::file::write_file()` writes it.
+   `erhe::file::write_file_via_temp()` writes it.
 
 Save entry points. There is ONE save shape: full editor state. Saving a
 prefab source is Save Scene on the scene opened from that source.

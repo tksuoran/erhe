@@ -1,9 +1,9 @@
 #include "core_log.hpp"
-#include "file_util.hpp"
 #include "matchup_summary.hpp"
 #include "matchups.hpp"
 #include "tiles.hpp"
 
+#include "erhe_file/file.hpp"
 #include "erhe_file/file_log.hpp"
 #include "erhe_log/log.hpp"
 
@@ -57,8 +57,8 @@ auto main(int argc, char** argv) -> int
         const hextiles::Matchups matchups      = hextiles::run_matchups(tiles, fight_count, arguments["seed"].as<uint64_t>());
         const std::string        json_path     = (output / "matchups.json").string();
         const std::string        summary_path  = (output / "matchups.txt").string();
-        const bool               is_json_ok    = hextiles::write_file(json_path.c_str(), hextiles::make_matchups_json(tiles, matchups));
-        const bool               is_summary_ok = hextiles::write_file(summary_path.c_str(), hextiles::make_matchup_summary(tiles, matchups));
+        const bool               is_json_ok    = erhe::file::write_file_via_temp(json_path, hextiles::make_matchups_json(tiles, matchups));
+        const bool               is_summary_ok = erhe::file::write_file_via_temp(summary_path, hextiles::make_matchup_summary(tiles, matchups));
         if (!is_json_ok || !is_summary_ok) {
             log_sim->error("Cannot write the results to {}", output.string());
             return EXIT_FAILURE;

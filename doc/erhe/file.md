@@ -12,7 +12,6 @@ Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `
 
 ## Public API
 - `read(description, path)` -- Read entire file to `optional<string>`; returns empty if file missing/empty.
-- `write_file(path, text)` -- Write string to file, returns success bool.
 - `write_file_via_temp(path, text)` / `write_file_via_temp(path, write)` -- Write
   through a temporary file in the target's directory (`<file name>.<pid>.<n>.tmp`;
   `write` is a `bool(FILE*)` callback that fills it), flushed and closed, then
@@ -21,8 +20,13 @@ Free functions in `erhe::file`, and `Positional_file_reader`, `File_write` and `
   file stays intact and readable until the rename, so a writer can read the file it
   replaces; on any failure (callback returns false, open / write / flush / close /
   rename fails) the temporary file is removed, the old file is unchanged and the
-  call returns false with the failure logged. On Windows the rename fails while
-  another handle holds the target open without `FILE_SHARE_DELETE`.
+  call returns false with the failure logged, and its text in `out_error`. On Windows the rename fails while
+  another handle holds the target open without `FILE_SHARE_DELETE`. See "Writing a file".
+- `replace_file_with_temp(temp_path, path)` -- The last step of the above, for a writer that fills and closes its
+  temporary file itself.
+- `list_directory(path, out_error)` -- The entries of a directory, without an exception when reading it fails.
+- `report_damaged_file()`, `add_file_notice()`, `get_file_notice()`, `dismiss_file_notice()` (`damaged_file.hpp`) --
+  see "Damaged files".
 - `write_files_via_temp(files)` -- Several `File_write {path, bytes}`, all or none (see
   "Writing several files").
 - `rename_file(from, to)` -- One rename replacing `to` (`MoveFileExW` as above on
@@ -94,6 +98,32 @@ program calls `erhe_target_windows_manifest(<target>)` (`cmake/functions.cmake`)
 linker. The manifest says nothing about DPI awareness, which SDL sets at run time. The arguments of `main()` are UTF-8 too:
 from SDL in the editor, whose `main()` `SDL_main.h` wraps, and from the code page in the other programs.
 
+## Writing a file
+
+`write_file_via_temp()` is the one way to write a file of the user: the target is never truncated, so a full disk or a crash
+leaves the old content. What it keeps and refuses:
+
+- A symbolic link stays, and the file it names is replaced. A link to a file that is not there yet makes that file.
+- The new file has the permissions of the old one (macOS, Linux). On Windows it has those a new file gets in the directory.
+- A target that is write protected, or is no regular file, is refused.
+- The directory of the target has to be writable, also when the target itself is.
+- Another hard link to the target keeps the old content.
+
+There is no `fsync` before the rename, so what a power loss leaves depends on the file system. A caller tells the user about a
+failure: `out_error` is one sentence with the path and the reason.
+
+## Damaged files
+
+A program that cannot read a file of the user, or only a part of it, goes on with defaults and later writes the file anew.
+`report_damaged_file(path, problem, copy)` keeps the content first, as `<file name>.damaged` beside the file (`.damaged.2` and
+so on when there is another one; the same content is kept once). It logs an error and adds a notice with
+the name of the copy. No copy is made of an empty file, of a shipped file that was read in place of the user's, or with
+`Damaged_file_copy::none`, which is for a process that does not write the file.
+
+A notice is a text for the user about a file, also from `add_file_notice()` for a file that was not written. Notices wait in a
+queue, guarded by a mutex, until the program shows them: the editor in its status bar, hextiles in its menu window, each with
+a "Dismiss" button. `initialize_logging(configuration_path)` reads the log levels of a program and reports that file too.
+
 ## Writing several files
 
 `write_files_via_temp(files)` replaces a set of files (a .gltf and its .bin)
@@ -114,7 +144,7 @@ absent. Two or more go in four stages:
    back.
 4. The moved-aside old files are removed.
 
-The one window left: a rename back in stage 2 or 3 failing. The target is then
+The one window left: a rename back in stage 2 or 3 failing, or the process ending between them. The target is then
 missing, and its old content stays in the moved-aside file, whose name the
 error log line gives. `write_files_via_temp(files, rename)` runs every rename
 through `rename` (a `Rename_function`), the seam the tests use to fail each
@@ -130,6 +160,7 @@ a file its writer reads, and keeps the old file byte-identical when the write, t
 open or (Windows) the rename fails; `write_files_via_temp` replaces no file when one
 of the set cannot be written, and restores every old file when any of its renames
 fails (`a_failed_rename_restores_every_old_file`, `a_failed_rename_removes_a_new_target`).
+`test_damaged_file.cpp` has the copies and the notices.
 `test_program_directories.cpp` runs the search (`find_program_directories()`) and the lookups in directory trees of its own.
 
 ## Notes

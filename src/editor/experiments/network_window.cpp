@@ -144,7 +144,7 @@ void Network_window::create_certificate()
     const std::optional<erhe::net::Tls_certificate> certificate = erhe::net::make_self_signed_certificate(names, valid_days);
 
     // The key file is made private before the key is in it
-    bool is_ok = certificate.has_value() && erhe::file::write_file(certificate_path, certificate->certificate);
+    bool is_ok = certificate.has_value() && erhe::file::write_file_via_temp(certificate_path, certificate->certificate);
     if (is_ok) {
         std::ofstream private_key_file{private_key_path, std::ios::binary};
         std::filesystem::permissions(

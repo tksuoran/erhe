@@ -378,14 +378,8 @@ auto write_prepared_asset(const Prepared_write_request& request) -> Prepared_wri
         return result;
     }
     // Replaces the target at once (doc/editor/prepared_assets.md "Export" on a target held open).
-    std::error_code rename_error;
-    std::filesystem::rename(temporary_path, request.prepared_asset_path, rename_error);
-    if (rename_error) {
-        result.error = fmt::format(
-            "'{}' cannot replace '{}': {}", temporary_text, erhe::file::to_string(request.prepared_asset_path), rename_error.message()
-        );
+    if (!erhe::file::replace_file_with_temp(temporary_path, request.prepared_asset_path, &result.error)) {
         result.written.clear();
-        remove_prepared_temporary(temporary_path);
     }
     return result;
 }

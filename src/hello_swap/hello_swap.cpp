@@ -298,13 +298,7 @@ auto run() -> int
 
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");
     erhe::log::initialize_log_sinks();
-    {
-        std::optional<std::string> contents = erhe::file::read("logging config", erhe::file::get_configuration_path("config/hello_swap/logging.json"));
-        if (contents.has_value()) {
-            erhe::log::load_log_configuration(contents.value());
-        }
-    }
-    erhe::file::initialize_logging();
+    erhe::file::initialize_logging("config/hello_swap/logging.json");
     erhe::file::log_program_directories(erhe::version::get_version_line("hello_swap"));
 
     hello_swap::initialize_logging();

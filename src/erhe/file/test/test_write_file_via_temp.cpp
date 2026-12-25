@@ -6,12 +6,19 @@
 
 #include <gtest/gtest.h>
 
+#include <csignal>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <system_error>
+
+#if !defined(ERHE_OS_WINDOWS)
+#   include <sys/resource.h>
+#   include <unistd.h>
+#endif
 
 namespace {
 
@@ -110,6 +117,131 @@ TEST_F(Write_file_via_temp_test, a_failed_open_keeps_the_old_file)
     EXPECT_EQ(read_back(), "original bytes");
     EXPECT_EQ(entry_count(), 1u);
 }
+
+TEST_F(Write_file_via_temp_test, a_failed_write_tells_the_reason)
+{
+    std::string error;
+    EXPECT_FALSE(erhe::file::write_file_via_temp(m_directory, std::string_view{"new"}, &error));
+    EXPECT_NE(error.find("not a regular file"), std::string::npos) << error;
+    error.clear();
+    EXPECT_FALSE(erhe::file::write_file_via_temp(std::filesystem::path{}, std::string_view{"new"}, &error));
+    EXPECT_FALSE(error.empty());
+    error.clear();
+    EXPECT_FALSE(erhe::file::write_file_via_temp(m_path, [](std::FILE*) -> bool { return false; }, &error));
+    EXPECT_NE(error.find("scene.glb"), std::string::npos) << error;
+    EXPECT_EQ(entry_count(), 0u);
+}
+
+TEST_F(Write_file_via_temp_test, a_writer_that_throws_leaves_no_temporary)
+{
+    ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"original bytes"}));
+    EXPECT_THROW(
+        static_cast<void>(erhe::file::write_file_via_temp(m_path, [](std::FILE*) -> bool { throw std::runtime_error{"writer"}; })),
+        std::runtime_error
+    );
+    EXPECT_EQ(read_back(), "original bytes");
+    EXPECT_EQ(entry_count(), 1u);
+}
+
+TEST_F(Write_file_via_temp_test, a_temporary_of_the_writer_replaces_the_file)
+{
+    ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"old"}));
+    const std::filesystem::path temp_path = m_directory / "own.tmp";
+    ASSERT_TRUE(erhe::file::write_file_via_temp(temp_path, std::string_view{"new"}));
+    EXPECT_TRUE(erhe::file::replace_file_with_temp(temp_path, m_path));
+    EXPECT_EQ(read_back(), "new");
+    EXPECT_EQ(entry_count(), 1u);
+
+    // A target that must not be replaced: the temporary is gone all the same
+    ASSERT_TRUE(erhe::file::write_file_via_temp(temp_path, std::string_view{"new"}));
+    const std::filesystem::path directory = m_directory / "directory";
+    ASSERT_TRUE(std::filesystem::create_directory(directory));
+    std::string error;
+    EXPECT_FALSE(erhe::file::replace_file_with_temp(temp_path, directory, &error));
+    EXPECT_FALSE(error.empty());
+    EXPECT_FALSE(std::filesystem::exists(temp_path));
+}
+
+#if !defined(ERHE_OS_WINDOWS)
+TEST_F(Write_file_via_temp_test, the_permissions_of_the_file_are_kept)
+{
+    using std::filesystem::perms;
+    ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"old"}));
+    for (const perms permissions : {perms{0600}, perms{0640}, perms{0666}, perms{0755}}) {
+        std::filesystem::permissions(m_path, permissions);
+        ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"new"}));
+        EXPECT_EQ(std::filesystem::status(m_path).permissions(), permissions);
+        const std::filesystem::path temp_path = m_directory / "own.tmp";
+        ASSERT_TRUE(erhe::file::write_file_via_temp(temp_path, std::string_view{"new"}));
+        ASSERT_TRUE(erhe::file::replace_file_with_temp(temp_path, m_path));
+        EXPECT_EQ(std::filesystem::status(m_path).permissions(), permissions);
+    }
+}
+
+TEST_F(Write_file_via_temp_test, a_symbolic_link_stays_and_its_file_is_written)
+{
+    ASSERT_TRUE(std::filesystem::create_directory(m_directory / "files"));
+    const std::filesystem::path file = m_directory / "files" / "real.glb";
+    std::filesystem::create_symlink(std::filesystem::path{"files"} / "real.glb", m_path);
+    ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"first"})) << "the file need not exist";
+    ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"second"}));
+    EXPECT_TRUE(std::filesystem::is_symlink(m_path));
+    EXPECT_FALSE(std::filesystem::is_symlink(file));
+    EXPECT_EQ(erhe::file::read("test", file).value_or(std::string{}), "second");
+    EXPECT_EQ(entry_count(), 2u);
+
+    const std::filesystem::path loop = m_directory / "loop";
+    std::filesystem::create_symlink("loop", loop);
+    EXPECT_FALSE(erhe::file::write_file_via_temp(loop, std::string_view{"new"}));
+}
+
+// Neither a write protected file nor one in a write protected directory is replaced.
+TEST_F(Write_file_via_temp_test, a_write_protected_place_keeps_the_old_file)
+{
+    using std::filesystem::perms;
+    if (geteuid() == 0) {
+        GTEST_SKIP() << "root may write everywhere";
+    }
+    ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"original bytes"}));
+    std::string error;
+
+    std::filesystem::permissions(m_path, perms{0444});
+    EXPECT_FALSE(erhe::file::write_file_via_temp(m_path, std::string_view{"new"}, &error));
+    EXPECT_FALSE(error.empty());
+    std::filesystem::permissions(m_path, perms{0644});
+
+    error.clear();
+    std::filesystem::permissions(m_directory, perms{0555});
+    EXPECT_FALSE(erhe::file::write_file_via_temp(m_path, std::string_view{"new"}, &error));
+    EXPECT_FALSE(error.empty());
+    std::filesystem::permissions(m_directory, perms{0755});
+
+    EXPECT_EQ(read_back(), "original bytes");
+    EXPECT_EQ(entry_count(), 1u);
+}
+
+// A write past the file size limit of the process fails as one on a full disk does, and for a
+// short text only when the stream is flushed.
+TEST_F(Write_file_via_temp_test, a_write_that_fails_in_the_flush_keeps_the_old_file)
+{
+    ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"original bytes"}));
+    rlimit old_limit{};
+    ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &old_limit), 0);
+    using Signal_handler = void (*)(int);
+    const Signal_handler old_handler = std::signal(SIGXFSZ, SIG_IGN);
+    rlimit limit = old_limit;
+    limit.rlim_cur = 16;
+    ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &limit), 0);
+    std::string error;
+    const bool ok = erhe::file::write_file_via_temp(m_path, std::string(100, 'x'), &error);
+    ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &old_limit), 0);
+    std::signal(SIGXFSZ, old_handler);
+    EXPECT_FALSE(ok);
+    EXPECT_FALSE(error.empty());
+    EXPECT_EQ(read_back(), "original bytes");
+    EXPECT_EQ(entry_count(), 1u);
+}
+#endif
 
 #if defined(ERHE_OS_WINDOWS)
 // Windows refuses to replace a file another handle holds open without

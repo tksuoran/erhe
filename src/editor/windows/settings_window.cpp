@@ -805,21 +805,21 @@ void Settings_window::imgui()
         }
     }
     add_entry(Property_row_id::settings_button_row_2, "", [this, button_size](){
-        if (ImGui::Button("Save Config", button_size)) {
+        if (ImGui::Button("Save Config", button_size)) { // save_config() reports a failure in the status line
             if (m_context.graphics_config != nullptr) {
-                erhe::codegen::save_config(*m_context.graphics_config, "config/editor/erhe_graphics.json");
+                static_cast<void>(erhe::codegen::save_config(*m_context.graphics_config, "config/editor/erhe_graphics.json"));
             }
             if (m_context.mesh_memory_config != nullptr) {
-                erhe::codegen::save_config(*m_context.mesh_memory_config, "config/editor/mesh_memory.json");
+                static_cast<void>(erhe::codegen::save_config(*m_context.mesh_memory_config, "config/editor/mesh_memory.json"));
             }
             if (m_context.renderer_config != nullptr) {
-                erhe::codegen::save_config(*m_context.renderer_config, "config/editor/renderer.json");
+                static_cast<void>(erhe::codegen::save_config(*m_context.renderer_config, "config/editor/renderer.json"));
             }
             if (m_context.text_renderer_config != nullptr) {
-                erhe::codegen::save_config(*m_context.text_renderer_config, "config/editor/text_renderer.json");
+                static_cast<void>(erhe::codegen::save_config(*m_context.text_renderer_config, "config/editor/text_renderer.json"));
             }
             if (m_context.window_config != nullptr) {
-                erhe::codegen::save_config(*m_context.window_config, "config/editor/window.json");
+                static_cast<void>(erhe::codegen::save_config(*m_context.window_config, "config/editor/window.json"));
             }
         }
     });

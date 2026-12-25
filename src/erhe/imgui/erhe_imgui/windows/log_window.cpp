@@ -159,7 +159,7 @@ void Logs::save_settings()
             config.loggers.emplace(name, erhe::log::get_levelname(logger->level()));
         }
     );
-    erhe::codegen::save_config(config, m_logging_configuration_file_path);
+    static_cast<void>(erhe::codegen::save_config(config, m_logging_configuration_file_path)); // reports a failure
 }
 
 auto log_level_combo(const char* label, spdlog::level::level_enum& level) -> bool

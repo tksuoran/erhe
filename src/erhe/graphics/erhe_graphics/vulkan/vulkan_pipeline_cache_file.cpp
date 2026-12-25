@@ -1,23 +1,13 @@
 #include "erhe_graphics/vulkan/vulkan_pipeline_cache_file.hpp"
 #include "erhe_graphics/graphics_log.hpp"
+#include "erhe_file/file.hpp"
 
 #include <fmt/format.h>
 
 #include <cstring>
 #include <fstream>
 #include <string>
-
-#if defined(_WIN32)
-#   ifndef WIN32_LEAN_AND_MEAN
-#       define WIN32_LEAN_AND_MEAN
-#   endif
-#   ifndef NOMINMAX
-#       define NOMINMAX
-#   endif
-#   include <windows.h>
-#else
-#   include <unistd.h>
-#endif
+#include <string_view>
 
 namespace erhe::graphics {
 
@@ -40,15 +30,6 @@ auto read_u32_le(const uint8_t* bytes) -> uint32_t
         (static_cast<uint32_t>(bytes[1]) <<  8) |
         (static_cast<uint32_t>(bytes[2]) << 16) |
         (static_cast<uint32_t>(bytes[3]) << 24);
-}
-
-auto process_suffix() -> std::string
-{
-#if defined(_WIN32)
-    return std::to_string(static_cast<unsigned long>(GetCurrentProcessId()));
-#else
-    return std::to_string(static_cast<long>(getpid()));
-#endif
 }
 
 } // anonymous namespace
@@ -120,30 +101,9 @@ auto write_pipeline_cache_file(
         return false;
     }
 
-    const std::filesystem::path temporary_path = path.parent_path() / (path.filename().string() + ".tmp." + process_suffix());
-    {
-        std::ofstream file{temporary_path, std::ios::binary | std::ios::trunc};
-        if (!file.is_open()) {
-            log_context->warn("Failed to write pipeline cache file: {}", temporary_path.string());
-            return false;
-        }
-        file.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
-        if (!file.good()) {
-            log_context->warn("Failed to write pipeline cache file: {}", temporary_path.string());
-            file.close();
-            std::error_code remove_ec;
-            std::filesystem::remove(temporary_path, remove_ec);
-            return false;
-        }
-    }
-
-    // rename() replaces an existing file atomically on POSIX and on NTFS,
-    // so a reader never sees a partially written file.
-    std::filesystem::rename(temporary_path, path, ec);
-    if (ec) {
-        log_context->warn("Failed to store pipeline cache file {}: {}", path.string(), ec.message());
-        std::error_code remove_ec;
-        std::filesystem::remove(temporary_path, remove_ec);
+    const std::string_view bytes{reinterpret_cast<const char*>(data.data()), data.size()};
+    if (!erhe::file::write_file_via_temp(path, bytes)) {
+        log_context->warn("Failed to store pipeline cache file {}", path.string());
         return false;
     }
     return true;

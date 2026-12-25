@@ -3414,7 +3414,7 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
             }
         }
         text += fragment;
-        if (!erhe::file::write_file(std::filesystem::path{glsl_path}, text)) {
+        if (!erhe::file::write_file_via_temp(std::filesystem::path{glsl_path}, text)) {
             return make_error_content("Failed to write GLSL '" + glsl_path + "'");
         }
         result["glsl_path"] = glsl_path;
@@ -3691,7 +3691,7 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
             "Name: {}\nAuthor: {}\nLicense: {}\nURL: {}\n",
             attribution.name, attribution.author, attribution.license, attribution.url
         );
-        if (!erhe::file::write_file(path, text)) {
+        if (!erhe::file::write_file_via_temp(path, text)) {
             return make_error_content("Failed to write '" + path.string() + "'");
         }
         result["attribution_file"] = path.string();

@@ -86,7 +86,6 @@
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
-#include <fstream>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -1843,13 +1842,9 @@ namespace {
 // says, rows bottom to top per the format).
 [[nodiscard]] auto write_pfm(const std::filesystem::path& path, const int width, const int height, const std::span<const glm::vec4> pixels) -> bool
 {
-    std::ofstream file{path, std::ios::binary | std::ios::trunc};
-    if (!file) {
-        return false;
-    }
-    const std::string header = fmt::format("PF\n{} {}\n-1.0\n", width, height);
-    file.write(header.data(), static_cast<std::streamsize>(header.size()));
+    std::string text = fmt::format("PF\n{} {}\n-1.0\n", width, height);
     std::vector<float> row(static_cast<std::size_t>(width) * 3);
+    text.reserve(text.size() + (static_cast<std::size_t>(height) * row.size() * sizeof(float)));
     for (int y = height - 1; y >= 0; --y) {
         for (int x = 0; x < width; ++x) {
             const glm::vec4& p = pixels[(static_cast<std::size_t>(y) * static_cast<std::size_t>(width)) + static_cast<std::size_t>(x)];
@@ -1857,9 +1852,9 @@ namespace {
             row[(static_cast<std::size_t>(x) * 3) + 1] = p.g;
             row[(static_cast<std::size_t>(x) * 3) + 2] = p.b;
         }
-        file.write(reinterpret_cast<const char*>(row.data()), static_cast<std::streamsize>(row.size() * sizeof(float)));
+        text.append(reinterpret_cast<const char*>(row.data()), row.size() * sizeof(float));
     }
-    return static_cast<bool>(file);
+    return erhe::file::write_file_via_temp(path, text);
 }
 
 } // anonymous namespace

@@ -152,38 +152,33 @@ void configure_log_levels(
     }
 }
 
-void load_log_configuration(const std::string& json_contents)
+auto load_log_configuration(const std::string& json_contents) -> bool
 {
-    simdjson::ondemand::parser parser;
-    simdjson::padded_string padded{json_contents};
-    simdjson::ondemand::document doc;
-    simdjson::error_code error = parser.iterate(padded).get(doc);
-    if (error) {
-        return;
+    simdjson::dom::parser  parser;
+    simdjson::dom::element root;
+    if (parser.parse(json_contents).get(root) || !root.is_object()) {
+        return false;
     }
-    simdjson::ondemand::object obj;
-    error = doc.get_object().get(obj);
-    if (error) {
-        return;
+    simdjson::dom::element loggers_element;
+    if (root["loggers"].get(loggers_element)) {
+        return true;
     }
-    simdjson::ondemand::object loggers;
-    error = obj["loggers"].get_object().get(loggers);
-    if (error) {
-        return;
+    simdjson::dom::object loggers;
+    if (loggers_element.get_object().get(loggers)) {
+        return false;
     }
+    bool is_complete = true;
     std::vector<std::pair<std::string, std::string>> levels;
-    for (auto logger_field : loggers) {
-        std::string_view name;
-        if (logger_field.unescaped_key().get(name) != simdjson::SUCCESS) {
-            continue;
-        }
+    for (const simdjson::dom::key_value_pair logger_field : loggers) {
         std::string_view level;
-        if (logger_field.value().get_string().get(level) != simdjson::SUCCESS) {
+        if (logger_field.value.get_string().get(level)) {
+            is_complete = false;
             continue;
         }
-        levels.emplace_back(std::string{name}, std::string{level});
+        levels.emplace_back(std::string{logger_field.key}, std::string{level});
     }
     configure_log_levels(levels);
+    return is_complete;
 }
 
 void console_init()

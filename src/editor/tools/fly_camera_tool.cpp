@@ -688,7 +688,7 @@ void Fly_camera_tool::serialize_transform(bool store)
         Fly_camera_config fly_camera_config;
         fly_camera_config.translation = translation;
         fly_camera_config.rotation    = glm::vec4{rotation.x, rotation.y, rotation.z, rotation.w};
-        erhe::codegen::save_config(fly_camera_config, "config/editor/fly_camera.json");
+        static_cast<void>(erhe::codegen::save_config(fly_camera_config, "config/editor/fly_camera.json")); // reports a failure
     } else {
         Fly_camera_config fly_camera_config = erhe::codegen::load_config<Fly_camera_config>("config/editor/fly_camera.json");
         glm::vec3 translation = fly_camera_config.translation;

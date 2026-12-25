@@ -33,9 +33,9 @@ void configure_log_levels(const std::vector<std::pair<std::string, std::string>>
 // ignored, so this is safe to call unconditionally from application startup.
 void redirect_stderr_to_file(const std::string& path);
 
-// Parse JSON string with {"loggers":[{"name":"...","level":"..."},...]} and apply log levels.
-// The caller is responsible for reading the file contents (e.g. via erhe::file::read()).
-void load_log_configuration(const std::string& json_contents);
+// Applies the levels of {"loggers": {"<name>": "<level>", ...}}; false when the text is damaged, or a part of it.
+// Programs call erhe::file::initialize_logging(), which reads the file and reports the damage.
+[[nodiscard]] auto load_log_configuration(const std::string& json_contents) -> bool;
 
 // creates and configures logger
 auto make_logger(const std::string& name, bool tail = true) -> std::shared_ptr<spdlog::logger>;

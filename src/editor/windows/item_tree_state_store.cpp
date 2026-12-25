@@ -3,6 +3,8 @@
 #include "ai_driver.hpp"
 #include "editor_log.hpp"
 
+#include "erhe_file/damaged_file.hpp"
+#include "erhe_file/file.hpp"
 #include "erhe_profile/profile.hpp"
 
 #include <nlohmann/json.hpp>
@@ -47,17 +49,22 @@ void Item_tree_state_store::load()
         return;
     }
     const nlohmann::json root = nlohmann::json::parse(stream, nullptr, false);
+    stream.close();
     if (root.is_discarded() || !root.is_object()) {
-        log_tree->warn("Item tree state: {} is not a JSON object; starting empty", m_path.generic_string());
+        erhe::file::report_damaged_file(m_path, "it is not a JSON object; the trees start folded", erhe::file::Damaged_file_copy::make);
         return;
     }
-    const int version = root.value("_version", 0);
-    if (version != c_item_tree_state_version) {
-        log_tree->warn("Item tree state: {} has version {}, expected {}; starting empty", m_path.generic_string(), version, c_item_tree_state_version);
+    const nlohmann::json::const_iterator version = root.find("_version");
+    if ((version == root.end()) || (*version != c_item_tree_state_version)) {
+        erhe::file::report_damaged_file(m_path, "it has another version; the trees start folded", erhe::file::Damaged_file_copy::make);
         return;
     }
     const nlohmann::json::const_iterator trees = root.find("trees");
-    if ((trees == root.end()) || !trees->is_object()) {
+    if (trees == root.end()) {
+        return;
+    }
+    if (!trees->is_object()) {
+        erhe::file::report_damaged_file(m_path, "it has no table of trees; the trees start folded", erhe::file::Damaged_file_copy::make);
         return;
     }
     std::size_t row_count = 0;
@@ -97,24 +104,8 @@ void Item_tree_state_store::save() const
     if (m_path.has_parent_path()) {
         std::filesystem::create_directories(m_path.parent_path(), error_code);
     }
-    // Through a temporary file, so a failed write leaves the previous file whole.
-    std::filesystem::path temp_path = m_path;
-    temp_path += ".tmp";
-    {
-        std::ofstream stream{temp_path, std::ios::trunc};
-        if (!stream) {
-            log_tree->warn("Item tree state: cannot write {}", temp_path.generic_string());
-            return;
-        }
-        stream << root.dump(4) << '\n';
-        if (!stream) {
-            log_tree->warn("Item tree state: writing {} failed", temp_path.generic_string());
-            return;
-        }
-    }
-    std::filesystem::rename(temp_path, m_path, error_code);
-    if (error_code) {
-        log_tree->warn("Item tree state: cannot replace {}: {}", m_path.generic_string(), error_code.message());
+    if (!erhe::file::write_file_via_temp(m_path, root.dump(4) + '\n')) {
+        log_tree->warn("Item tree state: {} was not saved", m_path.generic_string());
     }
 }
 

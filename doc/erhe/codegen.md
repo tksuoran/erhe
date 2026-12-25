@@ -238,7 +238,21 @@ erhe_codegen_unity(TARGET ${_target} OUTPUT_DIR "${_config_out}" SOURCES ${_conf
 - **Generated deserialize code size**: each field of the generated `deserialize()` is one call to `erhe::codegen::find_field()` (the simdjson key lookup) and one call to the `deserialize_field()` overload for its type. These helpers are `ERHE_CODEGEN_NOINLINE` (`serialize_helpers.hpp`), so a translation unit holds one copy of the simdjson code per field type instead of one per field. Inlined per field, a struct with ~140 fields took clang 18 `-O3` with ASan + UBSan over 12 minutes to compile, in the optimizer passes whose cost grows with function size.
 - **Migration**: `erhe::codegen::register_migration<T>(callback)` registers a callback invoked when deserializing an older version. The callback receives the struct, old version, and new version.
 - **Reflection**: Static const arrays in the `.cpp` file, accessed via `get_fields()` / `get_struct_info()`. Zero heap allocation.
-- **Config files**: `load_config<T>(path)` / `save_config(config, path)` (`config_io.hpp`) read and write a struct as a JSON file; the file read is that of `erhe::file::get_configuration_path()` ([file.md](file.md) "Program directories"). `set_config_persistence(Config_persistence::read_only)` (`config_persistence.hpp`) makes the process write no config file: `save_config()` then writes nothing and returns false, while `load_config()` is unaffected. Other libraries' config writers honor the same policy (`erhe::imgui::Imgui_host` layout `.ini` files). The application sets it once at startup, before any thread loads or saves configuration; the editor sets `read_only` for AI-driven runs.
+- **Config files** (a damaged one: "Damaged configuration files"): `load_config<T>(path)` / `save_config(config, path)` (`config_io.hpp`) read and write a struct as a JSON file; the file read is that of `erhe::file::get_configuration_path()` ([file.md](file.md) "Program directories"). `set_config_persistence(Config_persistence::read_only)` (`config_persistence.hpp`) makes the process write no config file: `save_config()` then writes nothing and returns false, while `load_config()` is unaffected. Other libraries' config writers honor the same policy (`erhe::imgui::Imgui_host` layout `.ini` files). The application sets it once at startup, before any thread loads or saves configuration; the editor sets `read_only` for AI-driven runs.
+
+## Damaged configuration files
+
+`load_config()` never replaces a damaged file without a word:
+
+- Text that is not well formed JSON, or no object, is not read at all: every field has its default. The whole text is checked
+  before the first field is read, since the on-demand parser would return the fields before the damage.
+- A value of a wrong type, a number outside the range of its field and an unknown enum name leave the default in that field
+  only; the other fields are read. `null` counts as a missing value, since the writer puts it for a number that is not finite.
+- Both are reported through `erhe::file::report_damaged_file()` ([file.md](file.md) "Damaged files") with the names of
+  the fields, so the old text is kept beside the file before `save_config()` replaces it. Under `Config_persistence::read_only` no copy is made.
+
+The generated `deserialize()` reports a wrong value to the `Deserialize_problems` of the thread (`deserialize_problems.hpp`), if there is one.
+`save_config()` returns false when the file was not written; the old file is then unchanged, and a notice tells it.
 
 ## Command Line Usage
 

@@ -713,7 +713,7 @@ void add_path_list(const std::string_view source, const std::string_view list, c
 {
     const std::string pattern = fmt::format("spvcompiler_sdk.{}.", bvnc);
     std::error_code error_code;
-    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{wrapper.parent_path(), error_code}) {
+    for (const std::filesystem::directory_entry& entry : erhe::file::list_directory(wrapper.parent_path(), error_code)) {
         if (entry.path().filename().string().find(pattern) != std::string::npos) {
             return entry.path();
         }

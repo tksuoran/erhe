@@ -130,7 +130,7 @@ public:
     [[nodiscard]] auto get_imgui_context () -> ImGuiContext*;
 
     // Save / load this host's ImGui layout (window positions, sizes and docking)
-    // to / from an explicit .ini path, independent of io.IniFilename. Used to
+    // to / from an explicit .ini path, independent of get_imgui_ini_path(). Used to
     // persist a per-scene window layout next to the scene file so that loading a
     // scene restores how its windows were docked when it was saved.
     void save_imgui_ini(const std::string& path);
@@ -143,9 +143,8 @@ public:
 
     // Replace the automatic layout ini path (derived from the debug label) with
     // an explicit one, or disable persistence with an empty path. Must be called
-    // before this host's first imgui frame: ImGui loads io.IniFilename on the
-    // first NewFrame, so a later change would skip the load (and split saves
-    // across two files).
+    // before this host's first imgui frame, so that saves are not split across
+    // two files.
     void set_imgui_ini_path(const std::string& path);
 
     // Item recording (doc/erhe/imgui.md). A request arms
@@ -182,9 +181,9 @@ protected:
     void end_item_recording  ();
 
     // Called by the derived host (with this host's ImGui context current)
-    // right before ImGui::NewFrame(): reads the layout ini once, from
-    // erhe::file::get_configuration_path(), which ImGui itself does not know.
-    void load_pending_imgui_ini();
+    // right before ImGui::NewFrame(): reads the layout ini once, and writes it
+    // when ImGui wants its settings saved (doc/erhe/imgui.md).
+    void update_imgui_ini();
 
     std::function<void(Imgui_host& viewport)> m_begin_callback;
     std::string     m_imgui_ini_path;
@@ -207,7 +206,6 @@ protected:
     bool                m_item_unclip_saved       {false};
 
 private:
-    void apply_imgui_ini_path();
     // Removes the host from Imgui_renderer's list, once (on_released() or
     // the destructor of a host that was never released through the
     // rendergraph deleter).

@@ -688,13 +688,7 @@ auto run_example() -> int
 
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");
     erhe::log::initialize_log_sinks();
-    {
-        std::optional<std::string> contents = erhe::file::read("logging config", erhe::file::get_configuration_path("config/example/logging.json"));
-        if (contents.has_value()) {
-            erhe::log::load_log_configuration(contents.value());
-        }
-    }
-    erhe::file::initialize_logging();
+    erhe::file::initialize_logging("config/example/logging.json");
     erhe::file::log_program_directories(erhe::version::get_version_line("example"));
 
     example::initialize_logging();

@@ -4,35 +4,22 @@
 namespace hextiles
 {
 
-File_write_stream::File_write_stream(const std::filesystem::path& path)
+void Write_stream::op(const uint8_t&  v) { append(&v, sizeof(v)); }
+void Write_stream::op(const uint16_t& v) { append(&v, sizeof(v)); }
+void Write_stream::op(const uint32_t& v) { append(&v, sizeof(v)); }
+void Write_stream::op(const int8_t&   v) { append(&v, sizeof(v)); }
+void Write_stream::op(const int16_t&  v) { append(&v, sizeof(v)); }
+void Write_stream::op(const int32_t&  v) { append(&v, sizeof(v)); }
+
+auto Write_stream::get_bytes() const -> const std::string&
 {
-    m_file = fopen(path.string().c_str(), "wb");
-    if (!m_file) {
-        log_stream->error("File open fail: {} - {}", path.string(), strerror(errno));
-        abort();
-    }
+    return m_bytes;
 }
 
-File_write_stream::File_write_stream(const char* path)
+void Write_stream::append(const void* const data, const std::size_t size)
 {
-    m_file = fopen(path, "wb");
-    if (!m_file) {
-        log_stream->error("File open fail: {} - {}", path, strerror(errno));
-        abort();
-    }
+    m_bytes.append(static_cast<const char*>(data), size);
 }
-
-File_write_stream::~File_write_stream() noexcept
-{
-    fclose(m_file);
-}
-
-void File_write_stream::op(const uint8_t&  v) const { fwrite(&v, 1, sizeof(uint8_t ), m_file); }
-void File_write_stream::op(const uint16_t& v) const { fwrite(&v, 1, sizeof(uint16_t), m_file); }
-void File_write_stream::op(const uint32_t& v) const { fwrite(&v, 1, sizeof(uint32_t), m_file); }
-void File_write_stream::op(const int8_t&   v) const { fwrite(&v, 1, sizeof(int8_t  ), m_file); }
-void File_write_stream::op(const int16_t&  v) const { fwrite(&v, 1, sizeof(int16_t ), m_file); }
-void File_write_stream::op(const int32_t&  v) const { fwrite(&v, 1, sizeof(int32_t ), m_file); }
 
 File_read_stream::File_read_stream(const std::filesystem::path& path)
 {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_codegen/config_persistence.hpp"
+#include "erhe_codegen/deserialize_problems.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_file/program_directories.hpp"
 #include "migration.hpp"
@@ -13,57 +14,61 @@
 
 namespace erhe::codegen {
 
-// Load a codegen-generated config struct from a JSON file.
-// Returns default-constructed T if the file is missing or malformed.
-// The file is the one of erhe::file::get_configuration_path().
-//
-// If out_upgraded is non-null, it is set to true when deserialization detected any
-// struct (top-level or nested) whose stored _version was older than the code's current
-// version -- i.e. the file was written by an older schema. Callers can use this to
-// rewrite the file immediately in the current format.
+// Empty when there is no such file, and when it is damaged (then reported)
+[[nodiscard]] auto read_config_text(std::string_view file_path) -> std::optional<std::string>;
+void               report_damaged_config(std::string_view file_path, std::string_view problem);
+[[nodiscard]] auto save_config_text(std::string_view file_path, std::string_view text) -> bool;
+
+// Loads a generated struct from a JSON file, that of erhe::file::get_configuration_path().
+// What the file does not have, or not as the field takes it, keeps its default; a damaged
+// file is reported and kept as a copy (doc/erhe/codegen.md "Damaged configuration files").
+// out_upgraded tells that an older schema version wrote a part of the file.
 template <typename T>
-auto load_config(std::string_view file_path, bool* out_upgraded = nullptr) -> T
+[[nodiscard]] auto load_config(std::string_view file_path, bool* out_upgraded = nullptr) -> T
 {
     if (out_upgraded != nullptr) {
         *out_upgraded = false;
     }
     T config{};
-    std::optional<std::string> contents = erhe::file::read("load_config", erhe::file::get_configuration_path(file_path));
+    const std::optional<std::string> contents = read_config_text(file_path);
     if (!contents.has_value()) {
         return config;
     }
-    simdjson::ondemand::parser parser;
-    simdjson::padded_string padded{contents.value()};
+    const simdjson::padded_string padded{contents.value()};
+
+    // deserialize() needs well formed text: the on-demand parser checks only what it passes
+    simdjson::dom::parser  checker;
+    simdjson::dom::element root;
+    if (const simdjson::error_code error = checker.parse(padded).get(root); error) {
+        report_damaged_config(file_path, std::string{"it is not valid JSON ("} + simdjson::error_message(error) + "), the defaults are used");
+        return config;
+    }
+
+    simdjson::ondemand::parser   parser;
     simdjson::ondemand::document doc;
-    simdjson::error_code error = parser.iterate(padded).get(doc);
-    if (error) {
+    simdjson::ondemand::object   obj;
+    if (parser.iterate(padded).get(doc) || doc.get_object().get(obj)) {
+        report_damaged_config(file_path, "it is not a JSON object, the defaults are used");
         return config;
     }
-    simdjson::ondemand::object obj;
-    error = doc.get_object().get(obj);
-    if (error) {
-        return config;
-    }
+    const Deserialize_problems problems;
     clear_deserialized_old_version_flag();
     deserialize(obj, config);
     if (out_upgraded != nullptr) {
         *out_upgraded = deserialized_old_version();
     }
+    if (!problems.is_empty()) {
+        report_damaged_config(file_path, "values that cannot be used have their defaults: " + problems.get_text());
+    }
     return config;
 }
 
-// Save a codegen-generated config struct to a JSON file. Writes nothing and
-// returns false when the config persistence policy is read_only
-// (config_persistence.hpp).
+// Saves a generated struct to a JSON file. False when it could not be written, which is
+// logged and told as a notice, or when the persistence policy is read_only (config_persistence.hpp).
 template <typename T>
-auto save_config(const T& config, std::string_view file_path) -> bool
+[[nodiscard]] auto save_config(const T& config, std::string_view file_path) -> bool
 {
-    if (get_config_persistence() == Config_persistence::read_only) {
-        return false;
-    }
-    std::string json = serialize(config, 0);
-    json += '\n';
-    return erhe::file::write_file(file_path, json);
+    return save_config_text(file_path, serialize(config, 0) + '\n');
 }
 
 } // namespace erhe::codegen

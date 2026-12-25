@@ -2,6 +2,7 @@
 
 #include "protocol.hpp"
 #include "session_log.hpp"
+#include "settings_reader.hpp"
 
 #include "erhe_file/file.hpp"
 
@@ -9,6 +10,7 @@
 
 #include <cstdint>
 #include <system_error>
+#include <utility>
 
 namespace hextiles {
 
@@ -16,21 +18,23 @@ namespace {
 
 constexpr int max_port = 65535;
 
-[[nodiscard]] auto read_string(const nlohmann::json& json, const char* const key) -> std::optional<std::string>
+[[nodiscard]] auto read_string(Settings_reader& reader, const char* const key) -> std::optional<std::string>
 {
-    if (!json.contains(key) || !json[key].is_string() || json[key].get_ref<const std::string&>().empty()) {
-        return std::nullopt;
-    }
-    return json[key].get<std::string>();
+    std::optional<std::string> text = reader.get_string(key);
+    return (text.has_value() && !text.value().empty()) ? std::move(text) : std::nullopt;
 }
 
-[[nodiscard]] auto read_port(const nlohmann::json& json, const char* const key) -> std::optional<int>
+[[nodiscard]] auto read_port(Settings_reader& reader, const char* const key) -> std::optional<int>
 {
-    if (!json.contains(key) || !json[key].is_number_integer()) {
+    const std::optional<int64_t> port = reader.get_integer(key);
+    if (!port.has_value()) {
         return std::nullopt;
     }
-    const int64_t port = json[key].get<int64_t>();
-    return ((port >= 1) && (port <= max_port)) ? std::optional<int>{static_cast<int>(port)} : std::nullopt;
+    if ((port.value() < 1) || (port.value() > max_port)) {
+        reader.add_wrong_value(key);
+        return std::nullopt;
+    }
+    return static_cast<int>(port.value());
 }
 
 }
@@ -44,35 +48,28 @@ Connection_store::Connection_store(const std::filesystem::path& path)
 void Connection_store::load()
 {
     m_settings = Connection_settings{};
-    std::error_code error;
-    if (!std::filesystem::exists(m_path, error)) {
-        return;
+    Settings_reader reader{m_path};
+    m_settings.player_name = read_string(reader, "name");
+    m_settings.address     = read_string(reader, "address");
+    m_settings.port        = read_port  (reader, "port");
+    m_settings.host_port   = read_port  (reader, "host_port");
+    if (const std::optional<bool> is_required = reader.get_bool("require_invitation"); is_required.has_value()) {
+        m_settings.host_access = is_required.value() ? Host_access::by_invitation : Host_access::open;
     }
-    const std::optional<std::string> text = erhe::file::read("last connection", m_path);
-    const nlohmann::json             json = nlohmann::json::parse(text.value_or(""), nullptr, false);
-    if (!json.is_object()) {
-        return;
+    if (const std::optional<bool> is_open = reader.get_bool("open_to_internet"); is_open.has_value()) {
+        m_settings.host_reach = is_open.value() ? Host_reach::opened_by_router : Host_reach::local_network;
     }
-    m_settings.player_name = read_string(json, "name");
-    m_settings.address     = read_string(json, "address");
-    m_settings.port        = read_port  (json, "port");
-    m_settings.host_port   = read_port  (json, "host_port");
-    if (json.contains("require_invitation") && json["require_invitation"].is_boolean()) {
-        m_settings.host_access = json["require_invitation"].get<bool>() ? Host_access::by_invitation : Host_access::open;
-    }
-    if (json.contains("open_to_internet") && json["open_to_internet"].is_boolean()) {
-        m_settings.host_reach = json["open_to_internet"].get<bool>() ? Host_reach::opened_by_router : Host_reach::local_network;
-    }
-    if (json.contains("forwarded_by_hand") && json["forwarded_by_hand"].is_boolean() && json["forwarded_by_hand"].get<bool>()) {
+    if (reader.get_bool("forwarded_by_hand").value_or(false)) {
         m_settings.host_reach = Host_reach::forwarded_by_hand; // also when both are set: this one opens nothing
     }
-    m_settings.public_address = read_string(json, "public_address");
+    m_settings.public_address = read_string(reader, "public_address");
     if (m_settings.public_address.has_value() && !parse_public_address(m_settings.public_address.value()).has_value()) {
         m_settings.public_address.reset();
     }
     if (m_settings.player_name.has_value() && !is_valid_player_name(m_settings.player_name.value())) {
         m_settings.player_name.reset();
     }
+    reader.finish();
 }
 
 void Connection_store::save() const

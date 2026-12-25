@@ -230,6 +230,7 @@ void run_omit_defaults_tests();
 
 // Defined in test_version_upgrade.cpp
 void run_version_upgrade_tests();
+void run_damaged_config_tests();
 
 // Defined in test_renamed_fields.cpp
 void run_renamed_field_tests();
@@ -245,6 +246,7 @@ int main()
 
     run_omit_defaults_tests();
     run_version_upgrade_tests();
+    run_damaged_config_tests();
     run_renamed_field_tests();
 
     std::printf("\nAll migration tests passed!\n");
