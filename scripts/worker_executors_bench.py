@@ -44,6 +44,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_build  # noqa: E402
 from erhe_mcp import McpClient  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -85,7 +86,7 @@ class Bench_editor:
         open(LOG_PATH, "w").close()
         env = dict(os.environ, ERHE_AI_DRIVER="1", ERHE_AUTOMATED_TEST="1", ERHE_DEFAULT_LAYOUT="1", ERHE_DETERMINISTIC_CLOCK="0")
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-        self.process = subprocess.Popen([self.exe], cwd=WORK_DIR, env=env, creationflags=flags,
+        self.process = subprocess.Popen([self.exe, *editor_build.DEFAULT_SCENE_ARGUMENTS], cwd=WORK_DIR, env=env, creationflags=flags,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.ticks = {}       # tick -> (end_s, duration_ms, scene_idle)
         self.latest_tick = 0

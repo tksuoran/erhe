@@ -36,7 +36,7 @@ static const char* const c_user_state_openxr_file_path      = "config/editor/ope
 // written (erhe::codegen::Config_persistence::read_only, set in main()).
 //
 // Desktop and OpenXR sessions keep separate settings files (matching the
-// openxr_commands.json / openxr_ imgui-config convention): the shared
+// openxr_commands_default_scene.json / openxr_ imgui-config convention): the shared
 // editor_settings.json is always loaded first and its headset.openxr flag
 // selects the mode; when it says OpenXR, the store switches to
 // openxr_editor_settings.json for both load and save, seeding that file

@@ -251,10 +251,14 @@ an editor action the MCP server does not expose, add a new tool (a
 its `tools/list` schema in `refresh_tool_list`) rather than working around it
 from outside; the MCP surface is first-class debugging infrastructure.
 
-**Scripted startup scene**: `config/editor/commands.json` is a startup script
+**Scripted startup scene**: the editor starts with one light and nothing
+else in the scene. A run started
+through `scripts/editor_build.py` gets the default scene instead
+(`--commands config/editor/commands_default_scene.json`), unless it names
+`--commands`, `--scene` or `--no-scene` itself. Such a file is a startup script
 (`scene.add_cameras` / `add_lights` / `add_room` / `add_platonic_solids` / ...
 with arg blocks; see `doc/editor/command_script.md` and
-`src/editor/config/definitions/*.py` for arg fields). Adjust it to stand up a
+`src/editor/config/definitions/*.py` for arg fields). Write one to stand up a
 reproducible test scene before the editor finishes init.
 
 ## Screenshots

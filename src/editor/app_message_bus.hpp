@@ -43,6 +43,7 @@ public:
     erhe::message_bus::Message_bus<Scene_saved_message,           sync>  scene_saved;
     erhe::message_bus::Message_bus<Asset_load_failed_message,     sync>  asset_load_failed;
     erhe::message_bus::Message_bus<Create_scene_message,           queue> create_scene;
+    erhe::message_bus::Message_bus<Add_default_scene_message,      queue> add_default_scene;
     erhe::message_bus::Message_bus<Close_scene_message,            queue> close_scene;
     erhe::message_bus::Message_bus<Scene_play_message,             sync>  scene_play;
     erhe::message_bus::Message_bus<Scene_exclusivity_message,      queue> scene_exclusivity;

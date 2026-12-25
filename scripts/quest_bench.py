@@ -1368,7 +1368,7 @@ def main() -> int:
 
     run = sub.add_parser("run", help="launch the installed APK in benchmark mode and collect the result")
     run.add_argument("--bench", required=True, help="benchmark file, repo-relative (same path on the device), e.g. config/editor/benchmark_orbit.json")
-    run.add_argument("--scene", default="", help="startup commands file passed as --commands, e.g. config/editor/commands_bench_heavy.json")
+    run.add_argument("--scene", default="config/editor/openxr_commands_default_scene.json", help="startup commands file passed as --commands (default: the default scene of the headset), e.g. config/editor/commands_bench_heavy.json")
     run.add_argument("--worn", action="store_true", help="headset worn, launch confirmed by the user: skip the proximity bypass and its restore")
     run.add_argument("--gpu-metrics", action="store_true", help="run ovrgpuprofiler for the measured window")
     run.add_argument("--gpu-metric-ids", default="", help="ovrgpuprofiler metric ids (comma separated); overrides memory-bank/local/quest.md")

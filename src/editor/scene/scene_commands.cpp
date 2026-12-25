@@ -102,6 +102,21 @@ auto Create_new_scene_command::try_call() -> bool
     return true;
 }
 
+Add_default_scene_command::Add_default_scene_command(erhe::commands::Commands& commands, App_context& context)
+    : Command  {commands, "scene.add_default_scene"}
+    , m_context{context}
+{
+}
+
+auto Add_default_scene_command::try_call() -> bool
+{
+    if (m_context.operation_stack->refuse_during_play("Add default scene")) {
+        return false;
+    }
+    m_context.app_message_bus->add_default_scene.queue_message(Add_default_scene_message{});
+    return true;
+}
+
 Create_new_camera_command::Create_new_camera_command(erhe::commands::Commands& commands, App_context& context)
     : Command  {commands, "scene.create_new_camera"}
     , m_context{context}
@@ -396,6 +411,7 @@ auto Compress_graph_texture_command::try_call() -> bool
 Scene_commands::Scene_commands(erhe::commands::Commands& commands, App_context& context, App_message_bus& app_message_bus)
     : m_context                        {context}
     , m_create_new_scene_command       {commands, context}
+    , m_add_default_scene_command      {commands, context}
     , m_create_new_camera_command      {commands, context}
     , m_create_new_xform_command  {commands, context}
     , m_create_new_scope_command       {commands, context}
@@ -414,6 +430,7 @@ Scene_commands::Scene_commands(erhe::commands::Commands& commands, App_context& 
     , m_compress_graph_texture_command {commands, context}
 {
     commands.register_command   (&m_create_new_scene_command);
+    commands.register_command   (&m_add_default_scene_command);
     commands.register_command   (&m_create_new_camera_command);
     commands.register_command   (&m_create_new_xform_command);
     commands.register_command   (&m_create_new_scope_command);
@@ -450,6 +467,11 @@ Scene_commands::Scene_commands(erhe::commands::Commands& commands, App_context& 
             }
         }
     );
+}
+
+auto Scene_commands::get_add_default_scene_command() -> Add_default_scene_command&
+{
+    return m_add_default_scene_command;
 }
 
 auto Scene_commands::get_add_cameras_command() -> Add_cameras_command&

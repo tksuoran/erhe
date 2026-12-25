@@ -55,7 +55,7 @@ from idle_memory_check import apply_override  # noqa: E402
 READINESS_MARKER = "Main loop: completed frame 12"
 
 SCENES = {
-    "default": "config/editor/commands.json",
+    "default": "config/editor/commands_default_scene.json",
     "heavy":   "config/editor/commands_bench_heavy.json",
     "draws":   "config/editor/commands_bench_draws.json",
 }

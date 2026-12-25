@@ -15,6 +15,7 @@ void App_message_bus::update()
     graphics_settings.update();
     load_scene_file.update();
     create_scene.update();
+    add_default_scene.update();
     close_scene.update();
     home_tools.update();
     release_tools.update();
@@ -43,6 +44,7 @@ void App_message_bus::discard_messages()
     graphics_settings.discard_messages();
     load_scene_file.discard_messages();
     create_scene.discard_messages();
+    add_default_scene.discard_messages();
     close_scene.discard_messages();
     home_tools.discard_messages();
     release_tools.discard_messages();

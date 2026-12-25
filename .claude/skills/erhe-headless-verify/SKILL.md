@@ -92,7 +92,8 @@ writes no tracked file.
 
 - `capture_screenshot` works headless and windowed. For textures and pixel
   debugging use erhe-renderdoc-gpu-debug, which needs a window.
-- The scripted startup scene comes from `config/editor/commands.json`; a run
+- `editor_build.py` starts the editor with the default scene of
+  `config/editor/commands_default_scene.json` (by itself it starts with a light alone); a run
   that needs another one passes `-- --commands <file>` to `editor_build.py`.
 - Wait on what the editor reports (`get_async_status`, `wait_frames`, a log
   line), never on a sleep.

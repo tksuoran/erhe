@@ -44,6 +44,8 @@ else:
 # attaches to a running editor (--port) reads that editor's log with ERHE_LOG_FILE=logs/log.txt.
 LOG_FILE = os.environ.get("ERHE_LOG_FILE") or os.path.join("logs", "verify_log.txt")
 
+# The scene that the checks work on: the editor itself starts with a light alone.
+DEFAULT_SCENE_ARGUMENTS = ["--commands", "config/editor/commands_default_scene.json"]
 MODE_ARGUMENTS = [] if os.environ.get("ERHE_VERIFY_WINDOWED") == "1" else ["--headless"]
 
 
@@ -171,7 +173,7 @@ def is_packaged(exe):
 def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, environment=None, stderr_path=None, timeout_s=300.0,
                   mode_arguments=None, start_new_session=False, user_directory=None):
     """Launches an editor (a path relative to the repository root, or absolute) and returns (process, port) once its log names
-    the MCP port of this process and frame 12 is done. An editor of a package gets --mcp, without which it serves no calls. The editor writes below user_directory, which is the working directory unless given. The environment is check_environment() and the mode MODE_ARGUMENTS unless given."""
+    the MCP port of this process and frame 12 is done. An editor of a package gets --mcp, without which it serves no calls. The editor writes below user_directory, which is the working directory unless given. The environment is check_environment() and the mode MODE_ARGUMENTS unless given. It starts with the default scene unless extra_arguments name a start."""
     exe = editor_exe if os.path.isabs(editor_exe) else os.path.join(REPO_ROOT, editor_exe)
     if not os.path.isfile(exe):
         raise RuntimeError(f"no editor at {exe}")
@@ -184,6 +186,8 @@ def launch_editor(editor_exe, extra_arguments=(), working_directory=REPO_ROOT, e
     open(log, "w").close()
     if is_packaged(exe) and ("--mcp" not in extra_arguments):
         extra_arguments = ["--mcp", *extra_arguments]
+    if not any(argument in ("--commands", "--scene", "--no-scene") for argument in extra_arguments):
+        extra_arguments = [*DEFAULT_SCENE_ARGUMENTS, *extra_arguments]
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     with open(stderr_path or os.devnull, "w", encoding="utf-8") as stderr_file:
         process = subprocess.Popen([exe, *(MODE_ARGUMENTS if mode_arguments is None else mode_arguments), *extra_arguments], cwd=working_directory,

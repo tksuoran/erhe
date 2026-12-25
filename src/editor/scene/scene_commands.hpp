@@ -82,6 +82,17 @@ private:
     App_context& m_context;
 };
 
+// Adds what config/editor/commands_default_scene.json builds to the active scene (doc/editor/command_script.md).
+class Add_default_scene_command : public erhe::commands::Command
+{
+public:
+    Add_default_scene_command(erhe::commands::Commands& commands, App_context& context);
+    auto try_call() -> bool override;
+
+private:
+    App_context& m_context;
+};
+
 class Create_new_camera_command : public erhe::commands::Command
 {
 public:
@@ -373,6 +384,7 @@ public:
     // under: `parent` itself, or the scene root node without one.
     [[nodiscard]] auto get_insert_parent(Scene_root& scene_root, erhe::Hierarchy* parent) const -> std::shared_ptr<erhe::Hierarchy>;
 
+    [[nodiscard]] auto get_add_default_scene_command  () -> Add_default_scene_command&;
     [[nodiscard]] auto get_add_cameras_command        () -> Add_cameras_command&;
     [[nodiscard]] auto get_add_room_command           () -> Add_room_command&;
     [[nodiscard]] auto get_add_lights_command         () -> Add_lights_command&;
@@ -395,6 +407,7 @@ private:
     erhe::message_bus::Subscription<Create_scene_message> m_create_scene_subscription;
 
     Create_new_scene_command        m_create_new_scene_command;
+    Add_default_scene_command       m_add_default_scene_command;
     Create_new_camera_command       m_create_new_camera_command;
     Create_new_xform_command   m_create_new_xform_command;
     Create_new_scope_command        m_create_new_scope_command;

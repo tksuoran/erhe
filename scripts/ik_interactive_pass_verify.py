@@ -599,7 +599,7 @@ def launch_editor(editor_exe):
         pass
     env = editor_build.check_environment()
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
+    process = subprocess.Popen([exe, *editor_build.MODE_ARGUMENTS, *editor_build.DEFAULT_SCENE_ARGUMENTS], cwd=REPO_ROOT, env=env, creationflags=flags,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.monotonic() + 180.0
     pattern = re.compile(r"MCP server: listening on 127\.0\.0\.1:(\d+) \(pid (\d+)")

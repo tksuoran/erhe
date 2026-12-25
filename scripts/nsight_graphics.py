@@ -178,7 +178,7 @@ def run(args):
     with open(ngfx_log_path, "w") as ngfx_log:
         ngfx_process = subprocess.Popen(
             [ngfx] + NGFX_ACTIVITY_ARGUMENTS[args.activity] + args.ngfx_arg +
-            ["--exe", editor, "--dir", REPO_ROOT] + ([] if args.default_scene else ["--args", "--no-scene"]) +
+            ["--exe", editor, "--dir", REPO_ROOT] + (["--args", " ".join(editor_build.DEFAULT_SCENE_ARGUMENTS)] if args.default_scene else ["--args", "--no-scene"]) +
             ["--env", env, "--output-dir", out_dir, "--no-timeout"],
             stdout=ngfx_log, stderr=subprocess.STDOUT
         )

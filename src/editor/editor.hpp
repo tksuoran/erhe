@@ -10,6 +10,10 @@ namespace editor {
 // scene-setup commands). Overridable from the command line (--commands); defaults
 // to the standard config/editor/commands.json.
 //
+// It makes a scene with a camera and one white directional light; c_default_scene_commands_path builds the default
+// scene with its lights, floor and solids (Operations window "Add Default Scene", --commands).
+inline constexpr const char* c_default_scene_commands_path = "config/editor/commands_default_scene.json";
+
 // startup_scene_path, when non-empty, loads a saved scene file (.glb / .gltf)
 // on startup instead of running the procedural startup script.
 // Overridable from the command line (--scene).

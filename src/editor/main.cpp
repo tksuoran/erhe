@@ -42,7 +42,9 @@ auto main(int argc, char** argv) -> int
     // Command-line options.
     //   --commands overrides the startup script that sets up the scene (e.g.
     //     --commands config/editor/commands_cuboctahedron.json loads a single-mesh
-    //     debug scene instead of the default).
+    //     debug scene, and config/editor/commands_default_scene.json the default scene
+    //     with its lights, floor and solids). Without it the scene has
+    //     a camera and one white directional light.
     //   --scene loads a saved scene file (.glb / .gltf) on startup instead of
     //     building a scene procedurally, e.g.
     //     --scene "res/editor/scenes/Default Scene.glb".
@@ -84,7 +86,7 @@ auto main(int argc, char** argv) -> int
     try {
         cxxopts::Options options{"editor", "erhe editor"};
         options.add_options()
-            ("commands", "Startup commands script (scene setup) JSON path", cxxopts::value<std::string>()->default_value("config/editor/commands.json"))
+            ("commands", "Startup commands script (scene setup) JSON path; the default one makes a scene with one light and nothing else, config/editor/commands_default_scene.json one with lights, a floor and solids", cxxopts::value<std::string>()->default_value("config/editor/commands.json"))
             ("scene",    "Scene file (.glb / .gltf / .erhe_prepared) to load on startup instead of building the default scene", cxxopts::value<std::string>()->default_value(""))
             ("headless", "Run without a window and without a display (Vulkan and Metal); no configuration file is written")
             ("mcp", "Start the MCP server, through which programs of this computer drive the editor (an editor started from a clone of the repository always does)")

@@ -345,7 +345,7 @@ the result files are in `memory-bank/local/quest_runs/`, the numbers in
 
 | Scene | Wall time, 600 frames | Frame | M2 | R | App GPU | Compositor GPU | GPU util |
 |---|---|---|---|---|---|---|---|
-| default (openxr_commands.json) | 7.55 s, 79.5 fps, spread 0.7 % | 12.3 ms | 0.55 ms | 3.34 ms | 7.44 ms | 2.23 ms | 97 % |
+| default (openxr_commands_default_scene.json) | 7.55 s, 79.5 fps, spread 0.7 % | 12.3 ms | 0.55 ms | 3.34 ms | 7.44 ms | 2.23 ms | 97 % |
 | heavy (commands_bench_heavy.json) | 65.4 s, 9.17 fps, spread 0.05 % | 100.3 ms | 60.1 ms | 35.0 ms | 87.3 ms | 0.61 ms | 99 % |
 
 Both scenes are GPU-bound: on the default scene app plus compositor GPU

@@ -47,6 +47,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import editor_build
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 READINESS_MARKER = "Init: editor ready, entering main loop"
 
@@ -284,7 +286,7 @@ def main() -> int:
     run_dir = make_run_dir(args)
     print(f"run dir: {run_dir}")
 
-    cmd = (args.wrapper.split() if args.wrapper else []) + [str(editor)]
+    cmd = (args.wrapper.split() if args.wrapper else []) + [str(editor), *editor_build.DEFAULT_SCENE_ARGUMENTS]
     stdout_log = (run_dir / "editor_stdout.log").open("wb")
     proc = subprocess.Popen(cmd, cwd=run_dir, stdout=stdout_log, stderr=subprocess.STDOUT, start_new_session=True)
     print(f"editor pid: {proc.pid} (cmd: {' '.join(cmd)})")

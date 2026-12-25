@@ -290,6 +290,12 @@ struct Create_scene_message
 {
 };
 
+// Queued by the scene.add_default_scene command; handled by Editor, which runs
+// config/editor/commands_default_scene.json on the active scene.
+struct Add_default_scene_message
+{
+};
+
 // Queued by the Scene row's "Close" context menu entry; handled by Editor.
 // Queue-only so the teardown (which destroys the scene's viewport and browser
 // ImGui windows) runs from the message bus pump, outside ImGui iteration.

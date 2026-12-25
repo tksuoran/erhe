@@ -26,7 +26,7 @@ root.mkdir(parents=True, exist_ok=True)
 run_dir = rtb.make_run_dir(argparse.Namespace(overrides=[], viewport_size=""), root, "gate_" + binary.name, ["erhe_graphics.json:force_disable_vsync=true"])
 env = editor_build.check_environment()
 env.update({"VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/intel_icd.json", "VK_LOADER_LAYERS_DISABLE": "~implicit~"})
-proc, port = editor_build.launch_editor(str(binary.resolve()), ["--commands", "config/editor/commands.json"], working_directory=str(run_dir),
+proc, port = editor_build.launch_editor(str(binary.resolve()), ["--commands", "config/editor/commands_default_scene.json"], working_directory=str(run_dir),
                                         environment=env, stderr_path=str(run_dir / "editor_stderr.log"))
 result = {"steps": []}
 try:

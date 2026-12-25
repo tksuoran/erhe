@@ -6657,6 +6657,66 @@ TEST_F(Mcp_test, imgui_click_focuses_a_text_field_that_type_text_edits)
     EXPECT_EQ(operations_item_count(), unfiltered) << "Escape did not revert the filter edit";
 }
 
+// "Add Default Scene" adds the lights, the floor and the solids to the active scene, which keeps its camera, viewport
+// and lights it has, and undo takes them out; with no scene open it makes one.
+TEST_F(Mcp_test, add_default_scene_button_fills_the_active_scene)
+{
+    Mcp_client& client = Mcp_env::get().client();
+
+    const auto count_types = [&client](const std::string& scene) -> std::map<std::string, int> {
+        Mcp_client::Tool_result    nodes = client.call_tool("get_scene_nodes", json{{"scene_name", scene}});
+        std::map<std::string, int> counts;
+        EXPECT_FALSE(nodes.is_error) << nodes.text;
+        if (!nodes.is_error) {
+            for (const json& node : nodes.payload["nodes"]) {
+                ++counts[node.value("type", std::string{})];
+            }
+        }
+        return counts;
+    };
+    const auto click_button = [&client]() {
+        Mcp_client::Tool_result in_view = client.call_tool("imgui_scroll_to_item", json{{"window", "Operations"}, {"label", "Add Default Scene"}});
+        ASSERT_FALSE(in_view.is_error) << in_view.text;
+        Mcp_client::Tool_result click = client.call_tool("imgui_click", json{{"window", "Operations"}, {"label", "Add Default Scene"}});
+        ASSERT_FALSE(click.is_error) << click.text;
+        advance_frames(client, 6);
+        ASSERT_TRUE(wait_until_idle(client, 30000));
+    };
+
+    client.call_tool("reset_editor_state", json::object());
+    ASSERT_TRUE(scene_names(client).empty());
+    const std::string scene = create_new_scene(client);
+    ASSERT_FALSE(scene.empty());
+    const std::map<std::string, int> empty_counts = count_types(scene);
+    EXPECT_EQ(empty_counts.count("Light"), 0u);
+    EXPECT_EQ(empty_counts.count("Mesh"),  0u);
+
+    ASSERT_NO_FATAL_FAILURE(click_button());
+    EXPECT_EQ(scene_names(client).size(), 1u);
+    std::map<std::string, int> counts = count_types(scene);
+    EXPECT_GT(counts["Light"], 0);
+    EXPECT_GE(counts["Mesh"],  6) << "a floor and five solids";
+    EXPECT_EQ(counts["Camera"], empty_counts.at("Camera"));
+
+    const int light_count = counts["Light"];
+    ASSERT_NO_FATAL_FAILURE(click_button());
+    EXPECT_EQ(count_types(scene)["Light"], light_count) << "a scene with lights keeps them";
+
+    for (int step = 0; step < 5; ++step) { // floor and solids, before them lights, floor and solids
+        ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+        ASSERT_TRUE(wait_until_idle(client, 10000));
+    }
+    EXPECT_EQ(count_types(scene), empty_counts);
+
+    client.call_tool("reset_editor_state", json::object());
+    ASSERT_NO_FATAL_FAILURE(click_button());
+    const std::vector<std::string> scenes = scene_names(client);
+    ASSERT_EQ(scenes.size(), 1u);
+    counts = count_types(scenes.front());
+    EXPECT_GE(counts["Mesh"],   6);
+    EXPECT_EQ(counts["Camera"], 1);
+}
+
 // The two press/release pairs a double click is built of register as one.
 // The probe is a tree node carrying ImGuiTreeNodeFlags_OpenOnDoubleClick (the
 // Operation Stack window's stacks): Dear ImGui itself opens it on a double

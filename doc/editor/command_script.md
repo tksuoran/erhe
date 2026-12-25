@@ -8,6 +8,22 @@ loop begins. The same `Command` objects also back the corresponding UI
 buttons and menu items, so the script and the UI go through the same code
 path.
 
+Two files come with the editor:
+
+- `commands.json`, the startup script, makes a scene with cameras, a viewport
+  and one white directional light, which a negative layout radius puts on the
+  camera's side. Only the grid is seen (when the settings show it), and what is
+  added is lit.
+- `commands_default_scene.json` builds the default scene: lights, a floor and
+  the platonic solids. "Add Default Scene" at the top of the Operations window
+  (`scene.add_default_scene`) runs it on the active scene, which keeps its
+  cameras and viewports and, when it has any, its lights: `scene.create`,
+  `scene.add_cameras` and then `scene.add_lights` are left out. With no scene
+  open it makes an empty one first. Each command of the file is one undo step.
+  `--commands config/editor/commands_default_scene.json` starts with it, which
+  is what `scripts/editor_build.py` does. With OpenXR
+  `openxr_commands_default_scene.json`, a smaller room, takes its place.
+
 ## Config file
 
 `config/editor/commands.json` is loaded by `Editor::run_startup_script()`
@@ -21,11 +37,11 @@ Two command names are handled directly by `run_startup_script()` rather than
 through the command registry, because they are editor-level scene lifecycle
 rather than scene-building steps:
 
-- `scene.create` builds the (previously always-on) default scene: a
+- `scene.create` builds the scene that the later commands fill: a
   `Scene_root` with the given `args.name` (default "Default Scene"),
   registered and given its content-library and browser windows, and handed to
   `Scene_builder` so the `scene.add_*` commands can populate it. Put it FIRST
-  in `commands.json`, before the `add_*` steps. Omitting it (e.g. a load-only
+  in the script, before the `add_*` steps. Omitting it (e.g. a load-only
   script) leaves no default scene. The `scene.add_*` commands are guarded: if
   no scene exists yet they are skipped with a warning ("needs a scene; run
   scene.create first").
@@ -34,7 +50,7 @@ rather than scene-building steps:
   path as File > Open Scene; the message is delivered once the main loop
   starts pumping the message bus.
 
-Default file:
+`commands_default_scene.json`:
 
 ```json
 {
@@ -136,6 +152,8 @@ zero-argument; per-invocation args are pushed into the command beforehand via
 | Name                          | Effect                                                                  | Undoable |
 |-------------------------------|-------------------------------------------------------------------------|----------|
 | `scene.create`                | Handled directly by `run_startup_script()` (not a registered command): creates and registers the default scene. Must run before the `scene.add_*` steps. | no       |
+| `scene.create_new_scene`      | Create > Scene: an empty scene with one camera and its viewport, made when the main loop starts. | no       |
+| `scene.add_default_scene`     | Runs `commands_default_scene.json` on the active scene (see above). | yes, one step per command |
 | `scene.load_scene`            | Handled directly by `run_startup_script()`: queues loading the scene file at `args.path` (same path as File > Open Scene). | no       |
 | `scene.set_property`          | Handled directly by `run_startup_script()`: sets one registered erhe::property property of the item named `args.item` in the default scene (prims, content-library materials) to `args.value`, given in the property's string form (`erhe_property/property_string.hpp`: `true`/`false`, numbers, space-separated vector components, quaternions as `x y z w`, enumeration labels); omitting `value` resets to the default. `args.expression` instead of `value` drives the property by a formula (`doc/erhe/property_system.md` D22, e.g. `"{Driver/translation.y} * 2"`). Needs a scene (`scene.create` first). | yes (Property_set_operation) |
 | `scene.add_cameras`           | Builds default camera(s) from its `Add_cameras_args` (camera_distance, camera_elevation, camera_exposure, shadow_range) and -- on desktop builds with `imgui_window_scene_view` enabled -- the default `Viewport_scene_view` + `Viewport_window` bound to "Camera A". | partial (camera node insertion is undoable; the viewport / rendergraph plumbing is not) |
@@ -171,8 +189,8 @@ before calling `try_call()`. Both code paths produce the same undoable
    `Viewport_scene_view` and its `Shadow_render_node`; `scene.add_*`
    meshes invoke `Brush::make_instance`), and they need a valid
    `current_command_buffer` to do so.
-3. `run_startup_script()` reads `config/editor/commands.json` and parses
-   it directly with simdjson ondemand (there is no codegen config struct
+3. `run_startup_script()` hands the script to `run_commands_script()`,
+   which reads and parses it directly with simdjson ondemand (there is no codegen config struct
    for the polymorphic string-or-object array). For each entry it
    resolves the name and optional `args` object, special-cases
    `scene.create` / `scene.load_scene` (see "Config file"), skips
@@ -276,7 +294,7 @@ If the new command takes per-invocation args:
 - **`Scene_builder::animate_lights` mutates transforms every frame** and
   is intentionally not undoable: per-frame transform animation does not
   belong on the undo stack.
-- **The script fires exactly once at startup**, and `commands.json` is
+- **The startup script runs exactly once**, and `commands.json` is
   global rather than per scene. Loading a saved scene does not re-run
   it; the script is an initial-scene authoring tool.
 

@@ -4501,6 +4501,11 @@ public:
                 on_close_scene(message);
             }
         );
+        m_add_default_scene_subscription = m_app_message_bus->add_default_scene.subscribe(
+            [this](Add_default_scene_message&) {
+                on_add_default_scene();
+            }
+        );
         // Explicit re-home of the global tools (MCP set_headset_scene, the
         // headset's scene combo). Queue-only, like close_scene.
         m_home_tools_subscription = m_app_message_bus->home_tools.subscribe(
@@ -5772,28 +5777,46 @@ public:
             return;
         }
 
-        // On OpenXR, prefer config/editor/openxr_commands.json (a smaller room
-        // sized for room-scale passthrough) when the caller did not override
-        // --commands. Mirrors the openxr_windows.json / graphics_presets_openxr.json
-        // variants. A missing OpenXR script falls back to the default commands.json.
-        std::string                commands_path = m_startup_commands_path;
+        m_resolved_startup_commands_path = run_commands_script(m_startup_commands_path, Commands_script_target::new_scene);
+    }
+
+    // new_scene: the script makes its scene. active_scene: it adds to the active scene, which keeps its cameras,
+    // viewports and, when it has any, its lights.
+    enum class Commands_script_target : unsigned int { new_scene = 0, active_scene };
+
+    // Between frames (the message bus pump): the commands create GPU resources.
+    void on_add_default_scene()
+    {
+        if (m_operation_stack->refuse_during_play("Add default scene")) {
+            return;
+        }
+        if (m_app_scenes->get_scene_roots().empty()) {
+            m_scene_commands->create_new_scene();
+        }
+        static_cast<void>(run_commands_script(c_default_scene_commands_path, Commands_script_target::active_scene));
+    }
+
+    // Returns the path of the script that ran, empty when there is none.
+    auto run_commands_script(const std::string& path, const Commands_script_target target) -> std::string
+    {
+        // The headset has a default scene of its own: a smaller room, sized for room-scale passthrough.
+        std::string                commands_path = path;
         std::optional<std::string> file_content;
-        if (m_editor_settings.headset.openxr && (commands_path == "config/editor/commands.json")) {
-            const std::string openxr_commands_path = "config/editor/openxr_commands.json";
+        if (m_editor_settings.headset.openxr && (erhe::file::from_string(path).filename() == std::filesystem::path{c_default_scene_commands_path}.filename())) {
+            const std::string openxr_commands_path = "config/editor/openxr_commands_default_scene.json";
             file_content = erhe::file::read("commands script", erhe::file::get_configuration_path(openxr_commands_path));
             if (file_content.has_value()) {
                 commands_path = openxr_commands_path;
-                log_startup->info("Using OpenXR startup commands script '{}'", commands_path);
+                log_startup->info("Using OpenXR commands script '{}'", commands_path);
             }
         }
         if (!file_content.has_value()) {
             file_content = erhe::file::read("commands script", erhe::file::get_configuration_path(erhe::file::from_string(commands_path)));
         }
         if (!file_content.has_value()) {
-            log_startup->info("startup commands script '{}' not found; skipping startup script", commands_path);
-            return;
+            log_startup->info("commands script '{}' not found; skipping it", commands_path);
+            return {};
         }
-        m_resolved_startup_commands_path = commands_path;
 
         simdjson::ondemand::parser parser;
         simdjson::padded_string padded{file_content.value()};
@@ -5801,26 +5824,28 @@ public:
         simdjson::error_code error = parser.iterate(padded).get(doc);
         if (error != simdjson::SUCCESS) {
             log_startup->error("commands.json: failed to parse JSON: {}", simdjson::error_message(error));
-            return;
+            return commands_path;
         }
 
         simdjson::ondemand::object root;
         error = doc.get_object().get(root);
         if (error != simdjson::SUCCESS) {
             log_startup->error("commands.json: top-level value is not an object");
-            return;
+            return commands_path;
         }
 
         simdjson::ondemand::array commands_array;
         error = root["commands"].get_array().get(commands_array);
         if (error != simdjson::SUCCESS) {
-            log_startup->info("commands.json: no 'commands' array; skipping startup script");
-            return;
+            log_startup->info("commands.json: no 'commands' array; skipping the script");
+            return commands_path;
         }
 
         Scene_commands& sc = *m_app_context.scene_commands;
+        const std::shared_ptr<Scene_root> active_scene_root = m_selection->get_active_scene_root();
+        const bool has_lights = active_scene_root && !active_scene_root->layers().light()->lights.empty();
 
-        log_startup->info("commands.json: running startup script");
+        log_startup->info("commands.json: running '{}'", commands_path);
 
         // Ondemand parses lazily: parser.iterate() above does NOT validate the
         // whole document, so a syntax error later in the file (e.g. a missing
@@ -5882,6 +5907,11 @@ public:
 
             if (name.empty()) {
                 log_startup->warn("commands.json: empty command name");
+                continue;
+            }
+
+            const bool is_there_already = (name == "scene.create") || (name == "scene.add_cameras") || ((name == "scene.add_lights") && has_lights);
+            if (is_there_already && (target == Commands_script_target::active_scene)) {
                 continue;
             }
 
@@ -5964,7 +5994,7 @@ public:
                 (name == "scene.add_cameras") ||
                 (name == "scene.add_lights")  ||
                 (name == "scene.add_room");
-            if (needs_scene && !m_default_scene) {
+            if (needs_scene && (target == Commands_script_target::new_scene) && !m_default_scene) {
                 log_startup->warn("commands.json: '{}' needs a scene; run scene.create first (skipping)", name);
                 continue;
             }
@@ -6011,12 +6041,13 @@ public:
         }
         } catch (const simdjson::simdjson_error& e) {
             log_startup->error(
-                "commands script '{}': JSON error while running startup script: {} - remaining commands skipped",
+                "commands script '{}': JSON error while running it: {} - remaining commands skipped",
                 commands_path, e.what()
             );
         }
 
-        log_startup->info("commands.json: startup script complete");
+        log_startup->info("commands.json: script complete");
+        return commands_path;
     }
 
     // The pacer holds the unfocused rate as its cadence where its schedule is
@@ -6228,7 +6259,7 @@ public:
 
 
     std::string                         m_startup_commands_path; // startup script path (--commands); declared first so it initializes before run_startup_script() runs
-    std::string                         m_resolved_startup_commands_path; // the script run_startup_script() ran (OpenXR may substitute openxr_commands.json), or the --scene file
+    std::string                         m_resolved_startup_commands_path; // the script run_startup_script() ran (OpenXR may substitute openxr_commands_default_scene.json), or the --scene file
     // --benchmark: the timedemo driver (doc/plans/quest_performance.md
     // "Benchmark mode"), null otherwise. Main thread only.
     std::unique_ptr<Benchmark_driver>   m_benchmark_driver;
@@ -6305,6 +6336,7 @@ public:
     // on_scene_created, cleared when that scene is closed).
     std::weak_ptr<Scene_root>               m_tools_scene_root{};
     erhe::message_bus::Subscription<Home_tools_message> m_home_tools_subscription;
+    erhe::message_bus::Subscription<Add_default_scene_message> m_add_default_scene_subscription;
     erhe::message_bus::Subscription<Release_tools_message> m_release_tools_subscription;
 
     // No dependencies (constructors)

@@ -17,6 +17,7 @@ erhe_target_sources_grouped(
 
     config/editor/commands.json
     config/editor/commands_cuboctahedron.json
+    config/editor/commands_default_scene.json
     config/editor/default_layout.json
     config/editor/desktop_windows.json
     config/editor/editor_settings.json
@@ -25,7 +26,7 @@ erhe_target_sources_grouped(
     config/editor/logging.json
     config/editor/mcp_tools.json
     config/editor/mesh_memory.json
-    config/editor/openxr_commands.json
+    config/editor/openxr_commands_default_scene.json
     config/editor/openxr_windows.json
     config/editor/renderer.json
     config/editor/text_renderer.json
@@ -2230,13 +2231,13 @@ set_target_properties(
 erhe_target_settings(${_target} "erhe-executables")
 erhe_target_windows_manifest(${_target})
 
-# Not in a package: the commands_*.json and benchmark_*.json that scripts of a clone name, res/editor/assets and
+# Not in a package: the other commands_*.json and benchmark_*.json that scripts of a clone name, res/editor/assets and
 # models (test scenes), graphs (of a test), icons (the sources of icons.ttf) and images (unused)
 set(_openxr_config "")
 if (${ERHE_XR_LIBRARY} STREQUAL "openxr")
     set(_openxr_config
         graphics_presets_openxr.json
-        openxr_commands.json
+        openxr_commands_default_scene.json
         openxr_editor_settings.json
         openxr_hud_imgui.ini
         openxr_windows.json
@@ -2245,6 +2246,7 @@ endif ()
 erhe_install_program(${_target}
     CONFIG
         commands.json
+        commands_default_scene.json
         default_layout.json
         default_viewport_config.json
         desktop_default_windows.json

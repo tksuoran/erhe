@@ -1330,6 +1330,15 @@ void Operations::imgui()
 
     imgui_asset_loads();
 
+    {
+        const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Add to scene", Play_gate_extent::group};
+        const ImVec2          add_default_scene_size{ImGui::GetContentRegionAvail().x, 0.0f};
+        if (erhe::imgui::make_button("Add Default Scene", erhe::imgui::Item_mode::normal, add_default_scene_size)) {
+            static_cast<void>(m_context.scene_commands->get_add_default_scene_command().try_call());
+        }
+        ImGui::SetItemTooltip("Adds the floor and the platonic solids of the default scene to the active scene, and its lights when the scene has none");
+    }
+
     Property_editor& p = m_property_editor;
     p.reset();
 

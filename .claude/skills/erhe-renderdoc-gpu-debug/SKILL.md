@@ -105,8 +105,8 @@ set_mesh_component_mode {"mode":"face"}
 debug_region_select {"x":200,"y":150,"width":1200,"height":800,"replace":true}
 ```
 
-(`config/editor/commands.json` is the startup script if you need a deterministic
-scene before init finishes.)
+(The editor starts with a light alone; `--commands
+config/editor/commands_default_scene.json` gives a deterministic one before init finishes.)
 
 ## Step 4 -- connect and capture
 
