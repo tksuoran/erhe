@@ -7,8 +7,10 @@
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_geometry/geometry_serialization.hpp"
 #include "erhe_geometry/operation/generate_frame_field_tangents.hpp"
+#include "erhe_geometry/operation/lattice_deform.hpp"
 #include "erhe_geometry/operation/make_atlas.hpp"
 #include "erhe_geometry/operation/remesh.hpp"
+#include "erhe_geometry/operation/subdivision/catmull_clark_subdivision.hpp"
 #include "erhe_geometry/shapes/regular_polyhedron.hpp"
 #include "erhe_geometry/shapes/torus.hpp"
 
@@ -17,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -413,6 +416,50 @@ TEST(GeometrySerialization, OperationsTakeAFacetThatComesBackToAVertex)
         erhe::geometry::operation::remesh(source, result, 100, 0.0, true);
         EXPECT_GT(result.get_mesh().facets.nb(), 0u);
     }
+}
+
+TEST(GeometrySerialization, SanitizeKeepsAFacetThatComesBackToAVertex)
+{
+    Geometry geometry{"square with a hole"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(make_square_with_hole(), geometry));
+    EXPECT_EQ(geometry.validate(), std::string{});
+    EXPECT_TRUE(geometry.sanitize().empty());
+    ASSERT_EQ(geometry.get_mesh().facets.nb(), 1u);
+    EXPECT_EQ(geometry.get_mesh().facets.nb_corners(0), 10u);
+
+    // A quad with a vertex at two corners in a row goes.
+    const GEO::index_t quad = geometry.get_mesh().facets.create_quads(1);
+    const std::array<GEO::index_t, 4> vertices{4, 5, 5, 6};
+    for (GEO::index_t i = 0; i < 4; ++i) {
+        geometry.get_mesh().facets.set_vertex(quad, i, vertices[i]);
+    }
+    EXPECT_NE(geometry.validate(), std::string{});
+    EXPECT_EQ(geometry.sanitize().size(), 1u);
+    ASSERT_EQ(geometry.get_mesh().facets.nb(), 1u);
+    EXPECT_EQ(geometry.get_mesh().facets.nb_corners(0), 10u);
+    EXPECT_EQ(geometry.validate(), std::string{});
+}
+
+TEST(GeometrySerialization, AnOperationKeepsAFacetThatComesBackToAVertex)
+{
+    Geometry source{"square with a hole"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(make_square_with_hole(), source));
+    source.process({.flags = k_edge_flags});
+
+    // The lattice moves the vertices and copies the facets.
+    erhe::geometry::operation::Lattice_deform_parameters parameters{.cage_min = glm::vec3{-1.0f}, .cage_max = glm::vec3{4.0f}};
+    parameters.control_point_offsets.assign(erhe::geometry::operation::lattice_control_point_count(parameters.divisions), glm::vec3{0.0f, 0.0f, 1.0f});
+    Geometry moved{"lattice"};
+    erhe::geometry::operation::lattice_deform(source, moved, parameters);
+    ASSERT_EQ(moved.get_mesh().facets.nb(), 1u);
+    EXPECT_EQ(moved.get_mesh().facets.nb_corners(0), 10u);
+    EXPECT_EQ(moved.get_mesh().edges.nb(), 9u);
+
+    // One quad for each corner.
+    Geometry subdivided{"subdivision"};
+    erhe::geometry::operation::catmull_clark_subdivision(source, subdivided, nullptr, nullptr, k_edge_flags, k_edge_flags);
+    EXPECT_EQ(subdivided.get_mesh().facets.nb(), 10u);
+    EXPECT_EQ(subdivided.validate(), std::string{});
 }
 
 TEST(GeometrySerialization, ConnectFacetsConnectsAsGeogramDoes)

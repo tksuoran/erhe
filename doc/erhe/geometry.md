@@ -307,6 +307,10 @@ vertex later keeps its corners. `connect_facets()` (`geometry.hpp`) connects
 the facets of such a mesh too, which Geogram's own connect refuses in a debug
 build. Code that connects the facets of a mesh it is given calls it; a shape
 builder whose own facets name each vertex once may call Geogram's.
+`Geometry::validate()` and `Geometry::sanitize()` use the same rule: a facet
+with a vertex at two corners in a row, or with fewer than 3 corners, is
+degenerate, and `sanitize()` removes it from the result of an operation; a
+facet that comes back to a vertex later stays.
 
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.

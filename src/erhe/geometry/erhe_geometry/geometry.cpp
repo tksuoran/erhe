@@ -2190,15 +2190,14 @@ auto Geometry::validate() const -> std::string
             return fmt::format("Facet {} corner range [{}, {}) out of bounds (corner_count={})", f, corners_begin, corners_end, corner_count);
         }
 
-        // Check corner vertex references and duplicate vertices within facet
-        std::set<GEO::index_t> facet_vertices;
+        // A facet may come back to a vertex (the seam of a polygon with a hole), but not from a corner to the next.
         for (GEO::index_t c = corners_begin; c < corners_end; ++c) {
             const GEO::index_t v = m_mesh.facet_corners.vertex(c);
             if (v >= vertex_count) {
                 return fmt::format("Facet {} corner {} references vertex {} (vertex_count={})", f, c, v, vertex_count);
             }
-            if (!facet_vertices.insert(v).second) {
-                return fmt::format("Facet {} has duplicate vertex {}", f, v);
+            if (m_mesh.facet_corners.vertex(((c + 1) == corners_end) ? corners_begin : (c + 1)) == v) {
+                return fmt::format("Facet {} has vertex {} at two corners in a row", f, v);
             }
         }
     }
@@ -2254,10 +2253,10 @@ auto Geometry::sanitize() -> std::vector<std::string>
         } else if (cb >= corner_count || ce > corner_count) {
             bad = true;
         } else {
-            std::set<GEO::index_t> seen;
+            // The rule of validate(): a facet that comes back to a vertex later is a polygon with a hole, not degenerate.
             for (GEO::index_t c = cb; c < ce; ++c) {
                 const GEO::index_t v = m_mesh.facet_corners.vertex(c);
-                if (v >= vertex_count || !seen.insert(v).second) {
+                if ((v >= vertex_count) || (m_mesh.facet_corners.vertex(((c + 1) == ce) ? cb : (c + 1)) == v)) {
                     bad = true;
                     break;
                 }
