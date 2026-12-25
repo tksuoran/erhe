@@ -19,6 +19,11 @@ Read first: `doc/erhe/scene_renderer.md`; shadows: `doc/erhe/shadows.md` and
   without shadows because of this stall. Restore shadows in those cases with
   the fix. Start with the size of the point light cube or 2D shadow maps
   across scenes (`shadow_render_node.cpp`, `shadow_renderer.cpp`).
+- OpenGL, NVIDIA on Linux: `erhe_scene_renderer_gpu_tests` ends in SIGSEGV in
+  about one of eight runs, on the main thread in code that the driver
+  generated, in the first case of `Lights/Shadow_light_gpu_test`. Run the whole
+  suite or `GTEST_TOTAL_SHARDS=3 GTEST_SHARD_INDEX=1` under gdb; that suite
+  alone does not show it. Released programs use Vulkan and Metal.
 - Projections no reader guards (`doc/erhe/property_inventory.md`, the camera
   and light rows): a far plane at or before the near one, a frustum with equal
   sides, and the shadow projection of a spot light with `range` <= 0.04 or
