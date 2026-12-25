@@ -67,7 +67,7 @@ TEST(Substitution, a_default_expression_that_samples_its_own_input_is_an_error)
     }
 }
 
-// The recursion of the composition fits the stack of a thread down to its depth limit.
+// The recursion of the composition fits the stack of the main thread down to its depth limit.
 TEST(Substitution, a_chain_deeper_than_the_limit_is_an_error)
 {
     Node_descriptor descriptor = make_expression_descriptor(Value_type::grayscale, "$i($uv)");

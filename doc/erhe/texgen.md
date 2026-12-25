@@ -131,6 +131,8 @@ with no std140 array-uniform layout or per-frame array upload.
   `max depth`) zero-literal of the expected type so composition always
   terminates and still assembles textually. A default expression that samples
   its own input, directly or through another one, is `(error: cycle)` too.
+  A composition of 256 levels needs up to 3 MB of stack (Debug, MSVC), so it runs on
+  the main thread, which has 8 MB in every desktop program.
 - Values that name parameters are searched again after they are replaced. One
   composition makes at most 2^20 replacements over 512 MB of searched text;
   beyond that each text is `(error: too many replacements)`, which

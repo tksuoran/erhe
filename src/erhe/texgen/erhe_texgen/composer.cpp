@@ -710,7 +710,7 @@ private:
     std::map<const Node_descriptor*, Descriptor_analysis> m_analyses;
     std::set<const Compose_node*> m_active;         // nodes on the current recursion path
     int                           m_depth{0};       // current recursion depth
-    static constexpr int          s_max_depth{256}; // hard cap for pathologically deep acyclic chains
+    static constexpr int          s_max_depth{256}; // needs up to 3 MB of stack in a Debug build of MSVC
     std::size_t                   m_replacement_count{0}; // of the whole composition, as the bytes below
     std::size_t                   m_replaced_bytes{0};    // text searched and copied by the replacements
     static constexpr std::size_t  s_max_replacement_count{1u << 20};
