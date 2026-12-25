@@ -61,7 +61,7 @@ public:
 
     Metrics metrics;
 
-    class BitmapLayout
+    class Bitmap_layout
     {
     public:
         int left  {0};
@@ -73,7 +73,7 @@ public:
         int pitch {0};
     };
 
-    BitmapLayout bitmap;
+    Bitmap_layout bitmap;
 
 private:
     static void validate(const FT_Error error)

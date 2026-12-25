@@ -30,9 +30,7 @@ workaround to the devices that actually need it.
 
 1. **Detect** the limitation at device init and store a flag on `Device_info`
    (`src/erhe/graphics/erhe_graphics/device.hpp`). Detection is usually by driver
-   ID (see the `is_moltenvk` / `is_kosmickrisp` checks in
-   `vulkan_device_init.cpp`), the same way `use_solid_wireframe` was cleared on
-   the since-removed macOS OpenGL 4.1 path. The flag defaults to `false`, so backends and drivers that
+   ID (see the `is_kosmickrisp` check in `vulkan_device_init.cpp`). The flag defaults to `false`, so backends and drivers that
    do not need the workaround are unaffected.
 
 2. **Emit** the define into every shader's prelude from that flag, in
@@ -122,6 +120,67 @@ no define.
   driver without the flag; the error follows within a few seconds.
 - **Remove when**: the NVIDIA Linux driver presents scaled swapchains without
   the error.
+
+### `Device_info::workaround_debug_group_message_length_limit` (C++ only)
+
+- **Limitation**: the NVIDIA OpenGL driver returns `GL_INVALID_VALUE` from
+  `glPushDebugGroup` when the message is not shorter than
+  `GL_MAX_DEBUG_MESSAGE_LENGTH`, also for a null-terminated message
+  (https://developer.nvidia.com/bugs/6216668).
+- **Device flag**: set in `gl_device.cpp` for `Vendor::Nvidia`.
+- **C++ side**: `gl_scoped_debug_group.cpp` passes a length below the limit, so
+  a long group name is cut.
+- **Remove when**: the driver accepts the message.
+
+### `Device_info::workaround_program_binding_lost_at_render_pass` (C++ only)
+
+- **Limitation**: with the NVIDIA OpenGL driver the program has to be bound
+  again after a render pass starts (https://developer.nvidia.com/bugs/5799090).
+- **Device flag**: set in `gl_device.cpp` for `Vendor::Nvidia`.
+- **C++ side**: `Render_pass_impl` (`gl_render_pass.cpp`) resets the shader
+  stages state tracker when a pass starts, so the first draw binds its program
+  again.
+- **Remove when**: the bug is fixed.
+
+### `Device_info::workaround_no_bindless_textures` (C++ only)
+
+- **Limitation**: `GL_ARB_bindless_texture` is not used on the Intel OpenGL
+  driver, although it reports the extension. The failure and the driver version
+  are not recorded; the check dates from 2023.
+- **Device flag**: set in `gl_device.cpp` for `Vendor::Intel`.
+- **C++ side**: `Device_info::texture_heap_path` is `opengl_sampler_array`.
+- **Remove when**: a run on an Intel OpenGL driver with bindless textures
+  renders correctly.
+
+### `Device_info::workaround_no_present_scaling_aspect_ratio_stretch` (C++ only)
+
+- **Limitation**: `VK_PRESENT_SCALING_ASPECT_RATIO_STRETCH_BIT_KHR` does not
+  work with the AMD Vulkan driver on Windows, although the surface reports it.
+- **Device flag**: set in `vulkan_device_init.cpp` for `Vendor::Amd` on Windows.
+- **C++ side**: `Surface_impl::update_swapchain()` (`vulkan_surface.cpp`) takes
+  the next supported scaling (stretch, then one to one).
+
+### `Device_info::workaround_device_address_memory_faults_under_capture` (C++ only)
+
+- **Limitation**: with RenderDoc's capture layer in use, the AMD Vulkan driver
+  on Windows faults on a GPU address after memory was allocated with
+  `VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT`, which acceleration structures need.
+- **Device flag**: set at physical device selection
+  (`Device_impl::is_ray_tracing_blocked_by_capture_layer()`,
+  `vulkan_device.cpp`) for AMD on Windows when `renderdoc_capture_support` is on
+  and the device offers acceleration structures.
+- **C++ side**: the ray tracing extensions stay off;
+  `Device_info::ray_query_disabled_by_capture_layer` tells the user interface
+  why.
+
+### `Device_info::workaround_no_shader_draw_index` (C++ only)
+
+- **Limitation**: MoltenVK reports `shaderDrawParameters`, but the Metal Shading
+  Language has no draw index, so a shader that reads `gl_DrawID` does not
+  compile.
+- **Device flag**: set in `vulkan_device_init.cpp` for `VK_DRIVER_ID_MOLTENVK`.
+- **C++ side**: `Device_info::emulate_multi_draw_indirect` is set: every draw is
+  issued alone, with its index in a push constant.
 
 ### `WORKAROUND_NO_COMPUTE_STORAGE_IMAGE_READ`
 

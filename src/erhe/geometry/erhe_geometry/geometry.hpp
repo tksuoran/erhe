@@ -741,16 +741,16 @@ inline void copy_attribute(const Attribute_present<T>& source, Attribute_present
     destination.present.copy(source.present);
 }
 
-template <typename T> struct attribute_transform_traits             { static const bool is_transformable = false; };
-template <>           struct attribute_transform_traits<GEO::vec2f> { static const bool is_transformable = true;  };
-template <>           struct attribute_transform_traits<GEO::vec3f> { static const bool is_transformable = true;  };
-template <>           struct attribute_transform_traits<GEO::vec4f> { static const bool is_transformable = true;  };
-template <>           struct attribute_transform_traits<GEO::vec2u> { static const bool is_transformable = false; };
-template <>           struct attribute_transform_traits<GEO::vec3u> { static const bool is_transformable = false; };
-template <>           struct attribute_transform_traits<GEO::vec4u> { static const bool is_transformable = false; };
-template <>           struct attribute_transform_traits<GEO::vec2i> { static const bool is_transformable = false; };
-template <>           struct attribute_transform_traits<GEO::vec3i> { static const bool is_transformable = false; };
-template <>           struct attribute_transform_traits<GEO::vec4i> { static const bool is_transformable = false; };
+template <typename T> struct Attribute_transform_traits             { static const bool is_transformable = false; };
+template <>           struct Attribute_transform_traits<GEO::vec2f> { static const bool is_transformable = true;  };
+template <>           struct Attribute_transform_traits<GEO::vec3f> { static const bool is_transformable = true;  };
+template <>           struct Attribute_transform_traits<GEO::vec4f> { static const bool is_transformable = true;  };
+template <>           struct Attribute_transform_traits<GEO::vec2u> { static const bool is_transformable = false; };
+template <>           struct Attribute_transform_traits<GEO::vec3u> { static const bool is_transformable = false; };
+template <>           struct Attribute_transform_traits<GEO::vec4u> { static const bool is_transformable = false; };
+template <>           struct Attribute_transform_traits<GEO::vec2i> { static const bool is_transformable = false; };
+template <>           struct Attribute_transform_traits<GEO::vec3i> { static const bool is_transformable = false; };
+template <>           struct Attribute_transform_traits<GEO::vec4i> { static const bool is_transformable = false; };
 
 static inline auto apply_transform(const GEO::mat4f& transform, const float value, const float w) -> float
 {
@@ -787,7 +787,7 @@ public:
 template <typename T>
 inline void transform_attribute(Attribute_present<T>& attribute, const GEO::mat4f& transform, const Element_range& range)
 {
-    if constexpr(attribute_transform_traits<T>::is_transformable) {
+    if constexpr(Attribute_transform_traits<T>::is_transformable) {
         const auto transform_values = [&attribute, &range](const auto& transform_value) {
             for (GEO::index_t key = range.first; key < range.end; ++key) {
                 if (attribute.present[key]) {

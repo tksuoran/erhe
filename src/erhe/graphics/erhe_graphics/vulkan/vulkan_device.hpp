@@ -755,10 +755,6 @@ private:
     // get_allocator_for_buffer_usage().
     VmaAllocator             m_vma_device_address_allocator{VK_NULL_HANDLE};
 
-    // Set during physical device selection; drives
-    // Device_info::ray_query_disabled_by_capture_layer so the editor can tell
-    // the user why ray tracing is unavailable.
-    bool                     m_ray_tracing_blocked_by_capture_layer{false};
     // Set at instance creation when Nsight Graphics' Graphics Capture layer
     // (VK_LAYER_NV_ngfx_capture_*) is loaded (Present_timing_use).
     Present_timing_use       m_present_timing_use{Present_timing_use::allowed};

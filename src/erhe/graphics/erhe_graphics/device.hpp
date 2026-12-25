@@ -444,6 +444,27 @@ public:
     // swapchain images (-2)"). C++ only: swapchains are created without present scaling.
     bool workaround_no_swapchain_present_scaling{false};
 
+    // The flags below are C++ only too; doc/erhe/shader_workarounds.md
+    // describes each limitation and the driver that has it.
+
+    // NVIDIA OpenGL (https://developer.nvidia.com/bugs/6216668)
+    bool workaround_debug_group_message_length_limit{false};
+
+    // NVIDIA OpenGL (https://developer.nvidia.com/bugs/5799090)
+    bool workaround_program_binding_lost_at_render_pass{false};
+
+    // Intel OpenGL
+    bool workaround_no_bindless_textures{false};
+
+    // AMD Vulkan on Windows
+    bool workaround_no_present_scaling_aspect_ratio_stretch{false};
+
+    // AMD Vulkan on Windows, only while RenderDoc's capture layer is in use
+    bool workaround_device_address_memory_faults_under_capture{false};
+
+    // MoltenVK
+    bool workaround_no_shader_draw_index{false};
+
     // limits
     int max_compute_workgroup_count[3] = { 1, 1, 1 };
     int max_compute_workgroup_size [3] = { 1, 1, 1 };

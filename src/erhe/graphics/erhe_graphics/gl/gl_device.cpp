@@ -192,6 +192,18 @@ Device_impl::Device_impl(Device& device, const Surface_create_info& surface_crea
     if (m_info.workaround_unrolled_runtime_array_index_out_of_bounds) {
         log_startup->info("Workaround: shaders disable loop unrolling (unrolled runtime-sized array index fails to link)");
     }
+    m_info.workaround_debug_group_message_length_limit = (m_info.vendor == Vendor::Nvidia);
+    if (m_info.workaround_debug_group_message_length_limit) {
+        log_startup->info("Workaround: debug group messages are cut below GL_MAX_DEBUG_MESSAGE_LENGTH");
+    }
+    m_info.workaround_program_binding_lost_at_render_pass = (m_info.vendor == Vendor::Nvidia);
+    if (m_info.workaround_program_binding_lost_at_render_pass) {
+        log_startup->info("Workaround: the program is bound again in every render pass");
+    }
+    m_info.workaround_no_bindless_textures = (m_info.vendor == Vendor::Intel);
+    if (m_info.workaround_no_bindless_textures) {
+        log_startup->info("Workaround: GL_ARB_bindless_texture is not used");
+    }
 
     auto versions = split(gl_version_str, '.');
 
@@ -346,9 +358,7 @@ Device_impl::Device_impl(Device& device, const Surface_create_info& surface_crea
         GLint max_debug_message_length = 0;
         gl::get_integer_v(gl::Get_p_name::max_debug_message_length, &max_debug_message_length);
         Scoped_debug_group_impl::s_max_message_length = max_debug_message_length;
-        // NVIDIA driver bug workaround: see gl_scoped_debug_group.cpp and
-        // https://developer.nvidia.com/bugs/6216668
-        Scoped_debug_group_impl::s_clamp_to_max_length = (m_info.vendor == Vendor::Nvidia);
+        Scoped_debug_group_impl::s_clamp_to_max_length = m_info.workaround_debug_group_message_length_limit;
         log_startup->info(
             "GL_MAX_DEBUG_MESSAGE_LENGTH: {} (clamp: {})",
             max_debug_message_length,
@@ -368,7 +378,7 @@ Device_impl::Device_impl(Device& device, const Surface_create_info& surface_crea
 
     {
         bool bindless_supported = gl::is_extension_supported(gl::Extension::Extension_GL_ARB_bindless_texture);
-        if (m_info.vendor == Vendor::Intel) {
+        if (m_info.workaround_no_bindless_textures) {
             bindless_supported = false;
         }
         log_startup->info("GL_ARB_bindless_texture supported : {}", bindless_supported);

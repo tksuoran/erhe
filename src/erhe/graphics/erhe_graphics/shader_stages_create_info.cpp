@@ -446,7 +446,6 @@ auto Shader_stages_create_info::final_source(
     // ERHE_DRAW_ID is not defined.
     ERHE_VERIFY(graphics_device.get_info().record_indexing == Record_indexing::first_instance);
     sb << "#define ERHE_PRIMITIVE_INDEX gl_InstanceIndex\n";
-    sb << "#define ERHE_BACKEND_METAL 1\n";
     // ERHE_TEXTURE_HEAP_METAL_ARGUMENT_BUFFER is the Metal-specific shader code
     // path for the texture heap. It is intentionally kept distinct from the
     // OpenGL/Vulkan defines so that the Metal branch in cross-backend GLSL

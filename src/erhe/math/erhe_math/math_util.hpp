@@ -73,8 +73,8 @@ template <typename T>
     };
 }
 
-template <typename T> struct vector_types { };
-template <> struct vector_types<float>
+template <typename T> struct Vector_types { };
+template <> struct Vector_types<float>
 {
     using vec2 = glm::vec2;
     using vec3 = glm::vec3;
@@ -90,7 +90,7 @@ template <> struct vector_types<float>
     static constexpr auto vec3_index_z() -> glm::vec3::length_type { return glm::vec3::length_type{2}; }
 };
 
-template <> struct vector_types<double>
+template <> struct Vector_types<double>
 {
     using vec2 = glm::dvec2;
     using vec3 = glm::dvec3;
@@ -107,80 +107,80 @@ template <> struct vector_types<double>
 };
 
 template <typename T>
-[[nodiscard]] inline auto max_axis(const typename vector_types<T>::vec3 v) -> typename vector_types<T>::vec3
+[[nodiscard]] inline auto max_axis(const typename Vector_types<T>::vec3 v) -> typename Vector_types<T>::vec3
 {
     if (
         (std::abs(v.x) >= std::abs(v.y)) &&
         (std::abs(v.x) >= std::abs(v.z))
     ) {
-        return vector_types<T>::vec3_unit_x();
+        return Vector_types<T>::vec3_unit_x();
     }
 
     if (
         (std::abs(v.y) >= std::abs(v.x)) &&
         (std::abs(v.y) >= std::abs(v.z))
     ) {
-        return vector_types<T>::vec3_unit_y();
+        return Vector_types<T>::vec3_unit_y();
     }
-    return vector_types<T>::vec3_unit_z();
+    return Vector_types<T>::vec3_unit_z();
 }
 
 template <typename T>
-[[nodiscard]] auto min_axis(const typename vector_types<T>::vec3 v) -> typename vector_types<T>::vec3
+[[nodiscard]] auto min_axis(const typename Vector_types<T>::vec3 v) -> typename Vector_types<T>::vec3
 {
     if (
         (std::abs(v.x) <= std::abs(v.y)) &&
         (std::abs(v.x) <= std::abs(v.z))
     ) {
-        return vector_types<T>::vec3_unit_x();
+        return Vector_types<T>::vec3_unit_x();
     }
 
     if (
         (std::abs(v.y) <= std::abs(v.x)) &&
         (std::abs(v.y) <= std::abs(v.z))
     ) {
-        return vector_types<T>::vec3_unit_y();
+        return Vector_types<T>::vec3_unit_y();
     }
 
-    return vector_types<T>::vec3_unit_z();
+    return Vector_types<T>::vec3_unit_z();
 }
 
 template <typename T>
-[[nodiscard]] inline auto max_axis_index(const typename vector_types<T>::vec3 v) -> typename vector_types<T>::vec3::length_type
+[[nodiscard]] inline auto max_axis_index(const typename Vector_types<T>::vec3 v) -> typename Vector_types<T>::vec3::length_type
 {
     if (
         (std::abs(v.x) >= std::abs(v.y)) &&
         (std::abs(v.x) >= std::abs(v.z))
     ) {
-        return vector_types<T>::vec3_index_x();
+        return Vector_types<T>::vec3_index_x();
     }
 
     if (
         (std::abs(v.y) >= std::abs(v.x)) &&
         (std::abs(v.y) >= std::abs(v.z))
     ) {
-        return vector_types<T>::vec3_index_y();
+        return Vector_types<T>::vec3_index_y();
     }
-    return vector_types<T>::vec3_index_z();
+    return Vector_types<T>::vec3_index_z();
 }
 
 template <typename T>
-[[nodiscard]] inline auto min_axis_index(const typename vector_types<T>::vec3 v) -> typename vector_types<T>::vec3::length_type
+[[nodiscard]] inline auto min_axis_index(const typename Vector_types<T>::vec3 v) -> typename Vector_types<T>::vec3::length_type
 {
     if (
         (std::abs(v.x) <= std::abs(v.y)) &&
         (std::abs(v.x) <= std::abs(v.z))
     ) {
-        return vector_types<T>::vec3_index_x();
+        return Vector_types<T>::vec3_index_x();
     }
 
     if (
         (std::abs(v.y) <= std::abs(v.x)) &&
         (std::abs(v.y) <= std::abs(v.z))
     ) {
-        return vector_types<T>::vec3_index_y();
+        return Vector_types<T>::vec3_index_y();
     }
-    return vector_types<T>::vec3_index_z();
+    return Vector_types<T>::vec3_index_z();
 }
 
 constexpr glm::mat4 mat4_swap_xy{
@@ -241,8 +241,8 @@ constexpr glm::mat4 mat4_rotate_yz_180{
 
 template <typename T>
 [[nodiscard]] auto unproject(
-    const typename vector_types<T>::mat4 world_from_clip,
-    const typename vector_types<T>::vec3 window,
+    const typename Vector_types<T>::mat4 world_from_clip,
+    const typename Vector_types<T>::vec3 window,
     const T                              depth_range_near,
     const T                              depth_range_far,
     const T                              viewport_x,
@@ -250,10 +250,10 @@ template <typename T>
     const T                              viewport_width,
     const T                              viewport_height,
     const Coordinate_conventions&        conventions = Coordinate_conventions{}
-) -> std::optional<typename vector_types<T>::vec3>
+) -> std::optional<typename Vector_types<T>::vec3>
 {
-    using vec3 = typename vector_types<T>::vec3;
-    using vec4 = typename vector_types<T>::vec4;
+    using vec3 = typename Vector_types<T>::vec3;
+    using vec4 = typename Vector_types<T>::vec4;
 
     const T viewport_center_x = viewport_x + viewport_width  * T{0.5};
     const T viewport_center_y = viewport_y + viewport_height * T{0.5};
@@ -284,8 +284,8 @@ template <typename T>
 
 template <typename T>
 [[nodiscard]] auto project_to_screen_space(
-    const typename vector_types<T>::mat4 clip_from_world,
-    const typename vector_types<T>::vec3 position_in_world,
+    const typename Vector_types<T>::mat4 clip_from_world,
+    const typename Vector_types<T>::vec3 position_in_world,
     const T                              depth_range_near,
     const T                              depth_range_far,
     const T                              viewport_x,
@@ -293,10 +293,10 @@ template <typename T>
     const T                              viewport_width,
     const T                              viewport_height,
     const Coordinate_conventions&        conventions = Coordinate_conventions{}
-) -> typename vector_types<T>::vec3
+) -> typename Vector_types<T>::vec3
 {
-    using vec3 = typename vector_types<T>::vec3;
-    using vec4 = typename vector_types<T>::vec4;
+    using vec3 = typename Vector_types<T>::vec3;
+    using vec4 = typename Vector_types<T>::vec4;
 
     // OpenGL viewport:  window_y =  height/2 * ndc_y + center_y
     // Metal viewport:   window_y = -height/2 * ndc_y + center_y
@@ -331,15 +331,15 @@ template <typename T>
 
 template <typename T>
 [[nodiscard]] auto project_to_screen_space_2d(
-    const typename vector_types<T>::mat4 clip_from_world,
-    const typename vector_types<T>::vec3 position_in_world,
+    const typename Vector_types<T>::mat4 clip_from_world,
+    const typename Vector_types<T>::vec3 position_in_world,
     const T                              viewport_width,
     const T                              viewport_height,
     const Coordinate_conventions&        conventions = Coordinate_conventions{}
-) -> typename vector_types<T>::vec2
+) -> typename Vector_types<T>::vec2
 {
-    using vec2 = typename vector_types<T>::vec2;
-    using vec4 = typename vector_types<T>::vec4;
+    using vec2 = typename Vector_types<T>::vec2;
+    using vec4 = typename Vector_types<T>::vec4;
 
     const T    viewport_center_x = viewport_width  * T{0.5};
     const T    viewport_center_y = viewport_height * T{0.5};
@@ -376,9 +376,9 @@ template <typename T>
 [[nodiscard]] auto create_orthographic(float left, float right, float bottom, float top, float z_near, float z_far, Depth_range depth_range = Depth_range::zero_to_one) -> glm::mat4;
 
 template <typename T>
-[[nodiscard]] auto create_translation(const typename vector_types<T>::vec2 t) -> typename vector_types<T>::mat4
+[[nodiscard]] auto create_translation(const typename Vector_types<T>::vec2 t) -> typename Vector_types<T>::mat4
 {
-    return typename vector_types<T>::mat4{
+    return typename Vector_types<T>::mat4{
         T{1.0}, T{0.0}, T{0.0}, T{0.0},
         T{0.0}, T{1.0}, T{0.0}, T{0.0},
         T{0.0}, T{0.0}, T{1.0}, T{0.0},
@@ -387,9 +387,9 @@ template <typename T>
 }
 
 template <typename T>
-[[nodiscard]] auto create_translation(const typename vector_types<T>::vec3 t) -> typename vector_types<T>::mat4
+[[nodiscard]] auto create_translation(const typename Vector_types<T>::vec3 t) -> typename Vector_types<T>::mat4
 {
-    return typename vector_types<T>::mat4{
+    return typename Vector_types<T>::mat4{
         T{1.0}, T{0.0}, T{0.0}, T{0.0},
         T{0.0}, T{1.0}, T{0.0}, T{0.0},
         T{0.0}, T{0.0}, T{1.0}, T{0.0},
@@ -398,9 +398,9 @@ template <typename T>
 }
 
 template <typename T>
-[[nodiscard]] auto create_translation(const T x, const T y, const T z) -> typename vector_types<T>::mat4
+[[nodiscard]] auto create_translation(const T x, const T y, const T z) -> typename Vector_types<T>::mat4
 {
-    return typename vector_types<T>::mat4{
+    return typename Vector_types<T>::mat4{
         T{1.0}, T{0.0}, T{0.0}, T{0.0},
         T{0.0}, T{1.0}, T{0.0}, T{0.0},
         T{0.0}, T{0.0}, T{1.0}, T{0.0},
@@ -409,7 +409,7 @@ template <typename T>
 }
 
 template <typename T>
-[[nodiscard]] auto create_rotation(const T angle_radians, const typename vector_types<T>::vec3 axis) -> typename vector_types<T>::mat4
+[[nodiscard]] auto create_rotation(const T angle_radians, const typename Vector_types<T>::vec3 axis) -> typename Vector_types<T>::mat4
 {
     const T rsin = std::sin(angle_radians);
     const T rcos = std::cos(angle_radians);
@@ -418,7 +418,7 @@ template <typename T>
     const T v = axis.y;
     const T w = axis.z;
 
-    return typename vector_types<T>::mat4{
+    return typename Vector_types<T>::mat4{
              rcos + u * u * (T{1} - rcos), // column 0
          w * rsin + u * v * (T{1} - rcos),
         -v * rsin + u * w * (T{1} - rcos),
@@ -442,8 +442,8 @@ template <typename T>
 }
 
 template <typename T>
-[[nodiscard]] auto create_scale(const T x, const T y, const T z) -> typename vector_types<T>::mat4{
-    return typename vector_types<T>::mat4{
+[[nodiscard]] auto create_scale(const T x, const T y, const T z) -> typename Vector_types<T>::mat4{
+    return typename Vector_types<T>::mat4{
         x,      T{0.0}, T{0.0}, T{0.0},
         T{0.0}, y,      T{0.0}, T{0.0},
         T{0.0}, T{0.0}, z,      T{0.0},
@@ -452,9 +452,9 @@ template <typename T>
 }
 
 template <typename T>
-[[nodiscard]] auto create_scale(const typename vector_types<T>::vec3 s) -> typename vector_types<T>::mat4
+[[nodiscard]] auto create_scale(const typename Vector_types<T>::vec3 s) -> typename Vector_types<T>::mat4
 {
-    return typename vector_types<T>::mat4{
+    return typename Vector_types<T>::mat4{
         s.x,    T{0.0}, T{0.0}, T{0.0},
         T{0.0}, s.y,    T{0.0}, T{0.0},
         T{0.0}, T{0.0}, s.z,    T{0.0},
@@ -463,9 +463,9 @@ template <typename T>
 }
 
 template <typename T>
-[[nodiscard]] auto create_scale(const T s) -> typename vector_types<T>::mat4
+[[nodiscard]] auto create_scale(const T s) -> typename Vector_types<T>::mat4
 {
-    return typename vector_types<T>::mat4{
+    return typename Vector_types<T>::mat4{
         s,      T{0.0}, T{0.0}, T{0.0},
         T{0.0}, s,      T{0.0}, T{0.0},
         T{0.0}, T{0.0}, s,      T{0.0},
@@ -488,19 +488,19 @@ template <typename T>
 class Closest_points
 {
 public:
-    typename vector_types<T>::vec3 P;
-    typename vector_types<T>::vec3 Q;
+    typename Vector_types<T>::vec3 P;
+    typename Vector_types<T>::vec3 Q;
 };
 
 template <typename T>
 [[nodiscard]] auto closest_points(
-    const typename vector_types<T>::vec3& P0,
-    const typename vector_types<T>::vec3& P1,
-    const typename vector_types<T>::vec3& Q0,
-    const typename vector_types<T>::vec3& Q1
+    const typename Vector_types<T>::vec3& P0,
+    const typename Vector_types<T>::vec3& P1,
+    const typename Vector_types<T>::vec3& Q0,
+    const typename Vector_types<T>::vec3& Q1
 ) -> std::optional<Closest_points<T>>
 {
-    using vec3 = typename vector_types<T>::vec3;
+    using vec3 = typename Vector_types<T>::vec3;
 
     const vec3 u  = P1 - P0;
     const vec3 v  = Q1 - Q0;
@@ -527,10 +527,10 @@ template <typename T>
 
 template <typename T>
 [[nodiscard]] auto closest_point(
-    const typename vector_types<T>::vec2& P0,
-    const typename vector_types<T>::vec2& P1,
-    const typename vector_types<T>::vec2& Q
-) -> std::optional<typename vector_types<T>::vec2>
+    const typename Vector_types<T>::vec2& P0,
+    const typename Vector_types<T>::vec2& P1,
+    const typename Vector_types<T>::vec2& Q
+) -> std::optional<typename Vector_types<T>::vec2>
 {
     const auto u = P1 - P0;
     if (glm::dot(u, u) < std::numeric_limits<T>::min()) {
@@ -542,10 +542,10 @@ template <typename T>
 
 template <typename T>
 [[nodiscard]] auto closest_point(
-    const typename vector_types<T>::vec3& P0,
-    const typename vector_types<T>::vec3& P1,
-    const typename vector_types<T>::vec3& Q
-) -> std::optional<typename vector_types<T>::vec3>
+    const typename Vector_types<T>::vec3& P0,
+    const typename Vector_types<T>::vec3& P1,
+    const typename Vector_types<T>::vec3& Q
+) -> std::optional<typename Vector_types<T>::vec3>
 {
     const auto u = P1 - P0;
     if (dot(u, u) < std::numeric_limits<T>::min()) {
@@ -559,12 +559,12 @@ template <typename T>
 
 template <typename T>
 [[nodiscard]] auto line_point_distance(
-    const typename vector_types<T>::vec2& P0,
-    const typename vector_types<T>::vec2& P1,
-    const typename vector_types<T>::vec2& Q
+    const typename Vector_types<T>::vec2& P0,
+    const typename Vector_types<T>::vec2& P1,
+    const typename Vector_types<T>::vec2& Q
 ) -> std::optional<T>
 {
-    typename vector_types<T>::vec2 PC;
+    typename Vector_types<T>::vec2 PC;
     if (!closest_point<T>(P0, P1, Q, PC)) {
         return {};
     }
@@ -573,12 +573,12 @@ template <typename T>
 
 template <typename T>
 [[nodiscard]] auto line_point_distance(
-    const typename vector_types<T>::vec3& P0,
-    const typename vector_types<T>::vec3& P1,
-    const typename vector_types<T>::vec3& Q
+    const typename Vector_types<T>::vec3& P0,
+    const typename Vector_types<T>::vec3& P1,
+    const typename Vector_types<T>::vec3& Q
 ) -> std::optional<T>
 {
-    typename vector_types<T>::vec3 PC;
+    typename Vector_types<T>::vec3 PC;
     if (!closest_point<T>(P0, P1, Q, PC)) {
         return {};
     }
@@ -587,10 +587,10 @@ template <typename T>
 
 template <typename T>
 [[nodiscard]] auto intersect_plane(
-    const typename vector_types<T>::vec3& plane_normal,
-    const typename vector_types<T>::vec3& point_on_plane,
-    const typename vector_types<T>::vec3& ray_origin,
-    const typename vector_types<T>::vec3& ray_direction
+    const typename Vector_types<T>::vec3& plane_normal,
+    const typename Vector_types<T>::vec3& point_on_plane,
+    const typename Vector_types<T>::vec3& ray_origin,
+    const typename Vector_types<T>::vec3& ray_direction
 ) -> std::optional<T>
 {
     const T denominator = glm::dot(plane_normal, ray_direction);
@@ -602,10 +602,10 @@ template <typename T>
 
 template <typename T>
 [[nodiscard]] auto intersect_plane(
-    const typename vector_types<T>::vec3& plane_normal,
+    const typename Vector_types<T>::vec3& plane_normal,
     const T                               plane_distance,
-    const typename vector_types<T>::vec3& ray_origin,
-    const typename vector_types<T>::vec3& ray_direction
+    const typename Vector_types<T>::vec3& ray_origin,
+    const typename Vector_types<T>::vec3& ray_direction
 ) -> std::optional<T>
 {
     const T denominator = glm::dot(plane_normal, ray_direction);
@@ -617,10 +617,10 @@ template <typename T>
 
 template <typename T>
 [[nodiscard]] auto project_point_to_plane(
-    const typename vector_types<T>::vec3& plane_normal,
-    const typename vector_types<T>::vec3& point_on_plane,
-    const typename vector_types<T>::vec3& point_to_project
-) -> std::optional<typename vector_types<T>::vec3>
+    const typename Vector_types<T>::vec3& plane_normal,
+    const typename Vector_types<T>::vec3& point_on_plane,
+    const typename Vector_types<T>::vec3& point_to_project
+) -> std::optional<typename Vector_types<T>::vec3>
 {
     const auto n = plane_normal;
     const auto p = point_on_plane;
@@ -631,17 +631,17 @@ template <typename T>
         return {};
     }
     const T                              t            = nominator / denominator;
-    const typename vector_types<T>::vec3 Pn_v         = t * n;
-    const typename vector_types<T>::vec3 projected_q1 = q - Pn_v;
+    const typename Vector_types<T>::vec3 Pn_v         = t * n;
+    const typename Vector_types<T>::vec3 projected_q1 = q - Pn_v;
 
     return projected_q1;
 }
 
 template <typename T>
 [[nodiscard]] auto project_point_to_plane(
-    const typename vector_types<T>::vec3& plane_normal,
+    const typename Vector_types<T>::vec3& plane_normal,
     const T                               plane_distance,
-    const typename vector_types<T>::vec3& point_to_project
+    const typename Vector_types<T>::vec3& point_to_project
 ) -> std::optional<glm::vec3>
 {
     const auto n = plane_normal;
@@ -654,7 +654,7 @@ template <typename T>
     const T dist = (glm::dot(n, point_to_project) + d) / denom;
 
     // Projection of the point onto the plane
-    const typename vector_types<T>::vec3 projected_point = point_to_project - dist * n;
+    const typename Vector_types<T>::vec3 projected_point = point_to_project - dist * n;
     return projected_point;
 }
 
@@ -662,12 +662,12 @@ template <typename T>
 // exactly 0 when q equals reference_direction, and never NaN for nonzero inputs.
 template <typename T>
 [[nodiscard]] auto angle_of_rotation(
-    const typename vector_types<T>::vec3& q,
-    const typename vector_types<T>::vec3& axis_for_rotation,
-    const typename vector_types<T>::vec3& reference_direction
+    const typename Vector_types<T>::vec3& q,
+    const typename Vector_types<T>::vec3& axis_for_rotation,
+    const typename Vector_types<T>::vec3& reference_direction
 ) -> T
 {
-    using vec3 = typename vector_types<T>::vec3;
+    using vec3 = typename Vector_types<T>::vec3;
 
     // cross(r, q - r) == cross(r, q), and is exactly zero for q == r even with fused multiply-adds.
     const vec3 sine_vector = glm::cross(reference_direction, q - reference_direction);
@@ -678,9 +678,9 @@ template <typename T>
 
 template <typename T>
 auto safe_normalize_cross(
-    const typename vector_types<T>::vec3& lhs,
-    const typename vector_types<T>::vec3& rhs
-) -> typename vector_types<T>::vec3
+    const typename Vector_types<T>::vec3& lhs,
+    const typename Vector_types<T>::vec3& rhs
+) -> typename Vector_types<T>::vec3
 {
     const T d = glm::dot(lhs, rhs);
     if (std::abs(d) > T{0.999}) {
@@ -696,21 +696,21 @@ auto safe_normalize_cross(
 
 template <typename T>
 [[nodiscard]] auto project(
-    const typename vector_types<T>::vec3& a,
-    const typename vector_types<T>::vec3& b
-) -> const typename vector_types<T>::vec3
+    const typename Vector_types<T>::vec3& a,
+    const typename Vector_types<T>::vec3& b
+) -> const typename Vector_types<T>::vec3
 {
 	return glm::dot(a, b) / glm::dot(b, b) * b;
 }
 
 template <typename T>
 void gram_schmidt(
-    const typename vector_types<T>::vec3& a,
-    const typename vector_types<T>::vec3& b,
-    const typename vector_types<T>::vec3& c,
-    typename vector_types<T>::vec3&       out_a,
-    typename vector_types<T>::vec3&       out_b,
-    typename vector_types<T>::vec3&       out_c
+    const typename Vector_types<T>::vec3& a,
+    const typename Vector_types<T>::vec3& b,
+    const typename Vector_types<T>::vec3& c,
+    typename Vector_types<T>::vec3&       out_a,
+    typename Vector_types<T>::vec3&       out_b,
+    typename Vector_types<T>::vec3&       out_c
 )
 {
     out_a = a;

@@ -480,8 +480,7 @@ void Render_pass_impl::start_render_pass(Command_buffer& command_buffer, Render_
     m_outer_debug_group = std::make_unique<Scoped_debug_group>(command_buffer, m_debug_group_name);
     Scoped_debug_group begin_debug_group{command_buffer, m_begin_debug_group_name};
 
-    if (m_device.get_info().vendor == Vendor::Nvidia) {
-        // Workaround for https://developer.nvidia.com/bugs/5799090
+    if (m_device.get_info().workaround_program_binding_lost_at_render_pass) {
         m_device.get_impl().reset_shader_stages_state_tracker();
     }
 

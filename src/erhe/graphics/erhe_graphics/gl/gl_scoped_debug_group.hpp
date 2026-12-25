@@ -14,7 +14,7 @@ public:
 
     static bool s_enabled;              // set by Device_impl during init
     static int  s_max_message_length;   // value of GL_MAX_DEBUG_MESSAGE_LENGTH, queried at init
-    static bool s_clamp_to_max_length;  // NVIDIA driver bug workaround; see .cpp
+    static bool s_clamp_to_max_length;  // Device_info::workaround_debug_group_message_length_limit
 
 private:
 };
