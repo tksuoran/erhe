@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace {
@@ -17,9 +18,12 @@ namespace {
 using erhe::dataformat::Format;
 using erhe::graphics::get_image_byte_count;
 using erhe::graphics::get_image_file_layout_error;
+using erhe::graphics::get_texture_extent_error;
 using erhe::graphics::Image_file_layout;
 using erhe::graphics::Image_info;
 using erhe::graphics::Image_loader;
+using erhe::graphics::max_pixel_file_extent;
+using erhe::graphics::max_texture_file_extent;
 
 void put_u32(std::vector<std::uint8_t>& bytes, const std::size_t offset, const std::uint32_t value)
 {
@@ -117,22 +121,104 @@ constexpr std::size_t dds_data         = 128;
     return file;
 }
 
+void append_u32_big_endian(std::vector<std::uint8_t>& bytes, const std::uint32_t value)
+{
+    for (const int shift : {24, 16, 8, 0}) {
+        bytes.push_back(static_cast<std::uint8_t>((value >> shift) & 0xffu));
+    }
+}
+
+void append_png_chunk(std::vector<std::uint8_t>& file, const std::string& type, const std::vector<std::uint8_t>& data)
+{
+    append_u32_big_endian(file, static_cast<std::uint32_t>(data.size()));
+    const std::size_t begin = file.size();
+    file.insert(file.end(), type.begin(), type.end());
+    file.insert(file.end(), data.begin(), data.end());
+    std::uint32_t crc = 0xffffffffu;
+    for (std::size_t i = begin; i < file.size(); ++i) {
+        crc ^= file[i];
+        for (int bit = 0; bit < 8; ++bit) {
+            crc = ((crc & 1u) != 0) ? ((crc >> 1) ^ 0xedb88320u) : (crc >> 1);
+        }
+    }
+    append_u32_big_endian(file, crc ^ 0xffffffffu);
+}
+
+// RGBA8, up to the start of the pixels
+[[nodiscard]] auto make_png_header(const std::uint32_t width, const std::uint32_t height) -> std::vector<std::uint8_t>
+{
+    std::vector<std::uint8_t> file{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+    std::vector<std::uint8_t> header;
+    append_u32_big_endian(header, width);
+    append_u32_big_endian(header, height);
+    header.insert(header.end(), {8, 6, 0, 0, 0});
+    append_png_chunk(file, "IHDR", header);
+    append_png_chunk(file, "IDAT", {0x78, 0x01});
+    return file;
+}
+
+// Gray, up to the end of the frame header
+[[nodiscard]] auto make_jpeg_header(const std::uint32_t width, const std::uint32_t height) -> std::vector<std::uint8_t>
+{
+    return std::vector<std::uint8_t>{
+        0xff, 0xd8,
+        0xff, 0xc0, 0x00, 0x0b, 0x08,
+        static_cast<std::uint8_t>(height >> 8), static_cast<std::uint8_t>(height & 0xffu),
+        static_cast<std::uint8_t>(width  >> 8), static_cast<std::uint8_t>(width  & 0xffu),
+        0x01, 0x01, 0x11, 0x00,
+        0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00
+    };
+}
+
 } // anonymous namespace
 
 TEST(Image_file_limits, layout)
 {
-    EXPECT_TRUE (get_image_file_layout_error(Image_file_layout{.width = 1,     .height = 1}).empty());
-    EXPECT_TRUE (get_image_file_layout_error(Image_file_layout{.width = 16384, .height = 16384, .level_count = 15}).empty());
-    EXPECT_TRUE (get_image_file_layout_error(Image_file_layout{.width = 12,    .height = 8,     .level_count = 4}).empty());
-    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 0,     .height = 1}).empty());
-    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 1,     .height = 0}).empty());
-    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 16385, .height = 1}).empty());
-    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 1,     .height = 16385}).empty());
-    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 12,    .height = 8,     .level_count = 5}).empty());
-    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 12,    .height = 8,     .level_count = 0}).empty());
-    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 4,     .height = 4,     .depth       = 2}).empty());
-    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 4,     .height = 4,     .layer_count = 2}).empty());
-    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 4,     .height = 4,     .face_count  = 6}).empty());
+    EXPECT_TRUE (get_image_file_layout_error(Image_file_layout{.width = 1,     .height = 1}, max_texture_file_extent).empty());
+    EXPECT_TRUE (get_image_file_layout_error(Image_file_layout{.width = 16384, .height = 16384, .level_count = 15}, max_texture_file_extent).empty());
+    EXPECT_TRUE (get_image_file_layout_error(Image_file_layout{.width = 12,    .height = 8,     .level_count = 4}, max_texture_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 0,     .height = 1}, max_texture_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 1,     .height = 0}, max_texture_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 16385, .height = 1}, max_texture_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 1,     .height = 16385}, max_texture_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 12,    .height = 8,     .level_count = 5}, max_texture_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 12,    .height = 8,     .level_count = 0}, max_texture_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 4,     .height = 4,     .depth       = 2}, max_texture_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 4,     .height = 4,     .layer_count = 2}, max_texture_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 4,     .height = 4,     .face_count  = 6}, max_texture_file_extent).empty());
+
+    EXPECT_TRUE (get_image_file_layout_error(Image_file_layout{.width = 65535, .height = 65535}, max_pixel_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 65536, .height = 1},     max_pixel_file_extent).empty());
+    EXPECT_FALSE(get_image_file_layout_error(Image_file_layout{.width = 1,     .height = 65536}, max_pixel_file_extent).empty());
+}
+
+TEST(Image_file_limits, texture_extent)
+{
+    Image_info info{.width = 16384, .height = 16384, .depth = 1, .level_count = 1, .row_stride = 65536, .format = Format::format_8_vec4_unorm};
+    EXPECT_EQ(get_texture_extent_error(info, 16384), "");
+    info.height = 16385;
+    const std::string error = get_texture_extent_error(info, 16384);
+    EXPECT_NE(error.find("16384x16385"), std::string::npos) << error;
+    EXPECT_NE(error.find("16384x16384"), std::string::npos) << error;
+}
+
+// The first 33 bytes of a PNG file state its size.
+TEST(Image_file_limits, png_and_jpeg_take_the_extents_of_their_format)
+{
+    for (const std::uint32_t extent : {16384u, 16385u, 65535u}) {
+        Image_info info{};
+        ASSERT_TRUE(opens(make_png_header(extent, extent), info)) << extent;
+        EXPECT_EQ(info.width,  static_cast<int>(extent));
+        EXPECT_EQ(info.height, static_cast<int>(extent));
+        EXPECT_EQ(static_cast<std::uint64_t>(get_image_byte_count(info)), std::uint64_t{4} * extent * extent);
+    }
+    EXPECT_FALSE(opens(make_png_header(65536, 1)));
+    EXPECT_FALSE(opens(make_png_header(1, 65536)));
+
+    Image_info info{};
+    ASSERT_TRUE(opens(make_jpeg_header(65535, 16385), info));
+    EXPECT_EQ(info.width,  65535);
+    EXPECT_EQ(info.height, 16385);
 }
 
 TEST(Image_file_limits, byte_count)

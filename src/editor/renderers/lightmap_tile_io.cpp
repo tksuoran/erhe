@@ -64,7 +64,7 @@ auto Lightmap_tile_io::delete_tile_set(const std::filesystem::path& directory, s
     const std::vector<std::filesystem::directory_entry> entries = erhe::file::list_directory(directory, ec);
     if (ec) {
         if (error != nullptr) {
-            *error = fmt::format("cannot read {}: {}", directory.string(), ec.message());
+            *error = fmt::format("cannot read {}: {}", erhe::file::to_string(directory), ec.message());
         }
         return -1;
     }
@@ -83,7 +83,7 @@ auto Lightmap_tile_io::delete_tile_set(const std::filesystem::path& directory, s
         if (std::filesystem::remove(entry.path(), remove_ec) && !remove_ec) {
             ++removed;
         } else if (error != nullptr) {
-            *error = fmt::format("cannot remove {}: {}", entry.path().string(), remove_ec.message());
+            *error = fmt::format("cannot remove {}: {}", erhe::file::to_string(entry.path()), remove_ec.message());
             return -1;
         }
     }
@@ -154,7 +154,7 @@ auto Lightmap_tile_io::write_manifest(const std::filesystem::path& directory, co
     std::filesystem::create_directories(directory, ec);
     if (ec) {
         if (error != nullptr) {
-            *error = fmt::format("create_directories({}) failed: {}", directory.string(), ec.message());
+            *error = fmt::format("create_directories({}) failed: {}", erhe::file::to_string(directory), ec.message());
         }
         return false;
     }
@@ -201,7 +201,7 @@ auto Lightmap_tile_io::read_manifest(const std::filesystem::path& directory, Man
     std::ifstream stream{file_path, std::ios::binary};
     if (!stream) {
         if (error != nullptr) {
-            *error = fmt::format("cannot open {}", file_path.string());
+            *error = fmt::format("cannot open {}", erhe::file::to_string(file_path));
         }
         return false;
     }
@@ -212,7 +212,7 @@ auto Lightmap_tile_io::read_manifest(const std::filesystem::path& directory, Man
         out_manifest.version          = root.value("version", 0u);
         if (out_manifest.version != c_manifest_version) {
             if (error != nullptr) {
-                *error = fmt::format("{}: unsupported manifest version {}", file_path.string(), out_manifest.version);
+                *error = fmt::format("{}: unsupported manifest version {}", erhe::file::to_string(file_path), out_manifest.version);
             }
             return false;
         }
@@ -251,7 +251,7 @@ auto Lightmap_tile_io::read_manifest(const std::filesystem::path& directory, Man
         }
     } catch (const std::exception& e) {
         if (error != nullptr) {
-            *error = fmt::format("{}: {}", file_path.string(), e.what());
+            *error = fmt::format("{}: {}", erhe::file::to_string(file_path), e.what());
         }
         return false;
     }
@@ -312,7 +312,7 @@ auto Lightmap_tile_io::read_tile_payload(
     std::ifstream stream{file_path, std::ios::binary};
     if (!stream) {
         if (error != nullptr) {
-            *error = fmt::format("cannot open {}", file_path.string());
+            *error = fmt::format("cannot open {}", erhe::file::to_string(file_path));
         }
         return false;
     }
@@ -320,19 +320,19 @@ auto Lightmap_tile_io::read_tile_payload(
     stream.read(reinterpret_cast<char*>(&header), sizeof(header));
     if (!stream || (header.magic != c_payload_magic) || (header.version != c_payload_version)) {
         if (error != nullptr) {
-            *error = fmt::format("{}: not a lightmap tile payload (bad magic/version)", file_path.string());
+            *error = fmt::format("{}: not a lightmap tile payload (bad magic/version)", erhe::file::to_string(file_path));
         }
         return false;
     }
     if (header.format != static_cast<uint32_t>(Payload_format::rgba16f)) {
         if (error != nullptr) {
-            *error = fmt::format("{}: unsupported payload format {}", file_path.string(), header.format);
+            *error = fmt::format("{}: unsupported payload format {}", erhe::file::to_string(file_path), header.format);
         }
         return false;
     }
     if ((header.width == 0) || (header.height == 0) || (header.width > 16384u) || (header.height > 16384u)) {
         if (error != nullptr) {
-            *error = fmt::format("{}: implausible payload dimensions {}x{}", file_path.string(), header.width, header.height);
+            *error = fmt::format("{}: implausible payload dimensions {}x{}", erhe::file::to_string(file_path), header.width, header.height);
         }
         return false;
     }
@@ -341,7 +341,7 @@ auto Lightmap_tile_io::read_tile_payload(
     stream.read(reinterpret_cast<char*>(out_rgba16.data()), static_cast<std::streamsize>(value_count * sizeof(uint16_t)));
     if (!stream) {
         if (error != nullptr) {
-            *error = fmt::format("{}: truncated payload", file_path.string());
+            *error = fmt::format("{}: truncated payload", erhe::file::to_string(file_path));
         }
         return false;
     }

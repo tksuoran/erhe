@@ -8,10 +8,10 @@
 
 namespace erhe::graphics {
 
-auto get_image_file_layout_error(const Image_file_layout& layout) -> std::string
+auto get_image_file_layout_error(const Image_file_layout& layout, const std::uint64_t max_extent) -> std::string
 {
-    if ((layout.width == 0) || (layout.height == 0) || (layout.width > max_image_file_extent) || (layout.height > max_image_file_extent)) {
-        return fmt::format("unsupported dimensions {}x{} (1..{} supported)", layout.width, layout.height, max_image_file_extent);
+    if ((layout.width == 0) || (layout.height == 0) || (layout.width > max_extent) || (layout.height > max_extent)) {
+        return fmt::format("unsupported dimensions {}x{} (1..{} supported)", layout.width, layout.height, max_extent);
     }
     if ((layout.depth != 1) || (layout.layer_count != 1) || (layout.face_count != 1)) {
         return fmt::format("not a single 2D image (depth {}, layers {}, faces {})", layout.depth, layout.layer_count, layout.face_count);
@@ -21,6 +21,14 @@ auto get_image_file_layout_error(const Image_file_layout& layout) -> std::string
         return fmt::format("{} levels, a {}x{} image has 1..{}", layout.level_count, layout.width, layout.height, full_level_count);
     }
     return {};
+}
+
+auto get_texture_extent_error(const Image_info& info, const int max_texture_size) -> std::string
+{
+    if ((info.width <= max_texture_size) && (info.height <= max_texture_size)) {
+        return {};
+    }
+    return fmt::format("{}x{} is larger than the largest texture of the graphics device, {}x{}", info.width, info.height, max_texture_size, max_texture_size);
 }
 
 auto get_image_byte_count(const Image_info& info) -> std::size_t
@@ -34,7 +42,7 @@ auto get_image_byte_count(const Image_info& info) -> std::size_t
         .depth       = static_cast<std::uint64_t>(info.depth),
         .level_count = static_cast<std::uint64_t>(info.level_count)
     };
-    if (!get_image_file_layout_error(layout).empty()) {
+    if (!get_image_file_layout_error(layout, max_pixel_file_extent).empty()) {
         return 0;
     }
     const std::size_t width  = static_cast<std::size_t>(info.width);

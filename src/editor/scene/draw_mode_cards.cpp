@@ -318,6 +318,12 @@ public:
         log_scene->warn("Draw mode card texture '{}' is empty", key);
         return {};
     }
+    const std::string extent_error = erhe::graphics::get_texture_extent_error(info, context.graphics_device->get_info().max_texture_size);
+    if (!extent_error.empty()) {
+        loader.close();
+        log_scene->error("Draw mode card texture '{}' has no texture: {}", key, extent_error);
+        return {};
+    }
     std::vector<std::uint8_t> pixels;
     pixels.resize(byte_count);
     const bool loaded = loader.load(std::span<std::uint8_t>{pixels.data(), pixels.size()});

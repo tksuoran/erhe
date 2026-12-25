@@ -7525,6 +7525,11 @@ namespace {
         return {};
     }
     const erhe::graphics::Image_info& image_info = decoded.info;
+    const std::string extent_error = erhe::graphics::get_texture_extent_error(image_info, graphics_device.get_info().max_texture_size);
+    if (!extent_error.empty()) {
+        log_gltf->error("Image '{}' has no texture: {}", decoded.name, extent_error);
+        return {};
+    }
     erhe::graphics::Texture_create_info texture_create_info{
         .device      = graphics_device,
         .usage_mask  =

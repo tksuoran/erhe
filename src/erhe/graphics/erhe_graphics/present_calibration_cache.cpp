@@ -338,7 +338,7 @@ auto write_present_calibration_cache_file(
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     if (ec) {
-        log_display_refresh->warn("present calibration cache: cannot create {}: {}", path.parent_path().string(), ec.message());
+        log_display_refresh->warn("present calibration cache: cannot create {}: {}", erhe::file::to_string(path.parent_path()), ec.message());
         return false;
     }
     const json root{
@@ -350,7 +350,7 @@ auto write_present_calibration_cache_file(
         {"build",                 entry.build}
     };
     if (!erhe::file::write_file_via_temp(path, root.dump(2) + '\n')) {
-        log_display_refresh->warn("present calibration cache: cannot store {}", path.string());
+        log_display_refresh->warn("present calibration cache: cannot store {}", erhe::file::to_string(path));
         return false;
     }
     return true;
@@ -442,17 +442,17 @@ auto Present_calibration_store::read_file_entry(
 {
     const std::filesystem::path path = make_present_calibration_cache_path(m_directory, key);
     if (m_cache_reads == Present_calibration_cache_reads::disabled) {
-        log_display_refresh->info("present calibration: cache reads disabled, not reading {}", path.filename().string());
+        log_display_refresh->info("present calibration: cache reads disabled, not reading {}", erhe::file::to_string(path.filename()));
         return std::nullopt;
     }
     std::string reason;
     std::optional<Present_calibration_cache_entry> entry = read_present_calibration_cache_file(path, key, reason);
     if (!entry.has_value()) {
-        log_display_refresh->info("present calibration: cache miss {} ({})", path.filename().string(), reason);
+        log_display_refresh->info("present calibration: cache miss {} ({})", erhe::file::to_string(path.filename()), reason);
         return std::nullopt;
     }
     if (!entry->calibration.valid) {
-        log_display_refresh->info("present calibration: cache miss {} (entry not valid)", path.filename().string());
+        log_display_refresh->info("present calibration: cache miss {} (entry not valid)", erhe::file::to_string(path.filename()));
         return std::nullopt;
     }
     out = entry->calibration;
@@ -460,7 +460,7 @@ auto Present_calibration_store::read_file_entry(
     const std::int64_t age_seconds = std::max<std::int64_t>(0, now_unix_seconds() - entry->measured_unix_seconds);
     log_display_refresh->info(
         "present calibration: cached {}, measured {}, {} days old (period {:.3f} ms, request offset {:.3f} ms, deadline offset {:.3f} ms)",
-        path.filename().string(),
+        erhe::file::to_string(path.filename()),
         entry->measured_utc,
         age_seconds / 86400,
         out.period * 1000.0,
@@ -521,7 +521,7 @@ void Present_calibration_store::finish_measured(const Present_calibration& resul
     entry.build = erhe::version::get_description();
     const std::filesystem::path path = make_present_calibration_cache_path(m_directory, entry.key);
     if (write_present_calibration_cache_file(path, entry)) {
-        log_display_refresh->info("present calibration: stored {}", path.string());
+        log_display_refresh->info("present calibration: stored {}", erhe::file::to_string(path));
     }
 }
 
@@ -599,10 +599,10 @@ auto Present_calibration_store::remove_entry(const std::string_view reason) -> s
     std::error_code ec;
     const bool removed = std::filesystem::remove(path, ec);
     if (!removed) {
-        log_display_refresh->info("present calibration: {}: no entry {} to delete", reason, path.filename().string());
+        log_display_refresh->info("present calibration: {}: no entry {} to delete", reason, erhe::file::to_string(path.filename()));
         return {};
     }
-    log_display_refresh->info("present calibration: {}: deleted {}; the next start measures", reason, path.string());
+    log_display_refresh->info("present calibration: {}: deleted {}; the next start measures", reason, erhe::file::to_string(path));
     return path.filename().string();
 }
 

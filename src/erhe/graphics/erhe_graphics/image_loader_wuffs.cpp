@@ -287,7 +287,7 @@ auto Image_loader_impl::open_bytes(
 
     uint32_t width = wuffs_base__pixel_config__width(&m_image_config.pixcfg);
     uint32_t height = wuffs_base__pixel_config__height(&m_image_config.pixcfg);
-    const std::string layout_error = get_image_file_layout_error(Image_file_layout{.width = width, .height = height});
+    const std::string layout_error = get_image_file_layout_error(Image_file_layout{.width = width, .height = height}, max_pixel_file_extent);
     if (!layout_error.empty()) {
         log_texture->warn("Image: {}", layout_error);
         m_image_decoder = nullptr;

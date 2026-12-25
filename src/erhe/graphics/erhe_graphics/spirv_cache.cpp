@@ -34,7 +34,7 @@ Spirv_cache::Spirv_cache(const std::filesystem::path& cache_directory)
     std::error_code ec;
     std::filesystem::create_directories(m_cache_directory, ec);
     if (ec) {
-        log_program->warn("Failed to create SPIR-V cache directory '{}': {}", m_cache_directory.string(), ec.message());
+        log_program->warn("Failed to create SPIR-V cache directory '{}': {}", erhe::file::to_string(m_cache_directory), ec.message());
     }
 }
 
@@ -121,7 +121,7 @@ void Spirv_cache::put(const std::string& source, Shader_type stage, const uint64
     const std::filesystem::path path           = cache_path(hash);
     const std::string_view      bytes{reinterpret_cast<const char*>(spirv.data()), spirv.size() * sizeof(unsigned int)};
     if (!erhe::file::write_file_via_temp(path, bytes)) {
-        log_program->warn("Failed to store SPIR-V cache file {}", path.string());
+        log_program->warn("Failed to store SPIR-V cache file {}", erhe::file::to_string(path));
         return;
     }
 

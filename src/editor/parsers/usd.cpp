@@ -191,6 +191,12 @@ namespace {
         log_parsers->warn("USD image '{}' is empty", image.path.generic_string());
         return {};
     }
+    const std::string extent_error = erhe::graphics::get_texture_extent_error(info, graphics_device.get_info().max_texture_size);
+    if (!extent_error.empty()) {
+        loader.close();
+        log_parsers->error("USD image '{}' has no texture: {}", erhe::file::to_string(image.path), extent_error);
+        return {};
+    }
     std::vector<std::uint8_t> pixels;
     pixels.resize(byte_count);
     const bool loaded = loader.load(std::span<std::uint8_t>{pixels.data(), pixels.size()});
