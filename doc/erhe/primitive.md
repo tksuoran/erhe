@@ -168,7 +168,11 @@ halves:
   attributes (position, joints) take the value of the point's last
   referenced vertex; per-corner attributes (normal, tangent, texcoord,
   color, the anisotropy control into `corner_aniso_control`) are copied per
-  corner.
+  corner. The values go through `erhe::dataformat::convert()`, so the soup may
+  store them in any component type; joint indices become unsigned integers,
+  everything else floats. An attribute that a mesh has no place for (a second
+  normal or tangent, texcoord 3 and up, color or joint set 2 and up,
+  bitangents) is left out with a warning, and the mesh is kept.
 
 The colocation comes from one of two sources, and the build is the same
 code for both:

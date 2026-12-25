@@ -1,5 +1,6 @@
 #include "erhe_primitive/triangle_soup.hpp"
 #include "erhe_primitive/build_info.hpp"
+#include "erhe_primitive/primitive_log.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_dataformat/dataformat.hpp"
@@ -20,39 +21,35 @@ using erhe::geometry::set_pointf;
 
 namespace erhe::primitive {
 
-[[nodiscard]] auto is_per_point(erhe::dataformat::Vertex_attribute_usage value) -> bool
+namespace {
+
+// Where a mesh keeps an attribute of a soup.
+enum class Attribute_target : unsigned int
 {
-    switch (value) {
-        case erhe::dataformat::Vertex_attribute_usage::none         : return false;
-        case erhe::dataformat::Vertex_attribute_usage::position     : return true;
-        case erhe::dataformat::Vertex_attribute_usage::tangent      : return false;
-        case erhe::dataformat::Vertex_attribute_usage::bitangent    : return false;
-        case erhe::dataformat::Vertex_attribute_usage::normal       : return false;
-        case erhe::dataformat::Vertex_attribute_usage::color        : return false;
-        case erhe::dataformat::Vertex_attribute_usage::joint_indices: return true;
-        case erhe::dataformat::Vertex_attribute_usage::joint_weights: return true;
-        case erhe::dataformat::Vertex_attribute_usage::tex_coord    : return false;
-        case erhe::dataformat::Vertex_attribute_usage::custom       : return false;
-        default: return "?";
+    none = 0, // the mesh has no place for it
+    point,
+    corner
+};
+
+[[nodiscard]] auto get_attribute_target(const erhe::dataformat::Vertex_attribute& attribute) -> Attribute_target
+{
+    using erhe::dataformat::Vertex_attribute_usage;
+    const std::size_t index = attribute.usage_index;
+    switch (attribute.usage_type) {
+        case Vertex_attribute_usage::position:      return (index == 0) ? Attribute_target::point  : Attribute_target::none;
+        case Vertex_attribute_usage::joint_indices: return (index <  2) ? Attribute_target::point  : Attribute_target::none;
+        case Vertex_attribute_usage::joint_weights: return (index <  2) ? Attribute_target::point  : Attribute_target::none;
+        case Vertex_attribute_usage::normal:        return (index == 0) ? Attribute_target::corner : Attribute_target::none;
+        case Vertex_attribute_usage::tangent:       return (index == 0) ? Attribute_target::corner : Attribute_target::none;
+        case Vertex_attribute_usage::tex_coord:     return (index <  3) ? Attribute_target::corner : Attribute_target::none;
+        case Vertex_attribute_usage::color:         return (index <  2) ? Attribute_target::corner : Attribute_target::none;
+        case Vertex_attribute_usage::custom:
+            return (index == erhe::dataformat::custom_attribute_aniso_control) ? Attribute_target::corner : Attribute_target::none;
+        default:                                    return Attribute_target::none;
     }
 }
 
-[[nodiscard]] auto is_per_corner(erhe::dataformat::Vertex_attribute_usage value) -> bool
-{
-    switch (value) {
-        case erhe::dataformat::Vertex_attribute_usage::none         : return false;
-        case erhe::dataformat::Vertex_attribute_usage::position     : return false;
-        case erhe::dataformat::Vertex_attribute_usage::tangent      : return true;
-        case erhe::dataformat::Vertex_attribute_usage::bitangent    : return true;
-        case erhe::dataformat::Vertex_attribute_usage::normal       : return true;
-        case erhe::dataformat::Vertex_attribute_usage::color        : return false;
-        case erhe::dataformat::Vertex_attribute_usage::joint_indices: return false;
-        case erhe::dataformat::Vertex_attribute_usage::joint_weights: return false;
-        case erhe::dataformat::Vertex_attribute_usage::tex_coord    : return true;
-        case erhe::dataformat::Vertex_attribute_usage::custom       : return false;
-        default: return "?";
-    }
-}
+} // anonymous namespace
 
 auto Triangle_soup::get_vertex_count() const -> std::size_t
 {
@@ -403,147 +400,82 @@ private:
             const Vertex_attribute& attribute           = attributes[attribute_index];
             const std::uint8_t*     attribute_data_base = vertex_data_base + attribute.offset;
 
-            if (is_per_point(attribute.usage_type)) {
-                // Only the vertices the indices use: the soup's vertex data
-                // may hold more (glTF primitives sharing one vertex buffer).
-                for (const std::size_t vertex_index : m_used_indices) {
-                    const std::uint8_t* src    = attribute_data_base + vertex_stream.stride * vertex_index;
-                    const GEO::index_t  vertex = m_vertex_from_index.at(vertex_index - m_min_index);
-                    ERHE_VERIFY(vertex != GEO::NO_INDEX);
-                    switch (erhe::dataformat::get_format_kind(attribute.format)) {
-                        case erhe::dataformat::Format_kind::format_kind_unsigned_integer: {
-                            uint32_t value[4] = { 0u, 0u, 0u, 0u };
-                            std::uint8_t* dst = reinterpret_cast<std::uint8_t*>(&value[0]);
-                            erhe::dataformat::convert(src, attribute.format, dst, erhe::dataformat::Format::format_32_vec4_uint, 1.0f);
-                            put_vertex_attribute<uint32_t>(attribute, vertex, value);
-                            break;
-                        }
-                        case erhe::dataformat::Format_kind::format_kind_signed_integer: {
-                            geo_assert(false); // TODO
-                            break;
-                            // int32_t value[4] = { 0, 0, 0, 0 };
-                            // std::uint8_t* dst = reinterpret_cast<std::uint8_t*>(&value[0]);
-                            // erhe::dataformat::convert(src, attribute.data_type, dst, erhe::dataformat::Format::format_32_vec4_sint, 1.0f);
-                            // put_vertex_attribute<int32_t>(attribute, vertex, value);
-                        }
-                        case erhe::dataformat::Format_kind::format_kind_float: {
-                            float value[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-                            std::uint8_t* dst = reinterpret_cast<std::uint8_t*>(&value[0]);
-                            erhe::dataformat::convert(src, attribute.format, dst, erhe::dataformat::Format::format_32_vec4_float, 1.0f);
-                            put_vertex_attribute<float>(attribute, vertex, value);
-                            break;
-                        }
-                        default: {
-                            geo_assert(false);
-                            break;
-                        }
+            switch (get_attribute_target(attribute)) {
+                case Attribute_target::point: {
+                    // Only the vertices the indices use: the soup's vertex data
+                    // may hold more (glTF primitives sharing one vertex buffer).
+                    for (const std::size_t vertex_index : m_used_indices) {
+                        const GEO::index_t vertex = m_vertex_from_index.at(vertex_index - m_min_index);
+                        ERHE_VERIFY(vertex != GEO::NO_INDEX);
+                        put_vertex_attribute(attribute, vertex, attribute_data_base + (vertex_stream.stride * vertex_index));
                     }
+                    break;
                 }
-            } else {
-                for (GEO::index_t corner : m_mesh.facet_corners) {
-                    const std::size_t vertex_index = m_index_from_corner.at(corner);
-                    const std::uint8_t* src = attribute_data_base + vertex_stream.stride * vertex_index;
-                    switch (erhe::dataformat::get_format_kind(attribute.format)) {
-                        case erhe::dataformat::Format_kind::format_kind_unsigned_integer: {
-                            geo_assert(false); // TOOD
-                            break;
-                            // uint32_t value[4] = { 0u, 0u, 0u, 0u };
-                            // std::uint8_t* dst = reinterpret_cast<std::uint8_t*>(&value[0]);
-                            // erhe::dataformat::convert(src, attribute.data_type, dst, erhe::dataformat::Format::format_32_vec4_uint, 1.0f);
-                            // put_corner_attribute<uint32_t>(attribute, corner, value);
-                        }
-                        case erhe::dataformat::Format_kind::format_kind_signed_integer: {
-                            geo_assert(false); // TOOD
-                            break;
-                            //int32_t value[4] = { 0, 0, 0, 0 };
-                            //std::uint8_t* dst = reinterpret_cast<std::uint8_t*>(&value[0]);
-                            //erhe::dataformat::convert(src, attribute.data_type, dst, erhe::dataformat::Format::format_32_vec4_sint, 1.0f);
-                            //put_corner_attribute<int32_t>(attribute, corner, value);
-                        }
-                        case erhe::dataformat::Format_kind::format_kind_float: {
-                            float value[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-                            std::uint8_t* dst = reinterpret_cast<std::uint8_t*>(&value[0]);
-                            erhe::dataformat::convert(src, attribute.format, dst, erhe::dataformat::Format::format_32_vec4_float, 1.0f);
-                            put_corner_attribute<float>(attribute, corner, value);
-                            break;
-                        }
-                        default: {
-                            geo_assert(false);
-                            break;
-                        }
+                case Attribute_target::corner: {
+                    for (GEO::index_t corner : m_mesh.facet_corners) {
+                        const std::size_t vertex_index = m_index_from_corner.at(corner);
+                        put_corner_attribute(attribute, corner, attribute_data_base + (vertex_stream.stride * vertex_index));
                     }
+                    break;
+                }
+                case Attribute_target::none: {
+                    log_primitive->warn(
+                        "triangle soup attribute {} {} has no place in a mesh - left out",
+                        erhe::dataformat::c_str(attribute.usage_type), attribute.usage_index
+                    );
+                    break;
                 }
             }
         }
     }
 
-    template <typename T>
-    void put_vertex_attribute(const erhe::dataformat::Vertex_attribute& attribute, GEO::index_t vertex, T value[4])
+    // The mesh stores joint indices as unsigned integers and everything else
+    // as floats, whatever the format of the soup is.
+    void put_vertex_attribute(const erhe::dataformat::Vertex_attribute& attribute, const GEO::index_t vertex, const std::uint8_t* const src)
     {
-        switch (attribute.usage_type) {
-            case erhe::dataformat::Vertex_attribute_usage::position: {
-                if constexpr (std::is_floating_point_v<T>) {
-                    set_pointf(m_mesh.vertices, vertex, GEO::vec3f{value[0], value[1], value[2]});
-                } else {
-                    geo_assert(false);
-                }
-                break;
-            }
-            case erhe::dataformat::Vertex_attribute_usage::joint_indices: {
-                if constexpr (std::is_integral_v<T>) {
-                    m_attributes.vertex_joint_indices(attribute.usage_index).set(vertex, GEO::vec4u{value[0], value[1], value[2], value[3]});
-                } else {
-                    geo_assert(false);
-                }
-                break;
-            }
-            case erhe::dataformat::Vertex_attribute_usage::joint_weights: {
-                if constexpr (std::is_floating_point_v<T>) {
-                    m_attributes.vertex_joint_weights(attribute.usage_index).set(vertex, GEO::vec4f{value[0], value[1], value[2], value[3]});
-                } else {
-                    geo_assert(false);
-                }
-                break;
-            }
-            default: {
-                geo_assert(false);
-                break;
-            }
+        if (attribute.usage_type == erhe::dataformat::Vertex_attribute_usage::joint_indices) {
+            uint32_t value[4] = { 0u, 0u, 0u, 0u };
+            erhe::dataformat::convert(src, attribute.format, &value[0], erhe::dataformat::Format::format_32_vec4_uint, 1.0f);
+            m_attributes.vertex_joint_indices(attribute.usage_index).set(vertex, GEO::vec4u{value[0], value[1], value[2], value[3]});
+            return;
+        }
+        float value[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        erhe::dataformat::convert(src, attribute.format, &value[0], erhe::dataformat::Format::format_32_vec4_float, 1.0f);
+        if (attribute.usage_type == erhe::dataformat::Vertex_attribute_usage::position) {
+            set_pointf(m_mesh.vertices, vertex, GEO::vec3f{value[0], value[1], value[2]});
+        } else {
+            m_attributes.vertex_joint_weights(attribute.usage_index).set(vertex, GEO::vec4f{value[0], value[1], value[2], value[3]});
         }
     }
 
-    template <typename T>
-    void put_corner_attribute(const erhe::dataformat::Vertex_attribute& attribute, GEO::index_t corner, T value[4])
+    void put_corner_attribute(const erhe::dataformat::Vertex_attribute& attribute, const GEO::index_t corner, const std::uint8_t* const src)
     {
+        using erhe::dataformat::Vertex_attribute_usage;
+        float value[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        erhe::dataformat::convert(src, attribute.format, &value[0], erhe::dataformat::Format::format_32_vec4_float, 1.0f);
         switch (attribute.usage_type) {
-            case erhe::dataformat::Vertex_attribute_usage::normal: {
-                geo_assert(attribute.usage_index == 0);
+            case Vertex_attribute_usage::normal: {
                 m_attributes.corner_normal.set(corner, GEO::vec3f{value[0], value[1], value[2]});
-                break; 
+                break;
             }
-
-            case erhe::dataformat::Vertex_attribute_usage::tangent: {
-                geo_assert(attribute.usage_index == 0);
+            case Vertex_attribute_usage::tangent: {
                 m_attributes.corner_tangent.set(corner, GEO::vec4f{value[0], value[1], value[2], value[3]});
                 break;
             }
-
-            case erhe::dataformat::Vertex_attribute_usage::tex_coord: {
+            case Vertex_attribute_usage::tex_coord: {
                 m_attributes.corner_texcoord(attribute.usage_index).set(corner, GEO::vec2f{value[0], value[1]});
                 break;
             }
-            case erhe::dataformat::Vertex_attribute_usage::color: {
+            case Vertex_attribute_usage::color: {
                 m_attributes.corner_color(attribute.usage_index).set(corner, GEO::vec4f{value[0], value[1], value[2], value[3]});
                 break;
             }
-            case erhe::dataformat::Vertex_attribute_usage::custom: {
-                geo_assert(attribute.usage_index == erhe::dataformat::custom_attribute_aniso_control);
+            case Vertex_attribute_usage::custom: {
                 m_attributes.corner_aniso_control.set(corner, GEO::vec2f{value[0], value[1]});
                 break;
             }
             default: {
-                geo_assert(false);
-                break;
+                ERHE_FATAL("not a corner attribute"); // get_attribute_target() names the cases above
             }
         }
     }
