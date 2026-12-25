@@ -549,7 +549,7 @@ static constexpr unsigned int s_render_thread_slot      = 2;
             );
         }
     );
-    return erhe::codegen::load_config<Renderer_config>("config/editor/renderer.json");
+    return erhe::codegen::load_and_repair_config<Renderer_config>("config/editor/renderer.json");
 }
 
 } // anonymous namespace
@@ -2877,11 +2877,11 @@ public:
         , m_startup_scene_path   {std::move(startup_scene_path)}
         , m_no_startup_scene     {no_startup_scene}
         , m_window_mode          {window_mode}
-        , m_graphics_config     {erhe::codegen::load_config<Graphics_config>       ("config/editor/erhe_graphics.json")}
-        , m_mesh_memory_config  {erhe::codegen::load_config<Mesh_memory_config>    ("config/editor/mesh_memory.json")}
+        , m_graphics_config     {erhe::codegen::load_and_repair_config<Graphics_config>       ("config/editor/erhe_graphics.json")}
+        , m_mesh_memory_config  {erhe::codegen::load_and_repair_config<Mesh_memory_config>    ("config/editor/mesh_memory.json")}
         , m_renderer_config     {load_renderer_config()}
-        , m_text_renderer_config{erhe::codegen::load_config<Text_renderer_config>  ("config/editor/text_renderer.json")}
-        , m_window_config       {erhe::codegen::load_config<Window_config>         ("config/editor/window.json")}
+        , m_text_renderer_config{erhe::codegen::load_and_repair_config<Text_renderer_config>  ("config/editor/text_renderer.json")}
+        , m_window_config       {erhe::codegen::load_and_repair_config<Window_config>         ("config/editor/window.json")}
     {
         // A benchmark run is a profiling run: its shaders are the optimized
         // ones (Graphics_config::spirv_optimization). The environment

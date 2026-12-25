@@ -7,8 +7,10 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <fstream>
 #include <new>
 #include <span>
@@ -23,6 +25,7 @@ using editor::decode_texture_file;
 using editor::settle_texture_file_decode;
 using editor::Texture_file_decode;
 using editor::Texture_file_use;
+using editor::try_resize_pixels;
 using erhe::graphics::Transcode_format_preference;
 
 class Texture_file_decode_test : public ::testing::Test
@@ -81,6 +84,16 @@ TEST_F(Texture_file_decode_test, an_exception_is_a_failed_decode)
     settle_texture_file_decode(decode, [](Texture_file_decode& out) -> std::string { out.pixels.resize(4); return {}; });
     EXPECT_TRUE(decode.ok);
     EXPECT_EQ(decode.pixels.size(), 4u);
+}
+
+TEST_F(Texture_file_decode_test, pixels_without_memory_are_an_answer)
+{
+    std::vector<std::uint8_t> pixels;
+    EXPECT_FALSE(try_resize_pixels(pixels, std::numeric_limits<std::size_t>::max()));
+    EXPECT_FALSE(try_resize_pixels(pixels, std::numeric_limits<std::size_t>::max() / 4));
+    EXPECT_TRUE(pixels.empty());
+    EXPECT_TRUE(try_resize_pixels(pixels, 4));
+    EXPECT_EQ(pixels.size(), 4u);
 }
 
 TEST_F(Texture_file_decode_test, a_file_that_can_not_be_opened_fails)

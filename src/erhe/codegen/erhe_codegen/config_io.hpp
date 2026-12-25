@@ -70,4 +70,16 @@ template <typename T>
     return save_config_text(file_path, serialize(config, 0) + '\n');
 }
 
+// load_config() for a file that the program also writes: a file with needs_save is saved here, before the caller changes a value.
+template <typename T>
+[[nodiscard]] auto load_and_repair_config(std::string_view file_path) -> T
+{
+    bool needs_save = false;
+    T    config     = load_config<T>(file_path, &needs_save);
+    if (needs_save) {
+        static_cast<void>(save_config(config, file_path)); // reports a failure
+    }
+    return config;
+}
+
 } // namespace erhe::codegen

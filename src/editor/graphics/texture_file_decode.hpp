@@ -2,6 +2,7 @@
 
 #include "erhe_graphics/image_loader.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -31,6 +32,9 @@ public:
 // Runs 'decode', which returns the error text or an empty one. What it throws is an error too,
 // so a request always ends.
 void settle_texture_file_decode(Texture_file_decode& out, const std::function<std::string(Texture_file_decode&)>& decode);
+
+// False when there is no memory for the bytes.
+[[nodiscard]] auto try_resize_pixels(std::vector<std::uint8_t>& pixels, std::size_t byte_count) -> bool;
 
 // Any thread. max_texture_size is that of Device_info.
 [[nodiscard]] auto decode_texture_file(

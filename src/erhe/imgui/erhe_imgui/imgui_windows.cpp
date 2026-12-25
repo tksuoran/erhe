@@ -189,7 +189,9 @@ auto Imgui_windows::get_windows_config() const -> const Windows_visibility_confi
 {
     if (!m_windows_config) {
         m_windows_config = std::make_unique<Windows_visibility_config>(
-            erhe::codegen::load_config<Windows_visibility_config>(get_windows_config_path())
+            (m_window_state_source == Window_state_source::defaults)
+                ? erhe::codegen::load_config<Windows_visibility_config>(get_windows_config_path()) // never written
+                : erhe::codegen::load_and_repair_config<Windows_visibility_config>(get_windows_config_path())
         );
     }
     return *m_windows_config;

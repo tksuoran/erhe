@@ -32,7 +32,7 @@ void Input_bindings_store::load()
         return;
     }
 
-    const Input_bindings_config config = erhe::codegen::load_config<Input_bindings_config>(c_input_bindings_file_path);
+    const Input_bindings_config config = erhe::codegen::load_and_repair_config<Input_bindings_config>(c_input_bindings_file_path);
 
     std::vector<erhe::commands::Binding_override> overrides;
     overrides.reserve(config.overrides.size());

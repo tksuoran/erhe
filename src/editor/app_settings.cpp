@@ -165,7 +165,7 @@ void Graphics_settings::read_presets(const bool openxr)
         ? c_graphics_presets_openxr_file_path
         : c_graphics_presets_file_path;
     log_startup->info("Loading graphics presets from {} (openxr = {})", path, openxr);
-    Graphics_presets_config presets_config = erhe::codegen::load_config<Graphics_presets_config>(path);
+    Graphics_presets_config presets_config = erhe::codegen::load_and_repair_config<Graphics_presets_config>(path);
     graphics_presets = std::move(presets_config.presets);
     if (graphics_presets.empty()) {
         log_startup->warn("Could not read graphics presets from {}", path);

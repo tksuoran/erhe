@@ -10,6 +10,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::codegen`: `load_and_repair_config()` loads a configuration file that the program also writes and saves it once when it was damaged or of an older version (`doc/erhe/codegen.md` "Damaged configuration files").
 - `erhe::primitive`: `c_max_joint_count` is the number of joints a mesh can name; joint boxes leave out an index above it.
 - `erhe::graphics`: `image_file_limits.hpp`: `Image_file_layout`, `get_image_file_layout_error()` with `max_texture_file_extent` (KTX2, DDS) or `max_pixel_file_extent` (PNG, JPEG), and `get_image_byte_count()` are what an image file may state and the size of its pixels; `get_texture_extent_error()` tells why an image is too large for a device (`doc/erhe/graphics.md` "Key Types").
 - `erhe::dataformat`: `convert_clamped()` limits a value to the range of the destination format (`doc/erhe/dataformat.md`).
