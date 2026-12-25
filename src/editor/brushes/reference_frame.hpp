@@ -15,7 +15,6 @@ enum class Frame_source : unsigned int
 {
     invalid,
     derived_from_surface_points,
-    direct_tangent_frame,
     surface_point // a point and a normal on a surface without polygons: no corners, no size
 };
 

@@ -8,7 +8,9 @@ add_executable(${_target}
     # defines.
     ${CMAKE_CURRENT_SOURCE_DIR}/../brush_geometry_slot.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../editor_log.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../reference_frame.cpp
     test_brush_geometry_slot.cpp
+    test_reference_frame.cpp
 )
 
 # "brushes/brush_geometry_slot.hpp" is reached relative to the editor source root.
