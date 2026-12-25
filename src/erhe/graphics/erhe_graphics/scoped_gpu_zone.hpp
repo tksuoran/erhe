@@ -40,7 +40,7 @@ public:
     Scoped_gpu_zone& operator=(Scoped_gpu_zone&&)      = delete;
 
 private:
-    erhe::utility::pimpl_ptr<Scoped_gpu_zone_impl, 128, 16> m_impl;
+    erhe::utility::Pimpl_ptr<Scoped_gpu_zone_impl, 128, 16> m_impl;
 };
 
 } // namespace erhe::graphics

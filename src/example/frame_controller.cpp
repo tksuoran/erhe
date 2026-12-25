@@ -113,7 +113,7 @@ void Frame_controller::get_transform_from_node(erhe::scene::Node* node)
     m_elevation = elevation;
     m_heading   = heading;
 
-    m_heading_matrix = erhe::math::create_rotation(m_heading, erhe::math::vector_types<float>::vec3_unit_y());
+    m_heading_matrix = erhe::math::create_rotation(m_heading, erhe::math::Vector_types<float>::vec3_unit_y());
 }
 
 void Frame_controller::reset()
@@ -133,7 +133,7 @@ void Frame_controller::update_transform()
         return;
     }
 
-    const mat4 elevation_matrix = erhe::math::create_rotation(m_elevation, erhe::math::vector_types<float>::vec3_unit_x());
+    const mat4 elevation_matrix = erhe::math::create_rotation(m_elevation, erhe::math::Vector_types<float>::vec3_unit_x());
     m_rotation_matrix = m_heading_matrix * elevation_matrix;
 
     mat4 parent_from_local = m_rotation_matrix;
@@ -187,8 +187,8 @@ void Frame_controller::update_fixed_step()
     if ((rotate_x.current_value() != 0.0f) || (rotate_y.current_value() != 0.0f)) {
         m_heading += rotate_y.current_value();
         m_elevation += rotate_x.current_value();
-        const mat4 elevation_matrix = erhe::math::create_rotation(m_elevation, erhe::math::vector_types<float>::vec3_unit_x());
-        m_heading_matrix = erhe::math::create_rotation(m_heading, erhe::math::vector_types<float>::vec3_unit_y());
+        const mat4 elevation_matrix = erhe::math::create_rotation(m_elevation, erhe::math::Vector_types<float>::vec3_unit_x());
+        m_heading_matrix = erhe::math::create_rotation(m_heading, erhe::math::Vector_types<float>::vec3_unit_y());
         m_rotation_matrix = m_heading_matrix * elevation_matrix;
     }
 

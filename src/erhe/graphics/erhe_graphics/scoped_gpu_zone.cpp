@@ -123,7 +123,7 @@ public:
 
 #endif
 
-static_assert(sizeof(Scoped_gpu_zone_impl) <= 128, "Scoped_gpu_zone_impl exceeds its pimpl_ptr buffer");
+static_assert(sizeof(Scoped_gpu_zone_impl) <= 128, "Scoped_gpu_zone_impl exceeds its Pimpl_ptr buffer");
 
 Scoped_gpu_zone::Scoped_gpu_zone(Command_buffer& command_buffer, const char* name, const std::source_location location)
     : m_impl{command_buffer, name, location}

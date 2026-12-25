@@ -2203,8 +2203,11 @@ Device_impl::Device_impl(
     // Shading Language has no equivalent of the SPIR-V DrawIndex built-in, so SPIRV-Cross refuses
     // to translate any shader that uses gl_DrawID ("DrawIndex is not supported in MSL"). Force the
     // push-constant emulation path on MoltenVK regardless of the advertised capability.
-    const bool is_moltenvk = (m_driver_properties.driverID == VK_DRIVER_ID_MOLTENVK);
-    if (has_multi_draw_indirect && has_shader_draw_parameters && !is_moltenvk) {
+    m_info.workaround_no_shader_draw_index = (m_driver_properties.driverID == VK_DRIVER_ID_MOLTENVK);
+    if (m_info.workaround_no_shader_draw_index) {
+        log_startup->info("Driver workaround (MoltenVK): multi-draw indirect is emulated, shaders cannot read the draw index");
+    }
+    if (has_multi_draw_indirect && has_shader_draw_parameters && !m_info.workaround_no_shader_draw_index) {
         m_info.use_multi_draw_indirect_core = true;
         m_info.emulate_multi_draw_indirect  = false;
         log_startup->info("Multi Draw Indirect: native Vulkan (multiDrawIndirect + shaderDrawParameters)");
@@ -2212,8 +2215,8 @@ Device_impl::Device_impl(
         m_info.use_multi_draw_indirect_core = false;
         m_info.emulate_multi_draw_indirect  = true;
         log_startup->info(
-            "Multi Draw Indirect: emulation via push constants (multiDrawIndirect={}, shaderDrawParameters={}, MoltenVK={})",
-            has_multi_draw_indirect, has_shader_draw_parameters, is_moltenvk
+            "Multi Draw Indirect: emulation via push constants (multiDrawIndirect={}, shaderDrawParameters={})",
+            has_multi_draw_indirect, has_shader_draw_parameters
         );
     }
     // The count variant needs the native multi-draw path (the emulation
@@ -2235,6 +2238,12 @@ Device_impl::Device_impl(
     if (is_kosmickrisp) {
         log_startup->info("Driver workaround (KosmicKrisp): reading storage-image LUTs via sampler in compute (WORKAROUND_NO_COMPUTE_STORAGE_IMAGE_READ)");
     }
+#if defined(ERHE_OS_WINDOWS)
+    m_info.workaround_no_present_scaling_aspect_ratio_stretch = (m_info.vendor == Vendor::Amd);
+    if (m_info.workaround_no_present_scaling_aspect_ratio_stretch) {
+        log_startup->info("Driver workaround (AMD Windows): swapchains do not use aspect ratio stretch");
+    }
+#endif
 #if defined(ERHE_OS_LINUX)
     const bool is_nvidia_proprietary = (m_driver_properties.driverID == VK_DRIVER_ID_NVIDIA_PROPRIETARY);
     m_info.workaround_no_swapchain_present_scaling = is_nvidia_proprietary;
@@ -2244,7 +2253,7 @@ Device_impl::Device_impl(
 #endif
     m_info.use_multi_draw_indirect_arb = false;
     m_info.use_ray_query                    = enable_ray_query;
-    m_info.ray_query_disabled_by_capture_layer = m_ray_tracing_blocked_by_capture_layer;
+    m_info.ray_query_disabled_by_capture_layer = m_info.workaround_device_address_memory_faults_under_capture;
     m_info.use_ray_tracing_position_fetch   = enable_ray_tracing_position_fetch;
     log_startup->info(
         "Ray query (GPU ray tracing): {}, position fetch: {}",

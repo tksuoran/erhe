@@ -11,7 +11,7 @@
 
 namespace erhe::geometry::operation {
 
-class pair_hash {
+class Pair_hash {
 public:
     template <typename T1, typename T2>
     auto operator() (const std::pair<T1, T2>& p) const -> std::size_t {
@@ -185,7 +185,7 @@ protected:
     std::unordered_map<
         std::pair<GEO::index_t, GEO::index_t>,
         std::vector<GEO::index_t>,
-        pair_hash
+        Pair_hash
     > m_src_edge_to_dst_vertex;
 
     void make_dst_vertices_from_src_vertices();

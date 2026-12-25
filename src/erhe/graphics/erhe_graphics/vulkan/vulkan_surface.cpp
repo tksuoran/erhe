@@ -1113,14 +1113,7 @@ auto Surface_impl::update_swapchain(Vulkan_swapchain_create_info& out_swapchain_
             const bool y_max                = (scaling_capabilities.supportedPresentGravityY & VK_PRESENT_GRAVITY_MAX_BIT_KHR     ) != 0;
             const bool y_centered           = (scaling_capabilities.supportedPresentGravityY & VK_PRESENT_GRAVITY_CENTERED_BIT_KHR) != 0;
 
-            // VK_PRESENT_SCALING_ASPECT_RATIO_STRETCH_BIT_KHR does not work on AMD / Windows
-            const bool need_workaround_for_aspect_ratio_stretch =
-#if defined(ERHE_OS_WINDOWS)
-                m_device_impl.get_info().vendor == Vendor::Amd;
-#else
-                false;
-#endif
-            if (aspect_ratio_stretch && !need_workaround_for_aspect_ratio_stretch) {
+            if (aspect_ratio_stretch && !m_device_impl.get_info().workaround_no_present_scaling_aspect_ratio_stretch) {
                 scaling_behavior = VK_PRESENT_SCALING_ASPECT_RATIO_STRETCH_BIT_KHR;
             } else if (stretch) {
                 scaling_behavior = VK_PRESENT_SCALING_STRETCH_BIT_KHR;

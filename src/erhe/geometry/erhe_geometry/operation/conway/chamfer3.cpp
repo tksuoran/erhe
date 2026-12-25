@@ -94,11 +94,11 @@ void Chamfer3::build()
     // are computed in step 3. Only interior edges need a plane: the V' fit at an
     // interior vertex only ever reads its incident interior edges (an interior vertex
     // has only interior incident edges).
-    struct HexPlane {
+    struct Hex_plane {
         GEO::vec3f normal{0.0f, 0.0f, 0.0f};
         float      d{0.0f};
     };
-    std::vector<HexPlane> hex_planes(source_mesh.edges.nb());
+    std::vector<Hex_plane> hex_planes(source_mesh.edges.nb());
 
     for (GEO::index_t src_edge : source_mesh.edges) {
         const std::span<const GEO::index_t> edge_facets = source.get_edge_facets(src_edge);

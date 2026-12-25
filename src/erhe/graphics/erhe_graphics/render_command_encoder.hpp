@@ -112,7 +112,7 @@ public:
     [[nodiscard]] auto get_impl() const -> const Render_command_encoder_impl&;
 
 private:
-    erhe::utility::pimpl_ptr<Render_command_encoder_impl, 128, 16> m_impl;
+    erhe::utility::Pimpl_ptr<Render_command_encoder_impl, 128, 16> m_impl;
 };
 
 } // namespace erhe::graphics

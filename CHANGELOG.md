@@ -13,6 +13,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::renderer`: `Debug_renderer_config::clip_by_quads` and `View::world_from_clip_quads` keep lines and triangles from showing behind a quad that a compositor draws (`doc/erhe/renderer.md` "Compositor quads").
 - `erhe::xr`: `Quad_layer::get_pose_in_stage()`, `get_size()` and `is_quad_in_front()`; depth-tested quad layers of one composition order are submitted far to near.
 - `erhe::renderer`: `Debug_renderer::set_slot_views()` replaces the views of a recorded frame slot before `compute()`.
+- `erhe::graphics`: `Device_info` has a `workaround_*` flag for each driver workaround (`doc/erhe/shader_workarounds.md` "Current workarounds").
 - `erhe::property`: `Property_registry::get_properties_of_object()`, `get_attached_properties_of()` and `get_secondary_properties()` return the lists of the `for_each` functions as a kept `Property_list` (`doc/erhe/property.md`).
 - `erhe::graphics`: `Shader_stages::get_reload_serial()` moves with each `reload()`; `Base_render_pipeline` makes a new pipeline for reloaded stages (`doc/erhe/shader_variants.md` "Hot reload + invalidation").
 - `erhe::math`: `grid_step.hpp`: `get_nice_step()` and `get_grid_step()` choose the distance of the lines of a time axis or plot, for any range (`doc/erhe/math.md`).
@@ -74,6 +75,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- Type names follow the naming rule: `erhe::utility::pimpl_ptr` is `Pimpl_ptr`, `erhe::math::vector_types` is `Vector_types`, and of `erhe::geometry` `attribute_transform_traits` is `Attribute_transform_traits` and `pair_hash` is `Pair_hash`.
+- `erhe::ui`: `Font::ft_char` is `Font_char` and `Glyph::BitmapLayout` is `Bitmap_layout`.
+- `erhe::graphics`: the generated shader prelude of the Metal backends has no `ERHE_BACKEND_METAL`; shaders branch on a capability or a workaround (`doc/erhe/shader_workarounds.md`).
 - `erhe::item`: `Hierarchy::hierarchy_sanity_check()`, `item_sanity_check()` and `sanity_check_root_path()` return the number of errors they log.
 - `erhe::gltf`: `parse_gltf()` reports what the parse or one of its tasks throws in `Gltf_data::errors` (`doc/erhe/gltf.md`).
 - `erhe::scene_renderer`: `Content_wide_line_renderer::render()` takes the render pass after the encoder.
@@ -181,6 +185,9 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Added
 
+- `erhe::xr`: `Quad_layer::set_pose_in_view()` locks a quad layer to the head, and `is_head_locked()` tells it; `build_layer()` and `build_back_layer()` take the space that fits.
+- `erhe::window`: `request_x11_alpha_visual()` (`sdl_window_x11.hpp`) asks for a window visual with an alpha channel, for a transparent window with Vulkan on X11.
+- `erhe::net`: `Socket_io_result` is the type that `send()` and `recv()` return on the platform.
 - `erhe::window`: `show_start_failure(configuration, reason)` (`start_failure.hpp`) shows a person in a message box why the program cannot start (SDL).
 - `erhe::file`: `get_enter_failure()` gives the reason when `enter_program_directories()` fails.
 - `erhe::window`: `Window_configuration::display_fraction` opens a window at a part of the display without its panels, in place of `size` (SDL).
@@ -980,6 +987,7 @@ Makes sound effects for games. It is a version of bfxr2 by Stephen Lavelle.
 
 ### Removed
 
+- `erhe::xr`: `check_gl_context_in_current_in_this_thread()`, which nothing called.
 - `erhe::hash`: `compiletime_strlen()` and the namespace `compiletime_xxhash::detail` of `xxhash.hpp`, which nothing calls; `ERHE_HASH()` and `compiletime_xxhash::xxh32()` give the same values (`doc/erhe/hash.md` "XXH32").
 - `erhe::file`: `ensure_working_directory_contains()`; a program calls `enter_program_directories()` (`doc/erhe/file.md` "Program directories").
 - `erhe::scene`: `clear_animated_values_of_dropped_channels()`; `Animation_evaluator::set_arrangement()` drops the pose of a removed channel (`doc/erhe/scene.md` "Animation evaluator").

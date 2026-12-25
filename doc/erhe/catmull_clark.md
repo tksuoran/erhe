@@ -32,7 +32,7 @@ interpolation folded into the same passes (raw `madd_item` / `scale_item`), one
 
 erhe builds full weighted provenance into four `Source_table`s (each a
 `vector<vector<pair<float,index_t>>>`, roughly one heap allocation per
-destination element), uses an `unordered_map<pair,vector<index>,pair_hash>` for
+destination element), uses an `unordered_map<pair,vector<index>,Pair_hash>` for
 edge -> new vertex (2 hash lookups per corner), then runs a separate ~24-channel
 interpolation pass, then a full `process()` reprocess.
 

@@ -44,7 +44,7 @@ public:
     ~Scoped_debug_group() noexcept;
 
 private:
-    erhe::utility::pimpl_ptr<Scoped_debug_group_impl, 128, 16> m_impl;
+    erhe::utility::Pimpl_ptr<Scoped_debug_group_impl, 128, 16> m_impl;
 };
 
 // RAII queue-level debug-marker scope for regions that span command
@@ -78,7 +78,7 @@ public:
     ~Scoped_queue_debug_group() noexcept;
 
 private:
-    erhe::utility::pimpl_ptr<Scoped_queue_debug_group_impl, 128, 16> m_impl;
+    erhe::utility::Pimpl_ptr<Scoped_queue_debug_group_impl, 128, 16> m_impl;
 };
 
 } // namespace erhe::graphics

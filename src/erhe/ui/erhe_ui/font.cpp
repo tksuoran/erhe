@@ -184,7 +184,7 @@ auto Font::render(erhe::graphics::Command_buffer& init_command_buffer) -> bool
 
     std::vector<GlyphSet> outline_glyphs_vector(outline_sizes.size());
 
-    map<char, Glyph::BitmapLayout> glyph_box; // all glyphs fit inside
+    map<char, Glyph::Bitmap_layout> glyph_box; // all glyphs fit inside
 
     // First pass: Render glyphs to bitmaps, keep track of glyph box
     for (auto c : m_chars)
@@ -279,7 +279,7 @@ auto Font::render(erhe::graphics::Command_buffer& init_command_buffer) -> bool
         auto  fw      = static_cast<float>(box_width);
         auto  fh      = static_cast<float>(box_height);
 
-        ft_char d;
+        Font_char d;
         d.width    = box_width;
         d.height   = box_height;
         d.g_left   = g->bitmap.left;
@@ -614,7 +614,7 @@ auto Font::print(
             const auto glyph_id  = glyph_info[i].codepoint;
             const auto j = m_glyph_to_char.find(glyph_id);
             if (j != m_glyph_to_char.end()) {
-                const ft_char& font_char = m_chars_256[static_cast<unsigned char>(j->second)];
+                const Font_char& font_char = m_chars_256[static_cast<unsigned char>(j->second)];
                 if (font_char.width != 0) {
                     if (quad_space_remaining-- == 0) {
                         return quads_printed;
@@ -699,7 +699,7 @@ auto Font::get_quad_count(const std::string_view text) const -> size_t
         if (j != m_glyph_to_char.end()) {
             auto c = j->second;
             auto uc = static_cast<unsigned char>(c);
-            const ft_char& font_char = m_chars_256[uc];
+            const Font_char& font_char = m_chars_256[uc];
             if (font_char.width != 0) {
                 ++chars_printed;
             }
@@ -741,7 +741,7 @@ auto Font::measure(const std::string_view text) const -> Rectangle
         if (j != m_glyph_to_char.end()) {
             const auto c = j->second;
             const auto uc = static_cast<unsigned char>(c);
-            const ft_char& font_char = m_chars_256[uc];
+            const Font_char& font_char = m_chars_256[uc];
             if (font_char.width != 0) {
                 const float w  = static_cast<float>(font_char.g_width);
                 const float h  = static_cast<float>(font_char.g_height);

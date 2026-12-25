@@ -34,8 +34,8 @@ item 4. Usually the better return of the two; evaluate item 5 before item 4.
 ## Item 6 - replace the CC edge hash map with a flat array
 
 CC creates exactly one midpoint per edge, yet uses
-`unordered_map<pair,vector<index>,pair_hash>` with 2 lookups per corner in the
-subdivide loop (and a weak xor `pair_hash`). Build a flat
+`unordered_map<pair,vector<index>,Pair_hash>` with 2 lookups per corner in the
+subdivide loop (and a weak xor `Pair_hash`). Build a flat
 `corner_to_edge_midpoint[corner]` during the edge pass (that pass already
 iterates `get_edge_facets` and can resolve the corner), then index it directly
 in the subdivide loop - no hashing, no per-key vector. Alternatively reuse
