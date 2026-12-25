@@ -912,8 +912,10 @@ def run_flag(s, pieces):
           (len(columns[0]) > 0) and (across == 0), f"{across} of {len(columns[0])} pixels differ")
     png = s.render("flag_cleared", output="png")
 
-    s.e.call("undo")
-    s.e.wait_idle()
+    # The wind switches since are entries of their own, above that of the flag.
+    while len(s.e.call("get_undo_redo_stack").get("undo", [])) > depth:
+        s.e.call("undo")
+        s.e.wait_idle()
     wait_states(s, [(True, True), (True, True)])
     moved, _ = moved_counts(s, "flag_undone", columns)
     check("undo of the flag edit: the tree moves again", (piece_states(s)[0] == (True, True)) and (min(moved) >= MIN_CHANGED_PIXELS),

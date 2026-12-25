@@ -21,7 +21,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from erhe_mcp import IMGUI_CTRL, check_true, report  # noqa: E402
+from erhe_mcp import IMGUI_CTRL, check_refused, check_true, report  # noqa: E402
 from prepared_asset_verify import add_editor_arguments, editor_client  # noqa: E402
 
 WINDOW = "Geometry Spreadsheet"
@@ -510,12 +510,9 @@ def phase_4(e):
     e.advance(4)
 
     # Derived attributes are refused.
-    try:
-        e.call("set_mesh_attribute_values", {"scene_name": e.scene, "node_name": BOX, "attribute": "facet_centroid", "elements": [0], "value": [0, 0, 0]})
-        refused = False
-    except RuntimeError:
-        refused = True
-    check_true("derived attribute edit is refused", refused)
+    check_refused("derived attribute edit is refused", lambda: e.call("set_mesh_attribute_values", {
+        "scene_name": e.scene, "node_name": BOX, "attribute": "facet_centroid", "elements": [0], "value": [0, 0, 0]
+    }), "is derived by the geometry pipeline")
     e.click("Vertex")
 
 

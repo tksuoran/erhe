@@ -51,7 +51,7 @@ import struct
 import sys
 import time
 
-from erhe_mcp import check_true, report
+from erhe_mcp import check_refused, check_true, report, skip
 from mcp_viewport_isolation import isolate_viewport
 from prepared_asset_verify import add_editor_arguments, editor_client
 
@@ -132,7 +132,7 @@ def check_cost_mode(client, scene, viewport, n):
     """The cost mode of the viewport and of render_scene_image, per metric."""
     analytics = wait_for_analysis(client)
     if analytics is None:
-        print("cost mode: no shader analytics loaded; skipped")
+        skip("cost mode", "no shader analytics loaded")
         return
     for metric in analytics["metrics"]:
         name = metric["metric"]
@@ -277,20 +277,18 @@ def run(client, n) -> int:
     check_cost_mode(client, scene, viewport, n)
     remove(names)
 
-    for bad_args, label in (
-        ({"output": "overdraw", "overdraw_mode": "bogus"}, "an unknown overdraw_mode"),
-        ({"output": "overdraw", "shader_debug": 37}, "shader_debug"),
-        ({"output": "png", "overdraw_mode": "shaded"}, "overdraw_mode without output overdraw"),
-        ({"output": "overdraw", "overdraw_mode": "shaded", "metric": "mali_cycles"}, "metric without overdraw_mode cost"),
-        ({"output": "overdraw", "overdraw_mode": "cost", "metric": "bogus"}, "an unknown metric"),
-        ({"output": "overdraw", "overdraw_mode": "cost", "max_value": 10.0, "max_count": 10}, "max_value with max_count"),
+    has_analytics = client.call("load_shader_analytics", {}).get("loaded")
+    no_analytics  = "mode cost needs shader analytics"
+    for bad_args, label, reason in (
+        ({"output": "overdraw", "overdraw_mode": "bogus"}, "an unknown overdraw_mode", "'overdraw_mode' must be"),
+        ({"output": "overdraw", "shader_debug": 37}, "shader_debug", "'shader_debug' must be 0"),
+        ({"output": "png", "overdraw_mode": "shaded"}, "overdraw_mode without output overdraw", "apply to output \"overdraw\" only"),
+        ({"output": "overdraw", "overdraw_mode": "shaded", "metric": "mali_cycles"}, "metric without overdraw_mode cost", "apply to overdraw_mode \"cost\" only"),
+        ({"output": "overdraw", "overdraw_mode": "cost", "metric": "bogus"}, "an unknown metric", "is not a shader cost metric" if has_analytics else no_analytics),
+        ({"output": "overdraw", "overdraw_mode": "cost", "max_value": 10.0, "max_count": 10}, "max_value with max_count", "not both" if has_analytics else no_analytics),
     ):
-        try:
-            client.call("render_scene_image", dict({"scene": scene, "camera_node": "Camera", "width": 64, "height": 64}, **bad_args))
-            refused = None
-        except RuntimeError as error:
-            refused = str(error)
-        check_true(f"render_scene_image refuses {label}", refused is not None, str(refused)[:200])
+        arguments = dict({"scene": scene, "camera_node": "Camera", "width": 64, "height": 64}, **bad_args)
+        check_refused(f"render_scene_image refuses {label}", lambda: client.call("render_scene_image", arguments), reason)
 
     client.call("set_overdraw_visualization", {"viewport": viewport, "mode": "off"})
     deadline = time.monotonic() + 10.0

@@ -185,6 +185,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
+from erhe_mcp import skip  # noqa: E402
 import prepared_asset_verify  # noqa: E402
 import verify_jobs  # noqa: E402
 from prepared_asset_verify import decode_png, distinct_colors  # noqa: E402
@@ -772,7 +773,7 @@ def run_roundtrip_embedded(editor, work_dir):
     except RuntimeError as error:
         probe = str(error)
     if "USD support not built" in probe:
-        print("roundtrip embedded: the editor is built without USD (ERHE_USD_LIBRARY=none); the .usda leg is skipped", flush=True)
+        skip("roundtrip embedded: .usda", "the editor is built without USD (ERHE_USD_LIBRARY=none)")
         return
     usd_scene = editor.load(usd_source)
     editor.call("create_graph_texture", {"scene_name": usd_scene, "name": "UsdTarget"})
@@ -946,7 +947,7 @@ def run_roundtrip_groups(editor, work_dir):
     except RuntimeError as error:
         probe = str(error)
     if "USD support not built" in probe:
-        print("roundtrip groups: the editor is built without USD (ERHE_USD_LIBRARY=none); the .usda leg is skipped", flush=True)
+        skip("roundtrip groups: .usda", "the editor is built without USD (ERHE_USD_LIBRARY=none)")
         return
     usd_scene = editor.load(usd_source)
     editor.call("create_graph_texture", {"scene_name": usd_scene, "name": "UsdGroups"})
@@ -1741,7 +1742,7 @@ def run_sdf(editor, material_maker_dir, out_dir, work_dir):
 
     source = os.path.join(material_maker_dir, "material_maker", "examples", "pile_of_bricks.ptex")
     if not os.path.isfile(source):
-        print(f"sdf: no {source}; the raymarched example is skipped", flush=True)
+        skip("sdf: the raymarched example", f"no {source}")
         return
     scene = editor.new_scene()
     reply = editor.import_ptex(scene, source)
@@ -2479,7 +2480,7 @@ def main():
     if "equivalence" in selected:
         files = equivalence_files(workdir)
         if files is None:
-            print(f"equivalence: SKIPPED, no {os.path.join(workdir, LIBRARY_DIR)} (the downloaded library)", flush=True)
+            skip("equivalence", f"no {os.path.join(workdir, LIBRARY_DIR)} (the downloaded library)")
         for path in (files or [])[:EQUIVALENCE_FILE_COUNT]:
             # A group per file, so the jobs divide them.
             groups.append((f"equivalence {os.path.splitext(os.path.basename(path))[0]}", run_equivalence, editor, path, work_dir))

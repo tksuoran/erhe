@@ -66,7 +66,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
-from erhe_mcp import IMGUI_CTRL  # noqa: E402
+from erhe_mcp import IMGUI_CTRL, wait_for_scene_release  # noqa: E402
 from prepared_asset_verify import RESULTS, Editor, check  # noqa: E402
 
 NODES  = ("Box", "Chain Top", "Chain Link", "Chain Bottom")
@@ -164,11 +164,11 @@ def check_close(editor, name, label):
     """Closes a playing scene: the play ends inside the close, not when the last reference to the scene goes."""
     start = len(editor.read_log())
     editor.close(name)
-    editor.wait_frames(64)  # the scene-close watchdog reports 60 idle frames after the close
+    released, leaks = wait_for_scene_release(lambda: editor.read_log()[start:], editor.wait_frames, name)
     log   = editor.read_log()[start:]
     ended = log.find(f"play of '{name}' abandoned after")
     check(f"{label} ends its play in the close", 0 <= ended < log.find(f"Closed scene '{name}'"), f"at {ended}")
-    check(f"{label} is released", "scene-close leak" not in log)
+    check(f"{label} is released", released, leaks)
 
 
 def check_stands_still(editor, scene, start, label):

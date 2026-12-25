@@ -168,7 +168,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
 import verify_jobs  # noqa: E402
-from erhe_mcp import DEFAULT_TIMEOUT_S, McpClient  # noqa: E402
+from erhe_mcp import DEFAULT_TIMEOUT_S, McpClient, skip  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
 from verify_window_layout import Window_layout  # noqa: E402
 
@@ -1383,7 +1383,7 @@ def phase_reexport_and_open(args, work, source, source_images, first_status):
         log_tail = read_log()[log_before:]
         check("with the source moved away the prepared asset opens as a prepared run", "Prepared run of" in log_tail)
         check("the open checks the stamp records alone: logged once, with no per-item stamp line",
-              (log_tail.count("stamp records checked in") == 1) and ("item(s) of" not in log_tail) and ("Prepared run: " not in log_tail),
+              (log_tail.count("stamp records checked in") == 1) and ("carry format stamp" not in log_tail) and ("Prepared run: " not in log_tail),
               next((line.strip() for line in log_tail.splitlines() if "stamp records checked in" in line), ""))
         images = render_set(editor, "small.pc", images_dir, "prepared")
         if args.negative_control == "image":
@@ -1712,7 +1712,7 @@ def phase_settings(args, work, source, source_images, source_hit):
             check("Export of a USD-backed scene is refused", (refusal is not None) and ("is USD-backed" in refusal), (refusal or "")[:200])
             editor.close("usd_scene.usda")
         else:
-            print("(skipped: this build opens no USD scene, so the USD refusal is not checked)", flush=True)
+            skip("the refusal of an Export of a USD scene", "this build opens no USD scene")
     finally:
         editor.stop()
 
@@ -1831,7 +1831,7 @@ def phase_textures(args, work):
     """Texture properties (D8 step 6a) and Texture items for Basis Universal sources (6b)."""
     basis_dir = os.path.join(REPO_ROOT, BASIS_DIR)
     if not all(os.path.isfile(os.path.join(basis_dir, name)) for name in BASIS_IMAGES):
-        print(f"SKIP: texture checks: the Basis Universal images are not in {basis_dir} (the Bistro download)", flush=True)
+        skip("texture checks", f"the Basis Universal images are not in {basis_dir} (the Bistro download)")
         return
     foreign_dir = os.path.join(work, "basis_foreign")
     source_dir  = os.path.join(work, "basis_source")
@@ -4264,7 +4264,7 @@ def phase_several_files(args, work):
         writable = False
     fallbacks = []
     if writable:
-        print("SKIP: R2.5 fallback checks (a read-only directory is writable for this user)")
+        skip("R2.5 fallback checks", "a read-only directory is writable for this user")
     else:
         editor = Asset_editor(args.editor)
         try:
@@ -4365,7 +4365,7 @@ def phase_navigation(args, work):
     editor = Asset_editor(args.editor)
     try:
         if "navigation_build" not in editor.client.tool_names():
-            check("navigation: this editor builds navigation meshes (ERHE_USE_RECAST); the navigation checks are skipped", True)
+            skip("navigation checks", "this editor builds no navigation meshes (ERHE_USE_RECAST)")
             return
 
         def navigation_status(scene):
