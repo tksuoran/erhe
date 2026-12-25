@@ -85,6 +85,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::geometry`: `Frame_carry` moves the stored `facet_centroid` of the facets a vertex move changes; `get_facets()` gives `Facet_element` (`doc/erhe/geometry.md` "Corner frames").
 - `erhe::usd`: `normals` whose count does not fit their interpolation, in one time sample too, are ignored with a warning; they failed the whole stage or left corners without a normal (`doc/erhe/usd.md` "Tangents").
 - `erhe::scene`: `Animation_sampler::evaluate()` takes key times that are close to each other for their size, or not finite.
+- `erhe::usd`: a mesh with repeated corners in a face, or with points that are not finite, loads without the faces that cannot be shown (`doc/erhe/usd.md`).
 - `erhe::dataformat`: `convert()` reads signed bytes of one and two components, reads one component of scalar formats, and reads sRGB components as unsigned with a linear alpha; a value above 255 for a `uint8` destination is an error.
 - `erhe::graphics`: a DDS file shorter than its levels is refused.
 - `erhe::primitive`: `mesh_from_triangle_soup()` takes attributes of every component type, and leaves out an attribute that a mesh has no place for.

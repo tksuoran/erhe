@@ -41,6 +41,7 @@ add_executable(${_target}
     test_usd_texture_channels.cpp
     test_usd_texture_inputs.cpp
     test_usd_time_samples.cpp
+    test_usd_unusable_faces.cpp
     test_usd_variant_arcs.cpp
     test_usd_variant_pending_opinions.cpp
     test_usd_variants.cpp
