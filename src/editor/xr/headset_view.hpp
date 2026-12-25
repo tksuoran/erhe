@@ -80,6 +80,7 @@ class Init_status_display;
 class Headset_overdraw_visualization;
 class Hud;
 class Quad_view;
+class Rendertarget_view;
 class Scene_builder;
 class Scene_root;
 class Time;
@@ -411,6 +412,8 @@ public:
     // Quad_view registers itself only when it uses a composition layer.
     void register_quad_view  (Quad_view* quad_view);
     void unregister_quad_view(Quad_view* quad_view);
+    // The control ray belongs to something else than this quad: a nearer quad, a nearer gizmo handle, or a held drag.
+    [[nodiscard]] auto is_quad_view_covered(const Rendertarget_view& quad_view) const -> bool;
 
     void render(const Render_context&) override;
 
@@ -533,6 +536,7 @@ private:
 
     // Quad composition layers to hover-test (see register_quad_view()).
     std::vector<Quad_view*>                              m_quad_views;
+    Quad_view*                                           m_hovered_quad_view{nullptr}; // the nearest one on the control ray
 
     App_context&                                         m_app_context;
     erhe::window::Context_window&                        m_context_window;

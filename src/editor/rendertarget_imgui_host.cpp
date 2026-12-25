@@ -331,6 +331,9 @@ void Rendertarget_imgui_host::begin_imgui_frame()
         const bool use_right = (right_aim_pose != nullptr) && (right_aim_pose->location.locationFlags != 0);
 
         auto* pose = use_right ? right_aim_pose : left_aim_pose;
+        // A press that began on the quad keeps its cursor.
+        const bool holds_press = has_cursor() && (io.MouseDown[ImGuiMouseButton_Left] || io.MouseDown[ImGuiMouseButton_Right]);
+        const bool is_covered  = !holds_press && headset_view.is_quad_view_covered(*m_view);
         if ((pose != nullptr) && m_view->is_quad_visible()) {
             const glm::vec3 controller_direction = headset_view.get_controller_ray_direction(*pose);
 
@@ -348,7 +351,7 @@ void Rendertarget_imgui_host::begin_imgui_frame()
 
             bool mouse_has_position{false};
             // TODO Duplication with Rendertarget_mesh::update_pointer()
-            if (intersection.has_value() && intersection.value() > 0.0f) {
+            if (!is_covered && intersection.has_value() && (intersection.value() > 0.0f)) {
                 const auto world_position      = ray_origin + intersection.value() * controller_direction;
                 const auto window_position_opt = m_view->world_to_window(world_position);
                 if (window_position_opt.has_value()) {
@@ -444,7 +447,8 @@ void Rendertarget_imgui_host::begin_imgui_frame()
 
         // Right trigger analog value acts as the ImGui right mouse button
         // on this quad: pressed while value > 0, released at 0. The press
-        // edge is accepted only while the ray cursor is on the quad; the
+        // edge is accepted only while the ray cursor is on the quad, so a
+        // trigger held from elsewhere presses nothing here; the
         // release edge is always delivered once this host owns the press,
         // so the button can not stay stuck down after the cursor leaves.
         // Polled from the action state rather than the XR float input
@@ -458,7 +462,9 @@ void Rendertarget_imgui_host::begin_imgui_frame()
                     ? trigger_value->state.currentState
                     : 0.0f;
             const bool pressed = value > 0.0f;
-            if ((pressed != m_trigger_right_button_down) && (!pressed || m_has_cursor)) {
+            const bool press_edge = pressed && !m_trigger_pressed;
+            m_trigger_pressed = pressed;
+            if ((press_edge && m_has_cursor && !m_trigger_right_button_down) || (!pressed && m_trigger_right_button_down)) {
                 m_trigger_right_button_down = pressed;
                 log_input->debug(
                     "Rendertarget_imgui_host({}): right trigger_value {} -> ImGui RIGHT button {}",

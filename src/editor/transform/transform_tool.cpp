@@ -2215,9 +2215,10 @@ auto Transform_tool::pick_analytic_hover(
         return std::nullopt;
     }
     return Hover_entry{
-        .valid    = true,
-        .position = m_box_face_hover_active ? m_box_face_hover_position : m_pick_position,
-        .normal   = -ray_direction
+        .valid          = true,
+        .position       = m_box_face_hover_active ? m_box_face_hover_position : m_pick_position,
+        .normal         = -ray_direction,
+        .front_distance = m_box_face_hover_active ? std::nullopt : std::optional<float>{m_pick_front_t}
     };
 }
 
@@ -2299,10 +2300,15 @@ void Transform_tool::update_hover(Scene_view& scene_view, const glm::vec3 ray_or
         if (camera) {
             eye_position = visualizations->get_eye(*camera.get());
         }
-        const std::optional<Handle_pick> pick = visualizations->pick(eye_position, ray_origin, ray_direction);
+        // A handle that is dragged stays picked behind a Hud or Hotbar that the ray crosses.
+        const float max_front_t = (m_active_handle == Handle::e_handle_none)
+            ? scene_view.get_ui_quad_distance().value_or(std::numeric_limits<float>::max())
+            : std::numeric_limits<float>::max();
+        const std::optional<Handle_pick> pick = visualizations->pick(eye_position, ray_origin, ray_direction, max_front_t);
         if (pick.has_value()) {
             new_handle      = pick->handle;
             m_pick_position = pick->position;
+            m_pick_front_t  = pick->front_t;
             m_pick_active   = true;
         }
         // Rotation-sphere crossing for the XR controller ray stop:
@@ -2320,7 +2326,9 @@ void Transform_tool::update_hover(Scene_view& scene_view, const glm::vec3 ray_or
 
     // When no handle is picked, fall back to the ray vs bounding-box-face test
     // so every box face is draggable, not only the face-center cones.
-    if ((new_handle == Handle::e_handle_none) && update_box_face_hover(&scene_view)) {
+    // Nothing is drawn on a face, so it takes no press from a Hud or Hotbar.
+    const bool is_on_quad = (m_active_handle == Handle::e_handle_none) && scene_view.get_ui_quad_distance().has_value();
+    if ((new_handle == Handle::e_handle_none) && !is_on_quad && update_box_face_hover(&scene_view)) {
         new_handle              = m_box_face_hover_handle;
         m_box_face_hover_active = true;
     }

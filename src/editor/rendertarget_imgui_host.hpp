@@ -89,6 +89,7 @@ private:
     // on this quad (see on_xr_float_event); tracks the press edge so the
     // release is delivered even after the cursor leaves the quad.
     bool               m_trigger_right_button_down{false};
+    bool               m_trigger_pressed{false}; // at the previous poll
     bool               m_is_visible{false};
     float              m_this_frame_dt_s{0.0};
     int64_t            m_time_ns{};

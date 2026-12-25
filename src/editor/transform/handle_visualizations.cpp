@@ -1365,7 +1365,12 @@ void Handle_visualizations::render(const Render_context& context, const Handle h
     }
 }
 
-auto Handle_visualizations::pick(const glm::vec3& eye_position, const glm::vec3& ray_origin, const glm::vec3& ray_direction) const -> std::optional<Handle_pick>
+auto Handle_visualizations::pick(
+    const glm::vec3& eye_position,
+    const glm::vec3& ray_origin,
+    const glm::vec3& ray_direction,
+    const float      max_front_t
+) const -> std::optional<Handle_pick>
 {
     if (!has_target()) {
         return std::nullopt;
@@ -1395,7 +1400,10 @@ auto Handle_visualizations::pick(const glm::vec3& eye_position, const glm::vec3&
     // replacement keeps the earlier candidate on ties, so the consider()
     // call order below breaks overlapping-handle ties (translate before
     // scale, matching how the handles visually stack).
-    const auto consider = [&best, &best_miss](const Handle handle, const float t, const vec3& position, const float miss) {
+    const auto consider_front = [&best, &best_miss, max_front_t](const Handle handle, const float t, const vec3& position, const float miss, const float front_t) {
+        if (front_t > max_front_t) {
+            return;
+        }
         bool better;
         if (!best.has_value()) {
             better = true;
@@ -1407,9 +1415,13 @@ auto Handle_visualizations::pick(const glm::vec3& eye_position, const glm::vec3&
             better = (miss < best_miss);
         }
         if (better) {
-            best      = Handle_pick{handle, t, position};
+            best      = Handle_pick{handle, t, position, front_t};
             best_miss = miss;
         }
+    };
+    // For what is drawn as thin as it is picked: a line or a flat sector.
+    const auto consider = [&consider_front](const Handle handle, const float t, const vec3& position, const float miss) {
+        consider_front(handle, t, position, miss, t);
     };
     // Normalized miss for a capsule test: 0 while the ray is inside the
     // handle's visible core radius, ramping to 1 at the pick radius.
@@ -1500,7 +1512,12 @@ auto Handle_visualizations::pick(const glm::vec3& eye_position, const glm::vec3&
             ) {
                 // Direct core: the cone's base radius - the ray visibly goes
                 // through the drawn arrow head.
-                consider(handle, t, q, capsule_miss(dist, s * std::min(gz.translate_cone_radius, gz.translate_head_pick_radius), s * gz.translate_head_pick_radius));
+                const float cosine  = dot(d, dir);
+                const float base_t  = dot(c + (s * (start + gz.arrow_shaft_length)) * dir - ray_origin, d);
+                const float tip_t   = base_t + (s * gz.translate_cone_length * cosine);
+                const float rim     = s * gz.translate_cone_radius * std::sqrt(std::max(0.0f, 1.0f - (cosine * cosine)));
+                const float front_t = std::min(base_t - rim, tip_t);
+                consider_front(handle, t, q, capsule_miss(dist, s * std::min(gz.translate_cone_radius, gz.translate_head_pick_radius), s * gz.translate_head_pick_radius), front_t);
             }
         }
     }
@@ -1610,7 +1627,12 @@ auto Handle_visualizations::pick(const glm::vec3& eye_position, const glm::vec3&
                 (dist <= s * gz.arrow_head_pick_radius)
             ) {
                 // Direct core: the tip cube's half edge length.
-                consider(handle, t, q, capsule_miss(dist, s * std::min(gz.scale_cube_half_length, gz.arrow_head_pick_radius), s * gz.arrow_head_pick_radius));
+                const float half_length = s * gz.scale_cube_half_length;
+                const vec3  cube_center = c + ((s * (start + shaft)) + half_length) * dir;
+                const float cube_extent = half_length * (std::abs(dot(d, basis[0])) + std::abs(dot(d, basis[1])) + std::abs(dot(d, basis[2])));
+                const bool  is_on_shaft = dot(q - c, dir) < (s * (start + shaft));
+                const float front_t     = is_on_shaft ? t : (dot(cube_center - ray_origin, d) - cube_extent);
+                consider_front(handle, t, q, capsule_miss(dist, s * std::min(gz.scale_cube_half_length, gz.arrow_head_pick_radius), s * gz.arrow_head_pick_radius), front_t);
             }
         }
     }
@@ -1666,8 +1688,10 @@ auto Handle_visualizations::pick(const glm::vec3& eye_position, const glm::vec3&
 
     // Free (arcball) rotation: the whole rotate sphere, but only when the ray
     // hit NO other handle - every explicit handle wins over it, regardless of
-    // depth, so it must not go through consider().
-    if (!best.has_value() && is_handle_shown(Handle::e_handle_rotate_free)) {
+    // depth, so it must not go through consider(). Nothing is drawn inside the
+    // sphere, so it takes no press from a quad behind it either.
+    const bool is_limited = max_front_t < std::numeric_limits<float>::max();
+    if (!best.has_value() && !is_limited && is_handle_shown(Handle::e_handle_rotate_free)) {
         const float radius = s * gz.rotate_ring_major_radius;
         const float tca    = dot(c - ray_origin, d);
         if (tca > 0.0f) {
@@ -1675,7 +1699,7 @@ auto Handle_visualizations::pick(const glm::vec3& eye_position, const glm::vec3&
             if (d2 <= radius * radius) {
                 const float thc = std::sqrt(radius * radius - d2);
                 const float t   = (tca - thc > 0.0f) ? (tca - thc) : tca;
-                best = Handle_pick{Handle::e_handle_rotate_free, t, ray_origin + t * d};
+                best = Handle_pick{Handle::e_handle_rotate_free, t, ray_origin + t * d, t};
             }
         }
     }
