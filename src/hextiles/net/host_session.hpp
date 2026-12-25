@@ -123,6 +123,8 @@ public:
 
     [[nodiscard]] auto get_public_status() const -> Public_status;
 
+    [[nodiscard]] auto get_connection_count() const -> std::size_t; // joined or not, without those that the host has ended
+
     // Why the recording of the game is not written to a file, or empty; the game goes on
     [[nodiscard]] auto get_recording_error() const -> const std::string&;
     [[nodiscard]] auto get_recording_path () const -> const std::filesystem::path&; // of the game that runs or ran last; empty when none

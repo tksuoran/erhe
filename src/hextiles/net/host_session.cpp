@@ -191,6 +191,11 @@ auto Host_session::is_continued() const -> bool
     return m_is_continued;
 }
 
+auto Host_session::get_connection_count() const -> std::size_t
+{
+    return m_server.get_client_count();
+}
+
 auto Host_session::get_seat_state(const int player) const -> Seat_state
 {
     const Seat& seat = m_seats[player];

@@ -5,6 +5,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -116,6 +119,30 @@ protected:
     void send_raw_command(const uint32_t request)
     {
         raw->send(encode(Command_message{.request = request, .command = End_round_command{}}));
+    }
+
+    // The raw client reads nothing meanwhile: that would make room in the queue
+    [[nodiscard]] auto poll_host_until(const std::function<bool()>& condition) -> bool
+    {
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        while (!condition()) {
+            if (std::chrono::steady_clock::now() > deadline) {
+                return false;
+            }
+            host.poll(0);
+        }
+        return true;
+    }
+
+    // The host reads the note after the commands
+    void execute_raw_commands()
+    {
+        bool has_note = false;
+        host.set_recording_handler([&has_note]() -> void { has_note = true; });
+        raw->send(encode(Note_message{.text = "sent"}));
+        const bool is_in_time = poll_host_until([&has_note]() -> bool { return has_note; });
+        host.set_recording_handler({});
+        ASSERT_TRUE(is_in_time);
     }
 
     // Takes what the raw client has received into raw_view
@@ -517,7 +544,7 @@ TEST_F(Rejoin, a_result_waits_for_the_view_update_before_it)
     for (uint32_t i = 0; i < sent_count; ++i) {
         send_raw_command(first_request + i);
     }
-    host.poll(0); // executes them, and the raw client has read nothing yet
+    ASSERT_NO_FATAL_FAILURE(execute_raw_commands());
     ASSERT_TRUE(
         poll_until(
             [this]() -> bool {
@@ -537,20 +564,16 @@ TEST_F(Rejoin, a_result_waits_for_the_view_update_before_it)
 TEST_F(Rejoin, only_so_many_results_wait)
 {
     ASSERT_NO_FATAL_FAILURE(fill_the_queue_of_raw());
+    const std::size_t connection_count = host.get_connection_count();
     for (uint32_t i = 0; i <= static_cast<uint32_t>(max_pending_commands); ++i) {
         send_raw_command(100 + i);
     }
-    // The commands can arrive after the first poll, and what the raw client reads makes room for their results: it reads when all is over
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
-    while (!host.is_away(2)) {
-        ASSERT_LT(std::chrono::steady_clock::now(), deadline) << "the host takes more results than may wait";
-        host.poll(0);
-    }
+    ASSERT_TRUE(poll_host_until([this, connection_count]() -> bool { return host.get_connection_count() < connection_count; })) << "more results wait than may";
     ASSERT_TRUE(
         poll_until(
             [this]() -> bool {
                 read_raw();
-                return raw->is_closed();
+                return raw->is_closed() && host.is_away(2);
             }
         )
     );
@@ -566,7 +589,7 @@ TEST_F(Rejoin, waiting_results_are_gone_with_their_connection)
     for (uint32_t i = 0; i < 3; ++i) {
         send_raw_command(100 + i);
     }
-    host.poll(0);
+    ASSERT_NO_FATAL_FAILURE(execute_raw_commands());
     Client_session&       client = add_rejoin(raw_token);
     std::vector<uint32_t> answered_requests;
     client.set_result_handler([&answered_requests](const uint32_t request, const Command_result) -> void { answered_requests.push_back(request); });
