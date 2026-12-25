@@ -221,7 +221,7 @@
         "show": true,
         "use_radial": false,
         "x": 0,
-        "z": -0.7,
+        "z": -0.35,
         "anchor": "platform_default",
         "height": 0.06,
         "padding": 0.24
