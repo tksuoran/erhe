@@ -244,7 +244,9 @@ the `#ifndef NDEBUG` checks - for example the whole-scene
 tree, the CPM dependencies included (`cmake/Clang.cmake`, `GNU.cmake`,
 `AppleClang.cmake`; MSVC supports AddressSanitizer only). Both add frame
 pointers and debug info so the reports carry symbolized stacks in a Release
-tree. UBSan is the default check set with recovery on: a report is printed
+tree. With Clang on Linux `-DERHE_SANITIZER_DEBUG_INFO=-gline-tables-only`
+replaces the full debug info (`-g`) by what the stacks need, for much smaller
+object files; the CI sanitizer entry sets it. UBSan is the default check set with recovery on: a report is printed
 and the program continues unless the `UBSAN_OPTIONS=halt_on_error=1`
 runtime option is set, which is what the CI sanitizer entry does
 (`doc/testing.md` "CI"). With Clang on Linux every binary links the shared

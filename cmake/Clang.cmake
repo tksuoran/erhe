@@ -54,12 +54,14 @@ endif ()
 # default set only: implicit-conversion is left out because Tracy's
 # moodycamel queue trips it, and recovery stays on so the CI job decides
 # through UBSAN_OPTIONS=halt_on_error=1 whether a report fails the test.
+# ERHE_SANITIZER_DEBUG_INFO: -gline-tables-only is enough for the stacks.
+set(ERHE_SANITIZER_DEBUG_INFO "-g" CACHE STRING "Debug info flag of ERHE_USE_ASAN / ERHE_USE_UBSAN builds")
 if (ERHE_USE_ASAN)
-    add_compile_options(-fsanitize=address -fno-omit-frame-pointer -g)
+    add_compile_options(-fsanitize=address -fno-omit-frame-pointer ${ERHE_SANITIZER_DEBUG_INFO})
     add_link_options(-fsanitize=address)
 endif ()
 if (ERHE_USE_UBSAN)
-    add_compile_options(-fsanitize=undefined -fno-omit-frame-pointer -g)
+    add_compile_options(-fsanitize=undefined -fno-omit-frame-pointer ${ERHE_SANITIZER_DEBUG_INFO})
     add_link_options(-fsanitize=undefined)
 endif ()
 # ERHE_USE_TSAN: ThreadSanitizer for every target (the render thread plan's

@@ -107,7 +107,7 @@ jobs:
             os: ubuntu-latest
             api: vulkan
             shell: bash
-            configure: bash scripts/configure_ninja_linux_vulkan.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DERHE_USE_ASAN=ON -DERHE_USE_UBSAN=ON
+            configure: bash scripts/configure_ninja_linux_vulkan.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DERHE_USE_ASAN=ON -DERHE_USE_UBSAN=ON -DERHE_SANITIZER_DEBUG_INFO=-gline-tables-only
             build_dir: build_ninja_linux_vulkan
             results: build_ninja_linux_vulkan_sanitizers
             config: Release
@@ -129,11 +129,13 @@ jobs:
 
           # Ninja: the compiler checks of a configure take a minute with it
           # and more than ten with the Xcode generator, and it has ccache.
+          # Debug without debug info: with it the objects do not fit the
+          # compiler cache, and nothing here runs under a debugger.
           - name: macOS (Ninja / Vulkan)
             os: macos-latest
             api: vulkan
             shell: bash
-            configure: bash scripts/configure_ninja_macos_vulkan.sh
+            configure: bash scripts/configure_ninja_macos_vulkan.sh -DCMAKE_C_FLAGS_DEBUG=-O0 -DCMAKE_CXX_FLAGS_DEBUG=-O0
             build_dir: build_ninja_macos_vulkan
             config: Debug
             ccache: macos-vulkan
