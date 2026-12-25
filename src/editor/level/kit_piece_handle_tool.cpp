@@ -241,7 +241,7 @@ auto Kit_piece_handle_tool::on_drag_ready() -> bool
     if (!target || (handle_shape == nullptr)) {
         return false;
     }
-    if (m_context.operation_stack->refuse_gesture_during_play("Parameter handle drag")) {
+    if (m_context.operation_stack->refuse_gesture("Parameter handle drag")) {
         return false;
     }
     const glm::vec3   direction = glm::mat3{target->world_from_node()} * handle_shape->direction;

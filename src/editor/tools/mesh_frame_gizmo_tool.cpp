@@ -298,7 +298,7 @@ auto Mesh_frame_gizmo_tool::begin_drag() -> bool
     if (
         !mesh ||
         (m_context.mesh_component_selection_tool->get_draggable_tips() == Draggable_tips::none) ||
-        m_context.operation_stack->refuse_gesture_during_play("Frame gizmo drag")
+        m_context.operation_stack->refuse_gesture("Frame gizmo drag")
     ) {
         return false;
     }

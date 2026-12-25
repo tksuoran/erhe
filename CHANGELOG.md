@@ -22,6 +22,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::file`: `list_directory()` lists a directory without an exception; `initialize_logging(configuration_path)` also reads the log levels of the program.
 - `erhe::gltf`: `Gltf_export` reads the scene when it is made and writes the document from what it read, on any thread, while the scene changes; `Gltf_export_document::error` tells why an export gave no document (`doc/erhe/gltf.md` "Exporting on a worker thread").
 - `erhe::usd`: `Usd_save` does the same for `save_usda()` (`doc/erhe/usd.md` "Saving on a worker thread").
+- `erhe::gltf`, `erhe::usd`: `Gltf_export::write_document()` and `Usd_save::write()` refuse a second call with an error; `Gltf_export_arguments::image_source_provider` is asked once per texture on the thread that makes the `Gltf_export`.
+- `erhe::commands`: `Commands::is_drag_open()` tells whether a drag is pressed or running (`doc/erhe/commands.md`).
 - `erhe::commands`: `Command::is_key_fallback()` makes the key bindings of a command dispatch after those of all others (`doc/erhe/commands.md` "Binding model").
 - `erhe::imgui`: `Imgui_host::is_popup_escape()` tells whether an Escape press closes an open combo or menu; the host marks such a press handled (`doc/erhe/imgui.md` "Input routing").
 - `erhe::imgui`: `make_line_width_edit()` edits a line width of `Primitive_renderer::set_thickness()` as a size and a choice of pixels or a size in the scene.

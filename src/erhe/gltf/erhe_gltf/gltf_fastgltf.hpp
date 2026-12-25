@@ -1106,7 +1106,8 @@ public:
     // Gltf_image_source), or null when the texture has no exportable
     // source - such texture slots are skipped on export. When the provider
     // itself is empty, no images / textures / samplers are exported at all
-    // (pre-phase-0 behavior).
+    // (pre-phase-0 behavior). Asked once per texture, on the thread that
+    // makes the Gltf_export.
     std::function<std::shared_ptr<const Gltf_image_source>(const erhe::graphics::Texture*)> image_source_provider{};
     // Animations to export (the editor passes the content-library
     // animations). Channels core glTF cannot carry are written in
@@ -1203,6 +1204,7 @@ public:
     // Per texture, the Texture item (a raw block KTX2 image or a PNG / JPEG
     // source image, doc/erhe/gltf.md "Texture items") its image is written
     // against, with no bytes; nullopt writes the image as texture_export says.
+    // Asked while the document is written: the texture is a key, not read.
     std::function<std::optional<Gltf_item_reference>(const erhe::graphics::Texture&)> texture_item_provider{};
     // Per material, what is written in place of its channel layout and slot textures, or nullopt.
     std::function<std::optional<Gltf_material_override>(const erhe::primitive::Material&)> material_override{};
@@ -1273,7 +1275,7 @@ public:
     Gltf_export(const Gltf_export&)            = delete;
     Gltf_export& operator=(const Gltf_export&) = delete;
 
-    // export_gltf_document() of what was read; once, on any thread, while the scene may change.
+    // export_gltf_document() of what was read; on any thread, while the scene may change. A second call is refused with an error.
     [[nodiscard]] auto write_document() -> Gltf_export_document;
 
 private:

@@ -209,7 +209,7 @@ auto Weight_paint_tool::try_ready() -> bool
         log_tools->trace("WPT try_ready: command host not enabled");
         return false;
     }
-    if (m_context.operation_stack->refuse_gesture_during_play("Weight paint")) {
+    if (m_context.operation_stack->refuse_gesture("Weight paint")) {
         return false;
     }
     if (m_context.transform_tool->is_component_edit_active()) {

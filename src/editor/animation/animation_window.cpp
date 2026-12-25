@@ -1386,7 +1386,7 @@ void Animation_window::begin_drag_movement()
 {
     // A press only selects. The first movement owns the stack until release or cancellation.
     Operation_stack& stack = *m_context.operation_stack;
-    if (stack.refuse_gesture_during_play("Key drag")) {
+    if (stack.refuse_gesture("Key drag")) {
         m_drag_mode = Drag_mode::none;
         return;
     }

@@ -1387,7 +1387,7 @@ public:
     Usd_save(const Usd_save&)            = delete;
     Usd_save& operator=(const Usd_save&) = delete;
 
-    // The vertex data and the file; once, on any thread, while the scene may change.
+    // The vertex data and the file; on any thread, while the scene may change. A second call is refused with an error.
     [[nodiscard]] auto write() -> Usd_save_result;
 
 private:

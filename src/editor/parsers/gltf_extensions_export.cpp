@@ -155,6 +155,7 @@ class Material_binding_record
 {
 public:
     const erhe::primitive::Material* material{nullptr};
+    std::string                      material_name;
     std::string                      slot;
     std::string                      graph_texture_name;
     // Slot sampler state snapshot (graph-texture slots export no glTF
@@ -187,7 +188,15 @@ class Node_binding_record
 {
 public:
     const erhe::scene::Node* node{nullptr};
+    std::string              node_name;
     std::string              graph_mesh_name;
+};
+
+class Tagged_node_record
+{
+public:
+    const erhe::scene::Node* node{nullptr};
+    std::string              name;
 };
 
 class Asset_payload_data
@@ -201,7 +210,7 @@ public:
     std::vector<Node_binding_record>                          node_bindings;
     // tag -> tagged nodes; std::map keeps collections sorted by name for
     // deterministic output.
-    std::map<std::string, std::vector<const erhe::scene::Node*>> tag_nodes;
+    std::map<std::string, std::vector<Tagged_node_record>>    tag_nodes;
 };
 
 } // anonymous namespace
@@ -479,6 +488,7 @@ void add_gltf_editor_state(
             data->node_bindings.push_back(
                 Node_binding_record{
                     .node            = node.get(),
+                    .node_name       = std::string{node->get_name()},
                     .graph_mesh_name = graph_mesh->get_name(),
                 }
             );
@@ -487,7 +497,7 @@ void add_gltf_editor_state(
         // ERHE_collections: item tags (runtime-only Item_base state; never
         // persisted before).
         for (const std::string& tag : node->get_tags()) {
-            data->tag_nodes[tag].push_back(node.get());
+            data->tag_nodes[tag].push_back(Tagged_node_record{.node = node.get(), .name = std::string{node->get_name()}});
         }
         return true;
     });
@@ -833,6 +843,7 @@ void add_gltf_editor_state(
             if ((graph_texture != nullptr) && is_exported(graph_texture)) {
                 Material_binding_record record{
                     .material           = &material,
+                    .material_name      = std::string{material.get_name()},
                     .slot               = slot,
                     .graph_texture_name = graph_texture->get_name(),
                 };
@@ -1028,7 +1039,7 @@ void add_gltf_editor_state(
                     if (material_it == lookup.material_indices.end()) {
                         log_parsers->warn(
                             "glTF editor state: material '{}' bound to graph texture '{}' was not exported (referenced by no mesh) - binding dropped",
-                            record.material->get_name(), record.graph_texture_name
+                            record.material_name, record.graph_texture_name
                         );
                         continue;
                     }
@@ -1053,7 +1064,7 @@ void add_gltf_editor_state(
                     if (node_it == lookup.node_indices.end()) {
                         log_parsers->warn(
                             "glTF editor state: node '{}' bound to graph mesh '{}' was not exported - binding dropped",
-                            record.node->get_name(), record.graph_mesh_name
+                            record.node_name, record.graph_mesh_name
                         );
                         continue;
                     }
@@ -1076,10 +1087,10 @@ void add_gltf_editor_state(
                 nlohmann::json collections = nlohmann::json::array();
                 for (const auto& [tag, nodes] : data->tag_nodes) {
                     nlohmann::json items = nlohmann::json::array();
-                    for (const erhe::scene::Node* node : nodes) {
-                        const auto node_it = lookup.node_indices.find(node);
+                    for (const Tagged_node_record& record : nodes) {
+                        const auto node_it = lookup.node_indices.find(record.node);
                         if (node_it == lookup.node_indices.end()) {
-                            log_parsers->warn("glTF editor state: tagged node '{}' was not exported - dropped from collection '{}'", node->get_name(), tag);
+                            log_parsers->warn("glTF editor state: tagged node '{}' was not exported - dropped from collection '{}'", record.name, tag);
                             continue;
                         }
                         items.push_back(node_it->second);

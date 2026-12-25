@@ -3,6 +3,7 @@
 
 #include "gltf_test_util.hpp"
 
+#include "erhe_primitive/lod.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_primitive/primitive.hpp"
 #include "erhe_scene/camera.hpp"
@@ -82,4 +83,48 @@ TEST(Gltf_export_capture, document_holds_the_scene_as_it_was)
     worker.join();
     EXPECT_TRUE(document.error.empty()) << document.error;
     EXPECT_EQ(document.bytes, expected);
+}
+
+TEST(Gltf_export_capture, a_second_write_is_refused)
+{
+    erhe::scene::Scene                      scene{"test", nullptr};
+    const erhe::gltf::Gltf_export_arguments arguments{.root_node = *scene.get_root_node(), .binary = true};
+    const std::filesystem::path             path{"write_once.glb"};
+    erhe::gltf::Gltf_export                 gltf_export{arguments, path};
+    EXPECT_TRUE(gltf_export.write_document().error.empty());
+    const erhe::gltf::Gltf_export_document second = gltf_export.write_document();
+    EXPECT_FALSE(second.error.empty());
+    EXPECT_TRUE(second.bytes.empty());
+}
+
+// The content of an external asset instance is not written; a chain one of its meshes asks for is prepared for the
+// written mesh with the same soup.
+TEST(Gltf_export_capture, lod_request_of_an_unwritten_mesh_reaches_the_shared_soup)
+{
+    erhe::scene::Scene                                scene{"test", nullptr};
+    const erhe::gltf::Gltf_data                       source  = erhe_gltf_test::parse_file(erhe_gltf_test::data_path("lod_grids.gltf"), scene);
+    const std::shared_ptr<erhe::scene::Node>          root    = scene.get_root_node();
+    const std::shared_ptr<erhe::scene::Xform>         carrier = add_child<erhe::scene::Xform>(root, "Instance");
+    const std::shared_ptr<erhe::scene::Mesh>          inside  = add_child<erhe::scene::Mesh>(carrier, "Inside");
+    ASSERT_FALSE(source.meshes.empty());
+    ASSERT_FALSE(source.meshes.front()->get_primitives().empty());
+    const std::shared_ptr<erhe::primitive::Primitive> written = source.meshes.front()->get_primitives().front().primitive;
+    const std::shared_ptr<erhe::primitive::Primitive> request = std::make_shared<erhe::primitive::Primitive>(*written);
+    inside->add_primitive(request, {});
+
+    erhe::gltf::Gltf_export_arguments arguments{
+        .root_node          = *root,
+        .binary             = true,
+        .prepared_mesh_data = erhe::gltf::Prepared_mesh_data::write
+    };
+    arguments.external_assets[carrier.get()] = erhe::gltf::Gltf_export_external_asset{.path = "other.glb", .mime_type = "model/gltf-binary", .name = "other"};
+    const std::string plain = erhe::gltf::export_gltf(arguments);
+    ASSERT_FALSE(plain.empty());
+    EXPECT_EQ(plain.find("\"levels\""), std::string::npos);
+    EXPECT_EQ(plain.find("Inside"),       std::string::npos);
+
+    request->lod_settings = erhe::primitive::Lod_settings{.level_count = 3};
+    const std::string chained = erhe::gltf::export_gltf(arguments);
+    EXPECT_NE(chained.find("\"levels\""), std::string::npos);
+    EXPECT_EQ(chained.find("Inside"),       std::string::npos);
 }

@@ -1234,10 +1234,13 @@ void Scene_views::update_hover_info(erhe::imgui::Imgui_host* imgui_host)
     ERHE_VERIFY(imgui_host != nullptr);
 
     for (auto& window : m_viewport_windows) {
-        if ((window->get_imgui_host() == imgui_host) && !is_hover_blocked(*window)) {
-            if (window->is_viewport_hovered()) {
-                window->update_hover_info();
-            }
+        if ((window->get_imgui_host() != imgui_host) || !window->is_viewport_hovered()) {
+            continue;
+        }
+        if (is_hover_blocked(*window)) {
+            window->clear_hover_info();
+        } else {
+            window->update_hover_info();
         }
     }
 }

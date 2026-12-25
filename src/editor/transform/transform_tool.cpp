@@ -1982,7 +1982,7 @@ void Transform_tool::adjust_scale(const vec3 center_of_scale, const vec3 scale)
 
 void Transform_tool::apply_translation_edit(const glm::vec3 translation, const bool local)
 {
-    if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
+    if (m_context.operation_stack->refuse_gesture("Transform")) { // numeric fields change nothing while a scene plays or a save runs
         return;
     }
     if (is_frame_rotation_gizmo()) {
@@ -2026,7 +2026,7 @@ void Transform_tool::apply_translation_edit(const glm::vec3 translation, const b
 
 void Transform_tool::apply_rotation_edit(const glm::quat rotation, const bool local)
 {
-    if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
+    if (m_context.operation_stack->refuse_gesture("Transform")) { // numeric fields change nothing while a scene plays or a save runs
         return;
     }
     if (shared.component_mode) {
@@ -2084,7 +2084,7 @@ void Transform_tool::apply_rotation_edit(const glm::quat rotation, const bool lo
 
 void Transform_tool::apply_scale_edit(const glm::vec3 scale, const bool local)
 {
-    if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
+    if (m_context.operation_stack->refuse_gesture("Transform")) { // numeric fields change nothing while a scene plays or a save runs
         return;
     }
     if (is_frame_rotation_gizmo()) {
@@ -2134,7 +2134,7 @@ void Transform_tool::apply_scale_edit(const glm::vec3 scale, const bool local)
 
 void Transform_tool::apply_skew_edit(const glm::vec3 skew, const bool local)
 {
-    if (m_context.operation_stack->refuse_gesture_during_play("Transform")) { // numeric fields change nothing while a scene plays
+    if (m_context.operation_stack->refuse_gesture("Transform")) { // numeric fields change nothing while a scene plays or a save runs
         return;
     }
     if (is_frame_rotation_gizmo()) {
@@ -2531,8 +2531,8 @@ auto Transform_tool::on_drag_ready() -> bool
         (m_active_tool == m_scale_subtool)  ? Transform_drag_kind::scale  :
         (m_active_tool == m_rotate_subtool) ? Transform_drag_kind::rotate :
                                               Transform_drag_kind::translate;
-    if (!get_drag_play_refusal(drag_kind).empty()) {
-        static_cast<void>(m_context.operation_stack->refuse_gesture_during_play("Transform"));
+    if (!get_drag_refusal(drag_kind).empty()) {
+        static_cast<void>(m_context.operation_stack->refuse_gesture("Transform"));
         m_active_handle = Handle::e_handle_none;
         m_active_tool   = nullptr;
         return false;
@@ -4061,8 +4061,12 @@ void Transform_tool::finish_drag_step()
     update_transforms();
 }
 
-auto Transform_tool::get_drag_play_refusal(const Transform_drag_kind kind) const -> std::string
+auto Transform_tool::get_drag_refusal(const Transform_drag_kind kind) const -> std::string
 {
+    const std::string save_refusal = m_context.operation_stack->get_save_refusal("Transform");
+    if (!save_refusal.empty()) {
+        return save_refusal;
+    }
     if (!shared.component_mode && Physics_driven_drag::is_pull_of_jointed_bodies(shared.entries, kind)) {
         return {};
     }
@@ -4219,7 +4223,7 @@ auto Transform_tool::begin_scripted_drag(
     if (shared.component_mode || shared.entries.empty()) {
         return "Drag refused: no node is selected";
     }
-    if (std::string refusal = get_drag_play_refusal(kind); !refusal.empty()) {
+    if (std::string refusal = get_drag_refusal(kind); !refusal.empty()) {
         return refusal;
     }
     begin_node_edit();

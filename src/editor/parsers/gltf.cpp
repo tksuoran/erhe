@@ -1872,6 +1872,35 @@ auto is_erhe_scene(const std::vector<std::string>& extensions_used) -> bool
     return std::find(extensions_used.begin(), extensions_used.end(), "ERHE_scene") != extensions_used.end();
 }
 
+namespace {
+
+// The whole of an image file, read when the stream is; null when the file cannot be read.
+[[nodiscard]] auto make_file_image_source(const std::filesystem::path& path) -> std::shared_ptr<const erhe::gltf::Gltf_image_source>
+{
+    std::error_code size_error;
+    std::error_code time_error;
+    const std::uintmax_t                  file_size  = std::filesystem::file_size(path, size_error);
+    const std::filesystem::file_time_type write_time = std::filesystem::last_write_time(path, time_error);
+    if (size_error || time_error || (file_size == 0)) {
+        log_parsers->warn("image source '{}': the file cannot be read", erhe::file::to_string(path));
+        return {};
+    }
+    const std::shared_ptr<erhe::gltf::Gltf_image_source> image_source = std::make_shared<erhe::gltf::Gltf_image_source>();
+    image_source->file_path       = path;
+    image_source->byte_length     = static_cast<std::size_t>(file_size);
+    image_source->file_size       = file_size;
+    image_source->file_write_time = write_time;
+    constexpr std::size_t  c_magic_byte_count = 16;
+    std::vector<std::byte> magic;
+    if (!image_source->read_prefix(c_magic_byte_count, magic)) {
+        return {};
+    }
+    image_source->mime_type = erhe::gltf::sniff_image_mime_type(magic);
+    return image_source;
+}
+
+} // anonymous namespace
+
 auto make_gltf_image_source_provider(const std::shared_ptr<Content_library>& content_library)
     -> std::function<std::shared_ptr<const erhe::gltf::Gltf_image_source>(const erhe::graphics::Texture*)>
 {
@@ -1903,12 +1932,8 @@ auto make_gltf_image_source_provider(const std::shared_ptr<Content_library>& con
         if ((source_path != nullptr) && !source_path->empty()) {
             const std::string extension = source_path->extension().generic_string();
             if ((extension != ".glb") && (extension != ".gltf")) {
-                const std::optional<std::string> file_content = erhe::file::read("gltf export image source fallback", find_asset_file(*source_path));
-                if (file_content.has_value() && !file_content->empty()) {
-                    std::shared_ptr<erhe::gltf::Gltf_image_source> image_source = std::make_shared<erhe::gltf::Gltf_image_source>();
-                    const std::byte* start = reinterpret_cast<const std::byte*>(file_content->data());
-                    image_source->encoded_bytes.assign(start, start + file_content->size());
-                    image_source->mime_type = erhe::gltf::sniff_image_mime_type(image_source->encoded_bytes);
+                const std::shared_ptr<const erhe::gltf::Gltf_image_source> image_source = make_file_image_source(find_asset_file(*source_path));
+                if (image_source) {
                     (*sources)[texture] = image_source;
                     return image_source;
                 }

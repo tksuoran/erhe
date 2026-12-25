@@ -1135,7 +1135,17 @@ void Viewport_scene_view::update_hover(bool ray_only)
     update_hover_with_analytic_tools();
 
     update_grid_hover();
+    send_hover_update();
+}
 
+void Viewport_scene_view::clear_hover()
+{
+    reset_hover();
+    send_hover_update();
+}
+
+void Viewport_scene_view::send_hover_update()
+{
     if (m_hover_update_pending) {
         m_context.app_message_bus->hover_mesh.send_message(
             Hover_mesh_message{}

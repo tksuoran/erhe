@@ -570,13 +570,18 @@ before a save or a live edit:
 
 ### Where the user meets the refusal
 
-- Gestures do not start. `refuse_gesture_during_play(action)` is for a gesture
-  asked every frame: it logs and notes the refusal once, until the next press.
+- Gestures do not start, neither during a play nor while a job of the
+  `Scene_save_service` runs (of any scene, since scenes share mesh data;
+  doc/editor/scene_serialization.md "Saving in the background"). A gesture asks
+  `refuse_gesture(action)` before it begins; it may ask every frame, and the
+  refusal is logged and noted once, until the next press. `get_gesture_refusal(action)`
+  gives the text alone.
   The Transform tool's gizmo drag and MCP `drag_selection`
-  (`Transform_tool::get_drag_play_refusal()`), numeric fields and `create_node_from_anchor()`,
+  (`Transform_tool::get_drag_refusal()`), numeric fields and `create_node_from_anchor()`,
   the mesh component tools' slide, loop cut, knife, inset and bevel, the paint,
   weight paint and material paint tools, the curve tool's edits, the brush tool's
-  insert (its preview node is not made) and the Hierarchy's drag and drop ask it;
+  insert (its preview node is not made), the Animation window's key drags, the level
+  kit handles and the Hierarchy's drag and drop ask it;
   the terrain, foliage and navigation paint strokes ask it in `begin()`, so their
   refusal is the gate's own text. The exceptions stay open: the Transform tool's
   pull of a jointed body (`Physics_driven_drag::is_pull_of_jointed_bodies()`),
@@ -608,8 +613,8 @@ before a save or a live edit:
   which `Status_line` draws, until the next press of a key, a mouse button, a
   controller button or an XR boolean action (`Input_event::is_press()`; `Editor`
   clears it when the input events hold a press, before the commands run) or the
-  end of the last play (`Scene_play_message`). `refuse_during_play()`, a refused `queue()` and `execute_now()`, and a
-  declined undo or redo set it; a disabled control sets none, it has its tooltip.
+  end of the last play (`Scene_play_message`). `refuse_during_play()`, a refused `queue()` and `execute_now()`, a
+  declined undo or redo, and a save the user asked for that was refused or failed (`note_failure()`, logged as an error) set it; a disabled control sets none, it has its tooltip.
 - `get_play_refusal(context, scene_root, use)` (`scene/scene_play.hpp`) also
   names a running PVS bake and a running lightmap bake, the interactive one and
   Batch Process All Tiles: both read the scene's meshes and transforms, and the

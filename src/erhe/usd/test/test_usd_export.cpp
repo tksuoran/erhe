@@ -569,6 +569,18 @@ TEST_F(Dome_round_trip, dome_is_no_scene_light)
     return text.str();
 }
 
+// The names of the prims of one type, in file order.
+[[nodiscard]] auto find_defined(const std::string& text, const std::string& type) -> std::vector<std::string>
+{
+    std::vector<std::string> names;
+    const std::string        prefix = "def " + type + " \"";
+    for (std::size_t at = text.find(prefix); at != std::string::npos; at = text.find(prefix, at + 1)) {
+        const std::size_t begin = at + prefix.size();
+        names.push_back(text.substr(begin, text.find('"', begin) - begin));
+    }
+    return names;
+}
+
 // One triangle that does not read back once it is released.
 class Unreadable_soup_source : public erhe::primitive::Triangle_soup_source
 {
@@ -657,4 +669,64 @@ TEST(Usd_save, unreadable_triangle_data_fails_the_save_and_keeps_the_file)
     EXPECT_NE(result.error.find("Lost_mesh"),      std::string::npos) << result.error;
     EXPECT_NE(result.error.find("moved_away.glb"), std::string::npos) << result.error;
     EXPECT_EQ(read_text(path), before);
+}
+
+TEST(Usd_save, a_second_write_is_refused)
+{
+    const std::shared_ptr<erhe::scene::Xform> root = std::make_shared<erhe::scene::Xform>("root");
+    const std::filesystem::path         path = temporary_path("write_once.usda");
+    const erhe::usd::Usd_save_arguments arguments{.path = path, .root_node = root};
+    erhe::usd::Usd_save usd_save{arguments};
+    EXPECT_TRUE(usd_save.write().error.empty());
+    const std::string written = read_text(path);
+    EXPECT_FALSE(usd_save.write().error.empty());
+    EXPECT_EQ(read_text(path), written);
+}
+
+// The subsets of a mesh with more than one primitive are children of its prim, beside the prims of its child nodes.
+TEST(Usd_save, a_child_named_as_a_subset_keeps_its_own_prim)
+{
+    const std::shared_ptr<erhe::scene::Xform> root = std::make_shared<erhe::scene::Xform>("root");
+    const std::shared_ptr<erhe::scene::Mesh>  mesh = std::make_shared<erhe::scene::Mesh>("Two_part");
+    mesh->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
+    mesh->add_primitive(std::make_shared<erhe::primitive::Primitive>(make_triangle_soup()), {});
+    mesh->add_primitive(std::make_shared<erhe::primitive::Primitive>(make_triangle_soup()), {});
+    mesh->set_parent(root);
+    const std::filesystem::path         path = temporary_path("subset_names.usda");
+    const erhe::usd::Usd_save_arguments arguments{.path = path, .root_node = root};
+    ASSERT_TRUE(erhe::usd::save_usda(arguments).error.empty());
+    const std::vector<std::string> subsets = find_defined(read_text(path), "GeomSubset");
+    ASSERT_EQ(subsets.size(), 2u);
+
+    const std::shared_ptr<erhe::scene::Xform> child = std::make_shared<erhe::scene::Xform>(subsets.front());
+    child->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
+    child->set_parent(mesh);
+    const erhe::usd::Usd_save_result result = erhe::usd::save_usda(arguments);
+    EXPECT_TRUE(result.error.empty()) << result.error;
+    const std::string text = read_text(path);
+    EXPECT_EQ(find_defined(text, "GeomSubset"), subsets);
+    // The child has the next free number.
+    EXPECT_EQ(find_defined(text, "Xform"), std::vector<std::string>{"Two_part_2"}) << text;
+}
+
+// A primitive whose soup gives no facets leaves no empty subset; the others keep theirs.
+TEST(Usd_save, a_primitive_without_positions_leaves_no_subset)
+{
+    const std::shared_ptr<erhe::primitive::Triangle_soup> bare = make_triangle_soup();
+    bare->vertex_format = erhe::dataformat::Vertex_format{
+        {0, {{erhe::dataformat::Format::format_32_vec3_float, erhe::dataformat::Vertex_attribute_usage::normal}}}
+    };
+    const std::shared_ptr<erhe::scene::Xform> root = std::make_shared<erhe::scene::Xform>("root");
+    const std::shared_ptr<erhe::scene::Mesh>  mesh = std::make_shared<erhe::scene::Mesh>("Three_part");
+    mesh->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
+    mesh->add_primitive(std::make_shared<erhe::primitive::Primitive>(make_triangle_soup()), {});
+    mesh->add_primitive(std::make_shared<erhe::primitive::Primitive>(bare), {});
+    mesh->add_primitive(std::make_shared<erhe::primitive::Primitive>(make_triangle_soup()), {});
+    mesh->set_parent(root);
+    const std::filesystem::path         path = temporary_path("bare_subset.usda");
+    const erhe::usd::Usd_save_arguments arguments{.path = path, .root_node = root};
+    const erhe::usd::Usd_save_result    result = erhe::usd::save_usda(arguments);
+    EXPECT_TRUE(result.error.empty()) << result.error;
+    const std::string text = read_text(path);
+    EXPECT_EQ(find_defined(text, "GeomSubset").size(), 2u) << text;
 }

@@ -277,7 +277,7 @@ auto Mesh_frame_tip_tool::begin_turn() -> bool
     Tip&                                     tip            = m_press->tip;
     const std::shared_ptr<erhe::scene::Mesh> mesh           = tip.mesh.lock();
     Mesh_component_selection_tool&           selection_tool = *m_context.mesh_component_selection_tool;
-    if (!mesh || (selection_tool.get_draggable_tips() == Draggable_tips::none) || m_context.operation_stack->refuse_gesture_during_play("Frame vector drag")) {
+    if (!mesh || (selection_tool.get_draggable_tips() == Draggable_tips::none) || m_context.operation_stack->refuse_gesture("Frame vector drag")) {
         return false;
     }
     if (!m_press->is_shift && (tip.strength != Frame_vector_strength::selected)) {

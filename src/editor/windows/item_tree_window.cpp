@@ -767,7 +767,7 @@ void Item_tree::drag_and_drop_source(const std::shared_ptr<erhe::Item_base>& ite
     // A drag edits the hierarchy or a library: no drag starts while a scene plays.
     if (m_play_hold == Play_hold::playing) {
         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-            static_cast<void>(m_context.operation_stack->refuse_gesture_during_play("Drag"));
+            static_cast<void>(m_context.operation_stack->refuse_gesture("Drag"));
         }
         return;
     }
@@ -1243,7 +1243,7 @@ auto Item_tree::drag_and_drop_target(const std::shared_ptr<erhe::Item_base>& ite
     // A drop edits the hierarchy or a library: a payload from another window is refused at its release over the row.
     if (m_play_hold == Play_hold::playing) {
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::IsMouseHoveringRect(rect_min, rect_max)) {
-            static_cast<void>(m_context.operation_stack->refuse_gesture_during_play("Drop"));
+            static_cast<void>(m_context.operation_stack->refuse_gesture("Drop"));
         }
         return false;
     }

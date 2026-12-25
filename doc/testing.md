@@ -183,11 +183,13 @@ The MCP-driven verify scripts (`scripts/level_tools_verify.py`,
 `prepared_asset_verify.Editor`.
 
 `scripts/save_overlap_verify.py` checks that a scene save holds every node
-while the hotbar quad and the Brush tool preview leave and enter the scene, for
+while the hotbar quad and the Brush tool preview leave and enter the scene, that
+a Paint tool drag during a save paints nothing, for
 glTF and USD (`--only-gltf`, `--only-usd`), and that a save fails and keeps the
 old file when released triangle data cannot be read back
-(`doc/editor/scene_serialization.md` "Saving in the background"); `--rounds`
-and `--nodes` make the overlap more likely.
+(`doc/editor/scene_serialization.md` "Saving in the background"). A round in
+which the pointer did not move while the save ran fails; `--nodes` makes the
+saves longer, `--rounds` repeats them.
 
 `scripts/normal_edit_verify.py` checks normal and tangent frame editing
 (`doc/editor/operations.md` "Corner frame edits"); `--only numeric` covers the

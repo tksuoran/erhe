@@ -19,6 +19,7 @@
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 
 #include <thread>
@@ -897,18 +898,35 @@ void Operation_stack::note_refusal(const std::string& refusal)
     m_refusal_notice = refusal;
 }
 
+void Operation_stack::note_failure(const std::string& error)
+{
+    log_operations->error("{}", error);
+    m_refusal_notice = error;
+}
+
 void Operation_stack::set_notice(std::string notice)
 {
     m_refusal_notice = std::move(notice);
 }
 
-auto Operation_stack::refuse_gesture_during_play(const std::string_view action) -> bool
+auto Operation_stack::get_save_refusal(const std::string_view action) const -> std::string
 {
-    if (!is_any_scene_playing()) {
+    return is_held() ? fmt::format("{} refused: a scene save is in progress", action) : std::string{};
+}
+
+auto Operation_stack::get_gesture_refusal(const std::string_view action) const -> std::string
+{
+    std::string refusal = get_save_refusal(action);
+    return refusal.empty() ? get_play_refusal(action) : refusal;
+}
+
+auto Operation_stack::refuse_gesture(const std::string_view action) -> bool
+{
+    if (!is_held() && !is_any_scene_playing()) {
         return false;
     }
     if (m_refusal_notice.empty()) { // once per gesture: the next press clears the notice
-        static_cast<void>(refuse_during_play(action));
+        note_refusal(get_gesture_refusal(action));
     }
     return true;
 }

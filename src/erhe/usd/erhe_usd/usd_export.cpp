@@ -73,6 +73,7 @@
 #include <numeric>
 #include <optional>
 #include <set>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -478,6 +479,8 @@ public:
     glm::mat4                        pre_transform{1.0f};
     std::string                      name;
     std::string                      path;
+    // The names of the GeomSubset children of a mesh of several facet groups, from the scope of its other children.
+    std::vector<std::string>         subset_names;
     // The composition arcs this prim carries, null when it carries none. A
     // prim that carries arcs is written as the referencing prim it is and
     // `children` stays empty: the arcs' targets supply the prims below it
@@ -1241,13 +1244,18 @@ public:
         if (!m_is_captured) {
             return; // capture() stored the error
         }
+        if (m_is_written) {
+            m_result.error = "a USD save writes once";
+            log_usd->error("Writing USD stage '{}' refused: {}", m_arguments.path.generic_string(), m_result.error);
+            return;
+        }
+        m_is_written = true;
         lightusd::Stage stage;
         for (lightusd::Prim& prim : m_root_prims) {
             fill_pending_meshes(prim);
             add_root_prim(stage, std::move(prim));
         }
         m_root_prims.clear();
-        ERHE_VERIFY(m_filled_mesh_count == m_pending_meshes.size());
         if (!m_unreadable_meshes.empty()) {
             m_result.error = fmt::format("the triangle data of these meshes cannot be read back: {}", fmt::join(m_unreadable_meshes, ", "));
             log_usd->error("Writing USD stage '{}' failed: {}", m_arguments.path.generic_string(), m_result.error);
@@ -2566,6 +2574,7 @@ private:
                 // written back inside those blocks; everything else below a
                 // carrier is instance content the arcs supply.
                 Name_scope             carrier_names;
+                plan_subset_names(plan_prim, carrier_names);
                 std::vector<Plan_prim> instance_content;
                 plan_children(
                     *child_prim,
@@ -2581,6 +2590,7 @@ private:
                 // children start from identity; a prim without one passes the
                 // transform that reached it through to them.
                 Name_scope child_names;
+                plan_subset_names(plan_prim, child_names);
                 plan_children(
                     *child_prim,
                     (child_node != nullptr) ? glm::mat4{1.0f} : pre_transform,
@@ -2605,6 +2615,22 @@ private:
                 continue;
             }
             out_prims.push_back(std::move(plan_prim));
+        }
+    }
+
+    // A GeomSubset is a child prim, so its name is taken before the children of the mesh take theirs.
+    void plan_subset_names(Plan_prim& plan_prim, Name_scope& child_names) const
+    {
+        const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(plan_prim.item);
+        if (mesh == nullptr) {
+            return;
+        }
+        const std::vector<Facet_group> groups = collect_facet_groups(*mesh, plan_prim.name);
+        if (groups.size() < 2) {
+            return; // a mesh of one group has no subset
+        }
+        for (const Facet_group& group : groups) {
+            plan_prim.subset_names.push_back(child_names.make_unique(group.name));
         }
     }
 
@@ -4167,7 +4193,7 @@ private:
         }
 
         lightusd::Prim prim =
-            mesh            ? write_mesh_prim           (node, *mesh.get(),   prim_name, matrix, override_root) :
+            mesh            ? write_mesh_prim           (node, *mesh.get(),   prim_name, matrix, override_root, plan_prim.subset_names) :
             camera          ? write_camera_prim         (node, *camera.get(), prim_name, matrix, override_root) :
             light           ? write_light_prim          (node, *light.get(),  prim_name, matrix, override_root) :
             point_instancer ? write_point_instancer_prim(plan_prim,           prim_name, matrix, override_root) :
@@ -6260,14 +6286,42 @@ private:
         return geometry_name;
     }
 
-    // One primitive of an erhe mesh: the name of its group of facets, and the
-    // material bound to them.
+    // One primitive of an erhe mesh that has facets: the wanted name of its
+    // group of facets, its shape, and the material bound to them.
     class Facet_group final
     {
     public:
-        std::string                      name;
-        const erhe::primitive::Material* material{nullptr};
+        std::string                                              name;
+        std::shared_ptr<erhe::primitive::Primitive_render_shape> render_shape;
+        const erhe::primitive::Material*                         material{nullptr};
     };
+
+    [[nodiscard]] static auto collect_facet_groups(const erhe::scene::Mesh& mesh, const std::string& prim_name) -> std::vector<Facet_group>
+    {
+        std::vector<Facet_group> groups;
+        for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh.get_primitives()) {
+            const std::shared_ptr<erhe::primitive::Primitive_render_shape> render_shape =
+                mesh_primitive.primitive ? mesh_primitive.primitive->render_shape : std::shared_ptr<erhe::primitive::Primitive_render_shape>{};
+            if (!render_shape) {
+                continue;
+            }
+            const std::shared_ptr<erhe::geometry::Geometry> geometry    = render_shape->get_geometry_const();
+            const std::size_t                               facet_count = geometry
+                ? static_cast<std::size_t>(geometry->get_mesh().facets.nb())
+                : (render_shape->get_triangle_soup_counts().index_count / 3);
+            if (facet_count == 0) {
+                continue;
+            }
+            groups.push_back(
+                Facet_group{
+                    .name         = geometry ? subset_name_of(geometry->get_name(), prim_name) : fmt::format("{}_{}", prim_name, groups.size()),
+                    .render_shape = render_shape,
+                    .material     = mesh_primitive.material.get()
+                }
+            );
+        }
+        return groups;
+    }
 
     // One primitive of a pending mesh, as the scene held it when it was captured.
     class Pending_primitive final
@@ -6276,10 +6330,10 @@ private:
         std::shared_ptr<const erhe::geometry::Geometry>          geometry;
         erhe::geometry::Normal_style                             normal_style{erhe::geometry::Normal_style::corner_normals};
         std::shared_ptr<erhe::primitive::Primitive_render_shape> soup_shape; // when there is no geometry
+        std::optional<std::size_t>                               subset_child_index; // empty for a primitive without a GeomSubset
     };
 
-    // What write() adds to a Mesh prim capture() made: its vertex data, and the facet indices of its GeomSubset
-    // children, which are the first children of the prim, one per primitive.
+    // What write() adds to a Mesh prim capture() made: its vertex data, and the facet indices of its GeomSubset children.
     class Pending_mesh final
     {
     public:
@@ -6306,7 +6360,6 @@ private:
             Pending_mesh& pending = m_pending_meshes.at(static_cast<std::size_t>(c_first_pending_prim_id - prim.prim_id()));
             prim.prim_id() = c_no_prim_id;
             fill_pending_mesh(prim, pending);
-            ++m_filled_mesh_count;
         }
         for (lightusd::Prim& child : prim.children()) {
             fill_pending_meshes(child);
@@ -6335,8 +6388,7 @@ private:
 
         Mesh_accumulator accumulator;
         accumulator.skin_influences = pending.skin_influences;
-        const bool  has_subsets = pending.primitives.size() > 1;
-        std::size_t child_index = 0;
+        std::vector<std::size_t> empty_subset_child_indices;
         for (const Pending_primitive& primitive : pending.primitives) {
             const int32_t first_facet = static_cast<int32_t>(accumulator.face_vertex_counts.size());
             if (primitive.geometry) {
@@ -6350,13 +6402,24 @@ private:
                 }
                 append_triangle_soup(accumulator, *soup.get());
             }
-            if (has_subsets) {
-                lightusd::GeomSubset* const subset = prim.children().at(child_index++).get_data().as<lightusd::GeomSubset>();
-                ERHE_VERIFY(subset != nullptr);
-                std::vector<int32_t> indices(accumulator.face_vertex_counts.size() - static_cast<std::size_t>(first_facet));
-                std::iota(indices.begin(), indices.end(), first_facet);
-                subset->indices.set_value(std::move(indices));
+            if (!primitive.subset_child_index.has_value()) {
+                continue;
             }
+            const std::size_t child_index = primitive.subset_child_index.value();
+            const std::size_t facet_count = accumulator.face_vertex_counts.size() - static_cast<std::size_t>(first_facet);
+            if (facet_count == 0) {
+                empty_subset_child_indices.push_back(child_index);
+                continue;
+            }
+            lightusd::GeomSubset* const subset = prim.children().at(child_index).get_data().as<lightusd::GeomSubset>();
+            ERHE_VERIFY(subset != nullptr);
+            std::vector<int32_t> indices(facet_count);
+            std::iota(indices.begin(), indices.end(), first_facet);
+            subset->indices.set_value(std::move(indices));
+        }
+        // Last first: an erase moves only the children behind it.
+        for (std::vector<std::size_t>::const_reverse_iterator i = empty_subset_child_indices.rbegin(); i != empty_subset_child_indices.rend(); ++i) {
+            prim.children().erase(prim.children().begin() + static_cast<std::ptrdiff_t>(*i));
         }
         fill_geom_mesh(*geom_mesh, accumulator, pending);
         if (pending.skin_influences == Skin_influences::collect) {
@@ -6464,7 +6527,8 @@ private:
         const erhe::scene::Mesh& mesh,
         const std::string&       prim_name,
         const glm::mat4&         matrix,
-        const Instance_root_override& override_root
+        const Instance_root_override& override_root,
+        const std::span<const std::string> subset_names
     ) -> lightusd::Prim
     {
         ++m_mesh_count;
@@ -6481,32 +6545,17 @@ private:
         if (is_local(mesh, erhe::scene::Gprim::display_color_property.get())) {
             pending.display_color = mesh.get_display_color();
         }
-        std::vector<Facet_group> groups;
-        for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh.get_primitives()) {
-            const std::shared_ptr<erhe::primitive::Primitive_render_shape> render_shape =
-                mesh_primitive.primitive ? mesh_primitive.primitive->render_shape : std::shared_ptr<erhe::primitive::Primitive_render_shape>{};
-            if (!render_shape) {
-                continue;
-            }
-            const std::shared_ptr<erhe::geometry::Geometry> geometry    = render_shape->get_geometry_const();
-            const std::size_t                               facet_count = geometry
-                ? static_cast<std::size_t>(geometry->get_mesh().facets.nb())
-                : (render_shape->get_triangle_soup_counts().index_count / 3);
-            if (facet_count == 0) {
-                continue;
-            }
-            const erhe::geometry::Normal_style normal_style = render_shape->get_normal_style();
+        const std::vector<Facet_group> groups = collect_facet_groups(mesh, prim_name);
+        ERHE_VERIFY((groups.size() < 2) || (groups.size() == subset_names.size()));
+        for (const Facet_group& group : groups) {
+            const std::shared_ptr<erhe::geometry::Geometry> geometry     = group.render_shape->get_geometry_const();
+            const erhe::geometry::Normal_style              normal_style = group.render_shape->get_normal_style();
             pending.primitives.push_back(
                 Pending_primitive{
-                    .geometry     = geometry,
-                    .normal_style = (normal_style != erhe::geometry::Normal_style::none) ? normal_style : erhe::geometry::Normal_style::corner_normals,
-                    .soup_shape   = geometry ? std::shared_ptr<erhe::primitive::Primitive_render_shape>{} : render_shape
-                }
-            );
-            groups.push_back(
-                Facet_group{
-                    .name     = geometry ? subset_name_of(geometry->get_name(), prim_name) : fmt::format("{}_{}", prim_name, groups.size()),
-                    .material = mesh_primitive.material.get()
+                    .geometry           = geometry,
+                    .normal_style       = (normal_style != erhe::geometry::Normal_style::none) ? normal_style : erhe::geometry::Normal_style::corner_normals,
+                    .soup_shape         = geometry ? std::shared_ptr<erhe::primitive::Primitive_render_shape>{} : group.render_shape,
+                    .subset_child_index = {}
                 }
             );
         }
@@ -6524,7 +6573,6 @@ private:
         const bool skin_bound = write_skin_binding(mesh, geom_mesh);
         pending.skin_influences = skin_bound ? Skin_influences::collect : Skin_influences::skip;
         lightusd::Prim prim{geom_mesh};
-        add_pending_mesh(prim, std::move(pending));
         if (mesh_bound) {
             apply_material_binding_api(prim);
         }
@@ -6532,10 +6580,10 @@ private:
             apply_api_schema(prim.metas(), lightusd::APISchemas::APIName::SkelBindingAPI, std::string{});
         }
         if (groups.size() > 1) {
-            Name_scope subset_names;
-            for (const Facet_group& group : groups) {
+            for (std::size_t i = 0, end = groups.size(); i < end; ++i) {
+                const Facet_group&   group = groups[i];
                 lightusd::GeomSubset subset;
-                subset.name = subset_names.make_unique(group.name);
+                subset.name = subset_names[i];
                 subset.elementType.set_value(lightusd::GeomSubset::ElementType::Face);
                 subset.familyName.set_value(lightusd::value::token{"materialBind"});
                 const bool subset_bound = bind_material(subset, group.material);
@@ -6546,9 +6594,12 @@ private:
                 std::string error;
                 if (!prim.add_child(std::move(subset_prim), false, &error)) {
                     add_warning(fmt::format("subset '{}' of '{}' could not be added: {}", subset.name, prim_name, error));
+                    continue;
                 }
+                pending.primitives[i].subset_child_index = prim.children().size() - 1;
             }
         }
+        add_pending_mesh(prim, std::move(pending));
         return prim;
     }
 
@@ -8373,9 +8424,9 @@ private:
     std::vector<lightusd::Prim> m_root_prims;
     std::string                 m_default_prim_name;
     std::vector<Pending_mesh>   m_pending_meshes;
-    std::size_t                 m_filled_mesh_count{0};
     std::vector<std::string>    m_unreadable_meshes;
     bool                        m_is_captured{false};
+    bool                        m_is_written{false}; // write() was called: the prims have moved to the stage
 
     // The physics records of the arguments, by the item each names, and where
     // every prim of the tree landed (doc/erhe/usd_compatibility.md, "Physics").

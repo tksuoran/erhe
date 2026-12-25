@@ -1633,11 +1633,15 @@ over the tree with no file work in it.
 that owns the scene and makes every prim of the layer, with all its values
 except the vertex data of the meshes; `write()` runs once, on any thread,
 adds the vertex data, prints the layer and writes the file. `write()` reads no
-scene item, so a scene that changes meanwhile does not change the file.
+scene item, so a scene that changes meanwhile does not change the file. A
+second `write()` is refused with an error.
 
 - A mesh prim without its vertex data carries a number in LightUSD's
   `prim_id`, which moves and copies with the prim, and which names the record
   of its geometries or triangle soups and skin influences.
+- The names of a mesh's `GeomSubset` prims are taken in the scope of the mesh's
+  children before the children take theirs. A primitive that gives no facets
+  has no subset in the file.
 - That data is shared, not copied: the caller sees to it that nobody writes a
   `Geometry` or a triangle soup until `write()` returns. `Usd_save_arguments`
   outlives the object, which is destroyed on the thread that owns the scene.
