@@ -65,6 +65,9 @@ physics: `doc/editor/physics.md`.
 
 ## On hold
 
+- MCP token by default (`doc/agents/mcp_server_usage.md` "Authentication"):
+  the editor makes the token file when it is missing; every client, curl example
+  and test sends the token; a way to get it off an Android device.
 - USD additions, including keys outside the stage's time samples
   (`doc/plans/animation.md` Q7), are future work (user, 2026-12-16).
 
