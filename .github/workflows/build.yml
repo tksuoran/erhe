@@ -312,6 +312,16 @@ jobs:
           path: ${{ github.workspace }}/.ccache
           key: ccache-${{ matrix.ccache }}-${{ github.run_id }}
 
+      # A new key (CMakeLists.txt or cmake/ changed): the old cache goes first, there is no room for both
+      - name: Remove the older dependency sources
+        if: matrix.save_dependencies && steps.dependencies.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key "cpm-${{ runner.os }}-" --limit 100 --json id --jq '.[].id' |
+            while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true; done
+
       - name: Save dependency sources
         if: matrix.save_dependencies && steps.dependencies.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6

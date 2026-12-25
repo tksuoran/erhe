@@ -614,7 +614,7 @@ longest ago. The workflows keep three kinds:
 - Dependency sources (`.cpm_cache` without `vcpkg`), key `cpm-<platform>-<hash
   of CMakeLists.txt and cmake/>`: one per platform, about 2 GB each. Every job
   reads it; the entry with `save_dependencies` (Linux Vulkan, macOS Vulkan,
-  Windows Vulkan) writes it on `main` when the hash is new. A source that only
+  Windows Vulkan) writes it on `main` when the hash is new, after removing the old one. A source that only
   another entry or a package build needs is fetched in that job in every run.
 - vcpkg packages (`.cpm_cache/vcpkg/archives`), key `vcpkg-<platform>-<arch>-<hash
   of vcpkg.json, cmake/vcpkg.cmake and cmake/triplets/>`: with them a configure
