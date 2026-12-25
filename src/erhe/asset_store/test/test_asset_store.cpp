@@ -1,7 +1,10 @@
 #include "erhe_asset_store/asset_store.hpp"
 
 #include <gtest/gtest.h>
+#include <sqlite3.h>
 
+#include <array>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -634,6 +637,49 @@ TEST_F(Asset_store_test, payload_rows_follow_their_items)
         }
         EXPECT_EQ(read_all(*store, make_key(100)), std::optional<std::vector<std::byte>>{make_payload(5000, 100)});
     }
+}
+
+// The size a row states is a number of the file: no caller gets one to allocate that the file cannot have.
+TEST_F(Asset_store_test, stated_payload_size_that_is_not_the_payload)
+{
+    const std::filesystem::path store_path = path("sizes.pc.erhe_prepared");
+    {
+        std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::prepared_create);
+        ASSERT_TRUE(store);
+        for (std::uint64_t i = 0; i < 5; ++i) {
+            ASSERT_TRUE(store->put(make_item(make_key(i), make_payload(1000, static_cast<std::uint32_t>(i)))));
+        }
+    }
+    const std::array<const char*, 4> sizes{"-1", "1000000000000", "1500000000", "1001"}; // of items 0 .. 3
+    sqlite3* db = nullptr;
+    ASSERT_EQ(sqlite3_open(store_path.string().c_str(), &db), SQLITE_OK);
+    for (std::uint64_t i = 0; i < sizes.size(); ++i) {
+        const std::string sql = std::string{"UPDATE item SET payload_size = "} + sizes[i] + " WHERE key = x'" + make_key(i).to_hex() + "'";
+        ASSERT_EQ(sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK) << sqlite3_errmsg(db);
+        ASSERT_EQ(sqlite3_changes(db), 1);
+    }
+    sqlite3_close(db);
+
+    const std::unique_ptr<Asset_store> store = Asset_store::open(store_path, Open_mode::prepared_read_only);
+    ASSERT_TRUE(store);
+    for (std::uint64_t i = 0; i < 3; ++i) {
+        EXPECT_FALSE(store->get_info(make_key(i)).has_value()) << sizes[i];
+    }
+    EXPECT_FALSE(read_all(*store, make_key(3)).has_value());
+    EXPECT_EQ(read_all(*store, make_key(4)), std::optional<std::vector<std::byte>>{make_payload(1000, 4)});
+    std::size_t listed = 0;
+    EXPECT_TRUE(store->for_each_item([&listed](const Item_info&) { ++listed; }));
+    EXPECT_EQ(listed, 2u);
+    ASSERT_TRUE(store->get_item_headers().has_value());
+    EXPECT_EQ(store->get_item_headers()->size(), 2u);
+
+    const std::unique_ptr<Asset_store> copy = Asset_store::open(path("copy.pc.erhe_prepared"), Open_mode::prepared_create);
+    ASSERT_TRUE(copy);
+    for (std::uint64_t i = 0; i < 4; ++i) {
+        EXPECT_FALSE(store->copy_item_to(*copy, make_key(i))) << sizes[i];
+    }
+    EXPECT_TRUE(store->copy_item_to(*copy, make_key(4)));
+    EXPECT_EQ(copy->get_item_count(), std::optional<std::uint64_t>{1});
 }
 
 // A container of the previous format version: refused as a prepared asset with the reason, never written again.

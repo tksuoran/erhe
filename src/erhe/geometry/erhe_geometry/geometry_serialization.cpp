@@ -118,25 +118,25 @@ public:
     return fits;
 }
 
-// Empty when restore_attributes() can store the record. A type this program does not know is no problem: it is skipped.
+// What this program does not know, for example of a newer one, is skipped.
+[[nodiscard]] auto is_known(const Geometry_attribute_record& record) -> bool
+{
+    return Element_counts{}.find(record.element).has_value() && GEO::AttributeStore::element_type_name_is_known(record.element_type);
+}
+
+// Empty when restore_attributes() can store the record, which is_known().
 [[nodiscard]] auto find_attribute_problem(
     const Mesh_attributes&           mesh_attributes,
     const Geometry_attribute_record& record,
     const Element_counts&            counts
 ) -> std::string
 {
-    const std::optional<std::size_t> element_count = counts.find(record.element);
-    if (!element_count.has_value()) {
-        return "is of no known element";
-    }
+    const std::size_t element_count = counts.find(record.element).value();
     if (is_structural_attribute(record.element, record.name)) {
         return "has the name of the vertex positions";
     }
-    if (record.item_count != element_count.value()) {
-        return fmt::format("has {} items for {} elements", record.item_count, element_count.value());
-    }
-    if (!GEO::AttributeStore::element_type_name_is_known(record.element_type)) {
-        return {};
+    if (record.item_count != element_count) {
+        return fmt::format("has {} items for {} elements", record.item_count, element_count);
     }
     if ((record.dimension == 0) || (record.dimension > c_max_attribute_dimension)) {
         return fmt::format("has dimension {}", record.dimension);
@@ -177,9 +177,7 @@ public:
     if (!std::all_of(data.positions.begin(), data.positions.end(), [](const float value) -> bool { return std::isfinite(value); })) {
         return "position that is not a finite number";
     }
-    // The last facet that used each vertex: facet adjacency needs the corners of a facet to be different vertices.
-    std::vector<std::size_t> last_facets(data.vertex_count, data.facet_count);
-    std::size_t              corner_offset = 0;
+    std::size_t corner_offset = 0;
     for (std::size_t facet = 0; facet < data.facet_count; ++facet) {
         const uint32_t corner_count = data.facet_vertex_counts[facet];
         if (corner_count < 3) {
@@ -189,14 +187,9 @@ public:
             return "facet corner sum does not match corner count";
         }
         for (uint32_t local = 0; local < corner_count; ++local) {
-            const uint32_t vertex = data.facet_vertex_indices[corner_offset + local];
-            if (vertex >= data.vertex_count) {
+            if (data.facet_vertex_indices[corner_offset + local] >= data.vertex_count) {
                 return "corner vertex index out of range";
             }
-            if (last_facets[vertex] == facet) {
-                return "facet with the same vertex at two corners";
-            }
-            last_facets[vertex] = facet;
         }
         corner_offset += corner_count;
     }
@@ -209,13 +202,13 @@ public:
         if ((a >= data.vertex_count) || (b >= data.vertex_count)) {
             return "edge vertex index out of range";
         }
-        if (a == b) {
-            return "edge with the same vertex at both ends";
-        }
     }
     const Element_counts counts{.vertex = data.vertex_count, .facet = data.facet_count, .corner = data.corner_count, .edge = data.edge_count};
     std::set<std::pair<std::string_view, std::string_view>> names;
     for (const Geometry_attribute_record& record : data.attributes) {
+        if (!is_known(record)) {
+            continue;
+        }
         const std::string problem = names.emplace(record.element, record.name).second
             ? find_attribute_problem(mesh_attributes, record, counts)
             : std::string{"is there twice"};
@@ -226,6 +219,125 @@ public:
     return {};
 }
 
+// Which elements of a geometry have a length or an area: build_edges() needs two different vertices at the ends of an edge.
+class Usable_elements
+{
+public:
+    explicit Usable_elements(const Geometry_flat_data& data)
+        : corners(data.corner_count, uint8_t{0})
+        , facets (data.facet_count,  uint8_t{0})
+        , edges  (data.edge_count,   uint8_t{0})
+    {
+        std::vector<std::size_t> kept; // corners of one facet that differ from the one before them, also over the end
+        std::size_t              corner_offset = 0;
+        for (std::size_t facet = 0; facet < data.facet_count; ++facet) {
+            kept.clear();
+            const std::size_t corner_end = corner_offset + data.facet_vertex_counts[facet];
+            for (std::size_t corner = corner_offset; corner < corner_end; ++corner) {
+                if (kept.empty() || (data.facet_vertex_indices[corner] != data.facet_vertex_indices[kept.back()])) {
+                    kept.push_back(corner);
+                }
+            }
+            while ((kept.size() > 1) && (data.facet_vertex_indices[kept.back()] == data.facet_vertex_indices[kept.front()])) {
+                kept.pop_back();
+            }
+            corner_offset = corner_end;
+            if (kept.size() < 3) {
+                continue;
+            }
+            facets[facet] = 1;
+            ++facet_count;
+            corner_count += kept.size();
+            for (const std::size_t corner : kept) {
+                corners[corner] = 1;
+            }
+        }
+        for (std::size_t edge = 0; edge < data.edge_count; ++edge) {
+            if (data.edge_vertex_indices[(edge * 2) + 0] != data.edge_vertex_indices[(edge * 2) + 1]) {
+                edges[edge] = 1;
+                ++edge_count;
+            }
+        }
+    }
+
+    std::vector<uint8_t> corners;
+    std::vector<uint8_t> facets;
+    std::vector<uint8_t> edges;
+    std::size_t          corner_count{0};
+    std::size_t          facet_count {0};
+    std::size_t          edge_count  {0};
+};
+
+// Keeps the items of `values`, each `item_size` long, that `usable` has.
+template <typename T>
+void keep_usable(std::vector<T>& values, const std::vector<uint8_t>& usable, const std::size_t item_size)
+{
+    std::size_t end = 0;
+    for (std::size_t item = 0; item < usable.size(); ++item) {
+        if (usable[item] == 0) {
+            continue;
+        }
+        for (std::size_t i = 0; i < item_size; ++i) {
+            values[end++] = values[(item * item_size) + i];
+        }
+    }
+    values.resize(end);
+}
+
+// The data without the elements that are not usable, and without the attributes this program does not know.
+[[nodiscard]] auto make_usable_data(const Geometry_flat_data& data, const Usable_elements& usable) -> Geometry_flat_data
+{
+    Geometry_flat_data out;
+    out.vertex_count         = data.vertex_count;
+    out.facet_count          = usable.facet_count;
+    out.corner_count         = usable.corner_count;
+    out.edge_count           = usable.edge_count;
+    out.positions            = data.positions;
+    out.facet_vertex_indices = data.facet_vertex_indices;
+    out.edge_vertex_indices  = data.edge_vertex_indices;
+    keep_usable(out.facet_vertex_indices, usable.corners, 1);
+    keep_usable(out.edge_vertex_indices,  usable.edges,   2);
+    std::size_t corner = 0;
+    for (std::size_t facet = 0; facet < data.facet_count; ++facet) {
+        uint32_t corner_count = 0;
+        for (const std::size_t corner_end = corner + data.facet_vertex_counts[facet]; corner < corner_end; ++corner) {
+            corner_count += usable.corners[corner];
+        }
+        if (usable.facets[facet] != 0) {
+            out.facet_vertex_counts.push_back(corner_count);
+        }
+    }
+    for (const Geometry_attribute_record& record : data.attributes) {
+        if (!is_known(record)) {
+            continue;
+        }
+        Geometry_attribute_record& kept      = out.attributes.emplace_back(record);
+        const std::size_t          item_size = record.dimension * record.element_size;
+        if (record.element == "facet") {
+            keep_usable(kept.bytes, usable.facets, item_size);
+            kept.item_count = usable.facet_count;
+        } else if (record.element == "corner") {
+            keep_usable(kept.bytes, usable.corners, item_size);
+            kept.item_count = usable.corner_count;
+        } else if (record.element == "edge") {
+            keep_usable(kept.bytes, usable.edges, item_size);
+            kept.item_count = usable.edge_count;
+        }
+    }
+    return out;
+}
+
+void warn_of_unknown_attributes(const Geometry_flat_data& data)
+{
+    for (const Geometry_attribute_record& record : data.attributes) {
+        if (!is_known(record)) {
+            log_geometry->warn(
+                "geometry_from_flat_data: skipping {} attribute '{}' (unknown element or element type '{}')", record.element, record.name, record.element_type
+            );
+        }
+    }
+}
+
 void restore_attributes(
     const std::string&        element,
     GEO::AttributesManager&   attributes_manager,
@@ -233,11 +345,7 @@ void restore_attributes(
 )
 {
     for (const Geometry_attribute_record& record : data.attributes) {
-        if (record.element != element) {
-            continue;
-        }
-        if (!GEO::AttributeStore::element_type_name_is_known(record.element_type)) {
-            log_geometry->warn("geometry_from_flat_data: skipping {} attribute '{}' (unknown element type '{}')", element, record.name, record.element_type);
+        if ((record.element != element) || !is_known(record)) {
             continue;
         }
         GEO::AttributeStore* const store = make_store(record).release(); // the manager owns it
@@ -325,14 +433,11 @@ auto geometry_to_flat_data(const Geometry& geometry) -> Geometry_flat_data
     return data;
 }
 
-auto geometry_from_flat_data(const Geometry_flat_data& data, Geometry& geometry) -> bool
-{
-    const std::string problem = find_flat_data_problem(data, geometry.get_attributes());
-    if (!problem.empty()) {
-        log_geometry->warn("geometry_from_flat_data: {}", problem);
-        return false;
-    }
+namespace {
 
+// data has no problem, and usable elements only
+void make_geometry(const Geometry_flat_data& data, Geometry& geometry)
+{
     // The erhe Mesh_attributes wrapper holds GEO::Attribute bindings; drop
     // them while the stores are (re)created (GEO::Attribute bindings do not
     // survive the underlying stores being destroyed and recreated).
@@ -373,9 +478,38 @@ auto geometry_from_flat_data(const Geometry_flat_data& data, Geometry& geometry)
     restore_attributes("edge",   mesh.edges        .attributes(), data);
 
     // Facet adjacency is structural / derived; reconnect deterministically.
-    mesh.facets.connect();
+    connect_facets(mesh);
 
     geometry.get_attributes().bind();
+}
+
+} // anonymous namespace
+
+auto geometry_from_flat_data(const Geometry_flat_data& data, Geometry& geometry) -> bool
+{
+    const std::string problem = find_flat_data_problem(data, geometry.get_attributes());
+    if (!problem.empty()) {
+        log_geometry->warn("geometry_from_flat_data: {}", problem);
+        return false;
+    }
+    const Usable_elements usable{data};
+    if ((usable.facet_count == 0) && (data.facet_count > 0)) {
+        log_geometry->warn("geometry_from_flat_data: no facet has 3 corners at different vertices");
+        return false;
+    }
+    warn_of_unknown_attributes(data);
+    if ((usable.corner_count == data.corner_count) && (usable.edge_count == data.edge_count)) {
+        make_geometry(data, geometry);
+        return true;
+    }
+    log_geometry->warn(
+        "geometry_from_flat_data: {} of {} corners, {} of {} facets and {} of {} edges are left out: a corner at the vertex of the one before it, "
+        "a facet that has fewer than 3 others, an edge with the same vertex at both ends",
+        data.corner_count - usable.corner_count, data.corner_count,
+        data.facet_count  - usable.facet_count,  data.facet_count,
+        data.edge_count   - usable.edge_count,   data.edge_count
+    );
+    make_geometry(make_usable_data(data, usable), geometry);
     return true;
 }
 

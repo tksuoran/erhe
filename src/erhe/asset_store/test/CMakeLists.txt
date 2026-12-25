@@ -14,6 +14,9 @@ target_link_libraries(${_target}
         GTest::gtest
 )
 
+# The SQLite of erhe_asset_store, to change a value in a file that a test makes
+target_include_directories(${_target} SYSTEM PRIVATE "${sqlite3_SOURCE_DIR}")
+
 erhe_target_settings(${_target} "erhe/tests")
 
 erhe_add_test(${_target})

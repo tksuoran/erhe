@@ -1,11 +1,15 @@
 #include "erhe_geometry/geometry.hpp"
+#include "erhe_geometry/shapes/cone.hpp"
 #include "erhe_geometry/shapes/sphere.hpp"
+#include "erhe_geometry/shapes/torus.hpp"
 
 #include <geogram/mesh/mesh.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace {
 
@@ -91,4 +95,14 @@ TEST(Sphere, scale_mesh_texture_coordinates)
         }
     }
     EXPECT_GT(corner_count, 0); // the seam and pole corners
+}
+
+// The number of parts is a product of two counts: one that no mesh can have is reported, not made.
+TEST(Shape_counts, more_parts_than_a_mesh_can_have_throw)
+{
+    GEO::Mesh mesh{3, true};
+    EXPECT_THROW(erhe::geometry::shapes::make_torus(mesh, 1.0f, 0.25f, 65536, 65536), std::length_error);
+    EXPECT_THROW(erhe::geometry::shapes::make_sphere(mesh, 1.0f, 65536, 65537), std::length_error);
+    EXPECT_THROW(erhe::geometry::shapes::make_cylinder(mesh, 0.0f, 1.0f, 1.0f, true, true, 65536, 65535), std::length_error);
+    EXPECT_EQ(mesh.vertices.nb(), 0u);
 }

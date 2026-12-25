@@ -1,4 +1,5 @@
 #include "erhe_geometry/shapes/torus.hpp"
+#include "erhe_geometry/shapes/grid_count.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_profile/profile.hpp"
 
@@ -36,7 +37,7 @@ public:
         // TODO Make this default, used whan not present, to avoid having to set here?
         const GEO::vec2f anisotropic_no_texcoord{1.0f, 0.0f}; // all of torus
 
-        GEO::index_t vertex = mesh.vertices.create_vertices(major_axis_steps * minor_axis_steps);
+        GEO::index_t vertex = mesh.vertices.create_vertices(get_grid_count(major_axis_steps, minor_axis_steps));
         for (int major = 0; major < major_axis_steps; ++major) {
             const auto rel_major = static_cast<float>(major) / static_cast<float>(major_axis_steps);
             for (int minor = 0; minor < minor_axis_steps; ++minor) {
@@ -50,7 +51,7 @@ public:
         GEO::index_t facet = 0;
         {
             ERHE_PROFILE_SCOPE("Torus_builder create_quads");
-            facet = mesh.facets.create_quads(major_axis_steps * minor_axis_steps);
+            facet = mesh.facets.create_quads(get_grid_count(major_axis_steps, minor_axis_steps));
         }
         for (int major = 0; major < major_axis_steps; ++major) {
             const int  next_major         = (major + 1);

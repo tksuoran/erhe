@@ -174,6 +174,26 @@ TEST(DISABLED_Pvs_database, transform_hash_is_fnv1a_over_the_float_bits)
     EXPECT_NE(erhe::scene::compute_pvs_transform_hash(changed.world_transform, changed.world_bounds), column.transform_hash);
 }
 
+TEST(Pvs_header, counts_that_no_index_can_name_do_not_wrap)
+{
+    erhe::scene::Pvs_header header{};
+    for (const uint32_t count : {1u, 4u, 5u, 8u, 9u}) {
+        header.cell_counts = glm::uvec3{count, 1u, 2u};
+        EXPECT_EQ(header.get_cell_count(), count * 2u);
+        EXPECT_EQ(header.get_page_dims(), glm::uvec3((count + 3u) / 4u, 1u, 1u)) << count;
+    }
+    // Rounded up in 32 bits this is a grid without pages
+    header.cell_counts = glm::uvec3{0xfffffffeu, 1u, 1u};
+    EXPECT_EQ(header.get_cell_count(), 0xfffffffeu);
+    EXPECT_EQ(header.get_page_dims().x, 0x40000000u);
+    EXPECT_NE(erhe::scene::Pvs_database::validate(header, {}, {}, {}), std::string{});
+    for (const glm::uvec3& counts : {glm::uvec3{0xffffffffu, 1u, 1u}, glm::uvec3{0x10000u, 0x10000u, 1u}, glm::uvec3{0x1000000u, 0x1000000u, 0x10000u}, glm::uvec3{0u, 1u, 1u}}) {
+        header.cell_counts = counts;
+        EXPECT_EQ(header.get_cell_count(), 0u);
+        EXPECT_NE(erhe::scene::Pvs_database::validate(header, {}, {}, {}), std::string{});
+    }
+}
+
 TEST(DISABLED_Pvs_database, validate_rejects_inconsistent_data)
 {
     // 2 x 1 x 1 cells, page size 1: two pages, page 1 not stored.

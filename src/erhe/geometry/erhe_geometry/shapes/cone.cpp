@@ -1,6 +1,7 @@
 // #define SPDLOG_ACTIVE_LEVEL SPDLOG_LEVEL_TRACE
 
 #include "erhe_geometry/shapes/cone.hpp"
+#include "erhe_geometry/shapes/grid_count.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -93,7 +94,7 @@ public:
         const int vertex_extent_1           = stack_non_singular_top - stack_non_singular_bottom + 1;
         const int vertex_extent_2           = slice_count;
         const int tip_vertex_count          = (bottom_singular ? 1 : 0) + (top_singular ? 1 : 0);
-        const int vertex_count              = vertex_extent_1 * vertex_extent_2 + tip_vertex_count;
+        const int vertex_count              = get_grid_count(vertex_extent_1, vertex_extent_2) + tip_vertex_count;
         
         GEO::index_t vertex = mesh.vertices.create_vertices(vertex_count);
         for (int stack = stack_non_singular_bottom; stack <= stack_non_singular_top; ++stack) {
@@ -175,7 +176,7 @@ public:
         {
             int quad_extent_1 = stack_non_singular_top - stack_non_singular_bottom;
             int quad_extent_2 = slice_count;
-            int quad_count    = quad_extent_1 * quad_extent_2;
+            int quad_count    = get_grid_count(quad_extent_1, quad_extent_2);
             const GEO::index_t facet_start = mesh.facets.create_quads(quad_count);
             const GEO::index_t facet_end   = facet_start + quad_count;
             GEO::index_t       facet       = facet_start;

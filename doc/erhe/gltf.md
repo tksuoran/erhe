@@ -263,7 +263,7 @@ keep their index: only what refers to them changes.
 | child or scene root that is not in the file | the reference is left out |
 | node named by two parents, by itself or in a loop, or as a child and as a root | placed once, the other references are left out |
 | buffer view outside its buffer (the bytes there are, not only `byteLength`) | everything that reads it is left out |
-| accessor outside its view, with a stride below its element size, or with more than 1048576 elements and no view; sparse data outside its views | everything that reads it is left out |
+| accessor outside its view (also the start of one without elements), with a stride below its element size (a stride of 0 is none: the elements are tightly packed), or with more than 1048576 elements and no view; sparse data outside its views | everything that reads it is left out |
 | primitive without `POSITION`, with unusable indices or with an attribute that cannot be read | the primitive is left out |
 | primitive with a position that is not finite | the primitive is left out (found when its data is read) |
 | `ERHE_geometry` that names unusable accessors or views, or whose data is no mesh (`doc/erhe/geometry.md` "Flat data") | its triangles are read instead |
@@ -273,10 +273,9 @@ keep their index: only what refers to them changes.
 | animation channel of a sampler or node that is not in the file; sampler with unusable accessors or a key time that is not finite | the channels are left out |
 | `EXT_mesh_gpu_instancing` with unusable attributes | the mesh is placed once |
 
-The depth limit exists because the importer and the scene walk the node tree
-recursively, on worker threads with a stack of 512 KB on macOS. In a debug
-build 500 levels fit there; `parse_node()` keeps its own frame small for this
-reason.
+The depth limit exists because parts of the scene walk the node tree
+recursively, on worker threads with a stack of 512 KB on macOS. `parse_node()`
+is a loop and needs no stack for a level.
 
 `test_gltf_check.cpp` has a case for each kind: one value changed in a
 document that loads.

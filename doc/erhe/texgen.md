@@ -129,7 +129,11 @@ with no std140 array-uniform layout or per-frame array upload.
   and pathologically deep chains are broken by an active-path guard / depth cap
   (256): the offending re-entry yields a `/* (error: cycle) */` (or
   `max depth`) zero-literal of the expected type so composition always
-  terminates and still assembles textually.
+  terminates and still assembles textually. A default expression that samples
+  its own input stops at the same depth.
+- Values that name parameters are searched again after they are replaced. One
+  composition makes at most 2^20 replacements over 4 GB of searched text;
+  beyond that each text is `(error: too many replacements)`.
 - `instance` -- substituted once per composition with the node's variables
   (`$name` -> `o{id}`, parameters as in `code`) and appended to the defs after
   the node's input helper functions. A connected input referenced in it

@@ -120,6 +120,8 @@ erhe_target_sources_grouped(
 
     erhe_geometry/shapes/box.cpp
     erhe_geometry/shapes/box.hpp
+    erhe_geometry/shapes/grid_count.cpp
+    erhe_geometry/shapes/grid_count.hpp
     erhe_geometry/shapes/capsule.cpp
     erhe_geometry/shapes/capsule.hpp
     erhe_geometry/shapes/cone.cpp

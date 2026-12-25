@@ -86,12 +86,6 @@ namespace {
     return (column_count + 31) / 32;
 }
 
-[[nodiscard]] auto get_page_dims_for(const Pvs_header& header) -> glm::uvec3
-{
-    const uint32_t page_size = header.page_size;
-    return (header.cell_counts + glm::uvec3{page_size - 1u}) / page_size;
-}
-
 // The mask of the padding bits of a cell's last word (bits past the last
 // column), 0 when the column count is a multiple of 32.
 [[nodiscard]] auto get_padding_mask(const std::size_t column_count) -> uint32_t
@@ -104,6 +98,23 @@ namespace {
 }
 
 } // anonymous namespace
+
+auto Pvs_header::get_cell_count() const -> uint32_t
+{
+    uint64_t count = 1;
+    for (int axis = 0; axis < 3; ++axis) {
+        count *= cell_counts[axis]; // below 2^32 before each step
+        if (count >= 0xffffffffull) {
+            return 0;
+        }
+    }
+    return static_cast<uint32_t>(count);
+}
+
+auto Pvs_header::get_page_dims() const -> glm::uvec3
+{
+    return ((cell_counts - glm::uvec3{1u}) / page_size) + glm::uvec3{1u}; // adding page_size - 1 could wrap
+}
 
 auto Pvs_database::validate(
     const Pvs_header&                     header,
@@ -133,11 +144,7 @@ auto Pvs_database::validate(
     if ((header.page_size == 0) || (header.page_size > Pvs_header::max_page_size)) {
         return fmt::format("page size {} is not 1 to {}", header.page_size, Pvs_header::max_page_size);
     }
-    const uint64_t cell_count =
-        static_cast<uint64_t>(header.cell_counts.x) *
-        static_cast<uint64_t>(header.cell_counts.y) *
-        static_cast<uint64_t>(header.cell_counts.z);
-    if (cell_count >= 0xffffffffull) {
+    if (header.get_cell_count() == 0) {
         return "too many cells";
     }
     if (columns.size() >= static_cast<std::size_t>(untracked_column)) {
@@ -160,7 +167,7 @@ auto Pvs_database::validate(
         }
     }
 
-    const glm::uvec3  page_dims      = get_page_dims_for(header);
+    const glm::uvec3  page_dims      = header.get_page_dims();
     const uint64_t    page_count     = static_cast<uint64_t>(page_dims.x) * page_dims.y * page_dims.z;
     if (pages.size() != page_count) {
         return fmt::format("page table has {} entries, the grid has {} pages", pages.size(), page_count);
@@ -285,7 +292,7 @@ auto Pvs_database::get_words_per_page() const -> uint32_t
 
 auto Pvs_database::get_page_dims() const -> glm::uvec3
 {
-    return get_page_dims_for(m_header);
+    return m_header.get_page_dims();
 }
 
 auto Pvs_database::get_page_count() const -> uint32_t

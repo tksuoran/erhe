@@ -442,6 +442,10 @@ public:
 
 [[nodiscard]] auto validate_mesh_structure(const GEO::Mesh& mesh) -> Mesh_structure_check;
 
+// GEO::MeshFacets::connect() of every facet, also for a mesh with a facet that comes back to one of its vertices (the seam
+// of a polygon with a hole): Geogram connects such a mesh in a release build and asserts in a debug build.
+void connect_facets(GEO::Mesh& mesh);
+
 // Copies the mesh with every attribute, custom and integer ones too, and transforms the positions and the attributes
 // of Mesh_attributes that have a Transform_mode. The source may be the destination.
 void transform_mesh(

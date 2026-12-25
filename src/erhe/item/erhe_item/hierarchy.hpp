@@ -128,7 +128,8 @@ public:
     void adopt_orphan_children          ();
     void set_depth_recursive            (std::size_t depth);
     void hierarchy_sanity_check         (bool destruction_in_progress = false) const;
-    void sanity_check_root_path         (const Hierarchy* node) const;
+    void item_sanity_check              (bool destruction_in_progress, std::vector<const Hierarchy*>& out_children) const;
+    void sanity_check_root_path         () const;
     void trace                          ();
 
     template <std::invocable<Hierarchy&> F>

@@ -80,6 +80,11 @@ public:
     uint32_t            page_size            {4}; // cells per page axis, 1 to max_page_size
     Pvs_bake_parameters bake_parameters;
     float               bake_duration_seconds{0.0f};
+
+    // The counts of a file can be any numbers: 0 cells when the grid has more than a cell index can name.
+    [[nodiscard]] auto get_cell_count() const -> uint32_t;
+    // ceil(cell_counts / page_size) per axis; for a grid with cells and pages.
+    [[nodiscard]] auto get_page_dims () const -> glm::uvec3;
 };
 
 // One baked entry: its identity (the mesh node's glTF uid and the mesh

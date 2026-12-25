@@ -5938,11 +5938,7 @@ public:
             }
         }
 
-        const uint64_t cell_count =
-            static_cast<uint64_t>(header.cell_counts.x) *
-            static_cast<uint64_t>(header.cell_counts.y) *
-            static_cast<uint64_t>(header.cell_counts.z);
-        if ((cell_count == 0) || (cell_count >= 0xffffffffull)) {
+        if (header.get_cell_count() == 0) {
             return "cell count out of range";
         }
         if (
@@ -5990,7 +5986,7 @@ public:
             std::memcpy(&columns[i].transform_hash,        record + (18 * sizeof(float)), sizeof(uint64_t));
         }
 
-        const glm::uvec3 page_dims  = (header.cell_counts + glm::uvec3{header.page_size - 1u}) / header.page_size;
+        const glm::uvec3 page_dims  = header.get_page_dims();
         const uint64_t   page_count = static_cast<uint64_t>(page_dims.x) * page_dims.y * page_dims.z;
         std::span<const std::byte> page_bytes;
         reason = get_view_bytes("pages", static_cast<std::size_t>(page_count) * sizeof(erhe::scene::Pvs_page_entry), page_bytes);
@@ -6826,14 +6822,30 @@ private:
         return prim;
     }
 
-    // Recurses to c_max_node_depth on the stack of a worker thread: what a node needs is in the functions it calls.
-    void parse_node(const std::size_t node_index, const std::shared_ptr<erhe::Hierarchy>& parent)
+    class Open_node
     {
-        const std::shared_ptr<erhe::Hierarchy> prim = make_node_prim(node_index, parent);
-        for (const std::size_t child_index : m_asset->nodes[node_index].children) {
-            parse_node(child_index, prim);
+    public:
+        std::size_t                      node_index;
+        std::shared_ptr<erhe::Hierarchy> prim;
+        std::size_t                      next_child{0};
+    };
+
+    // The node and everything below it, depth first. A loop, since this runs on the small stack of a worker thread.
+    void parse_node(const std::size_t root_index, const std::shared_ptr<erhe::Hierarchy>& parent)
+    {
+        std::vector<Open_node> open_nodes;
+        open_nodes.push_back(Open_node{.node_index = root_index, .prim = make_node_prim(root_index, parent)});
+        while (!open_nodes.empty()) {
+            Open_node&  node     = open_nodes.back();
+            const auto& children = m_asset->nodes[node.node_index].children;
+            if (node.next_child < children.size()) {
+                const std::size_t child_index = children[node.next_child++];
+                open_nodes.push_back(Open_node{.node_index = child_index, .prim = make_node_prim(child_index, node.prim)});
+            } else {
+                add_node_prims(node.node_index);
+                open_nodes.pop_back();
+            }
         }
-        add_node_prims(node_index);
     }
 
     [[nodiscard]] auto clone_mesh(const std::size_t mesh_index, const std::string& name) -> std::shared_ptr<erhe::scene::Mesh>

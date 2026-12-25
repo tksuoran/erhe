@@ -108,6 +108,9 @@ container; scenes, glTF and the item formats belong to its callers.
   item, `meta` and `info` left empty, in key order: one sequential read of
   the item table),
   `get_item_count()`, `get_database_size()` (page count times page size).
+  An item that states a payload larger than the whole file is reported and
+  not returned, so a caller can allocate `payload_size` bytes; a size that is
+  not the one of the payload makes `read_payload()` and `copy_item_from()` fail.
 - Records: `get_record(name)`, `get_source_record()`,
   `get_prepared_path(target)` (R2.3), `get_prepared_scene()`,
   `get_stored_format_version()`.

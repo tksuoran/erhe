@@ -1,4 +1,5 @@
 #include "erhe_geometry/shapes/sphere.hpp"
+#include "erhe_geometry/shapes/grid_count.hpp"
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_verify/verify.hpp"
@@ -46,7 +47,7 @@ public:
         const GEO::vec2f non_anisotropic        {0.0f, 0.0f}; // Used on tips
         const GEO::vec2f anisotropic_no_texcoord{1.0f, 0.0f}; // Used on lateral surface
 
-        GEO::index_t vertex = mesh.vertices.create_vertices((stack_count - 1) * slice_count + 2);
+        GEO::index_t vertex = mesh.vertices.create_vertices(get_grid_count(stack_count - 1, slice_count) + 2);
         for (int stack = 1; stack < stack_count; ++stack) {
             const scalar rel_stack = static_cast<scalar>(stack) / static_cast<scalar>(stack_count);
             for (int slice = 0; slice < slice_count; ++slice) {
@@ -94,7 +95,7 @@ public:
         }
 
         // Middle quads, bottom up
-        facet = mesh.facets.create_quads((stack_count - 2) * slice_count);
+        facet = mesh.facets.create_quads(get_grid_count(stack_count - 2, slice_count));
         for (int stack = 1; stack < (stack_count - 1); ++stack) {
             const scalar rel_stack_centroid = (static_cast<scalar>(stack) + scalar{0.5}) / static_cast<scalar>(stack_count);
 

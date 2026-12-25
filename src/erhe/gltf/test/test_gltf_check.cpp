@@ -505,6 +505,53 @@ TEST(Gltf_check, a_stored_geometry_that_cannot_be_read_gives_its_triangles)
     }
 }
 
+TEST(Gltf_check, an_offset_outside_the_view_is_named_also_for_no_elements)
+{
+    constexpr std::string_view c_no_primitive = "nodes 9 primitives 0 material 0 skin 1 copies 2 channels 2 images 1 variants 0";
+    class Case
+    {
+    public:
+        std::string_view from;
+        std::string_view to;
+        std::string_view summary;
+        std::string_view message;
+    };
+    for (const Case& test_case : {
+        Case{R"({"bufferView":1,"componentType":5125,"count":3)", R"({"bufferView":1,"byteOffset":4000,"componentType":5125,"count":0)", c_no_primitive, "accessor 1 starts at 4000, bufferView 1 has 12 bytes"},
+        Case{R"({"bufferView":3,"componentType":5126,"count":2)", R"({"bufferView":3,"byteOffset":4000,"componentType":5126,"count":0)", c_no_channel,   "accessor 3 starts at 4000, bufferView 3 has 8 bytes"}
+    }) {
+        const Loaded loaded{replace(c_document, test_case.from, test_case.to), Binary{}};
+        EXPECT_TRUE(loaded.data.errors.empty());
+        EXPECT_EQ(loaded.summary(), test_case.summary);
+        EXPECT_NE(loaded.log.find(test_case.message), std::string::npos) << loaded.log;
+    }
+    // The output of the animation, which the instances of node 8 read too.
+    const Loaded output{replace(c_document, R"({"bufferView":4,"componentType":5126,"count":2)", R"({"bufferView":4,"byteOffset":4000,"componentType":5126,"count":0)"), Binary{}};
+    EXPECT_NE(output.log.find("animation 0 'walk' sampler 0: accessor 4 starts at 4000, bufferView 4 has 24 bytes"), std::string::npos) << output.log;
+
+    const std::string json = replace(
+        with_geometry("5"),
+        R"({"bufferView":5,"componentType":5125,"count":1,)",
+        R"({"bufferView":5,"byteOffset":4000,"componentType":5125,"count":0,)"
+    );
+    const Loaded stored{json, Binary{}};
+    EXPECT_EQ(count_facets(stored), 0u);
+    EXPECT_NE(stored.log.find("facet_vertex_counts: accessor 5 starts at 4000"), std::string::npos) << stored.log;
+}
+
+TEST(Gltf_check, a_stride_of_zero_is_no_stride)
+{
+    const Loaded loaded{replace(c_document, R"("byteOffset":0,"byteLength":36)", R"("byteOffset":0,"byteLength":36,"byteStride":0)"), Binary{}};
+    EXPECT_EQ(loaded.summary(), c_complete);
+    EXPECT_EQ(loaded.log, "");
+    const std::shared_ptr<erhe::primitive::Primitive>& primitive = loaded.data.meshes.front()->get_primitives().front().primitive;
+    ASSERT_TRUE(primitive && primitive->render_shape);
+    const std::shared_ptr<erhe::geometry::Geometry>& geometry = primitive->render_shape->get_geometry();
+    ASSERT_TRUE(geometry);
+    EXPECT_EQ(geometry->get_mesh().vertices.nb(), 3u); // three different positions
+    EXPECT_EQ(geometry->get_mesh().facets.nb(),   1u);
+}
+
 TEST(Gltf_check, a_document_in_memory_whose_buffer_is_elsewhere_is_refused)
 {
     const std::string  json = replace(c_document, R"({"byteLength":216})", R"({"byteLength":216,"uri":"missing.bin"})");

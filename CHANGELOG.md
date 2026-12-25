@@ -10,7 +10,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::geometry`: `connect_facets()` connects the facets of a mesh, also when a facet comes back to a vertex (`doc/erhe/geometry.md` "Flat data").
 - `erhe::file`: `report_newer_file()` tells the user that a file is of a newer version of the program; `erhe::codegen`: `load_config()` reads such a file and `save_config()` leaves it as it is (`doc/erhe/codegen.md` "Damaged configuration files").
+- `erhe::geometry`: `shapes/grid_count.hpp`: `get_grid_count()` is the size of a grid of vertices or quads; Torus, Sphere and Cone throw `std::length_error` for more parts than a mesh can have.
+- `erhe::scene`: `Pvs_header::get_cell_count()` and `get_page_dims()` are the sizes of the grid that a header states.
 - `erhe::codegen`: `load_and_repair_config()` loads a configuration file that the program also writes and saves it once when it was damaged or of an older version (`doc/erhe/codegen.md` "Damaged configuration files").
 - `erhe::primitive`: `c_max_joint_count` is the number of joints a mesh can name; joint boxes leave out an index above it.
 - `erhe::scene_renderer`: `Indirect_light_binding` holds the lightmap and probe field textures of a render, and `Base_render_parameters::indirect_light` points at it; `has_lightmap()` and `has_ddgi()` read it.
@@ -62,6 +65,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::usd`: `load_usd()` and `convert_stage()` report what the reading of a file throws as `Usd_load_result::error`; sizes, sample times and stage units that are not usable are left out with a warning (`doc/erhe/usd.md` "Import").
 - `erhe::graphics`: `Image_loader` and `parse_ktx2()` refuse a KTX2 or DDS image wider or higher than 16384 texels and a PNG or JPEG image above 65535, one with more levels than its full mip chain, and a KTX2 file with layers, faces or depth; `write_ktx2_raw_blocks()` refuses the same.
 - `erhe::dataformat`: `convert()` reads scaled, 16 bit float, packed 1010102 and packed 111110 sources, and takes the nearest end of a 32 bit integer range for a float outside it.
 - `erhe::file`: `write_file_via_temp()`, `write_files_via_temp()` and `replace_file_with_temp()` put the new file on the disk before the rename, so a power cut leaves the old or the new one. On Windows a rename onto a file that another program holds open is tried again for up to 310 ms.

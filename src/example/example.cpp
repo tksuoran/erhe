@@ -429,7 +429,7 @@ public:
         };
 
         m_scene.update_node_transforms();
-        m_joint_poses.capture(m_gltf_data.skins);
+        m_joint_poses.capture(m_scene.get_skins()); // Gltf_data::skins has null for a skin that was left out
 
         // Once per frame, before the frame's first bind: publishes the copy
         // and heap this frame binds.
