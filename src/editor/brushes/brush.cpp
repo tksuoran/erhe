@@ -388,7 +388,7 @@ void Brush::replace_primitive(
 
     // The other scales are copies of the geometry from before the edit.
     std::erase_if(m_scaled_entries, [](const Scaled& scaled) {
-        const long own_uses = 1 + std::count(scaled.part_primitives.begin(), scaled.part_primitives.end(), scaled.primitive);
+        const std::ptrdiff_t own_uses = 1 + std::count(scaled.part_primitives.begin(), scaled.part_primitives.end(), scaled.primitive);
         return (scaled.scale_key == c_outdated_scale_key) && (scaled.part_primitives.size() == 1) && (scaled.primitive.use_count() <= own_uses);
     });
     for (Scaled& scaled : m_scaled_entries) {
