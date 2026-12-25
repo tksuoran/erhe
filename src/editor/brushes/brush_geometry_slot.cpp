@@ -88,31 +88,33 @@ void Brush_geometry_slot::prepare_locked(std::unique_lock<std::mutex>& lock, con
     lock.unlock();
 
     std::shared_ptr<erhe::geometry::Geometry> geometry;
+    bool                                      geometry_ok{false};
     try {
         if (generator) {
             geometry = generator();
+        }
+        geometry_ok = geometry && (geometry->get_mesh().facets.nb() > 0);
+        lock.lock();
+        if (geometry_ok && m_prepared_callback) {
+            m_prepared_callback(*geometry);
         }
     } catch (...) {
         // The state machine must not be left in `preparing`: every waiter on
         // the condition variable would block forever. Mark the slot `failed`,
         // wake the waiters and let the exception continue to the caller.
-        lock.lock();
+        if (!lock.owns_lock()) {
+            lock.lock();
+        }
         m_state     = Brush_geometry_state::failed;
         m_generator = {};
         m_condition_variable.notify_all();
         throw;
     }
 
-    const bool geometry_ok = geometry && (geometry->get_mesh().facets.nb() > 0);
-
-    lock.lock();
     m_generator = {};
     if (geometry_ok) {
         m_geometry = geometry;
-        if (m_prepared_callback) {
-            m_prepared_callback(*geometry);
-        }
-        m_state = Brush_geometry_state::ready;
+        m_state    = Brush_geometry_state::ready;
     } else {
         m_geometry.reset();
         m_state = Brush_geometry_state::failed;

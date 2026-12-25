@@ -439,6 +439,9 @@ void Bvh_scene::build_tlas(Tlas_build_task& task)
     } catch (const std::exception& e) {
         log_scene->error("scene BVH build failed: {}", e.what());
         task.failed = true;
+    } catch (...) {
+        log_scene->error("scene BVH build failed: an exception of an unknown type");
+        task.failed = true;
     }
     task.done.store(true, std::memory_order_release);
 }

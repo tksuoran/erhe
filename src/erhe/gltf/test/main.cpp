@@ -10,6 +10,7 @@
 #include "erhe_property/property_log.hpp"
 #include "erhe_raytrace/raytrace_log.hpp"
 #include "erhe_scene/scene_log.hpp"
+#include "erhe_task/task_log.hpp"
 
 #include <geogram/basic/command_line.h>
 #include <geogram/basic/command_line_args.h>
@@ -33,6 +34,7 @@ int main(int argc, char** argv)
     erhe::primitive::initialize_logging();
     erhe::scene::initialize_logging();
     erhe::gltf::initialize_logging();
+    erhe::task::initialize_logging();
 
     // As the editor does (editor.cpp "initialize geogram"): Geometry
     // processing (colocate's nearest neighbor search) reads the "algo"
