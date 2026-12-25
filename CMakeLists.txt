@@ -148,6 +148,12 @@ else ()
     message(FATAL_ERROR "OS not supported ${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
 endif ()
 
+if (MSVC)
+    # The 8 MB of a main thread on macOS and Linux. The Windows default of 1 MB does not hold
+    # a deep texture graph composition in a Debug build (doc/erhe/texgen.md).
+    add_link_options("/STACK:8388608")
+endif ()
+
 # On Android, force a known-good subset of options. OpenGL is desktop-only,
 # Embree is x86-only, and mimalloc / jemalloc / Tracy are not yet ported.
 #
