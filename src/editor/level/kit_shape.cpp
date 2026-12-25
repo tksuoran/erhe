@@ -427,8 +427,8 @@ auto Kit_parameter_values::validate() const -> std::string
         const Kit_parameter_value& value     = m_values[i];
         switch (parameter.type) {
             case Kit_parameter_type::float_value: {
-                // L23: the declared range is where the UI's drags run, not a limit: any value of the range's sign that limit_kit_value() keeps is
-                // taken (a range starting above zero takes any positive value, one starting at zero any non-negative one).
+                // L23 (doc/plans/level_kit_connections.md): the declared range is where the UI's drags run; the limits are
+                // the range's sign and 100 times the range (limit_kit_value()).
                 const float v = value.float_value;
                 const bool  positive     = (parameter.float_min > 0.0f);
                 const bool  non_negative = (parameter.float_min >= 0.0f);

@@ -25,7 +25,7 @@ class Window_layout:
         self.column_fraction = self.COLUMN_FRACTION
         self.undeclared = []
         try:
-            self.raw_call("set_window_layout", {"placements": [{"window": "\x00"}]})
+            self.raw_call("set_window_layout", {"placements": [{"window": "(no such window)"}]})
             titles = []
         except RuntimeError as error:
             titles = json.loads(str(error).split("failed: ", 1)[1])["titles"]

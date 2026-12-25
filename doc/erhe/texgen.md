@@ -133,7 +133,9 @@ with no std140 array-uniform layout or per-frame array upload.
   its own input stops at the same depth.
 - Values that name parameters are searched again after they are replaced. One
   composition makes at most 2^20 replacements over 4 GB of searched text;
-  beyond that each text is `(error: too many replacements)`.
+  beyond that each text is `(error: too many replacements)`, which
+  the editor refuses to compile. The largest of 243 Material Maker graphs makes
+  9654 replacements over 1 MB, the most searched text is 3 MB.
 - `instance` -- substituted once per composition with the node's variables
   (`$name` -> `o{id}`, parameters as in `code`) and appended to the defs after
   the node's input helper functions. A connected input referenced in it

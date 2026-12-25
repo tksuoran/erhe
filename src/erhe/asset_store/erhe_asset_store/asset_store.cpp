@@ -584,6 +584,14 @@ private:
     return (payload_size >= 0) && (payload_size <= max_payload_size);
 }
 
+// A size a caller may allocate without a look at the size of the file, which costs two statements.
+constexpr sqlite3_int64 c_unquestioned_payload_size = 1024 * 1024;
+
+[[nodiscard]] auto is_payload_size_possible(Connection& connection, const sqlite3_int64 payload_size) -> bool
+{
+    return ((payload_size >= 0) && (payload_size <= c_unquestioned_payload_size)) || is_in_range(payload_size, get_max_payload_size(connection));
+}
+
 auto open_writer(Asset_store_impl& impl, std::string& out_error) -> bool
 {
     const bool wal = (impl.mode == Open_mode::editor_read_write);
@@ -817,7 +825,7 @@ auto Asset_store::get_info(const Key& key) const -> std::optional<Item_info>
         log_asset_store->error("Item {} in '{}' has an unknown kind", key.to_hex(), erhe::file::to_string(m_impl->path));
         return {};
     }
-    if (!is_in_range(sqlite3_column_int64(statement, 5), get_max_payload_size(lease.connection()))) {
+    if (!is_payload_size_possible(lease.connection(), sqlite3_column_int64(statement, 5))) {
         log_asset_store->error("Item {} in '{}' states a payload of {} bytes, which the file does not have", key.to_hex(), erhe::file::to_string(m_impl->path), sqlite3_column_int64(statement, 5));
         return {};
     }
