@@ -76,7 +76,7 @@ public:
     void unbind           (Command_buffer& command_buffer);
 
 private:
-    erhe::utility::pimpl_ptr<Texture_heap_impl, 512, 16> m_impl;
+    erhe::utility::Pimpl_ptr<Texture_heap_impl, 512, 16> m_impl;
 };
 
 } // namespace erhe::graphics

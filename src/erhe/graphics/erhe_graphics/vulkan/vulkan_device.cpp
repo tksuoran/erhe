@@ -892,13 +892,13 @@ auto Device_impl::choose_physical_device(
         return false;
     }
 
-    m_ray_tracing_blocked_by_capture_layer = is_ray_tracing_blocked_by_capture_layer(
+    m_info.workaround_device_address_memory_faults_under_capture = is_ray_tracing_blocked_by_capture_layer(
         m_vulkan_physical_device, m_graphics_config.renderdoc_capture_support
     );
     if (m_graphics_config.vulkan.disable_ray_tracing) {
         log_context->info("GPU ray tracing disabled via erhe_graphics.json vulkan.disable_ray_tracing");
     }
-    if (m_ray_tracing_blocked_by_capture_layer) {
+    if (m_info.workaround_device_address_memory_faults_under_capture) {
         log_context->info(
             "GPU ray tracing disabled: RenderDoc capture is enabled on an AMD Windows driver, where "
             "device address memory allocations fault under capture. Disable renderdoc_capture_support "
@@ -907,7 +907,7 @@ auto Device_impl::choose_physical_device(
     }
     const bool disable_ray_tracing =
         m_graphics_config.vulkan.disable_ray_tracing ||
-        m_ray_tracing_blocked_by_capture_layer;
+        m_info.workaround_device_address_memory_faults_under_capture;
 
     const bool headless = (surface_impl == nullptr) || surface_impl->is_headless();
     query_device_extensions(m_vulkan_physical_device, m_device_extensions, &device_extensions_c_str, headless, disable_ray_tracing, m_present_timing_use);

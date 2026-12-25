@@ -86,6 +86,6 @@ A height every layer shares cancels out of any symmetric rule, so the layers are
 - External: glm
 
 ## Notes
-- Most functions in `math_util.hpp` are templated on `float`/`double` via a `vector_types<T>` trait.
+- Most functions in `math_util.hpp` are templated on `float`/`double` via a `Vector_types<T>` trait.
 - `Input_axis` supports both linear and multiplicative damping modes.
 - The unproject/project functions follow OpenGL conventions (configurable depth range).

@@ -10,7 +10,7 @@ Small standalone utility classes and functions used across the erhe codebase: me
 - `String_pool` -- Singleton thread-safe string interning pool using `unordered_set<string>` with transparent hashing. Accessed via `String_pool::instance().intern(sv)`.
 - `Thread_roles` -- Process-wide thread roles (main thread, render thread) and one `Frame_phase` per role (`none`, `m1_overlap`, `m2_prepare`, `r_render`; the editor's frame phases are described in `doc/editor/editor.md` "Frame phases and the render thread"): the main phase and the render phase. The calling role is the render role on a dedicated render thread (render thread set and different from the main thread) and the main role on every other thread; in inline mode (render thread == main thread) the main thread holds both roles and writes both phases. Static functions only; plain storage without locks: the ids are set once before other threads read them, and each phase is written and read by one thread only. Libraries call its asserts at their thread-ownership choke points; an application that never sets the roles (tests, examples) gets no-op asserts.
 - `Seeded_random` -- The random numbers of a seed (splitmix64 over it and an optional stream): the same bits on every platform. `skip(count)` goes past draws in constant time, and `get_stream(name)` is the stream of a name.
-- `pimpl_ptr<T, Size, Align>` -- Fixed-size, stack-allocated pimpl holder. Stores `T` in an internal `std::byte[Size]` buffer using placement new. Supports copy, move, and swap. Avoids heap allocation for pimpl patterns.
+- `Pimpl_ptr<T, Size, Align>` -- Fixed-size, stack-allocated pimpl holder. Stores `T` in an internal `std::byte[Size]` buffer using placement new. Supports copy, move, and swap. Avoids heap allocation for pimpl patterns.
 
 ## Public API
 - `align_offset_power_of_two(offset, alignment)` -- Aligns offset up to power-of-two boundary.
@@ -30,5 +30,5 @@ Small standalone utility classes and functions used across the erhe codebase: me
 
 ## Notes
 - `Debug_label` is used extensively throughout erhe for naming GPU objects, render graph nodes, and other resources without runtime string allocation overhead.
-- `pimpl_ptr` requires the user to specify the exact `Size` and `Align` at compile time; a size mismatch will cause undefined behavior.
+- `Pimpl_ptr` requires the user to specify the exact `Size` and `Align` at compile time; a size mismatch will cause undefined behavior.
 - This library has no external dependencies beyond the standard library and erhe::verify.

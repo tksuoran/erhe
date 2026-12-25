@@ -155,7 +155,7 @@ public:
 
 private:
 
-    struct ft_char
+    struct Font_char
     {
         // The quad in the atlas, outline included.
         int width    {0};
@@ -176,7 +176,7 @@ private:
 
     std::map<uint32_t, size_t> m_glyph_to_char;
 
-    ft_char               m_chars_256[256];
+    Font_char              m_chars_256[256];
     std::string           m_chars;
     std::filesystem::path m_path;
 
