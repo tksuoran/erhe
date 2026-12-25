@@ -256,4 +256,30 @@ auto extract_archive(
     return {};
 }
 
+auto move_into_directory(const std::filesystem::path& from, const std::filesystem::path& to) -> std::string
+{
+    std::error_code error_code;
+    const std::vector<std::filesystem::directory_entry> entries = erhe::file::list_directory(from, error_code);
+    if (error_code) {
+        return fmt::format("cannot read {}: {}", erhe::file::to_string(from), error_code.message());
+    }
+    for (const std::filesystem::directory_entry& entry : entries) {
+        const std::filesystem::path destination = to / entry.path().filename();
+        if (std::filesystem::exists(destination, error_code)) {
+            return fmt::format("{} exists already; remove it to fetch again", erhe::file::to_string(destination));
+        }
+        if (error_code) {
+            return fmt::format("cannot read {}: {}", erhe::file::to_string(destination), error_code.message());
+        }
+    }
+    for (const std::filesystem::directory_entry& entry : entries) {
+        const std::filesystem::path destination = to / entry.path().filename();
+        std::filesystem::rename(entry.path(), destination, error_code);
+        if (error_code) {
+            return fmt::format("cannot move {} to {}: {}", erhe::file::to_string(entry.path()), erhe::file::to_string(destination), error_code.message());
+        }
+    }
+    return {};
+}
+
 }

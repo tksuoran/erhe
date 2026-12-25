@@ -384,33 +384,7 @@ auto Asset_fetch::fetch_to_root(const Asset_fetch_source& source, const std::fil
         }
     }
     if (error.empty()) {
-        std::vector<std::filesystem::path> top_level_entries;
-        for (const std::filesystem::directory_entry& entry : erhe::file::list_directory(extract_directory, error_code)) {
-            top_level_entries.push_back(entry.path());
-        }
-        if (error_code) {
-            error = fmt::format("cannot read {}: {}", erhe::file::to_string(extract_directory), error_code.message());
-        }
-        for (const std::filesystem::path& entry : top_level_entries) {
-            if (!error.empty()) {
-                break;
-            }
-            const std::filesystem::path destination = source.archive_root / entry.filename();
-            if (std::filesystem::exists(destination, error_code)) {
-                error = fmt::format("{} exists without {}; remove it to fetch again", erhe::file::to_string(destination), erhe::file::to_string(source.marker_path));
-                break;
-            }
-        }
-        for (const std::filesystem::path& entry : top_level_entries) {
-            if (!error.empty()) {
-                break;
-            }
-            const std::filesystem::path destination = source.archive_root / entry.filename();
-            std::filesystem::rename(entry, destination, error_code);
-            if (error_code) {
-                error = fmt::format("cannot move {} to {}: {}", erhe::file::to_string(entry), erhe::file::to_string(destination), error_code.message());
-            }
-        }
+        error = move_into_directory(extract_directory, source.archive_root);
     }
 
     return error;
