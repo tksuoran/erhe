@@ -122,18 +122,21 @@ Merge_operation::Merge_operation(Parameters&& parameters)
                 continue;
             }
             const std::shared_ptr<erhe::geometry::Geometry>& geometry = shape->get_geometry();
-            if (geometry) {
-                geometries.push_back(geometry);
-                transforms.push_back(transform);
-                if (!m_parameters.operation) {
-                    combined_geometry->merge_with_transform(*geometry.get(), to_geo_mat4f(transform));
-                }
-                if (normal_style == Normal_style::none) {
-                    normal_style = shape->get_normal_style();
-                }
-                if (!material) {
-                    material = mesh_primitive.material;
-                }
+            if (!geometry) {
+                // Merged without it, the mesh would be lost with its node.
+                m_refusal = fmt::format("Merge refused: the triangle data of mesh '{}' cannot be read", mesh->get_name());
+                return;
+            }
+            geometries.push_back(geometry);
+            transforms.push_back(transform);
+            if (!m_parameters.operation) {
+                combined_geometry->merge_with_transform(*geometry.get(), to_geo_mat4f(transform));
+            }
+            if (normal_style == Normal_style::none) {
+                normal_style = shape->get_normal_style();
+            }
+            if (!material) {
+                material = mesh_primitive.material;
             }
         }
 
@@ -189,6 +192,10 @@ void Merge_operation::execute(App_context& context)
 
     log_operations->trace("begin Op Execute {}", describe());
 
+    if (!m_refusal.empty()) {
+        set_refused(m_refusal);
+        return;
+    }
     if (m_sources.empty()) {
         return;
     }
