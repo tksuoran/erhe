@@ -316,3 +316,28 @@ TEST(Property_ui, without_object_ui_the_metadata_holds_for_every_object)
     EXPECT_EQ(ui.step, 0.5f);
     EXPECT_TRUE(ui.unit.empty() && ui.value_labels.empty() && ui.description.empty());
 }
+
+// The kept lists follow a registration, an added owner and a metadata override; a list being walked stays whole.
+TEST(Property_registry, a_kept_list_follows_a_registration)
+{
+    Property_registry& registry = Property_registry::get();
+    const auto contains = [](const Property_list& list, const Dependency_property* const property) {
+        return std::find(list->begin(), list->end(), property) != list->end();
+    };
+
+    const Property_list objects_before  = registry.get_properties_of_object(type_a_child());
+    const Property_list attached_before = registry.get_attached_properties_of(type_a_child());
+    EXPECT_EQ(registry.get_properties_of_object  (type_a_child()), objects_before);  // kept, not made again
+    EXPECT_EQ(registry.get_attached_properties_of(type_a_child()), attached_before);
+
+    const std::size_t   object_count  = objects_before->size();
+    const Property<int> late          = Property<int>::register_property("reg_late",          type_a());
+    const Property<int> late_attached = Property<int>::register_attached("reg_late_attached", type_c(), type_a());
+    EXPECT_TRUE(contains(registry.get_properties_of_object  (type_a_child()), late.get_ptr()));
+    EXPECT_TRUE(contains(registry.get_attached_properties_of(type_a_child()), late_attached.get_ptr()));
+    EXPECT_EQ(objects_before->size(), object_count);
+
+    EXPECT_FALSE(contains(registry.get_properties_of_object(type_b()), late.get_ptr()));
+    const_cast<Dependency_property&>(late.get()).add_owner(type_b(), Property_metadata{});
+    EXPECT_TRUE(contains(registry.get_properties_of_object(type_b()), late.get_ptr()));
+}

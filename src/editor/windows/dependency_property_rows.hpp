@@ -10,6 +10,7 @@
 #include <imgui/imgui.h>
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -251,6 +252,8 @@ private:
     // depth because a group's hand-written rows may draw a sub-object's rows
     // (a mesh primitive's) through this object again; capacity kept.
     std::vector<std::vector<std::string_view>> m_groups_scratch;
+    // draw_rows: the listed properties, by nesting depth as above; a deque, so a deeper level leaves the outer lists in place.
+    std::deque<std::vector<const erhe::property::Dependency_property*>> m_properties_scratch;
     std::size_t                                m_draw_depth{0};
     std::vector<Property_group_rows> m_group_rows;
     std::vector<Property_edit_hook>  m_edit_hooks;
