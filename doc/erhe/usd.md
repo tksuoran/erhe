@@ -199,6 +199,12 @@ translation units.
   geometry-normative build nor the triangle-soup build emits it. Tydra
   removes hole faces only when it triangulates, which the conversion does not
   ask it to, and says so in a warning per mesh.
+- A face with fewer than three different corners in a row, or with a point
+  that is missing or not a finite number, is claimed the same way, with one
+  warning per mesh that has the count. In the geometry-normative build a
+  corner that repeats the one before it is dropped, and a face that comes
+  back to a point later (the seam of a polygon with a hole) gets a second
+  vertex there, since a Geogram facet needs different vertices.
 - Each materialBind `GeomSubset` becomes one primitive of the erhe mesh,
   with the facets no subset claims forming one more - the same shape a glTF
   mesh's primitive list has. A vertex is emitted for a group only if one of

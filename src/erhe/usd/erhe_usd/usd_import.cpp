@@ -4355,7 +4355,66 @@ private:
         return hole_facets;
     }
 
-    [[nodiscard]] auto make_facet_groups(const Tydra_mesh& usd_mesh) const -> std::vector<Facet_group>
+    // The corners of a facet that differ from the one before them, also over the end: an edge has two ends.
+    static void get_facet_corners(
+        const Tydra_mesh&                 usd_mesh,
+        const std::vector<std::uint32_t>& facet_corner_offsets,
+        const std::uint32_t               facet,
+        std::vector<std::uint32_t>&       out_corners
+    )
+    {
+        const std::vector<std::uint32_t>& indices = usd_mesh.faceVertexIndices();
+        out_corners.clear();
+        for (std::uint32_t corner = facet_corner_offsets[facet], end = facet_corner_offsets[facet + 1]; corner < end; ++corner) {
+            if (out_corners.empty() || (indices[corner] != indices[out_corners.back()])) {
+                out_corners.push_back(corner);
+            }
+        }
+        while ((out_corners.size() > 1) && (indices[out_corners.back()] == indices[out_corners.front()])) {
+            out_corners.pop_back();
+        }
+    }
+
+    // Claims the facets that have no area to show: fewer than 3 corners, or a point that is not there or not finite.
+    static void claim_unusable_facets(
+        const Tydra_mesh&                 usd_mesh,
+        const std::vector<std::uint32_t>& facet_corner_offsets,
+        std::vector<bool>&                claimed
+    )
+    {
+        const std::vector<std::uint32_t>& indices = usd_mesh.faceVertexIndices();
+        const auto is_usable_corner = [&usd_mesh, &indices](const std::uint32_t corner) -> bool {
+            if ((corner >= indices.size()) || (indices[corner] >= usd_mesh.points.size())) {
+                return false;
+            }
+            const lightusd::tydra::vec3& point = usd_mesh.points[indices[corner]];
+            return std::isfinite(point[0]) && std::isfinite(point[1]) && std::isfinite(point[2]);
+        };
+        std::vector<std::uint32_t> corners;
+        std::size_t                unusable_count = 0;
+        for (std::uint32_t facet = 0; facet < claimed.size(); ++facet) {
+            bool is_usable = true;
+            for (std::uint32_t corner = facet_corner_offsets[facet], end = facet_corner_offsets[facet + 1]; is_usable && (corner < end); ++corner) {
+                is_usable = is_usable_corner(corner);
+            }
+            if (is_usable) {
+                get_facet_corners(usd_mesh, facet_corner_offsets, facet, corners);
+                is_usable = corners.size() >= 3;
+            }
+            if (!is_usable && !claimed[facet]) {
+                claimed[facet] = true;
+                ++unusable_count;
+            }
+        }
+        if (unusable_count > 0) {
+            log_usd->warn(
+                "USD mesh '{}': {} of {} faces are left out: they have fewer than 3 different corners, or a point that is missing or not a finite number",
+                usd_mesh.abs_path, unusable_count, claimed.size()
+            );
+        }
+    }
+
+    [[nodiscard]] auto make_facet_groups(const Tydra_mesh& usd_mesh, const std::vector<std::uint32_t>& facet_corner_offsets) const -> std::vector<Facet_group>
     {
         const std::size_t facet_count = usd_mesh.faceVertexCounts().size();
         std::vector<Facet_group> groups;
@@ -4366,6 +4425,7 @@ private:
                 claimed[hole_facet] = true;
             }
         }
+        claim_unusable_facets(usd_mesh, facet_corner_offsets, claimed);
 
         // Authored order first, then anything the map holds that no prim
         // named (a subset Tydra synthesized).
@@ -4571,8 +4631,8 @@ private:
         const Joint_influences&           joint_influences
     ) const -> std::shared_ptr<erhe::geometry::Geometry>
     {
-        const std::vector<std::uint32_t>& counts  = usd_mesh.faceVertexCounts();
         const std::vector<std::uint32_t>& indices = usd_mesh.faceVertexIndices();
+        std::vector<std::uint32_t>        corners;
 
         std::shared_ptr<erhe::geometry::Geometry> geometry = std::make_shared<erhe::geometry::Geometry>(name);
         geometry->get_attributes().unbind();
@@ -4580,17 +4640,29 @@ private:
         mesh.clear(false, false);
         mesh.vertices.set_single_precision();
 
-        // Only the vertices the group's facets use, in first-use order.
-        std::unordered_map<std::uint32_t, GEO::index_t> vertex_map;
-        std::vector<std::uint32_t>                      used_vertices;
+        // Only the vertices the group's facets use, in first-use order. A facet needs different vertices at its corners:
+        // where it comes back to a point (the seam of a polygon with a hole), it has another vertex there.
+        class Vertex_use
+        {
+        public:
+            GEO::index_t  vertex{0};
+            std::uint32_t last_facet{0};
+        };
+        std::unordered_map<std::uint32_t, Vertex_use> vertex_map;
+        std::vector<std::uint32_t>                    used_vertices;
+        std::vector<GEO::index_t>                     corner_vertices; // of the kept corners, facet by facet
         for (const std::uint32_t facet : group.facets) {
-            const std::uint32_t corner_offset = facet_corner_offsets[facet];
-            for (std::uint32_t local = 0; local < counts[facet]; ++local) {
-                const std::uint32_t usd_vertex = indices[corner_offset + local];
-                if (vertex_map.find(usd_vertex) == vertex_map.end()) {
-                    vertex_map[usd_vertex] = static_cast<GEO::index_t>(used_vertices.size());
+            get_facet_corners(usd_mesh, facet_corner_offsets, facet, corners);
+            for (const std::uint32_t corner : corners) {
+                const std::uint32_t usd_vertex = indices[corner];
+                const GEO::index_t  new_vertex = static_cast<GEO::index_t>(used_vertices.size());
+                const auto [use, is_first_use] = vertex_map.try_emplace(usd_vertex, Vertex_use{.vertex = new_vertex, .last_facet = facet});
+                const bool is_repeated = !is_first_use && (use->second.last_facet == facet);
+                if (is_first_use || is_repeated) {
                     used_vertices.push_back(usd_vertex);
                 }
+                corner_vertices.push_back(is_repeated ? new_vertex : use->second.vertex);
+                use->second.last_facet = facet;
             }
         }
 
@@ -4603,31 +4675,30 @@ private:
             destination[2] = point[2];
         }
 
+        std::size_t corner_index = 0;
         for (const std::uint32_t facet : group.facets) {
-            const std::uint32_t corner_count  = counts[facet];
-            const std::uint32_t corner_offset = facet_corner_offsets[facet];
-            const GEO::index_t  new_facet     = mesh.facets.create_polygon(corner_count);
-            for (std::uint32_t local = 0; local < corner_count; ++local) {
-                const std::uint32_t usd_vertex = indices[corner_offset + local];
-                mesh.facets.set_vertex(new_facet, local, vertex_map[usd_vertex]);
+            get_facet_corners(usd_mesh, facet_corner_offsets, facet, corners);
+            const GEO::index_t corner_count = static_cast<GEO::index_t>(corners.size());
+            const GEO::index_t new_facet    = mesh.facets.create_polygon(corner_count);
+            for (GEO::index_t local = 0; local < corner_count; ++local) {
+                mesh.facets.set_vertex(new_facet, local, corner_vertices[corner_index++]);
             }
         }
 
         geometry->get_attributes().bind();
         std::size_t new_facet_index = 0;
         for (const std::uint32_t facet : group.facets) {
-            const std::uint32_t corner_count  = counts[facet];
-            const std::uint32_t corner_offset = facet_corner_offsets[facet];
-            const GEO::index_t  new_facet     = static_cast<GEO::index_t>(new_facet_index++);
-            for (std::uint32_t local = 0; local < corner_count; ++local) {
+            get_facet_corners(usd_mesh, facet_corner_offsets, facet, corners);
+            const GEO::index_t new_facet = static_cast<GEO::index_t>(new_facet_index++);
+            for (std::size_t local = 0; local < corners.size(); ++local) {
                 set_corner_attributes(
                     *geometry.get(),
                     usd_mesh,
                     tangents,
-                    mesh.facets.corner(new_facet, local),
-                    indices[corner_offset + local],
+                    mesh.facets.corner(new_facet, static_cast<GEO::index_t>(local)),
+                    indices[corners[local]],
                     facet,
-                    corner_offset + local
+                    corners[local]
                 );
             }
         }
@@ -4865,7 +4936,7 @@ private:
 
             const bool                       geometry_normative   = is_geometry_normative(usd_mesh.abs_path);
             const std::vector<std::uint32_t> facet_corner_offsets = make_facet_corner_offsets(usd_mesh);
-            const std::vector<Facet_group>   groups               = make_facet_groups(usd_mesh);
+            const std::vector<Facet_group>   groups               = make_facet_groups(usd_mesh, facet_corner_offsets);
             // A skinned mesh carries its influences whichever build it takes:
             // the primvars are vertex-variability, which is the domain the
             // geometry-normative build keeps and the soup build splits per
