@@ -1013,14 +1013,14 @@ TEST(Bot_comparison, the_new_bot_beats_the_old_one_in_a_few_games)
 // Long: run it by name with --gtest_also_run_disabled_tests
 TEST(Bot_comparison, DISABLED_the_new_bot_beats_the_old_one)
 {
-    Comparison_result small;
+    Comparison_result small_result;
     Comparison_result continent;
-    compare(Map_kind::small_map, make_nearest_attack_settings(), 20, small);
+    compare(Map_kind::small_map, make_nearest_attack_settings(), 20, small_result);
     compare(Map_kind::continent, make_nearest_attack_settings(), 20, continent);
     ASSERT_FALSE(HasFatalFailure());
-    log_comparison("Small map", small);
+    log_comparison("Small map", small_result);
     log_comparison("Continent", continent);
-    EXPECT_GT(small.wins[0] + small.wins[1], 26);
+    EXPECT_GT(small_result.wins[0] + small_result.wins[1], 26);
     EXPECT_GT(continent.wins[0] + continent.wins[1], 26);
 }
 
@@ -1043,28 +1043,28 @@ TEST(Bot_comparison, DISABLED_each_part_against_the_old_one)
 TEST(Bot_comparison, DISABLED_firing_against_not_firing)
 {
     const Bot_settings without_fire{.fire = Fire_policy::never};
-    Comparison_result  small;
+    Comparison_result  small_result;
     Comparison_result  continent;
-    compare(Map_kind::small_map, without_fire, 20, small);
+    compare(Map_kind::small_map, without_fire, 20, small_result);
     compare(Map_kind::continent, without_fire, 20, continent);
     ASSERT_FALSE(HasFatalFailure());
-    log_comparison("Small map", small);
+    log_comparison("Small map", small_result);
     log_comparison("Continent", continent);
-    EXPECT_GT(small.wins[0] + small.wins[1] + continent.wins[0] + continent.wins[1], 40);
+    EXPECT_GT(small_result.wins[0] + small_result.wins[1] + continent.wins[0] + continent.wins[1], 40);
 }
 
 // The new bot is the one that looks at ways; the seeds are no others' so that nothing is fitted to them
 TEST(Bot_comparison, DISABLED_ways_against_distances)
 {
     constexpr int     first_seed = 1001;
-    Comparison_result small;
+    Comparison_result small_result;
     Comparison_result continent;
-    compare(Map_kind::small_map, make_distance_settings(), 20, small, make_plain_settings(), first_seed);
+    compare(Map_kind::small_map, make_distance_settings(), 20, small_result, make_plain_settings(), first_seed);
     compare(Map_kind::continent, make_distance_settings(), 20, continent, make_plain_settings(), first_seed);
     ASSERT_FALSE(HasFatalFailure());
-    log_comparison("Small map", small);
+    log_comparison("Small map", small_result);
     log_comparison("Continent", continent);
-    EXPECT_GT(small.wins[0] + small.wins[1] + continent.wins[0] + continent.wins[1], 40);
+    EXPECT_GT(small_result.wins[0] + small_result.wins[1] + continent.wins[0] + continent.wins[1], 40);
 }
 
 // Each of the settings of the ways alone
@@ -1078,12 +1078,12 @@ TEST(Bot_comparison, DISABLED_each_part_of_the_ways)
     home_only.home = Home_policy::by_way;
     const std::vector<std::pair<std::string, Bot_settings>> parts{{"Path mode", path_mode_only}, {"Target", target_only}, {"Home", home_only}, {"All", make_plain_settings()}};
     for (const std::pair<std::string, Bot_settings>& part : parts) {
-        Comparison_result small;
+        Comparison_result small_result;
         Comparison_result continent;
-        compare(Map_kind::small_map, make_distance_settings(), 20, small, part.second);
+        compare(Map_kind::small_map, make_distance_settings(), 20, small_result, part.second);
         compare(Map_kind::continent, make_distance_settings(), 20, continent, part.second);
         ASSERT_FALSE(HasFatalFailure());
-        log_comparison(part.first + ", small map", small);
+        log_comparison(part.first + ", small map", small_result);
         log_comparison(part.first + ", continent", continent);
     }
 }
@@ -1262,23 +1262,23 @@ INSTANTIATE_TEST_SUITE_P(
 
 TEST(Bot_comparison, DISABLED_games_of_the_bot_of_distances_against_itself)
 {
-    Comparison_result small;
+    Comparison_result small_result;
     Comparison_result continent;
-    compare(Map_kind::small_map, make_distance_settings(), 10, small, make_distance_settings());
+    compare(Map_kind::small_map, make_distance_settings(), 10, small_result, make_distance_settings());
     compare(Map_kind::continent, make_distance_settings(), 10, continent, make_distance_settings());
     ASSERT_FALSE(HasFatalFailure());
-    log_comparison("Small map", small);
+    log_comparison("Small map", small_result);
     log_comparison("Continent", continent);
 }
 
 TEST(Bot_comparison, DISABLED_games_of_the_new_bot_against_itself)
 {
-    Comparison_result small;
+    Comparison_result small_result;
     Comparison_result continent;
-    compare(Map_kind::small_map, Bot_settings{}, 10, small);
+    compare(Map_kind::small_map, Bot_settings{}, 10, small_result);
     compare(Map_kind::continent, Bot_settings{}, 10, continent);
     ASSERT_FALSE(HasFatalFailure());
-    log_comparison("Small map", small);
+    log_comparison("Small map", small_result);
     log_comparison("Continent", continent);
 }
 

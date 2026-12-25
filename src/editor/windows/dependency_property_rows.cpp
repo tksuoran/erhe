@@ -1268,7 +1268,7 @@ auto Dependency_property_rows::draw_widget(
             bool changed = false;
             if (degrees) {
                 float d = glm::degrees(v);
-                changed = ImGui::DragFloat("##", &d, object_ui.step.value_or(0.5f), has_range ? glm::degrees(min) : 0.0f, has_range ? glm::degrees(max) : 0.0f, any_mixed ? c_mixed_format : "%.2f°");
+                changed = ImGui::DragFloat("##", &d, object_ui.step.value_or(0.5f), has_range ? glm::degrees(min) : 0.0f, has_range ? glm::degrees(max) : 0.0f, any_mixed ? c_mixed_format : "%.2f\xc2\xb0");
                 v = glm::radians(d);
             } else if (slider && ui.logarithmic) {
                 changed = ImGui::SliderFloat("##", &v, min, max, any_mixed ? c_mixed_format : "%.4f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat);
@@ -1301,7 +1301,7 @@ auto Dependency_property_rows::draw_widget(
                 changed = ImGui::ColorEdit3("##", &v.x, ImGuiColorEditFlags_Float);
             } else if (degrees) {
                 glm::vec3 d = glm::degrees(v);
-                changed = drag_components(ImGuiDataType_Float, &d.x, 3, mixed, object_ui.step.value_or(0.5f), nullptr, nullptr, "%.2f°");
+                changed = drag_components(ImGuiDataType_Float, &d.x, 3, mixed, object_ui.step.value_or(0.5f), nullptr, nullptr, "%.2f\xc2\xb0");
                 v = glm::radians(d);
             } else {
                 // A mixed color edits as three components (the picker has no
@@ -1333,7 +1333,7 @@ auto Dependency_property_rows::draw_widget(
                 m_edit_euler_degrees = glm::degrees(glm::eulerAngles(q));
             }
             glm::vec3 d = m_edit_euler_degrees;
-            const bool changed = drag_components(ImGuiDataType_Float, &d.x, 3, any_mixed ? 0x7u : 0u, object_ui.step.value_or(0.5f), nullptr, nullptr, "%.2f°");
+            const bool changed = drag_components(ImGuiDataType_Float, &d.x, 3, any_mixed ? 0x7u : 0u, object_ui.step.value_or(0.5f), nullptr, nullptr, "%.2f\xc2\xb0");
             if (changed) {
                 m_edit_euler_degrees = d;
                 value = glm::normalize(glm::quat{glm::radians(d)});

@@ -48,14 +48,19 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA_PATH = os.path.join(HERE, "renderdoc_tools.json")
 
-# Default points at THIS machine's local build of the fork
-# (https://github.com/tksuoran/renderdoc, branch mcp-server). It is a built
-# binary, so it cannot be a URL; override ERHE_RENDERDOC_QRENDERDOC to match your
-# own checkout location.
-QRENDERDOC_PATH = os.environ.get(
-    "ERHE_RENDERDOC_QRENDERDOC",
-    r"D:\renderdoc\x64\Development\qrenderdoc.exe",
-)
+# The default is the build of a fork checkout beside the erhe checkout
+# (https://github.com/tksuoran/renderdoc, branch mcp-server);
+# ERHE_RENDERDOC_QRENDERDOC names another one.
+def default_qrenderdoc_path():
+    fork = os.path.join(os.path.dirname(os.path.dirname(HERE)), "renderdoc")
+    if sys.platform == "win32":
+        return os.path.join(fork, "x64", "Development", "qrenderdoc.exe")
+    if sys.platform == "darwin":
+        return os.path.join(fork, "build_mac", "bin", "qrenderdoc.app", "Contents", "MacOS", "qrenderdoc")
+    return os.path.join(fork, "build", "bin", "qrenderdoc")
+
+
+QRENDERDOC_PATH = os.environ.get("ERHE_RENDERDOC_QRENDERDOC", default_qrenderdoc_path())
 HOST = os.environ.get("ERHE_RENDERDOC_MCP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("ERHE_RENDERDOC_MCP_PORT", "7398"))
 LAUNCH_TIMEOUT = float(os.environ.get("ERHE_RENDERDOC_LAUNCH_TIMEOUT", "60"))

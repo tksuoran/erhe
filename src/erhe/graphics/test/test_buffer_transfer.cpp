@@ -296,8 +296,8 @@ TEST_F(Gpu_test, upload_staging_cap)
 
             erhe::graphics::Ring_buffer_range second_large = device().allocate_upload_staging(erhe::graphics::Buffer_target::transfer_src, large_bytes, cap);
             second_large_refused = (second_large.get_buffer() == nullptr);
-            erhe::graphics::Ring_buffer_range small = device().allocate_upload_staging(erhe::graphics::Buffer_target::transfer_src, small_bytes, cap);
-            small_refused = (small.get_buffer() == nullptr);
+            erhe::graphics::Ring_buffer_range small_range = device().allocate_upload_staging(erhe::graphics::Buffer_target::transfer_src, small_bytes, cap);
+            small_refused = (small_range.get_buffer() == nullptr);
             erhe::graphics::Ring_buffer_range oversize = device().allocate_upload_staging(erhe::graphics::Buffer_target::transfer_src, 2 * cap, cap);
             oversize_refused = (oversize.get_buffer() == nullptr);
         }

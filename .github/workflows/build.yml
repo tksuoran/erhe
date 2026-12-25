@@ -486,6 +486,8 @@ jobs:
         uses: actions/checkout@v7
       - name: Check task scheduling goes through erhe::task
         run: python3 scripts/check_task_spawns.py
+      - name: Check the source rules of AGENTS.md
+        run: python3 scripts/check_source_rules.py
 
   # Android / Meta Quest build. Kept separate from the matrix above because it
   # is Gradle-driven (gradlew -> Android Gradle Plugin -> erhe's top-level

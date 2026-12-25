@@ -282,7 +282,7 @@ def main():
     )
     p.add_argument("--renderdoc-dir", default=None,
                    help="fork checkout / build location "
-                        "(default: D:\\renderdoc on Windows, else <erhe>/../renderdoc)")
+                        "(default: <erhe>/../renderdoc)")
     p.add_argument("--repo-url", default="https://github.com/tksuoran/renderdoc.git")
     p.add_argument("--branch", default="mcp-server")
     p.add_argument("--configuration", default="Development")
@@ -303,11 +303,10 @@ def main():
     erhe_gfx_json = os.path.join(erhe_root, "config", "editor", "erhe_graphics.json")
     mcp_json = os.path.join(erhe_root, ".mcp.json")
 
-    # Default fork location: D:\renderdoc on Windows, else a sibling of the erhe
-    # checkout (matches the common ~/git/<user>/renderdoc layout).
+    # Default fork location: a sibling of the erhe checkout.
     rd_dir = args.renderdoc_dir
     if rd_dir is None:
-        rd_dir = r"D:\renderdoc" if IS_WINDOWS else os.path.join(os.path.dirname(erhe_root), "renderdoc")
+        rd_dir = os.path.join(os.path.dirname(erhe_root), "renderdoc")
 
     # Per-platform build output + artifacts. shim_path / renderdoc_json are
     # Windows-only (the MSBuild path); CMake builds set renderdoc_json = None.

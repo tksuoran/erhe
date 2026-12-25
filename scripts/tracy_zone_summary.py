@@ -52,9 +52,9 @@ def find_csvexport(args: argparse.Namespace) -> str:
     found = shutil.which("tracy-csvexport")
     if found:
         return found
-    home_build = Path.home() / "git" / "tracy" / "csvexport" / "build" / "tracy-csvexport"
-    if home_build.is_file():
-        return str(home_build)
+    sibling_build = Path(__file__).resolve().parents[2] / "tracy" / "csvexport" / "build" / "tracy-csvexport"
+    if sibling_build.is_file():
+        return str(sibling_build)
     raise SystemExit("tracy-csvexport not found; pass --csvexport")
 
 

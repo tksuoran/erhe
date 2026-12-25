@@ -766,7 +766,7 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
             }
         }
         if (!sdl_init_ok) {
-            fputs("Failed to initialize SDL\n", stderr);
+            log_window->error("Failed to initialize SDL: {}", SDL_GetError());
             return false;
         }
     }

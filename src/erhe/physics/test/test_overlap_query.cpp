@@ -145,10 +145,10 @@ TEST_F(Overlap_query_fixture, rotation_of_the_trial_transform_is_respected)
     // A long thin box that only reaches the target when turned: at identity the
     // two are clear of each other, rotated 90 degrees about Y it spans the gap.
     const std::shared_ptr<ICollision_shape> bar   = ICollision_shape::create_box_shape_shared(glm::vec3{0.25f, 0.25f, 3.0f});
-    const std::shared_ptr<ICollision_shape> small = ICollision_shape::create_box_shape_shared(glm::vec3{0.25f, 0.25f, 0.25f});
+    const std::shared_ptr<ICollision_shape> small_shape = ICollision_shape::create_box_shape_shared(glm::vec3{0.25f, 0.25f, 0.25f});
 
     IRigid_body* bar_body   = add_body(bar);
-    IRigid_body* small_body = add_body(small, glm::vec3{2.0f, 0.0f, 0.0f});
+    IRigid_body* small_body = add_body(small_shape, glm::vec3{2.0f, 0.0f, 0.0f});
 
     const Transform unrotated{glm::mat3{1.0f}, glm::vec3{0.0f}};
     const Transform rotated{

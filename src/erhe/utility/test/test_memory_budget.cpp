@@ -52,9 +52,9 @@ TEST(Memory_budget, leases_stay_within_capacity)
 TEST(Memory_budget, oversize_request_is_granted_alone)
 {
     const std::shared_ptr<Memory_budget> budget = std::make_shared<Memory_budget>(100);
-    Memory_budget_lease small = budget->try_acquire(1, Memory_budget_kind::mesh);
+    Memory_budget_lease small_lease = budget->try_acquire(1, Memory_budget_kind::mesh);
     EXPECT_TRUE(budget->try_acquire(500, Memory_budget_kind::image).is_empty());
-    small.reset();
+    small_lease.reset();
     Memory_budget_lease big = budget->try_acquire(500, Memory_budget_kind::image);
     ASSERT_FALSE(big.is_empty());
     EXPECT_EQ(budget->get_statistics().oversize_grant_count, 1u);

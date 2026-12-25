@@ -147,7 +147,8 @@ way the ThreadSanitizer tree is: `-B build_xcode_<api>_tracy`,
 --target editor`. Build `tracy-capture` and `tracy-csvexport` from a Tracy
 checkout at the version `CMakeLists.txt` pins (`capture/` and `csvexport/`,
 plain CMake); `scripts/render_thread_bench.py` and
-`scripts/tracy_zone_summary.py` find them in `$HOME/git/tracy`.
+`scripts/tracy_zone_summary.py` find them on `PATH`
+or in a Tracy checkout beside the erhe checkout.
 
 Unpaced frame times need a `--headless` run: with `force_disable_vsync`
 windowed runs are not display-paced, but every frame waits 1.4-1.8 ms

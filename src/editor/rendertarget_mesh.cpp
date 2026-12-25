@@ -1,4 +1,4 @@
-﻿#include "rendertarget_mesh.hpp"
+#include "rendertarget_mesh.hpp"
 
 #include "app_context.hpp"
 #include "editor_item_bits.hpp"

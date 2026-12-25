@@ -12,10 +12,10 @@
   documented ~10 % overhead). Two 30 s captures, first 2 samples dropped
   per-metric, n=27 per metric.
   - Iteration 1: broad bottleneck screen, 26 metrics.
-    `D:\erhe\profiling\20260501-191042-iter1-broad.txt` and
+    `20260501-191042-iter1-broad.txt` and
     `20260501-191042-iter1-analysis.md`
   - Iteration 2: focused on filter mix and mip levels.
-    `D:\erhe\profiling\20260501-191448-iter2-textures.txt`
+    `20260501-191448-iter2-textures.txt`
 - **Workload**: editor running release APK, user-chosen heaviest view.
 
 ## Hypothesis going in
@@ -65,7 +65,7 @@ can happen on Vulkan:
 
 1. Textures are created with `mip_level_count = 1` (no mip pyramid in the
    image), or mip levels exist but are not uploaded.
-2. Samplers force LOD selection to base — `min_lod = max_lod = 0`,
+2. Samplers force LOD selection to base - `min_lod = max_lod = 0`,
    `mip_filter = nearest` and the LOD calculation gets clamped, or a hard
    `lod_bias` of -16+ that always rounds to 0.
 
@@ -73,13 +73,13 @@ When base-level is always sampled, fragments that should be reading 1 / 4 / 16
 texels per screen pixel (mip 1 / 2 / 4) are instead reading 1 / 16 / 256
 texels per screen pixel. This has two cascading effects:
 - Cache locality collapses: adjacent screen-space fragments touch
-  far-apart texel addresses on distant geometry. → 21 % L1 miss.
-- Bandwidth and texture pipe pressure go up: → 89 % `% Texture Pipes Busy`,
+  far-apart texel addresses on distant geometry. -> 21 % L1 miss.
+- Bandwidth and texture pipe pressure go up: -> 89 % `% Texture Pipes Busy`,
   70 % `% Texture Fetch Stall`.
 
 The 88 % nearest-filter dominance compounds the visual cost (aliasing on
 distant content) and is a cache-locality multiplier in its own right, but the
-mip issue is the more impactful of the two — linear filtering on a properly
+mip issue is the more impactful of the two - linear filtering on a properly
 mipped sample reads 4 texels from a small neighborhood (cache-friendly);
 nearest filtering on the *base* level reads 1 texel that is potentially far
 from the neighbors.
@@ -87,12 +87,12 @@ from the neighbors.
 ## Implications for the just-landed fp16 / 16-bit-storage work
 
 Hold the rollout. The `ERHE_HAS_SHADER_FLOAT16` and `GL_EXT_shader_16bit_storage`
-preamble is correct and the device-feature plumbing is sound — but applying it
+preamble is correct and the device-feature plumbing is sound - but applying it
 to fragment shaders in this workload would shave the small unstall-led ALU
 slice while the texture-fetch-stall wall stays put. Estimated frame-time
 reduction is in the low single digits at best.
 
-The infrastructure is still worth keeping in place — once the texture-stall
+The infrastructure is still worth keeping in place - once the texture-stall
 floor drops, we may shift back into ALU-bound territory and the rollout will
 matter.
 
@@ -102,7 +102,7 @@ matter.
 
 Two-track investigation. Whichever finishes first answers the question.
 
-**Track A — texture creation.** Audit Vulkan texture creation in
+**Track A - texture creation.** Audit Vulkan texture creation in
 `src\erhe\graphics\erhe_graphics\vulkan\vulkan_texture.cpp`. For a 2D image
 loaded for sampling, `VkImageCreateInfo::mipLevels` should be
 `floor(log2(max(width, height))) + 1`. Check:
@@ -112,7 +112,7 @@ loaded for sampling, `VkImageCreateInfo::mipLevels` should be
 - Is `imageView` created with `subresourceRange.levelCount` covering the
   whole pyramid?
 
-**Track B — sampler config.** Audit Vulkan sampler creation in
+**Track B - sampler config.** Audit Vulkan sampler creation in
 `src\erhe\graphics\erhe_graphics\vulkan\vulkan_sampler.cpp`. For mip-aware
 sampling, `VkSamplerCreateInfo` needs:
 - `mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR` (or NEAREST), not absent
@@ -122,7 +122,7 @@ sampling, `VkSamplerCreateInfo` needs:
   overriding these to 0.
 
 A quick way to discriminate: capture again after editing one specific
-sampler config to force linear mip selection — if `% Non-Base Level Textures`
+sampler config to force linear mip selection - if `% Non-Base Level Textures`
 moves off 0 %, the sampler path is the culprit; if it stays at 0 %, the
 texture path is the culprit.
 

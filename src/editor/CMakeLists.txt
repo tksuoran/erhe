@@ -1642,7 +1642,7 @@ set(_renderer_defs       "${CMAKE_SOURCE_DIR}/src/erhe/renderer/definitions")
 set(_scene_renderer_defs "${CMAKE_SOURCE_DIR}/src/erhe/scene_renderer/definitions")
 set(_xr_config_defs      "${CMAKE_SOURCE_DIR}/src/erhe/xr/definitions")
 
-# Scene codegen — generate into build directory. Gltf_source_reference is
+# Scene codegen - generate into build directory. Gltf_source_reference is
 # used by the content library; Scene_settings carries per-scene setting
 # overrides (#239) persisted in the ERHE_scene glTF extension. (The legacy
 # .erhescene scene.json serial types were removed with scene_serialization
@@ -1701,7 +1701,7 @@ erhe_codegen_generate(
 erhe_codegen_unity(TARGET ${_target} OUTPUT_DIR "${_codegen_out}" SOURCES ${_codegen_sources})
 source_group("codegen generated/scene" FILES ${_codegen_sources})
 
-# Editor config codegen — generate into build directory
+# Editor config codegen - generate into build directory
 # (_config_defs / _gfx_config_defs / _renderer_defs / _scene_renderer_defs /
 #  _xr_config_defs are defined above, before the scene codegen unit.)
 set(_config_out  "${CMAKE_CURRENT_BINARY_DIR}/config/generated")
@@ -2306,6 +2306,11 @@ if (${ERHE_BUILD_TESTS})
     add_test(
         NAME    check_config_versions
         COMMAND ${ERHE_PYTHON3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/scripts/check_config_versions.py"
+    )
+    # The rules of AGENTS.md that a pattern can decide.
+    add_test(
+        NAME    check_source_rules
+        COMMAND ${ERHE_PYTHON3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/scripts/check_source_rules.py"
     )
     add_subdirectory(assets/test)
     add_subdirectory(brushes/test)

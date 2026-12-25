@@ -7,7 +7,7 @@ selection) and `doc/editor/windows.md` with a UV editing window.
 
 Plan for implementing a UV editor in the erhe editor, modeled on Blender's
 UV editor (https://docs.blender.org/manual/en/latest/editors/uv/index.html).
-A Blender clone is available at `D:\blender` for reference (see
+A Blender clone (`<blender clone>`) is used for reference (see
 "Blender reference material" below).
 
 ## Table of Contents
@@ -462,7 +462,7 @@ directory).
 
 ## Blender reference material
 
-Blender clone at `D:\blender`. The UV editor implementation lives in:
+In `<blender clone>`, the UV editor implementation lives in:
 
 - `source/blender/editors/uvedit/` -- `uvedit_ops.cc` (operators),
   `uvedit_select.cc` (selection modes, sticky modes, element hashing),
