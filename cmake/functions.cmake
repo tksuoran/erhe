@@ -160,9 +160,14 @@ endfunction()
 # The results file is named after the ctest test: scripts/ci_run_tests.py
 # finds the cases of a test by that name.
 function(erhe_add_whole_gtest name target)
+  # ctest raises the stack limit; a test gets the one of a program started from a shell. Sanitizers need more.
+  set(_launcher "")
+  if (UNIX AND NOT ERHE_USE_ASAN AND NOT ERHE_USE_UBSAN AND NOT ERHE_USE_TSAN)
+    set(_launcher sh -c "ulimit -S -s 8192 && exec \"$0\" \"$@\"")
+  endif ()
   add_test(
     NAME    ${name}
-    COMMAND ${target} "--gtest_output=xml:${CMAKE_BINARY_DIR}/test_case_results/${name}.xml"
+    COMMAND ${_launcher} $<TARGET_FILE:${target}> "--gtest_output=xml:${CMAKE_BINARY_DIR}/test_case_results/${name}.xml"
   )
 endfunction()
 

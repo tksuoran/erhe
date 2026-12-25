@@ -247,6 +247,9 @@ TEST(Gltf_parse, uri_to_file_path)
     EXPECT_EQ(erhe::gltf::make_gltf_file_uri(std::filesystem::path{"sub dir"} / "a #1%.png"), "sub%20dir/a%20%231%25.png");
     EXPECT_EQ(path_of(erhe::gltf::make_gltf_file_uri(std::filesystem::path{"sub dir"} / "a #1%.png")), "sub dir/a #1%.png");
 
+    EXPECT_EQ(erhe::gltf::make_gltf_file_uri("a%20b.png"), "a%2520b.png");
+    EXPECT_EQ(path_of("a%2520b.png"),                      "a%20b.png");
+
     // Absolute paths are file: uris and read back.
     const auto round_trip = [&path_of](const std::string& text) -> std::string {
         return path_of(erhe::gltf::make_gltf_file_uri(erhe::file::from_string(text)));

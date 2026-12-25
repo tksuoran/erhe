@@ -778,13 +778,16 @@ TEST(Gltf_roundtrip, text_gltf_writes_its_buffer_file)
 
 // The files an export references (an external asset, an asset reference)
 // are written percent-encoded and resolve on reload, for names with the
-// characters a URI reserves (doc/erhe/gltf.md "File uris").
+// characters a URI reserves and one that reads as an escape (doc/erhe/gltf.md
+// "File uris").
 TEST(Gltf_roundtrip, referenced_file_names_survive_the_uri)
 {
 #if defined(_WIN32) // '?' is no file name character on Windows
-    const std::string reserved = " %1#2";
+    const std::string reserved     = " %20#2";
+    const std::string uri_reserved = "%20%2520%232";
 #else
-    const std::string reserved = " %1#2?";
+    const std::string reserved     = " %20#2?";
+    const std::string uri_reserved = "%20%2520%232%3F";
 #endif
     const std::filesystem::path directory    = erhe_gltf_test::process_temporary_directory();
     const std::filesystem::path external_rel = std::filesystem::path{"refs"} / ("ext" + reserved + ".gltf");
@@ -805,7 +808,7 @@ TEST(Gltf_roundtrip, referenced_file_names_survive_the_uri)
     external_arguments.external_assets.emplace(panel.get(), erhe::gltf::Gltf_export_external_asset{.path = external_rel, .mime_type = "model/gltf+json", .name = "ext"});
     const std::string external_glb = erhe::gltf::export_gltf(external_arguments);
     ASSERT_FALSE(external_glb.empty());
-    EXPECT_NE(external_glb.find("\"uri\":\"refs/" + erhe::gltf::percent_encode_uri_segment("ext" + reserved) + ".gltf\""), std::string::npos);
+    EXPECT_NE(external_glb.find("\"uri\":\"refs/ext" + uri_reserved + ".gltf\""), std::string::npos);
 
     // The second host references the panel's material in the library file.
     erhe::gltf::Gltf_export_arguments reference_arguments{.root_node = *source_scene.get_root_node(), .binary = true};

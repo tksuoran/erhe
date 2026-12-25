@@ -389,19 +389,13 @@ TEST(Foliage_system, hooks_and_moves_from_another_thread_while_the_main_thread_q
             done = true;
         }
     };
-    std::size_t queries = 0;
-    for (;;) {
-        {
-            const std::lock_guard<std::mutex> lock{hand_off_mutex};
-            if (done) {
-                break;
-            }
-        }
+    // The query before the first look at done: one runs however early the worker ends.
+    for (bool is_done = false; !is_done; ) {
         static_cast<void>(host.system->get_index());
-        ++queries;
+        const std::lock_guard<std::mutex> lock{hand_off_mutex};
+        is_done = done;
     }
     worker.join();
-    EXPECT_GT(queries, std::size_t{0});
 
     std::size_t expected_count = 0;
     for (int i = 0; i < count; ++i) {
