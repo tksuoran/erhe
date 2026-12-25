@@ -20,7 +20,6 @@ namespace erhe::imgui {
     class Imgui_windows;
 }
 namespace erhe::renderer {
-    class Line_renderer_set;
     class Text_renderer;
 }
 namespace erhe::scene {

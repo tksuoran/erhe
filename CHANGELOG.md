@@ -12,6 +12,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::property`: `Property_registry::get_properties_of_object()`, `get_attached_properties_of()` and `get_secondary_properties()` return the lists of the `for_each` functions as a kept `Property_list` (`doc/erhe/property.md`).
 - `erhe::graphics`: `Shader_stages::get_reload_serial()` moves with each `reload()`; `Base_render_pipeline` makes a new pipeline for reloaded stages (`doc/erhe/shader_variants.md` "Hot reload + invalidation").
+- `erhe::math`: `grid_step.hpp`: `get_nice_step()` and `get_grid_step()` choose the distance of the lines of a time axis or plot, for any range (`doc/erhe/math.md`).
+- `erhe::scene`: `capture_override_base_value()` reads the value that a prefab override of a property replaces.
+- `erhe::log`: `set_default_log_level()` sets the level of loggers that the configuration does not name; `erhe::file::initialize_logging()` sets it to `info` when the configuration file is missing or damaged (`doc/erhe/log.md`).
 - `erhe::geometry`: `connect_facets()` connects the facets of a mesh, also when a facet comes back to a vertex (`doc/erhe/geometry.md` "Flat data").
 - `erhe::file`: `report_newer_file()` tells the user that a file is of a newer version of the program; `erhe::codegen`: `load_config()` reads such a file and `save_config()` leaves it as it is (`doc/erhe/codegen.md` "Damaged configuration files").
 - `erhe::geometry`: `shapes/grid_count.hpp`: `get_grid_count()` is the size of a grid of vertices or quads; Torus, Sphere and Cone throw `std::length_error` for more parts than a mesh can have.
@@ -72,6 +75,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::scene_renderer`: `Content_wide_line_renderer::render()` takes the render pass after the encoder.
 - `erhe::property`: `Property_registry::invalidate_bridged_inheriting_properties()` is `invalidate_property_lists()`.
 - `erhe::rendergraph`: `Rendergraph_node::get_debug_label()` returns a reference.
+- `erhe::file`: `migrate_android_assets_to_writable()` takes the directories that it copies to the writable storage from the program.
+- `erhe::commands`: `Commands::bind_command_to_menu()` has no enabled callback; `Command::is_enabled()` answers it.
+- `erhe::defer`: `Defer` is a callback that runs at the end of a scope, without release, move or a second constructor.
+- The CMake targets state the libraries of their public headers as `PUBLIC` and link no library that they do not use; a program links by name what it includes.
 - `erhe::usd`: `load_usd()` and `convert_stage()` report what the reading of a file throws as `Usd_load_result::error`; sizes, sample times and stage units that are not usable are left out with a warning (`doc/erhe/usd.md` "Import").
 - `erhe::texgen`: `Composer::compose()` ends for parameter values and default expressions that name themselves, with an error marker (`doc/erhe/texgen.md`).
 - `erhe::task`: `spawn()` and `spawn_dependent()` log an exception that leaves the task, and `for_each_index()` rethrows the first exception of its function instead of forbidding one.
@@ -91,6 +98,20 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Removed
 
+- Functions that no program calls:
+  - `erhe::buffer`, `erhe::file`, `erhe::log`, `erhe::item`: `Buffer_allocation::get_byte_offset()`, `get_current_breadcrumb()`, `Item_base::is_transform_world_normative()`, `Item_type::get_application_types()`.
+  - `erhe::commands`: `Command_binding::get_command_host_description()`, `Menu_binding::get_enabled()`, and of `Commands` `bind_command_to_controller_button()`, `get_controller_axis_bindings()`, `get_controller_button_bindings()` and `last_mouse_position_delta()`.
+  - `erhe::dataformat`: `Vertex_stream::is_buffer_compatible()` and `get_unsigned_integer_format()`.
+  - `erhe::geometry`: `property_map_collection.hpp`, `types.hpp`, `Geometry_operation::add_edge_source()`, `build_edge_to_facets_map()` and `is_boundary_vertex()`.
+  - `erhe::gl`: `gl.hpp` and seven functions of `gl_helpers.hpp`.
+  - `erhe::graph`: `Link::has_routing()`; `erhe::physics`: `Box3d_collision_filter_table::get_compiled_filter()`; `erhe::terrain`: `get_chunk_quad_rectangle()`; `erhe::window`: `Context_window::get_pixel_density()`.
+  - `erhe::graphics`: `graphics_buffer_sink.hpp`, `Buffer_transfer_queue::get_queued_byte_count()`, `Rasterization_state::with_face_culling_disabled_if()`, `Ring_buffer_pool::get_buffer_count()` and `get_total_byte_count()`, `get_depth_clear_value_pointer()`, two states of `Depth_stencil_state`, and of `Shader_resource` `add_uint64()`, `get_member()`, `get_sampler_aspect()` and the getters and setters of `readonly` and `writeonly`.
+  - `erhe::imgui`: `file_dialog.hpp`, `make_check_box()`, `make_drag_vec4()`, `make_text_with_background()`, `Imgui_renderer::vr_mono_font()`, `Imgui_host::is_item_recording_requested()`, `Graph_plotter::sample_y_line()` and `widget_to_sample()`.
+  - `erhe::math`: `Curve_path_table::get_derivative()`, `cartesian_to_spherical_iso()`, `spherical_to_cartesian_iso()`, `create_projection()` and `create_orthographic_centered()`.
+  - `erhe::primitive`: `Index_range::get_primitive_count()`, `reset_lod_totals()` and `reset_mesh_optimize_totals()`; `erhe::raytrace`: the buffer classes of the bvh and null backends.
+  - `erhe::renderer`: `Debug_renderer::get_frame_slot()`, `get_multiview_views()` and `is_multiview_active()`, `Primitive_renderer::reserve_lines()`; `erhe::scene_renderer`: `Content_wide_line_renderer::get_interface()`, `Pvs_residency::is_stored()`.
+  - `erhe::scene`: `Scene::get_camera_by_id()`, `Node_transforms::get_current_serial()`, `Xformable::clear_xform_op_stack()`, `draw_mode_card_face_from_string()`, the projection setters of `Transform`, and `translate_by()`, `rotate_by()` and `scale_by()` of `Trs_transform`.
+  - `erhe::ui`: `dump()` of `Glyph` and `Bitmap`; `erhe::xr`: `Quad_layer::set_eye_visibility()`, `Swapchain_image::get_image_index()`, `Xr_instance::get_pose_actions()`, and three getters of `Xr_session`.
 - `erhe::scene_renderer`: the lightmap and DDGI setters and getters of `Scene_pass_resources` and `Forward_renderer`; use `Base_render_parameters::indirect_light`.
 - `erhe::graphics`: `Ring_buffer_range::flush()` and `Ring_buffer::flush()`, which had no user and flushed the wrong bytes; `Ring_buffer_range::close()` flushes what was written.
 - `erhe::net`: `Server::max_handshake_count`; use `Server::set_connection_limits()`.

@@ -75,6 +75,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -866,29 +867,6 @@ void read_instance_overrides(
         ) == s.end();
 }
 
-[[nodiscard]] auto get_attribute_index(std::string_view lhs, std::string_view rhs) -> std::size_t
-{
-    ERHE_PROFILE_FUNCTION();
-
-    bool prefix_match = lhs.starts_with(rhs);
-    ERHE_VERIFY(prefix_match);
-    std::string_view number_part = lhs.substr(rhs.length());
-    bool is_indexed = is_number(number_part);
-    ERHE_VERIFY(is_indexed);
-    std::string number_string{number_part};
-    int integer_value{0};
-    try {
-        integer_value = std::stoi(number_string);
-    } catch (...) {
-    }
-    return integer_value;
-    //auto result = std::stoi(number_string);//std::from_chars(number_part.data(), number_part.data() + number_part.size(), integer_value);
-    //if (result.ec == std::errc::invalid_argument) {
-    //    return 0;
-    //}
-    //return integer_value;
-}
-
 [[nodiscard]] auto is_indexed_attribute(std::string_view lhs, std::string_view rhs) -> bool
 {
     return lhs.starts_with(rhs) && is_number(lhs.substr(rhs.length()));
@@ -898,7 +876,8 @@ void read_instance_overrides(
 // (custom_attribute_aniso_control), carried by prepared cores.
 constexpr std::string_view c_aniso_control_attribute_name{"_ANISO_CONTROL"};
 
-[[nodiscard]] auto get_attribute_index(std::string_view gltf_attribute_name) -> std::size_t
+// Empty when the name ends in a number that is no attribute set index.
+[[nodiscard]] auto get_attribute_index(std::string_view gltf_attribute_name) -> std::optional<std::size_t>
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -916,20 +895,12 @@ constexpr std::string_view c_aniso_control_attribute_name{"_ANISO_CONTROL"};
     if (!is_indexed) {
         return 0;
     }
-    std::string number_string{number_part};
-    int integer_value{0};
-    try {
-        integer_value = std::stoi(number_string);
-    } catch (...) {
-        static int counter = 0;
-        ++counter; // breakpoint placeholder
+    uint32_t index{0};
+    const std::from_chars_result result = std::from_chars(number_part.data(), number_part.data() + number_part.size(), index);
+    if (result.ec != std::errc{}) {
+        return {};
     }
-    return integer_value;
-    //// auto result = std::from_chars(number_part.data(), number_part.data() + number_part.size(), integer_value);
-    //// if (result.ec == std::errc::invalid_argument) {
-    ////     return 0;
-    //// }
-    //// return 0;
+    return index;
 }
 
 [[nodiscard]] auto to_erhe(std::string_view gltf_attribute_name) -> erhe::dataformat::Vertex_attribute_usage
@@ -1137,94 +1108,6 @@ constexpr std::string_view c_aniso_control_attribute_name{"_ANISO_CONTROL"};
 
 using Item_flags = erhe::Item_flags;
 
-void accessor_read_floats(
-    const fastgltf::Asset&    asset,
-    const fastgltf::Accessor& accessor,
-    size_t                    index,
-    float*                    out_value,
-    std::size_t               component_count_of_out_out_value
-)
-{
-    ERHE_PROFILE_FUNCTION();
-
-    std::size_t component_count = std::min(fastgltf::getNumComponents(accessor.type), component_count_of_out_out_value);
-    switch (component_count) {
-        case 1: {
-            float value = fastgltf::getAccessorElement<float>(asset, accessor, index);
-            out_value[0] = value;
-            break;
-        }
-        case 2: {
-            fastgltf::math::fvec2 value = fastgltf::getAccessorElement<fastgltf::math::fvec2>(asset, accessor, index);
-            out_value[0] = value.x();
-            out_value[1] = value.y();
-            break;
-        }
-        case 3: {
-            fastgltf::math::fvec3 value = fastgltf::getAccessorElement<fastgltf::math::fvec3>(asset, accessor, index);
-            out_value[0] = value.x();
-            out_value[1] = value.y();
-            out_value[2] = value.z();
-            break;
-        }
-        case 4: {
-            fastgltf::math::fvec4 value = fastgltf::getAccessorElement<fastgltf::math::fvec4>(asset, accessor, index);
-            out_value[0] = value.x();
-            out_value[1] = value.y();
-            out_value[2] = value.z();
-            out_value[3] = value.w();
-            break;
-        }
-        default: {
-            break;
-        }
-    }
-}
-
-void accessor_read_u32s(
-    const fastgltf::Asset&    asset,
-    const fastgltf::Accessor& accessor,
-    size_t                    index,
-    uint32_t*                 out_value,
-    std::size_t               component_count_of_out_out_value
-)
-{
-    ERHE_PROFILE_FUNCTION();
-
-    std::size_t component_count = std::min(fastgltf::getNumComponents(accessor.type), component_count_of_out_out_value);
-    switch (component_count) {
-        case 1: {
-            uint32_t value = fastgltf::getAccessorElement<uint32_t>(asset, accessor, index);
-            out_value[0] = value;
-            break;
-        }
-        case 2: {
-            fastgltf::math::u32vec2 value = fastgltf::getAccessorElement<fastgltf::math::u32vec2>(asset, accessor, index);
-            out_value[0] = value.x();
-            out_value[1] = value.y();
-            break;
-        }
-        case 3: {
-            fastgltf::math::u32vec3 value = fastgltf::getAccessorElement<fastgltf::math::u32vec3>(asset, accessor, index);
-            out_value[0] = value.x();
-            out_value[1] = value.y();
-            out_value[2] = value.z();
-            break;
-        }
-        case 4: {
-            fastgltf::math::u32vec4 value = fastgltf::getAccessorElement<fastgltf::math::u32vec4>(asset, accessor, index);
-            out_value[0] = value.x();
-            out_value[1] = value.y();
-            out_value[2] = value.z();
-            out_value[3] = value.w();
-            break;
-        }
-        default:
-        {
-        }
-    }
-}
-
 // Derived from fastgltf::copyComponentsFromAccessor()
 // because I need stride
 // max_element_count bounds the write: the destination is sized by the caller
@@ -1245,7 +1128,6 @@ void copyFromAccessorWithOutStride(const fastgltf::Asset& asset, const fastgltf:
     auto* dstBytes = static_cast<std::byte*>(dest);
 
     auto elemSize = getElementByteSize(accessor.type, accessor.componentType);
-    //auto componentCount = getNumComponents(accessor.type);
 
     auto& view = asset.bufferViews[*accessor.bufferViewIndex];
     auto srcStride = view.byteStride.value_or(elemSize);
@@ -1382,7 +1264,12 @@ enum class Soup_tangents : unsigned int {
     for (std::size_t i = 0, end = primitive.attributes.size(); i < end; ++i) {
         const fastgltf::Attribute&                     gltf_attribute        = primitive.attributes[i];
         const erhe::dataformat::Vertex_attribute_usage attribute_usage_type  = to_erhe(gltf_attribute.name);
-        const std::size_t                              attribute_usage_index = get_attribute_index(gltf_attribute.name);
+        const std::optional<std::size_t>               attribute_index_opt   = get_attribute_index(gltf_attribute.name);
+        if (!attribute_index_opt.has_value()) {
+            log_gltf->error("glTF primitive attribute '{}' has an unsupported number - primitive skipped", gltf_attribute.name.c_str());
+            return {};
+        }
+        const std::size_t                              attribute_usage_index = attribute_index_opt.value();
         const fastgltf::Accessor&                      accessor              = asset.accessors[gltf_attribute.accessorIndex];
         const erhe::dataformat::Format                 format                = to_erhe_attribute(accessor);
         // to_erhe_attribute() already logged what it could not express.
@@ -1479,7 +1366,7 @@ enum class Soup_tangents : unsigned int {
     for (std::size_t i = 0, end = primitive.attributes.size(); i < end; ++i) {
         const fastgltf::Attribute&                     gltf_attribute  = primitive.attributes[i];
         const erhe::dataformat::Vertex_attribute_usage attribute_usage = to_erhe(gltf_attribute.name);
-        const std::size_t                              attribute_index = get_attribute_index(gltf_attribute.name);
+        const std::size_t                              attribute_index = get_attribute_index(gltf_attribute.name).value();
         const fastgltf::Accessor&                      accessor        = asset.accessors[gltf_attribute.accessorIndex];
 
         const erhe::dataformat::Attribute_stream&      erhe_attribute  = erhe_attributes[i];
@@ -1524,7 +1411,6 @@ enum class Soup_tangents : unsigned int {
         const Attribute_stream normal_attribute_    = triangle_soup.vertex_format.find_attribute(Vertex_attribute_usage::normal);
         const Attribute_stream texcoord_attribute_  = triangle_soup.vertex_format.find_attribute(Vertex_attribute_usage::tex_coord);
         const Attribute_stream tangent_attribute_   = triangle_soup.vertex_format.find_attribute(Vertex_attribute_usage::tangent);
-        //const Attribute_stream bitangent_attribute_ = triangle_soup.vertex_format.find_attribute(Vertex_attribute_usage::bitangent);
 
         if (
             (position_attribute_ .attribute != nullptr) &&
@@ -1622,9 +1508,6 @@ enum class Soup_tangents : unsigned int {
                     const uint32_t v = context->indices[face * 3 + vert];
                     std::uint8_t* tangent_dst = reinterpret_cast<std::uint8_t*>(context->tangent_data + context->stride * v);
                     convert(tangent_src, Format::format_32_vec4_float, tangent_dst, context->tangent_format, 1.0f);
-                    //float bitangent_src[4] = { -bitangent[0], -bitangent[1], -bitangent[2], 0.0f };
-                    //std::uint8_t* bitangent_dst = reinterpret_cast<std::uint8_t*>(context->bitangent_data + context->stride * v);
-                    //convert(bitangent_src, Format::format_32_vec3_float, bitangent_dst, context->bitangent_format, 1.0f);
                 }
             };
             const SMikkTSpaceContext mikk_tspace_context {
@@ -4429,25 +4312,6 @@ private:
                 channel.samplerIndex
             );
 
-            //const auto& sampler = new_animation->samplers.at(sampler_index);
-            //const auto component_count = erhe::scene::get_component_count(to_erhe(channel.target_path));
-            //std::size_t t = 0;
-            //for (std::size_t j = 0; j < sampler.data.size();) {
-            //    std::stringstream ss;
-            //    ss << fmt::format("t = {}: ", sampler.timestamps.at(t++));
-            //    bool first = true;
-            //    for (std::size_t k = 0; k < component_count; ++k) {
-            //        if (!first) {
-            //            ss << ", ";
-            //        } else {
-            //            first = false;
-            //        }
-            //        ss << fmt::format("v{} = {}", k, sampler.data[j]);
-            //        ++j;
-            //    }
-            //    log_gltf->trace(ss.str());
-            //}
-
             if (path == erhe::scene::Animation_path::INVALID) {
                 // Morph-target weights are the only other glTF path, and erhe
                 // has no morph-target support end to end.
@@ -5034,15 +4898,6 @@ private:
             if (pbr_data.metallicRoughnessTexture.has_value()) {
                 apply_texture(pbr_data.metallicRoughnessTexture.value(), create_samplers.metallic_roughness, Gltf_material_texture_slot::metallic_roughness, true);
             }
-
-#if 0
-            // NOTE: MaterialSpecularGlossiness is only supported in a hacky way to load Hintze Hall
-            const std::unique_ptr<fastgltf::MaterialSpecularGlossiness>& specular_glossiness = material.specularGlossiness;
-            if (specular_glossiness && specular_glossiness->diffuseTexture.has_value()) {
-                create_data.bxdf_model = erhe::primitive::Bxdf_model::unlit;
-                apply_texture(specular_glossiness->diffuseTexture.value(), create_samplers.base_color, Gltf_material_texture_slot::base_color, false);
-            }
-#endif
 
             create_data.base_color = glm::vec3{
                 pbr_data.baseColorFactor[0],
@@ -10105,7 +9960,6 @@ public:
         }
 
         const std::vector<erhe::dataformat::Attribute_stream>& erhe_attributes = vertex_format.get_attributes();
-        //const std::size_t vertex_stride = vertex_format.stride();
         for (const erhe::dataformat::Attribute_stream& erhe_attribute : erhe_attributes) {
             ERHE_VERIFY(erhe_attribute.attribute != nullptr);
             ERHE_VERIFY(erhe_attribute.stream != nullptr);
@@ -11474,7 +11328,6 @@ private:
         return fastgltf::TRS{
             .translation = fastgltf::math::fvec3{t.x, t.y, t.z},
             .rotation    = fastgltf::math::fquat{r[0], r[1], r[2], r[3]},
-            //.rotation    = fastgltf::math::fquat{r[1], r[2], r[3], r[0]},
             .scale       = fastgltf::math::fvec3{s.x, s.y, s.z}
         };
     }

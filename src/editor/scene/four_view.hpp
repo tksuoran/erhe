@@ -50,14 +50,12 @@ public:
     [[nodiscard]] auto get_scene_root () const -> std::shared_ptr<Scene_root>;
     [[nodiscard]] auto get_camera     (Four_view_axis axis) const -> std::shared_ptr<erhe::scene::Camera>;
     [[nodiscard]] auto contains       (const erhe::scene::Camera* camera) const -> bool;
-    [[nodiscard]] auto get_perspective_camera() const -> std::shared_ptr<erhe::scene::Camera>;
     [[nodiscard]] auto get_focus      () const -> glm::vec3;
     [[nodiscard]] auto get_view_height() const -> float;
 
     // Change sites
     void on_camera_moved(Four_view_axis axis);              // from a camera's transform observer
     void set_view_height(float view_height);                // zoom, applies to all three cameras
-    void set_focus      (glm::vec3 focus);
 
 private:
     void place_camera            (Four_view_axis axis);

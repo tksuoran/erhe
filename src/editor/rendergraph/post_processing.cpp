@@ -397,8 +397,6 @@ void Post_processing_node::get_pyramid_info(Post_processing_pyramid_info& out) c
 
 void Post_processing_node::update_parameters()
 {
-    // log_frame->trace("Post_processing_node::update_parameters()");
-
     // Prepare parameter buffer
     const erhe::graphics::Sampler&  sampler_linear                = m_post_processing.get_sampler_linear();
     const erhe::graphics::Sampler&  sampler_linear_mipmap_nearest = m_post_processing.get_sampler_linear_mipmap_nearest();
@@ -826,7 +824,6 @@ auto Post_processing::get_nodes() -> const std::vector<std::shared_ptr<Post_proc
 
 void Post_processing::post_process(Post_processing_node& node, erhe::graphics::Command_buffer& command_buffer)
 {
-    // log_frame->trace("Post_processing::post_process()");
     erhe::graphics::Scoped_debug_group outer_debug_group{command_buffer, "post_process"};
 
     const std::shared_ptr<erhe::graphics::Texture> input_texture = node.get_consumer_input_texture(erhe::rendergraph::Rendergraph_node_key::viewport_texture);

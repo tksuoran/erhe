@@ -67,7 +67,7 @@ the `VK_ENABLE_BETA_EXTENSIONS` private compile definition on the
 | `vulkan_emulated_swapchain.cpp/.hpp` | Surfaceless offscreen "swapchain" for headless runs (`Window_mode::headless`), backs the headless path of `Device::capture_last_frame()` |
 | `vulkan_vertex_input_state.cpp/.hpp` | Vertex attribute / binding descriptions |
 | `vulkan_gpu_timer.cpp/.hpp` | Timestamp queries against the device query pool |
-| `vulkan_debug.cpp`, `vulkan_scoped_debug_group.cpp/.hpp` | Debug labels and scoped debug groups via `VK_EXT_debug_utils` |
+| `vulkan_scoped_debug_group.cpp/.hpp` | Debug labels and scoped debug groups via `VK_EXT_debug_utils` |
 | `vulkan_helpers.cpp/.hpp` | Enum/format conversions, stage/access mapping, canonical subpass dependencies, layout helpers |
 | `vma_usage.cpp` | VMA implementation translation unit |
 | `vulkan_metal_layer_mac.hpp/.mm` | `CAMetalLayer` bridge for MoltenVK on macOS |
@@ -685,7 +685,7 @@ pass hooks or from `Gpu_timer::begin` / `end` for an explicit range. The per-sli
 the timeline-semaphore wait guarantees the slice has completed. GPU timers are
 disabled when the queue reports `timestampValidBits == 0`.
 
-**Debug groups** (`vulkan_scoped_debug_group.cpp`, `vulkan_debug.cpp`).
+**Debug groups** (`vulkan_scoped_debug_group.cpp`).
 `vkCmdBeginDebugUtilsLabelEXT` / `vkCmdEndDebugUtilsLabelEXT` and object debug
 labels via `VK_EXT_debug_utils`. Enabled when the debug-utils messenger is
 created, so RenderDoc and the validation layer show named markers.

@@ -211,24 +211,6 @@ public:
         }
     }
 
-    void dump_data()
-    {
-        std::size_t counter{0};
-        for (component_t c = 0; c < m_components; ++c) {
-            for (int iy = 0; iy < m_height; ++iy) {
-                for (int ix = 0; ix < m_width; ++ix) {
-                    const auto value = get(ix, iy, c);
-                    fmt::print("{}, ", value);
-                    ++counter;
-                    if (counter > 15u) {
-                        fmt::print("\n");
-                        counter = 0;
-                    }
-                }
-            }
-        }
-    }
-
     void load_data(std::span<value_t> source)
     {
         std::size_t read_offset{0};
@@ -240,49 +222,6 @@ public:
                 }
             }
         }
-    }
-
-    void dump()
-    {
-#if 0
-        const char* shades = " -+#";
-        for (component_t c = 0; c < m_components; ++c) {
-            fmt::print("\nbitmap dump w = {} h = {} c = {}\n", m_width, m_height, c);
-            for (int iy = 0; iy < m_height; ++iy) {
-                for (int ix = 0; ix < m_width; ++ix) {
-                    auto value = get(ix, iy, c);
-                    fmt::print("{}", shades[value / 64]);
-                }
-                fmt::print("\n");
-            }
-        }
-#endif
-        constexpr const char* shades = " /\\X???????";
-        fmt::print("\nbitmap dump w = {} h = {}\n", m_width, m_height);
-        fmt::print("|");
-        for (int ix = 0; ix < m_width; ++ix) {
-            fmt::print("-");
-        }
-        fmt::print("|\n");
-        for (int iy = m_height - 1; iy >= 0; --iy) {
-            fmt::print("|");
-            for (int ix = 0; ix < m_width; ++ix) {
-                unsigned int bits{0};
-                for (component_t c = 0; c < m_components; ++c) {
-                    const auto value = get(ix, iy, c);
-                    if (value > 127) {
-                        bits |= 1 << (c);
-                    }
-                }
-                fmt::print("{}", shades[bits]);
-            }
-            fmt::print("|\n");
-        }
-        fmt::print("|");
-        for (int ix = 0; ix < m_width; ++ix) {
-            fmt::print("-");
-        }
-        fmt::print("|\n");
     }
 
     template <bool Max>
@@ -317,8 +256,6 @@ public:
         const int dst_height{height};
         const int dst_width{width};
 
-        // char* shades = " -+#";
-
         for (int iy = 0; iy < dst_height; ++iy) {
             const int ly = dst_y + iy;
             if (ly < 0) {
@@ -338,7 +275,6 @@ public:
                 }
                 const int dst_x_ = lx;
 
-                //unsigned int src_x = ix;
                 const int src_y_ = height - 1 - iy;
 
                 for (component_t c = 0; c < src_components; ++c) {
@@ -350,18 +286,13 @@ public:
                     } else {
                         continue; // TODO(tksuoran@gmail.com) Or value = 0; ?
                     }
-                    //if (value > 128)
-                    //put(dst_x_, dst_y_, c + dst_component_offset, value);
                     if (Max) {
                         value = std::max(value, get(dst_x_, dst_y_, c + dst_component_offset));
                     }
                     put(dst_x_, dst_y_, c + dst_component_offset, value);
-                    //fmt::print("%c", shades[value / 64]);
                 }
             }
-            //fmt::print("\n");
         }
-        //fmt::print("\nend of blit\n");
     }
 
     template <bool Max>
@@ -396,8 +327,6 @@ public:
         //     src_components, dst_component_offset
         // );
 
-        // char* shades = " -+#";
-
         for (int iy = 0; iy < dst_height; ++iy) {
             const int ly = dst_y + iy;
             if (ly < 0) {
@@ -429,7 +358,6 @@ public:
                     } else {
                         continue; // TODO(tksuoran@gmail.com) Or value = 0; ?
                     }
-                    // fmt::print("%c", shades[value / 64]);
                     if (Max) {
                         value = std::max(
                             value,
@@ -439,9 +367,7 @@ public:
                     put(dst_x_, dst_y_, c + dst_component_offset, value);
                 }
             }
-            // fmt::print("\n");
         }
-        // fmt::print("\nend of blit\n");
     }
 
     [[nodiscard]] auto as_span() -> std::span<std::uint8_t>

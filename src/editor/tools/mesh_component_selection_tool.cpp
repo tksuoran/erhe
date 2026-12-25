@@ -5535,15 +5535,6 @@ void apply_scan_hits_to_selection(
 } // anonymous namespace
 
 #pragma region Gesture selection (box / paint)
-auto Mesh_component_selection_tool::get_gesture_mode() const -> Component_gesture_mode
-{
-    return m_gesture_mode;
-}
-
-void Mesh_component_selection_tool::set_gesture_mode(const Component_gesture_mode mode)
-{
-    m_gesture_mode = mode;
-}
 
 auto Mesh_component_selection_tool::try_set_gesture_hotkey(const Component_gesture_mode mode) -> bool
 {

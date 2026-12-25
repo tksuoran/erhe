@@ -278,7 +278,6 @@ void Jolt_rigid_body::end_move()
     }
     SPDLOG_LOGGER_TRACE(log_physics, "{} end move", m_debug_label);
     set_allow_sleeping(true);
-    //m_body_interface.ActivateBody(m_body->GetID());
 }
 
 void Jolt_rigid_body::apply_force(const glm::vec3& force)

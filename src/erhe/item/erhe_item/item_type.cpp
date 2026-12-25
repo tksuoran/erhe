@@ -23,11 +23,6 @@ void Item_type::register_application_types(const std::span<const Item_type_info>
     s_application_types = types;
 }
 
-auto Item_type::get_application_types() -> std::span<const Item_type_info>
-{
-    return s_application_types;
-}
-
 auto Item_type::label(const uint64_t index) -> const char*
 {
     if ((index >= library_first_index) && (index < library_end_index)) {

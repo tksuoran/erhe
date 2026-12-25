@@ -451,11 +451,6 @@ auto Debug_renderer::get_bucket_count() const -> std::size_t
     return m_buckets.size();
 }
 
-auto Debug_renderer::get_frame_slot() const -> std::size_t
-{
-    return get_frame().frame_slot;
-}
-
 void Debug_renderer::push_view(const View& view)
 {
     Frame& frame = get_frame();
@@ -478,16 +473,6 @@ void Debug_renderer::pop_view()
 auto Debug_renderer::get_view() const -> const View&
 {
     return get_frame().view;
-}
-
-auto Debug_renderer::is_multiview_active() const -> bool
-{
-    return get_frame().multiview_views.size() >= 2;
-}
-
-auto Debug_renderer::get_multiview_views() const -> std::span<const View>
-{
-    return get_frame().multiview_views;
 }
 
 auto Debug_renderer::get(const Debug_renderer_config& config) -> Primitive_renderer

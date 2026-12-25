@@ -135,7 +135,6 @@ void Brush_preview::make_preview_scene()
     // A Camera is a prim (doc/erhe/usd_compatibility_design.md C5): it carries its
     // own transform, so the preview needs no node to hold it.
     m_camera = std::make_shared<erhe::scene::Camera>("Camera");
-    //m_camera->enable_flag_bits(erhe::Item_flags::content);
     m_camera->set_fov_y             (0.3f);
     m_camera->set_perspective_z_near(4.0f);
     m_camera->set_perspective_z_far (12.0f);
@@ -386,14 +385,6 @@ void Brush_preview::render_primitives(
     const erhe::scene::Trs_transform node_transform{orientation};
     m_node->set_parent_from_node(node_transform);
 
-    // Get brush primitive aabb in world space
-    //const erhe::math::Aabb primitive_local_aabb = brush_scaled.primitive.get_bounding_box();
-    //ERHE_VERIFY(primitive_local_aabb.is_valid());
-    //erhe::math::Aabb world_aabb = primitive_local_aabb.transformed_by(m_node->world_from_node());
-    //ERHE_VERIFY(world_aabb.is_valid());
-    //const glm::vec3 target_position = world_aabb.center();
-    //const float     size            = glm::length(world_aabb.diagonal());
-
     erhe::math::Sphere primitive_local_bounding_sphere{};
     for (std::size_t i = 0, end = primitives.size(); i < end; ++i) {
         const erhe::primitive::Buffer_mesh* renderable_mesh = primitives[i]->get_renderable_mesh(erhe::primitive::Mesh_variant::original);
@@ -460,10 +451,6 @@ void Brush_preview::render_primitives(
         );
     }
 
-    //const glm::mat4 clip_from_node  = m_camera->projection()->get_projection_matrix(1.0f);
-    //const glm::mat4 clip_from_world = clip_from_node * m_camera->node_from_world();
-    //const glm::mat4 node_from_clip  = inverse(clip_from_node);
-    //const glm::mat4 world_from_clip = m_camera->world_from_node() * node_from_clip;
     //
     // TODO Compute good near and far planes
     m_camera->set_perspective_z_near(0.1f);

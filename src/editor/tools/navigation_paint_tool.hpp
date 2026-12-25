@@ -123,7 +123,6 @@ public:
     void               apply_dab      ();
 
     // The tool's values, as its Tool Properties widgets set them.
-    void set_area  (Navigation_paint_button button, Navigation_area area);
     void set_radius(float radius); // clamped to 0 .. c_navigation_paint_max_radius
     [[nodiscard]] auto get_area  (Navigation_paint_button button) const -> Navigation_area;
     [[nodiscard]] auto get_radius() const -> float;

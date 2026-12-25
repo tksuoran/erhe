@@ -12,10 +12,6 @@ enum class Button_state : unsigned int {
     down
 };
 
-// Rounds a raw step to 1, 2 or 5 times a power of ten (ticks of a ruler or a grid).
-[[nodiscard]] auto get_nice_step(float raw_step) -> float;
-[[nodiscard]] auto get_grid_step(float minimum, float maximum, float pixels, float spacing) -> float;
-
 // The visible time range of a window and its mapping to the horizontal pixels of the
 // window's canvas (doc/editor/editor.md "Animation window and playback"). It knows no
 // animation: the owner tells it the range, the pixels and the keys and mouse.

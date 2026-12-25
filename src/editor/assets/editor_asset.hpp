@@ -112,7 +112,6 @@ public:
     ) -> std::shared_ptr<Editor_asset>;
     // The editor asset of a source file when it is open; null otherwise.
     [[nodiscard]] auto find(const std::filesystem::path& source_path) -> std::shared_ptr<Editor_asset>;
-    [[nodiscard]] auto get_cache_directory() const -> const std::filesystem::path&;
     // Editor_asset::invalidate_item_catalog() of every open editor asset.
     void invalidate_item_catalogs();
     // Why get() returned null: "'<source>' cannot be written at '<location>' nor at the fallback '<fallback>'".

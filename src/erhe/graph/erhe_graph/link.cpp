@@ -89,15 +89,6 @@ auto Link::get_curve_params() const -> const Link_curve_params&
     return m_curve_params;
 }
 
-auto Link::has_routing() const -> bool
-{
-    return
-        !m_mid_points.empty() ||
-        (m_curve_params.tension    != 0.0f) ||
-        (m_curve_params.continuity != 0.0f) ||
-        (m_curve_params.bias       != 0.0f);
-}
-
 void Link::set_mid_points(std::vector<Link_mid_point> mid_points)
 {
     m_mid_points = std::move(mid_points);

@@ -124,19 +124,8 @@ enum class Image_aspect_kind : unsigned int {
 [[nodiscard]] auto image_usage_to_vk_barrier_layout(uint64_t usage, Image_aspect_kind aspect_kind) -> VkImageLayout;
 
 // Returns the canonical pair of subpass dependencies (EXTERNAL->0, 0->EXTERNAL)
-// used by every render pass we create. The dependencies depend only on whether
-// color and/or depth attachments are present, so the pipeline's compatibility
-// render pass and the in-use render pass produce identical dependency arrays
-// (the validation layer compares these as part of render-pass compatibility).
-void make_canonical_subpass_dependencies(
-    bool                has_color,
-    bool                has_depth_stencil,
-    VkSubpassDependency out_dependencies[2]
-);
-
-// Same as make_canonical_subpass_dependencies but for VkSubpassDependency2
-// (renderpass2 path). Both helpers must produce dependencies that compare
-// identically under render-pass compatibility checks.
+// of every render pass. They depend only on whether color and depth attachments
+// are present, so compatible render passes have identical dependencies.
 void make_canonical_subpass_dependencies2(
     bool                 has_color,
     bool                 has_depth_stencil,

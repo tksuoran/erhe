@@ -213,7 +213,6 @@ public:
     void set_shift_handler  (Shift_handler handler);
 
     // Commands
-    [[nodiscard]] auto mouse_scroll_try_ready() const -> bool;
     void scroll                (glm::vec2 delta);
     void scroll_tiles          (glm::vec2 delta);
     void grid_cycle            ();
@@ -235,7 +234,6 @@ public:
 
     [[nodiscard]] auto wrap         (Tile_coordinate in) const -> Tile_coordinate;
     [[nodiscard]] auto wrap_center  (Tile_coordinate in) const -> Tile_coordinate;
-    [[nodiscard]] bool hit_tile     (Tile_coordinate tile_coordinate) const;
     [[nodiscard]] auto pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate;
     void scale_zoom   (float scale); // of a key; keeps the center of the window in place
     void zoom_pointer (float scale); // of the wheel; keeps what is under the pointer in place

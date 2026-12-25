@@ -1148,8 +1148,6 @@ void Scene_views::update_pointer(erhe::imgui::Imgui_host* imgui_host)
 {
     ERHE_PROFILE_FUNCTION();
 
-    // log_scene_view->info("Scene_views::update_pointer(host = {})", imgui_host->get_name());
-
     ERHE_VERIFY(imgui_host != nullptr);
 
     std::shared_ptr<Viewport_scene_view> old_scene_view = m_hover_scene_view;
@@ -1214,22 +1212,17 @@ void Scene_views::update_pointer(erhe::imgui::Imgui_host* imgui_host)
         : m_hover_stack.back().lock();
 
     if (old_scene_view != m_hover_scene_view) {
-        // log_scene_view->info("Changing hover scene view to: {}", m_hover_scene_view ? m_hover_scene_view->get_name().c_str() : "");
         m_app_context.app_message_bus->hover_scene_view.send_message(
             Hover_scene_view_message{
                 .scene_view = m_hover_scene_view.get()
             }
         );
-    } else {
-        // log_scene_view->info("m_hover_scene_view {}", m_hover_scene_view ? m_hover_scene_view->get_name().c_str() : "");
     }
 }
 
 void Scene_views::update_hover_info(erhe::imgui::Imgui_host* imgui_host)
 {
     ERHE_PROFILE_FUNCTION();
-
-    //SPDLOG_LOGGER_TRACE(log_scene_view, "Scene_views::update_hover(host = {})", imgui_host->get_name());
 
     ERHE_VERIFY(imgui_host != nullptr);
 
@@ -1247,7 +1240,6 @@ void Scene_views::update_hover_info(erhe::imgui::Imgui_host* imgui_host)
 
 void Scene_views::update_pointer_from_imgui_viewport_windows(erhe::imgui::Imgui_host* imgui_host)
 {
-    // log_scene_view->info("update_pointer_from_imgui_viewport_windows({})", imgui_host->get_name());
     for (const auto& window : m_viewport_windows) {
         if (window->get_imgui_host() != imgui_host) {
             continue;
@@ -1259,7 +1251,6 @@ void Scene_views::update_pointer_from_imgui_viewport_windows(erhe::imgui::Imgui_
         }
 
         if (window->is_viewport_hovered()) {
-            // log_scene_view->info("pushing {} to hover stack", viewport_scene_view->get_name());
             m_last_scene_view = viewport_scene_view;
             m_hover_stack.push_back(m_last_scene_view);
         }

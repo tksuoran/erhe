@@ -21,6 +21,7 @@
 #include "mcp/mcp_server_shared.hpp"
 
 #include "editor_log.hpp"
+#include "json_read.hpp"
 
 #include "erhe_commands/command.hpp"
 #include "erhe_commands/commands.hpp"
@@ -124,7 +125,7 @@ void remove_absent_navigation_tools(std::vector<Mcp_tool_info>& tools)
         return tools;
     }
 
-    const nlohmann::json parsed = nlohmann::json::parse(contents.value(), nullptr, false);
+    const nlohmann::json parsed = parse_json(contents.value());
     if (parsed.is_discarded() || !parsed.is_array()) {
         log_mcp->error("MCP server: {} is not a JSON array of tools - no built-in tools will be advertised", c_tool_list_path);
         return tools;

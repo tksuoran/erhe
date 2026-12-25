@@ -217,7 +217,6 @@ void Type_editor::table_headers_row()
     const int column_count = ImGui::TableGetColumnCount();
     ImGui::TableSetupScrollFreeze(column_count, 1);
 
-    //ImGui::TableHeadersRow();
     ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
     for (int column = 0; column < column_count; column++) {
         if (!ImGui::TableSetColumnIndex(column)) {
@@ -270,15 +269,7 @@ void Type_editor::terrain_editor_imgui()
     ImGui::DragInt("Move Count", &m_simulate_move_count, drag_speed, 1, 99);
     ImGui::SameLine();
 
-    if (ImGui::Button("Simulate", button_size)) {
-        //for (int i = 0; i < 1000; ++i) {
-        //}
-    }
-
-    //ImGui::SameLine();
-    //if (ImGui::Button("Update", button_size)) {
-    //    m_map_window->update_elevation_terrains();
-    //}
+    ImGui::Button("Simulate", button_size); // TODO does nothing yet
 
     constexpr int column_count = 18;
 
@@ -406,7 +397,6 @@ void Type_editor::terrain_group_editor_imgui()
                 "Group {}",
                 m_current_row
             );
-            //m_current_element_name = fmt::format("Group {}", m_current_row);
 
             // Icon and name
             if (ImGui::TableNextColumn()) {
@@ -551,8 +541,6 @@ void Type_editor::unit_editor_imgui()
     ImGui::SliderInt("Player", &player_base_one, 1, max_player_count);
     const int player = player_base_one - 1;
 
-    //m_rendering->show_texture();
-
     m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(0, m_simulate_unit_type_a), 2);
     ImGui::SameLine();
     m_tile_renderer.make_unit_type_combo(m_tiles, "##Type A", m_simulate_unit_type_a);
@@ -564,11 +552,7 @@ void Type_editor::unit_editor_imgui()
     m_tile_renderer.make_unit_type_combo(m_tiles, "##Type B", m_simulate_unit_type_b);
     ImGui::SameLine();
 
-    if (ImGui::Button("Simulate")) {
-        //for (int i = 0; i < 1000; ++i) {
-        //
-        //}
-    }
+    ImGui::Button("Simulate"); // TODO does nothing yet
 
     constexpr int column_count = 38;
 

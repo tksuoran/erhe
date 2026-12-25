@@ -74,7 +74,6 @@ gl::Program_interface program_interfaces[]
 [[nodiscard]] auto member_interface(const gl::Program_interface interface) -> std::optional<gl::Program_interface>
 {
     switch (interface) {
-        //using enum gl::Program_interface;
         case gl::Program_interface::uniform_block: {
             return gl::Program_interface::uniform;
         }
@@ -137,7 +136,6 @@ template <typename T>
 ) -> bool
 {
     switch (property) {
-        //using enum gl::Program_resource_property;
         case gl::Program_resource_property::active_variables:
         case gl::Program_resource_property::buffer_binding:
         case gl::Program_resource_property::num_active_variables: {
@@ -386,11 +384,6 @@ auto Shader_stages_prototype_impl::compile(const Shader_stage& shader) -> Gl_sha
 
     {
         ERHE_PROFILE_SCOPE("glCompileShader");
-        // For debugging issues reported by llvm pipe
-        // const std::string source = get_final_source(shader, gl_name);
-        // const std::string f_source = format_source(source);
-        // log_program->info("Shader_source for glCompileShader:");
-        // log_program->info("\n{}", f_source);
         std::string shader_source = get_final_source(shader, gl_name);
         set_shader_source(shader_source);
         gl::shader_source(gl_name, static_cast<GLsizei>(sources.size()), sources.data(), nullptr);
@@ -568,9 +561,6 @@ void Shader_stages_prototype_impl::post_link()
     int active_uniform_max_length            {128};
     int active_uniform_blocks                {0};
     int active_uniform_block_max_name_length {128};
-    //int transform_feedback_buffer_mode       {static_cast<int>(gl::Transform_feedback_buffer_mode::interleaved_attribs)};
-    //int transform_feedback_varyings          {0};
-    //int transform_feedback_varying_max_length{0};
 
     const auto gl_name = m_handle.gl_name();
 
@@ -584,13 +574,6 @@ void Shader_stages_prototype_impl::post_link()
     gl::get_program_iv(gl_name, gl::Program_property::active_uniform_max_length,             &active_uniform_max_length);
     gl::get_program_iv(gl_name, gl::Program_property::active_uniform_blocks,                 &active_uniform_blocks);
     gl::get_program_iv(gl_name, gl::Program_property::active_uniform_block_max_name_length,  &active_uniform_block_max_name_length);
-    // gl::get_program_iv(gl_name, gl::Program_property::transform_feedback_buffer_mode,        &transform_feedback_buffer_mode);
-    // gl::get_program_iv(gl_name, gl::Program_property::transform_feedback_varyings,           &transform_feedback_varyings);
-    // gl::get_program_iv(gl_name, gl::Program_property::transform_feedback_varying_max_length, &transform_feedback_varying_max_length);
-
-    // Only if there is compute shader
-    //int compute_work_group_size[3]          = {0, 0, 0};
-    //gl::get_program_iv(gl_name, gl::Program_property::compute_work_group_size,               &compute_work_group_size[0]);
 
     if (link_status != GL_TRUE) {
         ERHE_PROFILE_SCOPE("get link log");
@@ -891,9 +874,6 @@ void Shader_stages_prototype_impl::dump_reflection() const
             }
         }
     }
-
-    //const int buffer_size = std::max(active_uniform_max_length, active_uniform_block_max_name_length);
-    //std::vector<char> buffer(static_cast<size_t>(buffer_size) + 1);
 
     // For each interface block,
     // ask GL driver locations of those uniforms, and place to uniform map for the program (prototype)

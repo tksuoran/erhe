@@ -125,20 +125,6 @@ void Logs::log_entry(erhe::log::Entry& entry)
             nullptr,                      // ImGuiInputTextCallback callback = NULL,
             nullptr                       // void* user_data = NULL);
         );
-        //if (ImGui::IsItemClicked()) {
-        //    entry.selected = !entry.selected;
-        //}
-        //if (ImGui::Selectable(entry.message.c_str(), entry.selected)) {
-        //    entry.selected = !entry.selected;
-        //}
-        //if (entry.repeat_count > 0)
-        //{
-        //    ImGui::TextColored(
-        //        ImVec4{0.55f, 0.55f, 0.55f, 1.0f},
-        //        "Message repeated %u times",
-        //        entry.repeat_count
-        //    );
-        //}
         ImGui::PopID();
         ImGui::PopStyleColor();
         if (!m_last_on_top && m_follow && !m_paused) {
@@ -256,7 +242,6 @@ void Tail_log_window::imgui()
 
 void Frame_log_window::imgui()
 {
-    //auto& frame = erhe::log::get_frame_store_log();
     float font_size =
         m_imgui_renderer.get_imgui_settings().scale_factor *
         m_imgui_renderer.get_imgui_settings().font_size;
@@ -321,7 +306,6 @@ void Logs::tail_log_imgui()
         ImGui::SetNextItemWidth(100.0f);
         if (ImGui::Checkbox("Paused", &m_paused)) {
             m_pause_serial = tail.get_serial();
-            //tail->set_paused(m_paused);
         }
         ImGui::SameLine();
         ImGui::SetNextItemWidth(100.0f);

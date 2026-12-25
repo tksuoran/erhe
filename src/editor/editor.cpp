@@ -1640,8 +1640,6 @@ public:
         erhe::log::set_breadcrumb("tick: flush imgui window queue");
         m_imgui_windows->flush_queue();
 
-        // log_input_frame->trace("----------------------- Editor::tick() -----------------------");
-
         std::vector<erhe::window::Input_event>& input_events = m_window->get_input_events();
 
         // Land worker-produced scene mutations (deferred glTF finalize:
@@ -1831,8 +1829,6 @@ public:
         }
 
         // - Apply all command bindings (OpenXR bindings were already executed above)
-
-        //m_fly_camera_tool->update_once_per_frame(timestamp);
 
         erhe::log::set_breadcrumb("tick: update_hover_info");
         auto* imgui_host = m_imgui_windows->get_window_imgui_host().get(); // get window hosted viewport
@@ -2555,27 +2551,6 @@ public:
         ERHE_VERIFY(end_frame_ok);
 
 #if defined(ERHE_GRAPHICS_API_OPENGL)
-        //if (!m_app_context.OpenXR) {
-        //    gl::bind_framebuffer(gl::Framebuffer_target::framebuffer, 0);
-        //    if (m_app_context.use_sleep) {
-        //        std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
-        //        {
-        //            ERHE_PROFILE_SCOPE("swap_buffers");
-        //            m_window->swap_buffers();
-        //        }
-        //        std::chrono::steady_clock::time_point end_time = std::chrono::steady_clock::now();
-        //        const std::chrono::duration<float> swap_duration = start_time - end_time;
-        //        const std::chrono::duration<float> sleep_margin{m_app_context.sleep_margin};
-        //        if (swap_duration > sleep_margin) {
-        //            ERHE_PROFILE_SCOPE("sleep");
-        //            erhe::time::sleep_for(swap_duration - sleep_margin);
-        //        }
-        //    } else {
-        //        ERHE_PROFILE_SCOPE("swap_buffers");
-        //        m_window->swap_buffers();
-        //    }
-        //}
-        // TODO move this logic to m_graphics_device->end_of_frame();
 #endif // TODO
         m_app_rendering->process_end_capture();
 
@@ -2803,7 +2778,7 @@ public:
             .mode              = m_window_mode,
             .use_depth         = m_app_context.OpenXR_mirror,
             .use_stencil       = m_app_context.OpenXR_mirror,
-            .msaa_sample_count = m_app_context.OpenXR_mirror ? 0 : 0,
+            .msaa_sample_count = 0,
             .size              = glm::ivec2{1920, 1080},
 #if defined(ERHE_GRAPHICS_API_OPENGL)
             .title             = erhe::window::format_window_title("erhe editor by Timo Suoranta - OpenGL"),
@@ -6546,12 +6521,6 @@ public:
 
 void run_editor(const std::string& startup_commands_path, const std::string& startup_scene_path, const bool no_startup_scene, const bool force_post_processing_off, const bool fix_gltf_spot_lights, const std::string& benchmark_path, const Headset_culling headset_culling, const std::string& shader_variant_browser_directory, const std::string& shader_analytics_directory, const Shader_analytics_default shader_analytics_default, const erhe::window::Window_mode window_mode, const Mcp_server_start mcp_server_start)
 {
-//#if defined(ERHE_PROFILE_LIBRARY_TRACY) && TRACY_ENABLE
-//    while (!TracyIsConnected) {
-//        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-//    }
-//#endif
-
     ERHE_PROFILE_FUNCTION();
 
     // Before any item exists: the editor's flag bits and type indices
@@ -6694,12 +6663,6 @@ void run_editor(const std::string& startup_commands_path, const std::string& sta
 
     {
         ERHE_PROFILE_SCOPE("Construct and run Editor");
-
-        //for (std::size_t i = 0; i < 20; ++i) {
-        //    log_startup->info("Stress test iteration {}", i);
-        //    Editor editor{};
-        //    editor.tick();
-        //}
 
         Editor editor{startup_commands_path, startup_scene_path, no_startup_scene, force_post_processing_off, fix_gltf_spot_lights, benchmark_path, headset_culling, shader_variant_browser_directory, shader_analytics_directory, shader_analytics_default, window_mode, mcp_server_start};
         editor.run();

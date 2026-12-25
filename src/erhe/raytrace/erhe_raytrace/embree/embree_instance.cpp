@@ -117,7 +117,6 @@ void Embree_instance::set_transform(const glm::mat4 transform)
         RTC_FORMAT_FLOAT4X4_COLUMN_MAJOR,
         &transform[0][0]
     );
-    //m_scene->set_dirty();
 }
 
 void Embree_instance::set_scene(IScene* scene)

@@ -65,7 +65,6 @@ public:
     [[nodiscard]] virtual auto get_type                    () const -> Type { return Type::None; }
     [[nodiscard]] auto         get_command                 () const -> Command*;
     [[nodiscard]] auto         is_command_host_enabled     () const -> bool;
-    [[nodiscard]] auto         get_command_host_description() const -> const char*;
 
 private:
     Command* m_command{nullptr};

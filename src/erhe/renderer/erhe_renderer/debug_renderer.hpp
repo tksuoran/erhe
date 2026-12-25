@@ -271,9 +271,6 @@ public:
         std::size_t                             frame_slot
     );
     void release_frames();
-    // The slot the last begin_frame() of the calling role's device frame
-    // opened.
-    [[nodiscard]] auto get_frame_slot() const -> std::size_t;
 
     // View stack of the calling role's device frame; begin_frame() resets
     // it to the slot's representative view.
@@ -289,13 +286,6 @@ public:
     // the draw to fire, even when the vertex shader reads its data via
     // gl_VertexID instead of input attributes.
     auto get_empty_vertex_input() -> erhe::graphics::Vertex_input_state* { return &m_empty_vertex_input; }
-    // True only when the open slot of the calling role's device frame has
-    // at least two views; matches the >= 2 gate that
-    // Debug_renderer_bucket::dispatch_compute uses to decide between
-    // single-view and multiview pipelines. A single-view caller
-    // (begin_frame with one View) appears as is_multiview_active() == false.
-    [[nodiscard]] auto is_multiview_active() const -> bool;
-    [[nodiscard]] auto get_multiview_views() const -> std::span<const View>;
 
 private:
     // The recording state of one device frame in flight.

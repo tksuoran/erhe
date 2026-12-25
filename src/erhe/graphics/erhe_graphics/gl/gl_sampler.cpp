@@ -137,14 +137,6 @@ void Sampler_impl::apply()
     gl::sampler_parameter_f(name, gl::Sampler_parameter_f::texture_min_lod,        m_min_lod);
     gl::sampler_parameter_f(name, gl::Sampler_parameter_f::texture_max_lod,        m_max_lod);
     gl::sampler_parameter_f(name, gl::Sampler_parameter_f::texture_max_anisotropy, m_max_anisotropy);
-    //int get_min_filter_i{0};
-    //int get_mag_filter_i{0};
-    //gl::get_sampler_parameter_iv(name, gl::Sampler_parameter_i::texture_min_filter, &get_min_filter_i);
-    //gl::get_sampler_parameter_iv(name, gl::Sampler_parameter_i::texture_mag_filter, &get_mag_filter_i);
-    //gl::Texture_min_filter get_min_filter{static_cast<gl::Texture_min_filter>(get_min_filter_i)};
-    //gl::Texture_mag_filter get_mag_filter{static_cast<gl::Texture_mag_filter>(get_mag_filter_i)};
-    //log_texture->info("min filter = {} - {}", gl::c_str(min_filter), gl::c_str(get_min_filter));
-    //log_texture->info("mag filter = {} - {}", gl::c_str(mag_filter), gl::c_str(get_mag_filter));
 }
 
 auto operator==(const Sampler_impl& lhs, const Sampler_impl& rhs) noexcept -> bool

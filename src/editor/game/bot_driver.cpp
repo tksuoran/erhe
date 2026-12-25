@@ -320,11 +320,6 @@ auto Bot_driver::get_reach_height() const -> float
     return m_reach_height;
 }
 
-auto Bot_driver::get_fall_height() const -> float
-{
-    return m_fall_height;
-}
-
 auto Bot_driver::get_stuck_time() const -> float
 {
     return m_stuck_time;

@@ -570,7 +570,6 @@ auto Imgui_renderer::get_current_host() const -> const Imgui_host*
 
 void Imgui_renderer::register_imgui_host(Imgui_host* imgui_host)
 {
-    //ERHE_VERIFY(!m_iterating);
     const std::lock_guard<std::recursive_mutex> lock{m_mutex};
 #if !defined(NDEBUG)
     const auto i = std::find_if(
@@ -591,8 +590,6 @@ void Imgui_renderer::register_imgui_host(Imgui_host* imgui_host)
 
 void Imgui_renderer::unregister_imgui_host(Imgui_host* imgui_host)
 {
-    //ERHE_VERIFY(!m_iterating);
-
     const std::lock_guard<std::recursive_mutex> lock{m_mutex};
     const auto i = std::find_if(
         m_imgui_hosts.begin(),
@@ -647,11 +644,6 @@ auto Imgui_renderer::mono_font() const -> ImFont*
 auto Imgui_renderer::vr_primary_font() const -> ImFont*
 {
     return m_vr_primary_font;
-}
-
-auto Imgui_renderer::vr_mono_font() const -> ImFont*
-{
-    return m_vr_mono_font;
 }
 
 auto Imgui_renderer::material_design_font() const -> ImFont*
@@ -1016,7 +1008,6 @@ auto Imgui_renderer::image(Draw_texture_parameters&& parameters) -> bool
         parameters.tint_color,
         parameters.linear
     );
-    //const erhe::graphics::Sampler& sampler = get_sampler(parameters.filter, parameters.mipmap_mode);
 
     if (parameters.texture_reference) {
         ImGui::ImageWithBg(
@@ -1070,7 +1061,6 @@ auto Imgui_renderer::image_button(Draw_texture_parameters&& parameters) -> bool
         return ImGui::IsItemClicked();
     }
 
-    //const erhe::graphics::Sampler& sampler = get_sampler(parameters.filter, parameters.mipmap_mode);
     //// const uint64_t handle = m_graphics_device.get_handle(*texture.get(), sampler);
     ImGui::ImageButtonEx(
         parameters.id,

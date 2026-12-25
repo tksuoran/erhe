@@ -166,28 +166,6 @@ void Geometry_operation::make_facet_centroids()
     }
 }
 
-void Geometry_operation::build_edge_to_facets_map(
-    const GEO::Mesh& mesh, 
-    std::unordered_map<
-        std::pair<GEO::index_t, GEO::index_t>,
-        std::vector<GEO::index_t>,
-        pair_hash
-    >& edge_to_facets
-)
-{
-    for (GEO::index_t facet = 0; facet < mesh.facets.nb(); ++facet) {
-        for (GEO::index_t corner = mesh.facets.corners_begin(facet), end = mesh.facets.corners_end(facet); corner < end; ++corner) {
-            GEO::index_t next_corner = mesh.facets.next_corner_around_facet(facet, corner);
-            GEO::index_t v1 = mesh.facet_corners.vertex(corner);
-            GEO::index_t v2 = mesh.facet_corners.vertex(next_corner);
-            if (v1 > v2) {
-                std::swap(v1, v2);
-            }
-            edge_to_facets[std::make_pair(v1, v2)].push_back(facet);
-        }
-    }
-}
-
 void Geometry_operation::make_edge_midpoints(const std::initializer_list<float> relative_positions)
 {
     geo_assert(relative_positions.size() != 0);
@@ -506,17 +484,11 @@ void Geometry_operation::add_facet_source(const GEO::index_t dst_facet, const fl
     m_dst_facet_sources.add(dst_facet, facet_weight, src_facet);
 }
 
-void Geometry_operation::add_edge_source(const GEO::index_t dst_edge, const float edge_weight, const GEO::index_t src_edge)
-{
-    m_dst_edge_sources.add(dst_edge, edge_weight, src_edge);
-}
-
 void Geometry_operation::interpolate_mesh_attributes(const uint64_t regeneration_flags)
 {
     m_dst_vertex_sources.resize(destination_mesh.vertices.nb());
     m_dst_facet_sources .resize(destination_mesh.facets.nb());
     m_dst_corner_sources.resize(destination_mesh.facet_corners.nb());
-    m_dst_edge_sources  .resize(destination_mesh.edges.nb());
 
     // Channels that will be regenerated from positions + topology before the
     // result is consumed (see post_processing()); interpolating them would be
@@ -649,23 +621,6 @@ void Geometry_operation::copy_mesh_attributes()
 auto Geometry_operation::is_facet_selected(const GEO::index_t facet) const -> bool
 {
     return (m_selected_facets == nullptr) || (m_selected_facets->find(facet) != m_selected_facets->end());
-}
-
-auto Geometry_operation::is_boundary_vertex(const GEO::index_t vertex) const -> bool
-{
-    if (m_selected_facets == nullptr) {
-        return false;
-    }
-    bool has_selected   = false;
-    bool has_unselected = false;
-    for (const GEO::index_t corner : source.get_vertex_corners(vertex)) {
-        if (is_facet_selected(source.get_corner_facet(corner))) {
-            has_selected = true;
-        } else {
-            has_unselected = true;
-        }
-    }
-    return has_selected && has_unselected;
 }
 
 void Geometry_operation::emit_unselected_facets_with_boundary_splice()

@@ -442,7 +442,6 @@ auto Buffer_impl::map_all_bytes() noexcept -> std::span<std::byte>
     ERHE_VERIFY(gl_name() != 0);
 
     log_buffer->trace("Buffer_impl::map_all_bytes(), name = {}", gl_name());
-    //const log::Indenter indenter;
 
     const std::size_t byte_count = m_capacity_byte_count;
 
@@ -602,8 +601,6 @@ void Buffer_impl::unmap() noexcept
         gl_name(),
         m_debug_label.string_view()
     );
-    //const log::Indenter indented;
-    //Log::set_text_color(erhe::log::Console_color::GREY);
 
     GLboolean res = gl::unmap_named_buffer(gl_name());
     ERHE_VERIFY(res == GL_TRUE);

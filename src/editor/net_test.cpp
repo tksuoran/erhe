@@ -162,7 +162,6 @@ public:
         s.append(Term::cursor_move(m_row_log, 1));
 
         erhe::log::Store_log_sink& tail = erhe::log::get_tail_store_log();
-        //auto& frame = erhe::log::get_frame_store_log();
 
         // access_entries() runs under the sink's lock.
         tail.access_entries(
@@ -183,15 +182,6 @@ public:
                 }
             }
         );
-        //for (
-        //    auto i = tail_entries.begin(),
-        //    end = tail_entries.begin() + visible_count;
-        //    i != end;
-        //    ++i
-        //) {
-        //    auto& entry = *i;
-        //    s.append(entry);
-        //}
         s.append(style(Term::Style::RESET));
         std::cout << s << std::flush;
     }

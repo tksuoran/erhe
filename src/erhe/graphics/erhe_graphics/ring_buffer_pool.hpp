@@ -82,8 +82,6 @@ public:
     // completion handlers (buffer destructors enqueue some).
     void clear();
 
-    [[nodiscard]] auto get_buffer_count() const -> std::size_t;
-    [[nodiscard]] auto get_total_byte_count() const -> std::size_t;
     [[nodiscard]] auto get_usage() const -> Ring_buffer_pool_usage;
 
 private:

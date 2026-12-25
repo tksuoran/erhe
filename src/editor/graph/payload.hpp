@@ -10,9 +10,6 @@ class Payload
 {
 public:
     auto operator+=(const Payload& rhs) -> Payload&;
-    auto operator-=(const Payload& rhs) -> Payload&;
-    auto operator*=(const Payload& rhs) -> Payload&;
-    auto operator/=(const Payload& rhs) -> Payload&;
 
     erhe::dataformat::Format format;
     std::array<int, 4>       int_value;

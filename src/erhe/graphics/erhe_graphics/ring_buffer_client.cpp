@@ -33,8 +33,6 @@ auto Ring_buffer_client::bind(Command_encoder& command_encoder, const Ring_buffe
 {
     ERHE_PROFILE_FUNCTION();
 
-    // sanity_check();
-
     const size_t offset     = range.get_byte_start_offset_in_buffer();
     const size_t byte_count = range.get_written_byte_count();
     if (byte_count == 0) {

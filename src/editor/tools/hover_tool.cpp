@@ -237,12 +237,6 @@ void Hover_tool::window_imgui()
         const erhe::math::Viewport& window_viewport = viewport_scene_view->get_window_viewport();
         ImGui::Text("Window viewport: %d, %d | %d x %d", window_viewport.x, window_viewport.y, window_viewport.width, window_viewport.height);
 
-        // const float content_x      = static_cast<float>(mouse_position.x) - window_viewport.x;
-        // const float content_y      = static_cast<float>(mouse_position.y) - window_viewport.y;
-        // const float content_flip_y = window_viewport.height - content_y;
-        // ImGui::Text("Content x = %f y = %f", content_x, content_y);
-        // ImGui::Text("Y flipped x = %f y = %f", content_x, content_flip_y);
-
         const std::optional<glm::vec2> position_in_viewport_opt = viewport_scene_view->get_position_in_viewport();
         if (position_in_viewport_opt.has_value()) {
             const glm::vec2 position_in_viewport = position_in_viewport_opt.value();
@@ -434,10 +428,6 @@ void Hover_tool::tool_render(const Render_context& context)
         return;
     }
 
-    //constexpr uint32_t red   = 0xff0000ffu;
-    //constexpr uint32_t blue  = 0xffff0000u;
-    //constexpr uint32_t white = 0xffffffffu;
-
     const uint32_t text_color = get_text_color_from_slot(entry->slot);
 
     const auto position_in_viewport = position_in_viewport_opt.value();
@@ -450,52 +440,7 @@ void Hover_tool::tool_render(const Render_context& context)
 
     add_line(entry->get_name());
 
-#if 0
-    add_line(fmt::format("Position in world: {}", entry->position.value()));
-#endif
-
     std::shared_ptr<erhe::scene::Mesh> scene_mesh = entry->scene_mesh_weak.lock();
-
-#if 0
-    const glm::vec3 position_at_fixed_depth_line_3{
-        position_in_viewport.x + 50.0f,
-        position_in_viewport.y + 16.0f * 2,
-        -0.5f
-    };
-    //// std::optional<glm::vec3> entity_position;
-    //// std::optional<glm::vec3> local_position;
-    //// std::optional<glm::vec3> local_normal;
-    std::optional<std::string> name;
-    std::shared_ptr<Grid>              grid       = entry->grid_weak.lock();
-    if (scene_mesh) {
-        //// const auto* node = entry->scene_mesh.get();
-        //// entity_position  = glm::vec3{node->position_in_world()};
-        //// local_position   = node->transform_point_from_world_to_local(entry->position.value());
-        name             = scene_mesh->get_name();
-    } else if (grid) {
-        //// entity_position  = glm::vec3{entry->grid->grid_from_world() * glm::vec4{0.0f, 0.0f, 0.0f, 1.0f}};
-        //// local_position   = glm::vec3{entry->grid->grid_from_world() * glm::vec4{entry->position.value(), 1.0f}};
-        name = grid->get_name();
-    }
-    if (name.has_value()) {
-        add_line(name.value());
-    }
-#endif
-
-#if 0
-    if (entry->position.has_value()) {
-        add_line(fmt::format("Position {}", entry->position.value()));
-    }
-    if (local_position.has_value()) {
-        add_line(fmt::format("Local position {}", local_position.value()));
-    }
-    if (entry->normal.has_value()) {
-        add_line(fmt::format("Normal {}", entry->normal.value()));
-    }
-    if (local_normal.has_value()) {
-        add_line(fmt::format("Local normal {}", local_normal.value()));
-    }
-#endif
 
     for (const auto& text_line : m_text_lines) {
         m_context.text_renderer->print(

@@ -38,7 +38,6 @@ inline void write(
     const std::span<const T>    source
 )
 {
-    //ERHE_VERIFY(dst.size_bytes() >= source.size_bytes() + write_byte_offset);
     auto source_bytes = std::as_bytes(source);
     auto write_dst = std::as_writable_bytes(dst).data() + write_byte_offset;
     memcpy(write_dst, source_bytes.data(), source_bytes.size_bytes());
@@ -51,7 +50,6 @@ inline void write(
     const std::span<const T> source
 )
 {
-    //ERHE_VERIFY(dst.size_bytes() >= source.size_bytes() + write_byte_offset);
     auto source_bytes = std::as_bytes(source);
     auto write_dst    = std::as_writable_bytes(dst).data() + write_byte_offset;
     memcpy(write_dst, source_bytes.data(), source_bytes.size_bytes());

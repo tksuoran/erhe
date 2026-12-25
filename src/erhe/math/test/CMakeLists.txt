@@ -6,6 +6,7 @@ add_executable(${_target}
     test_curve_path.cpp
     test_detail_blend.cpp
     test_euler_angles.cpp
+    test_grid_step.cpp
     test_hermite.cpp
     test_layer_height_blend.cpp
     test_projection.cpp

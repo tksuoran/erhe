@@ -19,7 +19,6 @@ public:
 
     void sample_text(float x, float y, const char* text, ImU32 col);
     void sample_x_line(float x, ImU32 col, float thickness = 1.0f);
-    void sample_y_line(float y, ImU32 col, float thickness = 1.0f);
 
 private:
     [[nodiscard]] static auto map  (float in_value, float in_low, float in_high, float out_low, float out_high) -> float;
@@ -27,7 +26,6 @@ private:
     [[nodiscard]] static auto map  (ImVec2 input_value, ImRect input_box, ImRect output_box) -> ImVec2;
     [[nodiscard]] static auto scale(ImVec2 input_value, ImRect input_box, ImRect output_box) -> ImVec2;
     [[nodiscard]] auto sample_to_widget(float x, float y) const -> ImVec2;
-    [[nodiscard]] auto widget_to_sample(float x, float y) const -> ImVec2;
     void add_line(ImDrawList* draw_list, float x0, float y0, float x1, float y1, ImU32 color, float thickness = 1.0f) const;
     void path_line_to(ImDrawList* draw_list, float x, float y) const;
 

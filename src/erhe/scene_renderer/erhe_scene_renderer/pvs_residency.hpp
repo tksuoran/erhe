@@ -136,7 +136,6 @@ public:
     [[nodiscard]] auto get_pending_count() const -> std::size_t { return m_requests.size() - m_request_cursor; }
     [[nodiscard]] auto get_failed_count () const -> uint32_t { return m_failed_count; }
     [[nodiscard]] auto get_views        () const -> std::span<const Pvs_residency_view> { return m_views; }
-    [[nodiscard]] auto is_stored        (uint32_t page) const -> bool;
     [[nodiscard]] auto is_in_flight     (uint32_t page) const -> bool;
 
     // Chebyshev distance in pages from a page to a page box.

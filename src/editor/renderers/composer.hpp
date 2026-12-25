@@ -64,8 +64,6 @@ class Composer_frame_slots
 public:
     // Main thread, prepare phase.
     [[nodiscard]] auto begin_prepare(uint64_t frame_index, std::size_t frames_in_flight) -> Composer_prepared&;
-    // Render phase: the slot prepared for frame_index; verifies it was.
-    [[nodiscard]] auto get_prepared(uint64_t frame_index) const -> const Composer_prepared&;
     // Render phase, the view's pre-execute hook: the same slot, for
     // Composer::add_cull_views() to write the passes' culling views into.
     [[nodiscard]] auto get_render_prepared(uint64_t frame_index) -> Composer_prepared&;

@@ -299,45 +299,6 @@ auto create_perspective_horizontal(
     return create_frustum_simple(width, height, z_near, z_far, depth_range);
 }
 
-// http://and-what-happened.blogspot.com/p/just-formulas.html
-// The projection produced by this formula has x, y and z extents of -1:+1.
-// The perspective control value p is not restricted to integer values.
-// The view plane is defined by z.
-// Objects on the view plane will have a homogeneous w value of 1.0 after the transform.
-auto create_projection(
-    const float s,                // Stereo-scopic 3D eye separation
-    const float p,                // Perspective (0 == parallel, 1 == perspective)
-    const float n, const float f, // Near and z_far z clip depths
-    const float w, const float h, // Width and height of viewport (at depth vz)
-    const vec3  c,                // Center of viewport
-    const vec3  e                 // Center of projection (eye position)
-) -> mat4
-{
-    const float flip_handed = -1.0f;
-    return mat4{
-          2.0f / w,
-          0.0f,
-        ((2.0f * (e.x - c.x) + s) / (w * (c.z - e.z))) * flip_handed,
-         (2.0f * ((c.x * e.z) - (e.x * c.z)) - s * c.z) / (w * (c.z - e.z)),
-
-         0.0f,
-         2.0f / h,
-        (2.0f * (e.y - c.y) / (h * (c.z - e.z))) * flip_handed,
-         2.0f * ((c.y * e.z) - (e.y * c.z)) / (h * (c.z - e.z)),
-
-         0.0f,
-         0.0f,
-        ((2.0f * (c.z * (1.0f - p) - e.z) + p * (f + n)) / ((f - n) * (c.z - e.z))) * flip_handed,
-        -((c.z * (1.0f - p) - e.z) * (f + n) + 2.0f * f * n * p) / ((f - n) * (c.z - e.z)),
-
-        0.0f,
-        0.0f,
-        (p / (c.z - e.z)) * flip_handed,
-        (c.z * (1.0f - p) - e.z) / (c.z - e.z)
-
-    };
-}
-
 auto create_orthographic(
     const float       left,
     const float       right,
@@ -388,30 +349,9 @@ auto create_orthographic(
     };
 }
 
-auto create_orthographic_centered(
-    const float       width,
-    const float       height,
-    const float       z_near,
-    const float       z_far,
-    const Depth_range depth_range
-) -> mat4
-{
-    // TODO Check bottom and top
-    return create_orthographic(
-        -width  / 2.0f,  width  / 2.0f,
-         height / 2.0f, -height / 2.0f,
-        z_near, z_far, depth_range
-    );
-}
-
-
-// Creates world_from_view matrix
+// Creates world_from_view matrix (glm::lookAt() creates view_from_world)
 auto create_look_at(const vec3 eye, const vec3 center, const vec3 up0) -> mat4
 {
-#if 0
-    // glm (and pratically everything since glu) creates view_from_world matrix.
-    return glm::lookAt(eye, center, up0);
-#else
     if (eye == center) {
         return mat4{1};
     }
@@ -428,7 +368,6 @@ auto create_look_at(const vec3 eye, const vec3 center, const vec3 up0) -> mat4
         vec4{back,  0.0f},
         vec4{eye,   1.0f}
     };
-#endif
 }
 
 void hsv_to_rgb(float h, float s, float v, float& r, float& g, float& b)
@@ -596,21 +535,6 @@ void cartesian_to_heading_elevation(const vec3 v, float& out_elevation, float& o
 {
     out_elevation = -std::asin(v.y);
     out_heading   =  std::atan2(v.x, v.z);
-}
-
-void cartesian_to_spherical_iso(const vec3 v, float& out_theta, float& out_phi)
-{
-    out_theta = std::acos(glm::clamp(v.z, -1.0f, 1.0f));
-    out_phi   = std::atan2(v.y, v.x);
-}
-
-auto spherical_to_cartesian_iso(const float theta, const float phi) -> vec3
-{
-    return vec3{
-        std::sin(theta) * std::cos(phi),
-        std::sin(theta) * std::sin(phi),
-        std::cos(theta)
-    };
 }
 
 auto c_str(const Affine_span affine_span) -> const char*
@@ -934,34 +858,6 @@ void calculate_bounding_volume(
 
 [[nodiscard]] auto transform(const glm::mat4& m, const Sphere& sphere) -> Sphere
 {
-#if 0
-    // Initial simple version
-    const float r     =  sphere.radius; // inscribed sphere radius
-    const float R     = (2.0f * r) / std::sqrt(3.0f);
-    const float phi   = (1.0f + std::sqrt(5.0f)) / 2.0f; // golden ratio
-    const float denom = std::sqrt(phi * sqrt(5.0f));
-    const float k     = R / denom;
-    const float k_phi = k * phi;
-
-    Bounding_volume_combiner combiner;
-    combiner.add_point(m, sphere.center + vec3{ 0.0f,   k,      k_phi});
-    combiner.add_point(m, sphere.center + vec3{ 0.0f,   k,     -k_phi});
-    combiner.add_point(m, sphere.center + vec3{ 0.0f,  -k,      k_phi});
-    combiner.add_point(m, sphere.center + vec3{ 0.0f,  -k,     -k_phi});
-    combiner.add_point(m, sphere.center + vec3{ k,      k_phi,  0.0f });
-    combiner.add_point(m, sphere.center + vec3{ k,     -k_phi,  0.0f });
-    combiner.add_point(m, sphere.center + vec3{-k,      k_phi,  0.0f });
-    combiner.add_point(m, sphere.center + vec3{-k,     -k_phi,  0.0f });
-    combiner.add_point(m, sphere.center + vec3{ k_phi,  0.0f,   k    });
-    combiner.add_point(m, sphere.center + vec3{-k_phi,  0.0f,   k    });
-    combiner.add_point(m, sphere.center + vec3{ k_phi,  0.0f,  -k    });
-    combiner.add_point(m, sphere.center + vec3{-k_phi,  0.0f,  -k    });
-
-    Aabb   transformed_icosahedron_bounding_box;
-    Sphere transformed_icosahedron_bounding_sphere;
-    calculate_bounding_volume(combiner, transformed_icosahedron_bounding_box, transformed_icosahedron_bounding_sphere);
-#endif
-
     using mat3 = glm::mat3;
 
     // The maximum radius of transformed sphere is r * sqrt(rho(M^TM)) where sqrt(rho(M^TM)) is the spectral radius of M,

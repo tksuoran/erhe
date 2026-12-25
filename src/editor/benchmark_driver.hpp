@@ -147,11 +147,9 @@ public:
     [[nodiscard]] auto get_frame_advance_ns    () const -> int64_t;
     // The camera pose of the frame being started.
     [[nodiscard]] auto get_head_pose           () const -> Benchmark_pose;
-    [[nodiscard]] auto is_waiting_for_settle   () const -> bool;
     // True while settling and on the last measured frame: the frames whose
     // settle inputs and display refresh rate the driver reads.
     [[nodiscard]] auto needs_settle_inputs     () const -> bool;
-    [[nodiscard]] auto is_measuring            () const -> bool;
     [[nodiscard]] auto is_done                 () const -> bool;
 
     void set_run_identity     (const Benchmark_run_identity& identity);

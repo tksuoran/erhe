@@ -30,12 +30,7 @@ namespace erhe::graphics {
     class Buffer_transfer_queue;
     class Device;
     class Shader_resource;
-    class Vertex_format;
     class Vertex_input_state;
-}
-namespace erhe::graphics_buffer_sink {
-    class Graphics_vertex_buffer_sink;
-    class Graphics_index_buffer_sink;
 }
 namespace erhe::primitive {
     class Buffer_mesh;

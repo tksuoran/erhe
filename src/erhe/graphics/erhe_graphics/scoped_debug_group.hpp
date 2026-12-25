@@ -5,8 +5,6 @@
 
 #include <string_view>
 
-class Device;
-
 namespace erhe::graphics {
 
 class Command_buffer;

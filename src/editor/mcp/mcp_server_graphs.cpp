@@ -9,6 +9,7 @@
 #include "level/kit_profile.hpp"
 #include "level/kit_layout.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "json_read.hpp"
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
@@ -96,8 +97,10 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -3242,15 +3245,8 @@ namespace {
     if (!args.contains("width") || !args.contains("height")) {
         return "'width' and 'height' are required";
     }
-    if (!args["width"].is_number_integer() || !args["height"].is_number_integer()) {
-        return "'width' and 'height' must be integers";
-    }
-    width  = args["width"].get<int>();
-    height = args["height"].get<int>();
-    if ((width < 1) || (height < 1) || (width > c_max_size) || (height > c_max_size)) {
-        return fmt::format("'width' and 'height' must be in [1, {}]", c_max_size);
-    }
-    return {};
+    const std::string width_error = read_integer(args, "width", 1, c_max_size, width);
+    return width_error.empty() ? read_integer(args, "height", 1, c_max_size, height) : width_error;
 }
 
 } // anonymous namespace

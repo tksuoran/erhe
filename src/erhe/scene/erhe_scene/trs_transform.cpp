@@ -126,13 +126,6 @@ auto translate(const Trs_transform& t, const glm::vec3 translation) -> Trs_trans
     };
 }
 
-void Trs_transform::translate_by(glm::vec3 translation)
-{
-    require_trs(); // partial mutation composes from the other components
-    m_translation = translation + m_translation;
-    compose();
-}
-
 auto rotate(const Trs_transform& t, const glm::quat rotation) -> Trs_transform
 {
     return Trs_transform{
@@ -141,13 +134,6 @@ auto rotate(const Trs_transform& t, const glm::quat rotation) -> Trs_transform
         t.get_scale(),
         t.get_skew()
     };
-}
-
-void Trs_transform::rotate_by(glm::quat rotation)
-{
-    require_trs();
-    m_rotation = rotation * m_rotation;
-    compose();
 }
 
 auto scale(const Trs_transform& t, const glm::vec3 scale) -> Trs_transform
@@ -167,13 +153,6 @@ auto interpolate(const Trs_transform& t0, const Trs_transform& t1, float t) -> T
     const glm::vec3 scale       = glm::mix  (t0.get_scale(),       t1.get_scale(), t);
     const glm::vec3 skew        = glm::mix  (t0.get_skew(),        t1.get_skew(), t);
     return Trs_transform{translation, rotation, scale, skew};
-}
-
-void Trs_transform::scale_by(glm::vec3 scale)
-{
-    require_trs();
-    m_scale = scale * m_scale;
-    compose();
 }
 
 void Trs_transform::set_translation(const glm::vec3 translation)

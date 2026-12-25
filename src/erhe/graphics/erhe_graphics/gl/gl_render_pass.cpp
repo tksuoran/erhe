@@ -788,7 +788,6 @@ void Render_pass_impl::end_render_pass(Command_buffer& command_buffer, Render_pa
 
     if (invalidate_attachments_count > 0) {
         m_device.get_impl().get_binding_state().bind_framebuffer(gl::Framebuffer_target::draw_framebuffer, gl_name());
-        //gl::invalidate_framebuffer(gl::Framebuffer_target::draw_framebuffer, invalidate_attachments_count, invalidate_attachments.data());
     }
 
     // TODO Strictly speaking this is redundant, but might be useful for debugging

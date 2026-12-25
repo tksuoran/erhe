@@ -127,11 +127,6 @@ void Quad_layer::set_size(const XrExtent2Df& size_meters)
     m_size = size_meters;
 }
 
-void Quad_layer::set_eye_visibility(XrEyeVisibility eye_visibility)
-{
-    m_eye_visibility = eye_visibility;
-}
-
 void Quad_layer::set_double_sided(bool double_sided)
 {
     m_double_sided = double_sided;

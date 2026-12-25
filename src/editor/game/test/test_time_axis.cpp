@@ -1,5 +1,7 @@
 #include "animation/time_axis.hpp"
 
+#include "erhe_math/grid_step.hpp"
+
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -102,8 +104,8 @@ TEST(Time_axis, tick_steps_follow_the_zoom)
     EXPECT_FLOAT_EQ(make_axis(0.0f, 20.0f).get_tick_step(), 5.0f);  // 80 px = 4.0
     EXPECT_FLOAT_EQ(make_axis(0.0f, 40.0f).get_tick_step(), 10.0f); // 80 px = 8.0
     EXPECT_NEAR(make_axis(0.0f, 0.5f).get_tick_step(), 0.1f, 1.0e-6f);
-    EXPECT_FLOAT_EQ(editor::get_nice_step(0.0f), 1.0f);
-    EXPECT_FLOAT_EQ(editor::get_nice_step(0.3f), 0.2f);
+    EXPECT_FLOAT_EQ(erhe::math::get_nice_step(0.0f), 1.0f);
+    EXPECT_FLOAT_EQ(erhe::math::get_nice_step(0.3f), 0.2f);
 }
 
 TEST(Time_axis, ticks_advance_across_adjacent_float_times)

@@ -21,7 +21,6 @@
 #include "erhe_math/math_util.hpp"
 #include "erhe_primitive/buffer_mesh.hpp"
 #include "erhe_primitive/material.hpp"
-//#include "erhe_primitive/primitive.hpp"
 #include "erhe_scene/light.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_profile/profile.hpp"
@@ -1241,8 +1240,6 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
     const float depth_bias_sign     = parameters.reverse_depth ? 1.0f : -1.0f;
     const float depth_bias_constant = depth_bias_sign * parameters.depth_bias_constant;
     const float depth_bias_slope    = depth_bias_sign * parameters.depth_bias_slope;
-
-    // log_shadow_renderer->trace("Rendering shadow map to '{}'", parameters.texture->get_debug_label().string_view());
 
     // Depth clamping preserves casters outside the (tightly fitted) light
     // space near plane by clamping their depth instead of clipping them.

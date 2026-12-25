@@ -29,7 +29,6 @@ namespace erhe::graphics {
 auto glsl_token(const Glsl_type attribute_type) -> const char*
 {
     switch (attribute_type) {
-        //using enum gl::Attribute_type;
         case Glsl_type::float_:            return "float    ";
         case Glsl_type::float_vec2:        return "vec2     ";
         case Glsl_type::float_vec3:        return "vec3     ";

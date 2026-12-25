@@ -71,16 +71,12 @@ public:
     };
 
     [[nodiscard]] static auto is_proper      (Euler_angle_order euler_angle_order) -> bool;
-    [[nodiscard]] static auto is_tait_bryan  (Euler_angle_order euler_angle_order) -> bool;
     [[nodiscard]] static auto get_euler_axis (Euler_angle_order euler_angle_order, int i) -> int;
     [[nodiscard]] static auto get_euler_axis2(Euler_angle_order euler_angle_order, int i) -> int;
 
     Rotation_inspector();
 
-    void set_matrix        (const glm::mat3& m);
     void set_quaternion    (const glm::quat& q);
-    void set_representation(Representation representation);
-    void set_euler_order   (Euler_angle_order euler_angle_order);
     void set_axis_angle    (glm::vec3 axis, float angle);
 
     void set_active(bool active);

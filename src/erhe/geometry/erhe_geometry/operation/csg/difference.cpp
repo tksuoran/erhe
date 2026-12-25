@@ -20,7 +20,6 @@ void Difference::build(const Boolean_mode mode)
 {
     run_mesh_boolean_operation("A-B", mode);
 
-    //post_processing();
     interpolate_mesh_attributes();
 }
 

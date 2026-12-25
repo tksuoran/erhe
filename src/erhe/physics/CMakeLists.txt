@@ -131,12 +131,9 @@ target_link_libraries(
     ${_target}
     PUBLIC
         ${impl_link_libraries}
-        erhe::geometry
         erhe::item
         erhe::log
         erhe::math
-        erhe::primitive
-        erhe::profile
         fmt::fmt
         glm::glm-header-only
 )

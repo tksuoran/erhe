@@ -167,6 +167,14 @@ public:
     const std::string& name
 ) -> Override_property_target;
 
+// Records what `target` holds for every property name and the transform `entry` authors, in the entry of the same path of
+// `base_values`, unless it is recorded already. A property without a local value is recorded as `cleared`.
+void capture_override_base_value(
+    erhe::Hierarchy&                target,
+    const Instance_override&        entry,
+    std::vector<Instance_override>& base_values
+);
+
 // Put `overrides` back on the items of a freshly attached instance: each
 // entry names the item at its relative path below the first of the carrier's
 // children that has one, except an entry whose path ends in the name of a

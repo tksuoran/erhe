@@ -42,15 +42,6 @@ auto Land_regions::find(const Tile_coordinate position) const -> std::optional<s
     return (label >= 0) ? std::optional<std::size_t>{static_cast<std::size_t>(label)} : std::nullopt;
 }
 
-auto Land_regions::find_nearby(const Tile_coordinate position) const -> std::optional<std::size_t>
-{
-    std::optional<std::size_t> region = find(position);
-    for (direction_t direction = direction_first; !region.has_value() && (direction <= direction_last); ++direction) {
-        region = find(m_state->map.neighbor(position, direction));
-    }
-    return region;
-}
-
 auto Land_regions::is_overseas(const std::size_t source, const std::size_t region) const -> bool
 {
     if ((source == region) || m_gaps[source].empty()) {

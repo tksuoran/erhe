@@ -11,7 +11,6 @@ target_link_libraries(${_target}
     PRIVATE
         erhe::geometry
         erhe::log
-        erhe::math
         Taskflow
         rapidjson
 )

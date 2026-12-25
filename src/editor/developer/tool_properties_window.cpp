@@ -16,7 +16,6 @@ Tool_properties_window::Tool_properties_window(erhe::imgui::Imgui_renderer& imgu
 
 void Tool_properties_window::imgui()
 {
-    //m_context.hotbar->imgui();
     auto* const tool = m_context.tools->get_priority_tool();
     if (tool == nullptr) {
         return;

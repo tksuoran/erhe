@@ -54,7 +54,6 @@ public:
 
     // Granted amount, 0 .. requested. Zero means "no budget left this frame".
     [[nodiscard]] auto take_gpu_upload_bytes(std::size_t requested) -> std::size_t;
-    [[nodiscard]] auto take_io_read_bytes   (std::size_t requested) -> std::size_t;
 
     // Return unspent bytes that take_gpu_upload_bytes granted. Used when a
     // consumer is handed the whole remaining allowance up front (the
@@ -63,7 +62,6 @@ public:
 
     // One item of the residency / publish slice, false when the slice is spent.
     [[nodiscard]] auto take_residency_item() -> bool;
-    [[nodiscard]] auto take_publish_item  () -> bool;
 
     [[nodiscard]] auto get_remaining_gpu_upload_bytes() const -> std::size_t { return m_gpu_upload_bytes; }
     [[nodiscard]] auto get_remaining_io_read_bytes   () const -> std::size_t { return m_io_read_bytes; }

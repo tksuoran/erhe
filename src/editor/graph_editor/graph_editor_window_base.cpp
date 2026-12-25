@@ -158,8 +158,8 @@ void Graph_editor_window_base::draw_canvas(App_context& context, const char* con
         if ((node == nullptr) || !is_on_canvas(*graph_node)) {
             continue;
         }
-        if (node->has_canvas_position() && !m_synced_positions.contains(node->get_id()) && node->get_canvas_content().has_value()) {
-            // Whether it is in view is asked before sync_canvas_with_model() gives the canvas its position.
+        if (node->has_canvas_position() && !m_synced_positions.contains(node->get_id())) {
+            // The node is laid out at its position, and asked whether it is in view, before sync_canvas_with_model() runs.
             m_node_editor->SetNodePosition(ax::NodeEditor::NodeId{node->get_id()}, ImVec2{node->get_canvas_x(), node->get_canvas_y()});
         }
         node->set_pin_filter(&m_pin_filter);

@@ -155,17 +155,10 @@ void Plot::imgui()
         return;
     }
 
-    //const ImGuiStyle& style = g.Style;
     const char* label_cstr = label();
     const ImGuiID id = ImGui::GetID(label_cstr);
 
     const auto label_size = ImGui::CalcTextSize(label_cstr, nullptr, true);
-    // if (frame_size.x == 0.0f) {
-    //     frame_size.x = CalcItemWidth();
-    // }
-    // if (frame_size.y == 0.0f) {
-    //     frame_size.y = label_size.y + (style.FramePadding.y * 2);
-    // }
     const auto& style      = ImGui::GetStyle();
     const auto  cursor_pos = window->DC.CursorPos;
     const auto& io = ImGui::GetIO();
@@ -181,7 +174,6 @@ void Plot::imgui()
     // Determine scale from values if not specified
     //if (scale_min == FLT_MAX || scale_max == FLT_MAX)
     {
-        //m_scale_min = std::numeric_limits<float>::max();
         m_scale_max = std::numeric_limits<float>::lowest();
         for (
             int i = 0, end = static_cast<int>(m_values.size());
@@ -192,7 +184,6 @@ void Plot::imgui()
             if (v != v) { // Ignore NaN values
                 continue;
             }
-            //m_scale_min = std::min(m_scale_min, v);
             m_scale_max = std::max(m_scale_max, v);
         }
     }
@@ -207,9 +198,6 @@ void Plot::imgui()
         style.FrameRounding
     );
 
-    //const std::size_t values_count_min = 2;
-    //int idx_hovered = -1;
-    //if (m_value_count >= values_count_min)
     {
         int item_count = (int)(m_values.size() - 1);
         if (item_count < 1) {
@@ -234,7 +222,6 @@ void Plot::imgui()
                 const float v1 = m_values.at((v_idx + 1 + m_offset) % m_values.size());
                 const float t1 = t0 - static_cast<std::size_t>(t0);
                 const float v  = (1.0f - t1) * v0 + t1 * v1;
-                //const float i  = (v_idx + m_offset) % m_values.size() + t1;
                 ImGui::SetTooltip("%.2g", v);
                 //%d: %8.4g\n%d: %8.4g",
                 //    (v_idx + m_offset) % m_values.size(),
@@ -265,8 +252,6 @@ void Plot::imgui()
         //    ? (1 + m_scale_min * inv_scale)
         //    : (m_scale_min < 0.0f ? 0.0f : 1.0f);   // Where does the zero line stands
 
-        //const ImU32 col_base = 0xff00ff00;
-        //const ImU32 col_hovered = GetColorU32((plot_type == ImGuiPlotType_Lines) ? ImGuiCol_PlotLinesHovered : ImGuiCol_PlotHistogramHovered);
         {
             const auto t = 1.0f - ImSaturate((m_max_great - m_scale_min) * inv_scale);
             const ImVec2 pos0 = ImLerp(inner_bb.Min, inner_bb.Max, ImVec2{0.0f, t});
@@ -291,9 +276,6 @@ void Plot::imgui()
             const ImVec2 pos0 = ImLerp(inner_bb.Min, inner_bb.Max, tp0);
             const ImVec2 pos1 = ImLerp(inner_bb.Min, inner_bb.Max, tp1);
 
-            //const float    t     = static_cast<float>(idx) / static_cast<float>(m_values.size());
-            //const auto     color = gradient::summer.get(t);
-            //const uint32_t col   = ImGui::ColorConvertFloat4ToU32(ImVec4{color.x, color.y, color.z, 1.0});
             const uint32_t col = ((v0 <= m_max_great) && (v1 <= m_max_great))
                 ? 0xff00ff00u
                 : ((v0 <= m_max_ok) && (v1 <= m_max_ok))
@@ -333,11 +315,6 @@ void Plot::imgui()
         );
     }
 
-    // Text overlay
-    //if (overlay_text)
-    //    RenderTextClipped(ImVec2(frame_bb.Min.x, frame_bb.Min.y + style.FramePadding.y), frame_bb.Max, overlay_text, NULL, NULL, ImVec2(0.5f, 0.0f));
-    //
-    //if (label_size.x > 0.0f)
     ImGui::RenderText(
         ImVec2{
             frame_bb.Max.x + style.ItemInnerSpacing.x,

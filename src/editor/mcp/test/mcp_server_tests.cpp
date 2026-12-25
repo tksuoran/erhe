@@ -2762,6 +2762,68 @@ TEST_F(Mcp_test, a_save_over_an_instanced_file_is_refused)
     std::filesystem::remove_all(directory, error_code);
 }
 
+// A USD file may reference its own prims, but no prim may contain itself.
+TEST_F(Mcp_test, a_usd_save_over_an_instanced_file_is_refused)
+{
+    Mcp_env&                    env       = Mcp_env::get();
+    Mcp_client&                 client    = env.client();
+    const std::filesystem::path directory = std::filesystem::temp_directory_path() / ("erhe_mcp_usd_cycle_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(directory);
+    const std::string inner = (directory / "inner.usda").generic_string();
+    const std::string outer = (directory / "outer.usda").generic_string();
+    std::ofstream{inner} << "#usda 1.0\n(\n    defaultPrim = \"Inner\"\n)\n\ndef Xform \"Inner\"\n{\n    def Cube \"Box\"\n    {\n    }\n}\n";
+    std::ofstream{outer} <<
+        "#usda 1.0\n(\n    defaultPrim = \"World\"\n)\n\n"
+        "def Xform \"World\"\n{\n"
+        "    def Xform \"Proto\"\n    {\n        def Cube \"Box\"\n        {\n        }\n    }\n"
+        "    def Xform \"Copy\" (\n        references = </World/Proto>\n    )\n    {\n    }\n"
+        "    def Xform \"Instance\" (\n        references = @./inner.usda@\n    )\n    {\n    }\n"
+        "}\n";
+    const std::uintmax_t inner_size = std::filesystem::file_size(inner);
+
+    const std::vector<std::string> before = scene_names(client);
+    const Mcp_client::Tool_result  opened = client.call_tool("load_scene", json{{"path", outer}});
+    ASSERT_FALSE(opened.is_error) << opened.text;
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+    std::string scene;
+    for (const std::string& name : scene_names(client)) {
+        if (std::find(before.begin(), before.end(), name) == before.end()) {
+            scene = name;
+        }
+    }
+    if (scene.empty()) {
+        GTEST_SKIP() << "the editor is built without USD";
+    }
+
+    Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", inner}}, 60000);
+    EXPECT_TRUE(saved.is_error) << "a scene was saved over the file it instances";
+    EXPECT_NE(saved.text.find("contain itself"), std::string::npos) << saved.text;
+    EXPECT_EQ(std::filesystem::file_size(inner), inner_size);
+
+    saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", outer}}, 60000);
+    EXPECT_FALSE(saved.is_error) << "a reference to a prim beside the instance was refused: " << saved.text;
+
+    client.call_tool("reset_editor_state", json::object());
+    std::error_code error_code;
+    std::filesystem::remove_all(directory, error_code);
+}
+
+// The value 2^32 is 0 in the low 32 bits: it was taken as the index 0.
+TEST_F(Mcp_test, an_integer_beyond_32_bits_is_refused)
+{
+    Mcp_client&        client   = Mcp_env::get().client();
+    const std::int64_t too_much = std::int64_t{1} << 32;
+    const std::vector<std::pair<const char*, json>> calls{
+        {"activate_inventory_slot",       json{{"slot_index", too_much}}},
+        {"set_surface_snap_settings",     json{{"connection_step_limit", too_much + 1}}},
+        {"mouse_click",                   json{{"x", 1.0}, {"y", 1.0}, {"button", too_much}}},
+        {"render_scene_image",            json{{"scene", Mcp_env::get().scene_name()}, {"path", "logs/too_large.png"}, {"width", too_much + 16}, {"height", 16}}}
+    };
+    for (const std::pair<const char*, json>& call : calls) {
+        EXPECT_TRUE(client.call_tool(call.first, call.second).is_error) << call.first << " " << call.second.dump();
+    }
+}
+
 // Ambiguous material names are not constructible: create_material refuses a
 // name already in the library (tested above) and sibling names are unique,
 // so edit_material's ambiguous-name refusal has no reachable test state.

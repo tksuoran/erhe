@@ -336,7 +336,6 @@ public:
 
 // Thread safe: chains are generated on loader workers.
 [[nodiscard]] auto get_lod_totals() -> Lod_totals;
-void reset_lod_totals();
 
 // One line per primitive: triangles and error per level. Also accumulates the
 // totals above.

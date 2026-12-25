@@ -29,7 +29,6 @@ public:
     [[nodiscard]] auto get_pipeline_layout       () const -> VkPipelineLayout;
     [[nodiscard]] auto get_sampler_binding_offset() const -> uint32_t;
     [[nodiscard]] auto get_default_uniform_block () const -> const Shader_resource&;
-    [[nodiscard]] auto has_sampler_bindings      () const -> bool;
 
     // Look up the user-supplied Sampler_aspect annotation for the given
     // user-facing combined_image_sampler binding_point. The lookup matches
@@ -67,7 +66,6 @@ private:
     VkDescriptorSetLayout             m_descriptor_set_layout    {VK_NULL_HANDLE};
     VkPipelineLayout                  m_pipeline_layout          {VK_NULL_HANDLE};
     uint32_t                          m_sampler_binding_offset   {0};
-    bool                              m_has_sampler_bindings     {false};
     std::vector<Sampler_binding_info> m_sampler_bindings;
     erhe::utility::Debug_label        m_debug_label;
     Shader_resource                   m_default_uniform_block;

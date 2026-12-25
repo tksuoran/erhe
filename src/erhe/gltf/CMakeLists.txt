@@ -55,6 +55,8 @@ target_link_libraries(${_target}
         erhe::scene
         # erhe::hash::Content_hash appears in the public API (Gltf_image_source::get_content_hash)
         erhe::hash
+        erhe::graphics
+        erhe::primitive
     PRIVATE
         fmt::fmt
         simdjson::simdjson
@@ -63,9 +65,7 @@ target_link_libraries(${_target}
         erhe::file
         erhe::profile
         erhe::geometry
-        erhe::graphics
         erhe::log
-        erhe::primitive
         erhe::utility
 )
 

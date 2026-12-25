@@ -771,6 +771,8 @@ erhe_target_sources_grouped(
     operations/animation_edit_operation.hpp
     operations/async_raytrace_kickoff_operation.cpp
     operations/async_raytrace_kickoff_operation.hpp
+    operations/center_transform.cpp
+    operations/center_transform.hpp
     operations/compound_operation.cpp
     operations/compound_operation.hpp
     operations/kind_scope_operation.cpp
@@ -895,8 +897,6 @@ erhe_target_sources_grouped(
     parsers/json_polyhedron.hpp
     parsers/usd.cpp
     parsers/usd.hpp
-    parsers/wavefront_obj.cpp
-    parsers/wavefront_obj.hpp
     prefabs/instance_structure.cpp
     prefabs/instance_structure.hpp
     prefabs/prefab_library.cpp
@@ -923,8 +923,6 @@ erhe_target_sources_grouped(
     renderers/composer.hpp
     renderers/composition_pass.cpp
     renderers/composition_pass.hpp
-    renderers/frustum_tiler.cpp
-    renderers/frustum_tiler.hpp
     renderers/id_renderer.cpp
     renderers/offline_compiler.cpp
     renderers/offline_compiler.hpp
@@ -932,8 +930,6 @@ erhe_target_sources_grouped(
     renderers/shader_analytics.hpp
     renderers/id_pass_prepared.hpp
     renderers/id_renderer.hpp
-    renderers/light_mesh.cpp
-    renderers/light_mesh.hpp
     renderers/material_set_factory.cpp
     renderers/material_set_factory.hpp
     renderers/prepared_frame_values.hpp
@@ -1085,8 +1081,6 @@ erhe_target_sources_grouped(
     scene/headlamp.hpp
     scene/ik_properties.cpp
     scene/ik_properties.hpp
-    scene/mesh_intersect.cpp
-    scene/mesh_intersect.hpp
     scene/draw_mode_properties.cpp
     scene/draw_mode_properties.hpp
     scene/draw_mode_cards.cpp
@@ -1437,7 +1431,6 @@ erhe_target_sources_grouped(
     transform/subtool.hpp
     transform/transform_tool.cpp
     transform/transform_tool.hpp
-    transform/transform_tool_settings.cpp
     transform/transform_tool_settings.hpp
     windows/IconsMaterialDesignIcons.h
     windows/active_scene_highlight.cpp

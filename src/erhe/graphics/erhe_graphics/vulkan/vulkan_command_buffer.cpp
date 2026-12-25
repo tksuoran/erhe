@@ -1060,8 +1060,8 @@ auto Command_buffer_impl::wait_for_swapchain(Frame_state& out_frame_state) -> bo
 {
     // Moved off Device_impl. Forwards to the backing Swapchain_impl;
     // the Vulkan swapchain owns its own per-frame-in-flight pacing
-    // (vkAcquireNextImageKHR + acquire/present semaphore setup) which
-    // also drives ensure_device_frame_slot for per-thread pool resets.
+    // (vkAcquireNextImageKHR + acquire/present semaphore setup) and
+    // resets the command pools of the frame slot.
     // The swapchain indexes its per-slot state by this command buffer's
     // frame id.
     ERHE_VERIFY(m_device_impl != nullptr);

@@ -128,7 +128,6 @@ auto to_string_memory_property_flag_bit_mask(const uint64_t mask) -> std::string
 auto glsl_type_c_str(const Glsl_type type) -> const char*
 {
     switch (type) {
-        //using enum igl::UniformType;
         case Glsl_type::invalid:                                     return "error_type";
         case Glsl_type::float_:                                      return "float";
         case Glsl_type::float_vec2:                                  return "vec2 ";
@@ -196,7 +195,6 @@ auto glsl_type_c_str(const Glsl_type type) -> const char*
 auto get_dimension(const Glsl_type type) -> std::size_t
 {
     switch (type) {
-        //using enum igl::UniformType;
         case Glsl_type::invalid:                                     return 0;
         case Glsl_type::float_:                                      return 1;
         case Glsl_type::float_vec2:                                  return 2;
@@ -530,27 +528,6 @@ auto to_glsl_attribute_type(const erhe::dataformat::Format format) -> Glsl_type
             ERHE_FATAL("Bad format");
             return static_cast<Glsl_type>(0);
         }
-    }
-}
-
-auto get_memory_usage_from_memory_properties(const uint64_t memory_property_bit_mask) -> Memory_usage
-{
-    using namespace erhe::utility;
-    const bool host_read  = test_bit_set(memory_property_bit_mask, Memory_property_flag_bit_mask::host_read       );
-    const bool host_write = test_bit_set(memory_property_bit_mask, Memory_property_flag_bit_mask::host_write      );
-
-    ERHE_VERIFY(
-        ( host_write && !host_read) ||
-        (!host_write &&  host_read) ||
-        (!host_write && !host_read)
-    );
-
-    if (host_read) {
-        return Memory_usage::gpu_to_cpu;
-    } else if (host_write) {
-        return Memory_usage::cpu_to_gpu;
-    } else {
-        return Memory_usage::gpu_only;
     }
 }
 

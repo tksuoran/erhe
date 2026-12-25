@@ -1,9 +1,12 @@
 #include "erhe_imgui/windows/graph_plotter.hpp"
 #include "erhe_imgui/windows/graph.hpp"
-#include "erhe_verify/verify.hpp"
+#include "erhe_math/grid_step.hpp"
 
 #include <fmt/format.h>
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <optional>
 
 namespace erhe::imgui {
@@ -47,11 +50,6 @@ auto Graph_plotter::scale(ImVec2 in_value, ImRect in_box, ImRect out_box) -> ImV
     return map(ImVec2{x, y}, m_view, m_bb); 
 }
 
-[[nodiscard]] auto Graph_plotter::widget_to_sample(float x, float y) const -> ImVec2
-{
-    return map(ImVec2{x, y}, m_bb, m_view); 
-}
-
 void Graph_plotter::add_line(ImDrawList* draw_list, float x0, float y0, float x1, float y1, ImU32 color, float thickness) const
 {
     draw_list->AddLine(sample_to_widget(x0, y0), sample_to_widget(x1, y1), color, thickness);
@@ -88,12 +86,9 @@ auto Graph_plotter::begin() -> bool
 
     ImGui::SliderFloat("Zoom Scale", &m_zoom_scale.x, 0.0001f, 10000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
 
-    if (m_zoom_scale.x < 0.0001f) {
-        m_zoom_scale.x = 0.0001f;
-    }
-    if (m_zoom_scale.x > 10000.0f) {
-        m_zoom_scale.x = 10000.0f;
-    }
+    // A view below what a float tells apart at its place would be empty.
+    const float min_zoom_scale = std::max(0.0001f, std::max(std::abs(m_pan.x), std::abs(m_pan.y)) * 5.0e-5f);
+    m_zoom_scale.x = std::max(std::min(m_zoom_scale.x, 10000.0f), min_zoom_scale);
     m_zoom_scale.y = m_zoom_scale.x;
 
     ImVec2 canvas = ImGui::GetContentRegionAvail();
@@ -122,42 +117,16 @@ auto Graph_plotter::begin() -> bool
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
     draw_list->PushClipRect(m_bb.Min, m_bb.Max, true);
 
-    // Draw grid
-    float grid_spacing = 0.1f;
+    // Draw grid; the y axis of the view points up, so its Max.y is the lowest value
     {
-        float grid_interval = grid_spacing;
-        float view_size = std::max(m_view.GetWidth(), m_view.GetHeight());
-        if (view_size <= 0.0f) {
-            return false;
-        }
-        while (view_size / grid_interval > 100.0f) {
-            grid_interval *= 10.0f;
-            if (grid_interval > 1e8f) {
-                break;
-            }
-        }
-        while (view_size / grid_interval < 10.0f) {
-            grid_interval *= 0.1f;
-            if (grid_interval < 1e-6f) {
-                break;
-            }
-        }
-        const ImU32 color = ImGui::GetColorU32(ImGuiCol_Separator);
-
-        for (float x = grid_interval; x <= m_view.Max.x; x += grid_interval) {
-            if (x < m_view.Min.x) continue;
+        constexpr float line_spacing = 40.0f;
+        const ImU32     color        = ImGui::GetColorU32(ImGuiCol_Separator);
+        const float     x_step       = erhe::math::get_grid_step(m_view.Min.x, m_view.Max.x, width,  line_spacing);
+        const float     y_step       = erhe::math::get_grid_step(m_view.Max.y, m_view.Min.y, height, line_spacing);
+        for (float x = std::ceil(m_view.Min.x / x_step) * x_step; x <= m_view.Max.x; x += x_step) {
             add_line(draw_list, x, m_view.Min.y, x, m_view.Max.y, color);
         }
-        for (float x = -grid_interval; x >= m_view.Min.x; x -= grid_interval) {
-            if (x > m_view.Max.x) continue;
-            add_line(draw_list, x, m_view.Min.y, x, m_view.Max.y, color);
-        }
-        for (float y = grid_interval; y <= m_view.Min.y; y += grid_interval) {
-            if (y < m_view.Max.y) continue;
-            add_line(draw_list, m_view.Min.x, y, m_view.Max.x, y, color);
-        }
-        for (float y = -grid_interval; y >= m_view.Max.y; y -= grid_interval) {
-            if (y > m_view.Min.y) continue;
+        for (float y = std::ceil(m_view.Max.y / y_step) * y_step; y <= m_view.Min.y; y += y_step) {
             add_line(draw_list, m_view.Min.x, y, m_view.Max.x, y, color);
         }
         add_line(draw_list, 0.0f, m_view.Min.y, 0.0f, m_view.Max.y, ImGui::GetColorU32(ImGuiCol_SeparatorActive));
@@ -182,8 +151,6 @@ void Graph_plotter::plot(const Graph<ImVec2>& graph)
             ImVec2 sample = samples.at(i);
             ImVec2 p = sample_to_widget(sample.x, sample.y * graph.y_scale);
             float dx = p.x - hover_pos.x;
-            //float dy = p.y - hover_pos.y;
-            //float distance_squared = dx * dx + dy * dy;
             if (std::abs(dx) < min_dx) {
                 min_dx = std::abs(dx);
                 hover_sample = i;
@@ -257,7 +224,7 @@ void Graph_plotter::plot(const Graph<std::array<ImVec2, 2>>& graph)
             float dx0 = std::abs(p[0].x - hover_pos.x);
             float dx1 = std::abs(p[1].x - hover_pos.x);
             float dx  = std::min(dx0, dx1);
-            if ((hover_pos.x >= p[0].x) && (hover_pos.y <= p[1].x)) {
+            if ((hover_pos.x >= p[0].x) && (hover_pos.x <= p[1].x)) {
                 segment_found = true;
                 float dy0                = p[0].y - hover_pos.y;
                 float dy1                = p[1].y - hover_pos.y;
@@ -358,12 +325,6 @@ void Graph_plotter::sample_x_line(float x, ImU32 col, float thickness)
 {
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
     add_line(draw_list, x, m_view.Min.y, x, m_view.Max.y, col, thickness);
-}
-
-void Graph_plotter::sample_y_line(float y, ImU32 col, float thickness)
-{
-    ImDrawList* draw_list = ImGui::GetWindowDrawList();
-    add_line(draw_list, m_view.Min.x, y, m_view.Max.x, y, col, thickness);
 }
 
 void Graph_plotter::end()

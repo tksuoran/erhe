@@ -337,7 +337,6 @@ void Composition_pass::prepare(const Render_context& context, const int64_t host
         return;
     }
 
-    // log_draw->trace("Render pass {} filter = {}", get_name(), filter.describe());
     context.app_context.forward_renderer->prepare(
         erhe::scene_renderer::Forward_renderer::Prepare_parameters{
             .mesh_spans                            = s_mesh_spans,
@@ -584,7 +583,6 @@ void Composition_pass::render(const Render_context& context, const Composition_p
     }
 
     if (data.mesh_layers.empty()) {
-        // log_composer->debug("render_fullscreen");
         context.app_context.forward_renderer->draw_primitives(
             erhe::scene_renderer::Forward_renderer::Primitive_render_parameters{
                 .base = erhe::scene_renderer::Forward_renderer::Base_render_parameters{
@@ -827,10 +825,6 @@ void Composition_pass::imgui()
     }
     ImGui::Text("Primitive Mode: %s", erhe::primitive::c_str(data.primitive_mode));
 
-    //ImGui::Checkbox("Allow shader stages override", &allow_shader_stages_override);
-    //if (primitive_settings.has_value()) {
-    //    //static void render_style_ui(Render_style_data& render_style);
-    //}
 }
 
 }

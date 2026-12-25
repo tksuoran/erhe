@@ -1808,37 +1808,6 @@ void compute_canonical_dependency_masks(
 
 } // anonymous namespace
 
-void make_canonical_subpass_dependencies(
-    const bool          has_color,
-    const bool          has_depth_stencil,
-    VkSubpassDependency out_dependencies[2]
-)
-{
-    VkPipelineStageFlags stage_mask           = 0;
-    VkAccessFlags        access_mask          = 0;
-    VkAccessFlags        incoming_access_mask = 0;
-    compute_canonical_dependency_masks(has_color, has_depth_stencil, stage_mask, access_mask, incoming_access_mask);
-
-    out_dependencies[0] = VkSubpassDependency{
-        .srcSubpass      = VK_SUBPASS_EXTERNAL,
-        .dstSubpass      = 0,
-        .srcStageMask    = stage_mask,
-        .dstStageMask    = stage_mask,
-        .srcAccessMask   = 0,
-        .dstAccessMask   = incoming_access_mask,
-        .dependencyFlags = 0,
-    };
-    out_dependencies[1] = VkSubpassDependency{
-        .srcSubpass      = 0,
-        .dstSubpass      = VK_SUBPASS_EXTERNAL,
-        .srcStageMask    = stage_mask,
-        .dstStageMask    = stage_mask,
-        .srcAccessMask   = access_mask,
-        .dstAccessMask   = 0,
-        .dependencyFlags = 0,
-    };
-}
-
 void make_canonical_subpass_dependencies2(
     const bool           has_color,
     const bool           has_depth_stencil,

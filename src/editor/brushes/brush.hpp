@@ -31,8 +31,6 @@ namespace erhe::physics {
 }
 namespace erhe::primitive {
     class Material;
-    class Renderable_mesh;
-    class Mesh_primitive;
 }
 namespace erhe::scene {
     class Mesh;

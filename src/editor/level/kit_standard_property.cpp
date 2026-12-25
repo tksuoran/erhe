@@ -22,17 +22,6 @@ auto get_kind(const Kit_standard_property property) -> Kit_property_kind
         : Kit_property_kind::length;
 }
 
-auto parse_standard_property(const std::string_view name) -> std::optional<Kit_standard_property>
-{
-    for (unsigned int i = 0; i < c_standard_property_count; ++i) {
-        const Kit_standard_property property = static_cast<Kit_standard_property>(i);
-        if (name == c_str(property)) {
-            return property;
-        }
-    }
-    return std::nullopt;
-}
-
 void Kit_supply_list::add(const Kit_supplied_value& value)
 {
     for (std::size_t i = 0; i < m_count; ++i) {

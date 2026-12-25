@@ -168,7 +168,6 @@ public:
     [[nodiscard]] auto get_nearest_location(const glm::vec3& point) const -> Curve_location;
 
     [[nodiscard]] auto get_position  (const Curve_location& location) const -> glm::vec3;
-    [[nodiscard]] auto get_derivative(const Curve_location& location) const -> glm::vec3;
     [[nodiscard]] auto get_sample    (const Curve_location& location) const -> Curve_sample;
 
     [[nodiscard]] auto sample_at_distance(float distance) const -> Curve_sample;

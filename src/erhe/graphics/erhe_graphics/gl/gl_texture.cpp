@@ -33,7 +33,6 @@ public:
 auto component_count(const gl::Pixel_format pixel_format) -> size_t
 {
     switch (pixel_format) {
-        //using enum gl::Pixel_format;
         case gl::Pixel_format::red:
         case gl::Pixel_format::red_integer: {
             return 1;
@@ -69,7 +68,6 @@ auto component_count(const gl::Pixel_format pixel_format) -> size_t
 auto byte_count(const gl::Pixel_type pixel_type) -> size_t
 {
     switch (pixel_type) {
-        //using enum gl::Pixel_type;
         case gl::Pixel_type::unsigned_byte:
         case gl::Pixel_type::byte: {
             return 1;
@@ -223,7 +221,6 @@ auto Texture_impl::is_array_target(gl::Texture_target target) -> bool
 void convert_texture_dimensions_from_gl(const gl::Texture_target target, int& width, int& height, int& depth, int& array_layer_count)
 {
     switch (target) {
-        //using enum gl::Texture_target;
         case gl::Texture_target::texture_buffer: {
             array_layer_count = 1;
             ERHE_VERIFY(width >= 1);
@@ -303,7 +300,6 @@ void convert_texture_dimensions_from_gl(const gl::Texture_target target, int& wi
 void convert_texture_dimensions_to_gl(const gl::Texture_target target, int& width, int& height, int& depth, int array_layer_count)
 {
     switch (target) {
-        //using enum gl::Texture_target;
         case gl::Texture_target::texture_buffer: {
             ERHE_VERIFY(width == 
                 0);
@@ -392,7 +388,6 @@ void convert_texture_offset_to_gl(const gl::Texture_target target, int& x, int& 
     static_cast<void>(x);
     static_cast<void>(y);
     switch (target) {
-        //using enum gl::Texture_target;
         case gl::Texture_target::texture_buffer: {
             return;
         }
@@ -443,7 +438,6 @@ void convert_texture_offset_to_gl(const gl::Texture_target target, int& x, int& 
 auto Texture_impl::get_storage_dimensions(const gl::Texture_target target) -> int
 {
     switch (target) {
-        //using enum gl::Texture_target;
         case gl::Texture_target::texture_buffer: {
             return 0;
         }
@@ -491,7 +485,6 @@ auto Texture_impl::get_mipmap_dimensions(const Texture_type type) -> int
 auto Texture_impl::get_mipmap_dimensions(const gl::Texture_target target) -> int
 {
     switch (target) {
-        //using enum gl::Texture_target;
         case gl::Texture_target::texture_buffer: {
             return 0;
         }
@@ -894,7 +887,6 @@ Texture_impl::Texture_impl(Device& device, const Texture_create_info& create_inf
         static_cast<void>(alpha_type);
         static_cast<void>(depth_type);
 
-        //gl::Internal_format immutable_internal_format = static_cast<gl::Internal_format>(immutable_format_i);
         gl::texture_parameter_i(gl_name(), gl::Texture_parameter_name::texture_min_filter, GL_NEAREST);
         gl::texture_parameter_i(gl_name(), gl::Texture_parameter_name::texture_mag_filter, GL_NEAREST);
         m_level_count = get_texture_level_count(m_width, m_height, m_depth);
@@ -1044,7 +1036,6 @@ auto Texture_impl::is_layered() const -> bool
     const gl::Texture_target gl_texture_target = get_gl_texture_target();
 
     switch (gl_texture_target) {
-        //using enum gl::Texture_target;
         case gl::Texture_target::texture_buffer:
         case gl::Texture_target::texture_1d:
         case gl::Texture_target::texture_2d:

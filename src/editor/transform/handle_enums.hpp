@@ -44,25 +44,11 @@ enum class Handle_tool : unsigned int {
     e_handle_tool_scale     = 3
 };
 
-enum class Handle_class : unsigned int {
-    e_handle_class_none    = 0,
-    e_handle_class_axis    = 1,
-    e_handle_class_plane   = 2,
-    e_handle_class_uniform = 3
-};
-
 enum class Handle_axis : unsigned int {
     e_handle_axis_none = 0,
     e_handle_axis_x = 1,
     e_handle_axis_y = 2,
     e_handle_axis_z = 3,
-};
-
-enum class Handle_plane : unsigned int {
-    e_handle_plane_none = 0,
-    e_handle_plane_xy = 1,
-    e_handle_plane_xz = 2,
-    e_handle_plane_yz = 3,
 };
 
 enum class Handle_type : unsigned int {
@@ -93,9 +79,7 @@ public:
     static constexpr unsigned int free = (1 << 4u);
 };
 
-[[nodiscard]] auto get_handle_class(Handle handle) -> Handle_class;
 [[nodiscard]] auto get_handle_axis (Handle handle) -> Handle_axis;
-[[nodiscard]] auto get_handle_plane(Handle handle) -> Handle_plane;
 [[nodiscard]] auto get_handle_tool (Handle handle) -> Handle_tool;
 [[nodiscard]] auto get_handle_type (Handle handle) -> Handle_type;
 [[nodiscard]] auto get_axis_mask   (Handle handle) -> unsigned int;

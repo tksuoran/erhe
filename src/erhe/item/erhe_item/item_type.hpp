@@ -140,7 +140,6 @@ public:
     // application range and listed once; the span must stay alive for the
     // process. Registering again replaces the previous set.
     static void register_application_types(std::span<const Item_type_info> types);
-    [[nodiscard]] static auto get_application_types() -> std::span<const Item_type_info>;
     // The label of one type index: a library label, a registered application
     // label, or nullptr for an index neither defines (index 0 included).
     [[nodiscard]] static auto label(uint64_t index) -> const char*;

@@ -66,8 +66,6 @@ public:
     void load_terrain_replacement_rule_defs();
     void save_terrain_replacement_rule_defs();
 
-    //void make_terrain_type_combo(const char* label, terrain_t& value);
-
 private:
     template <typename T>
     using Reader = std::optional<std::string>(std::string_view text, std::vector<T>& out_types);
@@ -82,10 +80,7 @@ private:
     template <typename T>
     void save(const char* file_name, const std::string& text, Reader<T>* read_types, std::vector<T> Definitions::* types) const;
     void save_file(const char* file_name, const std::string& text) const;
-    auto definition_path(const char* file_name) const -> std::string;
     void fit_terrain_replacement_rules();
-
-    void load_unit_defs_v1();
 
     std::filesystem::path                 m_definitions_directory;
     std::vector<Terrain_type>             m_terrain_types;

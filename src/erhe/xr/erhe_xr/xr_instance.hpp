@@ -91,8 +91,6 @@ public:
     // whether to step the CPU/GPU level down per Headset_config::boost_on_thermal_warning.
     [[nodiscard]] auto take_latest_thermal_warning() -> std::optional<XrEventDataPerfSettingsEXT>;
 
-    //void set_environment_depth_estimation(XrSession xr_session, bool enabled);
-
     auto initialize_actions             () -> bool;
     void update_action_bindings         ();
 
@@ -130,7 +128,6 @@ public:
     [[nodiscard]] auto get_boolean_actions () -> etl::vector<Xr_action_boolean,  max_action_count>&;
     [[nodiscard]] auto get_float_actions   () -> etl::vector<Xr_action_float,    max_action_count>&;
     [[nodiscard]] auto get_vector2f_actions() -> etl::vector<Xr_action_vector2f, max_action_count>&;
-    [[nodiscard]] auto get_pose_actions    () -> etl::vector<Xr_action_pose,     max_action_count>&;
 
     auto attach_actions(const XrSession session) -> bool;
 
@@ -274,7 +271,6 @@ private:
     std::vector<XrActionSuggestedBinding>             m_htc_vive_bindings;
 
     Message_callback m_message_callback{};
-    //PFN_xrSetEnvironmentDepthEstimationVARJO m_xrSetEnvironmentDepthEstimationVARJO{nullptr};
 
     std::optional<XrEventDataPerfSettingsEXT> m_latest_thermal_warning;
 };

@@ -12,7 +12,6 @@ target_link_libraries(${_target}
         erhe::item
         erhe::file
         erhe::log
-        erhe::verify
 )
 
 erhe_target_settings(${_target} "erhe/tests")

@@ -18,9 +18,9 @@ target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(${_target}
     PUBLIC
         fmt::fmt
+        erhe::profile
     PRIVATE
         erhe::log
-        erhe::profile
 )
 
 erhe_target_settings(${_target} "erhe")

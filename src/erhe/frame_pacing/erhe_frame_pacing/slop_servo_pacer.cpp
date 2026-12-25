@@ -55,12 +55,6 @@ auto Slop_servo_pacer::get_sleep() const -> double
     return m_sleep;
 }
 
-auto Slop_servo_pacer::get_cadence() const -> int
-{
-    const double periods = (m_refresh_period > 0.0) ? (get_cadence_period() / m_refresh_period) : 1.0;
-    return std::clamp(static_cast<int>(std::lround(periods)), 1, 8);
-}
-
 auto Slop_servo_pacer::get_cadence_period() const -> double
 {
     // The loop period the plant produced, never less than one refresh

@@ -189,6 +189,14 @@ public:
     // other files, and glTF 2.1 prohibits the cycle. Empty when it can.
     [[nodiscard]] auto get_self_reference_refusal(const erhe::scene::Node& root_node, const std::filesystem::path& gltf_path) const -> std::string;
 
+    // The same for a USD file. A USD file may reference its own prims, so an arc to the file the scene was
+    // opened from is refused only when the prim it names holds the instance.
+    [[nodiscard]] auto get_usd_self_reference_refusal(
+        const erhe::scene::Node&     root_node,
+        const std::filesystem::path& scene_source_path,
+        const std::filesystem::path& usd_path
+    ) const -> std::string;
+
     [[nodiscard]] auto get_prefabs() const -> const std::map<Prefab_key, std::shared_ptr<Prefab>>&;
 
     // True when a loaded template supplies `material`, or supplies the

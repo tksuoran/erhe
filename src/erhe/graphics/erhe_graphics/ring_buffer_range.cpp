@@ -88,7 +88,6 @@ void Ring_buffer_range::close()
 
 void Ring_buffer_range::bytes_gpu_used(std::size_t byte_count)
 {
-    //ERHE_VERIFY(m_usage == Ring_buffer_usage::CPU_write);
     ERHE_VERIFY(!is_closed());
     ERHE_VERIFY(!m_is_released);
     //// ERHE_VERIFY(m_byte_write_position_in_span + byte_count <= m_span.size_bytes());
@@ -98,7 +97,6 @@ void Ring_buffer_range::bytes_gpu_used(std::size_t byte_count)
 
 void Ring_buffer_range::bytes_written(std::size_t byte_count)
 {
-    //ERHE_VERIFY(m_usage == Ring_buffer_usage::CPU_write);
     ERHE_VERIFY(!is_closed());
     ERHE_VERIFY(!m_is_released);
     ERHE_VERIFY(m_byte_write_position_in_span + byte_count <= m_span.size_bytes());

@@ -72,34 +72,6 @@ namespace erhe::graphics {
     }
 }
 
-#if 0 && defined(ERHE_GRAPHICS_API_OPENGL)
-[[nodiscard]] auto to_gl(const ::EShLanguage glslang_stage) -> gl::Shader_type
-{
-    switch (glslang_stage) {
-        case EShLanguage::EShLangVertex:   return gl::Shader_type::vertex_shader;
-        case EShLanguage::EShLangFragment: return gl::Shader_type::fragment_shader;
-        case EShLanguage::EShLangGeometry: return gl::Shader_type::geometry_shader;
-        case EShLanguage::EShLangCompute:  return gl::Shader_type::compute_shader;
-        default: {
-            ERHE_FATAL("TODO");
-        }
-    }
-}
-
-[[nodiscard]] auto to_glslang(const gl::Shader_type shader_type) -> ::EShLanguage
-{
-    switch (shader_type) {
-        case gl::Shader_type::vertex_shader:   return EShLanguage::EShLangVertex;
-        case gl::Shader_type::fragment_shader: return EShLanguage::EShLangFragment;
-        case gl::Shader_type::geometry_shader: return EShLanguage::EShLangGeometry;
-        case gl::Shader_type::compute_shader:  return EShLanguage::EShLangCompute;
-        default: {
-            ERHE_FATAL("TODO");
-        }
-    }
-}
-#endif
-
 [[nodiscard]] auto get_built_in_resources(Device& graphics_device) -> ::TBuiltInResource
 {
     ::TBuiltInResource resources = *::GetDefaultResources();

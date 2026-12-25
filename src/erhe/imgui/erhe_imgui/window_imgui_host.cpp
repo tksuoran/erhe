@@ -45,8 +45,6 @@ Window_imgui_host::Window_imgui_host(
     io.BackendPlatformUserData = this;
     io.BackendPlatformName = "imgui_impl_erhe";
     io.BackendFlags |= ImGuiBackendFlags_HasMouseCursors; // Backend Platform supports honoring GetMouseCursor() value to change the OS cursor shape.
-    //io.BackendFlags |= ImGuiBackendFlags_HasSetMousePos;          // We can honor io.WantSetMousePos requests (optional, rarely used)
-    //io.BackendFlags |= ImGuiBackendFlags_PlatformHasViewports;    // We can create multi-viewports on the Platform side (optional)
 
     // NOTE: Imgui_renderer::use_as_backend_renderer_on_context() adds more BackendFlags,
     // ImGuiBackendFlags_RendererHasTextures and ImGuiBackendFlags_RendererHasVtxOffset
@@ -117,14 +115,10 @@ Window_imgui_host::~Window_imgui_host() noexcept
 
 void Window_imgui_host::process_events(const float dt_s, const int64_t time_ns)
 {
-    //SPDLOG_LOGGER_TRACE(log_frame, "Window_imgui_host::begin_imgui_frame()");
-
     ERHE_PROFILE_FUNCTION();
 
     m_this_frame_dt_s += dt_s;
     static_cast<void>(time_ns); // TODO filter event processing based on time
-
-    // log_frame->info("Window_imgui_host::process_input_events_from_context_window()");
 
     // Process input events from the context window
     std::vector<erhe::window::Input_event>& input_events = m_context_window.get_input_events();
@@ -147,8 +141,6 @@ void Window_imgui_host::process_events(const float dt_s, const int64_t time_ns)
 
 void Window_imgui_host::begin_imgui_frame()
 {
-    //SPDLOG_LOGGER_TRACE(log_frame, "Window_imgui_host::begin_imgui_frame()");
-
     ERHE_PROFILE_FUNCTION();
 
     /// auto* glfw_window    = m_context_window.get_glfw_window();

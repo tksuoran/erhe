@@ -49,11 +49,10 @@ enum class Shader_cost_metric : unsigned int; // renderers/shader_analytics.hpp
 
 class Analytic_hover_provider;
 class App_context;
-class App_message;
 class App_message_bus;
 class Editor_settings_store;
 class Grid;
-class Raytrace_primitive;
+class Id_query_result;
 class Render_context;
 class Scene_root;
 class Shadow_render_node;
@@ -321,7 +320,6 @@ public:
 
     [[nodiscard]] auto get_config                               () -> Viewport_config&;
     [[nodiscard]] auto get_world_from_control                   () const -> std::optional<glm::mat4>;
-    [[nodiscard]] auto get_control_from_world                   () const -> std::optional<glm::mat4>;
     [[nodiscard]] auto get_control_ray_origin_in_world          () const -> std::optional<glm::vec3>;
     [[nodiscard]] auto get_control_ray_direction_in_world       () const -> std::optional<glm::vec3>;
     [[nodiscard]] auto get_control_position_in_world_at_distance(float distance) const -> std::optional<glm::vec3>;
@@ -386,6 +384,9 @@ protected:
     // result is closest to the camera along the picking ray.
     void merge_hover(std::size_t slot, const Hover_entry& candidate);
 
+    // Merges a valid ID renderer pick at its world position into the slot of the mesh's role; the raytrace hover ran before.
+    void merge_id_hover(const Id_query_result& id_query, const std::optional<glm::vec3>& position);
+
     // Per-view "Scene and Camera" persistence. The base handles the scene and
     // the shadow-camera override (both owned by Scene_view); Viewport_scene_view
     // overrides to also persist camera, shader_debug and renderer_choice.
@@ -410,7 +411,6 @@ protected:
     std::string                        m_settings_key;
     std::optional<std::size_t>         m_collect_callback_id;
     std::optional<glm::mat4>           m_world_from_control;
-    std::optional<glm::mat4>           m_control_from_world;
     Viewport_config                    m_viewport_config;
     Debug_visualizations               m_debug_visualizations;
     bool                               m_hover_update_pending{true};

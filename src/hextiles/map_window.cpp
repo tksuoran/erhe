@@ -83,10 +83,6 @@ auto Map_mouse_scroll_command::try_call_with_input(erhe::commands::Input_argumen
         return false;
     }
 
-    //const auto window_position = context.view().to_window_top_left(context.get_vec2_absolute_value());
-    //m_map_window.hover(
-    //    window_position
-    //);
     m_map_window.scroll(-input.variant.vector2.relative_value); // the map goes with the pointer
     return true;
 }
@@ -332,11 +328,6 @@ auto Map_window::want_keyboard_events() const -> bool
 auto Map_window::want_mouse_events() const -> bool
 {
     return m_is_hovered || m_owns_mouse;
-}
-
-auto Map_window::mouse_scroll_try_ready() const -> bool
-{
-    return m_is_hovered;
 }
 
 void Map_window::scroll(const glm::vec2 delta)
@@ -593,15 +584,6 @@ auto Map_window::wrap(Tile_coordinate in) const -> Tile_coordinate
 auto Map_window::wrap_center(Tile_coordinate in) const -> Tile_coordinate
 {
     return m_map->wrap_center(in);
-}
-
-auto Map_window::hit_tile(Tile_coordinate tile_coordinate) const -> bool
-{
-    return
-        (tile_coordinate.x >= coordinate_t{0}) &&
-        (tile_coordinate.y >= coordinate_t{0}) &&
-        (tile_coordinate.x < m_map->width()) &&
-        (tile_coordinate.y < m_map->height());
 }
 
 auto Map_window::pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate

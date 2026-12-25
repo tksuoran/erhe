@@ -14,9 +14,7 @@ namespace erhe::primitive { class Buffer_info; }
 
 namespace editor {
 
-class PP_context;
 class Mesh_operation;
-class Mesh_raytrace;
 
 class Merge_operation : public Operation
 {

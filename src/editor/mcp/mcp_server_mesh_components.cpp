@@ -6,6 +6,7 @@
 #include "level/kit_layout.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "json_read.hpp"
 #include "geometry_graph/nodes/lattice_node.hpp"
 #include "operations/corner_frame_edit.hpp"
 #include "parsers/gltf_extensions_names.hpp"
@@ -2002,23 +2003,21 @@ auto Mcp_server::action_lattice_deform(const json& args) -> std::string
         if (!entry.is_array() || (entry.size() != 6)) {
             return make_error_content("offsets entries must be [i, j, k, dx, dy, dz]");
         }
-        const int i = entry[0].get<int>();
-        const int j = entry[1].get<int>();
-        const int k = entry[2].get<int>();
-        if (
-            (i < 0) || (i > parameters.divisions.x) ||
-            (j < 0) || (j > parameters.divisions.y) ||
-            (k < 0) || (k > parameters.divisions.z)
-        ) {
+        const std::optional<std::int64_t> i_opt = to_json_integer(entry[0], 0, parameters.divisions.x);
+        const std::optional<std::int64_t> j_opt = to_json_integer(entry[1], 0, parameters.divisions.y);
+        const std::optional<std::int64_t> k_opt = to_json_integer(entry[2], 0, parameters.divisions.z);
+        if (!i_opt.has_value() || !j_opt.has_value() || !k_opt.has_value()) {
             return make_error_content(
                 fmt::format(
                     "offset index ({}, {}, {}) out of range - lattice has {}x{}x{} control points",
-                    i, j, k,
+                    entry[0].dump(), entry[1].dump(), entry[2].dump(),
                     parameters.divisions.x + 1, parameters.divisions.y + 1, parameters.divisions.z + 1
                 )
             );
         }
-        const std::size_t index = erhe::geometry::operation::lattice_offset_index(parameters.divisions, i, j, k);
+        const std::size_t index = erhe::geometry::operation::lattice_offset_index(
+            parameters.divisions, static_cast<int>(i_opt.value()), static_cast<int>(j_opt.value()), static_cast<int>(k_opt.value())
+        );
         parameters.control_point_offsets[index] = glm::vec3{entry[3].get<float>(), entry[4].get<float>(), entry[5].get<float>()};
     }
 

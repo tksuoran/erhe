@@ -28,7 +28,6 @@ public:
     Swapchain_image (Swapchain_image&& other) noexcept;
     void operator=  (Swapchain_image&& other) noexcept;
 
-    [[nodiscard]] auto get_image_index() const -> unsigned int;
     [[nodiscard]] auto get_texture    () const -> erhe::graphics::Texture*;
     // Fragment density map texture for the acquired image (fixed foveated
     // rendering), or nullptr when the swapchain was not created with foveation.

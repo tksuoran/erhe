@@ -66,7 +66,6 @@ public:
     [[nodiscard]] auto get_plan_count    () const -> uint64_t;
     [[nodiscard]] auto get_arrival_radius() const -> float;
     [[nodiscard]] auto get_reach_height  () const -> float;
-    [[nodiscard]] auto get_fall_height   () const -> float;
     [[nodiscard]] auto get_stuck_time    () const -> float;
     [[nodiscard]] auto get_leave_distance() const -> float;
     // Along the corners from `position` to the path's end; 0 without a path.

@@ -895,7 +895,6 @@ auto Selection::make_delete_operation(const std::vector<std::shared_ptr<erhe::It
         }
     );
 
-    //for (auto& item : m_selection) {
     for (auto& item : recursive_selection) {
         // TODO
         const auto hierarchy = std::dynamic_pointer_cast<erhe::Hierarchy>(item);

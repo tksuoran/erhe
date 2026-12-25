@@ -689,14 +689,6 @@ auto Device::get_native_handles() const -> Native_device_handles
 
 // // // // //
 
-constexpr float c_float_zero_value{0.0f};
-constexpr float c_float_one_value {1.0f};
-
-auto get_depth_clear_value_pointer(const bool reverse_depth) -> const float*
-{
-    return reverse_depth ? &c_float_zero_value : &c_float_one_value;
-}
-
 auto get_depth_function(const Compare_operation depth_function, const bool reverse_depth) -> Compare_operation
 {
     return reverse_depth ? reverse(depth_function) : depth_function;

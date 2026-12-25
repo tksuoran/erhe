@@ -95,7 +95,6 @@ public:
     void on_property_changed(const erhe::property::Property_changed_args& args) override;
 
     [[nodiscard]] auto get_body_0          () const -> std::shared_ptr<erhe::scene::Node>;
-    void               set_body_0          (const std::shared_ptr<erhe::scene::Node>& node);
     [[nodiscard]] auto get_body_1          () const -> std::shared_ptr<erhe::scene::Node>;
     void               set_body_1          (const std::shared_ptr<erhe::scene::Node>& node);
     [[nodiscard]] auto get_settings        () const -> std::shared_ptr<erhe::physics::Physics_joint_settings>;

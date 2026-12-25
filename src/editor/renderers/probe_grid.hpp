@@ -19,7 +19,6 @@ public:
     [[nodiscard]] auto get_probe_count   () const -> int;
     // At least 2 probes on every axis: a cell to interpolate inside.
     [[nodiscard]] auto is_valid          () const -> bool;
-    [[nodiscard]] auto get_probe_index   (const glm::ivec3& coords) const -> int;
     [[nodiscard]] auto get_probe_position(const glm::ivec3& coords) const -> glm::vec3;
     [[nodiscard]] auto operator==        (const Probe_grid& other) const -> bool;
     [[nodiscard]] auto operator!=        (const Probe_grid& other) const -> bool { return !(*this == other); }

@@ -199,8 +199,6 @@ public:
 
     void end_frame();
 
-    [[nodiscard]] auto get_interface() -> Content_wide_line_interface&;
-
 protected:
     Content_wide_line_renderer(
         erhe::graphics::Device&      graphics_device,

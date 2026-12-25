@@ -145,11 +145,6 @@ auto Joint::get_body_0() const -> std::shared_ptr<erhe::scene::Node>
     return Node_traits::from_value(get_value(body_0_property)).lock();
 }
 
-void Joint::set_body_0(const std::shared_ptr<erhe::scene::Node>& node)
-{
-    set_value(body_0_property, Node_traits::to_value(node));
-}
-
 auto Joint::get_body_1() const -> std::shared_ptr<erhe::scene::Node>
 {
     return Node_traits::from_value(get_value(body_1_property)).lock();

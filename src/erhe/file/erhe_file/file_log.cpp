@@ -20,6 +20,9 @@ void initialize_logging(const std::string_view configuration_path, const Damaged
 {
     const std::optional<std::string> contents = read("logging config", get_configuration_path(configuration_path));
     const bool is_ok = !contents.has_value() || erhe::log::load_log_configuration(contents.value());
+    if (!contents.has_value() || !is_ok) {
+        erhe::log::set_default_log_level(spdlog::level::info); // else the loggers it does not name would hide their warnings
+    }
     initialize_logging();
     if (!is_ok) {
         report_damaged_file(configuration_path, "log levels in it cannot be read", damaged_file_copy);

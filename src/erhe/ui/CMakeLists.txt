@@ -24,7 +24,6 @@ target_link_libraries(
         erhe::graphics
         fmt::fmt
         glm::glm-header-only
-        erhe::window
     PRIVATE
         erhe::file
         erhe::log

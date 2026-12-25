@@ -694,29 +694,6 @@ auto schema_no_args() -> json
     return {{"type", "object"}, {"properties", json::object()}};
 }
 
-auto schema_scene_name() -> json
-{
-    return {
-        {"type", "object"},
-        {"properties", {
-            {"scene_name", {{"type", "string"}, {"description", "Name of the scene"}}}
-        }},
-        {"required", json::array({"scene_name"})}
-    };
-}
-
-auto schema_scene_and_item(const char* item_key, const char* item_desc) -> json
-{
-    return {
-        {"type", "object"},
-        {"properties", {
-            {"scene_name", {{"type", "string"}, {"description", "Name of the scene"}}},
-            {item_key,     {{"type", "string"}, {"description", item_desc}}}
-        }},
-        {"required", json::array({"scene_name", item_key})}
-    };
-}
-
 auto read_integer(const json& args, const char* const key, const int min_value, const int max_value, int& io_value) -> std::string
 {
     if (find_json(args, key) == nullptr) {

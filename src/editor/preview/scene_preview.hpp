@@ -23,7 +23,6 @@ namespace erhe::imgui {
     class Imgui_windows;
 }
 namespace erhe::primitive { class Material; }
-namespace erhe::renderer  { class Light_projections; }
 namespace erhe::scene {
     class Camera;
     class Light;

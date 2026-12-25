@@ -8,8 +8,10 @@
 #include "app_scenes.hpp"
 #include "app_settings.hpp"
 #include "config/generated/editor_settings_config.hpp"
+#include "editor_item_bits.hpp"
 #include "editor_log.hpp"
 #include "editor_settings_store.hpp"
+#include "geometry_graph/geometry_graph_mesh_system.hpp"
 #include "grid/grid.hpp"
 #include "grid/grid_tool.hpp"
 #include "rendergraph/shadow_render_node.hpp"
@@ -17,6 +19,7 @@
 #include "scene/scene_root.hpp"
 #include "scene/viewport_render_state.hpp"
 #include "terrain/terrain_system.hpp"
+#include "renderers/id_renderer.hpp"
 #include "renderers/shader_analytics.hpp"
 #if defined(ERHE_SPIRV)
 #include "renderers/shader_analytics_service.hpp"
@@ -35,7 +38,10 @@
 #include "erhe_raytrace/ray.hpp"
 #include "erhe_raytrace/iscene.hpp"
 #include "erhe_raytrace/iinstance.hpp"
+#include "erhe_primitive/primitive.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_utility/bit_helpers.hpp"
+#include "erhe_verify/verify.hpp"
 #include "erhe_math/math_util.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_geometry/geometry.hpp"
@@ -468,11 +474,6 @@ auto Scene_view::get_world_from_control() const -> std::optional<glm::mat4>
     return m_world_from_control;
 }
 
-auto Scene_view::get_control_from_world() const -> std::optional<glm::mat4>
-{
-    return m_control_from_world;
-}
-
 auto Scene_view::get_control_ray_origin_in_world() const -> std::optional<glm::vec3>
 {
     if (!m_world_from_control.has_value()) {
@@ -595,7 +596,6 @@ void Scene_view::set_world_from_control(const glm::mat4& world_from_control)
         m_hover_update_pending = true;
     }
     m_world_from_control = world_from_control;
-    m_control_from_world = glm::inverse(world_from_control);
 }
 
 void Scene_view::reset_control_transform()
@@ -647,6 +647,93 @@ void Scene_view::update_hover_with_analytic_tools()
             merge_hover(slot, entry.value());
         }
     }
+}
+
+void Scene_view::merge_id_hover(const Id_query_result& id_query, const std::optional<glm::vec3>& position)
+{
+    if (id_query.node) {
+        // A raymarched SDF: a content entry naming its node, its normal from the CPU form of the function; no mesh or facet.
+        Hover_entry sdf_entry{
+            .valid     = true,
+            .item_weak = id_query.node,
+            .position  = position
+        };
+        Geometry_graph_mesh_system* const mesh_system = find_geometry_graph_mesh_system(*id_query.node);
+        if ((mesh_system != nullptr) && sdf_entry.position.has_value()) {
+            sdf_entry.normal = mesh_system->get_sdf_hit_normal(*id_query.node, sdf_entry.position.value());
+        }
+        merge_hover(Hover_entry::content_slot, sdf_entry);
+        return;
+    }
+
+    Hover_entry entry{
+        .valid                      = id_query.valid,
+        .scene_mesh_weak            = id_query.mesh,
+        .scene_mesh_primitive_index = id_query.index_of_gltf_primitive_in_mesh,
+        .position                   = position
+        // The GPU id pass yields a GEO facet id (not a triangle); entry.triangle is
+        // left at its sentinel and entry.facet is set from id_query.facet_id below.
+    };
+
+    std::shared_ptr<erhe::scene::Mesh> scene_mesh = entry.scene_mesh_weak.lock();
+    if (scene_mesh) {
+        const erhe::scene::Node* node = scene_mesh.get();
+        ERHE_VERIFY(node != nullptr);
+        const erhe::scene::Mesh_primitive& mesh_primitive = scene_mesh->get_primitives()[entry.scene_mesh_primitive_index];
+        const erhe::primitive::Primitive&  primitive      = *mesh_primitive.primitive.get();
+        const std::shared_ptr<erhe::primitive::Primitive_shape> shape = primitive.get_shape_for_raytrace();
+        if (shape) {
+            // Non-blocking, see doc/erhe/primitive_shape_locking.md.
+            entry.geometry = shape->get_geometry_const();
+            if (entry.geometry) {
+                const GEO::Mesh& geo_mesh = entry.geometry->get_mesh();
+                // The id pass emits the GEO facet index per vertex, so id_query.facet_id
+                // is the facet directly (same index space as geo_mesh.facets). Guard
+                // against an out-of-range value (identity-only meshes write facet id 0).
+                const GEO::index_t facet_count   = static_cast<GEO::index_t>(geo_mesh.facets.nb());
+                const GEO::index_t hovered_facet = static_cast<GEO::index_t>(id_query.facet_id);
+                entry.facet = (hovered_facet < facet_count) ? hovered_facet : GEO::NO_INDEX;
+                if (entry.facet != GEO::NO_INDEX) {
+                    const bool       negative_determinant   = (node->get_flag_bits() & erhe::Item_flags::negative_determinant) == erhe::Item_flags::negative_determinant;
+                    const GEO::vec3f facet_normal           = mesh_facet_normalf(geo_mesh, entry.facet);
+                    const glm::vec3  local_normal           = to_glm_vec3(facet_normal);
+                    const glm::mat4  world_from_node        = node->world_from_node();
+                    const glm::mat4  normal_world_from_node = glm::transpose(glm::adjugate(world_from_node));
+                    const glm::vec3  normal_in_world        = glm::vec3{normal_world_from_node * glm::vec4{local_normal, 0.0f}};
+                    const glm::vec3  unit_normal            = glm::normalize(normal_in_world);
+                    entry.normal = negative_determinant ? -unit_normal : unit_normal;
+                }
+            }
+        }
+        if (!entry.normal.has_value()) {
+            // No facet to read (a raytrace without Geometry, such as a terrain chunk): the normal of the mesh's raytrace hit.
+            entry.normal = get_raytrace_normal(*scene_mesh);
+        }
+    }
+
+    using namespace erhe::utility;
+
+    const uint64_t flags = (id_query.mesh != nullptr) && scene_mesh ? scene_mesh->get_flag_bits() : 0;
+
+    const bool hover_content      = id_query.mesh && test_bit_set(flags, erhe::Item_flags::content     );
+    const bool hover_tool         = id_query.mesh && test_bit_set(flags, Editor_item_flags::tool        );
+    const bool hover_brush        = id_query.mesh && test_bit_set(flags, Editor_item_flags::brush       );
+    const bool hover_rendertarget = id_query.mesh && test_bit_set(flags, Editor_item_flags::rendertarget);
+    // Bone pick proxy. Its own slot, so a bone hit never displaces the content
+    // hit behind it - the bone selection path reads the bone slot and the object
+    // path keeps reading content, whichever is nearer.
+    const bool hover_bone         = id_query.mesh && test_bit_set(flags, Editor_item_flags::bone_proxy);
+
+    // Merge into the slot the mesh's role flag matches. The raytrace
+    // path ran first and may have populated other slots; merge_hover
+    // only overrides them when the candidate is closer along the
+    // picking ray. Slots where the candidate role does not match are
+    // intentionally left alone so the raytrace result stands.
+    if (hover_content     ) { merge_hover(Hover_entry::content_slot     , entry); }
+    if (hover_tool        ) { merge_hover(Hover_entry::tool_slot        , entry); }
+    if (hover_brush       ) { merge_hover(Hover_entry::brush_slot       , entry); }
+    if (hover_rendertarget) { merge_hover(Hover_entry::rendertarget_slot, entry); }
+    if (hover_bone        ) { merge_hover(Hover_entry::bone_slot        , entry); }
 }
 
 void Scene_view::update_grid_hover()
@@ -1061,17 +1148,6 @@ void Scene_view::viewport_toolbar()
     const float font_size =
         m_context.imgui_renderer->get_imgui_settings().scale_factor *
         m_context.imgui_renderer->get_imgui_settings().material_design_font_size;
-
-#if 0
-    icon_button(
-        icon_font,
-        font_size,
-        ICON_MDI_AXIS_ARROW "##navigation_gizmo",
-        "N##navigation_gizmo",
-        "Show/Hide Navigation Gizmo",
-        m_show_navigation_gizmo
-    );
-#endif
 
     popup_button(
         icon_font,

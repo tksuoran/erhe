@@ -54,15 +54,6 @@ constexpr const char* c_area_labels[] = {"Mark Walkable", "Mark Blocked", "Mark 
     return Navigation_area::walkable;
 }
 
-[[nodiscard]] auto to_config_area(const Navigation_area area) -> Navigation_paint_area
-{
-    switch (area) {
-        case Navigation_area::blocked: return Navigation_paint_area::blocked;
-        case Navigation_area::steep:   return Navigation_paint_area::steep;
-        default:                       return Navigation_paint_area::walkable;
-    }
-}
-
 [[nodiscard]] auto is_valid_area(const Navigation_paint_area area) -> bool
 {
     return static_cast<unsigned int>(area) <= static_cast<unsigned int>(Navigation_paint_area::steep);
@@ -217,17 +208,6 @@ Navigation_paint_tool::~Navigation_paint_tool() noexcept
 {
     // The shutdown abandons an open stroke before the parts go (Operation_stack::abandon_live_edit()).
     ERHE_VERIFY(!m_stroke.is_open());
-}
-
-void Navigation_paint_tool::set_area(const Navigation_paint_button button, const Navigation_area area)
-{
-    // A stroke keeps the area it began with; the change applies from the next stroke.
-    if (button == Navigation_paint_button::left) {
-        m_config.operation = to_config_area(area);
-    } else {
-        m_config.right_operation = to_config_area(area);
-    }
-    on_settings_changed();
 }
 
 auto Navigation_paint_tool::get_area(const Navigation_paint_button button) const -> Navigation_area

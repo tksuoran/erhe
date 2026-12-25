@@ -98,11 +98,6 @@ auto Prepared_keys::get_target() const -> const std::string&
     return m_target;
 }
 
-auto Prepared_keys::get_prepared_asset_path() const -> const std::filesystem::path&
-{
-    return m_prepared_asset_path;
-}
-
 auto Prepared_keys::get_status() const -> const std::shared_ptr<const Prepared_status_report>&
 {
     return m_status;

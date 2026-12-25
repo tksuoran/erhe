@@ -74,28 +74,6 @@ void Map_tool_window::imgui()
         const auto hover_pos = hover_pos_opt.value();
         ImGui::Text("Hover pos = %d, %d", hover_pos.x, hover_pos.y);
     }
-
-#if 0
-    ImGui::Combo("Grid", &m_grid, c_grid_mode_strings, IM_ARRAYSIZE(c_grid_mode_strings));
-    //ImGui::Text("Zoom: %.2f", m_zoom);
-    if (!m_hover_window_position.has_value()) {
-        return;
-    }
-
-    auto input_sink = m_editor_view->input_sink();
-    if (input_sink != this) {
-        return;
-    }
-    const auto window_position = m_hover_window_position.value();
-
-    const auto tile_position = m_map_window->pixel_to_tile(
-        Pixel_coordinate{
-            static_cast<pixel_t>(window_position.x),
-            static_cast<pixel_t>(window_position.y)
-        }
-    );
-    tile_info(tile_position);
-#endif
 }
 
 void Map_tool_window::tile_info(const Tile_coordinate tile_position)

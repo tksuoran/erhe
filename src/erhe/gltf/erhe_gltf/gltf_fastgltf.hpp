@@ -46,13 +46,11 @@ namespace erhe::graphics {
     class Device;
     class Sampler;
     class Texture;
-    class Vertex_format;
 }
 namespace erhe::dataformat {
     class Vertex_format;
 }
 namespace erhe::primitive {
-    class Buffer_sink;
     class Material;
     class Prepared_primitive_export;
     class Primitive;

@@ -18,11 +18,8 @@
 #include <array>
 #include <string>
 
-namespace erhe::graphics { class Vertex_attribute; }
 
 namespace erhe::scene_renderer {
-
-using erhe::graphics::Vertex_attribute;
 
 Program_interface::Program_interface(
     erhe::graphics::Device&   graphics_device,
@@ -460,12 +457,12 @@ auto Program_interface::make_prototype(
     for (const std::filesystem::path& shader_path : config.shader_paths) {
         const std::filesystem::path cs_path = shader_path / std::filesystem::path(create_info.name + ".comp");
         const std::filesystem::path fs_path = shader_path / std::filesystem::path(create_info.name + ".frag");
-        const std::filesystem::path gs_path = shader_path / std::filesystem::path(create_info.name + ".geom");
         const std::filesystem::path vs_path = shader_path / std::filesystem::path(create_info.name + ".vert");
 
         process_shader(erhe::graphics::Shader_type::compute_shader,  cs_path);
         process_shader(erhe::graphics::Shader_type::fragment_shader, fs_path);
 #if defined(ERHE_GRAPHICS_API_OPENGL)
+        const std::filesystem::path gs_path = shader_path / std::filesystem::path(create_info.name + ".geom");
         process_shader(erhe::graphics::Shader_type::geometry_shader, gs_path);
 #endif
         process_shader(erhe::graphics::Shader_type::vertex_shader,   vs_path);

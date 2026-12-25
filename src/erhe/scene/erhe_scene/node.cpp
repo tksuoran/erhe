@@ -228,12 +228,6 @@ namespace {
 }
 uint64_t Node_transforms::s_global_update_serial = 0;
 
-auto Node_transforms::get_current_serial() -> uint64_t
-{
-    const std::lock_guard<std::mutex> lock{s_global_update_serial_mutex};
-    return s_global_update_serial;
-}
-
 auto Node_transforms::get_next_serial() -> uint64_t
 {
     const std::lock_guard<std::mutex> lock{s_global_update_serial_mutex};
@@ -730,12 +724,6 @@ void Xformable::set_xform_op_stack(Xform_op_stack stack)
     m_xform_op_stack_collapse_logged = false;
     apply_xform_op_stack_composition();
     handle_transform_update(Node_transforms::get_next_serial());
-}
-
-void Xformable::clear_xform_op_stack()
-{
-    m_xform_op_stack.reset();
-    m_xform_op_stack_collapse_logged = false;
 }
 
 void Xformable::restore_local_transform(const Trs_transform& parent_from_node, const std::optional<Xform_op_stack>& stack)

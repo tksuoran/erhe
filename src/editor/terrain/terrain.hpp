@@ -246,8 +246,6 @@ public:
     [[nodiscard]] auto get_region_layout() const -> const Terrain_region_layout&;
     [[nodiscard]] auto get_material   () const -> const std::shared_ptr<erhe::primitive::Material>&;
     [[nodiscard]] auto get_chunks     () const -> const Terrain_chunk_map&;
-    // The chunk whose mesh `mesh` is, or nullptr; main thread.
-    [[nodiscard]] auto find_chunk     (const erhe::scene::Mesh& mesh) const -> const Terrain_chunk*;
     // The child that holds the chunk meshes, so the terrain itself has no mesh child.
     [[nodiscard]] auto get_chunk_root () const -> const std::shared_ptr<erhe::scene::Node>&;
 

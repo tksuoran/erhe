@@ -325,7 +325,6 @@ void Vertex_input_state_impl::update(const unsigned int vao_name) const
 
     for (const auto& attribute : m_data.attributes) {
         switch (get_gl_attribute_type(attribute.format)) {
-            //using enum gl::Attribute_type;
             case gl::Attribute_type::bool_:
             case gl::Attribute_type::bool_vec2:
             case gl::Attribute_type::bool_vec3:

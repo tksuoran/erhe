@@ -38,10 +38,6 @@ bool ImGuiEx::Canvas::Begin(ImGuiID id, const ImVec2& size)
     // call canvas API with different one.
     m_ExpectedChannel = m_DrawList->_Splitter._Current;
 
-    // #debug: Canvas content.
-    //m_DrawList->AddRectFilled(m_StartPos, m_StartPos + m_CurrentSize, IM_COL32(0, 0, 0, 64));
-    //m_DrawList->AddRect(m_WidgetRect.Min, m_WidgetRect.Max, IM_COL32(255, 0, 255, 64));
-
     ImGui::SetCursorScreenPos(ImVec2(0.0f, 0.0f));
 
 # if IMGUI_EX_CANVAS_DEFERED()
@@ -80,8 +76,6 @@ void ImGuiEx::Canvas::End()
     // channel splitter with canvas.
     // Always call canvas function with using same channel.
     IM_ASSERT(m_DrawList->_Splitter._Current == m_ExpectedChannel);
-
-    //auto& io = ImGui::GetIO();
 
     // Check: Unmatched calls to Suspend() / Resume(). Please check your code.
     IM_ASSERT(m_SuspendCounter == 0);

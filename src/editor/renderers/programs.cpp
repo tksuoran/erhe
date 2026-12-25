@@ -94,9 +94,6 @@ void Programs::load_programs(
     add_shader(brdf_slice    , CI{ .name = "brdf_slice"    } );
     add_shader(depth_to_color, CI{ .name = "depth_to_color"} );
     add_shader(tool          , CI{ .name = "tool", .vertex_format = &mesh_memory.vertex_format_not_skinned } );
-    //add_shader(error     , CI{ .name = "error"     } );
-    //add_shader(brush     , CI{ .name = "brush"     } );
-    //add_shader(textured  , CI{ .name = "textured"  } );
 
     // Compile shaders
 
@@ -116,7 +113,6 @@ void Programs::load_programs(
                 )
             );
             entry.prototype.compile_shaders();
-            // std::this_thread::sleep_for(std::chrono::milliseconds{100});
         }
         //// executor.run(compile_taskflow).wait();
     }
@@ -137,7 +133,6 @@ void Programs::load_programs(
                 )
             );
             entry.prototype.link_program();
-            // std::this_thread::sleep_for(std::chrono::milliseconds{100});
         }
     }
 

@@ -772,6 +772,21 @@ template <typename Visitor>
     return false;
 }
 
+[[nodiscard]] auto make_self_reference_text(const erhe::Hierarchy& item, const erhe::Composition_arc& arc, const std::filesystem::path& target) -> std::string
+{
+    return fmt::format(
+        "'{}' is an instance of '{}', which would then contain itself through '{}'; save to another file or remove the instance",
+        item.get_name(), erhe::file::to_string(arc.source_path), erhe::file::to_string(target)
+    );
+}
+
+// Whether the prim at `prim_path` of the scene's own file is `item` or holds it. An empty path is the default prim.
+[[nodiscard]] auto is_held_by_prim(const erhe::Hierarchy& item, const std::string& prim_path) -> bool
+{
+    const std::string item_path = "/" + item.get_path();
+    return prim_path.empty() || (item_path == prim_path) || item_path.starts_with(prim_path + "/");
+}
+
 } // anonymous namespace
 
 auto Prefab_library::get_self_reference_refusal(const erhe::scene::Node& root_node, const std::filesystem::path& gltf_path) const -> std::string
@@ -795,11 +810,47 @@ auto Prefab_library::get_self_reference_refusal(const erhe::scene::Node& root_no
         if (!reaching.contains(make_asset_path_key(arc.source_path))) {
             return false;
         }
-        refusal = fmt::format(
-            "'{}' is an instance of '{}', which would then contain itself through '{}'; save to another file or remove the instance",
-            item.get_name(), erhe::file::to_string(arc.source_path), erhe::file::to_string(target)
-        );
+        refusal = make_self_reference_text(item, arc, target);
         return true;
+    }));
+    return refusal;
+}
+
+auto Prefab_library::get_usd_self_reference_refusal(
+    const erhe::scene::Node&     root_node,
+    const std::filesystem::path& scene_source_path,
+    const std::filesystem::path& usd_path
+) const -> std::string
+{
+    const std::filesystem::path target      = make_asset_path_key(usd_path);
+    const bool                  is_own_file = (make_asset_path_key(scene_source_path) == target);
+
+    // The variant selections do not matter: the templates of one prim differ in them alone.
+    using Prim_key = std::pair<std::filesystem::path, std::string>;
+    std::string refusal;
+    static_cast<void>(visit_instance_arcs(root_node, [&](const erhe::Hierarchy& item, const erhe::Composition_arc& arc) -> bool {
+        std::set<Prim_key>    reached{Prim_key{arc.source_path, arc.prim_path}};
+        std::vector<Prim_key> pending{reached.begin(), reached.end()};
+        while (!pending.empty()) {
+            const Prim_key key = pending.back();
+            pending.pop_back();
+            if ((key.first == target) && (!is_own_file || is_held_by_prim(item, key.second))) {
+                refusal = make_self_reference_text(item, arc, target);
+                return true;
+            }
+            for (const auto& [referencing, referenced] : m_references) {
+                if ((referencing.source_path != key.first) || (referencing.prim_path != key.second)) {
+                    continue;
+                }
+                for (const Prefab_key& next : referenced) {
+                    Prim_key next_key{next.source_path, next.prim_path};
+                    if (reached.insert(next_key).second) {
+                        pending.push_back(std::move(next_key));
+                    }
+                }
+            }
+        }
+        return false;
     }));
     return refusal;
 }
@@ -882,15 +933,6 @@ auto instantiate_prefab(
     // kickoff.
     std::vector<std::shared_ptr<erhe::Item_base>> mesh_node_items;
     attach_prefab_instance(prefab, instance_root, scene_root.layers().content()->id, &mesh_node_items);
-
-    // Register the prefab's shared resources in the destination scene's
-    // content library (idempotent per resource; mirrors import_gltf). These
-    // are REFERENCE entries: the prefab template owns the texture / material
-    // objects and shares them with every instancing scene (GPU textures
-    // cannot be duplicated per scene), so the entries never claim the item's
-    // Item_host - unlike scene-owned imports.
-    std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
-    const std::string gltf_path_str = prefab->source_path.generic_string();
 
     // The template's textures and materials belong to the template's own
     // tree: the instance's meshes bind them, and the scene's Material_set

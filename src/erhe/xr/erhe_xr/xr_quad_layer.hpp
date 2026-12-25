@@ -78,7 +78,6 @@ public:
     void set_pose          (const XrPosef& pose_in_stage);
     void set_pose_in_view  (const XrPosef& pose_in_view);
     void set_size          (const XrExtent2Df& size_meters);
-    void set_eye_visibility(XrEyeVisibility eye_visibility);
     // When double-sided, Xr_session::end_frame() submits a second, back-facing
     // quad (see build_back_layer()) so the layer is visible from behind too.
     void set_double_sided  (bool double_sided);

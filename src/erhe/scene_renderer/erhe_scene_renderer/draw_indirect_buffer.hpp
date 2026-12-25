@@ -15,7 +15,6 @@
 namespace erhe { class Item_filter; }
 namespace erhe::scene {
     class Mesh;
-    class Mesh_primitive_ref;
 }
 
 namespace erhe::scene_renderer {

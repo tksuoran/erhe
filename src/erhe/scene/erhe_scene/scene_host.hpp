@@ -14,7 +14,6 @@ enum class Curve_change : unsigned int;
 class Light;
 class Lod_data;
 class Mesh;
-class Mesh_raytrace;
 class Xformable; using Node = Xformable;
 class Scene;
 class Skin;

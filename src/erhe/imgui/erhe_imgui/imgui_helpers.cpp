@@ -15,17 +15,6 @@ const ImVec4 c_color_disabled         = ImVec4{0.28f, 0.28f, 0.28f, 1.0f};
 const ImVec4 c_color_disabled_hovered = ImVec4{0.28f, 0.28f, 0.28f, 1.0f};
 const ImVec4 c_color_disabled_active  = ImVec4{0.28f, 0.28f, 0.28f, 1.0f}; // pressed
 
-void make_text_with_background(const char* text, float rounding, const ImVec4 background_color)
-{
-    ImGui::PushStyleVar  (ImGuiStyleVar_FrameRounding, rounding);
-    ImGui::PushStyleColor(ImGuiCol_Button,        background_color);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, background_color);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive,  background_color);
-    ImGui::Button        (text);
-    ImGui::PopStyleColor (3);
-    ImGui::PopStyleVar   ();
-}
-
 void begin_button_style(const Item_mode mode)
 {
     if (mode == Item_mode::active) {
@@ -62,19 +51,6 @@ auto make_small_button(const char* label, const Item_mode mode) -> bool
     const bool pressed = ImGui::SmallButton(label) && (mode != Item_mode::disabled);
     end_button_style(mode);
     return pressed;
-}
-
-void make_check_box(const char* label, bool* value, const Item_mode mode)
-{
-    const bool original_value = *value;
-    if (mode == Item_mode::disabled) {
-        ImGui::PushStyleColor(ImGuiCol_CheckMark, c_color_disabled);
-    }
-    ImGui::Checkbox(label, value);
-    if (mode == Item_mode::disabled) {
-        ImGui::PopStyleColor(1);
-        *value = original_value;
-    }
 }
 
 void Value_edit_state::combine(const Value_edit_state& other)
@@ -164,34 +140,6 @@ auto make_drag_vec3(
         ImGuiDataType_Float,
         &value.x,
         3,
-        value_speed,
-        value_min.has_value() ? &value_min.value().x : nullptr,
-        value_max.has_value() ? &value_max.value().x : nullptr,
-        format_string,
-        flags
-    );
-    return Value_edit_state{
-        .value_changed = value_changed,
-        .edit_ended    = ImGui::IsItemDeactivatedAfterEdit(),
-        .active        = ImGui::IsItemActive()
-    };
-}
-
-auto make_drag_vec4(
-    glm::vec4&               value,
-    std::optional<glm::vec4> value_min,
-    std::optional<glm::vec4> value_max,
-    const float              value_speed,
-    const ImGuiSliderFlags   flags,
-    const char*              imgui_label,
-    const char*              format_string
-) -> Value_edit_state
-{
-    const auto value_changed = ImGui::DragScalarN(
-        imgui_label,
-        ImGuiDataType_Float,
-        &value.x,
-        4,
         value_speed,
         value_min.has_value() ? &value_min.value().x : nullptr,
         value_max.has_value() ? &value_max.value().x : nullptr,

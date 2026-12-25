@@ -309,7 +309,6 @@ void Debug_visualizations::mesh_visualization(const Render_context& render_conte
 
         const float box_volume    = buffer_mesh.bounding_box.volume();
         const float sphere_volume = buffer_mesh.bounding_sphere.volume();
-        //const bool  smallest_visualization = !m_viewport_config->selection_bounding_box && !m_viewport_config->selection_bounding_sphere;
         const bool  box_smaller   = box_volume < sphere_volume;
 
         if (box_smaller) {
@@ -2451,12 +2450,6 @@ void Debug_visualizations::mesh_labels(const Render_context& context, erhe::scen
             }
         }
 
-        //auto polygon_normals = geometry->polygon_attributes().find<glm::vec3>(erhe::geometry::c_polygon_normals);
-        //if (polygon_normals == nullptr) {
-        //    geometry->compute_polygon_normals();
-        //    polygon_normals = geometry->polygon_attributes().find<glm::vec3>(erhe::geometry::c_polygon_normals);
-        //}
-
         if (should_visualize(m_settings.edge_labels, is_mesh_selected, is_mesh_hovered)) {
             int label_count = 0;
             const float t = style.edge_label_line_length;
@@ -2726,7 +2719,6 @@ void Debug_visualizations::render(const Render_context& context)
         shadow_frustum_fit_visualization(context);
     }
 
-    //if (m_viewport_config->debug_visualizations.camera == Visualization_mode::all)
     for (const auto& camera : scene_root->get_scene().get_cameras()) {
         if (should_visualize(m_settings.cameras, camera)) {
             camera_visualization(context, camera.get());
@@ -3525,7 +3517,6 @@ void Debug_visualizations::imgui(Scene_view& scene_view, App_context& app_contex
 
     p.add_entry(Property_row_id::debug_gap, "Gap",                   [this](){ ImGui::SliderFloat("##", &m_settings.gap, 0.0001f, 0.1f); });
     p.add_entry(Property_row_id::debug_tool_hide, "Tool Hide",             [this](){ ImGui::Checkbox   ("##", &m_settings.tool_hide); });
-    //ImGui::Checkbox   ("Raytrace",              &m_settings.raytrace);
 
     p.add_entry(Property_row_id::debug_frustum_box, "Frustum Box",       [this](){ ImGui::Checkbox("##", &m_settings.frustum_box); });
     p.add_entry(Property_row_id::debug_frustum_planes, "Frustum Planes",    [this](){ ImGui::Checkbox("##", &m_settings.frustum_planes); });

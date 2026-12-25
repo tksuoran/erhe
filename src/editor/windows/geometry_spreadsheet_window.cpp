@@ -140,14 +140,6 @@ void Geometry_spreadsheet_window::set_target_mode(const Spreadsheet_target_mode 
     }
 }
 
-void Geometry_spreadsheet_window::set_domain(const Spreadsheet_domain domain)
-{
-    m_domain           = domain;
-    m_requested_domain = domain;
-    m_domain_requested = true;
-    m_row_filter_dirty = true;
-}
-
 auto Geometry_spreadsheet_window::get_row_filter() const -> Spreadsheet_row_filter
 {
     return m_row_filter;
@@ -365,8 +357,7 @@ void Geometry_spreadsheet_window::imgui_domain_tabs()
             label.data(), label.size() - 1, "{} ({})###{}", c_str(domain), get_domain_element_count(geometry, domain), c_tab_ids[i]
         );
         *result.out = '\0';
-        const ImGuiTabItemFlags flags = (m_domain_requested && (m_requested_domain == domain)) ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
-        const bool open = ImGui::BeginTabItem(label.data(), nullptr, flags);
+        const bool open = ImGui::BeginTabItem(label.data());
         // The tab label carries a count; the recorded label is the plain
         // domain name, so MCP UI driving addresses the tab as "Vertex" etc.
         erhe::imgui::set_item_debug_label(c_str(domain));
@@ -376,7 +367,6 @@ void Geometry_spreadsheet_window::imgui_domain_tabs()
         }
     }
     ImGui::EndTabBar();
-    m_domain_requested = false;
     if (selected != m_domain) {
         m_domain = selected;
         set_hovered_element({}, GEO::NO_INDEX);

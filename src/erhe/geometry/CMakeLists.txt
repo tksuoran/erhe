@@ -140,7 +140,6 @@ erhe_target_sources_grouped(
     erhe_geometry/shapes/sweep.hpp
     erhe_geometry/shapes/torus.cpp
     erhe_geometry/shapes/torus.hpp
-    erhe_geometry/types.hpp
     mikktspace/mikktspace.cpp
     mikktspace/mikktspace.hpp
 )
@@ -152,9 +151,9 @@ target_link_libraries(${_target}
         fmt::fmt
         geogram
         glm::glm-header-only
+        erhe::math
     PRIVATE
         erhe::log
-        erhe::math
         erhe::profile
         erhe::verify
 )

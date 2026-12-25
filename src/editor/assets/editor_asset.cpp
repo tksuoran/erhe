@@ -116,11 +116,6 @@ Editor_asset_registry::Editor_asset_registry(const std::filesystem::path& cache_
 
 Editor_asset_registry::~Editor_asset_registry() noexcept = default;
 
-auto Editor_asset_registry::get_cache_directory() const -> const std::filesystem::path&
-{
-    return m_cache_directory;
-}
-
 void Editor_asset_registry::invalidate_item_catalogs()
 {
     const std::lock_guard<std::mutex> lock{m_mutex};

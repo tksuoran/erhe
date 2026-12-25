@@ -166,11 +166,6 @@ void Tiles::save_file(const char* const file_name, const std::string& text) cons
     }
 }
 
-auto Tiles::definition_path(const char* file_name) const -> std::string
-{
-    return (m_definitions_directory / file_name).string();
-}
-
 using json = nlohmann::json;
 
 auto Tiles::get_terrain_type(terrain_t terrain) const -> const Terrain_type&
@@ -277,7 +272,6 @@ auto Tiles::get_terrain_from_tile(terrain_tile_t terrain_tile) const -> terrain_
     const int       base_terrain_group = base_terrain_type.group;
     if (base_terrain_group != group_id) {
         log_tiles->error("base terrain group != group");
-        //ERHE_VERIFY(m_terrain_types[multishape.base_terrain_type].group == group);
     }
     return terrain_group.base_terrain_type;
 }
@@ -348,115 +342,6 @@ void Tiles::update_terrain_groups()
 
 void Tiles::load_terrain_group_defs()
 {
-#if 0
-    terrain_t Terrain_water_deep       { 1u};
-    terrain_t Terrain_water_deep_medium{ 2u};
-    terrain_t Terrain_water_medium     { 3u};
-    terrain_t Terrain_water_medium_low { 4u};
-    terrain_t Terrain_water_low        { 5u};
-    terrain_t Terrain_water_low_plain  { 6u};
-    terrain_t Terrain_road             {20u};
-    terrain_t Terrain_peak             {28u};
-    terrain_t Terrain_forest           {41u};
-    terrain_t Terrain_mountain         {45u};
-    terrain_t t0{0};
-    terrain_t t11{11};
-    terrain_t t18{18};
-    terrain_t t22{22};
-    terrain_t t29{29};
-    terrain_t t44{44};
-    terrain_t t49{49};
-
-    m_terrain_groups.clear();
-    m_terrain_groups.push_back(
-        Terrain_group{
-            .shape_group       = 0,
-            .base_terrain_type = Terrain_road,
-            .link_first        = { t11, t0, t0 },
-            .link_last         = { t22, t0, t0 },
-            .link_group        = { -1, -1, -1 },
-            .promoted          = -1,
-            .demoted           = -1
-        }
-    );
-    m_terrain_groups.push_back(
-        Terrain_group{
-            .shape_group       = 1,
-            .base_terrain_type = Terrain_peak,
-            .link_first        = { Terrain_peak, t0, t0 },
-            .link_last         = { t29,          t0, t0 },
-            .link_group        = { -1, -1, -1 },
-            .promoted          = -1,
-            .demoted           = 3
-        }
-    );
-    m_terrain_groups.push_back(
-        Terrain_group{
-            .shape_group       = 2,
-            .base_terrain_type = Terrain_forest,
-            .link_first        = { Terrain_forest, t0, t0 },
-            .link_last         = { t44,            t0, t0 },
-            .link_group        = { -1, -1, -1 },
-            .promoted          = -1,
-            .demoted           = -1
-        }
-    );
-    m_terrain_groups.push_back(
-        Terrain_group{
-            .shape_group       = 3,
-            .base_terrain_type = Terrain_mountain,
-            .link_first        = { Terrain_mountain, Terrain_peak, t0 },
-            .link_last         = { t49, t29, t0 },
-            .link_group        = { 1, -1, -1 },
-            .promoted          =  1,
-            .demoted           = -1
-        }
-    );
-    m_terrain_groups.push_back(
-        Terrain_group{
-            .shape_group       = 4,
-            .base_terrain_type = Terrain_water_low_plain,
-            .link_first        = { Terrain_water_low, t0, t0 },
-            .link_last         = { t18,               t0, t0 },
-            .link_group        = {  5,  6, -1 },
-            .promoted          = -1,
-            .demoted           = -1
-        }
-    );
-    m_terrain_groups.push_back(
-        Terrain_group{
-            .shape_group       = 5,
-            .base_terrain_type = Terrain_water_medium_low,
-            .link_first        = { Terrain_water_medium,     t0, t0 },
-            .link_last         = { Terrain_water_medium_low, t0, t0 },
-            .link_group        = { 6, -1, -1 },
-            .promoted          = -1,
-            .demoted           = -1
-        }
-    );
-    m_terrain_groups.push_back(
-        Terrain_group{
-            .shape_group       = 6,
-            .base_terrain_type = Terrain_water_deep_medium,
-            .link_first        = { Terrain_water_deep,        t0, t0 },
-            .link_last         = { Terrain_water_deep_medium, t0, t0 },
-            .link_group        = { -1, -1, -1 },
-            .promoted          = -1,
-            .demoted           = -1
-        }
-    );
-
-    //                             b   f0  f1  f2  l0  l1  l2  g0  g1  g2  p   d
-    //m_terrain_groups.emplace_back( 20, 11, -1, -1, 22, -1, -1, -1, -1, -1, -1, -1 ); // 0 Road
-    //m_terrain_groups.emplace_back( 28, 28, -1, -1, 29, -1, -1, -1, -1, -1, -1,  3 ); // 1 Peak
-    //m_terrain_groups.emplace_back( 41, 41, -1, -1, 44, -1, -1, -1, -1, -1, -1, -1 ); // 2 Forest
-    //m_terrain_groups.emplace_back( 45, 45, 28, -1, 49, 29, -1,  1, -1, -1,  1, -1 ); // 3 Mountain
-    //m_terrain_groups.emplace_back(  6,  5, -1, -1, 18, -1, -1,  5,  6, -1, -1, -1 ); // 4 Water Low - plain (coast)
-    //m_terrain_groups.emplace_back(  4,  3, -1, -1,  4, -1, -1,  6, -1, -1, -1, -1 ); // 5 Water Medium - low
-    //m_terrain_groups.emplace_back(  2,  1, -1, -1,  2, -1, -1, -1, -1, -1, -1, -1 ); // 6 Water Deep - medium
-    save_terrain_group_defs();
-#endif
-
     reload(c_terrain_groups_file, read_terrain_groups, &Definitions::terrain_groups);
 }
 
@@ -468,122 +353,6 @@ void Tiles::save_terrain_group_defs()
 #pragma region Terrain replacement rule IO
 void Tiles::load_terrain_replacement_rule_defs()
 {
-#if 0
-    constexpr terrain_t Terrain_peak              = 28u;
-    constexpr terrain_t Terrain_mountain          = 45u;
-    constexpr terrain_t Terrain_water_deep        =  1u;
-    constexpr terrain_t Terrain_water_deep_medium =  2u;
-    constexpr terrain_t Terrain_water_medium      =  3u;
-    constexpr terrain_t Terrain_water_medium_low  =  4u;
-    constexpr terrain_t Terrain_water_low         =  5u;
-    constexpr terrain_t Terrain_water_low_plain   =  6u;
-    constexpr terrain_t Terrain_plain             = 31u;
-
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = true,
-            .primary     = Terrain_water_medium,
-            .secondary   = { Terrain_plain },
-            .replacement = Terrain_water_low_plain
-        }
-    );
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = true,
-            .primary     = Terrain_water_deep,
-            .secondary   = { Terrain_plain },
-            .replacement = Terrain_water_low_plain
-        }
-    );
-
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = true,
-            .primary     = Terrain_water_low,
-            .secondary   = { Terrain_plain },
-            .replacement = Terrain_water_low_plain
-        }
-    );
-
-    // Replace non-low water next to plain with coast
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = true,
-            .primary     = Terrain_plain,
-            .secondary   = { Terrain_water_deep, Terrain_water_medium  },
-            .replacement = Terrain_water_low_plain
-        }
-    );
-
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = true,
-            .primary     = Terrain_plain,
-            .secondary   = { Terrain_water_deep, Terrain_water_medium },
-            .replacement = Terrain_water_low_plain
-        }
-    );
-
-    // Replace deep water next to low water with medium water
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = true,
-            .primary     = Terrain_water_low,
-            .secondary   = { Terrain_water_deep },
-            .replacement = Terrain_water_medium
-        }
-    );
-
-    // Replace non-ground next to plain with coast
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = false,
-            .primary     = Terrain_plain,
-            .secondary   = { Terrain_plain, Terrain_mountain, Terrain_peak },
-            .replacement = Terrain_water_low_plain
-        }
-    );
-
-    // Replace low water next to medium water with medium low water
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = true,
-            .primary     = Terrain_water_medium,
-            .secondary   = { Terrain_water_low },
-            .replacement = Terrain_water_medium_low
-        }
-    );
-
-    // Replace deep water next to medium water with deep medium water
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = true,
-            .primary     = Terrain_water_medium,
-            .secondary   = { Terrain_water_deep },
-            .replacement = Terrain_water_deep_medium
-        }
-    );
-
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = true,
-            .primary     = Terrain_water_low_plain,
-            .secondary   = { Terrain_water_medium },
-            .replacement = Terrain_water_medium_low
-        }
-    );
-
-    m_terrain_replacement_rules.push_back(
-        Terrain_replacement_rule{
-            .equal       = true,
-            .primary     = Terrain_water_deep,
-            .secondary   = { Terrain_water_low_plain },
-            .replacement = Terrain_water_deep_medium
-        }
-    );
-
-    save_terrain_replacement_rule_defs();
-#endif
     reload(c_terrain_replacement_rules_file, read_terrain_replacement_rules, &Definitions::terrain_replacement_rules);
 }
 
@@ -606,145 +375,14 @@ void Tiles::save_terrain_replacement_rule_defs()
 }
 #pragma endregion Terrain replacement rule IO
 #pragma region Unit type IO
-namespace {
-
-auto convert_btype(const int value) -> uint32_t
-{
-    switch (value) {
-        case 1:  return Battle_type::bit_air;
-        case 2:  return Battle_type::bit_ground;
-        case 3:  return Battle_type::bit_sea;
-        case 4:  return Battle_type::bit_underwater;
-        case 5:  return Battle_type::bit_city;
-        default: return 0;
-    }
-}
-
-}
-
 void Tiles::load_unit_defs()
 {
-    //load_unit_defs_v1();
-    //save_unit_defs();
     reload(c_unit_types_file, read_unit_types, &Definitions::unit_types);
 }
 
 void Tiles::save_unit_defs()
 {
     save(c_unit_types_file, write_unit_types(m_unit_types), read_unit_types, &Definitions::unit_types);
-}
-
-void Tiles::load_unit_defs_v1()
-{
-    const std::string def_data = read_file_string(definition_path("unit_types_v1.json"));
-    if (def_data.empty()) {
-        return;
-    }
-    const auto  j = json::parse(def_data);
-    const auto& json_unit_types = j["unit_types"];
-    m_unit_types.reserve(json_unit_types.size());
-    for (const auto& json_unit_type : json_unit_types) {
-        Unit_type unit_type;
-        unit_type.name            = json_unit_type["Name" ];
-
-        // Production
-        unit_type.tech_level      = json_unit_type["Tech" ];
-        unit_type.production_time = json_unit_type["PTime"];
-        unit_type.city_size       = 0;
-
-        // flags
-        int levels   = json_unit_type["Levels"];
-        int specials = json_unit_type["Specials"];
-
-        static constexpr int SA_HAS_PARACH    =   1;
-        static constexpr int SA_DO_PLAIN      =   2;
-        static constexpr int SA_DO_FIELD      =   4;
-        static constexpr int SA_DO_ROAD       =   8;
-        static constexpr int SA_DO_BRIDGE     =  16;
-        static constexpr int SA_DO_FORTRESS   =  32;
-        static constexpr int SA_DO_NOT_CDEF   =  64;
-        static constexpr int SA_NCITY_LOAD    = 128;
-        static constexpr int SA_NPRCH_UNLOAD  = 256;
-
-        if (specials & SA_HAS_PARACH) {
-            unit_type.flags |= (1u << Unit_flags::bit_has_parachute);
-        }
-        if (specials & SA_DO_PLAIN) {
-            unit_type.flags |= (1u << Unit_flags::bit_can_build_plain);
-        }
-        if (specials & SA_DO_FIELD) {
-            unit_type.flags |= (1u << Unit_flags::bit_can_build_field);
-        }
-        if (specials & SA_DO_ROAD) {
-            unit_type.flags |= (1u << Unit_flags::bit_can_build_road);
-        }
-        if (specials & SA_DO_BRIDGE) {
-            unit_type.flags |= (1u << Unit_flags::bit_can_build_bridge);
-        }
-        if (specials & SA_DO_FORTRESS) {
-            unit_type.flags |= (1u << Unit_flags::bit_can_build_fortress);
-        }
-        if ((specials & SA_DO_NOT_CDEF) == 0) {
-            unit_type.flags |= (1u << Unit_flags::bit_city_defense);
-        }
-        if ((specials & SA_NCITY_LOAD) == 0) {
-            unit_type.flags |= (1u << Unit_flags::bit_city_load);
-        }
-        if ((specials & SA_NPRCH_UNLOAD) == 0) {
-            unit_type.flags |= (1u << Unit_flags::bit_airdrop_unload);
-        }
-
-        if (levels > 0) {
-            unit_type.flags |= (1u << Unit_flags::bit_has_stealth_mode);
-        }
-
-        unit_type.hit_points                   = json_unit_type["Hits"     ];
-        unit_type.repair_per_turn              = json_unit_type["Repair"   ];
-        unit_type.move_type_bits               = json_unit_type["MType"    ];
-        unit_type.move_points[0]               = json_unit_type["Moves"    ][0];
-        unit_type.move_points[1]               = json_unit_type["Moves"    ][1];
-        unit_type.terrain_defense              = json_unit_type["TDef"     ];
-        unit_type.fuel                         = json_unit_type["Fuel"     ];
-        unit_type.refuel_per_turn              = json_unit_type["Refuel"   ];
-        unit_type.cargo_types                  = json_unit_type["CType"    ];
-        unit_type.cargo_space                  = json_unit_type["Cargo"    ];
-        unit_type.cargo_load_count_per_turn    = json_unit_type["Loading"  ];
-        unit_type.battle_type                  = convert_btype(json_unit_type["BType"]);
-        unit_type.attack[0]                    = json_unit_type["Attack"   ][0];
-        unit_type.attack[1]                    = json_unit_type["Attack"   ][1];
-        unit_type.attack[2]                    = json_unit_type["Attack"   ][2];
-        unit_type.attack[3]                    = json_unit_type["Attack"   ][3];
-        unit_type.defense[0]                   = json_unit_type["Defence"  ][0];
-        unit_type.defense[1]                   = json_unit_type["Defence"  ][1];
-        unit_type.defense[2]                   = json_unit_type["Defence"  ][2];
-        unit_type.defense[3]                   = json_unit_type["Defence"  ][3];
-        unit_type.city_light_ground_modifier   = json_unit_type["LgtGndMod"];
-        unit_type.city_attack_modifier         = json_unit_type["CAttack"  ];
-        unit_type.stealth_version              = json_unit_type["LUI"    ];
-        unit_type.stealth_attack               = json_unit_type["LAtt"   ];
-        unit_type.stealth_defense              = json_unit_type["LDef"   ];
-        unit_type.vision_range[0]              = json_unit_type["Vision" ][0];
-        unit_type.vision_range[1]              = json_unit_type["Vision" ][1];
-        unit_type.visible_from_range[0]        = json_unit_type["VFrom"  ][0];
-        unit_type.visible_from_range[1]        = json_unit_type["VFrom"  ][1];
-        unit_type.range[0]                     = json_unit_type["Range"  ][0];
-        unit_type.range[1]                     = json_unit_type["Range"  ][1];
-        unit_type.ranged_attack_modifier       = json_unit_type["RAttack"];
-        unit_type.ranged_attack_ammo           = json_unit_type["Ammo"   ];
-        unit_type.ranged_attack_count_per_turn = json_unit_type["Shots"  ];
-        unit_type.audio_loop                   = json_unit_type["Sfx"    ];
-        unit_type.audio_frequency              = json_unit_type["Frequ"  ];
-        m_unit_types.push_back(unit_type);
-    }
-
-    while (m_unit_types.size() < 63) {
-        Unit_type placeholder;
-        m_unit_types.push_back(placeholder);
-    }
-
-    if (m_unit_types.size() > 64) {
-        m_unit_types.erase(m_unit_types.begin() + 64);
-    }
 }
 
 #pragma endregion Unit type IO

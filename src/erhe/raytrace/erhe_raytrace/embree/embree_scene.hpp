@@ -48,7 +48,6 @@ public:
 
     auto intersect(Ray& ray, Hit& hit) -> bool override;
 
-    //void set_dirty();
     auto get_rtc_scene() -> RTCScene;
     auto get_geometry_from_id(const unsigned int id) -> Embree_geometry*;
     [[nodiscard]] auto make_hit(const RTCHit& rtc_hit, float t) -> Hit;
@@ -56,7 +55,6 @@ public:
 private:
     RTCScene    m_scene{nullptr};
     std::string m_debug_label;
-    //bool        m_dirty{true};
 };
 
 }
