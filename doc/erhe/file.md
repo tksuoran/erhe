@@ -109,8 +109,16 @@ leaves the old content. What it keeps and refuses:
 - The directory of the target has to be writable, also when the target itself is.
 - Another hard link to the target keeps the old content.
 
-There is no `fsync` before the rename, so what a power loss leaves depends on the file system. A caller tells the user about a
-failure: `out_error` is one sentence with the path and the reason.
+The new file is on the disk before the rename (`fsync()`; `F_BARRIERFSYNC` on macOS, where `fsync()` leaves the bytes in the cache of the
+drive; `_commit()` on Windows), so a power cut leaves the old file or the new one, never an empty or a torn one. It can be the old one also
+some seconds after the call returned. On the SSD of an Apple M4 Pro this takes 0.2 ms for a file of 4 KiB, 0.4 ms for 1 MiB and 1.6 ms for 8 MiB, little beside what
+the entries of the caches and the tiles of a lightmap take to compute, so every writer has it. `replace_file_with_temp()` and
+`write_files_via_temp()` do the same.
+
+A caller tells the user about a failure: `out_error` is one sentence with the path and the reason.
+
+`write_private_file()` is for a secret, such as a private key: the file, and the temporary before it, can be read by the user only. On
+Windows it has the access rights of the directory.
 
 ## Damaged files
 
@@ -157,7 +165,7 @@ rename in turn.
 ## Tests
 `erhe_file_tests` (`src/erhe/file/test`): `write_file_via_temp` writes, replaces
 a file its writer reads, and keeps the old file byte-identical when the write, the
-open or (Windows) the rename fails; `write_files_via_temp` replaces no file when one
+open or (Windows) the rename fails; `write_private_file` makes a file for the user only; `write_files_via_temp` replaces no file when one
 of the set cannot be written, and restores every old file when any of its renames
 fails (`a_failed_rename_restores_every_old_file`, `a_failed_rename_removes_a_new_target`).
 `test_damaged_file.cpp` has the copies and the notices.

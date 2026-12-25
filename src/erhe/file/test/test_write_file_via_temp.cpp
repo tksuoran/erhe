@@ -143,6 +143,32 @@ TEST_F(Write_file_via_temp_test, a_writer_that_throws_leaves_no_temporary)
     EXPECT_EQ(entry_count(), 1u);
 }
 
+#if !defined(ERHE_OS_WINDOWS)
+TEST_F(Write_file_via_temp_test, a_private_file_is_for_the_user_only)
+{
+    constexpr std::filesystem::perms owner_only = std::filesystem::perms::owner_read | std::filesystem::perms::owner_write;
+    ASSERT_TRUE(erhe::file::write_private_file(m_path, "secret"));
+    EXPECT_EQ(std::filesystem::status(m_path).permissions(), owner_only);
+    EXPECT_EQ(read_back(), "secret");
+
+    // Also in place of one that others can read
+    ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"open"}));
+    std::filesystem::permissions(m_path, std::filesystem::perms::group_read | std::filesystem::perms::others_read, std::filesystem::perm_options::add);
+    ASSERT_TRUE(erhe::file::write_private_file(m_path, "secret"));
+    EXPECT_EQ(std::filesystem::status(m_path).permissions(), owner_only);
+    EXPECT_EQ(entry_count(), 1u);
+}
+#endif
+
+TEST_F(Write_file_via_temp_test, a_temporary_that_is_not_there_keeps_the_file)
+{
+    ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"old"}));
+    std::string error;
+    EXPECT_FALSE(erhe::file::replace_file_with_temp(m_directory / "own.tmp", m_path, &error));
+    EXPECT_NE(error.find("scene.glb"), std::string::npos) << error;
+    EXPECT_EQ(read_back(), "old");
+}
+
 TEST_F(Write_file_via_temp_test, a_temporary_of_the_writer_replaces_the_file)
 {
     ASSERT_TRUE(erhe::file::write_file_via_temp(m_path, std::string_view{"old"}));

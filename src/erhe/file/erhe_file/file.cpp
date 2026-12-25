@@ -13,6 +13,7 @@
 
 #if defined(ERHE_OS_WINDOWS)
 #   include <Windows.h>
+#   include <io.h>
 #   include <shobjidl.h>
 #endif
 
@@ -527,16 +528,23 @@ void set_write_error(const std::filesystem::path& path, const std::string_view r
     return target;
 }
 
-// Opens a new file beside 'target', with the permissions of 'target' when that exists
-[[nodiscard]] auto open_temp(const std::filesystem::path& target, std::filesystem::path& out_temp_path) -> std::FILE*
+enum class File_access : unsigned int {
+    like_target = 0, // the permissions of the target when that exists, else those of a new file
+    owner_only
+};
+
+// Opens a new file beside 'target'; it never has wider permissions than it ends with
+[[nodiscard]] auto open_temp(const std::filesystem::path& target, const File_access access, std::filesystem::path& out_temp_path) -> std::FILE*
 {
 #if defined(ERHE_OS_WINDOWS)
+    static_cast<void>(access); // a new file has the access rights of its directory
     out_temp_path = make_temp_name(target);
     return _wfopen(out_temp_path.wstring().c_str(), L"wb");
 #else
     struct stat  target_status{};
-    const bool   has_target = (stat(target.c_str(), &target_status) == 0);
-    const mode_t mode       = has_target ? (target_status.st_mode & 0777) : 0666;
+    const bool   is_private = (access == File_access::owner_only);
+    const bool   has_target = !is_private && (stat(target.c_str(), &target_status) == 0);
+    const mode_t mode       = is_private ? 0600 : has_target ? (target_status.st_mode & 0777) : 0666;
     int          fd         = -1;
     do {
         out_temp_path = make_temp_name(target);
@@ -568,15 +576,66 @@ void remove_temp(const std::filesystem::path& temp_path)
     }
 }
 
+// The bytes of the file are on the disk before anything that is written later, such as the rename of the file
+[[nodiscard]] auto sync_descriptor(const int fd) -> bool
+{
+#if defined(ERHE_OS_WINDOWS)
+    return _commit(fd) == 0;
+#else
+#   if defined(ERHE_OS_MACOS)
+    // fsync() leaves the bytes in the cache of the drive, in any order; not each file system has the barrier
+    if (fcntl(fd, F_BARRIERFSYNC) == 0) {
+        return true;
+    }
+#   endif
+    int result = 0;
+    do {
+        result = fsync(fd);
+    } while ((result != 0) && (errno == EINTR));
+    return (result == 0) || (errno == EINVAL) || (errno == ENOTSUP); // a file system that can not do it
+#endif
+}
+
+[[nodiscard]] auto sync_file(std::FILE* const file) -> bool
+{
+#if defined(ERHE_OS_WINDOWS)
+    return sync_descriptor(_fileno(file));
+#else
+    return sync_descriptor(fileno(file));
+#endif
+}
+
+// The same for a file that its writer has closed
+[[nodiscard]] auto sync_closed_file(const std::filesystem::path& path, std::string& out_reason) -> bool
+{
+#if defined(ERHE_OS_WINDOWS)
+    std::FILE* const file = _wfopen(path.wstring().c_str(), L"r+b"); // the system flushes only what is open for writing
+#else
+    std::FILE* const file = std::fopen(path.c_str(), "rb");
+#endif
+    if (file == nullptr) {
+        out_reason = get_errno_text(errno);
+        return false;
+    }
+    const bool is_synced  = sync_file(file);
+    const int  sync_error = errno;
+    std::fclose(file);
+    if (!is_synced) {
+        out_reason = get_errno_text(sync_error);
+    }
+    return is_synced;
+}
+
 // Fills a new temporary beside 'target'; empty with the reason when it could not be written (then it is removed)
 [[nodiscard]] auto write_temp(
-    const std::filesystem::path&            target,
+    const std::filesystem::path&           target,
+    const File_access                      access,
     const std::function<bool(std::FILE*)>& write,
-    std::string&                            out_reason
+    std::string&                           out_reason
 ) -> std::filesystem::path
 {
     std::filesystem::path temp_path;
-    std::FILE*            file = open_temp(target, temp_path);
+    std::FILE*            file = open_temp(target, access, temp_path);
     if (file == nullptr) {
         out_reason = fmt::format("a temporary file beside it cannot be made: {}", get_errno_text(errno));
         return {};
@@ -591,7 +650,7 @@ void remove_temp(const std::filesystem::path& temp_path)
         }
     );
     errno = 0;
-    const bool written     = write(file) && (std::ferror(file) == 0) && (std::fflush(file) == 0);
+    const bool written     = write(file) && (std::ferror(file) == 0) && (std::fflush(file) == 0) && sync_file(file);
     const int  write_error = errno;
     const bool closed      = (std::fclose(file) == 0); // also when the write failed
     const int  close_error = errno;
@@ -630,13 +689,16 @@ void remove_temp(const std::filesystem::path& temp_path)
     return true;
 }
 
-} // anonymous namespace
-
-auto write_file_via_temp(const std::filesystem::path& path, const std::function<bool(std::FILE*)>& write, std::string* const out_error) -> bool
+[[nodiscard]] auto write_and_replace(
+    const std::filesystem::path&           path,
+    const File_access                      access,
+    const std::function<bool(std::FILE*)>& write,
+    std::string* const                     out_error
+) -> bool
 {
     std::string                 reason;
     const std::filesystem::path target    = find_write_target(path, reason);
-    const std::filesystem::path temp_path = target.empty() ? std::filesystem::path{} : write_temp(target, write, reason);
+    const std::filesystem::path temp_path = target.empty() ? std::filesystem::path{} : write_temp(target, access, write, reason);
     if (temp_path.empty()) {
         set_write_error(path, reason, out_error);
         return false;
@@ -649,6 +711,18 @@ auto write_file_via_temp(const std::filesystem::path& path, const std::function<
     return true;
 }
 
+} // anonymous namespace
+
+auto write_file_via_temp(const std::filesystem::path& path, const std::function<bool(std::FILE*)>& write, std::string* const out_error) -> bool
+{
+    return write_and_replace(path, File_access::like_target, write, out_error);
+}
+
+auto write_private_file(const std::filesystem::path& path, const std::string_view text, std::string* const out_error) -> bool
+{
+    return write_and_replace(path, File_access::owner_only, make_text_writer(text), out_error);
+}
+
 auto write_file_via_temp(const std::filesystem::path& path, const std::string_view text, std::string* const out_error) -> bool
 {
     return write_file_via_temp(path, make_text_writer(text), out_error);
@@ -658,7 +732,7 @@ auto replace_file_with_temp(const std::filesystem::path& temp_path, const std::f
 {
     std::string                 reason;
     const std::filesystem::path target = find_write_target(path, reason);
-    if (target.empty()) {
+    if (target.empty() || !sync_closed_file(temp_path, reason)) {
         remove_temp(temp_path);
         set_write_error(path, reason, out_error);
         return false;
@@ -712,7 +786,7 @@ auto write_files_via_temp(const std::span<const File_write> files, const Rename_
         const std::span<const std::byte> bytes = files[i].bytes;
         const std::string_view           text{reinterpret_cast<const char*>(bytes.data()), bytes.size()};
         std::string                      reason;
-        const std::filesystem::path      temp_path = write_temp(targets[i], make_text_writer(text), reason);
+        const std::filesystem::path      temp_path = write_temp(targets[i], File_access::like_target, make_text_writer(text), reason);
         if (temp_path.empty()) {
             set_write_error(files[i].path, reason, nullptr);
             for (const std::filesystem::path& written_temp_path : temp_paths) {
