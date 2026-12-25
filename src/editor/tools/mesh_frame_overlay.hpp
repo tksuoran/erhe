@@ -92,7 +92,6 @@ public:
     std::optional<Frame_gizmo_id>   large_gizmo;   // the one under the pointer or dragged
     std::optional<float>            held_radius;   // of the large one during its drag: that of the press
     std::optional<Frame_gizmo_id>   dragged_gizmo; // Mesh_frame_gizmo_tool draws its rings
-    std::optional<Frame_gizmo_id>   hot_disc;      // Mesh_frame_tip_tool draws it
 };
 
 // One drawn vector. The mesh and the corners are valid until the overlay changes.
@@ -107,14 +106,14 @@ public:
     glm::vec3                     start          {0.0f}; // world space
     glm::vec3                     tip            {0.0f};
     glm::vec3                     normal         {0.0f}; // of the frame, as shown
-    bool                          has_gizmo      {false}; // whose disc is dragged in place of the tip
+    bool                          has_gizmo      {false}; // whose sphere is dragged in place of the tip
 };
 
 enum class Frame_gizmo_state : unsigned int
 {
     rest         = 0,
     large        = 1,
-    beside_large = 2, // on the point of the large one: only its disc, on the same sphere
+    beside_large = 2, // on the point of the large one: its line alone, whose tip is on the same sphere
     hidden       = 3  // inside the sphere of the large one, which leaves room beside it in the view
 };
 
@@ -130,7 +129,6 @@ public:
     glm::mat3                     axes      {1.0f};    // by Frame_vector_kind, unit and square; the bitangent with the handedness
     float                         handedness{1.0f};
     float                         radius    {0.0f};
-    float                         disc_radius {0.0f};
     float                         line_length {0.0f};  // of the normal
     float                         large_radius{0.0f};  // while it is large: line_length, at least rest_area
     float                         rest_area {0.0f};    // radius of the sphere that the pointer enters, around all gizmos of the point
@@ -139,18 +137,15 @@ public:
     bool                          is_blocked{false};   // the mesh takes no edit
     bool                          fills_view{false};   // a large one that the pointer cannot leave
 
-    [[nodiscard]] auto get_disc_position() const -> glm::vec3; // where the normal meets the sphere
+    [[nodiscard]] auto get_tip_position() const -> glm::vec3; // where the normal meets the sphere
 };
-
-// The alpha of a disc: dimmed on the far side of its sphere; an eye inside sees no far side.
-[[nodiscard]] auto get_disc_strength(const glm::vec3& center, const glm::vec3& position, const glm::vec3& eye) -> float;
 
 [[nodiscard]] auto make_rings(const Frame_gizmo_view& view, const Frame_gizmo& gizmo) -> Rotate_rings;
 
 enum class Frame_gizmo_part_kind : unsigned int
 {
-    ring = 0,
-    disc = 1
+    ring   = 0,
+    sphere = 1 // any other place on the sphere, which is opaque to the pointer
 };
 
 // What of a gizmo is under the pointer.
@@ -160,7 +155,7 @@ public:
     Frame_gizmo           gizmo;
     Frame_gizmo_part_kind kind    {Frame_gizmo_part_kind::ring};
     Frame_vector_kind     axis    {Frame_vector_kind::normal}; // of a ring: it turns about it
-    glm::vec3             position{0.0f};                      // on the ring, or of the disc
+    glm::vec3             position{0.0f};                      // on the ring or the sphere
 };
 
 // Changes with everything a pick reads of the overlay and of the nodes it draws on.
@@ -236,7 +231,8 @@ public:
     // The selected normals nearest to the point last hovered; the others are lines alone.
     static constexpr std::size_t c_max_gizmos  = 64;
     static constexpr float       c_ring_grab_radius{7.0f}; // pixels
-    static constexpr float       c_disc_grab_radius{12.0f};
+    static constexpr float       c_leave_margin    {12.0f}; // outside the large sphere
+    static constexpr float       c_tip_radius      {12.0f}; // around the tip of another normal of the point
 
     Mesh_frame_overlay(App_context& context, const Mesh_component_selection& selection, Weld_state_cache& weld_states);
 
@@ -263,7 +259,7 @@ public:
     // The gizmo that is large with this pointer: the large one until the pointer leaves its sphere, or comes to another one when
     // that sphere fills the view; else the one whose sphere at rest it is in, one the content covers only when no other is there.
     [[nodiscard]] auto pick_area (const Frame_overlay_view& view, const Frame_pick& pick) -> std::optional<Frame_gizmo_id>;
-    // The ring of the large gizmo or the disc on its sphere under the pointer; a disc wins.
+    // The ring of the large gizmo under the pointer, else its sphere, or that of another normal of the point near its tip.
     [[nodiscard]] auto pick_part (const Frame_overlay_view& view, const Frame_pick& pick) -> std::optional<Frame_gizmo_part>;
     // Its indices; the pointers are empty.
     [[nodiscard]] auto get_hover_element() const -> const Hovered_component& { return m_hover_element; }
@@ -402,7 +398,6 @@ private:
     void assign_gizmos      (Target& target, std::size_t& budget);
     static void write_gizmo (const erhe::geometry::Geometry& geometry, erhe::geometry::Normal_style normal_style, Gizmo& gizmo);
     void render_gizmos      (const Render_context& context, const Frame_overlay_view& view);
-    void render_discs       (const Render_context& context, const Frame_overlay_view& view, const Dot_view& dots);
     [[nodiscard]] static auto is_draggable(const Frame_overlay_view& view, const Frame_gizmo& gizmo) -> bool;
     void clear_lists        ();
     [[nodiscard]] auto add_target       () -> Target&;
@@ -494,7 +489,6 @@ private:
     };
     std::vector<Gizmo_candidate>                   m_gizmo_candidates; // by vertex and corner
     std::vector<Gizmo_candidate>                   m_gizmo_choice;
-    std::vector<erhe::renderer::Dot>               m_dots;
     std::array<std::vector<erhe::renderer::Line>, 4> m_lines; // by color
     std::array<std::vector<glm::vec3>, 4>            m_line_normals;
 };

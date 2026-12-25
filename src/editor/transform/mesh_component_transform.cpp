@@ -377,7 +377,7 @@ auto Mesh_component_transform::update_anchor(App_context& context, Transform_too
     // Transform_tool_shared::apply_reference_frame() / the gizmo basis.
     glm::quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
     bool      have_rotation = false;
-    if (shared.settings.reference_mode == Transform_reference_mode::selection) {
+    if (shared.settings.get_reference_mode() == Transform_reference_mode::selection) {
         Mesh_component_selection* selection = context.mesh_component_selection;
         if (selection != nullptr) {
             have_rotation = compute_selection_frame_rotation(*selection, shared.settings.edge_normal_blend, rotation);

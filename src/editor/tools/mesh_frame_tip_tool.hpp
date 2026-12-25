@@ -1,5 +1,6 @@
 #pragma once
 
+#include "transform/sphere_aim.hpp"
 #include "level/kit_handle_drag_input.hpp"
 #include "scene/analytic_hover_provider.hpp"
 #include "tools/mesh_component_selection.hpp"
@@ -27,7 +28,7 @@ struct Hover_scene_view_message;
 class Viewport_scene_view;
 
 // Hovers and drags the tip of a normal, tangent or bitangent drawn in the component modes (doc/editor/transform.md "Tip drag"),
-// and the disc of a frame gizmo as the tip of a normal as long as the gizmo's radius ("Frame gizmos").
+// and the sphere of a frame gizmo: the grabbed place as the tip of a vector as long as the gizmo's radius ("Frame gizmos").
 class Mesh_frame_tip_tool
     : public Tool
     , public Analytic_hover_provider
@@ -35,7 +36,7 @@ class Mesh_frame_tip_tool
 {
 public:
     static constexpr int   c_priority {4};
-    static constexpr float c_grab_radius{12.0f}; // pixels, that of the point handles and the discs
+    static constexpr float c_grab_radius{12.0f}; // pixels, that of the point handles
 
     // The vector of a tip, by value: the overlay's lists change under it.
     class Tip
@@ -49,7 +50,7 @@ public:
         glm::vec3                        start          {0.0f}; // world space
         glm::vec3                        tip            {0.0f};
         glm::vec3                        normal         {0.0f};
-        std::optional<Frame_gizmo_id>    disc;                  // of a gizmo; none: the tip of a line
+        std::optional<Frame_gizmo_id>    sphere;                // of a gizmo, the tip is the place on it; none: the tip of a line
     };
 
     Mesh_frame_tip_tool(erhe::commands::Commands& commands, App_context& context, App_message_bus& app_message_bus, Tools& tools);
@@ -71,28 +72,14 @@ public:
     // The pointer is on a tip, or drags one: the hovered component stays the one the vector belongs to.
     [[nodiscard]] auto is_on_tip     () const -> bool;
     [[nodiscard]] auto is_dragging   () const -> bool;
+    [[nodiscard]] auto is_on_sphere  (const Scene_view& scene_view) const -> bool; // hovers it, which hides the components from the pointer
     [[nodiscard]] auto get_tip       () const -> const Tip*; // the dragged one, else the hovered one; null for none
     [[nodiscard]] auto get_turn_angle() const -> float;      // radians, of the drag
-    [[nodiscard]] auto get_hot_disc    (const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>; // hovered or dragged: drawn here
-    [[nodiscard]] auto get_dragged_disc(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>;
+    [[nodiscard]] auto get_dragged_sphere(const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>;
     [[nodiscard]] auto get_dragged_length() const -> std::optional<float>; // of the dragged vector, that of the press
 
 private:
-    enum class Sphere_side : unsigned int
-    {
-        front = 0, // toward the camera
-        back
-    };
 
-    class Aim_ray
-    {
-    public:
-        [[nodiscard]] auto operator==(const Aim_ray&) const -> bool = default;
-
-        glm::dvec3 origin         {0.0};
-        glm::dvec3 direction      {0.0}; // unit
-        bool       is_orthographic{false};
-    };
 
     class Press
     {
@@ -131,13 +118,12 @@ private:
     [[nodiscard]] auto is_press_selected() const -> bool; // some corner of the vector is
     void step_drag        ();
     [[nodiscard]] auto get_aim_ray() const -> std::optional<Aim_ray>;
-    [[nodiscard]] static auto aim_at_sphere(const Aim_ray& ray, const glm::dvec3& center, double radius, Sphere_side side) -> glm::dvec3;
     // The direction from the vector's start to the pointer; none where the pointer says nothing.
     [[nodiscard]] auto get_aimed_direction(const Aim_ray& ray) const -> std::optional<glm::dvec3>;
     [[nodiscard]] auto is_twist() const -> bool;
     [[nodiscard]] auto is_snapping() const -> bool;
     void render_vector(const Render_context& context, const erhe::scene::Node& camera_node, const Tip& tip);
-    void render_disc  (const Render_context& context, const Tip& tip);
+    void render_cross (const Render_context& context, const Tip& tip);
 
     std::optional<Frame_pick> m_last_pick;  // what m_found was picked with
     Tip                     m_found;        // under the pointer; the capacity of its corners is kept
@@ -148,7 +134,7 @@ private:
     std::optional<Drag>     m_drag;         // from the first motion
 
     std::string                      m_text; // scratch
-    std::vector<erhe::renderer::Dot> m_dots; // scratch
+    std::vector<erhe::renderer::Line> m_lines; // scratch
 
     Kit_handle_drag_command        m_drag_command;
     Kit_handle_cancel_drag_command m_cancel_drag_command;

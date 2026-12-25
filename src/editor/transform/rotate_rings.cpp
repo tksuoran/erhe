@@ -19,7 +19,6 @@ namespace {
 
 constexpr float c_frame_gizmo_radius {0.36f}; // at rest, of the transform gizmo's rings: those of the points of a face stay apart
 constexpr float c_frame_gizmo_spacing{0.1f};  // between the gizmos of one point
-constexpr float c_large_disc_radius  {0.1f};  // of the transform gizmo's rings
 constexpr float c_side_inset         {0.9f};  // of the way to a side of the view: less room beside a sphere is none
 constexpr int   c_large_segments     {48};    // of a ring as large as the transform gizmo's; a wide line of many short ones is uneven
 constexpr int   c_most_segments      {192};
@@ -171,11 +170,6 @@ auto Frame_gizmo_view::get_rest_radius(const glm::vec3& position, const std::siz
     const float base = c_frame_gizmo_radius * ring_radius;
     const float step = (count > 1) ? std::min(c_frame_gizmo_spacing * ring_radius, base / static_cast<float>(count - 1)) : 0.0f;
     return get_unit(position) * (base + (static_cast<float>(index) * step));
-}
-
-auto Frame_gizmo_view::get_large_disc_radius(const glm::vec3& position) const -> float
-{
-    return c_large_disc_radius * ring_radius * get_unit(position);
 }
 
 auto Frame_gizmo_view::get_large_segment_count(const glm::vec3& center, const float radius) const -> int

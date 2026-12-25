@@ -469,6 +469,11 @@ public:
     // The gizmo turns the corner frames of the mesh component selection: it has a rotation only
     // (doc/editor/transform.md "Frame rotation").
     [[nodiscard]] auto is_frame_rotation_gizmo() const -> bool;
+    // The hovered free rotation is the inside of the rotation sphere, where nothing is drawn, and not the sphere of the normals' gizmo.
+    [[nodiscard]] auto is_hover_in_sphere     () const -> bool;
+    // The normals' gizmo of the headset: the hovered place on its sphere, or the grabbed one as it turns.
+    [[nodiscard]] auto get_sphere_point       () const -> std::optional<glm::vec3>;
+    [[nodiscard]] auto is_on_normal_sphere    (const Scene_view& scene_view) const -> bool; // hovers it
 
     // The drag of a drawn vector's tip or of a frame gizmo's ring (doc/editor/transform.md "Tip drag", "Frame gizmos"): a frame
     // rotation without the gizmo, which is hidden meanwhile. It ends in commit_component_edit() or cancel_component_edit().
@@ -642,6 +647,7 @@ private:
     // Control-ray intersections with the rotation sphere this frame
     // (independent of the handle pick): the XR controller ray recolors at
     // the entry and stops at the exit when no visible handle is in front.
+    std::optional<glm::vec3>            m_drag_ray_stop;                  // of a drag of the normals' gizmo
     std::optional<glm::vec3>            m_ray_sphere_entry       {};
     std::optional<glm::vec3>            m_ray_sphere_exit        {};
     std::optional<glm::vec3>            m_ray_sphere_plane_crossing{};

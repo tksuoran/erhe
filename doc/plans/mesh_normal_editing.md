@@ -99,7 +99,8 @@ The user, 2026-12-24: "proceed as recommended".
 - **Tapered vectors** (the user, 2026-12-24): "Do we need tip diamonds? What if we draw wide line with zero width at tip and some width at root, for each unselected normal?"
 - **Unselected normals** (the user, 2026-12-24): "I only see one hovered normal, I was expecting to see all unselected normals to be visible".
 - **Ring size** (the user, 2026-12-24): "the selected normal rotate rings should be much bigger while hovering over the rotate area (which is spherical)".
-- **Normal disc** (the user, 2026-12-24): "the normal tip should be also shown as small disc which can be dragged and it should work as arc ball on the gizmo".
+- **Normal disc** (the user, 2026-12-24; replaced by "Sphere drag"): "the normal tip should be also shown as small disc which can be dragged and it should work as arc ball on the gizmo".
+- **Sphere drag** (the user, 2026-12-25): "when pointing to anywhere on the gizmo sphere surface, a small long-lat cross (a plus) shows up, and user can arc-ball drag from any point on the sphere surface", "normal transform gizmo is effectively opaque sphere for UI", and "we no longer need snap to the normal tip disc (and can remove the normal tip disc fully".
 - **Line and gizmo size** (the user, 2026-12-24; replaces "do not draw the line" of "Frame gizmos"): "while a normal rotate gizmo is rendered, the normal line should be rendered as well - same as for unselected normals. The active gizmo size should match the normal line length".
 - **Mark size** (the user, 2026-12-24): "The corner discs are still too big, halve the size from current."
 - **Corner color** (the user, 2026-12-24): "The color for corners discs should be half-cyan". Read as the unselected discs, so a selected corner stays distinct.

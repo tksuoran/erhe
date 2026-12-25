@@ -37,10 +37,10 @@ Groups (--only <group>, repeatable; default: all):
               dragged on a box corner, a face, a sphere point, stretched and mirrored nodes, held against committed, undo, redo
               and Escape, Shift, snapping, their pixels beside the lines, one for the normals of a point, beside the move
               gizmo, the limit, clicks, a locked mesh, a ring seen edge on, Escape during a press that has not moved, images
-    frame_disc the size and the disc of the frame gizmos (the same section): when one grows and shrinks, as long as the line of its
+    frame_sphere the size and the sphere of the frame gizmos (the same section): when one grows and shrinks, as long as the line of its
               normal at rest, large and in a drag, a sphere larger than the view, one large at a time, not
-              stuck, hover and clicks inside; the disc's place and its drags on a sphere point, a box point and corner, scaled and
-              mirrored nodes, the silhouette and the far side, Shift, snapping; several corners of a point; which of transform
+              stuck, the sphere covers what is behind it; its drags on a sphere point, a box point and corner, scaled and
+              mirrored nodes, the silhouette, a normal that points away, the cross, Shift, snapping; several corners of a point; which of transform
               gizmo, frame gizmos and lines each mode shows; the round root of a tapered line; the colors of the corner marks
     hotbar    the Hotbar covers the frame gizmos, the transform gizmo and the elements behind it, and a drag goes on over it
     properties the "Selected Elements" rows of the Properties window (doc/editor/properties_window.md "Selected elements"):
@@ -51,7 +51,7 @@ Groups (--only <group>, repeatable; default: all):
               undo entry, nothing to change, refusals, a button of the Operations window
 
 Usage:
-    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only held] [--only tip] [--only frame_gizmo] [--only frame_disc] [--only properties] [--only commands]
+    py -3 scripts/normal_edit_verify.py [--editor <path to editor>] [--only numeric] [--only move] [--only curvature] [--only corner] [--only weld] [--only display] [--only gizmo] [--only held] [--only tip] [--only frame_gizmo] [--only frame_sphere] [--only properties] [--only commands]
 
 Exit code 0 when every check passes.
 """
@@ -3436,7 +3436,7 @@ def screen_point(vector, by):
 
 def unselected(e, pointer, mesh, mode, elements, corner):
     """Selects another element, so that the elements' normals are lines with a tip, and gives the one of the corner. A selected
-    normal has a disc in place of the tip (group frame_gizmo)."""
+    normal has a gizmo in place of the tip (group frame_gizmo)."""
     vertices = {mesh.topology.corner_vertex[c] for c in mesh.topology.named(mode, elements)}
     other    = next(x for x in sorted(mesh.topology.all[mode]) if not vertices & {mesh.topology.corner_vertex[c] for c in mesh.topology.named(mode, {x})})
     set_vectors(e, elements="all")
@@ -3454,11 +3454,13 @@ def check_swing(e, label, pointer, mesh, vector, by, turns, named, selection, *m
     hovered = pointer.hover(vector)
     same    = hovered and (hovered["corners"], hovered["kind"], hovered["dragged"]) == (vector["corners"], vector["kind"], False)
     check_true(f"{label}: the hover reports the tip", bool(same), str(hovered)[:200])
+    if same and ("gizmo" in vector):
+        vector["tip"] = hovered["tip"]  # the place on the sphere at the pixel
     if image:
         e.call("capture_screenshot", {"path": os.path.abspath(os.path.join(OUTPUT, f"tip_{image}_hovered.png"))})
     to  = screen_point(vector, by)
     tip = pointer.drag(vector["tip_in_window"], to, *modifiers)
-    if not (tip and tip["dragged"] and (tip["disc"] == ("gizmo" in vector))):
+    if not (tip and tip["dragged"] and (tip["sphere"] == ("gizmo" in vector))):
         check_true(f"{label}: the drag runs", False, str(tip)[:200])
         pointer.release()
         return None
@@ -3473,7 +3475,7 @@ def check_swing(e, label, pointer, mesh, vector, by, turns, named, selection, *m
     rest  = max([angle(after[key], before[key]) for key in after if key[0] not in named], default=0.0)
     # A normal that the drag selected has a gizmo, which turns with it.
     drawn = [v for v in pointer.vectors(mesh, kind=vector["kind"]) if set(v["corners"]) & named and math.dist(v["tip"], tip["tip"]) < 1e-3]
-    drawn += [g for g in pointer.gizmos(mesh) if (vector["kind"] == "normal") and set(g["corners"]) & named and angle(g["normal"], along(tip)) < 0.05]
+    drawn += [g for g in pointer.gizmos(mesh) if (vector["kind"] == "normal") and set(g["corners"]) & named and angle(g["normal"], rotated(arc(along(vector), along(tip)), vector["gizmo"]["normal"] if "gizmo" in vector else along(vector))) < 0.05]
     check_true(f"{label}: its corners turn as they should, no other", (off < 0.05) and (rest == 0.0) and bool(drawn), f"{len(named)} corners, off by {off:.4f} degrees, others {rest:.4f}, drawn at the tip: {len(drawn)}")
     mesh.weld.check_state(f"{label}, held", e.gpu(node))
     length = math.dist(vector["start"], vector["tip"])
@@ -4255,7 +4257,7 @@ def rings_shared_point(e, pointer, view, box):
         state = pointer.state()
         if state["ring"] or state["tip"]:
             wrong.append(h["handle"])
-    check_true("the move gizmo is there without its rings, and its handles win over the rings and the disc", (len(arrows) >= 6) and (len(arrows) == len(handles)) and not wrong, f"{len(arrows)} of {len(handles)} handles, {wrong}")
+    check_true("the move gizmo is there without its rings, and its handles win over the rings and the sphere", (len(arrows) >= 6) and (len(arrows) == len(handles)) and not wrong, f"{len(arrows)} of {len(handles)} handles, {wrong}")
     start  = Frame_state(e, [box.node])
     handle = arrows[0]
     e.call("mouse_drag", {"from": [handle["x"], handle["y"]], "to": [handle["x"] + 40, handle["y"] - 30], "frames": 4, "hold": True})
@@ -4330,28 +4332,36 @@ def rings_clicks(e, pointer, view, box):
     e.call("set_mesh_component_mode", {"mode": "face"})
     gizmo  = ring_gizmo(e, pointer, box, "face", {facet}, corner)
     view.shot("frame_gizmo_face")
-    # A place of the ring over another face.
-    others = [f for f in range(6) if (view.facing(box.topology, f) > 0.2) and (f != facet)]
     pixel  = gizmo["grab"]["normal"]
     start, entries = Frame_state(e, [box.node]), e.undo_entries()
     pointer.hover_ring(gizmo, "normal")
     idle   = pointer.state()
     e.call("wait_frames", {"frames": 20})
     check_true("a resting pointer searches no rings", bool(idle["ring"]) and (pointer.state()["ring_scans"] == idle["ring_scans"]), f"{pointer.state()['ring_scans'] - idle['ring_scans']} searches in 20 frames")
-    clicked = []
-    for shown in (True, False):
-        select(e, box.node, "face", {facet})
-        set_vectors(e, normals=shown)
-        pointer.move(pointer.away)
+    # From a face beside the large gizmo straight onto the ring.
+    set_vectors(e, length=0.2)  # with room beside the gizmo
+    gizmo   = ring_gizmo(e, pointer, box, "face", {facet}, corner)
+    pixel   = gizmo["grab"]["normal"]
+    outside = view.pixels(1.0) * gizmo["large_radius"] / math.dist(view.eye, gizmo["center"])
+    hovered = lambda state: [v["corners"] for v in state["vectors"] if v["strength"] == "hovered"]
+    before, after = [], {"ring": None, "vectors": []}
+    for degrees, pixels in ((d, p) for d in range(0, 360, 30) for p in range(4, 60, 6)):
         pointer.enter(gizmo)
-        pointer.move(pixel)
-        on_ring = pointer.ring() is not None
-        view.click(pixel)
-        clicked.append((on_ring, selection_of(e, box.node)["face"]))
-    set_vectors(e, normals=True)
-    check_true("a click on a ring selects what it does without it, and turns nothing", (clicked[0][0], clicked[1][0]) == (True, False) and (clicked[0][1] == clicked[1][1]) and not start.differences(Frame_state(e, [box.node])) and (e.undo_entries() == entries), f"{clicked} {others}")
+        pointer.move([gizmo["center_in_window"][0] + (outside + pixels) * math.cos(math.radians(degrees)), gizmo["center_in_window"][1] + (outside + pixels) * math.sin(math.radians(degrees))])
+        state = pointer.state(vector_limit=100, gizmo_limit=10)
+        if hovered(state) and any((g["corner"], g["size"]) == (gizmo["corner"], "large") for g in state["gizmos"]):
+            before = hovered(state)
+            pointer.move(pixel)
+            after = pointer.state(vector_limit=100)
+            break
+    check_true("a ring ends the hover of what the pointer was on before", bool(before) and bool(after["ring"]) and not hovered(after), f"{before}, then {hovered(after)}")
+    view.click(pixel)
+    selected = selection_of(e, box.node)["face"]
+    check_true("a click on a ring selects and turns nothing", (selected == {facet}) and not start.differences(Frame_state(e, [box.node])) and (e.undo_entries() == entries), f"{selected} of {facet}")
+    set_vectors(e, length=0.5)
 
     gizmo   = ring_gizmo(e, pointer, box, "face", {facet}, corner)
+    pixel   = gizmo["grab"]["normal"]
     node_id = e.frames(box.node, corners=[0])["node_id"]
     seen = []
     for locked in (False, True, False):
@@ -4391,11 +4401,11 @@ def rings_clicks(e, pointer, view, box):
 
 
 def rings_escape(e, pointer, view, box):
-    print("\n[frame_gizmo] Escape while a ring, a disc or a tip is pressed and has not moved")
+    print("\n[frame_gizmo] Escape while a ring, a sphere or a tip is pressed and has not moved")
     corner = view_corner(view, box.topology)
     facet  = box.topology.corner_facet[corner]
     entries = e.undo_entries()
-    for part in ("ring", "disc", "tip"):
+    for part in ("ring", "sphere", "tip"):
         if part == "tip":
             vector, selected = unselected(e, pointer, box, "face", {facet}, corner)
             pixel, elements  = vector["tip_in_window"], selected["face"]
@@ -4406,8 +4416,8 @@ def rings_escape(e, pointer, view, box):
             if part == "ring":
                 pixel, hovered = gizmo["grab"]["normal"], bool(pointer.hover_ring(gizmo, "normal"))
             else:
-                disc = disc_vector(view, gizmo)
-                pixel, hovered = disc["tip_in_window"], bool(pointer.hover(disc))
+                place = sphere_vector(gizmo)
+                pixel, hovered = place["tip_in_window"], bool(pointer.hover(place))
         e.call("inject_input_events", {"events": [{"type": "mouse_button", "button": "left", "pressed": True, "pointer_x": pixel[0], "pointer_y": pixel[1], "frame": 0}]})
         e.call("wait_frames", {"frames": 2})
         e.call("key_press", {"key": "escape"})
@@ -4446,14 +4456,14 @@ def ball_point(view, ball, cosine):
     return ball.topology.corner_vertex[group[0]], group
 
 
-def disc_growth(e, pointer, view, box, ball):
-    print("\n[frame_disc] a gizmo grows under the pointer")
+def sphere_growth(e, pointer, view, box, ball):
+    print("\n[frame_sphere] a gizmo grows under the pointer")
     ball_in_front(view, ball, box)
     vertex, group = ball_point(view, ball, 0.8)
     e.call("set_mesh_component_mode", {"mode": "vertex"})
     e.call("set_transform_mode", {"mode": "rotate_normals"})
     gizmo  = ring_gizmo(e, pointer, ball, "vertex", {vertex}, group[0])
-    view.shot("frame_disc_rest")
+    view.shot("frame_sphere_rest")
     pixels = view.viewport["height"] / (2.0 * math.tan(0.5 * view.viewport["camera_fov_y"])) / abs(dot([a - b for a, b in zip(gizmo["center"], view.eye)], view.axes[2]))
     small, large = pixels * gizmo["rest_radius"], pixels * gizmo["large_radius"]
     center = gizmo["center_in_window"]
@@ -4468,12 +4478,12 @@ def disc_growth(e, pointer, view, box, ball):
         g = pointer.gizmos(ball)[0]
         seen.append((g["size"], abs(g["radius"] - (g["large_radius"] if g["size"] == "large" else g["rest_radius"])) < 1e-6))
     check_true("it grows inside the small sphere, stays large between the two, shrinks outside the large one", seen == [(want, True) for _, want in steps], f"small {small:.0f}, large {large:.0f} pixels: {[x[0] for x in seen]}")
-    view.shot("frame_disc_large")
+    view.shot("frame_sphere_large")
     before = pointer.state()
     e.call("wait_frames", {"frames": 20})
     after  = pointer.state(gizmo_limit=1)
     check_true("a resting pointer changes nothing", (after["ring_scans"], after["tip_scans"], rebuilds(after), after["gizmos"][0]["size"]) == (before["ring_scans"], before["tip_scans"], rebuilds(before), "large"))
-    print("\n[frame_disc] not stuck")
+    print("\n[frame_sphere] not stuck")
     e.call("set_transform_mode", {"mode": "rotate_normals"})
     camera = view.viewport["camera_path"].split("/")[-1]
 
@@ -4523,7 +4533,7 @@ def disc_growth(e, pointer, view, box, ball):
     pointer.enter(gizmo)
     check_true("back at the same pixel it grows again", sizes(pointer.gizmos(ball))["large"] == 1)
 
-    print("\n[frame_disc] one large at a time, and what is inside its sphere")
+    print("\n[frame_sphere] one large at a time, and what is inside its sphere")
     ball_in_front(view, ball, box, 0.4)
     set_vectors(e, length=1.5)  # longer than the way to the next point
     vertex, group = ball_point(view, ball, 0.8)
@@ -4544,7 +4554,7 @@ def disc_growth(e, pointer, view, box, ball):
         found.append((big is not None and big["corner"] == g["corner"] and (len(lines) == len(now)), sizes(now)["large"], inside == {x["corner"] for x in now if x["size"] == "hidden"}, len(inside)))
     check_true("each in turn, those inside its sphere give way, and every one keeps its line", (len(resting) == 4) and all(x[:3] == (True, 1, True) for x in found) and any(x[3] for x in found), str(found))
     select(e, ball.node, "vertex", {vertex})
-    # Another point under the large sphere, clear of the rings and the disc.
+    # Another point under the large sphere, clear of the rings.
     pointer.move(pointer.away)
     gizmo   = pointer.gizmos(ball)[0]
     center  = gizmo["center_in_window"]
@@ -4557,15 +4567,16 @@ def disc_growth(e, pointer, view, box, ball):
             pointer.move(center)
             pointer.move(pixel)
             state = pointer.state(vector_limit=1000, gizmo_limit=1)
-            if not state["ring"] and not state["tip"]:
+            if not state["ring"]:
                 places.append((pixel, state, ball.topology.corner_vertex[g[0]]))
     check_true("there are points inside, off the rings", bool(places))
     if places:
         pixel, state, inner = min(places, key=lambda x: x[0][1])  # an object of the scene covers the lower ones
         hovered = [v["corners"] for v in state["vectors"] if v["strength"] == "hovered"]
-        check_true("the component under the pointer is hovered inside the large sphere", (state["gizmos"][0]["size"] == "large") and any({ball.topology.corner_vertex[c] for c in x} == {inner} for x in hovered), str(hovered))
+        check_true("the large sphere covers the component behind it", (state["gizmos"][0]["size"] == "large") and bool(state["tip"]) and state["tip"]["sphere"] and not hovered, f"{state['tip']} {hovered}"[:300])
+        entries = e.undo_entries()
         view.click(pixel)
-        check_true("a click inside selects it", selection_of(e, ball.node)["vertex"] == {inner}, f"{selection_of(e, ball.node)['vertex']} {inner}")
+        check_true("a click on the sphere changes nothing", (selection_of(e, ball.node)["vertex"] == {vertex}) and (e.undo_entries() == entries), f"{selection_of(e, ball.node)['vertex']}, {inner} is behind it")
     set_vectors(e, length=0.5)
     pointer.move(pointer.away)
 
@@ -4581,8 +4592,8 @@ def on_line(view, image, vector):
     return sum(is_blue(image.getpixel(tuple(round(x + (0.12 + 0.04 * i) * (y - x)) for x, y in zip(a, b)))) for i in range(10))
 
 
-def disc_lengths(e, pointer, view, box, ball):
-    print("\n[frame_disc] the large gizmo is as long as the line")
+def sphere_lengths(e, pointer, view, box, ball):
+    print("\n[frame_sphere] the large gizmo is as long as the line")
     ball_in_front(view, ball, box)
     # Normals that point to a side, a long one less, so that it stays in the view.
     seen   = lambda g: dot(ball.direction(g[0], "normal"), view.axes[2])
@@ -4593,7 +4604,6 @@ def disc_lengths(e, pointer, view, box, ball):
     side = ball.side()
     rest = ring_gizmo(e, pointer, ball, "vertex", {ball.topology.corner_vertex[group[0]]}, group[0])["rest_radius"]
     off  = lambda a, b: max(abs(x - y) for x, y in zip(a, b))
-    disc_pixels = []
     for label, length in (("longer", 0.5), ("much longer", 1.5), ("as long as the gizmo at rest is wide", rest / side), ("a little shorter", 0.97 * rest / side), ("a little longer", 1.03 * rest / side), ("short", 0.05 * rest / side)):
         set_vectors(e, length=length)
         group  = choose(0.9 if label == "much longer" else 0.6)
@@ -4606,7 +4616,7 @@ def disc_lengths(e, pointer, view, box, ball):
         blue   = [on_line(view, view.shot(f"{name}_rest"), line)]
         pointer.move(line["tip_in_window"])
         state  = pointer.state(gizmo_limit=1)
-        no_tip = (state["tip"] is None) or state["tip"]["disc"]
+        no_tip = (state["tip"] is None) or state["tip"]["sphere"]
         center = gizmo["center_in_window"]
         steps  = []
         small, large = (view.pixels(1.0) * x / math.dist(view.eye, gizmo["center"]) for x in (gizmo["rest_radius"], want))
@@ -4615,19 +4625,20 @@ def disc_lengths(e, pointer, view, box, ball):
             steps.append(pointer.gizmos(ball)[0]["size"])
         pointer.enter(gizmo)
         big    = pointer.gizmos(ball)[0]
+        # Beside the line, which the cross at the pointer would cover.
+        pointer.move([c - 0.5 * large * (t - c) / math.dist(line["tip_in_window"], center) for c, t in zip(center, line["tip_in_window"])])
         image  = view.shot(f"{name}_large")
         held   = [line_of(pointer, ball, gizmo)]
         blue.append(on_line(view, image, held[0]))
         end    = [c + want * n for c, n in zip(big["center"], big["normal"])]
-        disc_pixels.append(big["disc"]["radius"] / math.dist(view.eye, big["disc"]["position"]))
-        check_true(f"{label}: the sphere has the line's length, never less than at rest, the disc at its end",
-                   (big["size"] == "large") and (abs(big["radius"] - want) < 1e-5) and (abs(reach - length * side * ball.scale) < 1e-4) and (off(big["disc"]["position"], end) < 1e-5) and ((want > reach) or (off(end, line["tip"]) < 1e-4)),
+        check_true(f"{label}: the sphere has the line's length, never less than at rest, the normal's tip at its end",
+                   (big["size"] == "large") and (abs(big["radius"] - want) < 1e-5) and (abs(reach - length * side * ball.scale) < 1e-4) and (off(big["tip"]["position"], end) < 1e-5) and ((want > reach) or (off(end, line["tip"]) < 1e-4)),
                    f"radius {big['radius']:.4f}, line {reach:.4f}, at rest {gizmo['rest_radius']:.4f}")
         check_true(f"{label}: the tip of the line is no other handle", no_tip, str(state["tip"])[:200])
         check_true(f"{label}: no flicker on the way in and out", steps == ["rest"] + ["large"] * 5 + ["rest", "large"], str(steps))
         # Both handles, with the camera moved during the drag: the size at rest would follow it.
         camera, radii = view.viewport["camera_path"].split("/")[-1], []
-        for kind in ("disc", "tangent"):
+        for kind in ("sphere", "tangent"):
             pointer.move(pointer.away)
             pointer.enter(gizmo)
             grab = gizmo["grab"][kind]
@@ -4639,7 +4650,7 @@ def disc_lengths(e, pointer, view, box, ball):
                 g    = pointer.gizmos(ball)[0]
                 line = line_of(pointer, ball, gizmo)
                 radii.append((g["size"] == "large", abs(g["radius"] - want) < 1e-5, abs(math.dist(line["start"], line["tip"]) - reach) < 1e-5, angle(along(line), g["normal"]) < 0.05, angle(g["normal"], gizmo["normal"]) > 0.5))
-            if kind == "disc":
+            if kind == "sphere":
                 blue.append(on_line(view, view.shot(f"{name}_drag"), line))
             e.scene_call("set_node_transform", {"node_name": camera, "space": "world", "translation": [a + 0.8 * b for a, b in zip(view.eye, view.axes[2])]})
             radii.append(abs(pointer.gizmos(ball)[0]["radius"] - want) < 1e-5)
@@ -4648,14 +4659,20 @@ def disc_lengths(e, pointer, view, box, ball):
             pointer.release()
         check_true(f"{label}: in a drag the line follows, and its length and the radius stay", all(x is True or (x is not False and all(x)) for x in radii), str(radii))
         if label != "short":  # hidden under the mark
-            check_true(f"{label}: the line is drawn at rest, large and in a drag", min(blue) >= 8, f"{blue} of 10 places")
-    check_true("the disc is as large on the screen for every length", max(disc_pixels) < 1.001 * min(disc_pixels), str(disc_pixels))
+            check_true(f"{label}: the line is drawn at rest, large and in a drag", min(blue) >= 6, f"{blue} of 10 places")  # a ring can lie over some
     set_vectors(e, length=0.5)
     pointer.move(pointer.away)
 
 
-def disc_fills_view(e, pointer, view, box, ball):
-    print("\n[frame_disc] a sphere larger than the view, and the eye inside it")
+def is_ring_drawn(image, pixel, kind):
+    """The color of the ring about a kind of vector is at a pixel."""
+    channel = {"tangent": 0, "bitangent": 1, "normal": 2}[kind]
+    colors  = [image.getpixel((round(pixel[0]) + i, round(pixel[1]) + j)) for i in range(-3, 4) for j in range(-3, 4)]
+    return any(c[channel] > max(c[i] for i in range(3) if i != channel) + 60 for c in colors)
+
+
+def sphere_fills_view(e, pointer, view, box, ball):
+    print("\n[frame_sphere] a sphere larger than the view, and the eye inside it")
     ball_in_front(view, ball, box)
     vertex, group  = ball_point(view, ball, 0.85)
     e.call("set_mesh_component_mode", {"mode": "vertex"})
@@ -4667,7 +4684,7 @@ def disc_fills_view(e, pointer, view, box, ball):
     groups = [g for g in ball.groups if (len(g) == 4) and (g != group) and (point(g)[1] > 0.75) and inside(view.window_of(point(g))) and (facing(g) > 0.3)]
     groups = [g for g in groups if math.dist(view.window_of(point(g)), view.window_of(point(group))) > 150.0]
     second = groups[0]
-    # Toward the eye, so that the disc and the rings that cross there are in the view.
+    # Toward the eye, so that the rings that cross there are in the view.
     toward = normalized([a - b + 0.25 * c for a, b, c in zip(view.eye, point(group), view.axes[0])])
     e.set_frames(ball.node, corners=group, normal=normalized([dot(column, toward) for column in zip(*ball.matrix)]))
     e.settle()
@@ -4678,7 +4695,7 @@ def disc_fills_view(e, pointer, view, box, ball):
         two   = next(g for g in pointer.gizmos(ball) if g["corner"] != gizmo["corner"])
         pointer.enter(gizmo)
         now   = {g["corner"]: g for g in pointer.gizmos(ball)}
-        view.shot(f"frame_fill_{label.replace(' ', '_')}")
+        fill  = view.shot(f"frame_fill_{label.replace(' ', '_')}")
         big   = now[gizmo["corner"]]
         check_true(f"{label}: it fills the view and hides no other gizmo", big["fills_view"] and (big["size"], now[two["corner"]]["size"]) == ("large", "rest") and ((math.dist(view.eye, big["center"]) < big["radius"]) == (label == "the eye inside")), f"{big['size']}, radius {big['radius']:.2f}, {now[two['corner']]['size']}")
         seen  = []
@@ -4696,6 +4713,8 @@ def disc_fills_view(e, pointer, view, box, ball):
             pointer.enter(gizmo)
             pointer.move(grab)
             ring = pointer.ring()
+            if not ring and not is_ring_drawn(fill, grab, kind):
+                continue  # the content hides it there
             check_true(f"{label}: the ring about the {kind} can be grabbed", bool(ring) and ((ring["corner"], ring["axis"]) == (gizmo["corner"], kind)), str(ring)[:200])
             to   = pointer.turned_pixel(big, kind, 5.0)
             ring = pointer.drag_ring(big, kind, to)
@@ -4715,11 +4734,14 @@ def disc_fills_view(e, pointer, view, box, ball):
             pointer.enter(gizmo)
             pointer.move(pixel)
             state = pointer.state(gizmo_limit=2)
-            if not state["ring"] and not state["tip"]:
-                free.append((g, pixel, {x["corner"]: x["size"] for x in state["gizmos"]}[gizmo["corner"]]))
-        check_true(f"{label}: points inside stay free, with the gizmo large", bool(free) and all(x[2] == "large" for x in free), str([x[2] for x in free]))
+            if not state["ring"]:
+                free.append((g, pixel, {x["corner"]: x["size"] for x in state["gizmos"]}[gizmo["corner"]], bool(state["tip"]) and state["tip"]["sphere"]))
+        # An eye inside does not point at the sphere.
+        is_covered = label != "the eye inside"
+        check_true(f"{label}: points inside are {'covered' if is_covered else 'free'}, with the gizmo large", bool(free) and all((x[2] == "large") and (x[3] == is_covered) for x in free), str([x[2:] for x in free]))
         view.click(free[0][1])
-        check_true(f"{label}: and a click selects one", selection_of(e, ball.node)["vertex"] == {ball.topology.corner_vertex[free[0][0][0]]}, str(selection_of(e, ball.node)["vertex"]))
+        want  = {vertex, other} if is_covered else {ball.topology.corner_vertex[free[0][0][0]]}
+        check_true(f"{label}: and a click selects {'nothing' if is_covered else 'one'}", selection_of(e, ball.node)["vertex"] == want, str(selection_of(e, ball.node)["vertex"]))
         select(e, ball.node, "vertex", {vertex, other})
         pointer.enter(gizmo)
         pointer.move([v["x"] - 60, gizmo["center_in_window"][1]])
@@ -4730,8 +4752,8 @@ def disc_fills_view(e, pointer, view, box, ball):
     pointer.move(pointer.away)
 
 
-def disc_corner_marks(e, pointer, view, box, ball):
-    print("\n[frame_disc] the three colors of the corner marks")
+def sphere_corner_marks(e, pointer, view, box, ball):
+    print("\n[frame_sphere] the three colors of the corner marks")
     ball.place([0.0, 910.0, 0.0])
     box.place(view.translation, view.rotation)
     corner = view_corner(view, box.topology)
@@ -4749,18 +4771,17 @@ def disc_corner_marks(e, pointer, view, box, ball):
     pointer.move(pointer.away)
 
 
-def disc_vector(view, gizmo):
-    """The disc of a gizmo as the tip of a vector for check_swing()."""
-    tip = [c + gizmo["large_radius"] * n for c, n in zip(gizmo["center"], gizmo["normal"])]
-    return {"corners": gizmo["corners"], "kind": "normal", "start": gizmo["center"], "tip": tip, "tip_in_window": list(view.window_of(tip)), "gizmo": gizmo}
+def sphere_vector(gizmo):
+    """A place on the sphere of a gizmo, between the rings, as the tip of a vector for check_swing(), which reads where it is."""
+    return {"corners": gizmo["corners"], "kind": "normal", "start": gizmo["center"], "tip": None, "tip_in_window": gizmo["grab"]["sphere"], "gizmo": gizmo}
 
 
 def is_blue(color, strength=60):
     return color[2] > max(color[0], color[1]) + strength
 
 
-def disc_drags(e, pointer, view, box, ball):
-    print("\n[frame_disc] the disc")
+def sphere_drags(e, pointer, view, box, ball):
+    print("\n[frame_sphere] the sphere")
     ball_in_front(view, ball, box)
     vertex, group = ball_point(view, ball, 0.8)
     second        = ball_point(view, ball, 0.5)[0]
@@ -4791,38 +4812,52 @@ def disc_drags(e, pointer, view, box, ball):
             grabbed  = min((g for g in pointer.gizmos(mesh) if dot(g["normal"], view.axes[2]) > 0.3), key=lambda g: math.dist(g["center_in_window"], view.window_of(place)))["corner"]
             elements = {grabbed}
         gizmo = ring_gizmo(e, pointer, mesh, mode, elements, grabbed)
-        off   = [max(abs(p - c - gizmo["radius"] * n) for p, c, n in zip(gizmo["disc"]["position"], gizmo["center"], gizmo["normal"]))]
-        image = view.shot(f"frame_disc_{label.replace(' ', '_').replace(',', '')}")
-        blue  = [is_blue(image.getpixel(tuple(round(x) for x in gizmo["disc"]["in_window"])))] if transform_mode != "move" else []  # beside the plane handles
+        off   = [max(abs(p - c - gizmo["radius"] * n) for p, c, n in zip(gizmo["tip"]["position"], gizmo["center"], gizmo["normal"]))]
         pointer.enter(gizmo)
         big   = next(g for g in pointer.gizmos(mesh) if g["corner"] == gizmo["corner"])
-        off.append(max(abs(p - c - big["large_radius"] * n) for p, c, n in zip(big["disc"]["position"], big["center"], big["normal"])))
-        blue.append(is_blue(view.shot("frame_disc_position").getpixel(tuple(round(x) for x in big["disc"]["in_window"]))))
-        check_true(f"{label}: the disc is where the normal meets the sphere, small and large", (max(off) < 1e-5) and all(blue) and (big["disc"]["radius"] > 2.0 * gizmo["disc"]["radius"]), f"off by {max(off):.1e}, {blue}")
+        off.append(max(abs(p - c - big["large_radius"] * n) for p, c, n in zip(big["tip"]["position"], big["center"], big["normal"])))
+        check_true(f"{label}: the tip is where the normal meets the sphere, small and large, and the sphere can be grabbed", (max(off) < 1e-5) and bool(big["grab"]["sphere"]), f"off by {max(off):.1e}, {big['grab']}")
         named  = set(gizmo["corners"]) if modifiers else mesh.topology.named(mode, elements)
-        vector = disc_vector(view, big)
+        vector = sphere_vector(big)
         name   = "Rotate Frames" if transform_mode == "rotate_frames" else "Rotate Normals"
-        check_swing(e, label, pointer, mesh, vector, (50.0, 35.0), world_turn(mesh, named, vector, transform_mode == "rotate_frames"), named, {mode: elements}, *modifiers, name=name, image=f"disc_{label.replace(' ', '_').replace(',', '')}")
+        check_swing(e, label, pointer, mesh, vector, (50.0, 35.0), world_turn(mesh, named, vector, transform_mode == "rotate_frames"), named, {mode: elements}, *modifiers, name=name, image=f"sphere_{label.replace(' ', '_').replace(',', '')}")
         pointer.move(pointer.away)
 
-    print("\n[frame_disc] the silhouette, the far side, snapping, a ring under the disc")
+    print("\n[frame_sphere] the silhouette, a normal that points away, snapping, the cross, the rings that cross at the normal")
     box.place(away)
     ball_in_front(view, ball, box)
     e.call("set_mesh_component_mode", {"mode": "vertex"})
     e.call("set_transform_mode", {"mode": "rotate_normals"})
     gizmo  = ring_gizmo(e, pointer, ball, "vertex", {vertex}, group[0])
-    vector = disc_vector(view, gizmo)
+    vector = sphere_vector(gizmo)
     facing = lambda tip: dot(along(tip), normalized([a - b for a, b in zip(view.eye, tip["tip"])]))
+    to_eye = normalized([a - b for a, b in zip(view.eye, gizmo["center"])])
+    away   = math.dist(view.eye, gizmo["center"])
+    radius = gizmo["large_radius"]
+    def angle_off(pixel):
+        """Between the ray of a pixel and the center, radians."""
+        port  = view.viewport
+        unit  = 2.0 * math.tan(0.5 * port["camera_fov_y"]) / port["height"]
+        x, y  = (pixel[0] - port["x"] - 0.5 * port["width"]) * unit, (0.5 * port["height"] - pixel[1] + port["y"]) * unit
+        ray   = normalized([x * a + y * b - c for a, b, c in zip(*view.axes)])
+        return math.acos(-dot(ray, to_eye))
     reached = []
     for far in (260.0, 330.0):
         pointer.enter(gizmo)
-        tip  = pointer.drag(vector["tip_in_window"], [gizmo["center_in_window"][0] + far, gizmo["center_in_window"][1] + 40.0])
-        size = pointer.gizmos(ball)[0]["size"]
-        reached.append((abs(facing(tip)), size, tip["dragged"]))
+        pixel = [round(gizmo["center_in_window"][0] + far), round(gizmo["center_in_window"][1] + 40.0)]
+        tip   = pointer.drag(vector["tip_in_window"], pixel)
+        size  = pointer.gizmos(ball)[0]["size"]
+        edge  = math.asin(radius / away)
+        want  = 90.0 - math.degrees(edge) + math.degrees((angle_off(pixel) - edge) * away / radius)
+        want  = math.degrees(math.acos(math.cos(math.radians(want))))  # around the back
+        reached.append((abs(math.degrees(math.acos(dot(along(tip), to_eye))) - want), want, size, tip["dragged"]))
+        pointer.move(vector["tip_in_window"])
+        back  = pointer.state()["tip"]["angle"]
         e.call("key_press", {"key": "escape"})
         pointer.release()
         pointer.move(pointer.away)
-    check_true("a pointer off the sphere takes it to the silhouette, and it stays large", all((x < 0.01) and size == "large" and dragged for x, size, dragged in reached), str(reached))
+        check_true("the way back from off the sphere undoes the turn", back < 0.1, f"{back} degrees")
+    check_true("a pointer off the sphere turns it on over the far side, a radian for each radius, and it stays large", all((x[0] < 1.0) and (x[1] > 90.0) and (x[2] == "large") and x[3] for x in reached), str(reached))
     check_true("small after a drag that ends outside", sizes(pointer.gizmos(ball))["large"] == 0)
 
     back   = normalized([-0.8 * z + 0.6 * x for x, z in zip(view.axes[0], view.axes[2])])
@@ -4832,17 +4867,18 @@ def disc_drags(e, pointer, view, box, ball):
     gizmo  = ring_gizmo(e, pointer, ball, "vertex", {vertex}, group[0])
     pointer.enter(gizmo)
     big    = pointer.gizmos(ball)[0]
-    shot   = view.shot("frame_disc_far_side")
-    dim    = shot.getpixel(tuple(round(x) for x in big["disc"]["in_window"]))
-    check_true("a normal that points away: the disc is on the far side, dimmed", (big["disc"]["side"] == "back") and is_blue(dim, 5) and (dim[2] - dim[0] < 150), f"{big['disc']['side']} {dim}")
-    vector = disc_vector(view, big)
-    held   = check_swing(e, "far side", pointer, ball, vector, (-40.0, 25.0), world_turn(ball, set(group), vector), set(group), {"vertex": {vertex}})
-    check_true("far side: it stays there", bool(held) and (facing(held) < 0.0), "")
+    pointer.move(big["tip"]["in_window"])
+    state  = pointer.state()
+    near_side = bool(state["ring"]) or (bool(state["tip"]) and state["tip"]["sphere"] and (facing(state["tip"]) > 0.0))
+    check_true("a normal that points away: its tip is behind the sphere, whose near side is under the pointer", near_side, f"{state['tip']} {state['ring']}"[:300])
+    vector = sphere_vector(big)
+    held   = check_swing(e, "points away", pointer, ball, vector, (-40.0, 25.0), world_turn(ball, set(group), vector), set(group), {"vertex": {vertex}})
+    check_true("points away: the grabbed place stays on the near side", bool(held) and (facing(held) > 0.0), "")
     e.undo()
 
     pointer.move(pointer.away)
     gizmo  = ring_gizmo(e, pointer, ball, "vertex", {vertex}, group[0])
-    vector = disc_vector(view, gizmo)
+    vector = sphere_vector(gizmo)
     angles = []
     for modifiers in ((), ("ctrl",)):
         pointer.enter(gizmo)
@@ -4851,18 +4887,23 @@ def disc_drags(e, pointer, view, box, ball):
         pointer.release()
     away_from = lambda x: abs(x - 5.0 * round(x / 5.0))
     check_true("Ctrl snaps the angle from the start", (away_from(angles[1]) < 0.01) and (away_from(angles[0]) > 0.01) and (abs(angles[1] - angles[0]) <= 7.51), str(angles))
-    # The rings about the tangent and the bitangent cross under the disc.
     pointer.enter(gizmo)
     pointer.move(vector["tip_in_window"])
-    state = pointer.state()
-    view.shot("frame_disc_hovered")
-    check_true("the disc wins over the rings that cross under it", (state["ring"] is None) and bool(state["tip"]) and state["tip"]["disc"])
+    x, y   = (round(v) for v in vector["tip_in_window"])
+    shot   = view.shot("frame_sphere_hovered")
+    white  = lambda image: sum(min(image.getpixel((x + i, y + j))) > 200 for i in range(-3, 4) for j in range(-3, 4))
+    marked = white(shot)
+    pointer.enter(gizmo)
+    check_true("a white cross at the place under the pointer", (marked >= 9) and (white(view.shot("frame_sphere_not_hovered")) < marked), f"{marked} white pixels of 49")
+    pointer.move(next(g for g in pointer.gizmos(ball))["tip"]["in_window"])
+    state  = pointer.state()
+    check_true("where the rings cross at the normal a ring is hovered", bool(state["ring"]) and (state["tip"] is None), f"{state['ring']} {state['tip']}"[:300])
     pointer.move(pointer.away)
     ball.place([0.0, 900.0, 0.0])
 
 
-def disc_siblings(e, pointer, view, box):
-    print("\n[frame_disc] separate corners of one point: a gizmo each, reached by their discs")
+def sphere_siblings(e, pointer, view, box):
+    print("\n[frame_sphere] separate corners of one point: a gizmo each, reached by the tips of their lines")
     box.place(view.translation, view.rotation)
     corner = view_corner(view, box.topology)
     corners = sorted(box.topology.named("vertex", {box.topology.corner_vertex[corner]}))
@@ -4870,32 +4911,33 @@ def disc_siblings(e, pointer, view, box):
     e.call("set_transform_mode", {"mode": "rotate_normals"})
     gizmo  = ring_gizmo(e, pointer, box, "corner", set(corners), corners[0])
     radii  = [g["radius"] for g in sorted(pointer.gizmos(box), key=lambda g: g["corner"])]
-    view.shot("frame_disc_corners_rest")
+    view.shot("frame_sphere_corners_rest")
     check_true("around each other at rest", (len(radii) == 3) and all(b > 1.05 * a for a, b in zip(radii, radii[1:])), str(radii))
     pointer.enter(gizmo)
-    view.shot("frame_disc_corners_large")
+    view.shot("frame_sphere_corners_large")
     now    = {g["corner"]: g["size"] for g in pointer.gizmos(box)}
-    check_true("under the pointer the lowest one is large, the others show their discs", now == {corners[0]: "large", corners[1]: "beside_large", corners[2]: "beside_large"}, str(now))
+    check_true("under the pointer the lowest one is large, the others share its sphere", now == {corners[0]: "large", corners[1]: "beside_large", corners[2]: "beside_large"}, str(now))
     for c in corners:
         pointer.enter(gizmo)
         g     = next(g for g in pointer.gizmos(box) if g["corner"] == c)
-        pointer.move(g["grab"]["disc"])
+        pointer.move(g["tip"]["in_window"])
         state = pointer.state(gizmo_limit=10)
         large = [x["corner"] for x in state["gizmos"] if x["size"] == "large"]
-        check_true(f"corner {c}: its disc makes it the large one", (large == [c]) and state["tip"]["corners"] == [c], f"{large} {state['tip']}")
+        check_true(f"corner {c}: the tip of its line makes it the large one", large == [c], f"{large} {state['tip']}"[:300])
         ring  = pointer.state(gizmo_limit=10)["gizmos"]
         kind  = "normal"
         grab  = next(x for x in ring if x["corner"] == c)["grab"][kind]
         pointer.move(grab)
         ring  = pointer.ring()
         check_true(f"corner {c}: and its ring can be grabbed", bool(ring) and ((ring["corner"], ring["axis"]) == (c, kind)), str(ring)[:200])
-    vector = disc_vector(view, gizmo)
+    vector = sphere_vector(gizmo)
+    pointer.move(pointer.away)  # another one is large
     check_swing(e, "one of three corners, Shift", pointer, box, vector, (30.0, 30.0), world_turn(box, {corners[0]}, vector), {corners[0]}, {"corner": set(corners)}, "shift")
     pointer.move(pointer.away)
 
 
-def disc_table(e, pointer, view, box):
-    print("\n[frame_disc] one kind of rings at a time")
+def sphere_table(e, pointer, view, box):
+    print("\n[frame_sphere] one kind of rings at a time")
     box.place(view.translation, view.rotation)
     corner = view_corner(view, box.topology)
     vertex = box.topology.corner_vertex[corner]
@@ -4921,7 +4963,7 @@ def disc_table(e, pointer, view, box):
                    state["gizmo_count"], sum(((v["strength"], v["kind"]) == ("selected", "normal")) and not v["has_gizmo"] for v in state["vectors"]))
         check_true(f"{transform_mode}, {mode}, {len(elements)} selected", shown == (rings, arrows, gizmos, lines), f"rings, arrows, gizmos, lines: {shown}")
         if (transform_mode, mode) == ("move", "face"):
-            view.shot("frame_disc_table_face_move")
+            view.shot("frame_sphere_table_face_move")
             box.place([a - 5.0 * b for a, b in zip(view.eye, view.axes[2])], view.rotation)  # whose tips are clear of the handles
             box.read()
             for vector in pointer.vectors(box, kind="normal", strength="selected"):
@@ -4941,8 +4983,8 @@ def disc_table(e, pointer, view, box):
     set_vectors(e, normals=True)
 
 
-def disc_roots(e, pointer, view, box, ball):
-    print("\n[frame_disc] the root of a tapered line is round")
+def sphere_roots(e, pointer, view, box, ball):
+    print("\n[frame_sphere] the root of a tapered line is round")
     ball_in_front(view, ball, box)
     e.call("set_mesh_component_mode", {"mode": "vertex"})
     e.call("set_transform_mode", {"mode": "move"})
@@ -4950,7 +4992,7 @@ def disc_roots(e, pointer, view, box, ball):
     vertex = ball_point(view, ball, 0.7)[0]
     select(e, ball.node, "vertex", {vertex})
     pointer.move(pointer.away)
-    image  = view.shot("frame_disc_whole_view")
+    image  = view.shot("frame_sphere_whole_view")
     seen   = [v for v in pointer.vectors(ball, kind="normal", strength="other") if dot(along(v), normalized([a - b for a, b in zip(view.eye, v["start"])])) > 0.3]
     seen   = [v for v in seen if v["start"][1] > 0.7]  # above the floor and the objects of the scene
     middle = [[0.5 * (a + b) for a, b in zip(view.window_of(v["start"]), v["tip_in_window"])] for v in seen]
@@ -4964,7 +5006,7 @@ def disc_roots(e, pointer, view, box, ball):
         pixel = view.window_of(ball.world(ball.positions[vertex]))
         pointer.move(pixel)
         vector = next(v for v in pointer.vectors(ball, kind="normal", strength="hovered"))
-        image  = view.shot(f"frame_disc_root_{cosine}")
+        image  = view.shot(f"frame_sphere_root_{cosine}")
         a, b   = view.window_of(vector["start"]), vector["tip_in_window"]
         axis   = [(y - x) / math.dist(a, b) for x, y in zip(a, b)]
         # The half disc on the side away from the tip; a hovered line is 7 pixels wide there.
@@ -4976,7 +5018,7 @@ def disc_roots(e, pointer, view, box, ball):
 
 
 def ring_scene(e):
-    """The view, the pointer and the meshes of the groups frame_gizmo and frame_disc, in Rotate Normals."""
+    """The view, the pointer and the meshes of the groups frame_gizmo and frame_sphere, in Rotate Normals."""
     e.scene = e.scene_names()[0]  # the scene the first viewport shows
     e.scene_call("create_shape", {"shape": "box", "name": RING_BOX, "steps": [0, 0, 0], "motion_mode": "none"})
     e.scene_call("create_shape", {"shape": "box", "name": RING_BARE, "steps": [0, 0, 0], "motion_mode": "none"})
@@ -5025,16 +5067,16 @@ def run_frame_gizmo(e):
     end_ring_scene(e, pointer)
 
 
-def run_frame_disc(e):
+def run_frame_sphere(e):
     view, pointer, box, ball, _ = ring_scene(e)
-    disc_growth(e, pointer, view, box, ball)
-    disc_lengths(e, pointer, view, box, ball)
-    disc_fills_view(e, pointer, view, box, ball)
-    disc_drags(e, pointer, view, box, ball)
-    disc_siblings(e, pointer, view, box)
-    disc_table(e, pointer, view, box)
-    disc_roots(e, pointer, view, box, ball)
-    disc_corner_marks(e, pointer, view, box, ball)
+    sphere_growth(e, pointer, view, box, ball)
+    sphere_lengths(e, pointer, view, box, ball)
+    sphere_fills_view(e, pointer, view, box, ball)
+    sphere_drags(e, pointer, view, box, ball)
+    sphere_siblings(e, pointer, view, box)
+    sphere_table(e, pointer, view, box)
+    sphere_roots(e, pointer, view, box, ball)
+    sphere_corner_marks(e, pointer, view, box, ball)
     end_ring_scene(e, pointer)
 
 
@@ -5103,16 +5145,16 @@ def run_hotbar(e):
     seen   = [f for f in range(6) if view.facing(box.topology, f) > 0.2]
     facet  = min(seen, key=lambda f: dot(box.direction(box.topology.facets[f][0][0], "normal"), view.axes[1]))
     corner = box.topology.facets[facet][0][0]
-    bring_to(view, box, lambda: disc_vector(view, gizmo_now())["tip_in_window"], target)
-    disc = disc_vector(view, gizmo_now())
-    pixel = [round(v) for v in disc["tip_in_window"]]
-    check_true("the normal disc is behind the Hotbar", hover_slot(e, pixel[0] - view.viewport["x"], pixel[1] - view.viewport["y"], "rendertarget"), f"{pixel}, center {disc['gizmo']['center_in_window']}")
-    view.shot("hotbar_disc")
-    pointer.enter(disc["gizmo"])
-    pointer.move(disc["tip_in_window"])
+    bring_to(view, box, lambda: gizmo_now()["grab"]["sphere"], target)
+    place = sphere_vector(gizmo_now())
+    pixel = place["tip_in_window"]
+    check_true("a place on the sphere is behind the Hotbar", hover_slot(e, pixel[0] - view.viewport["x"], pixel[1] - view.viewport["y"], "rendertarget"), f"{pixel}, center {place['gizmo']['center_in_window']}")
+    view.shot("hotbar_sphere")
+    pointer.enter(place["gizmo"])
+    pointer.move(pixel)
     tip = pointer.state()["tip"]
-    check_true("the normal disc does not take the pointer", tip is None, str(tip)[:200])
-    press_through("disc", pixel)
+    check_true("the sphere does not take the pointer", tip is None, str(tip)[:200])
+    press_through("sphere", pixel)
 
     # A drag that began above the Hotbar goes on over it.
     bring_to(view, box, lambda: gizmo_now()["center_in_window"], [x, top - 200])
@@ -5921,7 +5963,7 @@ GROUPS = {
     "held": run_held,
     "tip": run_tip,
     "frame_gizmo": run_frame_gizmo,
-    "frame_disc": run_frame_disc,
+    "frame_sphere": run_frame_sphere,
     "hotbar": run_hotbar,
     "properties": run_properties,
     "commands": run_commands,

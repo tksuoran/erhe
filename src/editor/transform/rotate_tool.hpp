@@ -1,6 +1,7 @@
 #pragma once
 
 #include "transform/protractor.hpp"
+#include "transform/sphere_aim.hpp"
 #include "transform/subtool.hpp"
 #include "tools/tool.hpp"
 
@@ -34,6 +35,7 @@ public:
 
     // Public API (mostly for Transform_tool
     void render(const Render_context& context);
+    [[nodiscard]] auto get_sphere_point() const -> std::optional<glm::vec3>; // the grabbed place, while a drag of the normals' gizmo turns it
 
 private:
     auto update_circle_around(Scene_view* scene_view) -> bool;
@@ -41,6 +43,9 @@ private:
     void update_final        ();
 
     auto update_arcball(Scene_view* scene_view) -> bool;
+    auto begin_normal_sphere (Scene_view* scene_view) -> bool;
+    auto update_normal_sphere(Scene_view* scene_view) -> bool;
+    [[nodiscard]] auto get_normal_sphere_ray(Scene_view* scene_view) const -> std::optional<Aim_ray>;
 
     [[nodiscard]] auto snap          (float angle_radians) const -> float;
     [[nodiscard]] auto initial_twist () const -> float;
@@ -64,6 +69,9 @@ private:
     bool                     m_arcball_prev_valid  {false};
     glm::quat                m_arcball_rotation    {1.0f, 0.0f, 0.0f, 0.0f}; // accumulated drag rotation
     float                    m_arcball_radius      {1.0f};
+    // The normals' gizmo (Handle_visualizations::has_normal_sphere()): the grabbed place follows the pointer over the sphere.
+    bool                     m_is_normal_sphere    {false};
+    glm::vec3                m_sphere_start        {0.0f}; // the grabbed place, unit, from the center
     glm::vec3                m_center_of_rotation  {0.0f};
     std::optional<glm::vec3> m_intersection        {};
     float                    m_start_rotation_angle{0.0f};

@@ -26,7 +26,7 @@ struct Hover_scene_view_message;
 class Viewport_scene_view;
 
 // Hovers and drags the rings of the gizmos on selected normals, and keeps which of them is large (doc/editor/transform.md
-// "Frame gizmos"). Mesh_frame_tip_tool drags the discs.
+// "Frame gizmos"). Mesh_frame_tip_tool drags the spheres.
 class Mesh_frame_gizmo_tool
     : public Tool
     , public Analytic_hover_provider
@@ -35,7 +35,7 @@ class Mesh_frame_gizmo_tool
 public:
     static constexpr int c_priority{4};
 
-    // A ring or disc by value: the overlay's lists change under it.
+    // A ring or sphere by value: the overlay's lists change under it.
     class Part
     {
     public:
@@ -44,7 +44,7 @@ public:
         Frame_gizmo                      gizmo;    // its corners are empty
         Frame_gizmo_part_kind            kind    {Frame_gizmo_part_kind::ring};
         Frame_vector_kind                axis    {Frame_vector_kind::normal};
-        glm::vec3                        position{0.0f}; // on the ring, at the pointer; or of the disc
+        glm::vec3                        position{0.0f}; // on the ring or the sphere, at the pointer
     };
 
     Mesh_frame_gizmo_tool(erhe::commands::Commands& commands, App_context& context, App_message_bus& app_message_bus, Tools& tools);
@@ -63,19 +63,20 @@ public:
     [[nodiscard]] auto is_analytic_drag_held(const Scene_view& scene_view) const -> bool override;
     void clear_analytic_hover(Scene_view& scene_view) override;
 
-    // The pointer is on a ring, or drags one: the hovered component stays the one before.
+    // The pointer is on a ring, or drags one; in the view, where it hides the components from the pointer as the sphere does.
     [[nodiscard]] auto is_on_ring       () const -> bool;
+    [[nodiscard]] auto is_on_ring       (const Scene_view& scene_view) const -> bool;
     [[nodiscard]] auto is_dragging      () const -> bool;
     [[nodiscard]] auto get_ring         () const -> const Part*;                  // the dragged one, turned, else the hovered one; null for none
     [[nodiscard]] auto get_turn_angle   () const -> float;                        // radians, of the drag
     [[nodiscard]] auto get_dragged_gizmo() const -> std::optional<Frame_gizmo_id>; // its rings are drawn here in place of the overlay
-    // The one the pointer is over in the view, by the last pick, or drags by a ring or the disc.
+    // The one the pointer is over in the view, by the last pick, or drags by a ring or the sphere.
     [[nodiscard]] auto get_large_gizmo  (const Scene_view& scene_view) const -> std::optional<Frame_gizmo_id>;
-    // The radius a dragged gizmo keeps, by a ring or the disc.
+    // The radius a dragged gizmo keeps, by a ring or the sphere.
     [[nodiscard]] auto get_held_radius  (const Scene_view& scene_view) const -> std::optional<float>;
-    // The disc under the pointer, whether or not a handle of the transform gizmo has the pointer; null for none.
-    [[nodiscard]] auto get_disc         (const Scene_view& scene_view) const -> const Part*;
-    [[nodiscard]] auto get_pick_count   () const -> std::uint64_t; // changes with the disc
+    // The sphere under the pointer, whether or not a handle of the transform gizmo has the pointer; null for none.
+    [[nodiscard]] auto get_sphere       (const Scene_view& scene_view) const -> const Part*;
+    [[nodiscard]] auto get_pick_count   () const -> std::uint64_t; // changes with the sphere
 
 private:
     class Press
@@ -115,7 +116,7 @@ private:
     bool                      m_is_found{false};
     std::uint64_t             m_pick_count{0};
     const Scene_view*         m_hover_view{nullptr}; // of a hovered ring, compared only; null while a handle of the transform gizmo has the pointer
-    const Scene_view*         m_disc_view {nullptr}; // of a hovered disc, compared only
+    const Scene_view*         m_sphere_view{nullptr}; // of a hovered sphere, compared only
     std::optional<Frame_gizmo_id> m_large;
     const Scene_view*         m_large_view{nullptr}; // compared only
     std::optional<Press>      m_press;             // from the press on a ring to the release

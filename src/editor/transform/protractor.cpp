@@ -95,7 +95,7 @@ void Protractor_renderer::render(const Render_context& context, const Protractor
     // the protractor lines always draw over it regardless of order.
     const float background_alpha = context.app_context.editor_settings->transform_tool.rotate_background_alpha;
     if (background_alpha > 0.0f) {
-        erhe::renderer::Primitive_renderer background_renderer = context.get(
+        erhe::renderer::Primitive_renderer background_renderer = context.get_gizmo_backdrop(
             erhe::renderer::Debug_renderer_config{
                 .primitive_type    = erhe::graphics::Primitive_type::triangle,
                 .stencil_reference = 1,
@@ -126,7 +126,7 @@ void Protractor_renderer::render(const Render_context& context, const Protractor
     // X-ray bucket, like all transform-handle line rendering: the occluded
     // pass blends at full strength so the protractor stays readable inside
     // content meshes.
-    erhe::renderer::Primitive_renderer line_renderer = context.get(
+    erhe::renderer::Primitive_renderer line_renderer = context.get_gizmo(
         erhe::renderer::Debug_renderer_config{
             .primitive_type    = erhe::graphics::Primitive_type::line,
             .stencil_reference = protractor.line_stencil_reference,
@@ -270,7 +270,7 @@ void Protractor_renderer::render(const Render_context& context, const Protractor
             sector_indices.insert(sector_indices.end(), {inner0, inner0 + 1u, inner0 + 3u});
             sector_indices.insert(sector_indices.end(), {inner0, inner0 + 3u, inner0 + 2u});
         }
-        erhe::renderer::Primitive_renderer triangle_renderer = context.get(
+        erhe::renderer::Primitive_renderer triangle_renderer = context.get_gizmo(
             {erhe::graphics::Primitive_type::triangle, protractor.fill_stencil_reference, true, false}
         );
         triangle_renderer.add_triangles(mat4{1.0f}, vec4{vec3{yellow}, 0.14f}, sector_positions, sector_indices);

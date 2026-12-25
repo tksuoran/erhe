@@ -19,6 +19,7 @@
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/camera.hpp"
 
+#include <glm/gtx/quaternion.hpp>
 #include <imgui/imgui.h>
 
 #include <algorithm>
@@ -119,7 +120,8 @@ auto Rotate_tool::begin(unsigned int axis_mask, Scene_view* scene_view) -> bool
         m_arcball_radius     = visualizations->get_gizmo_radius();
         m_arcball_rotation   = glm::quat{1.0f, 0.0f, 0.0f, 0.0f};
         m_arcball_prev_valid = false;
-        return true;
+        m_is_normal_sphere   = visualizations->has_normal_sphere();
+        return !m_is_normal_sphere || begin_normal_sphere(scene_view);
     }
 
     vec3 n;
@@ -174,6 +176,50 @@ auto Rotate_tool::begin(unsigned int axis_mask, Scene_view* scene_view) -> bool
     m_axis_side            = side;
     m_start_rotation_angle = erhe::math::angle_of_rotation<float>(m_reference_direction, n, side);
 
+    return true;
+}
+
+auto Rotate_tool::get_normal_sphere_ray(Scene_view* scene_view) const -> std::optional<Aim_ray>
+{
+    const std::optional<vec3> origin    = scene_view->get_control_ray_origin_in_world();
+    const std::optional<vec3> direction = scene_view->get_control_ray_direction_in_world();
+    if (!origin.has_value() || !direction.has_value()) {
+        return std::nullopt;
+    }
+    return Aim_ray{.origin = glm::dvec3{origin.value()}, .direction = glm::normalize(glm::dvec3{direction.value()}), .is_orthographic = false};
+}
+
+auto Rotate_tool::begin_normal_sphere(Scene_view* scene_view) -> bool
+{
+    const std::optional<Aim_ray> ray = get_normal_sphere_ray(scene_view);
+    if (!ray.has_value()) {
+        return false;
+    }
+    m_sphere_start = vec3{aim_at_sphere(ray.value(), glm::dvec3{m_center_of_rotation}, m_arcball_radius, Sphere_side::front)};
+    return std::isfinite(m_sphere_start.x + m_sphere_start.y + m_sphere_start.z);
+}
+
+auto Rotate_tool::get_sphere_point() const -> std::optional<vec3>
+{
+    if (!m_free_mode || !m_is_normal_sphere) {
+        return std::nullopt;
+    }
+    return m_center_of_rotation + (m_arcball_radius * (m_arcball_rotation * m_sphere_start));
+}
+
+auto Rotate_tool::update_normal_sphere(Scene_view* scene_view) -> bool
+{
+    const std::optional<Aim_ray> ray = get_normal_sphere_ray(scene_view);
+    if (!ray.has_value()) {
+        return false;
+    }
+    const glm::quat turn{turn_sphere(ray.value(), glm::dvec3{m_center_of_rotation}, m_arcball_radius, glm::normalize(glm::dvec3{m_sphere_start}))};
+    if (!std::isfinite(turn.x + turn.y + turn.z + turn.w)) {
+        return false;
+    }
+    m_current_angle    = snap_rotation(m_context, glm::angle(turn), 0.0f);
+    m_arcball_rotation = glm::angleAxis(m_current_angle, glm::axis(turn));
+    m_context.transform_tool->adjust_rotation(m_center_of_rotation, m_arcball_rotation);
     return true;
 }
 
@@ -254,7 +300,7 @@ auto Rotate_tool::update(Scene_view* scene_view) -> bool
     }
 
     if (m_free_mode) {
-        return update_arcball(scene_view);
+        return m_is_normal_sphere ? update_normal_sphere(scene_view) : update_arcball(scene_view);
     }
 
     bool ready_to_rotate = update_circle_around(scene_view);
