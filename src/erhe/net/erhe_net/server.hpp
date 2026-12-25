@@ -13,14 +13,21 @@
 
 namespace erhe::net {
 
+// How many connections a server holds (doc/erhe/net.md "Limits of a server"). An address is that of a computer or of the router it is behind.
+class Connection_limits
+{
+public:
+    std::size_t handshakes             {32};  // encrypted connections that have not shown the key yet; one more drops the oldest of them
+    std::size_t handshakes_per_address {16};  // the same for the connections from one address
+    std::size_t connections            {128}; // all others; one more is closed at once
+    std::size_t connections_per_address{64};
+};
+
 // Handlers run inside poll() only (doc/erhe/net.md "Connection rules").
 // A moved-from Server may only be destroyed or assigned to.
 class Server
 {
 public:
-    // Encrypted connections that have not finished the handshake; one more drops the oldest of them
-    static constexpr std::size_t max_handshake_count = 32;
-
     using Receive_handler      = std::function<void(Connection_id client, std::span<const std::byte> message)>;
     using Connected_handler    = std::function<void(Connection_id client, const std::string& address)>;
     using Disconnected_handler = std::function<void(Connection_id client, Disconnect_reason reason)>;
@@ -38,6 +45,9 @@ public:
 
     // For the TLS handshake of a client and for closing after disconnect(); 10 seconds by default, set it before listen()
     void set_connect_timeout(int timeout_ms);
+
+    // For the connections that come after this
+    void set_connection_limits(const Connection_limits& limits);
 
     // "::" takes IPv6 and IPv4 clients, "0.0.0.0" IPv4 clients only
     auto listen    (const char* address, int port) -> bool;

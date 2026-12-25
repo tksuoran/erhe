@@ -13,6 +13,7 @@
 
 namespace erhe::net {
 
+class Http_answer;
 class Request_limit;
 
 // A place on the router itself: no answer can lead to another computer
@@ -72,13 +73,6 @@ private:
         nobody = 0,
         this_port, // of this computer
         other
-    };
-
-    class Http_answer
-    {
-    public:
-        int         status{0};
-        std::string body;
     };
 
     [[nodiscard]] auto read_description(const Router_url& url) -> Port_mapping_failure;

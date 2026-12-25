@@ -24,11 +24,68 @@ namespace hextiles {
 Tiles::Tiles(const std::filesystem::path& definitions_directory)
     : m_definitions_directory{definitions_directory}
 {
-    // Multishape groups
-    load_terrain_defs();
-    load_terrain_group_defs();
-    load_terrain_replacement_rule_defs();
-    load_unit_defs();
+    Definitions definitions;
+    std::string error;
+    const bool  is_read =
+        load_file(c_terrain_types_file,             read_terrain_types,             definitions.terrain_types,             error) &&
+        load_file(c_terrain_groups_file,            read_terrain_groups,            definitions.terrain_groups,            error) &&
+        load_file(c_terrain_replacement_rules_file, read_terrain_replacement_rules, definitions.terrain_replacement_rules, error) &&
+        load_file(c_unit_types_file,                read_unit_types,                definitions.unit_types,                error);
+    if (!is_read || !set_definitions(std::move(definitions), error)) {
+        throw std::runtime_error{error};
+    }
+}
+
+auto Tiles::get_definitions() const -> Definitions
+{
+    return Definitions{
+        .terrain_types             = m_terrain_types,
+        .terrain_groups            = m_terrain_groups,
+        .terrain_replacement_rules = m_terrain_replacement_rules,
+        .unit_types                = m_unit_types
+    };
+}
+
+// Those with a bad reference are refused. A value that only a game can not take is told: the editors can repair it.
+auto Tiles::set_definitions(Definitions&& definitions, std::string& out_error) -> bool
+{
+    constexpr std::size_t max_unit_type_count = static_cast<std::size_t>(Unit_group::width * Unit_group::height); // of these there are images
+    if (definitions.unit_types.size() > max_unit_type_count) {
+        definitions.unit_types.resize(max_unit_type_count);
+    }
+    const bool is_empty = definitions.terrain_types.empty() && definitions.terrain_groups.empty() && definitions.terrain_replacement_rules.empty() && definitions.unit_types.empty();
+    if (!is_empty) {
+        const std::optional<std::string> reference_error = find_terrain_reference_error(definitions);
+        if (reference_error.has_value()) {
+            out_error = fmt::format("{}: {}", erhe::file::to_string(m_definitions_directory), reference_error.value());
+            return false;
+        }
+        const std::optional<std::string> error = find_definition_error(definitions);
+        if (error.has_value()) {
+            const std::string text = fmt::format("No game can be played with the definitions in {}: {}", erhe::file::to_string(m_definitions_directory), error.value());
+            log_file->error("{}", text);
+            erhe::file::add_file_notice(text);
+        }
+    }
+    m_terrain_types             = std::move(definitions.terrain_types);
+    m_terrain_groups            = std::move(definitions.terrain_groups);
+    m_terrain_replacement_rules = std::move(definitions.terrain_replacement_rules);
+    m_unit_types                = std::move(definitions.unit_types);
+    update_terrain_groups();
+    fit_terrain_replacement_rules();
+    return true;
+}
+
+// A new load of one file; when that fails the definitions stay as they are
+template <typename T>
+void Tiles::reload(const char* const file_name, Reader<T>* const read_types, std::vector<T> Definitions::* const types)
+{
+    Definitions definitions = get_definitions();
+    std::string error;
+    if (!load_file(file_name, read_types, definitions.*types, error) || !set_definitions(std::move(definitions), error)) {
+        log_file->error("{}", error);
+        erhe::file::add_file_notice(error);
+    }
 }
 
 Tiles::Tiles(Definitions&& definitions)
@@ -64,19 +121,20 @@ auto copy_for_game(const Tiles& tiles, std::string& out_error) -> std::shared_pt
     return make_tiles(tiles.get_definition_texts(), out_error);
 }
 
-// A file that is missing leaves the types as they are, one that can not be read throws
+// A file that is missing leaves the types as they are, one that can not be read is an error
 template <typename T>
-void Tiles::load_file(const char* const file_name, Reader<T>* const read_types, std::vector<T>& out_types) const
+auto Tiles::load_file(const char* const file_name, Reader<T>* const read_types, std::vector<T>& out_types, std::string& out_error) const -> bool
 {
     const std::filesystem::path path = erhe::file::get_configuration_path(m_definitions_directory / file_name);
     const std::string           text = read_file_string(path);
     if (text.empty()) {
-        return;
+        return true;
     }
     const std::optional<std::string> error = read_types(text, out_types);
     if (error.has_value()) {
-        throw std::runtime_error{fmt::format("{}: {}", erhe::file::to_string(path), error.value())};
+        out_error = fmt::format("{}: {}", erhe::file::to_string(path), error.value());
     }
+    return !error.has_value();
 }
 
 void Tiles::save_file(const char* const file_name, const std::string& text) const
@@ -249,7 +307,7 @@ auto convert_city_size(const int csize) -> int
 
 void Tiles::load_terrain_defs()
 {
-    load_file(c_terrain_types_file, read_terrain_types, m_terrain_types);
+    reload(c_terrain_types_file, read_terrain_types, &Definitions::terrain_types);
 }
 
 void Tiles::save_terrain_defs()
@@ -381,9 +439,7 @@ void Tiles::load_terrain_group_defs()
     save_terrain_group_defs();
 #endif
 
-    load_file(c_terrain_groups_file, read_terrain_groups, m_terrain_groups);
-
-    update_terrain_groups();
+    reload(c_terrain_groups_file, read_terrain_groups, &Definitions::terrain_groups);
 }
 
 void Tiles::save_terrain_group_defs()
@@ -510,8 +566,7 @@ void Tiles::load_terrain_replacement_rule_defs()
 
     save_terrain_replacement_rule_defs();
 #endif
-    load_file(c_terrain_replacement_rules_file, read_terrain_replacement_rules, m_terrain_replacement_rules);
-    fit_terrain_replacement_rules();
+    reload(c_terrain_replacement_rules_file, read_terrain_replacement_rules, &Definitions::terrain_replacement_rules);
 }
 
 // The editor has three secondary terrains for each rule
@@ -553,10 +608,7 @@ void Tiles::load_unit_defs()
 {
     //load_unit_defs_v1();
     //save_unit_defs();
-    load_file(c_unit_types_file, read_unit_types, m_unit_types);
-    if (m_unit_types.size() > 56) {
-        m_unit_types.erase(m_unit_types.begin() + 56, m_unit_types.end());
-    }
+    reload(c_unit_types_file, read_unit_types, &Definitions::unit_types);
 }
 
 void Tiles::save_unit_defs()

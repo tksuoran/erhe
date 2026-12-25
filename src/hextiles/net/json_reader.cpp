@@ -6,7 +6,7 @@
 namespace hextiles {
 
 // Counted before parsing, since the parser has no limit
-auto is_too_deep(const std::string_view text) -> bool
+auto is_too_deep(const std::string_view text, const int max_depth) -> bool
 {
     int  depth     = 0;
     bool in_string = false;
@@ -24,7 +24,7 @@ auto is_too_deep(const std::string_view text) -> bool
             in_string = true;
         } else if ((c == '[') || (c == '{')) {
             ++depth;
-            if (depth > max_message_depth) {
+            if (depth > max_depth) {
                 return true;
             }
         } else if ((c == ']') || (c == '}')) {

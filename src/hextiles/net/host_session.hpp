@@ -42,7 +42,8 @@ public:
     Host_reach                reach           {Host_reach::local_network}; // the session does not open the port: see Internet_port
     std::string               public_address;               // as typed, of Host_reach::forwarded_by_hand; for invitations, the session does not use it
     int                       player_limit    {max_player_count};
-    int                       waiting_limit   {8};          // connections that have not joined
+    int                       waiting_limit   {16};         // connections that have not joined
+    int                       waiting_limit_per_address{8}; // of these; the players of one network can have one address
     std::chrono::milliseconds join_timeout    {std::chrono::seconds{10}};
     Alive_timing              alive_timing;
     std::chrono::seconds      turn_limit      {60};         // per turn for seats that are not human; 0 is none
@@ -158,6 +159,7 @@ private:
         int                      note_count{0};
         int                      message_count      {0}; // written in the game (rule R20)
         int                      turn_message_count{0}; // in this turn, whoever plays it
+        int                      turn_order_count  {0}; // accepted ones in this turn, of those with is_free_order()
         int                      message_number     {0}; // of the last one that the player wrote or got
         bool                     sent_command{false};  // in its current turn, also a refused one
         int                      silent_cutoff_count{0}; // turns in a row that the host ended and in which it sent nothing
@@ -169,6 +171,7 @@ private:
     {
     public:
         erhe::net::Connection_id              connection   {erhe::net::Connection_id::none};
+        std::string                           address;
         std::chrono::steady_clock::time_point join_deadline;
         std::chrono::steady_clock::time_point last_heard;
         int                                   message_count{0}; // in this poll

@@ -1,9 +1,9 @@
 #include "erhe_net/upnp_router.hpp"
+#include "erhe_net/http_exchange.hpp"
 #include "erhe_net/net_log.hpp"
 #include "erhe_net/request_limit.hpp"
 #include "erhe_net/udp_exchange.hpp"
 
-#include <httplib.h> // after net_os.hpp: it defines INVALID_SOCKET as a macro
 #include <miniupnpc/miniupnpc.h>
 #include <miniupnpc/upnpreplyparse.h>
 
@@ -28,8 +28,7 @@ constexpr std::size_t               max_answer_size        = 16 * 1024;
 constexpr std::size_t               max_tried_descriptions = 4;
 constexpr int                       search_count           = 3;
 constexpr std::chrono::milliseconds search_wait   {1000};
-constexpr std::chrono::milliseconds connect_time  {1000};
-constexpr std::chrono::milliseconds request_time  {3000};
+constexpr std::chrono::milliseconds request_time  {3000}; // from the connect to the last byte
 
 constexpr std::array<const char*, 4> c_search_targets{
     "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
@@ -256,36 +255,23 @@ auto Upnp_router::choose_service() -> Port_mapping_failure
 auto Upnp_router::request(const Router_url& url, const std::string* const body, const std::string& action, const std::size_t max_size, Http_answer& out_answer) const
     -> Port_mapping_failure
 {
-    const std::chrono::milliseconds time = m_limit.get_time(request_time);
-    if (time.count() <= 0) {
-        return Port_mapping_failure::no_answer;
+    std::string message = fmt::format(
+        "{} {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nAccept: */*\r\nUser-Agent: erhe\r\n",
+        (body == nullptr) ? "GET" : "POST", url.path, to_text(m_router), url.port
+    );
+    if (body != nullptr) {
+        message += fmt::format("SOAPAction: \"{}\"\r\nContent-Type: text/xml; charset=\"utf-8\"\r\nContent-Length: {}\r\n", action, body->size());
     }
-    httplib::Client client{to_text(m_router), url.port};
-    client.set_address_family    (AF_INET);
-    client.set_path_encode       (false); // it is checked, and the router knows its own path
-    client.set_connection_timeout(std::min(time, connect_time));
-    client.set_read_timeout      (time);
-    client.set_write_timeout     (time);
-    client.set_max_timeout       (time); // all together
-    bool       is_too_long = false;
-    const auto receive     = [this, max_size, &is_too_long, &out_answer](const char* const data, const std::size_t size) -> bool {
-        is_too_long = (out_answer.body.size() + size) > max_size;
-        if (is_too_long || (m_limit.get_time(request_time).count() <= 0)) {
-            return false;
-        }
-        out_answer.body.append(data, size);
-        return true;
-    };
-    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + time;
-    const httplib::Result result = (body == nullptr)
-        ? client.Get (url.path, receive)
-        : client.Post(url.path, httplib::Headers{{"SOAPAction", fmt::format("\"{}\"", action)}}, *body, "text/xml; charset=\"utf-8\"", receive);
-    if (!result) {
-        const bool is_over_time = std::chrono::steady_clock::now() >= deadline;
-        return (is_too_long || ((result.error() == httplib::Error::Read) && !is_over_time)) ? Port_mapping_failure::bad_answer : Port_mapping_failure::no_answer;
+    message += "\r\n";
+    if (body != nullptr) {
+        message += *body;
     }
-    out_answer.status = result->status;
-    return Port_mapping_failure::none;
+    switch (exchange_http(m_limit, m_router, url.port, message, request_time, max_size, out_answer)) {
+        case Http_result::ok:         return Port_mapping_failure::none;
+        case Http_result::no_answer:  return Port_mapping_failure::no_answer;
+        case Http_result::bad_answer: return Port_mapping_failure::bad_answer;
+    }
+    return Port_mapping_failure::no_answer;
 }
 
 auto Upnp_router::call(

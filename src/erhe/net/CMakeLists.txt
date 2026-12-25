@@ -47,6 +47,8 @@ endif ()
 if (NOT ERHE_TARGET_OS_ANDROID)
     erhe_target_sources_grouped(
         ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+        erhe_net/http_exchange.cpp
+        erhe_net/http_exchange.hpp
         erhe_net/nat_pmp.cpp
         erhe_net/nat_pmp.hpp
         erhe_net/port_mapping.cpp
@@ -58,7 +60,7 @@ if (NOT ERHE_TARGET_OS_ANDROID)
         erhe_net/upnp_router.cpp
         erhe_net/upnp_router.hpp
     )
-    target_link_libraries(${_target} PRIVATE httplib::httplib libnatpmp::natpmp miniupnpc::miniupnpc)
+    target_link_libraries(${_target} PRIVATE libnatpmp::natpmp miniupnpc::miniupnpc)
 endif ()
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -137,9 +137,9 @@ TEST(Protocol, the_other_host_messages_come_back_from_their_text)
     EXPECT_EQ(std::get<Refusal_message>(no_seat.value()).free_names, names);
     EXPECT_FALSE(decode_host_message(encode(Refusal_message{.reason = Refusal_reason::no_seat, .free_names = {"a\nb"}})).has_value());
 
-    const std::optional<Host_message> result = decode_host_message(encode(Result_message{.request = 9, .result = Command_result::game_over}));
+    const std::optional<Host_message> result = decode_host_message(encode(Result_message{.request = 9, .result = Command_result::order_limit_reached}));
     ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(std::get<Result_message>(result.value()).result, Command_result::game_over);
+    EXPECT_EQ(std::get<Result_message>(result.value()).result, Command_result::order_limit_reached);
 
     for (int reason = 0; reason <= static_cast<int>(Refusal_reason::game_ended); ++reason) {
         const Refusal_message             refusal{.reason = static_cast<Refusal_reason>(reason)};

@@ -65,7 +65,7 @@ class Store_log_sink final : public spdlog::sinks::base_sink<std::mutex>
 public:
     Store_log_sink();
 
-    [[nodiscard]] auto get_serial() const -> uint64_t;
+    [[nodiscard]] auto get_serial() -> uint64_t;
     void trim(std::size_t count);
     void access_entries(std::function<void(std::deque<Entry>& entries)> op);
 

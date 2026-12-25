@@ -7,10 +7,12 @@
 #include "etl/vector.h"
 
 #include <functional>
+#include <string>
 
 namespace hextiles {
 
 class Content_hash;
+class Tiles;
 
 // Terrain only; units are in Game_state
 class Map
@@ -19,7 +21,8 @@ public:
     static constexpr int max_tile_count = 160 * 160;
 
     void reset           (int width, int height);
-    void read            (File_read_stream& stream);
+    // Of a whole file. false with the reason in out_error when it is no map with the terrain of tiles; the map then stays as it was.
+    [[nodiscard]] auto read(const Tiles& tiles, File_read_stream& stream, std::string& out_error) -> bool;
     void write           (Write_stream& stream) const;
     auto get_terrain_tile(Tile_coordinate tile_coordinate) const -> terrain_tile_t;
     void set_terrain_tile(Tile_coordinate tile_coordinate, terrain_tile_t terrain_tile);

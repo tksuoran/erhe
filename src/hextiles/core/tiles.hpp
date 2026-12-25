@@ -71,8 +71,12 @@ private:
     template <typename T>
     using Reader = std::optional<std::string>(std::string_view text, std::vector<T>& out_types);
 
+    [[nodiscard]] auto get_definitions() const -> Definitions;
+    [[nodiscard]] auto set_definitions(Definitions&& definitions, std::string& out_error) -> bool;
     template <typename T>
-    void load_file(const char* file_name, Reader<T>* read_types, std::vector<T>& out_types) const;
+    void reload(const char* file_name, Reader<T>* read_types, std::vector<T> Definitions::* types);
+    template <typename T>
+    [[nodiscard]] auto load_file(const char* file_name, Reader<T>* read_types, std::vector<T>& out_types, std::string& out_error) const -> bool;
 
     void save_file(const char* file_name, const std::string& text) const;
     auto definition_path(const char* file_name) const -> std::string;

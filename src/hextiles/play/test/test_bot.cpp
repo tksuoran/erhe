@@ -609,7 +609,8 @@ void expect_winner(const Map& map, const Game_parameters& parameters, const int 
 {
     Map              map;
     File_read_stream file{path};
-    map.read(file);
+    std::string      error;
+    EXPECT_TRUE(map.read(get_tiles(), file, error)) << error;
     return map;
 }
 

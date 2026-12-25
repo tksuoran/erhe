@@ -194,7 +194,8 @@ TEST_F(Transport_planner_test, DISABLED_planning_time_on_the_shipped_map)
 {
     Map              map;
     File_read_stream file{std::string{HEXTILES_TEST_RESOURCE_DIR} + "/map_new"};
-    map.read(file);
+    std::string      error;
+    ASSERT_TRUE(map.read(get_tiles(), file, error)) << error;
     Game_parameters                parameters{.seed = 7};
     const std::vector<std::string> names{"A", "B"};
     ASSERT_EQ(create_game(get_tiles(), map, parameters, names, state), Setup_result::ok);

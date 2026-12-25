@@ -50,8 +50,11 @@ void Map_tool_window::imgui()
         const auto path_opt = erhe::file::select_file_for_read();
         if (path_opt.has_value()) {
             File_read_stream file{path_opt.value()};
-            m_map_editor.get_map()->read(file);
+            static_cast<void>(m_map_editor.get_map()->read(m_tiles, file, m_load_error)); // cleared when it was read
         }
+    }
+    if (!m_load_error.empty()) {
+        ImGui::TextWrapped("The map was not loaded: %s", m_load_error.c_str());
     }
     if (ImGui::Button("Save Map")) {
         const auto path_opt = erhe::file::select_file_for_write();

@@ -602,21 +602,41 @@ auto write_unit_types(const std::span<const Unit_type> types) -> std::string
     );
 }
 
+namespace {
+
+[[nodiscard]] auto in_file(const char* const file, const std::optional<std::string>& error) -> std::optional<std::string>
+{
+    return error.has_value() ? std::optional<std::string>{fmt::format("{}: {}", file, error.value())} : std::nullopt;
+}
+
+}
+
+auto find_terrain_reference_error(const Definitions& definitions) -> std::optional<std::string>
+{
+    const std::size_t count = definitions.terrain_types.size();
+    if ((count < static_cast<std::size_t>(min_terrain_type_count)) || (count > static_cast<std::size_t>(Base_tiles::count))) {
+        return fmt::format("{}: {} terrain types, and there can be {} to {}", c_terrain_types_file, count, min_terrain_type_count, Base_tiles::count);
+    }
+    const int                        terrain_count = static_cast<int>(count);
+    const std::optional<std::string> group_error   = find_terrain_group_error(definitions.terrain_groups, terrain_count);
+    return group_error.has_value()
+        ? in_file(c_terrain_groups_file, group_error)
+        : in_file(c_terrain_replacement_rules_file, find_replacement_rule_error(definitions.terrain_replacement_rules, terrain_count));
+}
+
 auto find_definition_error(const Definitions& definitions) -> std::optional<std::string>
 {
     const std::vector<Terrain_type>& terrain_types = definitions.terrain_types;
     const std::vector<Unit_type>&    unit_types    = definitions.unit_types;
-    const int                        terrain_count = static_cast<int>(std::min(terrain_types.size(), static_cast<std::size_t>(max_value)));
-    if ((terrain_count < min_terrain_type_count) || (terrain_count > Base_tiles::count)) {
-        return fmt::format("{}: {} terrain types, and there can be {} to {}", c_terrain_types_file, terrain_types.size(), min_terrain_type_count, Base_tiles::count);
+    const std::optional<std::string> reference_error = find_terrain_reference_error(definitions);
+    if (reference_error.has_value()) {
+        return reference_error;
     }
+    const int terrain_count = static_cast<int>(terrain_types.size());
     if ((unit_types.size() < min_unit_type_count) || (unit_types.size() > static_cast<std::size_t>(max_unit_type_count))) {
         return fmt::format("{}: {} unit types, and there can be {} to {}", c_unit_types_file, unit_types.size(), min_unit_type_count, max_unit_type_count);
     }
 
-    const auto in_file = [](const char* const file, const std::optional<std::string>& error) -> std::optional<std::string> {
-        return error.has_value() ? std::optional<std::string>{fmt::format("{}: {}", file, error.value())} : std::nullopt;
-    };
     int highest_defence_bonus = 0;
     for (std::size_t index = 0; index < terrain_types.size(); ++index) {
         const std::optional<std::string> error = find_terrain_type_error(terrain_types[index], index, terrain_count);
@@ -624,14 +644,6 @@ auto find_definition_error(const Definitions& definitions) -> std::optional<std:
             return in_file(c_terrain_types_file, error);
         }
         highest_defence_bonus = std::max(highest_defence_bonus, terrain_types[index].defence_bonus);
-    }
-    const std::optional<std::string> group_error = find_terrain_group_error(definitions.terrain_groups, terrain_count);
-    if (group_error.has_value()) {
-        return in_file(c_terrain_groups_file, group_error);
-    }
-    const std::optional<std::string> rule_error = find_replacement_rule_error(definitions.terrain_replacement_rules, terrain_count);
-    if (rule_error.has_value()) {
-        return in_file(c_terrain_replacement_rules_file, rule_error);
     }
     for (std::size_t index = 0; index < unit_types.size(); ++index) {
         const std::optional<std::string> error = find_unit_type_error(unit_types[index], index, highest_defence_bonus);

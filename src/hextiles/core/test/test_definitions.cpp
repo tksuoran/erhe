@@ -2,9 +2,14 @@
 #include "definitions.hpp"
 #include "game_fixture.hpp"
 
+#include "erhe_file/damaged_file.hpp"
+#include "erhe_file/file.hpp"
+
 #include <nlohmann/json.hpp>
 
+#include <filesystem>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -230,6 +235,74 @@ TEST(Definitions, texts_that_are_taken_give_their_hash_again)
         }
     }
     EXPECT_GT(taken_count, 100);
+}
+
+// The files of the program itself
+class Own_definitions : public testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        directory = std::filesystem::path{testing::TempDir()} / "hextiles_own_definitions";
+        std::filesystem::remove_all(directory);
+        std::filesystem::create_directories(directory);
+        std::string notice;
+        while (erhe::file::get_file_notice(notice)) {
+            erhe::file::dismiss_file_notice();
+        }
+    }
+    void TearDown() override { std::filesystem::remove_all(directory); }
+
+    void write(const std::vector<Definition_text>& texts)
+    {
+        for (const Definition_text& text : texts) {
+            ASSERT_TRUE(erhe::file::write_file_via_temp(directory / text.name, text.text));
+        }
+    }
+
+    [[nodiscard]] auto find_error() const -> std::string
+    {
+        try {
+            const Tiles tiles{directory};
+        } catch (const std::runtime_error& e) {
+            return e.what();
+        }
+        return {};
+    }
+
+    std::filesystem::path directory;
+};
+
+TEST_F(Own_definitions, a_reference_to_a_terrain_that_does_not_exist_is_refused)
+{
+    ASSERT_NO_FATAL_FAILURE(write(get_tiles().get_definition_texts()));
+    EXPECT_EQ(find_error(), "");
+    ASSERT_NO_FATAL_FAILURE(write(change_file(terrain_groups, [](json& list) -> void { list[0]["base_terrain_type"] = 60000; })));
+    EXPECT_NE(find_error().find("terrain_groups_v1.json"), std::string::npos) << find_error();
+
+    // Fewer types than the groups name
+    ASSERT_NO_FATAL_FAILURE(write(change_file(terrain_types, [](json& list) -> void { list.erase(list.begin() + 45, list.end()); })));
+    EXPECT_NE(find_error().find("terrain"), std::string::npos) << find_error();
+}
+
+TEST_F(Own_definitions, a_value_that_no_game_takes_is_told_and_can_be_repaired)
+{
+    ASSERT_NO_FATAL_FAILURE(write(change_file(unit_types, [](json& list) -> void { list[2]["battle_type"] = 77; })));
+    EXPECT_EQ(find_error(), "");
+    std::string notice;
+    ASSERT_TRUE(erhe::file::get_file_notice(notice));
+    EXPECT_NE(notice.find("battle_type is 77"), std::string::npos) << notice;
+}
+
+TEST_F(Own_definitions, a_reload_that_fails_keeps_the_types)
+{
+    ASSERT_NO_FATAL_FAILURE(write(get_tiles().get_definition_texts()));
+    Tiles tiles{directory};
+    ASSERT_NO_FATAL_FAILURE(write(change_file(terrain_groups, [](json& list) -> void { list[0]["base_terrain_type"] = 60000; })));
+    tiles.load_terrain_group_defs();
+    EXPECT_EQ(get_definition_hash(tiles), get_definition_hash(get_tiles()));
+    std::string notice;
+    EXPECT_TRUE(erhe::file::get_file_notice(notice));
 }
 
 } // namespace hextiles::test

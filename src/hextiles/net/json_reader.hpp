@@ -27,7 +27,7 @@ constexpr int int_min = std::numeric_limits<int>::min();
 constexpr int int_max = std::numeric_limits<int>::max();
 
 // Counted before parsing, since the parser has no limit
-[[nodiscard]] auto is_too_deep(std::string_view text) -> bool;
+[[nodiscard]] auto is_too_deep(std::string_view text, int max_depth = max_message_depth) -> bool;
 
 // Refuses overlong forms, surrogates and values above U+10FFFF
 

@@ -36,6 +36,21 @@ TEST_F(Command_batch_test, a_late_step_tells_how_far_it_came)
     EXPECT_TRUE(has(text, "1 REFUSED 'move u2 S S S' step 3, 2 steps were made: not_enough_move_points")) << text;
 }
 
+TEST_F(Command_batch_test, a_unit_that_is_gone_between_two_steps_ends_the_steps)
+{
+    const std::vector<std::string> commands{"move u2 S S S", "produce u1 Settler"};
+    tools.start_commands(commands);
+    session->answer();
+    std::erase_if(state.units, [this](const Unit& unit) -> bool { return unit.id == infantry[0]; });
+    session->show({}); // a new view, without an answer of a command
+    tools.update();
+    ASSERT_NO_FATAL_FAILURE(poll());
+    const std::optional<Tool_result> result = tools.take_command_result();
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(has(result->text, "1 ok: u2 is lost; the last 2 steps were not made")) << result->text;
+    EXPECT_TRUE(has(result->text, "2 ok")) << result->text;
+}
+
 TEST_F(Command_batch_test, an_attack_ends_the_steps_and_the_batch_goes_on)
 {
     static_cast<void>(add(1, 8, {0, 5}));

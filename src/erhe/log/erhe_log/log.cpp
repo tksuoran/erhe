@@ -214,8 +214,9 @@ Store_log_sink::Store_log_sink()
 {
 }
 
-auto Store_log_sink::get_serial() const -> uint64_t
+auto Store_log_sink::get_serial() -> uint64_t
 {
+    std::lock_guard<std::mutex> lock{mutex_};
     return m_serial;
 }
 

@@ -99,10 +99,7 @@ back from one of the three to another: ends that differ do not connect.
 - A connection that ends without the closing message of TLS was cut on the way
   or dropped by its peer: `connection_lost` instead of `peer_closed`.
 
-- A server keeps at most 32 connections that have not finished the handshake
-  (`Server::max_handshake_count`). One more drops the oldest of them, so
-  strangers who only hold connections open do not keep others out, and
-  connected clients are not touched.
+"Limits of a server" says how many unfinished handshakes there can be.
 
 ### Shared key
 
@@ -128,6 +125,20 @@ The Network window is encrypted when its certificate files are set
 (`Network_config`), and creates a self-signed pair. `net-test` takes
 `--certificate`, `--private-key` and `--trusted-certificates`.
 
+## Limits of a server
+
+The owner of a `Server` sets `Connection_limits` with `set_connection_limits()`; they take effect with the next connection.
+
+| Limit | Default | One more |
+|---|---|---|
+| `handshakes`: connections without a finished handshake | 32 | Drops the oldest of them |
+| `handshakes_per_address`: of these, with one address | 16 | Drops the oldest one of that address |
+| `connections`: all of them, also those that are closing | 128 | Is closed at once, without an event |
+| `connections_per_address`: the same, with one address | 64 | Is closed at once, without an event |
+
+So strangers who only hold connections open keep nobody out for long, and connected clients are not touched. In plain text there is no
+handshake: every connection counts for the lower two rows only, and the owner drops who does not say what it expects.
+
 ## Port mapping
 
 `Port_mapping::start()` asks the router to lead a TCP port of its public
@@ -139,8 +150,8 @@ at which every connection needs a secret ("Shared key").
 - It asks by NAT-PMP first, which is two datagrams to the default gateway and
   always has a lease, then by UPnP IGD. libnatpmp finds the gateway and
   miniupnpc reads the XML of UPnP; the exchanges themselves are in `nat_pmp.cpp`
-  and `upnp_router.cpp`, since those of the libraries have no limit for the
-  size of an answer and can not be ended early.
+  and `upnp_router.cpp` with `http_exchange.cpp`, since those of the libraries
+  have no limit for the size of an answer and can not be ended early.
 - The external port can differ from the local one. The entry of another
   computer, or of another port of this one, is never replaced: UPnP looks at
   the entry first and tries the next four ports, and with NAT-PMP the router
@@ -160,8 +171,9 @@ at which every connection needs a secret ("Shared key").
   listened to and connected to, whatever host an answer names; a description
   has at most 64 KiB and another answer 16 KiB; addresses go through
   `inet_pton()`.
-- A request takes at most 3 seconds. The destructor waits for the one that
-  runs and then at most 2 seconds for closing the port.
+- A request has 3 seconds from the connect to the last byte of the answer,
+  however slowly it comes. The destructor ends the one that runs within 50 ms
+  and then takes at most 2 seconds for closing the port.
 - The public address is in the status only, never in the log.
 - `Router_access` is `test_router_only` unless the owner asks for the router of
   the network. A `Test_router`, with two UDP ports at 127.0.0.1, is asked in its
@@ -206,4 +218,4 @@ buffer, the local addresses, the port mapping against a router that
 `fake_router.cpp` plays at 127.0.0.1, the TLS layer in memory, and loopback connections over IPv4 and IPv6,
 plain, encrypted and with a shared key: stalled readers, also while closing, peers that leave or send bad input,
 handlers that disconnect, a last message to a peer that still sends, the events, the certificates, keys and peers TLS
-refuses, and the limit of unfinished handshakes.
+refuses, and the limits of a server. The answers of HTTP are read from texts and from a server that stalls.

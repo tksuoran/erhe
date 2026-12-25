@@ -302,8 +302,8 @@ the rules could not run on the view, such as a carried unit without its carrier,
 Every number in a message of the host has a range, and every list a highest count. A value out of range is never moved into it: the message is invalid, and the client ends the connection as `Session_end::bad_host`.
 The ranges come from the rules and from the definitions of the game that is played, so a new rule or limit that lets a host send more has to change them:
 
-- `are_in_range()` and `are_valid()` (`core/game_setup.hpp`) are the one list for `Public_parameters`. `create_game()` and the start of a game use `are_valid()`. A lobby is only `are_in_range()`, since the host
-  can still change values that do not fit together; `Host_session::set_game()` refuses parameters out of range, so no lobby has them.
+- `are_in_range()` and `are_valid()` (`core/game_setup.hpp`) are the one list for `Public_parameters`. `create_game()` and the start of a game use `are_valid()`. A lobby and the header of a recording are only `are_in_range()`,
+  the lobby since the host can still change values that do not fit together; `Host_session::set_game()` refuses parameters out of range, so no lobby has them. The sliders of Host Game are narrower.
 - `apply_view_update()` checks the view: the amount of each `Event_type` (`get_amount_range()`), the damage of a strike (`max_strike_result`), hit points (only a city can be below 1, rule R9), the technology and the production
   progress by the turn, the units of each player (`max_unit_count`) and in each hex (`max_stack_size`, without cargo). A view has at most `max_view_event_count` events, which is what the host keeps for a player who is away.
 - `net/protocol.cpp` checks what needs no view, such as the token, the size of the map and the length of a list of messages; `Client_session` checks that the numbers of messages rise and end at what all players can send.
@@ -311,6 +311,16 @@ The ranges come from the rules and from the definitions of the game that is play
 
 Joining and rejoining send the hash of the definitions that the client has. When the game of the host has others, the host sends their texts
 (`Definitions_message`) before the welcome, or before the start of the game after a rejoin, and the client plays with them ("Definitions").
+
+The host limits what a player can make it do and store, and a refusal never moves a value into its range:
+
+- In its turn a player has `max_turn_order_count` (1000) accepted orders that the rules do not bound themselves (`is_free_order()`: name a city, set a production, hide or surface, build). That is about four for each of
+  240 units. The next one is `Command_result::order_limit_reached`; moves, loads, shots, captures, disbands, the end of the round and resigning have no such limit, since move points, ammunition and units end them. The
+  budget belongs to the host and not to the rules, so older recordings replay.
+- `Host_settings::waiting_limit` (16) connections can wait to join, `waiting_limit_per_address` (8) of them from one address, so one computer can not take all places; the rest is refused as `too_many_connections`. The players
+  of one network can share an address, and the agents of one computer start together. The listener takes twice the players and waiting places, since a connection that a player lost can stay for a moment.
+
+`order_limit_reached` came after protocol version 20 and did not change it: a client of an older program can join and play, and only one that spends the budget gets a result that it does not know and leaves.
 
 The messages have a version (`protocol_version`, now 20); the host refuses a player with another one. `Join_message` has the
 `Seat_kind` of the player: `human`, `agent` or `bot`. The lobby and the start of the game, also after a rejoin, tell every player the
@@ -480,6 +490,12 @@ result is compared with the one that came with the texts, and a difference is a 
 Texts from a file or a host are untrusted. `read_definitions()` and `find_definition_error()` (`core/definitions.hpp`) check them before a `Tiles` exists: at most 1 MiB of text, the files that are needed and no others, the counts of the lists, and
 every number that the rules use as an index, a size, a divisor or a bound of a loop, with the limits in that file. A refusal names the file, the type, the field and the value. A client that can not use the definitions of its host ends with `Session_end::bad_definitions` and this text.
 
+A map file (Load Map in the map editor, `res/hextiles/map_new`) is checked in the same way: `Map::read()` takes 1 to 160 * 160 tiles, terrain tiles that the definitions have, and a file of exactly that length. The unit tile in each cell is not used.
+When it refuses a file, the window tells why and the map stays; without a readable `map_new` the editor starts with an empty map and a notice.
+
+The program checks its own files when it starts, and when an editor loads one again. A group or a rule that names a terrain that does not exist, or a wrong number of terrain types, ends the start with the file and the value
+(`find_terrain_reference_error()`), and an editor keeps the types it has. Any other value that no game takes is a notice, since the editors can repair it; a game then can not be started.
+
 When the definitions of a game are not those of the program, the lobby, the Game window and the battle oracle say so. `hextiles_sim` always uses the ones of its directory.
 
 ## Reviewing a game
@@ -514,10 +530,10 @@ the parameters, the map and the text of the definition files;), `command` (the p
 vanishes, and such a file is opened up to its last complete line. A write error is logged once and shown to the host in the Game
 window; the game goes on.
 
-A file is untrusted input. The reader refuses before it makes objects: a header over 2 MiB, a line over 64 KiB, a file over 128 MiB,
+A file is untrusted input. The reader refuses before it makes objects: a header over 2 MiB, a line over `max_recording_line_size` (1.3 MiB: 4096 events with the most digits and one battle), a file over 128 MiB, more than 2,000,000 commands,
 an unknown type, a number outside its range, a name that is not UTF-8 text, a map that does not fit the size it states. `Replay` checks
 the rest, as for a recording from the network. A cut last line is dropped; a broken line in the middle makes the file refused with its
-number. The rules refuse a name of a city that the reader would refuse (`is_valid_city_name()`), so no player can make a recording unreadable. Each refusal is its own `Recording_status` and names both values, for example the format version of the file and of the program.
+number. The rules refuse a name of a city that the reader would refuse (`is_valid_city_name()`), and `Recording_writer` keeps to the limits of the reader: it stops with an error before the file would pass one, so what it has written can always be opened and continued. No player can make a recording unreadable. Each refusal is its own `Recording_status` and names both values, for example the format version of the file and of the program.
 
 ## Continuing a game
 
@@ -1057,7 +1073,7 @@ Add one agent by hand with `claude mcp add hextiles -- <path>/hextiles_agent --a
 
 The agent has the directories of `hextiles` ([erhe/file.md](erhe/file.md) "Program directories"); relative paths of its options start where it was started. The log is
 `logs/agent_<path name>.txt` of the user root (`ERHE_LOG_FILE` names another file); logging levels come from `config/hextiles/logging.json`. Standard output holds the protocol and nothing else: the process moves what the libraries
-print there to the null device. A line is at most 64 KiB; a longer one is dropped with an error.
+print there to the null device. A line is at most 64 KiB and 64 levels of brackets deep; another one is dropped with an error.
 
 The envelope (`mcp_envelope.hpp`) answers `initialize` with the protocol version of the client when it is `2025-06-18`, `2025-03-26` or
 `2024-11-05`, else with the newest, and `ping`, `tools/list` and `tools/call`; a notification gets no answer. Errors are lines and the
@@ -1357,7 +1373,7 @@ recorded has completed (`add_completion_handler()` on Vulkan, Metal and Metal 4)
 filled again in each `render()`, keep reading valid images.
 
 A saved `terrain_<scale>.png` of the set in use is shown without a restart: `Terrain_set_watcher` looks at the write times and sizes of these files
-four times a second on a thread of its own and reports a change when two looks in a row agree, so that the file is complete.
+four times a second on a thread of its own and reports a change when two looks in a row agree, so that the file is complete. It does not hold its mutex while it looks, so a slow disk holds up no frame.
 `apply_requested_terrain_set()` then loads the set again as a switch does. Images that can not be read or have a wrong size leave the old ones in use, with an
 error in the log, until the next save. `tileset.json` is not watched; switching to another set and back reads it again.
 
@@ -1504,7 +1520,7 @@ selection and the moments of "Animation"; `Sound_player` (`game/sound_player.hpp
 - Muted and at volume 0 nothing is started.
 
 The sound device is opened at the first sound. Without one the log has an info line of `hextiles.sound` and the game goes on in
-silence. `Sound_player` mixes in the thread of the device; a mutex protects the mixer from the main thread, and the device is closed
+silence. `Sound_player` mixes in the thread of the device; a mutex protects what the mixer plays from the main thread. Sounds are made and freed outside of it, attached and detached under it, so that the device never waits for the allocator. The device is closed
 before the mixer and the samples are freed. The option `--sound` is `standard`, `none`, `silent` (mixed, and nothing is heard) or
 `missing` (as on a computer without a device). `--headless` opens no device unless `--sound` is one of the last two.
 

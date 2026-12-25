@@ -41,6 +41,7 @@ private:
     std::filesystem::path   m_directory;
     File_states             m_reported; // as of watch() or the last change
     File_states             m_previous; // as of the last look
+    std::uint64_t           m_watch_count{0}; // calls of watch()
     bool                    m_has_change{false};
     bool                    m_stop      {false};
     std::thread             m_thread;   // last: run() uses the members above

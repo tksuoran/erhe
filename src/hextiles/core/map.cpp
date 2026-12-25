@@ -1,12 +1,16 @@
 #include "map.hpp"
 
 #include "definition_hash.hpp"
+#include "tiles.hpp"
 
 #include "erhe_verify/verify.hpp"
+
+#include <fmt/format.h>
 
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
+#include <vector>
 
 namespace hextiles {
 
@@ -35,19 +39,40 @@ void Map::reset(const int width, const int height)
     );
 }
 
-void Map::read(File_read_stream& stream)
+auto Map::read(const Tiles& tiles, File_read_stream& stream, std::string& out_error) -> bool
 {
-    stream.op(m_width);
-    stream.op(m_height);
-    ERHE_VERIFY(m_width > 0);
-    ERHE_VERIFY(m_height > 0);
-    m_map.resize(static_cast<size_t>(m_width) * static_cast<size_t>(m_height));
-    //m_map.shrink_to_fit();
-    for (terrain_tile_t& terrain_tile : m_map) {
+    out_error.clear();
+    uint16_t width {0u};
+    uint16_t height{0u};
+    stream.op(width);
+    stream.op(height);
+    const std::size_t tile_count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    if (stream.get_error().empty() && ((tile_count == 0) || (tile_count > static_cast<std::size_t>(max_tile_count)))) {
+        out_error = fmt::format("A map of {} x {} tiles is not possible: it has 1 to {} tiles", width, height, max_tile_count);
+        return false;
+    }
+    std::vector<terrain_tile_t> terrain_tiles(stream.get_error().empty() ? tile_count : 0);
+    for (terrain_tile_t& terrain_tile : terrain_tiles) {
         unit_tile_t unused_unit_tile{0u}; // the file format has a unit tile in each cell
         stream.op(terrain_tile);
         stream.op(unused_unit_tile);
+        if (stream.get_error().empty() && !tiles.is_terrain_tile(terrain_tile)) {
+            out_error = fmt::format("The map has the terrain tile {}, which does not exist", terrain_tile);
+            return false;
+        }
     }
+    if (!stream.get_error().empty()) {
+        out_error = stream.get_error();
+        return false;
+    }
+    if (!stream.is_at_end()) {
+        out_error = fmt::format("The file is longer than a map of {} x {} tiles", width, height);
+        return false;
+    }
+    m_width  = width;
+    m_height = height;
+    m_map.assign(terrain_tiles.begin(), terrain_tiles.end());
+    return true;
 }
 
 void Map::write(Write_stream& stream) const

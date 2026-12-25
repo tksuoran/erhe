@@ -148,6 +148,7 @@ public:
     Receive_handler      m_receive_handler;
     Connected_handler    m_connected_handler;
     Disconnected_handler m_disconnected_handler;
+    Connection_limits    m_limits;
 
 private:
     void accept(const Poll_events& events)
@@ -155,6 +156,10 @@ private:
         std::optional<Socket> socket = m_listen_socket.post_poll_listen(events);
         if (!socket.has_value()) {
             return;
+        }
+        const std::string address = socket.value().get_address_string();
+        if (!has_room(address)) {
+            return; // closes the socket
         }
         const Connection_id id{++m_last_id};
         socket.value().set_receive_handler(
@@ -164,23 +169,52 @@ private:
                 }
             }
         );
-        const std::string address = socket.value().get_address_string();
         m_connections.push_back(Connection{.id = id, .socket = std::move(socket.value()), .address = address});
         report_connected(m_connections.back());
-        limit_handshakes();
+        limit_handshakes(address);
+    }
+
+    [[nodiscard]] static auto is_handshaking(const Connection& connection) -> bool
+    {
+        return connection.socket.get_state() == Connection_state::connecting;
+    }
+
+    // Those that are closing count too, since they hold their descriptor
+    [[nodiscard]] auto has_room(const std::string& address) const -> bool
+    {
+        std::size_t count         = 0;
+        std::size_t address_count = 0;
+        for (const Connection& connection : m_connections) {
+            if (!is_handshaking(connection) && (connection.socket.get_state() != Connection_state::closed)) {
+                ++count;
+                address_count += (connection.address == address) ? 1 : 0;
+            }
+        }
+        if ((count < m_limits.connections) && (address_count < m_limits.connections_per_address)) {
+            return true;
+        }
+        log_server->warn("Too many connections, {} of them from {}: one more from there is not taken", address_count, address);
+        return false;
     }
 
     // Who has the key or trusts the certificate is done in a few round trips, so the oldest one is the most likely stranger.
-    // The next poll() removes it.
-    void limit_handshakes()
+    // An address with too many loses its own, so that it does not take the places of others. The next poll() removes them.
+    void limit_handshakes(const std::string& new_address)
     {
-        const auto is_handshaking = [](const Connection& connection) -> bool {
-            return connection.socket.get_state() == Connection_state::connecting;
+        const auto is_from_address = [&new_address](const Connection& connection) -> bool {
+            return is_handshaking(connection) && (connection.address == new_address);
         };
-        if (std::count_if(m_connections.begin(), m_connections.end(), is_handshaking) <= static_cast<std::ptrdiff_t>(max_handshake_count)) {
+        drop_oldest(is_from_address, m_limits.handshakes_per_address);
+        drop_oldest(is_handshaking,  m_limits.handshakes);
+    }
+
+    template <typename Predicate>
+    void drop_oldest(const Predicate& predicate, const std::size_t max_count)
+    {
+        if (std::count_if(m_connections.begin(), m_connections.end(), predicate) <= static_cast<std::ptrdiff_t>(max_count)) {
             return;
         }
-        Connection& oldest = *std::find_if(m_connections.begin(), m_connections.end(), is_handshaking);
+        Connection& oldest = *std::find_if(m_connections.begin(), m_connections.end(), predicate);
         log_server->warn("Too many connections without a finished TLS handshake, dropping the one from {}", oldest.address);
         oldest.socket.close(Disconnect_reason::connect_failed);
     }
@@ -266,6 +300,11 @@ auto Server::listen(const char* address, const int port, const Shared_key& key) 
 void Server::set_connect_timeout(const int timeout_ms)
 {
     m_impl->m_listen_socket.set_connect_timeout(timeout_ms);
+}
+
+void Server::set_connection_limits(const Connection_limits& limits)
+{
+    m_impl->m_limits = limits;
 }
 
 auto Server::send(const Connection_id client, const std::span<const std::byte> message) -> Send_result

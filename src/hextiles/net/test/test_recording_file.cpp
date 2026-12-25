@@ -6,12 +6,14 @@
 #include "game_setup.hpp"
 #include "recording_file.hpp"
 #include "replay.hpp"
+#include "rule_helpers.hpp"
 #include "state_hash.hpp"
 
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -867,6 +869,174 @@ TEST_F(Recording_file_test, the_largest_battle_fits_a_line)
     const Recording_result result = read_recording_file(get_shared_tiles(), game.path);
     ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
     EXPECT_TRUE(result.recording->commands.back().events == command.events);
+}
+
+TEST_F(Recording_file_test, the_most_events_of_a_command_fit_a_line)
+{
+    Written_game     game{directory, 5};
+    Recorded_command command{.player = 0, .command = Resign_command{}};
+    const Tile_coordinate far_corner{-32768, -32768};
+    const Game_event      largest{
+        .type           = static_cast<Event_type >(event_type_count  - 1),
+        .cause          = static_cast<Event_cause>(event_cause_count - 1),
+        .player         = no_player,
+        .other_player   = no_player,
+        .unit           = std::numeric_limits<unit_id_t>::max(),
+        .unit_type      = 1000,
+        .location       = far_corner,
+        .other_location = far_corner,
+        .amount         = std::numeric_limits<int>::min(),
+        .seen_by        = std::numeric_limits<uint32_t>::max(),
+        .other_seen_by  = std::numeric_limits<uint32_t>::max()
+    };
+    command.events.assign(max_recording_event_count, largest);
+    const std::size_t count = game.recording.commands.size() + 1;
+    game.writer->write_command(get_tiles(), Game_state{}, count, command);
+    EXPECT_FALSE(game.writer->has_failed()) << game.writer->get_error();
+    const std::filesystem::path path = game.path;
+    game.close();
+    const Recording_result result = read_recording_file(get_shared_tiles(), path);
+    ASSERT_EQ(result.recording_status, Recording_status::ok) << result.message;
+    EXPECT_TRUE(result.recording->commands.back().events == command.events);
+    // The list looks behind the long line for the turn that the file has reached
+    EXPECT_EQ(read_recording_summary(get_shared_tiles(), path).recording_status, Recording_status::ok);
+
+    Written_game other{directory, 5};
+    command.events.push_back(largest);
+    other.writer->write_command(get_tiles(), Game_state{}, count, command);
+    EXPECT_TRUE(other.writer->has_failed());
+}
+
+TEST_F(Recording_file_test, the_list_finds_the_end_of_the_game_before_a_long_line)
+{
+    Written_game     game{directory, 5};
+    Game_state       state = make_random_game_state(1, 2, Start::with_city);
+    Recorded_command command{.player = 0, .command = End_round_command{}, .state_hash = 5};
+    state.turn = 77;
+    game.writer->write_command(get_tiles(), state, game.recording.commands.size() + 1, command);
+    Recorded_command large{.player = 0, .command = Resign_command{}};
+    large.events.assign(max_recording_event_count, Game_event{.type = Event_type::unit_destroyed, .player = 1, .unit = 5, .unit_type = 2});
+    game.writer->write_command(get_tiles(), state, game.recording.commands.size() + 2, large);
+    ASSERT_FALSE(game.writer->has_failed()) << game.writer->get_error();
+    const std::filesystem::path path = game.path;
+    game.close();
+    EXPECT_EQ(read_recording_summary(get_shared_tiles(), path).turn, 77);
+}
+
+TEST_F(Recording_file_test, a_resignation_in_a_large_game_fits_a_line)
+{
+    const Tiles& tiles         = get_tiles();
+    unit_t       aircraft_type = Unit_none;
+    for (unit_t type = 1; (type < static_cast<unit_t>(tiles.get_unit_type_count())) && (aircraft_type == Unit_none); ++type) {
+        aircraft_type = (is_aircraft(tiles.get_unit_type(type)) && (tiles.get_unit_type(type).fuel > 0)) ? type : Unit_none;
+    }
+    ASSERT_NE(aircraft_type, Unit_none);
+    Written_game game{directory, 5};
+    Game_state   state;
+    state.map  = make_map(160, 160, Terrain_default);
+    state.turn = 150;
+    for (int player = 0; player < 3; ++player) {
+        state.players.push_back(Player{.name = "Player " + std::to_string(player)});
+    }
+    // 10 units in a hex; those of player 1 are in the air with their last fuel
+    for (int i = 0; i < (3 * max_unit_count); ++i) {
+        const int       player      = i % 3;
+        const bool      is_airborne = (player == 1) && (i > 1); // the first unit stays, so that the game goes on
+        const unit_id_t id          = state.add_unit(
+            tiles, player, is_airborne ? aircraft_type : infantry_unit_type,
+            Tile_coordinate{static_cast<coordinate_t>(100 + (i / 30)), static_cast<coordinate_t>(100 + (10 * player))}
+        );
+        state.find_unit(id)->fuel = is_airborne ? 1 : 0;
+    }
+    Recorded_command command{.player = 0, .command = Resign_command{}};
+    ASSERT_EQ(execute(tiles, state, 0, Resign_command{}, command.events), Command_result::ok);
+    EXPECT_GE(command.events.size(), static_cast<std::size_t>(2 * max_unit_count));
+    game.writer->write_command(tiles, state, game.recording.commands.size() + 1, command);
+    EXPECT_FALSE(game.writer->has_failed()) << game.writer->get_error();
+    const std::filesystem::path path = game.path;
+    game.close();
+    const Recording_result result = read_recording_file(get_shared_tiles(), path);
+    EXPECT_EQ(result.recording_status, Recording_status::ok) << result.message;
+}
+
+TEST_F(Recording_file_test, the_writer_stops_at_the_size_that_a_reader_takes)
+{
+    Written_game                   game{directory, 5};
+    const std::vector<std::string> lines = split_lines(read_text(game.path));
+    ASSERT_GE(lines.size(), 2u);
+    std::string block;
+    while (block.size() < (4 * 1024 * 1024)) {
+        block += lines[1] + '\n';
+    }
+    for (std::uint64_t size = 0; size <= max_recording_file_size; size += block.size()) {
+        game.writer->write_lines(block);
+    }
+    EXPECT_TRUE(game.writer->has_failed());
+    const std::filesystem::path path = game.path;
+    game.close();
+    EXPECT_GT(std::filesystem::file_size(path), max_recording_file_size - block.size());
+    // Its bytes only: the commands of this file are no game, and there are many of them
+    std::string text;
+    EXPECT_EQ(read_recording_bytes(path, text).recording_status, Recording_status::ok);
+    EXPECT_EQ(text.back(), '\n');
+}
+
+TEST_F(Recording_file_test, the_writer_stops_at_the_commands_that_a_reader_takes)
+{
+    Written_game           game{directory, 5};
+    const Recorded_command command = game.recording.commands.back();
+    game.writer->write_command(get_tiles(), Game_state{}, max_recording_command_count, command);
+    EXPECT_FALSE(game.writer->has_failed());
+    game.writer->write_command(get_tiles(), Game_state{}, max_recording_command_count + 1, command);
+    EXPECT_TRUE(game.writer->has_failed());
+}
+
+TEST_F(Recorded_host, a_turn_has_a_limited_number_of_orders)
+{
+    ASSERT_NO_FATAL_FAILURE(open_host(directory));
+    ASSERT_NO_FATAL_FAILURE(join("Ann", Seat_kind::human));
+    ASSERT_NO_FATAL_FAILURE(join("Bob", Seat_kind::human));
+    ASSERT_NO_FATAL_FAILURE(start(make_random_game_map(Start::with_city), make_random_game_parameters(1, Start::with_city)));
+    std::vector<Command_result> results;
+    for (const std::unique_ptr<Client_session>& client : clients) {
+        client->set_result_handler([&results](const uint32_t, const Command_result result) -> void { results.push_back(result); });
+    }
+    const auto send_and_wait = [this, &results](Client_session& client, const Game_command& command, const int count) -> void {
+        for (int sent = 0; sent < count;) {
+            const std::size_t before = results.size();
+            const int         batch  = std::min(max_pending_commands, count - sent);
+            for (int i = 0; i < batch; ++i) {
+                ASSERT_NE(client.send_command(command), no_request);
+            }
+            sent += batch;
+            ASSERT_TRUE(poll_until([&results, before, batch]() -> bool { return results.size() == (before + static_cast<std::size_t>(batch)); }));
+        }
+    };
+    const auto find_city = [](const Client_session& client) -> unit_id_t {
+        for (const Unit& unit : client.get_view()->own_units) {
+            if (is_city(get_tiles(), unit)) {
+                return unit.id;
+            }
+        }
+        return no_unit_id;
+    };
+    const Rename_city_command rename{.city = find_city(*clients[0]), .name = "Oulu"};
+    ASSERT_NO_FATAL_FAILURE(send_and_wait(*clients[0], rename, max_turn_order_count));
+    EXPECT_EQ(std::count(results.begin(), results.end(), Command_result::ok), max_turn_order_count);
+    ASSERT_NO_FATAL_FAILURE(send_and_wait(*clients[0], rename, 1));
+    EXPECT_EQ(results.back(), Command_result::order_limit_reached);
+
+    // The turn can still be ended, and each turn has the whole number again
+    for (std::size_t player = 0; player < 2; ++player) {
+        ASSERT_TRUE(poll_until([this, player]() -> bool { return clients[player]->get_view()->current_player == static_cast<int>(player); }));
+        while (clients[player]->get_view()->current_player == static_cast<int>(player)) {
+            ASSERT_NO_FATAL_FAILURE(send_and_wait(*clients[player], End_round_command{}, 1));
+            ASSERT_EQ(results.back(), Command_result::ok);
+        }
+    }
+    ASSERT_TRUE(poll_until([this]() -> bool { return clients[0]->get_view()->current_player == 0; }));
+    ASSERT_NO_FATAL_FAILURE(send_and_wait(*clients[0], rename, 1));
+    EXPECT_EQ(results.back(), Command_result::ok);
 }
 
 } // namespace hextiles::test

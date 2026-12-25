@@ -2,9 +2,11 @@
 
 #include "definition_hash.hpp"
 #include "game_rules.hpp"
+#include "game_setup.hpp"
 #include "json_reader.hpp"
 #include "map.hpp"
 #include "name_text.hpp"
+#include "player_view.hpp"
 #include "protocol.hpp"
 #include "session_log.hpp"
 
@@ -33,7 +35,6 @@ constexpr std::size_t   summary_tail_size = 192 * 1024; // the list reads this m
 constexpr std::uint64_t max_notes_size    = 32 * 1024 * 1024; // of all players, with the escaped characters of JSON
 constexpr std::size_t   read_chunk_size   = 64 * 1024;
 constexpr int           max_parameter     = 1000;
-constexpr std::size_t   max_event_count   = 4096;       // of one command
 constexpr std::int64_t  max_started       = 4102444800; // year 2100
 
 enum class Open_result : unsigned int {
@@ -389,17 +390,17 @@ private:
     }
     Json_reader reader{json.at("parameters")};
     out_parameters.seed                  = reader.get_u64("seed");
-    out_parameters.coastal_city_count    = reader.get_integer("coastal_city_count",    0, max_parameter);
-    out_parameters.land_city_count       = reader.get_integer("land_city_count",       0, max_parameter);
-    out_parameters.minimum_city_distance = reader.get_integer("minimum_city_distance", 0, max_parameter);
-    out_parameters.starting_city_count   = reader.get_integer("starting_city_count",   0, max_parameter);
-    out_parameters.protection_turn_count = reader.get_integer("protection_turn_count", 0, max_parameter);
-    out_parameters.starting_technology   = reader.get_integer("starting_technology",   0, max_parameter);
-    out_parameters.technology_factor     = reader.get_integer("technology_factor",     0, max_parameter);
-    out_parameters.production_factor     = reader.get_integer("production_factor",     0, max_parameter);
-    out_parameters.max_turn_count        = reader.get_integer("max_turn_count",        0, highest_max_turn_count);
+    out_parameters.coastal_city_count    = reader.get_integer("coastal_city_count");
+    out_parameters.land_city_count       = reader.get_integer("land_city_count");
+    out_parameters.minimum_city_distance = reader.get_integer("minimum_city_distance");
+    out_parameters.starting_city_count   = reader.get_integer("starting_city_count");
+    out_parameters.protection_turn_count = reader.get_integer("protection_turn_count");
+    out_parameters.starting_technology   = reader.get_integer("starting_technology");
+    out_parameters.technology_factor     = reader.get_integer("technology_factor");
+    out_parameters.production_factor     = reader.get_integer("production_factor");
+    out_parameters.max_turn_count        = reader.get_integer("max_turn_count");
     out_parameters.enemy_health          = static_cast<Enemy_health>(reader.get_integer("enemy_health", 0, 1));
-    return reader.is_ok();
+    return reader.is_ok() && are_in_range(get_public_parameters(out_parameters));
 }
 
 [[nodiscard]] auto read_map_object(const Json& json, Map& out_map) -> bool
@@ -571,7 +572,7 @@ public:
                 return "it has a command that no player can give";
             }
             const Json& events = reader.get_array("events");
-            if (events.size() > max_event_count) {
+            if (events.size() > max_recording_event_count) {
                 return "it has too many events";
             }
             for (const Json& event_json : events) {
@@ -634,7 +635,7 @@ public:
             }
             static_cast<void>(reader.get_integer("winner", no_player, player_count - 1));
             const std::uint64_t count = reader.get_u64("commands");
-            static_cast<void>(reader.get_integer("turn", 0, max_parameter * 100));
+            static_cast<void>(reader.get_integer("turn", 0, highest_turn));
             static_cast<void>(read_win_reason(reader));
             if (!reader.is_ok() || (count != recording.commands.size())) {
                 return "it is no valid end of the game";
@@ -652,7 +653,7 @@ private:
     {
         Json_reader reader{json};
         const std::uint64_t position = reader.get_u64("position");
-        static_cast<void>(reader.get_integer("turn", 0, max_parameter * 100));
+        static_cast<void>(reader.get_integer("turn", 0, highest_turn));
         static_cast<void>(reader.get_u64("hash"));
         const Json& players = reader.get_array("players");
         if (!reader.is_ok() || (position != recording.commands.size()) || (players.size() > static_cast<std::size_t>(max_player_count))) {
@@ -705,7 +706,7 @@ private:
 }
 
 enum class Tail_content : unsigned int {
-    texts_only = 0, // notes and messages: the end of the game can be before them
+    texts_only = 0, // notes and messages, or no whole line: the end of the game can be before them
     other
 };
 
@@ -731,7 +732,7 @@ enum class Tail_content : unsigned int {
         if (type == "end") {
             Json_reader end_reader{line_json};
             summary.winner      = end_reader.get_integer("winner", no_player, static_cast<int>(summary.players.size()) - 1);
-            summary.turn        = end_reader.get_integer("turn", 0, max_parameter * 100);
+            summary.turn        = end_reader.get_integer("turn", 0, highest_turn);
             summary.win_reason  = read_win_reason(end_reader);
             summary.is_finished = end_reader.is_ok();
             if (!summary.is_finished) {
@@ -741,7 +742,7 @@ enum class Tail_content : unsigned int {
         }
         if (type == "turn_end") {
             Json_reader turn_reader{line_json};
-            summary.turn = turn_reader.get_integer("turn", 0, max_parameter * 100);
+            summary.turn = turn_reader.get_integer("turn", 0, highest_turn);
             break;
         }
     }
@@ -935,7 +936,8 @@ namespace {
         return summary;
     }
 
-    // The last lines tell how far the game went. Only notes and messages follow the end of a game, so a tail of them is read again longer.
+    // The last lines tell how far the game went. Only notes and messages follow the end of a game, so a tail of them is
+    // read again longer; also one that is all inside of one line.
     std::string tail;
     for (std::uint64_t tail_size = summary_tail_size;; tail_size *= 4) {
         const std::uint64_t tail_start = std::max<std::uint64_t>(header_size, (summary.file_size > tail_size) ? (summary.file_size - tail_size) : 0u);
@@ -952,10 +954,9 @@ namespace {
         }
         std::size_t end = tail.rfind('\n');
         end = (end == std::string::npos) ? begin : (end + 1); // the last line is cut when it has no line feed
-        const std::string_view lines      = std::string_view{tail}.substr(begin, end - begin);
-        const bool             has_lines  = !lines.empty(); // none: a line longer than any that a game writes
+        const std::string_view lines       = std::string_view{tail}.substr(begin, end - begin);
         const bool             is_at_limit = (tail_start == header_size) || (tail_size >= max_notes_size);
-        if ((read_last_lines(lines, summary) == Tail_content::other) || !has_lines || is_at_limit) {
+        if ((read_last_lines(lines, summary) == Tail_content::other) || is_at_limit) {
             break;
         }
     }
@@ -1087,29 +1088,43 @@ auto Recording_writer::open(
 
 void Recording_writer::write_lines(const std::string_view lines)
 {
-    std::string error;
-    if (m_error.empty() && m_file && !m_file->write_all(lines, error)) {
-        m_error = fmt::format("The file {} cannot be written: {}", m_path.string(), error);
-    }
+    write_bytes(lines);
 }
 
 void Recording_writer::write_line(const std::string& line, const std::size_t limit)
 {
+    if (m_error.empty() && (line.size() > limit)) {
+        m_error = fmt::format("A line of {} bytes is longer than the {} that a recording takes", line.size(), limit);
+    }
+    write_bytes(line);
+}
+
+void Recording_writer::write_bytes(const std::string_view bytes)
+{
     if (!m_error.empty() || !m_file) {
         return;
     }
-    if (line.size() > limit) {
-        m_error = fmt::format("A line of {} bytes is longer than the {} that a recording takes", line.size(), limit);
+    if ((m_size + bytes.size()) > max_recording_file_size) {
+        m_error = fmt::format("The file {} is full: a recording has at most {} bytes. It ends here and can be opened", m_path.string(), max_recording_file_size);
         return;
     }
     std::string error;
-    if (!m_file->write_all(line, error)) {
+    if (!m_file->write_all(bytes, error)) {
         m_error = fmt::format("The file {} cannot be written: {}", m_path.string(), error);
+        return;
     }
+    m_size += bytes.size();
 }
 
 void Recording_writer::write_command(const Tiles& tiles, const Game_state& state, const std::size_t command_count, const Recorded_command& command)
 {
+    if (m_error.empty() && ((command_count > max_recording_command_count) || (command.events.size() > max_recording_event_count))) {
+        m_error = fmt::format(
+            "Command {} with {} events is more than a recording takes: {} commands with {} events each",
+            command_count, command.events.size(), max_recording_command_count, max_recording_event_count
+        );
+        return;
+    }
     Json events = Json::array();
     for (const Game_event& event : command.events) {
         events.push_back(event_to_json(event));

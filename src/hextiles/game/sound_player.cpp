@@ -69,7 +69,7 @@ auto c_str(const Sound_state state) -> const char*
     }
 }
 
-// All use of the mixer is under the mutex: the device thread reads what the main thread starts and stops
+// The mutex guards what the mixer plays. The device thread waits for it, so nothing is made, freed or logged under it.
 class Sound_player::Engine
 {
 public:
@@ -132,20 +132,17 @@ public:
 
     void start_loop(const Sound& sound)
     {
-        const std::lock_guard<std::mutex> lock{m_mutex};
         fade_out(m_loop);
         m_loop = start(sound, Sample_end::loop);
     }
 
     void stop_loop()
     {
-        const std::lock_guard<std::mutex> lock{m_mutex};
         fade_out(m_loop);
     }
 
     void start_explosion(const std::size_t slot, const Sound& sound)
     {
-        const std::lock_guard<std::mutex> lock{m_mutex};
         fade_out(m_explosions[slot]);
         m_explosions[slot] = start(sound, Sample_end::stop);
     }
@@ -244,6 +241,7 @@ private:
     void fade_out(Voice*& voice)
     {
         if (voice != nullptr) {
+            const std::lock_guard<std::mutex> lock{m_mutex};
             ma_sound_set_fade_in_pcm_frames    (&voice->sound, -1.0f, 0.0f, get_frames(fade_ms)); // from its volume now
             ma_sound_set_stop_time_in_pcm_frames(&voice->sound, ma_engine_get_time(&m_mixer) + get_frames(stop_ms));
             voice = nullptr;
@@ -257,13 +255,19 @@ private:
             return (&voice == m_loop) || (std::find(m_explosions.begin(), m_explosions.end(), &voice) != m_explosions.end());
         };
         Voice* taken = nullptr;
-        for (Voice& voice : m_voices) {
-            if (!voice.is_made || (ma_sound_is_playing(&voice.sound) == MA_FALSE)) {
-                taken = &voice;
-                break;
+        {
+            const std::lock_guard<std::mutex> lock{m_mutex};
+            for (Voice& voice : m_voices) {
+                if (!voice.is_made || (ma_sound_is_playing(&voice.sound) == MA_FALSE)) {
+                    taken = &voice;
+                    break;
+                }
+                if (!is_held(voice)) {
+                    taken = &voice;
+                }
             }
-            if (!is_held(voice)) {
-                taken = &voice;
+            if (taken->is_made) {
+                ma_node_detach_output_bus(&taken->sound, 0); // the device thread can not reach it from now on
             }
         }
         std::replace(m_explosions.begin(), m_explosions.end(), taken, static_cast<Voice*>(nullptr));
@@ -285,7 +289,7 @@ private:
         config.vtable = &source_functions;
         ma_data_source_init(&config, &voice.source.base);
         const ma_result result = ma_sound_init_from_data_source(
-            &m_mixer, &voice.source.base, MA_SOUND_FLAG_NO_SPATIALIZATION | MA_SOUND_FLAG_NO_PITCH, nullptr, &voice.sound
+            &m_mixer, &voice.source.base, MA_SOUND_FLAG_NO_SPATIALIZATION | MA_SOUND_FLAG_NO_PITCH | MA_SOUND_FLAG_NO_DEFAULT_ATTACHMENT, nullptr, &voice.sound
         );
         if (result != MA_SUCCESS) {
             ma_data_source_uninit(&voice.source.base);
@@ -295,7 +299,9 @@ private:
         voice.is_made = true;
         ma_sound_set_volume            (&voice.sound, voice_volume);
         ma_sound_set_fade_in_pcm_frames(&voice.sound, 0.0f, 1.0f, get_frames(fade_ms));
-        ma_sound_start                 (&voice.sound);
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        ma_node_attach_output_bus(&voice.sound, 0, ma_engine_get_endpoint(&m_mixer), 0); // has the same channels: can not fail
+        ma_sound_start           (&voice.sound);
         return &voice;
     }
 

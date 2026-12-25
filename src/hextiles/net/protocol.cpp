@@ -661,7 +661,7 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
     } else if (type == "result") {
         message = Result_message{
             .request = reader.get_u32("request"),
-            .result  = static_cast<Command_result>(reader.get_integer("result", 0, static_cast<int>(Command_result::game_over)))
+            .result  = static_cast<Command_result>(reader.get_integer("result", 0, static_cast<int>(Command_result::order_limit_reached)))
         };
     } else if (type == "messages") {
         message = Player_messages_message{.messages = read_list(reader, "messages", read_player_message, max_resent_messages)};

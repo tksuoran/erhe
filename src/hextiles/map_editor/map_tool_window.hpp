@@ -46,6 +46,7 @@ private:
     Menu_window&   m_menu_window;
     Tile_renderer& m_tile_renderer;
     Tiles&         m_tiles;
+    std::string    m_load_error;
     std::string    m_save_error;
 };
 
