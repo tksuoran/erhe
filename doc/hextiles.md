@@ -299,6 +299,16 @@ and a forest closes where a part of it was cleared. Only shapes change there, so
 The client checks what the host sends as the host checks its clients: `apply_view_update()` refuses an update after which
 the rules could not run on the view, such as a carried unit without its carrier, and the client ends the connection.
 
+Every number in a message of the host has a range, and every list a highest count. A value out of range is never moved into it: the message is invalid, and the client ends the connection as `Session_end::bad_host`.
+The ranges come from the rules and from the definitions of the game that is played, so a new rule or limit that lets a host send more has to change them:
+
+- `are_in_range()` and `are_valid()` (`core/game_setup.hpp`) are the one list for `Public_parameters`. `create_game()` and the start of a game use `are_valid()`. A lobby is only `are_in_range()`, since the host
+  can still change values that do not fit together; `Host_session::set_game()` refuses parameters out of range, so no lobby has them.
+- `apply_view_update()` checks the view: the amount of each `Event_type` (`get_amount_range()`), the damage of a strike (`max_strike_result`), hit points (only a city can be below 1, rule R9), the technology and the production
+  progress by the turn, the units of each player (`max_unit_count`) and in each hex (`max_stack_size`, without cargo). A view has at most `max_view_event_count` events, which is what the host keeps for a player who is away.
+- `net/protocol.cpp` checks what needs no view, such as the token, the size of the map and the length of a list of messages; `Client_session` checks that the numbers of messages rise and end at what all players can send.
+- No rule limits the turn or the hit points of a city that is attacked again and again. `highest_turn` and `lowest_hit_points` (`core/types.hpp`) keep the arithmetic with them within an `int`.
+
 Joining and rejoining send the hash of the definitions that the client has. When the game of the host has others, the host sends their texts
 (`Definitions_message`) before the welcome, or before the start of the game after a rejoin, and the client plays with them ("Definitions").
 

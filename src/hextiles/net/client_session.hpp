@@ -124,6 +124,7 @@ private:
     [[nodiscard]] auto handle(const Refusal_message&    message) -> bool;
     [[nodiscard]] auto handle(const Player_messages_message& message) -> bool;
     [[nodiscard]] auto handle(const Message_result_message&  message) -> bool;
+    [[nodiscard]] auto has_next_numbers(std::span<const Player_message> messages) const -> bool;
 
     erhe::net::Client     m_client;
     std::string           m_player_name;

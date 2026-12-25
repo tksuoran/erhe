@@ -151,7 +151,7 @@ private:
         erhe::net::Connection_id connection    {erhe::net::Connection_id::none}; // none: the host, or a player who is away
         std::string              token;                                          // to come back with; empty for the host
         Player_view              view;                                           // what the player has now
-        std::vector<Known_event> new_events;                                     // not yet in the view, at most max_new_event_count
+        std::vector<Known_event> new_events;                                     // not yet in the view, at most max_view_event_count
         bool                     update_pending{false};
         int                      note_count{0};
         int                      message_count      {0}; // written in the game (rule R20)

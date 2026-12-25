@@ -20,8 +20,7 @@ namespace hextiles {
 namespace {
 
 constexpr int         host_player          = 0;   // in the player role
-constexpr std::size_t token_word_count     = 8;   // of 32 bits
-constexpr std::size_t max_new_event_count  = 256; // the newest, for a player who is away or reads slowly
+constexpr std::size_t token_word_count     = token_length / 8; // of 32 bits
 constexpr int         max_messages_in_poll = 2 * max_pending_commands;
 
 // Not from the generator of the game, whose numbers players see as results
@@ -220,6 +219,10 @@ auto Host_session::set_game(const Map& map, const Game_parameters& parameters) -
     }
     if (m_is_continued) {
         return Host_result::game_goes_on;
+    }
+    if (!are_in_range(get_public_parameters(parameters))) { // no client takes a lobby with them
+        m_setup_result = Setup_result::bad_parameters;
+        return Host_result::setup_failed;
     }
     m_map              = map;
     m_parameters       = parameters;
@@ -1060,7 +1063,7 @@ void Host_session::drop_old_strikes(std::vector<Known_event>& events)
     std::size_t strike_count = 0;
     for (std::vector<Known_event>::reverse_iterator event = events.rbegin(); event != events.rend(); ++event) {
         strike_count += event->strikes.size();
-        if (strike_count > static_cast<std::size_t>(max_strike_count)) {
+        if (strike_count > max_view_strike_count) {
             event->participants.clear();
             event->strikes     .clear();
         }
@@ -1077,8 +1080,8 @@ void Host_session::add_events()
                 new_events.push_back(known_event.value());
             }
         }
-        if (new_events.size() > max_new_event_count) {
-            new_events.erase(new_events.begin(), new_events.end() - static_cast<std::ptrdiff_t>(max_new_event_count));
+        if (new_events.size() > max_view_event_count) {
+            new_events.erase(new_events.begin(), new_events.end() - static_cast<std::ptrdiff_t>(max_view_event_count));
         }
         drop_old_strikes(new_events);
     }

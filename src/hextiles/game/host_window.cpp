@@ -506,6 +506,9 @@ void Host_window::update_game()
 {
     if (is_lobby_open()) {
         m_host_result = m_game.get_host_session()->set_game(get_map(), m_parameters); // calls on_lobby_changed()
+        if (m_host_result != Host_result::ok) {
+            update_layout(); // tells why, and disables Start
+        }
     } else {
         update_layout();
     }

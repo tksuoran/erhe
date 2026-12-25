@@ -120,4 +120,25 @@ TEST_F(Lobby, a_session_can_be_used_again)
     expect_players({"Host", "Ann"});
 }
 
+TEST_F(Lobby, parameters_out_of_range_do_not_reach_the_players)
+{
+    join("Ann");
+    const Map       map        = make_random_game_map(Start::with_city);
+    Game_parameters parameters = make_random_game_parameters(1, Start::with_city);
+    ASSERT_EQ(host.set_game(map, parameters), Host_result::ok);
+    const Lobby_state lobby = host.get_lobby();
+    parameters.minimum_city_distance = Map::max_tile_count + 1;
+    EXPECT_EQ(host.set_game(map, parameters), Host_result::setup_failed);
+    EXPECT_EQ(host.get_setup_result(), Setup_result::bad_parameters);
+    EXPECT_TRUE(host.get_lobby() == lobby);
+
+    // In range and not possible together: the players see them, and the game does not start
+    parameters.minimum_city_distance = 4;
+    parameters.max_turn_count        = parameters.protection_turn_count;
+    EXPECT_EQ(host.set_game(map, parameters), Host_result::ok);
+    EXPECT_TRUE(poll_until([this]() -> bool { return clients[0]->get_lobby() == host.get_lobby(); }));
+    EXPECT_EQ(host.start_game(), Host_result::setup_failed);
+    EXPECT_EQ(clients[0]->get_session_state(), Session_state::lobby);
+}
+
 } // namespace hextiles::test

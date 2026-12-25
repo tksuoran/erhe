@@ -23,7 +23,6 @@ using json = nlohmann::json;
 
 constexpr int max_value             = 1000; // of what has no lower limit
 constexpr int max_hit_points        = 250;  // the battle oracle has a probability for each
-constexpr int max_strike_result     = 2000; // the same; it also keeps the numerators of Strike_values in the range of int
 constexpr int max_range             = 32;   // in hexes
 constexpr int max_modifier          = 100;  // ten times as strong
 constexpr int max_shot_count        = 50;   // in a turn

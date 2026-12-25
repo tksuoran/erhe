@@ -11,6 +11,7 @@
 namespace hextiles {
 
 class Map;
+class Public_parameters;
 class Tiles;
 
 enum class Setup_result : unsigned int {
@@ -22,6 +23,12 @@ enum class Setup_result : unsigned int {
 };
 
 [[nodiscard]] auto c_str(Setup_result result) -> const char*;
+
+// The one list of the ranges of the parameters, for the setup of a game and for what a host sends
+[[nodiscard]] auto are_in_range(const Public_parameters& parameters) -> bool;
+
+// In range and possible together; a game has no others
+[[nodiscard]] auto are_valid(const Public_parameters& parameters) -> bool;
 
 // Where the cities of a new game are
 class City_layout

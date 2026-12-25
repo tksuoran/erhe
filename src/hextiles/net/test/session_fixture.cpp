@@ -71,6 +71,16 @@ auto Raw_client::get_refusal() const -> std::optional<Refusal_reason>
     return std::get<Refusal_message>(message.value()).reason;
 }
 
+auto make_test_token() -> std::string
+{
+    return std::string(token_length, 'a');
+}
+
+auto make_test_parameters() -> Public_parameters
+{
+    return get_public_parameters(Game_parameters{});
+}
+
 auto make_join(const std::string& name, const Seat_kind kind) -> Join_message
 {
     return Join_message{.definition_hash = get_definition_hash(get_tiles()), .name = name, .kind = kind};

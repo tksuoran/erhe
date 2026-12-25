@@ -409,6 +409,20 @@ auto Client_session::handle(const Result_message& message) -> bool
     return true;
 }
 
+// Rising, so that m_messages never has more than all players can send in a game
+auto Client_session::has_next_numbers(const std::span<const Player_message> messages) const -> bool
+{
+    const int highest_number = max_game_message_count * static_cast<int>(m_view.players.size());
+    int       last_number    = m_messages.empty() ? 0 : m_messages.back().number;
+    for (const Player_message& entry : messages) {
+        if ((entry.number <= last_number) || (entry.number > highest_number)) {
+            return false;
+        }
+        last_number = entry.number;
+    }
+    return true;
+}
+
 auto Client_session::handle(const Player_messages_message& message) -> bool
 {
     const int  player_count = static_cast<int>(m_view.players.size());
@@ -420,7 +434,7 @@ auto Client_session::handle(const Player_messages_message& message) -> bool
             return (entry.sender < player_count) && (entry.receiver < player_count) && is_mine;
         }
     );
-    if ((m_session_state != Session_state::playing) || !are_valid) {
+    if ((m_session_state != Session_state::playing) || !are_valid || !has_next_numbers(message.messages)) {
         return false;
     }
     for (const Player_message& entry : message.messages) {

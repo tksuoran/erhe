@@ -31,7 +31,7 @@ public:
     void set_connected_handler   (Connected_handler    handler);
     void set_disconnected_handler(Disconnected_handler handler);
 
-    // For each address of the server, and again for the TLS handshake; 10 seconds by default
+    // For each address of the server, again for the TLS handshake, and for closing after disconnect(); 10 seconds by default
     void set_connect_timeout(int timeout_ms);
 
     // Starts connecting, and closes the current connection; false when it could not start

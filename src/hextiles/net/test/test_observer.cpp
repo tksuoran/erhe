@@ -69,14 +69,16 @@ protected:
         );
     }
 
-    void play_bots(const int bot_count)
+    void play_bots(const int bot_count, const Enemy_health enemy_health = Enemy_health::hidden)
     {
         for (int i = 0; i < bot_count; ++i) {
             bots.push_back(std::make_unique<Bot_player>(get_shared_tiles(), uint64_t{7}));
             ASSERT_TRUE(bots.back()->connect("127.0.0.1", port, "Bot " + std::to_string(i)));
             ASSERT_TRUE(poll_bots_until([this]() -> bool { return bots.back()->get_session().get_session_state() == Session_state::lobby; }));
         }
-        ASSERT_EQ(host.set_game(make_random_game_map(Start::with_city), make_bot_parameters(1, bot_count)), Host_result::ok);
+        Game_parameters parameters = make_bot_parameters(1, bot_count);
+        parameters.enemy_health = enemy_health;
+        ASSERT_EQ(host.set_game(make_random_game_map(Start::with_city), parameters), Host_result::ok);
         ASSERT_EQ(host.start_game(), Host_result::ok);
         const std::shared_ptr<const Game_recording> recording = host.get_live_recording();
         ASSERT_NE(recording, nullptr);
@@ -126,6 +128,12 @@ protected:
 TEST_F(Observer, two_bots_play_to_a_winner_and_the_recording_replays)
 {
     play_bots(2);
+}
+
+// The clients check the hit points of every enemy in sight (apply_view_update())
+TEST_F(Observer, two_bots_that_see_the_health_of_enemies_play_to_a_winner_and_the_recording_replays)
+{
+    play_bots(2, Enemy_health::shown);
 }
 
 TEST_F(Observer, four_bots_play_to_a_winner_and_the_recording_replays)

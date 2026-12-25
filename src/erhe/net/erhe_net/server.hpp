@@ -36,7 +36,7 @@ public:
     void set_connected_handler   (Connected_handler    handler);
     void set_disconnected_handler(Disconnected_handler handler);
 
-    // For the TLS handshake of a client; 10 seconds by default, set it before listen()
+    // For the TLS handshake of a client and for closing after disconnect(); 10 seconds by default, set it before listen()
     void set_connect_timeout(int timeout_ms);
 
     // "::" takes IPv6 and IPv4 clients, "0.0.0.0" IPv4 clients only

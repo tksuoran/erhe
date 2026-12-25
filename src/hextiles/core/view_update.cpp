@@ -2,6 +2,7 @@
 
 #include "building.hpp"
 #include "combat.hpp"
+#include "definitions.hpp"
 #include "name_text.hpp"
 #include "tile_shape.hpp"
 #include "tiles.hpp"
@@ -13,7 +14,17 @@ namespace hextiles {
 
 namespace {
 
-constexpr int open_limit = 1'000'000'000; // for values that the rules do not limit; leaves room to calculate
+// Everyone in one hex strikes a city in every round (rule R8), also one without hit points while it is defended (rule R9)
+constexpr int max_city_damage = battle_round_count * max_stack_size * max_strike_result;
+
+class Value_range
+{
+public:
+    [[nodiscard]] auto contains(const int value) const -> bool { return (value >= min_value) && (value <= max_value); }
+
+    int min_value{0};
+    int max_value{0};
+};
 
 // Both lists are in the order of the ids
 template <typename T>
@@ -92,11 +103,6 @@ public:
         return (type >= 0) && (type < static_cast<unit_t>(tiles.get_unit_type_count()));
     }
 
-    [[nodiscard]] auto is_terrain_type(const int type) const -> bool
-    {
-        return is_within(type, 0, static_cast<int>(tiles.get_terrain_type_count()) - 1);
-    }
-
     [[nodiscard]] auto is_valid_mode(const unit_t type, const Unit_mode mode) const -> bool
     {
         return (mode == Unit_mode::normal) || has_low_mode(tiles.get_unit_type(type));
@@ -105,6 +111,12 @@ public:
     [[nodiscard]] static auto is_within(const int value, const int min_value, const int max_value) -> bool
     {
         return (value >= min_value) && (value <= max_value);
+    }
+
+    // Rule R9: only a city stays when it has no hit points left
+    [[nodiscard]] static auto has_valid_hit_points(const int hit_points, const Unit_type& unit_type) -> bool
+    {
+        return is_within(hit_points, (unit_type.city_size > 0) ? lowest_hit_points : 1, unit_type.hit_points);
     }
 
     [[nodiscard]] auto is_valid(const Unit& unit) const -> bool
@@ -119,7 +131,8 @@ public:
             is_valid_mode(unit.type, unit.mode) &&
             ((unit.mode == Unit_mode::normal) || (unit.carrier == no_unit_id)) &&
             has_valid_building(unit) &&
-            has_valid_condition(unit, tiles.get_unit_type(unit.type));
+            has_valid_condition(unit, tiles.get_unit_type(unit.type)) &&
+            is_within(unit.production_progress, 0, turn); // a city makes 1 in each turn
     }
 
     [[nodiscard]] auto has_valid_building(const Unit& unit) const -> bool
@@ -139,15 +152,14 @@ public:
     {
         return
             is_within(unit.experience,          0,           max_experience) &&
-            is_within(unit.hit_points,          -open_limit, unit_type.hit_points) && // a defended city can be below 0
+            has_valid_hit_points(unit.hit_points, unit_type) &&
             is_within(unit.terrain_defense,     0,           unit_type.terrain_defense) &&
             is_within(unit.fuel,                0,           unit_type.fuel) &&
             is_within(unit.move_points,         0,           get_mode_values(unit_type, unit.mode).move_points) &&
             is_within(unit.ammunition,          0,           unit_type.ranged_attack_ammo) &&
             is_within(unit.shots_fired,         0,           unit_type.ranged_attack_count_per_turn) &&
             is_within(unit.cargo_used,          0,           unit_type.cargo_space) &&
-            is_within(unit.loading_count,       0,           unit_type.cargo_load_count_per_turn) &&
-            is_within(unit.production_progress, 0,           open_limit);
+            is_within(unit.loading_count,       0,           unit_type.cargo_load_count_per_turn);
     }
 
     [[nodiscard]] auto is_valid(const Enemy_unit& unit) const -> bool
@@ -159,8 +171,27 @@ public:
             is_unit_type(unit.type) &&
             is_valid_mode(unit.type, unit.mode) &&
             (unit.hit_points.has_value() == (view.parameters.enemy_health == Enemy_health::shown)) &&
-            (!unit.hit_points.has_value() || is_within(unit.hit_points.value(), -open_limit, tiles.get_unit_type(unit.type).hit_points)) &&
+            (!unit.hit_points.has_value() || has_valid_hit_points(unit.hit_points.value(), tiles.get_unit_type(unit.type))) &&
             is_on_map(unit.location);
+    }
+
+    // Of Known_event::amount, for a valid unit type; without a default, so that a new type has to be added here
+    [[nodiscard]] auto get_amount_range(const Event_type type, const Unit_type& unit_type) const -> Value_range
+    {
+        switch (type) {
+            case Event_type::attack:              return {};
+            case Event_type::unit_damaged:        return {0, (unit_type.city_size > 0) ? max_city_damage : (unit_type.hit_points - 1)}; // it is told of those that are left
+            case Event_type::unit_destroyed:      return {};
+            case Event_type::city_captured:       return {};
+            case Event_type::production_finished: return {};
+            case Event_type::player_eliminated:   return {};
+            case Event_type::game_won:            return {};
+            case Event_type::ranged_attack:       return {};
+            case Event_type::building_finished:   return {1, building_count};
+            case Event_type::building_ended:      return {1, building_count};
+            case Event_type::terrain_damaged:     return {0, static_cast<int>(tiles.get_terrain_type_count()) - 1};
+        }
+        return {};
     }
 
     [[nodiscard]] auto is_valid(const Known_event& event) const -> bool
@@ -170,9 +201,10 @@ public:
         const bool is_unseen_shot   = (event.type == Event_type::terrain_damaged) && (event.player == no_player) && (event.unit == no_unit_id);
         return
             (is_player(event.player) || is_unseen_attack || is_unseen_shot) &&
-            ((event.type != Event_type::terrain_damaged) || (event.location.has_value() && is_terrain_type(event.amount))) &&
+            ((event.type != Event_type::terrain_damaged) || event.location.has_value()) &&
             is_player_or_none(event.other_player) &&
             is_unit_type(event.unit_type) &&
+            get_amount_range(event.type, tiles.get_unit_type(event.unit_type)).contains(event.amount) &&
             (!event.location.has_value() || is_on_map(event.location.value())) &&
             (!event.other_location.has_value() || is_on_map(event.other_location.value())) &&
             has_valid_battle(event);
@@ -196,7 +228,7 @@ public:
             if (
                 !is_within(strike.target,  0,                  participant_count - 1) ||
                 !is_within(strike.striker, unseen_participant, participant_count - 1) ||
-                !is_within(strike.damage,  unknown_damage,     open_limit)
+                !is_within(strike.damage,  unknown_damage,     max_strike_result)
             ) {
                 return false;
             }
@@ -207,6 +239,28 @@ public:
             (event.strikes.size() <= static_cast<std::size_t>(max_strike_count)) &&
             std::all_of(event.participants.begin(), event.participants.end(), is_valid_participant) &&
             std::all_of(event.strikes     .begin(), event.strikes     .end(), is_valid_strike);
+    }
+
+    // make_view_update() names each hex, unit and place once
+    [[nodiscard]] auto has_valid_sizes(const View_update& update) const -> bool
+    {
+        const std::size_t hex_count    = view.known_terrain.known.size();
+        std::size_t       strike_count = 0;
+        for (const Known_event& event : update.events) {
+            strike_count += event.strikes.size();
+        }
+        return
+            (update.terrain            .size() <= hex_count) &&
+            (update.shown              .size() <= hex_count) &&
+            (update.hidden             .size() <= hex_count) &&
+            (update.own_units          .size() <= static_cast<std::size_t>(max_unit_count)) &&
+            (update.enemy_units        .size() <= (static_cast<std::size_t>(max_unit_count) * view.players.size())) &&
+            (update.removed_own_units  .size() <= view.own_units  .size()) &&
+            (update.removed_enemy_units.size() <= view.enemy_units.size()) &&
+            (update.eliminated_players .size() <= view.players    .size()) &&
+            (update.city_names         .size() <= static_cast<std::size_t>(max_city_count)) &&
+            (update.events             .size() <= max_view_event_count) &&
+            (strike_count                      <= max_view_strike_count);
     }
 
     // All of them with the winner, and none before
@@ -266,6 +320,7 @@ public:
 
     const Tiles&       tiles;
     const Player_view& view;
+    int                turn; // of the update
 };
 
 // What the units must have in common after an update; each is valid by itself, and the lists are in the order of the ids
@@ -276,11 +331,49 @@ public:
     {
         return
             (own_units.size() <= static_cast<std::size_t>(max_unit_count)) &&
+            has_valid_enemy_counts() &&
+            has_valid_stacks() &&
             std::all_of(own_units  .begin(), own_units  .end(), [this](const Unit&       unit) -> bool { return has_valid_carrier(unit); }) &&
             std::all_of(enemy_units.begin(), enemy_units.end(), [this](const Enemy_unit& unit) -> bool { return is_apart(unit); });
     }
 
 private:
+    [[nodiscard]] auto has_valid_enemy_counts() const -> bool
+    {
+        for (int player = 0; player < player_count; ++player) {
+            const std::ptrdiff_t count = std::count_if(
+                enemy_units.begin(), enemy_units.end(), [player](const Enemy_unit& unit) -> bool { return unit.player == player; }
+            );
+            if (count > max_unit_count) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Cargo is not in the way of anyone, and the cargo of an enemy is not seen
+    [[nodiscard]] auto has_valid_stacks() const -> bool
+    {
+        std::vector<Tile_coordinate> locations;
+        locations.reserve(own_units.size() + enemy_units.size());
+        for (const Unit& unit : own_units) {
+            if (unit.carrier == no_unit_id) {
+                locations.push_back(unit.location);
+            }
+        }
+        for (const Enemy_unit& unit : enemy_units) {
+            locations.push_back(unit.location);
+        }
+        std::sort(locations.begin(), locations.end(), is_location_before);
+        constexpr std::size_t stack_size = static_cast<std::size_t>(max_stack_size);
+        for (std::size_t i = stack_size; i < locations.size(); ++i) {
+            if (locations[i] == locations[i - stack_size]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     [[nodiscard]] auto find_own(const unit_id_t id) const -> const Unit*
     {
         const std::vector<Unit>::const_iterator i = find_position(own_units, id);
@@ -327,6 +420,7 @@ public:
     const Tiles&                   tiles;
     const std::vector<Unit>&       own_units;
     const std::vector<Enemy_unit>& enemy_units;
+    int                            player_count;
 };
 
 }
@@ -400,9 +494,11 @@ auto make_view_update(const Player_view& before, const Player_view& after, View_
 
 auto apply_view_update(const Tiles& tiles, const View_update& update, Player_view& view) -> View_update_result
 {
-    const Update_check check{.tiles = tiles, .view = view};
+    const Update_check check{.tiles = tiles, .view = view, .turn = update.turn};
     const bool is_valid =
-        Update_check::is_within(update.turn,  1, open_limit) &&
+        check.has_valid_sizes(update) &&
+        Update_check::is_within(update.turn,       1, highest_turn) &&
+        Update_check::is_within(update.technology, 0, view.parameters.starting_technology + update.turn) && // 1 more for each turn that the player ended
         check.is_player(update.current_player) &&
         check.is_player_or_none(update.winner) &&
         check.has_valid_counts(update) &&
@@ -435,7 +531,7 @@ auto apply_view_update(const Tiles& tiles, const View_update& update, Player_vie
     std::vector<Enemy_unit> enemy_units = view.enemy_units;
     change_units(own_units,   update.own_units,   update.removed_own_units);
     change_units(enemy_units, update.enemy_units, update.removed_enemy_units);
-    const Unit_list_check list_check{.tiles = tiles, .own_units = own_units, .enemy_units = enemy_units};
+    const Unit_list_check list_check{.tiles = tiles, .own_units = own_units, .enemy_units = enemy_units, .player_count = static_cast<int>(view.players.size())};
     if (!list_check.is_valid()) {
         return View_update_result::does_not_fit;
     }

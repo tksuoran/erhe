@@ -65,7 +65,7 @@ void Enemy_memory::add_damage(const Player_view& view)
         }
         const std::map<unit_id_t, Enemy_note>::iterator i = m_notes.find(event.unit);
         if (i != m_notes.end()) {
-            i->second.damage += event.amount;
+            i->second.damage = std::min(i->second.damage, -lowest_hit_points - event.amount) + event.amount; // a city can be hit without an end
         }
     }
 }
