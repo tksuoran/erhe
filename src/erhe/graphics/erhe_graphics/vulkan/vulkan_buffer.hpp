@@ -65,7 +65,6 @@ private:
     friend class Vertex_input_state;
     friend class Texture;
 
-    ERHE_PROFILE_MUTEX(std::mutex, m_allocate_mutex);
     Device_impl&  m_device_impl;
     // The allocator this buffer was created from - the device-address
     // allocator for shader_device_address buffers, the main one otherwise

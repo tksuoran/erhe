@@ -158,7 +158,7 @@ void Circular_ring_buffer_algorithm::frame_completed(std::uint64_t completed_fra
     assert_invariants();
 
     for (Sync_entry& entry : m_sync_entries) {
-        if (entry.waiting_for_frame == completed_frame) {
+        if (entry.waiting_for_frame <= completed_frame) {
             if (
                 (entry.wrap_count > m_read_wrap_count) ||
                 (
@@ -186,7 +186,7 @@ void Circular_ring_buffer_algorithm::frame_completed(std::uint64_t completed_fra
     auto i = std::remove_if(
         m_sync_entries.begin(),
         m_sync_entries.end(),
-        [completed_frame](Sync_entry& entry) { return entry.waiting_for_frame == completed_frame; }
+        [completed_frame](Sync_entry& entry) { return entry.waiting_for_frame <= completed_frame; }
     );
     if (i != m_sync_entries.end()) {
         m_sync_entries.erase(i, m_sync_entries.end());

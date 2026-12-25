@@ -12,6 +12,7 @@ namespace erhe::graphics {
 Fragment_invocation_capture_impl::Fragment_invocation_capture_impl(Device_impl& device_impl, const VkDevice vk_device)
     : m_device_impl{device_impl}
     , m_vk_device  {vk_device}
+    , m_alive_token{std::make_shared<int>(0)}
 {
     const VkQueryPoolCreateInfo create_info{
         .sType              = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
@@ -87,7 +88,13 @@ void Fragment_invocation_capture_impl::on_pipeline_bound(
         m_state    = State::recording;
         m_frame_id = frame_id;
         // The recording thread's frame is frame_id: the handler runs when it completes.
-        m_device_impl.add_completion_handler([this](Device_impl&) { read_results(); });
+        m_device_impl.add_completion_handler(
+            [this, alive = std::weak_ptr<int>{m_alive_token}](Device_impl&) {
+                if (!alive.expired()) {
+                    read_results();
+                }
+            }
+        );
     }
     if ((m_state != State::recording) || (frame_id != m_frame_id)) {
         return;

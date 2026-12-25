@@ -174,34 +174,30 @@ void Shader_monitor::add(
 
 void Shader_monitor::poll_thread()
 {
-    while (m_run) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
-        {
-            ERHE_PROFILE_SCOPE("Shader_monitor::poll_thread");
+    std::unique_lock<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    while (!m_run_changed.wait_for(lock, std::chrono::milliseconds{500}, [this]() { return !m_run; })) {
+        ERHE_PROFILE_SCOPE("Shader_monitor::poll_thread");
 
-            const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+        for (auto& i : m_files) {
+            auto& f = i.second;
 
-            for (auto& i : m_files) {
-                auto& f = i.second;
+            const bool ok = erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor::poll_thread", f.path);
+            if (ok) {
+                std::error_code error_code{};
+                const auto time = std::filesystem::last_write_time(f.path, error_code);
+                if (error_code) {
+                    log_shader_monitor->warn(
+                        "{}: std::filesystem::last_write_time('{}') returned error code {}: {}",
+                        __func__,
+                        erhe::file::to_string(f.path),
+                        error_code.value(),
+                        error_code.message()
+                    );
+                    continue;
+                }
 
-                const bool ok = erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor::poll_thread", f.path);
-                if (ok) {
-                    std::error_code error_code{};
-                    const auto time = std::filesystem::last_write_time(f.path, error_code);
-                    if (error_code) {
-                        log_shader_monitor->warn(
-                            "{}: std::filesystem::last_write_time('{}') returned error code {}: {}",
-                            __func__,
-                            erhe::file::to_string(f.path),
-                            error_code.value(),
-                            error_code.message()
-                        );
-                        continue;
-                    }
-
-                    if (f.last_time != time) {
-                        m_reload_list.emplace_back(&f);
-                    }
+                if (f.last_time != time) {
+                    m_reload_list.emplace_back(&f);
                 }
             }
         }

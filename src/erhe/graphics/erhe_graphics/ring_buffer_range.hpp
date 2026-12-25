@@ -26,7 +26,6 @@ public:
 
     void bytes_gpu_used                 (std::size_t byte_count);
     void bytes_written                  (std::size_t byte_count);
-    void flush                          (std::size_t byte_write_position_in_span);
     void close                          ();
     void release                        ();
     void cancel                         ();
@@ -45,7 +44,6 @@ private:
     std::size_t          m_wrap_count{0};
     size_t               m_byte_span_start_offset_in_buffer{0};
     size_t               m_byte_write_position_in_span{0};
-    size_t               m_byte_flush_position_in_span{0};
     Ring_buffer_usage    m_usage{Ring_buffer_usage::None};
     bool                 m_is_closed{false};
     bool                 m_is_released{false};

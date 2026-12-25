@@ -1283,14 +1283,14 @@ void Device_impl::frame_completed(const uint64_t completed_frame)
     }
     m_ring_buffer_pool.frame_completed(completed_frame);
     for (const Completion_handler& entry : m_completion_handlers) {
-        if (entry.frame_number == completed_frame) {
+        if (entry.frame_number <= completed_frame) {
             entry.callback(*this);
         }
     }
     auto i = std::remove_if(
         m_completion_handlers.begin(),
         m_completion_handlers.end(),
-        [completed_frame](Completion_handler& entry) { return entry.frame_number == completed_frame; }
+        [completed_frame](Completion_handler& entry) { return entry.frame_number <= completed_frame; }
     );
     if (i != m_completion_handlers.end()) {
         m_completion_handlers.erase(i, m_completion_handlers.end());

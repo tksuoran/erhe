@@ -145,6 +145,7 @@ private:
     VkImage                        m_vk_image      {VK_NULL_HANDLE};
     VkImageUsageFlags              m_vk_image_usage{0};
     VkSampler                      m_vk_sampler    {VK_NULL_HANDLE};
+    std::mutex                     m_cached_image_views_mutex; // guards m_cached_image_views: both thread roles ask for views
     std::vector<Cached_image_view> m_cached_image_views;
 
     Texture_type               m_type                  {Texture_type::texture_2d};

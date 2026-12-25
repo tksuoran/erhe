@@ -446,7 +446,7 @@ public:
     [[nodiscard]] auto record_frame_bracket_gap_end  (uint64_t frame_id) -> VkCommandBuffer;
     [[nodiscard]] auto record_frame_bracket_timestamp(VkCommandBuffer cb, uint64_t frame_id, uint32_t query) -> VkCommandBuffer;
     void               reset_frame_end_command_pool (std::size_t in_flight_slot);
-    void               poll_frame_bracket_results   (uint64_t started_frame_id);
+    void               poll_frame_bracket_results   ();
     void               update_gpu_calibration       (uint64_t started_frame_id);
     [[nodiscard]] auto gpu_ticks_to_reference_seconds(uint64_t ticks) const -> double;
 
@@ -951,7 +951,8 @@ private:
     std::array<VkQueryPool, s_frame_bracket_ring> m_frame_bracket_query_pools{};
     bool         m_frame_bracket_enabled{false};
     std::array<std::int64_t, s_frame_bracket_ring> m_frame_bracket_frame_id{};
-    // Per ring slot: both gap queries were recorded for that frame.
+    // Per ring slot: both gap queries were recorded for that frame. The render role writes it until the frame ends,
+    // the main role reads it after that.
     std::array<bool, s_frame_bracket_ring> m_frame_bracket_has_gap{};
     // Tier W on Apple (MoltenVK): the GPU and CPU clocks per frame
     // (clock_monitor_apple.hpp, claim C25); the frame bracket results reach

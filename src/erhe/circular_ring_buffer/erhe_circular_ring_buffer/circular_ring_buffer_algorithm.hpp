@@ -40,6 +40,7 @@ public:
         std::size_t   byte_count
     );
 
+    // Completes the entries of completed_frame and of every earlier frame.
     void frame_completed(std::uint64_t completed_frame);
 
     // Mark every outstanding sync entry complete: the read pointer catches

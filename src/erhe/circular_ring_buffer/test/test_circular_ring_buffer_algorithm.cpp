@@ -13,8 +13,8 @@
 //     either the current segment or the wrap-around segment.
 //   - make_sync_entry() merges by (frame_index, wrap_count) and only grows
 //     the recorded range.
-//   - frame_completed() advances the read position past every matching
-//     entry's range and erases those entries.
+//   - frame_completed() advances the read position past the ranges
+//     of that frame and of earlier ones, and erases their entries.
 
 #include <gtest/gtest.h>
 
@@ -242,7 +242,24 @@ TEST(CircularRingBufferAlgorithm, frame_completed_advances_read_pointer)
     algorithm.assert_invariants();
 }
 
-TEST(CircularRingBufferAlgorithm, frame_completed_no_match_is_no_op)
+TEST(CircularRingBufferAlgorithm, frame_completed_takes_the_entries_of_earlier_frames)
+{
+    Circular_ring_buffer_algorithm algorithm{64};
+
+    // The entry of frame 5 arrives after frame 5 completed.
+    const std::optional<Allocation> opt_allocation = algorithm.acquire(1, 30);
+    ASSERT_TRUE(opt_allocation.has_value());
+    algorithm.frame_completed(5u);
+    algorithm.make_sync_entry(5u, opt_allocation->wrap_count, opt_allocation->byte_offset, opt_allocation->byte_count);
+
+    algorithm.frame_completed(6u);
+    EXPECT_EQ(algorithm.get_read_offset     (), 30u);
+    EXPECT_EQ(algorithm.get_sync_entry_count(), 0u);
+    EXPECT_TRUE(algorithm.is_empty());
+    algorithm.assert_invariants();
+}
+
+TEST(CircularRingBufferAlgorithm, frame_completed_keeps_the_entries_of_later_frames)
 {
     Circular_ring_buffer_algorithm algorithm{64};
 
@@ -254,7 +271,7 @@ TEST(CircularRingBufferAlgorithm, frame_completed_no_match_is_no_op)
     const std::size_t read_wrap_count_before = algorithm.get_read_wrap_count();
     const std::size_t sync_entry_count_before= algorithm.get_sync_entry_count();
 
-    algorithm.frame_completed(99u);
+    algorithm.frame_completed(4u);
     EXPECT_EQ(algorithm.get_read_offset    (), read_offset_before);
     EXPECT_EQ(algorithm.get_read_wrap_count(), read_wrap_count_before);
     EXPECT_EQ(algorithm.get_sync_entry_count(), sync_entry_count_before);
