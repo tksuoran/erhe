@@ -609,11 +609,6 @@ auto Xr_session::get_swapchain_color_format() const -> erhe::dataformat::Format
     return m_swapchain_color_format;
 }
 
-auto Xr_session::get_swapchain_depth_stencil_format() const -> erhe::dataformat::Format
-{
-    return m_swapchain_depth_stencil_format;
-}
-
 auto Xr_session::get_swapchain_sample_count() const -> uint32_t
 {
     const auto& views = m_instance.get_xr_view_configuration_views();
@@ -623,19 +618,9 @@ auto Xr_session::get_swapchain_sample_count() const -> uint32_t
     return views[0].recommendedSwapchainSampleCount;
 }
 
-auto Xr_session::get_xr_reference_space_local() const -> XrSpace
-{
-    return m_xr_reference_space_local;
-}
-
 auto Xr_session::get_xr_reference_space_stage() const -> XrSpace
 {
     return m_xr_reference_space_stage;
-}
-
-auto Xr_session::get_xr_reference_space_view() const -> XrSpace
-{
-    return m_xr_reference_space_view;
 }
 
 auto Xr_session::get_xr_frame_state() const -> const XrFrameState&
@@ -662,7 +647,6 @@ auto Xr_session::color_space_score(const XrColorSpaceFB color_space) const -> in
 auto Xr_session::color_format_score(const erhe::dataformat::Format pixelformat) const -> int
 {
     switch (pixelformat) {
-        //using enum gl::Internal_format;
         case erhe::dataformat::Format::format_8_vec4_unorm:             return 1;
         case erhe::dataformat::Format::format_8_vec4_srgb:              return 0; // wrong color space in quest
         case erhe::dataformat::Format::format_packed1010102_vec4_unorm: return 3;
@@ -678,7 +662,6 @@ auto Xr_session::depth_stencil_format_score(const erhe::dataformat::Format pixel
 {
 #if defined(XR_USE_GRAPHICS_API_OPENGL)
     switch (pixelformat) {
-        //using enum gl::Internal_format;
         case erhe::dataformat::Format::format_s8_uint:             return 0;
         case erhe::dataformat::Format::format_d16_unorm:           return 1;
         case erhe::dataformat::Format::format_x8_d24_unorm_pack32: return 2;
@@ -701,7 +684,6 @@ auto Xr_session::depth_stencil_format_score(const erhe::dataformat::Format pixel
     // DS+SAMPLED+TSRC+TDST+STORAGE mask, but that mask is never requested
     // for the XR depth swapchain.
     switch (pixelformat) {
-        //using enum gl::Internal_format;
         case erhe::dataformat::Format::format_s8_uint:             return 0;
         case erhe::dataformat::Format::format_d16_unorm:           return 1;
         case erhe::dataformat::Format::format_x8_d24_unorm_pack32: return 0; // runtime requirements not met
@@ -1276,8 +1258,6 @@ auto Xr_session::begin_session() -> bool
     log_xr->info("xrBeginSession()");
     ERHE_XR_CHECK(xrBeginSession(m_xr_session, &session_begin_info));
 
-    // m_instance.set_environment_depth_estimation(m_session, true);
-
     m_session_running = true;
 
     log_render_models();
@@ -1666,57 +1646,9 @@ void Xr_session::update_hand_tracking()
         return;
     }
 
-#if 0
-    XrHandJointsLocateInfoEXT leftHandJointsLocateInfo{XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT};
-    XrHandJointLocationsEXT   leftHandLocations       {XR_TYPE_HAND_JOINT_LOCATIONS_EXT};
-    XrHandJointLocationsEXT   rightHandLocations      {XR_TYPE_HAND_JOINT_LOCATIONS_EXT};
-    XrHandJointVelocitiesEXT  leftHandVelocities      {XR_TYPE_HAND_JOINT_VELOCITIES_EXT};
-    XrHandJointVelocitiesEXT  rightHandVelocities     {XR_TYPE_HAND_JOINT_VELOCITIES_EXT};
-    XrHandJointLocationEXT    leftHandLocation [XR_HAND_JOINT_COUNT_EXT];
-    XrHandJointLocationEXT    rightHandLocation[XR_HAND_JOINT_COUNT_EXT];
-    XrHandJointVelocityEXT    leftHandVelocity [XR_HAND_JOINT_COUNT_EXT];
-    XrHandJointVelocityEXT    rightHandVelocity[XR_HAND_JOINT_COUNT_EXT];
-
-    leftHandLocations.jointLocations = leftHandLocation;
-    leftHandLocations.jointCount     = XR_HAND_JOINT_COUNT_EXT;
-    leftHandLocations.isActive       = XR_FALSE;
-    leftHandLocations.next           = &leftHandVelocities;
-    leftHandVelocities.jointVelocities = leftHandVelocity;
-    leftHandVelocities.jointCount      = XR_HAND_JOINT_COUNT_EXT;
-    rightHandLocations.jointLocations  = rightHandLocation;
-    rightHandLocations.jointCount      = XR_HAND_JOINT_COUNT_EXT;
-    rightHandLocations.isActive        = XR_FALSE;
-    rightHandLocations.next            = &rightHandVelocities;
-    rightHandVelocities.jointVelocities = rightHandVelocity;
-    rightHandVelocities.jointCount      = XR_HAND_JOINT_COUNT_EXT;
-
-    leftHandJointsLocateInfo.baseSpace = m_xr_reference_space;
-    leftHandJointsLocateInfo.time      = m_xr_frame_state.predictedDisplayTime;
-
-    m_instance.xrLocateHandJointsEXT(m_hand_tracker_left.hand_tracker, &leftHandJointsLocateInfo, &leftHandLocations);
-    m_instance.xrLocateHandJointsEXT(m_hand_tracker_right.hand_tracker, &leftHandJointsLocateInfo/*rightHandJointsLocateInfo*/, &rightHandLocations);
-
-    if (leftHandLocations.isActive) {
-        log_xr->trace("Left hand is active");
-        log_xr->trace("Left hand wrist position tracked=%s, rotation tracked=%s",
-            (leftHandLocation[XR_HAND_JOINT_WRIST_EXT].locationFlags & XR_SPACE_LOCATION_POSITION_TRACKED_BIT ? "true" : "false"),
-            (leftHandLocation[XR_HAND_JOINT_WRIST_EXT].locationFlags & XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT ? "true" : "false"));
-        log_xr->trace(
-            "Left hand wrist position = %f, %f, %f",
-            leftHandLocation[XR_HAND_JOINT_WRIST_EXT].pose.position.x,
-            leftHandLocation[XR_HAND_JOINT_WRIST_EXT].pose.position.y,
-            leftHandLocation[XR_HAND_JOINT_WRIST_EXT].pose.position.z
-        );
-    } else {
-        log_xr->trace("Left hand *Not* tracked");
-    }
-
-#endif
-
     const XrHandJointsLocateInfoEXT hand_joints_locate_info{
         .type      = XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT,
         .next      = nullptr,
-        //.baseSpace = m_xr_reference_space_local,
         .baseSpace = m_xr_reference_space_stage,
         .time      = m_xr_frame_state.predictedDisplayTime
     };
@@ -2467,12 +2399,6 @@ auto Xr_session::end_frame(const bool rendered) -> bool
         // This can happen
         log_xr->debug("no layer views");
     }
-
-    //XrCompositionLayerDepthTestVARJO layer_depth;
-    //layer_depth.type                = XR_TYPE_COMPOSITION_LAYER_DEPTH_TEST_VARJO;
-    //layer_depth.next                = nullptr;
-    //layer_depth.depthTestRangeNearZ = 0.1f;
-    //layer_depth.depthTestRangeFarZ  = 0.5f;
 
     XrCompositionLayerPassthroughFB passthrough_fb_layer{
         .type        = XR_TYPE_COMPOSITION_LAYER_PASSTHROUGH_FB,

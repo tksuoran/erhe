@@ -66,10 +66,9 @@ target_link_libraries(${_target}
         erhe::graphics
         # erhe::hash::Content_hash is in the public headers (Primitive_shape::get_content_hash()).
         erhe::hash
-    PRIVATE
-        erhe::file
-        erhe::log
         erhe::profile
+    PRIVATE
+        erhe::log
         erhe::verify
         fmt::fmt
         meshoptimizer

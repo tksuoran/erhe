@@ -41,6 +41,7 @@ static void TraceImpl(const char* inFMT, ...)
     va_start(list, inFMT);
     std::array<char, 1024> buffer{};
     vsnprintf(buffer.data(), buffer.size(), inFMT, list);
+    va_end(list);
 
     log_physics->info("{}", buffer.data());
 }
@@ -627,7 +628,6 @@ Jolt_world::Jolt_world()
     , m_job_system    {JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers, 10}
     , m_group_filter  {new Jolt_group_filter()}
 {
-    //m_debug_renderer              = std::make_unique<Jolt_debug_renderer             >();
     m_broad_phase_layer_interface = std::make_unique<Broad_phase_layer_interface_impl>();
     m_physics_system.Init(
         cMaxBodies,

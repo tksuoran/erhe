@@ -64,7 +64,6 @@ public:
     // Wire routing (see Link_mid_point / Link_curve_params above).
     [[nodiscard]] auto get_mid_points  () const -> const std::vector<Link_mid_point>&;
     [[nodiscard]] auto get_curve_params() const -> const Link_curve_params&;
-    [[nodiscard]] auto has_routing     () const -> bool;
     void set_mid_points  (std::vector<Link_mid_point> mid_points);
     void set_curve_params(const Link_curve_params& curve_params);
 

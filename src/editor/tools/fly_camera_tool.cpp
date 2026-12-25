@@ -88,78 +88,6 @@ void Jitter::sleep()
     erhe::time::sleep_for_100ns(time_to_sleep);
 }
 
-#if 0
-void Fly_camera_tool::tool_render(const Render_context& render_context)
-{
-    const erhe::scene::Node* node = render_context.get_camera_node();
-    if (node == nullptr) {
-        return;
-    }
-
-    const erhe::scene::Trs_transform transform = node->world_from_node_transform();
-    const glm::vec3 position                 = transform.get_translation();
-    const glm::mat4 node_from_world          = node->node_from_world();
-    const glm::quat world_from_node_rotation = transform.get_rotation();
-    const glm::quat node_from_world_rotation = glm::conjugate(world_from_node_rotation);
-    const glm::mat4 gizmo_view_matrix_b      = glm::mat4_cast(node_from_world_rotation);
-    const glm::mat4 gizmo_view_matrix_a      = glm::mat4{glm::mat3{node_from_world}};
-
-    using namespace glm;
-    vec3 cameraPos       = position;
-    quat cameraRot       = world_from_node_rotation;
-    mat4 worldMatrix     = translate(mat4(1.0f), cameraPos) * mat4_cast(cameraRot);
-    mat4 viewMatrix      = inverse(worldMatrix);
-    mat4 gizmoViewMatrix = mat4{mat3{viewMatrix}};
-
-    //mat4 worldMatrix = node->world_from_node();
-    //mat4 viewMatrix = node->node_from_world();
-    //mat4 gizmoViewMatrix = mat4{mat3{node_from_world}};
-
-    const glm::mat4 gizmo_view_matrix_c = gizmoViewMatrix;
-
-    constexpr glm::vec3 C    {0.0f, 0.0f, 0.0f};
-    constexpr glm::vec3 C_ta {0.3f, 0.0f, 0.0f};
-    constexpr glm::vec3 C_ba {0.0f, 0.3f, 0.0f};
-    constexpr glm::vec3 C_na {0.0f, 0.0f, 0.3f};
-    constexpr glm::vec3 C_tb {0.6f, 0.0f, 0.0f};
-    constexpr glm::vec3 C_bb {0.0f, 0.6f, 0.0f};
-    constexpr glm::vec3 C_nb {0.0f, 0.0f, 0.6f};
-    constexpr glm::vec3 C_tc {0.9f, 0.0f, 0.0f};
-    constexpr glm::vec3 C_bc {0.0f, 0.9f, 0.0f};
-    constexpr glm::vec3 C_nc {0.0f, 0.0f, 0.9f};
-    constexpr glm::vec4 red  {1.0f, 0.0f, 0.0f, 1.0f};
-    constexpr glm::vec4 green{0.0f, 1.0f, 0.0f, 1.0f};
-    constexpr glm::vec4 blue {0.0f, 0.0f, 1.0f, 1.0f};
-    erhe::renderer::Debug_renderer& debug_renderer = *render_context.app_context.debug_renderer;
-    {
-        erhe::renderer::Primitive_renderer line_renderer = render_context.get({erhe::graphics::Primitive_type::line, 2, true, true});
-        line_renderer.set_thickness(-2.0f);
-        line_renderer.add_lines( red,   { { C, 100.0f * C_ta }});
-        line_renderer.add_lines( green, { { C, 100.0f * C_ba }});
-        line_renderer.add_lines( blue,  { { C, 100.0f * C_na }});
-    }
-
-    erhe::renderer::View view = debug_renderer.get_view();
-    view.clip_from_world = glm::mat4{1.0f};
-    view.fov_sides = glm::vec4{-1.0f, 1.0f,  1.0f, 1.0f};
-    debug_renderer.push_view(view);
-    erhe::renderer::Primitive_renderer line_renderer = render_context.get({erhe::graphics::Primitive_type::line, 2, true, true});
-    line_renderer.set_thickness(10.0f);
-    line_renderer.add_lines( gizmo_view_matrix_a, red,   { { C, C_ta }});
-    line_renderer.add_lines( gizmo_view_matrix_a, green, { { C, C_ba }});
-    line_renderer.add_lines( gizmo_view_matrix_a, blue,  { { C, C_na }});
-    line_renderer.set_thickness(5.0f);
-    line_renderer.add_lines( gizmo_view_matrix_b, red,   { { C, C_tb }});
-    line_renderer.add_lines( gizmo_view_matrix_b, green, { { C, C_bb }});
-    line_renderer.add_lines( gizmo_view_matrix_b, blue,  { { C, C_nb }});
-    line_renderer.set_thickness(2.5f);
-    line_renderer.add_lines( gizmo_view_matrix_c, red,   { { C, C_tc }});
-    line_renderer.add_lines( gizmo_view_matrix_c, green, { { C, C_bc }});
-    line_renderer.add_lines( gizmo_view_matrix_c, blue,  { { C, C_nc }});
-    debug_renderer.pop_view();
-}
-#endif
-
 auto Fly_camera_tool::try_ready() -> bool
 {
     const Scene_view* scene_view = get_hover_scene_view();
@@ -362,20 +290,6 @@ auto Fly_camera_zoom_command::try_call_with_input(erhe::commands::Input_argument
     set_ready();
 
     const auto value = input.variant.vector2.relative_value;
-    //const auto state = get_command_state();
-    //if (state == erhe::commands::State::Ready) {
-    //    if (g_fly_camera_tool->get_hover_scene_view() == nullptr) {
-    //        set_inactive();
-    //        return false;
-    //    }
-    //    if (value.y != 0.0f) {
-    //        set_active();
-    //    }
-    //}
-
-    //if (get_command_state() != erhe::commands::State::Active) {
-    //    return false;
-    //}
 
     m_context.fly_camera_tool->zoom(input.timestamp_ns, value.y);
     return true;
@@ -516,163 +430,8 @@ Fly_camera_serialization_command::Fly_camera_serialization_command(erhe::command
 
 auto Fly_camera_serialization_command::try_call() -> bool
 {
-    //// TODO 
-    //// m_context.fly_camera_tool->synthesize_input();
     m_context.fly_camera_tool->serialize_transform(m_store);
     return true;
-}
-
-void Fly_camera_tool::synthesize_input()
-{
-    std::random_device                    random_device;
-    std::mt19937                          random_engine{random_device()};
-    std::uniform_real_distribution<float> distribution(0.1f, 20.0f);
-
-    int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-
-    m_before_position    = m_camera_controller->get_position();
-    m_before_orientation = m_camera_controller->get_orientation();
-
-    float mouse_x{0.0f};
-    float mouse_y{0.0f};
-    m_context.context_window->get_cursor_position(mouse_x, mouse_y);
-
-    m_synthetic_input_events.clear();
-
-    timestamp_ns = timestamp_ns + int64_t{20'000'000}; // 20 ms
-    m_synthetic_input_events.push_back(
-        erhe::window::Input_event{
-            .type = erhe::window::Input_event_type::key_event,
-            .timestamp_ns = timestamp_ns,
-            .u = {
-                .key_event = {
-                    .keycode       = erhe::window::Key_d,
-                    .modifier_mask = 0,
-                    .pressed       = true
-                }
-            }
-        }
-    );
-
-    timestamp_ns = timestamp_ns + int64_t{5'000'000}; // 5ms
-    m_synthetic_input_events.push_back(
-        erhe::window::Input_event{
-            .type = erhe::window::Input_event_type::key_event,
-            .timestamp_ns = timestamp_ns,
-            .u = {
-                .key_event = {
-                    .keycode       = erhe::window::Key_d,
-                    .modifier_mask = 0,
-                    .pressed       = false
-                }
-            }
-        }
-    );
-
-    timestamp_ns = timestamp_ns + int64_t{300'000'000}; // 300 ms
-    m_synthetic_input_events.push_back(
-        erhe::window::Input_event{
-            .type = erhe::window::Input_event_type::no_event,
-            .timestamp_ns = timestamp_ns,
-            .u = { .dummy = false }
-        }
-    );
-
-#if 0
-    // Press left mouse button down
-    timestamp = timestamp + std::chrono::milliseconds(20);
-    m_synthetic_input_events.push_back(
-        erhe::window::Input_event{
-            .type = erhe::window::Input_event_type::mouse_button_event,
-            .timestamp = timestamp,
-            .u = {
-                .mouse_button_event = {
-                    .button        = erhe::window::Mouse_button_left,
-                    .pressed       = true,
-                    .modifier_mask = 0
-                }
-            }
-        }
-    );
-
-    // Move mouse
-    float end_x = mouse_x + m_synth_distance;
-    while (mouse_x < end_x) {
-        //float dx = distribution(random_engine);
-        float dx = m_synth_distance / 100.0f;
-        mouse_x += dx;
-        if (mouse_x > end_x) {
-            dx = end_x - mouse_x;
-            mouse_x = end_x;
-        }
-
-        timestamp = timestamp + std::chrono::milliseconds(4);
-        m_synthetic_input_events.push_back(
-            erhe::window::Input_event{
-                .type = erhe::window::Input_event_type::mouse_move_event,
-                .timestamp = timestamp,
-                .u = {
-                    .mouse_move_event = {
-                        .x             = static_cast<float>(mouse_x),
-                        .y             = static_cast<float>(mouse_y),
-                        .dx            = static_cast<float>(dx),
-                        .dy            = static_cast<float>(0.0f),
-                        .modifier_mask = 0
-                    }
-                }
-            }
-        );
-    }
-
-    // Release mouse button
-    timestamp = timestamp + std::chrono::milliseconds(10);
-    m_synthetic_input_events.push_back(
-        erhe::window::Input_event{
-            .type = erhe::window::Input_event_type::mouse_button_event,
-            .timestamp = timestamp,
-            .u = {
-                .mouse_button_event = {
-                    .button        = erhe::window::Mouse_button_left,
-                    .pressed       = false,
-                    .modifier_mask = 0
-                }
-            }
-        }
-    );
-#endif
-
-    log_input->info("Synthesizing {} input events", m_synthetic_input_events.size());
-
-    m_context.context_window->set_input_event_synthesizer_callback(
-        [this](erhe::window::Context_window& context_window) {
-            const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-            while (!m_synthetic_input_events.empty()) {
-                erhe::window::Input_event event = m_synthetic_input_events.front();
-                if (event.timestamp_ns > now) {
-                    return;
-                }
-                event.timestamp_ns = now;
-                context_window.inject_input_event(event);
-                m_synthetic_input_events.pop_front();
-            }
-            if (m_synthetic_input_events.empty()) {
-                log_input->info("Removing input event synthesizer");
-                context_window.set_input_event_synthesizer_callback({});
-            }
-
-            m_after_position    = m_camera_controller->get_position();
-            m_after_orientation = m_camera_controller->get_orientation();
-
-            const glm::quat orientation_delta = m_after_orientation * glm::inverse(m_before_orientation);
-            const float     yaw_delta         = glm::yaw(orientation_delta);
-            const float     yaw_degrees       = glm::degrees(yaw_delta);
-            const float     distance          = glm::distance(m_before_position, m_after_position);
-            log_input->info("Synthetic distance = {}, rotation = {} degrees", distance, yaw_degrees);
-
-            //const glm::mat4 heading            = m_camera_controller->get_orientation();
-            //const glm::quat before_orientation = glm::quat_cast(heading);
-        }
-    );
 }
 
 void Fly_camera_tool::serialize_transform(bool store)
@@ -1396,17 +1155,6 @@ auto Fly_camera_tool::track() -> bool
     return true;
 }
 
-//void Fly_camera_tool::update_fixed_step(const Time_context&)
-//{
-//    if (!m_camera_controller) { // TODO
-//        return; 
-//    }
-//
-//    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock_fly_camera{m_mutex};
-//
-//    m_camera_controller->update_fixed_step();
-//}
-
 void Fly_camera_tool::record_translation_sample(int64_t time_ns)
 {
     if (!m_recording) {
@@ -1442,7 +1190,6 @@ void Fly_camera_tool::record_heading_sample(int64_t timestamp_ns)
     const double time_ms_ = static_cast<double>(time_ns_) / 1'000'000.0;
     const float  time_ms  = static_cast<float>(time_ms_);
 
-    // record_sample(timestamp_ns);
     const glm::quat orientation_quat = m_camera_controller->get_orientation();
     const float     heading          = glm::yaw(orientation_quat);
     m_heading_graph.samples.push_back(ImVec2{time_ms, heading});
@@ -1552,17 +1299,6 @@ void Fly_camera_tool::update_fixed_step(const Time_context& time_context)
         return;
     }
     m_camera_controller->update_fixed_step();
-}
-
-//    record_sample(timestamp_ns);
-
-auto simple_degrees(const float radians_value) -> float
-{
-    const auto degrees_value   = glm::degrees(radians_value);
-    const auto degrees_mod_360 = std::fmod(degrees_value, 360.0f);
-    return (degrees_mod_360 <= 180.0f)
-        ? degrees_mod_360
-        : degrees_mod_360 - 360.0f;
 }
 
 void Fly_camera_tool::show_input_axis_ui(const char* label, erhe::math::Input_axis& input_axis) const
@@ -1724,7 +1460,6 @@ void Fly_camera_tool::window_imgui()
 #endif
 
 
-    //erhe::math::Input_axis& control = m_camera_controller->translate_x;
     if (ImGui::TreeNodeEx("Debug", ImGuiTreeNodeFlags_None)) {
         ImGui::Text("Input events: %zu", m_sample_count);
         m_jitter.imgui();
@@ -1764,11 +1499,11 @@ void Fly_camera_tool::window_imgui()
         ImGui::SameLine(); ImGui::Checkbox("Heading", &m_heading_graph.plot);
 
         if (m_tx_graph     .plot) ImGui::SliderFloat("Tx Scale",     &m_tx_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
-        if (m_ty_graph     .plot) ImGui::SliderFloat("Ty Scale",     &m_tx_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
-        if (m_tz_graph     .plot) ImGui::SliderFloat("Tz Scale",     &m_tx_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
-        if (m_px_graph     .plot) ImGui::SliderFloat("Px Scale",     &m_tx_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
-        if (m_py_graph     .plot) ImGui::SliderFloat("Py Scale",     &m_tx_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
-        if (m_pz_graph     .plot) ImGui::SliderFloat("Pz Scale",     &m_tx_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
+        if (m_ty_graph     .plot) ImGui::SliderFloat("Ty Scale",     &m_ty_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
+        if (m_tz_graph     .plot) ImGui::SliderFloat("Tz Scale",     &m_tz_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
+        if (m_px_graph     .plot) ImGui::SliderFloat("Px Scale",     &m_px_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
+        if (m_py_graph     .plot) ImGui::SliderFloat("Py Scale",     &m_py_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
+        if (m_pz_graph     .plot) ImGui::SliderFloat("Pz Scale",     &m_pz_graph      .y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
         if (m_heading_graph.plot) ImGui::SliderFloat("Heading Scale", &m_heading_graph.y_scale, 0.0001f, 1000000.0f, "%.5f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
 
         ImGui::TreePop();

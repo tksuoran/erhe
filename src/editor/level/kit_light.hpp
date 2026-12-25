@@ -56,8 +56,6 @@ void get_shape_light_frames(const Kit_parameter_values& values, std::vector<Kit_
 // not unit length, a value that is not finite, a non-positive range or intensity, spot angles out of order; empty when valid.
 [[nodiscard]] auto check_light_frames(std::span<const Kit_light_frame> frames) -> std::string;
 
-[[nodiscard]] auto find_light_frame(std::span<const Kit_light_frame> frames, std::string_view name) -> const Kit_light_frame*;
-
 // The light node's local rotation at a frame: node -Z (where an erhe light shines) on the direction, node +Y as close to
 // the piece's +Y as the direction allows (-Z for a vertical direction).
 [[nodiscard]] auto get_light_frame_rotation(const glm::vec3& direction) -> glm::quat;

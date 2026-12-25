@@ -60,7 +60,6 @@ auto Projection::get_projection_matrix(
 
     glm::mat4 result{1.0f};
     switch (projection_type) {
-        //using enum Projection::Type;
         case Projection::Type::perspective: {
             result = infinite_z_far
                 ? erhe::math::create_perspective_infinite_far(
@@ -176,7 +175,6 @@ auto Projection::get_projection_matrix(
 auto Projection::get_fov_sides(const erhe::math::Viewport viewport) const -> Fov_sides
 {
     switch (projection_type) {
-        //using enum Projection::Type;
         case Projection::Type::perspective: {
             return Fov_sides{
                 -0.5f * fov_x,
@@ -270,7 +268,6 @@ auto Projection::get_fov_sides(const erhe::math::Viewport viewport) const -> Fov
 auto Projection::get_scale() const -> float
 {
     switch (projection_type) {
-        //using enum Projection::Type;
         case Projection::Type::perspective: {
             return 0.5f * std::min(fov_x, fov_y);
         }

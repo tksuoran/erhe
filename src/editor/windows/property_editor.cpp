@@ -287,7 +287,6 @@ void Property_editor::show_entries(const char* label, ImVec2 cell_padding)
             }
             if (entry.label_background_color.has_value()) {
                 ImGui::PushItemFlag    (ImGuiItemFlags_NoNav, true);
-                //ImGui::SetNextItemWidth(22.0f); // TODO
                 ImVec2 button_size{22.0f, 0.0f};
                 ImGui::Button          (entry.label.c_str(), button_size);
                 ImGui::PopItemFlag     ();
@@ -385,11 +384,6 @@ void Property_editor::set_entry_tooltip_extra(std::function<std::string()> provi
         return;
     }
     m_entries.back().tooltip_extra = std::move(provider);
-}
-
-void Property_editor::use_state(Editor_state* state)
-{
-    m_state = state;
 }
 
 void Property_editor::set_dirty_editing()

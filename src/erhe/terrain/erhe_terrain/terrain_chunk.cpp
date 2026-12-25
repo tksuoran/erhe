@@ -16,12 +16,6 @@ auto get_chunk_of_quad(const glm::ivec2 quad) -> glm::ivec2
     return glm::ivec2{floor_div(quad.x, chunk_quad_count), floor_div(quad.y, chunk_quad_count)};
 }
 
-auto get_chunk_quad_rectangle(const glm::ivec2 chunk) -> Sample_rectangle
-{
-    const glm::ivec2 first = chunk * chunk_quad_count;
-    return Sample_rectangle{.min = first, .max = first + glm::ivec2{chunk_quad_count, chunk_quad_count}};
-}
-
 auto get_chunk_sample_rectangle(const glm::ivec2 chunk) -> Sample_rectangle
 {
     const glm::ivec2 first = chunk * chunk_quad_count;

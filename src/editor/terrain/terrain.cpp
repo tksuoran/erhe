@@ -98,19 +98,6 @@ auto Terrain::get_chunks() const -> const Terrain_chunk_map&
     return m_chunks;
 }
 
-auto Terrain::find_chunk(const erhe::scene::Mesh& mesh) const -> const Terrain_chunk*
-{
-    // A chunk mesh stands at the local position of its first sample, a whole number of chunk lengths.
-    const glm::vec3  origin       = mesh.parent_from_node_transform().get_translation();
-    const float      chunk_length = m_data->get_sample_spacing() * static_cast<float>(erhe::terrain::chunk_quad_count);
-    const glm::ivec2 coordinate{
-        static_cast<int>(std::lround(origin.x / chunk_length)),
-        static_cast<int>(std::lround(origin.z / chunk_length))
-    };
-    const Terrain_chunk_map::const_iterator i = m_chunks.find(coordinate);
-    return ((i != m_chunks.end()) && (i->second.mesh.get() == &mesh)) ? &i->second : nullptr;
-}
-
 auto Terrain::get_chunk_root() const -> const std::shared_ptr<erhe::scene::Node>&
 {
     return m_chunk_root;

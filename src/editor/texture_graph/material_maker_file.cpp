@@ -1,11 +1,14 @@
 #include "texture_graph/material_maker_file.hpp"
 #include "texture_graph/material_maker_import.hpp"
+#include "json_read.hpp"
+
+#include "erhe_file/file.hpp"
 
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
-#include <fstream>
-#include <iterator>
+#include <optional>
+#include <string>
 #include <system_error>
 
 namespace editor {
@@ -17,12 +20,6 @@ namespace {
     return (type == "material") || (type == "material_tesselated") || (type == "material_dynamic") || (type == "material_unlit");
 }
 
-[[nodiscard]] auto string_field(const nlohmann::json& object, const char* key) -> std::string
-{
-    const nlohmann::json::const_iterator i = object.find(key);
-    return ((i != object.end()) && i->is_string()) ? i->get<std::string>() : std::string{};
-}
-
 // Counts the nodes of a 'nodes' array, descending into inline graphs; depth is bounded by the parse's depth limit.
 void count_nodes(const nlohmann::json& nodes, Material_maker_scan_summary& summary)
 {
@@ -31,7 +28,7 @@ void count_nodes(const nlohmann::json& nodes, Material_maker_scan_summary& summa
             continue;
         }
         ++summary.node_count;
-        const std::string type = string_field(node, "type");
+        const std::string type = get_json_string(node, "type");
         if (type.starts_with("sdf3d")) {
             ++summary.sdf_node_count;
         } else if (type.starts_with("website:")) {
@@ -79,11 +76,11 @@ void count_nodes(const nlohmann::json& nodes, Material_maker_scan_summary& summa
     if (error_code || (manifest_size > c_max_material_maker_manifest_size)) {
         return std::nullopt;
     }
-    std::ifstream stream{manifest_path, std::ios::binary};
-    if (!stream) {
+    const std::optional<std::string> text = erhe::file::read("Material Maker manifest", manifest_path);
+    if (!text.has_value()) {
         return std::nullopt;
     }
-    const nlohmann::json manifest = nlohmann::json::parse(stream, nullptr, false);
+    const nlohmann::json manifest = parse_json(text.value());
     if (!manifest.is_array()) {
         return std::nullopt;
     }
@@ -92,7 +89,7 @@ void count_nodes(const nlohmann::json& nodes, Material_maker_scan_summary& summa
         if (!record.is_object()) {
             continue;
         }
-        const std::string file = string_field(record, "file");
+        const std::string file = get_json_string(record, "file");
         if (file.empty()) {
             continue;
         }
@@ -101,12 +98,12 @@ void count_nodes(const nlohmann::json& nodes, Material_maker_scan_summary& summa
             continue;
         }
         Material_maker_manifest_record result;
-        result.attribution.name    = string_field(record, "name");
-        result.attribution.author  = string_field(record, "author");
-        result.attribution.license = string_field(record, "license");
-        result.attribution.url     = string_field(record, "url");
-        result.type                = string_field(record, "type");
-        result.description         = string_field(record, "description");
+        result.attribution.name    = get_json_string(record, "name");
+        result.attribution.author  = get_json_string(record, "author");
+        result.attribution.license = get_json_string(record, "license");
+        result.attribution.url     = get_json_string(record, "url");
+        result.type                = get_json_string(record, "type");
+        result.description         = get_json_string(record, "description");
         return result;
     }
     return std::nullopt;
@@ -126,7 +123,7 @@ auto scan_material_maker_graph_text(const std::string_view text) -> Material_mak
         summary.error = "the file is not a Material Maker graph";
         return summary;
     }
-    summary.label = string_field(root, "label");
+    summary.label = get_json_string(root, "label");
     count_nodes(*nodes, summary);
     return summary;
 }
@@ -173,13 +170,12 @@ auto scan_material_maker_file(const std::filesystem::path& path) -> Material_mak
         summary.file_size = file_size;
         return summary;
     }
-    std::ifstream stream{path, std::ios::binary};
-    if (!stream) {
-        summary.error = "cannot open the file";
+    const std::optional<std::string> text = erhe::file::read("Material Maker graph", path);
+    if (!text.has_value()) {
+        summary.error = "cannot read the file";
         return summary;
     }
-    const std::string text{std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
-    summary           = scan_material_maker_graph_text(text);
+    summary           = scan_material_maker_graph_text(text.value());
     summary.file_size = file_size;
     summary.manifest_record = find_material_maker_manifest_record(path);
     return summary;

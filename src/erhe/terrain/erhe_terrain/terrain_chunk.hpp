@@ -142,7 +142,6 @@ public:
 // The chunk that holds a quad.
 [[nodiscard]] auto get_chunk_of_quad          (glm::ivec2 quad) -> glm::ivec2;
 // The quads of a chunk and its 65 x 65 samples.
-[[nodiscard]] auto get_chunk_quad_rectangle   (glm::ivec2 chunk) -> Sample_rectangle;
 [[nodiscard]] auto get_chunk_sample_rectangle (glm::ivec2 chunk) -> Sample_rectangle;
 // The chunks over the quads of a region.
 [[nodiscard]] auto get_region_chunk_rectangle (const Terrain_data& terrain, glm::ivec2 region) -> Sample_rectangle;

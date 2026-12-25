@@ -8,7 +8,6 @@
 #include "level/level_kits.hpp"
 #include "scene/scene_view.hpp"
 #include "erhe_commands/command.hpp"
-#include "erhe_geometry/types.hpp"
 #include "app_message.hpp"
 #include "erhe_message_bus/message_bus.hpp"
 #include "erhe_profile/profile.hpp"
@@ -255,8 +254,6 @@ private:
     [[nodiscard]] auto make_placement_hover_entry(const Scene_view& scene_view, const std::optional<Hover_placement_hit>& placement) const -> Hover_entry;
     [[nodiscard]] auto update_hover_frame_from_grid() -> bool;
     [[nodiscard]] auto update_brush_frame          (Brush& brush) -> bool;
-    [[nodiscard]] auto get_placement_facet  () const -> GEO::index_t;
-    [[nodiscard]] auto get_placement_corner0() const -> GEO::index_t;
 
     // The brush the tool acts on: drag-and-drop preview wins, then the
     // active (hotbar-selected) brush, then the last selected brush.

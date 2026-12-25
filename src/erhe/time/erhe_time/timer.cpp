@@ -107,6 +107,4 @@ auto format_duration(std::chrono::steady_clock::duration duration) -> std::strin
     }
 }
 
-//static auto all_timers() -> std::vector<Timer*>;
-
 } // namespace erhe::time

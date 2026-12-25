@@ -1366,80 +1366,12 @@ void Headset_view::update_hover_with_id_render()
         return;
     }
     const int extent = Id_renderer::get_extent();
-    const Id_renderer::Id_query_result id_query = m_context.id_renderer->get(extent / 2, extent / 2);
+    const Id_query_result id_query = m_context.id_renderer->get(extent / 2, extent / 2);
     if (!id_query.valid) {
         return;
     }
 
-    if (id_query.node) {
-        // A raymarched SDF: a content entry naming its node, its normal from the CPU form of the function; no mesh or facet.
-        Hover_entry sdf_entry{
-            .valid     = true,
-            .item_weak = id_query.node,
-            .position  = get_pick_position_in_world(id_query.depth)
-        };
-        Geometry_graph_mesh_system* const mesh_system = find_geometry_graph_mesh_system(*id_query.node);
-        if ((mesh_system != nullptr) && sdf_entry.position.has_value()) {
-            sdf_entry.normal = mesh_system->get_sdf_hit_normal(*id_query.node, sdf_entry.position.value());
-        }
-        merge_hover(Hover_entry::content_slot, sdf_entry);
-        return;
-    }
-
-    Hover_entry entry{
-        .valid                      = id_query.valid,
-        .scene_mesh_weak            = id_query.mesh,
-        .scene_mesh_primitive_index = id_query.index_of_gltf_primitive_in_mesh,
-        .position                   = get_pick_position_in_world(id_query.depth)
-        // The GPU id pass yields a GEO facet id (not a triangle); entry.facet is
-        // set from id_query.facet_id below.
-    };
-
-    std::shared_ptr<erhe::scene::Mesh> scene_mesh = entry.scene_mesh_weak.lock();
-    if (scene_mesh) {
-        const erhe::scene::Node* node = scene_mesh.get();
-        ERHE_VERIFY(node != nullptr);
-        const erhe::scene::Mesh_primitive& mesh_primitive = scene_mesh->get_primitives()[entry.scene_mesh_primitive_index];
-        const erhe::primitive::Primitive&  primitive      = *mesh_primitive.primitive.get();
-        const std::shared_ptr<erhe::primitive::Primitive_shape> shape = primitive.get_shape_for_raytrace();
-        if (shape) {
-            // Non-blocking, see doc/erhe/primitive_shape_locking.md.
-            entry.geometry = shape->get_geometry_const();
-            if (entry.geometry) {
-                const GEO::Mesh& geo_mesh = entry.geometry->get_mesh();
-                // The id pass emits the GEO facet index per vertex, so id_query.facet_id
-                // is the facet directly. Guard against an out-of-range value.
-                const GEO::index_t facet_count   = static_cast<GEO::index_t>(geo_mesh.facets.nb());
-                const GEO::index_t hovered_facet = static_cast<GEO::index_t>(id_query.facet_id);
-                entry.facet = (hovered_facet < facet_count) ? hovered_facet : GEO::NO_INDEX;
-                if (entry.facet != GEO::NO_INDEX) {
-                    const bool       negative_determinant   = (node->get_flag_bits() & erhe::Item_flags::negative_determinant) == erhe::Item_flags::negative_determinant;
-                    const GEO::vec3f facet_normal           = erhe::geometry::mesh_facet_normalf(geo_mesh, entry.facet);
-                    const glm::vec3  local_normal           = erhe::geometry::to_glm_vec3(facet_normal);
-                    const glm::mat4  world_from_node        = node->world_from_node();
-                    const glm::mat4  normal_world_from_node = glm::transpose(glm::adjugate(world_from_node));
-                    const glm::vec3  normal_in_world        = glm::vec3{normal_world_from_node * glm::vec4{local_normal, 0.0f}};
-                    const glm::vec3  unit_normal            = glm::normalize(normal_in_world);
-                    entry.normal = negative_determinant ? -unit_normal : unit_normal;
-                }
-            }
-        }
-    }
-
-    using namespace erhe::utility;
-    const uint64_t flags = (id_query.mesh != nullptr) && scene_mesh ? scene_mesh->get_flag_bits() : 0;
-    const bool hover_content      = id_query.mesh && test_bit_set(flags, erhe::Item_flags::content     );
-    const bool hover_tool         = id_query.mesh && test_bit_set(flags, editor::Editor_item_flags::tool        );
-    const bool hover_brush        = id_query.mesh && test_bit_set(flags, editor::Editor_item_flags::brush       );
-    const bool hover_rendertarget = id_query.mesh && test_bit_set(flags, editor::Editor_item_flags::rendertarget);
-
-    // Merge into the slot the mesh's role flag matches; merge_hover only
-    // overrides a raytrace result when this candidate is closer along the
-    // control ray. Mirrors Viewport_scene_view::update_hover_with_id_render.
-    if (hover_content     ) { merge_hover(Hover_entry::content_slot     , entry); }
-    if (hover_tool        ) { merge_hover(Hover_entry::tool_slot        , entry); }
-    if (hover_brush       ) { merge_hover(Hover_entry::brush_slot       , entry); }
-    if (hover_rendertarget) { merge_hover(Hover_entry::rendertarget_slot, entry); }
+    merge_id_hover(id_query, get_pick_position_in_world(id_query.depth));
 }
 
 auto Headset_view::wait_frame() -> erhe::xr::Frame_timing
@@ -2075,7 +2007,6 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
             erhe::scene::Projection::Fov_sides fov_sides{render_view.fov_left, render_view.fov_right, render_view.fov_up, render_view.fov_down};
             if (m_context.OpenXR_mirror && first_view) {
                 erhe::window::Context_window* window = m_context.context_window;
-                //constexpr float near_value = 1.0f;
                 float left_over_near  = std::tan(render_view.fov_left );
                 float right_over_near = std::tan(render_view.fov_right);
                 float up_over_near    = std::tan(render_view.fov_up   );
@@ -2246,15 +2177,11 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
                 // - crop if too much in src
                 int width_diff = std::abs(src_width - dst_width);
                 int src_x0 = (src_width > dst_width ) ? width_diff / 2     : 0;
-                //int src_x1 = (src_width > dst_width ) ? src_x0 + dst_width : src_width;
                 int dst_x0 = (src_width > dst_width ) ? 0                  : width_diff / 2;
-                //int dst_x1 = (src_width > dst_width ) ? dst_width          : dst_x0 + src_width;
 
                 int height_diff = std::abs(src_height - dst_height);
                 int src_y0 = (src_height > dst_height) ? height_diff / 2     : 0;
-                //int src_y1 = (src_height > dst_height) ? src_y0 + dst_height : src_height;
                 int dst_y0 = (src_height > dst_height) ? 0                   : height_diff / 2;
-                //int dst_y1 = (src_height > dst_height) ? dst_height          : src_y0 + src_height;
 
                 {
                     erhe::graphics::Blit_command_encoder blit_encoder = graphics_device.make_blit_command_encoder(view_cb);
@@ -2891,11 +2818,6 @@ void Headset_view::toggle_controller_ray_mode()
 {
     m_head_attached_ray_mode = !m_head_attached_ray_mode;
     log_xr->info("Controller ray mode: {}", m_head_attached_ray_mode ? "head attached" : "aim");
-}
-
-auto Headset_view::is_head_attached_ray_mode() const -> bool
-{
-    return m_head_attached_ray_mode;
 }
 
 void Headset_view::log_controller_ray_state(const char* hand, const char* edge)

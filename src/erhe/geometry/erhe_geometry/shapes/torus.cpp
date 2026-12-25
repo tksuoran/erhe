@@ -65,7 +65,6 @@ public:
                 const auto rel_next_minor     = static_cast<float>(next_minor) / static_cast<float>(minor_axis_steps);
                 const auto rel_centroid_minor = (rel_minor + rel_next_minor) / 2.0f;
 
-                const Vertex_data  centroid_data = make_vertex_data(rel_centroid_major, rel_centroid_minor);
 
                 make_corner(facet, 0, next_major, minor);
                 make_corner(facet, 1, major,      minor);
@@ -80,7 +79,6 @@ public:
                         get_pointf(mesh.vertices, get_vertex(major + 1, minor + 1))
                     );
                 attributes.facet_centroid     .set(facet, GEO::vec3f{flat_centroid_location});
-                //attributes.facet_normal       .set(facet, centroid_data.normal);
                 attributes.facet_aniso_control.set(facet, anisotropic_no_texcoord);
                 ++facet;
             }
@@ -141,7 +139,6 @@ private:
         const GEO::vec3f t_xyz = GEO::normalize(T - N * GEO::dot(N, T));
         const float      t_w   = (GEO::dot(GEO::cross(N, T), B) < 0.0f) ? -1.0f : 1.0f;
         const GEO::vec3f b_xyz = GEO::normalize(B - N * GEO::dot(N, B));
-        //const float      b_w   = (glm::dot(glm::cross(B, N), T) < 0.0f) ? -1.0f : 1.0f;
 
         const GEO::vec4f tangent = GEO::vec4f{t_xyz, t_w};
 

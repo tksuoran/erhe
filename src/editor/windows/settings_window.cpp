@@ -134,10 +134,6 @@ Settings_window::Settings_window(
     );
 }
 
-void Settings_window::update_preset_names()
-{
-}
-
 auto Settings_window::get_graphics_preset() -> Graphics_preset_entry&
 {
     Graphics_settings&                  graphics         = m_context.app_settings->graphics;

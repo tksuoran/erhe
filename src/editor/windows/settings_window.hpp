@@ -40,7 +40,6 @@ public:
 
 private:
     [[nodiscard]] auto get_graphics_preset() -> Graphics_preset_entry&;
-    void update_preset_names();
 
     // Change-site handlers for the graphics preset section (replace the former
     // per-frame auto-apply): a field edit of the active preset applies it +

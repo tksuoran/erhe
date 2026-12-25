@@ -88,9 +88,6 @@ private:
 
 [[nodiscard]] auto gl_name(const Texture& texture) -> GLuint;
 
-// [[nodiscard]] auto get_texture_from_handle(uint64_t handle) -> GLuint;
-// [[nodiscard]] auto get_sampler_from_handle(uint64_t handle) -> GLuint;
-// 
 class Texture_impl_hash
 {
 public:

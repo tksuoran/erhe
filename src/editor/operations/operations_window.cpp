@@ -22,6 +22,7 @@
 #include "app_settings.hpp"
 #include "content_library/content_library.hpp"
 #include "items.hpp"
+#include "operations/center_transform.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/flip_joint_operation.hpp"
 #include "operations/geometry_operations.hpp"
@@ -52,6 +53,7 @@
 #include "scene/scene_root.hpp"
 
 #include <algorithm>
+#include <exception>
 #include "scene/viewport_scene_views.hpp"
 #include "brushes/reference_frame.hpp"
 #include "tools/mesh_component_selection.hpp"
@@ -1022,7 +1024,7 @@ Operations::Operations(
     commands.bind_command_to_menu(&m_triangulate_command,      "Geometry.Triangulate");
     commands.bind_command_to_menu(&m_normalize_command,        "Geometry.Normalize");
     commands.bind_command_to_menu(&m_bake_transform_command,   "Geometry.Bake-Transform");
-    commands.bind_command_to_menu(&m_center_transform_command, "Geometry.Canter-Transform");
+    commands.bind_command_to_menu(&m_center_transform_command, "Geometry.Center-Transform");
     commands.bind_command_to_menu(&m_reset_transform_command,  "Geometry.Reset-Transform");
     commands.bind_command_to_menu(&m_reverse_command,          "Geometry.Reverse");
     commands.bind_command_to_menu(&m_repair_command,           "Geometry.Repair");
@@ -1224,8 +1226,8 @@ Operations::Operations(
                     },
                     std::move(message.prepared_open)
                 );
-            } catch (...) {
-                log_operations->error("exception: load scene");
+            } catch (const std::exception& e) {
+                log_operations->error("Cannot open the scene '{}': {}", erhe::file::to_string(message.path), e.what());
             }
         }
     );
@@ -2741,50 +2743,43 @@ void Operations::reset_transform()
 
 void Operations::center_transform()
 {
-    // Active-scene selection (operation scoping policy); also fills the bake
-    // operation's items, see bake_transform().
+    // Active-scene selection (operation scoping policy)
     std::vector<std::shared_ptr<erhe::Item_base>> items;
     if (!resolve_operation_items(false, Operation_reference::operands_only, items)) {
         return;
     }
+    const Center_transform_edits edits = make_center_transform_edits(get_all<erhe::scene::Node>(get_content_items(items)));
+    if (edits.meshes.empty()) {
+        refuse("Center Transform needs a selected mesh that is not empty and not skinned");
+        return;
+    }
     Compound_operation::Parameters compound_operation_parameters;
 
-    // First: Transform geometries using node transforms
-    Mesh_operation_parameters parameters = mesh_context();
-    parameters.items = get_content_items(items);
-    //std::unordered_map<uint64_t, glm::mat4> mesh_transform;
-    parameters.make_entry_node_callback = [](erhe::scene::Node* node, Mesh_operation_parameters& parameters) {
-        const std::shared_ptr<erhe::scene::Mesh> mesh = erhe::scene::get_mesh(node);
-        if (!mesh) {
-            return;
-        }
-        const erhe::math::Aabb aabb_world  = mesh->get_aabb_world();
-        const glm::vec3        aabb_center = aabb_world.center();
-        parameters.transform = erhe::math::create_translation<float>(-aabb_center);
+    // First: move the vertices of each mesh, so that its center is at its origin
+    Mesh_operation_parameters                              bake_parameters = mesh_context();
+    std::unordered_map<const erhe::scene::Node*, glm::vec3> centers;
+    for (const Center_transform_edits::Mesh_edit& edit : edits.meshes) {
+        bake_parameters.items.push_back(edit.mesh);
+        centers.emplace(edit.mesh.get(), edit.center);
+    }
+    bake_parameters.make_entry_node_callback = [centers = std::move(centers)](erhe::scene::Node* node, Mesh_operation_parameters& parameters) {
+        parameters.transform = erhe::math::create_translation<float>(-centers.at(node));
     };
     compound_operation_parameters.operations.push_back(
-        std::make_shared<Bake_transform_operation>(std::move(parameters))
+        std::make_shared<Bake_transform_operation>(std::move(bake_parameters))
     );
-    // Second: Reset transform in all nodes
-    const std::vector<std::shared_ptr<erhe::scene::Node>>& nodes = get_all<erhe::scene::Node>(items);
-    for (const std::shared_ptr<erhe::scene::Node>& node : nodes) {
-        const std::shared_ptr<erhe::scene::Mesh> mesh = erhe::scene::get_mesh(node.get());
-        if (!mesh) {
-            return;
-        }
-        const erhe::math::Aabb aabb_world       = mesh->get_aabb_world();
-        const glm::vec3        aabb_center      = aabb_world.center();
-        const glm::mat4        offset_transform = erhe::math::create_translation<float>(aabb_center);
 
-        const glm::mat4 world_from_node_before = node->world_from_node();
-        const glm::mat4 world_from_node_after  = offset_transform * node->world_from_node();
+    // Second: move the nodes the other way
+    std::vector<std::shared_ptr<erhe::scene::Node>> nodes;
+    for (const Center_transform_edits::Node_edit& edit : edits.nodes) {
+        nodes.push_back(edit.node);
         compound_operation_parameters.operations.push_back(
             std::make_shared<Node_transform_operation>(
                 Node_transform_operation::Parameters{
-                    .node                    = node,
-                    .parent_from_node_before = node->parent_from_node_transform(),
-                    .parent_from_node_after  = erhe::scene::Trs_transform{node->parent_from_world() * world_from_node_after},
-                    .xform_op_stack_before   = node->copy_xform_op_stack()
+                    .node                    = edit.node,
+                    .parent_from_node_before = edit.node->parent_from_node_transform(),
+                    .parent_from_node_after  = edit.parent_from_node_after,
+                    .xform_op_stack_before   = edit.node->copy_xform_op_stack()
                 }
             )
         );
@@ -4000,7 +3995,7 @@ void Operations::export_gltf()
     try {
         std::optional<std::filesystem::path> path_opt = erhe::file::select_file_for_write();
         if (path_opt.has_value()) {
-            std::string path = path_opt.value().string();
+            std::string path = erhe::file::to_string(path_opt.value());
             const char* const filelist[2] = {
                 path.data(),
                 nullptr
@@ -4008,8 +4003,8 @@ void Operations::export_gltf()
             int filter = 0;
             export_callback(filelist, filter);
         }
-    } catch (...) {
-        log_operations->error("exception: file dialog / glTF export");
+    } catch (const std::exception& e) {
+        log_operations->error("glTF export: {}", e.what());
     }
 #else
     const char* const filelist[2] =
@@ -4243,15 +4238,15 @@ void Operations::load_scene()
     try {
         std::optional<std::filesystem::path> path_opt = erhe::file::select_file_for_read();
         if (path_opt.has_value()) {
-            std::string path = path_opt.value().string();
+            std::string path = erhe::file::to_string(path_opt.value());
             const char* const filelist[2] = {
                 path.data(),
                 nullptr
             };
             load_scene_callback(filelist, 0);
         }
-    } catch (...) {
-        log_operations->error("exception: file dialog / load scene");
+    } catch (const std::exception& e) {
+        log_operations->error("Load scene: {}", e.what());
     }
 #else
     log_operations->warn("load_scene: no native file dialog available on this platform");

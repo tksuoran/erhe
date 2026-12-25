@@ -21,16 +21,14 @@ target_link_libraries(
         erhe::codegen
         erhe::graphics
         erhe::math
-        erhe::primitive
         erhe::scene
         erhe::ui
+        erhe::verify
     PRIVATE
         erhe::utility
-        erhe::defer
         erhe::file
         erhe::log
         erhe::profile
-        erhe::verify
 )
 
 # Visualization_mode enum codegen

@@ -15,7 +15,6 @@ namespace erhe::imgui {
     class Imgui_windows;
 }
 namespace erhe::rendergraph {
-    class Multisample_resolve_node;
     class Rendergraph_node;
 }
 

@@ -17,7 +17,6 @@
 
 struct Grid_config;
 
-namespace erhe::renderer { class Line_renderer_set; }
 namespace erhe::scene    { class Camera; }
 
 namespace editor {

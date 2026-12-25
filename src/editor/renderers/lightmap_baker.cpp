@@ -6168,18 +6168,6 @@ auto Lightmap_baker::restore_tile(
     return true;
 }
 
-auto Lightmap_baker::tile_has_unsaved_content(const int tile) const -> bool
-{
-    if ((tile < 0) || (tile >= static_cast<int>(m_tiles.size())) || (tile >= m_layout.get_tile_count())) {
-        return false;
-    }
-    const Tile_state& state = m_tiles[static_cast<std::size_t>(tile)];
-    return
-        (m_layout.tiles[static_cast<std::size_t>(tile)].slot >= 0) &&
-        state.published &&
-        state.dirty_since_save;
-}
-
 auto Lightmap_baker::read_back_tile(const int tile, std::vector<uint16_t>& out_rgba16) -> bool
 {
     using namespace erhe::graphics;

@@ -42,7 +42,6 @@ inline constexpr const char* c_gltf_variant_set_name = "materials";
 
 class App_context;
 class Content_library;
-class Materials;
 class Operation;
 class Prepared_asset;
 class Prepared_open;

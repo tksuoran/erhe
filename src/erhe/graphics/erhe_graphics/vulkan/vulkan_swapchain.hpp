@@ -243,7 +243,6 @@ private:
     bool                  m_is_valid            {false};
     uint32_t              m_acquired_image_index{0};
     VkSwapchainKHR        m_vulkan_swapchain    {VK_NULL_HANDLE};
-    //VkRenderPass          m_vulkan_render_pass  {VK_NULL_HANDLE};
     Swapchain_objects     m_swapchain_objects;
 
     Swapchain_frame_state m_state{Swapchain_frame_state::idle};

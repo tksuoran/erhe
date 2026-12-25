@@ -175,7 +175,6 @@ public:
     // Device::warmup_render_pipeline against the same format tuple the
     // headset's per-frame render pass will use.
     [[nodiscard]] auto get_swapchain_color_format         () const -> erhe::dataformat::Format;
-    [[nodiscard]] auto get_swapchain_depth_stencil_format () const -> erhe::dataformat::Format;
     // OpenXR's per-view recommendedSwapchainSampleCount. The runtime
     // controls swapchain MSAA, not the editor: the swapchain images this
     // session creates carry exactly this sample count, and the headset
@@ -184,9 +183,7 @@ public:
     // matches across views, so returning view 0 is sufficient. Returns
     // 1 when no view configuration is available.
     [[nodiscard]] auto get_swapchain_sample_count         () const -> uint32_t;
-    [[nodiscard]] auto get_xr_reference_space_local() const -> XrSpace;
     [[nodiscard]] auto get_xr_reference_space_stage() const -> XrSpace;
-    [[nodiscard]] auto get_xr_reference_space_view () const -> XrSpace;
     [[nodiscard]] auto get_xr_frame_state          () const -> const XrFrameState&;
     void update_hand_tracking();
     void update_view_pose    ();

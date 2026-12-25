@@ -503,11 +503,6 @@ auto get_bake_mip_choice(const Bake_mip_settings& settings, const Bake_slot slot
     return settings.choices[static_cast<std::size_t>(get_bake_filter_class(slot))];
 }
 
-auto get_default_bake_mip_choice(const Bake_slot slot) -> Bake_mip_choice
-{
-    return get_bake_mip_choice(Bake_mip_settings{}, slot);
-}
-
 auto get_bake_mip_filtering(const Bake_slot slot, const Bake_mip_choice& mip) -> erhe::graphics::Mip_filtering
 {
     return erhe::graphics::Mip_filtering{

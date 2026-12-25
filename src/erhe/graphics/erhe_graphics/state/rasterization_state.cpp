@@ -44,11 +44,6 @@ auto Rasterization_state::with_face_culling_disabled() const -> Rasterization_st
     return result;
 }
 
-auto Rasterization_state::with_face_culling_disabled_if(const bool condition) const -> Rasterization_state
-{
-    return condition ? with_face_culling_disabled() : *this;
-}
-
 auto Rasterization_state::with_depth_bias() const -> Rasterization_state
 {
     Rasterization_state result = *this;

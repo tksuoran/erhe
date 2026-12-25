@@ -81,12 +81,10 @@ public:
 
     [[nodiscard]] auto get_position            () const -> glm::vec3;
     [[nodiscard]] auto get_orientation         () const -> glm::quat;
-    [[nodiscard]] auto get_orientation_matrix  () const -> glm::mat4;
     [[nodiscard]] auto get_axis_x              () const -> glm::vec3;
     [[nodiscard]] auto get_axis_y              () const -> glm::vec3;
     [[nodiscard]] auto get_axis_z              () const -> glm::vec3;
     [[nodiscard]] auto get_variable            (Variable variable) -> erhe::math::Input_axis&;
-    [[nodiscard]] auto get_active_control_value(Variable variable) const -> float;
 
 #if ERHE_CAMERA_ROLL_DIAGNOSTICS
     // Unwanted-camera-roll diagnostics: every orientation write below is wrapped

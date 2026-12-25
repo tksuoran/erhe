@@ -170,12 +170,10 @@ public:
     [[nodiscard]] auto get_offset_in_parent() const -> std::size_t;
     [[nodiscard]] auto get_parent          () const -> Shader_resource*;
     [[nodiscard]] auto get_member_count    () const -> std::size_t;
-    [[nodiscard]] auto get_member          (std::string_view name) const -> Shader_resource*;
     [[nodiscard]] auto get_members         () const -> const Member_collection&;
     [[nodiscard]] auto get_binding_point   () const -> unsigned int;
     [[nodiscard]] auto get_binding_target  () const -> Buffer_target;
     [[nodiscard]] auto get_texture_unit    () const -> int;
-    [[nodiscard]] auto get_sampler_aspect  () const -> Sampler_aspect;
     [[nodiscard]] auto get_is_texture_heap () const -> bool;
 
     // Returns size of block.
@@ -203,11 +201,6 @@ public:
     [[nodiscard]] auto get_source(int indent_level = 0, uint32_t sampler_binding_offset = 0) const -> std::string;
 
     static constexpr const std::size_t unsized_array = 0;
-
-    void set_readonly (bool value);
-    void set_writeonly(bool value);
-    [[nodiscard]] auto get_readonly () const -> bool;
-    [[nodiscard]] auto get_writeonly() const -> bool;
 
     auto add_struct(
         std::string_view           name,
@@ -297,11 +290,6 @@ public:
     ) -> Shader_resource*;
 
     auto add_uvec4(
-        std::string_view           name,
-        std::optional<std::size_t> array_size = {}
-    ) -> Shader_resource*;
-
-    auto add_uint64(
         std::string_view           name,
         std::optional<std::size_t> array_size = {}
     ) -> Shader_resource*;

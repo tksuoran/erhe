@@ -111,10 +111,6 @@ template<typename T>
 void Type_editor::make_combo_def(const char* tooltip_text, uint32_t& value)
 {
     if (ImGui::TableNextColumn()) {
-        //char label_buffer[200];
-        //char tooltip_buffer[200];
-        //snprintf(&label_buffer, sizeof(label_buffer), "##%d-%d", m_current_column, m_current_row);
-        //snprintf(&tooltip_buffer, sizeof(tooltip_buffer), "%s for %s: %d", tooltip_text, m_current_element_name.c_str(), value);
         const auto label   = fmt::format("##{}-{}", m_current_column, m_current_row);
         const auto tooltip = fmt::format("{} for {}: {}", tooltip_text, m_current_element_name.c_str(), value);
         ImGui::SetNextItemWidth(-FLT_MIN);
@@ -136,30 +132,10 @@ void Type_editor::make_combo_def(const char* tooltip_text, uint32_t& value)
         }
 
         if (combo_pressed) {
-            //{
-            //    const auto id = fmt::format("##{}-{}-none", m_current_column, m_current_row);
-            //    ImGui::PushID(id.c_str());
-            //
-            //    bool is_selected = (value == 0);
-            //    if (ImGui::Selectable("None", is_selected))
-            //    {
-            //        value = 0;
-            //    }
-            //
-            //    if (is_selected)
-            //    {
-            //        ImGui::SetItemDefaultFocus();
-            //    }
-            //    ImGui::PopID();
-            //}
-
             for (uint32_t bit_position = 0; bit_position < T::bit_count; ++bit_position) {
-                //char id_buffer[40];
-                //snprintf(&id_buffer, sizeof(id_buffer), "##%d-%d-%u", m_current_column, m_current_row, bit_position);
                 const auto id = fmt::format("##{}-{}-{}", m_current_column, m_current_row, bit_position);
                 ImGui::PushID(id.c_str());
 
-                //const uint32_t bit_value   = (1u << bit_position);
                 bool is_selected = (value == bit_position);
                 if (ImGui::Selectable(T::c_str(bit_position), is_selected)) {
                     value = bit_position;
@@ -185,10 +161,6 @@ template<typename T>
 void Type_editor::make_bit_combo_def(const char* tooltip_text, uint32_t& value)
 {
     if (ImGui::TableNextColumn()) {
-        //char label_buffer[200];
-        //char tooltip_buffer[200];
-        //snprintf(&label_buffer, sizeof(label_buffer), "##%d-%d", m_current_column, m_current_row);
-        //snprintf(&tooltip_buffer, sizeof(tooltip_buffer), "%s for %s: %d", tooltip_text, m_current_element_name.c_str(), value);
         const auto label   = fmt::format("##{}-{}", m_current_column, m_current_row);
         const auto tooltip = fmt::format("{} for {}: {}", tooltip_text, m_current_element_name.c_str(), value);
         ImGui::SetNextItemWidth(-FLT_MIN);
@@ -218,9 +190,6 @@ void Type_editor::make_bit_combo_def(const char* tooltip_text, uint32_t& value)
 
         if (combo_pressed) {
             {
-                //char id_buffer[40];
-                //snprintf(&id_buffer, sizeof(id_buffer), "##%d-%d-none", m_current_column, m_current_row);
-                //ImGui::PushID(id_buffer);
                 const auto id = fmt::format("##{}-{}-none", m_current_column, m_current_row);
                 ImGui::PushID(id.c_str());
 

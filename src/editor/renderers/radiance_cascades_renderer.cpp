@@ -1018,20 +1018,9 @@ auto Radiance_cascades_renderer::get_field() const -> Probe_field
     };
 }
 
-auto Radiance_cascades_renderer::get_merge_mode() const -> Radiance_cascades_merge_mode
-{
-    return m_merge_mode;
-}
-
 auto Radiance_cascades_renderer::get_layout() const -> const Radiance_cascades_layout&
 {
     return m_layout;
-}
-
-auto Radiance_cascades_renderer::get_cascade_textures(const int cascade) const -> const Cascade_textures&
-{
-    ERHE_VERIFY((cascade >= 0) && (cascade < c_max_radiance_cascades));
-    return m_cascade_textures[static_cast<std::size_t>(cascade)];
 }
 
 auto Radiance_cascades_renderer::get_distance_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&

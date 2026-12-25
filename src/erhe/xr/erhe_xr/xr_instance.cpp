@@ -1656,11 +1656,6 @@ auto Xr_instance::get_vector2f_actions() -> etl::vector<Xr_action_vector2f, max_
     return m_vector2f_actions;
 }
 
-auto Xr_instance::get_pose_actions() -> etl::vector<Xr_action_pose, max_action_count>&
-{
-    return m_pose_actions;
-}
-
 auto Xr_instance::attach_actions(const XrSession session) -> bool
 {
     std::vector<XrActionSet> sets;

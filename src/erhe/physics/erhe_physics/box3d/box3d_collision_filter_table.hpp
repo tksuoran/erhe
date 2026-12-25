@@ -55,7 +55,6 @@ public:
     // body carries no filter and so collides with everything.
     [[nodiscard]] auto should_collide(int filter_index_a, int filter_index_b) const -> bool;
 
-    [[nodiscard]] auto get_compiled_filter(int filter_index) const -> const Compiled_collision_filter&;
     [[nodiscard]] auto get_system_count   () const -> std::size_t { return m_system_names.size(); }
 
     // Interns a system name, returning its bit index, or -1 when the 64-system

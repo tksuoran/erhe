@@ -28,9 +28,7 @@ namespace erhe::scene_renderer { class Mesh_memory; }
 namespace editor {
 
 class App_context;
-class App_message;
 class Content_library;
-class Forward_renderer;
 class Hand_tracker;
 class Render_context;
 class Scene_root;

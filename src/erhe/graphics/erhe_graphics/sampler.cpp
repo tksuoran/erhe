@@ -50,28 +50,4 @@ auto Sampler::get_impl() const -> const Sampler_impl&
     return *m_impl.get();
 }
 
-// auto operator==(const Sampler& lhs, const Sampler& rhs) noexcept -> bool
-// {
-//     ERHE_VERIFY(lhs.gl_name() != 0);
-//     ERHE_VERIFY(rhs.gl_name() != 0);
-// 
-//     return lhs.gl_name() == rhs.gl_name();
-// }
-// 
-// auto operator!=(const Sampler& lhs, const Sampler& rhs) noexcept -> bool
-// {
-//     return !(lhs == rhs);
-// }
-
-//class Sampler_hash
-//{
-//public:
-//    [[nodiscard]] auto operator()(const Sampler& sampler) const noexcept -> size_t
-//    {
-//        ERHE_VERIFY(sampler.gl_name() != 0);
-//
-//        return static_cast<size_t>(sampler.gl_name());
-//    }
-//};
-
 } // namespace erhe::graphics

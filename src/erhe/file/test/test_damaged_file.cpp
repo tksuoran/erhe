@@ -1,5 +1,7 @@
 #include "erhe_file/damaged_file.hpp"
 #include "erhe_file/file.hpp"
+#include "erhe_file/file_log.hpp"
+#include "erhe_log/log.hpp"
 
 #include <gtest/gtest.h>
 
@@ -121,4 +123,18 @@ TEST_F(Damaged_file_test, tells_whether_the_file_can_be_written_anew)
     EXPECT_TRUE (erhe::file::report_damaged_file(m_path, "a reason", Damaged_file_copy::make)) << "the copy is there";
     write("");
     EXPECT_TRUE (erhe::file::report_damaged_file(m_path, "it is empty", Damaged_file_copy::make));
+}
+
+TEST_F(Damaged_file_test, loggers_of_a_damaged_configuration_show_their_warnings)
+{
+    erhe::log::initialize_log_sinks();
+    write(R"({"loggers": {"erhe.file": )");
+    erhe::file::initialize_logging(m_path.generic_string());
+    const spdlog::level::level_enum level = erhe::file::log_file->level();
+
+    erhe::log::set_default_log_level(spdlog::level::err);
+    spdlog::drop(erhe::file::log_file->name());
+    erhe::file::log_file.reset();
+
+    EXPECT_EQ(level, spdlog::level::info);
 }

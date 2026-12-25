@@ -59,22 +59,6 @@ auto Primitive_renderer::operator=(Primitive_renderer&& old) noexcept -> Primiti
     return *this;
 }
 
-void Primitive_renderer::reserve_lines(std::size_t line_count)
-{
-    std::size_t byte_count     = line_count * 2 * m_line_vertex_stride;
-    m_last_allocate_word_count = byte_count / sizeof(float);
-    m_last_allocate_gpu_data   = m_bucket->make_draw(m_frame_index, byte_count, 0);
-
-    if (m_last_allocate_gpu_data.size_bytes() < byte_count) {
-        m_last_allocate_gpu_float_data = nullptr;
-        m_last_allocate_word_offset    = 0;
-    } else {
-        std::byte* start = m_last_allocate_gpu_data.data();
-        m_last_allocate_gpu_float_data = reinterpret_cast<float*>(start);
-        m_last_allocate_word_offset    = 0;
-    }
-}
-
 void Primitive_renderer::make_primitives(std::size_t primitive_count, std::size_t vertices_per_primitive)
 {
     std::size_t byte_count     = primitive_count * vertices_per_primitive * m_line_vertex_stride;

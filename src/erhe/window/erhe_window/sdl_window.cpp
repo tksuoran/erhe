@@ -119,8 +119,6 @@ auto sdl_key_to_erhe(const SDL_Keycode sdl_key) -> Keycode
         case SDLK_BACKSLASH          : return Key_backslash;
         case SDLK_RIGHTBRACKET       : return Key_right_bracket;
         case SDLK_GRAVE              : return Key_grave_accent;
-        //case SDLK_WORLD_1            : return Key_world_1;
-        //case SDLK_WORLD_2            : return Key_world_2;
         case SDLK_ESCAPE             : return Key_escape;
         case SDLK_RETURN             : return Key_enter;
         case SDLK_TAB                : return Key_tab;
@@ -164,7 +162,6 @@ auto sdl_key_to_erhe(const SDL_Keycode sdl_key) -> Keycode
         case SDLK_F22                : return Key_f22;
         case SDLK_F23                : return Key_f23;
         case SDLK_F24                : return Key_f24;
-        //case SDLK_F25                : return Key_f25;
         case SDLK_KP_0               : return Key_kp_0;
         case SDLK_KP_1               : return Key_kp_1;
         case SDLK_KP_2               : return Key_kp_2;
@@ -1799,7 +1796,6 @@ void Context_window::handle_window_focus_event(int64_t timestamp, bool focused)
             }
         }
     );
-    // log_window_event->trace(m_input_events[m_input_event_queue_write].back().describe());
 }
 
 void Context_window::handle_cursor_enter_event(int64_t timestamp, bool entered)
@@ -1821,7 +1817,6 @@ void Context_window::handle_cursor_enter_event(int64_t timestamp, bool entered)
             }
         }
     );
-    // log_window_event->trace(m_input_events[m_input_event_queue_write].back().describe());
 }
 
 void Context_window::handle_mouse_button_event(int64_t timestamp, int button, bool pressed)
@@ -2164,11 +2159,6 @@ auto Context_window::get_scale_factor() const -> float
 {
     auto* window = static_cast<SDL_Window*>(m_sdl_window);
     return window != nullptr ? SDL_GetWindowDisplayScale(window) : 1.0f;
-}
-
-auto Context_window::get_pixel_density() const -> float
-{
-    return m_pixel_density;
 }
 
 }

@@ -75,18 +75,6 @@ auto draw_mode_card_visibility_from_string(const std::string_view text, Draw_mod
     return false;
 }
 
-auto draw_mode_card_face_from_string(const std::string_view text, Draw_mode_card_face& out_value) -> bool
-{
-    for (std::size_t i = 0; i < c_draw_mode_card_face_count; ++i) {
-        const Draw_mode_card_face face = static_cast<Draw_mode_card_face>(i);
-        if (text == c_str(face)) {
-            out_value = face;
-            return true;
-        }
-    }
-    return false;
-}
-
 namespace {
 
 constexpr erhe::property::Enum_entry c_draw_mode_entries[] = {

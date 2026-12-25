@@ -39,7 +39,7 @@ The log is in `logs/log.txt` and what goes to stderr in `logs/stderr.txt`, with 
 - erhe::hash, erhe::verify (private)
 
 ## Notes
-- Log levels are read from `logging.json` at startup via erhe_codegen-generated deserialization.
+- `erhe::file::initialize_logging(configuration_path)` reads the log levels from `logging.json` at startup. A logger the file does not name logs errors alone; when the file is missing or damaged, `set_default_log_level()` gives the loggers it names no level for `info`.
 - `log_glm.hpp` provides `fmt::formatter` specializations for all glm vec/dvec/ivec types (2/3/4).
 - Two store sinks exist: a "tail" store (persistent) and a "frame" store (per-frame).
 - The `Store_log_sink` deduplicates consecutive identical messages via `repeat_count`.

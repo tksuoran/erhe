@@ -542,11 +542,6 @@ auto Mcp_server::handle_tools_call(
     return make_jsonrpc_response(id, result);
 }
 
-auto Mcp_server::handle_error(const json& id, int code, const std::string& message) -> std::string
-{
-    return make_jsonrpc_error(id, code, message);
-}
-
 namespace {
 
 [[nodiscard]] auto is_allowed_during_scene_save(const std::string& tool_name) -> bool
@@ -2309,6 +2304,17 @@ void show_window_by_ini_label(App_context& context, const std::string_view ini_l
     }
 }
 
+// An array of 'size' integers in the range of int.
+[[nodiscard]] auto is_int_array(const json& value, const std::size_t size) -> bool
+{
+    if (!value.is_array() || (value.size() != size)) {
+        return false;
+    }
+    return std::all_of(value.begin(), value.end(), [](const json& element) -> bool {
+        return to_json_integer(element, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()).has_value();
+    });
+}
+
 } // anonymous namespace
 
 auto Mcp_server::action_set_indirect_diffuse(const json& args) -> std::string
@@ -2524,7 +2530,7 @@ auto Mcp_server::query_indirect_diffuse_stats(const json& args) -> std::string
                 const std::span<const glm::vec4> states{state.probe_states};
                 json probe_data = json::array();
                 for (const json& entry : args["probes"]) {
-                    if (!entry.is_array() || (entry.size() != 3) || !entry[0].is_number_integer() || !entry[1].is_number_integer() || !entry[2].is_number_integer()) {
+                    if (!is_int_array(entry, 3)) {
                         return make_error_content("get_indirect_diffuse_stats: 'probes' entries must be [x, y, z] integer grid coordinates");
                     }
                     const glm::ivec3 coords{entry[0].get<int>(), entry[1].get<int>(), entry[2].get<int>()};
@@ -2604,22 +2610,11 @@ public:
     if (texels.size() > 4096) {
         return "at most 4096 texels per call";
     }
-    const auto is_int_array = [](const json& value, const std::size_t size) -> bool {
-        if (!value.is_array() || (value.size() != size)) {
-            return false;
-        }
-        for (const json& element : value) {
-            if (!element.is_number_integer()) {
-                return false;
-            }
-        }
-        return true;
-    };
     for (std::size_t i = 0; i < texels.size(); ++i) {
         const json& entry = texels[i];
         if (
             !entry.is_object() ||
-            !entry.contains("cascade") || !entry["cascade"].is_number_integer() ||
+            !find_json_integer(entry, "cascade", 0, std::numeric_limits<int>::max()).has_value() ||
             !entry.contains("probe")   || !is_int_array(entry["probe"], 3) ||
             !entry.contains("texel")   || !is_int_array(entry["texel"], 2)
         ) {
@@ -2683,10 +2678,8 @@ public:
         const json& entry = field_texels[i];
         const bool ok =
             entry.is_object() &&
-            entry.contains("probe") && entry["probe"].is_array() && (entry["probe"].size() == 3) &&
-            entry["probe"][0].is_number_integer() && entry["probe"][1].is_number_integer() && entry["probe"][2].is_number_integer() &&
-            entry.contains("texel") && entry["texel"].is_array() && (entry["texel"].size() == 2) &&
-            entry["texel"][0].is_number_integer() && entry["texel"][1].is_number_integer();
+            entry.contains("probe") && is_int_array(entry["probe"], 3) &&
+            entry.contains("texel") && is_int_array(entry["texel"], 2);
         if (!ok) {
             return fmt::format("field_texels[{}] needs integer 'probe' [x, y, z] and 'texel' [u, v]", i);
         }

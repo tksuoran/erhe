@@ -322,49 +322,4 @@ auto get_renderdoc_api() -> void*
     return renderdoc_api;
 }
 
-#if 0
-void start_frame_capture(const erhe::window::Context_window& context_window)
-{
-    if (!renderdoc_api || !is_initialized) {
-        return;
-    }
-    log_renderdoc->info("RenderDoc: StartFrameCapture()");
-
-    const auto device = context_window.get_device_pointer();
-    const auto window = context_window.get_window_handle();
-    //renderdoc_api->DiscardFrameCapture(device, window);
-    renderdoc_api->SetActiveWindow(device, window);
-    renderdoc_api->StartFrameCapture(device, window);
-}
-
-void end_frame_capture(const erhe::window::Context_window& context_window)
-{
-    if (!renderdoc_api || !is_initialized) {
-        return;
-    }
-    log_renderdoc->info("RenderDoc: EndFrameCapture()");
-    const auto device = context_window.get_device_pointer();
-    const auto window = context_window.get_window_handle();
-    const uint32_t end_capture_ok = renderdoc_api->EndFrameCapture(device, window);
-    if (end_capture_ok == 0) {
-        log_renderdoc->warn("RenderDoc: EndFrameCapture() failed");
-        return;
-    }
-    const uint32_t is_connected = renderdoc_api->IsTargetControlConnected();
-    if (is_connected) {
-        const uint32_t show_ok = renderdoc_api->ShowReplayUI();
-        if (show_ok == 1) {
-            return;
-        } else {
-            log_renderdoc->warn("RenderDoc: ShowReplayUI() failed while IsTargetControlConnected() returned 1");
-        }
-    }
-
-    const uint32_t launch_pid = renderdoc_api->LaunchReplayUI(1, nullptr);
-    if (launch_pid == 0) {
-        log_renderdoc->warn("RenderDoc: LaunchReplayUI() failed");
-    }
-}
-#endif
-
 }

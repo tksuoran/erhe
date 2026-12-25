@@ -52,7 +52,6 @@ public:
     // Main thread. The target and prepared asset of the status ("pc", default location until set).
     void set_target(std::string_view target, const std::filesystem::path& prepared_asset_path);
     [[nodiscard]] auto get_target() const -> const std::string&;
-    [[nodiscard]] auto get_prepared_asset_path() const -> const std::filesystem::path&;
 
     // Main thread: the next prepare phase checks the keys when the status is stale.
     void request_update();

@@ -63,9 +63,7 @@ Pixel_lookup::Pixel_lookup(const Tile_mask& mask_bits)
     const char* glyphs = ":.*#+";
     size_t used_glyphs{0};
     std::map<Tile_coordinate, char> tiles;
-    //for (pixel_t ly_ = 0; ly_ < lut_height; ++ly_)
     for (pixel_t ly = 0; ly < lut_height; ++ly) {
-        //pixel_t ly = lut_height - 1 - ly_;
         ss << fmt::format("{:2}: ", ly);
         for (pixel_t lx = 0; lx < lut_width; ++lx) {
             const int             lut_index = (int)lx + (int)ly * lut_width;
@@ -73,8 +71,6 @@ Pixel_lookup::Pixel_lookup(const Tile_mask& mask_bits)
             char glyph = '?';
             if ((value.x == unset_coordinate) || (value.y == unset_coordinate)) {
                 glyph = '!';
-                //log_pixel_lookup.error("bad\n");
-                //std::abort();
             } else {
                 const auto i = tiles.find(value);
                 if (i != tiles.end()) {
@@ -100,25 +96,6 @@ template <typename T> int mod(T a, T b)
 {
     T r = a % b;
     return r < 0 ? r + b : r;
-}
-
-auto Pixel_lookup::lut_xy(Pixel_coordinate pixel_coordinate) const -> Pixel_coordinate
-{
-    pixel_coordinate.x += Tile_shape::center_x;
-    pixel_coordinate.y += Tile_shape::center_y;
-    const int lx = (int)mod(pixel_coordinate.x, lut_width);
-    const int ly = (int)mod(pixel_coordinate.y, lut_height);
-    return Pixel_coordinate{static_cast<coordinate_t>(lx), static_cast<coordinate_t>(ly)};
-}
-
-auto Pixel_lookup::lut_value(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate
-{
-    pixel_coordinate.x += Tile_shape::center_x;
-    pixel_coordinate.y += Tile_shape::center_y;
-    const int lx        = (int)mod(pixel_coordinate.x, lut_width);
-    const int ly        = (int)mod(pixel_coordinate.y, lut_height);
-    const int lut_index = lx + ly * lut_width;
-    return m_lut[lut_index];
 }
 
 auto Pixel_lookup::pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate

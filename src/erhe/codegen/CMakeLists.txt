@@ -23,7 +23,6 @@ target_link_libraries(${_target}
     PUBLIC
         simdjson::simdjson
         glm::glm-header-only
-    PRIVATE
         erhe::file
 )
 

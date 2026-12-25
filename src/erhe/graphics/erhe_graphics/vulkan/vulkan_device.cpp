@@ -161,65 +161,6 @@ auto Device_impl::is_present_target_time_honored() const -> bool
         m_capabilities.m_display_timing;
 }
 
-auto Device_impl::get_context_window() const -> erhe::window::Context_window*
-{
-    return m_context_window;
-}
-
-void Device_impl::ensure_device_frame_slot(size_t index)
-{
-    // Extracted from Swapchain_impl::setup_frame's device-scope block:
-    // wait on the prior-cycle fence, recycle the fence and command pool,
-    // then install a fresh fence and ensure the command buffer exists.
-    // Same fence flow and same guard (submit_fence != NULL) as setup_frame;
-    // no swapchain primitives touched. See plan: milestone 2.
-    ERHE_VERIFY(index < m_device_submit_history.size());
-    Device_frame_in_flight& df = m_device_submit_history[index];
-    if (df.submit_fence != VK_NULL_HANDLE) {
-        const double fence_wait_begin = erhe::frame_pacing::Frame_time_recorder::now();
-        const VkResult result = vkWaitForFences(m_vulkan_device, 1, &df.submit_fence, true, UINT64_MAX);
-        if (result != VK_SUCCESS) {
-            log_context->critical("vkWaitForFences() failed with {} {}", static_cast<int32_t>(result), c_str(result));
-            report_device_fault("wait_for_frame vkWaitForFences");
-            abort();
-        }
-        m_device.get_frame_time_recorder().add(
-            static_cast<std::int64_t>(get_frame_index()),
-            &erhe::frame_pacing::Frame_time_record::fence_wait_duration,
-            erhe::frame_pacing::Frame_time_recorder::now() - fence_wait_begin
-        );
-        m_sync_pool->recycle_fence(df.submit_fence);
-        reset_device_frame_command_pool(index);
-        // The submit fence has signaled, so all command buffers
-        // allocated last cycle from this slot's per-thread pools have
-        // completed on the GPU. Drop the wrapper objects (which release
-        // the VkCommandBuffer handles back to the pool) and reset every
-        // pool wholesale; the TRANSIENT pool flag makes
-        // vkResetCommandPool the cheap path here.
-        auto& thread_pools = m_command_pools[index];
-        for (Per_thread_command_pool& thread_pool : thread_pools) {
-            thread_pool.allocated_command_buffers.clear();
-            if (thread_pool.command_pool != VK_NULL_HANDLE) {
-                const VkResult reset_result = vkResetCommandPool(m_vulkan_device, thread_pool.command_pool, 0);
-                if (reset_result != VK_SUCCESS) {
-                    log_context->critical(
-                        "vkResetCommandPool() failed with {} {}",
-                        static_cast<int32_t>(reset_result), c_str(reset_result)
-                    );
-                    abort();
-                }
-            }
-            // All handles are back in the initial state; hand them out
-            // again from the start of vk_command_buffers.
-            thread_pool.next_handle_index = 0;
-        }
-        reset_frame_end_command_pool(index);
-        df.submit_fence = VK_NULL_HANDLE;
-    }
-    df.submit_fence = m_sync_pool->get_fence();
-    ensure_device_frame_command_buffer(index);
-}
-
 void Device_impl::ensure_device_frame_command_buffer(size_t index)
 {
     ERHE_VERIFY(index < m_device_submit_history.size());
@@ -635,15 +576,6 @@ auto Device_impl::create_graphics_pipeline(const VkGraphicsPipelineCreateInfo& c
     // Another thread stored the same pipeline meanwhile; this one was never bound.
     vkDestroyPipeline(m_vulkan_device, entry.pipeline, nullptr);
     return pipeline;
-}
-
-auto Device_impl::get_or_create_graphics_pipeline(const VkGraphicsPipelineCreateInfo& create_info, const std::size_t hash) -> VkPipeline
-{
-    VkPipeline cached = get_cached_pipeline(hash);
-    if (cached != VK_NULL_HANDLE) {
-        return cached;
-    }
-    return create_graphics_pipeline(create_info, hash);
 }
 
 auto Device_impl::get_or_create_compatible_render_pass(
@@ -1372,11 +1304,6 @@ auto Device_impl::get_graphics_queue_family_index() const -> uint32_t
     return m_graphics_queue_family_index;
 }
 
-auto Device_impl::get_present_queue_family_index () const -> uint32_t
-{
-    return m_present_queue_family_index;
-}
-
 auto Device_impl::get_graphics_queue() const -> VkQueue
 {
     return m_vulkan_graphics_queue;
@@ -1437,19 +1364,9 @@ auto Device_impl::get_device_extensions() const -> const Device_extensions&
     return m_device_extensions;
 }
 
-auto Device_impl::get_driver_properties() const -> const VkPhysicalDeviceDriverProperties&
-{
-    return m_driver_properties;
-}
-
 auto Device_impl::get_portability_subset_features() const -> const VkPhysicalDevicePortabilitySubsetFeaturesKHR&
 {
     return m_portability_subset_features;
-}
-
-auto Device_impl::get_portability_subset_properties() const -> const VkPhysicalDevicePortabilitySubsetPropertiesKHR&
-{
-    return m_portability_subset_properties;
 }
 
 auto Device_impl::get_acceleration_structure_properties() const -> const VkPhysicalDeviceAccelerationStructurePropertiesKHR&
@@ -1460,11 +1377,6 @@ auto Device_impl::get_acceleration_structure_properties() const -> const VkPhysi
 auto Device_impl::get_memory_type(uint32_t memory_type_index) const -> const VkMemoryType&
 {
     return m_memory_properties.memoryProperties.memoryTypes[memory_type_index];
-}
-
-auto Device_impl::get_memory_heap(uint32_t memory_heap_index) const -> const VkMemoryHeap&
-{
-    return m_memory_properties.memoryProperties.memoryHeaps[memory_heap_index];
 }
 
 auto Device_impl::get_handle(const Texture& texture, const Sampler& sampler) const -> uint64_t
@@ -2485,7 +2397,6 @@ auto Device_impl::get_upload_staging_usage() const -> Upload_staging_usage
 
 auto Device_impl::get_format_properties(erhe::dataformat::Format format) const -> Format_properties
 {
-    //ERHE_FATAL("Not implemented");
     const VkFormat vulkan_format = to_vulkan(format);
     VkFormatProperties2 vulkan_properties{
         .sType            = VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2,
@@ -2961,16 +2872,6 @@ auto Device_impl::is_frame_ended(const uint64_t frame) const -> bool
     return frame < m_render_frame_id;
 }
 
-auto Device_impl::are_gpu_timers_supported() const -> bool
-{
-    return m_gpu_timers_supported;
-}
-
-auto Device_impl::get_gpu_timer_timestamp_period() const -> double
-{
-    return m_gpu_timer_timestamp_period;
-}
-
 auto Device_impl::allocate_gpu_timer_slot(Gpu_timer_impl* timer) -> int
 {
     const std::lock_guard<std::mutex> lock{m_gpu_timer_mutex};
@@ -3404,11 +3305,6 @@ auto Device_impl::reference_seconds_to_host_domain_value(const VkTimeDomainKHR d
 auto Device_impl::host_calibrated_value_to_seconds(const uint64_t value) const -> double
 {
     return host_domain_value_to_seconds(m_calibrated_host_time_domain, value);
-}
-
-auto Device_impl::reference_seconds_to_host_calibrated_value(const double seconds) const -> uint64_t
-{
-    return reference_seconds_to_host_domain_value(m_calibrated_host_time_domain, seconds);
 }
 
 void Device_impl::record_frame_bracket_begin(VkCommandBuffer cb, const uint64_t frame_id)

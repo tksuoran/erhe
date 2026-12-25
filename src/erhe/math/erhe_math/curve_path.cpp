@@ -601,14 +601,6 @@ auto Curve_path_table::get_position(const Curve_location& location) const -> glm
     return get_span_position(m_spans[std::min(location.span, m_spans.size() - 1)], location.t);
 }
 
-auto Curve_path_table::get_derivative(const Curve_location& location) const -> glm::vec3
-{
-    if (m_spans.empty()) {
-        return glm::vec3{0.0f};
-    }
-    return get_span_derivative(m_spans[std::min(location.span, m_spans.size() - 1)], location.t);
-}
-
 auto Curve_path_table::get_sample(const Curve_location& location) const -> Curve_sample
 {
     if (m_spans.empty()) {

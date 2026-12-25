@@ -4,7 +4,6 @@
 
 #include "app_message.hpp"
 #include "erhe_commands/command.hpp"
-#include "erhe_geometry/types.hpp"
 #include "erhe_message_bus/message_bus.hpp"
 
 #include <geogram/basic/numeric.h>

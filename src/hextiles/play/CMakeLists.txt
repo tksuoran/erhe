@@ -128,7 +128,6 @@ target_link_libraries(${_target}
         hextiles_net
     PRIVATE
         erhe::file
-        erhe::log
         erhe::verify
         fmt::fmt
         nlohmann_json::nlohmann_json

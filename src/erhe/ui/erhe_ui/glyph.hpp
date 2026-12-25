@@ -38,7 +38,6 @@ public:
         return m_buffer;
     }
 
-    void dump() const;
 
     rbp::Rect    atlas_rect       {0, 0, 0, 0};     // atlas space
     Rectangle    font_rect;      // font metric space

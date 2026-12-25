@@ -10,7 +10,6 @@ namespace erhe::dataformat {
 auto c_str(const Vertex_attribute_usage usage) -> const char*
 {
     switch (usage) {
-        //using enum Usage_type;
         case Vertex_attribute_usage::none:          return "none";
         case Vertex_attribute_usage::position:      return "position";
         case Vertex_attribute_usage::tangent:       return "tangent";
@@ -28,7 +27,6 @@ auto c_str(const Vertex_attribute_usage usage) -> const char*
 auto c_str(Vertex_step step) -> const char*
 {
     switch (step) {
-        //using enum Vertex_step;
         case Vertex_step::Step_per_vertex:   return "per_vertex";
         case Vertex_step::Step_per_instance: return "per_instance";
         default:                             return "?";
@@ -120,24 +118,6 @@ void Vertex_stream::repack(const Vertex_stream_packing& packing)
     if (stride_alignment > 1) {
         stride = ((stride + stride_alignment - 1) / stride_alignment) * stride_alignment;
     }
-}
-
-auto Vertex_stream::is_buffer_compatible(const Vertex_stream& other) const -> bool
-{
-    if (stride != other.stride) {
-        return false;
-    }
-    if (attributes.size() != other.attributes.size()) {
-        return false;
-    }
-    for (std::size_t i = 0; i < attributes.size(); ++i) {
-        const auto& attr = attributes[i];
-        const auto& other_attr = other.attributes[i];
-        if (attr.format != other_attr.format || attr.offset != other_attr.offset) {
-            return false;
-        }
-    }
-    return true;
 }
 
 auto Vertex_stream::get_hash() const -> uint64_t

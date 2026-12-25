@@ -149,9 +149,6 @@ void Brdf_slice_rendergraph_node::execute_rendergraph_node(erhe::graphics::Comma
 
     erhe::graphics::Render_command_encoder render_encoder = m_rendergraph.get_graphics_device().make_render_command_encoder(command_buffer);
 
-            //.shader_stages  = programs.brdf_slice.shader_stages(),
-            //.vertex_input   = &m_empty_vertex_input,
-
     m_forward_renderer.draw_primitives(
         erhe::scene_renderer::Forward_renderer::Primitive_render_parameters{
             .base = erhe::scene_renderer::Forward_renderer::Base_render_parameters{

@@ -161,7 +161,6 @@ auto Buffer_mesh::base_index() const -> uint32_t
 auto Buffer_mesh::index_range(const Primitive_mode primitive_mode) const -> Index_range
 {
     switch (primitive_mode) {
-        //using enum Primitive_mode;
         case Primitive_mode::not_set          : return {};
         case Primitive_mode::polygon_fill     : return triangle_fill_indices;
         case Primitive_mode::edge_lines       : return edge_line_indices;
@@ -176,7 +175,6 @@ auto Buffer_mesh::index_range(const Primitive_mode primitive_mode) const -> Inde
 auto primitive_type(const Primitive_mode primitive_mode) -> Primitive_type
 {
     switch (primitive_mode) {
-        //using enum Primitive_mode;
         case Primitive_mode::not_set          : return Primitive_type::none;
         case Primitive_mode::polygon_fill     : return Primitive_type::triangles;
         case Primitive_mode::edge_lines       : return Primitive_type::lines;

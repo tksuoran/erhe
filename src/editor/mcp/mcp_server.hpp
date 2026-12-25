@@ -186,7 +186,6 @@ private:
     auto handle_initialize(const nlohmann::json& id, const nlohmann::json& params) -> std::string;
     auto handle_tools_list(const nlohmann::json& id) -> std::string;
     auto handle_tools_call(const nlohmann::json& id, const std::string& tool_name, const nlohmann::json& arguments) -> std::string;
-    auto handle_error     (const nlohmann::json& id, int code, const std::string& message) -> std::string;
 
     void refresh_tool_list();
 

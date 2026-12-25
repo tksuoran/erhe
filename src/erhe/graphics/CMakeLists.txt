@@ -169,13 +169,12 @@ target_link_libraries(${_interface_target}
         mango-core
         # Buffer_transfer_queue entries carry an erhe::utility::Memory_budget_lease
         erhe::utility
+        erhe::profile
     PRIVATE
         etl::etl
         nlohmann_json::nlohmann_json
-        erhe::defer
         erhe::file
         erhe::log
-        erhe::profile
         erhe::time
         erhe::verify
         erhe::version
@@ -585,7 +584,6 @@ if (ERHE_GRAPHICS_API_VULKAN)
         erhe_graphics/vulkan/vulkan_compute_command_encoder.hpp
         erhe_graphics/vulkan/vulkan_compute_pipeline.cpp
         erhe_graphics/vulkan/vulkan_compute_pipeline.hpp
-        erhe_graphics/vulkan/vulkan_debug.cpp
         erhe_graphics/vulkan/vulkan_debug.hpp
         erhe_graphics/vulkan/vulkan_metal_layer_mac.hpp
         erhe_graphics/vulkan/vulkan_device.cpp
@@ -901,14 +899,13 @@ target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(${_target}
     PUBLIC
         ${_interface_target}
+        erhe::profile
         erhe::window
     PRIVATE
         etl::etl
-        erhe::defer
         erhe::file
         erhe::hash
         erhe::log
-        erhe::profile
         erhe::time
         erhe::utility
         erhe::verify

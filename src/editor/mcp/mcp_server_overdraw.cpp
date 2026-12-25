@@ -6,6 +6,7 @@
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "json_read.hpp"
 #include "app_context.hpp"
 #include "renderers/shader_analytics.hpp"
 #include "scene/viewport_scene_view.hpp"
@@ -20,6 +21,7 @@
 #include <fmt/format.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <nlohmann/json.hpp>
 
@@ -123,10 +125,12 @@ auto Mcp_server::action_set_overdraw_visualization(const json& args) -> std::str
         );
     }
     if (args.contains("max_count")) {
-        if (!args["max_count"].is_number_integer() || (args["max_count"].get<int>() < 1)) {
-            return make_error_content("max_count must be an integer >= 1");
+        int max_count = 1;
+        const std::string count_error = read_integer(args, "max_count", 1, std::numeric_limits<int>::max(), max_count);
+        if (!count_error.empty()) {
+            return make_error_content(count_error);
         }
-        scene_view->set_overdraw_max_count(static_cast<uint32_t>(args["max_count"].get<int>()));
+        scene_view->set_overdraw_max_count(static_cast<uint32_t>(max_count));
     }
     if (mode.value() == Overdraw_mode::cost) {
         const Shader_cost_metric metric = analytics->get_selected_metric();

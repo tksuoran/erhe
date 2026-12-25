@@ -76,11 +76,6 @@ auto Pvs_residency::view_distance(const uint32_t page, const uint64_t frame_inde
     return distance;
 }
 
-auto Pvs_residency::is_stored(const uint32_t page) const -> bool
-{
-    return (page < m_stored.size()) && (m_stored[page] != 0);
-}
-
 auto Pvs_residency::is_in_flight(const uint32_t page) const -> bool
 {
     return (page < m_in_flight.size()) && (m_in_flight[page] != 0);

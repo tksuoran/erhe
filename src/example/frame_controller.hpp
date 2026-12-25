@@ -42,13 +42,9 @@ public:
     void update_transform       ();
     void update_fixed_step      ();
     void set_position           (glm::vec3 position);
-    void set_elevation          (float value);
-    void set_heading            (float value);
     void get_transform_from_node(erhe::scene::Node* node);
 
     [[nodiscard]] auto get_position  () const -> glm::vec3;
-    [[nodiscard]] auto get_elevation () const -> float;
-    [[nodiscard]] auto get_heading   () const -> float;
     [[nodiscard]] auto get_axis_x    () const -> glm::vec3;
     [[nodiscard]] auto get_axis_y    () const -> glm::vec3;
     [[nodiscard]] auto get_axis_z    () const -> glm::vec3;

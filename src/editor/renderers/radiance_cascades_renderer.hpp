@@ -276,12 +276,7 @@ public:
     [[nodiscard]] auto get_field             () const -> Probe_field;
     [[nodiscard]] auto get_forward_parameters() const -> erhe::scene_renderer::Ddgi_parameters;
 
-    // Render phase: the merge mode apply_frame_settings() applied (the
-    // constructor takes the loaded setting).
-    [[nodiscard]] auto get_merge_mode() const -> Radiance_cascades_merge_mode;
-
     [[nodiscard]] auto get_layout                   () const -> const Radiance_cascades_layout&;
-    [[nodiscard]] auto get_cascade_textures         (int cascade) const -> const Cascade_textures&;
     // Cascade 0 hit distance statistics per raw texel (RGBA32F, same layout
     // as the cascade 0 raw atlas): mean distance, mean squared distance,
     // backface fraction, blended with the raw texel's hysteresis.
@@ -397,7 +392,7 @@ public:
         std::size_t                      texture_bytes{0};               // get_texture_byte_count()
         uint64_t                         fit_count{0};                   // get_fit_count()
         Stats                            stats{};                        // get_stats()
-        Radiance_cascades_merge_mode     merge_mode{};                   // get_merge_mode()
+        Radiance_cascades_merge_mode     merge_mode{};                   // the applied merge mode
         int                              preview_width {0};              // the preview copy (0: none)
         int                              preview_height{0};
         // The retired copy: drawn while its grid is the chosen cascade's.

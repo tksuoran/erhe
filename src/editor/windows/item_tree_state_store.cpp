@@ -1,6 +1,7 @@
 #include "windows/item_tree_state_store.hpp"
 
 #include "editor_log.hpp"
+#include "json_read.hpp"
 
 #include "erhe_codegen/config_persistence.hpp"
 #include "erhe_file/damaged_file.hpp"
@@ -9,7 +10,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include <fstream>
+#include <optional>
+#include <string>
 #include <system_error>
 
 namespace editor {
@@ -53,13 +55,11 @@ void Item_tree_state_store::load()
     if (!std::filesystem::exists(m_path, error_code)) {
         return;
     }
-    std::ifstream stream{m_path};
-    if (!stream) {
-        log_tree->warn("Item tree state: cannot open {}", m_path.generic_string());
+    const std::optional<std::string> text = erhe::file::read("item tree state", m_path); // reports a failure
+    if (!text.has_value()) {
         return;
     }
-    const nlohmann::json root = nlohmann::json::parse(stream, nullptr, false);
-    stream.close();
+    const nlohmann::json root = parse_json(text.value());
     if (root.is_discarded() || !root.is_object()) {
         report_damage("it is not a JSON object; the trees start folded");
         return;

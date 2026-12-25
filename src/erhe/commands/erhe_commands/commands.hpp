@@ -101,8 +101,6 @@ public:
     [[nodiscard]] auto get_menu_bindings             () const -> const std::vector<Menu_binding>&;
     [[nodiscard]] auto get_mouse_bindings            () const -> const std::vector<std::unique_ptr<Mouse_binding>>&;
     [[nodiscard]] auto get_mouse_wheel_bindings      () const -> const std::vector<std::unique_ptr<Mouse_wheel_binding>>&;
-    [[nodiscard]] auto get_controller_axis_bindings  () const -> const std::vector<Controller_axis_binding>&;
-    [[nodiscard]] auto get_controller_button_bindings() const -> const std::vector<Controller_button_binding>&;
 #if defined(ERHE_XR_LIBRARY_OPENXR)
     [[nodiscard]] auto get_xr_boolean_bindings       () const -> const std::vector<Xr_boolean_binding>&;
     [[nodiscard]] auto get_xr_float_bindings         () const -> const std::vector<Xr_float_binding>&;
@@ -127,15 +125,9 @@ public:
     void bind_command_to_mouse_wheel(Command* command, std::optional<uint32_t> modifier_mask = {});
     void bind_command_to_mouse_motion(Command* command, std::optional<uint32_t> modifier_mask = {});
 
-    void bind_command_to_menu(Command* command, std::string_view menu_path, std::function<bool()> enabled_callback = {});
+    void bind_command_to_menu(Command* command, std::string_view menu_path);
 
     void bind_command_to_controller_axis(Command* command, int axis, std::optional<uint32_t> modifier_mask = {});
-    void bind_command_to_controller_button(
-        Command*                   command,
-        erhe::window::Mouse_button button,
-        Button_trigger             button_trigger,
-        std::optional<uint32_t>    modifier_mask = {}
-    );
 
     void bind_command_to_mouse_drag(
         Command*                   command,
@@ -198,7 +190,6 @@ public:
 
     [[nodiscard]] auto last_mouse_button_bits   () const -> uint32_t;
     [[nodiscard]] auto last_mouse_position      () const -> glm::vec2;
-    [[nodiscard]] auto last_mouse_position_delta() const -> glm::vec2;
 
     void tick(int64_t timestamp_ns, std::vector<erhe::window::Input_event>& input_events);
 

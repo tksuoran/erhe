@@ -26,7 +26,6 @@ namespace erhe::primitive {
 namespace erhe::scene_renderer {
 
 class Program_interface;
-class Shader_resources;
 
 class Material_struct
 {

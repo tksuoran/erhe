@@ -46,7 +46,6 @@ auto supports_anisotropy(Bxdf_model bxdf_model) -> bool
 auto c_str(const Primitive_mode primitive_mode) -> const char*
 {
     switch (primitive_mode) {
-        //using enum Primitive_mode;
         case Primitive_mode::not_set:           return "not_set";
         case Primitive_mode::polygon_fill:      return "polygon_fill";
         case Primitive_mode::edge_lines:        return "edge_lines";
@@ -64,7 +63,6 @@ auto c_str(const Primitive_mode primitive_mode) -> const char*
 auto c_str(const Normal_style normal_style) -> const char*
 {
     switch (normal_style) {
-        //using enum Normal_style;
         case Normal_style::none:            return "none";
         case Normal_style::corner_normals:  return "corner_normals";
         case Normal_style::polygon_normals: return "polygon_normals";
@@ -707,7 +705,6 @@ void Primitive_raytrace::make_raytrace_geometry(std::unique_ptr<erhe::raytrace::
         triangle_size,
         triangle_count
     );
-    //SPDLOG_LOGGER_TRACE(log_raytrace, "{}:", m_source_geometry->name);
 
     {
         ERHE_PROFILE_SCOPE("geometry commit");
@@ -817,7 +814,6 @@ Primitive_raytrace::Primitive_raytrace(const Triangle_soup& triangle_soup, std::
         triangle_size,
         triangle_count
     );
-    //SPDLOG_LOGGER_TRACE(log_raytrace, "{}:", m_source_geometry->name);
 
     {
         ERHE_PROFILE_SCOPE("geometry commit");
@@ -1663,15 +1659,7 @@ auto Primitive_shape::commit_real_raytrace() -> bool
 Primitive_render_shape::Primitive_render_shape(const std::shared_ptr<erhe::geometry::Geometry>& geometry)
     : Primitive_shape{geometry}
 {
-    // TODO if (geometry->has_corner_normals()) {
-        m_normal_style = Normal_style::corner_normals;
-    //} else if (geometry->has_point_normals()) {
-    //    m_normal_style = Normal_style::point_normals;
-    //} else if (geometry->has_polygon_normals()) {
-    //    m_normal_style = Normal_style::polygon_normals;
-    //} else {
-    //    m_normal_style = Normal_style::none;
-    //}
+    m_normal_style = Normal_style::corner_normals;
 }
 
 Primitive_render_shape::Primitive_render_shape(Buffer_mesh&& renderable_mesh)

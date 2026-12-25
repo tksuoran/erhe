@@ -46,7 +46,6 @@ public:
 inline auto to_glm(const XrQuaternionf& q) -> glm::quat
 {
     return glm::quat{q.w, q.x, q.y, q.z};
-    //return glm::make_quat(&q.x);
 }
 
 inline auto to_glm(const XrVector3f& v) -> glm::vec3

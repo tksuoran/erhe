@@ -364,24 +364,6 @@ Properties::Properties(
             }
         }
     );
-#if 0
-    m_dependency_rows.add_group_rows(
-        Property_group_rows{
-            .group    = "Polygons",
-            .applies  = [single](const std::vector<std::shared_ptr<erhe::Item_base>>& items) {
-                const erhe::scene::Node* const node = dynamic_cast<const erhe::scene::Node*>(single(items));
-                if (node == nullptr) {
-                    return false;
-                }
-                const std::optional<Brush_placement_data> placement = read_brush_placement(*node);
-                return placement.has_value() && static_cast<bool>(placement.value().brush);
-            },
-            .add_rows = [this](Property_editor&, const std::vector<std::shared_ptr<erhe::Item_base>>& items) {
-                brush_placement_properties(*dynamic_cast<const erhe::scene::Node*>(items.front().get()));
-            }
-        }
-    );
-#endif
 
     // Below each "Sizes X/Y/Z" row of a grid layout node: the toggle between
     // uniform tracks (the empty list) and per-track sizes seeded from the
@@ -1681,15 +1663,6 @@ void Properties::node_physics_properties(const erhe::scene::Node& node)
 
     add_entry(Property_row_id::properties_rigid_body, "Rigid Body", [=](){ ImGui::TextUnformatted(rigid_body->get_debug_label()); });
     add_entry(Property_row_id::properties_position, "Position",   [=](){ ImGui::Text("%.2f, %.2f, %.2f", pos.x, pos.y, pos.z); });
-
-    //bool allow_sleeping = rigid_body->get_allow_sleeping();
-    //ImGui::Text("Allow Sleeping: %s", allow_sleeping ? "Yes" : "No");
-    //if (allow_sleeping && ImGui::Button("Disallow Sleeping")) {
-    //    rigid_body->set_allow_sleeping(false);
-    //}
-    //if (!allow_sleeping && ImGui::Button("Allow Sleeping")) {
-    //    rigid_body->set_allow_sleeping(true);
-    //}
 
     const std::shared_ptr<erhe::physics::ICollision_shape> collision_shape = rigid_body->get_collision_shape();
     if (collision_shape) {

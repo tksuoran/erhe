@@ -2390,7 +2390,7 @@ void apply_pending_variant_opinions(
             for (const erhe::scene::Instance_override& entry : variant.pending_overrides) {
                 erhe::Hierarchy* const target = erhe::scene::find_instance_item(*carrier, entry.relative_path);
                 if (target != nullptr) {
-                    capture_variant_base_value(*target, entry, set.base_values);
+                    erhe::scene::capture_override_base_value(*target, entry, set.base_values);
                 }
             }
         }

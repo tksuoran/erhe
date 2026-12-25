@@ -17,7 +17,6 @@ extension queries.
 - All GL functions are available as `gl::function_name(...)` with strongly-typed parameters.
 - `gl_helpers::size_of_type(type)` -- Get byte size of a GL type.
 - `gl_helpers::convert_to_gl(format)` / `convert_from_gl(format)` -- Convert between `erhe::dataformat::Format` and `gl::Internal_format`.
-- `gl_helpers::is_compressed()` / `is_integer()` / `has_depth()` etc. -- Query format properties.
 - `gl_helpers::check_error()` / `set_error_checking(enable)` -- GL error checking.
 
 ## Dependencies

@@ -10,6 +10,7 @@ add_executable(${_target}
 target_link_libraries(${_target}
     PRIVATE
         erhe::file
+        erhe::log
         GTest::gtest
 )
 

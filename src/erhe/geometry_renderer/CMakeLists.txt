@@ -12,8 +12,6 @@ target_link_libraries(
         erhe::geometry
         erhe::math
         erhe::renderer
-        erhe::profile
-        erhe::verify
 )
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

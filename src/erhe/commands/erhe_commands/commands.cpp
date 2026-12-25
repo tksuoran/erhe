@@ -79,16 +79,6 @@ auto Commands::get_mouse_wheel_bindings() const -> const std::vector<std::unique
     return m_mouse_wheel_bindings;
 }
 
-auto Commands::get_controller_axis_bindings() const -> const std::vector<Controller_axis_binding>&
-{
-    return m_controller_axis_bindings;
-}
-
-auto Commands::get_controller_button_bindings() const -> const std::vector<Controller_button_binding>&
-{
-    return m_controller_button_bindings;
-}
-
 #if defined(ERHE_XR_LIBRARY_OPENXR)
 auto Commands::get_xr_boolean_bindings() const -> const std::vector<Xr_boolean_binding>&
 {
@@ -111,10 +101,10 @@ auto Commands::get_update_bindings() const -> const std::vector<Update_binding>&
     return m_update_bindings;
 }
 
-void Commands::bind_command_to_menu(Command* command, std::string_view menu_path, std::function<bool()> enabled_callback)
+void Commands::bind_command_to_menu(Command* command, std::string_view menu_path)
 {
     std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::recursive_mutex)> lock{m_command_mutex};
-    m_menu_bindings.emplace_back(command, menu_path, enabled_callback);
+    m_menu_bindings.emplace_back(command, menu_path);
     m_bindings_dirty = true; // shortcut label
 }
 
@@ -177,19 +167,6 @@ void Commands::bind_command_to_mouse_drag(
 void Commands::bind_command_to_controller_axis(Command* command, const int axis, std::optional<uint32_t> modifier_mask)
 {
     record_default_binding(command, Binding_desc{.kind = Binding_kind::controller_axis, .code = axis, .modifier_mask = modifier_mask});
-}
-
-void Commands::bind_command_to_controller_button(
-    Command* const                   command,
-    const erhe::window::Mouse_button button,
-    const Button_trigger             button_trigger,
-    const std::optional<uint32_t>    modifier_mask
-)
-{
-    record_default_binding(
-        command,
-        Binding_desc{.kind = Binding_kind::controller_button, .code = static_cast<int>(button), .modifier_mask = modifier_mask, .trigger = button_trigger}
-    );
 }
 
 void Commands::record_default_binding(Command* const command, const Binding_desc& desc)
@@ -636,8 +613,6 @@ void Commands::bind_command_to_update(Command* const command)
 
 void Commands::command_inactivated(Command* const command)
 {
-    // std::lock_guard<std::mutex> lock{m_command_mutex};
-
     if (m_active_mouse_command == command) {
         m_active_mouse_command = nullptr;
     }
@@ -646,8 +621,6 @@ void Commands::command_inactivated(Command* const command)
 void Commands::tick(int64_t timestamp_ns, std::vector<erhe::window::Input_event>& input_events)
 {
     ERHE_PROFILE_FUNCTION();
-
-    // log_input_frame->info("Commands::tick()");
 
     std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::recursive_mutex)> lock{m_command_mutex};
 
@@ -658,9 +631,6 @@ void Commands::tick(int64_t timestamp_ns, std::vector<erhe::window::Input_event>
     m_dispatching    = true;
     m_sort_requested = false;
 
-    //if (input_events.empty()) {
-    //    SPDLOG_LOGGER_TRACE(log_input_frame, "Commands - no input events");
-    //}
 #if defined(ERHE_XR_LIBRARY_OPENXR)
     sort_xr_bindings();
 #endif
@@ -847,12 +817,6 @@ void Commands::sort_mouse_bindings()
             return (lmask_value != rmask_value) && (lmask_value & rmask_value) == rmask_value;
         }
     );
-    // log_input->trace("Mouse bindings after sort:");
-    // for (const auto& binding : m_mouse_bindings) {
-    //     auto* const command = binding->get_command();
-    //     const auto priority = get_command_priority(command);
-    //     log_input->trace("{} {}", priority, command->get_name());
-    // }
 }
 
 void Commands::sort_mouse_wheel_bindings()
@@ -943,8 +907,6 @@ void Commands::sort_xr_bindings()
 
 void Commands::inactivate_ready_commands()
 {
-    //std::lock_guard<std::mutex> lock{m_command_mutex};
-
     for (auto* command : m_commands) {
         if (command->get_command_state() == State::Ready) {
             command->set_inactive();
@@ -960,11 +922,6 @@ auto Commands::last_mouse_button_bits() const -> uint32_t
 auto Commands::last_mouse_position() const -> glm::vec2
 {
     return m_last_mouse_position;
-}
-
-auto Commands::last_mouse_position_delta() const -> glm::vec2
-{
-    return m_last_mouse_position_delta;
 }
 
 auto Commands::is_drag_open() const -> bool

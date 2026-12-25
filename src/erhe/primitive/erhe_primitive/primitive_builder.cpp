@@ -778,7 +778,6 @@ Build_context::Build_context(
     }
     for (std::size_t stream_index = 0, stream_end = root.vertex_format.streams.size(); stream_index < stream_end; ++stream_index) {
         const erhe::dataformat::Vertex_stream& sink_stream = root.vertex_format.streams.at(stream_index);
-        //Vertex_buffer_writer vertex_writer{*this, build_info.buffer_info.buffer_sink, stream_index, sink_stream.stride};
         vertex_writers.push_back(
             std::make_unique<Vertex_buffer_writer>(
                 *this,
@@ -939,11 +938,6 @@ void Build_context::build_vertex_normal(bool do_normal, bool do_normal_smooth)
         attribute_writers.normal->write(root.vertex_attributes.normal, to_glm_vec3(v_normal));
     }
 
-    // if (features.normal_flat && root.attributes.normal_flat.is_valid()) {
-    //     vertex_writer.write(root.attributes.normal_flat, polygon_normal);
-    //     SPDLOG_LOGGER_TRACE(log_primitive_builder, "point {} corner {} flat polygon normal {}", point_id, corner_id, polygon_normal);
-    // }
-    // 
     if (do_normal_smooth) {
     
         std::optional<GEO::vec3f> smooth_vertex_normal = mesh_attributes.vertex_normal_smooth.try_get(mesh_vertex);
@@ -1144,9 +1138,7 @@ void Build_context::build_valency_edge_count()
 
 void Build_context::build_corner_point_index()
 {
-    //if (root.build_info.primitive_types.corner_points) {
     index_writer.write_corner(vertex_buffer_index);
-    //}
 }
 
 void Build_context::build_triangle_fill_index()
@@ -1613,7 +1605,6 @@ void Build_context::build_polygon_fill()
     //    root.build_info.format.features.normal_flat ||
     //    root.build_info.format.features.normal_smooth;
 
-    //const Polygon_id polygon_id_end = root.geometry.get_polygon_count();
     root.element_mappings.mesh_corner_to_vertex_buffer_index.resize(root.mesh.facet_corners.nb());
     root.element_mappings.mesh_vertex_to_vertex_buffer_index.resize(root.mesh.vertices.nb());
 
@@ -1644,7 +1635,6 @@ void Build_context::build_polygon_fill()
         first_index    = vertex_buffer_index;
         previous_index = first_index;
 
-        //const Polygon_corner_id polyon_corner_id_end = polygon.first_polygon_corner_id + polygon.corner_count;
         for (GEO::index_t corner : root.mesh.facets.corners(mesh_facet)) {
             mesh_corner = corner;
             mesh_vertex = root.mesh.facet_corners.vertex(mesh_corner);

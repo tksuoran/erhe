@@ -25,6 +25,9 @@ void initialize_log_sinks();
 void log_to_console();
 void configure_log_levels(const std::vector<std::pair<std::string, std::string>>& name_level_pairs);
 
+// The level of a logger made after this that configure_log_levels() does not name; err until it is set.
+void set_default_log_level(spdlog::level::level_enum level);
+
 // Redirect the process's stderr to the given file path (line-buffered) on
 // platforms where stderr would otherwise be awkward to capture from a GUI
 // launch -- today that means macOS, where Metal API validation and MoltenVK
@@ -99,7 +102,6 @@ public:
 };
 
 void set_breadcrumb         (std::string_view text);
-[[nodiscard]] auto get_current_breadcrumb() -> Breadcrumb;
 [[nodiscard]] auto get_recent_breadcrumbs() -> std::vector<Breadcrumb>;
 // steady_clock "now" in the same units as Breadcrumb::monotonic_ns, so a
 // watchdog can compute how long the current breadcrumb has been stuck.

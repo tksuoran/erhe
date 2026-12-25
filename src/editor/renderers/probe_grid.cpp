@@ -16,11 +16,6 @@ auto Probe_grid::is_valid() const -> bool
     return (counts.x > 1) && (counts.y > 1) && (counts.z > 1);
 }
 
-auto Probe_grid::get_probe_index(const glm::ivec3& coords) const -> int
-{
-    return coords.x + (counts.x * (coords.y + (counts.y * coords.z)));
-}
-
 auto Probe_grid::get_probe_position(const glm::ivec3& coords) const -> glm::vec3
 {
     return origin + (glm::vec3{coords} * spacing);

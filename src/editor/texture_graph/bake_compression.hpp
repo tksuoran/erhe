@@ -73,8 +73,6 @@ public:
 };
 
 [[nodiscard]] auto get_bake_mip_choice(const Bake_mip_settings& settings, Bake_slot slot) -> const Bake_mip_choice&;
-// The choice of default settings, for a caller that has none.
-[[nodiscard]] auto get_default_bake_mip_choice(Bake_slot slot) -> Bake_mip_choice;
 
 // Channels of the compressed texture the shader reads.
 enum class Bake_channel_layout : unsigned int {

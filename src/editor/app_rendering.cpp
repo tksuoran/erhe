@@ -1640,7 +1640,6 @@ Pipeline_renderpasses::Pipeline_renderpasses(
         graphics_device,
         erhe::graphics::Base_render_pipeline_create_info{
             .debug_label    = erhe::utility::Debug_label{"Brush back faces"},
-            //.shader_stages  = programs.brush.shader_stages(),
             .input_assembly = Input_assembly_state::triangle,
             .rasterization  = Rasterization_state::cull_mode_front_ccw.with_winding_flip_if(m_y_flip),
             .depth_stencil  = Depth_stencil_state::depth_test_enabled_stencil_test_disabled(reverse_depth),
@@ -1651,7 +1650,6 @@ Pipeline_renderpasses::Pipeline_renderpasses(
         graphics_device,
         erhe::graphics::Base_render_pipeline_create_info{
             .debug_label    = erhe::utility::Debug_label{"Brush front faces"},
-            //.shader_stages  = programs.brush.shader_stages(),
             .input_assembly = Input_assembly_state::triangle,
             .rasterization  = Rasterization_state::cull_mode_back_ccw.with_winding_flip_if(m_y_flip),
             .depth_stencil  = Depth_stencil_state::depth_test_enabled_stencil_test_disabled(reverse_depth),
@@ -2064,8 +2062,6 @@ void App_rendering::imgui()
 {
     ERHE_PROFILE_FUNCTION();
 
-    // log_frame->trace("App_rendering::imgui()");
-
     const ImGuiTreeNodeFlags flags{
         ImGuiTreeNodeFlags_Framed            |
         ImGuiTreeNodeFlags_OpenOnArrow       |
@@ -2090,16 +2086,9 @@ void App_rendering::imgui()
     m_composer.imgui();
 }
 
-auto App_rendering::is_capturing() const -> bool
-{
-    return m_trigger_capture;
-}
-
 void App_rendering::process_start_capture()
 {
     ERHE_PROFILE_FUNCTION();
-
-    // log_frame->trace("App_rendering::begin_frame() (check for renderdoc frame capture)");
 
     if (m_trigger_capture) {
         m_context.graphics_device->start_frame_capture();
@@ -2171,8 +2160,6 @@ void App_rendering::process_end_capture()
 {
     ERHE_PROFILE_FUNCTION();
 
-    // log_frame->trace("App_rendering::end_frame() (check for renderdoc frame capture)");
-
     if (m_trigger_capture) {
         m_context.graphics_device->end_frame_capture();
         m_trigger_capture = false;
@@ -2224,16 +2211,12 @@ void App_rendering::render_viewport_main(const Render_context& context, const bo
 {
     ERHE_PROFILE_FUNCTION();
 
-    // log_frame->trace("App_rendering::render_viewport_main()");
-
     render_composer(context, true, include_overlay);
 }
 
 void App_rendering::render_overlay(const Render_context& context)
 {
     ERHE_PROFILE_FUNCTION();
-
-    // log_frame->trace("App_rendering::render_overlay()");
 
     render_composer(context, false, true);
 }
@@ -2257,8 +2240,6 @@ void App_rendering::render_viewport_renderables(const Render_context& context)
 
 void App_rendering::render_composer(const Render_context& context, const bool include_content, const bool include_overlay)
 {
-    // log_frame->trace("App_rendering::render_composer()");
-
     ERHE_VERIFY(context.command_buffer != nullptr);
     const char* const zone_label = include_content ? "Main" : "Overlay";
     erhe::graphics::Scoped_debug_group pass_scope{*context.command_buffer, "Composer"};
@@ -2352,8 +2333,6 @@ void App_rendering::prepare_id(const Render_context& context, Id_pass_prepared& 
 void App_rendering::render_id(const Render_context& context)
 {
     ERHE_PROFILE_FUNCTION();
-
-    // log_frame->trace("App_rendering::render_id()");
 
     const std::shared_ptr<Scene_root>& scene_root = context.scene_root;
     if (!scene_root){

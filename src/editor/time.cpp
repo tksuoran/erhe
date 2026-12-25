@@ -83,7 +83,6 @@ void Time::prepare_update(bool advance_simulation, int64_t simulation_advance_ns
         simulation_frame_duration_ns = 0;
     }
 
-    //m_current_time = new_time;
     m_simulation_time_accumulator += simulation_frame_duration_ns;
     m_simulation_dt_ns = 1'000'000'000 / 240;
     const float simulation_dt_s = 1.0f / 240.0f;

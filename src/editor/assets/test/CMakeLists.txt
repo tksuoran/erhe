@@ -19,6 +19,7 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../prepared_status.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../editor_log.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../pending_item_removals.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/center_transform.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/compound_operation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/operation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../operations/live_edit.cpp
@@ -31,6 +32,7 @@ add_executable(${_target}
     test_asset_archive.cpp
     test_asset_download.cpp
     test_asset_paths.cpp
+    test_center_transform.cpp
     test_derived_data_cache.cpp
     test_editor_asset.cpp
     test_editor_asset_load.cpp

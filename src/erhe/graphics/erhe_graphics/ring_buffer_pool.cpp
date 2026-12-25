@@ -315,28 +315,6 @@ void Ring_buffer_pool::clear()
     m_upload_staging_oversize.reset();
 }
 
-auto Ring_buffer_pool::get_buffer_count() const -> std::size_t
-{
-    const std::lock_guard<std::mutex> lock{m_mutex};
-    std::size_t count = 0;
-    for (const std::vector<std::unique_ptr<Ring_buffer>>& role_ring_buffers : m_ring_buffers) {
-        count += role_ring_buffers.size();
-    }
-    return count;
-}
-
-auto Ring_buffer_pool::get_total_byte_count() const -> std::size_t
-{
-    const std::lock_guard<std::mutex> lock{m_mutex};
-    std::size_t total = 0;
-    for (const std::vector<std::unique_ptr<Ring_buffer>>& role_ring_buffers : m_ring_buffers) {
-        for (const std::unique_ptr<Ring_buffer>& ring_buffer : role_ring_buffers) {
-            total += ring_buffer->get_capacity_byte_count();
-        }
-    }
-    return total;
-}
-
 auto Ring_buffer_pool::get_usage() const -> Ring_buffer_pool_usage
 {
     const std::lock_guard<std::mutex> lock{m_mutex};

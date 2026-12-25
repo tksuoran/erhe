@@ -5,6 +5,7 @@
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "json_read.hpp"
 
 #include "app_context.hpp"
 #include "app_scenes.hpp"
@@ -21,6 +22,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cmath>
+#include <limits>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -227,18 +229,21 @@ namespace {
         request.trace_face = static_cast<uint32_t>(args["trace_face"].get<int64_t>());
     }
     if (args.contains("trace_cell")) {
-        if (!args["trace_cell"].is_number_integer() || (args["trace_cell"].get<int64_t>() < 0)) {
-            return "trace_cell must be a non-negative integer";
+        const std::optional<std::int64_t> trace_cell = find_json_integer(args, "trace_cell", 0, std::numeric_limits<uint32_t>::max());
+        if (!trace_cell.has_value()) {
+            return "trace_cell must be a non-negative 32-bit integer";
         }
-        request.trace_cell = static_cast<uint32_t>(args["trace_cell"].get<int64_t>());
+        request.trace_cell = static_cast<uint32_t>(trace_cell.value());
         if (!args.contains("trace_entries") || !args["trace_entries"].is_array()) {
             return "trace_cell needs trace_entries: [[node_uid, primitive_index], ...]";
         }
         for (const json& entry : args["trace_entries"]) {
-            if (!entry.is_array() || (entry.size() != 2) || !entry[0].is_string() || !entry[1].is_number_integer() || (entry[1].get<int64_t>() < 0)) {
+            const bool is_pair = entry.is_array() && (entry.size() == 2) && entry[0].is_string();
+            const std::optional<std::int64_t> primitive_index = is_pair ? to_json_integer(entry[1], 0, std::numeric_limits<uint32_t>::max()) : std::nullopt;
+            if (!primitive_index.has_value()) {
                 return "trace_entries items must be [node_uid, primitive_index >= 0]";
             }
-            request.trace_entries.emplace_back(entry[0].get<std::string>(), static_cast<uint32_t>(entry[1].get<int64_t>()));
+            request.trace_entries.emplace_back(entry[0].get<std::string>(), static_cast<uint32_t>(primitive_index.value()));
         }
     }
     if (args.contains("silhouette_tests")) {

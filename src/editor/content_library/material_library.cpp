@@ -134,23 +134,6 @@ void add_default_materials(Content_library& library)
     // Mercury   = e5e4e4 (229, 228, 228)
     // Palladium = ded9d3 (222, 217, 211)
 
-#if 0
-    for (size_t i = 0, end = 10; i < end; ++i) {
-        const float rel        = static_cast<float>(i + 1) / static_cast<float>(end + 1);
-        const float hue        = rel * 360.0f;
-        const float saturation = 0.8f;
-        const float value      = 0.25f;
-        float R, G, B;
-        erhe::math::hsv_to_rgb(hue, saturation, value, R, G, B);
-        //const std::string label = fmt::format("Hue {}", static_cast<int>(hue));
-        library.make<erhe::primitive::Material>(
-            fmt::format("Hue {}", static_cast<int>(hue)),
-            glm::vec3{R, G, B},
-            glm::vec2{rel, rel}, // roughness
-            0.95f // metalness
-        );
-    }
-#endif
 }
 
 void add_default_physics_materials(Content_library& library)

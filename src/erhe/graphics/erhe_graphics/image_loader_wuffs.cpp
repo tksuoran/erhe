@@ -147,21 +147,15 @@ private:
     wuffs_base__io_buffer_meta               m_io_buffer_meta;
     wuffs_base__image_decoder*               m_image_decoder{nullptr};
     union {
-        //wuffs_bmp__decoder bmp;
-        //wuffs_gif__decoder gif;
 #if defined(WUFFS_CONFIG__MODULE__JPEG)
         wuffs_jpeg__decoder jpeg;
 #endif
-        //wuffs_netpbm__decoder netpbm;
 #if defined(WUFFS_CONFIG__MODULE__NIE)
         wuffs_nie__decoder nie;
 #endif
 #if defined(WUFFS_CONFIG__MODULE__PNG)
         wuffs_png__decoder png;
 #endif
-        //wuffs_tga__decoder tga;
-        //wuffs_wbmp__decoder wbmp;
-        //wuffs_webp__decoder webp;
     } m_decoder_union;
     wuffs_base__image_config  m_image_config;
     wuffs_base__frame_config  m_frame_config;
@@ -360,7 +354,6 @@ auto Image_loader_impl::load(std::span<std::uint8_t> destination) -> bool
         : WUFFS_BASE__PIXEL_FORMAT__RGBA_PREMUL;
     wuffs_base__pixel_config__set(&m_image_config.pixcfg, destination_pixel_format, WUFFS_BASE__PIXEL_SUBSAMPLING__NONE, width, height);
 
-    //uint64_t pixel_count = static_cast<uint64_t>(m_info.width) * static_cast<uint64_t>(m_info.height);
     uint64_t pixel_buffer_length = wuffs_base__pixel_config__pixbuf_len(&m_image_config.pixcfg);
     if (destination.size() < pixel_buffer_length) {
         log_texture->warn("Image: transfer buffer too small: {} < {}", destination.size(), pixel_buffer_length);
@@ -375,7 +368,6 @@ auto Image_loader_impl::load(std::span<std::uint8_t> destination) -> bool
 
     uint64_t workbuf_len = wuffs_base__image_decoder__workbuf_len(m_image_decoder).max_incl;
 
-    //m_pixel_buffer_storage.resize(pixel_buffer_length);
     m_work_buffer_storage.resize(workbuf_len);
 
     wuffs_base__slice_u8 pixbuf_slice  = wuffs_base__make_slice_u8(destination.data(), destination.size());
@@ -389,7 +381,6 @@ auto Image_loader_impl::load(std::span<std::uint8_t> destination) -> bool
 
     m_pixel_buffer_table = wuffs_base__pixel_buffer__plane(&m_pixel_buffer, 0);
 
-    //while (true)
     {
         wuffs_base__status decode_frame_status = wuffs_base__image_decoder__decode_frame(
             m_image_decoder,

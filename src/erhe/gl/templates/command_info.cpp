@@ -1,7 +1,6 @@
 {AUTOGENERATION_WARNING}
 
 #include "erhe_gl/command_info.hpp"
-#include "erhe_gl/gl.hpp"
 #include <bitset>
 #include <cctype>
 #include <cstdio>

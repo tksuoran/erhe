@@ -428,7 +428,6 @@ void Depth_visualization_window::imgui()
             area_size,
             area_size
         );
-        // bool is_hovered = ImGui::IsItemHovered();
         ImGui::PopStyleVar();
     }
     SPDLOG_LOGGER_TRACE(log_render, "Depth_visualization_window::imgui() - done");

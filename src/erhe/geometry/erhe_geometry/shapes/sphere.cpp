@@ -81,7 +81,6 @@ public:
             attributes.corner_texcoord_0   .set(tip_corner, average_data.texcoord);
             attributes.corner_aniso_control.set(tip_corner, non_anisotropic);
 
-            const Vertex_data centroid_data = make_vertex_data(rel_slice_centroid, rel_stack_centroid);
             const auto flat_centroid_location =
                 (
                     get_pointf(mesh.vertices, v0) +
@@ -89,7 +88,6 @@ public:
                     GEO::vec3f{0.0f, -radius, 0.0f}
                 ) / 3.0f;
             attributes.facet_centroid     .set(facet, GEO::vec3f{flat_centroid_location});
-            //attributes.facet_normal       .set(facet, centroid_data.normal);
             attributes.facet_aniso_control.set(facet, anisotropic_no_texcoord);
             facet++;
         }
@@ -107,7 +105,6 @@ public:
                 make_corner(facet, 2, slice,     stack + 1);
                 make_corner(facet, 3, slice + 1, stack + 1);
 
-                const Vertex_data centroid_data = make_vertex_data(rel_slice_centroid, rel_stack_centroid);
                 const auto flat_centroid_location = 
                     (
                         get_pointf(mesh.vertices, get_vertex(slice + 1, stack    )) +
@@ -116,7 +113,6 @@ public:
                         get_pointf(mesh.vertices, get_vertex(slice + 1, stack + 1))
                     ) / 4.0f;
                 attributes.facet_centroid     .set(facet, GEO::vec3f{flat_centroid_location});
-                //attributes.facet_normal       .set(facet, centroid_data.normal);
                 attributes.facet_aniso_control.set(facet, anisotropic_no_texcoord);
                 facet++;
             }
@@ -144,7 +140,6 @@ public:
             attributes.corner_texcoord_0   .set(tip_corner, average_data.texcoord);
             attributes.corner_aniso_control.set(tip_corner, non_anisotropic);
 
-            const Vertex_data centroid_data = make_vertex_data(rel_slice_centroid, rel_stack_centroid);
 
             const GEO::index_t v0 = get_vertex(slice,     stack);
             const GEO::index_t v1 = get_vertex(slice + 1, stack);
@@ -155,7 +150,6 @@ public:
             const auto flat_centroid_location = (position_p0 + position_p1 + position_tip) / 3.0f;
 
             attributes.facet_centroid     .set(facet, GEO::vec3f{flat_centroid_location});
-            //attributes.facet_normal       .set(facet, centroid_data.normal);
             attributes.facet_aniso_control.set(facet, anisotropic_no_texcoord);
             ++facet;
         }

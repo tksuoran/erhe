@@ -304,8 +304,6 @@ auto Thumbnails::draw(
 
 void Thumbnails::update(erhe::graphics::Command_buffer& command_buffer)
 {
-    // log_frame->trace("Thumbnails::update()");
-
     erhe::graphics::Scoped_debug_group render_graph_scope{
         command_buffer,
         "Thumbnails::update()"
@@ -314,7 +312,6 @@ void Thumbnails::update(erhe::graphics::Command_buffer& command_buffer)
     for (size_t i = 0, end = m_thumbnails.size(); i < end; ++i) {
         Thumbnail& thumbnail = m_thumbnails[i];
         if (thumbnail.callback) {
-            //log_render->trace("Updating thumbnail slot {}", i);
             thumbnail.callback.value()(command_buffer, thumbnail.texture_view, thumbnail.texture_layer, thumbnail.time);
             thumbnail.callback.reset();
         }

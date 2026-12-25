@@ -23,7 +23,6 @@ target_link_libraries(${_target}
         etl::etl
         erhe::item
     PRIVATE
-        erhe::defer
         erhe::log
         erhe::verify
 )

@@ -93,32 +93,9 @@ void Frame_controller::set_position(const vec3 position)
     update_transform();
 }
 
-void Frame_controller::set_elevation(const float value)
-{
-    m_elevation = value;
-    update_transform();
-}
-
-void Frame_controller::set_heading(const float value)
-{
-    m_heading = value;
-    m_heading_matrix = erhe::math::create_rotation(m_heading, erhe::math::vector_types<float>::vec3_unit_y());
-    update_transform();
-}
-
 auto Frame_controller::get_position() const -> vec3
 {
     return m_position;
-}
-
-auto Frame_controller::get_elevation() const -> float
-{
-    return m_elevation;
-}
-
-auto Frame_controller::get_heading() const -> float
-{
-    return m_heading;
 }
 
 void Frame_controller::get_transform_from_node(erhe::scene::Node* node)
@@ -172,19 +149,16 @@ void Frame_controller::update_transform()
 auto Frame_controller::get_axis_x() const -> vec3
 {
     return vec3{m_rotation_matrix[0]};
-    //return vec3{m_heading_matrix[0]};
 }
 
 auto Frame_controller::get_axis_y() const -> vec3
 {
     return vec3{m_rotation_matrix[1]};
-    //return vec3{m_heading_matrix[1]};
 }
 
 auto Frame_controller::get_axis_z() const -> vec3
 {
     return vec3{m_rotation_matrix[2]};
-    //return vec3{m_heading_matrix[2]};
 }
 
 void Frame_controller::update_fixed_step()

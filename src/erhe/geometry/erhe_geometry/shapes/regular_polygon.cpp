@@ -78,7 +78,6 @@ void make_rectangle(GEO::Mesh& mesh, const float width, const float height, cons
     }
     if (back_face) {
         mesh.facets.create_quad(4, 5, 6, 7);
-        //mesh.facets.create_quad(3, 2, 1, 0);
     }
 }
 

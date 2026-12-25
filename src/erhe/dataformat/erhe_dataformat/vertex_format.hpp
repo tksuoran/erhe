@@ -136,7 +136,6 @@ public:
     // either way; only an unfinalized stream sees a difference.
     void repack(const Vertex_stream_packing& packing);
 
-    [[nodiscard]] auto is_buffer_compatible(const Vertex_stream& other) const -> bool;
     [[nodiscard]] auto get_hash() const -> uint64_t;
     [[nodiscard]] auto to_string() const -> std::string;
 

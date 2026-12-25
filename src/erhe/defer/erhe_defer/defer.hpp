@@ -1,23 +1,17 @@
 #pragma once
 
 #include <functional>
+#include <utility>
 
 namespace erhe::defer {
 
+// Runs the callback at the end of the scope; ERHE_DEFER() makes one.
 class Defer
 {
 public:
-    explicit Defer(Defer&& rvalue) noexcept
+    explicit Defer(std::function<void()> callback)
+        : m_callback{std::move(callback)}
     {
-        m_callback = std::move(rvalue.m_callback);
-        rvalue.m_callback = nullptr;
-    }
-
-    Defer() noexcept = default;
-
-    explicit Defer(const std::function<void()>& func) noexcept
-    {
-        m_callback = func;
     }
 
     ~Defer() noexcept
@@ -25,13 +19,10 @@ public:
         m_callback();
     }
 
-    Defer(const Defer& rvalue)          = delete;
-    void operator=(const Defer& rvalue) = delete;
-
-    void bind(const std::function<void()>& callback)
-    {
-        m_callback = callback;
-    }
+    Defer         (const Defer&) = delete;
+    void operator=(const Defer&) = delete;
+    Defer         (Defer&&)      = delete;
+    void operator=(Defer&&)      = delete;
 
 private:
     std::function<void()> m_callback;
@@ -43,4 +34,3 @@ private:
 #define ERHE_DEFER_1(fun, count) ERHE_DEFER_2(fun, count)
 #define ERHE_DEFER_FUN(fun) ERHE_DEFER_1(fun, __COUNTER__)
 #define ERHE_DEFER(statements) ERHE_DEFER_FUN( [&]() { statements } )
-

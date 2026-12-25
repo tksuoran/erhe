@@ -30,8 +30,6 @@ void begin_button_style       (Item_mode mode);
 void end_button_style         (Item_mode mode);
 auto make_button              (const char* label, Item_mode mode, ImVec2 size = ImVec2{0.0f, 0.0f}) -> bool;
 auto make_small_button        (const char* label, Item_mode mode) -> bool;
-void make_check_box           (const char* label, bool* value, Item_mode mode = Item_mode::normal);
-void make_text_with_background(const char* text, float rounding, ImVec4 background_color);
 
 // Combo whose width fits the current preview item, via the native
 // ImGuiComboFlags_WidthFitPreview. Use for compact toolbar combos so they do not
@@ -88,16 +86,6 @@ auto make_drag_vec3(
     glm::vec3&               value,
     std::optional<glm::vec3> value_min,
     std::optional<glm::vec3> value_max,
-    float                    value_speed, // 0.02f
-    ImGuiSliderFlags         flags,
-    const char*              imgui_label,
-    const char*              format_string
-) -> Value_edit_state;
-
-auto make_drag_vec4(
-    glm::vec4&               value,
-    std::optional<glm::vec4> value_min,
-    std::optional<glm::vec4> value_max,
     float                    value_speed, // 0.02f
     ImGuiSliderFlags         flags,
     const char*              imgui_label,

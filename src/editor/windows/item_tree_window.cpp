@@ -762,8 +762,6 @@ void Item_tree::drag_and_drop_source(const std::shared_ptr<erhe::Item_base>& ite
 {
     ERHE_PROFILE_SCOPE("drag_and_drop_source"); // named zone: no per-row callstack capture
 
-    // log_tree_frame->trace("DnD source: '{}'", item->describe());
-
     // A drag edits the hierarchy or a library: no drag starts while a scene plays.
     if (m_play_hold == Play_hold::playing) {
         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
@@ -1549,16 +1547,6 @@ void Item_tree::item_update_selection(const std::shared_ptr<erhe::Item_base>& it
                 SPDLOG_LOGGER_TRACE(log_tree, "key with shift down on {} {} - range select", item->get_type_name(), item->get_name());
                 set_item_selection_terminator(item);
             }
-            // else
-            // {
-            //     SPDLOG_LOGGER_TRACE(
-            //         log_tree,
-            //         "key without modifier key on node {} - clearing range select and select",
-            //         node->get_name()
-            //     );
-            //     range_selection.reset();
-            //     range_selection.set_terminator(node);
-            // }
         }
         m_last_focus_item = item;
     }
@@ -2682,61 +2670,9 @@ void Item_tree::imgui_tree(float ui_scale)
     }
     m_reveal_items.clear();
 
-#if 0 //// TODO
-    ImGui::Checkbox("Show All", &m_context.app_settings->node_tree_show_all);
-#endif
-
     m_context.selection->range_selection().begin();
 
     // TODO Handle cross scene drags and drops
-#if 0 //// TODO
-    if (ImGui::Button("Create Scene")) {
-        auto content_library = std::make_shared<Content_library>();
-        content_library->make<erhe::primitive::Material>("Default");
-        const bool enable_physics = m_context.editor_settings->scene.enable_physics;
-        auto scene_root = std::make_shared<Scene_root>(
-            nullptr,
-            content_library,
-            "new scene",
-            enable_physics,
-            nullptr,
-            erhe::scene_renderer::Material_set_create_info{}
-        );
-
-        using Item_flags = erhe::Item_flags;
-
-        auto camera_node = std::make_shared<erhe::scene::Xform>("Camera Node");
-        auto camera = std::make_shared<erhe::scene::Camera>("Camera");
-        camera_node->enable_flag_bits(Item_flags::content | Item_flags::show_in_ui);
-        camera     ->enable_flag_bits(Item_flags::content | Item_flags::show_in_ui);
-        camera_node->attach    (camera);
-        camera_node->set_parent(scene_root->get_hosted_scene()->get_root_node());
-        camera_node->set_world_from_node(
-            erhe::math::create_look_at(
-                glm::vec3{0.0f, 1.0f, 1.0f},
-                glm::vec3{0.0f, 1.0f, 0.0f},
-                glm::vec3{0.0f, 1.0f, 0.0f}
-            )
-        );
-
-        auto light_node = std::make_shared<erhe::scene::Xform>("Light Node");
-        auto light = std::make_shared<erhe::scene::Light>("Light");
-        light_node->enable_flag_bits(Item_flags::content | Item_flags::show_in_ui);
-        light     ->enable_flag_bits(Item_flags::content | Item_flags::show_in_ui);
-        light     ->layer_id  = scene_root->layers().light()->id;
-        light_node->attach    (light);
-        light_node->set_parent(scene_root->get_hosted_scene()->get_root_node());
-        light_node->set_world_from_node(
-            erhe::math::create_look_at(
-                glm::vec3{0.0f, 3.0f, 0.0f},
-                glm::vec3{0.0f, 0.0f, 0.0f},
-                glm::vec3{0.0f, 0.0f, 1.0f}
-            )
-        );
-
-        m_context.app_scenes->register_scene_root(scene_root);
-    }
-#endif
     // Flatten the visible tree into uniform-height rows, then submit only the
     // on-screen range. The flattened list is cached across frames: it is
     // rebuilt when the item mutation serial moves (any hierarchy, name or

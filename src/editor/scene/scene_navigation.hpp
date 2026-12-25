@@ -250,7 +250,6 @@ public:
     [[nodiscard]] auto get_mesh        () const -> std::shared_ptr<Navigation_mesh>;
     // A mesh is installed, not stale, and flooded with the seed search extents of `settings`.
     [[nodiscard]] auto is_current      (const Navigation_build_settings& settings) const -> bool;
-    [[nodiscard]] auto get_visualization() const -> std::shared_ptr<erhe::scene::Node>;
     [[nodiscard]] auto get_status      () const -> Navigation_status;
     [[nodiscard]] auto get_status_text () const -> std::string;
     [[nodiscard]] auto get_settings    () const -> Navigation_build_settings;

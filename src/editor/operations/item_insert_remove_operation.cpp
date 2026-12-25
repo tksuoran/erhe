@@ -81,7 +81,6 @@ void reattach_keeping_local_transform(
 auto c_str(Item_insert_remove_operation::Mode mode) -> const char*
 {
     switch (mode) {
-        //using enum Mode;
         case Item_insert_remove_operation::Mode::insert: return "Item_insert";
         case Item_insert_remove_operation::Mode::remove: return "Item_remove";
         default: return "?";

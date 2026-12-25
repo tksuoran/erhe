@@ -61,7 +61,6 @@ public:
     // this Property_editor, so it survives across frames.
     void enable_filter      ();
     void show_entries       (const char* label = "##", ImVec2 cell_padding = ImVec2{0.0f, 0.0f});
-    void use_state          (Editor_state* state);
     void set_dirty_editing  ();
     void set_dirty_completed();
 

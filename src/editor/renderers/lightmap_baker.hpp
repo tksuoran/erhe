@@ -359,8 +359,6 @@ public:
     void set_save_on_evict(bool enabled) { m_save_on_evict = enabled; }
     [[nodiscard]] auto take_tile_pending_save() -> int; // -1 = none pending
     void mark_tile_saved(int tile);
-    // Resident + published + newer than the last save.
-    [[nodiscard]] auto tile_has_unsaved_content(int tile) const -> bool;
     // Reads back a resident tile's published lightmap (its display-atlas
     // slot sub-rect) as tightly packed RGBA16F rows.
     auto read_back_tile(int tile, std::vector<uint16_t>& out_rgba16) -> bool;

@@ -118,7 +118,6 @@ private:
     void apply_drag_goal();
 
     void on_message(Hover_scene_view_message& message);
-    void tool_hover(Scene_view* scene_view);
     // Scene close: release a drag of the closing scene's content and drop
     // the last-target cache when the closing scene hosts it (write-only debug
     // state; it would keep the dead scene's mesh alive).

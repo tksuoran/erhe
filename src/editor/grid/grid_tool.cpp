@@ -42,7 +42,6 @@ Grid_tool::Grid_tool(
     set_icon       (icon_set.custom_icons, icon_set.icons.grid);
 
     std::shared_ptr<Grid> grid = std::make_shared<Grid>();
-    // grid->name        = "Default Grid";
     grid->set_visible(true);
 
     m_grids.push_back(grid);
@@ -90,30 +89,6 @@ void Grid_tool::tool_render(const Render_context& context)
     }
 }
 
-//void Grid_tool::viewport_toolbar(bool& hovered)
-//{
-//    ImGui::SameLine();
-//
-//    const bool grid_pressed = erhe::imgui::make_button(
-//        "G",
-//        (m_enable)
-//            ? erhe::imgui::Item_mode::active
-//            : erhe::imgui::Item_mode::normal
-//    );
-//    if (ImGui::IsItemHovered()) {
-//        hovered = true;
-//        ImGui::SetTooltip(
-//            m_enable
-//                ? "Toggle all grids on -> off"
-//                : "Toggle all grids off -> on"
-//        );
-//    };
-//
-//    if (grid_pressed) {
-//        m_enable = !m_enable;
-//    }
-//}
-
 auto get_plane_transform(const Grid_plane_type plane_type) -> glm::mat4
 {
     switch (plane_type) {
@@ -145,8 +120,6 @@ auto get_plane_transform(const Grid_plane_type plane_type) -> glm::mat4
 void Grid_tool::window_imgui()
 {
     ERHE_PROFILE_FUNCTION();
-
-    //ImGui::Checkbox("Enable All", &m_enable);
 
     ImGui::NewLine();
 
@@ -195,10 +168,6 @@ auto Grid_tool::update_hover(const Grid_config& config, const erhe::scene::Camer
         .grid = nullptr
     };
     float min_distance = std::numeric_limits<float>::max();
-
-    //if (!m_enable) {
-    //    return result;
-    //}
 
     for (auto& grid : m_grids) {
         const Grid_frame frame                 = grid->get_view_frame(camera);

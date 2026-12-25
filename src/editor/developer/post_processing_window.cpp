@@ -34,8 +34,6 @@ void Post_processing_window::imgui()
 {
     ERHE_PROFILE_FUNCTION();
 
-    // log_frame->trace("Post_processing_window::imgui()");
-
     bool edited = false;
     const std::vector<std::shared_ptr<Post_processing_node>>& nodes = m_context.scene_views->get_post_processing_nodes();
     if (!nodes.empty()) {

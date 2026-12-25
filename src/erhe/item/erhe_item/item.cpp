@@ -533,11 +533,6 @@ auto Item_base::is_no_transform_update() const -> bool
     return erhe::utility::test_bit_set(m_flag_bits, Item_flags::no_transform_update);
 }
 
-auto Item_base::is_transform_world_normative() const -> bool
-{
-    return erhe::utility::test_bit_set(m_flag_bits, Item_flags::transform_world_normative);
-}
-
 auto Item_base::is_selected() const -> bool
 {
     return erhe::utility::test_bit_set(m_flag_bits, Item_flags::selected);

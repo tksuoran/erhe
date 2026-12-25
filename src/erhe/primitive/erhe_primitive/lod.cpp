@@ -1064,12 +1064,6 @@ auto get_lod_totals() -> Lod_totals
     return s_totals;
 }
 
-void reset_lod_totals()
-{
-    const std::lock_guard<std::mutex> lock{s_totals_mutex};
-    s_totals = Lod_totals{};
-}
-
 void log_lod_chain(const std::string_view name, const Lod_chain& chain)
 {
     if (chain.is_empty()) {

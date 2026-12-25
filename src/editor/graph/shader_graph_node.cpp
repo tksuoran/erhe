@@ -140,9 +140,7 @@ void Shader_graph_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
     }
     context.pin_table_size  = ImVec2{context.side_width, 0.0f};
     context.node_table_size = ImVec2{context.center_width + 2.0f * context.side_width, 0.0f};
-    //context.draw_list       = node_editor.GetNodeBackgroundDrawList(node_id);
     context.draw_list       = ImGui::GetWindowDrawList();
-    //context.draw_list       = node_editor.GetHintBackgroundDrawList();
 
     // Pins snap to the node frame, which is drawn from canvas-space bounds
     // mapped to screen; compute the edges in screen space so pin X stays in

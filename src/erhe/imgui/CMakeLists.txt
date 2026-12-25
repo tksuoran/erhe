@@ -3,8 +3,6 @@ add_library(${_target})
 add_library(erhe::imgui ALIAS ${_target})
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
-    erhe_imgui/file_dialog.cpp
-    erhe_imgui/file_dialog.hpp
     erhe_imgui/imgui_helpers.cpp
     erhe_imgui/imgui_helpers.hpp
     erhe_imgui/imgui_log.cpp
@@ -67,7 +65,6 @@ target_link_libraries(${_target}
     PUBLIC
         fmt::fmt
         erhe::commands
-        erhe::defer
         erhe::graphics
         erhe::log
         erhe::math
@@ -76,13 +73,12 @@ target_link_libraries(${_target}
         glm::glm-header-only
         imgui
         nlohmann_json::nlohmann_json
+        erhe::profile
+        erhe::utility
     PRIVATE
         erhe::codegen
         erhe::file
-        erhe::profile
-        erhe::renderer
         erhe::time
-        erhe::utility
 )
 
 target_link_libraries(${_target} PUBLIC mango-core)

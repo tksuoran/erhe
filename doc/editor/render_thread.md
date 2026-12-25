@@ -553,7 +553,6 @@ for frames 1 to 12; run scripts wait for frame 12.
   pipelined schedule.
 - **Allocation follow-ups.** `Vulkan_submit_info` holds four vectors built
   per `submit_command_buffers` call (two submits per frame now);
-  `Device_impl::ensure_device_frame_slot` has no callers;
   `Scene_root::add_trigger_event` formats a string inside the M1 physics
   steps.
 - **Frame pacing.** The exact holdback with full-budget scheduling

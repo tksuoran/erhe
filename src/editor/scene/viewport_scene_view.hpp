@@ -35,11 +35,9 @@ namespace erhe::imgui {
     class Imgui_windows;
 }
 namespace erhe::renderer {
-    class Line_renderer_set;
     class Text_renderer;
 }
 namespace erhe::rendergraph {
-    class Multisample_resolve_node;
     class Rendergraph;
 }
 namespace erhe::scene {
@@ -218,7 +216,6 @@ public:
     void set_post_processing_node  (const std::shared_ptr<Post_processing_node>& post_processing_node);
     void set_post_processing_output(Post_processing_output output);
     [[nodiscard]] auto get_post_processing_node() const -> std::shared_ptr<Post_processing_node>;
-    [[nodiscard]] auto get_mesh_form() const -> Mesh_form;
     // Any thread: the overdraw statistics of the newest retired frame the
     // view counted (not valid before one retired, nor after the mode turned
     // off).

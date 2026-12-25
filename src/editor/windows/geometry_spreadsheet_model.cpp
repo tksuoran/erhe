@@ -302,11 +302,6 @@ void Geometry_spreadsheet_model::clear_row_filter(const Spreadsheet_domain domai
     cache.rows_valid     = false;
 }
 
-auto Geometry_spreadsheet_model::has_row_filter(const Spreadsheet_domain domain) const -> bool
-{
-    return m_domains[static_cast<std::size_t>(domain)].filter_enabled;
-}
-
 void Geometry_spreadsheet_model::update(const Spreadsheet_domain domain)
 {
     Domain_cache& cache = m_domains[static_cast<std::size_t>(domain)];

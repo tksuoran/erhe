@@ -20,7 +20,6 @@ Headset::Headset(erhe::window::Context_window& context_window, const Headset_con
         ) {
             std::string clipboard_text = "=== OpenXR ===\n" + message + "\n=== Callstack ===\n" + callstack;
             erhe::window::copy_to_clipboard(clipboard_text);
-            //if (severity == Message_severity::error)
             {
                 ERHE_FATAL("OpenXR Error (error and callstack copied to clipboard)");
             }

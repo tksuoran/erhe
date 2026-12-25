@@ -46,28 +46,12 @@ void Frame_load_budget::give_back_gpu_upload_bytes(const std::size_t byte_count)
     m_gpu_upload_bytes += byte_count;
 }
 
-auto Frame_load_budget::take_io_read_bytes(const std::size_t requested) -> std::size_t
-{
-    const std::size_t granted = std::min(requested, m_io_read_bytes);
-    m_io_read_bytes -= granted;
-    return granted;
-}
-
 auto Frame_load_budget::take_residency_item() -> bool
 {
     if (m_residency_items == 0) {
         return false;
     }
     --m_residency_items;
-    return true;
-}
-
-auto Frame_load_budget::take_publish_item() -> bool
-{
-    if (m_publish_items == 0) {
-        return false;
-    }
-    --m_publish_items;
     return true;
 }
 

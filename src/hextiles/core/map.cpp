@@ -31,7 +31,6 @@ void Map::reset(const int width, const int height)
     m_width  = std::min(std::numeric_limits<uint16_t>::max(), static_cast<uint16_t>(width));
     m_height = std::min(std::numeric_limits<uint16_t>::max(), static_cast<uint16_t>(height));
     m_map.resize(static_cast<size_t>(m_width) * static_cast<size_t>(m_height));
-    //m_map.shrink_to_fit();
     std::fill(
         std::begin(m_map),
         std::end(m_map),

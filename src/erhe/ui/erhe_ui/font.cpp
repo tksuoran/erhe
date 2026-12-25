@@ -77,8 +77,6 @@ Font::Font(
     log_font->debug("Font::Font(path = {}, size = {}, outline_thickness = {})", path.string(), size, outline_thickness);
 
     if (m_hinting) {
-        //m_hint_mode = FT_LOAD_FORCE_AUTOHINT | FT_LOAD_TARGET_LIGHT;
-        //m_hint_mode = FT_LOAD_FORCE_AUTOHINT;
         m_hint_mode = 0;
     } else {
         m_hint_mode = FT_LOAD_TARGET_LIGHT; // NOLINT(hicpp-signed-bitwise)
@@ -349,7 +347,6 @@ auto Font::render(erhe::graphics::Command_buffer& init_command_buffer) -> bool
     post_process(init_command_buffer);
 
     return true;
-    //m_bitmap->dump();
 }
 
 namespace {

@@ -116,7 +116,6 @@ public:
     // sort order. clear_row_filter() shows every element again.
     void set_row_filter  (Spreadsheet_domain domain, std::span<const GEO::index_t> elements);
     void clear_row_filter(Spreadsheet_domain domain);
-    [[nodiscard]] auto has_row_filter(Spreadsheet_domain domain) const -> bool;
 
     // Rebuild the domain's caches when invalid. Call once per frame for the
     // domain being drawn, before the accessors below.

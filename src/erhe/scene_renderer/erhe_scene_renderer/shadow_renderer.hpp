@@ -56,9 +56,6 @@ class Light_set;
 class Mesh_memory;
 class Program_interface;
 class Render_bucket;
-class Scene_root;
-class Scene_view;
-class Settings;
 class Shadow_bounds;
 class Shader_variant_cache;
 

@@ -1097,18 +1097,6 @@ auto get_stencil_size_bits(const Format format) -> std::size_t
     }
 }
 
-auto get_unsigned_integer_format(const Format format) -> Format
-{
-    const std::size_t component_count = get_component_count(format);
-    switch (component_count) {
-        case 1:  return Format::format_32_scalar_uint;
-        case 2:  return Format::format_32_vec2_uint;
-        case 3:  return Format::format_32_vec3_uint;
-        case 4:  return Format::format_32_vec4_uint;
-        default: return Format::format_undefined;
-    }
-}
-
 namespace {
 
 // Reads component_count values of type Source (at any alignment) into the first elements of values.

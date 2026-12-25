@@ -20,6 +20,7 @@
 
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
+#include "erhe_math/grid_step.hpp"
 #include "erhe_scene/animation.hpp"
 #include "erhe_scene/animation_sequence.hpp"
 #include "erhe_scene/node.hpp"
@@ -1965,7 +1966,7 @@ void Animation_window::curve_canvas()
 
         m_curve_axis.draw_ticks(*draw_list, curve_top, m_canvas_max.y, m_canvas_min.y + 3.0f, grid_color, label_color);
 
-        const float value_step = get_grid_step(m_view_value_min, m_view_value_max, canvas_size.y - m_ruler_height, 40.0f);
+        const float value_step = erhe::math::get_grid_step(m_view_value_min, m_view_value_max, canvas_size.y - m_ruler_height, 40.0f);
         const float first_value_tick = std::ceil(m_view_value_min / value_step) * value_step;
         for (float v = first_value_tick; v <= m_view_value_max; v += value_step) {
             const float y = value_to_y(v);

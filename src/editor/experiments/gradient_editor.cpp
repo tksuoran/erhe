@@ -24,28 +24,11 @@ Gradient_editor::~Gradient_editor() noexcept
 
 void Gradient_editor::imgui()
 {
-    // ImGui::Button("+");
-
     ImGG::Settings settings{};
 
     m_gradient_widget->widget("Test", settings);
     ImGui::Dummy(ImVec2{0, 0});
-    //ImGG::Gradient& gradient = m_gradient_widget->gradient();
 
-    //ImGui::BeginTable("Colors", 2);
-    //for (int i = 0; i < 10; ++i) {
-    //    ImGui::PushID(i);
-    //    float t = static_cast<float>(i) / 9.0f;
-    //    ImGui::TableNextRow();
-    //    ImGui::TableNextColumn();
-    //    ImGui::Text("%f", t);
-    //    ImGui::TableNextColumn();
-    //    ImGG::RelativePosition position{t};
-    //    ImGG::ColorRGBA value = gradient.at(position);
-    //    ImGui::ColorEdit4("##", &value.x, ImGuiColorEditFlags_NoInputs);
-    //    ImGui::PopID();
-    //}
-    //ImGui::EndTable();
 }
 
 }

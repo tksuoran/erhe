@@ -557,6 +557,12 @@ void Scene_save_service::start_job(Scene_save_request& request, const std::share
             set_scene_export_navigation(*scene_export, navigation);
         }
     } else if (scene_root->get_source_format() == Scene_source_format::usd) {
+        const std::shared_ptr<erhe::scene::Node> root_node = scene_root->get_hosted_scene()->get_root_node();
+        const std::string                        refusal   = m_context.prefab_library->get_usd_self_reference_refusal(*root_node, scene_root->get_source_path(), request.path);
+        if (!refusal.empty()) {
+            refuse_request(request, fmt::format("{} of '{}' refused: {}", get_request_action(request), scene_root->get_name(), refusal));
+            return;
+        }
         usd_save = begin_scene_save_usd(*scene_root, request.path);
     } else {
         const std::shared_ptr<erhe::scene::Node> root_node = scene_root->get_hosted_scene()->get_root_node();

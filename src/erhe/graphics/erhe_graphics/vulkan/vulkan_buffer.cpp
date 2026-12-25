@@ -157,14 +157,6 @@ Buffer_impl::Buffer_impl(Device& device, const Buffer_create_info& create_info) 
         std::memcpy(m_map.data(), create_info.init_data, create_info.capacity_byte_count);
         if (!host_coherent) {
             result = vmaFlushAllocation(allocator, m_vma_allocation, 0, create_info.capacity_byte_count);
-            // const VkMappedMemoryRange memory_range{
-            //     .sType  = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
-            //     .pNext  = nullptr,
-            //     .memory = allocation_info.deviceMemory,
-            //     .offset = allocation_info.offset,
-            //     .size   = allocation_info.size
-            // };
-            // result = vkFlushMappedMemoryRanges(vulkan_device, 1, &memory_range);
             if (result != VK_SUCCESS) {
                 log_swapchain->critical("vkFlushMappedMemoryRanges() failed with {} {}", static_cast<int32_t>(result), c_str(result));
                 abort();

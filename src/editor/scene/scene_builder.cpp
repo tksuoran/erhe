@@ -1149,8 +1149,6 @@ void Scene_builder::make_mesh_nodes(const Make_mesh_config& config, std::vector<
 
             group_width = group_width + group_width / 2;
             group_depth = group_depth + group_depth / 2;
-
-            //ERHE_VERIFY(group_width <= 16384);
         }
     }
 
@@ -1199,9 +1197,6 @@ void Scene_builder::make_mesh_nodes(const Make_mesh_config& config, std::vector<
             x -= 0.5f * static_cast<float>(max_corner.x) / 256.0f;
             z -= 0.5f * static_cast<float>(max_corner.y) / 256.0f;
             const float y = bottom_y_pos - (brush->get_bounding_box().min.y * config.object_scale);
-            //x -= 0.5f * static_cast<float>(group_width);
-            //z -= 0.5f * static_cast<float>(group_depth);
-            //const auto& material = m_scene_root->materials().at(material_index);
             const Instance_create_info brush_instance_create_info
             {
                 .node_flags =
@@ -1616,43 +1611,6 @@ auto Scene_builder::add_lights(const Add_lights_args& args) -> bool
     return true;
 }
 
-void Scene_builder::animate_lights(const double time_d)
-{
-    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{m_scene_root->item_host_mutex};
-
-    //if (time_d >= 0.0) {
-    //    return;
-    //}
-    const float time        = static_cast<float>(time_d);
-    const auto& layers      = m_scene_root->layers();
-    const auto& light_layer = *layers.light();
-    const auto& lights      = light_layer.lights;
-    const int   n_lights    = static_cast<int>(lights.size());
-    int         light_index = 0;
-
-    for (auto i = lights.begin(); i != lights.end(); ++i) {
-        const auto& l = *i;
-        if (l->get_light_type() == Light::Type::directional) {
-            continue;
-        }
-
-        const float rel = static_cast<float>(light_index) / static_cast<float>(n_lights);
-        const float t   = 0.5f * time + rel * glm::pi<float>() * 7.0f;
-        const float R   = 4.0f;
-        const float r   = 8.0f;
-
-        const auto eye    = vec3{R * std::sin(rel + t * 0.52f), 8.0f, R * std::cos(rel + t * 0.71f)};
-        const auto center = vec3{r * std::sin(rel + t * 0.35f), 0.0f, r * std::cos(rel + t * 0.93f)};
-
-        const glm::vec3 up{0.0f, 1.0f, 0.0f};
-        const auto m = erhe::math::create_look_at(eye, center, up);
-
-        l->set_parent_from_node(m);
-
-        light_index++;
-    }
-}
-
 auto Scene_builder::get_scene_root() const -> std::shared_ptr<Scene_root>
 {
     return m_scene_root;
@@ -1741,16 +1699,6 @@ void Scene_builder::stop_brush_geometry_queue()
     if (m_brush_geometry_queue) {
         m_brush_geometry_queue->get_state()->stop();
     }
-}
-
-auto Scene_builder::floor_brushes_size() const -> std::size_t
-{
-    return m_floor_brushes.size();
-}
-
-auto Scene_builder::collision_shapes_size() const -> std::size_t
-{
-    return m_collision_shapes.size();
 }
 
 }

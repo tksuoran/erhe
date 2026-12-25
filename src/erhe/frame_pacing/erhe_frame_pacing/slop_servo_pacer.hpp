@@ -66,9 +66,6 @@ public:
     // Sleep to insert before input polling for the next frame.
     [[nodiscard]] auto get_sleep() const -> double;
 
-    // Refresh periods per frame the loop is settled on, rounded (>= 1).
-    [[nodiscard]] auto get_cadence() const -> int;
-
     // The loop period the servo paces against: the tracked plant loop
     // period, at least one refresh period.
     [[nodiscard]] auto get_cadence_period() const -> double;

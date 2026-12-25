@@ -1324,24 +1324,9 @@ auto Ddgi_renderer::is_active() const -> bool
     return is_supported() && is_selected() && m_grid.is_valid() && m_irradiance_texture;
 }
 
-auto Ddgi_renderer::get_irradiance_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&
-{
-    return m_irradiance_texture;
-}
-
 auto Ddgi_renderer::get_distance_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&
 {
     return m_distance_texture;
-}
-
-auto Ddgi_renderer::get_probe_data_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&
-{
-    return m_probe_data_texture;
-}
-
-auto Ddgi_renderer::get_ray_data_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&
-{
-    return m_ray_data_texture;
 }
 
 auto Ddgi_renderer::get_instance_count() const -> std::size_t

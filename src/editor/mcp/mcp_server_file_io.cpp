@@ -17,6 +17,7 @@
 #include <simdjson.h>
 #include "editor_item_bits.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "json_read.hpp"
 
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
@@ -2131,13 +2132,12 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
     if (!args.contains("width") || !args.contains("height")) {
         return make_error_content("render_scene_image: 'width' and 'height' are required");
     }
-    if (!args["width"].is_number_integer() || !args["height"].is_number_integer()) {
-        return make_error_content("render_scene_image: 'width' and 'height' must be integers");
-    }
-    const int width  = args["width"].get<int>();
-    const int height = args["height"].get<int>();
-    if ((width < 1) || (height < 1) || (width > c_max_size) || (height > c_max_size)) {
-        return make_error_content(fmt::format("render_scene_image: 'width' and 'height' must be in [1, {}]", c_max_size));
+    int width  = 0;
+    int height = 0;
+    for (const std::string& size_error : {read_integer(args, "width", 1, c_max_size, width), read_integer(args, "height", 1, c_max_size, height)}) {
+        if (!size_error.empty()) {
+            return make_error_content("render_scene_image: " + size_error);
+        }
     }
     const std::string output_name = args.value("output", std::string{"png"});
     Scene_image_output output = Scene_image_output::png;
@@ -2187,10 +2187,12 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
             return make_error_content("render_scene_image: 'overdraw_mode' must be \"shaded\", \"rasterized\" or \"cost\"");
         }
         if (args.contains("max_count")) {
-            if (!args["max_count"].is_number_integer() || (args["max_count"].get<int>() < 1)) {
-                return make_error_content("render_scene_image: 'max_count' must be an integer >= 1");
+            int max_count = 1;
+            const std::string count_error = read_integer(args, "max_count", 1, std::numeric_limits<int>::max(), max_count);
+            if (!count_error.empty()) {
+                return make_error_content("render_scene_image: " + count_error);
             }
-            overdraw.max_count = static_cast<uint32_t>(args["max_count"].get<int>());
+            overdraw.max_count = static_cast<uint32_t>(max_count);
         }
         if (overdraw.mode == Overdraw_mode::cost) {
             // doc/plans/shader_cost.md B2: weighted by a metric of the loaded analytics.

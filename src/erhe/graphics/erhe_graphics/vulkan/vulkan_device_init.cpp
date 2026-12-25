@@ -580,7 +580,6 @@ Device_impl::Device_impl(
     // https://github.com/KhronosGroup/Vulkan-LoaderAndValidationLayers/blob/master/layers/vk_layer_settings.txt
     Validation_layer_settings                 validation_settings;
     std::vector<VkValidationFeatureEnableEXT> enabled_validation_features;
-    //std::vector<VkValidationFeatureDisableEXT> disabled_validation_features;
     VkValidationFeaturesEXT validation_features{
         .sType                          = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT,
         .pNext                          = nullptr,

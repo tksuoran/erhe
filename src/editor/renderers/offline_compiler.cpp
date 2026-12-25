@@ -1,6 +1,7 @@
 #include "renderers/offline_compiler.hpp"
 
 #include "editor_log.hpp"
+#include "json_read.hpp"
 
 #include "erhe_file/file.hpp"
 
@@ -270,7 +271,7 @@ auto write_spirv(const std::filesystem::path& path, const std::vector<unsigned i
     if (!text.has_value()) {
         return std::nullopt;
     }
-    json report = json::parse(text.value(), nullptr, false);
+    json report = parse_json(text.value());
     if (report.is_discarded()) {
         return std::nullopt;
     }
@@ -357,7 +358,7 @@ void write_cached_report(const std::filesystem::path& path, const json& report)
         if (result.started && std::filesystem::is_regular_file(report_path, error_code)) {
             const std::optional<std::string> text = erhe::file::read("PowerVR report", report_path);
             if (text.has_value()) {
-                report = json::parse(text.value(), nullptr, false);
+                report = parse_json(text.value());
             }
         }
         if (!result.started || report.is_discarded() || !report.is_object() || !report.contains("shaders") || !report["shaders"].is_object()) {

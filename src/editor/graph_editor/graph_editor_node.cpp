@@ -616,6 +616,10 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
     const float       frame_padding_y = style.FramePadding.y;
     const ImVec2      item_spacing    = style.ItemSpacing;
 
+    if (node_editor.GetNodePosition(ax::NodeEditor::NodeId{get_id()}).x == FLT_MAX) {
+        node_editor.SetNodePosition(ax::NodeEditor::NodeId{get_id()}, ImVec2{0.0f, 0.0f}); // not placed and new to this canvas
+    }
+
     Node_layout layout{};
     layout.zoom             = zoom;
     layout.position         = node_editor.GetNodePosition(ax::NodeEditor::NodeId{get_id()});
@@ -701,19 +705,17 @@ void Graph_editor_node::node_editor(App_context& app_context, ax::NodeEditor::Ed
         const Pin_label_display label_display = edge_label_display(edge);
         const bool left = (edge == Node_edge::left);
         if (m_input_pin_edge == edge) {
-            node_editor.PushStyleVar(ax::NodeEditor::StyleVar_SourceDirection, ImVec2{left ?  1.0f : 1.0f, 0.0});
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_TargetDirection, ImVec2{left ? -1.0f : 1.0f, 0.0});
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PivotAlignment,  ImVec2{left ? -0.75f : 1.75f, 0.5f});
             show_pins(node_editor, draw_list, layout, get_input_pins(), pin_layout.input, edge, label_display);
-            node_editor.PopStyleVar(3);
+            node_editor.PopStyleVar(2);
         }
         if (m_output_pin_edge == edge) {
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_SourceDirection, ImVec2{left ? -1.0f : 1.0f, 0.0});
-            node_editor.PushStyleVar(ax::NodeEditor::StyleVar_TargetDirection, ImVec2{left ?  1.0f : 1.0f, 0.0});
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PinArrowSize,  0.0f);
             node_editor.PushStyleVar(ax::NodeEditor::StyleVar_PinArrowWidth, 0.0f);
             show_pins(node_editor, draw_list, layout, get_output_pins(), pin_layout.output, edge, label_display);
-            node_editor.PopStyleVar(4);
+            node_editor.PopStyleVar(3);
         }
     }
 
