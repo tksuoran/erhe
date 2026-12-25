@@ -91,7 +91,8 @@ another case already covers are left out:
 `ctest` editors are CTest fixtures: `mcp_editor` (MCP port 3773) is one editor
 shared by every `Mcp_test.*` case, and `mcp_editor_auth` (port 3774) is a
 dedicated editor started with a configure-time test token
-(`ERHE_MCP_TOKEN_FILE`) for `Mcp_auth_test.*`.
+(`ERHE_MCP_TOKEN_FILE`) for `Mcp_auth_test.*`. The `Mcp_request_test*` cases
+test the HTTP side and the token file of the server without an editor.
 
 - Run one `ctest` at a time in a build tree. Two write the generated test list
   at once, which can list cases twice without their fixture, each waiting about

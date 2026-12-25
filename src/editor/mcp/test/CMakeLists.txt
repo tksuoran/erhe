@@ -3,7 +3,11 @@ add_executable(${_target}
     editor_launcher.cpp
     editor_launcher.hpp
     main.cpp
+    mcp_request_tests.cpp
     mcp_server_tests.cpp
+    # The editor sources that need no editor (Mcp_request_test).
+    ${CMAKE_CURRENT_SOURCE_DIR}/../mcp_auth_token.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../mcp_http_server.cpp
     pfm_image.cpp
     pfm_image.hpp
 )
@@ -18,8 +22,11 @@ target_compile_definitions(${_target}
         "ERHE_MCP_TEST_REPO_ROOT=\"${PROJECT_SOURCE_DIR}\""
 )
 
+target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+
 target_link_libraries(${_target}
     PRIVATE
+        fmt::fmt
         httplib::httplib
         nlohmann_json::nlohmann_json
         GTest::gtest
@@ -116,9 +123,12 @@ include(GoogleTest)
 # a flat list, and a ';' inside a value corrupts that command line. The
 # first case of a run pays the /health wait (ERHE_MCP_TEST_TIMEOUT_S default
 # 30 s) only for a hand-started editor; a fixture start returns ready. Every
-# test here (fixtures included) carries the "editor" label: they need a
+# test here but Mcp_request_test (fixtures included) carries the "editor" label: they need a
 # running editor, which needs a GPU device, so a device-less machine (CI)
 # runs `ctest -LE editor`.
+gtest_discover_tests(${_target}
+    TEST_FILTER "Mcp_request_test*"
+)
 gtest_discover_tests(${_target}
     TEST_FILTER "Mcp_test.*"
     PROPERTIES

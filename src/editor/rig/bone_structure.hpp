@@ -94,6 +94,8 @@ auto extrude_bones(
 // connected child's head lands exactly on the last piece's tail); an unbound
 // bone child's Rig.rest_translation moves by the same offset so its rest
 // stays where it was. The target and its pieces become the selection.
+// 2 to max_bone_pieces pieces.
+inline constexpr std::size_t max_bone_pieces = 64;
 auto subdivide_bones(
     App_context&                                           context,
     const std::vector<std::shared_ptr<erhe::scene::Node>>& targets,

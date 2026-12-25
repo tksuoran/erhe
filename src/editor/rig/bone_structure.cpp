@@ -418,8 +418,8 @@ auto subdivide_bones(
 ) -> Bone_structure_result
 {
     constexpr const char* verb = "Subdivide";
-    if (count < 2) {
-        return refuse(verb, fmt::format("the number of pieces must be at least 2, got {}", count));
+    if ((count < 2) || (count > max_bone_pieces)) {
+        return refuse(verb, fmt::format("the number of pieces must be 2 to {}, got {}", max_bone_pieces, count));
     }
     const std::vector<std::shared_ptr<erhe::scene::Node>> bones = unique_bones(targets);
     std::optional<Bone_structure_result> refused = check_targets(verb, bones);

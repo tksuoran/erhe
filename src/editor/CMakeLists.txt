@@ -141,6 +141,10 @@ erhe_target_sources_grouped(
     app_windows.hpp
     asset_browser/asset_browser.cpp
     asset_browser/asset_browser.hpp
+    assets/asset_archive.cpp
+    assets/asset_archive.hpp
+    assets/asset_download.cpp
+    assets/asset_download.hpp
     assets/asset_fetch.cpp
     assets/asset_fetch.hpp
     assets/asset_key.cpp
@@ -724,6 +728,10 @@ erhe_target_sources_grouped(
     level/surface_settings_ui.cpp
     level/surface_settings_ui.hpp
     main.cpp
+    mcp/mcp_auth_token.cpp
+    mcp/mcp_auth_token.hpp
+    mcp/mcp_http_server.cpp
+    mcp/mcp_http_server.hpp
     mcp/mcp_server.cpp
     mcp/mcp_server.hpp
     mcp/mcp_server_animation.cpp

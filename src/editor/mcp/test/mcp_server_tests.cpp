@@ -2595,6 +2595,165 @@ TEST_F(Mcp_test, queue_overflow_returns_busy_error)
     EXPECT_GT(ok_count.load(),   0); // at least some should have succeeded too
 }
 
+// doc/agents/mcp_server_usage.md "Requests".
+TEST_F(Mcp_test, request_headers_are_checked)
+{
+    const std::string host = env_or    ("ERHE_MCP_TEST_HOST", "127.0.0.1");
+    const int         port = env_or_int("ERHE_MCP_TEST_PORT", 3743);
+    const std::string body = json{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}}.dump();
+    const auto post = [&](const httplib::Headers& headers, const char* const content_type) -> int {
+        httplib::Client client{host, port};
+        const httplib::Result result = client.Post("/mcp", headers, body, content_type);
+        return result ? result->status : 0;
+    };
+    EXPECT_EQ(post({}, "application/json"), 200);
+    EXPECT_EQ(post({{"Origin", "http://localhost:6274"}}, "application/json"), 200);
+    EXPECT_EQ(post({{"Origin", "https://example.com"}}, "application/json"), 403);
+    EXPECT_EQ(post({{"Host", "example.com:" + std::to_string(port)}}, "application/json"), 403);
+    EXPECT_EQ(post({}, "text/plain"), 415);
+}
+
+TEST_F(Mcp_test, a_malformed_request_gets_the_error_of_the_specification)
+{
+    const std::string host = env_or    ("ERHE_MCP_TEST_HOST", "127.0.0.1");
+    const int         port = env_or_int("ERHE_MCP_TEST_PORT", 3743);
+    const auto error_code = [&](const std::string& body) -> int {
+        httplib::Client client{host, port};
+        const httplib::Result result = client.Post("/mcp", body, "application/json");
+        if (!result || (result->status != 200)) {
+            return 0;
+        }
+        const json reply = json::parse(result->body, nullptr, false);
+        return (reply.is_object() && reply.contains("error")) ? reply["error"].value("code", 0) : 1;
+    };
+    const std::string deep = std::string(1000, '[') + std::string(1000, ']');
+    EXPECT_EQ(error_code("{"), -32700);
+    EXPECT_EQ(error_code(deep), -32700);
+    EXPECT_EQ(error_code("[]"), -32600);
+    EXPECT_EQ(error_code("3"), -32600);
+    EXPECT_EQ(error_code(R"({"id":1,"method":"tools/list"})"), -32600);
+    EXPECT_EQ(error_code(R"({"jsonrpc":"2.0","id":1})"), -32600);
+    EXPECT_EQ(error_code(R"({"jsonrpc":"2.0","id":1,"method":3})"), -32600);
+    EXPECT_EQ(error_code(R"({"jsonrpc":"2.0","id":[1],"method":"tools/list"})"), -32600);
+    EXPECT_EQ(error_code(R"({"jsonrpc":"2.0","id":1,"method":"no_such_method"})"), -32601);
+    EXPECT_EQ(error_code(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":[]})"), -32602);
+    EXPECT_EQ(error_code(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}})"), -32602);
+    EXPECT_EQ(error_code(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_scenes","arguments":[]}})"), -32602);
+    EXPECT_EQ(error_code(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_scene","arguments":{"name":"a\u0000b"}}})"), -32602);
+    EXPECT_EQ(error_code(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_scenes"}})"), 1);
+}
+
+// A tool that answers in a later frame is refused before the batch starts, and later calls still work.
+TEST_F(Mcp_test, batch_refuses_a_tool_of_several_frames)
+{
+    Mcp_env&    env    = Mcp_env::get();
+    Mcp_client& client = env.client();
+    const std::vector<std::pair<const char*, json>> calls{
+        {"wait_frames",        json{{"frames", 2}}},
+        {"mouse_drag",         json{{"from", {10.0, 10.0}}, {"to", {20.0, 10.0}}, {"frames", 4}}},
+        {"render_scene_image", json{{"scene_name", env.scene_name()}, {"path", "logs/batch_refused.png"}}},
+        {"drag_selection",     json{{"translation", {1.0, 0.0, 0.0}}}},
+        {"physics_drag",       json{{"scene_name", env.scene_name()}, {"node_name", "none"}, {"target", {0.0, 0.0, 0.0}}, {"frames", 5}}}
+    };
+    for (const std::pair<const char*, json>& call : calls) {
+        const Mcp_client::Tool_result refused = client.call_tool("batch", json{{"calls", json::array({
+            json{{"tool", "create_node"}, {"arguments", {{"scene_name", env.scene_name()}, {"name", "batch_refused_node"}}}},
+            json{{"tool", call.first}, {"arguments", call.second}}
+        })}});
+        EXPECT_TRUE(refused.is_error) << call.first;
+        EXPECT_NE(refused.text.find("several frames"), std::string::npos) << refused.text;
+    }
+    EXPECT_FALSE(client.call_tool("wait_frames", json{{"frames", 2}}).is_error);
+    EXPECT_TRUE(client.call_tool("get_node_details", json{{"scene_name", env.scene_name()}, {"node_name", "batch_refused_node"}}).is_error) << "a call before the refused one ran";
+    const Mcp_client::Tool_result state = client.call_tool("get_input_state", json::object());
+    EXPECT_TRUE(state.payload.at("buttons").empty()) << state.text;
+}
+
+TEST_F(Mcp_test, a_count_out_of_range_is_refused)
+{
+    Mcp_env&    env    = Mcp_env::get();
+    Mcp_client& client = env.client();
+    const auto shape = [&env](const char* const type, const json& more) -> json {
+        json arguments{{"scene_name", env.scene_name()}, {"shape", type}, {"motion_mode", "none"}};
+        arguments.update(more);
+        return arguments;
+    };
+    const std::vector<std::pair<const char*, json>> calls{
+        {"create_shape", shape("box",    json{{"steps", {257, 1, 1}}})},
+        {"create_shape", shape("uv_sphere", json{{"slice_count", 1025}})},
+        {"create_shape", shape("torus",  json{{"major_steps", 1025}})},
+        {"create_shape", shape("uv_sphere", json{{"slice_count", 4294967297LL}})},
+        {"wait_frames",  json{{"frames", 1000000}}},
+        {"advance_time", json{{"seconds", 1.0e9}}},
+        {"mouse_drag",   json{{"from", {10.0, 10.0}}, {"to", {20.0, 10.0}}, {"frames", 4294967297LL}}}
+    };
+    const std::size_t undo_before = client.call_tool("get_undo_redo_stack", json::object()).payload.at("undo").size();
+    for (const std::pair<const char*, json>& call : calls) {
+        EXPECT_TRUE(client.call_tool(call.first, call.second).is_error) << call.first << " " << call.second.dump();
+    }
+    EXPECT_EQ(client.call_tool("get_undo_redo_stack", json::object()).payload.at("undo").size(), undo_before);
+    EXPECT_FALSE(client.call_tool("create_shape", shape("uv_sphere", json{{"slice_count", 8}, {"stack_count", 6}})).is_error);
+}
+
+TEST_F(Mcp_test, a_directory_is_no_gltf_file)
+{
+    Mcp_env& env = Mcp_env::get();
+    EXPECT_TRUE(env.client().call_tool("scan_gltf",   json{{"path", "res/editor/assets"}}).is_error);
+    EXPECT_TRUE(env.client().call_tool("import_gltf", json{{"scene_name", env.scene_name()}, {"path", "res/editor/assets"}}).is_error);
+}
+
+// glTF 2.1 prohibits a file that contains itself, directly or through another file.
+TEST_F(Mcp_test, a_save_over_an_instanced_file_is_refused)
+{
+    Mcp_env&                    env       = Mcp_env::get();
+    Mcp_client&                 client    = env.client();
+    const std::filesystem::path directory = std::filesystem::temp_directory_path() / ("erhe_mcp_cycle_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(directory);
+    const std::string inner = (directory / "inner.glb").string();
+    const std::string outer = (directory / "outer.glb").string();
+    const auto save = [&client](const std::string& scene, const std::string& path) -> Mcp_client::Tool_result {
+        return save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", path}}, 60000);
+    };
+    const auto make_scene_with = [&client](const std::string& path) -> std::string {
+        const std::vector<std::string> before = scene_names(client);
+        client.call_tool("create_scene", json::object());
+        advance_frames(client, 6);
+        for (const std::string& name : scene_names(client)) {
+            if (std::find(before.begin(), before.end(), name) == before.end()) {
+                EXPECT_FALSE(client.call_tool("instantiate_prefab", json{{"scene_name", name}, {"path", path}}).is_error);
+                EXPECT_TRUE(wait_until_idle(client, 60000));
+                return name;
+            }
+        }
+        return {};
+    };
+
+    Mcp_client::Tool_result saved = save(env.scene_name(), inner);
+    ASSERT_FALSE(saved.is_error) << saved.text;
+    const std::string middle = make_scene_with(inner);
+    ASSERT_FALSE(middle.empty());
+    const std::uintmax_t inner_size = std::filesystem::file_size(inner);
+
+    saved = save(middle, inner);
+    EXPECT_TRUE(saved.is_error) << "a scene was saved over the file it instances";
+    EXPECT_NE(saved.text.find("contain itself"), std::string::npos) << saved.text;
+    const Mcp_client::Tool_result exported = client.call_tool("export_gltf", json{{"scene_name", middle}, {"path", inner}});
+    EXPECT_TRUE(exported.is_error);
+    EXPECT_NE(exported.text.find("contain itself"), std::string::npos) << exported.text;
+
+    saved = save(middle, outer);
+    EXPECT_FALSE(saved.is_error) << saved.text;
+    const std::string top = make_scene_with(outer);
+    ASSERT_FALSE(top.empty());
+    saved = save(top, inner);
+    EXPECT_TRUE(saved.is_error) << "a scene was saved over a file its instance contains";
+    EXPECT_EQ(std::filesystem::file_size(inner), inner_size);
+
+    client.call_tool("reset_editor_state", json::object());
+    std::error_code error_code;
+    std::filesystem::remove_all(directory, error_code);
+}
+
 // Ambiguous material names are not constructible: create_material refuses a
 // name already in the library (tested above) and sibling names are unique,
 // so edit_material's ambiguous-name refusal has no reachable test state.
@@ -5894,6 +6053,59 @@ TEST_F(Mcp_test, mouse_drag_hold_leaves_the_button_down_until_mouse_release)
 
     Mcp_client::Tool_result again = client.call_tool("mouse_release", json{{"button", "middle"}});
     EXPECT_TRUE(again.is_error) << "releasing a button that is not held was accepted";
+}
+
+// A gesture goes on while a save runs, and a drag that a save ends leaves nothing behind.
+TEST_F(Mcp_test, a_save_during_a_gesture_leaves_no_state)
+{
+    Mcp_env&          env    = Mcp_env::get();
+    Mcp_client&       client = env.client();
+    const std::string host   = env_or    ("ERHE_MCP_TEST_HOST", "127.0.0.1");
+    const int         port   = env_or_int("ERHE_MCP_TEST_PORT", 3743);
+    const std::string path   = (std::filesystem::temp_directory_path() / "erhe_mcp_gesture_save.glb").string();
+
+    const Viewport_rect viewport = first_viewport(client);
+    ASSERT_TRUE(viewport.found && viewport.has_camera);
+    const std::string box_name = "save gesture box";
+    ASSERT_TRUE(create_box_in_front_of_camera(client, env.scene_name(), viewport, box_name, 3.0f));
+    ASSERT_FALSE(client.call_tool("select_items", json{{"scene_name", env.scene_name()}, {"paths", json::array({box_name})}}).is_error);
+    advance_frames(client, 4);
+    std::array<float, 3> before{};
+    ASSERT_TRUE(node_world_position(client, env.scene_name(), box_name, before));
+
+    const auto save_during = [&](const char* const tool, const json& arguments) -> Mcp_client::Tool_result {
+        Mcp_client::Tool_result result;
+        std::thread             other{[&]() {
+            Mcp_client gesture_client{host, port};
+            result = gesture_client.call_tool(tool, arguments);
+        }};
+        client.call_tool("wait_frames", json{{"frames", 10}});
+        const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", env.scene_name()}, {"path", path}}, 60000);
+        EXPECT_FALSE(saved.is_error) << tool << ": " << saved.text;
+        other.join();
+        return result;
+    };
+
+    const Mcp_client::Tool_result mouse = save_during("mouse_drag", json{
+        {"from",   json::array({viewport.center_x(), viewport.center_y()})},
+        {"to",     json::array({viewport.center_x() + 40.0f, viewport.center_y()})},
+        {"button", "middle"},
+        {"frames", 100}
+    });
+    EXPECT_FALSE(mouse.is_error) << mouse.text;
+    const Mcp_client::Tool_result state = client.call_tool("get_input_state", json::object());
+    EXPECT_TRUE(state.payload.at("buttons").empty()) << state.text;
+
+    const Mcp_client::Tool_result drag = save_during("drag_selection", json{{"translation", {1.0, 0.0, 0.0}}, {"frames", 200}});
+    advance_frames(client, 4);
+    std::array<float, 3> after{};
+    ASSERT_TRUE(node_world_position(client, env.scene_name(), box_name, after));
+    EXPECT_NEAR(after[0], drag.is_error ? before[0] : (before[0] + 1.0f), 1e-3f) << drag.text;
+    const Mcp_client::Tool_result again = client.call_tool("drag_selection", json{{"translation", {0.0, 1.0, 0.0}}, {"frames", 4}});
+    EXPECT_FALSE(again.is_error) << again.text;
+
+    std::error_code error_code;
+    std::filesystem::remove(path, error_code);
 }
 
 // key_press sends the chord a real keyboard sends: the modifier key goes down

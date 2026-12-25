@@ -1048,7 +1048,7 @@ auto Mcp_server::action_load_scene(const json& args) -> std::string
     }
     const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
-    if (!std::filesystem::exists(path, error_code)) {
+    if (!std::filesystem::is_regular_file(path, error_code)) {
         json r = make_text_content("File not found: " + path_str);
         r["isError"] = true;
         return r.dump();
@@ -1096,7 +1096,7 @@ auto Mcp_server::action_open_scene(const json& args) -> std::string
     }
     const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
-    if (!std::filesystem::exists(path, error_code)) {
+    if (!std::filesystem::is_regular_file(path, error_code)) {
         json r = make_text_content("File not found: " + path_str);
         r["isError"] = true;
         return r.dump();
@@ -1191,6 +1191,9 @@ auto Mcp_server::action_export_gltf(const json& args) -> std::string
     // of flattened content; URIs are relativized against the export
     // directory.
     const std::filesystem::path export_path = erhe::file::get_user_path(path_str);
+    if (const std::string refusal = m_context.prefab_library->get_self_reference_refusal(*root_node, export_path); !refusal.empty()) {
+        return make_error_content(fmt::format("Export of '{}' refused: {}", path_str, refusal));
+    }
     erhe::gltf::Gltf_export_arguments export_arguments{
         .root_node             = *root_node,
         .binary                = binary,
@@ -1253,7 +1256,7 @@ auto Mcp_server::action_import_gltf(const json& args) -> std::string
 
     const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
-    if (!std::filesystem::exists(path, error_code)) {
+    if (!std::filesystem::is_regular_file(path, error_code)) {
         json r = make_text_content("File not found: " + path_str);
         r["isError"] = true;
         return r.dump();
@@ -1278,7 +1281,7 @@ auto Mcp_server::query_scan_gltf(const json& args) -> std::string
     }
     const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
-    if (!std::filesystem::exists(path, error_code)) {
+    if (!std::filesystem::is_regular_file(path, error_code)) {
         json r = make_text_content("File not found: " + path_str);
         r["isError"] = true;
         return r.dump();
@@ -1336,7 +1339,7 @@ auto Mcp_server::action_import_usd(const json& args) -> std::string
 
     const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
-    if (!std::filesystem::exists(path, error_code)) {
+    if (!std::filesystem::is_regular_file(path, error_code)) {
         return make_error_content("File not found: " + path_str);
     }
     if (!editor::is_usd_file_extension(path)) {
@@ -1375,7 +1378,7 @@ auto Mcp_server::query_describe_usd_file(const json& args) -> std::string
     }
     const std::filesystem::path path = erhe::file::get_configuration_path(path_str);
     std::error_code error_code;
-    if (!std::filesystem::exists(path, error_code)) {
+    if (!std::filesystem::is_regular_file(path, error_code)) {
         return make_error_content("File not found: " + path_str);
     }
 
@@ -1764,6 +1767,9 @@ auto Mcp_server::action_capture_screenshot(const json& args) -> std::string
         // one-shot capture that the upcoming frame's swapchain render pass
         // records, and defer this request to the next MCP pass - the retry
         // (this same handler, next frame) then collects the pixels above.
+        if (m_batch_running) {
+            return make_error_content("capture_screenshot needs a later frame here and cannot run inside a batch; call it on its own");
+        }
         if (m_context.graphics_device->request_frame_capture()) {
             m_defer_current_request = true;
             return {};

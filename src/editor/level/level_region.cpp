@@ -40,8 +40,10 @@ auto make_height_map_grid(const glm::vec3& min, const glm::vec3& max, const floa
     }
     // A tiny relative slack keeps an exact multiple from gaining a sliver cell.
     const double slack = 1.0e-4;
-    grid.columns = static_cast<std::size_t>(std::max(1.0, std::ceil((static_cast<double>(extent.x) / cell_size) - slack)));
-    grid.rows    = static_cast<std::size_t>(std::max(1.0, std::ceil((static_cast<double>(extent.z) / cell_size) - slack)));
+    // One more than the limit says that the grid is refused.
+    const double most  = static_cast<double>(c_max_height_map_cells + 1);
+    grid.columns = static_cast<std::size_t>(std::clamp(std::ceil((static_cast<double>(extent.x) / cell_size) - slack), 1.0, most));
+    grid.rows    = static_cast<std::size_t>(std::clamp(std::ceil((static_cast<double>(extent.z) / cell_size) - slack), 1.0, most));
     return grid;
 }
 

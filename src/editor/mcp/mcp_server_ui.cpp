@@ -597,6 +597,99 @@ auto Mcp_server::commit_input_gesture() -> std::string
     return step_input_gesture();
 }
 
+void Mcp_server::inject_tracked_input_event(const erhe::window::Input_event& event)
+{
+    m_context.context_window->inject_input_event(event);
+    switch (event.type) {
+        case erhe::window::Input_event_type::mouse_move_event: {
+            m_input_pointer_state.x              = event.u.mouse_move_event.x;
+            m_input_pointer_state.y              = event.u.mouse_move_event.y;
+            m_input_pointer_state.position_known = true;
+            m_input_pointer_state.modifier_mask  = event.u.mouse_move_event.modifier_mask;
+            break;
+        }
+        case erhe::window::Input_event_type::mouse_button_event: {
+            const uint32_t bit = 1u << event.u.mouse_button_event.button;
+            if (event.u.mouse_button_event.pressed) {
+                m_input_pointer_state.button_mask |= bit;
+            } else {
+                m_input_pointer_state.button_mask &= ~bit;
+            }
+            m_input_pointer_state.modifier_mask = event.u.mouse_button_event.modifier_mask;
+            break;
+        }
+        case erhe::window::Input_event_type::mouse_wheel_event: {
+            m_input_pointer_state.modifier_mask = event.u.mouse_wheel_event.modifier_mask;
+            break;
+        }
+        case erhe::window::Input_event_type::key_event: {
+            m_input_pointer_state.modifier_mask = event.u.key_event.modifier_mask;
+            break;
+        }
+        case erhe::window::Input_event_type::cursor_enter_event: {
+            m_input_pointer_state.entered = (event.u.cursor_enter_event.entered != 0);
+            break;
+        }
+        case erhe::window::Input_event_type::window_focus_event: {
+            m_input_pointer_state.entered = true;
+            break;
+        }
+        default: break;
+    }
+}
+
+void Mcp_server::end_input_gesture_early()
+{
+    Input_gesture_steps& steps = m_input_gesture_steps;
+
+    // The presses this gesture has injected and not released.
+    std::vector<erhe::window::Input_event> held;
+    const auto is_same_button_or_key = [](const erhe::window::Input_event& a, const erhe::window::Input_event& b) -> bool {
+        if (a.type != b.type) {
+            return false;
+        }
+        return (a.type == erhe::window::Input_event_type::key_event)
+            ? (a.u.key_event.keycode == b.u.key_event.keycode)
+            : (a.u.mouse_button_event.button == b.u.mouse_button_event.button);
+    };
+    for (std::size_t i = 0; i < steps.next_event; ++i) {
+        const erhe::window::Input_event& event = steps.events[i];
+        const bool is_key    = (event.type == erhe::window::Input_event_type::key_event);
+        const bool is_button = (event.type == erhe::window::Input_event_type::mouse_button_event);
+        if (!is_key && !is_button) {
+            continue;
+        }
+        std::erase_if(held, [&](const erhe::window::Input_event& press) { return is_same_button_or_key(press, event); });
+        if (is_key ? event.u.key_event.pressed : event.u.mouse_button_event.pressed) {
+            held.push_back(event);
+        }
+    }
+    steps.clear();
+    if (m_context.context_window == nullptr) {
+        return;
+    }
+
+    const int64_t timestamp_ns = (m_context.time != nullptr) ? m_context.time->get_frame_start_time_ns() : 0;
+    for (auto press = held.rbegin(); press != held.rend(); ++press) {
+        erhe::window::Input_event release = *press;
+        release.timestamp_ns = timestamp_ns;
+        if (release.type == erhe::window::Input_event_type::key_event) {
+            uint32_t modifier_mask = m_input_pointer_state.modifier_mask;
+            for (const uint32_t bit : c_modifier_bits) {
+                if (modifier_bit_key(bit) == release.u.key_event.keycode) {
+                    modifier_mask &= ~bit;
+                }
+            }
+            release.u.key_event.pressed       = false;
+            release.u.key_event.modifier_mask = modifier_mask;
+        } else {
+            release.u.mouse_button_event.pressed       = false;
+            release.u.mouse_button_event.modifier_mask = m_input_pointer_state.modifier_mask;
+        }
+        inject_tracked_input_event(release);
+    }
+}
+
 // Injects this pass's frame, then hands the editor a frame to dispatch and
 // render it. After the last event's frame the request defers once more (R4),
 // so a capture_screenshot issued right after this call sees a frame that
@@ -628,43 +721,7 @@ auto Mcp_server::step_input_gesture() -> std::string
         }
         erhe::window::Input_event event = steps.events[steps.next_event];
         event.timestamp_ns = timestamp_ns;
-        context_window->inject_input_event(event);
-        switch (event.type) {
-            case erhe::window::Input_event_type::mouse_move_event: {
-                m_input_pointer_state.x              = event.u.mouse_move_event.x;
-                m_input_pointer_state.y              = event.u.mouse_move_event.y;
-                m_input_pointer_state.position_known = true;
-                m_input_pointer_state.modifier_mask  = event.u.mouse_move_event.modifier_mask;
-                break;
-            }
-            case erhe::window::Input_event_type::mouse_button_event: {
-                const uint32_t bit = 1u << event.u.mouse_button_event.button;
-                if (event.u.mouse_button_event.pressed) {
-                    m_input_pointer_state.button_mask |= bit;
-                } else {
-                    m_input_pointer_state.button_mask &= ~bit;
-                }
-                m_input_pointer_state.modifier_mask = event.u.mouse_button_event.modifier_mask;
-                break;
-            }
-            case erhe::window::Input_event_type::mouse_wheel_event: {
-                m_input_pointer_state.modifier_mask = event.u.mouse_wheel_event.modifier_mask;
-                break;
-            }
-            case erhe::window::Input_event_type::key_event: {
-                m_input_pointer_state.modifier_mask = event.u.key_event.modifier_mask;
-                break;
-            }
-            case erhe::window::Input_event_type::cursor_enter_event: {
-                m_input_pointer_state.entered = (event.u.cursor_enter_event.entered != 0);
-                break;
-            }
-            case erhe::window::Input_event_type::window_focus_event: {
-                m_input_pointer_state.entered = true;
-                break;
-            }
-            default: break;
-        }
+        inject_tracked_input_event(event);
         ++steps.next_event;
         ++steps.injected;
     }
@@ -1004,14 +1061,12 @@ auto Mcp_server::action_mouse_drag(const nlohmann::json& args) -> std::string
     if (args.contains("modifiers") && !parse_modifiers(args.at("modifiers"), modifier_mask, error)) {
         return make_error_content(error);
     }
-    const int  frames = args.value("frames", 10);
+    int        frames = 10;
     const bool hold   = args.value("hold", false);
-    if (frames < 1) {
-        return make_error_content("frames must be at least 1");
-    }
     // The move steps, the lead-in and the release all cost a frame each.
-    if ((frames + c_pointer_settle_frames + 4) > c_max_frame_offset) {
-        return make_error_content("frames is beyond the " + std::to_string(c_max_frame_offset) + " frame gesture limit");
+    error = read_integer(args, "frames", 1, c_max_frame_offset - (c_pointer_settle_frames + 4), frames);
+    if (!error.empty()) {
+        return make_error_content(error);
     }
 
     Input_gesture_builder builder{m_input_gesture_steps, m_input_pointer_state};
@@ -1107,12 +1162,10 @@ auto Mcp_server::action_key_press(const nlohmann::json& args) -> std::string
     if (args.contains("modifiers") && !parse_modifiers(args.at("modifiers"), modifier_mask, error)) {
         return make_error_content(error);
     }
-    const int hold_frames = args.value("hold_frames", 1);
-    if (hold_frames < 1) {
-        return make_error_content("hold_frames must be at least 1");
-    }
-    if ((hold_frames + 4) > c_max_frame_offset) {
-        return make_error_content("hold_frames is beyond the " + std::to_string(c_max_frame_offset) + " frame gesture limit");
+    int hold_frames = 1;
+    error = read_integer(args, "hold_frames", 1, c_max_frame_offset - 4, hold_frames);
+    if (!error.empty()) {
+        return make_error_content(error);
     }
 
     Input_gesture_builder builder{m_input_gesture_steps, m_input_pointer_state};

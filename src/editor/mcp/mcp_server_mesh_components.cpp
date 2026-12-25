@@ -6,6 +6,7 @@
 #include "level/kit_layout.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "geometry_graph/nodes/lattice_node.hpp"
 #include "operations/corner_frame_edit.hpp"
 #include "parsers/gltf_extensions_names.hpp"
 
@@ -749,10 +750,22 @@ auto Mcp_server::action_debug_region_select(const json& args) -> std::string
     if ((m_context.mesh_component_selection == nullptr) || (m_context.mesh_component_selection_tool == nullptr)) {
         return make_error_content("Mesh component selection not available");
     }
-    const int   x            = args.value("x", 0);
-    const int   y            = args.value("y", 0);
-    const int   width        = args.value("width", 0);
-    const int   height       = args.value("height", 0);
+    // The range keeps the far edge of the rectangle an int.
+    constexpr int c_max_viewport_pixels = 1 << 16;
+    int x      = 0;
+    int y      = 0;
+    int width  = 0;
+    int height = 0;
+    for (const std::string& error : {
+        read_integer(args, "x",      -c_max_viewport_pixels, c_max_viewport_pixels, x),
+        read_integer(args, "y",      -c_max_viewport_pixels, c_max_viewport_pixels, y),
+        read_integer(args, "width",  1,                      c_max_viewport_pixels, width),
+        read_integer(args, "height", 1,                      c_max_viewport_pixels, height)
+    }) {
+        if (!error.empty()) {
+            return make_error_content(error);
+        }
+    }
     const bool  is_brush     = args.value("is_brush", false);
     const float brush_radius = args.value("brush_radius", 0.0f);
     const bool  replace      = args.value("replace", true);
@@ -1743,7 +1756,11 @@ auto Mcp_server::action_remesh(const json& args) -> std::string
     if (m_context.operations == nullptr) {
         return make_error_content("Operations not available");
     }
-    const unsigned int target     = static_cast<unsigned int>(args.value("target_vertex_count", 2000));
+    int target_vertex_count = 2000; // the range of the Operations window, as in decimate and smooth
+    if (const std::string error = read_integer(args, "target_vertex_count", 50, 100000, target_vertex_count); !error.empty()) {
+        return make_error_content(error);
+    }
+    const unsigned int target     = static_cast<unsigned int>(target_vertex_count);
     const float        anisotropy = args.value("anisotropy", 0.0f);
     const bool         regen      = args.value("regenerate_attributes", true);
     const std::string  target_error = run_geometry_op_with_target(args, [&]() {
@@ -1769,7 +1786,11 @@ auto Mcp_server::action_decimate(const json& args) -> std::string
     if (m_context.operations == nullptr) {
         return make_error_content("Operations not available");
     }
-    const unsigned int bins  = static_cast<unsigned int>(args.value("bins", 50));
+    int bin_count = 50;
+    if (const std::string error = read_integer(args, "bins", 4, 512, bin_count); !error.empty()) {
+        return make_error_content(error);
+    }
+    const unsigned int bins  = static_cast<unsigned int>(bin_count);
     const bool         regen = args.value("regenerate_attributes", true);
     const std::string  target_error = run_geometry_op_with_target(args, [&]() {
         m_context.operations->decimate(bins, regen);
@@ -1785,7 +1806,11 @@ auto Mcp_server::action_smooth(const json& args) -> std::string
     if (m_context.operations == nullptr) {
         return make_error_content("Operations not available");
     }
-    const unsigned int iterations = static_cast<unsigned int>(args.value("iterations", 5));
+    int iteration_count = 5;
+    if (const std::string error = read_integer(args, "iterations", 1, 50, iteration_count); !error.empty()) {
+        return make_error_content(error);
+    }
+    const unsigned int iterations = static_cast<unsigned int>(iteration_count);
     const float        strength   = args.value("strength", 0.5f);
     const bool         regen      = args.value("regenerate_attributes", true);
     const std::string  target_error = run_geometry_op_with_target(args, [&]() {
@@ -1942,13 +1967,17 @@ auto Mcp_server::action_lattice_deform(const json& args) -> std::string
         auto_fit_cage = false;
     }
 
-    const json divisions_json = args.value("divisions", json());
-    if (divisions_json.is_array() && (divisions_json.size() == 3)) {
-        parameters.divisions = glm::ivec3{
-            std::max(1, divisions_json[0].get<int>()),
-            std::max(1, divisions_json[1].get<int>()),
-            std::max(1, divisions_json[2].get<int>())
-        };
+    if (args.contains("divisions")) {
+        const json& divisions = args["divisions"];
+        if (!divisions.is_array() || (divisions.size() != 3)) {
+            return make_error_content("divisions must be an array of 3 integers");
+        }
+        for (int axis = 0; axis < 3; ++axis) {
+            const json division{{"divisions", divisions[static_cast<std::size_t>(axis)]}};
+            if (const std::string error = read_integer(division, "divisions", 1, Lattice_node::max_divisions, parameters.divisions[axis]); !error.empty()) {
+                return make_error_content("each of " + error);
+            }
+        }
     }
 
     const std::string interpolation = args.value("interpolation", "bezier");

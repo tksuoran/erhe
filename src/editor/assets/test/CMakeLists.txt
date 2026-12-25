@@ -4,6 +4,8 @@ add_executable(${_target}
     # The editor source under test is compiled directly into the test
     # executable: the editor itself is an executable, so there is no editor
     # library to link against.
+    ${CMAKE_CURRENT_SOURCE_DIR}/../asset_archive.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../asset_download.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../asset_paths.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../derived_data_cache.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../editor_asset.cpp
@@ -26,6 +28,8 @@ add_executable(${_target}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../scene/world_space_validity.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../graphics/texture_file_decode.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../windows/item_tree_state_store.cpp
+    test_asset_archive.cpp
+    test_asset_download.cpp
     test_asset_paths.cpp
     test_derived_data_cache.cpp
     test_editor_asset.cpp
@@ -55,6 +59,7 @@ target_link_libraries(${_target}
         erhe::asset_store
         erhe::codegen
         erhe::dataformat
+        erhe::defer
         erhe::item
         erhe::file
         erhe::geometry
@@ -67,6 +72,8 @@ target_link_libraries(${_target}
         erhe::log
         erhe::verify
         GTest::gtest
+        httplib::httplib
+        miniz
         nlohmann_json::nlohmann_json
         simdjson::simdjson
         Taskflow

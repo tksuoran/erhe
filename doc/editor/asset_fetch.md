@@ -2,7 +2,8 @@
 
 Stability: experimental
 
-`Asset_fetch` (`src/editor/assets/asset_fetch.{hpp,cpp}`) downloads assets
+`Asset_fetch` (`src/editor/assets/asset_fetch.{hpp,cpp}`, with
+`asset_download.{hpp,cpp}` for HTTP and `asset_archive.{hpp,cpp}` for zip) downloads assets
 that are too large for the repository - zip archives it extracts, or loose
 files of a directory tree - into `res/editor/assets/`. The Operations window's
 Scenes group has one button per source:
@@ -56,7 +57,27 @@ archives, and optionally a host file. Each `Asset_fetch_archive` has:
 - `root_extra_paths` (`loose_files`): files relative to the tree root, outside
   `entry_prefix`, written as `destination/<filename>` (the Khronos license
   files);
-- a `destination` directory relative to the root.
+- a `destination` directory relative to the root;
+- `max_received_bytes`, and for a zip `max_extracted_bytes`: what the download
+  and the selected entries may have at most ("Limits");
+- an optional `sha256` of the zip; a zip with another hash fails the fetch. No
+  source states one yet.
+
+## Limits
+
+- A download ends when it has more than the bytes its archive states (a
+  `loose_files` part counts all its files together), by its stated size before
+  the first byte or by the bytes received. Extraction adds up the stated sizes
+  of the selected entries first, and takes no entry beyond them. The bytes also
+  have to fit on the disk. A glTF read for its dependencies has at most 64 MiB,
+  an archive at most 4096 entries or files.
+- A server that sends less than 64 KiB in 60 s fails the download; a connection
+  attempt has 10 s.
+- Cancel Fetch and the exit of the editor shut the socket down, so they do not
+  wait for the server, also during the connection and the TLS handshake. A host
+  name lookup of the system cannot be interrupted.
+- Redirects are followed one by one, at most 10, and never from https to http.
+  The form of the Google Drive page has to name an https URL of a Google host.
 
 ## Host file
 

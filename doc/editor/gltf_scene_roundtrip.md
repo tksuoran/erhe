@@ -291,7 +291,10 @@ extension; material and node variants are that document's step X4.
   `erhe::file::write_file_via_temp`: the new file is complete before it
   replaces the old one, so saving a scene onto its own source keeps the old
   file readable while the export runs (released CPU soups reload from it),
-  and a failed save leaves the old file as it was.
+  and a failed save leaves the old file as it was. A scene save or glTF export
+  over a file that the scene instances, directly or through another file, is
+  refused with the name of the instance: glTF 2.1 prohibits a file that
+  contains itself.
 - **Open versus import**: a `.glb` or `.gltf` whose asset lists `ERHE_scene`
   in `extensionsUsed` opens as a full `Scene_root` (nodes, cameras, lights,
   meshes, physics import, brushes, graphs, layouts, settings); any other glTF

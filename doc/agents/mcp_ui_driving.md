@@ -149,8 +149,11 @@ these rather than clicking at a guessed offset. See
   step - counts each frame as progress, so it may take longer
   than 5 s in all as long as no single wait between its frames does;
   one that stops progressing (a frame that skips ImGui's NewFrame keeps a
-  held press from ending) expires 5 s later, the gesture's remaining events
-  dropped (logged as "`<tool>` expired after N of M events"). A request
+  held press from ending) expires 5 s later. A gesture that ends early drops
+  its remaining events and releases the buttons and keys it holds (logged as
+  "`<tool>` ended after N of M events"); a `drag_selection` that ends early is
+  cancelled and a `physics_drag` lets its body go. A gesture goes on while a
+  scene save runs. A request
   does not expire while its handler runs: one call that takes longer than
   5 s in a single frame (placing a whole kit catalog in a Debug build) is
   answered when it is done, so a request is either answered or leaves the

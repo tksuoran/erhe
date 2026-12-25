@@ -3,6 +3,8 @@
 
 #include "mcp/mcp_server_shared.hpp"
 
+#include "json_read.hpp"
+
 #include "scene/viewport_scene_view.hpp"
 
 #include "app_context.hpp"
@@ -50,26 +52,20 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cerrno>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <functional>
 #include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <vector>
 
 #if defined(_WIN32)
 #   include <process.h> // _getpid
 #else
-#   include <sys/stat.h>
-#   include <unistd.h>  // getpid, getuid
+#   include <unistd.h>  // getpid
 #endif
 
 namespace editor {
@@ -721,77 +717,17 @@ auto schema_scene_and_item(const char* item_key, const char* item_desc) -> json
     };
 }
 
-auto auth_token_path() -> std::filesystem::path
+auto read_integer(const json& args, const char* const key, const int min_value, const int max_value, int& io_value) -> std::string
 {
-    // ERHE_MCP_TOKEN_FILE names the token file explicitly (the mode and
-    // ownership checks in load_auth_token still apply). Lets a second editor
-    // instance run with its own token - mcp_server_tests' auth fixture.
-    const char* const override_path = std::getenv("ERHE_MCP_TOKEN_FILE");
-    if ((override_path != nullptr) && (override_path[0] != '\0')) {
-        return std::filesystem::path{override_path};
-    }
-#if defined(_WIN32)
-    const char* base = std::getenv("USERPROFILE");
-#else
-    const char* base = std::getenv("HOME");
-#endif
-    if (base == nullptr || base[0] == '\0') {
+    if (find_json(args, key) == nullptr) {
         return {};
     }
-    return std::filesystem::path{base} / ".agents" / "erhe_mcp_token";
-}
-
-auto load_auth_token() -> std::string
-{
-    const std::filesystem::path path = auth_token_path();
-    if (path.empty()) {
-        return {};
+    const std::optional<std::int64_t> value = find_json_integer(args, key, min_value, max_value);
+    if (!value.has_value()) {
+        return fmt::format("{} must be an integer in [{}, {}]", key, min_value, max_value);
     }
-    std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) {
-        return {};
-    }
-
-#if !defined(_WIN32)
-    struct stat st{};
-    if (::stat(path.string().c_str(), &st) != 0) {
-        log_mcp->warn("MCP server: cannot stat token file {}: {}", path.string(), std::strerror(errno));
-        return {};
-    }
-    const mode_t mode_bits = st.st_mode & 0777;
-    if (mode_bits != 0600) {
-        log_mcp->warn(
-            "MCP server: token file {} has mode {:o}; require 0600 (chmod 600 ~/.agents/erhe_mcp_token)",
-            path.string(), mode_bits
-        );
-        return {};
-    }
-    if (st.st_uid != ::getuid()) {
-        // Refuse to load a token owned by another user. Without this
-        // check a symlink swap or a stale file from a different uid
-        // (e.g. left over by another tester on a shared box) with
-        // mode 0600 would still be accepted as the local user's
-        // secret.
-        log_mcp->warn(
-            "MCP server: token file {} is not owned by uid {}; refusing to load",
-            path.string(), static_cast<unsigned long>(::getuid())
-        );
-        return {};
-    }
-#endif
-
-    std::ifstream in{path};
-    if (!in) {
-        log_mcp->warn("MCP server: cannot read token file {}", path.string());
-        return {};
-    }
-    std::stringstream buf;
-    buf << in.rdbuf();
-    std::string token = buf.str();
-    while (!token.empty() && (token.back() == '\n' || token.back() == '\r' || token.back() == ' ' || token.back() == '\t')) {
-        token.pop_back();
-    }
-    return token;
+    io_value = static_cast<int>(value.value());
+    return {};
 }
 
 auto constant_time_equal(std::string_view a, std::string_view b) -> bool
