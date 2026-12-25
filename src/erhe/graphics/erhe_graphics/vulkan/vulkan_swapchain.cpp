@@ -82,7 +82,10 @@ void Swapchain_impl::release_resources()
 
     for (size_t i = 0; i < m_submit_history.size(); ++i) {
         Device_frame_in_flight& device_frame = m_device_impl.get_device_frame_in_flight(i);
-        recycle_fence(device_frame.submit_fence);
+        // setup_frame() gives a slot its fence: a slot that no frame has used, as after a close during the startup, has none.
+        if (device_frame.submit_fence != VK_NULL_HANDLE) {
+            recycle_fence(device_frame.submit_fence);
+        }
         device_frame.submit_fence             = VK_NULL_HANDLE;
         device_frame.submit_fence_unsubmitted = false;
     }
