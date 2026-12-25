@@ -309,6 +309,8 @@ public:
     void shut_down()
     {
         static_cast<void>(::shutdown(m_socket, SD_BOTH));
+        // The shutdown ends no wait that has begun, unless the server answers it.
+        static_cast<void>(CancelIoEx(reinterpret_cast<HANDLE>(m_socket), nullptr));
     }
 #else
     explicit Socket_handle(const socket_t socket) : m_socket{::fcntl(socket, F_DUPFD_CLOEXEC, 0)} {}

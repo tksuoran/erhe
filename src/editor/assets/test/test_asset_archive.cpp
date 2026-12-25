@@ -35,7 +35,7 @@ protected:
         mz_zip_archive zip{};
         ASSERT_TRUE(mz_zip_writer_init_file(&zip, (m_directory / "a.zip").string().c_str(), 0));
         for (const std::pair<std::string, std::string>& entry : entries) {
-            ASSERT_TRUE(mz_zip_writer_add_mem(&zip, entry.first.c_str(), entry.second.data(), entry.second.size(), MZ_DEFAULT_COMPRESSION));
+            ASSERT_TRUE(mz_zip_writer_add_mem(&zip, entry.first.c_str(), entry.second.data(), entry.second.size(), static_cast<mz_uint>(MZ_DEFAULT_LEVEL)));
         }
         ASSERT_TRUE(mz_zip_writer_finalize_archive(&zip));
         ASSERT_TRUE(mz_zip_writer_end(&zip));
