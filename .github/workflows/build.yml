@@ -123,7 +123,7 @@ jobs:
             build_dir: build_ninja_macos_vulkan
             config: Debug
             ccache: macos-vulkan
-            ccache_size: 800M
+            ccache_size: 1300M
             save_dependencies: true
 
           # Visual Studio 2026 is preinstalled on the "windows-2025-vs2026"
