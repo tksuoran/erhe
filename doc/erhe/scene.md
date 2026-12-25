@@ -229,6 +229,9 @@ yet. MCP
 at all (a type with no keyframe form among them) is named in a warning of its
 own (`doc/gltf_extensions/ERHE_animation.md` "Loading (erhe)").
 
+`Animation_sampler::evaluate` holds the earlier key when the time between two
+keys is zero, negative or not finite.
+
 A value that has nothing between two keys - a boolean, an integer, an
 enumeration, an integer vector (`is_step_valued`) - holds the previous key
 whatever the sampler's interpolation mode says. A new channel on such a

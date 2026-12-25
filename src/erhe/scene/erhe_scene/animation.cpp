@@ -433,16 +433,15 @@ auto Animation_sampler::evaluate(Animation_channel& channel, float time_current)
     const float t_d     = t_next - t_start;
     // glTF requires strictly increasing timestamps. A file that violates it
     // must not take down the process: hold the start keyframe instead.
-    if (!(t_d > 0.0f)) {
+    if (!(t_d > 0.0f) || !std::isfinite(t_d)) {
         return read(offset);
     }
     // seek() leaves start_position on the keyframe at or before time_current,
     // and the holds above already took the out-of-range cases.
     ERHE_VERIFY(t_start <= time_current);
     ERHE_VERIFY(time_current < t_next);
-    const float t = (time_current - t_start) / t_d;
-    ERHE_VERIFY(t >= 0.0f);
-    ERHE_VERIFY(t < 1.0f);
+    // Rounding gives exactly 1 when the gap is small against the key times.
+    const float t = std::min((time_current - t_start) / t_d, 1.0f);
     const Cubic_constants cubic{t, t_d};
 
     const bool is_rotation = (channel.property->get_type() == erhe::property::Property_type::quat);

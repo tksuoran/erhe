@@ -63,7 +63,8 @@ boxes' other consumers, every positive `WEIGHTS_1` joint), at the build and
 from in-place vertex edits. The triangle-soup build and the build from
 stored GPU vertex streams apply the same rule to the soup's or the base
 variant's joint attributes (all three call
-`include_joint_influences_in_bounding_boxes()`), so a mesh has the same boxes whichever path
+`include_joint_influences_in_bounding_boxes()`, which leaves out a joint
+index of `c_max_joint_count` or more), so a mesh has the same boxes whichever path
 built it (the default bone tails, `src/editor/rig/bone_tail.hpp`, size leaf
 bones from them). Storage keeps the sum exact: unorm8 weights
 are rounded to sum to exactly 255 (`quantize_joint_weights_unorm8()`, largest

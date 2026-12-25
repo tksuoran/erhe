@@ -283,6 +283,24 @@ primitive that replaced it (`doc/erhe/primitive_shape_locking.md` "Builds and
 in-place edits"). Hold the edit lock around the writes only, and never two at a
 time: the lock is not recursive. Edge sharpness feeds no build and takes no lock.
 
+## Flat data
+
+`geometry_to_flat_data()` and `geometry_from_flat_data()`
+(`geometry_serialization.hpp`) convert a geometry to and from plain arrays,
+for a file. `geometry_from_flat_data()` checks all of the data first; on
+false the reason is logged and the geometry is unchanged. The data has to
+have:
+
+- arrays of the sizes that the counts state, and finite positions;
+- facets of at least 3 corners, all of them different vertices, and edges
+  between two different vertices (Geogram connects facets on that condition);
+- attribute records for vertices, facets, corners or edges, each name once
+  per element, with an item for each element and the bytes for them;
+- the type of the `Mesh_attributes` member, and dimension 1, for a record
+  with the name of one (or of its presence flag). Other names may have any
+  type of at most 256 dimensions; one of an element type that this program
+  does not know is skipped with a warning.
+
 ## Notes
 - All mesh data lives in Geogram's `GEO::Mesh`; erhe wraps it with typed accessors.
 - Conversion helpers exist between `glm` and `GEO` vector/matrix types.

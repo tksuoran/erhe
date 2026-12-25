@@ -15,7 +15,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <memory>
+#include <string>
 
 namespace {
 
@@ -154,4 +156,161 @@ TEST(GeometrySerialization, InconsistentDataIsRejected)
             EXPECT_FALSE(erhe::geometry::geometry_from_flat_data(broken, restored));
         }
     }
+}
+
+namespace {
+
+[[nodiscard]] auto find_record_index(const Geometry_flat_data& data, const std::string& element, const std::string& name) -> std::size_t
+{
+    for (std::size_t i = 0; i < data.attributes.size(); ++i) {
+        if ((data.attributes[i].element == element) && (data.attributes[i].name == name)) {
+            return i;
+        }
+    }
+    return data.attributes.size();
+}
+
+void expect_refused(const Geometry_flat_data& broken, const char* const what)
+{
+    // The geometry keeps what it had.
+    const std::unique_ptr<Geometry> geometry = make_processed_torus();
+    const Geometry_flat_data        before   = erhe::geometry::geometry_to_flat_data(*geometry);
+    EXPECT_FALSE(erhe::geometry::geometry_from_flat_data(broken, *geometry)) << what;
+    expect_flat_data_equal(before, erhe::geometry::geometry_to_flat_data(*geometry));
+}
+
+} // anonymous namespace
+
+TEST(GeometrySerialization, ElementsThatAreNoMeshAreRefused)
+{
+    const Geometry_flat_data flat = erhe::geometry::geometry_to_flat_data(*make_processed_torus());
+
+    for (const float value : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        Geometry_flat_data broken = flat;
+        broken.positions[4] = value;
+        expect_refused(broken, "position");
+    }
+    {
+        Geometry_flat_data broken = flat;
+        broken.facet_vertex_indices[1] = broken.facet_vertex_indices[0];
+        expect_refused(broken, "repeated corner");
+    }
+    {
+        Geometry_flat_data broken = flat;
+        broken.facet_vertex_indices[3] = broken.facet_vertex_indices[0]; // the last corner of a quad and its first
+        expect_refused(broken, "repeated corner at the end");
+    }
+    {
+        Geometry_flat_data broken = flat;
+        broken.facet_vertex_indices[2] = broken.facet_vertex_indices[0]; // opposite corners of a quad
+        expect_refused(broken, "repeated corner across");
+    }
+    {
+        Geometry_flat_data broken = flat;
+        broken.edge_vertex_indices[1] = broken.edge_vertex_indices[0];
+        expect_refused(broken, "edge without length");
+    }
+    {
+        Geometry_flat_data broken = flat;
+        broken.facet_vertex_counts[0] = 0xffffffffu;
+        expect_refused(broken, "corner count");
+    }
+    {
+        Geometry_flat_data broken = flat;
+        broken.vertex_count += (std::numeric_limits<std::size_t>::max() / 3) + 1; // the product with 3 wraps
+        expect_refused(broken, "vertex count");
+    }
+}
+
+TEST(GeometrySerialization, AttributesOfAnotherKindAreRefused)
+{
+    const Geometry_flat_data flat   = erhe::geometry::geometry_to_flat_data(*make_processed_torus());
+    const std::size_t        smooth = find_record_index(flat, "vertex", "normal_smooth");
+    ASSERT_LT(smooth, flat.attributes.size());
+    const std::size_t item_count = flat.vertex_count;
+
+    const auto expect_record_refused = [&flat, smooth](const Geometry_attribute_record& record, const char* const what) {
+        Geometry_flat_data broken = flat;
+        broken.attributes[smooth] = record;
+        expect_refused(broken, what);
+    };
+    const Geometry_attribute_record good = flat.attributes[smooth];
+    {
+        Geometry_attribute_record record = good;
+        record.element_type = "vec4f";
+        record.element_size = 16;
+        record.bytes.resize(item_count * 16);
+        expect_record_refused(record, "type");
+    }
+    {
+        Geometry_attribute_record record = good;
+        record.dimension = 2;
+        record.bytes.resize(item_count * 2 * 12);
+        expect_record_refused(record, "dimension");
+    }
+    {
+        Geometry_attribute_record record = good;
+        record.dimension = 0;
+        record.bytes.clear();
+        expect_record_refused(record, "no dimension");
+    }
+    {
+        Geometry_attribute_record record = good;
+        record.name         = "present_normal_smooth";
+        record.element_type = "float";
+        record.element_size = 4;
+        record.bytes.resize(item_count * 4);
+        expect_record_refused(record, "type of a presence flag");
+    }
+    {
+        Geometry_attribute_record record = good;
+        record.element = "face";
+        expect_record_refused(record, "element");
+    }
+    {
+        Geometry_attribute_record record = good;
+        record.item_count = item_count - 1;
+        record.bytes.resize((item_count - 1) * 12);
+        expect_record_refused(record, "item count");
+    }
+    {
+        Geometry_attribute_record record = good;
+        record.element_size = 4;
+        record.dimension    = 3; // the same number of bytes
+        expect_record_refused(record, "element size");
+    }
+    {
+        Geometry_attribute_record record = good;
+        record.name = "point_fp32";
+        expect_record_refused(record, "name of the positions");
+    }
+    {
+        Geometry_flat_data broken = flat;
+        broken.attributes.push_back(good);
+        expect_refused(broken, "attribute there twice");
+    }
+}
+
+TEST(GeometrySerialization, AttributesOfOtherNamesAndTypesAreAccepted)
+{
+    Geometry_flat_data flat = erhe::geometry::geometry_to_flat_data(*make_processed_torus());
+    Geometry_attribute_record own{};
+    own.name         = "a_name_of_its_own";
+    own.element      = "facet";
+    own.element_type = "float";
+    own.element_size = 4;
+    own.dimension    = 5;
+    own.item_count   = flat.facet_count;
+    own.bytes.resize(flat.facet_count * 5 * 4);
+    flat.attributes.push_back(own);
+    Geometry restored{"restored"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(flat, restored));
+    expect_flat_data_equal(flat, erhe::geometry::geometry_to_flat_data(restored));
+
+    // A type this program does not know: the attribute is skipped, the rest is read.
+    flat.attributes.back().element_type = "a_type_of_the_future";
+    Geometry without{"without"};
+    ASSERT_TRUE(erhe::geometry::geometry_from_flat_data(flat, without));
+    flat.attributes.pop_back();
+    expect_flat_data_equal(flat, erhe::geometry::geometry_to_flat_data(without));
 }

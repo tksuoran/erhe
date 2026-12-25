@@ -5,11 +5,24 @@
 #include <geogram/basic/attributes.h>
 #include <geogram/mesh/mesh.h>
 
+#include <fmt/format.h>
+
+#include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string_view>
+#include <typeinfo>
+#include <utility>
 
 namespace erhe::geometry {
 
 namespace {
+
+constexpr std::size_t c_max_attribute_dimension{256};
 
 // Attributes handled structurally (not part of the generic dump): vertex
 // positions ("point" double precision / "point_fp32" single precision) are
@@ -57,11 +70,167 @@ void dump_attributes(
     }
 }
 
-[[nodiscard]] auto restore_attributes(
+class Element_counts
+{
+public:
+    std::size_t vertex{0};
+    std::size_t facet {0};
+    std::size_t corner{0};
+    std::size_t edge  {0};
+
+    [[nodiscard]] auto find(const std::string_view element) const -> std::optional<std::size_t>
+    {
+        if (element == "vertex") { return vertex; }
+        if (element == "facet")  { return facet;  }
+        if (element == "corner") { return corner; }
+        if (element == "edge")   { return edge;   }
+        return std::nullopt;
+    }
+};
+
+[[nodiscard]] auto make_store(const Geometry_attribute_record& record) -> std::unique_ptr<GEO::AttributeStore>
+{
+    return std::unique_ptr<GEO::AttributeStore>{
+        GEO::AttributeStore::create_attribute_store_by_element_type_name(record.element_type, static_cast<GEO::index_t>(record.dimension))
+    };
+}
+
+// Whether the store of the record is one the Mesh_attributes member of its name can use; true for a name none has.
+[[nodiscard]] auto fits_mesh_attribute(const Mesh_attributes& mesh_attributes, const Geometry_attribute_record& record, const GEO::AttributeStore& store) -> bool
+{
+    bool fits = true;
+    const auto compare = [&fits, &record, &store]<typename T>(const char*, const Attribute_present<T>& attribute) {
+        if (record.name == attribute.descriptor.name) {
+            fits = (record.dimension == 1) && store.elements_type_matches(typeid(T).name());
+        } else if (record.name == attribute.descriptor.present_name) {
+            fits = (record.dimension == 1) && store.elements_type_matches(typeid(bool).name());
+        }
+    };
+    if (record.element == "vertex") {
+        mesh_attributes.for_each_vertex_attribute(compare);
+    } else if (record.element == "facet") {
+        mesh_attributes.for_each_facet_attribute(compare);
+    } else if (record.element == "corner") {
+        mesh_attributes.for_each_corner_attribute(compare);
+    } else {
+        mesh_attributes.for_each_edge_attribute(compare);
+    }
+    return fits;
+}
+
+// Empty when restore_attributes() can store the record. A type this program does not know is no problem: it is skipped.
+[[nodiscard]] auto find_attribute_problem(
+    const Mesh_attributes&           mesh_attributes,
+    const Geometry_attribute_record& record,
+    const Element_counts&            counts
+) -> std::string
+{
+    const std::optional<std::size_t> element_count = counts.find(record.element);
+    if (!element_count.has_value()) {
+        return "is of no known element";
+    }
+    if (is_structural_attribute(record.element, record.name)) {
+        return "has the name of the vertex positions";
+    }
+    if (record.item_count != element_count.value()) {
+        return fmt::format("has {} items for {} elements", record.item_count, element_count.value());
+    }
+    if (!GEO::AttributeStore::element_type_name_is_known(record.element_type)) {
+        return {};
+    }
+    if ((record.dimension == 0) || (record.dimension > c_max_attribute_dimension)) {
+        return fmt::format("has dimension {}", record.dimension);
+    }
+    const std::unique_ptr<GEO::AttributeStore> store = make_store(record);
+    if (store->element_size() != record.element_size) {
+        return fmt::format("has elements of {} bytes, {} has {}", record.element_size, record.element_type, store->element_size());
+    }
+    // Item counts fit GEO::index_t and the other two are small: no overflow.
+    if (record.bytes.size() != (record.item_count * record.dimension * record.element_size)) {
+        return fmt::format("has {} bytes for {} items", record.bytes.size(), record.item_count);
+    }
+    if (!fits_mesh_attribute(mesh_attributes, record, *store)) {
+        return fmt::format("has type {} and dimension {}, which is not the type of that attribute", record.element_type, record.dimension);
+    }
+    return {};
+}
+
+// Empty when the geometry can be built from the data.
+[[nodiscard]] auto find_flat_data_problem(const Geometry_flat_data& data, const Mesh_attributes& mesh_attributes) -> std::string
+{
+    constexpr std::size_t max_count = std::numeric_limits<GEO::index_t>::max() / 4;
+    if ((data.vertex_count > max_count) || (data.facet_count > max_count) || (data.corner_count > max_count) || (data.edge_count > max_count)) {
+        return "too many elements";
+    }
+    if (data.positions.size() != data.vertex_count * 3) {
+        return "position count mismatch";
+    }
+    if (data.facet_vertex_counts.size() != data.facet_count) {
+        return "facet count mismatch";
+    }
+    if (data.facet_vertex_indices.size() != data.corner_count) {
+        return "corner count mismatch";
+    }
+    if (data.edge_vertex_indices.size() != data.edge_count * 2) {
+        return "edge count mismatch";
+    }
+    if (!std::all_of(data.positions.begin(), data.positions.end(), [](const float value) -> bool { return std::isfinite(value); })) {
+        return "position that is not a finite number";
+    }
+    // The last facet that used each vertex: facet adjacency needs the corners of a facet to be different vertices.
+    std::vector<std::size_t> last_facets(data.vertex_count, data.facet_count);
+    std::size_t              corner_offset = 0;
+    for (std::size_t facet = 0; facet < data.facet_count; ++facet) {
+        const uint32_t corner_count = data.facet_vertex_counts[facet];
+        if (corner_count < 3) {
+            return "facet with fewer than 3 corners";
+        }
+        if (corner_count > (data.corner_count - corner_offset)) {
+            return "facet corner sum does not match corner count";
+        }
+        for (uint32_t local = 0; local < corner_count; ++local) {
+            const uint32_t vertex = data.facet_vertex_indices[corner_offset + local];
+            if (vertex >= data.vertex_count) {
+                return "corner vertex index out of range";
+            }
+            if (last_facets[vertex] == facet) {
+                return "facet with the same vertex at two corners";
+            }
+            last_facets[vertex] = facet;
+        }
+        corner_offset += corner_count;
+    }
+    if (corner_offset != data.corner_count) {
+        return "facet corner sum does not match corner count";
+    }
+    for (std::size_t edge = 0; edge < data.edge_count; ++edge) {
+        const uint32_t a = data.edge_vertex_indices[(edge * 2) + 0];
+        const uint32_t b = data.edge_vertex_indices[(edge * 2) + 1];
+        if ((a >= data.vertex_count) || (b >= data.vertex_count)) {
+            return "edge vertex index out of range";
+        }
+        if (a == b) {
+            return "edge with the same vertex at both ends";
+        }
+    }
+    const Element_counts counts{.vertex = data.vertex_count, .facet = data.facet_count, .corner = data.corner_count, .edge = data.edge_count};
+    std::set<std::pair<std::string_view, std::string_view>> names;
+    for (const Geometry_attribute_record& record : data.attributes) {
+        const std::string problem = names.emplace(record.element, record.name).second
+            ? find_attribute_problem(mesh_attributes, record, counts)
+            : std::string{"is there twice"};
+        if (!problem.empty()) {
+            return fmt::format("{} attribute '{}' {}", record.element, record.name, problem);
+        }
+    }
+    return {};
+}
+
+void restore_attributes(
     const std::string&        element,
     GEO::AttributesManager&   attributes_manager,
     const Geometry_flat_data& data
-) -> bool
+)
 {
     for (const Geometry_attribute_record& record : data.attributes) {
         if (record.element != element) {
@@ -71,35 +240,12 @@ void dump_attributes(
             log_geometry->warn("geometry_from_flat_data: skipping {} attribute '{}' (unknown element type '{}')", element, record.name, record.element_type);
             continue;
         }
-        if (record.item_count != attributes_manager.size()) {
-            log_geometry->warn(
-                "geometry_from_flat_data: {} attribute '{}' item count {} does not match element count {}",
-                element, record.name, record.item_count, attributes_manager.size()
-            );
-            return false;
-        }
-        GEO::AttributeStore* store = GEO::AttributeStore::create_attribute_store_by_element_type_name(
-            record.element_type,
-            static_cast<GEO::index_t>(record.dimension)
-        );
-        if (store == nullptr) {
-            log_geometry->warn("geometry_from_flat_data: could not create store for {} attribute '{}'", element, record.name);
-            continue;
-        }
+        GEO::AttributeStore* const store = make_store(record).release(); // the manager owns it
         attributes_manager.bind_attribute_store(record.name, store);
-        const std::size_t byte_count = record.item_count * record.dimension * record.element_size;
-        if ((record.bytes.size() != byte_count) || (store->element_size() != record.element_size)) {
-            log_geometry->warn(
-                "geometry_from_flat_data: {} attribute '{}' has inconsistent size (bytes {} expected {}, element size {} expected {})",
-                element, record.name, record.bytes.size(), byte_count, store->element_size(), record.element_size
-            );
-            return false;
-        }
-        if (byte_count > 0) {
-            std::memcpy(store->data(), record.bytes.data(), byte_count);
+        if (!record.bytes.empty()) {
+            std::memcpy(store->data(), record.bytes.data(), record.bytes.size());
         }
     }
-    return true;
 }
 
 } // anonymous namespace
@@ -181,46 +327,10 @@ auto geometry_to_flat_data(const Geometry& geometry) -> Geometry_flat_data
 
 auto geometry_from_flat_data(const Geometry_flat_data& data, Geometry& geometry) -> bool
 {
-    // Structural consistency
-    if (data.positions.size() != data.vertex_count * 3) {
-        log_geometry->warn("geometry_from_flat_data: position count mismatch");
+    const std::string problem = find_flat_data_problem(data, geometry.get_attributes());
+    if (!problem.empty()) {
+        log_geometry->warn("geometry_from_flat_data: {}", problem);
         return false;
-    }
-    if (data.facet_vertex_counts.size() != data.facet_count) {
-        log_geometry->warn("geometry_from_flat_data: facet count mismatch");
-        return false;
-    }
-    if (data.facet_vertex_indices.size() != data.corner_count) {
-        log_geometry->warn("geometry_from_flat_data: corner count mismatch");
-        return false;
-    }
-    if (data.edge_vertex_indices.size() != data.edge_count * 2) {
-        log_geometry->warn("geometry_from_flat_data: edge count mismatch");
-        return false;
-    }
-    std::size_t corner_sum = 0;
-    for (const uint32_t corner_count : data.facet_vertex_counts) {
-        if (corner_count < 3) {
-            log_geometry->warn("geometry_from_flat_data: facet with fewer than 3 corners");
-            return false;
-        }
-        corner_sum += corner_count;
-    }
-    if (corner_sum != data.corner_count) {
-        log_geometry->warn("geometry_from_flat_data: facet corner sum does not match corner count");
-        return false;
-    }
-    for (const uint32_t vertex_index : data.facet_vertex_indices) {
-        if (vertex_index >= data.vertex_count) {
-            log_geometry->warn("geometry_from_flat_data: corner vertex index out of range");
-            return false;
-        }
-    }
-    for (const uint32_t vertex_index : data.edge_vertex_indices) {
-        if (vertex_index >= data.vertex_count) {
-            log_geometry->warn("geometry_from_flat_data: edge vertex index out of range");
-            return false;
-        }
     }
 
     // The erhe Mesh_attributes wrapper holds GEO::Attribute bindings; drop
@@ -257,17 +367,16 @@ auto geometry_from_flat_data(const Geometry_flat_data& data, Geometry& geometry)
         }
     }
 
-    const bool attributes_ok =
-        restore_attributes("vertex", mesh.vertices     .attributes(), data) &&
-        restore_attributes("facet",  mesh.facets       .attributes(), data) &&
-        restore_attributes("corner", mesh.facet_corners.attributes(), data) &&
-        restore_attributes("edge",   mesh.edges        .attributes(), data);
+    restore_attributes("vertex", mesh.vertices     .attributes(), data);
+    restore_attributes("facet",  mesh.facets       .attributes(), data);
+    restore_attributes("corner", mesh.facet_corners.attributes(), data);
+    restore_attributes("edge",   mesh.edges        .attributes(), data);
 
     // Facet adjacency is structural / derived; reconnect deterministically.
     mesh.facets.connect();
 
     geometry.get_attributes().bind();
-    return attributes_ok;
+    return true;
 }
 
 }

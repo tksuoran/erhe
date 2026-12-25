@@ -28,6 +28,8 @@ target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 if (${ERHE_GLTF_LIBRARY} STREQUAL "fastgltf")
     erhe_target_sources_grouped(
         ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+        erhe_gltf/gltf_check.cpp
+        erhe_gltf/gltf_check.hpp
         erhe_gltf/gltf_fastgltf.cpp
         erhe_gltf/gltf_fastgltf.hpp
     )

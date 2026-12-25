@@ -13,6 +13,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::renderer`: `Debug_renderer_config::clip_by_quads` and `View::world_from_clip_quads` keep lines and triangles from showing behind a quad that a compositor draws (`doc/erhe/renderer.md` "Compositor quads").
 - `erhe::xr`: `Quad_layer::get_pose_in_stage()`, `get_size()` and `is_quad_in_front()`; depth-tested quad layers of one composition order are submitted far to near.
 - `erhe::renderer`: `Debug_renderer::set_slot_views()` replaces the views of a recorded frame slot before `compute()`.
+- `erhe::primitive`: `c_max_joint_count` is the number of joints a mesh can name; joint boxes leave out an index above it.
 - `erhe::graphics`: `image_file_limits.hpp`: `Image_file_layout`, `get_image_file_layout_error()` with `max_texture_file_extent` (KTX2, DDS) or `max_pixel_file_extent` (PNG, JPEG), and `get_image_byte_count()` are what an image file may state and the size of its pixels; `get_texture_extent_error()` tells why an image is too large for a device (`doc/erhe/graphics.md` "Key Types").
 - `erhe::dataformat`: `convert_clamped()` limits a value to the range of the destination format (`doc/erhe/dataformat.md`).
 - `erhe::file`: `write_file_via_temp()` gives the reason of a failure in `out_error`, keeps the permissions of the target and follows a symbolic link; `replace_file_with_temp()` is its last step for a writer that makes its own temporary file (`doc/erhe/file.md` "Writing a file").
@@ -64,6 +65,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::graphics`: `Image_loader` and `parse_ktx2()` refuse a KTX2 or DDS image wider or higher than 16384 texels and a PNG or JPEG image above 65535, one with more levels than its full mip chain, and a KTX2 file with layers, faces or depth; `write_ktx2_raw_blocks()` refuses the same.
 - `erhe::dataformat`: `convert()` reads scaled, 16 bit float, packed 1010102 and packed 111110 sources, and takes the nearest end of a 32 bit integer range for a float outside it.
 - `erhe::file`: `write_file_via_temp()`, `write_files_via_temp()` and `replace_file_with_temp()` put the new file on the disk before the rename, so a power cut leaves the old or the new one. On Windows a rename onto a file that another program holds open is tried again for up to 310 ms.
+- `erhe::geometry`: `geometry_from_flat_data()` checks all of its input first and leaves the geometry unchanged when it returns false (`doc/erhe/geometry.md` "Flat data").
+- `erhe::gltf`: `parse_gltf()` and `scan_gltf()` check every reference, range and type of a file before they read it. What cannot be used is left out with a warning that names it, and nodes nested more than 256 deep refuse the file; an entry of `Gltf_data::skins` is null for a skin that is left out (`doc/erhe/gltf.md` "Checking a file").
 - `erhe::log`: `Store_log_sink::get_serial()` locks the mutex of the sink and is no longer `const`.
 - `erhe::net`: `Server::disconnect()` and `Client::disconnect()` have one deadline, counted from the first call, also for a peer that keeps sending; a request of `Port_mapping` has 3 seconds from the connect to the last byte, and ends when the object is destroyed.
 - `erhe::codegen`: `load_config()` reports a damaged file and keeps a copy of it, and reads nothing from text that is not well formed; `save_config()` is `[[nodiscard]]` (`doc/erhe/codegen.md` "Damaged configuration files"). Its second argument, `out_needs_save`, is also set for a damaged file whose text is kept.
@@ -81,6 +84,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::geometry`: `Frame_carry` moves the stored `facet_centroid` of the facets a vertex move changes; `get_facets()` gives `Facet_element` (`doc/erhe/geometry.md` "Corner frames").
 - `erhe::usd`: `normals` whose count does not fit their interpolation, in one time sample too, are ignored with a warning; they failed the whole stage or left corners without a normal (`doc/erhe/usd.md` "Tangents").
+- `erhe::scene`: `Animation_sampler::evaluate()` takes key times that are close to each other for their size, or not finite.
 - `erhe::dataformat`: `convert()` reads signed bytes of one and two components, reads one component of scalar formats, and reads sRGB components as unsigned with a linear alpha; a value above 255 for a `uint8` destination is an error.
 - `erhe::graphics`: a DDS file shorter than its levels is refused.
 - `erhe::primitive`: `mesh_from_triangle_soup()` takes attributes of every component type, and leaves out an attribute that a mesh has no place for.

@@ -2236,24 +2236,25 @@ void calculate_vertex_data_joint_bounding_boxes(
         erhe::dataformat::convert(source, attribute.attribute->format, &value[0], erhe::dataformat::Format::format_32_vec4_float, 1.0f);
         return glm::vec4{value[0], value[1], value[2], value[3]};
     };
-    // Joint index formats are unsigned integers, so the float holds the value exactly.
-    const auto to_joints = [](const glm::vec4& v) -> GEO::vec4u {
-        return GEO::vec4u{static_cast<GEO::index_t>(v.x), static_cast<GEO::index_t>(v.y), static_cast<GEO::index_t>(v.z), static_cast<GEO::index_t>(v.w)};
+    const auto read_joints = [&format, stream_data](const erhe::dataformat::Attribute_stream& attribute, const std::size_t vertex) -> GEO::vec4u {
+        const std::size_t stream_index = static_cast<std::size_t>(attribute.stream - format.streams.data());
+        const uint8_t*    source       = stream_data[stream_index] + attribute.attribute->offset + (vertex * attribute.stream->stride);
+        uint32_t value[4] = { 0u, 0u, 0u, 0u };
+        erhe::dataformat::convert(source, attribute.attribute->format, &value[0], erhe::dataformat::Format::format_32_vec4_uint, 1.0f);
+        return GEO::vec4u{value[0], value[1], value[2], value[3]};
     };
     for (std::size_t vertex = 0; vertex < vertex_count; ++vertex) {
-        const glm::vec4 j0 = read(joints_0, vertex);
-        glm::vec4       w0 = read(weights_0, vertex);
+        glm::vec4 w0 = read(weights_0, vertex);
         if (implicit_sum) {
             w0.w = std::max(0.0f, 1.0f - (w0.x + w0.y + w0.z));
         }
-        const GEO::vec4u joints_0_value  = to_joints(j0);
+        const GEO::vec4u joints_0_value = read_joints(joints_0, vertex);
         const GEO::vec4f weights_0_value{w0.x, w0.y, w0.z, w0.w};
         GEO::vec4u joints_1_value {0, 0, 0, 0};
         GEO::vec4f weights_1_value{0.0f, 0.0f, 0.0f, 0.0f};
         if (has_set_1) {
-            const glm::vec4 j1 = read(joints_1, vertex);
             const glm::vec4 w1 = read(weights_1, vertex);
-            joints_1_value  = to_joints(j1);
+            joints_1_value  = read_joints(joints_1, vertex);
             weights_1_value = GEO::vec4f{w1.x, w1.y, w1.z, w1.w};
         }
         include_joint_influences_in_bounding_boxes(

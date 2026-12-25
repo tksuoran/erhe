@@ -318,9 +318,13 @@ auto build_buffer_mesh(
 // decode then sums to one up to float rounding, and a zero weight stays zero.
 [[nodiscard]] auto quantize_joint_weights_unorm8(const GEO::vec4f& normalized_weights) -> std::array<uint8_t, 4>;
 
+// A higher joint index names no joint: glTF and USD skins stay far below it.
+constexpr uint32_t c_max_joint_count{65536};
+
 // The joint-box inclusion rule every build applies: `position` joins the box
 // of each joint the normalized set 0 weights (normalize_joint_weights()) give
 // a positive weight and of each positive set 1 weight (null: no set 1).
+// A joint index of c_max_joint_count or more is left out.
 void include_joint_influences_in_bounding_boxes(
     std::vector<erhe::math::Aabb>& boxes,
     const glm::vec3&               position,
