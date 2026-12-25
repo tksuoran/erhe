@@ -137,6 +137,8 @@ call runs, when one of its calls needs several frames (`wait_frames`, the input
 gestures, the image and readback tools, a `drag_selection` or `physics_drag`
 of more than one frame); make that call on its own.
 
+An integer argument may be sent as a float with a whole value (`30.0`).
+
 ```bash
 curl -X POST http://127.0.0.1:3743/mcp \
   -H "Content-Type: application/json" \

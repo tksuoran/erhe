@@ -4,6 +4,7 @@
 #include <httplib.h>
 
 #include <chrono>
+#include <csignal>
 #include <condition_variable>
 #include <filesystem>
 #include <fstream>
@@ -63,6 +64,14 @@ protected:
                 m_condition.wait(lock, [this]() { return m_released; });
                 return false;
             });
+        });
+        m_server.Get("/slowly_moved", [](const httplib::Request&, httplib::Response& response) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{1200}); // the server takes its time
+            response.set_redirect("/slow");
+        });
+        m_server.Get("/slow", [](const httplib::Request&, httplib::Response& response) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{1200});
+            response.set_content("abc", "application/octet-stream");
         });
         m_server.Get("/moved", [](const httplib::Request&, httplib::Response& response) { response.set_redirect("file"); });
         m_server.Get("/loop",  [](const httplib::Request&, httplib::Response& response) { response.set_redirect("/loop"); });
@@ -160,6 +169,36 @@ TEST_F(Asset_download_test, a_server_that_stops_sending_fails_the_download)
     EXPECT_NE(download.get(make_request("/held", 1000)).error.find("too little"), std::string::npos);
     EXPECT_EQ(download.get(make_request("/file", 3)).error, ""); // the next one has its own time
 }
+
+TEST_F(Asset_download_test, each_request_of_a_redirect_has_the_whole_time)
+{
+    Asset_download download{Download_timeouts{.stall = std::chrono::milliseconds{2000}}};
+    EXPECT_EQ(download.get(make_request("/slowly_moved", 3)).error, "");
+    EXPECT_EQ(read_file(m_directory / "target"), "abc");
+}
+
+TEST_F(Asset_download_test, a_download_that_is_complete_at_the_deadline_is_a_success)
+{
+    Asset_download   download{Download_timeouts{.stall = std::chrono::milliseconds{200}}};
+    Download_request request = make_request("/file", 3);
+    request.on_progress = [](std::uint64_t, std::uint64_t) { std::this_thread::sleep_for(std::chrono::milliseconds{500}); }; // over the deadline
+    EXPECT_EQ(download.get(request).error, "");
+    EXPECT_EQ(download.get(make_request("/file", 3)).error, "");
+}
+
+#if !defined(_WIN32)
+TEST_F(Asset_download_test, the_signal_mask_of_the_thread_stays)
+{
+    sigset_t before;
+    ASSERT_EQ(pthread_sigmask(SIG_BLOCK, nullptr, &before), 0);
+    ASSERT_EQ(sigismember(&before, SIGPIPE), 0);
+    Asset_download download;
+    EXPECT_EQ(download.get(make_request("/file", 3)).error, "");
+    sigset_t after;
+    ASSERT_EQ(pthread_sigmask(SIG_BLOCK, nullptr, &after), 0);
+    EXPECT_EQ(sigismember(&after, SIGPIPE), 0);
+}
+#endif
 
 TEST_F(Asset_download_test, cancel_ends_a_waiting_download)
 {

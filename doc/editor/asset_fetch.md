@@ -72,7 +72,8 @@ archives, and optionally a host file. Each `Asset_fetch_archive` has:
   have to fit on the disk. A glTF read for its dependencies has at most 64 MiB,
   an archive at most 4096 entries or files.
 - A server that sends less than 64 KiB in 60 s fails the download; a connection
-  attempt has 10 s.
+  attempt has 10 s. Each request of a redirect has the whole time, and an
+  answer that is complete when its time ends is taken.
 - Cancel Fetch and the exit of the editor shut the socket down, so they do not
   wait for the server, also during the connection and the TLS handshake. A host
   name lookup of the system cannot be interrupted.

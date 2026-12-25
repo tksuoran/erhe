@@ -159,6 +159,15 @@ void Mcp_server::start()
         return;
     }
 
+    {
+        // What stop() answered may have left its state behind (abandon_request()).
+        const std::lock_guard<std::mutex> queue_lock{m_queue_mutex};
+        if (m_stopping) {
+            log_mcp->error("MCP server: not started, it has been stopped");
+            return;
+        }
+    }
+
     if (!m_auth_token_error.empty()) {
         log_mcp->error("MCP server: not started, {}", m_auth_token_error);
         return;
@@ -226,10 +235,6 @@ void Mcp_server::start()
         log_mcp->warn("MCP server: port {} unavailable; bound to {} instead", preferred_port, bound_port);
     }
 
-    {
-        const std::lock_guard<std::mutex> queue_lock{m_queue_mutex};
-        m_stopping = false;
-    }
     m_running.store(true);
     m_server_thread = std::thread{&Mcp_server::server_thread_main, this};
     // httplib's stop() does nothing before its accept loop runs.
@@ -475,6 +480,7 @@ auto Mcp_server::handle_tools_call(
     auto queued = std::make_unique<Queued_request>();
     queued->tool_name = tool_name;
     queued->arguments = arguments;
+    make_whole_numbers_integers(queued->arguments);
     std::future<std::string> result_future = queued->result_promise.get_future();
     const std::shared_ptr<Request_progress> progress = queued->progress;
 
@@ -1801,6 +1807,7 @@ namespace {
 {
     static constexpr std::string_view tools[]{
         "capture_fragment_invocations",
+        "capture_screenshot", // a window's frame is read back after the next one, and a batch is the same in every build
         "get_cull_classification_check",
         "get_imgui_item_rect",
         "get_imgui_items",
@@ -1832,9 +1839,6 @@ namespace {
     }
     if (tool == "set_ray_trace") {
         return arguments.contains("save_path");
-    }
-    if (tool == "capture_screenshot") {
-        return get_json_bool(arguments, "annotate_imgui_items", false);
     }
     if ((tool == "drag_selection") || (tool == "physics_drag")) {
         return (get_json_string(arguments, "action", "drag") == "drag") && (get_json_number(arguments, "frames", 30.0) > 1.0);
@@ -1899,7 +1903,6 @@ auto Mcp_server::action_batch(const json& args) -> std::string
 
     json        results     = json::array();
     std::size_t error_count = 0;
-    m_batch_running = true;
     for (const json& entry : *calls_it) {
         const std::string tool      = entry["tool"].get<std::string>();
         const json        arguments = entry.value("arguments", json::object());
@@ -1948,7 +1951,6 @@ auto Mcp_server::action_batch(const json& args) -> std::string
         });
     }
 
-    m_batch_running = false;
     const std::size_t grouped = (operation_stack != nullptr) ? operation_stack->end_group() : 0;
 
     json r = make_json_content({

@@ -54,6 +54,8 @@ def get_server_port_default():
 
 
 def rpc(port, method, params, timeout_s=30, server_port=None):
+    if server_port is None:
+        server_port = get_server_port_default()
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     token_path = pathlib.Path.home() / ".agents" / "erhe_mcp_token"
@@ -80,7 +82,7 @@ def main():
     parser.add_argument("tool", nargs="?", help="tool name (see --list)")
     parser.add_argument("arguments", nargs="?", default=None, help="JSON object / b64:<base64 JSON> / '-' for stdin")
     parser.add_argument("--port", type=int, default=int(os.environ.get("ERHE_MCP_PORT", "3743")), help="MCP port (default: ERHE_MCP_PORT env var, else 3743)")
-    parser.add_argument("--server-port", type=int, default=get_server_port_default(), help="port the editor listens on, when --port is forwarded to another one")
+    parser.add_argument("--server-port", type=int, default=None, help="port the editor listens on, when --port is forwarded to another one (default: ERHE_MCP_SERVER_PORT env var)")
     parser.add_argument("--list", nargs="?", const="", default=None, metavar="PATTERN", help="list tool names (optionally filtered by substring)")
     args = parser.parse_args()
 

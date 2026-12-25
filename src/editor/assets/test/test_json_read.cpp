@@ -50,4 +50,19 @@ TEST(Json_read, a_value_of_another_type_gives_the_fallback)
     EXPECT_EQ(editor::get_json_string(editor::parse_json("[1]"), "text", "b"), "b"); // no object
 }
 
+TEST(Json_read, a_whole_number_becomes_an_integer)
+{
+    nlohmann::json value = editor::parse_json(R"({"count":30.0,"list":[-2.0,0.0,2.5,{"id":7}],"huge":1e300,"negative_zero":-0.0,"text":"30.0"})");
+    editor::make_whole_numbers_integers(value);
+    EXPECT_TRUE(value["count"].is_number_unsigned());
+    EXPECT_EQ(editor::find_json_integer(value, "count", 0, 100), 30);
+    EXPECT_EQ(value["list"][0].get<int>(), -2);
+    EXPECT_TRUE(value["list"][0].is_number_integer());
+    EXPECT_TRUE(value["list"][1].is_number_integer());
+    EXPECT_EQ(value["list"][2].get<double>(), 2.5);
+    EXPECT_TRUE(value["huge"].is_number_float());
+    EXPECT_TRUE(value["negative_zero"].is_number_float());
+    EXPECT_EQ(value["text"], "30.0");
+}
+
 } // namespace

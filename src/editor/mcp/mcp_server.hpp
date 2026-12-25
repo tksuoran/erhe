@@ -164,7 +164,7 @@ public:
     Mcp_server& operator=(Mcp_server&&)      = delete;
 
     void start();
-    void stop();
+    void stop(); // for good: a start() after it is refused
 
     // Called once per frame from the main thread.
     auto process_queued_requests() -> int;
@@ -984,8 +984,6 @@ private:
     // requests. The k_request_timeout expiry check bounds repeated deferral
     // (e.g. a minimized window that never renders).
     bool                                             m_defer_current_request{false};
-    // A call of a batch is dispatched: it cannot wait for a later frame.
-    bool                                             m_batch_running{false};
     std::vector<std::unique_ptr<Queued_request>>     m_deferred_requests;
     // The request being dispatched (main thread only): lets a deferring
     // handler tell its own re-run from a new call of the same tool.

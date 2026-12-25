@@ -59,6 +59,30 @@ template <typename Json = nlohmann::json>
     return (i != object.end()) ? &*i : nullptr;
 }
 
+// Some JSON writers give a whole number as 30.0. Such a number becomes an integer, at every level of 'value'.
+inline void make_whole_numbers_integers(nlohmann::json& value)
+{
+    constexpr double exact_limit = 9007199254740992.0; // 2^53: every whole number up to it is a double
+    if (value.is_structured()) {
+        for (nlohmann::json& element : value) {
+            make_whole_numbers_integers(element);
+        }
+        return;
+    }
+    if (!value.is_number_float()) {
+        return;
+    }
+    const double number = value.get<double>();
+    if ((std::trunc(number) != number) || (std::abs(number) > exact_limit) || ((number == 0.0) && std::signbit(number))) {
+        return;
+    }
+    if (number < 0.0) {
+        value = static_cast<std::int64_t>(number);
+    } else {
+        value = static_cast<std::uint64_t>(number); // as the parser gives it
+    }
+}
+
 // Each gives the fallback when the member is missing, has another type or is outside the range.
 [[nodiscard]] inline auto get_json_string(const nlohmann::json& object, const char* const key, const std::string& fallback = {}) -> std::string
 {
