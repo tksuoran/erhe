@@ -1,4 +1,7 @@
 #include "erhe_camera_view.glsl"
+#if defined(ERHE_CLIP_BY_QUADS)
+#include "erhe_clip_quads.glsl"
+#endif
 
 layout(location = 0) flat in vec2 v_line_widths;
 layout(location = 1) in vec4  v_color;
@@ -25,6 +28,12 @@ vec3 get_tapered_line(vec2 p, float r0, float r1, float line_length)
 
 void main(void)
 {
+#if defined(ERHE_CLIP_BY_QUADS)
+    if (is_behind_clip_quad()) {
+        discard;
+    }
+#endif
+
     // v_start_end is in VIEWPORT-RELATIVE pixel coordinates (the
     // compute shader writes screen_from_ndc results in [0..vp_size]).
     // Subtract the (per-eye) viewport.xy from gl_FragCoord so the

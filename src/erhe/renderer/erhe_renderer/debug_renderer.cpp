@@ -112,6 +112,7 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
     view_camera_struct->add_float("_padding0");
     view_camera_struct->add_float("_padding1");
     view_camera_struct->add_float("_padding2");
+    view_camera_clip_quads_offset             = view_camera_struct->add_mat4("clip_quads", View::max_clip_quad_count)->get_offset_in_parent();
     view_camera_stride                        = view_camera_struct->get_size_bytes();
 
     view_block = std::make_unique<erhe::graphics::Shader_resource>(
@@ -251,8 +252,9 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
             }
         }
         // Triangle rendering shaders (read triangle vertices produced by the
-        // compute shader). Eight variants of line_after_compute.{vert,frag}:
-        // {visible, hidden} x {core, fringe} x {single view, multiview}. All
+        // compute shader). Variants of line_after_compute.{vert,frag}:
+        // {visible, hidden} x {core, fringe} x {single view, multiview, multiview
+        // clipped by quads (ERHE_CLIP_BY_QUADS)}. All
         // read pre-transformed triangles from the triangle SSBO and the
         // per-eye viewport from the view UBO; they differ only in the defines
         // (ERHE_DEBUG_LINE_HIDDEN scales the output by view.hidden_dim;
@@ -277,8 +279,9 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
                 bool        hidden;
                 bool        fringe;
                 bool        multiview;
+                bool        clip_by_quads{false};
             };
-            const Graphics_variant variants[8] = {
+            const Graphics_variant variants[12] = {
                 { "line_after_compute",                         false, false, false },
                 { "line_after_compute_fringe",                  false, true,  false },
                 { "line_after_compute_hidden",                  true,  false, false },
@@ -286,7 +289,11 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
                 { "line_after_compute_multiview",               false, false, true  },
                 { "line_after_compute_fringe_multiview",        false, true,  true  },
                 { "line_after_compute_hidden_multiview",        true,  false, true  },
-                { "line_after_compute_hidden_fringe_multiview", true,  true,  true  }
+                { "line_after_compute_hidden_fringe_multiview", true,  true,  true  },
+                { "line_after_compute_multiview_clip",               false, false, true, true },
+                { "line_after_compute_fringe_multiview_clip",        false, true,  true, true },
+                { "line_after_compute_hidden_multiview_clip",        true,  false, true, true },
+                { "line_after_compute_hidden_fringe_multiview_clip", true,  true,  true, true }
             };
             const std::filesystem::path vert_path = shader_path / std::filesystem::path{"line_after_compute.vert"};
             const std::filesystem::path frag_path = shader_path / std::filesystem::path{"line_after_compute.frag"};
@@ -315,8 +322,11 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
                 if (variant.multiview) {
                     create_info.view_count = view_count;
                 }
+                if (variant.clip_by_quads) {
+                    create_info.defines.push_back({"ERHE_CLIP_BY_QUADS", "1"});
+                }
                 std::unique_ptr<erhe::graphics::Shader_stages>& target =
-                    line_shader_stage_variants[variant.hidden ? 1 : 0][variant.fringe ? 1 : 0][variant.multiview ? 1 : 0];
+                    line_shader_stage_variants[variant.hidden ? 1 : 0][variant.fringe ? 1 : 0][variant.clip_by_quads ? 2 : (variant.multiview ? 1 : 0)];
 
                 Shader_stages_prototype prototype = build_shader_stages(graphics_device, create_info);
                 if (prototype.is_valid()) {
@@ -373,6 +383,18 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
                 graphics_device.get_shader_monitor().add(multiview_create_info, multiview_line_shader_stages.get());
             } else {
                 log_startup->error("Unable to load multiview line_simple shader");
+            }
+
+            Shader_stages_create_info clip_create_info = multiview_create_info;
+            clip_create_info.name = "line_simple_multiview_clip";
+            clip_create_info.defines.push_back({"ERHE_CLIP_BY_QUADS", "1"});
+
+            Shader_stages_prototype clip_prototype = build_shader_stages(graphics_device, clip_create_info);
+            if (clip_prototype.is_valid()) {
+                multiview_clip_line_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(clip_prototype));
+                graphics_device.get_shader_monitor().add(clip_create_info, multiview_clip_line_shader_stages.get());
+            } else {
+                log_startup->error("Unable to load multiview clip line_simple shader");
             }
         }
     }

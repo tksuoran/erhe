@@ -50,4 +50,18 @@ auto Render_context::get(const erhe::renderer::Debug_renderer_config& config) co
     return app_context.debug_renderer->get(config);
 }
 
+auto Render_context::get_gizmo(erhe::renderer::Debug_renderer_config config) const -> erhe::renderer::Primitive_renderer
+{
+    const bool is_headset = scene_view.as_viewport_scene_view() == nullptr;
+    config.write_depth    = is_headset; // the compositor tests the quads against it
+    config.clip_by_quads  = is_headset;
+    return get(config);
+}
+
+auto Render_context::get_gizmo_backdrop(erhe::renderer::Debug_renderer_config config) const -> erhe::renderer::Primitive_renderer
+{
+    config.clip_by_quads = scene_view.as_viewport_scene_view() == nullptr;
+    return get(config);
+}
+
 }

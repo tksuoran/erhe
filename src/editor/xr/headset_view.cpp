@@ -67,6 +67,7 @@
 #include "erhe_math/math_util.hpp"
 #include "erhe_primitive/primitive.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_log/log_glm.hpp"
 #include "erhe_renderer/debug_renderer.hpp"
 #include "erhe_renderer/text_renderer.hpp"
 #include "erhe_renderer/primitive_renderer.hpp"
@@ -979,6 +980,7 @@ void Headset_view::update_pointer_context_from_controller()
     ERHE_PROFILE_FUNCTION();
 
     m_hovered_quad_view = nullptr;
+    m_quad_ray_distance.reset();
 
     erhe::xr::Xr_actions*     left_actions   = m_headset->get_actions_left();
     erhe::xr::Xr_actions*     right_actions  = m_headset->get_actions_right();
@@ -1034,6 +1036,8 @@ void Headset_view::update_pointer_context_from_controller()
     update_quad_layer_hover(); // before the analytic tools, which a nearer quad covers
     this->Scene_view::update_hover_with_analytic_tools();
     this->Scene_view::update_grid_hover();
+    update_pointer_trace();
+    update_capture_request();
     if (scene_object_hits) {
         m_hit_test_timing.add(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start_time).count());
         m_hit_test_timing.log_if_due("hit testing (prepare phase: raytrace, ID pick readback, tools, grid, quads)");
@@ -1049,7 +1053,9 @@ void Headset_view::update_quad_layer_hover()
     if (!origin_opt.has_value() || !direction_opt.has_value()) {
         return;
     }
-    float nearest_distance{std::numeric_limits<float>::max()};
+    // A quad is depth tested, so nearer content hides it. What the gizmo draws ends at the quad also there.
+    const std::optional<float> content_distance = get_front_distance(get_hover(Hover_entry::content_slot));
+    float nearest_distance = content_distance.value_or(std::numeric_limits<float>::max());
     for (Quad_view* quad_view : m_quad_views) {
         if ((quad_view == nullptr) || !quad_view->is_quad_visible()) {
             continue;
@@ -1059,10 +1065,12 @@ void Headset_view::update_quad_layer_hover()
             continue;
         }
         const float distance = glm::dot(hit_position.value() - origin_opt.value(), direction_opt.value());
-        if (distance < nearest_distance) {
-            nearest_distance    = distance;
-            m_hovered_quad_view = quad_view;
+        m_quad_ray_distance  = std::min(distance, m_quad_ray_distance.value_or(distance));
+        if (distance >= nearest_distance) {
+            continue;
         }
+        nearest_distance    = distance;
+        m_hovered_quad_view = quad_view;
         // Mesh-less entry: the quad layer is not a scene mesh. Consumers of
         // the rendertarget slot null-check scene_mesh_weak; the ones that
         // matter here (Hotbar thumbstick yield, controller ray stop,
@@ -1075,6 +1083,139 @@ void Headset_view::update_quad_layer_hover()
             .normal   = quad_view->get_plane_world_normal()
         };
         merge_hover(Hover_entry::rendertarget_slot, entry);
+    }
+}
+
+void Headset_view::set_clip_quads(const std::span<erhe::renderer::View> views, const glm::mat4& world_from_head) const
+{
+    for (erhe::renderer::View& view : views) {
+        view.clip_quad_count = 0;
+        for (const Quad_view* const quad_view : m_quad_views) {
+            if (!quad_view->is_quad_visible()) {
+                continue;
+            }
+            ERHE_VERIFY(view.clip_quad_count < erhe::renderer::View::max_clip_quad_count);
+            view.world_from_clip_quads[view.clip_quad_count++] = glm::scale(
+                quad_view->get_world_from_quad(world_from_head),
+                glm::vec3{0.5f * quad_view->get_local_width(), 0.5f * quad_view->get_local_height(), 1.0f}
+            );
+        }
+    }
+}
+
+auto Headset_view::get_ui_quad_distance() const -> std::optional<float>
+{
+    return m_quad_ray_distance.has_value() ? m_quad_ray_distance : Scene_view::get_ui_quad_distance();
+}
+
+void Headset_view::update_pointer_trace()
+{
+    constexpr std::chrono::milliseconds c_hold    {600};
+    constexpr std::chrono::milliseconds c_interval{500};
+
+    const erhe::xr::Xr_actions* const        right   = m_headset->get_actions_right();
+    const erhe::xr::Xr_action_boolean* const a_click = (right != nullptr) ? right->a_click : nullptr;
+    if ((a_click == nullptr) || (a_click->state.currentState != XR_TRUE)) {
+        m_next_pointer_trace.reset();
+        return;
+    }
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    if (!m_next_pointer_trace.has_value()) {
+        m_next_pointer_trace = now + c_hold;
+    } else if (now >= m_next_pointer_trace.value()) {
+        m_next_pointer_trace = now + c_interval;
+        log_pointer_trace();
+    }
+}
+
+void Headset_view::update_capture_request()
+{
+    using namespace std::chrono_literals;
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+
+    const erhe::xr::Xr_actions* const        left    = m_headset->get_actions_left();
+    const erhe::xr::Xr_action_float* const trigger = (left != nullptr) ? left->trigger_value : nullptr; // the Touch controllers have no trigger click
+    if ((trigger == nullptr) || (trigger->state.isActive != XR_TRUE) || (trigger->state.currentState < 0.5f)) {
+        m_capture_hold_start.reset();
+        m_capture_requested = false;
+        return;
+    }
+    if (!m_capture_hold_start.has_value()) {
+        m_capture_hold_start = now;
+    } else if (!m_capture_requested && ((now - m_capture_hold_start.value()) >= 600ms)) {
+        m_capture_requested = true;
+        ++m_capture_serial;
+        log_xr->info("Headset capture {}: requested", m_capture_serial);
+        log_quad_layers();
+        log_pointer_trace();
+    }
+}
+
+void Headset_view::log_quad_layers() const
+{
+    const glm::mat4 world_from_head = m_root_camera ? m_root_camera->world_from_node() : glm::mat4{1.0f};
+    const glm::mat4 head_from_world = glm::inverse(world_from_head);
+    log_xr->info("  head position {} forward {} up {}", glm::vec3{world_from_head[3]}, -glm::vec3{world_from_head[2]}, glm::vec3{world_from_head[1]});
+    for (const Quad_view* const quad_view : m_quad_views) {
+        const float     x               = 0.5f * quad_view->get_local_width();
+        const float     y               = 0.5f * quad_view->get_local_height();
+        const glm::mat4 head_from_layer = head_from_world * quad_view->get_world_from_quad();
+        const auto      get_point       = [](const glm::mat4& m, const float px, const float py) -> glm::vec3 { return glm::vec3{m * glm::vec4{px, py, 0.0f, 1.0f}}; };
+        log_xr->info(
+            "  quad {} visible {} {} x {} in head space: bottom left {} top right {}",
+            static_cast<const void*>(quad_view), quad_view->is_quad_visible(), quad_view->get_width(), quad_view->get_height(),
+            get_point(head_from_layer, -x, -y), get_point(head_from_layer, x, y)
+        );
+    }
+}
+
+void Headset_view::log_pointer_trace() const
+{
+    const std::optional<glm::vec3> origin    = get_control_ray_origin_in_world();
+    const std::optional<glm::vec3> direction = get_control_ray_direction_in_world();
+    if (!origin.has_value() || !direction.has_value()) {
+        log_xr->info("Pointer trace: no control ray");
+        return;
+    }
+    const glm::vec3 head = m_root_camera ? glm::vec3{m_root_camera->position_in_world()} : glm::vec3{0.0f};
+    log_xr->info("Pointer trace: ray {} direction {} head {} drag held {}", origin.value(), direction.value(), head, is_analytic_drag_held());
+    for (std::size_t slot = 0; slot < Hover_entry::slot_count; ++slot) {
+        const Hover_entry& entry = get_hover(static_cast<uint32_t>(slot));
+        if (entry.valid && entry.position.has_value()) {
+            log_xr->info(
+                "  hover {}: '{}' at {:.4f}, front {:.4f}",
+                Hover_entry::slot_names[slot],
+                (entry.analytic_provider != nullptr) ? entry.analytic_provider->get_analytic_hover_name() : entry.get_name(),
+                glm::dot(entry.position.value() - origin.value(), direction.value()),
+                get_front_distance(entry).value_or(0.0f)
+            );
+        }
+    }
+    for (const Quad_view* const quad_view : m_quad_views) {
+        const std::optional<glm::vec3> hit = quad_view->is_quad_visible() ? quad_view->intersect_ray(origin.value(), direction.value()) : std::nullopt;
+        log_xr->info(
+            "  quad {}: visible {} hit at {:.4f} hovered {} covered {} center {}",
+            static_cast<const void*>(quad_view),
+            quad_view->is_quad_visible(),
+            hit.has_value() ? glm::dot(hit.value() - origin.value(), direction.value()) : -1.0f,
+            quad_view == m_hovered_quad_view,
+            is_quad_view_covered(*quad_view),
+            glm::vec3{quad_view->get_world_from_quad()[3]}
+        );
+    }
+    const Handle_visualizations* const gizmo = m_context.transform_tool->shared.get_visualizations();
+    if (gizmo != nullptr) {
+        const std::optional<Handle_pick> pick = gizmo->pick(m_root_camera ? gizmo->get_eye(*m_root_camera) : origin.value(), origin.value(), direction.value());
+        log_xr->info(
+            "  gizmo: hovered {} active {} under the ray {} at {:.4f} front {:.4f} scale {:.4f} anchor {}",
+            c_str(m_context.transform_tool->get_hover_handle()),
+            c_str(m_context.transform_tool->get_active_handle()),
+            pick.has_value() ? c_str(pick->handle) : "none",
+            pick.has_value() ? pick->t : -1.0f,
+            pick.has_value() ? pick->front_t : -1.0f,
+            gizmo->get_view_scale(),
+            m_context.transform_tool->shared.world_from_anchor.get_translation()
+        );
     }
 }
 
@@ -1099,11 +1240,12 @@ auto Headset_view::is_quad_view_covered(const Rendertarget_view& quad_view) cons
     if (is_analytic_drag_held()) {
         return true;
     }
-    if (m_hovered_quad_view == nullptr) {
-        return false;
-    }
     if (m_hovered_quad_view != &quad_view) {
-        return true;
+        // A view that is a scene mesh is not registered: the raytrace finds it.
+        return std::any_of(
+            m_quad_views.begin(), m_quad_views.end(),
+            [&quad_view](const Rendertarget_view* const registered) -> bool { return registered == &quad_view; }
+        );
     }
     // update_hover_with_analytic_tools() has left out what is behind the quad.
     const Hover_entry& tool = get_hover(Hover_entry::tool_slot);
@@ -1541,6 +1683,10 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
                     .view_position_in_world = glm::vec4{world_from_node[3]}
                 });
             }
+            // The tools draw nothing behind the Hud and Hotbar, which the compositor draws.
+            glm::mat4 world_from_head = primary_camera->world_from_node();
+            world_from_head[3] = 0.5f * (debug_views.front().view_position_in_world + debug_views.back().view_position_in_world);
+            set_clip_quads(debug_views, world_from_head);
             const std::size_t debug_frame_slot = m_app_context.debug_renderer->begin_frame(
                 viewport_xy,
                 std::span<const erhe::renderer::View>{debug_views}

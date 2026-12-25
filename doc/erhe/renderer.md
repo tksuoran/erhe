@@ -101,6 +101,16 @@ GPU rendering utilities for debug visualization and text overlay in 3D viewports
   at their shared pixels. The Create window previews use references 2 and
   1 (`Create_shape::get_line_renderer`).
 
+## Compositor quads
+
+A quad that an OpenXR compositor draws over the frame is not in the frame's depth. `View::world_from_clip_quads` names
+such quads, and what a bucket with `Debug_renderer_config::clip_by_quads` draws is discarded behind them, in each view
+and in both passes, x-ray buckets included (`erhe_clip_quads.glsl`). Only such a bucket in a multiview pass uses the shader
+variants with that discard (`ERHE_CLIP_BY_QUADS`), so the other lines and triangles keep their early depth test. The CPU makes one matrix for each view and quad
+that maps window coordinates to the place on the quad and to the quad's depth. The quads are not drawn into the frame's
+depth: the compositor tests them against that depth, and a surface at the quad itself would hide parts of the quad.
+Set `write_depth` for what shall show before a quad.
+
 ## Line widths
 `Primitive_renderer::set_thickness(t)` sets the width of the wide lines that
 follow (the compute path; thin lines are one pixel):

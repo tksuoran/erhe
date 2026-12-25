@@ -166,6 +166,11 @@ auto Quad_view::get_world_from_quad() const -> glm::mat4
     return m_world_from_quad;
 }
 
+auto Quad_view::get_world_from_quad(const glm::mat4& world_from_head) const -> glm::mat4
+{
+    return m_head_locked ? (world_from_head * m_head_from_quad) : m_world_from_quad;
+}
+
 auto Quad_view::intersect_ray(glm::vec3 origin_in_world, glm::vec3 direction_in_world) const -> std::optional<glm::vec3>
 {
     // Quad rectangle lies in the local XY plane (z = 0), centered, spanning
@@ -229,6 +234,7 @@ void Quad_view::apply_transform()
         const glm::mat4 stage_from_world = (m_headset_view != nullptr) ? m_headset_view->get_stage_from_world() : glm::mat4{1.0f};
         const std::shared_ptr<erhe::scene::Camera> head_camera = (m_head_locked && (m_headset_view != nullptr)) ? m_headset_view->get_camera() : std::shared_ptr<erhe::scene::Camera>{};
         if (head_camera) {
+            m_head_from_quad = glm::inverse(head_camera->world_from_node()) * m_world_from_quad;
             m_quad_layer->set_pose_in_view(erhe::xr::from_glm(glm::inverse(head_camera->world_from_node()) * m_base_world_from_quad));
         } else {
             m_quad_layer->set_pose(stage_pose_from_world(m_base_world_from_quad, stage_from_world));
