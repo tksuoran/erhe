@@ -1,0 +1,42 @@
+name: nightly
+
+# Every night, and with the "Run workflow" button: the slow jobs of build.yml
+# on main, which a push does not run (doc/testing.md "CI"). It judges their
+# test results itself, so its badge covers both build and tests; the tests
+# workflow and its badge belong to the runs of a push.
+on:
+  schedule:
+    - cron: '17 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  slow:
+    name: Slow
+    uses: ./.github/workflows/build.yml
+    with:
+      jobs: slow
+
+  tests:
+    name: Test results
+    needs: slow
+    # Also when a build failed: the results of the others count
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download test results
+        uses: actions/download-artifact@v8
+        with:
+          pattern: test-results-*
+          path: test-results
+          merge-multiple: true
+
+      - name: Summarize
+        run: python3 scripts/ci_test_summary.py test-results

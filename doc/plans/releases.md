@@ -105,7 +105,7 @@ click from opening a console window ([../erhe/log.md](../erhe/log.md) "The conso
 Measured on macOS with `otool -L` (Metal, arm64): outside the system the programs need `libgeogram.1.10.3.dylib` and
 `libtbb.12.dylib`, both through `@rpath`; the run paths are build tree paths; the least macOS is the one of the build
 machine's SDK unless `CMAKE_OSX_DEPLOYMENT_TARGET` is set, which it is (D16).
-P14. CI (`.github/workflows/build.yml`): on a push to `main`, a pull request or by hand; Linux
+P14. CI (`.github/workflows/build.yml`; which jobs run when: [../testing.md](../testing.md) "What runs when"); Linux
 (`ubuntu-latest`, Release, OpenGL and Vulkan), macOS (`macos-latest`, Debug, Metal and Vulkan), Windows
 (`windows-2025-vs2026`, Debug, OpenGL, Vulkan, headless), the lavapipe GPU tests and the Quest APK. It builds
 `editor` and `erhe_tests` only: the executables `hextiles` and `bfxr` are built on no runner, and no runner

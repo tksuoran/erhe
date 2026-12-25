@@ -606,6 +606,21 @@ the test it occurs in. Its JUnit file, `build_ninja_linux_vulkan_gpu`,
 joins the others in the tests workflow. Tests that need a capability lavapipe
 lacks skip, as on any device (`doc/erhe/graphics_test_coverage.md`).
 
+### What runs when
+
+- A push to `main` and a pull request run the fast jobs of `build.yml`: Linux
+  OpenGL and Vulkan, macOS Vulkan, Windows OpenGL and Vulkan, the lavapipe GPU
+  tests, the Quest APK and the task spawn guard. Of these, Linux Vulkan and the GPU
+  job run tests. A newer push cancels the run.
+- `.github/workflows/nightly.yml` runs the slow jobs on `main` at 00:17 UTC:
+  the sanitizer entry, macOS Metal and Windows headless, which hold the only
+  test runs on macOS and Windows and the only Metal build. It calls `build.yml`
+  with `jobs: slow`, judges the test results in its own last job, and has its
+  own badge; a push does not cancel it.
+- By hand (`gh workflow run nightly.yml`, or `gh workflow run build.yml -f
+  jobs=all|fast|slow`): before a release, and after a change that only the
+  slow jobs can check, such as one for Metal, macOS or Windows.
+
 ### CI caches
 
 GitHub keeps 10 GB of caches for the repository and removes the ones read

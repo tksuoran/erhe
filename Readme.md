@@ -4,6 +4,7 @@
 
 [![build](https://github.com/tksuoran/erhe/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/tksuoran/erhe/actions/workflows/build.yml)
 [![tests](https://github.com/tksuoran/erhe/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/tksuoran/erhe/actions/workflows/tests.yml)
+[![nightly](https://github.com/tksuoran/erhe/actions/workflows/nightly.yml/badge.svg?branch=main)](https://github.com/tksuoran/erhe/actions/workflows/nightly.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Quest-lightgrey.svg)

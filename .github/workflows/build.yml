@@ -3,14 +3,17 @@ name: build
 # Trigger policy:
 #   - push to main, but skip documentation-only changes
 #   - any pull request targeting main
-#   - manual "Run workflow" button (workflow_dispatch)
+#   - manual "Run workflow" button (workflow_dispatch), with a choice of the jobs
+#   - called by nightly.yml for the slow jobs
+# A push and a pull request run the fast jobs only. The slow ones (job
+# `build-slow`: sanitizers, macOS Metal, Windows headless) take 1.5 to 3 hours.
 # Feature-branch pushes intentionally do NOT build, to keep noise down on a
 # high-commit repo. Open a PR against main (or trigger manually) to get CI.
 #
 # Every matrix job configures with tests enabled and builds the editor, hextiles
-# and bfxr. The entries with `tests: true`, one per platform and the sanitizer
-# one, also build the test executables and run ctest: the tests they run need
-# no graphics device, so they are the same in every graphics API of a platform.
+# and bfxr. The entries with `tests: true` (Linux Vulkan and the slow ones) also
+# build the test executables and run ctest: the tests they run need no graphics
+# device, so they are the same in every graphics API of a platform.
 # The ctest step never fails its job (the job, and so this workflow's badge, is
 # a build verdict); the JUnit output is uploaded as a `test-results-*` artifact
 # and the "tests" workflow (tests.yml, triggered when this run completes) turns
@@ -28,9 +31,22 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      jobs:
+        description: Which jobs run
+        type: choice
+        options: [ all, fast, slow ]
+        default: all
+  # nightly.yml
+  workflow_call:
+    inputs:
+      jobs:
+        type: string
+        required: true
 
 # When a newer commit is pushed to the same branch/PR, cancel the in-progress
-# run instead of letting both finish.
+# run instead of letting both finish. Called from nightly.yml, github.workflow is
+# "nightly": a push does not cancel that run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -38,6 +54,7 @@ concurrency:
 jobs:
   build:
     name: ${{ matrix.name }}
+    if: inputs.jobs != 'slow'
     runs-on: ${{ matrix.os }}
     # Entries without a `timeout` get 120 minutes. The Linux entries set 180:
     # a build with an empty compiler cache compiles everything, and a slow
@@ -45,10 +62,10 @@ jobs:
     # cancel the sanitizer entry (Build editor 55 -> 100 min) before its tests ran.
     timeout-minutes: ${{ matrix.timeout || 120 }}
     # actions: write removes the older compiler caches
-    permissions:
+    permissions: &build_permissions
       contents: read
       actions: write
-    env:
+    env: &build_env
       # CPM caches fetched dependency sources here; the cache step below
       # persists it between runs so heavy deps (Jolt, Geogram, ...) are not
       # re-downloaded every time.
@@ -66,7 +83,7 @@ jobs:
     # including matrix, is available there). Selecting the per-entry shell as
     # the job default works because `defaults.run` does allow the matrix
     # context, and it applies to every run: step in the job.
-    defaults:
+    defaults: &build_defaults
       run:
         shell: ${{ matrix.shell }}
     strategy:
@@ -94,38 +111,6 @@ jobs:
             ccache: linux-vulkan
             tests: true
             save_dependencies: true
-
-          # The sanitizer entry: Clang with AddressSanitizer and
-          # UndefinedBehaviorSanitizer (ERHE_USE_ASAN / ERHE_USE_UBSAN,
-          # doc/building.md) on the deviceless test set. It builds in the
-          # Vulkan wrapper's directory on its own runner; `results` keeps its
-          # test-results artifact and files apart from the plain entry's.
-          # The runtime options make a UBSan report fail the test it is in
-          # (halt_on_error) and leave LeakSanitizer off for now: leak
-          # reports are a separate verdict to turn on once the job is green.
-          - name: Linux (Ninja / Vulkan / Clang ASan+UBSan)
-            os: ubuntu-latest
-            api: vulkan
-            shell: bash
-            configure: bash scripts/configure_ninja_linux_vulkan.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DERHE_USE_ASAN=ON -DERHE_USE_UBSAN=ON -DERHE_SANITIZER_DEBUG_INFO=-gline-tables-only
-            build_dir: build_ninja_linux_vulkan
-            results: build_ninja_linux_vulkan_sanitizers
-            config: Release
-            timeout: 180
-            ccache: linux-sanitizers
-            ccache_size: 1G
-            tests: true
-            asan_options: detect_leaks=0
-            ubsan_options: print_stacktrace=1:halt_on_error=1
-
-          - name: macOS (Xcode / Metal)
-            os: macos-latest
-            api: metal
-            shell: bash
-            configure: bash scripts/configure_xcode_metal.sh
-            build_dir: build_xcode_metal
-            config: Debug
-            tests: true
 
           # Ninja: the compiler checks of a configure take a minute with it
           # and more than ten with the Xcode generator, and it has ccache.
@@ -165,17 +150,7 @@ jobs:
             config: Debug
             save_dependencies: true
 
-          - name: Windows (VS 2026 / headless)
-            os: windows-2025-vs2026
-            api: none
-            shell: cmd
-            configure: call scripts\configure_vs2026_headless.bat
-            build_dir: build_vs2026_headless
-            # Release: the tests of a Debug build take over 40 minutes here
-            config: Release
-            tests: true
-
-    steps:
+    steps: &build_steps
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -331,6 +306,63 @@ jobs:
             !${{ github.workspace }}/.cpm_cache/vcpkg
           key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
 
+  # The entries that take longest, with the steps of `build`
+  build-slow:
+    name: ${{ matrix.name }}
+    if: inputs.jobs == 'slow' || inputs.jobs == 'all'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout || 120 }}
+    permissions: *build_permissions
+    env: *build_env
+    defaults: *build_defaults
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The sanitizer entry: Clang with AddressSanitizer and
+          # UndefinedBehaviorSanitizer (ERHE_USE_ASAN / ERHE_USE_UBSAN,
+          # doc/building.md) on the deviceless test set. It builds in the
+          # Vulkan wrapper's directory on its own runner; `results` keeps its
+          # test-results artifact and files apart from the plain entry's.
+          # The runtime options make a UBSan report fail the test it is in
+          # (halt_on_error) and leave LeakSanitizer off for now: leak
+          # reports are a separate verdict to turn on once the job is green.
+          - name: Linux (Ninja / Vulkan / Clang ASan+UBSan)
+            os: ubuntu-latest
+            api: vulkan
+            shell: bash
+            configure: bash scripts/configure_ninja_linux_vulkan.sh -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DERHE_USE_ASAN=ON -DERHE_USE_UBSAN=ON -DERHE_SANITIZER_DEBUG_INFO=-gline-tables-only
+            build_dir: build_ninja_linux_vulkan
+            results: build_ninja_linux_vulkan_sanitizers
+            config: Release
+            timeout: 180
+            ccache: linux-sanitizers
+            ccache_size: 1G
+            tests: true
+            asan_options: detect_leaks=0
+            ubsan_options: print_stacktrace=1:halt_on_error=1
+
+          - name: macOS (Xcode / Metal)
+            os: macos-latest
+            api: metal
+            shell: bash
+            configure: bash scripts/configure_xcode_metal.sh
+            build_dir: build_xcode_metal
+            config: Debug
+            tests: true
+
+          - name: Windows (VS 2026 / headless)
+            os: windows-2025-vs2026
+            api: none
+            shell: cmd
+            configure: call scripts\configure_vs2026_headless.bat
+            build_dir: build_vs2026_headless
+            # Release: the tests of a Debug build take over 40 minutes here
+            config: Release
+            tests: true
+
+    steps: *build_steps
+
   # GPU tests on a software Vulkan (doc/testing.md "CI"): the tests labeled
   # "gpu" (the six erhe_*_gpu_tests targets) on Mesa lavapipe, from the Vulkan
   # tree (the Vulkan GPU tests open no window, so no display is needed), under the
@@ -342,6 +374,7 @@ jobs:
   # file joins the others in the tests workflow.
   gpu-tests:
     name: Linux (Vulkan headless / lavapipe GPU tests)
+    if: inputs.jobs != 'slow'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -475,6 +508,7 @@ jobs:
   # documentation.
   task-spawn-guard:
     name: Task spawn guard
+    if: inputs.jobs != 'slow'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -490,6 +524,7 @@ jobs:
   # only; running on a headset needs physical hardware (a self-hosted runner).
   build-quest:
     name: Android (Quest / Vulkan + OpenXR)
+    if: inputs.jobs != 'slow'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
