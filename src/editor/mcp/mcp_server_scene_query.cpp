@@ -1398,8 +1398,8 @@ auto Mcp_server::action_start_nsight(const json& args, const Nsight_graphics::Ac
             return make_error_content(fmt::format("{}: '{}' must be a non-negative integer", tool, key));
         }
     }
-    const std::uint32_t frame_count = args.value("frame_count", std::uint32_t{1});
-    const std::uint32_t skip_frames = args.value("skip_frames", std::uint32_t{0});
+    const std::uint32_t frame_count = get_integer(args, "frame_count", std::uint32_t{1});
+    const std::uint32_t skip_frames = get_integer(args, "skip_frames", std::uint32_t{0});
     const std::string   error       = m_context.app_rendering->get_nsight_graphics().request(activity, frame_count, skip_frames);
     if (!error.empty()) {
         return make_error_content(fmt::format("{}: {}", tool, error));
@@ -1589,7 +1589,7 @@ auto Mcp_server::query_node_details(const json& args) -> std::string
         found_prim = find_prim_in_scene(*sr, args, "node_id", "node_name");
     }
     if (!found_prim) {
-        const std::size_t node_id = args.value("node_id", std::size_t{0});
+        const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
         json r = make_text_content(
             node_name.empty()
                 ? ("Node not found: id " + std::to_string(node_id))
@@ -2650,7 +2650,7 @@ auto Mcp_server::query_raycast(const json& args) -> std::string
         .direction = ray_direction,
         .time      = 0.0f,
         .t_far     = args.value("max_distance", 9999.0f),
-        .mask      = args.value("mask", Raytrace_node_mask::pickable_static),
+        .mask      = get_integer(args, "mask", Raytrace_node_mask::pickable_static),
         .id        = 0,
         .flags     = 0
     };
@@ -2775,7 +2775,7 @@ auto Mcp_server::query_geometry_batch(const json& args) -> std::string
                 .direction = ray_direction,
                 .time      = 0.0f,
                 .t_far     = q.value("max_distance", 9999.0f),
-                .mask      = q.value("mask", Raytrace_node_mask::pickable_static),
+                .mask      = get_integer(q, "mask", Raytrace_node_mask::pickable_static),
                 .id        = 0,
                 .flags     = 0
             };
@@ -2816,7 +2816,7 @@ auto Mcp_server::query_geometry_batch(const json& args) -> std::string
                 continue;
             }
             const glm::vec3 p{point_json.at(0).get<float>(), point_json.at(1).get<float>(), point_json.at(2).get<float>()};
-            const uint64_t    want_id   = q.value("node_id", static_cast<uint64_t>(0));
+            const uint64_t    want_id   = get_integer(q, "node_id", static_cast<uint64_t>(0));
             const std::string want_name = q.value("node_name", "");
 
             float            best_d2 = std::numeric_limits<float>::max();
@@ -3298,7 +3298,7 @@ auto Mcp_server::query_scene_brushes(const json& args) -> std::string
     // copy).
     Scene_root* sr = nullptr;
     if (args.contains("scene_id") && m_context.app_scenes) {
-        const uint64_t scene_id = args.value("scene_id", uint64_t{0});
+        const uint64_t scene_id = get_integer(args, "scene_id", uint64_t{0});
         for (const std::shared_ptr<Scene_root>& candidate : m_context.app_scenes->get_scene_roots()) {
             if (candidate->get_scene().get_id() == scene_id) {
                 sr = candidate.get();
@@ -3601,7 +3601,7 @@ auto Mcp_server::undo_or_redo(const json& args, const bool undo) -> std::string
         r["isError"] = true;
         return r.dump();
     }
-    const std::size_t count = args.value("count", std::size_t{1});
+    const std::size_t count = get_integer(args, "count", std::size_t{1}, std::size_t{1});
     json performed = json::array();
     for (std::size_t i = 0; i < count; ++i) {
         const std::vector<std::shared_ptr<Operation>>& source =
@@ -4094,7 +4094,7 @@ auto Mcp_server::action_set_frame_pacing_min_vsyncs(const json& args) -> std::st
         r["isError"] = true;
         return r.dump();
     }
-    const int min_vsyncs = args.value("min_vsyncs", 1);
+    const int min_vsyncs = get_integer(args, "min_vsyncs", 1);
     m_context.frame_pacing_observer->request_min_vsyncs(min_vsyncs);
     json result;
     result["min_vsyncs"] = m_context.frame_pacing_observer->get_min_vsyncs();
@@ -4176,8 +4176,8 @@ auto Mcp_server::query_frame_pacing_frames(const json& args) -> std::string
     }
 
     const std::int64_t latest = window->get_capture_latest_frame_id();
-    const std::int64_t count  = std::clamp<std::int64_t>(args.value("count", 120), 1, 2000);
-    std::int64_t first = args.value("first_frame_id", latest - count + 1);
+    const std::int64_t count  = std::clamp<std::int64_t>(get_integer(args, "count", 120), 1, 2000);
+    std::int64_t first = get_integer(args, "first_frame_id", latest - count + 1);
     first = std::max(first, window->get_capture_first_frame_id());
     const std::int64_t last = std::min(latest, first + count - 1);
 
@@ -4279,8 +4279,8 @@ auto Mcp_server::query_frame_ticks(const json& args) -> std::string
     }
     const std::uint64_t latest     = history->get_latest_tick();
     const std::uint64_t oldest     = history->get_oldest_tick();
-    const std::int64_t  max_count  = std::clamp<std::int64_t>(args.value("max_count", std::int64_t{2000}), 1, static_cast<std::int64_t>(Frame_tick_history::c_capacity));
-    const std::int64_t  after_tick = std::max<std::int64_t>(args.value("after_tick", std::int64_t{0}), 0);
+    const std::int64_t  max_count  = std::clamp<std::int64_t>(get_integer(args, "max_count", std::int64_t{2000}), 1, static_cast<std::int64_t>(Frame_tick_history::c_capacity));
+    const std::int64_t  after_tick = std::max<std::int64_t>(get_integer(args, "after_tick", std::int64_t{0}), 0);
     const std::uint64_t first      = std::max<std::uint64_t>(static_cast<std::uint64_t>(after_tick) + 1, std::max<std::uint64_t>(oldest, 1));
     const std::uint64_t last       = std::min<std::uint64_t>(latest, first + static_cast<std::uint64_t>(max_count) - 1);
 

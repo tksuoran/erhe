@@ -7,6 +7,7 @@
 // mcp_server_shared.cpp; only templates stay in the header.
 
 #include "content_library/content_library.hpp"  // Content_library (find_library_item)
+#include "json_read.hpp"                         // to_json_integer
 #include "renderers/shader_analytics.hpp"        // Shader_analytics, Shader_cost_metric
 #include "tools/mesh_component_selection.hpp"   // Mesh_component_mode
 #include "transform/transform_tool_settings.hpp" // Transform_reference_mode
@@ -18,18 +19,24 @@
 #include "erhe_physics/physics_material.hpp"     // Combine_mode
 #include "erhe_scene/light.hpp"                  // Light_type
 
+#include <fmt/format.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json.hpp>
 
+#include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace httplib {
@@ -99,6 +106,35 @@ auto make_error_content(const std::string& message) -> std::string;
 
 // Reads args[key] into io_value, which stays when the key is missing. Returns why it is refused, else an empty string.
 [[nodiscard]] auto read_integer(const json& args, const char* key, int min_value, int max_value, int& io_value) -> std::string;
+
+// An argument that the tool refuses; the call answers with its text.
+class Argument_error : public std::runtime_error
+{
+public:
+    using std::runtime_error::runtime_error;
+};
+
+// An integer that T holds; throws Argument_error with the name for any other value.
+template <typename T>
+    requires (std::integral<T> && !std::same_as<T, bool>)
+[[nodiscard]] auto to_integer(const json& value, const std::string_view name, const T min_value = std::numeric_limits<T>::min()) -> T
+{
+    // An id is far below the upper limit of the 64 bit range.
+    constexpr std::int64_t           max_value = std::in_range<std::int64_t>(std::numeric_limits<T>::max()) ? static_cast<std::int64_t>(std::numeric_limits<T>::max()) : std::numeric_limits<std::int64_t>::max();
+    const std::optional<std::int64_t> integer  = to_json_integer(value, static_cast<std::int64_t>(min_value), max_value);
+    if (!integer.has_value()) {
+        throw Argument_error{fmt::format("'{}' must be an integer in [{}, {}]; got {}", name, min_value, max_value, value.dump())};
+    }
+    return static_cast<T>(integer.value());
+}
+
+// args[key], or the fallback when the key is missing.
+template <typename T>
+[[nodiscard]] auto get_integer(const json& args, const char* const key, const T fallback, const T min_value = std::numeric_limits<T>::min()) -> T
+{
+    const json* const value = find_json(args, key);
+    return (value != nullptr) ? to_integer<T>(*value, key, min_value) : fallback;
+}
 
 // The most frames a drag or a wait takes.
 inline constexpr int c_max_request_frames = 3600;

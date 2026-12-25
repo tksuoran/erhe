@@ -458,7 +458,7 @@ auto Mcp_server::action_character_set_input(const json& args) -> std::string
     if (!args.contains("node_id") || !args.at("node_id").is_number_integer()) {
         return make_error_content("'node_id' (an integer) is required");
     }
-    const std::size_t node_id = args.at("node_id").get<std::size_t>();
+    const std::size_t node_id = to_integer<std::size_t>(args.at("node_id"), "node_id");
     std::string     error;
     Character_input input{};
     if (args.contains("move")) {
@@ -510,7 +510,7 @@ auto Mcp_server::action_character_set_goal(const json& args) -> std::string
     if (!args.contains("node_id") || !args.at("node_id").is_number_integer()) {
         return make_error_content("'node_id' (an integer) is required");
     }
-    const std::size_t node_id = args.at("node_id").get<std::size_t>();
+    const std::size_t node_id = to_integer<std::size_t>(args.at("node_id"), "node_id");
     std::string error;
     if (args.contains("clear") && !args.at("clear").is_boolean()) {
         return make_error_content("'clear' must be true or false");
@@ -557,7 +557,7 @@ auto Mcp_server::query_character_state(const json& args) -> std::string
     if (!args.contains("node_id") || !args.at("node_id").is_number_integer()) {
         return make_error_content("'node_id' (an integer) is required");
     }
-    const std::size_t node_id = args.at("node_id").get<std::size_t>();
+    const std::size_t node_id = to_integer<std::size_t>(args.at("node_id"), "node_id");
     for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
         Character_report report{};
         if (!scene_root->get_scene_characters().get_report(node_id, report)) {
@@ -618,7 +618,7 @@ auto Mcp_server::action_game_play(const json& args) -> std::string
         if (!args.at("player_node_id").is_number_integer()) {
             return make_error_content("'player_node_id' must be an integer");
         }
-        const std::size_t player_node_id = args.at("player_node_id").get<std::size_t>();
+        const std::size_t player_node_id = to_integer<std::size_t>(args.at("player_node_id"), "player_node_id");
         options.player = scene_root->get_scene_characters().find_character_node(player_node_id);
         if (options.player == nullptr) {
             return make_error_content(fmt::format("game_play: node {} is not a character of '{}'", player_node_id, scene_root->get_name()));

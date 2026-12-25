@@ -79,6 +79,7 @@
       "properties": {
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -188,6 +189,7 @@
       "properties": {
         "scene_id": {
           "description": "Scene id (from list_scenes); use to disambiguate two scenes that share a name. Takes precedence over scene_name.",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -306,6 +308,7 @@
         },
         "top": {
           "description": "Programs and pipelines listed, by invocations (default 50; 0: all). The sidecar always holds every program.",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -489,6 +492,7 @@
         },
         "first_frame_id": {
           "description": "First frame id to return (default: latest - count + 1)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -620,6 +624,7 @@
       "properties": {
         "count": {
           "description": "How many operations to undo (default 1), 1 or more",
+          "minimum": 1,
           "type": "integer"
         }
       },
@@ -633,6 +638,7 @@
       "properties": {
         "count": {
           "description": "How many operations to redo (default 1), 1 or more",
+          "minimum": 1,
           "type": "integer"
         }
       },
@@ -683,6 +689,7 @@
       "properties": {
         "node_id": {
           "description": "Root node id (takes precedence over node_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -792,6 +799,7 @@
       "properties": {
         "node_id": {
           "description": "Node id of the character (create reply's node_id)",
+          "minimum": 0,
           "type": "integer"
         },
         "move": {
@@ -829,6 +837,7 @@
       "properties": {
         "node_id": {
           "description": "Node id of the bot (create reply's node_id)",
+          "minimum": 0,
           "type": "integer"
         },
         "goal": {
@@ -858,6 +867,7 @@
       "properties": {
         "node_id": {
           "description": "Node id of the character (create reply's node_id)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -878,6 +888,7 @@
         },
         "player_node_id": {
           "description": "Node id of a character of the scene the player drives; without it play has no player",
+          "minimum": 0,
           "type": "integer"
         },
         "round": {
@@ -991,6 +1002,7 @@
       "properties": {
         "node_id": {
           "description": "Id of the conflict's node (its node_id; preferred over node_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -1032,6 +1044,7 @@
         },
         "node_id": {
           "description": "Node id (alternative to 'node')",
+          "minimum": 0,
           "type": "integer"
         },
         "seed": {
@@ -1180,6 +1193,7 @@
         },
         "max_polygons": {
           "description": "At most this many polygons are returned (default 1000)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -1200,6 +1214,7 @@
         },
         "max_islands": {
           "description": "At most this many islands are listed (default 32)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -1229,6 +1244,7 @@
         },
         "node_id": {
           "description": "Node id: its origin is the position",
+          "minimum": 0,
           "type": "integer"
         },
         "node": {
@@ -1320,6 +1336,7 @@
         },
         "mask": {
           "description": "Raytrace instance mask (default pickable_static: content|shadow_cast|tool|brush|rendertarget|controller|grid)",
+          "minimum": 0,
           "type": "integer"
         },
         "max_distance": {
@@ -1383,6 +1400,7 @@
         "ids": {
           "description": "Array of item IDs to select",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -1412,6 +1430,7 @@
       "properties": {
         "id": {
           "description": "Id of the item to make active",
+          "minimum": 0,
           "type": "integer"
         },
         "path": {
@@ -1437,6 +1456,7 @@
         "ids": {
           "description": "Prim ids to delete (subtrees; any prim)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -1739,6 +1759,7 @@
         },
         "node_id": {
           "description": "Id of the Mesh node with the dynamic rigid body",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -1782,6 +1803,7 @@
       "properties": {
         "brush_id": {
           "description": "Brush ID (from get_scene_brushes or create_shape add_brush; takes precedence over brush_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "brush_name": {
@@ -1794,6 +1816,7 @@
         },
         "material_id": {
           "description": "Material by unique item id; reaches any scene's materials and the asset manager's loaded container materials (takes precedence over material_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "material_name": {
@@ -1810,6 +1833,7 @@
         },
         "parent_node_id": {
           "description": "Id of the prim to parent the instance under (any prim; default: scene root); the world position is preserved",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_node_name": {
@@ -1981,6 +2005,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2005,6 +2030,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2056,6 +2082,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2103,6 +2130,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2172,6 +2200,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2206,6 +2235,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2267,6 +2297,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2386,6 +2417,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2418,6 +2450,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2471,6 +2504,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2499,6 +2533,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2523,6 +2558,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2547,6 +2583,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2631,6 +2668,7 @@
         },
         "terrain_id": {
           "description": "Id of the terrain item, a non-negative integer (default: the scene's one terrain)",
+          "minimum": 0,
           "type": "integer"
         },
         "terrain_name": {
@@ -2933,10 +2971,12 @@
               },
               "parent_id": {
                 "description": "Id of the prim to parent the piece under (default the scene root); the piece keeps the given world transform",
+                "minimum": 0,
                 "type": "integer"
               },
               "parent_index": {
                 "description": "Index of an earlier piece of this call to parent the piece under (instead of parent_id)",
+                "minimum": 0,
                 "type": "integer"
               },
               "surface_snap": {
@@ -2957,6 +2997,7 @@
                   },
                   "to_piece_id": {
                     "description": "Node id of the kit piece to join",
+                    "minimum": 0,
                     "type": "integer"
                   },
                   "to_connector": {
@@ -3031,6 +3072,7 @@
         "node_ids": {
           "description": "Ids of the nodes to group",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "minItems": 1,
@@ -3059,6 +3101,7 @@
         },
         "group_id": {
           "description": "Id of the group node",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -3080,6 +3123,7 @@
         },
         "group_id": {
           "description": "Id of the node to copy with its subtree",
+          "minimum": 0,
           "type": "integer"
         },
         "offset": {
@@ -3123,6 +3167,7 @@
         },
         "group_id": {
           "description": "Id of the group node",
+          "minimum": 0,
           "type": "integer"
         },
         "axis": {
@@ -3150,10 +3195,12 @@
       "properties": {
         "from_piece_id": {
           "description": "Id of a placed kit piece the layout is made from (the Level Kit window's Make Layout): its shape, parameter values (seed mask included) and slot materials are the one item, the node takes its parent, place among the parent's children and world transform, and the piece is removed in the same undo entry, element 0 taking its place; a path or segments layout is a Curve node there with the given points, else a straight curve of two corner points along the piece's x axis (a path's sized from count and step, a segments layout's at the piece's x bounds). Not with items, position, rotation_xyzw or parent_id. The reply adds replaced_piece_id.",
+          "minimum": 0,
           "type": "integer"
         },
         "curve_id": {
           "description": "Id of a plain Curve node (no children, no layout values) that becomes the path, segments or stairs layout itself: the values are written on it and the pieces (the staircase) become its children, one undo entry. pattern.kind must be path, segments or stairs; not with from_piece_id, position, rotation_xyzw, parent_id, name, points or closed.",
+          "minimum": 0,
           "type": "integer"
         },
         "points": {
@@ -3184,6 +3231,7 @@
         },
         "parent_id": {
           "description": "Id of the parent node",
+          "minimum": 0,
           "type": "integer"
         },
         "pattern": {
@@ -3309,6 +3357,7 @@
         },
         "layout_id": {
           "description": "Id of the kit layout node",
+          "minimum": 0,
           "type": "integer"
         },
         "pattern": {
@@ -3429,6 +3478,7 @@
       "properties": {
         "layout_id": {
           "description": "Id of the kit layout node",
+          "minimum": 0,
           "type": "integer"
         },
         "locked": {
@@ -3455,6 +3505,7 @@
       "properties": {
         "layout_id": {
           "description": "Id of the kit layout node",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -3477,6 +3528,7 @@
         "node_ids": {
           "description": "Ids of the kit pieces to wrap; default: the nodes of the scene that are selected",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -3730,6 +3782,7 @@
         },
         "node_id": {
           "description": "Id of the piece's node",
+          "minimum": 0,
           "type": "integer"
         },
         "parameters": {
@@ -3756,6 +3809,7 @@
         },
         "node_id": {
           "description": "Id of the piece's node",
+          "minimum": 0,
           "type": "integer"
         },
         "slot": {
@@ -3787,6 +3841,7 @@
         },
         "node_id": {
           "description": "Id of the piece's node; omitted: the viewport tool's target and state",
+          "minimum": 0,
           "type": "integer"
         },
         "viewport": {
@@ -3832,10 +3887,12 @@
         },
         "node_id": {
           "description": "Id of the piece's node",
+          "minimum": 0,
           "type": "integer"
         },
         "index": {
           "description": "Handle index (level_get_piece_handles); given to begin a drag, not with move, release and cancel. A handle that does not apply at the piece's values is refused",
+          "minimum": 0,
           "type": "integer"
         },
         "offset": {
@@ -3896,6 +3953,7 @@
         "node_ids": {
           "description": "Ids of the kit pieces to replace; absent: the selected kit pieces of the scene",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -3957,6 +4015,7 @@
         "node_ids": {
           "description": "Ids of the kit pieces (default the selected kit pieces)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "minItems": 1,
@@ -3980,6 +4039,7 @@
         },
         "node_id": {
           "description": "Id of the kit piece to move",
+          "minimum": 0,
           "type": "integer"
         },
         "connector": {
@@ -3988,6 +4048,7 @@
         },
         "to_piece_id": {
           "description": "Id of the kit piece to join",
+          "minimum": 0,
           "type": "integer"
         },
         "to_connector": {
@@ -4040,6 +4101,7 @@
         "node_ids": {
           "description": "Ids of the kit pieces or floor layout nodes",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -4063,6 +4125,7 @@
         },
         "node_id": {
           "description": "Id of the kit piece or floor layout node",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -4084,6 +4147,7 @@
         },
         "node_id": {
           "description": "Optional: id of a node whose group alone is listed",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -4104,6 +4168,7 @@
         },
         "node_id": {
           "description": "Id of the kit piece or floor layout node",
+          "minimum": 0,
           "type": "integer"
         },
         "connector": {
@@ -4130,6 +4195,7 @@
         },
         "node_id": {
           "description": "Id of the kit piece",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -4151,6 +4217,7 @@
         },
         "node_id": {
           "description": "Id of the kit piece",
+          "minimum": 0,
           "type": "integer"
         },
         "connectors_enabled": {
@@ -4264,10 +4331,12 @@
         },
         "layout_id": {
           "description": "Id of the line, grid, ring or scatter kit layout node",
+          "minimum": 0,
           "type": "integer"
         },
         "index": {
           "description": "Handle index (see level_get_region_handles); omitted clears the handle selection",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -4299,10 +4368,12 @@
         },
         "layout_id": {
           "description": "Id of the segments or floor kit layout node (a Curve)",
+          "minimum": 0,
           "type": "integer"
         },
         "index": {
           "description": "Segment index (see level_get_segment_handles); omitted clears the segment selection",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -4334,6 +4405,7 @@
         },
         "layout_id": {
           "description": "Id of the segments or floor kit layout node (a Curve)",
+          "minimum": 0,
           "type": "integer"
         },
         "segment": {
@@ -4382,6 +4454,7 @@
         "node_ids": {
           "description": "Ids of the mesh nodes to snap",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "minItems": 1,
@@ -4544,6 +4617,7 @@
         "node_ids": {
           "description": "Ids of the mesh nodes to check (default: every kit piece of the scene)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "minItems": 1,
@@ -4572,6 +4646,7 @@
         "node_ids": {
           "description": "Ids of the mesh nodes to test (default: every kit piece of the scene)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "minItems": 1,
@@ -4778,6 +4853,7 @@
         },
         "material_id": {
           "description": "Material by unique item id; reaches any scene's materials and the asset manager's loaded container materials (takes precedence over material_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "material_name": {
@@ -4806,6 +4882,7 @@
         },
         "parent_node_id": {
           "description": "Id of the prim to parent the instance under (any prim; default: scene root); the world position is preserved",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_node_name": {
@@ -4987,6 +5064,7 @@
       "properties": {
         "node_id": {
           "description": "Node ID (takes precedence over node_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -5058,6 +5136,7 @@
         },
         "node_id": {
           "description": "Effector node ID (the dragged end of the chain)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -5617,6 +5696,7 @@
         },
         "parent_node_id": {
           "description": "Parent node ID (default: scene root)",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_node_name": {
@@ -5733,6 +5813,7 @@
         },
         "parent_node_id": {
           "description": "Parent prim ID for the new mesh (default: scene root)",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_node_name": {
@@ -5745,10 +5826,12 @@
             "properties": {
               "joint_node_id": {
                 "description": "ID of the node that drives every vertex of this part",
+                "minimum": 0,
                 "type": "integer"
               },
               "node_id": {
                 "description": "ID of the mesh prim contributing its geometry",
+                "minimum": 0,
                 "type": "integer"
               }
             },
@@ -5800,6 +5883,7 @@
         },
         "light_id": {
           "description": "ID of the light to edit (from get_scene_lights)",
+          "minimum": 0,
           "type": "integer"
         },
         "light_name": {
@@ -5850,6 +5934,7 @@
       "properties": {
         "camera_id": {
           "description": "ID of the camera to edit (from get_scene_cameras)",
+          "minimum": 0,
           "type": "integer"
         },
         "camera_name": {
@@ -5954,6 +6039,7 @@
       "properties": {
         "node_id": {
           "description": "Target prim ID (any prim)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -5990,6 +6076,7 @@
       "properties": {
         "item_id": {
           "description": "Id of the prim to move",
+          "minimum": 0,
           "type": "integer"
         },
         "item_name": {
@@ -5998,6 +6085,7 @@
         },
         "parent_id": {
           "description": "Id of the new parent prim (0 or omitted: the scene root)",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -6031,6 +6119,7 @@
         "node_ids": {
           "description": "Ids of the prims to copy (each with its subtree)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -6054,6 +6143,7 @@
       "properties": {
         "parent_id": {
           "description": "Id of the prim to paste under (0 or omitted: the scene root)",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -6079,6 +6169,7 @@
         "ids": {
           "description": "Item IDs to lock",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -6103,6 +6194,7 @@
         "ids": {
           "description": "Item IDs to unlock",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -6127,6 +6219,7 @@
         "ids": {
           "description": "Item IDs to tag",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -6159,6 +6252,7 @@
         "ids": {
           "description": "Item IDs",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -6241,6 +6335,7 @@
         },
         "material_id": {
           "description": "Material by unique item id; reaches any scene's materials and the asset manager's loaded container materials (takes precedence over the name path)",
+          "minimum": 0,
           "type": "integer"
         },
         "material_name": {
@@ -6796,6 +6891,7 @@
         },
         "parent_id": {
           "description": "Id of the prim to create the material under (any prim: an Xform, a Mesh, a Scope, another resource, ...). Without parent_id / parent_name the material goes into its kind Scope of the scene",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -7265,10 +7361,12 @@
         },
         "mesh_id": {
           "description": "Item id of the mesh's node (alternative to mesh_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "primitive_index": {
           "description": "Index into the mesh's primitives (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "material_name": {
@@ -7277,6 +7375,7 @@
         },
         "material_id": {
           "description": "Item id of the material; reaches any scene's library and loaded asset containers (alternative to material_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "render_preview": {
@@ -7510,6 +7609,7 @@
       "properties": {
         "job_id": {
           "description": "Job id returned by save_scene / prepare_scene / save_scene_for_quest (omit to list the recent jobs)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -7523,6 +7623,7 @@
       "properties": {
         "job_id": {
           "description": "Job id returned by the tool that queued the job",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -8025,6 +8126,7 @@
       "properties": {
         "material_id": {
           "description": "Material by unique item id (takes precedence over material_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "material_name": {
@@ -8054,6 +8156,7 @@
       "properties": {
         "material_id": {
           "description": "Shared material by unique item id (takes precedence over material_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "material_name": {
@@ -8110,6 +8213,7 @@
         },
         "item_id": {
           "description": "Item id of a manager-known brush or material",
+          "minimum": 0,
           "type": "integer"
         },
         "kit_item": {
@@ -8147,6 +8251,7 @@
         },
         "slot_index": {
           "description": "Zero-based slot index in the section",
+          "minimum": 0,
           "type": "integer"
         },
         "tool": {
@@ -8186,6 +8291,7 @@
         },
         "slot_index": {
           "description": "Zero-based slot index in the section",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -8866,11 +8972,13 @@
       "properties": {
         "node_id": {
           "description": "Wake every dynamic body in this node's subtree (takes precedence over node_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Wake exactly these nodes' bodies",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -8915,6 +9023,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -9056,6 +9165,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -9186,6 +9296,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -9233,6 +9344,7 @@
       "properties": {
         "connected_node_id": {
           "description": "Connected node ID (no connected node = constrain to the world)",
+          "minimum": 0,
           "type": "integer"
         },
         "connected_node_name": {
@@ -9245,6 +9357,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -9277,6 +9390,7 @@
         },
         "connected_node_id": {
           "description": "Connected node ID (no connected node = constrain to the world)",
+          "minimum": 0,
           "type": "integer"
         },
         "connected_node_name": {
@@ -9289,10 +9403,12 @@
         },
         "joint_index": {
           "description": "Index among the node's child Joint prims (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -9355,6 +9471,7 @@
         },
         "parent_id": {
           "description": "Id of the prim to create the physics material under (any prim: an Xform, a Mesh, a Scope, another resource, ...). Without parent_id / parent_name the physics material goes into its kind Scope of the scene",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -9500,6 +9617,7 @@
         },
         "parent_id": {
           "description": "Id of the prim to create the collision filter under (any prim: an Xform, a Mesh, a Scope, another resource, ...). Without parent_id / parent_name the collision filter goes into its kind Scope of the scene",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -9663,6 +9781,7 @@
         },
         "parent_id": {
           "description": "Id of the prim to create the joint settings under (any prim: an Xform, a Mesh, a Scope, another resource, ...). Without parent_id / parent_name the joint settings goes into its kind Scope of the scene",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -9884,6 +10003,7 @@
         "corners": {
           "description": "Facet corner indices to select (get_mesh_corner_frames lists a mesh's corners with their vertex and facet)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -9892,6 +10012,7 @@
           "description": "Edges as [v0, v1] vertex-index pairs",
           "items": {
             "items": {
+              "minimum": 0,
               "type": "integer"
             },
             "maxItems": 2,
@@ -9907,6 +10028,7 @@
         "facets": {
           "description": "Facet (polygon) indices to select",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -9925,6 +10047,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -9933,6 +10056,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -9942,6 +10066,7 @@
         "vertices": {
           "description": "Vertex indices to select",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -9984,6 +10109,7 @@
       "properties": {
         "node_id": {
           "description": "Node ID (preferred over node_name when both given); restricts the targets to this node's mesh",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10021,6 +10147,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10029,6 +10156,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -10038,6 +10166,7 @@
         "vertices": {
           "description": "Seed vertex indices (required unless from_selection)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -10067,6 +10196,7 @@
         "edge": {
           "description": "The seed edge as a [v0, v1] vertex-index pair",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "maxItems": 2,
@@ -10085,6 +10215,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10093,6 +10224,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -10180,6 +10312,7 @@
       "properties": {
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10188,6 +10321,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -10226,12 +10360,14 @@
         "indices": {
           "description": "Element indices to read (max 4096)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10240,6 +10376,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -10266,6 +10403,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10274,6 +10412,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "attribute": {
@@ -10283,6 +10422,7 @@
         "elements": {
           "description": "Element indices in the attribute's domain",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -10327,6 +10467,7 @@
           "description": "Name of the scene"
         },
         "node_id": {
+          "minimum": 0,
           "type": "integer",
           "description": "Node ID (preferred over node_name when both given)"
         },
@@ -10335,12 +10476,14 @@
           "description": "Node name (used when node_id is absent)"
         },
         "primitive_index": {
+          "minimum": 0,
           "type": "integer",
           "description": "Mesh primitive index (default 0)"
         },
         "corners": {
           "type": "array",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "description": "Corner indices"
@@ -10348,6 +10491,7 @@
         "vertices": {
           "type": "array",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "description": "Vertex indices: every corner of each"
@@ -10355,6 +10499,7 @@
         "facets": {
           "type": "array",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "description": "Facet indices: every corner of each"
@@ -10364,6 +10509,7 @@
           "items": {
             "type": "array",
             "items": {
+              "minimum": 0,
               "type": "integer"
             }
           },
@@ -10386,6 +10532,7 @@
           "description": "Name of the scene"
         },
         "node_id": {
+          "minimum": 0,
           "type": "integer",
           "description": "Node ID (preferred over node_name when both given)"
         },
@@ -10394,12 +10541,14 @@
           "description": "Node name (used when node_id is absent)"
         },
         "primitive_index": {
+          "minimum": 0,
           "type": "integer",
           "description": "Mesh primitive index (default 0)"
         },
         "corners": {
           "type": "array",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "description": "Corner indices"
@@ -10407,6 +10556,7 @@
         "vertices": {
           "type": "array",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "description": "Vertex indices: every corner of each"
@@ -10414,6 +10564,7 @@
         "facets": {
           "type": "array",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "description": "Facet indices: every corner of each"
@@ -10423,6 +10574,7 @@
           "items": {
             "type": "array",
             "items": {
+              "minimum": 0,
               "type": "integer"
             }
           },
@@ -10470,6 +10622,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10478,6 +10631,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "channel": {
@@ -10543,6 +10697,7 @@
         "node_ids": {
           "description": "Mesh node IDs",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -10589,6 +10744,7 @@
         "node_ids": {
           "description": "Mesh node IDs",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -10691,6 +10847,7 @@
       "properties": {
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10699,6 +10856,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -10737,6 +10895,7 @@
         },
         "element_count": {
           "description": "Elements to read, vertices or indices (default: the rest of the range, capped). Max 4096 elements and 262144 bytes.",
+          "minimum": 0,
           "type": "integer"
         },
         "encoding": {
@@ -10749,10 +10908,12 @@
         },
         "first_element": {
           "description": "First element to read, relative to the start of this primitive's range (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10761,6 +10922,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -10769,6 +10931,7 @@
         },
         "stream": {
           "description": "Vertex stream index (default 0; stream 0 carries the position at attribute offset 0). Ignored when buffer is index or edge_line.",
+          "minimum": 0,
           "type": "integer"
         },
         "variant": {
@@ -10807,6 +10970,7 @@
           "description": "Edges as [v0, v1] vertex-index pairs; omit to use the current edge component selection",
           "items": {
             "items": {
+              "minimum": 0,
               "type": "integer"
             },
             "maxItems": 2,
@@ -10817,6 +10981,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10825,6 +10990,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -10895,6 +11061,7 @@
       "properties": {
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -10963,11 +11130,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11003,11 +11172,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11039,11 +11210,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11079,11 +11252,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11107,6 +11282,7 @@
       "properties": {
         "node_id": {
           "description": "Target (A) node id (takes precedence over node_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -11123,11 +11299,13 @@
         },
         "tool_node_id": {
           "description": "Tool (B) node id (takes precedence over tool_node_name)",
+          "minimum": 0,
           "type": "integer"
         },
         "tool_node_ids": {
           "description": "Multiple tool node ids - merged into one tool solid, applied in one pass (preferred for e.g. a row of carve boxes)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11182,11 +11360,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11233,11 +11413,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11265,11 +11447,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11315,11 +11499,13 @@
       "properties": {
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11354,11 +11540,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11407,11 +11595,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11455,11 +11645,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11487,11 +11679,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11537,11 +11731,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11577,11 +11773,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11625,6 +11823,7 @@
         },
         "texcoord_slot": {
           "description": "Target corner texcoord channel 0, 1 or 2 (default 0; 2 is the lightmap channel)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -11650,6 +11849,7 @@
         "ids": {
           "description": "Item ids (node ids resolve to their mesh attachment)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -11914,6 +12114,7 @@
         },
         "reference_node_id": {
           "description": "Reference-mode node ID (sets the reference)",
+          "minimum": 0,
           "type": "integer"
         },
         "reference_node_name": {
@@ -12050,6 +12251,7 @@
         "edge": {
           "description": "The seed edge as a [v0, v1] vertex-index pair",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "maxItems": 2,
@@ -12070,6 +12272,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -12078,6 +12281,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -12189,6 +12393,7 @@
         },
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -12202,6 +12407,7 @@
               "edge": {
                 "description": "snap edge: the edge as a [v0, v1] vertex-index pair",
                 "items": {
+                  "minimum": 0,
                   "type": "integer"
                 },
                 "maxItems": 2,
@@ -12210,6 +12416,7 @@
               },
               "facet": {
                 "description": "snap facet: the facet index",
+                "minimum": 0,
                 "type": "integer"
               },
               "position": {
@@ -12232,6 +12439,7 @@
               },
               "vertex": {
                 "description": "snap vertex: the vertex index",
+                "minimum": 0,
                 "type": "integer"
               }
             },
@@ -12241,6 +12449,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -12312,11 +12521,13 @@
       "properties": {
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12347,11 +12558,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12375,11 +12588,13 @@
       "properties": {
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12403,11 +12618,13 @@
       "properties": {
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12431,11 +12648,13 @@
       "properties": {
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12480,11 +12699,13 @@
         },
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12512,11 +12733,13 @@
       "properties": {
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12540,11 +12763,13 @@
       "properties": {
         "node_id": {
           "description": "Single explicit target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Explicit target node ids; the previous selection is restored after the call",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12694,6 +12919,7 @@
       "properties": {
         "node_id": {
           "description": "Node ID (preferred over node_name when both given)",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -12702,6 +12928,7 @@
         },
         "primitive_index": {
           "description": "Mesh primitive index (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -12711,6 +12938,7 @@
         "vertices": {
           "description": "Vertex indices (default: all)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12729,10 +12957,12 @@
       "properties": {
         "gizmo_limit": {
           "description": "List up to this many frame gizmos (default 0: none)",
+          "minimum": 0,
           "type": "integer"
         },
         "vector_limit": {
           "description": "List up to this many vectors, hovered and selected ones first (default 0: none); vector_count is the number of all",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -12901,6 +13131,7 @@
         "node_ids": {
           "description": "copy: ids of the nodes to copy (see get_geometry_graph); links among them are copied too",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12926,6 +13157,7 @@
       "properties": {
         "node_id": {
           "description": "The group node (see get_geometry_graph)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -12956,6 +13188,7 @@
         },
         "node_id": {
           "description": "enter, make_unique, update_interface: the group node; leave: the outermost entered group to leave (default the innermost)",
+          "minimum": 0,
           "type": "integer"
         },
         "path": {
@@ -12981,6 +13214,7 @@
         "node_ids": {
           "description": "Ids of the nodes to group (see get_geometry_graph)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -12999,6 +13233,7 @@
       "properties": {
         "node_id": {
           "description": "Id of the group node (see get_geometry_graph)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -13036,18 +13271,22 @@
       "properties": {
         "sink_node_id": {
           "description": "Id of the node receiving the input",
+          "minimum": 0,
           "type": "integer"
         },
         "sink_slot": {
           "description": "Input pin slot index on the sink node (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "source_node_id": {
           "description": "Id of the node providing the output",
+          "minimum": 0,
           "type": "integer"
         },
         "source_slot": {
           "description": "Output pin slot index on the source node (default 0)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -13065,18 +13304,22 @@
       "properties": {
         "sink_node_id": {
           "description": "Id of the node receiving the input",
+          "minimum": 0,
           "type": "integer"
         },
         "sink_slot": {
           "description": "Input pin slot index on the sink node (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "source_node_id": {
           "description": "Id of the node providing the output",
+          "minimum": 0,
           "type": "integer"
         },
         "source_slot": {
           "description": "Output pin slot index on the source node (default 0)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -13094,6 +13337,7 @@
       "properties": {
         "node_id": {
           "description": "Id of the node to remove",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -13110,6 +13354,7 @@
       "properties": {
         "node_id": {
           "description": "Id of the node",
+          "minimum": 0,
           "type": "integer"
         },
         "parameters": {
@@ -13139,6 +13384,7 @@
         },
         "node_id": {
           "description": "Id of the node to (un)designate",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -13172,18 +13418,22 @@
         },
         "sink_node_id": {
           "description": "Id of the sink (input) node",
+          "minimum": 0,
           "type": "integer"
         },
         "sink_slot": {
           "description": "Input pin slot on the sink node (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "source_node_id": {
           "description": "Id of the source (output) node",
+          "minimum": 0,
           "type": "integer"
         },
         "source_slot": {
           "description": "Output pin slot on the source node (default 0)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -13209,18 +13459,22 @@
         },
         "sink_node_id": {
           "description": "Id of the sink (input) node",
+          "minimum": 0,
           "type": "integer"
         },
         "sink_slot": {
           "description": "Input pin slot on the sink node (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "source_node_id": {
           "description": "Id of the source (output) node",
+          "minimum": 0,
           "type": "integer"
         },
         "source_slot": {
           "description": "Output pin slot on the source node (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "tension": {
@@ -13301,6 +13555,7 @@
         "node_ids": {
           "description": "Ids of the nodes to select (see get_geometry_graph); empty clears the selection",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -13317,6 +13572,7 @@
         "node_ids": {
           "description": "Ids of the nodes to select (see get_texture_graph); empty clears the selection",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -13337,6 +13593,7 @@
         "node_ids": {
           "description": "copy: ids of the nodes to copy (see get_texture_graph); links among them are copied too",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -13366,6 +13623,7 @@
         },
         "configuration": {
           "description": "add_configuration_value: index of the configuration",
+          "minimum": 0,
           "type": "integer"
         },
         "into": {
@@ -13374,6 +13632,7 @@
         },
         "node_id": {
           "description": "Node of the open asset (see get_texture_graph) for expose / add_configuration_value; open: a group node of the current graph whose asset opens",
+          "minimum": 0,
           "type": "integer"
         },
         "parameter": {
@@ -13403,6 +13662,7 @@
         },
         "node_id": {
           "description": "Id of the node (see get_geometry_graph)",
+          "minimum": 0,
           "type": "integer"
         },
         "output_edge": {
@@ -13483,6 +13743,7 @@
       "properties": {
         "node_id": {
           "description": "Id of the node (see get_schematic)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -13504,6 +13765,7 @@
       "properties": {
         "node_id": {
           "description": "Id of the node (see get_schematic)",
+          "minimum": 0,
           "type": "integer"
         },
         "parameters": {
@@ -13534,18 +13796,22 @@
         },
         "sink_node_id": {
           "description": "Id of the node receiving the input",
+          "minimum": 0,
           "type": "integer"
         },
         "sink_slot": {
           "description": "Input pin slot index on the sink node (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "source_node_id": {
           "description": "Id of the node providing the output",
+          "minimum": 0,
           "type": "integer"
         },
         "source_slot": {
           "description": "Output pin slot index on the source node (default 0)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -13568,18 +13834,22 @@
         },
         "sink_node_id": {
           "description": "Id of the node receiving the input",
+          "minimum": 0,
           "type": "integer"
         },
         "sink_slot": {
           "description": "Input pin slot index on the sink node (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "source_node_id": {
           "description": "Id of the node providing the output",
+          "minimum": 0,
           "type": "integer"
         },
         "source_slot": {
           "description": "Output pin slot index on the source node (default 0)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -13606,6 +13876,7 @@
         },
         "node_id": {
           "description": "Id of the node (see get_schematic)",
+          "minimum": 0,
           "type": "integer"
         },
         "output_edge": {
@@ -13678,6 +13949,7 @@
         },
         "scene_node_id": {
           "description": "Id of a scene node to show",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -13695,6 +13967,7 @@
         "node_ids": {
           "description": "Ids of schematic nodes (see get_schematic)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -13765,6 +14038,7 @@
         },
         "node_id": {
           "description": "Id of the handle node (schematic_get_handles)",
+          "minimum": 0,
           "type": "integer"
         },
         "offset": {
@@ -13829,6 +14103,7 @@
         },
         "node_id": {
           "description": "Id of the node (see get_texture_graph)",
+          "minimum": 0,
           "type": "integer"
         },
         "output_edge": {
@@ -13868,6 +14143,7 @@
         },
         "parent_id": {
           "description": "Id of the prim to create the Graph Texture under (any prim: an Xform, a Mesh, a Scope, another resource, ...). Without parent_id / parent_name the Graph Texture goes into its kind Scope of the scene",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -14006,6 +14282,7 @@
         },
         "parent_id": {
           "description": "Id of the prim to create the Graph Mesh under (any prim: an Xform, a Mesh, a Scope, another resource, ...). Without parent_id / parent_name the Graph Mesh goes into its kind Scope of the scene",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -14197,18 +14474,22 @@
       "properties": {
         "sink_node_id": {
           "description": "Id of the node receiving the input",
+          "minimum": 0,
           "type": "integer"
         },
         "sink_slot": {
           "description": "Input pin slot index on the sink node (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "source_node_id": {
           "description": "Id of the node providing the output",
+          "minimum": 0,
           "type": "integer"
         },
         "source_slot": {
           "description": "Output pin slot index on the source node (default 0)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -14226,18 +14507,22 @@
       "properties": {
         "sink_node_id": {
           "description": "Id of the node receiving the input",
+          "minimum": 0,
           "type": "integer"
         },
         "sink_slot": {
           "description": "Input pin slot index on the sink node (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "source_node_id": {
           "description": "Id of the node providing the output",
+          "minimum": 0,
           "type": "integer"
         },
         "source_slot": {
           "description": "Output pin slot index on the source node (default 0)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -14255,6 +14540,7 @@
       "properties": {
         "node_id": {
           "description": "Id of the node to remove",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -14271,6 +14557,7 @@
       "properties": {
         "node_id": {
           "description": "Id of the node",
+          "minimum": 0,
           "type": "integer"
         },
         "parameters": {
@@ -14296,6 +14583,7 @@
         },
         "node_id": {
           "description": "Id of the node",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -14317,6 +14605,7 @@
         },
         "node_id": {
           "description": "Id of the node",
+          "minimum": 0,
           "type": "integer"
         },
         "parameter": {
@@ -14338,6 +14627,7 @@
       "properties": {
         "node_id": {
           "description": "Id of the group node",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -14362,10 +14652,12 @@
       "properties": {
         "node_id": {
           "description": "Id of the node whose output to render",
+          "minimum": 0,
           "type": "integer"
         },
         "output_slot": {
           "description": "Output pin slot index to render (default 0; ignored for the Output node)",
+          "minimum": 0,
           "type": "integer"
         },
         "path": {
@@ -14409,6 +14701,7 @@
         },
         "node_id": {
           "description": "Id of the Material Output node",
+          "minimum": 0,
           "type": "integer"
         },
         "width": {
@@ -14811,6 +15104,7 @@
         },
         "channel_index": {
           "description": "Channel index (from get_scene_animations)",
+          "minimum": 0,
           "type": "integer"
         },
         "component": {
@@ -14823,6 +15117,7 @@
         },
         "key_index": {
           "description": "Keyframe index (move / delete)",
+          "minimum": 0,
           "type": "integer"
         },
         "scene_name": {
@@ -14862,6 +15157,7 @@
         },
         "channel_index": {
           "description": "Channel index (from get_scene_animations); the edit applies to the channel's sampler",
+          "minimum": 0,
           "type": "integer"
         },
         "mode": {
@@ -14891,10 +15187,12 @@
         },
         "channel_index": {
           "description": "Channel index (from get_scene_animations); the edit applies to the channel's sampler",
+          "minimum": 0,
           "type": "integer"
         },
         "key_index": {
           "description": "Keyframe index",
+          "minimum": 0,
           "type": "integer"
         },
         "component": {
@@ -14938,6 +15236,7 @@
         },
         "mesh_id": {
           "description": "Item id of the mesh's node (alternative to mesh_name)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -15487,6 +15786,7 @@
         },
         "skip_frames": {
           "description": "Frames to let pass before the activity starts (default 0)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -15504,6 +15804,7 @@
         },
         "skip_frames": {
           "description": "Frames to let pass before the activity starts (default 0)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -15590,6 +15891,7 @@
       "properties": {
         "parent_id": {
           "description": "Id of the prim the path starts below (0 or omitted: the scene root)",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -16124,10 +16426,12 @@
       "properties": {
         "first_row": {
           "description": "First row (display order) to report; default: the rows drawn last frame",
+          "minimum": 0,
           "type": "integer"
         },
         "row_count": {
           "description": "Number of rows to report from first_row (default 32, max 256)",
+          "minimum": 0,
           "type": "integer"
         }
       },
@@ -16207,10 +16511,12 @@
         },
         "id": {
           "description": "ImGui item id, as get_imgui_items reports it. Use instead of label.",
+          "minimum": 0,
           "type": "integer"
         },
         "index": {
           "description": "Which of several items sharing the label to report (default 0)",
+          "minimum": 0,
           "type": "integer"
         },
         "visible_only": {
@@ -16243,10 +16549,12 @@
         },
         "id": {
           "description": "ImGui item id, as get_imgui_items reports it. Use instead of label.",
+          "minimum": 0,
           "type": "integer"
         },
         "index": {
           "description": "Which of several items sharing the label to act on (default 0), numbered the way get_imgui_items numbers them",
+          "minimum": 0,
           "type": "integer"
         },
         "visible_only": {
@@ -16297,10 +16605,12 @@
         },
         "id": {
           "description": "ImGui item id, as get_imgui_items reports it. Use instead of label.",
+          "minimum": 0,
           "type": "integer"
         },
         "index": {
           "description": "Which of several items sharing the label to act on (default 0), numbered the way get_imgui_items numbers them",
+          "minimum": 0,
           "type": "integer"
         },
         "visible_only": {
@@ -16344,10 +16654,12 @@
         },
         "id": {
           "description": "ImGui item id, as get_imgui_items reports it. Use instead of label.",
+          "minimum": 0,
           "type": "integer"
         },
         "index": {
           "description": "Which of several items sharing the label to act on (default 0), numbered the way get_imgui_items numbers them",
+          "minimum": 0,
           "type": "integer"
         },
         "visible_only": {
@@ -16399,10 +16711,12 @@
         },
         "id": {
           "description": "ImGui item id, as get_imgui_items reports it. Use instead of label.",
+          "minimum": 0,
           "type": "integer"
         },
         "index": {
           "description": "Which of several items sharing the label to scroll to (default 0), counting clipped items too: the order get_imgui_items reports with visible_only false. Refused when that item shares its ImGui id with an earlier one.",
+          "minimum": 0,
           "type": "integer"
         },
         "align": {
@@ -16454,11 +16768,13 @@
         },
         "node_id": {
           "description": "Single target node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_ids": {
           "description": "Target node ids (mesh nodes)",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -16545,6 +16861,7 @@
       "properties": {
         "node_id": {
           "description": "Mesh node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -16569,6 +16886,7 @@
       "properties": {
         "node_id": {
           "description": "Mesh node id",
+          "minimum": 0,
           "type": "integer"
         },
         "node_name": {
@@ -16616,6 +16934,7 @@
       "properties": {
         "item_id": {
           "description": "Unique item id (from get_scene_items / the item tree)",
+          "minimum": 0,
           "type": "integer"
         },
         "item_name": {
@@ -16642,6 +16961,7 @@
         },
         "item_id": {
           "description": "Unique item id (from get_scene_items / the item tree)",
+          "minimum": 0,
           "type": "integer"
         },
         "item_name": {
@@ -16664,6 +16984,7 @@
       "properties": {
         "item_id": {
           "description": "Unique item id (any scene)",
+          "minimum": 0,
           "type": "integer"
         },
         "item_name": {
@@ -16683,6 +17004,7 @@
         },
         "reference_id": {
           "description": "For an object property: session id of the item to reference (alternative to value)",
+          "minimum": 0,
           "type": "integer"
         },
         "sub_object": {
@@ -16712,6 +17034,7 @@
         },
         "parent_id": {
           "description": "Id of the prim to create the style under (any prim: an Xform, a Mesh, a Scope, another resource, ...). Without parent_id / parent_name the style goes into its kind Scope of the scene",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -16729,6 +17052,7 @@
       "properties": {
         "item_id": {
           "description": "Unique item id (any scene)",
+          "minimum": 0,
           "type": "integer"
         },
         "item_name": {
@@ -16741,6 +17065,7 @@
         },
         "source_item_id": {
           "description": "Id of the item whose local values become the style",
+          "minimum": 0,
           "type": "integer"
         },
         "source_item_name": {
@@ -16759,6 +17084,7 @@
       "properties": {
         "item_id": {
           "description": "Unique item id (any scene)",
+          "minimum": 0,
           "type": "integer"
         },
         "item_name": {
@@ -16946,6 +17272,7 @@
         },
         "parent_id": {
           "description": "Id of the parent prim (default: the scene root)",
+          "minimum": 0,
           "type": "integer"
         },
         "parent_name": {
@@ -17052,6 +17379,7 @@
       "properties": {
         "curve_id": {
           "description": "Id of the curve prim",
+          "minimum": 0,
           "type": "integer"
         },
         "curve_name": {
@@ -17084,6 +17412,7 @@
         },
         "curve_id": {
           "description": "Id of the curve prim",
+          "minimum": 0,
           "type": "integer"
         },
         "curve_name": {
@@ -17156,6 +17485,7 @@
       "properties": {
         "curve_id": {
           "description": "Id of the curve prim",
+          "minimum": 0,
           "type": "integer"
         },
         "curve_name": {
@@ -17164,6 +17494,7 @@
         },
         "index": {
           "description": "Index of the control point",
+          "minimum": 0,
           "type": "integer"
         },
         "kind": {
@@ -17204,6 +17535,7 @@
         },
         "curve_id": {
           "description": "Id of the curve prim",
+          "minimum": 0,
           "type": "integer"
         },
         "curve_name": {
@@ -17287,6 +17619,7 @@
       "properties": {
         "curve_id": {
           "description": "Id of the curve prim",
+          "minimum": 0,
           "type": "integer"
         },
         "curve_name": {
@@ -17296,6 +17629,7 @@
         "indices": {
           "description": "Indices of the control points to remove",
           "items": {
+            "minimum": 0,
             "type": "integer"
           },
           "type": "array"
@@ -17327,6 +17661,7 @@
       "properties": {
         "curve_id": {
           "description": "Id of the curve prim",
+          "minimum": 0,
           "type": "integer"
         },
         "curve_name": {
@@ -17343,6 +17678,7 @@
             "properties": {
               "index": {
                 "description": "Index of the control point",
+                "minimum": 0,
                 "type": "integer"
               },
               "part": {
@@ -17381,6 +17717,7 @@
       "properties": {
         "curve_id": {
           "description": "Id of the curve prim",
+          "minimum": 0,
           "type": "integer"
         },
         "curve_name": {

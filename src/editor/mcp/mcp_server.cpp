@@ -807,6 +807,8 @@ auto Mcp_server::process_queued_requests() -> int
         try {
             result = dispatch_tool_call(req->tool_name, req->arguments);
             threw  = false;
+        } catch (const Argument_error& e) {
+            result = make_error_content(fmt::format("{}: {}", req->tool_name, e.what()));
         } catch (const std::exception& e) {
             log_mcp->error("MCP server: handler for '{}' threw: {}", req->tool_name, e.what());
             result = make_error_content(std::string{"Handler '"} + req->tool_name + "' threw an exception: " + e.what());
@@ -1907,6 +1909,8 @@ auto Mcp_server::action_batch(const json& args) -> std::string
             // An earlier call of this batch may have started a play.
             const std::string refusal = get_play_tool_refusal(tool, arguments);
             sub_result = refusal.empty() ? dispatch_tool_call(tool, arguments) : make_error_content(refusal);
+        } catch (const Argument_error& e) {
+            sub_result = make_error_content(fmt::format("{}: {}", tool, e.what()));
         } catch (const std::exception& e) {
             log_mcp->error("MCP server: batch handler for '{}' threw: {}", tool, e.what());
             sub_result = make_error_content(std::string{"Handler '"} + tool + "' threw an exception: " + e.what());
@@ -2008,10 +2012,10 @@ auto Mcp_server::action_set_ray_trace(const json& args) -> std::string
             config.downscale = std::clamp(args.value("downscale", 1.0f), 1.0f, 8.0f);
         }
         if (args.contains("max_rays")) {
-            config.max_rays = std::clamp(args.value("max_rays", 24), 1, 1024);
+            config.max_rays = std::clamp(get_integer(args, "max_rays", 24), 1, 1024);
         }
         if (args.contains("max_bounces")) {
-            config.max_bounces = std::clamp(args.value("max_bounces", 8), 0, 12);
+            config.max_bounces = std::clamp(get_integer(args, "max_bounces", 8), 0, 12);
         }
     }
     if (args.value("show_window", false) && (m_context.imgui_windows != nullptr)) {
@@ -2127,10 +2131,10 @@ auto Mcp_server::action_set_ddgi(const json& args) -> std::string
             config.volume_padding_m = std::max(0.0f, args.value("volume_padding_m", 1.0f));
         }
         if (args.contains("max_probes")) {
-            config.max_probes = std::clamp(args.value("max_probes", 4096), 8, 262144);
+            config.max_probes = std::clamp(get_integer(args, "max_probes", 4096), 8, 262144);
         }
         if (args.contains("rays_per_probe")) {
-            config.rays_per_probe = std::clamp(args.value("rays_per_probe", 128), 8, 1024);
+            config.rays_per_probe = std::clamp(get_integer(args, "rays_per_probe", 128), 8, 1024);
         }
         if (args.contains("hysteresis")) {
             config.hysteresis = std::clamp(args.value("hysteresis", 0.97f), 0.0f, 0.999f);
@@ -2369,19 +2373,19 @@ auto Mcp_server::action_set_radiance_cascades(const json& args) -> std::string
             config.volume_padding_m = std::max(0.0f, args.value("volume_padding_m", 1.0f));
         }
         if (args.contains("max_probes_cascade0")) {
-            config.max_probes_cascade0 = std::clamp(args.value("max_probes_cascade0", 65536), 8, 1048576);
+            config.max_probes_cascade0 = std::clamp(get_integer(args, "max_probes_cascade0", 65536), 8, 1048576);
         }
         if (args.contains("max_cascades")) {
-            config.max_cascades = std::clamp(args.value("max_cascades", 8), 1, c_max_radiance_cascades);
+            config.max_cascades = std::clamp(get_integer(args, "max_cascades", 8), 1, c_max_radiance_cascades);
         }
         if (args.contains("cascade0_tile_texels")) {
-            config.cascade0_tile_texels = std::clamp(args.value("cascade0_tile_texels", 4), 1, 64);
+            config.cascade0_tile_texels = std::clamp(get_integer(args, "cascade0_tile_texels", 4), 1, 64);
         }
         if (args.contains("interval_scale")) {
             config.interval_scale = std::clamp(args.value("interval_scale", 1.0f), 1.0f, 64.0f);
         }
         if (args.contains("texels_per_frame")) {
-            config.texels_per_frame = std::max(1, args.value("texels_per_frame", 65536));
+            config.texels_per_frame = std::max(1, get_integer(args, "texels_per_frame", 65536));
         }
         if (args.contains("hysteresis")) {
             config.hysteresis = std::clamp(args.value("hysteresis", 0.9f), 0.0f, 0.999f);
@@ -2397,7 +2401,7 @@ auto Mcp_server::action_set_radiance_cascades(const json& args) -> std::string
             config.merge_mode = parsed;
         }
         if (args.contains("debug_cascade_mask")) {
-            config.debug_cascade_mask = std::clamp(args.value("debug_cascade_mask", 0), 0, (1 << (Radiance_cascades_renderer::c_sky_mask_bit + 1)) - 1);
+            config.debug_cascade_mask = std::clamp(get_integer(args, "debug_cascade_mask", 0), 0, (1 << (Radiance_cascades_renderer::c_sky_mask_bit + 1)) - 1);
         }
         if (args.contains("direction_jitter")) {
             const json& value = args["direction_jitter"];
@@ -2424,7 +2428,7 @@ auto Mcp_server::action_set_radiance_cascades(const json& args) -> std::string
             config.debug_draw_probes = parsed;
         }
         if (args.contains("debug_draw_cascade")) {
-            config.debug_draw_cascade = std::clamp(args.value("debug_draw_cascade", 0), 0, c_max_radiance_cascades - 1);
+            config.debug_draw_cascade = std::clamp(get_integer(args, "debug_draw_cascade", 0), 0, c_max_radiance_cascades - 1);
         }
     }
     if (args.value("show_window", false)) {

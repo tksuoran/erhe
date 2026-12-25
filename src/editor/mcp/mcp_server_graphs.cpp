@@ -537,7 +537,7 @@ template <typename Tools>
     if (window == nullptr) {
         return make_error_content(error);
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
     if (node == nullptr) {
         return make_error_content("Node not found");
@@ -561,7 +561,7 @@ template <typename Tools>
     if (window == nullptr) {
         return make_error_content(error);
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
     if (node == nullptr) {
         return make_error_content("Node not found");
@@ -589,10 +589,10 @@ template <typename Tools>
     if (window == nullptr) {
         return make_error_content(error);
     }
-    const std::size_t source_node_id = args.value("source_node_id", std::size_t{0});
-    const std::size_t source_slot    = args.value("source_slot",    std::size_t{0});
-    const std::size_t sink_node_id   = args.value("sink_node_id",   std::size_t{0});
-    const std::size_t sink_slot      = args.value("sink_slot",      std::size_t{0});
+    const std::size_t source_node_id = get_integer(args, "source_node_id", std::size_t{0});
+    const std::size_t source_slot    = get_integer(args, "source_slot",    std::size_t{0});
+    const std::size_t sink_node_id   = get_integer(args, "sink_node_id",   std::size_t{0});
+    const std::size_t sink_slot      = get_integer(args, "sink_slot",      std::size_t{0});
 
     Geometry_graph_node* source_node = find_geometry_graph_node(window->get_nodes(), source_node_id);
     Geometry_graph_node* sink_node   = find_geometry_graph_node(window->get_nodes(), sink_node_id);
@@ -634,10 +634,10 @@ template <typename Tools>
     if (window == nullptr) {
         return make_error_content(error);
     }
-    const std::size_t source_node_id = args.value("source_node_id", std::size_t{0});
-    const std::size_t source_slot    = args.value("source_slot",    std::size_t{0});
-    const std::size_t sink_node_id   = args.value("sink_node_id",   std::size_t{0});
-    const std::size_t sink_slot      = args.value("sink_slot",      std::size_t{0});
+    const std::size_t source_node_id = get_integer(args, "source_node_id", std::size_t{0});
+    const std::size_t source_slot    = get_integer(args, "source_slot",    std::size_t{0});
+    const std::size_t sink_node_id   = get_integer(args, "sink_node_id",   std::size_t{0});
+    const std::size_t sink_slot      = get_integer(args, "sink_slot",      std::size_t{0});
 
     Geometry_graph_node* source_node = find_geometry_graph_node(window->get_nodes(), source_node_id);
     Geometry_graph_node* sink_node   = find_geometry_graph_node(window->get_nodes(), sink_node_id);
@@ -663,7 +663,7 @@ template <typename Tools>
     if (window == nullptr) {
         return make_error_content(error);
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
     if (node == nullptr) {
         return make_error_content("Node not found");
@@ -1072,7 +1072,7 @@ auto Mcp_server::action_geometry_graph_embed_group(const json& args) -> std::str
     if (window == nullptr) {
         return make_error_content("Geometry graph window not available");
     }
-    Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), args.value("node_id", std::size_t{0}));
+    Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), get_integer(args, "node_id", std::size_t{0}));
     if (node == nullptr) {
         return make_error_content("Node not found");
     }
@@ -1094,7 +1094,7 @@ auto Mcp_server::action_geometry_graph_group(const json& args) -> std::string
         return make_error_content("No target Graph Mesh - create one (create_graph_mesh) or set the target (set_geometry_graph_target) first");
     }
     const std::string                        action  = args.value("action", "");
-    const std::size_t                        node_id = args.value("node_id", std::size_t{0});
+    const std::size_t                        node_id = get_integer(args, "node_id", std::size_t{0});
     std::vector<std::shared_ptr<Group_node>> groups;
     window->get_entered_groups(groups);
     std::string refusal;
@@ -1204,7 +1204,7 @@ auto Mcp_server::action_geometry_graph_ungroup(const json& args) -> std::string
     if (window == nullptr) {
         return make_error_content("Geometry graph window not available");
     }
-    Geometry_graph_node* const node = find_geometry_graph_node(window->get_nodes(), args.value("node_id", std::size_t{0}));
+    Geometry_graph_node* const node = find_geometry_graph_node(window->get_nodes(), get_integer(args, "node_id", std::size_t{0}));
     if (node == nullptr) {
         return make_error_content("Node not found");
     }
@@ -1256,7 +1256,7 @@ auto Mcp_server::action_geometry_graph_set_display_flags(const json& args) -> st
     if (window->get_level()->get_group()) {
         return make_error_content("The display and ghost flags name nodes of the Graph Mesh, not of an entered group");
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     Geometry_graph_node* node = find_geometry_graph_node(window->get_nodes(), node_id);
     if (node == nullptr) {
         return make_error_content("Node not found");
@@ -1500,10 +1500,10 @@ auto Mcp_server::action_geometry_graph_set_link_mid_points(const json& args) -> 
     if (window == nullptr) {
         return make_error_content("Geometry graph window not available");
     }
-    const std::size_t source_node_id = args.value("source_node_id", std::size_t{0});
-    const std::size_t source_slot    = args.value("source_slot",    std::size_t{0});
-    const std::size_t sink_node_id   = args.value("sink_node_id",   std::size_t{0});
-    const std::size_t sink_slot      = args.value("sink_slot",      std::size_t{0});
+    const std::size_t source_node_id = get_integer(args, "source_node_id", std::size_t{0});
+    const std::size_t source_slot    = get_integer(args, "source_slot",    std::size_t{0});
+    const std::size_t sink_node_id   = get_integer(args, "sink_node_id",   std::size_t{0});
+    const std::size_t sink_slot      = get_integer(args, "sink_slot",      std::size_t{0});
 
     Geometry_graph_node* source_node = find_geometry_graph_node(window->get_nodes(), source_node_id);
     Geometry_graph_node* sink_node   = find_geometry_graph_node(window->get_nodes(), sink_node_id);
@@ -1553,10 +1553,10 @@ auto Mcp_server::action_geometry_graph_set_link_curve(const json& args) -> std::
     if (window == nullptr) {
         return make_error_content("Geometry graph window not available");
     }
-    const std::size_t source_node_id = args.value("source_node_id", std::size_t{0});
-    const std::size_t source_slot    = args.value("source_slot",    std::size_t{0});
-    const std::size_t sink_node_id   = args.value("sink_node_id",   std::size_t{0});
-    const std::size_t sink_slot      = args.value("sink_slot",      std::size_t{0});
+    const std::size_t source_node_id = get_integer(args, "source_node_id", std::size_t{0});
+    const std::size_t source_slot    = get_integer(args, "source_slot",    std::size_t{0});
+    const std::size_t sink_node_id   = get_integer(args, "sink_node_id",   std::size_t{0});
+    const std::size_t sink_slot      = get_integer(args, "sink_slot",      std::size_t{0});
 
     Geometry_graph_node* source_node = find_geometry_graph_node(window->get_nodes(), source_node_id);
     Geometry_graph_node* sink_node   = find_geometry_graph_node(window->get_nodes(), sink_node_id);
@@ -1694,7 +1694,7 @@ auto Mcp_server::action_geometry_graph_select_nodes(const json& args) -> std::st
             if (!value.is_number()) {
                 return make_error_content("'node_ids' entries must be node ids (integers)");
             }
-            const std::size_t node_id = value.get<std::size_t>();
+            const std::size_t node_id = to_integer<std::size_t>(value, "node_ids");
             if (find_geometry_graph_node(window->get_nodes(), node_id) == nullptr) {
                 return make_error_content("Node not found: " + std::to_string(node_id));
             }
@@ -1709,10 +1709,10 @@ auto Mcp_server::action_geometry_graph_select_nodes(const json& args) -> std::st
     std::size_t selected_link_count = 0;
     if (args.contains("link") && args["link"].is_object()) {
         const json&       link_args      = args["link"];
-        const std::size_t source_node_id = link_args.value("source_node_id", std::size_t{0});
-        const std::size_t source_slot    = link_args.value("source_slot",    std::size_t{0});
-        const std::size_t sink_node_id   = link_args.value("sink_node_id",   std::size_t{0});
-        const std::size_t sink_slot      = link_args.value("sink_slot",      std::size_t{0});
+        const std::size_t source_node_id = get_integer(link_args, "source_node_id", std::size_t{0});
+        const std::size_t source_slot    = get_integer(link_args, "source_slot",    std::size_t{0});
+        const std::size_t sink_node_id   = get_integer(link_args, "sink_node_id",   std::size_t{0});
+        const std::size_t sink_slot      = get_integer(link_args, "sink_slot",      std::size_t{0});
         Geometry_graph_node* source_node = find_geometry_graph_node(window->get_nodes(), source_node_id);
         Geometry_graph_node* sink_node   = find_geometry_graph_node(window->get_nodes(), sink_node_id);
         if ((source_node == nullptr) || (sink_node == nullptr)) {
@@ -2817,7 +2817,7 @@ auto Mcp_server::action_texture_graph_remove_node(const json& args) -> std::stri
     if (window == nullptr) {
         return make_error_content("Texture graph window not available");
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     Texture_graph_node* node = find_texture_graph_node(window->get_nodes(), node_id);
     if (node == nullptr) {
         return make_error_content("Node not found");
@@ -2836,7 +2836,7 @@ auto Mcp_server::action_texture_graph_set_parameter(const json& args) -> std::st
     if (window == nullptr) {
         return make_error_content("Texture graph window not available");
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     Texture_graph_node* node = find_texture_graph_node(window->get_nodes(), node_id);
     if (node == nullptr) {
         return make_error_content("Node not found");
@@ -2862,7 +2862,7 @@ auto Mcp_server::action_texture_graph_set_arity(const json& args) -> std::string
     if (window == nullptr) {
         return make_error_content("Texture graph window not available");
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     Texture_graph_node* node = find_texture_graph_node(window->get_nodes(), node_id);
     if (node == nullptr) {
         return make_error_content("Node not found");
@@ -2887,7 +2887,7 @@ auto Mcp_server::action_texture_graph_set_expression(const json& args) -> std::s
     if (window == nullptr) {
         return make_error_content("Texture graph window not available");
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     Texture_graph_node* node = find_texture_graph_node(window->get_nodes(), node_id);
     if (node == nullptr) {
         return make_error_content("Node not found");
@@ -2923,7 +2923,7 @@ auto Mcp_server::action_texture_graph_ungroup(const json& args) -> std::string
         return make_error_content("Missing integer 'node_id'");
     }
     std::vector<std::size_t> node_ids;
-    const std::string refusal = window->ungroup_node(args["node_id"].get<std::size_t>(), node_ids);
+    const std::string refusal = window->ungroup_node(to_integer<std::size_t>(args["node_id"], "node_id"), node_ids);
     if (!refusal.empty()) {
         return make_error_content(fmt::format("texture_graph_ungroup: refused: {}; nothing was changed", refusal));
     }
@@ -2938,10 +2938,10 @@ auto Mcp_server::action_texture_graph_connect(const json& args) -> std::string
     if (window == nullptr) {
         return make_error_content("Texture graph window not available");
     }
-    const std::size_t source_node_id = args.value("source_node_id", std::size_t{0});
-    const std::size_t source_slot    = args.value("source_slot",    std::size_t{0});
-    const std::size_t sink_node_id   = args.value("sink_node_id",   std::size_t{0});
-    const std::size_t sink_slot      = args.value("sink_slot",      std::size_t{0});
+    const std::size_t source_node_id = get_integer(args, "source_node_id", std::size_t{0});
+    const std::size_t source_slot    = get_integer(args, "source_slot",    std::size_t{0});
+    const std::size_t sink_node_id   = get_integer(args, "sink_node_id",   std::size_t{0});
+    const std::size_t sink_slot      = get_integer(args, "sink_slot",      std::size_t{0});
 
     Texture_graph_node* source_node = find_texture_graph_node(window->get_nodes(), source_node_id);
     Texture_graph_node* sink_node   = find_texture_graph_node(window->get_nodes(), sink_node_id);
@@ -2976,10 +2976,10 @@ auto Mcp_server::action_texture_graph_disconnect(const json& args) -> std::strin
     if (window == nullptr) {
         return make_error_content("Texture graph window not available");
     }
-    const std::size_t source_node_id = args.value("source_node_id", std::size_t{0});
-    const std::size_t source_slot    = args.value("source_slot",    std::size_t{0});
-    const std::size_t sink_node_id   = args.value("sink_node_id",   std::size_t{0});
-    const std::size_t sink_slot      = args.value("sink_slot",      std::size_t{0});
+    const std::size_t source_node_id = get_integer(args, "source_node_id", std::size_t{0});
+    const std::size_t source_slot    = get_integer(args, "source_slot",    std::size_t{0});
+    const std::size_t sink_node_id   = get_integer(args, "sink_node_id",   std::size_t{0});
+    const std::size_t sink_slot      = get_integer(args, "sink_slot",      std::size_t{0});
 
     Texture_graph_node* source_node = find_texture_graph_node(window->get_nodes(), source_node_id);
     Texture_graph_node* sink_node   = find_texture_graph_node(window->get_nodes(), sink_node_id);
@@ -3320,8 +3320,8 @@ auto Mcp_server::action_texture_graph_export_png(const json& args) -> std::strin
     if (m_context.graphics_device == nullptr) {
         return make_error_content("Graphics device not available");
     }
-    const std::size_t node_id     = args.value("node_id",     std::size_t{0});
-    const std::size_t output_slot = args.value("output_slot", std::size_t{0});
+    const std::size_t node_id     = get_integer(args, "node_id",     std::size_t{0});
+    const std::size_t output_slot = get_integer(args, "output_slot", std::size_t{0});
     int width  = 0;
     int height = 0;
     if (const std::string error = parse_texture_export_size(args, width, height); !error.empty()) {
@@ -3596,7 +3596,7 @@ auto Mcp_server::action_texture_graph_export_material(const json& args) -> std::
     if (m_context.graphics_device == nullptr) {
         return make_error_content("Graphics device not available");
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     int width  = 0;
     int height = 0;
     if (const std::string error = parse_texture_export_size(args, width, height); !error.empty()) {
@@ -3707,7 +3707,7 @@ auto Mcp_server::action_texture_graph_select_nodes(const json& args) -> std::str
             if (!value.is_number()) {
                 return make_error_content("'node_ids' entries must be node ids (integers)");
             }
-            const std::size_t node_id = value.get<std::size_t>();
+            const std::size_t node_id = to_integer<std::size_t>(value, "node_ids");
             if (find_texture_graph_node(window->get_nodes(), node_id) == nullptr) {
                 return make_error_content("Node not found: " + std::to_string(node_id));
             }
@@ -3810,7 +3810,7 @@ template <typename Window, typename FindNodeFn>
                 if (!value.is_number_integer()) {
                     return make_error_content(fmt::format("{}: 'node_ids' entries must be node ids (integers); nothing was copied", tool));
                 }
-                Graph_editor_node* const node = find_node(value.get<std::size_t>());
+                Graph_editor_node* const node = find_node(to_integer<std::size_t>(value, "node_ids"));
                 if (node == nullptr) {
                     return make_error_content(fmt::format("{}: node not found: {}; nothing was copied", tool, value.get<std::size_t>()));
                 }
@@ -3898,7 +3898,7 @@ auto Mcp_server::action_open_schematic_window(const json& args) -> std::string
             m_context.schematic_window->open(scene_root);
             return make_json_content({{"opened", true}}).dump();
         }
-        const std::size_t                        id   = args.value("scene_node_id", std::size_t{0});
+        const std::size_t                        id   = get_integer(args, "scene_node_id", std::size_t{0});
         const std::shared_ptr<erhe::scene::Node> node = std::dynamic_pointer_cast<erhe::scene::Node>(find_item_in_scene_by_id(*scene_root, id));
         if (!node) {
             return make_error_content("Scene node not found: " + std::to_string(id));
@@ -3925,10 +3925,10 @@ auto Mcp_server::action_schematic_select_nodes(const json& args) -> std::string
     }
     std::vector<std::size_t> node_ids;
     for (const json& value : args.value("node_ids", json::array())) {
-        if (!value.is_number_integer() || !window->find_graph_editor_node(value.get<std::size_t>())) {
+        if (!value.is_number_integer() || !window->find_graph_editor_node(to_integer<std::size_t>(value, "node_ids"))) {
             return make_error_content("Node not found: " + value.dump());
         }
-        node_ids.push_back(value.get<std::size_t>());
+        node_ids.push_back(to_integer<std::size_t>(value, "node_ids"));
     }
     window->select_nodes(node_ids);
     return make_json_content({{"selected_count", node_ids.size()}}).dump();
@@ -3980,7 +3980,7 @@ auto Mcp_server::action_texture_graph_set_node_layout(const json& args) -> std::
     if (window == nullptr) {
         return make_error_content("Texture graph window not available");
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     Texture_graph_node* node = find_texture_graph_node(window->get_nodes(), node_id);
     if (node == nullptr) {
         return make_error_content("Node not found");
@@ -3997,7 +3997,7 @@ auto Mcp_server::action_texture_graph_group_asset(const json& args) -> std::stri
     // The same window functions the toolbar, the parameter panel and the node context menu call.
     const std::string action    = args.value("action", std::string{"status"});
     const std::string path      = args.value("path", std::string{});
-    const std::size_t node_id   = args.value("node_id", std::size_t{0});
+    const std::size_t node_id   = get_integer(args, "node_id", std::size_t{0});
     const std::string parameter = args.value("parameter", std::string{});
     const std::string into      = args.value("into", std::string{});
     std::string error;
@@ -4016,7 +4016,7 @@ auto Mcp_server::action_texture_graph_group_asset(const json& args) -> std::stri
     } else if (action == "new_configuration_parameter") {
         error = window->new_configuration_parameter();
     } else if (action == "add_configuration_value") {
-        error = window->add_configuration_value(node_id, parameter, into, args.value("configuration", std::size_t{0}));
+        error = window->add_configuration_value(node_id, parameter, into, get_integer(args, "configuration", std::size_t{0}));
     } else if (action != "status") {
         error = "unknown action '" + action + "'";
     }

@@ -116,7 +116,7 @@ auto Mcp_server::action_create_skin(const json& args) -> std::string
         const std::shared_ptr<erhe::Hierarchy> mesh_prim = find_prim_in_scene(*sr, part_json, "node_id", "node_name");
         if (!mesh_prim) {
             return make_error_content(
-                "create_skin part node not found: " + std::to_string(part_json.value("node_id", std::size_t{0}))
+                "create_skin part node not found: " + std::to_string(get_integer(part_json, "node_id", std::size_t{0}))
             );
         }
         const std::shared_ptr<erhe::scene::Mesh> mesh = get_skinnable_mesh(mesh_prim);
@@ -144,7 +144,7 @@ auto Mcp_server::action_create_skin(const json& args) -> std::string
         const std::shared_ptr<erhe::Hierarchy> joint_prim = find_prim_in_scene(*sr, joint_args, "node_id", "joint_node_name");
         if (!joint_prim) {
             return make_error_content(
-                "create_skin joint node not found: " + std::to_string(part_json.value("joint_node_id", std::size_t{0}))
+                "create_skin joint node not found: " + std::to_string(get_integer(part_json, "joint_node_id", std::size_t{0}))
             );
         }
         const std::shared_ptr<erhe::scene::Node> joint = std::dynamic_pointer_cast<erhe::scene::Node>(joint_prim);

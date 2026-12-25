@@ -866,7 +866,7 @@ auto Mcp_server::action_inject_input_events(const nlohmann::json& args) -> std::
                 break;
             }
             case erhe::window::Input_event_type::cursor_enter_event: {
-                event.u.cursor_enter_event.entered = entry.value("entered", 1);
+                event.u.cursor_enter_event.entered = get_integer(entry, "entered", 1);
                 break;
             }
             case erhe::window::Input_event_type::mouse_move_event: {
@@ -912,15 +912,15 @@ auto Mcp_server::action_inject_input_events(const nlohmann::json& args) -> std::
                 break;
             }
             case erhe::window::Input_event_type::controller_axis_event: {
-                event.u.controller_axis_event.controller    = entry.value("controller", 0);
-                event.u.controller_axis_event.axis          = entry.value("axis", 0);
+                event.u.controller_axis_event.controller    = get_integer(entry, "controller", 0);
+                event.u.controller_axis_event.axis          = get_integer(entry, "axis", 0);
                 event.u.controller_axis_event.value         = entry.value("value", 0.0f);
                 event.u.controller_axis_event.modifier_mask = builder.get_modifier_mask();
                 break;
             }
             case erhe::window::Input_event_type::controller_button_event: {
-                event.u.controller_button_event.controller    = entry.value("controller", 0);
-                event.u.controller_button_event.button        = entry.value("button", 0);
+                event.u.controller_button_event.controller    = get_integer(entry, "controller", 0);
+                event.u.controller_button_event.button        = get_integer(entry, "button", 0);
                 event.u.controller_button_event.value         = entry.value("value", true);
                 event.u.controller_button_event.modifier_mask = builder.get_modifier_mask();
                 break;
@@ -1999,7 +1999,7 @@ auto Mcp_server::query_imgui_items(const nlohmann::json& args) -> std::string
     const bool        visible_only  = args.value("visible_only",   true);
     // A frame of the editor submits thousands of items, so a query reports a
     // page of them and the total it matched.
-    const int limit = args.value("limit", 200);
+    const int limit = get_integer(args, "limit", 200);
     if (limit < 1) {
         return make_error_content("limit must be at least 1");
     }
@@ -2082,7 +2082,7 @@ public:
     }
     out_selector.window       = args.value("window", std::string{});
     out_selector.has_index    = args.contains("index");
-    out_selector.index        = args.value("index", 0);
+    out_selector.index        = get_integer(args, "index", 0);
     out_selector.visible_only = args.value("visible_only", true);
     return true;
 }
@@ -2671,7 +2671,7 @@ auto Mcp_server::collect_imgui_annotations(erhe::imgui::Imgui_host& host, const 
     const std::string window_filter = args.value("annotate_window", std::string{});
     // A frame submits thousands of items and numbered boxes stop being legible
     // long before that, so an unfiltered annotation stops at this many.
-    const int limit = args.value("annotate_limit", 60);
+    const int limit = get_integer(args, "annotate_limit", 60);
 
     nlohmann::json table = nlohmann::json::array();
     if (context == nullptr) {
@@ -2853,8 +2853,8 @@ auto Mcp_server::query_geometry_spreadsheet(const nlohmann::json& args) -> std::
     std::size_t first = 0;
     std::size_t last  = 0;
     if (args.contains("first_row") || args.contains("row_count")) {
-        first = std::min(args.value("first_row", std::size_t{0}), row_count);
-        last  = std::min(first + args.value("row_count", std::size_t{32}), row_count);
+        first = std::min(get_integer(args, "first_row", std::size_t{0}), row_count);
+        last  = std::min(first + get_integer(args, "row_count", std::size_t{32}), row_count);
     } else if (drawn.range_count > 0) {
         first = std::min(drawn.ranges[0].first, row_count);
         last  = std::min(drawn.ranges[drawn.range_count - 1].last, row_count);

@@ -84,7 +84,7 @@ auto Mcp_server::action_wake_physics_bodies(const json& args) -> std::string
             return r.dump();
         }
         for (const auto& id : ids) {
-            id_filter.insert(id.get<std::size_t>());
+            id_filter.insert(to_integer<std::size_t>(id, "node_ids"));
         }
     }
     std::shared_ptr<erhe::scene::Node> subtree_root{};
@@ -529,7 +529,7 @@ auto Mcp_server::action_edit_joint(const json& args) -> std::string
     if (joints.empty()) {
         return make_error_content("Node has no joint: " + node->get_name());
     }
-    const std::size_t joint_index = args.value("joint_index", std::size_t{0});
+    const std::size_t joint_index = get_integer(args, "joint_index", std::size_t{0});
     if (joint_index >= joints.size()) {
         return make_error_content("joint_index out of range: node has " + std::to_string(joints.size()) + " joint(s)");
     }

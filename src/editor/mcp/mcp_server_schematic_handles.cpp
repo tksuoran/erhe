@@ -140,7 +140,7 @@ auto Mcp_server::action_schematic_drag_handle(const json& args) -> std::string
     if (schematic == nullptr) {
         return make_error_content("Scene not found: " + args.value("scene_name", ""));
     }
-    const std::size_t node_id = args.value("node_id", std::size_t{0});
+    const std::size_t node_id = get_integer(args, "node_id", std::size_t{0});
     const auto        i       = std::ranges::find_if(schematic->get_handles(), [node_id](const auto& handle) { return handle->get_id() == node_id; });
     if (i == schematic->get_handles().end()) {
         return refuse("no handle node " + std::to_string(node_id) + " (schematic_get_handles)");

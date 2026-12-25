@@ -464,7 +464,7 @@ auto Mcp_server::action_set_inventory_slot(const json& args) -> std::string
     if (!args.contains("item_id") || !args["item_id"].is_number_integer()) {
         return make_error_content("Missing required 'item_id' (or pass 'clear': true, 'kit_item' or 'tool')");
     }
-    const std::size_t item_id = static_cast<std::size_t>(args["item_id"].get<std::int64_t>());
+    const std::size_t item_id = to_integer<std::size_t>(args["item_id"], "item_id");
     const std::shared_ptr<erhe::Item_base> item = m_context.asset_manager->find_loaded_by_id(item_id);
     if (!item) {
         return make_error_content(fmt::format("No manager-known asset with item id {}", item_id));
@@ -558,7 +558,7 @@ auto find_verb_material(
 {
     const std::shared_ptr<Content_library> library = scene_root.get_content_library();
     if (args.contains("material_id")) {
-        const std::size_t material_id = args.value("material_id", std::size_t{0});
+        const std::size_t material_id = get_integer(args, "material_id", std::size_t{0});
         if (library) {
             std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{library->mutex};
             for (const std::shared_ptr<erhe::primitive::Material>& material : library->get_all<erhe::primitive::Material>()) {
