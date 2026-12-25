@@ -472,6 +472,44 @@ def group_save_open(e):
         ))
 
 
+def group_copies(e):
+    print("\n[numeric] a paste and the next brush instance after an edit")
+    edit  = {"facets": [0], "normal": [0.0, 0.6, 0.8]}
+    names = iter(range(100))
+
+    def paste():
+        before = {n["id"] for n in e.scene_call("get_scene_nodes")["nodes"]}
+        e.scene_call("clipboard_paste")
+        e.settle()
+        return next(n["name"] for n in e.scene_call("get_scene_nodes")["nodes"] if (n["id"] not in before) and n["name"].startswith(BOX))
+
+    def place():
+        name = f"nn_placed_{next(names)}"
+        e.scene_call("place_brush", {"brush_name": SPHERE, "name": name, "position": [9.0, 0.0, 0.0]})
+        e.settle()
+        return e.gpu_copies(name)
+
+    start, stored = e.gpu_copies(BOX), e.attributes(BOX)
+    e.scene_call("clipboard_copy_nodes", {"node_ids": [e.frames(BOX, corners=[0])["node_id"]]})
+    e.scene_call("set_mesh_corner_frames", dict(edit, node_name=BOX))
+    e.settle()
+    pasted = paste()
+    check_true("Fork: a paste gives what was copied, the edited mesh keeps its edit", not changed_by_copy(start, e.gpu_copies(pasted)) and (e.attributes(pasted) == stored) and bool(changed_by_copy(start, e.gpu_copies(BOX))) and (e.attributes(BOX) != stored), f"{pasted} {changed_by_copy(start, e.gpu_copies(pasted))}"[:300])
+
+    e.call("set_transform_mode", {"geometry_edit_mode": "shared"})
+    before = place()
+    e.scene_call("set_mesh_corner_frames", dict(edit, node_name=SPHERE))
+    e.settle()
+    edited, twin = e.gpu_copies(SPHERE), e.gpu_copies(TWIN)
+    placed = place()
+    check_true("Shared: the next instance of the brush shows the edit as the others do", bool(changed_by_copy(before, edited)) and not changed_by_copy(edited, twin) and not changed_by_copy(edited, placed), str(changed_by_copy(edited, placed))[:300])
+    e.undo()  # the placing
+    e.undo()
+    after = place()
+    check_true("Shared: after the undo it is as before", not changed_by_copy(before, after), str(changed_by_copy(before, after))[:300])
+    e.call("set_transform_mode", {"geometry_edit_mode": "fork"})
+
+
 def run_numeric(e):
     before = e.scene_names()
     e.call("create_scene")
@@ -488,6 +526,7 @@ def run_numeric(e):
     group_queued(e)
     e.call("set_transform_mode", {"geometry_edit_mode": "fork"})
     group_refusals(e)
+    group_copies(e)
     group_save_open(e)
 
 
@@ -5270,6 +5309,62 @@ def rows_meshes(e, rows, box):
     check_true("one undo restores both", not start.differences(Frame_state(e, nodes)))
 
 
+def rows_mixed_items(e, rows):
+    print("\n[properties] the first item's own value typed into a mixed row of several items")
+    e.call("clear_mesh_component_selection")
+    e.call("set_mesh_component_mode", {"mode": "object"})
+    ids = {node: e.frames(node, corners=[0])["node_id"] for node in (ROW_BOX, ROW_BOX2)}
+    for item, position in zip(ids.values(), ([1.0, 900.0, 3.0], [5.0, 901.0, 4.0])):
+        e.scene_call("set_node_transform", {"node_id": item, "translation": position})
+    e.scene_call("select_items", {"ids": list(ids.values())})
+
+    def positions():
+        nodes = {n["id"]: n.get("position") for n in e.scene_call("get_scene_nodes")["nodes"]}
+        return [nodes[i] for i in ids.values()]
+
+    def type_into(label, text, *keys):
+        item = rows.item(label)
+        e.call("imgui_scroll_to_item", {"window": PROPERTIES, "id": item["id"]})
+        e.call("imgui_click", {"window": PROPERTIES, "id": item["id"], "modifiers": ["ctrl"]})
+        e.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+        e.call("type_text", {"text": text})
+        for key in keys:
+            e.call("key_press", {"key": key})
+        e.settle()
+
+    if rows.item("* Translation.x") is None:
+        header = rows.item("Local Transform")
+        e.call("imgui_scroll_to_item", {"window": PROPERTIES, "id": header["id"]})
+        e.call("imgui_click", {"window": PROPERTIES, "id": header["id"]})
+    start, entries = positions(), e.undo_entries()
+    # Which box the row takes as the first is not known here: either value has to reach both.
+    for x in (start[0][0], start[1][0]):
+        for keys in (("enter",), ("tab", "enter")):
+            type_into("* Translation.x", f"{x:g}", *keys)
+            after = positions()
+            check_true(f"vector {x:g}, {' '.join(keys)}: both items take it, the other components stay", after == [[x] + p[1:] for p in start], f"{start} then {after}")
+            check_true("one undo entry", len(e.undo_entries()) == len(entries) + 1, str(e.undo_entries()[len(entries):]))
+            e.undo()
+            check_true("undo is exact", (positions() == start) and (e.undo_entries() == entries), str(positions()))
+        type_into("* Translation.x", f"{x:g}", "escape")
+        check_true("Escape changes nothing", (positions() == start) and (e.undo_entries() == entries), f"{positions()} {e.undo_entries()[len(entries):]}")
+
+    lights = [n["id"] for n in e.scene_call("get_scene_nodes")["nodes"] if n["name"].startswith("Directional light")][:2]
+    def intensities():
+        return [next(p["value"] for p in e.call("get_item_properties", {"item_id": i})["properties"] if p["name"] == "intensity") for i in lights]
+    e.scene_call("select_items", {"ids": lights})
+    type_into("Intensity", "3", "enter")
+    e.call("set_item_property", {"item_id": lights[1], "property": "intensity", "value": 7.0})
+    e.settle()
+    before, entries = intensities(), e.undo_entries()
+    e.scene_call("select_items", {"ids": lights})
+    for value in before:  # which light is the first is not known here: either value has to reach both
+        type_into("* Intensity" if rows.item("* Intensity") else "Intensity", f"{float(value):g}", "enter")
+        check_true(f"scalar {value}: both lights take it, one undo entry", (intensities() == [value, value]) and (len(e.undo_entries()) == len(entries) + 1), f"{before} then {intensities()}, {e.undo_entries()[len(entries):]}")
+        e.undo()
+    e.scene_call("select_items", {"ids": []})
+
+
 def rows_fork(e, rows):
     print("\n[properties] a brush instance in Fork mode")
     e.call("clear_mesh_component_selection")
@@ -5306,6 +5401,7 @@ def run_properties(e):
     e.scene_call("set_node_transform", {"node_name": ROW_BOX, "translation": [0.0, 900.0, 0.0], "rotation_xyzw": [0.0, 0.0, 0.0, 1.0]})
     rows_meshes(e, rows, box)
     rows_fork(e, rows)
+    rows_mixed_items(e, rows)
     select(e, ROW_BOX, "face", {0})
     path = os.path.join(OUTPUT, "selected_elements.png")
     e.call("wait_frames", {"frames": 3})

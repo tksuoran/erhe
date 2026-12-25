@@ -317,6 +317,22 @@ auto Brush::uses_geometry(const erhe::geometry::Geometry& geometry) const -> boo
         });
 }
 
+void Brush::replace_primitive(const std::shared_ptr<erhe::primitive::Primitive>& rebuilt)
+{
+    const erhe::geometry::Geometry* const geometry = rebuilt->render_shape->get_geometry_const().get();
+    const auto replace = [&rebuilt, geometry](std::shared_ptr<erhe::primitive::Primitive>& primitive) {
+        if (primitive && primitive->render_shape && (primitive->render_shape->get_geometry_const().get() == geometry)) {
+            primitive = rebuilt;
+        }
+    };
+    replace(m_primitive);
+    std::for_each(m_part_primitives.begin(), m_part_primitives.end(), replace);
+    for (Scaled& scaled : m_scaled_entries) {
+        replace(scaled.primitive);
+        std::for_each(scaled.part_primitives.begin(), scaled.part_primitives.end(), replace);
+    }
+}
+
 auto Brush::get_part_count() const -> std::size_t
 {
     return std::max<std::size_t>(1, m_data.part_geometries.size());

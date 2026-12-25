@@ -2,6 +2,10 @@
 
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
+#include "app_scenes.hpp"
+#include "brushes/brush.hpp"
+#include "brushes/brush_placement.hpp"
+#include "content_library/content_library.hpp"
 #include "scene/scene_root.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -35,6 +39,29 @@ void swap_mesh_primitives(
     mesh->set_primitives(primitives);
     scene_root->end_mesh_rt_update(mesh);
 }
+
+namespace {
+
+// The brushes that hold the primitive's geometry give their next instances the primitive.
+void replace_brush_primitive(App_context& context, const erhe::scene::Mesh& mesh, const std::shared_ptr<erhe::primitive::Primitive>& primitive)
+{
+    // A kit brush is in no library: its pieces name it.
+    const std::optional<Brush_placement_data> placement = read_brush_placement(mesh);
+    if (placement.has_value() && placement.value().brush) {
+        placement.value().brush->replace_primitive(primitive);
+    }
+    for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
+        const std::shared_ptr<Content_library> library = scene_root->get_content_library();
+        if (!library) {
+            continue;
+        }
+        for (const std::shared_ptr<Brush>& brush : library->get_all<Brush>()) {
+            brush->replace_primitive(primitive);
+        }
+    }
+}
+
+} // anonymous namespace
 
 void share_rebuilt_primitive(
     App_context&                                       context,
@@ -80,6 +107,7 @@ void share_rebuilt_primitive(
             }
         }
         swap_mesh_primitives(referer, new_primitives);
+        replace_brush_primitive(context, *referer, new_primitive);
         if (after_swap) {
             after_swap(*referer);
         }
@@ -125,6 +153,11 @@ void restore_mesh_primitives(
     for (std::size_t i = 0, end = retained.size(); i < end; ++i) {
         const Retained_mesh_primitives& entry = retained[i];
         swap_mesh_primitives(entry.mesh, entry.primitives);
+        for (const erhe::scene::Mesh_primitive& mesh_primitive : entry.primitives) {
+            if (mesh_primitive.primitive && mesh_primitive.primitive->render_shape && mesh_primitive.primitive->render_shape->get_geometry_const()) {
+                replace_brush_primitive(context, *entry.mesh, mesh_primitive.primitive);
+            }
+        }
         if (after_swap) {
             after_swap(*entry.mesh, i);
         }

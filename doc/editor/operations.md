@@ -269,17 +269,20 @@ is the only user of its Geometry. The other users are
 - a brush of any open scene's content library, by its own geometry, its parts or a scale
   it has made (`Brush::uses_geometry()`, which builds nothing);
 - the brush the mesh is an instance of, which covers level kit brushes: they are in no
-  library.
+  library;
+- the clipboard, by a mesh a paste would copy (`Clipboard::uses_geometry()`).
 
 In Fork mode an edit of the components of such a mesh - move, extrude, slide, inset,
 bevel, weld, frames - copies the Geometry for that mesh first (`make_geometry_fork()`),
 so the brush and the next instances of it keep their shape, also when the mesh is the
 brush's only instance. In Shared mode the edit is in place and every mesh with the
-Geometry shows it. The copy has the same elements, and the component selection goes along
+Geometry shows it, and so do the next instances of a brush that holds the Geometry
+(`Brush::replace_primitive()`); scales of the brush made before, its volume and its
+collision shape keep the old form. The copy has the same elements, and the component selection goes along
 with the fork, its undo and its redo (`Fork_content::same_elements`).
 
-The clipboard is no user: it shares the primitive of the meshes it copied, so an edit in
-place changes what a paste gives. The meshes of a prefab instance are locked against edits.
+In Fork mode a paste gives what was copied. In Shared mode the copy in the clipboard
+shares the edit. The meshes of a prefab instance are locked against edits.
 
 A vertex move is made for the Geometry the mesh has when it is queued. Queued in the same
 frame after an edit that forks, it is refused.

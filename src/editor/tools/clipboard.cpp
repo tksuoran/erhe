@@ -30,6 +30,7 @@
 #include "erhe_graphics/texture.hpp"
 #include "erhe_item/typed.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_primitive/primitive.hpp"
 #include "erhe_math/math_util.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
@@ -38,6 +39,7 @@
 #include "erhe_profile//profile.hpp"
 
 #include <algorithm>
+#include <functional>
 
 namespace editor {
 
@@ -519,6 +521,27 @@ auto Clipboard::get_property_contents() const -> const erhe::property::Property_
 auto Clipboard::has_property_contents() const -> bool
 {
     return !m_property_contents.empty();
+}
+
+auto Clipboard::uses_geometry(const erhe::geometry::Geometry& geometry) const -> bool
+{
+    const std::function<bool(const erhe::Item_base*)> is_user = [&is_user, &geometry](const erhe::Item_base* const item) -> bool {
+        const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(item);
+        if (mesh != nullptr) {
+            for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh->get_primitives()) {
+                const std::shared_ptr<erhe::primitive::Primitive>& primitive = mesh_primitive.primitive;
+                if (primitive && primitive->render_shape && (primitive->render_shape->get_geometry_const().get() == &geometry)) {
+                    return true;
+                }
+            }
+        }
+        const erhe::Hierarchy* const hierarchy = dynamic_cast<const erhe::Hierarchy*>(item);
+        return (hierarchy != nullptr) && std::any_of(
+            hierarchy->get_children().begin(), hierarchy->get_children().end(),
+            [&is_user](const std::shared_ptr<erhe::Hierarchy>& child) { return is_user(child.get()); }
+        );
+    };
+    return std::any_of(m_contents.begin(), m_contents.end(), [&is_user](const std::shared_ptr<erhe::Item_base>& item) { return is_user(item.get()); });
 }
 
 auto Clipboard::get_contents() -> const std::vector<std::shared_ptr<erhe::Item_base>>&

@@ -22,6 +22,9 @@ namespace erhe {
 namespace erhe::commands {
     class Commands;
 }
+namespace erhe::geometry {
+    class Geometry;
+}
 
 namespace editor {
 
@@ -71,6 +74,7 @@ public:
     // The contents become snapshots of the items, with the schematic links into the kit pieces among them.
     void copy_items(const std::vector<std::shared_ptr<erhe::Item_base>>& items);
     auto get_contents() -> const std::vector<std::shared_ptr<erhe::Item_base>>&;
+    [[nodiscard]] auto uses_geometry(const erhe::geometry::Geometry& geometry) const -> bool; // by a mesh a paste would copy
     void clear       (); // the item contents and the property contents, whose values can hold items too
 
     // Copy / Paste Properties (doc/erhe/property_system.md D12): a bag of

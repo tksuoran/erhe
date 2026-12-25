@@ -9,6 +9,7 @@
 #include "operations/mesh_primitive_swap.hpp"
 #include "operations/set_geometry_attribute_operation.hpp"
 #include "scene/scene_root.hpp"
+#include "tools/clipboard.hpp"
 #include "tools/mesh_component_selection.hpp"
 
 #include "erhe_geometry/geometry.hpp"
@@ -64,6 +65,9 @@ auto is_geometry_shared(App_context& context, const erhe::scene::Mesh& mesh, con
     // A kit brush is in no library: its pieces name it.
     const std::optional<Brush_placement_data> placement = read_brush_placement(mesh);
     if (placement.has_value() && placement.value().brush && placement.value().brush->uses_geometry(geometry)) {
+        return true;
+    }
+    if ((context.clipboard != nullptr) && context.clipboard->uses_geometry(geometry)) {
         return true;
     }
     const std::vector<std::shared_ptr<Scene_root>>& scene_roots = context.app_scenes->get_scene_roots();

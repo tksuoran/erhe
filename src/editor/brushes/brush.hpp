@@ -147,6 +147,8 @@ public:
     [[nodiscard]] auto find_scaled               (const std::shared_ptr<erhe::primitive::Primitive>& primitive) const -> const Scaled*;
     // Whether the brush or a scaled copy of it that is made holds the geometry; prepares and builds nothing.
     [[nodiscard]] auto uses_geometry             (const erhe::geometry::Geometry& geometry) const -> bool;
+    // The next instances get this rebuild in place of what the brush has built of the same geometry.
+    void               replace_primitive         (const std::shared_ptr<erhe::primitive::Primitive>& rebuilt);
     [[nodiscard]] auto make_instance             (const Instance_create_info& instance_create_info) -> std::shared_ptr<erhe::scene::Node>;
     [[nodiscard]] auto get_bounding_box          () -> erhe::math::Aabb;
     // The mesh primitives an instance gets; at least 1.
