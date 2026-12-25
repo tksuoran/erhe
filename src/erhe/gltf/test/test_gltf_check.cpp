@@ -34,6 +34,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -393,10 +394,16 @@ namespace {
 
 TEST(Gltf_check, a_deep_node_tree_is_refused_by_parse_and_scan)
 {
-    const Loaded deepest{make_chain(256), Binary{}};
-    EXPECT_TRUE(deepest.data.errors.empty());
-    EXPECT_EQ(deepest.data.nodes.size(), 256u);
-    EXPECT_TRUE(deepest.scan.errors.empty());
+    // A thread of its own, as in the editor: its stack is smaller than that of the test program.
+    std::thread thread{
+        []() {
+            const Loaded deepest{make_chain(256), Binary{}};
+            EXPECT_TRUE(deepest.data.errors.empty());
+            EXPECT_EQ(deepest.data.nodes.size(), 256u);
+            EXPECT_TRUE(deepest.scan.errors.empty());
+        }
+    };
+    thread.join();
 
     const Loaded too_deep{make_chain(257), Binary{}};
     ASSERT_EQ(too_deep.data.errors.size(), 1u);

@@ -610,7 +610,9 @@ takes a `Layer_materials` (`std::array` of eight `shared_ptr<Material>`, an
 empty entry allowed, none of them the material itself), `get_layer_materials()`
 reads it and `has_layer_materials()` is true when an entry is set. The list is
 runtime state, not a registered property: it is not serialized, styled or
-shown in the Properties window, and a copy of the material carries it. A
+shown in the Properties window, and a copy of the material carries it. The
+list owns its materials: materials that list each other stay alive until one
+of the lists is cleared. A
 change advances the change serial, so the material set rewrites the records
 and the draw lists re-derive the material's variant identity.
 

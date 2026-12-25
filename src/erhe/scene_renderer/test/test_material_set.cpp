@@ -452,8 +452,8 @@ TEST(Material_set, a_layer_in_the_library_keeps_its_slot_after_the_layered_mater
     EXPECT_EQ(set.get_slot(grass.get()), grass_slot);
 }
 
-// Two materials that list each other free when the last outside reference goes.
-TEST(Material_set, a_cycle_of_layer_lists_frees)
+// The slots of two materials that list each other free when the last outside reference goes.
+TEST(Material_set, a_cycle_of_layer_lists_frees_its_slots)
 {
     Material_set set;
     const std::shared_ptr<Material> a = make_material("a");
@@ -472,4 +472,5 @@ TEST(Material_set, a_cycle_of_layer_lists_frees)
     set.release(b.get());
     set.sync_layer_materials();
     EXPECT_EQ(set.get_live_count(), 0u);
+    b->set_layer_materials({}); // the list owns its materials: a cycle has to be taken apart
 }

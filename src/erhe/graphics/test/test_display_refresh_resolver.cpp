@@ -256,6 +256,17 @@ TEST(Display_refresh_resolver, window_display_change_drops_the_calibration_resul
     EXPECT_EQ(r.resolved_source, Display_refresh_source::vulkan_timing);
 }
 
+TEST(Display_refresh_resolver, a_period_that_agrees_keeps_the_calibration_result)
+{
+    Resolver_fixture f;
+    f.resolver.set_window_period(period_120_hz, "Dell", 2);
+    f.resolver.set_vulkan_timing(ns_240_hz, ns_240_hz);
+    f.calibrate(0.002, period_120_hz);
+    ASSERT_TRUE(f.resolver.get_report().calibration_verified);
+    f.resolver.set_window_period(1.0 / 119.88, "Dell", 2);
+    EXPECT_TRUE(f.resolver.get_report().calibration_verified);
+}
+
 TEST(Display_refresh_resolver, override_policy_wins_over_everything)
 {
     Resolver_fixture f;
