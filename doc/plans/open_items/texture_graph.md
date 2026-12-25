@@ -51,10 +51,10 @@ model.
   `scripts/texture_graph_reference/` are recorded on Metal. The hashes are
   Material Maker's text (`doc/erhe/texgen.md`), whose result depends on the
   driver, so seeded nodes differ from them on other drivers. The user
-  handles the cross-driver references separately (2026-12-11). With the
-  `generators.json` of 2026-12-24 all 15 generators pass on Metal, and on
-  NVIDIA 12 of them miss check 5, `shard_fbm` by one block. On Linux the
-  whole sweep fails 283 of 1473 checks (2026-12-14), 254 of them check 5.
+  handles the cross-driver references separately (2026-12-11). On Metal all
+  1469 checks pass. On NVIDIA 12 of the 15 generators miss check 5,
+  `shard_fbm` by one block; the Linux sweep of 2026-12-14 (283 of 1473 checks
+  fail, 254 of them check 5) ran against older references.
 
 ## Needs the user
 
