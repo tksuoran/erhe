@@ -307,9 +307,9 @@ TEST_F(Multi_copy_test, write_larger_than_the_current_copy_grows_the_buffer)
     erhe::graphics::Multi_copy_buffer buffer{device(), make_create_info(3)};
     write_value(buffer, 30u);
     ASSERT_EQ(buffer.get_allocation_count(), 1u);
-    const std::size_t small = buffer.get_copy_byte_count();
+    const std::size_t small_bytes = buffer.get_copy_byte_count();
 
-    const std::size_t large_bytes = small * 4;
+    const std::size_t large_bytes = small_bytes * 4;
     {
         const std::span<std::byte> span = buffer.begin_write(large_bytes);
         ASSERT_GE(span.size(), large_bytes);

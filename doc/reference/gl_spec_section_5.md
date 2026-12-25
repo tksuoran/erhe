@@ -10,8 +10,8 @@ objects (except for the texture objects named zero).
 
 Some of these objects may contain views (alternate interpretations) of part or
 all of the data store of another object. Examples are texture buffer objects, which
-contain a view of a buffer object’s data store, and texture views, which contain a
-view of another texture object’s data store. Views act as references on the object
+contain a view of a buffer object's data store, and texture views, which contain a
+view of another texture object's data store. Views act as references on the object
 whose data store is viewed.
 
 Objects which contain references to other objects include framebuffer, program
@@ -76,7 +76,7 @@ A program object is in use while it is attached to any program pipeline object o
 a current program in any context.
 
 Caution should be taken when deleting an object while it is in use (as defined
-above). Following its deletion, the object’s name may be returned by `Gen*` or
+above). Following its deletion, the object's name may be returned by `Gen*` or
 `Create*` commands. The underlying object state and data for such a deleted, but
 still in use object may still be read and written by the GL, but cannot be accessed
 by name. The underlying storage backing a deleted object will not be reclaimed by
@@ -133,7 +133,7 @@ that object. Changes may occur via any of the following means:
   buffer variable stores or atomic operations, or built-in atomic counter functions.
 
 When T is a texture, the contents of T are construed to include the contents of
-the data store of T, even if T’s data store was modified via a different view of
+the data store of T, even if T's data store was modified via a different view of
 the data store.
 
 5.3.1 Determining Completion of Changes to an object
@@ -186,14 +186,14 @@ The following rules must be obeyed by all GL implementations:
   Note: The intent of this rule is to address changes in a single context only. The
   multi-context case is handled by the other rules.
 
-  Note: “Updates” via rendering or transform feedback are treated consistently
+  Note: "Updates" via rendering or transform feedback are treated consistently
   with updates via GL commands. Once `EndTransformFeedback` has been issued,
   any subsequent command in the same context that uses the results of the transform
   feedback operation will see the results. If a feedback loop is setup between
   rendering and transform feedback (see section 13.3.3), results will be undefined.
 
 - Rule 2: While a container object C is bound, any changes made to the contents of
-  C’s attachments in the current context are guaranteed to be seen. To guarantee seeing
+  C's attachments in the current context are guaranteed to be seen. To guarantee seeing
   changes made in another context to objects attached to C, such changes must be
   completed in that other context (see section 5.3.1) prior to C being bound. Changes
   made in another context but not determined to have completed as described in section
@@ -211,8 +211,8 @@ The following rules must be obeyed by all GL implementations:
   object C, in order to guarantee that the new contents of T are visible in the current
   context.
 
-  Note: “Attached or re-attached” means either attaching an object to a binding
-  point it wasn’t already attached to, or attaching an object again to a binding point
+  Note: "Attached or re-attached" means either attaching an object to a binding
+  point it wasn't already attached to, or attaching an object again to a binding point
   it was already attached.
 
   Example: If a texture image is bound to multiple texture bind points and the

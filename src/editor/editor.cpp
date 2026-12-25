@@ -1,4 +1,4 @@
-﻿#include "editor.hpp"
+#include "editor.hpp"
 
 #include "ai_driver.hpp"
 #include "erhe_graphics/block_compressor.hpp"

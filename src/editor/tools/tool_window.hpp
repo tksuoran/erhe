@@ -23,7 +23,7 @@ public:
         bool                         developer = false
     );
 
-    // Optional callbacks — set after construction if needed.
+    // Optional callbacks - set after construction if needed.
     std::function<ImGuiWindowFlags()> flags_callback;
     std::function<void()>             on_begin_callback;
     std::function<void()>             on_end_callback;

@@ -1,0 +1,45 @@
+# The checks that find real defects in this code.
+# clangd reads this file too. A report is a lead to read, not an order to change the line.
+Checks: >
+  -*,
+  clang-analyzer-*,
+  -clang-analyzer-core.UndefinedBinaryOperatorResult,
+  -clang-analyzer-core.uninitialized.Assign,
+  -clang-analyzer-cplusplus.NewDeleteLeaks,
+  -clang-analyzer-optin.*,
+  -clang-analyzer-security.ArrayBound,
+  -clang-analyzer-security.FloatLoopCounter,
+  -clang-analyzer-security.insecureAPI.rand,
+  bugprone-command-processor,
+  bugprone-copy-constructor-init,
+  bugprone-empty-catch,
+  bugprone-float-loop-counter,
+  bugprone-forward-declaration-namespace,
+  bugprone-integer-division,
+  bugprone-macro-parentheses,
+  bugprone-narrowing-conversions,
+  bugprone-nondeterministic-pointer-iteration-order,
+  bugprone-parent-virtual-call,
+  bugprone-return-const-ref-from-parameter,
+  bugprone-signed-char-misuse,
+  bugprone-sizeof-expression,
+  bugprone-suspicious-include,
+  bugprone-suspicious-missing-comma,
+  bugprone-suspicious-stringview-data-usage,
+  bugprone-switch-missing-default-case,
+  bugprone-too-small-loop-variable,
+  bugprone-unchecked-string-to-number-conversion,
+  bugprone-unhandled-self-assignment,
+  bugprone-unsafe-functions,
+  bugprone-unused-local-non-trivial-variable,
+  bugprone-unused-return-value,
+  bugprone-use-after-move,
+  cert-err33-c,
+  misc-redundant-expression,
+  performance-move-const-arg
+HeaderFilterRegex: '/src/(erhe|editor|hextiles|bfxr|example|hello_swap)/'
+CheckOptions:
+  bugprone-narrowing-conversions.WarnOnIntegerNarrowingConversion: false
+  bugprone-sizeof-expression.WarnOnSizeOfPointerToAggregate: false
+  bugprone-sizeof-expression.WarnOnOffsetDividedBySizeOf: false
+  cert-err33-c.CheckedFunctions: '^::fwrite$;^::fclose$;^::fflush$;^::fseek$;^::fread$'

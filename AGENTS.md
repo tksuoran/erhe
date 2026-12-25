@@ -88,8 +88,7 @@ machine. It also sets `ERHE_DEFAULT_LAYOUT=1`, so the window layout is the
 default one and not the dock layout a windowed session left in the per-user
 `.ini`. Wall-clock runs are for what measures wall time (benchmarks,
 profiling) or for a user's interactive session. `doc/testing.md` "Verify
-scripts" describes the waits; the scripts not converted yet are listed in
-`doc/plans/open_items/verify_scripts.md`.
+scripts" describes the waits.
 
 ## When to run the slow test suites
 
@@ -174,6 +173,8 @@ Be mindful about memory allocations: actively avoid heap allocations in run-time
 
 **Always use erhe logging -- never `printf` / `fprintf` / `std::cout` / `std::cerr`, not even for temporary debug tracing.** Library (`erhe::*`) code uses that library's own `erhe::log::make_logger(...)` category; editor categories are described in `doc/editor/coding_rules.md`. Only erhe logging reaches `logs/log.txt` (relative to the working directory) and the Android logcat `erhe` tag, honors per-category levels, and carries timestamps. Throwaway diagnostics are a temporary `log_*->info/trace(...)` line too, removed (or kept as a concise permanent line) when done.
 
+Printing is right only where the text is the output or the log cannot take it: tests and stand-alone tools, `--help` and `--version`, a message before the log is open, the crash and VERIFY handlers, and a program whose stdout is a protocol. `scripts/check_source_rules.py` lists those files.
+
 ## Python
 
 **On Windows, always use the `py -3` launcher to run Python scripts. Never use `python` or `python3` - they resolve to the Microsoft Store stub and fail.** This applies to all Python invocations: scripts, codegen, tools.
@@ -186,7 +187,7 @@ Be mindful about memory allocations: actively avoid heap allocations in run-time
 
 ## Text Encoding
 
-**Use only ASCII characters** in all source files (.cpp, .hpp) and documentation files (.md). Never use Unicode dashes, quotes, or other non-ASCII characters. Use `-` or `--` instead of em-dash, `'` instead of curly quotes, etc.
+**Use only ASCII characters** in all source files (.cpp, .hpp) and documentation files (.md). Never use Unicode dashes, quotes, or other non-ASCII characters. Use `-` or `--` instead of em-dash, `'` instead of curly quotes, etc. `scripts/check_source_rules.py` (ctest `check_source_rules`) checks this, the banned identifiers, paths of one machine and the logging rule.
 
 ## Diagnostic float serialization
 

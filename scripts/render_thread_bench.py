@@ -222,9 +222,9 @@ def find_tracy_capture(args: argparse.Namespace) -> str:
     found = shutil.which("tracy-capture")
     if found:
         return found
-    home_build = Path.home() / "git" / "tracy" / "capture" / "build" / "tracy-capture"
-    if home_build.is_file():
-        return str(home_build)
+    sibling_build = REPO_ROOT.parent / "tracy" / "capture" / "build" / "tracy-capture"
+    if sibling_build.is_file():
+        return str(sibling_build)
     raise SystemExit("tracy-capture not found; pass --tracy-capture")
 
 

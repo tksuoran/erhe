@@ -163,8 +163,8 @@ ones named by --only-<group>):
   downloaded library is absent.
 
 <material-maker> is --material-maker, else $MATERIAL_MAKER_DIR, else
-~/git/material-maker; the render group falls back to the fixture with a
-message when it is absent.
+the directory material-maker beside the repository; the render group falls
+back to the fixture with a message when it is absent.
 
 The editor runs in --cwd (default: the repository root), where it
 reads config/ and res/ and writes logs/log.txt. Editor-driving scripts run
@@ -2422,7 +2422,7 @@ def run_equivalence(editor, path, work_dir):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
-    parser.add_argument("--material-maker", default=os.environ.get("MATERIAL_MAKER_DIR", os.path.expanduser("~/git/material-maker")))
+    parser.add_argument("--material-maker", default=os.environ.get("MATERIAL_MAKER_DIR", os.path.join(os.path.dirname(REPO_ROOT), "material-maker")))
     parser.add_argument("--out", default=os.path.join(REPO_ROOT, "logs", "material_maker_import_verify"))
     for group in GROUPS:
         parser.add_argument(f"--only-{group}", action="store_true", help=f"run the {group} group")
