@@ -1722,6 +1722,10 @@ public:
             ERHE_PROFILE_SCOPE("OpenXR poll events");
             erhe::log::set_breadcrumb("tick: xr poll_events");
             static_cast<void>(m_headset_view->poll_events());
+            if (!m_headset_view->is_active()) {
+                // The session ended after this frame's xrWaitFrame: R has no frame to begin.
+                packet.headset_frame_timing = erhe::xr::Frame_timing{};
+            }
         }
         if (m_app_context.OpenXR && packet.headset_frame_timing.wait_ok) {
             ERHE_PROFILE_SCOPE("OpenXR update events");
