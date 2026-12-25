@@ -793,8 +793,7 @@ void Geometry_operation::post_processing(const uint64_t process_flags, const uin
     }
 
     {
-        // Sanitize before process() to remove degenerate facets that would
-        // crash Geogram's connect() (e.g., facets with duplicate vertices).
+        // Before process(): Geogram's connect() crashes on a degenerate facet.
         Scoped_phase_timer phase_timer{"sanitize"};
         destination.sanitize();
     }
