@@ -15,6 +15,7 @@
 #include "erhe_utility/debug_label.hpp"
 #include "erhe_verify/verify.hpp"
 #include "erhe_window/window.hpp"
+#include "erhe_window/window_event_handler.hpp"
 #if defined(ERHE_XR_LIBRARY_OPENXR)
 #  include "erhe_math/math_util.hpp"
 #  include "erhe_xr/headset.hpp"
@@ -289,6 +290,11 @@ void Init_status_display::render_text_overlay(
     }
 }
 
+auto Init_status_display::is_close_requested() const -> bool
+{
+    return m_close_requested;
+}
+
 void Init_status_display::pump()
 {
     if (!m_enabled) {
@@ -298,12 +304,17 @@ void Init_status_display::pump()
     // Drain the OS window event queue so the window stays responsive
     // during long init phases. SDL_PollEvent is main-thread-only, so
     // this must run on the editor's main thread (which calls pump()).
-    // Input events accumulate in the window's input-event buffer and
-    // are dispatched once Editor::run() begins. On Quest / Android
+    // The events of a poll are gone with the next one: input during the
+    // init has no receiver, a close is kept. On Quest / Android
     // this also lets SDL deliver foreground/background and
     // surface-changed events that the runtime needs to keep the
     // session alive.
     m_window.poll_events();
+    for (const erhe::window::Input_event& input_event : m_window.get_input_events()) {
+        if (input_event.type == erhe::window::Input_event_type::window_close_event) {
+            m_close_requested = true;
+        }
+    }
 
     const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
     if (m_last_present_time.has_value() && ((now - m_last_present_time.value()) < min_present_interval)) {
