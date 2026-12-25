@@ -4162,6 +4162,7 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
         return {};
     }
 
+    static_cast<void>(scene_root.get_scene_id()); // a lightmap tile set baked later carries the id of the scene file
     std::unique_ptr<Usd_scene_save> save = std::make_unique<Usd_scene_save>();
     save->impl = std::make_unique<Usd_scene_save::Impl>();
     save->impl->scene_root = &scene_root;

@@ -569,8 +569,11 @@ count or vertex density.
   renders unlit and never corrupts anything.
 - **Side-data ownership.** Every scene has a persistent
   `Scene_settings::scene_id` (lazy `Scene_root::get_scene_id`, a timestamp plus
-  64 random bits, saved through the `ERHE_scene` extension). The manifest stamps
-  it, and the streamer and restore-on-activate reject other scenes' sets, so
+  64 random bits). Every scene save makes the id when the scene has none and
+  writes it (`ERHE_scene`, the USD scene block), so a set baked after the save
+  belongs to the saved file. A bake for an opened file without an id (an
+  import, a file of an old build) says in the Problems list that the scene has
+  to be saved. The manifest stamps the id, and the streamer and restore-on-activate reject other scenes' sets, so
   unsaved scenes share `untitled.lightmap` safely. Creating a scratch scene
   purges stale sets, and "Clear All Tiles" (button, MCP
   `lightmap_clear_tiles`) wipes memory and disk. A bake-parameter hash mismatch

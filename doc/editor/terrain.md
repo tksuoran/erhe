@@ -1440,8 +1440,7 @@ replaces; a save writes the whole container beside the user's scene.
   record `terrain.save_serial`), so the items one save wrote are those of
   its serial. The record `terrain.scene_id` is the scene id of the scene
   whose terrains the container holds (`Scene_settings::scene_id`, which the
-  scene file's `ERHE_scene` carries; Save Scene of a scene with terrains
-  makes it with `Scene_root::get_scene_id()` before it writes the settings).
+  scene file's `ERHE_scene` carries; Save Scene makes it with `Scene_root::get_scene_id()` before it writes the settings).
   The record `terrain.items` lists the keys of the terrain items; the open
   checks it against the items. The record `terrain.save_token` is 128
   random bits (32 hex digits) that each store writes anew, so it tells
