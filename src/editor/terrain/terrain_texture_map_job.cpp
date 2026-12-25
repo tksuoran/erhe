@@ -77,17 +77,23 @@ void Texture_map_job::solve()
     }
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     Texture_map_job_result result{};
-    switch (m_parameters.method) {
-        case erhe::terrain::Texture_map_method::area_transport: solve_area_transport(result); break;
-        case erhe::terrain::Texture_map_method::isotropic:      solve_isotropic_map (result); break;
-        default: ERHE_FATAL("bad texture map method");
+    const std::optional<std::string> exception = erhe::task::run_caught([this, &result]() {
+        switch (m_parameters.method) {
+            case erhe::terrain::Texture_map_method::area_transport: solve_area_transport(result); break;
+            case erhe::terrain::Texture_map_method::isotropic:      solve_isotropic_map (result); break;
+            default: ERHE_FATAL("bad texture map method");
+        }
+    });
+    if (exception.has_value()) {
+        result       = Texture_map_job_result{};
+        result.error = exception.value();
     }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     const std::lock_guard<std::mutex> lock{m_mutex};
     m_result        = std::move(result);
     m_solve_seconds = seconds;
     m_solved        = true;
-    if (!m_result.cancelled) {
+    if (!m_result.cancelled && m_result.error.empty()) {
         m_progress.fraction = 1.0f;
     }
 }
@@ -369,6 +375,10 @@ void Terrain_texture_map_jobs::on_solved(const std::shared_ptr<Texture_map_job>&
     const Texture_map_job_result&          result        = job->get_result();
     if (cancel_reason.has_value() || result.cancelled) {
         job->finish(Texture_map_job_outcome::cancelled, cancel_reason.value_or(std::string{"cancelled"}), 0);
+        return;
+    }
+    if (!result.error.empty()) {
+        job->finish(Texture_map_job_outcome::refused, fmt::format("the solve failed: {}", result.error), 0);
         return;
     }
     if (!terrain || (find_terrain_system(*terrain) == nullptr)) {

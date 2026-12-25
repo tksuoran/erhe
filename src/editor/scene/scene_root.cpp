@@ -1691,6 +1691,7 @@ void Scene_root::unregister_from_editor_scenes(App_scenes& app_scenes)
 {
     ERHE_VERIFY(m_is_registered == true);
     ERHE_VERIFY(m_app_scenes == &app_scenes);
+    m_prepared_keys->cancel_check();
     m_app_scenes = nullptr;
     app_scenes.unregister_scene_root(this);
     m_is_registered = false;

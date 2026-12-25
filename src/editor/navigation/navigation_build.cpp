@@ -563,6 +563,14 @@ auto build_navigation_mesh(
     std::mutex               progress_mutex;
     std::size_t              tiles_done = 0;
     const std::size_t        tiles_total = jobs.size();
+    const auto free_results = [&results]() {
+        for (Tile_result& result : results) {
+            if (result.data != nullptr) {
+                dtFree(result.data);
+                result.data = nullptr;
+            }
+        }
+    };
     {
         tf::Taskflow taskflow;
         for (std::size_t i = 0; i < jobs.size(); ++i) {
@@ -582,17 +590,14 @@ auto build_navigation_mesh(
                 }
             );
         }
-        erhe::task::run(executor, taskflow).wait();
+        try {
+            erhe::task::run_and_wait(executor, taskflow);
+        } catch (...) {
+            free_results();
+            throw;
+        }
     }
 
-    const auto free_results = [&results]() {
-        for (Tile_result& result : results) {
-            if (result.data != nullptr) {
-                dtFree(result.data);
-                result.data = nullptr;
-            }
-        }
-    };
     if (is_cancelled && is_cancelled()) {
         free_results();
         return fail(out_error, "the build was cancelled");

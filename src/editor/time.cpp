@@ -222,6 +222,12 @@ void Time::finish_all_transform_animations(App_message_bus& app_message_bus)
     }
 }
 
+void Time::clear_transform_animations()
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    m_transform_animations.clear();
+}
+
 auto Time::has_transform_animations() const -> bool
 {
     return !m_transform_animations.empty();

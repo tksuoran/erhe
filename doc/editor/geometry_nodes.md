@@ -109,8 +109,6 @@ one per payload geometry, when a preview, the output or the ghost first asks
   place, and no later run reads what they edit.
 - An output that evaluates again while its source did not (physics, material)
   makes its render geometry again.
-- The builds of a run write to the geometry too (`facet_id`), all on the
-  evaluation worker.
 - The ghost gets a copy of its own when it shows the same payload as the
   output: an edit of a scene mesh reaches every mesh that has its geometry.
 - Nodes with the same payload geometry (a pass-through node, a group and the

@@ -622,7 +622,10 @@ void Graph_bake_store::run_in_background(const std::shared_ptr<Background_task>&
 {
     m_task = task;
     if (m_context.background_executor != nullptr) {
-        erhe::task::spawn(*m_context.background_executor, [task, function = std::move(function)]() { function(); task->finish(); });
+        erhe::task::spawn(*m_context.background_executor, [task, function = std::move(function)]() {
+            static_cast<void>(erhe::task::run_caught(function)); // a bake that is not stored is baked again
+            task->finish();
+        });
     } else {
         function();
         task->finish();

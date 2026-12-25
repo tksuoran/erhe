@@ -108,6 +108,7 @@ private:
     void work(); // worker task: runs stats and analysis jobs until both queues are empty
     void run_stats_job   (const std::string& key);
     void run_analysis_job(const std::string& key, const Offline_compiler_tools& tools);
+    void finish_analysis_job(const std::string& key, nlohmann::ordered_json&& analysis);
     void queue_analysis_locked(Shader_session_program& program);
     void notify_change();
     void on_program(const erhe::graphics::Shader_stages_create_info& create_info, std::span<const erhe::graphics::Shader_program_module> modules);

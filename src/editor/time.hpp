@@ -104,6 +104,7 @@ public:
 
     void update_transform_animations(App_message_bus& app_message_bus);
     void finish_all_transform_animations(App_message_bus& app_message_bus);
+    void clear_transform_animations();
     void begin_transform_animation(
         std::shared_ptr<erhe::scene::Node> node,
         erhe::scene::Trs_transform         parent_from_node_before,

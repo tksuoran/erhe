@@ -295,8 +295,7 @@ reads). On a terrain of 1024 x 1024 samples the hash takes 0.2 - 0.3 ms
 many nodes share it: its triangle soup
 (`Primitive_shape::get_triangle_soup()`, resident or read back from its
 file) or, for a geometry-normative shape, the triangles
-`erhe::primitive::derive_triangle_soup()` derives from its Geometry (one
-derive per Geometry at a time) - the two sources an Export reads for the
+`erhe::primitive::derive_triangle_soup()` derives from its Geometry - the two sources an Export reads for the
 mesh keys. The positions are transformed per node; a
 transform with a negative determinant flips each triangle's winding, so a
 mirrored floor stays walkable. A mesh that yields no triangles (a soup that

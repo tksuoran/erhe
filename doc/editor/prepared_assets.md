@@ -859,6 +859,13 @@ stale status starts a key check, and the frame stays free of its work (R3.8):
    the same way (`hash_pending_count`). When an item is missing the Scene item
    is missing too and no export is needed.
 
+A key check reads the scene and runs its work on the background executor, so it
+ends before either goes: `Prepared_keys::cancel_check()` requests the cancel and
+waits for the thread, on the main thread, when the scene is closed
+(`Scene_root::unregister_from_editor_scenes()`) and at the exit
+(`Scene_save_service::shutdown()`, before the executors are drained and
+destroyed). The status stays stale, so a scene that opens again is checked again.
+
 A status job is `Scene_export` in `Scene_export_mode::status`, queued through
 `Scene_save_service` (`request_prepared_status()`) and run with an Export's
 staging (quiescence, the read-only scene, the worker thread, the status line

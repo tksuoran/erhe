@@ -35,6 +35,7 @@
 #include <chrono>
 #include <mutex>
 #include <optional>
+#include <shared_mutex>
 
 namespace editor {
 
@@ -81,6 +82,7 @@ public:
         std::size_t                                source_primitive_index{0};
         int                                        overflow_tile{-1};
         std::shared_ptr<erhe::geometry::Geometry>  source_geometry;
+        uint64_t                                   source_revision{0};
         glm::mat4                                  world_from_node{1.0f};
         std::shared_ptr<erhe::primitive::Material> material;
         erhe::primitive::Normal_style              normal_style{};
@@ -256,11 +258,14 @@ public:
         erhe::geometry::Geometry world_geometry{fmt::format("{}.world", task.subject)};
         std::vector<erhe::geometry::operation::Clip_tile_piece> pieces;
         try {
-            erhe::geometry::operation::bake_transform(
-                *task.source_geometry.get(),
-                world_geometry,
-                erhe::geometry::to_geo_mat4f(task.world_from_node)
-            );
+            {
+                const std::shared_lock<std::shared_mutex> content_lock = task.source_geometry->lock_content_for_read();
+                erhe::geometry::operation::bake_transform(
+                    *task.source_geometry.get(),
+                    world_geometry,
+                    erhe::geometry::to_geo_mat4f(task.world_from_node)
+                );
+            }
             erhe::geometry::operation::clip_by_tile_tree(world_geometry, tile_tree, task.overflow_tile, pieces);
         } catch (const std::exception& e) {
             task.bake_clip_us = elapsed_us(region_start, Clock::now());
@@ -498,6 +503,7 @@ auto Lightmap_partitioner::request_prepare(
                     .source_primitive_index = region->primitive_index,
                     .overflow_tile          = region->tile,
                     .source_geometry        = source_geometry,
+                    .source_revision        = source_geometry->get_content_revision(),
                     .world_from_node        = world_from_node,
                     .material               = source_mesh_primitive.material,
                     .normal_style           = render_shape->get_normal_style(),
@@ -585,6 +591,14 @@ void Lightmap_partitioner::update()
         finish_prepare_discard("prepare cancelled");
         return;
     }
+    if (m_prepare_job->future.valid()) {
+        // The first exception of a region skips the regions not started: the partition would miss them.
+        const std::optional<std::string> exception = erhe::task::run_caught([this]() { m_prepare_job->future.get(); });
+        if (exception.has_value()) {
+            finish_prepare_discard(fmt::format("prepare failed: {}", exception.value()));
+            return;
+        }
+    }
     commit_prepare();
 }
 
@@ -658,6 +672,9 @@ auto Lightmap_partitioner::validate_job_against_scene(const Prepare_job& job) co
             !mesh_primitive.primitive->render_shape ||
             (mesh_primitive.primitive->render_shape->get_geometry() != task.source_geometry)) {
             return fmt::format("mesh '{}' primitive {} geometry swapped", mesh->get_name(), task.source_primitive_index);
+        }
+        if (task.source_geometry->get_content_revision() != task.source_revision) {
+            return fmt::format("mesh '{}' primitive {} geometry edited", mesh->get_name(), task.source_primitive_index);
         }
     }
     return {};
@@ -931,7 +948,7 @@ void Lightmap_partitioner::commit_prepare()
     );
 }
 
-void Lightmap_partitioner::finish_prepare_discard(const char* const reason)
+void Lightmap_partitioner::finish_prepare_discard(const std::string& reason)
 {
     Lightmap_report* const report = m_context.lightmap_report;
     if (report != nullptr) {

@@ -312,10 +312,16 @@ void Lightmap_streamer::start_load(const int tile, const int slot)
     m_tiles[static_cast<std::size_t>(tile)].loading = true;
     const std::filesystem::path file_path = m_directory / m_manifest.tiles[static_cast<std::size_t>(tile)].payload;
     const auto load = [pending, file_path]() {
-        std::string error;
-        if (!Lightmap_tile_io::read_tile_payload(file_path, pending->width, pending->height, pending->pixels, nullptr, nullptr, &error)) {
+        const std::optional<std::string> exception = erhe::task::run_caught([&pending, &file_path]() {
+            std::string error;
+            if (!Lightmap_tile_io::read_tile_payload(file_path, pending->width, pending->height, pending->pixels, nullptr, nullptr, &error)) {
+                pending->failed = true;
+                pending->error  = error;
+            }
+        });
+        if (exception.has_value()) {
             pending->failed = true;
-            pending->error  = error;
+            pending->error  = exception.value();
         }
         pending->ready.store(true, std::memory_order_release);
     };

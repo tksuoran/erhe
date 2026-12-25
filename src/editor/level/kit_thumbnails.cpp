@@ -188,7 +188,13 @@ void Kit_thumbnail_builds::work()
             m_pending.pop_front();
             m_starts.push_back(Kit_thumbnail_build_start{.shape_index = request->shape_index, .mesh_key = request->mesh_key});
         }
-        Kit_thumbnail_build_result result = build(*request.get(), &m_device);
+        Kit_thumbnail_build_result       result{.shape_index = request->shape_index, .mesh_key = request->mesh_key, .part_primitives = {}, .problem = {}};
+        const std::optional<std::string> exception = erhe::task::run_caught([this, &result, &request]() {
+            result = build(*request.get(), &m_device);
+        });
+        if (exception.has_value()) {
+            result.problem = exception.value();
+        }
         {
             const std::lock_guard<std::mutex> lock{m_mutex};
             if (!m_stopped) {

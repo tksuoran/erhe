@@ -1,6 +1,7 @@
 set(_target "erhe_task_tests")
 add_executable(${_target}
     main.cpp
+    test_exceptions.cpp
     test_executor.cpp
     test_executors.cpp
     test_for_each_index.cpp

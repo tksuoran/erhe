@@ -526,8 +526,11 @@ void Asset_browser::scan()
         m_executor,
         [request, counts = m_scan_task_counts]() {
             counts->on_started();
-            Asset_walk walk{*request};
-            walk.run();
+            // A walk that ends early leaves the tree it found; the log says why.
+            static_cast<void>(erhe::task::run_caught([&request]() {
+                Asset_walk walk{*request};
+                walk.run();
+            }));
             request->finished.store(true, std::memory_order_release);
             counts->on_finished();
         }
@@ -728,12 +731,17 @@ void Asset_browser::ensure_scanned(Asset_file_gltf& gltf)
         m_executor,
         [request, path, counts = m_scan_task_counts]() {
             counts->on_started();
-            Gltf_scan_summary summary = scan_gltf(path);
-            request->contents        = std::move(summary.contents);
-            request->extensions_used = std::move(summary.extensions_used);
-            request->bounding_box    = summary.bounding_box;
-            request->material_names  = std::move(summary.material_names);
-            request->material_uids   = std::move(summary.material_uids);
+            const std::optional<std::string> exception = erhe::task::run_caught([&request, &path]() {
+                Gltf_scan_summary summary = scan_gltf(path);
+                request->contents        = std::move(summary.contents);
+                request->extensions_used = std::move(summary.extensions_used);
+                request->bounding_box    = summary.bounding_box;
+                request->material_names  = std::move(summary.material_names);
+                request->material_uids   = std::move(summary.material_uids);
+            });
+            if (exception.has_value()) {
+                request->contents = {fmt::format("(scan failed: {})", exception.value())};
+            }
             request->finished.store(true, std::memory_order_release);
             counts->on_finished();
         }
@@ -770,8 +778,13 @@ void Asset_browser::ensure_scanned(Asset_file_material_maker& material_maker)
         m_executor,
         [request, path, counts = m_scan_task_counts]() {
             counts->on_started();
-            request->summary       = scan_material_maker_file(path);
-            request->tooltip_lines = make_material_maker_tooltip_lines(request->summary);
+            const std::optional<std::string> exception = erhe::task::run_caught([&request, &path]() {
+                request->summary       = scan_material_maker_file(path);
+                request->tooltip_lines = make_material_maker_tooltip_lines(request->summary);
+            });
+            if (exception.has_value()) {
+                request->tooltip_lines = {fmt::format("(scan failed: {})", exception.value())};
+            }
             request->finished.store(true, std::memory_order_release);
             counts->on_finished();
         }

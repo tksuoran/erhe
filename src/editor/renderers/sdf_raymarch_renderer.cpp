@@ -741,13 +741,15 @@ void Sdf_raymarch_renderer::build_variant(const Sdf_raymarch_input& input, const
 {
     ERHE_PROFILE_FUNCTION();
 
-    const erhe::graphics::Scoped_worker_context worker_context{m_device};
     const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
-    const Sdf_raymarch_program* const program = compile_lit(input, key.program.shader_key);
     // A caster form's request is its program; its variants are made at the draw.
     const bool caster = is_caster_key(key.program.shader_key);
-    const erhe::graphics::Render_pipeline* const pipeline = (program->valid && !caster) ? create_variant(*program, key.format, key.front_face_flip) : nullptr;
-    const bool failed = caster ? !program->valid : (pipeline == nullptr);
+    bool       failed = true;
+    const std::optional<std::string> exception = erhe::task::run_caught([this, &input, &key, caster, &failed]() {
+        const erhe::graphics::Scoped_worker_context worker_context{m_device};
+        const Sdf_raymarch_program* const program = compile_lit(input, key.program.shader_key);
+        failed = !program->valid || (!caster && (create_variant(*program, key.format, key.front_face_flip) == nullptr));
+    });
     const std::chrono::steady_clock::time_point end_time = std::chrono::steady_clock::now();
     log_graph_editor->info(
         "Sdf_raymarch_renderer: built {} {:016x} key {:016x}{} in {} ms{}",
@@ -768,6 +770,9 @@ void Sdf_raymarch_renderer::build_variant(const Sdf_raymarch_input& input, const
         );
         if (failed) {
             m_failed_variants.push_back(key);
+        }
+        if (exception.has_value()) {
+            static_cast<void>(m_lit_programs.try_emplace(key.program)); // not valid, so it is not requested again
         }
     }
     if (failed) {

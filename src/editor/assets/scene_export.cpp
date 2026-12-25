@@ -489,7 +489,7 @@ void run_parallel(tf::Executor* const executor, const Job_cancel& cancel, const 
         for (std::size_t i = 0; i < count; ++i) {
             taskflow.emplace([&run_task, i]() { run_task(i); });
         }
-        erhe::task::run(*executor, taskflow).wait();
+        erhe::task::run_and_wait(*executor, taskflow);
     } else {
         for (std::size_t i = 0; i < count; ++i) {
             run_task(i);
@@ -656,8 +656,6 @@ public:
     erhe::graphics::Block_compressor*                                        block_compressor{nullptr}; // App_context::block_compressor
     std::map<std::pair<const erhe::primitive::Material*, Bake_slot>, std::optional<std::size_t>> graph_slots;
     std::map<const erhe::primitive::Material*, erhe::primitive::Material_values> graph_source_values;
-    // One build of a Geometry at a time: the content build writes its facet ids.
-    std::unordered_map<const erhe::geometry::Geometry*, std::unique_ptr<std::mutex>> geometry_mutexes;
     Scene_export_report                                                      report;
     Prepared_status_report                                                   status;
     Pvs_mode                                                                 pvs_mode{Pvs_mode::off};
@@ -1053,8 +1051,6 @@ auto begin_scene_export(
             shape.geometry = shape.shape->get_geometry_const().get();
             if ((shape.geometry == nullptr) || (shape.geometry->get_mesh().facets.nb() == 0)) {
                 shape.exported = false;
-            } else {
-                impl.geometry_mutexes.try_emplace(shape.geometry, std::make_unique<std::mutex>());
             }
         }
     }
@@ -1253,10 +1249,9 @@ void Scene_export::Impl::compute_mesh_keys()
                     entry.hash_computed = true;
                 }
             } else if (mode == Scene_export_mode::key_check) {
-                // Deriving writes the Geometry's facet ids: only a job that holds the scene read-only does it.
+                // Deriving is a content build: only a job that holds the scene read-only does it.
                 entry.hash_pending = true;
             } else {
-                std::lock_guard<std::mutex> geometry_lock{*geometry_mutexes.at(entry.geometry)};
                 erhe::primitive::Derived_content_hash derived = erhe::primitive::compute_derived_content_hash(*entry.shape);
                 if (derived.content_hash.has_value()) {
                     content_hash = derived.content_hash;
@@ -1414,12 +1409,7 @@ auto Scene_export::Impl::ensure_world_mesh_items() -> bool
         Export_shape&             shape       = shapes[shape_index];
         erhe::primitive::Prepare_primitive_result              result;
         std::optional<erhe::primitive::Primitive_render_shape> authoring_shape;
-        if (shape.source == Local_mesh_source::soup) {
-            result = prepare_shape_for_items(*shape.shape, shape.source, authoring_shape);
-        } else {
-            std::lock_guard<std::mutex> geometry_lock{*geometry_mutexes.at(shape.geometry)};
-            result = prepare_shape_for_items(*shape.shape, shape.source, authoring_shape);
-        }
+        result = prepare_shape_for_items(*shape.shape, shape.source, authoring_shape);
         if (!result.prepared.has_value()) {
             failures[g] = result.skip_reason;
             for (std::size_t k = 0; k < keys.size(); ++k) {
@@ -2257,13 +2247,7 @@ auto Scene_export::Impl::ensure_local_mesh_items(const std::size_t file_index) -
         const Local_mesh_items_wanted wanted = !entry.bvh
             ? Local_mesh_items_wanted::mesh
             : entry.mesh ? Local_mesh_items_wanted::mesh_and_bvh : Local_mesh_items_wanted::bvh;
-        Local_mesh_items items;
-        if (first.source == Local_mesh_source::soup) {
-            items = make_local_mesh_items(*first.shape, first.source, first.lod_settings, gpu_vertex_formats, wanted);
-        } else {
-            std::lock_guard<std::mutex> geometry_lock{*geometry_mutexes.at(first.geometry)};
-            items = make_local_mesh_items(*first.shape, first.source, first.lod_settings, gpu_vertex_formats, wanted);
-        }
+        const Local_mesh_items items = make_local_mesh_items(*first.shape, first.source, first.lod_settings, gpu_vertex_formats, wanted);
         if (!items.skip_reason.empty()) {
             if (entry.mesh) {
                 for (const std::size_t i : indices) {
@@ -2681,6 +2665,9 @@ auto Scene_export::Impl::compute_status() -> bool
         return false;
     }
     compute_mesh_keys();
+    if (cancel.is_requested()) {
+        return false;
+    }
     compute_world_keys();
     status.hash_pending_count  = hash_pending_count;
     status.computed_hash_count = computed_hash_count;
@@ -2790,6 +2777,9 @@ auto Scene_export::Impl::compute_status() -> bool
         }
     }
     compute_texture_keys();
+    if (cancel.is_requested()) {
+        return false;
+    }
     std::set<Key>& texture_keys       = asked[Item_kind::texture];
     std::size_t    unknown_texture_meta_count = 0;
     for (const auto& [key, indices] : textures_by_key) {

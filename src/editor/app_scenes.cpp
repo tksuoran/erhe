@@ -394,12 +394,13 @@ auto App_scenes::queue_display_color_build(Scene_root& scene_root, const std::sh
         }
         if (build == nullptr) {
             Display_color_build new_build;
-            new_build.source_key    = source_key;
-            new_build.color         = color;
-            new_build.normal_style  = normal_style;
-            new_build.skinned       = skinned;
-            new_build.geometry      = geometry;
-            new_build.soup_shape    = soup_shape;
+            new_build.source_key       = source_key;
+            new_build.color            = color;
+            new_build.normal_style     = normal_style;
+            new_build.skinned          = skinned;
+            new_build.geometry         = geometry;
+            new_build.content_revision = geometry ? geometry->get_content_revision() : 0;
+            new_build.soup_shape       = soup_shape;
             m_display_color_builds.push_back(std::move(new_build));
             build = &m_display_color_builds.back();
         }
@@ -502,11 +503,14 @@ void App_scenes::build_display_color_primitive(
     mark_vertex_colored(*new_primitive.get());
 
     context.scene_commit_queue->enqueue(
-        [scene_root, targets = build.targets, new_primitive]()
+        [scene_root, build, new_primitive]()
         {
             ERHE_PROFILE_SCOPE("display color commit");
+            // A soup build has no Geometry when it is queued; one made and edited since starts at revision 0 too.
+            const std::shared_ptr<erhe::geometry::Geometry>& geometry = build.geometry ? build.geometry : build.soup_shape->get_geometry_const();
+            const bool is_geometry_edited = geometry && (geometry->get_content_revision() != build.content_revision);
             const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{scene_root->item_host_mutex};
-            for (const Display_color_target& target : targets) {
+            for (const Display_color_target& target : build.targets) {
                 const std::shared_ptr<erhe::scene::Mesh>& mesh_shared = target.mesh;
                 // The mesh's item host is re-read here: a mesh that left this
                 // scene since the task was created (scene closed, import
@@ -516,6 +520,16 @@ void App_scenes::build_display_color_primitive(
                 }
                 std::vector<erhe::scene::Mesh_primitive> new_primitives = mesh_shared->get_primitives();
                 if (target.primitive_index >= new_primitives.size()) {
+                    continue;
+                }
+                // The mesh got other content since the build was queued: that content is built instead.
+                const std::shared_ptr<erhe::primitive::Primitive>&             shown       = new_primitives[target.primitive_index].primitive;
+                const std::shared_ptr<erhe::primitive::Primitive_render_shape> shown_shape = shown ? shown->render_shape : nullptr;
+                const bool is_same_source = build.geometry
+                    ? (shown_shape && (shown_shape->get_geometry_const() == build.geometry))
+                    : (shown_shape == build.soup_shape);
+                if (is_geometry_edited || !is_same_source) {
+                    scene_root->on_mesh_display_color_changed(mesh_shared);
                     continue;
                 }
                 new_primitives[target.primitive_index].primitive = new_primitive;

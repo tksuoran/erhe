@@ -176,22 +176,24 @@ void Shader_analytics_service::work()
 
     // The version queries run once, in the first task, not at startup.
     static std::once_flag s_versions_queried;
-    std::call_once(s_versions_queried, [this]() {
-        Offline_compiler_tools tools = m_tools;
-        query_offline_compiler_versions(tools);
-        {
-            const std::lock_guard<std::mutex> lock{m_mutex};
-            m_tools            = tools;
-            m_versions_queried = true;
-        }
-        // The Shader Variants window's full analysis uses the same compilers.
-        m_session_programs.set_offline_compiler_tools(tools);
-        log_programs->info(
-            "Shader analytics: malioc {} ({}), PowerVR {} ({})",
-            m_tools.malioc_version, m_tools.malioc.empty() ? std::string{"off"} : m_tools.mali_core,
-            m_tools.powervr_version, m_tools.powervr.empty() ? std::string{"off"} : m_tools.powervr_core
-        );
-    });
+    static_cast<void>(erhe::task::run_caught([this]() {
+        std::call_once(s_versions_queried, [this]() {
+            Offline_compiler_tools tools = m_tools;
+            query_offline_compiler_versions(tools);
+            {
+                const std::lock_guard<std::mutex> lock{m_mutex};
+                m_tools            = tools;
+                m_versions_queried = true;
+            }
+            // The Shader Variants window's full analysis uses the same compilers.
+            m_session_programs.set_offline_compiler_tools(tools);
+            log_programs->info(
+                "Shader analytics: malioc {} ({}), PowerVR {} ({})",
+                m_tools.malioc_version, m_tools.malioc.empty() ? std::string{"off"} : m_tools.mali_core,
+                m_tools.powervr_version, m_tools.powervr.empty() ? std::string{"off"} : m_tools.powervr_core
+            );
+        });
+    }));
 
     for (;;) {
         Job job;
@@ -209,7 +211,12 @@ void Shader_analytics_service::work()
         Shader_cost_metrics metrics{};
         {
             ERHE_PROFILE_SCOPE("analyze_program");
-            metrics = analyze_program(m_tools, job.stages, m_cache_directory, error);
+            const std::optional<std::string> exception = erhe::task::run_caught([this, &metrics, &job, &error]() {
+                metrics = analyze_program(m_tools, job.stages, m_cache_directory, error);
+            });
+            if (exception.has_value()) {
+                error = exception.value();
+            }
         }
         if (!error.empty()) {
             log_programs->warn("Shader analytics: {}: {}", job.name, error);

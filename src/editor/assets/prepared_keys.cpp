@@ -43,7 +43,7 @@ Prepared_keys::Prepared_keys() = default;
 
 Prepared_keys::~Prepared_keys() noexcept
 {
-    join_check();
+    cancel_check();
 }
 
 void Prepared_keys::join_check()
@@ -51,6 +51,19 @@ void Prepared_keys::join_check()
     if (m_check_thread.joinable()) {
         m_check_thread.join();
     }
+}
+
+void Prepared_keys::cancel_check()
+{
+    if (!m_check) {
+        return;
+    }
+    request_scene_export_cancel(*m_check);
+    join_check();
+    m_check.reset();
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    m_check_done = false;
+    m_stale      = true;
 }
 
 void Prepared_keys::on_change(const Prepared_key_change change)

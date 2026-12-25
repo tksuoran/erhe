@@ -192,10 +192,15 @@ void Shader_session_programs::work()
                 return;
             }
         }
-        if (analysis_tools.has_value()) {
-            run_analysis_job(key, analysis_tools.value());
-        } else {
-            run_stats_job(key);
+        const std::optional<std::string> exception = erhe::task::run_caught([this, &key, &analysis_tools]() {
+            if (analysis_tools.has_value()) {
+                run_analysis_job(key, analysis_tools.value());
+            } else {
+                run_stats_job(key);
+            }
+        });
+        if (exception.has_value() && analysis_tools.has_value()) {
+            finish_analysis_job(key, nlohmann::ordered_json::object()); // analyzed, with nothing to show
         }
     }
 }
@@ -303,6 +308,11 @@ void Shader_session_programs::run_analysis_job(const std::string& key, const Off
     if (!complete) {
         log_programs->info("Shader analytics: {} has stages without SPIR-V cache records; not analyzed", name);
     }
+    finish_analysis_job(key, std::move(analysis));
+}
+
+void Shader_session_programs::finish_analysis_job(const std::string& key, nlohmann::ordered_json&& analysis)
+{
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
         for (Shader_session_program& program : m_programs) {

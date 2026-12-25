@@ -350,7 +350,7 @@ enum class Mesh_role : unsigned int { product, preview };
         if (primitive.optimized_render_shape) {
             add_shape(*primitive.optimized_render_shape);
         }
-        fingerprint.add_value(get_fingerprint(*geometry)); // the build writes facet_id
+        fingerprint.add_value(get_fingerprint(*geometry));
         *out_fingerprint = fingerprint.get();
     }
     return milliseconds;

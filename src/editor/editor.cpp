@@ -4713,7 +4713,8 @@ public:
         if (m_operation_stack) {
             m_operation_stack->abandon_live_edit();
         }
-        // A running scene save reads the scene the teardown below destroys.
+        // A running scene save or key check reads the scene and submits work to the executors, which the
+        // teardown below destroys: both threads end here, before wait_for_all().
         if (m_scene_save_service) {
             m_scene_save_service->shutdown();
         }
@@ -4840,6 +4841,11 @@ public:
         if (m_clipboard) {
             m_clipboard->clear();
         }
+        // The same for the nodes of running transform animations and for a scene closed in the last frame.
+        if (m_time) {
+            m_time->clear_transform_animations();
+        }
+        m_scene_roots_pending_close_watch.clear();
 
         // A message still queued can hold the last reference to a scene, whose buffers need the device.
         if (m_app_message_bus) {

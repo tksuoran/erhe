@@ -4121,8 +4121,7 @@ public:
                     }
                 );
             }
-            tf::Future<void> future = erhe::task::run(m_arguments.executor, taskflow);
-            future.wait();
+            erhe::task::run_and_wait(m_arguments.executor, taskflow);
         } else {
             for (std::size_t i = 0; i < mesh_count; ++i) {
                 parse_mesh(i, m_asset->meshes[i], *m_data_out.meshes[i].get());
@@ -4182,7 +4181,7 @@ public:
             for (std::size_t i = 0, end = m_asset->animations.size(); i < end; ++i) {
                 taskflow.emplace([this, i]() { parse_animation(i); });
             }
-            erhe::task::run(m_arguments.executor, taskflow).wait();
+            erhe::task::run_and_wait(m_arguments.executor, taskflow);
         } else {
             for (std::size_t i = 0, end = m_asset->animations.size(); i < end; ++i) {
                 parse_animation(i);
@@ -4810,7 +4809,7 @@ private:
                     }
                 );
             }
-            erhe::task::run(m_arguments.executor, taskflow).wait();
+            erhe::task::run_and_wait(m_arguments.executor, taskflow);
         } else {
             for (std::size_t i = 0; i < image_count; ++i) {
                 decoded_images[i] = prepare_image(i, is_linear(i));
@@ -12014,7 +12013,7 @@ private:
             for (std::size_t i = 0, end = shapes.size(); i < end; ++i) {
                 taskflow.emplace([&read, i]() { read(i); });
             }
-            erhe::task::run(*m_arguments.executor, taskflow).wait();
+            erhe::task::run_and_wait(*m_arguments.executor, taskflow);
         } else {
             for (std::size_t i = 0, end = shapes.size(); i < end; ++i) {
                 read(i);
@@ -12117,7 +12116,7 @@ private:
             for (std::size_t i = 0, end = work.size(); i < end; ++i) {
                 taskflow.emplace([&prepare, i]() { prepare(i); });
             }
-            erhe::task::run(*m_arguments.executor, taskflow).wait();
+            erhe::task::run_and_wait(*m_arguments.executor, taskflow);
         } else {
             for (std::size_t i = 0, end = work.size(); i < end; ++i) {
                 prepare(i);
@@ -12210,7 +12209,7 @@ private:
             for (std::size_t i = 0, end = items.size(); i < end; ++i) {
                 taskflow.emplace([&bake, i]() { bake(i); });
             }
-            erhe::task::run(*m_arguments.executor, taskflow).wait();
+            erhe::task::run_and_wait(*m_arguments.executor, taskflow);
         } else {
             for (std::size_t i = 0, end = items.size(); i < end; ++i) {
                 bake(i);
@@ -13754,7 +13753,7 @@ private:
             for (std::size_t i = 0, end = m_pending_ktx2_transcodes.size(); i < end; ++i) {
                 taskflow.emplace([&transcode, i]() { transcode(i); });
             }
-            erhe::task::run(*m_arguments.executor, taskflow).wait();
+            erhe::task::run_and_wait(*m_arguments.executor, taskflow);
         } else {
             for (std::size_t i = 0, end = m_pending_ktx2_transcodes.size(); i < end; ++i) {
                 transcode(i);

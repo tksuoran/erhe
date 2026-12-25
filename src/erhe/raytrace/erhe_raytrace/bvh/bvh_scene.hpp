@@ -168,6 +168,7 @@ private:
         Tlas_build_input  input;
         Tlas_build_result result;
         std::size_t       static_child_count{0};
+        bool              failed{false}; // written before done
         std::atomic<bool> done{false};
     };
 

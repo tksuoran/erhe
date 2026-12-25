@@ -642,9 +642,18 @@ void Texture_renderer::spawn(Compile_job& job)
                 }
                 job_pointer->state = Compile_job_state::running; // from here on its inputs are the task's
             }
-            {
+            const std::optional<std::string> exception = erhe::task::run_caught([this, job_pointer]() {
                 const erhe::graphics::Scoped_worker_context worker_context{m_device};
                 build(*job_pointer);
+            });
+            if (exception.has_value()) {
+                // As a program that does not compile: the requester keeps its previous texture.
+                job_pointer->pipeline.reset();
+                job_pointer->pipeline_error = exception.value();
+                if (job_pointer->stages) {
+                    job_pointer->stages->valid = false;
+                    job_pointer->stages->error = exception.value();
+                }
             }
             const std::lock_guard<std::mutex> lock{m_job_mutex};
             job_pointer->state = Compile_job_state::done;

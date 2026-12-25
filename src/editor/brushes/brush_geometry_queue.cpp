@@ -92,7 +92,10 @@ void Brush_geometry_queue_state::work()
         // Outside the queue mutex: the brush's own mutex is the only lock held
         // while its generator runs, and the slot skips a brush that the main
         // thread or another task has already taken (doc/editor/brushes.md G7).
-        static_cast<void>(brush->prepare_geometry_if_queued(name));
+        // A generator that throws leaves its slot failed; the queue goes on.
+        static_cast<void>(erhe::task::run_caught([&brush, &name]() {
+            static_cast<void>(brush->prepare_geometry_if_queued(name));
+        }));
     }
 }
 

@@ -64,8 +64,12 @@ void Pvs_page_streamer::drain(const std::shared_ptr<Shared_state>& state)
         lock.unlock();
 
         // The read: the in-memory copy or a range of the bits source.
-        words.resize(request.database->get_words_per_page());
-        const bool ok = request.database->read_page_words(request.page, std::span<uint32_t>{words});
+        bool ok = false;
+        const std::optional<std::string> error = erhe::task::run_caught([&request, &words, &ok]() {
+            words.resize(request.database->get_words_per_page());
+            ok = request.database->read_page_words(request.page, std::span<uint32_t>{words});
+        });
+        ok = ok && !error.has_value();
         request.database.reset();
 
         lock.lock();

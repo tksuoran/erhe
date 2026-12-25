@@ -929,6 +929,11 @@ void Scene_save_service::set_active(const bool active)
 
 void Scene_save_service::shutdown()
 {
+    if (m_context.app_scenes != nullptr) {
+        for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+            scene_root->get_prepared_keys().cancel_check();
+        }
+    }
     if (!m_active) {
         return;
     }
