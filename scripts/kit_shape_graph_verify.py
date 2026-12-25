@@ -39,6 +39,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
+from erhe_mcp import IMGUI_CTRL  # noqa: E402
 import kit_shape_files_verify as files  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import check  # noqa: E402
@@ -1015,7 +1016,7 @@ def run_nested(exe, work, screenshot):
     depth = undo_depth(editor)
     x, y = item_center(editor, "z", window=GRAPH_WINDOW)
     editor.call("mouse_click", {"x": x, "y": y})
-    editor.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    editor.call("key_press", {"key": "a", "modifiers": IMGUI_CTRL})
     editor.call("type_text", {"text": "across = -sin(turn)"})
     editor.call("key_press", {"key": "enter"})
     editor.wait_frames(3)
@@ -1190,7 +1191,7 @@ def type_into(editor, window, label, text):
     item = find_items(editor, window, label)[0]
     editor.call("imgui_scroll_to_item", {"window": window, "id": item["id"]})
     editor.call("imgui_click", {"window": window, "id": item["id"]})
-    editor.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    editor.call("key_press", {"key": "a", "modifiers": IMGUI_CTRL})
     editor.call("type_text", {"text": text})
     editor.call("key_press", {"key": "enter"})
     editor.wait_frames(3)

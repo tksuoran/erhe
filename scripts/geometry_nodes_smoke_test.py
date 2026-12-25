@@ -36,7 +36,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import editor_build  # noqa: E402
-from erhe_mcp import McpClient, wait_for_save  # noqa: E402
+from erhe_mcp import IMGUI_CTRL, McpClient, wait_for_save  # noqa: E402
 from prepared_asset_verify import REPO_ROOT, Editor  # noqa: E402
 import verify_jobs  # noqa: E402
 
@@ -469,7 +469,7 @@ def section_general_nodes():
     if check(S, "the formula has a field on the canvas", field is not None):
         for text, kept, has_warning in (("a + (b", "a + b", True), ("a - b", "a - b", False)):
             call("mouse_click", {"x": field["center_x"], "y": field["center_y"]})
-            call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+            call("key_press", {"key": "a", "modifiers": IMGUI_CTRL})
             call("type_text", {"text": text})
             call("key_press", {"key": "enter"})
             wait_frames(5)

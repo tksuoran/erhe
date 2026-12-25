@@ -34,12 +34,9 @@ Launches a headless editor, or drives the one on --port. One PASS/FAIL line per 
 import argparse
 import sys
 
-from erhe_mcp import check_true, report
+from erhe_mcp import IMGUI_CTRL, check_true, report
 from ik_interactive_pass_verify import Editor, ensure_group_open, ensure_row_visible
 from prepared_asset_verify import add_editor_arguments, editor_client
-
-# ImGui's ConfigMacOSXBehaviors swaps Cmd and Ctrl, so an ImGui shortcut's Ctrl is Cmd on macOS.
-IMGUI_CTRL = ["super"] if sys.platform == "darwin" else ["ctrl"]
 
 BOX = "Focus Box"
 DROP_BRUSH = "Drop Brush"

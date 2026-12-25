@@ -66,6 +66,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
+from erhe_mcp import IMGUI_CTRL  # noqa: E402
 from prepared_asset_verify import RESULTS, Editor, check  # noqa: E402
 
 NODES  = ("Box", "Chain Top", "Chain Link", "Chain Bottom")
@@ -589,7 +590,7 @@ def set_operations_filter(editor, text):
     editor.wait_frames(6)
     editor.call("imgui_scroll_to_item", {"window": "Operations", "label": "Filter"})
     editor.call("imgui_click", {"window": "Operations", "label": "Filter"})
-    editor.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    editor.call("key_press", {"key": "a", "modifiers": IMGUI_CTRL})
     editor.call("key_press", {"key": "delete"})
     if text:
         editor.call("type_text", {"text": text})

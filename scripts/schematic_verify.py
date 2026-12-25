@@ -49,6 +49,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
+from erhe_mcp import IMGUI_CTRL  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 import verify_jobs  # noqa: E402
 from prepared_asset_verify import check  # noqa: E402
@@ -963,8 +964,8 @@ def check_inline_edit(editor, _work):
     check("one undo gives the height back", parameter(editor, scene, block, "height") == before and Schematic(editor, scene).values("block")["height"] == before)
     depth = undo_depth(editor)
     x, y = item_center(editor, "height", 1)
-    editor.call("mouse_click", {"x": x, "y": y, "modifiers": ["ctrl"]})
-    editor.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    editor.call("mouse_click", {"x": x, "y": y, "modifiers": IMGUI_CTRL})
+    editor.call("key_press", {"key": "a", "modifiers": IMGUI_CTRL})
     editor.call("type_text", {"text": "5"})
     editor.call("key_press", {"key": "escape"})
     editor.wait_idle()
@@ -2116,11 +2117,11 @@ def check_connect_edit(editor, _work):
     check("a connection of each kind is there", {c[0] for c in listed} == {"connector", "surface"}, str(listed))
     depth = undo_depth(editor)
     click_link(*link_ends())
-    click_link(pins()[(ids["crate"], "carries", "right")], pins()[(ids["lamp"], "rests on", "left")], modifiers=["ctrl"])
+    click_link(pins()[(ids["crate"], "carries", "right")], pins()[(ids["lamp"], "rests on", "left")], modifiers=IMGUI_CTRL)
     # The title of the value node: the canvas is at zoom 1, and a node's pins of connectors are on its border.
     left, _ = pins()[(ids["lamp"], "rests on", "left")]
     title = min((i for i in window_items(editor, "Schematic") if i["center_x"] < left - 400.0), key=lambda i: abs(i["center_x"] - (left - 500.0)) + abs(i["center_y"] - 480.0))
-    editor.call("mouse_click", {"x": title["center_x"], "y": title["center_y"] - 23.0, "modifiers": ["ctrl"]})
+    editor.call("mouse_click", {"x": title["center_x"], "y": title["center_y"] - 23.0, "modifiers": IMGUI_CTRL})
     editor.wait_frames(3)
     editor.call("capture_screenshot", {"path": os.path.join(images, "schematic_mixed_selection.png")})
     editor.call("key_press", {"key": "delete"})

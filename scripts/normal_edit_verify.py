@@ -67,7 +67,7 @@ import time
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from erhe_mcp import check_close, check_true, report, wait_for_save  # noqa: E402
+from erhe_mcp import IMGUI_CTRL, check_close, check_true, report, wait_for_save  # noqa: E402
 from prepared_asset_verify import add_editor_arguments, editor_client  # noqa: E402
 
 BOX    = "ne_box"
@@ -1156,7 +1156,7 @@ def corner_toolbar(e, view):
     items = e.call("get_imgui_items", {"window": window, "limit": 500})["items"]
     check_true("the mode combo is gone", not any("mesh_component_mode" in (item.get("label") or "") for item in items))
     select(e, CORNER_BOX, "vertex", [0])
-    e.call("imgui_click", {"window": window, "label": "Face", "modifiers": ["ctrl"]})
+    e.call("imgui_click", {"window": window, "label": "Face", "modifiers": IMGUI_CTRL})
     e.call("wait_frames", {"frames": 2})
     check_true("Ctrl+click on Face expands to the 3 faces of the point", len(selection_of(e, CORNER_BOX)["face"]) == 3)
 
@@ -1330,7 +1330,7 @@ def corner_spreadsheet(e, box):
     check_true("a face selection shows its corners", selected_rows() == set(box.facets[1][0]))
     clicked = click_row(2)
     check_true("a row click selects the corner in corner mode", (clicked["corner"] == {2}) and (clicked["named"] == {2}) and (clicked["mode"] == "corner"), str(clicked["corner"]))
-    check_true("Ctrl adds, Shift adds the range", (click_row(4, "ctrl")["corner"] == {2, 4}) and (click_row(6, "shift")["corner"] == {2, 4, 5, 6}))
+    check_true("Ctrl adds, Shift adds the range", (click_row(4, *IMGUI_CTRL)["corner"] == {2, 4}) and (click_row(6, "shift")["corner"] == {2, 4, 5, 6}))
     e.call("set_window_visibility", {"title": SPREADSHEET, "visible": False})
 
 
@@ -4878,12 +4878,12 @@ class Rows:
         """Types into the components from x on, moving with Tab; None leaves one as it is."""
         item = self.item(f"{row}.x")
         self.e.call("imgui_scroll_to_item", {"window": PROPERTIES, "id": item["id"]})
-        self.e.call("imgui_click", {"window": PROPERTIES, "id": item["id"], "modifiers": ["ctrl"]})
+        self.e.call("imgui_click", {"window": PROPERTIES, "id": item["id"], "modifiers": IMGUI_CTRL})
         for index, text in enumerate(texts):
             if index > 0:
                 self.e.call("key_press", {"key": "tab"})
             if text is not None:
-                self.e.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+                self.e.call("key_press", {"key": "a", "modifiers": IMGUI_CTRL})
                 self.e.call("type_text", {"text": text})
         self.e.call("key_press", {"key": "enter"})
         self.e.settle()
