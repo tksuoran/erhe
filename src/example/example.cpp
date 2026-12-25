@@ -399,8 +399,6 @@ public:
 
     void tick(erhe::graphics::Command_buffer& command_buffer)
     {
-        const auto tick_end_time = std::chrono::steady_clock::now();
-
         // Update fixed steps
         {
             const auto new_time   = std::chrono::steady_clock::now();

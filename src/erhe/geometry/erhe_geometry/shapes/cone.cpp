@@ -120,7 +120,6 @@ public:
             for (int slice = 0; slice < slice_count; ++slice) {
                 const int  stack              = stack_non_singular_bottom;
                 const auto rel_slice_centroid = (static_cast<float>(slice) + 0.5f) / static_cast<float>(slice_count);
-                const auto rel_stack_centroid = (static_cast<float>(stack) - 0.5f) / static_cast<float>(slice_count);
 
                 const Vertex_data  average_data = make_vertex_data(rel_slice_centroid, 0.0);
 
@@ -179,11 +178,7 @@ public:
             const GEO::index_t facet_end   = facet_start + quad_count;
             GEO::index_t       facet       = facet_start;
             for (int stack = stack_non_singular_bottom; stack < stack_non_singular_top; ++stack) {
-                const float rel_stack_centroid = (static_cast<float>(stack) + 0.5f) / static_cast<float>(stack_count);
-
                 for (int slice = 0; slice < slice_count; ++slice) {
-                    const auto rel_slice_centroid = (static_cast<float>(slice) + 0.5f) / static_cast<float>(slice_count);
-
                     make_corner(facet, 0, slice + 1, stack    );
                     make_corner(facet, 1, slice,     stack    );
                     make_corner(facet, 2, slice,     stack + 1);
@@ -218,7 +213,6 @@ public:
             for (int slice = 0; slice < slice_count; ++slice) {
                 const int  stack              = stack_non_singular_top;
                 const auto rel_slice_centroid = (static_cast<float>(slice) + 0.5f) / static_cast<float>(slice_count);
-                const auto rel_stack_centroid = (static_cast<float>(stack) + 0.5f) / static_cast<float>(stack_count);
 
                 const Vertex_data average_data = make_vertex_data(rel_slice_centroid, 1.0);
 

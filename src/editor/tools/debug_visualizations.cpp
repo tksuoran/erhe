@@ -379,15 +379,6 @@ void Debug_visualizations::skin_visualization(const Render_context& render_conte
         return;
     }
 
-    std::shared_ptr<erhe::scene::Camera> selected_camera  = get_selected_camera(render_context);
-    std::shared_ptr<erhe::scene::Camera> context_camera   = render_context.scene_view.get_camera();
-    std::shared_ptr<erhe::scene::Camera> used_camera      = selected_camera ? selected_camera : context_camera;
-    erhe::scene::Node*                   used_camera_node = used_camera ? used_camera.get() : nullptr;
-
-    Trs_transform camera_world_from_node_transform = (used_camera_node != nullptr)
-        ? used_camera_node->world_from_node_transform()
-        : Trs_transform{};
-
     line_renderer.set_thickness(style.skin_bone_width);
 
     for (std::size_t i = 0, end_i = skin.skin_data.joints.size(); i < end_i; ++i) {

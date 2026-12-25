@@ -486,7 +486,6 @@ Fly_camera_tool::Fly_camera_tool(
     , m_active_translate_z_command    {commands, app_context, "Fly_camera.axis_translate_z", Variable::translate_z,  1.0 / 32.0f}
     , m_active_rotate_x_command       {commands, app_context, "Fly_camera.axis_rotate_x",    Variable::rotate_x,     1.0 / 128.0f}
     , m_active_rotate_y_command       {commands, app_context, "Fly_camera.axis_rotate_y",    Variable::rotate_y,    -1.0 / 128.0f}
-    , m_active_rotate_z_command       {commands, app_context, "Fly_camera.axis_rotate_z",    Variable::rotate_z,     1.0 / 128.0f}
     , m_serialize_transform_command   {commands, app_context, "Fly_camera.store_transform",   true}
     , m_deserialize_transform_command {commands, app_context, "Fly_camera.restore_transform", false}
 
@@ -552,7 +551,6 @@ Fly_camera_tool::Fly_camera_tool(
     commands.register_command(&m_active_translate_z_command);
     commands.register_command(&m_active_rotate_x_command);
     commands.register_command(&m_active_rotate_y_command);
-    commands.register_command(&m_active_rotate_z_command);
     commands.register_command(&m_serialize_transform_command);
     commands.register_command(&m_deserialize_transform_command);
 
@@ -595,7 +593,6 @@ Fly_camera_tool::Fly_camera_tool(
     commands.bind_command_to_controller_axis(&m_active_translate_z_command, 1);
     commands.bind_command_to_controller_axis(&m_active_rotate_x_command, 3);
     commands.bind_command_to_controller_axis(&m_active_rotate_y_command, 5);
-    commands.bind_command_to_controller_axis(&m_active_rotate_z_command, 4);
 
     m_hover_scene_view_subscription = app_message_bus.hover_scene_view.subscribe(
         [&](Hover_scene_view_message& message) {
@@ -685,43 +682,6 @@ auto Fly_camera_tool::get_camera() const -> erhe::scene::Camera*
     return m_camera;
 }
 
-void Fly_camera_tool::translation(int64_t timestamp_ns, const int tx, const int ty, const int tz)
-{
-    static_cast<void>(timestamp_ns);
-    if (!m_camera_controller) {
-        return;
-    }
-
-    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock_fly_camera{m_mutex};
-
-    float x = static_cast<float>(tx) * m_camera_controller->translate_x.max_delta() / 256.0f;
-    float y = static_cast<float>(ty) * m_camera_controller->translate_y.max_delta() / 256.0f;
-    float z = static_cast<float>(tz) * m_camera_controller->translate_z.max_delta() / 256.0f;
-
-    m_camera_controller->translate_x.adjust(x);
-    m_camera_controller->translate_y.adjust(y);
-    m_camera_controller->translate_z.adjust(z);
-}
-
-void Fly_camera_tool::rotation(int64_t timestamp_ns, const int rx, const int ry, const int rz)
-{
-    static_cast<void>(timestamp_ns);
-    if (!m_camera_controller) {
-        return;
-    }
-
-    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock_fly_camera{m_mutex};
-
-    if (is_rotation_locked()) {
-        return;
-    }
-
-    constexpr float scale = 65536.0f;
-    m_camera_controller->rotate_x.adjust(m_sensitivity * static_cast<float>(rx) / scale);
-    m_camera_controller->rotate_y.adjust(m_sensitivity * static_cast<float>(ry) / scale);
-    m_camera_controller->rotate_z.adjust(m_sensitivity * static_cast<float>(rz) / scale);
-}
-
 void Fly_camera_tool::set_framed_aabb(erhe::math::Aabb& aabb)
 {
     m_framed_aabb = aabb;
@@ -804,7 +764,6 @@ auto Fly_camera_tool::adjust(int64_t timestamp_ns, Variable variable, float valu
         m_camera_controller->zoom.reset();
         m_camera_controller->rotate_x.reset();
         m_camera_controller->rotate_y.reset();
-        m_camera_controller->rotate_z.reset();
         return false;
     }
 
@@ -1484,7 +1443,6 @@ void Fly_camera_tool::window_imgui()
             show_input_axis_ui("Zoom", m_camera_controller->zoom);
             show_input_axis_ui("Rx", m_camera_controller->rotate_x);
             show_input_axis_ui("Ry", m_camera_controller->rotate_y);
-            show_input_axis_ui("Rz", m_camera_controller->rotate_z);
             show_input_axis_ui("sm", m_camera_controller->speed_modifier);
             ImGui::EndTable();
             ImGui::TreePop();

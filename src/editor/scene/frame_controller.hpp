@@ -21,8 +21,7 @@ enum class Variable : unsigned int {
     translate_y = 1,
     translate_z = 2,
     rotate_x    = 3,
-    rotate_y    = 4,
-    rotate_z    = 5
+    rotate_y    = 4
 };
 
 // The space the zoom glide direction is held in. 'world' keeps the direction
@@ -97,7 +96,6 @@ public:
 
     erhe::math::Input_axis rotate_x;
     erhe::math::Input_axis rotate_y;
-    erhe::math::Input_axis rotate_z;
     erhe::math::Input_axis translate_x;
     erhe::math::Input_axis translate_y;
     erhe::math::Input_axis translate_z;
@@ -107,7 +105,6 @@ public:
     erhe::math::Input_axis zoom;
     float                  active_rotate_x{0.0f};
     float                  active_rotate_y{0.0f};
-    float                  active_rotate_z{0.0f};
     float                  active_translate_x{0.0f};
     float                  active_translate_y{0.0f};
     float                  active_translate_z{0.0f};

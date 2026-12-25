@@ -69,7 +69,6 @@ Bind_group_layout_impl::Bind_group_layout_impl(
             m_default_uniform_block.add_sampler(
                 binding.name,
                 binding.glsl_type,
-                binding.sampler_aspect,
                 binding.is_texture_heap,
                 dedicated_texture_unit,
                 (binding.array_size > 0) ? std::optional<std::size_t>{binding.array_size} : std::optional<std::size_t>{}

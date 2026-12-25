@@ -196,9 +196,7 @@ public:
 
     [[nodiscard]] auto get_camera() const -> erhe::scene::Camera*;
     [[nodiscard]] auto get_headlamp() -> Headlamp& { return m_headlamp; }
-    void set_camera (erhe::scene::Camera* camera, erhe::scene::Node* node = nullptr);
-    void translation(int64_t timestamp_ns, int tx, int ty, int tz);
-    void rotation   (int64_t timestamp_ns, int rx, int ry, int rz);
+    void set_camera(erhe::scene::Camera* camera, erhe::scene::Node* node = nullptr);
 
     void set_framed_aabb(erhe::math::Aabb& aabb);
     [[nodiscard]] auto get_framed_aabb() const -> const erhe::math::Aabb&;
@@ -282,7 +280,6 @@ private:
     Fly_camera_active_axis_float_command  m_active_translate_z_command;
     Fly_camera_active_axis_float_command  m_active_rotate_x_command;
     Fly_camera_active_axis_float_command  m_active_rotate_y_command;
-    Fly_camera_active_axis_float_command  m_active_rotate_z_command;
     Fly_camera_serialization_command      m_serialize_transform_command;
     Fly_camera_serialization_command      m_deserialize_transform_command;
     // Owned by the tool (D7): the controller is a plain object, not an item

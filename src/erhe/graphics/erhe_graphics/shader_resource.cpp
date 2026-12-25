@@ -383,7 +383,6 @@ Shader_resource::Shader_resource(
     Shader_resource*                 parent,
     const int                        location,
     const Glsl_type                  sampler_type,
-    const Sampler_aspect             sampler_aspect,
     const bool                       is_texture_heap,
     const std::optional<std::size_t> array_size /* = {} */,
     const std::optional<int>         dedicated_texture_unit /* = {} */
@@ -400,7 +399,6 @@ Shader_resource::Shader_resource(
             ? dedicated_texture_unit.value()
             : -1
     }
-    , m_sampler_aspect {sampler_aspect}
     , m_is_texture_heap{is_texture_heap}
 {
     if (dedicated_texture_unit.has_value()) {
@@ -939,7 +937,6 @@ auto Shader_resource::add_struct(
 auto Shader_resource::add_sampler(
     const std::string_view           name,
     const Glsl_type                  sampler_type,
-    const Sampler_aspect             sampler_aspect,
     const bool                       is_texture_heap,
     const std::optional<uint32_t>    dedicated_texture_unit, /* = {} */
     const std::optional<std::size_t> array_size /* = {} */
@@ -978,7 +975,6 @@ auto Shader_resource::add_sampler(
             this,
             -1, // m_location is unused for samplers; binding goes to m_binding_point
             sampler_type,
-            sampler_aspect,
             is_texture_heap,
             array_size,
             std::optional<int>{effective_unit}

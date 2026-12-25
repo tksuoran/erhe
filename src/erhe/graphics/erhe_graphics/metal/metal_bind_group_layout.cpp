@@ -142,7 +142,6 @@ Bind_group_layout_impl::Bind_group_layout_impl(Device& device, const Bind_group_
             m_default_uniform_block.add_sampler(
                 binding.name,
                 binding.glsl_type,
-                binding.sampler_aspect,
                 binding.is_texture_heap,
                 dedicated_texture_unit,
                 (binding.array_size > 0) ? std::optional<std::size_t>{binding.array_size} : std::optional<std::size_t>{}
@@ -261,7 +260,6 @@ Bind_group_layout_impl::Bind_group_layout_impl(Device& device, const Bind_group_
         m_default_uniform_block.add_sampler(
             "s_texture",
             Glsl_type::sampler_2d,
-            Sampler_aspect::color,
             /*is_texture_heap=*/true,
             /*dedicated_texture_unit=*/std::optional<uint32_t>{},
             /*array_size=*/c_metal_texture_heap_slot_count

@@ -151,8 +151,6 @@ public:
         ERHE_VERIFY(wait_ok);
 
         // TODO use predicted display time
-        const auto tick_end_time = std::chrono::steady_clock::now();
-
         // Update fixed steps
         {
             const auto new_time   = std::chrono::steady_clock::now();
