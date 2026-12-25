@@ -278,7 +278,6 @@ public:
     auto primary_font        () const -> ImFont*;
     auto mono_font           () const -> ImFont*;
     auto vr_primary_font     () const -> ImFont*;
-    auto vr_mono_font        () const -> ImFont*;
     auto material_design_font() const -> ImFont*;
     auto icon_font           () const -> ImFont*;
 

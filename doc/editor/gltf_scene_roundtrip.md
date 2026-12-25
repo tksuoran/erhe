@@ -294,7 +294,9 @@ extension; material and node variants are that document's step X4.
   and a failed save leaves the old file as it was. A scene save or glTF export
   over a file that the scene instances, directly or through another file, is
   refused with the name of the instance: glTF 2.1 prohibits a file that
-  contains itself.
+  contains itself. A USD save is refused the same way; an arc of the scene to
+  its own file is refused only when the prim it names holds the instance,
+  since a USD file may reference its own prims.
 - **Open versus import**: a `.glb` or `.gltf` whose asset lists `ERHE_scene`
   in `extensionsUsed` opens as a full `Scene_root` (nodes, cameras, lights,
   meshes, physics import, brushes, graphs, layouts, settings); any other glTF

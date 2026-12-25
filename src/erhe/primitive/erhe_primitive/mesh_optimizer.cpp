@@ -917,12 +917,6 @@ auto get_mesh_optimize_totals() -> Mesh_optimize_totals
     return g_totals;
 }
 
-void reset_mesh_optimize_totals()
-{
-    const std::lock_guard<std::mutex> lock{g_totals_mutex};
-    g_totals = Mesh_optimize_totals{};
-}
-
 void log_mesh_optimize_totals()
 {
     const Mesh_optimize_totals totals = get_mesh_optimize_totals();

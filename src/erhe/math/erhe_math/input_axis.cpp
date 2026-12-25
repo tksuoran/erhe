@@ -158,7 +158,6 @@ auto Input_axis::stop() const -> bool
 void Input_axis::set(const Input_axis_control control, const bool value)
 {
     switch (control) {
-        //using enum Simulation_variable_item;
         case Input_axis_control::less: set_less(value); break;
         case Input_axis_control::more: set_more(value); break;
         case Input_axis_control::stop: set_stop(value); break;

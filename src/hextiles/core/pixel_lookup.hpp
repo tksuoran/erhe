@@ -16,8 +16,6 @@ class Pixel_lookup
 public:
     explicit Pixel_lookup(const Tile_mask& mask_bits);
 
-    auto lut_xy       (Pixel_coordinate pixel_coordinate) const -> Pixel_coordinate;
-    auto lut_value    (Pixel_coordinate pixel_coordinate) const -> Tile_coordinate;
     auto pixel_to_tile(Pixel_coordinate pixel_coordinate) const -> Tile_coordinate;
 
 private:

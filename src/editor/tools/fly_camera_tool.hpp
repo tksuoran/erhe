@@ -220,8 +220,6 @@ public:
     [[nodiscard]] auto is_rotation_locked() const -> bool;
     void serialize_transform     (bool store);
 
-    void synthesize_input();
-
     void set_cursor_relative_mode(bool relative_mode_enabled);
 
     // Game play drives the camera: the tool's motion ends and it writes no camera node until resumed.

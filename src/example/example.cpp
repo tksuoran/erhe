@@ -56,7 +56,6 @@
 #include "erhe_scene_renderer/shader_variant_cache.hpp"
 #include "erhe_ui/ui_log.hpp"
 #include "erhe_version/version.hpp"
-//#include "erhe_verify/verify.hpp"
 #include "erhe_window/renderdoc_capture.hpp"
 #include "erhe_window/window.hpp"
 #include "erhe_window/window_event_handler.hpp"

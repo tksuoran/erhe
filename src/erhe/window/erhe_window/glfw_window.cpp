@@ -718,14 +718,6 @@ void Context_window::poll_events(float wait_time)
 
     // Swap input event buffers
     int old_read_buffer = 1 - m_input_event_queue_write;
-    // for (const Input_event& input_event : m_input_events[old_read_buffer]) {
-    //     if (input_event.handled) {
-    //         continue;
-    //     }
-    //     if (input_event.type == Input_event_type::window_focus_event) {
-    //         log_window_event->trace("Not handled: {}", input_event.describe());
-    //     }
-    // }
     m_input_events[old_read_buffer].clear();
     m_input_event_queue_write = old_read_buffer;
 }
@@ -1223,7 +1215,6 @@ auto Context_window::delay_before_swap(float /*seconds*/) const -> bool
 #if defined(_WIN32)
     if (m_NV_delay_before_swap != nullptr) {
         auto* window = reinterpret_cast<GLFWwindow*>(m_glfw_window);
-        //HGLRC glrc = glfwGetWGLContext(window);
         HDC dc = GetDC(glfwGetWin32Window(window));
 
         PFNWGLDELAYBEFORESWAPNVPROC p_WGL_NV_delay_before_swap = (PFNWGLDELAYBEFORESWAPNVPROC)(m_NV_delay_before_swap);

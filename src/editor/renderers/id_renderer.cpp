@@ -1097,7 +1097,6 @@ void Id_renderer::render(const Render_parameters& parameters, const Id_pass_prep
         entry.id_ranges.insert(entry.id_ranges.end(), prepared.id_ranges.begin(), prepared.id_ranges.end());
         entry.frame_number = m_graphics_device.get_frame_index();
         entry.slot         = static_cast<int>(entry_claimed - m_transfer_entries.data());
-        // log_id_render->info("submit draw & read: slot={} frame={}", entry.slot, entry.frame_number);
         m_graphics_device.add_completion_handler(
             [this, &entry]() {
                 std::span<std::byte> gpu_data = entry.buffer_range.get_span();
@@ -1107,20 +1106,6 @@ void Id_renderer::render(const Render_parameters& parameters, const Id_pass_prep
                 entry.buffer_range.close();
                 entry.buffer_range.release();
                 entry.state = Transfer_entry::State::Read_complete;
-                // Diagnostic: sample the center texel (the pointer position).
-                // x_/y_ = s_extent/2 maps to the pointer when scissor / full
-                // viewport rendering is correct. s_extent is static constexpr
-                // and log_id_render is a global, so no [this] capture is needed.
-                // const uint32_t stride = s_extent * 4;
-                // const int      cx     = static_cast<int>(s_extent / 2);
-                // const int      cy     = static_cast<int>(s_extent / 2);
-                // const uint8_t  r      = entry.data[cx * 4 + cy * stride + 0];
-                // const uint8_t  g      = entry.data[cx * 4 + cy * stride + 1];
-                // const uint8_t  b      = entry.data[cx * 4 + cy * stride + 2];
-                // log_id_render->info(
-                //     "completed: slot={} frame={} bytes={} center_rgb=({},{},{})",
-                //     entry.slot, entry.frame_number, gpu_data.size_bytes(), r, g, b
-                // );
             }
         );
     }

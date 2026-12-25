@@ -134,15 +134,11 @@ public:
         const std::shared_ptr<erhe::primitive::Material>&      material
     );
 
-    // Test hooks: read-only size accessors used by the regression
-    // test asserting that undo + redo of add_room does not leak.
-    [[nodiscard]] auto floor_brushes_size   () const -> std::size_t;
     // True when the palette's brush geometry preparation queue has nothing
     // pending and no task in flight (doc/editor/brushes.md G5).
     [[nodiscard]] auto is_brush_geometry_idle() const -> bool;
     // At shutdown, before the executors are drained: drops the pending requests and refuses new ones.
     void stop_brush_geometry_queue();
-    [[nodiscard]] auto collision_shapes_size() const -> std::size_t;
 
 private:
     // Target resolution + guard for the public add_* entry points:
@@ -200,8 +196,6 @@ private:
     //// ) -> std::shared_ptr<Brush>;
 
     [[nodiscard]] auto build_info(erhe::scene_renderer::Mesh_memory& mesh_memory) -> erhe::primitive::Build_info;
-
-    void animate_lights     (const double time_d);
 
     auto get_brushes() -> erhe::Scope&;
 

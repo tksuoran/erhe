@@ -1089,7 +1089,6 @@ private:
     Trace_callback               m_trace_callback         {};
 };
 
-[[nodiscard]] auto get_depth_clear_value_pointer(bool reverse_depth = true) -> const float *; // reverse_depth ? 0.0f : 1.0f;
 [[nodiscard]] auto get_depth_function(Compare_operation depth_function, bool reverse_depth = true) -> Compare_operation;
 
 

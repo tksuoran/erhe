@@ -306,7 +306,6 @@ private:
     // renderer carries no state that matters.
     [[nodiscard]] auto make_minor_line_renderer() -> Primitive_renderer;
 
-    void reserve_lines  (std::size_t line_count);
     void make_lines     (std::size_t line_count);
     // Allocate space for primitive_count primitives of vertices_per_primitive
     // vertices each (2 = line, 3 = triangle) and reset the put()

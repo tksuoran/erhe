@@ -136,9 +136,6 @@ public:
     static const erhe::property::Property<bool>             grid_cell_auto_property; // grid: true = next free cell, false = grid_cell
     static const erhe::property::Property<glm::ivec3>       grid_cell_property;      // grid: explicit cell (i, j, k)
     static const erhe::property::Property<glm::ivec3>       grid_span_property;      // grid: cells spanned per axis (>= 1)
-
-    // Every container value of the group, registration order, for generic walks.
-    [[nodiscard]] static auto container_properties() -> const std::vector<const erhe::property::Dependency_property*>&;
 };
 
 // True while the node is a layout node: the key property's effective value

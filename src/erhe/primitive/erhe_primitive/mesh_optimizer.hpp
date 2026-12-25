@@ -338,7 +338,6 @@ public:
 
 // Thread safe: primitives are optimized on loader workers.
 [[nodiscard]] auto get_mesh_optimize_totals() -> Mesh_optimize_totals;
-void reset_mesh_optimize_totals();
 // One summary line for the totals above. Logs nothing when no primitive has
 // been optimized, so a session with the feature off stays silent.
 void log_mesh_optimize_totals();

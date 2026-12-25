@@ -49,7 +49,6 @@ public:
     using Lobby_handler  = std::function<void(const Lobby_state& lobby)>;
     using Away_handler   = std::function<void(std::span<const int> away_players)>;
 
-    using Message_handler        = std::function<void(const Player_message& message)>;
     using Message_result_handler = std::function<void(uint32_t request, Message_result result)>;
 
     virtual ~Session() noexcept;
@@ -85,8 +84,6 @@ public:
     // Called when a player lost its connection or came back; on the turn of one who is away the game waits
     void set_away_handler  (Away_handler   handler);
 
-    // Called for each message that the player wrote or got, also for those of the game that it gets again after a rejoin
-    void set_message_handler       (Message_handler        handler);
     void set_message_result_handler(Message_result_handler handler);
 
     // What the game is played with: the definitions the session was made with, or from the lobby on those of the recording or of the
@@ -130,7 +127,6 @@ private:
     Result_handler m_result_handler;
     Lobby_handler  m_lobby_handler;
     Away_handler   m_away_handler;
-    Message_handler        m_message_handler;
     Message_result_handler m_message_result_handler;
 };
 

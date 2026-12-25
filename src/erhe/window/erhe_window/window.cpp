@@ -41,13 +41,4 @@ auto format_window_title(const char* window_name, std::string_view backend_info)
     return format_window_title(decorated.c_str());
 }
 
-//void flush_clear_to_gray()
-//{
-//    for (size_t i = 0; i < 3; ++i) {
-//        gl::clear_color(0.3f, 0.3f, 0.3f, 1.0f);
-//        gl::clear(gl::Clear_buffer_mask::color_buffer_bit | gl::Clear_buffer_mask::depth_buffer_bit);
-//        m_context_window->swap_buffers();
-//    }
-//}
-
 }

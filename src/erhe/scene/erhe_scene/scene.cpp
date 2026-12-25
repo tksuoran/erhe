@@ -181,16 +181,6 @@ void Light_layer::remove(const std::shared_ptr<Light>& light)
 
 #pragma endregion Layers
 
-auto Scene::get_camera_by_id(const erhe::Unique_id<Node>::id_type id) const -> std::shared_ptr<Camera>
-{
-    for (const auto& camera : m_cameras) {
-        if (camera->get_id() == id) {
-            return camera;
-        }
-    }
-    return {};
-}
-
 auto Scene::get_mesh_by_id(const erhe::Unique_id<Node>::id_type id) const -> std::shared_ptr<Mesh>
 {
     for (const auto& layer : m_mesh_layers) {

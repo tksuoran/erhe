@@ -47,9 +47,6 @@ void Terrain_group_editor_window::imgui()
     }
 
     m_type_editor.terrain_group_editor_imgui();
-
-    //get<Tiles>()->update_terrain_groups();
-    //get<Map_window>()->update_elevation_terrains();
 }
 
 } // namespace hextiles

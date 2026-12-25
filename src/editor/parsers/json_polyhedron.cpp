@@ -1,10 +1,13 @@
 #include "parsers/json_polyhedron.hpp"
+#include "editor_log.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_profile/profile.hpp"
 
 #include <geogram/mesh/mesh_repair.h>
+
+#include <exception>
 
 namespace editor {
 
@@ -68,6 +71,7 @@ auto Json_library::make_geometry(erhe::geometry::Geometry& geometry, const std::
 
     const auto json_mesh = m_json.FindMember(key_name.c_str());
     if (json_mesh == m_json.MemberEnd()) {
+        log_parsers->error("The library has no polyhedron '{}'", key_name);
         return false;
     }
 
@@ -117,7 +121,8 @@ auto Json_library::make_geometry(erhe::geometry::Geometry& geometry, const std::
         }
         mesh.vertices.set_single_precision();
         return true;
-    } catch (...) {
+    } catch (const std::exception& e) {
+        log_parsers->error("Polyhedron '{}': {}", key_name, e.what());
         return false;
     }
 }

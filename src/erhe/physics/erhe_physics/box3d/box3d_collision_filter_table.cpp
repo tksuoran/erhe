@@ -109,9 +109,4 @@ auto Box3d_collision_filter_table::should_collide(const int filter_index_a, cons
     return true;
 }
 
-auto Box3d_collision_filter_table::get_compiled_filter(const int filter_index) const -> const Compiled_collision_filter&
-{
-    return m_compiled_filters[static_cast<std::size_t>(filter_index)];
-}
-
 } // namespace erhe::physics

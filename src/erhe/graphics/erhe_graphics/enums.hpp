@@ -436,8 +436,6 @@ public:
     static constexpr uint64_t lazily_allocated = uint64_t{1} << Memory_property_flag_bit::lazily_allocated;
 };
 
-[[nodiscard]] auto get_memory_usage_from_memory_properties(uint64_t memory_property_bit_mask) -> Memory_usage;
-
 enum class Memory_barrier_mask : unsigned int {
     all_barrier_bits                 = 0xFFFFFFFFu,
     atomic_counter_barrier_bit       = 0x00001000u,

@@ -23,9 +23,6 @@ public:
 
     static void imgui(App_context& context, Scene_view& scene_view);
 
-    // Public API
-    void set_scene_view(Scene_view* scene_view);
-
 private:
     App_context&  m_context;
     Scene_view*   m_scene_view{nullptr};

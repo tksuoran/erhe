@@ -440,21 +440,11 @@ void Benchmark_driver::set_animation_source(const std::shared_ptr<erhe::scene::A
     );
 }
 
-auto Benchmark_driver::is_waiting_for_settle() const -> bool
-{
-    return m_state == State::settle;
-}
-
 auto Benchmark_driver::needs_settle_inputs() const -> bool
 {
     return
         (m_state == State::settle) ||
         ((m_state == State::measure) && ((m_state_frame + 1) >= m_measure_frames));
-}
-
-auto Benchmark_driver::is_measuring() const -> bool
-{
-    return m_state == State::measure;
 }
 
 auto Benchmark_driver::is_done() const -> bool

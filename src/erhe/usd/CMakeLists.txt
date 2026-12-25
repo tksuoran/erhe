@@ -26,6 +26,8 @@ target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(${_target} SYSTEM PRIVATE ${ERHE_LIGHTUSD_INCLUDE_DIR})
 
 target_link_libraries(${_target}
+    PUBLIC
+        erhe::scene
     PRIVATE
         erhe::dataformat
         erhe::file
@@ -34,7 +36,6 @@ target_link_libraries(${_target}
         erhe::log
         erhe::primitive
         erhe::profile
-        erhe::scene
         erhe::verify
         fmt::fmt
         lightusd::lightusd_static

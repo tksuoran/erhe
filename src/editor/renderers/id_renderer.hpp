@@ -63,6 +63,23 @@ namespace editor {
 
 class Programs;
 
+class Id_query_result
+{
+public:
+    uint32_t                           id             {0};
+    float                              depth          {0.0f};
+    std::shared_ptr<erhe::scene::Mesh> mesh           {};
+    // The node of a raymarched SDF's range; mesh is null then.
+    std::shared_ptr<erhe::scene::Node> node           {};
+    std::size_t                        index_of_gltf_primitive_in_mesh{0};
+    // The GEO facet index under the queried pixel, decoded as (id - range.offset).
+    // The id pass emits the facet id per vertex (a_custom_0), so this is the
+    // facet directly -- no triangle_to_mesh_facet indirection on the GPU path.
+    std::size_t                        facet_id       {std::numeric_limits<std::size_t>::max()};
+    bool                               valid          {false};
+    uint64_t                           frame_number   {0};
+};
+
 class Id_renderer final
 {
 public:
@@ -71,23 +88,6 @@ public:
     // (App_rendering::prepare_id). Fixed at construction (forced true without
     // a raytrace backend), so the render phase reads it without a frame copy.
     [[nodiscard]] auto covers_all_meshes() const -> bool;
-
-    class Id_query_result
-    {
-    public:
-        uint32_t                           id             {0};
-        float                              depth          {0.0f};
-        std::shared_ptr<erhe::scene::Mesh> mesh           {};
-        // The node of a raymarched SDF's range; mesh is null then.
-        std::shared_ptr<erhe::scene::Node> node           {};
-        std::size_t                        index_of_gltf_primitive_in_mesh{0};
-        // The GEO facet index under the queried pixel, decoded as (id - range.offset).
-        // The id pass emits the facet id per vertex (a_custom_0), so this is the
-        // facet directly -- no triangle_to_mesh_facet indirection on the GPU path.
-        std::size_t                        facet_id       {std::numeric_limits<std::size_t>::max()};
-        bool                               valid          {false};
-        uint64_t                           frame_number   {0};
-    };
 
     Id_renderer(
         const Id_renderer_config&                   id_renderer_config,

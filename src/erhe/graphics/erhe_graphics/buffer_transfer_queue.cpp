@@ -256,17 +256,4 @@ auto Buffer_transfer_queue::get_free_region_storage_byte_count() const -> std::s
     return byte_count;
 }
 
-auto Buffer_transfer_queue::get_queued_byte_count() const -> std::size_t
-{
-    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-    std::size_t byte_count = 0;
-    for (std::size_t i = m_drain_position, end = m_queued.size(); i < end; ++i) {
-        byte_count += m_queued[i].data.size();
-    }
-    for (const Transfer_entry& entry : m_retry) {
-        byte_count += entry.data.size();
-    }
-    return byte_count;
-}
-
 } // namespace erhe::graphics

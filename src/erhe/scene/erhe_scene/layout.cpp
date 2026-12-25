@@ -355,24 +355,6 @@ auto Layout::grid_track_extent_property(const int axis) -> const Property<std::v
     }
 }
 
-auto Layout::container_properties() -> const std::vector<const erhe::property::Dependency_property*>&
-{
-    static const std::vector<const erhe::property::Dependency_property*> s_properties = {
-        type_property.get_ptr(),
-        volume_min_property.get_ptr(),
-        volume_max_property.get_ptr(),
-        primary_property.get_ptr(),
-        secondary_property.get_ptr(),
-        tertiary_property.get_ptr(),
-        gap_property.get_ptr(),
-        grid_track_count_property.get_ptr(),
-        grid_track_extent_x_property.get_ptr(),
-        grid_track_extent_y_property.get_ptr(),
-        grid_track_extent_z_property.get_ptr()
-    };
-    return s_properties;
-}
-
 const Property<Layout_alignment> Layout::align_x_property = Property<Layout_alignment>::register_attached(
     "align_x", Layout::property_owner_type(), Node::property_owner_type(), c_layout_alignment_enum_info,
     Property_metadata{.default_value = erhe::property::make_value(Layout_alignment::negative), .property_changed = node_system_property_changed, .ui = Property_ui{.group = c_item_group, .tooltip = "Pin to the cell's minimum or maximum face, or stretch to fill it", .label = "Align X", .visible_when = under_layout}}

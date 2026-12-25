@@ -120,7 +120,6 @@ public:
     [[nodiscard]] auto get_device_pointer() const -> void*; // This would be an ID3D11Device, HGLRC/GLXContext, ID3D12Device, etc
     [[nodiscard]] auto get_window_handle () const -> void*; // This would be an HWND, GLXDrawable, etc
     [[nodiscard]] auto get_scale_factor  () const -> float;
-    [[nodiscard]] auto get_pixel_density () const -> float;
 
 #if defined(ERHE_OS_WINDOWS)
     [[nodiscard]] auto get_hwnd() const -> HWND;

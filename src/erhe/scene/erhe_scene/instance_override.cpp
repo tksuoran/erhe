@@ -461,6 +461,68 @@ auto find_override_property_target(erhe::Item_base& item, const std::string& nam
     return Override_property_target{.object = &item, .property = property};
 }
 
+void capture_override_base_value(
+    erhe::Hierarchy&                target,
+    const Instance_override&        entry,
+    std::vector<Instance_override>& base_values
+)
+{
+    Instance_override* base = nullptr;
+    for (Instance_override& candidate : base_values) {
+        if (candidate.relative_path == entry.relative_path) {
+            base = &candidate;
+            break;
+        }
+    }
+    if (base == nullptr) {
+        Instance_override new_base{};
+        new_base.relative_path = entry.relative_path;
+        base_values.push_back(std::move(new_base));
+        base = &base_values.back();
+    }
+    for (const Instance_override_value& value : entry.values) {
+        bool already_recorded = false;
+        for (const Instance_override_value& recorded : base->values) {
+            if (recorded.name == value.name) {
+                already_recorded = true;
+                break;
+            }
+        }
+        if (already_recorded) {
+            continue;
+        }
+        const Override_property_target property_target = find_override_property_target(target, value.name);
+        if (property_target.property == nullptr) {
+            continue; // apply_property_values() warns about the name once
+        }
+        if (property_target.object->has_local_value(*property_target.property)) {
+            base->values.push_back(
+                Instance_override_value{
+                    .name  = value.name,
+                    .text  = erhe::property::to_string(*property_target.property, property_target.object->get_value(*property_target.property)),
+                    .state = Instance_override_value_state::supplied
+                }
+            );
+        } else {
+            base->values.push_back(
+                Instance_override_value{
+                    .name  = value.name,
+                    .text  = std::string{},
+                    .state = Instance_override_value_state::cleared
+                }
+            );
+        }
+    }
+    if (entry.transform_overridden && !base->transform_overridden) {
+        const Xformable* const xformable = dynamic_cast<const Xformable*>(&target);
+        if (xformable != nullptr) {
+            base->transform_overridden = true;
+            base->transform            = xformable->parent_from_node_transform().get_matrix();
+            base->xform_op_stack       = xformable->copy_xform_op_stack();
+        }
+    }
+}
+
 void apply_property_values(
     erhe::Item_base&                            item,
     const std::vector<Instance_override_value>& values,

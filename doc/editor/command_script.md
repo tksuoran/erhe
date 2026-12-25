@@ -273,9 +273,6 @@ If the new command takes per-invocation args:
 - **`Scene_builder::add_cubes` is not undoable**, and its only call site
   is behind an `#if 0` in `operations_window.cpp`. Reviving the button
   means converting the builder to an operation first.
-- **`Scene_builder::animate_lights` mutates transforms every frame** and
-  is intentionally not undoable: per-frame transform animation does not
-  belong on the undo stack.
 - **The script fires exactly once at startup**, and `commands.json` is
   global rather than per scene. Loading a saved scene does not re-run
   it; the script is an initial-scene authoring tool.

@@ -165,11 +165,6 @@ auto Frame_controller::get_orientation() const -> glm::quat
     return m_orientation;
 }
 
-auto Frame_controller::get_orientation_matrix() const -> glm::mat4
-{
-    return glm::toMat4(m_orientation);
-}
-
 void Frame_controller::get_transform_from_node(erhe::scene::Node* node, const char* source)
 {
     if (node == nullptr) {
@@ -326,19 +321,6 @@ void Frame_controller::set_active_control_value(const Variable variable, float v
     }
 }
 
-auto Frame_controller::get_active_control_value(const Variable variable) const -> float
-{
-    switch (variable) {
-        case Variable::translate_x: return active_translate_x;
-        case Variable::translate_y: return active_translate_y;
-        case Variable::translate_z: return active_translate_z;
-        case Variable::rotate_x:    return active_rotate_x;
-        case Variable::rotate_y:    return active_rotate_y;
-        case Variable::rotate_z:    return active_rotate_z;
-        default: return 0.0f;
-    }
-}
-
 void Frame_controller::update_fixed_step()
 {
     ERHE_CAMERA_ROLL_SCOPE(m_roll_monitor, "Frame_controller::update_fixed_step", m_orientation);
@@ -399,7 +381,6 @@ void Frame_controller::set_pose_adoption_query(std::function<bool(const erhe::sc
 
 void Frame_controller::apply_rotation(float rx, float ry, float rz)
 {
-    // log_input_frame->info("Frame_controller::apply_rotation() rx = {}, ry = {}, rz = {}", rx, ry, rz);
     ERHE_CAMERA_ROLL_SCOPE(m_roll_monitor, "Frame_controller::apply_rotation", m_orientation);
 #if ERHE_CAMERA_ROLL_DIAGNOSTICS
     const glm::vec3 detail_axis_x = get_axis_x();

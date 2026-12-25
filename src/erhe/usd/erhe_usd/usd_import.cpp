@@ -8556,81 +8556,12 @@ private:
                     ++set.unsupported_opinion_count;
                     continue;
                 }
-                capture_variant_base_entry(*target, entry, base_values);
+                erhe::scene::capture_override_base_value(*target, entry, base_values);
                 kept.push_back(std::move(entry));
             }
             variant.overrides = std::move(kept);
         }
         set.base_values = std::move(base_values);
-    }
-
-    // The base entry for one override: every property name it authors that no
-    // earlier variant of the set already recorded, plus the item's transform
-    // when any variant authors one for it.
-    static void capture_variant_base_entry(
-        erhe::Hierarchy&                             target,
-        const erhe::scene::Instance_override&        entry,
-        std::vector<erhe::scene::Instance_override>& base_values
-    )
-    {
-        erhe::scene::Instance_override* base = nullptr;
-        for (erhe::scene::Instance_override& candidate : base_values) {
-            if (candidate.relative_path == entry.relative_path) {
-                base = &candidate;
-                break;
-            }
-        }
-        if (base == nullptr) {
-            erhe::scene::Instance_override new_base{};
-            new_base.relative_path = entry.relative_path;
-            base_values.push_back(std::move(new_base));
-            base = &base_values.back();
-        }
-        for (const erhe::scene::Instance_override_value& value : entry.values) {
-            bool already_recorded = false;
-            for (const erhe::scene::Instance_override_value& recorded : base->values) {
-                if (recorded.name == value.name) {
-                    already_recorded = true;
-                    break;
-                }
-            }
-            if (already_recorded) {
-                continue;
-            }
-            // The same lookup apply_property_values makes, so the base value
-            // is taken from the object the opinion will be applied to - which
-            // for an applied schema's value is the prim itself
-            // (find_override_property_target).
-            const erhe::scene::Override_property_target property_target = erhe::scene::find_override_property_target(target, value.name);
-            if (property_target.property == nullptr) {
-                continue; // apply_property_values warns about the name once
-            }
-            if (property_target.object->has_local_value(*property_target.property)) {
-                base->values.push_back(
-                    erhe::scene::Instance_override_value{
-                        .name  = value.name,
-                        .text  = erhe::property::to_string(*property_target.property, property_target.object->get_value(*property_target.property)),
-                        .state = erhe::scene::Instance_override_value_state::supplied
-                    }
-                );
-            } else {
-                base->values.push_back(
-                    erhe::scene::Instance_override_value{
-                        .name  = value.name,
-                        .text  = std::string{},
-                        .state = erhe::scene::Instance_override_value_state::cleared
-                    }
-                );
-            }
-        }
-        if (entry.transform_overridden && !base->transform_overridden) {
-            const erhe::scene::Xformable* xformable = dynamic_cast<const erhe::scene::Xformable*>(&target);
-            if (xformable != nullptr) {
-                base->transform_overridden = true;
-                base->transform            = xformable->parent_from_node_transform().get_matrix();
-                base->xform_op_stack       = xformable->copy_xform_op_stack();
-            }
-        }
     }
 
     // The property opinions of one variant, on the prims they name.

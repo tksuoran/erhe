@@ -72,8 +72,6 @@ file it holds.
 
 - **`import_geogram()`** -- Imports Geogram mesh files.
 
-- **`import_wavefront_obj()`** -- Imports Wavefront OBJ files.
-
 - **`Json_library`** / **`json_polyhedron`** -- Loads polyhedra definitions from JSON (used by `Scene_builder` for Johnson solids and other named polyhedra). `scripts/build_johnson_solids.py` makes `res/editor/polyhedra/johnson.json` from the Netlib polyhedron database (https://netlib.org/polyhedra/): it repairs and checks each solid, sets the root mean square radius to 1, turns the largest face to the bottom (-Y) and, of the poses that leave, takes the one symmetric about the most of the X, Y and Z axes. The names are the brush names, which content refers to.
 
 ## Public API / Integration Points

@@ -47,7 +47,6 @@ namespace erhe::imgui {
     class Imgui_windows;
 }
 namespace erhe::renderer {
-    class Line_renderer_set;
     class Text_renderer;
 }
 namespace erhe::scene {
@@ -287,7 +286,6 @@ public:
     // still follows the controller orientation. Toggled by thumbstick /
     // trackpad click on either controller.
     void toggle_controller_ray_mode();
-    [[nodiscard]] auto is_head_attached_ray_mode() const -> bool;
 
     // Diagnostic dump of the head pose, eye poses, control ray, and hover /
     // gizmo ray-stop state, triggered by squeeze press and release (see

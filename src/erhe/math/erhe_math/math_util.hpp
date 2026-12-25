@@ -373,9 +373,7 @@ template <typename T>
 [[nodiscard]] auto create_perspective_xr(float fov_left, float fov_right, float fov_up, float fov_down, float z_near, float z_far, Depth_range depth_range = Depth_range::zero_to_one) -> glm::mat4;
 [[nodiscard]] auto create_perspective_vertical(float fov_y, float aspect_ratio, float z_near, float z_far, Depth_range depth_range = Depth_range::zero_to_one) -> glm::mat4;
 [[nodiscard]] auto create_perspective_horizontal(float fov_x, float aspect_ratio, float z_near, float z_far, Depth_range depth_range = Depth_range::zero_to_one) -> glm::mat4;
-[[nodiscard]] auto create_projection(float s, float p, float n, float f, float w, float h, glm::vec3 v, glm::vec3 e) -> glm::mat4;
 [[nodiscard]] auto create_orthographic(float left, float right, float bottom, float top, float z_near, float z_far, Depth_range depth_range = Depth_range::zero_to_one) -> glm::mat4;
-[[nodiscard]] auto create_orthographic_centered(float width, float height, float z_near, float z_far, Depth_range depth_range = Depth_range::zero_to_one) -> glm::mat4;
 
 template <typename T>
 [[nodiscard]] auto create_translation(const typename vector_types<T>::vec2 t) -> typename vector_types<T>::mat4
@@ -485,8 +483,6 @@ void rgb_to_hsv(float r, float g, float b, float& h, float& s, float& v);
 [[nodiscard]] auto linear_rgb_to_srgb(glm::vec3 linear_rgb) -> glm::vec3;
 
 void cartesian_to_heading_elevation(glm::vec3 v, float& out_elevation, float& out_heading);
-void cartesian_to_spherical_iso(glm::vec3 v, float& out_theta, float& out_phi);
-[[nodiscard]] auto spherical_to_cartesian_iso(float theta, float phi) -> glm::vec3;
 
 template <typename T>
 class Closest_points
@@ -586,7 +582,6 @@ template <typename T>
     if (!closest_point<T>(P0, P1, Q, PC)) {
         return {};
     }
-    //distance = glm::distance(Q, PC);
     return glm::distance(Q, PC);
 }
 
@@ -809,73 +804,6 @@ void calculate_bounding_volume(
 class Bounding_volume_combiner : public erhe::math::Bounding_volume_source
 {
 public:
-    Bounding_volume_combiner()
-    {
-#if 0
-        // https://polyhedr.com/mathematical-properties-of-the-platonic-solids.html
-        // Radius
-
-        // To find the radius of the circumscribed sphere of an icosahedron
-        // (a regular polyhedron with 20 equilateral triangular faces),
-        // we can use the relationship between the inradius and the circumradius.
-
-        // The inradius (r) of an icosahedron is related to the edge length (a) of
-        // its triangular faces by the formula:
-
-        // r = a * sqrt(10 + 2 * sqrt5) / (4 * sqrt3)
-
-        // Now, to find the radius of the circumscribed sphere (R), we can use the relationship:
-
-        // R = (2 * r) / sqrt3
-
-        const float r     =  1.0f; // inscribed sphere radius
-        const float R     = (2.0f * r) / std::sqrt(3.0f);
-        const float phi   = (1.0f + std::sqrt(5.0f)) / 2.0f; // golden ratio
-        const float denom = std::sqrt(phi * sqrt(5.0f));
-        const float k     = R / denom;
-        const float k_phi = k * phi;
-
-        const glm::vec3 p0 { 0.0f,    k,      k_phi };
-        const glm::vec3 p1 { 0.0f,    k,     -k_phi };
-        const glm::vec3 p2 { 0.0f,   -k,      k_phi };
-        const glm::vec3 p3 { 0.0f,   -k,     -k_phi };
-        const glm::vec3 p4 {  k,      k_phi,  0.0f  };
-        const glm::vec3 p5 {  k,     -k_phi,  0.0f  };
-        const glm::vec3 p6 { -k,      k_phi,  0.0f  };
-        const glm::vec3 p7 { -k,     -k_phi,  0.0f  };
-        const glm::vec3 p8 {  k_phi,  0.0f,   k     };
-        const glm::vec3 p9 { -k_phi,  0.0f,   k     };
-        const glm::vec3 p10{  k_phi,  0.0f,  -k     };
-        const glm::vec3 p11{ -k_phi,  0.0f,  -k     };
-
-        const float r0  = glm::length(p0 );
-        const float r1  = glm::length(p1 );
-        const float r2  = glm::length(p2 );
-        const float r3  = glm::length(p3 );
-        const float r4  = glm::length(p4 );
-        const float r5  = glm::length(p5 );
-        const float r6  = glm::length(p6 );
-        const float r7  = glm::length(p7 );
-        const float r8  = glm::length(p8 );
-        const float r9  = glm::length(p9 );
-        const float r10 = glm::length(p10);
-        const float r11 = glm::length(p11);
-
-        static_cast<void>(r0 );
-        static_cast<void>(r1 );
-        static_cast<void>(r2 );
-        static_cast<void>(r3 );
-        static_cast<void>(r4 );
-        static_cast<void>(r5 );
-        static_cast<void>(r6 );
-        static_cast<void>(r7 );
-        static_cast<void>(r8 );
-        static_cast<void>(r9 );
-        static_cast<void>(r10);
-        static_cast<void>(r11);
-#endif
-    }
-
     void add_point(const glm::mat4& transform, const glm::vec3& point)
     {
         m_offsets.push_back(m_points.size());

@@ -281,7 +281,6 @@ void Map_generator::generate_variation_pass(Map& map)
             const terrain_t       terrain        = m_tiles.get_terrain_from_tile(terrain_tile);
             const float           temperature    = m_temperature_generator.get_noise_value(index);
             const float           humidity       = m_humidity_generator   .get_noise_value(index);
-            //const float           variation    = m_variation_generator  .get_noise_value(index);
             const terrain_t       v_terrain      = get_variation(terrain, temperature, humidity);
             const terrain_tile_t  v_terrain_tile = m_tiles.get_terrain_tile_from_terrain(v_terrain);
             map.set_terrain_tile(position, v_terrain_tile);

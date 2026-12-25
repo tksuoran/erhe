@@ -22,7 +22,6 @@ target_link_libraries(${_target}
     PRIVATE
         erhe::defer
         erhe::log
-        erhe::verify
 )
 
 if (ERHE_TARGET_OS_ANDROID)

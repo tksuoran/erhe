@@ -631,23 +631,6 @@ auto Tile_renderer::get_extra_shape(int extra) const -> Pixel_coordinate
     return m_extra_shapes.at(extra);
 }
 
-#if 0
-auto Tile_renderer::get_terrain_tile(const terrain_t terrain_id) const -> tile_t
-{
-    return static_cast<tile_t>(m_terrain_tile_offset + terrain_id);
-}
-
-auto Tile_renderer::get_unit_tile(const unit_t unit_id) const -> tile_t
-{
-    return static_cast<tile_t>(m_unit_tile_offset + unit_id);
-}
-
-auto Tile_renderer::get_grid_tile(const int grid_mode) const -> tile_t
-{
-    return static_cast<tile_t>(grid_mode);
-}
-#endif
-
 void Tile_renderer::begin(std::size_t tile_count, const int terrain_scale)
 {
     ERHE_VERIFY(m_can_blit == false);
@@ -677,11 +660,6 @@ void Tile_renderer::begin(std::size_t tile_count, const int terrain_scale)
 auto Tile_renderer::tileset_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&
 {
     return m_tileset_texture;
-}
-
-auto Tile_renderer::tileset_image() const -> const Image&
-{
-    return m_tileset_image;
 }
 
 auto Tile_renderer::terrain_texture(const int scale) const -> const std::shared_ptr<erhe::graphics::Texture>&

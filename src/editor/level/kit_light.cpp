@@ -74,16 +74,6 @@ auto check_light_frames(const std::span<const Kit_light_frame> frames) -> std::s
     return {};
 }
 
-auto find_light_frame(const std::span<const Kit_light_frame> frames, const std::string_view name) -> const Kit_light_frame*
-{
-    for (const Kit_light_frame& frame : frames) {
-        if (std::string_view{frame.name} == name) {
-            return &frame;
-        }
-    }
-    return nullptr;
-}
-
 auto get_light_frame_rotation(const glm::vec3& direction) -> glm::quat
 {
     const glm::vec3 z    = -glm::normalize(direction);

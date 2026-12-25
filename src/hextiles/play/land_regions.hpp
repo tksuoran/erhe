@@ -41,7 +41,6 @@ public:
 
     [[nodiscard]] auto get_regions() const -> const std::vector<Land_region>&;
     [[nodiscard]] auto find       (Tile_coordinate position) const -> std::optional<std::size_t>; // the index of the region
-    [[nodiscard]] auto find_nearby(Tile_coordinate position) const -> std::optional<std::size_t>; // or that of a neighbor hex
 
     // So little of the unknown hexes between them can be land that nobody should wait for a way
     [[nodiscard]] auto is_overseas(std::size_t source, std::size_t region) const -> bool;

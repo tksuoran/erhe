@@ -24,28 +24,6 @@ Chamfer::Chamfer(const Geometry& source, Geometry& destination)
 {
 }
 
-// https://en.wikipedia.org/wiki/Plane%E2%80%93plane_intersectio
-//  - n1, h1 = normal of plane 1 (a, b, c), distance of plane 1 (d)
-//  - n2, h2 = normal of plane 2 (a, b, c), distance of plane 2 (d)
-//  - r      = any point on plane (x, y, z)
-//  - lambda = t parameter for ray
-[[nodiscard]] auto intersect_two_planes(const Planef& p1, const Planef& p2, GEO::vec3f& out_origin, GEO::vec3f& out_direction) -> bool
-{
-    const float dot = GEO::dot(p1.normal(), p2.normal());
-    if (std::abs(dot) >= 1.0 - 1e-06f) {
-        return false;
-    }
-
-    const float inv_det = 1.0f / (1.0f - dot * dot);
-    const float c0 = (-p1.d + dot * p2.d) * inv_det;
-    const float c1 = (-p2.d + dot * p1.d) * inv_det;
-
-    out_origin = c0 * p1.normal() + c1 * p2.normal();
-    out_direction = GEO::cross(p1.normal(), p2.normal());
-    out_direction = GEO::normalize(out_direction);
-    return true;
-}
-
 [[nodiscard]] auto get_signed_distance(const Planef& plane, const GEO::vec3f point) -> float
 {
     const float distance = -plane.d;
@@ -65,33 +43,6 @@ Chamfer::Chamfer(const Geometry& source, Geometry& destination)
     }
 
     return -(GEO::dot(ray_origin, plane_normal) + plane.d) / denominator;
-}
-
-[[nodiscard]] auto closest_points_on_two_lines(
-    const GEO::vec3f& P0,
-    const GEO::vec3f& P1,
-    const GEO::vec3f& Q0,
-    const GEO::vec3f& Q1
-) -> std::optional<std::pair<GEO::vec3f, GEO::vec3f>>
-{
-    const GEO::vec3f u  = P1 - P0;
-    const GEO::vec3f v  = Q1 - Q0;
-    const GEO::vec3f w0 = P0 - Q0;
-    const float      a  = GEO::dot(u, u);
-    const float      b  = GEO::dot(u, v);
-    const float      c  = GEO::dot(v, v);
-    const float      d  = GEO::dot(u, w0);
-    const float      e  = GEO::dot(v, w0);
-    const float      denominator = (a * c) - (b * b);
-
-    if (denominator < std::numeric_limits<float>::epsilon()) {
-        return {};
-    }
-
-    const auto sC = ((b * e) - (c * d)) / denominator;
-    const auto tC = ((a * e) - (b * d)) / denominator;
-
-    return std::pair<GEO::vec3f, GEO::vec3f>{ P0 + sC * u, Q0 + tC * v };
 }
 
 [[nodiscard]] auto closest_point_on_line(const GEO::vec3f& P0, const GEO::vec3f& P1, const GEO::vec3f& Q) -> std::optional<GEO::vec3f>
@@ -122,45 +73,6 @@ constexpr float coplanar_inset_ratio = 0.15f;
 {
     const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
     return t * t * (3.0f - (2.0f * t));
-}
-
-// Non-coplanar path: intersect edge plane with face plane. Returns false if degenerate.
-auto compute_edgeplane_inset_line(
-    const Planef&     edge_plane,
-    const GEO::vec3f& face_normal,
-    const GEO::vec3f& face_centroid,
-    GEO::vec3f&       out_point,
-    GEO::vec3f&       out_direction
-) -> bool
-{
-    const GEO::vec3f cross = GEO::cross(edge_plane.normal(), face_normal);
-    const float cross_len = GEO::length(cross);
-    if (cross_len <= 0.1f) { return false; }
-    out_direction = cross / cross_len;
-    const float face_d = -GEO::dot(face_normal, face_centroid);
-    const float edge_d = edge_plane.d;
-    const GEO::vec3f n1 = edge_plane.normal();
-    const GEO::vec3f n2 = face_normal;
-    const float denom = GEO::dot(out_direction, GEO::cross(n1, n2));
-    if (std::abs(denom) <= 1e-7f) { return false; }
-    out_point = ((-edge_d) * GEO::cross(n2, out_direction) +
-                 (-face_d) * GEO::cross(out_direction, n1)) / denom;
-    return true;
-}
-
-// Intersect two lines in 3D (assumed coplanar). Returns false if parallel.
-auto intersect_two_lines(
-    const GEO::vec3f& p1, const GEO::vec3f& d1,
-    const GEO::vec3f& p2, const GEO::vec3f& d2,
-    GEO::vec3f& out_point
-) -> bool
-{
-    const GEO::vec3f cross_dir = GEO::cross(d1, d2);
-    const float cross_sq = GEO::dot(cross_dir, cross_dir);
-    if (cross_sq <= 1e-12f) { return false; }
-    const float t = GEO::dot(GEO::cross(p2 - p1, d2), cross_dir) / cross_sq;
-    out_point = p1 + t * d1;
-    return true;
 }
 
 // Collect weighted constraint lines for one edge at a face corner.
@@ -381,7 +293,6 @@ void Chamfer::build()
 
     // Per vertex min
 
-    //const double plane_move_distance = min_edge_length / 20.0f;
     for (GEO::index_t src_edge : source_mesh.edges) {
         const GEO::index_t v0       = source_mesh.edges.vertex(src_edge, 0);
         const GEO::index_t v1       = source_mesh.edges.vertex(src_edge, 1);
@@ -391,10 +302,6 @@ void Chamfer::build()
         const float        height   = std::min(vertex_min_heights[v0], vertex_min_heights[v1]);
         Planef& plane = edge_planes[src_edge];
         plane.d += 0.5f * height;
-        //const GEO::vec3 endpoint = midpoint + 0.1 * plane.normal();
-        // Visual verification:
-        // source.add_debug_line(GEO::NO_INDEX, GEO::NO_INDEX, to_glm_vec3(midpoint), to_glm_vec3(endpoint), glm::vec4{1.0f, 0.5f, 1.0f, 1.0f}, 1.0f);
-        // source.add_debug_text(GEO::NO_INDEX, GEO::NO_INDEX, to_glm_vec3(endpoint), 0xffffffff, fmt::format("{}", src_edge));
     }
 
     // Pass 2: Precompute ALL corner inset positions using the decomposed
@@ -670,7 +577,6 @@ void Chamfer::build()
         }
     }
 
-    // post_processing();
     const uint64_t flags =
         erhe::geometry::Geometry::process_flag_connect |
         erhe::geometry::Geometry::process_flag_build_edges |
@@ -688,65 +594,3 @@ void chamfer_old(const Geometry& source, Geometry& destination)
 }
 
 } // namespace erhe::geometry::operation
-
-
-#if 0
-    struct Debug_src_vertex_entry
-    {
-        GEO::index_t src_vertex;
-        GEO::index_t dst_facet;
-        std::vector<GEO::index_t> corners;
-    };
-    std::vector<Debug_src_vertex_entry> debug_src_vertex_entries;
-
-    struct Debug_src_facet_entry
-    {
-        GEO::index_t src_facet;
-        GEO::index_t dst_facet;
-        std::vector<GEO::index_t> corners;
-    };
-    std::vector<Debug_src_facet_entry> debug_src_facet_entries;
-
-
-
-
-    //for (const Debug_src_vertex_entry& entry : debug_src_vertex_entries) {
-    //    const GEO::vec3 p_src_vertex         = source_mesh.vertices.point(entry.src_vertex);
-    //    const GEO::vec3 p_dst_facet_centroid = GEO::Geom::mesh_facet_center(destination_mesh, entry.dst_facet);
-    //    const GEO::vec3 p_dst_facet_normal   = GEO::normalize(GEO::Geom::mesh_facet_normal(destination_mesh, entry.dst_facet));
-    //    const glm::vec3 C                    = to_glm_vec3(p_src_vertex);
-    //    glm::vec3 prev = C;
-    //    int local_corner = 0;
-    //    for (GEO::index_t dst_corner_vertex : entry.corners) {
-    //        const GEO::vec3 p_dst_corner_vertex = destination_mesh.vertices.point(dst_corner_vertex);
-    //        const glm::vec3 V = to_glm_vec3(p_dst_corner_vertex);
-    //        destination.add_debug_line(dst_corner_vertex, entry.dst_facet, prev, V, glm::vec4{0.0f, 1.0f, 1.0f, 1.0f}, 1.0f);
-    //        destination.add_debug_line(dst_corner_vertex, entry.dst_facet, C,    V, glm::vec4{0.0f, 0.5f, 0.5f, 0.5f}, 1.0f);
-    //        destination.add_debug_text(dst_corner_vertex, entry.dst_facet, V, 0xffffffff, fmt::format("{}:{}", dst_corner_vertex, local_corner));
-    //        source     .add_debug_line(entry.src_vertex,  GEO::NO_INDEX,   prev, V, glm::vec4{0.0f, 1.0f, 1.0f, 1.0f}, 1.0f);
-    //        source     .add_debug_line(entry.src_vertex,  GEO::NO_INDEX,   C,    V, glm::vec4{0.0f, 0.5f, 0.5f, 0.5f}, 1.0f);
-    //        source     .add_debug_text(entry.src_vertex,  GEO::NO_INDEX,   V, 0xffffffff, fmt::format("{}:{}", entry.src_vertex, local_corner));
-    //        prev = V;
-    //        ++local_corner;
-    //    }
-    //}
-    for (const Debug_src_facet_entry& entry : debug_src_facet_entries) {
-        const GEO::vec3 p_src_facet_centroid = GEO::Geom::mesh_facet_center(source_mesh, entry.src_facet);
-        const glm::vec3 C                    = to_glm_vec3(p_src_facet_centroid);
-        glm::vec3 prev = C;
-        int local_corner = 0;
-        for (GEO::index_t dst_corner_vertex : entry.corners) {
-            const GEO::vec3 p_dst_corner_vertex = destination_mesh.vertices.point(dst_corner_vertex);
-            const glm::vec3 V = to_glm_vec3(p_dst_corner_vertex);
-            //destination.add_debug_line(GEO::NO_INDEX, entry.dst_facet, prev, V, glm::vec4{0.0f, 1.0f, 1.0f, 1.0f}, 1.0f);
-            destination.add_debug_line(GEO::NO_INDEX, entry.dst_facet, C,    V, glm::vec4{0.0f, 0.5f, 0.5f, 0.5f}, 1.0f);
-            destination.add_debug_text(GEO::NO_INDEX, entry.dst_facet, V, 0xffffffff, fmt::format("{}.{}", entry.dst_facet, local_corner));
-            //source     .add_debug_line(GEO::NO_INDEX, entry.src_facet, prev, V, glm::vec4{0.0f, 1.0f, 1.0f, 1.0f}, 1.0f);
-            source     .add_debug_line(GEO::NO_INDEX, entry.src_facet, C,    V, glm::vec4{0.0f, 0.5f, 0.5f, 0.5f}, 1.0f);
-            source     .add_debug_text(GEO::NO_INDEX, entry.src_facet, V, 0xffffffff, fmt::format("{}.{}", entry.src_facet, local_corner));
-            prev = V;
-            ++local_corner;
-        }
-    }
-
-#endif

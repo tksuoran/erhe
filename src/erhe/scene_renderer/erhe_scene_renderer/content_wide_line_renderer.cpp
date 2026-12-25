@@ -37,11 +37,6 @@ Content_wide_line_renderer::Content_wide_line_renderer(
 
 Content_wide_line_renderer::~Content_wide_line_renderer() noexcept = default;
 
-auto Content_wide_line_renderer::get_interface() -> Content_wide_line_interface&
-{
-    return m_interface;
-}
-
 auto Content_wide_line_renderer::get_frame_params() const -> const Dispatch_per_frame_params&
 {
     ERHE_VERIFY(m_view_params_set);

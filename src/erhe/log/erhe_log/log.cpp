@@ -90,13 +90,6 @@ void set_breadcrumb(std::string_view text)
     }
 }
 
-auto get_current_breadcrumb() -> Breadcrumb
-{
-    Breadcrumb_state& state = get_breadcrumb_state();
-    std::lock_guard<std::mutex> lock{state.mutex};
-    return state.current;
-}
-
 auto get_recent_breadcrumbs() -> std::vector<Breadcrumb>
 {
     Breadcrumb_state& state = get_breadcrumb_state();
@@ -117,6 +110,17 @@ static auto get_log_level_map() -> std::unordered_map<std::string, std::string>&
 {
     static std::unordered_map<std::string, std::string> map;
     return map;
+}
+
+static auto get_default_log_level() -> spdlog::level::level_enum&
+{
+    static spdlog::level::level_enum level = spdlog::level::err;
+    return level;
+}
+
+void set_default_log_level(const spdlog::level::level_enum level)
+{
+    get_default_log_level() = level;
 }
 
 void configure_log_levels(
@@ -304,7 +308,7 @@ public:
             }
             return spdlog::level::err;
         };
-        const spdlog::level::level_enum level_parsed = from_str(levelname);
+        const spdlog::level::level_enum level_parsed = levelname.empty() ? get_default_log_level() : from_str(levelname);
 
         std::shared_ptr<spdlog::logger> logger = std::make_shared<spdlog::logger>(
             name,

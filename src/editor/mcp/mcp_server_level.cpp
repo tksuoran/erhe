@@ -2,6 +2,7 @@
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "json_read.hpp"
 #include "app_context.hpp"
 #include "app_scenes.hpp"
 #include "editor_log.hpp"
@@ -1101,10 +1102,10 @@ public:
         return "no node " + object.at("to_piece_id").dump() + " in scene " + scene_root.get_name();
     }
     if (object.contains("twist_steps")) {
-        if (!object.at("twist_steps").is_number_integer()) {
-            return "twist_steps must be an integer (quarter turns)";
+        const std::string twist_error = read_integer(object, "twist_steps", std::numeric_limits<int>::min(), std::numeric_limits<int>::max(), out_connect.twist_steps);
+        if (!twist_error.empty()) {
+            return twist_error + " (quarter turns)";
         }
-        out_connect.twist_steps = object.at("twist_steps").get<int>();
     }
     if (object.contains("gap")) {
         if (!object.at("gap").is_number() || !std::isfinite(object.at("gap").get<float>())) {
@@ -4291,8 +4292,10 @@ auto Mcp_server::action_set_surface_snap_settings(const json& args) -> std::stri
             return make_error_content("set_surface_snap_settings: flow_mask must be an array of connector types (generic, wall, wall-floor, floor, rail), not " + value.dump());
         }
     }
-    if (args.contains("connection_step_limit") && (!args.at("connection_step_limit").is_number_integer() || (args.at("connection_step_limit").get<int>() < 1))) {
-        return make_error_content("set_surface_snap_settings: connection_step_limit must be an integer of 1 or more");
+    int connection_step_limit = 1;
+    const std::string step_limit_error = read_integer(args, "connection_step_limit", 1, std::numeric_limits<int>::max(), connection_step_limit);
+    if (!step_limit_error.empty()) {
+        return make_error_content("set_surface_snap_settings: " + step_limit_error);
     }
     Surface_snap_rest rest{Surface_snap_rest::leading_face};
     if (args.contains("rest")) {
@@ -4390,7 +4393,7 @@ auto Mcp_server::action_set_surface_snap_settings(const json& args) -> std::stri
         level_kits.set_connector_flow_mask(flow_mask);
     }
     if (args.contains("connection_step_limit")) {
-        level_kits.set_connection_step_limit(static_cast<std::size_t>(args.at("connection_step_limit").get<int>()));
+        level_kits.set_connection_step_limit(static_cast<std::size_t>(connection_step_limit));
     }
     return make_json_content(surface_settings_json(level_kits)).dump();
 }
@@ -6070,7 +6073,11 @@ auto Mcp_server::action_activate_inventory_slot(const json& args) -> std::string
     if (!args.contains("slot_index") || !args.at("slot_index").is_number_integer()) {
         return make_error_content("activate_inventory_slot: missing required 'slot_index'");
     }
-    const int         slot_index = args.at("slot_index").get<int>();
+    int slot_index = 0;
+    const std::string slot_error = read_integer(args, "slot_index", 0, std::numeric_limits<int>::max(), slot_index);
+    if (!slot_error.empty()) {
+        return make_error_content("activate_inventory_slot: " + slot_error);
+    }
     const std::string error      = m_context.inventory_window->activate_slot(section, slot_index);
     if (!error.empty()) {
         return make_error_content("activate_inventory_slot: " + error);

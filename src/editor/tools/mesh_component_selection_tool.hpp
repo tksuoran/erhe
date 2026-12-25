@@ -558,10 +558,6 @@ public:
     [[nodiscard]] auto try_ready() const -> bool;
     auto on_select(Component_click click) -> bool;
 
-    // Gesture sub-mode (click / box / paint), surfaced in viewport_toolbar and
-    // settable from the B / C hotkeys.
-    [[nodiscard]] auto get_gesture_mode() const -> Component_gesture_mode;
-    void               set_gesture_mode(Component_gesture_mode mode);
     // B / C hotkey: switch to `mode` and consume, but only while in a mesh
     // component mode (returns false otherwise so the key falls through).
     [[nodiscard]] auto try_set_gesture_hotkey(Component_gesture_mode mode) -> bool;

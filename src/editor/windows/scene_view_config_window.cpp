@@ -24,11 +24,6 @@ Scene_view_config_window::Scene_view_config_window(
 {
 }
 
-void Scene_view_config_window::set_scene_view(Scene_view* scene_view)
-{
-    m_scene_view = scene_view;
-}
-
 void Scene_view_config_window::imgui(App_context& context, Scene_view& scene_view)
 {
     std::shared_ptr<Scene_root> scene_root = scene_view.get_scene_root();

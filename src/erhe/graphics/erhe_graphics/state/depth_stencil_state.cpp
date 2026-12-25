@@ -6,7 +6,6 @@ namespace erhe::graphics {
 auto reverse(const Compare_operation depth_function) -> Compare_operation
 {
     switch (depth_function) {
-        //using enum Compare_operation;
         case Compare_operation::always          : return Compare_operation::always;
         case Compare_operation::equal           : return Compare_operation::equal;
         case Compare_operation::greater_or_equal: return Compare_operation::less_or_equal;
@@ -72,53 +71,11 @@ Depth_stencil_state Depth_stencil_state::s_depth_test_enabled_stencil_test_disab
     .stencil_test_enable = false
 };
 
-Depth_stencil_state Depth_stencil_state::s_depth_test_enabled_less_or_equal_stencil_test_disabled_forward_depth = Depth_stencil_state{
-    .depth_test_enable   = true,
-    .depth_write_enable  = true,
-    .depth_compare_op    = Compare_operation::less_or_equal,
-    .stencil_test_enable = false
-};
-
-Depth_stencil_state Depth_stencil_state::s_depth_test_enabled_less_or_equal_stencil_test_disabled_reverse_depth = Depth_stencil_state{
-    .depth_test_enable   = true,
-    .depth_write_enable  = true,
-    .depth_compare_op    = reverse(Compare_operation::less_or_equal),
-    .stencil_test_enable = false
-};
-
-Depth_stencil_state Depth_stencil_state::s_depth_test_enabled_greater_or_equal_stencil_test_disabled_forward_depth = Depth_stencil_state{
-    .depth_test_enable   = true,
-    .depth_write_enable  = true,
-    .depth_compare_op    = Compare_operation::greater_or_equal,
-    .stencil_test_enable = false
-};
-
-Depth_stencil_state Depth_stencil_state::s_depth_test_enabled_greater_or_equal_stencil_test_disabled_reverse_depth = Depth_stencil_state{
-    .depth_test_enable   = true,
-    .depth_write_enable  = true,
-    .depth_compare_op    = reverse(Compare_operation::greater_or_equal),
-    .stencil_test_enable = false
-};
-
 auto Depth_stencil_state::depth_test_enabled_stencil_test_disabled(bool reverse_depth) -> const Depth_stencil_state&
 {
     return reverse_depth
         ? s_depth_test_enabled_stencil_test_disabled_reverse_depth
         : s_depth_test_enabled_stencil_test_disabled_forward_depth;
-}
-
-auto Depth_stencil_state::depth_test_enabled_less_or_equal_stencil_test_disabled(bool reverse_depth) -> const Depth_stencil_state&
-{
-    return reverse_depth
-        ? s_depth_test_enabled_less_or_equal_stencil_test_disabled_reverse_depth
-        : s_depth_test_enabled_less_or_equal_stencil_test_disabled_forward_depth;
-}
-
-auto Depth_stencil_state::depth_test_enabled_greater_or_equal_stencil_test_disabled(bool reverse_depth) -> const Depth_stencil_state&
-{
-    return reverse_depth
-        ? s_depth_test_enabled_greater_or_equal_stencil_test_disabled_reverse_depth
-        : s_depth_test_enabled_greater_or_equal_stencil_test_disabled_forward_depth;
 }
 
 Depth_stencil_state Depth_stencil_state::depth_test_always_stencil_test_disabled = Depth_stencil_state{

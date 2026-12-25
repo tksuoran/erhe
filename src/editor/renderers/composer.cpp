@@ -97,18 +97,6 @@ auto Composer_frame_slots::begin_prepare(const uint64_t frame_index, const std::
     return slot;
 }
 
-auto Composer_frame_slots::get_prepared(const uint64_t frame_index) const -> const Composer_prepared&
-{
-    erhe::utility::Thread_roles::assert_render_thread();
-    erhe::utility::Thread_roles::assert_frame_phase(erhe::utility::Frame_phase::r_render);
-    ERHE_VERIFY(!m_slots.empty());
-    const Composer_prepared& slot = m_slots[frame_index % m_slots.size()];
-    // The prepare phase of this frame filled the slot, and the prepare phase
-    // of no later frame has reused it yet.
-    ERHE_VERIFY(slot.prepared && (slot.frame_index == frame_index));
-    return slot;
-}
-
 auto Composer_frame_slots::get_render_prepared(const uint64_t frame_index) -> Composer_prepared&
 {
     erhe::utility::Thread_roles::assert_render_thread();
@@ -324,7 +312,6 @@ void Composer::prepare_pvs_query(const Render_context& context, Composer_prepare
 
 void Composer::render(const Render_context& context, const bool include_content, const bool include_overlay)
 {
-    //log_composer->trace("Composer::render()");
     std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{mutex};
 
     const Composer_prepared* const prepared = context.composer_prepared;
@@ -342,7 +329,6 @@ void Composer::render(const Render_context& context, const bool include_content,
         if (!is_drawn_for_content(composition_pass, context.content)) {
             continue;
         }
-        // log_composer->trace("  rp: {}", composition_pass->describe());
         if (prepared != nullptr) {
             composition_pass.render(context, prepared->passes[i]);
         } else {

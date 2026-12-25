@@ -96,7 +96,6 @@ public:
     // Target (D2). set_target() pins the window to the given mesh primitive.
     void set_target     (const std::shared_ptr<erhe::scene::Mesh>& mesh, std::size_t primitive_index);
     void set_target_mode(Spreadsheet_target_mode mode);
-    void set_domain     (Spreadsheet_domain domain);
 
     [[nodiscard]] auto get_target_mesh    () const -> std::shared_ptr<erhe::scene::Mesh>;
     [[nodiscard]] auto get_primitive_index() const -> std::size_t;
@@ -165,8 +164,6 @@ private:
     Spreadsheet_target_mode          m_target_mode    {Spreadsheet_target_mode::follow_selection};
     bool                             m_follow_dirty   {true};
     Spreadsheet_domain               m_domain         {Spreadsheet_domain::vertex};
-    Spreadsheet_domain               m_requested_domain{Spreadsheet_domain::vertex};
-    bool                             m_domain_requested{false};
     Geometry_spreadsheet_model       m_model;
     bool                             m_model_released {true};
     Spreadsheet_drawn_rows           m_drawn_rows;

@@ -348,7 +348,6 @@ public:
     // one. Falls back to the main allocator when the device-address allocator
     // does not exist (ray tracing disabled: no such buffer can be created).
     [[nodiscard]] auto get_allocator_for_buffer_usage     (Buffer_usage usage) -> VmaAllocator&;
-    [[nodiscard]] auto get_context_window                 () const -> erhe::window::Context_window*;
 
     void set_debug_label(VkObjectType object_type, uint64_t object_handle, const char* label);
     void set_debug_label(VkObjectType object_type, uint64_t object_handle, const std::string& label);
@@ -395,8 +394,6 @@ public:
                   void record_gpu_timer_begin_query (VkCommandBuffer cb, uint64_t frame_id, int slot);
                   void record_gpu_timer_end_query   (VkCommandBuffer cb, uint64_t frame_id, int slot);
                   void maybe_reset_gpu_timer_slice  (VkCommandBuffer cb, uint64_t frame_id);
-    [[nodiscard]] auto get_gpu_timer_timestamp_period() const -> double;
-    [[nodiscard]] auto are_gpu_timers_supported      () const -> bool;
 
     // Frame-spanning GPU timestamp bracket (implementation plan step P0.3):
     // one begin/end timestamp pair per frame, host-reset in
@@ -484,7 +481,6 @@ public:
     [[nodiscard]] auto reference_seconds_to_host_domain_value(VkTimeDomainKHR domain, double seconds) const -> uint64_t;
     // Same conversions for the selected calibrated host domain.
     [[nodiscard]] auto host_calibrated_value_to_seconds(uint64_t value) const -> double;
-    [[nodiscard]] auto reference_seconds_to_host_calibrated_value(double seconds) const -> uint64_t;
 
     [[nodiscard]] auto get_device                       () -> Device&;
     [[nodiscard]] auto get_surface                      () -> Surface*;
@@ -505,7 +501,6 @@ public:
     [[nodiscard]] auto get_vulkan_physical_device       () -> VkPhysicalDevice;
     [[nodiscard]] auto get_vulkan_device                () -> VkDevice;
     [[nodiscard]] auto get_graphics_queue_family_index  () const -> uint32_t;
-    [[nodiscard]] auto get_present_queue_family_index   () const -> uint32_t;
     [[nodiscard]] auto get_graphics_queue               () const -> VkQueue;
     [[nodiscard]] auto get_present_queue                () const -> VkQueue;
 #if defined(ERHE_PROFILE_LIBRARY_TRACY) && defined(TRACY_ENABLE)
@@ -532,12 +527,9 @@ public:
     // observes VK_ERROR_DEVICE_LOST, before aborting. Defined in
     // vulkan_device_debug.cpp.
     void report_device_fault(const char* site);
-    [[nodiscard]] auto get_driver_properties            () const -> const VkPhysicalDeviceDriverProperties&;
     [[nodiscard]] auto get_portability_subset_features  () const -> const VkPhysicalDevicePortabilitySubsetFeaturesKHR&;
-    [[nodiscard]] auto get_portability_subset_properties() const -> const VkPhysicalDevicePortabilitySubsetPropertiesKHR&;
     [[nodiscard]] auto get_acceleration_structure_properties() const -> const VkPhysicalDeviceAccelerationStructurePropertiesKHR&;
     [[nodiscard]] auto get_memory_type                  (uint32_t memory_type_index) const -> const VkMemoryType&;
-    [[nodiscard]] auto get_memory_heap                  (uint32_t memory_heap_index) const -> const VkMemoryHeap&;
     [[nodiscard]] auto get_pipeline_cache               () const -> VkPipelineCache;
     // After every successful vkCreate*Pipelines; any thread.
     void               on_pipeline_created              ();
@@ -563,7 +555,6 @@ public:
     // value cannot be served a pipeline built for the old one. The retired
     // pipelines are destroyed once the frames in flight have completed.
     void               retire_pipelines_using          (uint64_t handle);
-    [[nodiscard]] auto get_or_create_graphics_pipeline  (const VkGraphicsPipelineCreateInfo& create_info, std::size_t hash) -> VkPipeline;
     [[nodiscard]] auto get_or_create_compatible_render_pass(
         unsigned int                                   color_attachment_count,
         const std::array<erhe::dataformat::Format, 4>& color_attachment_formats,
@@ -625,7 +616,6 @@ public:
     [[nodiscard]] auto get_device_frame_in_flight        (size_t index) -> Device_frame_in_flight&;
     void               ensure_device_frame_command_buffer(size_t index);
     void               reset_device_frame_command_pool   (size_t index);
-    void               ensure_device_frame_slot          (size_t index);
 
 private:
     static constexpr size_t       s_number_of_frames_in_flight = 2;

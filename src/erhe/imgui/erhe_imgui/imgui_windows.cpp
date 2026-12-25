@@ -410,7 +410,6 @@ void Imgui_windows::window_menu_entries(Imgui_host& imgui_host, bool developer)
 
 auto Imgui_windows::get_windows() -> std::vector<Imgui_window*>&
 {
-    //ERHE_VERIFY(!m_iterating);
     return m_imgui_windows;
 }
 

@@ -101,8 +101,6 @@ erhe_target_sources_grouped(
     unit_icons.hpp
     unit_tile_layer.cpp
     unit_tile_layer.hpp
-    rendering.cpp
-    rendering.hpp
     zoom_renderer.cpp
     zoom_renderer.hpp
     map_editor/map_editor.cpp
@@ -172,11 +170,9 @@ target_link_libraries(
         erhe::codegen
         erhe::commands
         erhe::file
-        erhe::geometry
         erhe::graphics
         erhe::imgui
         erhe::log
-        erhe::profile
         erhe::renderer
         erhe::rendergraph
         erhe::ui

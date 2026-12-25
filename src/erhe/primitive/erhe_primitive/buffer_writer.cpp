@@ -780,14 +780,12 @@ void Vertex_buffer_writer::next_vertex()
 
 void Index_buffer_writer::write_corner(const uint32_t v0)
 {
-    //trace_fmt(log_primitive_builder, "point {}\n", v0);
     write_low(corner_point_index_data_span.subspan(corner_point_indices_written * index_type_size, index_type_size), index_type, v0);
     ++corner_point_indices_written;
 }
 
 void Index_buffer_writer::write_triangle(const uint32_t v0, const uint32_t v1, const uint32_t v2)
 {
-    //trace_fmt(log_primitive_builder, "triangle {}, {}, {}\n", v0, v1, v2);
     write_low(triangle_fill_index_data_span.subspan((triangle_indices_written + 0) * index_type_size, index_type_size), index_type, v0);
     write_low(triangle_fill_index_data_span.subspan((triangle_indices_written + 1) * index_type_size, index_type_size), index_type, v1);
     write_low(triangle_fill_index_data_span.subspan((triangle_indices_written + 2) * index_type_size, index_type_size), index_type, v2);
@@ -804,7 +802,6 @@ void Index_buffer_writer::write_expanded_triangle(const uint32_t v0, const uint3
 
 void Index_buffer_writer::write_edge(const uint32_t v0, const uint32_t v1)
 {
-    //trace_fmt(log_primitive_builder, "edge {}, {}\n", v0, v1);
     write_low(edge_line_index_data_span.subspan((edge_line_indices_written + 0) * index_type_size, index_type_size), index_type, v0);
     write_low(edge_line_index_data_span.subspan((edge_line_indices_written + 1) * index_type_size, index_type_size), index_type, v1);
     edge_line_indices_written += 2;
@@ -812,7 +809,6 @@ void Index_buffer_writer::write_edge(const uint32_t v0, const uint32_t v1)
 
 void Index_buffer_writer::write_centroid(const uint32_t v0)
 {
-    //log_primitive_builder.trace("centroid {}\n", v0);
     write_low(polygon_centroid_index_data_span.subspan(polygon_centroid_indices_written * index_type_size, index_type_size), index_type, v0);
     ++polygon_centroid_indices_written;
 }

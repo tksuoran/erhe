@@ -727,8 +727,6 @@ void Viewport_window::imgui_viewport()
 {
     ERHE_PROFILE_FUNCTION();
 
-    // log_frame->trace("Viewport_window::imgui()");
-
     std::shared_ptr<Viewport_scene_view> viewport_scene_view = m_viewport_scene_view.lock();
     if (!viewport_scene_view) {
         log_frame->warn(" - no viewport_scene_view");
@@ -828,7 +826,6 @@ void Viewport_window::imgui_viewport()
         m_viewport_input_requested      = false;
         m_viewport_child_window_hovered = false;
 
-        // log_frame->warn("{} no rendergraph output node", get_title());
         viewport_scene_view->set_is_scene_view_hovered(false);
     }
 }

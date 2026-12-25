@@ -33,7 +33,6 @@ enum class Kit_property_kind : unsigned int
 
 [[nodiscard]] auto c_str   (Kit_standard_property property) -> const char*; // "room.height", ...
 [[nodiscard]] auto get_kind(Kit_standard_property property) -> Kit_property_kind;
-[[nodiscard]] auto parse_standard_property(std::string_view name) -> std::optional<Kit_standard_property>;
 
 // A shape's parameter (a length) or material slot (a material) a standard property maps onto (C2.2).
 class Kit_property_mapping

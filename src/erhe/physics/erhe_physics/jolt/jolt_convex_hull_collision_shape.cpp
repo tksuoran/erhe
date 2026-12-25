@@ -87,20 +87,4 @@ auto Jolt_convex_hull_collision_shape::get_hull_point_count() const -> std::opti
     return static_cast<int>(static_cast<const JPH::ConvexHullShape&>(*m_jolt_shape.GetPtr()).GetNumPoints());
 }
 
-//    std::vector<JPH::Vec3> points;
-//    points.resize(numPoints);
-//    for (int i = 0; i < numPoints; ++i) {
-//        points[i] = JPH::Vec3{
-//            pointData[0],
-//            pointData[1],
-//            pointData[2]
-//        };
-//        pointData += stride / sizeof(float);
-//    }
-//    JPH::ConvexHullShapeSettings shape_settings{points};
-//    auto result = shape_settings.Create();
-//    ERHE_VERIFY(result.IsValid());
-//    m_jolt_shape = result.Get();
-//}
-
 } // namespace erhe::physics

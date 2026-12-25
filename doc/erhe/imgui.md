@@ -16,7 +16,6 @@ management system that tracks, registers, and dispatches input events to ImGui w
 - `Imgui_windows` -- registry/manager: registers windows, dispatches input events, persists visibility state, provides menu entries. A window the persisted state has no entry for is visible unless its constructor calls `Imgui_window::set_default_visibility(Window_visibility::hidden)`. `Window_state_source` chooses the file: `persistent` reads and writes `<config_path>windows.json`, `defaults` reads `<config_path>default_windows.json` and writes nothing
 - `Imgui_settings` -- font paths, sizes, scale factor configuration
 - `Scoped_imgui_context` -- RAII guard for switching the active ImGui context
-- `File_dialog_window` -- simple file browser dialog window
 - `Input_script` -- plays a JSON list of steps (clicks, text, waits, screenshots) through the window events ("Input script"); `Script_input` injects the events of one gesture
 - Helper functions in `imgui_helpers.hpp`: `make_button()`, `make_combo()`, `make_scalar_button()`, `draw_spinner()`, etc.
 

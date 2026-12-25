@@ -556,11 +556,9 @@ void Mesh::attach_rt_to_scene(erhe::raytrace::IScene* rt_scene)
 
 void Mesh::detach_rt_from_scene() // erhe::raytrace::IScene* rt_scene)
 {
-    //ERHE_VERIFY((rt_scene == m_rt_scene) || (m_rt_scene == nullptr));
     if (m_rt_scene == nullptr) { // not attached
         return;
     }
-    //ERHE_VERIFY(m_rt_scene != nullptr);
     for (const auto& rt_primitive : m_rt_primitives) {
         m_rt_scene->detach(rt_primitive->rt_instance.get());
     }

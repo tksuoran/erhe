@@ -22,10 +22,6 @@ public:
 
     [[nodiscard]] static auto inverse(const Trs_transform& transform) -> Trs_transform;
 
-    void translate_by(glm::vec3 translation);
-    void rotate_by   (glm::quat rotation);
-    void scale_by    (glm::vec3 scale);
-
     void set_translation             (glm::vec3 translation);
     void set_rotation                (glm::quat rotation);
     void set_scale                   (glm::vec3 scale);

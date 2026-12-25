@@ -76,7 +76,6 @@ Glyph::Glyph(
 
         auto* stroked_glyph{glyph};
         validate(FT_Glyph_Stroke(&stroked_glyph, stroker, 0));
-        //validate(FT_Glyph_StrokeBorder(&stroked_glyph, stroker, 0, 0));
 
         auto* bitmap_glyph{stroked_glyph};
         validate(FT_Glyph_To_Bitmap(&bitmap_glyph, FT_RENDER_MODE_NORMAL, nullptr, 1));
@@ -120,33 +119,6 @@ Glyph::Glyph(
     }
     FT_Bitmap_Done(library, &ft_bitmap);
 
-    //dump();
-}
-
-void Glyph::dump() const
-{
-    const char* shades = " .:#";
-    fmt::print(
-        "\nglyph index = {} code = '{}': width = {} height = {} left = {} top = {} outline = {}\n",
-        glyph_index,
-        static_cast<char>(char_code),
-        bitmap.width,
-        bitmap.height,
-        bitmap.left,
-        bitmap.top,
-        outline_thickness
-    );
-    for (int iy = 0; iy < bitmap.height; ++iy) {
-        fputc('|', stdout);
-        for (int ix = 0; ix < bitmap.width; ++ix) {
-            const auto offset = ix + (iy * bitmap.pitch);
-            const auto value  = m_buffer[offset];
-            fputc(shades[value / 64], stdout);
-        }
-        fputc('|', stdout);
-        fputc('\n', stdout);
-    }
-    fmt::print("______________________________\n");
 }
 
 } // namespace erhe::ui

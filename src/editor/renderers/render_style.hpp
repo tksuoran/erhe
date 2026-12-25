@@ -33,8 +33,3 @@ public:
 };
 
 }
-
-// bool  polygon_offset_enable{false};
-// float polygon_offset_factor{1.0000f};
-// float polygon_offset_units {1.0000f};
-// float polygon_offset_clamp {0.0001f};

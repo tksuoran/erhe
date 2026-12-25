@@ -124,7 +124,6 @@ void Swapchain_impl::release_resources()
     }
     m_present_history.clear();
 
-    //log_swapchain->trace("During the lifetime, {} swapchains were created", m_swapchain_creation_count);
     log_swapchain->debug("Old swapchain count at release: {}", m_old_swapchains.size());
 
     for (Swapchain_cleanup_data& old_swapchain : m_old_swapchains) {
@@ -1192,10 +1191,8 @@ void Swapchain_impl::setup_frame(const uint64_t frame_id)
         recycle_fence(device_frame.submit_fence);
         if (frame.acquire_semaphore_pending_recycle) {
             // A prior visit to this slot allocated an acquire_semaphore and
-            // its swapchain submit consumed it. The submission is done --
-            // either the fence wait above just confirmed it, or an
-            // intervening device-only submit already drained the earlier
-            // fence in ensure_device_frame_slot -- so the handle is idle
+            // its swapchain submit consumed it. The fence wait above
+            // confirmed that the submission is done, so the handle is idle
             // and safe to return to the pool.
             recycle_semaphore(frame.acquire_semaphore);
             frame.acquire_semaphore                = VK_NULL_HANDLE;

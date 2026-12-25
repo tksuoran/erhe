@@ -217,7 +217,6 @@ void Command::set_host(Command_host* host)
 auto Command::get_base_priority() const -> int
 {
     switch (m_state) {
-        //using enum State;
         case State::Active:   return 4;
         case State::Ready:    return 3;
         case State::Inactive: return 2;

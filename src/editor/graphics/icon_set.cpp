@@ -169,7 +169,6 @@ void Icon_set::add_icons(const uint64_t item_type, const float size)
 auto Icon_set::get_icon(const erhe::scene::Light_type type) const -> const char*
 {
     switch (type) {
-        //using enum erhe::scene::Light_type;
         case erhe::scene::Light_type::spot:        return icons.spot_light;
         case erhe::scene::Light_type::directional: return icons.directional_light;
         case erhe::scene::Light_type::point:       return icons.point_light;
@@ -293,7 +292,6 @@ auto Icon_set::get_item_icon(const std::shared_ptr<erhe::Item_base>& item) const
         icon.color            = glm::vec4{light->get_color(), 1.0f};
         icon.live_color_light = light.get();
         switch (light->get_light_type()) {
-            //using enum erhe::scene::Light_type;
             case erhe::scene::Light_type::spot:        icon.code = icons.spot_light; break;
             case erhe::scene::Light_type::directional: icon.code = icons.directional_light; break;
             case erhe::scene::Light_type::point:       icon.code = icons.point_light; break;

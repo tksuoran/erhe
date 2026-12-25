@@ -85,7 +85,6 @@ public:
 
     // Public API
     [[nodiscard]] auto tileset_texture() const -> const std::shared_ptr<erhe::graphics::Texture>&;
-    [[nodiscard]] auto tileset_image  () const -> const Image&;
     [[nodiscard]] auto terrain_texture(int scale) const -> const std::shared_ptr<erhe::graphics::Texture>&; // of the set in use; nullptr for a scale it has not
     [[nodiscard]] auto terrain_set_name() const -> const std::string&;
     [[nodiscard]] auto get_terrain_scales() const -> std::span<const int>; // of the set in use, ascending from 1

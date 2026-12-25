@@ -181,10 +181,6 @@ void Node_properties_window::item_properties(const std::shared_ptr<erhe::Item_ba
         item_flags(item);
     }
 
-    //if (texture) {
-    //    texture_properties(texture);
-    // }
-
     m_property_editor.pop_group();
 }
 

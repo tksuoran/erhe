@@ -35,24 +35,6 @@ Rotation_inspector::Rotation_inspector()
     m_euler_angles[2] = 0.0f;
 }
 
-void Rotation_inspector::set_representation(const Representation representation)
-{
-    m_representation = representation;
-}
-
-void Rotation_inspector::set_euler_order(const Euler_angle_order euler_angle_order)
-{
-    m_euler_angle_order = euler_angle_order;
-}
-
-void Rotation_inspector::set_matrix(const mat3& m)
-{
-    m_matrix     = mat4{m};
-    m_quaternion = quat_cast(m);
-    update_euler_angles_from_quaternion();
-    update_axis_angle_from_quaternion();
-}
-
 void Rotation_inspector::set_quaternion(const quat& q)
 {
     m_quaternion = q;
@@ -90,25 +72,6 @@ auto Rotation_inspector::is_proper(const Euler_angle_order euler_angle_order) ->
         case Euler_angle_order::e_zxz: return true;
         case Euler_angle_order::e_zyx: return false;
         case Euler_angle_order::e_zyz: return true;
-        default: return false;
-    }
-}
-
-auto Rotation_inspector::is_tait_bryan(const Euler_angle_order euler_angle_order) -> bool
-{
-    switch (euler_angle_order) {
-        case Euler_angle_order::e_xyx: return !true;
-        case Euler_angle_order::e_xyz: return !false;
-        case Euler_angle_order::e_xzx: return !true;
-        case Euler_angle_order::e_xzy: return !false;
-        case Euler_angle_order::e_yxy: return !true;
-        case Euler_angle_order::e_yxz: return !false;
-        case Euler_angle_order::e_yzx: return !false;
-        case Euler_angle_order::e_yzy: return !true;
-        case Euler_angle_order::e_zxy: return !false;
-        case Euler_angle_order::e_zxz: return !true;
-        case Euler_angle_order::e_zyx: return !false;
-        case Euler_angle_order::e_zyz: return !true;
         default: return false;
     }
 }

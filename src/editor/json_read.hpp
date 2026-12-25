@@ -103,17 +103,22 @@ inline void make_whole_numbers_integers(nlohmann::json& value)
     return std::isfinite(number) ? number : fallback;
 }
 
+[[nodiscard]] inline auto to_json_integer(const nlohmann::json& value, const std::int64_t min_value, const std::int64_t max_value) -> std::optional<std::int64_t>
+{
+    if (!value.is_number_integer()) {
+        return std::nullopt;
+    }
+    if (value.is_number_unsigned() && (value.get<std::uint64_t>() > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))) {
+        return std::nullopt;
+    }
+    const std::int64_t integer = value.get<std::int64_t>();
+    return ((integer >= min_value) && (integer <= max_value)) ? std::optional<std::int64_t>{integer} : std::nullopt;
+}
+
 [[nodiscard]] inline auto find_json_integer(const nlohmann::json& object, const char* const key, const std::int64_t min_value, const std::int64_t max_value) -> std::optional<std::int64_t>
 {
     const nlohmann::json* const value = find_json(object, key);
-    if ((value == nullptr) || !value->is_number_integer()) {
-        return std::nullopt;
-    }
-    if (value->is_number_unsigned() && (value->get<std::uint64_t>() > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))) {
-        return std::nullopt;
-    }
-    const std::int64_t integer = value->get<std::int64_t>();
-    return ((integer >= min_value) && (integer <= max_value)) ? std::optional<std::int64_t>{integer} : std::nullopt;
+    return (value != nullptr) ? to_json_integer(*value, min_value, max_value) : std::nullopt;
 }
 
 } // namespace editor

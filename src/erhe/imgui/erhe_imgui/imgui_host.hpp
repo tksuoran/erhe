@@ -25,8 +25,6 @@ namespace erhe::window {
 namespace erhe::imgui {
 
 class Imgui_renderer;
-class View;
-class Window;
 
 // Inverse of the erhe -> ImGui input mapping Imgui_host feeds ImGui with:
 // the erhe::window::Keycode for an ImGuiKey (Key_unknown when erhe has
@@ -167,7 +165,6 @@ public:
 
     [[nodiscard]] auto get_item_recorder          () -> Imgui_item_recorder&;
     [[nodiscard]] auto get_item_recorder          () const -> const Imgui_item_recorder&;
-    [[nodiscard]] auto is_item_recording_requested() const -> bool;
 
 protected:
     // Rendergraph_node: a released host leaves Imgui_renderer's host list at

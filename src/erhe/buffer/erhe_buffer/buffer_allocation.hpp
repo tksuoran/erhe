@@ -31,7 +31,6 @@ public:
     Buffer_allocation(const Buffer_allocation&) = delete;
     Buffer_allocation& operator=(const Buffer_allocation&) = delete;
 
-    [[nodiscard]] auto get_byte_offset() const -> std::size_t;
     [[nodiscard]] auto get_byte_count()  const -> std::size_t;
     [[nodiscard]] auto is_valid()        const -> bool;
 

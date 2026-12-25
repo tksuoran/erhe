@@ -784,12 +784,6 @@ auto Scene_navigation::get_mesh() const -> std::shared_ptr<Navigation_mesh>
     return m_mesh;
 }
 
-auto Scene_navigation::get_visualization() const -> std::shared_ptr<erhe::scene::Node>
-{
-    std::lock_guard<std::mutex> lock{m_mutex};
-    return m_visualization;
-}
-
 auto Scene_navigation::get_status() const -> Navigation_status
 {
     std::lock_guard<std::mutex> lock{m_mutex};

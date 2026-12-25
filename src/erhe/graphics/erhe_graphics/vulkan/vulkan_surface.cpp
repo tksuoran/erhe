@@ -410,7 +410,6 @@ auto Surface_impl::get_present_scaling_capabilities() const -> VkSurfacePresentS
     const Capabilities& capabilities = m_device_impl.get_capabilities();
     const bool use_surface_capabilities2 = capabilities.m_surface_capabilities2;
     const bool use_surface_maintenance1  = capabilities.m_surface_maintenance1;
-    VkResult result = VK_SUCCESS;
 
     VkSurfacePresentScalingCapabilitiesKHR scaling_capabilities{
         .sType                    = VK_STRUCTURE_TYPE_SURFACE_PRESENT_SCALING_CAPABILITIES_KHR,
@@ -437,7 +436,10 @@ auto Surface_impl::get_present_scaling_capabilities() const -> VkSurfacePresentS
             .pNext   = &surface_present_mode,
             .surface = m_surface
         };
-        result = vkGetPhysicalDeviceSurfaceCapabilities2KHR(m_physical_device, &surface_info, &surface_capabilities2);
+        const VkResult result = vkGetPhysicalDeviceSurfaceCapabilities2KHR(m_physical_device, &surface_info, &surface_capabilities2);
+        if (result != VK_SUCCESS) {
+            log_context->warn("vkGetPhysicalDeviceSurfaceCapabilities2KHR() failed with {}: no present scaling", static_cast<int32_t>(result));
+        }
     }
     return scaling_capabilities;
 }
@@ -595,11 +597,6 @@ auto Surface_impl::get_surface_format() const -> VkSurfaceFormatKHR
 {
     const std::lock_guard<std::mutex> lock{m_surface_format_mutex};
     return m_surface_format;
-}
-
-auto Surface_impl::get_present_mode() const -> VkPresentModeKHR
-{
-    return m_present_mode;
 }
 
 auto Surface_impl::get_image_count() const -> uint32_t

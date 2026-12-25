@@ -333,11 +333,6 @@ auto Imgui_host::get_item_recorder() const -> const Imgui_item_recorder&
     return m_item_recorder;
 }
 
-auto Imgui_host::is_item_recording_requested() const -> bool
-{
-    return m_item_recording_requested;
-}
-
 void Imgui_host::begin_item_recording()
 {
     if (!m_item_recording_requested) {
@@ -486,9 +481,7 @@ auto Imgui_host::on_mouse_button_event(const erhe::window::Input_event& input_ev
 auto Imgui_host::on_mouse_wheel_event(const erhe::window::Input_event& input_event) -> bool
 {
     ImGuiIO& io = m_imgui_context->IO;
-    //io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
     io.AddMouseWheelEvent(input_event.u.mouse_wheel_event.x, input_event.u.mouse_wheel_event.y);
-    //io.AddMouseSourceEvent(ImGuiMouseSource_Mouse);
     return want_capture_mouse();
 }
 

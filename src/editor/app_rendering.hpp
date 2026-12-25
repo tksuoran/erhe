@@ -91,7 +91,6 @@ public:
     erhe::graphics::Base_render_pipeline outline;
     erhe::graphics::Base_render_pipeline corner_points;
     erhe::graphics::Base_render_pipeline polygon_centroids;
-    //erhe::graphics::Base_render_pipeline rendertarget_meshes;
     erhe::graphics::Base_render_pipeline sky;
     erhe::graphics::Base_render_pipeline grid;
     // Solid bones use a stencil-assisted multi-pass method: tag the hidden and
@@ -169,7 +168,6 @@ public:
 
     [[nodiscard]] auto get_shadow_node_for_view(const Scene_view& scene_view) -> std::shared_ptr<Shadow_render_node>;
     [[nodiscard]] auto get_all_shadow_nodes    () -> const std::vector<std::shared_ptr<Shadow_render_node>>&;
-    [[nodiscard]] auto is_capturing            () const -> bool;
 
     // Drops the node from m_all_shadow_render_nodes. The caller lets go of its
     // own reference: the node then leaves the rendergraph at once and is

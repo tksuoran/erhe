@@ -3,6 +3,7 @@
 #include "renderers/shader_session_programs.hpp"
 
 #include "editor_log.hpp"
+#include "json_read.hpp"
 
 #include "erhe_file/file.hpp"
 #include "erhe_graphics/generated/graphics_config.hpp"
@@ -469,7 +470,7 @@ auto Shader_variants_window::load_manifest(std::string& error) -> bool
         error = fmt::format("No {} (it is written when the first program is recorded)", path.generic_string());
         return false;
     }
-    const ordered_json manifest = ordered_json::parse(text.value(), nullptr, false);
+    const ordered_json manifest = parse_json<ordered_json>(text.value());
     if (manifest.is_discarded() || !manifest.contains("programs") || !manifest["programs"].is_array()) {
         error = fmt::format("{} is not a shader variant manifest", path.generic_string());
         return false;

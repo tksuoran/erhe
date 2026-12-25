@@ -8,6 +8,7 @@
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "json_read.hpp"
 
 #include "app_context.hpp"
 #include "assets/asset_fetch.hpp"
@@ -35,8 +36,10 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 
 namespace editor {
@@ -407,7 +410,11 @@ auto Mcp_server::action_set_inventory_slot(const json& args) -> std::string
     if (!args.contains("slot_index") || !args["slot_index"].is_number_integer()) {
         return make_error_content("Missing required 'slot_index'");
     }
-    const int slot_index = args["slot_index"].get<int>();
+    int slot_index = 0;
+    const std::string slot_error = read_integer(args, "slot_index", 0, std::numeric_limits<int>::max(), slot_index);
+    if (!slot_error.empty()) {
+        return make_error_content("set_inventory_slot: " + slot_error);
+    }
     Slot_drag_payload::Section section{Slot_drag_payload::Section::grid};
     const std::string section_error = read_inventory_section(args, section);
     if (!section_error.empty()) {

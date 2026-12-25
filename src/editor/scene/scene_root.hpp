@@ -42,7 +42,6 @@ namespace erhe::graphics {
     class Buffer;
     class Buffer_transfer_queue;
     class Texture;
-    class Vertex_format;
 }
 namespace erhe::imgui {
     class Imgui_renderer;
@@ -74,8 +73,6 @@ namespace erhe::scene {
     class Mesh;
     class Mesh_layer;
     class Mesh_primitive;
-    class Mesh_raytrace;
-    class Message_bus;
     class Pvs_database;
     enum class Pvs_state : unsigned int;
     class Xformable; using Node = Xformable;
@@ -110,7 +107,6 @@ class Terrain;
 class Terrain_system;
 class Physics_drag_constraint;
 class Node_physics;
-class Raytrace_primitive;
 class Rendertarget_mesh;
 class Scene_root;
 

@@ -59,13 +59,6 @@ void Swapchain_image::operator=(Swapchain_image&& other) noexcept
     other.m_swapchain = nullptr;
 }
 
-auto Swapchain_image::get_image_index() const -> uint32_t
-{
-    ERHE_VERIFY(m_swapchain != nullptr);
-
-    return m_image_index;
-}
-
 auto Swapchain_image::get_texture() const -> erhe::graphics::Texture*
 {
     ERHE_VERIFY(m_swapchain != nullptr);

@@ -41,11 +41,6 @@ App_windows::App_windows(
 void App_windows::renderdoc_capture()
 {
     if (m_context.renderdoc) {
-//  #if defined(ERHE_XR_LIBRARY_OPENXR)
-//          if (m_context.OpenXR && m_context.headset_view->is_active()) {
-//              m_context.app_rendering->request_renderdoc_capture();
-//          }
-//  #endif
         m_context.app_rendering->trigger_capture();
     }
 }

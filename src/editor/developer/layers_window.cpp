@@ -99,8 +99,6 @@ void Layers_window::imgui()
         }
     }
 
-    //m_context.app_scenes->imgui();
-
     m_context.scene_views->debug_imgui();
 
     if (ImGui::TreeNodeEx("Hotbar")) {
@@ -129,8 +127,6 @@ void Layers_window::imgui()
             hotbar.set_locked(locked);
         }
     }
-
-    //m_context.app_rendering->imgui();
 
     if (ImGui::TreeNodeEx("Hud")) {
         auto& hud = *m_context.hud;

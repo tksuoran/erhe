@@ -144,13 +144,10 @@ auto get_type_details(const Glsl_type type) -> Type_details
 auto get_type_size(const Glsl_type type) -> std::size_t
 {
     switch (type) {
-        //using enum igl::UniformType;
         case Glsl_type::int_:               return 4;
         case Glsl_type::unsigned_int:       return 4;
-        //case Glsl_type::unsigned_int64_arb: return 8;
         case Glsl_type::float_:             return 4;
         case Glsl_type::float16_:           return 2;
-        //case Glsl_type::double_:            return 8;
         default: {
             auto type_details = get_type_details(type);
             if (type_details.is_sampler()) {
@@ -176,7 +173,6 @@ auto get_pack_size(const Glsl_type type) -> std::size_t
 auto Shader_resource::is_basic(const Type type) -> bool
 {
     switch (type) {
-        //using enum Type;
         case Type::basic                : return true;
         case Type::sampler              : return true;
         case Type::struct_type          : return false;
@@ -194,7 +190,6 @@ auto Shader_resource::is_basic(const Type type) -> bool
 auto Shader_resource::is_aggregate(const Shader_resource::Type type) -> bool
 {
     switch (type) {
-        //using enum Type;
         case Type::basic                : return false;
         case Type::sampler              : return false;
         case Type::struct_type          : return true;
@@ -212,7 +207,6 @@ auto Shader_resource::is_aggregate(const Shader_resource::Type type) -> bool
 auto Shader_resource::should_emit_layout(const Type type) -> bool
 {
     switch (type) {
-        //using enum Type;
         case Type::basic                : return false;
         case Type::sampler              : return true;
         case Type::struct_type          : return true;
@@ -230,7 +224,6 @@ auto Shader_resource::should_emit_layout(const Type type) -> bool
 auto Shader_resource::should_emit_members(const Shader_resource::Type type) -> bool
 {
     switch (type) {
-        //using enum Type;
         case Type::basic                : return false;
         case Type::sampler              : return false;
         case Type::struct_type          : return true;
@@ -248,7 +241,6 @@ auto Shader_resource::should_emit_members(const Shader_resource::Type type) -> b
 auto Shader_resource::is_block(const Shader_resource::Type type) -> bool
 {
     switch (type) {
-        //using enum Type;
         case Type::basic                : return false;
         case Type::sampler              : return false;
         case Type::struct_type          : return false;
@@ -266,7 +258,6 @@ auto Shader_resource::is_block(const Shader_resource::Type type) -> bool
 auto Shader_resource::uses_binding_points(const Shader_resource::Type type) -> bool
 {
     switch (type) {
-        //using enum Type;
         case Type::basic                : return false;
         case Type::sampler              : return false;
         case Type::struct_type          : return false;
@@ -284,7 +275,6 @@ auto Shader_resource::uses_binding_points(const Shader_resource::Type type) -> b
 auto Shader_resource::c_str(const Shader_resource::Precision precision) -> const char*
 {
     switch (precision) {
-        //using enum Shader_resource::Precision;
         case Shader_resource::Precision::lowp:    return "lowp";
         case Shader_resource::Precision::mediump: return "mediump";
         case Shader_resource::Precision::highp:   return "highp";
@@ -514,17 +504,6 @@ auto Shader_resource::get_member_count() const -> std::size_t
     return m_members.size();
 }
 
-auto Shader_resource::get_member(const std::string_view name) const -> Shader_resource*
-{
-    for (const auto& member : m_members) {
-        if (member->get_name() == name) {
-            return member.get();
-        }
-    }
-
-    return {};
-}
-
 auto Shader_resource::get_members() const -> const Member_collection&
 {
     return m_members;
@@ -542,12 +521,6 @@ auto Shader_resource::get_texture_unit() const -> int
     ERHE_VERIFY(m_type == Type::sampler);
     ERHE_VERIFY(m_binding_point >= 0);
     return m_binding_point;
-}
-
-auto Shader_resource::get_sampler_aspect() const -> Sampler_aspect
-{
-    ERHE_VERIFY(m_type == Type::sampler);
-    return m_sampler_aspect;
 }
 
 auto Shader_resource::get_is_texture_heap() const -> bool
@@ -759,7 +732,6 @@ auto Shader_resource::get_type_string() const -> std::string
     }
 
     switch (m_type) {
-        //using enum Type;
         case Type::basic: {
             return " ";
         }
@@ -908,9 +880,7 @@ auto Shader_resource::get_source(const int indent_level /* = 0 */, const uint32_
             indent(ss, indent_level);
             ss << "}";
         }
-    } else if (m_type == Type::struct_member) {
-        // nada ss << m_struct_type->name();
-    } else {
+    } else if (m_type != Type::struct_member) {
         ss << glsl_type_c_str(get_basic_type());
     }
 
@@ -1270,48 +1240,6 @@ auto Shader_resource::add_uvec4(
     return new_member;
 }
 
-auto Shader_resource::add_uint64(
-    const std::string_view           name,
-    const std::optional<std::size_t> array_size /* = {} */
-) -> Shader_resource*
-{
-    ERHE_VERIFY(is_aggregate(m_type));
-    sanitize(array_size);
-    align_offset_to(8); // align by 8 bytes
-    m_member_max_alignment = std::max<std::size_t>(m_member_max_alignment, 8);
-    auto* const new_member = m_members.emplace_back(
-        std::make_unique<Shader_resource>(
-            m_device,
-            name,
-            Glsl_type::unsigned_int64,
-            array_size,
-            this
-        )
-    ).get();
-    m_offset += new_member->get_size_bytes(get_block_layout());
-    return new_member;
-}
-
-void Shader_resource::set_readonly(bool value)
-{
-    m_readonly = value;
-}
-
-void Shader_resource::set_writeonly(bool value)
-{
-    m_writeonly = value;
-}
-
-auto Shader_resource::get_readonly() const -> bool
-{
-    return m_readonly;
-}
-
-auto Shader_resource::get_writeonly() const -> bool
-{
-    return m_writeonly;
-}
-
 auto Shader_resource::add_attribute(const erhe::dataformat::Vertex_attribute& attribute) -> Shader_resource*
 {
     const std::string name = fmt::format(
@@ -1322,9 +1250,6 @@ auto Shader_resource::add_attribute(const erhe::dataformat::Vertex_attribute& at
 
     switch (attribute.format) {
         case erhe::dataformat::Format::format_32_scalar_sint:  return add_int(name);
-        //case erhe::dataformat::Format::format_32_vec2_sint:  return add_ivec2(name);
-        //case erhe::dataformat::Format::format_32_vec3_sint:  return add_ivec3(name);
-        //case erhe::dataformat::Format::format_32_vec4_sint:  return add_ivec4(name);
         case erhe::dataformat::Format::format_32_scalar_uint:  return add_uint(name);
         case erhe::dataformat::Format::format_32_vec2_uint:    return add_uvec2(name);
         case erhe::dataformat::Format::format_32_vec3_uint:    return add_uvec3(name);

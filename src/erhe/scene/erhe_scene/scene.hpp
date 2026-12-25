@@ -185,7 +185,6 @@ public:
 
     [[nodiscard]] auto get_mesh_by_id       (erhe::Unique_id<Node>::id_type id) const -> std::shared_ptr<Mesh>;
     [[nodiscard]] auto get_light_by_id      (erhe::Unique_id<Node>::id_type id) const -> std::shared_ptr<Light>;
-    [[nodiscard]] auto get_camera_by_id     (erhe::Unique_id<Node>::id_type id) const -> std::shared_ptr<Camera>;
     [[nodiscard]] auto get_mesh_layer_by_id (Layer_id id) const -> std::shared_ptr<Mesh_layer>;
     [[nodiscard]] auto get_light_layer_by_id(Layer_id id) const -> std::shared_ptr<Light_layer>;
     [[nodiscard]] auto get_root_node        () const -> std::shared_ptr<erhe::scene::Node>;

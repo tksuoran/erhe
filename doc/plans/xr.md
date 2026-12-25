@@ -46,8 +46,6 @@ code before fixing it.
   `headset_travel_tool.cpp` has.
 - `Hover_entry::mask` is filled with `Raytrace_node_mask` bits while its
   consumers test the `Hover_entry::*_bit` constants: use one vocabulary.
-- `Headset_view::is_head_attached_ray_mode()` has no callers: use it or
-  remove it.
 - The controller render model's `laser_begin` joint could replace the
   hand-authored ray origin.
 

@@ -59,7 +59,6 @@ void Rotate_tool::imgui(Property_editor& property_editor)
 {
     Property_editor& p = property_editor;
     p.reset();
-    //auto& shared = get_shared();
     p.push_group(Property_row_id::rotate_rotate_tool, "Rotate Tool", ImGuiTreeNodeFlags_DefaultOpen);
     p.add_entry(Property_row_id::rotate_snap_enable, "Snap Enable", [this]() { ImGui::Checkbox("##", &get_shared().settings.rotate_snap_enable); });
     // Persistent preference (Transform_tool_config); touch() schedules the autosave.

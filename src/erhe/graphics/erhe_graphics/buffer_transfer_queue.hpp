@@ -110,8 +110,6 @@ public:
     // Highest ticket whose upload has been recorded into a command buffer.
     [[nodiscard]] auto get_watermark() const -> Ticket;
 
-    [[nodiscard]] auto get_queued_byte_count() const -> std::size_t;
-
     static constexpr std::uint32_t c_region_storage_idle_flushes = 120;
 
     // Bytes of emptied region storage kept for reuse.

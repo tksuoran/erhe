@@ -74,8 +74,6 @@ extern const Palette rainbow_soft     ;
 extern const Palette hsv              ;
 extern const Palette cubehelix        ;
 
-//const Palette alpha            { "alpha",            {{0, 255,255,255,0},{0,  255,255,255,1}}};
-
 } // namespace gradient
 
 }

@@ -132,9 +132,6 @@ Bind_group_layout_impl::Bind_group_layout_impl(
             throw std::runtime_error("Bind_group_layout binding declares no shader stages");
         }
         const VkShaderStageFlags stage_flags = to_vulkan_shader_stage_flags(binding.stage_flags);
-        if (binding.type == Binding_type::combined_image_sampler) {
-            m_has_sampler_bindings = true;
-        }
         // Sampler bindings are offset past buffer bindings in Vulkan
         // (OpenGL has separate namespaces, Vulkan shares one)
         uint32_t vk_binding_point = binding.binding_point;
@@ -265,11 +262,6 @@ auto Bind_group_layout_impl::get_sampler_binding_offset() const -> uint32_t
 auto Bind_group_layout_impl::get_default_uniform_block() const -> const Shader_resource&
 {
     return m_default_uniform_block;
-}
-
-auto Bind_group_layout_impl::has_sampler_bindings() const -> bool
-{
-    return m_has_sampler_bindings;
 }
 
 auto Bind_group_layout_impl::get_sampler_aspect_for_binding(const uint32_t user_binding_point) const -> Sampler_aspect

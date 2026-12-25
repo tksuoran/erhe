@@ -47,7 +47,6 @@ public:
     Trs_transform         parent_from_node;
     mutable Trs_transform world_from_node;  
 
-    static auto get_current_serial() -> uint64_t;
     static auto get_next_serial   () -> uint64_t;
 
 private:
@@ -167,7 +166,6 @@ public:
     [[nodiscard]] auto copy_xform_op_stack() const -> std::optional<Xform_op_stack>;
     // Stores the stack and sets parent_from_node to its composition.
     void set_xform_op_stack  (Xform_op_stack stack);
-    void clear_xform_op_stack();
     // Restores a recorded local transform and its stack verbatim (undo /
     // redo): no write-back runs, so a stack that a write-back collapsed stays
     // collapsed on redo and comes back whole on undo. The TRS components are

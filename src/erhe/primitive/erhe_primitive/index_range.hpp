@@ -10,7 +10,6 @@ namespace erhe::primitive {
 class Index_range
 {
 public:
-    [[nodiscard]] auto get_primitive_count() const -> std::size_t;
     [[nodiscard]] auto get_point_count    () const -> std::size_t;
     [[nodiscard]] auto get_line_count     () const -> std::size_t;
     [[nodiscard]] auto get_triangle_count () const -> std::size_t;

@@ -84,9 +84,16 @@ using Rename_function = std::function<bool(const std::filesystem::path& from, co
 // destination are NOT overwritten -- this means user edits and any
 // previously saved config persist across re-launches.
 //
+// 'migrated_directories' ("config/", with forward slashes) are the ones that
+// the manifest covers: read() looks for a file of them in the writable storage
+// first, and for every other file only in the APK. Call it before any read().
+//
 // Returns the number of files newly copied. Returns -1 if the manifest
 // itself cannot be read.
-[[nodiscard]] auto migrate_android_assets_to_writable(const std::string& manifest_asset_path) -> int;
+[[nodiscard]] auto migrate_android_assets_to_writable(
+    const std::string&                manifest_asset_path,
+    std::span<const std::string_view> migrated_directories
+) -> int;
 #endif
 
 } // namespace erhe::file

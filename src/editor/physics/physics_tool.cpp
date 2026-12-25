@@ -48,12 +48,10 @@ Physics_tool_drag_command::Physics_tool_drag_command(erhe::commands::Commands& c
 void Physics_tool_drag_command::try_ready()
 {
     if (get_command_state() != erhe::commands::State::Inactive) {
-        //log_physics->trace("PT state not inactive");
         return;
     }
 
     if (m_context.physics_tool->on_drag_ready()) {
-        //log_physics->trace("PT set ready");
         set_ready();
     }
 }
@@ -76,7 +74,6 @@ auto Physics_tool_drag_command::try_call() -> bool
 
 void Physics_tool_drag_command::on_inactive()
 {
-    //log_physics->trace("PT on_inactive");
     if (
         (get_command_state() == erhe::commands::State::Ready ) ||
         (get_command_state() == erhe::commands::State::Active)
@@ -113,8 +110,6 @@ Physics_tool::Physics_tool(
     erhe::xr::Headset*    headset  = headset_view.get_headset();
     erhe::xr::Xr_actions* xr_right = (headset != nullptr) ? headset->get_actions_right() : nullptr;
     if (xr_right != nullptr) {
-        //commands.bind_command_to_xr_boolean_action(&m_drag_enable_command, xr_right.trigger_click);
-        //commands.bind_command_to_xr_boolean_action(&m_drag_enable_command, xr_right.a_click);
         commands.bind_command_to_xr_float_action(&m_drag_enable_command, xr_right->trigger_value);
         commands.bind_command_to_update         (&m_drag_redirect_update_command);
         m_drag_enable_command.set_host(this);
@@ -486,16 +481,6 @@ auto Physics_tool::on_drag_ready() -> bool
 
     log_physics->trace("PT drag {} ready", m_target_mesh->get_name());
     return true;
-}
-
-void Physics_tool::tool_hover(Scene_view* scene_view)
-{
-    if (scene_view == nullptr) {
-        return;
-    }
-
-    const auto& hover = scene_view->get_hover(Hover_entry::content_slot);
-    m_hover_mesh = hover.scene_mesh_weak.lock();
 }
 
 auto Physics_tool::on_drag() -> bool

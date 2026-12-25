@@ -1426,8 +1426,6 @@ void bucket_primitives(
     for (const std::shared_ptr<erhe::scene::Mesh>& mesh : meshes) {
         const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
         if (!filter(mesh->get_flag_bits())) {
-            // log_draw->warn("filtered away {} filter: {}", mesh->describe(2), filter.describe());
-            // static_cast<void>(filter(mesh->get_flag_bits()));
             continue;
         }
 

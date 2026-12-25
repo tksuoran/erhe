@@ -316,10 +316,6 @@ auto joint_settings_to_json(const erhe::physics::Physics_joint_settings& setting
 
 auto schema_no_args() -> json;
 
-auto schema_scene_name() -> json;
-
-auto schema_scene_and_item(const char* item_key, const char* item_desc) -> json;
-
 // Constant-time comparison so the response timing does not reveal how
 // far the first mismatch was. Both inputs are short opaque tokens; the
 // constant-time guard is cheap.

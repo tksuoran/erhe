@@ -26,7 +26,6 @@ namespace erhe::primitive {
 namespace erhe::scene {
     class Mesh;
     class Mesh_layer;
-    class Mesh_primitive_ref;
     class Xformable; using Node = Xformable;
 }
 

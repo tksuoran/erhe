@@ -18,7 +18,6 @@ target_link_libraries(${_target}
         glm::glm-header-only
         fmt::fmt
     PRIVATE
-        erhe::hash
         erhe::verify
         simdjson
 )

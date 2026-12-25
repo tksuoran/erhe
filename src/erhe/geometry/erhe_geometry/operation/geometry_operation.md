@@ -34,7 +34,6 @@ lazy resize and `add(dst, weight, src)` API):
 | `m_dst_vertex_corner_sources` | dst vertex | (weight, src corner) pairs | Per-corner attribute inheritance |
 | `m_dst_corner_sources` | dst corner | (weight, src corner) pairs | Corner attribute interpolation |
 | `m_dst_facet_sources` | dst facet | (weight, src facet) pairs | Facet attribute interpolation |
-| `m_dst_edge_sources` | dst edge | (weight, src edge) pairs | Edge attribute interpolation (unused) |
 
 ## Key Methods
 
@@ -207,12 +206,11 @@ its own LS fitting algorithm rather than weighted interpolation.
 - Provenance tracking uses `Source_table`, a class that encapsulates
   a `vector<vector<pair<float, index_t>>>` with lazy 1.75x growth.
   The `add(dst, weight, src)` method handles resize automatically.
-  All five `add_*_source` methods delegate to `Source_table::add()`.
+  The `add_*_source` methods delegate to `Source_table::add()`.
 - Edge midpoints are keyed by ordered vertex pairs (min, max) in
   `m_src_edge_to_dst_vertex`. The `get_src_edge_new_vertex` method
   handles direction reversal by mirroring the slot index.
-- `add_edge_source` exists but is unused - edge attribute
-  interpolation is not implemented (TODO in the code).
+- Edge attributes are not interpolated to the destination.
 - The `rhs`/`rhs_mesh` members support binary operations (CSG) where
   two source geometries are combined into one destination. For unary
   operations, `rhs` is nullptr. The `source`/`source_mesh` members

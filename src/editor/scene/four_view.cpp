@@ -111,11 +111,6 @@ void Four_view::link_camera(const Four_view_axis axis)
     }
 }
 
-auto Four_view::get_perspective_camera() const -> std::shared_ptr<erhe::scene::Camera>
-{
-    return m_perspective_camera.lock();
-}
-
 auto Four_view::get_scene_root() const -> std::shared_ptr<Scene_root>
 {
     return m_scene_root.lock();
@@ -239,21 +234,6 @@ void Four_view::set_view_height(const float view_height)
             camera->set_ortho_height(m_view_height);
         }
     }
-}
-
-void Four_view::set_focus(const glm::vec3 focus)
-{
-    const glm::vec3 offset = focus - m_focus;
-    m_focus = focus;
-    m_placing = true;
-    place_orthographic_cameras(Four_view_axis::perspective);
-    const std::shared_ptr<erhe::scene::Camera> perspective_camera = m_perspective_camera.lock();
-    if (perspective_camera && (perspective_camera->get_scene() != nullptr)) {
-        glm::mat4 world_from_node = perspective_camera->world_from_node();
-        world_from_node[3] += glm::vec4{offset, 0.0f};
-        perspective_camera->set_world_from_node(world_from_node);
-    }
-    m_placing = false;
 }
 
 } // namespace editor

@@ -4,6 +4,7 @@
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "json_read.hpp"
 
 #include "erhe_scene/animation_edit.hpp"
 #include "animation/animation_keying.hpp"
@@ -29,6 +30,7 @@
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -342,8 +344,9 @@ auto Mcp_server::action_set_animation_target(const json& args) -> std::string
             window->set_channel_visibility(channel_index, 0u);
         }
         for (const auto& element : args["visible_channels"]) {
-            if (element.is_number_integer()) {
-                window->set_channel_visibility(static_cast<std::size_t>(element.get<int>()), 0xffffffffu);
+            const std::optional<std::int64_t> channel_index = to_json_integer(element, 0, static_cast<std::int64_t>(found->channels.size()) - 1);
+            if (channel_index.has_value()) {
+                window->set_channel_visibility(static_cast<std::size_t>(channel_index.value()), 0xffffffffu);
             }
         }
         window->frame_all();
@@ -543,6 +546,21 @@ auto resolve_edit_animation(App_context& context, const json& args, std::string&
     return animation;
 }
 
+// Reads the index args[key] of one of 'count' things. Returns why it is refused, else an empty string.
+[[nodiscard]] auto read_index(const json& args, const char* const key, const std::size_t count, std::size_t& out_index) -> std::string
+{
+    const json* const value = find_json(args, key);
+    if ((value == nullptr) || !value->is_number_integer()) {
+        return fmt::format("Missing required '{}'", key);
+    }
+    const std::optional<std::int64_t> index = to_json_integer(*value, 0, static_cast<std::int64_t>(count) - 1);
+    if (!index.has_value()) {
+        return fmt::format("{} out of range", key);
+    }
+    out_index = static_cast<std::size_t>(index.value());
+    return {};
+}
+
 } // anonymous namespace
 
 auto Mcp_server::action_animation_set_interpolation(const json& args) -> std::string
@@ -555,12 +573,10 @@ auto Mcp_server::action_animation_set_interpolation(const json& args) -> std::st
     if (!animation) {
         return make_error_content(error);
     }
-    if (!args.contains("channel_index") || !args["channel_index"].is_number_integer()) {
-        return make_error_content("Missing required 'channel_index'");
-    }
-    const std::size_t channel_index = static_cast<std::size_t>(args["channel_index"].get<int>());
-    if (channel_index >= animation->channels.size()) {
-        return make_error_content("channel_index out of range");
+    std::size_t       channel_index = 0;
+    const std::string channel_error = read_index(args, "channel_index", animation->channels.size(), channel_index);
+    if (!channel_error.empty()) {
+        return make_error_content(channel_error);
     }
     const std::string mode_name = args.value("mode", "");
     erhe::scene::Animation_interpolation_mode mode{};
@@ -607,12 +623,10 @@ auto Mcp_server::action_animation_set_tangents(const json& args) -> std::string
     if (!animation) {
         return make_error_content(error);
     }
-    if (!args.contains("channel_index") || !args["channel_index"].is_number_integer()) {
-        return make_error_content("Missing required 'channel_index'");
-    }
-    const std::size_t channel_index = static_cast<std::size_t>(args["channel_index"].get<int>());
-    if (channel_index >= animation->channels.size()) {
-        return make_error_content("channel_index out of range");
+    std::size_t       channel_index = 0;
+    const std::string channel_error = read_index(args, "channel_index", animation->channels.size(), channel_index);
+    if (!channel_error.empty()) {
+        return make_error_content(channel_error);
     }
     const erhe::scene::Animation_channel& channel       = animation->channels.at(channel_index);
     const std::size_t                     sampler_index = channel.sampler_index;
@@ -627,19 +641,15 @@ auto Mcp_server::action_animation_set_tangents(const json& args) -> std::string
         recompute_sampler_tangents(*animation.get(), sampler_index);
         result["smooth"] = true;
     } else {
-        if (!args.contains("key_index") || !args["key_index"].is_number_integer()) {
-            return make_error_content("Missing required 'key_index' (or pass smooth: true)");
+        std::size_t       key_index = 0;
+        std::size_t       component = 0;
+        const std::string key_error = read_index(args, "key_index", key_count, key_index);
+        if (!key_error.empty()) {
+            return make_error_content(key_error + " (without smooth: true)");
         }
-        if (!args.contains("component") || !args["component"].is_number_integer()) {
-            return make_error_content("Missing required 'component'");
-        }
-        const std::size_t key_index = static_cast<std::size_t>(args["key_index"].get<int>());
-        const std::size_t component = static_cast<std::size_t>(args["component"].get<int>());
-        if (key_index >= key_count) {
-            return make_error_content("key_index out of range");
-        }
-        if (component >= erhe::scene::get_component_count(channel)) {
-            return make_error_content("component out of range for channel path");
+        const std::string component_error = read_index(args, "component", erhe::scene::get_component_count(channel), component);
+        if (!component_error.empty()) {
+            return make_error_content(component_error);
         }
         if (args.contains("in_tangent") && args["in_tangent"].is_number()) {
             set_keyframe_tangent(*animation.get(), channel_index, key_index, component, erhe::scene::Tangent_side::in, args["in_tangent"].get<float>());
@@ -691,12 +701,10 @@ auto Mcp_server::action_animation_edit_keyframe(const json& args) -> std::string
     }
 
     const std::string edit = args.value("edit", "");
-    if (!args.contains("channel_index") || !args["channel_index"].is_number_integer()) {
-        return make_error_content("Missing required 'channel_index'");
-    }
-    const std::size_t channel_index = static_cast<std::size_t>(args["channel_index"].get<int>());
-    if (channel_index >= animation->channels.size()) {
-        return make_error_content("channel_index out of range");
+    std::size_t       channel_index = 0;
+    const std::string channel_error = read_index(args, "channel_index", animation->channels.size(), channel_index);
+    if (!channel_error.empty()) {
+        return make_error_content(channel_error);
     }
     const erhe::scene::Animation_channel& channel       = animation->channels.at(channel_index);
     const std::size_t                     sampler_index = channel.sampler_index;
@@ -708,24 +716,20 @@ auto Mcp_server::action_animation_edit_keyframe(const json& args) -> std::string
 
     json result;
     if (edit == "move") {
-        if (!args.contains("key_index") || !args["key_index"].is_number_integer()) {
-            return make_error_content("move requires 'key_index'");
-        }
-        const std::size_t key_index = static_cast<std::size_t>(args["key_index"].get<int>());
-        if (key_index >= key_count) {
-            return make_error_content("key_index out of range");
+        std::size_t       key_index = 0;
+        const std::string key_error = read_index(args, "key_index", key_count, key_index);
+        if (!key_error.empty()) {
+            return make_error_content("move: " + key_error);
         }
         if (args.contains("time") && args["time"].is_number()) {
             const float applied_time = set_keyframe_time(*animation.get(), sampler_index, key_index, args["time"].get<float>());
             result["applied_time"] = applied_time;
         }
         if (args.contains("value") && args["value"].is_number()) {
-            if (!args.contains("component") || !args["component"].is_number_integer()) {
-                return make_error_content("move with 'value' requires 'component'");
-            }
-            const std::size_t component = static_cast<std::size_t>(args["component"].get<int>());
-            if (component >= erhe::scene::get_component_count(channel)) {
-                return make_error_content("component out of range for channel path");
+            std::size_t       component = 0;
+            const std::string component_error = read_index(args, "component", erhe::scene::get_component_count(channel), component);
+            if (!component_error.empty()) {
+                return make_error_content("move with 'value': " + component_error);
             }
             set_keyframe_value(*animation.get(), channel_index, key_index, component, args["value"].get<float>());
             result["applied_value"] = args["value"].get<float>();
@@ -738,12 +742,10 @@ auto Mcp_server::action_animation_edit_keyframe(const json& args) -> std::string
         const std::size_t key_index = insert_keyframe(*animation.get(), sampler_index, args["time"].get<float>());
         result["key_index"] = key_index;
     } else if (edit == "delete") {
-        if (!args.contains("key_index") || !args["key_index"].is_number_integer()) {
-            return make_error_content("delete requires 'key_index'");
-        }
-        const std::size_t key_index = static_cast<std::size_t>(args["key_index"].get<int>());
-        if (key_index >= key_count) {
-            return make_error_content("key_index out of range");
+        std::size_t       key_index = 0;
+        const std::string key_error = read_index(args, "key_index", key_count, key_index);
+        if (!key_error.empty()) {
+            return make_error_content("delete: " + key_error);
         }
         if (!delete_keyframe(*animation.get(), sampler_index, key_index)) {
             return make_error_content("Cannot delete the last remaining keyframe of a sampler");

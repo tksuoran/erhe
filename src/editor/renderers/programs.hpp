@@ -38,10 +38,6 @@ public:
     erhe::graphics::Reloadable_shader_stages grid;
     erhe::graphics::Reloadable_shader_stages shadow_debug;
 
-    // TODO remove - use variants
-    //erhe::graphics::Reloadable_shader_stages error;
-    //erhe::graphics::Reloadable_shader_stages brush;
-    //erhe::graphics::Reloadable_shader_stages textured;
     erhe::graphics::Reloadable_shader_stages depth_to_color;
     erhe::graphics::Reloadable_shader_stages tool;
 

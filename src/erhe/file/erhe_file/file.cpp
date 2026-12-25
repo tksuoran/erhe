@@ -4,6 +4,7 @@
 
 #include <fmt/std.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <mutex>
@@ -53,6 +54,25 @@ auto from_string(const std::string& path) -> std::filesystem::path
     }
 }
 
+#if defined(ERHE_OS_ANDROID)
+namespace {
+
+// Set once by migrate_android_assets_to_writable(), before the program starts a thread.
+std::vector<std::string> s_migrated_directories;
+
+[[nodiscard]] auto is_migrated(const std::filesystem::path& path) -> bool
+{
+    const std::string generic_path = path.generic_string();
+    return std::any_of(
+        s_migrated_directories.begin(),
+        s_migrated_directories.end(),
+        [&generic_path](const std::string& directory) -> bool { return generic_path.starts_with(directory); }
+    );
+}
+
+} // anonymous namespace
+#endif
+
 [[nodiscard]] auto check_is_existing_non_empty_regular_file(
     const std::string_view       description,
     const std::filesystem::path& path,
@@ -60,20 +80,15 @@ auto from_string(const std::string& path) -> std::filesystem::path
 ) -> bool
 {
 #if defined(ERHE_OS_ANDROID)
-    // Filesystem-first for migrated paths (config/ and res/editor/assets/):
-    // prefer a writable copy migrated from the APK on first launch (see
+    // Filesystem-first for migrated paths: prefer a writable copy migrated
+    // from the APK on first launch (see
     // migrate_android_assets_to_writable). For everything else (res/
     // shaders, etc.) keep the existing direct-to-APK behavior. If the
     // filesystem probe is inconclusive, fall back to SDL3's IO layer,
     // which routes relative paths to AAssetManager and absolute paths to
     // the filesystem.
     const std::string path_str = to_string(path);
-    const bool is_migrated =
-        (path_str.rfind("config/",            0) == 0) ||
-        (path_str.rfind("config\\",           0) == 0) ||
-        (path_str.rfind("res/editor/assets/",  0) == 0) ||
-        (path_str.rfind("res\\editor\\assets\\", 0) == 0);
-    if (is_migrated) {
+    if (is_migrated(path)) {
         std::error_code error_code;
         if (std::filesystem::is_regular_file(path, error_code)) {
             const std::uintmax_t size = std::filesystem::file_size(path, error_code);
@@ -155,7 +170,7 @@ auto from_string(const std::string& path) -> std::filesystem::path
 auto read(const std::string_view description, const std::filesystem::path& path) -> std::optional<std::string>
 {
 #if defined(ERHE_OS_ANDROID)
-    // Filesystem-first for migrated paths (config/ and res/editor/assets/):
+    // Filesystem-first for migrated paths:
     // prefer the writable copy migrated from the APK on first launch. This
     // is what makes save_config -> load_config round-trip on Android, and
     // what makes editor asset edits persist: migrated files live in writable
@@ -166,12 +181,7 @@ auto read(const std::string_view description, const std::filesystem::path& path)
     // AAssetManager (the bundled APK assets) and absolute paths to the
     // filesystem.
     const std::string path_str = to_string(path);
-    const bool is_migrated =
-        (path_str.rfind("config/",            0) == 0) ||
-        (path_str.rfind("config\\",           0) == 0) ||
-        (path_str.rfind("res/editor/assets/",  0) == 0) ||
-        (path_str.rfind("res\\editor\\assets\\", 0) == 0);
-    if (is_migrated) {
+    if (is_migrated(path)) {
         std::FILE* fs = std::fopen(path_str.c_str(), "rb");
         if (fs != nullptr) {
             std::fseek(fs, 0, SEEK_END);
@@ -914,8 +924,13 @@ auto ensure_directory_exists(std::filesystem::path path) -> bool
 }
 
 #if defined(ERHE_OS_ANDROID)
-auto migrate_android_assets_to_writable(const std::string& manifest_asset_path) -> int
+auto migrate_android_assets_to_writable(
+    const std::string&                      manifest_asset_path,
+    const std::span<const std::string_view> migrated_directories
+) -> int
 {
+    s_migrated_directories.assign(migrated_directories.begin(), migrated_directories.end());
+
     // Read the manifest directly from APK assets via SDL_IOFromFile.
     // Bypassing erhe::file::read here is deliberate: the migrator must not
     // pick up a stale, previously-migrated copy of the manifest from

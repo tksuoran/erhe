@@ -70,9 +70,6 @@ auto sleep_initialize() -> bool
 
 void sleep_for(std::chrono::duration<float, std::milli> time_to_sleep)
 {
-    //const auto now      = std::chrono::system_clock::now();
-    //const auto end_time = now + time_to_sleep;
-
     if (is_initialized) {
         LARGE_INTEGER duration;
         duration.QuadPart = -1 * static_cast<int>(time_to_sleep.count() * 10000.0f);

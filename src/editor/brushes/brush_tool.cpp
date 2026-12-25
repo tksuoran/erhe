@@ -165,8 +165,6 @@ Brush_tool::Brush_tool(
     commands.bind_command_to_update      (&m_preview_command);
     // Plain right press only: a right press with a modifier belongs to the camera (Alt + right drag tumbles).
     commands.bind_command_to_mouse_button(&m_insert_command, erhe::window::Mouse_button_right, erhe::commands::Button_trigger::Button_pressed, 0);
-    //commands.bind_command_to_mouse_button(&m_rotate_cw_command,  erhe::window::Mouse_button_x1,    true);
-    //commands.bind_command_to_mouse_button(&m_rotate_ccw_command, erhe::window::Mouse_button_x2,    true);
     commands.bind_command_to_key(&m_rotate_cw_command,            erhe::window::Key_z);
     commands.bind_command_to_key(&m_rotate_ccw_command,           erhe::window::Key_x);
 
@@ -177,7 +175,6 @@ Brush_tool::Brush_tool(
         commands.bind_command_to_xr_boolean_action(&m_insert_command, xr_right->trigger_click, erhe::commands::Button_trigger::Button_pressed);
         commands.bind_command_to_xr_boolean_action(&m_insert_command, xr_right->a_click,       erhe::commands::Button_trigger::Button_pressed);
         commands.bind_command_to_xr_float_action  (&m_pick_using_float_input_command, xr_right->squeeze_value);
-        //commands.bind_command_to_xr_boolean_action(&m_pick_command,   xr_right->b_click,       erhe::commands::Button_trigger::Button_pressed);
     }
 #else
     static_cast<void>(headset_view);
@@ -632,7 +629,6 @@ auto Brush_tool::try_rotate(int direction) -> bool
         update_preview_mesh();
         return true;
     }
-    //remove_preview_mesh();
     std::shared_ptr<erhe::scene::Mesh> hover_scene_mesh = m_hover.scene_mesh_weak.lock();
     if (!hover_scene_mesh) {
         return false;
@@ -769,8 +765,6 @@ auto Brush_tool::try_insert(Brush* brush) -> bool
             return false;
         }
     }
-
-    //update_preview_mesh_node_transform();
 
     if (!m_hover.position.has_value() || !brush) {
         return false;
@@ -1005,16 +999,6 @@ void Brush_tool::preview_drag_and_drop(std::shared_ptr<Brush> brush)
     }
     m_drag_and_drop_brush = brush;
     on_motion();
-}
-
-auto Brush_tool::get_placement_facet() const -> GEO::index_t
-{
-    return m_brush_placement_frame.has_value() ? m_brush_placement_frame.value().m_facet : GEO::NO_INDEX;
-}
-
-auto Brush_tool::get_placement_corner0() const -> GEO::index_t
-{
-    return m_brush_placement_frame.has_value() ? m_brush_placement_frame.value().m_corner0 : GEO::NO_INDEX;
 }
 
 auto Brush_tool::update_hover_frame_from_mesh() -> bool
@@ -1745,20 +1729,6 @@ void Brush_tool::tool_properties(erhe::imgui::Imgui_window& /*imgui_window*/)
     ImGui::Checkbox("Parent to Scene",    &m_parent_to_scene_root    );
     ImGui::Checkbox("Parent to Hovered",  &m_parent_to_hovered       );
 
-    //ImGui::Text("Brush: %s", last_selected_brush ? last_selected_brush->get_name().c_str() : "");
-    //ImGui::Text("Hover Brush: %s", hover_brush ? hover_brush->get_name().c_str() : "");
-    //ImGui::Text("Drag and Drop Brush: %s", m_drag_and_drop_brush ? m_drag_and_drop_brush->get_name().c_str() : "");
-    //ImGui::SliderFloat("Preview Hover", &m_preview_hover_distance, -0.1f, 0.1f, "%.4f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_NoRoundToFormat);
-    //ImGui::Text("Enabled: %s", is_enabled() ? "yes" : "no");
-    //if (m_hover.position.has_value()) {
-    //    const glm::vec3& p = m_hover.position.value();
-    //    ImGui::Text("Hover position: %.2f, %.2f, %.2f", p.x, p.y, p.z);
-    //} else {
-    //    ImGui::Text("Hover position: -");
-    //}
-    //ImGui::Text("Hover mesh: %s", m_hover.mesh ? m_hover.mesh->get_name().c_str() : "");
-    //ImGui::Text("Hover grid: %s", m_hover.grid ? m_hover.grid->get_name().c_str() : "");
-
     const std::shared_ptr<Brush> brush = get_effective_brush();
     const std::string brush_label = (brush && !brush->get_name().empty()) ? brush->get_name() : "(unnamed brush)";
     if (brush && ImGui::TreeNodeEx(brush_label.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -1802,11 +1772,8 @@ void Brush_tool::tool_properties(erhe::imgui::Imgui_window& /*imgui_window*/)
     ImGui::SliderFloat("Scale",           &m_scale, 0.0001f, 32.0f, "%.3f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Grid Scale",      &m_grid_scale, 0.0001f, 32.0f, "%.3f", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic);
     ImGui::Checkbox   ("Physics",         &m_with_physics);
-    //ImGui::DragInt    ("Face Offset",     &m_polygon_offset, 0.1f, 0, INT_MAX);
-    //ImGui::DragInt    ("Corner Offset",   &m_corner_offset,  0.1f, 0, INT_MAX);
 
     ImGui::NewLine    ();
-    //ImGui::Checkbox   ("Debug Visualization", &m_debug_visualization);
     ImGui::Checkbox   ("Show Receiver Frame", &m_show_receiver_frame);
     ImGui::Checkbox   ("Show Brush Frame",    &m_show_brush_frame);
 
@@ -1870,61 +1837,6 @@ void Brush_tool::tool_render(const Render_context& render_context)
         line_renderer.add_lines( world_from_align, blue,  { { C, C_n }});
     }
 
-#if 0
-    if (m_show_receiver_frame) {
-        //if (!hover_scene_mesh && hover_grid) {
-        //    constexpr glm::vec3 C    {0.0f, 0.0f, 0.0f};
-        //    constexpr glm::vec3 C_t  {1.0f, 0.0f, 0.0f};
-        //    constexpr glm::vec3 C_b  {0.0f, 1.0f, 0.0f};
-        //    constexpr glm::vec3 C_n  {0.0f, 0.0f, 1.0f};
-        //    constexpr glm::vec4 red  {1.0f, 0.0f, 0.0f, 1.0f};
-        //    constexpr glm::vec4 green{0.0f, 1.0f, 0.0f, 1.0f};
-        //    constexpr glm::vec4 blue {0.0f, 0.0f, 1.0f, 1.0f};
-        //    erhe::renderer::Primitive_renderer line_renderer = render_context.get({erhe::graphics::Primitive_type::line, 2, true, true});
-        //    line_renderer.set_thickness(10.0f);
-        //    line_renderer.add_lines( world_from_hover, red,   { { C, C_t }});
-        //    line_renderer.add_lines( world_from_hover, green, { { C, C_b }});
-        //    line_renderer.add_lines( world_from_hover, blue,  { { C, C_n }});
-        //    return;
-        //}
-        //
-        //erhe::scene::Node* hover_node = hover_scene_mesh.get();
-        //if (hover_node == nullptr) {
-        //    return;
-        //}
-        //
-        //const glm::mat4 world_from_hover_node = hover_node->world_from_node();
-        //
-        //Brush& brush = *shared_brush.get();
-        //auto* geometry = m_hover.geometry.get();
-        //const GEO::Mesh& geo_mesh = geometry->get_mesh();
-        //GEO::index_t corner = 0;
-        //Reference_frame hover_frame{geo_mesh, m_hover.facet, 0, corner, Frame_orientation::out};
-        //const GEO::index_t hover_facet_corner_count = geo_mesh.facets.nb_corners(m_hover.facet);
-        //m_brush_placement_frame = brush.get_reference_frame(
-        //    hover_facet_corner_count,
-        //    static_cast<uint32_t>(m_polygon_offset),
-        //    static_cast<uint32_t>(m_corner_offset)
-        //);
-
-        const GEO::vec3f C_   = hover_frame.m_centroid;
-        const GEO::vec3f C_t_ = hover_frame.m_centroid + hover_frame.m_T;
-        const GEO::vec3f C_b_ = hover_frame.m_centroid + hover_frame.m_B;
-        const GEO::vec3f C_n_ = hover_frame.m_centroid + hover_frame.m_N;
-        const glm::vec3  C    = to_glm_vec3(C_  );
-        const glm::vec3  C_t  = to_glm_vec3(C_t_);
-        const glm::vec3  C_b  = to_glm_vec3(C_b_);
-        const glm::vec3  C_n  = to_glm_vec3(C_n_);
-        constexpr glm::vec4 red  {1.0f, 0.0f, 0.0f, 1.0f};
-        constexpr glm::vec4 green{0.0f, 1.0f, 0.0f, 1.0f};
-        constexpr glm::vec4 blue {0.0f, 0.0f, 1.0f, 1.0f};
-        erhe::renderer::Primitive_renderer line_renderer = render_context.get({erhe::graphics::Primitive_type::line, 2, true, true});
-        line_renderer.set_thickness(10.0f);
-        line_renderer.add_lines( world_from_hover_node, red,   { { C, C_t }});
-        line_renderer.add_lines( world_from_hover_node, green, { { C, C_b }});
-        line_renderer.add_lines( world_from_hover_node, blue,  { { C, C_n }});
-    }
-#endif
 }
 
 }

@@ -333,7 +333,7 @@ Hotbar::Hotbar(
     commands.register_command            (&m_prev_tool_command);
     commands.register_command            (&m_next_tool_command);
     commands.bind_command_to_key         (&m_toggle_visibility_command, erhe::window::Key_space);
-    commands.bind_command_to_menu        (&m_toggle_visibility_command, "View.Hotbar", [&]() -> bool { return m_mesh_visible; });
+    commands.bind_command_to_menu        (&m_toggle_visibility_command, "View.Hotbar");
     commands.bind_command_to_mouse_button(&m_prev_tool_command, erhe::window::Mouse_button_x1, erhe::commands::Button_trigger::Button_pressed);
     commands.bind_command_to_mouse_button(&m_next_tool_command, erhe::window::Mouse_button_x2, erhe::commands::Button_trigger::Button_pressed);
     m_toggle_visibility_command.set_host(this);
@@ -1323,12 +1323,10 @@ void Hotbar::set_mesh_visibility(const bool value)
 
     if (m_quad_view) {
         m_quad_view->set_visible(value);
-        // log_hud->trace("Horizontal menu visibility set to {}", value);
     }
 
     if (m_radial_menu_background_mesh) {
         m_radial_menu_background_mesh->set_visible(value);
-        // log_hud->trace("Radial menu visibility set to {}", value);
     }
 }
 

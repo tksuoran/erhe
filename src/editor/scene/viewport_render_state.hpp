@@ -95,7 +95,7 @@ public:
     erhe::scene_renderer::Shader_debug   shader_debug         {erhe::scene_renderer::Shader_debug::none};
     float                                shader_debug_range   {erhe::scene_renderer::c_shader_debug_range_default};
     Overdraw_mode                        overdraw             {Overdraw_mode::off};
-    Mesh_form                            mesh_form            {Mesh_form::source}; // what the view draws (Viewport_scene_view::get_mesh_form() when available)
+    Mesh_form                            mesh_form            {Mesh_form::source}; // what the view draws
     uint32_t                             overdraw_max_count   {8};
     // The hover flag and pointer position (the ID pass), and whether the
     // pick probe fires this frame.

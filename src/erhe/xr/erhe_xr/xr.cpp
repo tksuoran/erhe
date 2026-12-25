@@ -58,7 +58,6 @@ auto to_string_message_severity(XrDebugUtilsMessageSeverityFlagsEXT severity) ->
             ss << " | ";
         }
         ss << "verbose";
-        //first = false;
     }
     return ss.str();
 }
@@ -91,7 +90,6 @@ auto to_string_message_type(XrDebugUtilsMessageTypeFlagsEXT type_flags) -> std::
             ss << " | ";
         }
         ss << "conformance";
-        //first = false;
     }
     return ss.str();
 }

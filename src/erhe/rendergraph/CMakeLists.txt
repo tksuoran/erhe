@@ -25,9 +25,9 @@ target_link_libraries(${_target}
         erhe::graphics
         erhe::log
         erhe::math
-    PRIVATE
         erhe::profile
         erhe::utility
+    PRIVATE
         erhe::verify
 )
 

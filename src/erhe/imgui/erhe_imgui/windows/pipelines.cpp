@@ -330,58 +330,10 @@ void Pipelines::blend_state_component(const char* label, erhe::graphics::Blend_s
     ImGui::PopID();
 }
 
-#if 0
-void Pipelines::color_blend(erhe::graphics::Color_blend_state& color_blend)
-{
-    ERHE_PROFILE_FUNCTION();
-
-    if (
-        !ImGui::TreeNodeEx(
-            "Color Blend",
-            ImGuiTreeNodeFlags_Framed      |
-            ImGuiTreeNodeFlags_DefaultOpen |
-            ImGuiTreeNodeFlags_NoTreePushOnOpen
-        )
-    ) {
-        return;
-    }
-
-    ImGui::PushID("Color Blend");
-
-    ImGui::SetNextItemWidth(item_width);
-    ImGui::Checkbox("Blending Enabled", &color_blend.enabled);
-    if (color_blend.enabled) {
-        blend_state_component("RGB",   color_blend.rgb);
-        blend_state_component("Alpha", color_blend.alpha);
-        ImGui::SetNextItemWidth(item_width);
-        ImGui::ColorEdit4(
-            "Color",
-            &color_blend.constant[0],
-            ImGuiColorEditFlags_AlphaPreviewHalf | ImGuiColorEditFlags_Float
-        );
-    }
-
-    if (ImGui::TreeNodeEx("Write Mask", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::SetNextItemWidth(item_width);
-        ImGui::Checkbox("Red",   &color_blend.write_mask.red);
-        ImGui::SetNextItemWidth(item_width);
-        ImGui::Checkbox("Green", &color_blend.write_mask.green);
-        ImGui::SetNextItemWidth(item_width);
-        ImGui::Checkbox("Blue",  &color_blend.write_mask.blue);
-        ImGui::SetNextItemWidth(item_width);
-        ImGui::Checkbox("Alpha", &color_blend.write_mask.alpha);
-        ImGui::TreePop();
-    }
-
-    ImGui::PopID();
-}
-#endif
-
 void Pipelines::imgui()
 {
     ERHE_PROFILE_FUNCTION();
 
-    //const auto button_size = ImVec2{ImGui::GetContentRegionAvail().x, 0.0f};
     auto pipelines = erhe::graphics::Render_pipeline_state::get_pipelines();
     for (size_t i = 0, end = pipelines.size(); i < end; ++i) {
         ImGui::PushID(static_cast<int>(i));
@@ -440,7 +392,6 @@ void pipeline_imgui(erhe::graphics::Render_pipeline_state& pipeline)
 
         Pipelines::rasterization(pipeline.data.rasterization);
         Pipelines::depth_stencil(pipeline.data.depth_stencil);
-        //Pipelines::color_blend  (pipeline.data.color_blend);
         ImGui::TreePop();
     }
 }
@@ -450,46 +401,11 @@ void pipeline_imgui(erhe::graphics::Base_render_pipeline& pipeline)
     erhe::graphics::Base_render_pipeline_create_info& data = pipeline.data;
     const char* name = data.debug_label.data();
     if (ImGui::TreeNodeEx(name, ImGuiTreeNodeFlags_Framed)) {
-        //if (data.shader_stages != nullptr) {
-        //    ImGui::Text("Shader stages: %s", data.shader_stages->name().c_str());
-        //}
-        //if (data.vertex_input != nullptr) {
-        //    if (ImGui::TreeNodeEx("Vertex input", ImGuiTreeNodeFlags_Framed)) {
-        //        const erhe::graphics::Vertex_input_state_data& vertex_input_data = data.vertex_input->get_data();
-        //        int attribute_index = 0;
-        //        for (const erhe::graphics::Vertex_input_attribute& attribute : vertex_input_data.attributes) {
-        //            const std::string attribute_label = fmt::format("Attribute {}", attribute_index++);
-        //            ImGui::PushID(attribute_index);
-        //            if (ImGui::TreeNodeEx(attribute_label.c_str(), ImGuiTreeNodeFlags_Framed)) {
-        //                ImGui::Text("Location: %u", attribute.layout_location);
-        //                ImGui::Text("Stride: %zu",  attribute.stride);
-        //                ImGui::Text("Format: %s",   c_str(attribute.format) ? "yes" : "no");
-        //                ImGui::Text("Offset: %zu",  attribute.offset);
-        //                ImGui::TreePop();
-        //            }
-        //            ImGui::PopID();
-        //        }
-        //        int binding_index = 0;
-        //        for (const erhe::graphics::Vertex_input_binding& binding : vertex_input_data.bindings) {
-        //            const std::string binding_label = fmt::format("Binding {}", binding_index++);
-        //            ImGui::PushID(100 + binding_index);
-        //            if (ImGui::TreeNodeEx(binding_label.c_str(), ImGuiTreeNodeFlags_Framed)) {
-        //                ImGui::Text("Binding: %zu", binding.binding);
-        //                ImGui::Text("Stride: %zu",  binding.stride);
-        //                ImGui::Text("Divisor: %u", binding.divisor);
-        //                ImGui::TreePop();
-        //            }
-        //            ImGui::PopID();
-        //        }
-        //        ImGui::TreePop();
-        //    }
-        //}
         ImGui::Text("Primitive type: %s", erhe::graphics::c_str(data.input_assembly.primitive_topology));
         ImGui::Text("Primitive restart: %s", data.input_assembly.primitive_restart ? "yes" : "no");
 
         Pipelines::rasterization(data.rasterization);
         Pipelines::depth_stencil(data.depth_stencil);
-        //Pipelines::color_blend  (data.color_blend);
         ImGui::TreePop();
     }
 }

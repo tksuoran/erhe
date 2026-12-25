@@ -75,7 +75,6 @@ inline constexpr std::size_t c_draw_mode_card_face_count = 6;
 [[nodiscard]] auto draw_mode_from_string(std::string_view text, Draw_mode& out_value) -> bool;
 [[nodiscard]] auto draw_mode_card_geometry_from_string(std::string_view text, Draw_mode_card_geometry& out_value) -> bool;
 [[nodiscard]] auto draw_mode_card_visibility_from_string(std::string_view text, Draw_mode_card_visibility& out_value) -> bool;
-[[nodiscard]] auto draw_mode_card_face_from_string(std::string_view text, Draw_mode_card_face& out_value) -> bool;
 
 extern const erhe::property::Enum_info c_draw_mode_enum_info;
 extern const erhe::property::Enum_info c_draw_mode_card_geometry_enum_info;

@@ -57,11 +57,6 @@ void Buffer_allocation::release()
     }
 }
 
-auto Buffer_allocation::get_byte_offset() const -> std::size_t
-{
-    return m_byte_offset;
-}
-
 auto Buffer_allocation::get_byte_count() const -> std::size_t
 {
     return m_byte_count;

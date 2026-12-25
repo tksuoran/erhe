@@ -619,7 +619,7 @@
     "inputSchema": {
       "properties": {
         "count": {
-          "description": "How many operations to undo (default 1)",
+          "description": "How many operations to undo (default 1), 1 or more",
           "type": "integer"
         }
       },
@@ -632,7 +632,7 @@
     "inputSchema": {
       "properties": {
         "count": {
-          "description": "How many operations to redo (default 1)",
+          "description": "How many operations to redo (default 1), 1 or more",
           "type": "integer"
         }
       },
@@ -1620,7 +1620,7 @@
           "type": "number"
         },
         "frames": {
-          "description": "Frames over which the target moves (default 30)",
+          "description": "Frames over which the target moves (1 - 3600, default 30)",
           "type": "integer"
         },
         "release": {
@@ -1725,7 +1725,7 @@
           "type": "string"
         },
         "frames": {
-          "description": "Frames over which the goal moves (default 30)",
+          "description": "Frames over which the goal moves (1 - 3600, default 30)",
           "type": "integer"
         },
         "grab_point": {
@@ -4769,7 +4769,7 @@
           "type": "number"
         },
         "major_steps": {
-          "description": "torus: major steps",
+          "description": "torus: major steps (3 - 1024)",
           "type": "integer"
         },
         "mass": {
@@ -4789,7 +4789,7 @@
           "type": "number"
         },
         "minor_steps": {
-          "description": "torus: minor steps",
+          "description": "torus: minor steps (3 - 1024)",
           "type": "integer"
         },
         "motion_mode": {
@@ -4895,7 +4895,7 @@
           "type": "array"
         },
         "slice_count": {
-          "description": "uv_sphere / cone / capsule: slice count (uv_sphere: >= 3)",
+          "description": "uv_sphere / cone / capsule: slice count (3 - 1024)",
           "type": "integer"
         },
         "spine": {
@@ -4915,7 +4915,7 @@
           "type": "integer"
         },
         "stack_count": {
-          "description": "uv_sphere / cone: stack count (uv_sphere: >= 2); capsule: hemisphere stack count",
+          "description": "uv_sphere / cone: stack count (1 - 1024; uv_sphere: >= 2); capsule: hemisphere stack count (1 - 1024)",
           "type": "integer"
         },
         "start_cap": {
@@ -4923,7 +4923,7 @@
           "type": "boolean"
         },
         "steps": {
-          "description": "box: interior subdivision planes per axis [x, y, z]; 0 = vertices only at that axis' min/max corners (semantics changed 2026-08-10: was cell-pair steps, now subdivisions = cells - 1)",
+          "description": "box: interior subdivision planes per axis [x, y, z], 0 - 256 each; 0 = vertices only at that axis' min/max corners (semantics changed 2026-08-10: was cell-pair steps, now subdivisions = cells - 1)",
           "items": {
             "type": "integer"
           },
@@ -5408,7 +5408,7 @@
           "type": "array"
         },
         "count": {
-          "description": "Number of bones each named bone becomes (default 2)",
+          "description": "Number of bones each named bone becomes (2 - 64, default 2)",
           "minimum": 2,
           "type": "integer"
         },
@@ -10125,7 +10125,7 @@
           "type": "number"
         },
         "height": {
-          "description": "Rectangle height in viewport pixels",
+          "description": "Rectangle height in viewport pixels, 1 - 65536",
           "type": "integer"
         },
         "is_brush": {
@@ -10152,7 +10152,7 @@
           "type": "boolean"
         },
         "width": {
-          "description": "Rectangle width in viewport pixels",
+          "description": "Rectangle width in viewport pixels, 1 - 65536",
           "type": "integer"
         },
         "x": {
@@ -10985,7 +10985,7 @@
           "type": "string"
         },
         "target_vertex_count": {
-          "description": "Target vertex count (Geogram nb_points, default 2000)",
+          "description": "Target vertex count (Geogram nb_points, 50 - 100000, default 2000)",
           "type": "integer"
         }
       },
@@ -10998,7 +10998,7 @@
     "inputSchema": {
       "properties": {
         "bins": {
-          "description": "Vertex-clustering grid resolution (default 50)",
+          "description": "Vertex-clustering grid resolution (4 - 512, default 50)",
           "type": "integer"
         },
         "node_id": {
@@ -11034,7 +11034,7 @@
     "inputSchema": {
       "properties": {
         "iterations": {
-          "description": "Smoothing iterations (default 5)",
+          "description": "Smoothing iterations (1 - 50, default 5)",
           "type": "integer"
         },
         "node_id": {
@@ -11168,7 +11168,7 @@
           "type": "array"
         },
         "divisions": {
-          "description": "Lattice cell count per axis (default [2,2,2] = 27 control points)",
+          "description": "Lattice cell count per axis, 1 - 16 each (default [2,2,2] = 27 control points)",
           "items": {
             "type": "integer"
           },
@@ -11755,7 +11755,7 @@
     "inputSchema": {
       "properties": {
         "resident_tile_budget": {
-          "description": "Resident tile budget; default = Lightmap settings value",
+          "description": "Resident tile budget, 1 - 64; default = Lightmap settings value",
           "type": "integer"
         },
         "scene_name": {
@@ -15947,7 +15947,7 @@
           "type": "array"
         },
         "frames": {
-          "description": "Number of interpolated move steps, one per editor frame (default 10)",
+          "description": "Number of interpolated move steps, one per editor frame (1 - 113, default 10)",
           "type": "integer"
         },
         "hold": {
@@ -16039,7 +16039,7 @@
           "type": "array"
         },
         "hold_frames": {
-          "description": "Editor frames the key stays down (default 1)",
+          "description": "Editor frames the key stays down (1 - 116, default 1)",
           "type": "integer"
         }
       },

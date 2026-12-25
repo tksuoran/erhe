@@ -547,8 +547,6 @@ public:
     // use, so steady-state fits perform no heap allocations.
     erhe::scene::Shadow_fit_scratch fit_scratch;
 
-    //Variant_counts                                        counts{};
-
     // Scales of the receiver's minimum shadow bias (doc/erhe/shadows.md
     // "Minimum bias"), set by Shadow_renderer::render() from its
     // Render_parameters and written to light_block.shadow_bias_scales by

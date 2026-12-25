@@ -202,10 +202,7 @@ public:
 
     // Render phase: the probe atlases the ticks create and replace. The main
     // thread shows them through get_texture_reference().
-    [[nodiscard]] auto get_irradiance_texture      () const -> const std::shared_ptr<erhe::graphics::Texture>&;
     [[nodiscard]] auto get_distance_texture        () const -> const std::shared_ptr<erhe::graphics::Texture>&;
-    [[nodiscard]] auto get_probe_data_texture      () const -> const std::shared_ptr<erhe::graphics::Texture>&;
-    [[nodiscard]] auto get_ray_data_texture        () const -> const std::shared_ptr<erhe::graphics::Texture>&;
     // The probe atlases for the DDGI window, resolved by the render thread
     // when it draws the window; their sizes are Rendered_state::atlas_sizes.
     enum class Atlas : unsigned int { irradiance = 0, distance, probe_data, ray_data };

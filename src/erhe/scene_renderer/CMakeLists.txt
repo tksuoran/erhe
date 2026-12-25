@@ -118,13 +118,12 @@ target_link_libraries(
         erhe::renderer
         erhe::scene
         erhe::ui
+        erhe::profile
+        erhe::utility
     PRIVATE
         erhe::file
         erhe::log
-        erhe::message_bus
-        erhe::profile
         erhe::task
-        erhe::utility
 )
 
 # Primitive_color_source enum codegen

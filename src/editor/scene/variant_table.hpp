@@ -222,16 +222,6 @@ private:
 // captured then.
 void capture_variant_base_values(Variant_set& set);
 
-// The base value one override entry needs on `target`: what the prim holds
-// for every property name the entry authors that no earlier entry of the set
-// already recorded. A property with no local value is a `cleared` entry, so
-// putting it back clears rather than writes.
-void capture_variant_base_value(
-    erhe::Hierarchy&                             target,
-    const erhe::scene::Instance_override&        entry,
-    std::vector<erhe::scene::Instance_override>& base_values
-);
-
 [[nodiscard]] auto resolve_variant_binding(
     const Variant_set&     set,
     const Variant&         variant,

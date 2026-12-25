@@ -96,43 +96,4 @@ auto Payload::operator+=(const Payload& rhs) -> Payload&
     return *this;
 }
 
-auto Payload::operator-=(const Payload& rhs) -> Payload&
-{
-    int_value  [0] -= rhs.int_value  [0];
-    int_value  [1] -= rhs.int_value  [1];
-    int_value  [2] -= rhs.int_value  [2];
-    int_value  [3] -= rhs.int_value  [3];
-    float_value[0] -= rhs.float_value[0];
-    float_value[1] -= rhs.float_value[1];
-    float_value[2] -= rhs.float_value[2];
-    float_value[3] -= rhs.float_value[3];
-    return *this;
-}
-
-auto Payload::operator*=(const Payload& rhs) -> Payload&
-{
-    int_value  [0] *= rhs.int_value  [0];
-    int_value  [1] *= rhs.int_value  [1];
-    int_value  [2] *= rhs.int_value  [2];
-    int_value  [3] *= rhs.int_value  [3];
-    float_value[0] *= rhs.float_value[0];
-    float_value[1] *= rhs.float_value[1];
-    float_value[2] *= rhs.float_value[2];
-    float_value[3] *= rhs.float_value[3];
-    return *this;
-}
-
-auto Payload::operator/=(const Payload& rhs) -> Payload&
-{
-    int_value  [0] /= (rhs.int_value[0] != 0) ? rhs.int_value[0] : 1;
-    int_value  [1] /= (rhs.int_value[1] != 0) ? rhs.int_value[1] : 1;
-    int_value  [2] /= (rhs.int_value[2] != 0) ? rhs.int_value[2] : 1;
-    int_value  [3] /= (rhs.int_value[3] != 0) ? rhs.int_value[3] : 1;
-    float_value[0] /= (rhs.float_value[0] != 0.0f) ? rhs.int_value[0] : 1.0f;
-    float_value[1] /= (rhs.float_value[1] != 0.0f) ? rhs.int_value[1] : 1.0f;
-    float_value[2] /= (rhs.float_value[2] != 0.0f) ? rhs.int_value[2] : 1.0f;
-    float_value[3] /= (rhs.float_value[3] != 0.0f) ? rhs.int_value[3] : 1.0f;
-    return *this;
-}
-
 }

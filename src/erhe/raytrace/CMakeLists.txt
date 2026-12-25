@@ -32,8 +32,6 @@ endif ()
 if (${ERHE_RAYTRACE_LIBRARY} STREQUAL "bvh")
     erhe_target_sources_grouped(
         ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
-        erhe_raytrace/bvh/bvh_buffer.cpp
-        erhe_raytrace/bvh/bvh_buffer.hpp
         erhe_raytrace/bvh/bvh_geometry.cpp
         erhe_raytrace/bvh/bvh_geometry.hpp
         erhe_raytrace/bvh/bvh_instance.cpp
@@ -53,7 +51,6 @@ if (${ERHE_RAYTRACE_LIBRARY} STREQUAL "bvh")
     )
     # After the set_source_files_properties() above, which replaces the options of bvh_geometry.cpp.
     erhe_optimize_sources_in_debug(
-        erhe_raytrace/bvh/bvh_buffer.cpp
         erhe_raytrace/bvh/bvh_geometry.cpp
         erhe_raytrace/bvh/bvh_instance.cpp
         erhe_raytrace/bvh/bvh_scene.cpp
@@ -62,8 +59,6 @@ endif ()
 if (${ERHE_RAYTRACE_LIBRARY} STREQUAL "none")
     erhe_target_sources_grouped(
         ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
-        erhe_raytrace/null/null_buffer.cpp
-        erhe_raytrace/null/null_buffer.hpp
         erhe_raytrace/null/null_geometry.cpp
         erhe_raytrace/null/null_geometry.hpp
         erhe_raytrace/null/null_instance.cpp
@@ -94,9 +89,7 @@ target_link_libraries(${_target}
     PUBLIC
         erhe::buffer
         erhe::dataformat
-        erhe::file
         erhe::hash
-        erhe::geometry
         erhe::math
         erhe::profile
         erhe::verify

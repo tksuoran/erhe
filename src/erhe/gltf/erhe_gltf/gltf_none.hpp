@@ -36,10 +36,8 @@ namespace erhe::graphics {
     class Device;
     class Sampler;
     class Texture;
-    class Vertex_format;
 }
 namespace erhe::primitive {
-    class Buffer_sink;
     class Primitive;
     class Material;
 }

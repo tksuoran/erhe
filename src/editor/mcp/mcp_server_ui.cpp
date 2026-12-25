@@ -45,6 +45,7 @@
 
 #include "mcp/mcp_server.hpp"
 #include "mcp/mcp_server_shared.hpp"
+#include "json_read.hpp"
 
 #include "ai_driver.hpp"
 #include "app_context.hpp"
@@ -83,6 +84,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -155,11 +157,11 @@ constexpr int c_click_hold_frames = 2;
 [[nodiscard]] auto parse_mouse_button(const nlohmann::json& value, erhe::window::Mouse_button& out_button) -> bool
 {
     if (value.is_number_integer()) {
-        const int index = value.get<int>();
-        if ((index < 0) || (index >= static_cast<int>(erhe::window::Mouse_button_count))) {
+        const std::optional<std::int64_t> index = to_json_integer(value, 0, static_cast<std::int64_t>(erhe::window::Mouse_button_count) - 1);
+        if (!index.has_value()) {
             return false;
         }
-        out_button = static_cast<erhe::window::Mouse_button>(index);
+        out_button = static_cast<erhe::window::Mouse_button>(index.value());
         return true;
     }
     if (!value.is_string()) {
@@ -803,10 +805,12 @@ auto Mcp_server::action_inject_input_events(const nlohmann::json& args) -> std::
         }
 
         if (entry.contains("frame")) {
-            if (!entry.at("frame").is_number_integer()) {
-                return make_error_content(where + "frame must be an integer");
+            int frame = 0;
+            const std::string frame_error = read_integer(entry, "frame", 0, std::numeric_limits<int>::max(), frame);
+            if (!frame_error.empty()) {
+                return make_error_content(where + frame_error);
             }
-            if (!builder.set_frame(entry.at("frame").get<int>())) {
+            if (!builder.set_frame(frame)) {
                 return make_error_content(where + "frame must not go back (events are injected in order)");
             }
         }
@@ -850,10 +854,11 @@ auto Mcp_server::action_inject_input_events(const nlohmann::json& args) -> std::
                 break;
             }
             case erhe::window::Input_event_type::char_event: {
-                if (!entry.contains("codepoint") || !entry.at("codepoint").is_number_integer()) {
-                    return make_error_content(where + "codepoint is required for a char event");
+                const std::optional<std::int64_t> codepoint = find_json_integer(entry, "codepoint", 0, 0x10ffff);
+                if (!codepoint.has_value()) {
+                    return make_error_content(where + "a char event requires codepoint, an integer in [0, 0x10ffff]");
                 }
-                event.u.char_event.codepoint = entry.at("codepoint").get<unsigned int>();
+                event.u.char_event.codepoint = static_cast<unsigned int>(codepoint.value());
                 break;
             }
             case erhe::window::Input_event_type::window_focus_event: {
@@ -1482,10 +1487,11 @@ auto Mcp_server::query_transform_handles(const nlohmann::json& args) -> std::str
             return make_error_content("handle_values must be a non-empty array of Handle enumerator values");
         }
         for (const nlohmann::json& value : values) {
-            if (!value.is_number_unsigned()) {
+            const std::optional<std::int64_t> handle = to_json_integer(value, 0, std::numeric_limits<unsigned int>::max());
+            if (!handle.has_value()) {
                 return make_error_content("handle_values must be a non-empty array of Handle enumerator values");
             }
-            wanted_handles.push_back(static_cast<Handle>(value.get<unsigned int>()));
+            wanted_handles.push_back(static_cast<Handle>(handle.value()));
         }
     }
     const auto is_wanted = [&wanted_handles](const Handle handle) -> bool {
