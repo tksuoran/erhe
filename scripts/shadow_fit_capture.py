@@ -25,6 +25,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from shadow_fit_floats import decode
+
 REPO = Path(__file__).resolve().parent.parent
 OUT = Path(sys.argv[1])
 SCENE = "Bench Heavy"
@@ -91,7 +93,7 @@ def record(handle, index, dedupe=True):
     """Appends the current fit inputs; returns False when the dump repeats the previous frame."""
     global last_corners
     for _attempt in range(20):
-        dump = mcp("get_shadow_fit_debug", {})
+        dump = decode(mcp("get_shadow_fit_debug", {}))
         node = dump["shadow_nodes"][0]
         lights = [l for l in node["lights"] if l["valid"] and l["receiver_box_count"] > 0]
         corners = [c for p in lights[0]["view_frustum_corners"] for c in p] if lights else []

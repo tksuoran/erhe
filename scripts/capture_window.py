@@ -32,6 +32,11 @@ from ctypes import wintypes
 user32   = ctypes.windll.user32
 gdi32    = ctypes.windll.gdi32
 kernel32 = ctypes.windll.kernel32
+dwmapi   = ctypes.windll.dwmapi
+
+user32.GetForegroundWindow.restype = wintypes.HWND
+
+FOREGROUND_TIMEOUT_S = 5.0
 
 
 def enable_dpi_awareness() -> None:
@@ -99,7 +104,14 @@ def find_main_window(pids: set[int]) -> int | None:
 def capture_window(hwnd: int, foreground: bool) -> tuple[int, int, bytes]:
     if foreground:
         user32.SetForegroundWindow(hwnd)
-        time.sleep(0.7)
+        deadline = time.monotonic() + FOREGROUND_TIMEOUT_S
+        while user32.GetForegroundWindow() != hwnd:
+            if time.monotonic() > deadline:
+                raise RuntimeError("Windows did not bring the window to the front")
+            time.sleep(0.02)
+        # Two composition passes: the first may have started before the raise.
+        dwmapi.DwmFlush()
+        dwmapi.DwmFlush()
 
     rect = wintypes.RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(rect))

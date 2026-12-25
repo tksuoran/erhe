@@ -6,6 +6,7 @@
 #include "erhe_scene/light_frustum_fit.hpp"
 #include "erhe_scene/projection.hpp"
 
+#include <fmt/format.h>
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 
@@ -18,19 +19,25 @@ using json = nlohmann::json;
 
 namespace {
 
+// A hex float string, which reads back as the same bits.
+[[nodiscard]] auto to_json(const float value) -> json
+{
+    return fmt::format("{:a}", value);
+}
+
 [[nodiscard]] auto to_json(const glm::vec3& v) -> json
 {
-    return json::array({v.x, v.y, v.z});
+    return json::array({to_json(v.x), to_json(v.y), to_json(v.z)});
 }
 
 [[nodiscard]] auto to_json(const glm::vec2& v) -> json
 {
-    return json::array({v.x, v.y});
+    return json::array({to_json(v.x), to_json(v.y)});
 }
 
 [[nodiscard]] auto to_json(const glm::vec4& v) -> json
 {
-    return json::array({v.x, v.y, v.z, v.w});
+    return json::array({to_json(v.x), to_json(v.y), to_json(v.z), to_json(v.w)});
 }
 
 } // anonymous namespace
@@ -42,7 +49,7 @@ auto dump_shadow_fit_debug(const erhe::scene_renderer::Light_projections& light_
     // The view camera as the render phase's copy (no name: the copy carries
     // the view parameters only).
     const erhe::scene::Camera_snapshot* const view_camera = light_projections.parameters.view_camera;
-    result["shadow_range"] = (view_camera != nullptr) ? view_camera->get_shadow_range() : 0.0f;
+    result["shadow_range"] = to_json((view_camera != nullptr) ? view_camera->get_shadow_range() : 0.0f);
 
     // The fit derives its view frustum from this camera + viewport. On the
     // headset there is no Viewport_scene_view, so the fit runs against the
@@ -52,15 +59,15 @@ auto dump_shadow_fit_debug(const erhe::scene_renderer::Light_projections& light_
     const erhe::scene::Projection* const projection = (view_camera != nullptr) ? &view_camera->projection() : nullptr;
     if (projection != nullptr) {
         result["view_camera_projection_type"] = erhe::scene::Projection::c_type_strings[static_cast<unsigned int>(projection->projection_type)];
-        result["view_camera_fov_x_deg"]       = glm::degrees(projection->fov_x);
-        result["view_camera_fov_y_deg"]       = glm::degrees(projection->fov_y);
-        result["view_camera_z_near"]          = projection->get_z_near();
-        result["view_camera_z_far"]           = projection->get_z_far();
+        result["view_camera_fov_x_deg"]       = to_json(glm::degrees(projection->fov_x));
+        result["view_camera_fov_y_deg"]       = to_json(glm::degrees(projection->fov_y));
+        result["view_camera_z_near"]          = to_json(projection->get_z_near());
+        result["view_camera_z_far"]           = to_json(projection->get_z_far());
     }
     const erhe::math::Viewport& view_camera_viewport = light_projections.parameters.main_camera_viewport;
     result["view_camera_viewport_width"]  = view_camera_viewport.width;
     result["view_camera_viewport_height"] = view_camera_viewport.height;
-    result["view_camera_viewport_aspect"] = view_camera_viewport.aspect_ratio();
+    result["view_camera_viewport_aspect"] = to_json(view_camera_viewport.aspect_ratio());
 
     const erhe::scene::Shadow_frustum_fit_settings* const fit_settings = light_projections.parameters.fit_settings;
     if (fit_settings != nullptr) {
@@ -163,14 +170,16 @@ auto dump_shadow_fit_debug(const erhe::scene_renderer::Light_projections& light_
 
         // The fit result: the light plane hull the rotation was chosen from, the
         // rotating calipers result and the light space box after every stage.
-        // Lets two builds of the fit be compared exactly (printed floats
-        // round-trip).
+        // Lets two builds of the fit be compared exactly.
         json light_plane_hull = json::array();
         for (const glm::vec2& p : fd.light_plane_hull) {
             light_plane_hull.push_back(to_json(p));
         }
         light_json["light_plane_hull"] = light_plane_hull;
-        light_json["obb_edge_from_original"] = json::array({fd.obb.edge_from_original[0][0], fd.obb.edge_from_original[0][1], fd.obb.edge_from_original[1][0], fd.obb.edge_from_original[1][1]});
+        light_json["obb_edge_from_original"] = json::array({
+            to_json(fd.obb.edge_from_original[0][0]), to_json(fd.obb.edge_from_original[0][1]),
+            to_json(fd.obb.edge_from_original[1][0]), to_json(fd.obb.edge_from_original[1][1])
+        });
         light_json["obb_aabb_min"] = to_json(fd.obb.aabb_min);
         light_json["obb_aabb_max"] = to_json(fd.obb.aabb_max);
         light_json["fit_point_count"] = fd.fit_points.size();
