@@ -306,13 +306,14 @@ render inline (one thread); the Metal backend's table is in
 
 | Entry point | Members touched | Guard |
 |---|---|---|
-| `wait_for_frame_start` (main, M1) | frame time records; GPU clock calibration; frame bracket query pools and frame ids | recorder lock; `m_time_calibration_mutex`; main role only |
+| `wait_for_frame_start` (main, M1) | frame time records; GPU clock calibration; frame bracket query pools, frame ids and gap flags | recorder lock; `m_time_calibration_mutex`; the brackets of ended frames only (`m_render_frame_id` read under `m_frame_id_mutex`), which the render role no longer writes |
 | `acquire_frame_slot` (main, M2) | `m_prepare_frame_id` (write), `m_render_frame_id` (read); the slot's state, command pools, frame-end pool, frame bracket flag, fallback descriptor pool; GPU timer fired flags, reset flags, results | `m_frame_id_mutex`; per slot; `m_descriptor_pool_mutex` for the pool reset; `m_gpu_timer_mutex` (results stored with it held). Asserts the main thread |
 | `begin_frame`, `end_frame` (render, R) | the render frame's slot state, frame-end command buffer, frame bracket flag; `m_render_frame_id` (write); the graphics queue | asserts the render thread; per slot; `m_frame_id_mutex` for the write (the render role reads its own id unlocked); `m_queue_mutex` for the timeline submit |
 | frame completion (`end_frame`, `wait_idle`) | `m_latest_completed_frame`; the ring buffer pool; the completion handler list | `m_completion_run_mutex` (one completing thread at a time); `m_frame_id_mutex`; the pool's mutex; `m_completion_handler_mutex`, released while the handlers run |
 | `get_frame_index` (any) | render role: `m_render_frame_id`; others: both frame ids | render role: its own member, unlocked; others: `m_frame_id_mutex` |
 | `is_frame_completed` (any) | `m_latest_completed_frame` | `m_frame_id_mutex` |
-| `add_completion_handler` (any: texture, buffer, sampler, pipeline, ring buffer destruction) | `m_completion_handlers` | `m_completion_handler_mutex`; the handler runs when the calling role's current frame completes |
+| `add_completion_handler` (any: texture, buffer, sampler, pipeline, ring buffer destruction) | `m_completion_handlers` | `m_completion_handler_mutex`; the handler runs when the calling role's current frame completes, or with the next completion when that frame completed before the handler was in the list |
+| `Texture_impl::get_vk_image_view` (both) | the texture's image view cache | `m_cached_image_views_mutex`, a leaf, held across `vkCreateImageView` so that a view is made once |
 | `get_command_buffer` (both) | the calling role's slot state (read) and command pool of the thread slot; the implicit semaphore and fence | per slot and per thread slot (one recording thread per thread slot of a frame: the caller's contract); `Device_sync_pool::m_mutex` |
 | command buffer destruction (the slot's pool reset in `acquire_frame_slot`; the render role's swapchain) | `Device_sync_pool` free lists | `Device_sync_pool::m_mutex` |
 | `submit_command_buffers`, `submit_command_buffer_and_wait` (both) | the graphics queue; the present target and holdback (presenting submits only); frame time records | `m_queue_mutex` around `vkQueueSubmit2`, not across the fence wait; render role only for the presenting branch; recorder lock |

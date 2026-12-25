@@ -395,7 +395,7 @@ auto Texture_impl::get_vk_image_view(
     const VkImageViewType    view_type
 ) -> VkImageView
 {
-    // Check cache
+    const std::lock_guard<std::mutex> lock{m_cached_image_views_mutex};
     for (const Cached_image_view& cached : m_cached_image_views) {
         if ((cached.aspect_mask == aspect_mask) &&
             (cached.base_layer  == base_layer) &&

@@ -51,7 +51,6 @@ Ring_buffer_range::Ring_buffer_range(Ring_buffer_range&& old) noexcept
     , m_wrap_count                      {std::exchange(old.m_wrap_count,                       0      )}
     , m_byte_span_start_offset_in_buffer{std::exchange(old.m_byte_span_start_offset_in_buffer, 0      )}
     , m_byte_write_position_in_span     {std::exchange(old.m_byte_write_position_in_span,      0      )}
-    , m_byte_flush_position_in_span     {std::exchange(old.m_byte_flush_position_in_span,      0      )}
     , m_usage                           {std::exchange(old.m_usage,                            Ring_buffer_usage::None)}
     , m_is_closed                       {std::exchange(old.m_is_closed,                        true   )}
     , m_is_released                     {std::exchange(old.m_is_released ,                     false  )}
@@ -66,7 +65,6 @@ Ring_buffer_range& Ring_buffer_range::operator=(Ring_buffer_range&& old) noexcep
     m_wrap_count                       = std::exchange(old.m_wrap_count,                       0      );
     m_byte_span_start_offset_in_buffer = std::exchange(old.m_byte_span_start_offset_in_buffer, 0      );
     m_byte_write_position_in_span      = std::exchange(old.m_byte_write_position_in_span,      0      );
-    m_byte_flush_position_in_span      = std::exchange(old.m_byte_flush_position_in_span,      0      );
     m_usage                            = std::exchange(old.m_usage,                            Ring_buffer_usage::None);
     m_is_closed                        = std::exchange(old.m_is_closed,                        true   );
     m_is_released                      = std::exchange(old.m_is_released,                      false  );
@@ -106,21 +104,6 @@ void Ring_buffer_range::bytes_written(std::size_t byte_count)
     ERHE_VERIFY(m_byte_write_position_in_span + byte_count <= m_span.size_bytes());
     ERHE_VERIFY(m_ring_buffer != nullptr);
     m_byte_write_position_in_span += byte_count;
-}
-
-void Ring_buffer_range::flush(std::size_t byte_write_position_in_span)
-{
-    ERHE_VERIFY(!is_closed());
-    ERHE_VERIFY(!m_is_released);
-    ERHE_VERIFY(byte_write_position_in_span >= m_byte_write_position_in_span);
-    m_byte_write_position_in_span = byte_write_position_in_span;
-    ERHE_VERIFY(m_usage == Ring_buffer_usage::CPU_write);
-    ERHE_VERIFY(m_ring_buffer != nullptr);
-    const size_t flush_byte_count = byte_write_position_in_span - m_byte_flush_position_in_span;
-    if (flush_byte_count > 0) {
-        m_ring_buffer->flush(m_byte_flush_position_in_span, flush_byte_count);
-    }
-    m_byte_flush_position_in_span = byte_write_position_in_span;
 }
 
 void Ring_buffer_range::release()

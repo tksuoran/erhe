@@ -35,8 +35,9 @@ networking, non-GPU staging).
   must finish reading before its bytes become writable again. Calls within
   the same `(frame_index, wrap_count)` merge into a single union range.
 - `frame_completed(completed_frame)` -- Advances the read position past every
-  sync entry whose `waiting_for_frame == completed_frame`, then erases those
-  entries.
+  sync entry whose `waiting_for_frame <= completed_frame`, then erases those
+  entries. An entry of an earlier frame exists when another thread made it
+  while that frame completed.
 - `assert_invariants()` -- Public so tests can check between steps.
 
 ## Invariant

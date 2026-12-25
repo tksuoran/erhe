@@ -246,27 +246,6 @@ auto Ring_buffer::get_last_used_frame() const -> uint64_t
     return m_last_used_frame;
 }
 
-void Ring_buffer::flush(const std::size_t byte_offset, const std::size_t byte_count)
-{
-    ERHE_PROFILE_FUNCTION();
-
-    {
-        const std::lock_guard<std::mutex> lock{m_mutex};
-        m_algorithm.assert_invariants();
-    }
-
-    ERHE_VERIFY(m_ring_buffer_usage == Ring_buffer_usage::CPU_write);
-    if (!m_device.get_info().use_persistent_buffers) {
-        // Non-persistent: upload from CPU shadow buffer to GPU
-        if (byte_count > 0) {
-            m_buffer->upload_sub_data(byte_offset, byte_count, m_cpu_buffer.data() + byte_offset);
-        }
-    } else {
-        // Persistent: flush the mapped range
-        m_buffer->flush_bytes(byte_offset, byte_count);
-    }
-}
-
 void Ring_buffer::close(std::size_t byte_offset, std::size_t byte_write_count)
 {
     ERHE_PROFILE_FUNCTION();
@@ -315,7 +294,7 @@ void Ring_buffer::frame_completed(const uint64_t completed_frame)
     // (see Device_impl::frame_completed), so the consumer reads valid data.
     if (!m_pending_reads.empty()) {
         for (const Pending_read& pending_read : m_pending_reads) {
-            if (pending_read.frame != completed_frame) {
+            if (pending_read.frame > completed_frame) {
                 continue;
             }
             const std::span<std::byte> mapped = m_buffer->map_bytes(pending_read.byte_offset, pending_read.byte_count);
@@ -325,7 +304,7 @@ void Ring_buffer::frame_completed(const uint64_t completed_frame)
         std::erase_if(
             m_pending_reads,
             [completed_frame](const Pending_read& pending_read) {
-                return pending_read.frame == completed_frame;
+                return pending_read.frame <= completed_frame;
             }
         );
     }

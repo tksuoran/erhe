@@ -3,6 +3,7 @@
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_profile/profile.hpp"
 
+#include <condition_variable>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -44,6 +45,7 @@ private:
     {
         const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
         m_run = value;
+        m_run_changed.notify_all();
     }
 
     // The monitor runs from begin(true) on, and begin() is called while the
@@ -94,7 +96,8 @@ private:
     };
 
     Device&                               m_device;
-    bool                                  m_run{false};
+    bool                                  m_run{false}; // m_mutex
+    std::condition_variable_any           m_run_changed;
     std::map<std::filesystem::path, File> m_files;
     ERHE_PROFILE_MUTEX(std::mutex,        m_mutex);
     std::thread                           m_poll_filesystem_thread;

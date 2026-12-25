@@ -76,7 +76,6 @@ public:
 
     // For Ring_buffer_range
     void end_range(); // once for each acquired range, at its release or cancel
-    void flush(std::size_t byte_offset, std::size_t byte_count);
     void close(std::size_t byte_offset, std::size_t byte_write_count);
     void make_sync_entry(std::size_t wrap_count, std::size_t byte_offset, std::size_t byte_count);
 

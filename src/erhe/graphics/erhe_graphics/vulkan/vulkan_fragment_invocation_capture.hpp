@@ -5,6 +5,7 @@
 #include <volk.h>
 
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string_view>
@@ -53,6 +54,7 @@ private:
     Device_impl&                                         m_device_impl;
     VkDevice                                             m_vk_device;
     VkQueryPool                                          m_query_pool{VK_NULL_HANDLE};
+    std::shared_ptr<int>                                 m_alive_token; // a completion handler that outlives this object does nothing
     std::mutex                                           m_mutex;
     State                                                m_state         {State::idle};
     uint64_t                                             m_first_frame_id{0};

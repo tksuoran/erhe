@@ -1899,7 +1899,8 @@ void Device_impl::frame_completed(const uint64_t completed_frame)
         std::size_t keep_count = 0;
         for (std::size_t i = 0, end = m_completion_handlers.size(); i < end; ++i) {
             Completion_handler& entry = m_completion_handlers[i];
-            if (entry.frame_number == completed_frame) {
+            // An earlier number: a worker read the frame index, and the frame completed before the handler was added.
+            if (entry.frame_number <= completed_frame) {
                 m_completion_handler_scratch.push_back(std::move(entry));
             } else {
                 if (keep_count != i) {
@@ -1965,7 +1966,7 @@ void Device_impl::wait_for_frame_start(const uint64_t frame_id)
     // present-timing conversions under m_time_calibration_mutex and the
     // records are written through the (locked) Frame_time_recorder.
     update_gpu_calibration(frame_id);
-    poll_frame_bracket_results(frame_id);
+    poll_frame_bracket_results();
 
     {
         const std::lock_guard<std::mutex> lock{m_frame_id_mutex};
@@ -3511,18 +3512,22 @@ void Device_impl::reset_frame_end_command_pool(const std::size_t in_flight_slot)
     }
 }
 
-void Device_impl::poll_frame_bracket_results(const uint64_t started_frame_id)
+void Device_impl::poll_frame_bracket_results()
 {
     ERHE_PROFILE_FUNCTION();
 
     if (!m_frame_bracket_enabled || !m_gpu_calibration_valid) {
         return;
     }
+    std::int64_t oldest_open_frame_id = 0;
+    {
+        const std::lock_guard<std::mutex> lock{m_frame_id_mutex};
+        oldest_open_frame_id = static_cast<std::int64_t>(m_render_frame_id);
+    }
     for (std::size_t slot = 0; slot < s_frame_bracket_ring; ++slot) {
         const std::int64_t frame_id = m_frame_bracket_frame_id[slot];
-        // Slots of frames not yet ended may be read here (availability is
-        // checked); the started frame's own slot has not been reset yet.
-        if ((frame_id < 0) || (frame_id >= static_cast<std::int64_t>(started_frame_id))) {
+        // The render role writes the bracket state of a frame until it ends the frame.
+        if ((frame_id < 0) || (frame_id >= oldest_open_frame_id)) {
             continue;
         }
         // (value, availability) per query: begin, end, and when the frame
