@@ -224,7 +224,9 @@ TEST_F(Asset_download_test, a_silent_server_ends_a_tls_handshake)
     Asset_download  download{Download_timeouts{.stall = std::chrono::milliseconds{200}}};
     Download_request request = make_request("/file", 3);
     request.url = make_url("https://127.0.0.1:" + std::to_string(port) + "/file");
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     EXPECT_NE(download.get(request).error.find("too little"), std::string::npos);
+    EXPECT_LT(std::chrono::steady_clock::now() - begin, std::chrono::seconds{5}); // the handshake itself waits for 10 s
 }
 
 TEST(Download_url, takes_http_and_https_only)
