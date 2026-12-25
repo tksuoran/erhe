@@ -173,6 +173,7 @@ protected:
     void TearDown() override
     {
         bots.clear();
+        host.close(); // it holds the recording file open
         std::filesystem::remove_all(directory);
     }
 

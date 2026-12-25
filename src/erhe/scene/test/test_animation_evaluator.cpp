@@ -24,8 +24,9 @@
 #include <utility>
 #include <vector>
 
-// Counts the heap allocations of this thread; an allocator library that replaces operator new itself leaves the count out.
-#if !defined(ERHE_MALLOC_LIBRARY_MIMALLOC) && !defined(ERHE_MALLOC_LIBRARY_JEMALLOC)
+// Counts the heap allocations of this thread. Left out with an allocator library that replaces operator new itself, and
+// with the MSVC debug library, where each container allocates, also an empty one.
+#if !defined(ERHE_MALLOC_LIBRARY_MIMALLOC) && !defined(ERHE_MALLOC_LIBRARY_JEMALLOC) && !(defined(_ITERATOR_DEBUG_LEVEL) && (_ITERATOR_DEBUG_LEVEL > 0))
 #   define ERHE_TEST_COUNTS_ALLOCATIONS
 static thread_local std::size_t s_allocation_count = 0;
 
