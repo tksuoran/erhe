@@ -255,6 +255,9 @@ public:
     // is no root camera; the copy then carries no scene root and no camera,
     // and the shadow node renders nothing.
     void prepare_render_view();
+    // M2 of a rendered frame, after prepare_render_view(): announces the hovered view, and records the tools whose state the
+    // ImGui windows change beside the render phase (doc/editor/render_thread.md section 2.2).
+    void prepare_tools();
     // Prepare phase, after the frame's composition was prepared (the last M2
     // step: transforms, hover and selection final, draw lists flushed): the
     // frame's edge-line feed of the wide-line passes
@@ -536,6 +539,7 @@ private:
 
     // Quad composition layers to hover-test (see register_quad_view()).
     std::vector<Quad_view*>                              m_quad_views;
+    std::vector<erhe::renderer::View>                    m_prepare_debug_views; // scratch of prepare_tools(), capacity kept
     Quad_view*                                           m_hovered_quad_view{nullptr}; // the nearest one on the control ray
 
     App_context&                                         m_app_context;
@@ -561,6 +565,7 @@ private:
         Overdraw_mode mode              {Overdraw_mode::off};
         uint32_t      max_count         {8};
         bool          scene_object_hits {true};
+        std::optional<std::size_t> tools_frame_slot; // of the Debug_renderer, recorded by prepare_tools()
     };
     // Controller ray hit testing time (doc/editor/tools.md "Headset
     // controller ray"): accumulated per frame, logged every 10 s while the

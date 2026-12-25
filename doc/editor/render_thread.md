@@ -126,7 +126,8 @@ frames in sequence.
   throttle sleep runs on the main thread.
 - The headset path (`Headset_view::render_headset`) prepares and renders
   its views inside R from live state: it records its tools against eye
-  poses located in R, captures its joint poses after its own transform
+  poses located in R (the mesh components, whose lists the ImGui windows of
+  the overlap change, in M2 by `Headset_view::prepare_tools()`), captures its joint poses after its own transform
   update, and renders its passes through `render_immediate` with the live
   material set slot table and pass predicates. Because of that, frame
   pipelining is forced off under OpenXR (the serial schedule keeps M2 and R

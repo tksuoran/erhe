@@ -313,7 +313,7 @@ is what says that the tip can be dragged. A line of text says what a drag does. 
 pointer is on the tip. A press on a tip is a drag only once the pointer moves: a click there
 selects the component under the pointer, as anywhere. With the Box gesture only the tips of
 selected elements can be dragged, since a box can start anywhere on a mesh. There are none with
-the Paint gesture, a brush tool, a modal edit, and in the headset, which draws no vectors;
+the Paint gesture, a brush tool, a modal edit, and in the headset;
 the commands have no controller binding.
 
 **Readout.** The angle from the start and the new direction in the world above the tip, and

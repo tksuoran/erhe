@@ -80,6 +80,12 @@ using erhe::geometry::get_pointf;
 using erhe::geometry::to_glm_vec3;
 using erhe::geometry::mesh_facet_normalf;
 
+#if defined(ERHE_XR_LIBRARY_OPENXR)
+#   include "xr/headset_view.hpp"
+#   include "erhe_xr/headset.hpp"
+#   include "erhe_xr/xr_action.hpp"
+#endif
+
 namespace editor {
 
 namespace {
@@ -252,9 +258,15 @@ constexpr float       c_hard_edge_extra_thickness{1.0f};  // screen pixels: a se
 } // anonymous namespace
 
 #pragma region Commands
-Component_select_command::Component_select_command(erhe::commands::Commands& commands, App_context& context)
-    : Command  {commands, "Mesh_component_selection.select"}
+Component_select_command::Component_select_command(
+    erhe::commands::Commands& commands,
+    App_context&              context,
+    const char*               name,
+    const Component_click     click
+)
+    : Command  {commands, name}
     , m_context{context}
+    , m_click  {click}
 {
 }
 
@@ -277,7 +289,7 @@ auto Component_select_command::try_call() -> bool
         set_inactive();
         return false;
     }
-    const bool consumed = m_context.mesh_component_selection_tool->on_select();
+    const bool consumed = m_context.mesh_component_selection_tool->on_select(m_click);
     set_inactive();
     return consumed;
 }
@@ -776,7 +788,8 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
     : Tool                      {context, tools, Tool_flags::background}
     , m_mesh_component_selection{mesh_component_selection}
     , m_frame_overlay           {context, mesh_component_selection, m_weld_states}
-    , m_select_command          {commands, context}
+    , m_select_command          {commands, context, "Mesh_component_selection.select",        Component_click::replace}
+    , m_select_toggle_command   {commands, context, "Mesh_component_selection.select_toggle", Component_click::toggle}
     , m_box_select_command      {commands, context}
     , m_gesture_update_command  {commands, context}
     , m_paint_select_command    {commands, context}
@@ -833,6 +846,8 @@ Mesh_component_selection_tool::Mesh_component_selection_tool(
 
     m_select_command.set_host(this);
     commands.register_command            (&m_select_command);
+    m_select_toggle_command.set_host(this);
+    commands.register_command            (&m_select_toggle_command);
     commands.bind_command_to_mouse_button(&m_select_command, erhe::window::Mouse_button_left, erhe::commands::Button_trigger::Button_released);
 
     // Box-select drag (Box gesture sub-mode). call_on_button_down_without_motion
@@ -4278,20 +4293,37 @@ auto Mesh_component_selection_tool::try_ready() const -> bool
     if (is_modal_active()) {
         return false;
     }
+    Scene_view* scene_view = get_hover_scene_view();
+    if (scene_view == nullptr) {
+        return false;
+    }
+    if (scene_view->as_viewport_scene_view() == nullptr) {
+        // The headset has no Box or Paint gesture. It selects at the press, which a hovered handle takes.
+        return !scene_view->get_hover(Hover_entry::tool_slot).valid && pick(*scene_view).valid;
+    }
     // In Paint gesture sub-mode the paint command handles clicks (one dab); the
     // single-click select must not also fire (it would double-select). Box mode
     // keeps single-click for a click-without-motion (Blender-like).
     if (m_gesture_mode == Component_gesture_mode::paint) {
         return false;
     }
-    Scene_view* scene_view = get_hover_scene_view();
-    if (scene_view == nullptr) {
-        return false;
-    }
     return pick(*scene_view).valid;
 }
 
-auto Mesh_component_selection_tool::on_select() -> bool
+#if defined(ERHE_XR_LIBRARY_OPENXR)
+void Mesh_component_selection_tool::setup_xr_bindings(erhe::commands::Commands& commands, Headset_view& headset_view)
+{
+    erhe::xr::Headset* const    headset  = headset_view.get_headset();
+    erhe::xr::Xr_actions* const xr_right = (headset != nullptr) ? headset->get_actions_right() : nullptr;
+    if (xr_right == nullptr) {
+        return;
+    }
+    commands.bind_command_to_xr_boolean_action(&m_select_command,        xr_right->trigger_click, erhe::commands::Button_trigger::Button_pressed);
+    commands.bind_command_to_xr_boolean_action(&m_select_toggle_command, xr_right->a_click,       erhe::commands::Button_trigger::Button_pressed);
+}
+#endif
+
+auto Mesh_component_selection_tool::on_select(const Component_click click) -> bool
 {
     if (!is_mesh_component_mode(m_mesh_component_selection.get_mode())) {
         return false;
@@ -4309,8 +4341,9 @@ auto Mesh_component_selection_tool::on_select() -> bool
 
     // Plain click replaces the whole selection (single mesh); Ctrl/Shift extend
     // toggles within the picked mesh's entry and may accumulate across meshes.
-    const bool extend = (m_context.input_state != nullptr) &&
-                        (m_context.input_state->control || m_context.input_state->shift);
+    const bool extend =
+        (click == Component_click::toggle) ||
+        ((m_context.input_state != nullptr) && (m_context.input_state->control || m_context.input_state->shift));
     if (!extend) {
         selection.clear_all();
     }
@@ -4635,13 +4668,14 @@ auto Mesh_component_selection_tool::get_weld_state(const erhe::scene::Mesh& mesh
 
 void Mesh_component_selection_tool::tool_render(const Render_context& context)
 {
-    // Desktop viewport only. viewport_scene_view is null for the headset
-    // (multiview) and for preview renders, so this gate also guarantees no
-    // triangle primitives are queued during a multiview frame -- the direct
-    // triangle path of Debug_renderer is single-view only.
-    if (context.viewport_scene_view == nullptr) {
-        return;
+    // Null for previews, and for the headset, whose render phase runs beside the ImGui windows that change the lists.
+    if (context.viewport_scene_view != nullptr) {
+        render_components(context);
     }
+}
+
+void Mesh_component_selection_tool::render_components(const Render_context& context)
+{
     const Mesh_component_mode mode           = m_mesh_component_selection.get_mode();
     const bool                component_mode = is_mesh_component_mode(mode);
     const bool                external_hover = is_mesh_component_mode(m_external_hover.mode);

@@ -608,6 +608,17 @@ auto Debug_renderer::begin_frame(
     return frame.frame_slot;
 }
 
+void Debug_renderer::set_slot_views(const std::size_t frame_slot, const std::span<const View> views)
+{
+    const Frame& frame = get_frame();
+    ERHE_VERIFY(frame_slot < frame.frame_slot_count);
+    ERHE_VERIFY(static_cast<int>(views.size()) == m_program_interface.view_count);
+    const std::size_t bucket_count = get_bucket_count();
+    for (std::size_t i = 0; i < bucket_count; ++i) {
+        m_buckets[i].set_slot_views(views, frame.frame_index, frame_slot);
+    }
+}
+
 void Debug_renderer::compute(erhe::graphics::Compute_command_encoder& command_encoder)
 {
     erhe::utility::Thread_roles::assert_render_thread();

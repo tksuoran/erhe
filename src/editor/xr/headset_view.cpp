@@ -35,6 +35,7 @@
 #include "scene/scene_root.hpp"
 #include "scene/scene_settings_defaults.hpp"
 #include "time.hpp"
+#include "tools/mesh_component_selection_tool.hpp"
 #include "xr/headset_overdraw_visualization.hpp"
 #include "init_status_display.hpp"
 #include "app_settings.hpp"
@@ -1506,7 +1507,6 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
             // Update scene transforms once per frame (not per view).
             const std::shared_ptr<Scene_root>& scene_root = frame_scene_root;
             scene_root->get_scene().update_node_transforms();
-            m_app_context.app_message_bus->hover_scene_view.send_message(Hover_scene_view_message{.scene_view = this});
             m_app_context.app_message_bus->render_scene_view.send_message(Render_scene_view_message{.scene_view = this});
 
             // Debug_renderer multi-camera setup (Phase 3 of the
@@ -1546,6 +1546,12 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
                 std::span<const erhe::renderer::View>{debug_views}
             );
             m_app_context.text_renderer->set_frame_slot(debug_frame_slot);
+            const uint64_t                   tools_frame_index = m_app_context.graphics_device->get_frame_index();
+            const Frame_settings_slot&       tools_slot        = m_frame_settings_slots[tools_frame_index % m_frame_settings_slots.size()];
+            const std::optional<std::size_t> tools_frame_slot  = (tools_slot.frame_index == tools_frame_index) ? tools_slot.tools_frame_slot : std::nullopt;
+            if (tools_frame_slot.has_value()) {
+                m_app_context.debug_renderer->set_slot_views(tools_frame_slot.value(), std::span<const erhe::renderer::View>{debug_views});
+            }
 
             // Render_context of the tool / renderable submission that
             // follows the wide-line feed. Encoder is nullptr at this point;
@@ -1833,6 +1839,9 @@ auto Headset_view::render_headset(erhe::graphics::Command_buffer& command_buffer
                     // layer for each draw fanned out by the compute stage
                     // above. multiview = true picks the multiview-compiled
                     // shader stages and the multiview bind group layout.
+                    if (tools_frame_slot.has_value()) {
+                        m_app_context.debug_renderer->render(encoder, render_pass, viewport_xy, /*multiview=*/true, tools_frame_slot.value());
+                    }
                     m_app_context.debug_renderer->render(
                         encoder, render_pass, viewport_xy, /*multiview=*/true, debug_frame_slot
                     );
@@ -2266,6 +2275,47 @@ void Headset_view::prepare_render_view()
     slot.mode        = is_overdraw_supported() ? m_overdraw_mode : Overdraw_mode::off;
     slot.max_count   = m_overdraw_max_count;
     slot.scene_object_hits = m_controller_scene_object_hits;
+    slot.tools_frame_slot.reset();
+}
+
+void Headset_view::prepare_tools()
+{
+    ERHE_PROFILE_FUNCTION();
+    erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
+
+    // The per-eye path announces and draws in its render phase alone.
+    const std::shared_ptr<Scene_root> scene_root = get_render_scene_root();
+    if (!m_use_multiview || !scene_root || !m_root_camera || m_located_eye_views.empty()) {
+        return;
+    }
+    m_app_context.app_message_bus->hover_scene_view.send_message(Hover_scene_view_message{.scene_view = this});
+    if (m_benchmark_mode) {
+        return;
+    }
+
+    const erhe::math::Viewport viewport{
+        .x      = 0,
+        .y      = 0,
+        .width  = static_cast<int>(m_located_eye_views.front().width),
+        .height = static_cast<int>(m_located_eye_views.front().height)
+    };
+    // The head's view for every eye until the render phase has located them.
+    m_prepare_debug_views.assign(
+        m_located_eye_views.size(),
+        erhe::renderer::Debug_renderer::view_from_camera(*m_root_camera, viewport, 1.0f, get_conventions())
+    );
+    const uint64_t       frame_index = m_app_context.graphics_device->get_frame_index();
+    Frame_settings_slot& slot        = m_frame_settings_slots[frame_index % m_frame_settings_slots.size()];
+    slot.tools_frame_slot = m_app_context.debug_renderer->begin_frame(viewport, std::span<const erhe::renderer::View>{m_prepare_debug_views});
+    const Render_context context{
+        .app_context     = m_app_context,
+        .scene_view      = *this,
+        .viewport_config = m_viewport_config,
+        .camera          = m_root_camera.get(),
+        .scene_root      = scene_root,
+        .viewport        = viewport
+    };
+    m_app_context.mesh_component_selection_tool->render_components(context);
 }
 
 void Headset_view::Hit_test_timing::add(const double microseconds)

@@ -384,6 +384,20 @@ void Debug_renderer_bucket::start_view(std::span<const View> views, const uint64
     frame.start_new_draw = true;
 }
 
+void Debug_renderer_bucket::set_slot_views(const std::span<const View> views, const uint64_t frame_index, const std::size_t frame_slot)
+{
+    Frame* const frame = find_frame(frame_index);
+    if (frame == nullptr) {
+        return;
+    }
+    for (const Debug_draw_view_span& view_span : frame->view_spans) {
+        if (view_span.frame_slot == frame_slot) {
+            ERHE_VERIFY(view_span.view_count == views.size());
+            std::copy(views.begin(), views.end(), frame->span_views.begin() + view_span.first_view);
+        }
+    }
+}
+
 auto Debug_renderer_bucket::get_span_views(const Frame& frame, const Debug_draw_view_span& view_span) -> std::span<const View>
 {
     return std::span<const View>{frame.span_views}.subspan(view_span.first_view, view_span.view_count);
