@@ -882,32 +882,68 @@ auto node_graph_node_id_prefix(std::string_view format) -> std::string_view
 
 namespace {
 
+// The times the normals a mesh gives (the primvar wins over the attribute) have a value of their own at.
+void get_normals_times(const lightusd::GeomMesh& mesh, std::vector<double>& out_times)
+{
+    out_times.assign(1, lightusd::value::TimeCode::Default());
+    const auto add = [&out_times](const lightusd::value::TimeSamples* const samples) {
+        for (std::size_t i = 0, end = (samples != nullptr) ? samples->size() : 0; i < end; ++i) {
+            const nonstd::optional<double> time = samples->get_time(i);
+            if (time) {
+                out_times.push_back(time.value());
+            }
+        }
+    };
+    const auto primvar = mesh.props.find("primvars:normals");
+    if (primvar != mesh.props.end()) {
+        if (primvar->second.is_attribute()) {
+            add(&primvar->second.get_attribute().get_var().ts_raw());
+        }
+        return;
+    }
+    const auto normals = mesh.normals.get_value();
+    if (normals) {
+        add(normals.value().get_timesamples_ptr());
+    }
+}
+
+[[nodiscard]] auto get_needed_normal_count(const lightusd::GeomMesh& mesh, const double time) -> std::size_t
+{
+    switch (mesh.get_normalsInterpolation()) {
+        case lightusd::Interpolation::Constant:    return 1;
+        case lightusd::Interpolation::Uniform:     return mesh.get_faceVertexCounts(time).size();
+        case lightusd::Interpolation::Varying:     return mesh.get_points(time).size();
+        case lightusd::Interpolation::Vertex:      return mesh.get_points(time).size();
+        case lightusd::Interpolation::FaceVarying: return mesh.get_faceVertexIndices(time).size();
+        default:                                   return 0;
+    }
+}
+
 // Tydra fails the whole stage on some normals whose count does not fit their interpolation and reads others short, so
-// they are taken off the mesh first, as OpenUSD ignores them. Values at the default time are checked.
-void drop_wrong_sized_normals(lightusd::Prim& prim, std::string& warning)
+// they are taken off the mesh first, as OpenUSD ignores them.
+void drop_wrong_sized_normals(lightusd::Prim& prim, std::vector<double>& times, std::string& warning)
 {
     lightusd::GeomMesh* const mesh = prim.get_data().as<lightusd::GeomMesh>();
-    while (mesh != nullptr) {
-        const bool        is_primvar = mesh->has_primvar("normals"); // it wins over the attribute
-        const std::size_t count      = mesh->get_normals().size();
-        const auto        needed     = [mesh]() -> std::size_t {
-            switch (mesh->get_normalsInterpolation()) {
-                case lightusd::Interpolation::Constant:    return 1;
-                case lightusd::Interpolation::Uniform:     return mesh->get_faceVertexCounts().size();
-                case lightusd::Interpolation::Varying:     return mesh->get_points().size();
-                case lightusd::Interpolation::Vertex:      return mesh->get_points().size();
-                case lightusd::Interpolation::FaceVarying: return mesh->get_faceVertexIndices().size();
-                default:                                   return 0;
+    // The attribute is checked after a primvar that is dropped.
+    for (int source = 0; (mesh != nullptr) && (source < 2); ++source) {
+        const bool  is_primvar = mesh->has_primvar("normals");
+        std::size_t count      = 0;
+        std::size_t needed     = 0;
+        get_normals_times(*mesh, times);
+        for (const double time : times) {
+            count  = mesh->get_normals(time, lightusd::value::TimeSampleInterpolationType::Held).size();
+            needed = (count > 0) ? get_needed_normal_count(*mesh, time) : 0;
+            if ((needed > 0) && (count != needed)) {
+                break;
             }
-        };
-        const std::size_t needed_count = (count > 0) ? needed() : 0;
-        if ((needed_count == 0) || (count == needed_count)) {
+        }
+        if ((needed == 0) || (count == needed)) {
             break;
         }
         const std::string text = fmt::format(
             "USD mesh '{}': `{}` is ignored: it has {} values and its interpolation '{}' needs {}",
             prim.absolute_path().full_path_name(), is_primvar ? "primvars:normals" : "normals", count,
-            lightusd::to_string(mesh->get_normalsInterpolation()), needed_count
+            lightusd::to_string(mesh->get_normalsInterpolation()), needed
         );
         log_usd->warn("{}", text);
         warning += (warning.empty() ? "" : "\n") + text;
@@ -920,7 +956,7 @@ void drop_wrong_sized_normals(lightusd::Prim& prim, std::string& warning)
         }
     }
     for (lightusd::Prim& child : prim.children()) {
-        drop_wrong_sized_normals(child, warning);
+        drop_wrong_sized_normals(child, times, warning);
     }
 }
 
@@ -1042,8 +1078,9 @@ auto load_stage(const std::filesystem::path& path, const Usd_variant_selections&
 
     impl->variant_selections = std::move(kept_selections);
 
+    std::vector<double> times;
     for (lightusd::Prim& prim : impl->stage.root_prims()) {
-        drop_wrong_sized_normals(prim, result.warning);
+        drop_wrong_sized_normals(prim, times, result.warning);
     }
 
     log_usd->info("Loaded USD stage '{}'", filename);

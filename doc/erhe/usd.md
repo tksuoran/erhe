@@ -338,7 +338,7 @@ computed:
 - `normals` or `primvars:normals` of the wrong size are one warning and are
   ignored too, by `load_stage()` before Tydra sees them: it fails the whole
   stage on some and reads others short. The mesh gets the normals of its
-  surface. Of sampled normals the value at the default time is checked;
+  surface. Sampled normals are ignored when one sample has the wrong size;
 - the normals are taken as authored whatever the `orientation`, the
   transforms, `upAxis` and `metersPerUnit` are, and so are the tangents. The
   handedness is measured between the vectors, so none of these changes it.

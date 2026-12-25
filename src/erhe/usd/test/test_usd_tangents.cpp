@@ -358,7 +358,7 @@ TEST(Usd_normals, wrong_sized_array_is_ignored)
         for (GEO::index_t corner = 0; corner < 8; ++corner) {
             result += attributes.corner_normal.has(corner) ? ((attributes.corner_normal.get(corner).y > 0.5f) ? "1" : "0") : ".";
         }
-        return result + (loaded.result.warning.empty() ? "" : " warned");
+        return result + ((loaded.result.warning.find("is ignored") != std::string::npos) ? " warned" : "");
     };
     const std::vector<std::pair<std::string, int>> needed{{"constant", 1}, {"uniform", 2}, {"vertex", 6}, {"varying", 6}, {"faceVarying", 8}};
     for (const auto& [interpolation, count] : needed) {
@@ -367,6 +367,19 @@ TEST(Usd_normals, wrong_sized_array_is_ignored)
             for (const int wrong : {3, 9}) {
                 EXPECT_EQ(read(array(name, wrong, interpolation)), "00000000 warned") << name << " " << interpolation << " " << wrong;
             }
+        }
+        // Sampled: one wrong sample is enough. The samples are read at the first one.
+        const auto samples = [&array, &interpolation](const std::string& name, const int first, const int second) -> std::string {
+            const auto values = [&array](const int count) -> std::string {
+                const std::string text = array("n", count, "");
+                return text.substr(text.find('[', 12), text.rfind(']') - text.find('[', 12) + 1);
+            };
+            return "normal3f[] " + name + " (interpolation = \"" + interpolation + "\")\n        normal3f[] " + name + ".timeSamples = { 1: " + values(first) + ", 2: " + values(second) + " }";
+        };
+        for (const std::string name : {"normals", "primvars:normals"}) {
+            EXPECT_EQ(read(samples(name, count, count)), "11111111")        << name << " " << interpolation;
+            EXPECT_EQ(read(samples(name, 3,     3    )), "00000000 warned") << name << " " << interpolation;
+            EXPECT_EQ(read(samples(name, count, 3    )), "00000000 warned") << name << " " << interpolation;
         }
         // The attribute is read in place of a primvar that is ignored.
         EXPECT_EQ(read(authored + "\n        " + array("primvars:normals", 3, interpolation)), "00000000 warned") << interpolation;
