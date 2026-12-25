@@ -113,6 +113,27 @@ TEST(Triangle_soup_release, release_needs_a_source)
     EXPECT_TRUE(shape.get_triangle_soup());
 }
 
+// The editor recolors a shape made by an earlier recolor when a mesh gets two colors in a row.
+TEST(Triangle_soup_release, a_recolored_shape_keeps_its_soup_and_takes_another_color)
+{
+    const std::shared_ptr<Triangle_soup> original = make_grid_soup(2);
+    Primitive_render_shape shape{original};
+    shape.set_triangle_soup_source(std::make_shared<Copying_soup_source>(*original));
+    ASSERT_TRUE(shape.release_triangle_soup());
+
+    const std::shared_ptr<Triangle_soup> red = erhe::primitive::make_triangle_soup_with_constant_color(*shape.get_triangle_soup(), glm::vec4{1.0f, 0.0f, 0.0f, 1.0f});
+    ASSERT_TRUE(red);
+    Primitive_render_shape red_shape{red};
+    EXPECT_FALSE(red_shape.release_triangle_soup()); // it has no source
+    ASSERT_TRUE(red_shape.has_triangle_soup());
+
+    const glm::vec4 blue_color{0.0f, 0.0f, 1.0f, 1.0f};
+    const std::shared_ptr<Triangle_soup> blue_of_red      = erhe::primitive::make_triangle_soup_with_constant_color(*red_shape.get_triangle_soup(), blue_color);
+    const std::shared_ptr<Triangle_soup> blue_of_original = erhe::primitive::make_triangle_soup_with_constant_color(*original, blue_color);
+    ASSERT_TRUE(blue_of_red && blue_of_original);
+    expect_same_soup(*blue_of_red, *blue_of_original);
+}
+
 TEST(Triangle_soup_release, reload_is_shared_while_held_and_counts_stay)
 {
     const std::shared_ptr<Triangle_soup> original = make_grid_soup(4);
