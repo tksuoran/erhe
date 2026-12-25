@@ -253,6 +253,41 @@ auto parse_google_drive_page(const std::string& page, Download_url& out_url) -> 
     return {};
 }
 
+#if !defined(_WIN32)
+// OpenSSL writes without MSG_NOSIGNAL, and watch() may have shut the socket down: SIGPIPE is
+// blocked in this thread for the scope, and one that arrived is taken before the mask goes back.
+class Scoped_sigpipe_block
+{
+public:
+    Scoped_sigpipe_block()
+    {
+        static_cast<void>(sigemptyset(&m_signals));
+        static_cast<void>(sigaddset(&m_signals, SIGPIPE));
+        static_cast<void>(pthread_sigmask(SIG_BLOCK, &m_signals, &m_previous));
+    }
+    ~Scoped_sigpipe_block() noexcept
+    {
+        if (sigismember(&m_previous, SIGPIPE) == 1) {
+            return;
+        }
+        sigset_t pending;
+        static_cast<void>(sigemptyset(&pending));
+        static_cast<void>(sigpending(&pending));
+        if (sigismember(&pending, SIGPIPE) == 1) {
+            int signal = 0;
+            static_cast<void>(sigwait(&m_signals, &signal));
+        }
+        static_cast<void>(pthread_sigmask(SIG_SETMASK, &m_previous, nullptr));
+    }
+    Scoped_sigpipe_block(const Scoped_sigpipe_block&) = delete;
+    Scoped_sigpipe_block& operator=(const Scoped_sigpipe_block&) = delete;
+
+private:
+    sigset_t m_signals {};
+    sigset_t m_previous{};
+};
+#endif
+
 // A second handle of httplib's socket: the watch thread shuts it down while httplib owns, and may close, the first.
 class Asset_download::Socket_handle
 {
@@ -379,11 +414,7 @@ void Asset_download::prepare_client(const Download_url& url)
 auto Asset_download::get(const Download_request& request) -> Download_result
 {
 #if !defined(_WIN32)
-    // OpenSSL writes without MSG_NOSIGNAL, and watch() may have shut the socket down.
-    sigset_t signals;
-    sigemptyset(&signals);
-    sigaddset(&signals, SIGPIPE);
-    static_cast<void>(pthread_sigmask(SIG_BLOCK, &signals, nullptr));
+    const Scoped_sigpipe_block sigpipe_block;
 #endif
     {
         std::lock_guard<std::mutex> lock{m_mutex};
@@ -403,6 +434,12 @@ auto Asset_download::get(const Download_request& request) -> Download_result
 
     Download_url url = request.url;
     for (int i = 0; i <= c_max_redirect_count; ++i) {
+        {
+            // Each request has the whole time, and none begins on a connection that watch() ended.
+            std::lock_guard<std::mutex> lock{m_mutex};
+            m_stalled  = false;
+            m_deadline = std::chrono::steady_clock::now() + m_timeouts.stall;
+        }
         std::string     location;
         Download_result result = get_one(request, url, location);
         if (!result.error.empty() || location.empty()) {
@@ -518,7 +555,9 @@ auto Asset_download::get_one(const Download_request& request, const Download_url
     if (!result.error.empty()) {
         return result;
     }
-    if (stalled) {
+    // An answer that states its end came whole, also when the deadline came with it.
+    const bool is_whole = response && (response->has_header("Content-Length") || response->has_header("Transfer-Encoding"));
+    if (stalled && !is_whole) {
         return Download_result{.error = fmt::format("{}: the server sent too little in {} ms", name, m_timeouts.stall.count())};
     }
     if (!response) {

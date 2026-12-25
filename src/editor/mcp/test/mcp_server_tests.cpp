@@ -2652,6 +2652,7 @@ TEST_F(Mcp_test, batch_refuses_a_tool_of_several_frames)
         {"wait_frames",        json{{"frames", 2}}},
         {"mouse_drag",         json{{"from", {10.0, 10.0}}, {"to", {20.0, 10.0}}, {"frames", 4}}},
         {"render_scene_image", json{{"scene_name", env.scene_name()}, {"path", "logs/batch_refused.png"}}},
+        {"capture_screenshot", json{{"path", "logs/batch_refused.png"}}},
         {"drag_selection",     json{{"translation", {1.0, 0.0, 0.0}}}},
         {"physics_drag",       json{{"scene_name", env.scene_name()}, {"node_name", "none"}, {"target", {0.0, 0.0, 0.0}}, {"frames", 5}}}
     };
@@ -2667,6 +2668,13 @@ TEST_F(Mcp_test, batch_refuses_a_tool_of_several_frames)
     EXPECT_TRUE(client.call_tool("get_node_details", json{{"scene_name", env.scene_name()}, {"node_name", "batch_refused_node"}}).is_error) << "a call before the refused one ran";
     const Mcp_client::Tool_result state = client.call_tool("get_input_state", json::object());
     EXPECT_TRUE(state.payload.at("buttons").empty()) << state.text;
+}
+
+TEST_F(Mcp_test, a_whole_number_sent_as_a_float_is_an_integer)
+{
+    Mcp_client& client = Mcp_env::get().client();
+    EXPECT_FALSE(client.call_tool("wait_frames", json{{"frames", 2.0}}).is_error);
+    EXPECT_TRUE (client.call_tool("wait_frames", json{{"frames", 2.5}}).is_error);
 }
 
 TEST_F(Mcp_test, a_count_out_of_range_is_refused)
