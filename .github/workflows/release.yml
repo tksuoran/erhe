@@ -68,8 +68,6 @@ jobs:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
-      # Outside the checkout
-      CCACHE_DIR: ${{ runner.temp }}/ccache
       CCACHE_MAXSIZE: 600M
       CCACHE_COMPILERCHECK: content
     steps:
@@ -96,6 +94,10 @@ jobs:
         with:
           path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
           key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
+
+      # Outside the checkout; a job's `env` can not name the runner's directory
+      - name: Place the compiler cache
+        run: echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
 
       - name: Install Linux dependencies
         run: |
@@ -141,8 +143,6 @@ jobs:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
-      # Outside the checkout
-      CCACHE_DIR: ${{ runner.temp }}/ccache
       CCACHE_MAXSIZE: 600M
       CCACHE_COMPILERCHECK: content
     steps:
@@ -171,6 +171,10 @@ jobs:
           key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
 
       # mesa-vulkan-drivers is lavapipe, which draws; the test finds only what the system has installed
+      # Outside the checkout; a job's `env` can not name the runner's directory
+      - name: Place the compiler cache
+        run: echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
+
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
