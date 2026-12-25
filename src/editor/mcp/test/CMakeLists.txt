@@ -41,6 +41,10 @@ set_target_properties(
 
 erhe_target_settings(${_target} "erhe/tests")
 
+if(MSVC)
+    set_source_files_properties(mcp_server_tests.cpp PROPERTIES COMPILE_OPTIONS "/bigobj")
+endif()
+
 # mcp_server_tests is an HTTP client of the MCP server embedded in the
 # editor executable, so ctest runs editors as CTest fixtures around the
 # client tests: `mcp_editor` (port 3773) is shared by every Mcp_test case;
