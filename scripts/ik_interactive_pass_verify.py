@@ -1144,6 +1144,8 @@ def check_xray(rig: Rig, held, released, chain):
     Which chain pixels the mesh covers is measured, not assumed: the released
     frame (mesh, no lines) is compared with the same frame with the mesh
     hidden. The released pose is the held pose (a drag commits where it ends).
+    The gizmo is drawn over the line at the chain's end: samples near it, where
+    the released frame differs from the one with nothing selected, do not count.
     """
     e = rig.e
     no_mesh = os.path.join(SHOT_DIR, "2_released_no_mesh.png")
@@ -1155,9 +1157,16 @@ def check_xray(rig: Rig, held, released, chain):
     for _ in range(e.undo_depth() - depth):
         e.call("undo")
     e.advance(3)
+    no_gizmo = os.path.join(SHOT_DIR, "2_released_no_gizmo.png")
+    e.call("select_items", {"scene_name": rig.scene, "ids": []})
+    e.advance(3)
+    e.call("capture_screenshot", {"path": no_gizmo})
+    rig.select(TIP)
+    e.advance(3)
     image, held_px = load_rgb(held)
     _, released_px = load_rgb(released)
     _, bare_px = load_rgb(no_mesh)
+    _, no_gizmo_px = load_rgb(no_gizmo)
     size = image.size
     occluded = 0
     shown = 0
@@ -1171,6 +1180,8 @@ def check_xray(rig: Rig, held, released, chain):
                 continue
             if sum(abs(a - b) for a, b in zip(released_px[xi, yi], bare_px[xi, yi])) < 40:
                 continue  # the mesh does not cover this chain point
+            if differs_near(released_px, no_gizmo_px, size, x, y, 4):
+                continue  # the gizmo is over this chain point
             occluded += 1
             line_pixel = nearest_matching(held_px, size, x, y, 3, is_chain_cyan)
             if line_pixel is None:
@@ -1187,6 +1198,15 @@ def check_xray(rig: Rig, held, released, chain):
                (occluded >= 12) and (fraction >= 0.9) and (median >= XRAY_MEDIAN_DISTANCE) and (least >= XRAY_LEAST_DISTANCE),
                f"covered samples={occluded} line shown on {fraction:.2f} of them, RGB distance line vs mesh behind: "
                f"median {median:.0f} least {least:.0f} (need {XRAY_MEDIAN_DISTANCE:.0f} / {XRAY_LEAST_DISTANCE:.0f})")
+
+
+def differs_near(a_pixels, b_pixels, size, x, y, radius):
+    """True when the two images differ at a pixel within `radius` of (x, y)."""
+    for py in range(max(int(y) - radius, 0), min(int(y) + radius + 1, size[1])):
+        for px in range(max(int(x) - radius, 0), min(int(x) + radius + 1, size[0])):
+            if sum(abs(a - b) for a, b in zip(a_pixels[px, py], b_pixels[px, py])) >= 40:
+                return True
+    return False
 
 
 def nearest_matching(pixels, size, x, y, radius, predicate):
