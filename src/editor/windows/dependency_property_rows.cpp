@@ -445,13 +445,18 @@ void Dependency_property_rows::draw_rows(Property_editor& editor, const Property
     // Properties common to every selected item's type, in the first item's
     // registration order.
     const erhe::property::Property_registry& registry = erhe::property::Property_registry::get();
-    std::vector<const Dependency_property*> properties;
-    registry.for_each_property_of_object(
-        target(0)->get_property_owner_type(),
-        [&properties](const Dependency_property& property) { properties.push_back(&property); }
-    );
+    const erhe::property::Owner_type owner_type = target(0)->get_property_owner_type();
+    if (m_properties_scratch.size() <= m_draw_depth) {
+        m_properties_scratch.resize(m_draw_depth + 1);
+    }
+    std::vector<const Dependency_property*>& properties = m_properties_scratch[m_draw_depth];
+    const erhe::property::Property_list object_properties = registry.get_properties_of_object(owner_type);
+    properties.assign(object_properties->begin(), object_properties->end());
     for (std::size_t i = 1; i < m_items->size(); ++i) {
         const erhe::property::Owner_type object_type = target(i)->get_property_owner_type();
+        if (object_type == owner_type) {
+            continue;
+        }
         std::erase_if(
             properties,
             [&registry, object_type](const Dependency_property* property) {
@@ -459,7 +464,6 @@ void Dependency_property_rows::draw_rows(Property_editor& editor, const Property
             }
         );
     }
-    const erhe::property::Owner_type owner_type = target(0)->get_property_owner_type();
     if (!m_context.developer_mode) {
         std::erase_if(properties, [owner_type](const Dependency_property* property) { return property->get_metadata(owner_type).ui.developer_only; });
     }
@@ -484,36 +488,27 @@ void Dependency_property_rows::draw_rows(Property_editor& editor, const Property
     // (is_extra_property_listed, which includes the holder-type check)
     // holds for every selected item; the first item's type seeds the
     // candidates, the per-item rule filters the rest.
-    registry.for_each_attached_property_of(
-        owner_type,
-        [this, &properties, owner_type](const Dependency_property& property) {
-            if (!m_context.developer_mode && property.get_metadata(owner_type).ui.developer_only) {
+    const auto add_extra_property = [this, &properties, owner_type](const Dependency_property& property) {
+        if (!m_context.developer_mode && property.get_metadata(owner_type).ui.developer_only) {
+            return;
+        }
+        for (std::size_t i = 0; i < m_items->size(); ++i) {
+            if (!is_extra_property_listed(*target(i), property)) {
                 return;
             }
-            for (std::size_t i = 0; i < m_items->size(); ++i) {
-                if (!is_extra_property_listed(*target(i), property)) {
-                    return;
-                }
-            }
-            properties.push_back(&property);
         }
-    );
+        properties.push_back(&property);
+    };
+    const erhe::property::Property_list attached_properties = registry.get_attached_properties_of(owner_type);
+    for (const Dependency_property* const property : *attached_properties) {
+        add_extra_property(*property);
+    }
     // Secondary properties (D30, a content-library folder's category
     // properties): listed when every selected item holds a local value.
-    registry.for_each_secondary_property(
-        *target(0),
-        [this, &properties, owner_type](const Dependency_property& property) {
-            if (!m_context.developer_mode && property.get_metadata(owner_type).ui.developer_only) {
-                return;
-            }
-            for (std::size_t i = 0; i < m_items->size(); ++i) {
-                if (!is_extra_property_listed(*target(i), property)) {
-                    return;
-                }
-            }
-            properties.push_back(&property);
-        }
-    );
+    const erhe::property::Property_list secondary_properties = registry.get_secondary_properties(*target(0));
+    for (const Dependency_property* const property : *secondary_properties) {
+        add_extra_property(*property);
+    }
     // Ungrouped rows first, then each group in order of first appearance.
     for (const Dependency_property* property : properties) {
         if (property->get_metadata(owner_type).ui.group.empty() || (headers != Property_row_headers::shown)) {
@@ -857,6 +852,67 @@ void append_metadata_tooltip(std::string& tooltip, const Dependency_property& pr
     }
 }
 
+[[nodiscard]] auto make_property_tooltip(
+    const erhe::Item_base&                   item,
+    const erhe::property::Dependency_object& object, // the item, or its sub-object
+    const Dependency_property&               property,
+    const Developer_mode                     developer_mode
+) -> std::string
+{
+    const Property_metadata&              metadata   = property.get_metadata(object.get_property_owner_type());
+    const std::optional<std::string_view> expression = object.get_expression(property);
+    const Property_object_ui              object_ui  = metadata.ui.get_object_ui(object);
+    std::string                           tooltip;
+    for (const std::string_view text : {object_ui.description, metadata.ui.tooltip}) {
+        if (!text.empty()) {
+            tooltip += text;
+            tooltip += "\n";
+        }
+    }
+    tooltip += "Property: ";
+    tooltip += erhe::property::Property_registry::get().qualified_name(object, property);
+    tooltip += "\nSource: ";
+    tooltip += erhe::property::c_str(object.get_value_source(property));
+    if (metadata.bridge.is_bound()) {
+        tooltip += " (member-backed)";
+    }
+    if (object.is_coerced(property)) {
+        tooltip += " (coerced)";
+    }
+    if (object.get_value_source(property) == Value_source::style) {
+        tooltip += " (";
+        tooltip += object.get_style()->get_reference_path();
+        tooltip += ")";
+    }
+    if (item.is_sealed()) {
+        tooltip += "\nSealed (lock_edit)";
+    }
+    if (expression.has_value()) {
+        tooltip += "\nValue: ";
+        tooltip += erhe::property::to_string(property, object.get_value(property));
+        if (const std::string_view error = object.get_expression_error(property); !error.empty()) {
+            tooltip += "\nExpression error: ";
+            tooltip += error;
+        }
+    }
+    if (!metadata.is_computed()) { // D26: a computed property has no default layer
+        tooltip += "\nDefault: ";
+        tooltip += erhe::property::to_string(property, object.get_default_value(property)); // D31: the inspected object's own default
+    } else if (metadata.is_computed_writable()) {
+        tooltip += "\nWrites: ";
+        tooltip += metadata.compute_writes->get_name();
+    }
+    if (property.get_type() == Property_type::quat) {
+        tooltip += "\nx y z w: ";
+        tooltip += erhe::property::to_string(property, object.get_value(property));
+    }
+
+    if (developer_mode == Developer_mode::shown) {
+        append_metadata_tooltip(tooltip, property, metadata, object_ui);
+    }
+    return tooltip;
+}
+
 } // anonymous namespace
 
 void Dependency_property_rows::row(Property_editor& editor, const Dependency_property& property, const Property_row_headers headers)
@@ -870,64 +926,16 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
     // expression (D22).
     const std::optional<std::string_view> expression = first.get_expression(property);
     const bool             differs_from_default = first.has_local_value(property) && !(first.get_value(property) == first.get_default_value(property));
-    const std::string      qualified            = erhe::property::Property_registry::get().qualified_name(first, property);
     const std::string      sub_object_label     = (headers == Property_row_headers::sub_object) ? first_item.get_property_sub_object_label(m_sub_object.value()) : std::string{};
+    const std::string      qualified            = (sub_object_label.empty() && metadata.ui.label.empty())
+        ? erhe::property::Property_registry::get().qualified_name(first, property)
+        : std::string{};
     const std::string_view label_text           =
-        !sub_object_label.empty()  ? std::string_view{sub_object_label} :
+        !sub_object_label.empty() ? std::string_view{sub_object_label} :
         metadata.ui.label.empty() ? std::string_view{qualified}        : metadata.ui.label;
     std::string label = expression.has_value()
         ? std::string{"= "} + std::string{label_text}
         : differs_from_default ? std::string{"* "} + std::string{label_text} : std::string{label_text};
-
-    const Property_object_ui object_ui = metadata.ui.get_object_ui(first);
-    std::string                              tooltip;
-    for (const std::string_view text : {object_ui.description, metadata.ui.tooltip}) {
-        if (!text.empty()) {
-            tooltip += text;
-            tooltip += "\n";
-        }
-    }
-    tooltip += "Property: ";
-    tooltip += qualified;
-    tooltip += "\nSource: ";
-    tooltip += erhe::property::c_str(first.get_value_source(property));
-    if (metadata.bridge.is_bound()) {
-        tooltip += " (member-backed)";
-    }
-    if (first.is_coerced(property)) {
-        tooltip += " (coerced)";
-    }
-    if (first.get_value_source(property) == Value_source::style) {
-        tooltip += " (";
-        tooltip += first.get_style()->get_reference_path();
-        tooltip += ")";
-    }
-    if (first_item.is_sealed()) {
-        tooltip += "\nSealed (lock_edit)";
-    }
-    if (expression.has_value()) {
-        tooltip += "\nValue: ";
-        tooltip += erhe::property::to_string(property, first.get_value(property));
-        if (const std::string_view error = first.get_expression_error(property); !error.empty()) {
-            tooltip += "\nExpression error: ";
-            tooltip += error;
-        }
-    }
-    if (!metadata.is_computed()) { // D26: a computed property has no default layer
-        tooltip += "\nDefault: ";
-        tooltip += erhe::property::to_string(property, first.get_default_value(property)); // D31: the inspected object's own default
-    } else if (metadata.is_computed_writable()) {
-        tooltip += "\nWrites: ";
-        tooltip += metadata.compute_writes->get_name();
-    }
-    if (property.get_type() == Property_type::quat) {
-        tooltip += "\nx y z w: ";
-        tooltip += erhe::property::to_string(property, first.get_value(property));
-    }
-
-    if (m_context.developer_mode) {
-        append_metadata_tooltip(tooltip, property, metadata, object_ui);
-    }
 
     const bool sealed = first_item.is_write_sealed(property); // D24: a sealed item's rows are read-only (lock_edit stays writable)
     // Tinted label (D12): one hue per value source, so a registered
@@ -1066,17 +1074,17 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
                 draw_inline_remove(property);
             }
         },
-        std::move(tooltip),
+        {},
         c_property_row_label_color
     );
-    // The composition origin (doc/erhe/usd_compatibility_design.md X5) is appended
-    // to the tooltip only while the row is hovered: it walks the item's
-    // ancestors and formats strings, which no frame should pay per row. The
-    // item is captured by weak reference so a hovered row cannot keep the
-    // content of a closed scene alive. A sub-object row (D29) reads the
+    // The tooltip is made only while the row is hovered: it formats strings
+    // and walks the item's ancestors for the composition origin
+    // (doc/erhe/usd_compatibility_design.md X5), which no frame should pay per
+    // row. The item is captured by weak reference so a hovered row cannot keep
+    // the content of a closed scene alive. A sub-object row (D29) reads the
     // sub-object's own layers, which no file spells as a prim of its own, so
     // it gets no origin.
-    // While a scene plays the extra also names the refusal of the disabled row.
+    // While a scene plays the tooltip also names the refusal of the disabled row.
     const bool playing_row = (m_play_hold == Play_hold::playing);
     const Key_mark mark = get_key_mark(property);
     editor.set_entry_label_mark(
@@ -1084,24 +1092,32 @@ void Dependency_property_rows::row(Property_editor& editor, const Dependency_pro
         (mark == Key_mark::channel) ? Property_editor::Label_mark::hollow :
                                       Property_editor::Label_mark::none
     );
-    if (!m_sub_object.has_value() || playing_row) {
-        editor.set_entry_tooltip_extra(
-            [this, item = std::weak_ptr<erhe::Item_base>{m_items->front()}, &property, playing_row, has_origin = !m_sub_object.has_value(), mark]() -> std::string {
-                std::string text = playing_row ? ("\n" + m_context.operation_stack->get_play_refusal("Edit")) : std::string{};
-                const std::shared_ptr<erhe::Item_base> locked = item.lock();
-                if (has_origin && locked) {
-                    if (locked->has_animated_value(property)) {
-                        text += "\nAuthored: " + erhe::property::to_string(property, locked->get_animation_base_value(property));
-                    }
-                    if (mark != Key_mark::none) {
-                        text += (mark == Key_mark::key) ? "\nKey: at the playhead" : "\nKey: none at the playhead";
-                    }
-                    text += property_origin_tooltip(describe_property_origin(m_context, *locked.get(), property));
-                }
+    editor.set_entry_tooltip_extra(
+        [this, item = std::weak_ptr<erhe::Item_base>{m_items->front()}, &property, playing_row, sub_object = m_sub_object, mark]() -> std::string {
+            const std::shared_ptr<erhe::Item_base>         locked = item.lock();
+            const erhe::property::Dependency_object* const object =
+                !locked                ? nullptr :
+                sub_object.has_value() ? locked->get_property_sub_object(sub_object.value()) : locked.get();
+            if (object == nullptr) {
+                return {};
+            }
+            std::string text = make_property_tooltip(*locked, *object, property, m_context.developer_mode ? Developer_mode::shown : Developer_mode::hidden);
+            if (playing_row) {
+                text += "\n" + m_context.operation_stack->get_play_refusal("Edit");
+            }
+            if (sub_object.has_value()) {
                 return text;
             }
-        );
-    }
+            if (locked->has_animated_value(property)) {
+                text += "\nAuthored: " + erhe::property::to_string(property, locked->get_animation_base_value(property));
+            }
+            if (mark != Key_mark::none) {
+                text += (mark == Key_mark::key) ? "\nKey: at the playhead" : "\nKey: none at the playhead";
+            }
+            text += property_origin_tooltip(describe_property_origin(m_context, *locked.get(), property));
+            return text;
+        }
+    );
 
     for (const Property_row_action& action : m_row_actions) {
         if (action.property != &property) {

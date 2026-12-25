@@ -98,7 +98,11 @@ inventory (and the owner's design section when the design changed).
   level), of every attached registration (`for_each_attached_property`)
   and of the attached registrations an object type may hold
   (`for_each_attached_property_of`; an attached registration names its
-  holder type, R7).
+  holder type, R7). `get_properties_of_object`, `get_attached_properties_of`
+  and `get_secondary_properties` return the same as a `Property_list` that the
+  registry keeps per owner type until a registration or a metadata override;
+  a look-up by name and a kept list allocate nothing, so code that runs each
+  frame uses them.
 - **`Owner_type`** (`owner_type.hpp`, D27) - per-class owner type id with
   a parent link; id 0 is the root every `Dependency_object` belongs to.
   `allocate_owner_type(parent, name)` appends to the registry's id table;
