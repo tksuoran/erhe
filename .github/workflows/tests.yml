@@ -6,7 +6,8 @@ name: tests
 # the build badge stays a build verdict). This workflow downloads those
 # artifacts and passes or fails on them, which gives README.md a tests badge
 # separate from the build badge. A build run that did not succeed fails here
-# too: results from an incomplete build are not a test verdict.
+# too, after the results it has are shown: results from an incomplete build
+# are not a test verdict.
 on:
   workflow_run:
     workflows: [ build ]
@@ -21,17 +22,13 @@ jobs:
     name: Test results
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # A cancelled build run (a newer commit superseded it) carries no verdict.
-    if: github.event.workflow_run.conclusion != 'cancelled'
+    # A build run that a newer commit superseded carries no verdict. A job that
+    # reaches its time limit makes its run "cancelled" too; github.sha is the head
+    # of the default branch, so it is still that run's commit then.
+    if: github.event.workflow_run.conclusion != 'cancelled' || github.event.workflow_run.head_sha == github.sha
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Require a successful build run
-        if: github.event.workflow_run.conclusion != 'success'
-        run: |
-          echo "Build run ${{ github.event.workflow_run.html_url }} concluded '${{ github.event.workflow_run.conclusion }}'; tests are not evaluated."
-          exit 1
 
       - name: Download test results
         uses: actions/download-artifact@v8
@@ -44,3 +41,9 @@ jobs:
 
       - name: Summarize
         run: python3 scripts/ci_test_summary.py test-results
+
+      - name: Require a successful build run
+        if: ${{ !cancelled() && github.event.workflow_run.conclusion != 'success' }}
+        run: |
+          echo "Build run ${{ github.event.workflow_run.html_url }} concluded '${{ github.event.workflow_run.conclusion }}'; its test results are not a verdict."
+          exit 1
