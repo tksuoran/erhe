@@ -130,9 +130,9 @@ with no std140 array-uniform layout or per-frame array upload.
   (256): the offending re-entry yields a `/* (error: cycle) */` (or
   `max depth`) zero-literal of the expected type so composition always
   terminates and still assembles textually. A default expression that samples
-  its own input stops at the same depth.
+  its own input, directly or through another one, is `(error: cycle)` too.
 - Values that name parameters are searched again after they are replaced. One
-  composition makes at most 2^20 replacements over 4 GB of searched text;
+  composition makes at most 2^20 replacements over 512 MB of searched text;
   beyond that each text is `(error: too many replacements)`, which
   the editor refuses to compile. The largest of 243 Material Maker graphs makes
   9654 replacements over 1 MB, the most searched text is 3 MB.

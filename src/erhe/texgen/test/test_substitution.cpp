@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <list>
 #include <string>
 #include <vector>
 
@@ -62,8 +63,26 @@ TEST(Substitution, a_default_expression_that_samples_its_own_input_is_an_error)
         input.default_expression = expression;
         descriptor.inputs.push_back(input);
         const Compose_node node{descriptor, 1};
-        EXPECT_NE(Composer{}.compose(node, 0).get_code().find("(error: "), std::string::npos) << expression;
+        EXPECT_NE(Composer{}.compose(node, 0).get_code().find("(error: cycle)"), std::string::npos) << expression;
     }
+}
+
+// The recursion of the composition fits the stack of a thread down to its depth limit.
+TEST(Substitution, a_chain_deeper_than_the_limit_is_an_error)
+{
+    Node_descriptor descriptor = make_expression_descriptor(Value_type::grayscale, "$i($uv)");
+    Input_descriptor input{};
+    input.name               = "i";
+    input.type               = Value_type::grayscale;
+    input.default_expression = "0.5";
+    descriptor.inputs.push_back(input);
+    std::list<Compose_node> nodes; // a list: the nodes name each other by address
+    nodes.emplace_back(descriptor, 1);
+    for (int id = 2; id <= 300; ++id) {
+        const Compose_node& source = nodes.back();
+        nodes.emplace_back(descriptor, id).set_input(0, &source, 0);
+    }
+    EXPECT_NE(Composer{}.compose(nodes.back(), 0).get_code().find("(error: max depth)"), std::string::npos);
 }
 
 TEST(Substitution, float_parameter_becomes_uniform_reference)
