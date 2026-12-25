@@ -14,13 +14,27 @@
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
-#include "erhe_verify/verify.hpp"
 
 #include <geogram/mesh/mesh.h>
 
+#include <optional>
 #include <string>
 
 namespace editor {
+
+namespace {
+
+template <typename T>
+void put_back(erhe::geometry::Attribute_present<T>& attribute, const GEO::index_t key, const std::optional<T>& value)
+{
+    if (value.has_value()) {
+        attribute.set(key, value.value());
+    } else {
+        attribute.unset(key);
+    }
+}
+
+} // anonymous namespace
 
 Paint_weights_operation::Paint_weights_operation(Parameters&& parameters)
     : m_parameters{std::move(parameters)}
@@ -30,41 +44,45 @@ Paint_weights_operation::Paint_weights_operation(Parameters&& parameters)
 
 void Paint_weights_operation::execute(App_context& context)
 {
-    apply(context, m_parameters.after_joint_indices, m_parameters.after_joint_weights);
+    if (apply(context, m_parameters.after_joint_indices, m_parameters.after_joint_weights) == Apply_result::refused) {
+        set_refused(c_primitive_build_refusal);
+    }
 }
 
 void Paint_weights_operation::undo(App_context& context)
 {
-    apply(context, m_parameters.before_joint_indices, m_parameters.before_joint_weights);
+    if (apply(context, m_parameters.before_joint_indices, m_parameters.before_joint_weights) == Apply_result::refused) {
+        set_refused(c_primitive_build_refusal);
+    }
 }
 
-void Paint_weights_operation::apply(
+auto Paint_weights_operation::apply(
     App_context&                   context,
     const std::vector<glm::uvec4>& joint_indices,
     const std::vector<glm::vec4>&  joint_weights
-)
+) -> Apply_result
 {
     if (!m_parameters.mesh || !m_parameters.geometry) {
         set_error("Paint_weights_operation: mesh or geometry is null");
-        return;
+        return Apply_result::failed;
     }
     if (
         (joint_indices.size() != m_parameters.vertices.size()) ||
         (joint_weights.size() != m_parameters.vertices.size())
     ) {
         set_error("Paint_weights_operation: attribute count mismatch");
-        return;
+        return Apply_result::failed;
     }
 
     erhe::scene::Node* node = m_parameters.mesh.get();
     if (node == nullptr) {
         set_error("Paint_weights_operation: mesh node is null");
-        return;
+        return Apply_result::failed;
     }
     erhe::Item_host* item_host = node->get_item_host();
     if (item_host == nullptr) {
         set_error("Paint_weights_operation: item host is null");
-        return;
+        return Apply_result::failed;
     }
     context.transform_tool->cancel_component_edit_on(*m_parameters.mesh, *m_parameters.geometry); // before the lock, which a cancel takes
     // unique_lock, not lock_guard: the background-optimize kickoff at the end
@@ -76,15 +94,21 @@ void Paint_weights_operation::apply(
     const std::vector<erhe::scene::Mesh_primitive>& current_primitives = m_parameters.mesh->get_primitives();
     if (m_parameters.primitive_index >= current_primitives.size()) {
         set_error("Paint_weights_operation: primitive index out of range");
-        return;
+        return Apply_result::failed;
     }
 
     // Write the target joint data into the shared geometry's attributes.
+    std::vector<std::optional<GEO::vec4u>> found_joint_indices;
+    std::vector<std::optional<GEO::vec4f>> found_joint_weights;
     {
         const std::unique_lock<std::shared_mutex> content_lock = m_parameters.geometry->lock_content_for_edit();
         erhe::geometry::Mesh_attributes& attributes = m_parameters.geometry->get_attributes();
+        found_joint_indices.reserve(m_parameters.vertices.size());
+        found_joint_weights.reserve(m_parameters.vertices.size());
         for (std::size_t i = 0, end = m_parameters.vertices.size(); i < end; ++i) {
             const GEO::index_t vertex = m_parameters.vertices[i];
+            found_joint_indices.push_back(attributes.vertex_joint_indices_0.try_get(vertex));
+            found_joint_weights.push_back(attributes.vertex_joint_weights_0.try_get(vertex));
             const glm::uvec4&  ji     = joint_indices[i];
             const glm::vec4&   jw     = joint_weights[i];
             attributes.vertex_joint_indices_0.set(vertex, GEO::vec4u{ji.x, ji.y, ji.z, ji.w});
@@ -113,9 +137,15 @@ void Paint_weights_operation::apply(
     std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
     // The rebuilt primitive keeps the LOD request of the one it replaces.
     new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
-    const bool renderable_ok = new_primitive->make_renderable_mesh(build_info, m_parameters.normal_style);
-    const bool raytrace_ok   = new_primitive->make_raytrace();
-    ERHE_VERIFY(renderable_ok && raytrace_ok);
+    if (!build_edit_primitive(*new_primitive, build_info, m_parameters.normal_style)) {
+        const std::unique_lock<std::shared_mutex> content_lock = m_parameters.geometry->lock_content_for_edit();
+        erhe::geometry::Mesh_attributes& attributes = m_parameters.geometry->get_attributes();
+        for (std::size_t i = 0, end = m_parameters.vertices.size(); i < end; ++i) {
+            put_back(attributes.vertex_joint_indices_0, m_parameters.vertices[i], found_joint_indices[i]);
+            put_back(attributes.vertex_joint_weights_0, m_parameters.vertices[i], found_joint_weights[i]);
+        }
+        return Apply_result::refused;
+    }
 
     // No physics rebuild: vertex positions are unchanged.
     share_rebuilt_primitive(context, m_parameters.mesh, m_parameters.geometry.get(), new_primitive);
@@ -128,6 +158,7 @@ void Paint_weights_operation::apply(
     if (background_optimize) {
         kickoff_deferred_finalize(context, m_parameters.mesh);
     }
+    return Apply_result::applied;
 }
 
 }

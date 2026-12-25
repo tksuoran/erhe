@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace erhe::geometry { class Geometry; }
@@ -26,11 +27,12 @@ public:
 [[nodiscard]] auto is_geometry_shared(App_context& context, const erhe::scene::Mesh& mesh, const erhe::geometry::Geometry& geometry) -> bool;
 
 // Builds the fork without giving it to the mesh; the component selection on the shared Geometry is copied to it.
+// Empty when the fork's primitive cannot be built (c_primitive_build_refusal).
 [[nodiscard]] auto make_geometry_fork(
     App_context&                              context,
     const std::shared_ptr<erhe::scene::Mesh>& mesh,
     std::size_t                               primitive_index
-) -> Geometry_fork;
+) -> std::optional<Geometry_fork>;
 
 // Gives the entry of `to` the component selection on `from`, a Geometry with the same elements.
 void carry_component_selection(

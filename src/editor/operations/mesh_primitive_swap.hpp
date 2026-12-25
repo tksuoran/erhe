@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_primitive/enums.hpp"
 #include "erhe_primitive/lod.hpp"
 #include "erhe_scene/mesh.hpp"
 
@@ -53,6 +54,16 @@ public:
     std::vector<Retained_mesh_primitives> meshes; // in swap order
     std::vector<Retained_brush_shape>     brushes;
 };
+
+// Builds what an edit's new primitive is drawn and picked with. False when it cannot be built, for example because the mesh
+// memory is full: the caller drops the primitive and refuses with c_primitive_build_refusal.
+[[nodiscard]] auto build_edit_primitive(
+    erhe::primitive::Primitive&        primitive,
+    const erhe::primitive::Build_info& build_info,
+    erhe::primitive::Normal_style      normal_style
+) -> bool;
+
+inline constexpr const char* c_primitive_build_refusal = "the triangles of the result cannot be built (is the mesh memory full?)";
 
 // Shares one rebuilt Primitive of an (unchanged) Geometry across every mesh of
 // the mesh's scene that references the Geometry, preserving each mesh's own

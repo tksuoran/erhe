@@ -47,6 +47,12 @@ void Curve_set_operation::execute(App_context& context)
     }
 }
 
+void Curve_set_operation::clear_refusal()
+{
+    Operation::clear_refusal();
+    clear_refusals(m_follow_ups);
+}
+
 void Curve_set_operation::undo(App_context& context)
 {
     log_operations->trace("Op Undo {}", describe());

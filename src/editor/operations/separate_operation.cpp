@@ -35,12 +35,13 @@ constexpr uint64_t result_process_flags =
     erhe::geometry::Geometry::process_flag_generate_facet_texture_coordinates;
 
 // Sanitizes, validates and processes a result geometry and builds its
-// primitive; empty (logged) when the geometry does not validate.
+// primitive; empty when the geometry does not validate (logged) or the primitive cannot be built (out_refusal).
 [[nodiscard]] auto make_result_primitive(
     const std::shared_ptr<erhe::geometry::Geometry>& shared_geometry,
     const erhe::primitive::Build_info&               build_info,
     const erhe::primitive::Normal_style              normal_style,
-    const std::string&                               label
+    const std::string&                               label,
+    std::string&                                     out_refusal
 ) -> std::shared_ptr<erhe::primitive::Primitive>
 {
     erhe::geometry::Geometry& geometry = *shared_geometry;
@@ -54,9 +55,10 @@ constexpr uint64_t result_process_flags =
     }
     geometry.process({.flags = result_process_flags});
     std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(shared_geometry);
-    const bool renderable_ok = primitive->make_renderable_mesh(build_info, normal_style);
-    const bool raytrace_ok   = primitive->make_raytrace();
-    ERHE_VERIFY(renderable_ok && raytrace_ok);
+    if (!build_edit_primitive(*primitive, build_info, normal_style)) {
+        out_refusal = c_primitive_build_refusal;
+        return {};
+    }
     return primitive;
 }
 
@@ -111,8 +113,14 @@ Separate_selection_operation::Separate_selection_operation(Parameters&& paramete
                 erhe::geometry::operation::extract_facets(*geometry, *kept, *extracted, facets);
             }
             const erhe::primitive::Normal_style normal_style = render_shape->get_normal_style();
-            std::shared_ptr<erhe::primitive::Primitive> kept_primitive      = make_result_primitive(kept,      m_parameters.build_info, normal_style, "kept");
-            std::shared_ptr<erhe::primitive::Primitive> extracted_primitive = make_result_primitive(extracted, m_parameters.build_info, normal_style, "extracted");
+            std::string refusal;
+            std::shared_ptr<erhe::primitive::Primitive> kept_primitive      = make_result_primitive(kept,      m_parameters.build_info, normal_style, "kept", refusal);
+            std::shared_ptr<erhe::primitive::Primitive> extracted_primitive = make_result_primitive(extracted, m_parameters.build_info, normal_style, "extracted", refusal);
+            if (!refusal.empty()) {
+                set_refused(std::move(refusal));
+                m_entries.clear(); // all of the meshes or none
+                return;
+            }
             if (!kept_primitive || !extracted_primitive) {
                 failed = true;
                 break;

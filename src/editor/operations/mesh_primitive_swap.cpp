@@ -82,6 +82,15 @@ void Retained_primitives::clear()
     brushes.clear();
 }
 
+auto build_edit_primitive(
+    erhe::primitive::Primitive&         primitive,
+    const erhe::primitive::Build_info&  build_info,
+    const erhe::primitive::Normal_style normal_style
+) -> bool
+{
+    return primitive.make_renderable_mesh(build_info, normal_style) && primitive.make_raytrace();
+}
+
 void share_rebuilt_primitive(
     App_context&                                       context,
     const std::shared_ptr<erhe::scene::Mesh>&          mesh,

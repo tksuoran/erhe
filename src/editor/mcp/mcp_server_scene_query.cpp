@@ -3613,12 +3613,16 @@ auto Mcp_server::undo_or_redo(const json& args, const bool undo) -> std::string
         if (!refusal.empty()) {
             return make_error_content(fmt::format("{} of '{}' refused after {} steps: {}", undo ? "Undo" : "Redo", source.back()->describe(), performed.size(), refusal));
         }
-        performed.push_back(source.back()->describe());
+        const std::shared_ptr<Operation> operation = source.back();
         if (undo) {
             m_context.operation_stack->undo();
         } else {
             m_context.operation_stack->redo();
         }
+        if (operation->is_refused()) {
+            return make_error_content(fmt::format("{} of '{}' refused after {} steps: {}", undo ? "Undo" : "Redo", operation->describe(), performed.size(), operation->get_error()));
+        }
+        performed.push_back(operation->describe());
     }
     return make_json_content({
         {"requested", count},

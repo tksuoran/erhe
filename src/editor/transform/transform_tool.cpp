@@ -3964,7 +3964,7 @@ auto Transform_tool::cancel_component_edit() -> bool
 void Transform_tool::cancel_replaced_component_edit()
 {
     if (m_component_transform.is_geometry_replaced() || m_frame_transform.is_geometry_replaced()) {
-        log_trs_tool->info("A mesh of the component edit got another geometry");
+        log_trs_tool->info("The component edit cannot go on: a mesh of it got another geometry, or the edit was refused");
         cancel_component_edit();
     }
 }

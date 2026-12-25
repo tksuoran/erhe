@@ -153,6 +153,12 @@ auto Schematic_drive_operation::take(
     return {};
 }
 
+void Schematic_drive_operation::clear_refusal()
+{
+    Operation::clear_refusal();
+    clear_refusals(m_operations);
+}
+
 void Schematic_drive_operation::undo(App_context& context)
 {
     for (auto i = m_operations.rbegin(), end = m_operations.rend(); i != end; ++i) {

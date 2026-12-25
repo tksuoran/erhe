@@ -3,6 +3,7 @@
 #include "app_context.hpp"
 #include "app_message_bus.hpp"
 #include "editor_log.hpp"
+#include "operations/mesh_primitive_swap.hpp"
 #include "scene/node_physics.hpp"
 #include "scene/scene_root.hpp"
 
@@ -38,6 +39,10 @@ Merge_static_subtree_operation::Merge_static_subtree_operation(Parameters&& para
         pending.erase(pending.begin());
         std::vector<std::shared_ptr<erhe::scene::Node>> boundaries;
         build_target(root, boundaries);
+        if (is_refused()) {
+            m_targets.clear(); // all of the segments or none
+            return;
+        }
         if (m_parameters.recurse) {
             pending.insert(pending.end(), boundaries.begin(), boundaries.end());
         }
@@ -233,9 +238,10 @@ void Merge_static_subtree_operation::build_target(
     for (std::size_t i = 0, end = material_order.size(); i < end; ++i) {
         combined_geometries[i]->process({.flags = flags});
         std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(combined_geometries[i]);
-        const bool renderable_ok = primitive->make_renderable_mesh(m_parameters.build_info, normal_style);
-        const bool raytrace_ok   = primitive->make_raytrace();
-        ERHE_VERIFY(renderable_ok && raytrace_ok);
+        if (!build_edit_primitive(*primitive, m_parameters.build_info, normal_style)) {
+            set_refused(c_primitive_build_refusal);
+            return;
+        }
         target.primitives_after.emplace_back(primitive, material_order[i]);
     }
 

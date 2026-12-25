@@ -23,6 +23,7 @@ public:
     // Implements Operation
     void execute (App_context& context) override;
     void undo    (App_context& context) override;
+    void clear_refusal() override;
     [[nodiscard]] auto get_undo_refusal(App_context& context) const -> std::string override;
     [[nodiscard]] auto get_redo_refusal(App_context& context) const -> std::string override;
     [[nodiscard]] auto drop_edits(const Edit_filter& filter) -> Dropped_edits override;

@@ -87,12 +87,16 @@ public:
     [[nodiscard]] inline auto get_serial() const -> std::size_t { return m_id.get_id(); }
     [[nodiscard]] auto        get_error () const -> const std::string&;
     [[nodiscard]] auto        has_error () const -> bool;
-    // A refused execute left the state as it found it: the entry is not recorded (Compound_operation undoes its earlier children).
+    // A refused execute or undo left the state as it found it: the stack does not record a new entry and keeps an entry
+    // where it is (Compound_operation takes its earlier children back).
     [[nodiscard]] auto        is_refused() const -> bool;
 
     void set_description(std::string&& description);
     void set_error      (std::string error);
     void set_refused    (std::string reason); // also the error
+
+    // Before an undo or a redo runs an entry again: forgets the refusal and the error, also of the operations inside.
+    virtual void clear_refusal();
 
 private:
     erhe::Unique_id<Operation> m_id{};
@@ -103,5 +107,7 @@ private:
 
 // Executes the operations in order; at a refused one, undoes the ones before it in reverse and returns its reason (a copy).
 [[nodiscard]] auto execute_unless_refused(App_context& context, std::span<const std::shared_ptr<Operation>> operations) -> std::optional<std::string>;
+
+void clear_refusals(std::span<const std::shared_ptr<Operation>> operations);
 
 }

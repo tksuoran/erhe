@@ -23,7 +23,6 @@
 #include "erhe_scene/mesh.hpp"
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
-#include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 #include <geogram/mesh/mesh.h>
@@ -173,9 +172,11 @@ void Move_mesh_vertices_operation::execute(App_context& context)
     std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
     // The rebuilt primitive keeps the LOD request of the one it replaces.
     new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
-    const bool renderable_ok = new_primitive->make_renderable_mesh(build_info, normal_style);
-    const bool raytrace_ok   = new_primitive->make_raytrace();
-    ERHE_VERIFY(renderable_ok && raytrace_ok);
+    if (!build_edit_primitive(*new_primitive, build_info, normal_style)) {
+        restore_geometry();
+        set_refused(c_primitive_build_refusal);
+        return;
+    }
 
     // One convex hull for the meshes and the brushes, built on the first use. Without a volume there is none, and the
     // mesh is left without a rigid body.

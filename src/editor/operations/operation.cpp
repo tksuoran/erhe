@@ -76,6 +76,19 @@ void Operation::set_refused(std::string reason)
     m_refused = true;
 }
 
+void Operation::clear_refusal()
+{
+    m_error.clear();
+    m_refused = false;
+}
+
+void clear_refusals(const std::span<const std::shared_ptr<Operation>> operations)
+{
+    for (const std::shared_ptr<Operation>& operation : operations) {
+        operation->clear_refusal();
+    }
+}
+
 auto execute_unless_refused(App_context& context, const std::span<const std::shared_ptr<Operation>> operations) -> std::optional<std::string>
 {
     for (std::size_t i = 0, end = operations.size(); i < end; ++i) {

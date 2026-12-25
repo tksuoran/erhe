@@ -39,6 +39,7 @@ public:
     // Implements Operation
     void execute(App_context& context) override;
     void undo   (App_context& context) override;
+    void clear_refusal() override;
     void collect_item_references(std::unordered_set<const erhe::Item_base*>& out_items) const override;
     void on_lossless_undo(App_context& context) override;
     [[nodiscard]] auto has_droppable_payload() const -> bool override;

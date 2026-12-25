@@ -57,11 +57,13 @@ public:
     void undo   (App_context& context) override;
 
 private:
-    void apply(
+    // refused: the primitive cannot be built. The geometry has the values that apply() found, which are the drawn ones.
+    enum class Apply_result : unsigned int { applied = 0, refused, failed };
+    [[nodiscard]] auto apply(
         App_context&                   context,
         const std::vector<glm::uvec4>& joint_indices,
         const std::vector<glm::vec4>&  joint_weights
-    );
+    ) -> Apply_result;
 
     Parameters m_parameters;
 };

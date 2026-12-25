@@ -370,6 +370,12 @@ auto Kit_attachment_follow_operation::get_changed_pieces() const -> const std::v
     return m_changed_pieces;
 }
 
+void Kit_attachment_follow_operation::clear_refusal()
+{
+    Operation::clear_refusal();
+    clear_refusals(m_operations);
+}
+
 void Kit_attachment_follow_operation::undo(App_context& context)
 {
     for (auto i = m_operations.rbegin(), end = m_operations.rend(); i != end; ++i) {
