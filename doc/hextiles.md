@@ -386,6 +386,10 @@ Try Again. The port of the router can be another one than that of the lobby.
   who joins with it has it in the rejoin file.
 - A run with `--script`, `--headless`, `--frames` or the environment variable `ERHE_AUTOMATED_TEST` never asks the router of the network. It asks the test router of `ERHE_TEST_ROUTER`
   (`<SSDP port>,<NAT-PMP port>[,<lease in seconds>]` at 127.0.0.1), which is asked in every run that has the variable, or fails with "no test router". `scripts/hextiles_fake_router.py` plays one.
+- The lobby listens on all IPv4 interfaces (`0.0.0.0`). The environment variable `ERHE_HEXTILES_LISTEN_ADDRESS` names another address (`make_listen_address()`, `net/listen_address.hpp`; `Game::open_host()` puts it
+  into the `Host_settings`). The lobby then shows this address alone, the bots of the host connect to it, and a value that is no address of the computer fails as a port that is taken does ("The port cannot be used").
+  The verify scripts set it to `127.0.0.1` for every `hextiles` they start ([testing.md](testing.md) "Verify scripts"): with a lobby on all interfaces the firewall of Windows asks about every new path of the program.
+  At `127.0.0.1` a request to the router still opens its port, to a lobby that no other computer reaches.
 
 The protocol, the leases and what is taken from the router are in [erhe/net.md](erhe/net.md) "Port mapping".
 
@@ -1136,6 +1140,8 @@ there, and prints the port, each turn as it ends with the cities and units of ea
 | `--hextiles` | The executable: beside the editor of the default build tree, or `ERHE_HEXTILES`, unless given |
 | `--recordings` | Where the recording goes; `state/hextiles/recordings/` of the repository unless given |
 | `--port`, `--cwd`, `--screenshot` | The port, a free one unless given; the working directory, a new temporary one unless given; a picture of the lobby |
+
+Its lobby listens on all interfaces, for agents on another computer, or at the address of `ERHE_HEXTILES_LISTEN_ADDRESS` when the caller has set it ("Open to the Internet").
 
 It ends when the game is over and the agents have left (they write a note first; 300 seconds at most), and on Ctrl+C or SIGTERM. It ends only the `hextiles` that it started, by pid, and then copies
 the recording, also that of a game without an end, to where Replays lists it.

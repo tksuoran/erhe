@@ -12,6 +12,7 @@ add_executable(${_target}
     test_continue.cpp
     test_internet_port.cpp
     test_invitation.cpp
+    test_listen_address.cpp
     test_lobby.cpp
     test_messages.cpp
     test_network_game.cpp

@@ -447,6 +447,7 @@ class Package:
         environment.update(HOME=self.home, TMPDIR=self.temporary, TEMP=self.temporary, TMP=self.temporary,
                            PYTHONUSERBASE=site.getuserbase(), # the verify scripts import Pillow, which may be below the home of the caller
                            ERHE_USER_DIRECTORY=user_directory, ERHE_DETERMINISTIC_CLOCK="1", ERHE_DEFAULT_LAYOUT="1", ERHE_AUTOMATED_TEST="1")
+        environment[hextiles_verify.LISTEN_ADDRESS_VARIABLE] = hextiles_verify.LOOPBACK  # no lobby of a package is reached by another computer
         return environment
 
     def start(self, name, command, environment, output):

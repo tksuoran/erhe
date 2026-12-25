@@ -147,6 +147,13 @@ synth that the program was built without.
 `find_free_port()` of `scripts/hextiles_verify.py` gives a port to one caller only, of all scripts that run at the time: it holds the
 UDP port of the same number until the process ends. A script that needs a port takes it from there.
 
+`Player` of `scripts/hextiles_verify.py`, which starts every `hextiles` of the verify scripts, of `scripts/hextiles_manual.py` and of
+`scripts/package_verify.py`, sets `ERHE_HEXTILES_LISTEN_ADDRESS=127.0.0.1` ([hextiles.md](hextiles.md) "Open to the Internet"): the lobbies of the
+tests are reached from this computer alone, and the firewall of Windows does not ask about them. `environment={"ERHE_HEXTILES_LISTEN_ADDRESS": None}`
+takes the variable away; one check of `--only-game` does so and reads from the system that the lobby listens at `0.0.0.0`, on Linux and Windows and
+not with `--packaged`. `find_free_port()` probes the port at `127.0.0.1`, and at all interfaces with `find_free_port("")`. `scripts/hextiles_host.py`
+keeps the value of its caller, so its host listens on all interfaces unless the variable is set.
+
 A script that launches an editor takes its environment from
 `scripts/editor_build.py`: `check_environment()` for a check (the variables
 above), `measurement_environment()` for what is timed (the wall clock, the

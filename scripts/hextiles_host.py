@@ -126,7 +126,9 @@ class Host:
         hextiles_verify.make_working_directory(self.directory)
         hextiles_verify.WAIT_FOR_DRIVER_S = NO_LIMIT_S
         self.old_recordings = set(hextiles_verify.recording_paths(self.directory))
-        self.player = hextiles_verify.Player("host", arguments.hextiles, self.directory, "hextiles_host")
+        # agents of other computers reach this host: it listens on all interfaces unless the caller names an address
+        variable = hextiles_verify.LISTEN_ADDRESS_VARIABLE
+        self.player = hextiles_verify.Player("host", arguments.hextiles, self.directory, "hextiles_host", environment={variable: os.environ.get(variable)})
 
     def wait_until(self, condition, description):
         """Looks at what the process has written until the condition is met."""
@@ -272,7 +274,7 @@ def parse_arguments():
         parser.error("--agents and --bots are 2 to 4 players together")
     if not (0 <= arguments.port <= 65535):
         parser.error("--port is 1 to 65535, or 0 for a free one")
-    arguments.port = arguments.port or hextiles_verify.find_free_port()
+    arguments.port = arguments.port or hextiles_verify.find_free_port(os.environ.get(hextiles_verify.LISTEN_ADDRESS_VARIABLE, ""))
     arguments.map_size = arguments.map_size or DEFAULT_MAP_SIZE
     arguments.turn_seconds = 60 if arguments.turn_seconds is None else arguments.turn_seconds
     error = find_turn_limit_error(arguments)

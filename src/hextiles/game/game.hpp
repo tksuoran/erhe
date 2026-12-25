@@ -135,6 +135,7 @@ public:
     [[nodiscard]] auto can_remove_bot(const std::string& name) const -> bool; // of this process, in the lobby of a new game
     [[nodiscard]] auto get_bot_count() const -> std::size_t; // of this process
     [[nodiscard]] auto get_host_port() const -> int; // of the last own lobby
+    [[nodiscard]] auto get_listen_address() const -> const std::string&; // of every own lobby
     [[nodiscard]] auto get_public_address() const -> const std::optional<Public_address>&; // of the last own lobby, when its port is forwarded by hand
     void open_to_internet(); // the own lobby or game, which has to have a key and no port forwarded by hand; also to ask the router once more
     [[nodiscard]] auto get_internet_status() const -> erhe::net::Port_mapping_status;
@@ -316,6 +317,7 @@ private:
     Host_session*             m_host_session  {nullptr};
     Client_session*           m_client_session{nullptr};
     std::vector<std::unique_ptr<Bot_player>> m_bots; // clients of the own host session; gone when it is left
+    std::string               m_listen_address; // of every own host session; the bots use it too
     Internet_port             m_internet_port; // of the own host session
     Player_control            m_control;      // after the session, which it uses
     Replay_control            m_replay_control;

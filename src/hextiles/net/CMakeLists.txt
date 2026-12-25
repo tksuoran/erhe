@@ -15,6 +15,8 @@ erhe_target_sources_grouped(
     invitation.hpp
     json_reader.cpp
     json_reader.hpp
+    listen_address.cpp
+    listen_address.hpp
     protocol.cpp
     recording_file.cpp
     recording_file.hpp

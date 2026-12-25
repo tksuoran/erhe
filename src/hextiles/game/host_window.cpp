@@ -3,6 +3,7 @@
 #include "game/game.hpp"
 #include "game/join_window.hpp"
 #include "game/ui_style.hpp"
+#include "listen_address.hpp"
 #include "map.hpp"
 #include "map_editor/map_editor.hpp"
 #include "menu_window.hpp"
@@ -120,10 +121,14 @@ void local_address_warning(const Public_address& public_address)
     }
 }
 
-// The lobby listens to IPv4 only (Host_settings::address)
-void find_addresses(std::vector<std::string>& out_addresses)
+// The lobby listens to IPv4 only (Host_settings::address); at one address it is reached there alone
+void find_addresses(const std::string& listen_address, std::vector<std::string>& out_addresses)
 {
     out_addresses.clear();
+    if (!is_all_interfaces(listen_address)) {
+        out_addresses.push_back(listen_address);
+        return;
+    }
     for (const erhe::net::Local_address& address : erhe::net::get_local_addresses()) {
         if ((address.family == erhe::net::Address_family::ipv4) && (out_addresses.size() < max_shown_addresses)) {
             out_addresses.push_back(address.address);
@@ -344,7 +349,7 @@ void Host_window::update_addresses()
     if (m_shown_port.has_value()) {
         m_addresses = m_shown_addresses;
     } else {
-        find_addresses(m_addresses);
+        find_addresses(m_game.get_listen_address(), m_addresses);
     }
 }
 

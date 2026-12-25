@@ -5,6 +5,7 @@
 #include "definition_hash.hpp"
 #include "game_recording.hpp"
 #include "hextiles_log.hpp"
+#include "listen_address.hpp"
 #include "map_window.hpp"
 #include "protocol.hpp"
 #include "tiles.hpp"
@@ -34,7 +35,6 @@ constexpr const char* c_rejoin_directory = "state/hextiles/rejoin";
 constexpr const char* c_connection_path  = "state/hextiles/connection.json";
 constexpr const char* c_view_path        = "state/hextiles/view.json";
 constexpr const char* c_recording_path   = "state/hextiles/recordings"; // every game of this program is written here
-constexpr const char* c_bot_address      = "127.0.0.1"; // bots join the host of this process
 
 }
 
@@ -70,6 +70,7 @@ Game::Game(
     : m_commands        {commands}
     , m_map_window      {map_window}
     , m_program_tiles   {tiles}
+    , m_listen_address  {make_listen_address()}
     , m_internet_port   {router_settings}
     , m_view_settings_store{c_view_path}
     , m_rejoin_store    {c_rejoin_directory}
@@ -322,7 +323,7 @@ void Game::poll_bots()
             // A process that stood still for too long loses the connection to itself
             const bool can_return = (m_session->get_session_state() == Session_state::playing) && (client.get_end() == Session_end::connection_lost);
             const std::string token = client.get_token();
-            return !can_return || !bot->rejoin(c_bot_address, m_host_port, token, m_host_session->get_key());
+            return !can_return || !bot->rejoin(get_own_host_address(m_listen_address), m_host_port, token, m_host_session->get_key());
         }
     );
 }
@@ -408,6 +409,11 @@ auto Game::get_host_port() const -> int
     return m_host_port;
 }
 
+auto Game::get_listen_address() const -> const std::string&
+{
+    return m_listen_address;
+}
+
 void Game::on_hosted_game_started()
 {
     if (is_observer()) {
@@ -444,9 +450,14 @@ auto Game::open_host(std::shared_ptr<const Tiles> tiles, Host_settings settings)
             return Host_result::bad_public_address;
         }
     }
+    if (m_listen_address.empty()) { // Windows would take it for every address of the computer
+        log_new_game->error("ERHE_HEXTILES_LISTEN_ADDRESS is empty: the lobby is not opened");
+        return Host_result::listen_failed;
+    }
     std::unique_ptr<Host_session> session = std::make_unique<Host_session>(std::move(tiles));
     Host_session* const           host    = session.get();
     settings.recording_directory = m_recording_directory;
+    settings.address = m_listen_address; // one that cannot be used fails the listen
     settings.access = get_required_access(settings.reach, settings.access);
     set_session(std::move(session));
     m_host_session = host;
@@ -601,7 +612,7 @@ void Game::add_bot(const std::string& name, const uint64_t seed, const Bot_style
 {
     std::unique_ptr<Bot_player> bot = std::make_unique<Bot_player>(m_host_session->get_tiles(), seed, style, display);
     log_new_game->info("{} plays the style {}", name, (display == Style_display::by_seed) ? c_style_by_seed : c_str(style));
-    if (bot->connect(c_bot_address, m_host_port, name, m_host_session->get_key())) {
+    if (bot->connect(get_own_host_address(m_listen_address), m_host_port, name, m_host_session->get_key())) {
         m_bots.push_back(std::move(bot));
     }
 }

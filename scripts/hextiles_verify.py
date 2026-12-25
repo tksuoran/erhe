@@ -142,10 +142,16 @@ PORTS = range(20000, 32000)  # below what the systems give to outgoing connectio
 port_reservations = []
 
 
-def find_free_port():
+LISTEN_ADDRESS_VARIABLE = "ERHE_HEXTILES_LISTEN_ADDRESS"  # where the lobby of hextiles listens (doc/hextiles.md "Network play")
+LOOPBACK = "127.0.0.1"  # the lobbies of the tests listen there: no other computer reaches them, and no firewall asks about them
+ALL_INTERFACES = "0.0.0.0"
+
+
+def find_free_port(address=LOOPBACK):
     """A TCP port that is free, and that no other caller, in this process or another, gets while this process runs.
 
-    The UDP port of the same number, which nothing here uses, is held as the sign of it."""
+    The UDP port of the same number, which nothing here uses, is held as the sign of it. The address is where the
+    host of the port listens; "" is all interfaces."""
     start = os.getpid() * 16 % len(PORTS)
     for port in (*PORTS[start:], *PORTS[:start]):
         reservation = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -155,13 +161,44 @@ def find_free_port():
                     if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows shares a port otherwise
                         s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
                 reservation.bind(("127.0.0.1", port))
-                probe.bind(("", port))
+                probe.bind((address, port))
         except OSError:
             reservation.close()
             continue
         port_reservations.append(reservation)
         return port
     raise RuntimeError(f"no port of {PORTS} is free")
+
+
+def get_listen_addresses(pid, port):
+    """The addresses at which the process listens on the TCP port; None where they cannot be read (Linux and Windows can)."""
+    if sys.platform == "win32":
+        addresses = []
+        output = subprocess.run(["netstat", "-a", "-n", "-o", "-p", "TCP"], check=True, capture_output=True, text=True, timeout=60).stdout
+        for line in output.splitlines():
+            fields = line.split()
+            # the name of the state is translated; a listening socket has no peer
+            if len(fields) == 5 and fields[0] == "TCP" and fields[2] == "0.0.0.0:0" and fields[4] == str(pid) and fields[1].rsplit(":", 1)[1] == str(port):
+                addresses.append(fields[1].rsplit(":", 1)[0])
+        return addresses
+    if not sys.platform.startswith("linux"):
+        return None
+    inodes = set()
+    for entry in os.listdir(f"/proc/{pid}/fd"):
+        try:
+            match = re.match(r"socket:\[(\d+)\]", os.readlink(f"/proc/{pid}/fd/{entry}"))
+        except OSError:
+            continue
+        if match:
+            inodes.add(match.group(1))
+    addresses = []
+    with open(f"/proc/{pid}/net/tcp", encoding="ascii") as file:
+        for line in file.readlines()[1:]:
+            fields = line.split()
+            address, number = fields[1].rsplit(":", 1)
+            if fields[3] == "0A" and fields[9] in inodes and int(number, 16) == port:
+                addresses.append(socket.inet_ntoa(bytes.fromhex(address)[::-1] if sys.byteorder == "little" else bytes.fromhex(address)))
+    return addresses
 
 
 class Player:
@@ -179,7 +216,9 @@ class Player:
         self.view = None
         self._write("steps_0.json", [self._next_steps(1)])
         self.log = os.path.join(self.directory, "log.txt")
-        environment = dict(os.environ, ERHE_LOG_FILE=self.log, ERHE_USER_DIRECTORY=working_directory, ERHE_AUTOMATED_TEST="1", **(environment or {}))
+        environment = dict(os.environ, ERHE_LOG_FILE=self.log, ERHE_USER_DIRECTORY=working_directory, ERHE_AUTOMATED_TEST="1",
+                           **{LISTEN_ADDRESS_VARIABLE: LOOPBACK, **(environment or {})})
+        environment = {name: value for name, value in environment.items() if value is not None}  # None takes a variable away
         with open(os.path.join(self.directory, "output.txt"), "w", encoding="utf-8") as output:
             self.process = subprocess.Popen([executable, "--headless", *arguments, "--script", self._path("steps_0.json")], cwd=working_directory,
                                             env=environment, stdout=output, stderr=subprocess.STDOUT)
@@ -687,6 +726,9 @@ def close_lobby(host, client):
     port = find_free_port()
     host.play({"host": {"name": "Ann", "port": port, "player_limit": 2}}, {"wait": {"state": "lobby"}})
     client.play({"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
+    addresses = get_listen_addresses(host.process.pid, port)
+    if addresses is not None:
+        check(addresses == [LOOPBACK], f"the lobby of a test listens at {LOOPBACK} alone: {addresses}")
     view = host.play({"wait": {"lobby_players": 2}}, click("Close Lobby", "Host Game"), {"wait": {"state": "closed", "item": {"item": "Open Lobby"}}})
     check(view["state"] == "closed", "Close Lobby closes the session and the window stays")
     view = client.play({"wait": {"state": "closed", "item": {"item": "Connect"}}})
@@ -2860,12 +2902,27 @@ def check_manual(host):
             reader.stop()
 
 
+def check_listening_as_a_player_has_it(host, players):
+    """Without the variable of the tests the lobby listens on all interfaces, where the firewall of Windows asks about a new program."""
+    if PACKAGED or get_listen_addresses(host.process.pid, 0) is None:
+        print("     the lobby on all interfaces is looked at on Linux and Windows, and not for a package")
+        return
+    port = find_free_port("")
+    player = Player("open host", host.executable, host.working_directory, "hextiles_verify_open_host", environment={LISTEN_ADDRESS_VARIABLE: None})
+    players.append(player)
+    player.play({"host": {"name": "Ann", "port": port, "player_limit": 2}}, {"wait": {"state": "lobby"}})
+    addresses = get_listen_addresses(player.process.pid, port)
+    check(addresses == [ALL_INTERFACES], f"without {LISTEN_ADDRESS_VARIABLE} the lobby listens on all interfaces: {addresses}")
+    check(player.quit() == 0, "and that host quits")
+
+
 def play_games(host, client, players):
     check_manual(host)
     port = find_free_port()
     run(host, client, port)
     leave(host, client, port)
     close_lobby(host, client)
+    check_listening_as_a_player_has_it(host, players)
     play_short_game(host, client)
 
 
@@ -4318,7 +4375,7 @@ def play_continued_games(host, client, players):
     check("Ann has won it" in view["replays"]["message"] and view["state"] == "closed", f"a game with a winner is refused: {view['replays']['message']}")
     log_path = os.path.join(host.directory, "refused_log.txt")  # on Windows the log does not go to the standard output
     result = subprocess.run([host.executable, "--headless", "--continue", path], cwd=host.working_directory,
-                            env={**os.environ, "ERHE_USER_DIRECTORY": host.working_directory, "ERHE_LOG_FILE": log_path},
+                            env={**os.environ, "ERHE_USER_DIRECTORY": host.working_directory, "ERHE_LOG_FILE": log_path, LISTEN_ADDRESS_VARIABLE: LOOPBACK},
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
     with open(log_path, encoding="utf-8", errors="replace") as file:
         refusals = [line.strip() for line in file if "The game is over" in line]
@@ -4765,7 +4822,7 @@ def run_launcher(host, directory, port, *arguments, environment=None, keep=False
                "--claude", claude or f"{shlex.quote(sys.executable)} {shlex.quote(FAKE_CLAUDE)}", *arguments]
     output_path = f"{directory}{tag}.out"
     with open(output_path, "w", encoding="utf-8") as output:
-        process = subprocess.Popen(command, env=dict(os.environ, **(environment or {})), stdout=output, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(command, env=dict(os.environ, **{LISTEN_ADDRESS_VARIABLE: LOOPBACK, **(environment or {})}), stdout=output, stderr=subprocess.STDOUT)
     return process, output_path
 
 
