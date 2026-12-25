@@ -24,6 +24,7 @@
 #include <mutex>
 #include <shared_mutex>
 #include <type_traits>
+#include <utility>
 
 namespace editor {
 
@@ -383,6 +384,7 @@ void Set_geometry_attribute_operation::apply(App_context& context, const Step st
 
     // Undo: the meshes take back the primitives they held before the edit.
     if (step == Step::undo) {
+        m_after_primitive = get_geometry_primitive(*m_parameters.mesh, m_parameters.geometry.get());
         restore_mesh_primitives(context, m_before_primitives);
         const bool finalize = needs_finalize(context, m_before_primitives, m_parameters.build_info);
         m_before_primitives.clear();
@@ -403,10 +405,15 @@ void Set_geometry_attribute_operation::apply(App_context& context, const Step st
     if (background_optimize) {
         build_info.buffer_info.optimize_meshes = false;
     }
-    std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
-    // The rebuilt primitive keeps the LOD request of the one it replaces.
-    new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
-    if (!build_edit_primitive(*new_primitive, build_info, m_normal_style_after)) {
+    // A redo swaps back the primitive its undo took out: nothing is built that could be refused.
+    std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::exchange(m_after_primitive, {});
+    const bool is_built = static_cast<bool>(new_primitive);
+    if (!is_built) {
+        new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
+        // The rebuilt primitive keeps the LOD request of the one it replaces.
+        new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
+    }
+    if (!is_built && !build_edit_primitive(*new_primitive, build_info, m_normal_style_after)) {
         {
             const std::unique_lock<std::shared_mutex> restore_lock = m_parameters.geometry->lock_content_for_edit();
             static_cast<void>(write_values(Step::undo));

@@ -40,6 +40,7 @@ public:
     virtual ~Operation() noexcept;
 
     virtual void execute(App_context& context) = 0;
+    // Cannot refuse: an operation keeps what it replaced and puts it back (doc/editor/operations.md "Refusals and errors").
     virtual void undo   (App_context& context) = 0;
 
     // Why the undo or redo cannot run now; empty when it can. The stack asks first and keeps a refused entry in place.
@@ -87,15 +88,15 @@ public:
     [[nodiscard]] inline auto get_serial() const -> std::size_t { return m_id.get_id(); }
     [[nodiscard]] auto        get_error () const -> const std::string&;
     [[nodiscard]] auto        has_error () const -> bool;
-    // A refused execute or undo left the state as it found it: the stack does not record a new entry and keeps an entry
+    // A refused execute left the state as it found it: the stack does not record a new entry and keeps a redone one
     // where it is (Compound_operation takes its earlier children back).
     [[nodiscard]] auto        is_refused() const -> bool;
 
     void set_description(std::string&& description);
-    void set_error      (std::string error);
+    void set_error      (std::string error); // of an execute that did nothing: undo_operation() skips the operation
     void set_refused    (std::string reason); // also the error
 
-    // Before an undo or a redo runs an entry again: forgets the refusal and the error, also of the operations inside.
+    // Before a redo runs an entry again: forgets the refusal and the error, also of the operations inside.
     virtual void clear_refusal();
 
 private:
@@ -109,5 +110,10 @@ private:
 [[nodiscard]] auto execute_unless_refused(App_context& context, std::span<const std::shared_ptr<Operation>> operations) -> std::optional<std::string>;
 
 void clear_refusals(std::span<const std::shared_ptr<Operation>> operations);
+
+// Undoes an executed operation, unless its execute failed and did nothing.
+void undo_operation(App_context& context, Operation& operation);
+
+void undo_in_reverse(App_context& context, std::span<const std::shared_ptr<Operation>> operations);
 
 }

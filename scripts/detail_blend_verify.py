@@ -758,6 +758,26 @@ def group_shader(s: Session):
     worst = max(abs(plain[(x, y)] - (world[y][x][0] + PLANE_HALF) / (2.0 * PLANE_HALF)) for x, y in pixels)
     check("2.1 height influence 0 renders the plain weight (x + 1) / 2", worst <= 2.0e-3, f"worst {worst:.3g}")
 
+    # A stroke shows, and its undo and redo swap the primitives back: the images are the same ones.
+    def weights():
+        rendered = t.render(DEBUG_DETAIL)
+        return [rendered[y][x][0] for x, y in pixels]
+    before = weights()
+    e.call("paint_vertex_channel", {"scene_name": s.scene, "node_name": node, "primitive_index": 0, "channel": "r", "centers": [[0.0, 0.0, 0.0]],
+                                    "radius": 0.6, "strength": 1.0, "target": 1.0, "blend": "mix"})
+    e.wait_idle()
+    painted = weights()
+    check("2.0 a stroke changes the image", painted != before)
+    for step in ("first", "second"):
+        e.call("undo")
+        e.wait_idle()
+        check(f"2.0 the {step} undo gives the image before the stroke", weights() == before)
+        e.call("redo")
+        e.wait_idle()
+        check(f"2.0 the {step} redo gives the painted image", weights() == painted)
+    e.call("undo")
+    e.wait_idle()
+
     # 3. The height read back: weight 1/2 at transition width 1 renders the height itself
     t.edit("Detail Height", detail_blend_height_influence=1.0)
     t.fill(0.5)

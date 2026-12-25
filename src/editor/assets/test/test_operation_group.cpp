@@ -1,6 +1,7 @@
 // The undo groups of Operation_stack: the batch group, the live edit and the rule for other parties' operations.
 
 #include "app_context.hpp"
+#include "operations/compound_operation.hpp"
 #include "operations/operation.hpp"
 #include "operations/follow_up.hpp"
 #include "operations/live_edit.hpp"
@@ -55,7 +56,7 @@ public:
             set_refused("no room");
         }
     }
-    void undo(editor::App_context& context) override { execute(context); }
+    void undo(editor::App_context&) override {}
 
 private:
     const bool& m_refuses;
@@ -89,30 +90,51 @@ TEST(operation_refusal, a_redo_runs_an_entry_that_refused_before)
     EXPECT_EQ(log, (std::vector<std::string>{"+a"}));
 }
 
-TEST(operation_refusal, a_refused_undo_of_a_group_leaves_what_it_found)
+// An execute that fails does nothing and says so.
+class Failing_operation : public Logging_operation
+{
+public:
+    Failing_operation(std::vector<std::string>& log, const bool& fails) : Logging_operation{log, "f"}, m_fails{fails} {}
+
+    void execute(editor::App_context& context) override
+    {
+        if (m_fails) {
+            set_error("nothing to change");
+            return;
+        }
+        Logging_operation::execute(context);
+    }
+
+private:
+    const bool& m_fails;
+};
+
+TEST(operation_refusal, an_operation_whose_execute_failed_is_not_undone)
 {
     editor::App_context      context{};
     std::vector<std::string> log;
-    editor::Operation_group  group;
-    bool                     refuses = false;
-    group.open();
-    static_cast<void>(add_executed(group, context, log, "a"));
-    group.add(std::make_shared<Refusing_operation>(refuses));
-    static_cast<void>(add_executed(group, context, log, "b"));
-    const std::shared_ptr<editor::Operation> entry = group.close();
+    bool                     fails = true;
+    const std::shared_ptr<editor::Operation> entry = std::make_shared<editor::Compound_operation>(
+        editor::Compound_operation::Parameters{
+            .operations = {
+                std::make_shared<Logging_operation>(log, "a"),
+                std::make_shared<Failing_operation>(log, fails),
+                std::make_shared<Logging_operation>(log, "b")
+            }
+        }
+    );
+    entry->execute(context);
+    EXPECT_FALSE(entry->is_refused());
+    editor::undo_operation(context, *entry);
+    EXPECT_EQ(log, (std::vector<std::string>{"+a", "+b", "-b", "-a"}));
 
-    refuses = true;
-    log.clear();
-    entry->undo(context);
-    EXPECT_TRUE(entry->is_refused());
-    EXPECT_EQ(log, (std::vector<std::string>{"-b", "+b"}));
-
-    refuses = false;
+    // A redo tries it again, and what it did then is undone.
+    fails = false;
     log.clear();
     entry->clear_refusal();
-    entry->undo(context);
-    EXPECT_FALSE(entry->is_refused());
-    EXPECT_EQ(log, (std::vector<std::string>{"-b", "-a"}));
+    entry->execute(context);
+    editor::undo_operation(context, *entry);
+    EXPECT_EQ(log, (std::vector<std::string>{"+a", "+f", "+b", "-b", "-f", "-a"}));
 }
 
 TEST(operation_follow_up, two_that_wait_become_one_that_joins_the_newest_entry)

@@ -247,7 +247,7 @@ void Separate_selection_operation::undo(App_context& context)
 {
     ERHE_PROFILE_FUNCTION();
 
-    if (m_entries.empty() || has_error()) {
+    if (m_entries.empty()) {
         return;
     }
     erhe::Item_host* const item_host = m_entries.front().original->get_item_host();

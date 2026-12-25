@@ -198,10 +198,11 @@ the duration of a stroke.
 
 Undo is one `Paint_weights_operation` (`operations/`) per stroke: `try_ready`
 records the pre-stroke weight and index arrays of the touched primitive's
-geometry (4 floats plus 4 uints per vertex), stroke end records the post
-state, and undo and redo restore the arrays and re-enqueue the GPU ranges.
-The primitive rebuild the operation performs is what refreshes the wireframe
-and edge-line streams.
+geometry (4 floats plus 4 uints per vertex); stroke end records the post
+state, puts the pre-stroke arrays back and queues the operation, whose
+primitive rebuild refreshes the wireframe and edge-line streams. Undo and redo
+write the arrays and swap the primitives back (`doc/editor/operations.md`
+"Undo of an in-place edit").
 
 ## Limits
 

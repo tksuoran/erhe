@@ -313,6 +313,10 @@ auto Channel_paint_stroke::end() -> std::shared_ptr<Operation>
                 .normal_style    = m_primitive->render_shape->get_normal_style()
             }
         );
+        // The live writes go back, so the operation finds, and its undo gives back, the primitive as it was.
+        for (std::size_t i = 0, end = m_corners.size(); i < end; ++i) {
+            write_corner(m_corners[i], m_before_colors[i]);
+        }
     }
     release();
     return operation;

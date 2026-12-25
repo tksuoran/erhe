@@ -675,6 +675,7 @@ void Mesh_component_transform::commit(App_context& context)
 
     std::vector<std::shared_ptr<Operation>> operations;
     std::vector<bool>                       is_operation_made(m_geometry_edits.size(), false);
+    bool                                    is_step_refused{false};
     for (Group& group : m_groups) {
         const std::shared_ptr<erhe::scene::Mesh> mesh = group.mesh.lock();
         if (!mesh || !group.geometry || group.vertices.empty()) {
@@ -749,9 +750,8 @@ void Mesh_component_transform::commit(App_context& context)
                 context.operation_stack->note_refusal(fmt::format("Extrude refused: {}", c_primitive_build_refusal));
                 group.geometry = primitive.render_shape->get_geometry_const();
                 group.end_cancelled(context, &group.extrude_before);
-                if (topology_step && (context.mesh_component_selection != nullptr)) {
-                    context.mesh_component_selection->set_mode(m_topology_mode_before);
-                }
+                group.extrude_after = {}; // the last reference: the selection entry of the dropped Geometry expires
+                is_step_refused = true;
                 continue;
             }
             group.extrude_after.primitive = after_primitive;
@@ -824,6 +824,10 @@ void Mesh_component_transform::commit(App_context& context)
     revert_live_writes(context);
 
     if (operations.empty()) {
+        // Every group was refused: the mode the topology step switched goes back, as in a cancel.
+        if (is_step_refused && topology_step && (context.mesh_component_selection != nullptr)) {
+            context.mesh_component_selection->set_mode(m_topology_mode_before);
+        }
         return;
     }
     if (operations.size() == 1) {

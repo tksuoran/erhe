@@ -64,15 +64,18 @@ public:
             record(context);
             m_links.clear();
         }
-        for (const std::shared_ptr<Operation>& operation : m_operations) {
-            operation->execute(context);
+        if (std::optional<std::string> refusal = execute_unless_refused(context, m_operations); refusal.has_value()) {
+            set_refused(std::move(refusal.value()));
         }
     }
     void undo(App_context& context) override
     {
-        for (auto i = m_operations.rbegin(), end = m_operations.rend(); i != end; ++i) {
-            (*i)->undo(context);
-        }
+        undo_in_reverse(context, m_operations);
+    }
+    void clear_refusal() override
+    {
+        Operation::clear_refusal();
+        clear_refusals(m_operations);
     }
 
 private:

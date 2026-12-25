@@ -182,7 +182,8 @@ that follows the commit).
 
 `Operation_stack::redo()` pushes onto `m_executed` unconditionally and never
 consults `has_error()`, and `Compound_operation::execute` ignores child
-failures, so `set_error()` alone is not enough. The rule: when a rebuild fails
+failures (their undo skips the failed child, `doc/editor/operations.md`
+"Refusals and errors"), so `set_error()` alone is not enough. The rule: when a rebuild fails
 (file gone, target scene expired, parse error), `execute()` leaves the
 compound null and records the error; `undo()` on a null compound is then a
 no-op, so the entry is inert but harmless. The operation-error surface is

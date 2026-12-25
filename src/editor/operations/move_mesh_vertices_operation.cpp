@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 using erhe::geometry::get_pointf;
 using erhe::geometry::set_pointf;
@@ -168,10 +169,15 @@ void Move_mesh_vertices_operation::execute(App_context& context)
     if (background_optimize) {
         build_info.buffer_info.optimize_meshes = false;
     }
-    std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
-    // The rebuilt primitive keeps the LOD request of the one it replaces.
-    new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
-    if (!build_edit_primitive(*new_primitive, build_info, normal_style)) {
+    // A redo swaps back the primitive its undo took out: nothing is built that could be refused.
+    std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::exchange(m_after_primitive, {});
+    const bool is_built = static_cast<bool>(new_primitive);
+    if (!is_built) {
+        new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
+        // The rebuilt primitive keeps the LOD request of the one it replaces.
+        new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
+    }
+    if (!is_built && !build_edit_primitive(*new_primitive, build_info, normal_style)) {
         restore_geometry();
         set_refused(c_primitive_build_refusal);
         return;
@@ -250,6 +256,7 @@ void Move_mesh_vertices_operation::undo(App_context& context)
     std::unique_lock<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{item_host->item_host_mutex};
 
     restore_geometry();
+    m_after_primitive = get_geometry_primitive(*m_parameters.mesh, m_parameters.geometry.get());
     restore_mesh_primitives(
         context,
         m_before_primitives,

@@ -1,5 +1,7 @@
 #include "operations/operation.hpp"
 
+#include "editor_log.hpp"
+
 namespace editor {
 
 Operation::~Operation() noexcept
@@ -89,14 +91,28 @@ void clear_refusals(const std::span<const std::shared_ptr<Operation>> operations
     }
 }
 
+void undo_operation(App_context& context, Operation& operation)
+{
+    if (operation.has_error()) {
+        log_operations->warn("Op Undo {} skipped: its execute failed: {}", operation.describe(), operation.get_error());
+        return;
+    }
+    operation.undo(context);
+}
+
+void undo_in_reverse(App_context& context, const std::span<const std::shared_ptr<Operation>> operations)
+{
+    for (std::size_t i = operations.size(); i > 0; --i) {
+        undo_operation(context, *operations[i - 1]);
+    }
+}
+
 auto execute_unless_refused(App_context& context, const std::span<const std::shared_ptr<Operation>> operations) -> std::optional<std::string>
 {
     for (std::size_t i = 0, end = operations.size(); i < end; ++i) {
         operations[i]->execute(context);
         if (operations[i]->is_refused()) {
-            for (std::size_t j = i; j > 0; --j) {
-                operations[j - 1]->undo(context);
-            }
+            undo_in_reverse(context, operations.first(i));
             return operations[i]->get_error();
         }
     }

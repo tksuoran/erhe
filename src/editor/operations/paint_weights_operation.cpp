@@ -18,6 +18,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace editor {
 
@@ -43,45 +44,40 @@ Paint_weights_operation::Paint_weights_operation(Parameters&& parameters)
 
 void Paint_weights_operation::execute(App_context& context)
 {
-    if (apply(context, m_parameters.after_joint_indices, m_parameters.after_joint_weights) == Apply_result::refused) {
-        set_refused(c_primitive_build_refusal);
-    }
+    apply(context, Step::edit);
 }
 
 void Paint_weights_operation::undo(App_context& context)
 {
-    if (apply(context, m_parameters.before_joint_indices, m_parameters.before_joint_weights) == Apply_result::refused) {
-        set_refused(c_primitive_build_refusal);
-    }
+    apply(context, Step::undo);
 }
 
-auto Paint_weights_operation::apply(
-    App_context&                   context,
-    const std::vector<glm::uvec4>& joint_indices,
-    const std::vector<glm::vec4>&  joint_weights
-) -> Apply_result
+void Paint_weights_operation::apply(App_context& context, const Step step)
 {
+    const bool                     is_edit       = (step == Step::edit);
+    const std::vector<glm::uvec4>& joint_indices = is_edit ? m_parameters.after_joint_indices : m_parameters.before_joint_indices;
+    const std::vector<glm::vec4>&  joint_weights = is_edit ? m_parameters.after_joint_weights : m_parameters.before_joint_weights;
     if (!m_parameters.mesh || !m_parameters.geometry) {
         set_error("Paint_weights_operation: mesh or geometry is null");
-        return Apply_result::failed;
+        return;
     }
     if (
         (joint_indices.size() != m_parameters.vertices.size()) ||
         (joint_weights.size() != m_parameters.vertices.size())
     ) {
         set_error("Paint_weights_operation: attribute count mismatch");
-        return Apply_result::failed;
+        return;
     }
 
     erhe::scene::Node* node = m_parameters.mesh.get();
     if (node == nullptr) {
         set_error("Paint_weights_operation: mesh node is null");
-        return Apply_result::failed;
+        return;
     }
     erhe::Item_host* item_host = node->get_item_host();
     if (item_host == nullptr) {
         set_error("Paint_weights_operation: item host is null");
-        return Apply_result::failed;
+        return;
     }
     // unique_lock, not lock_guard: the background-optimize kickoff at the end
     // dispatches through async_for_nodes_with_mesh, which takes this same
@@ -92,7 +88,7 @@ auto Paint_weights_operation::apply(
     const std::vector<erhe::scene::Mesh_primitive>& current_primitives = m_parameters.mesh->get_primitives();
     if (m_parameters.primitive_index >= current_primitives.size()) {
         set_error("Paint_weights_operation: primitive index out of range");
-        return Apply_result::failed;
+        return;
     }
 
     // Write the target joint data into the shared geometry's attributes.
@@ -114,6 +110,19 @@ auto Paint_weights_operation::apply(
         }
     }
 
+    // Undo: the meshes take back the primitives they held before the edit.
+    if (step == Step::undo) {
+        m_after_primitive = get_geometry_primitive(*m_parameters.mesh, m_parameters.geometry.get());
+        restore_mesh_primitives(context, m_before_primitives);
+        const bool finalize = needs_finalize(context, m_before_primitives, m_parameters.build_info);
+        m_before_primitives.clear();
+        scene_lock.unlock();
+        if (finalize) {
+            kickoff_deferred_finalize(context, m_parameters.mesh);
+        }
+        return;
+    }
+
     // Rebuild one Primitive for the (unchanged) Geometry and share it across
     // every mesh that references the Geometry, exactly as
     // Move_mesh_vertices_operation does, so shared-geometry instances change
@@ -132,21 +141,27 @@ auto Paint_weights_operation::apply(
     if (background_optimize) {
         build_info.buffer_info.optimize_meshes = false;
     }
-    std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
-    // The rebuilt primitive keeps the LOD request of the one it replaces.
-    new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
-    if (!build_edit_primitive(*new_primitive, build_info, m_parameters.normal_style)) {
+    // A redo swaps back the primitive its undo took out: nothing is built that could be refused.
+    std::shared_ptr<erhe::primitive::Primitive> new_primitive = std::exchange(m_after_primitive, {});
+    const bool is_built = static_cast<bool>(new_primitive);
+    if (!is_built) {
+        new_primitive = std::make_shared<erhe::primitive::Primitive>(m_parameters.geometry);
+        // The rebuilt primitive keeps the LOD request of the one it replaces.
+        new_primitive->lod_settings = get_geometry_lod_settings(*m_parameters.mesh, m_parameters.geometry.get());
+    }
+    if (!is_built && !build_edit_primitive(*new_primitive, build_info, m_parameters.normal_style)) {
         const std::unique_lock<std::shared_mutex> content_lock = m_parameters.geometry->lock_content_for_edit();
         erhe::geometry::Mesh_attributes& attributes = m_parameters.geometry->get_attributes();
         for (std::size_t i = 0, end = m_parameters.vertices.size(); i < end; ++i) {
             put_back(attributes.vertex_joint_indices_0, m_parameters.vertices[i], found_joint_indices[i]);
             put_back(attributes.vertex_joint_weights_0, m_parameters.vertices[i], found_joint_weights[i]);
         }
-        return Apply_result::refused;
+        set_refused(c_primitive_build_refusal);
+        return;
     }
 
     // No physics rebuild: vertex positions are unchanged.
-    share_rebuilt_primitive(context, m_parameters.mesh, m_parameters.geometry.get(), new_primitive);
+    share_rebuilt_primitive(context, m_parameters.mesh, m_parameters.geometry.get(), new_primitive, {}, &m_before_primitives);
 
     // Background re-optimization: the finalize's snapshot sees the complete
     // base mesh missing its optimized variant, force-rebuilds it on a worker
@@ -156,7 +171,6 @@ auto Paint_weights_operation::apply(
     if (background_optimize) {
         kickoff_deferred_finalize(context, m_parameters.mesh);
     }
-    return Apply_result::applied;
 }
 
 }

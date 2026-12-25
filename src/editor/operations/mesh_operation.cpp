@@ -141,8 +141,8 @@ void Mesh_operation::undo(App_context& context)
 {
     log_operations->trace("Op Undo Wait {}", describe());
 
-    if (m_entries.empty() || has_error()) {
-        log_operations->warn("Op Undo {} skipped: {}", describe(), has_error() ? get_error() : "no entries");
+    if (m_entries.empty()) {
+        log_operations->warn("Op Undo {} skipped: no entries", describe());
         return;
     }
     Entry& first_entry = m_entries.front();
@@ -313,7 +313,7 @@ void Mesh_operation::make_entry(
         }
         const std::string validation_error = after_geometry->validate();
         if (!validation_error.empty()) {
-            set_error(fmt::format("Geometry validation failed after sanitize: {}", validation_error));
+            set_refused(fmt::format("Geometry validation failed after sanitize: {}", validation_error));
             log_operations->warn("Op {} geometry validation failed after sanitize: {}", describe(), validation_error);
             return;
         }

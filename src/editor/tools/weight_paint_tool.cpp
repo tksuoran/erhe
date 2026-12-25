@@ -691,9 +691,8 @@ void Weight_paint_tool::end_stroke()
     m_stroke_active = false;
     log_tools->trace("WPT end_stroke: {} touched vertices", m_stroke_vertices.size());
 
-    // Release the stroke's optimization hold on every exit path below: the
-    // queued operation swaps in a fresh primitive anyway, and an empty stroke
-    // leaves the (unheld) primitive free to re-optimize.
+    // Release the stroke's optimization hold on every exit path below; the live
+    // writes that go back are queued on the main thread before any new build.
     if (m_stroke_held_primitive) {
         m_stroke_held_primitive->release_optimization_hold();
         m_stroke_held_primitive.reset();
@@ -715,10 +714,7 @@ void Weight_paint_tool::end_stroke()
         return;
     }
 
-    // One undoable operation per stroke. The stroke already wrote the final
-    // ("after") values into the geometry and the fill mesh; queueing executes
-    // the operation, whose primitive rebuild refreshes the wireframe /
-    // edge-line joint streams (the attribute rewrite is idempotent).
+    // One undoable operation per stroke.
     Paint_weights_operation::Parameters parameters{
         .mesh            = stroke_mesh,
         .primitive_index = m_stroke_primitive_index,
@@ -757,13 +753,15 @@ void Weight_paint_tool::end_stroke()
         parameters.before_joint_weights.push_back(stroke_vertex.before_joint_weights);
         parameters.after_joint_indices .push_back(glm::uvec4{ji->x, ji->y, ji->z, ji->w});
         parameters.after_joint_weights .push_back(glm::vec4{jw->x, jw->y, jw->z, jw->w});
+        // The live write goes back, so the operation finds, and its undo gives back, the primitive as it was.
+        write_vertex_joints(vertex, stroke_vertex.before_joint_indices, stroke_vertex.before_joint_weights);
     }
     m_stroke_vertices.clear();
 
     if (parameters.vertices.empty()) {
         return;
     }
-    m_context.operation_stack->queue_applied(
+    m_context.operation_stack->queue(
         std::make_shared<Paint_weights_operation>(std::move(parameters))
     );
 }
