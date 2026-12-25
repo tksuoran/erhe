@@ -97,13 +97,15 @@ public:
 // block carries. Editor-state kinds a USD file does not carry yet - brushes,
 // node graphs, library folders, styles - are logged, one line per kind.
 //
-// Main thread; null when the save is refused (logged).
+// Main thread: reads the scene; null when the save is refused (logged).
 [[nodiscard]] auto begin_scene_save_usd(
     Scene_root&                  scene_root,
     const std::filesystem::path& path
 ) -> std::unique_ptr<Usd_scene_save>;
-// Any thread while the scene is read-only; false when nothing was written (logged).
+// Any thread, once; reads no scene item. False when nothing was written (logged).
 [[nodiscard]] auto write_scene_save_usd(Usd_scene_save& save) -> bool;
+// Why the write failed; empty when it did not.
+[[nodiscard]] auto get_scene_save_error(const Usd_scene_save& save) -> const std::string&;
 // Main thread, after a successful write: the clean container record and Scene_saved_message.
 void finish_scene_save_usd(App_context& context, Usd_scene_save& save);
 

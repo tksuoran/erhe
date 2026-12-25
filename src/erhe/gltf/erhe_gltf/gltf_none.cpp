@@ -46,6 +46,21 @@ auto export_gltf_document(const Gltf_export_arguments&, const std::filesystem::p
     return {};
 }
 
+class Gltf_export::Impl
+{
+};
+
+Gltf_export::Gltf_export(const Gltf_export_arguments&, const std::filesystem::path&)
+{
+}
+
+Gltf_export::~Gltf_export() noexcept = default;
+
+auto Gltf_export::write_document() -> Gltf_export_document
+{
+    return Gltf_export_document{.bytes = {}, .error = "glTF support is not built"};
+}
+
 auto write_gltf_document(const std::filesystem::path&, const Gltf_export_document&) -> bool
 {
     return false;

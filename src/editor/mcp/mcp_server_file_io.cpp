@@ -1210,7 +1210,7 @@ auto Mcp_server::action_export_gltf(const json& args) -> std::string
     }
     const erhe::gltf::Gltf_export_document document = erhe::gltf::export_gltf_document(export_arguments, export_path);
     if (document.empty()) {
-        json r = make_text_content("Export failed (a source image cannot be read; see logs/log.txt): " + path_str);
+        json r = make_text_content(fmt::format("Export of '{}' failed, nothing was written: {}", path_str, document.error));
         r["isError"] = true;
         return r.dump();
     }

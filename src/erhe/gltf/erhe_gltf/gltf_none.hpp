@@ -504,6 +504,7 @@ class Gltf_export_document
 public:
     std::string                   bytes;
     std::vector<Gltf_export_file> external_files{};
+    std::string                   error{}; // names what could not be read, when that is why the document is empty
 
     [[nodiscard]] auto empty         () const -> bool { return bytes.empty(); }
     [[nodiscard]] auto get_byte_count() const -> std::size_t;
@@ -512,6 +513,25 @@ public:
 // The export to be written at `path`: a text export (binary false) names its
 // buffer file "<stem of path>.bin". Empty when the export failed, as export_gltf().
 [[nodiscard]] auto export_gltf_document(const Gltf_export_arguments& arguments, const std::filesystem::path& path) -> Gltf_export_document;
+
+// The export in two steps, for a caller that writes on a worker thread (doc/erhe/gltf.md "Exporting on a worker thread").
+class Gltf_export
+{
+public:
+    // Reads every item the document is written from; on the thread that owns the scene. `arguments` outlives this object.
+    Gltf_export(const Gltf_export_arguments& arguments, const std::filesystem::path& path);
+    ~Gltf_export() noexcept;
+
+    Gltf_export(const Gltf_export&)            = delete;
+    Gltf_export& operator=(const Gltf_export&) = delete;
+
+    // export_gltf_document() of what was read; once, on any thread, while the scene may change.
+    [[nodiscard]] auto write_document() -> Gltf_export_document;
+
+private:
+    class Impl;
+    std::unique_ptr<Impl> m_impl;
+};
 
 // Writes `document` at `path` and its external files next to it, every file
 // through a temporary (erhe::file::write_files_via_temp()); false writes nothing.

@@ -348,20 +348,31 @@ doc/editor/navigation.md "Job") runs a `Scene_service_job` through the same step
    parameter preview or transform animation. A request for a scene that was
    closed, or has a close pending, fails.
 2. `begin_scene_save_gltf()` runs on the main thread: it collects the
-   export arguments and the overwritten-source handling below. Then the
-   scene is read-only and `write_scene_save_gltf()` (export and file write)
-   runs on a worker thread; the export's parallel stages use the executor.
+   export arguments and the overwritten-source handling below, and captures
+   the scene (`capture_scene_save_gltf()`, an `erhe::gltf::Gltf_export`;
+   doc/erhe/gltf.md "Exporting on a worker thread"). Then the scene is
+   read-only and `write_scene_save_gltf()` (export and file write) runs on a
+   worker thread, from the capture alone; the export's parallel stages use
+   the executor. `begin_scene_export()` captures once it has completed the
+   arguments, for the jobs that write a Scene item or compute its key
+   (Export, status).
 3. When the worker is done, `finish_scene_save_gltf()` runs on the main
    thread: source rebinding, the save log lines, `Scene_saved_message`, and
    for a scene save the clean container record and the prefab reload.
 
 A USD-backed scene runs the same steps with `begin_scene_save_usd()` (the
-save arguments, the planned prim paths and the scene block),
-`write_scene_save_usd()` (the stage and the file) and
+save arguments, the planned prim paths, the scene block and the capture, an
+`erhe::usd::Usd_save`; doc/erhe/usd.md "Saving on a worker thread"),
+`write_scene_save_usd()` (the vertex data and the file) and
 `finish_scene_save_usd()` (`src/editor/parsers/usd.cpp`).
 
-While a save runs the editor keeps rendering, and nothing writes the scenes
-the worker reads:
+The worker reads no scene item: the editor's own nodes (the hotbar and radial
+menu quads, the Brush tool preview), the item flags, layout, curve changes and
+the rest of the frame change the live scene while the file is written, and the
+file holds the scene as it was at the capture. The capture shares the mesh
+data (geometries and triangle soups) with the scene instead of copying it, so
+nothing may write that while a save runs. The editor keeps rendering, and what
+the user can change is held:
 
 - the `Operation_stack` holds queued operations (also `execute_now()`) until
   the save ends and declines undo / redo; scene commits, geometry graph
@@ -379,6 +390,12 @@ the worker reads:
   and `Scene_root::request_close()` refuses it;
 - MCP refuses every tool but the status and save tools
   (doc/agents/mcp_server_usage.md "Saving scenes").
+
+A save whose mesh or image data cannot be read back from the file it was
+released to (moved, deleted or changed since the load) fails: the job's
+`error` names the meshes or the texture and the file they come from, and the
+old scene file stays as it was. `scripts/save_overlap_verify.py` checks saves
+while the editor's nodes move and a save with a source file that is gone.
 
 The status line shows the running save: the scene, the export stage
 (`erhe::gltf::Gltf_export_stage`: reading mesh data, preparing meshes,

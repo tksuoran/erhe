@@ -270,6 +270,27 @@ TEST(Gltf_soup_reload, changed_file_is_refused)
     EXPECT_EQ(erhe::primitive::get_triangle_soup_reload_statistics().reload_failure_count - before.reload_failure_count, 1u);
 }
 
+// A mesh the file would lose fails the export (doc/erhe/gltf.md "Triangle soup reload").
+TEST(Gltf_soup_reload, export_without_the_source_file_fails)
+{
+    const std::filesystem::path path = write_glb("reload_missing");
+    erhe::scene::Scene          scene{"test", nullptr};
+    const erhe::gltf::Gltf_data data = parse_recording(path, scene);
+    ASSERT_EQ(data.meshes.size(), 1u);
+    for (const erhe::scene::Mesh_primitive& mesh_primitive : data.meshes[0]->get_primitives()) {
+        ASSERT_TRUE(mesh_primitive.primitive->release_triangle_soup());
+    }
+
+    const erhe::gltf::Gltf_export_arguments arguments{.root_node = *scene.get_root_node(), .binary = true};
+    EXPECT_FALSE(erhe::gltf::export_gltf_document(arguments, "saved.glb").empty());
+
+    std::filesystem::remove(path);
+    const erhe::gltf::Gltf_export_document document = erhe::gltf::export_gltf_document(arguments, "saved.glb");
+    EXPECT_TRUE(document.empty());
+    EXPECT_NE(document.error.find("'Strip'"),            std::string::npos) << document.error;
+    EXPECT_NE(document.error.find("reload_missing.glb"), std::string::npos) << document.error;
+}
+
 [[nodiscard]] auto parse_memory(const std::vector<std::byte>& glb, erhe::scene::Scene& scene) -> erhe::gltf::Gltf_data
 {
     tf::Executor executor{1};

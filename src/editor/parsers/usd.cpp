@@ -4135,6 +4135,8 @@ public:
     Physics_description_items         physics_items;
     erhe::scene::Physics_description  physics_description;
     erhe::usd::Usd_save_arguments     save_arguments;
+    std::unique_ptr<erhe::usd::Usd_save> usd_save; // the captured scene
+    std::string                          error;
 };
 
 Usd_scene_save::Usd_scene_save() = default;
@@ -4364,7 +4366,18 @@ auto begin_scene_save_usd(Scene_root& scene_root, const std::filesystem::path& p
         save_arguments.custom_layer_data[c_usd_version_key]     = c_usd_version_value;
     }
 
+    const std::chrono::steady_clock::time_point capture_start = std::chrono::steady_clock::now();
+    save->impl->usd_save = std::make_unique<erhe::usd::Usd_save>(save_arguments);
+    log_parsers->info(
+        "save_scene_usd: '{}' scene capture {:.1f} ms (main thread)",
+        erhe::file::to_string(path), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - capture_start).count()
+    );
     return save;
+}
+
+auto get_scene_save_error(const Usd_scene_save& save) -> const std::string&
+{
+    return save.impl->error;
 }
 
 auto write_scene_save_usd(Usd_scene_save& save) -> bool
@@ -4372,12 +4385,13 @@ auto write_scene_save_usd(Usd_scene_save& save) -> bool
     ERHE_PROFILE_FUNCTION();
 
     const std::filesystem::path&     path   = save.impl->path;
-    const erhe::usd::Usd_save_result result = erhe::usd::save_usda(save.impl->save_arguments);
+    const erhe::usd::Usd_save_result result = save.impl->usd_save->write();
     if (!result.warning.empty()) {
         log_parsers->warn("save_scene_usd '{}': {}", erhe::file::to_string(path), result.warning);
     }
     if (!result.error.empty()) {
         log_parsers->error("save_scene_usd '{}' failed: {}", erhe::file::to_string(path), result.error);
+        save.impl->error = result.error;
         return false;
     }
     return true;
@@ -4453,6 +4467,8 @@ auto open_scene_usd(App_context&, const std::filesystem::path& path) -> std::sha
 
 class Usd_scene_save::Impl
 {
+public:
+    std::string error;
 };
 
 Usd_scene_save::Usd_scene_save() = default;
@@ -4467,6 +4483,11 @@ auto begin_scene_save_usd(Scene_root&, const std::filesystem::path& path) -> std
 auto write_scene_save_usd(Usd_scene_save&) -> bool
 {
     return false;
+}
+
+auto get_scene_save_error(const Usd_scene_save& save) -> const std::string&
+{
+    return save.impl->error;
 }
 
 void finish_scene_save_usd(App_context&, Usd_scene_save&)

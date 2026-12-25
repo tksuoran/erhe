@@ -1623,6 +1623,26 @@ it would - the `World` wrapper, the identifier spelling and the sibling-unique
 suffix included. The two calls plan the same tree twice; the plan is a walk
 over the tree with no file work in it.
 
+### Saving on a worker thread
+
+`Usd_save` is `save_usda` in two steps. Its constructor runs on the thread
+that owns the scene and makes every prim of the layer, with all its values
+except the vertex data of the meshes; `write()` runs once, on any thread,
+adds the vertex data, prints the layer and writes the file. `write()` reads no
+scene item, so a scene that changes meanwhile does not change the file.
+
+- A mesh prim without its vertex data carries a number in LightUSD's
+  `prim_id`, which moves and copies with the prim, and which names the record
+  of its geometries or triangle soups and skin influences.
+- That data is shared, not copied: the caller sees to it that nobody writes a
+  `Geometry` or a triangle soup until `write()` returns. `Usd_save_arguments`
+  outlives the object, which is destroyed on the thread that owns the scene.
+- A mesh whose released triangle data does not read back fails the save before
+  the file is replaced; `Usd_save_result::error` names the meshes and their
+  sources.
+
+### Layer content
+
 - Prim layout. The root node is not a prim: an erhe item path excludes the
   root's own name (M1), so the root's children are the stage's top-level
   prims. The prim's `typeName` is the one its erhe class names: an

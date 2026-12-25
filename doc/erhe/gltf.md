@@ -25,6 +25,7 @@ performs all mapping to/from erhe::physics (see `doc/erhe/khr_physics_rigid_bodi
 - `scan_gltf(path)` -- Quick scan returning asset names without full parse.
 - `export_gltf(Gltf_export_arguments)` -- Export a scene subtree to glTF/GLB string. The optional `erhe::scene::Physics_description` (built by the editor's `build_gltf_physics_data()`) adds the physics extension content and extensionsUsed entries. `external_assets` maps nodes to glTF 2.1 externalAsset references (deduplicated `files` entries, uris from "File uris"; such nodes are written without children, and the asset version becomes 2.1 + minVersion 2.1). A `(root_node, binary, physics_data)` convenience overload exports plain glTF 2.0. A text export that holds buffer data fails here (logged, empty string): it needs `export_gltf_document()`.
 - `export_gltf_document(arguments, path)` / `write_gltf_document(path, document)` / `get_gltf_buffer_file_path(path)` -- The export as a `Gltf_export_document` (the .glb or .gltf bytes plus, for a text .gltf, its buffer files) and its write next to `path` (see "Text glTF files").
+- `Gltf_export(arguments, path)` / `Gltf_export::write_document()` -- `export_gltf_document()` in two steps, for a caller that writes on a worker thread (see "Exporting on a worker thread").
 - `Image_transfer(device)` / `Image_transfer(device, mode, staging_capacity_byte_count)` -- Create image upload manager.
 - `Image_transfer::upload(image_info, pixels, texture, gen_mipmap)` -- Stage pixel data (full tightly packed mip chain) and record the per-level copies. `blocking_drain` mode only.
 - `Image_transfer::upload_into_frame(command_buffer, ..., remaining_budget_bytes)` -- Same, into the frame's command buffer, decrementing the caller's per-frame byte budget; nothing is recorded (`budget_exhausted`) when the budget is spent or the capped upload staging has no room. `frame_recording` mode only.
@@ -664,6 +665,35 @@ writes the slot empty. A slot without a value is written from the texture
 it holds. The editor writes the slots of texture graph bakes this way
 (`doc/editor/graph_texture.md` "Saving and Export").
 
+## Exporting on a worker thread
+
+A `Gltf_export` is made on the thread that owns the scene. Its constructor
+reads every item the document is written from into records of its own: the
+prim tree with its child lists, names, flag bits, authored transforms and
+local values, the cameras, lights, curves and instance overrides, each mesh's
+primitive list and skin, the materials with the texture each slot resolves
+to, the animations and the sequences. `write_document()` then runs once, on
+any thread, and reads those records only: a scene that changes meanwhile does
+not change the document. `export_gltf()` and `export_gltf_document()` do both
+steps in a row.
+
+- Item pointers stay the keys of the caller's maps, payloads and providers;
+  after the constructor nothing reads through them but the uids, which an item
+  in a scene keeps. The providers run in `write_document()`, so they answer
+  from the caller's own data. `arguments` outlives the object, and `pvs_item`
+  may be set until `write_document()` starts.
+- The mesh data is shared, not copied: the caller sees to it that nobody
+  writes a `Geometry`, a triangle soup or `Primitive::lod_settings` until the
+  document is written.
+- The object holds references to what it read; it is destroyed on the thread
+  that owns the scene.
+
+A mesh whose released soup does not read back (see "Triangle soup reload"),
+and a texture whose source image does not, fail the export: the document is
+empty and `Gltf_export_document::error` names them and their files.
+
+Tests: `src/erhe/gltf/test/test_gltf_export_capture.cpp`.
+
 ## Export progress
 
 `Gltf_export_arguments::progress`, when not null, receives the export's
@@ -875,8 +905,8 @@ primitive may release its CPU soup after upload and read it back on demand:
   so the reload is bit-identical to the parse.
 
 Tests: `src/erhe/gltf/test/test_gltf_soup_reload.cpp` (.gltf + .bin and .glb,
-primitives sharing interleaved views, uint8 / uint16 indices, a changed file;
-a parse of a .glb file equals the parse of the same bytes from memory and
+primitives sharing interleaved views, uint8 / uint16 indices, a changed file,
+an export without the source file; a parse of a .glb file equals the parse of the same bytes from memory and
 through a reader (whose released soups read back through it), and a
 .gltf + .bin parse equals the data URI parse of the same content, soups and
 an animation read from a view that is read whole).

@@ -4,6 +4,7 @@
 #include "erhe_item/item.hpp"
 #include "erhe_primitive/material.hpp"
 #include "erhe_primitive/primitive.hpp"
+#include "erhe_primitive/triangle_soup.hpp"
 #include "erhe_property/property_metadata.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/light.hpp"
@@ -16,10 +17,14 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <set>
+#include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -556,3 +561,100 @@ TEST_F(Dome_round_trip, dome_is_no_scene_light)
     EXPECT_TRUE(find_node(trip->reloaded.data, "sky") == nullptr);
 }
 
+[[nodiscard]] auto read_text(const std::filesystem::path& path) -> std::string
+{
+    std::ifstream     stream{path, std::ios::binary};
+    std::stringstream text;
+    text << stream.rdbuf();
+    return text.str();
+}
+
+// One triangle that does not read back once it is released.
+class Unreadable_soup_source : public erhe::primitive::Triangle_soup_source
+{
+public:
+    auto load    () const -> std::shared_ptr<erhe::primitive::Triangle_soup> override { return {}; }
+    auto describe() const -> std::string                                     override { return "moved_away.glb"; }
+};
+
+[[nodiscard]] auto make_triangle_soup() -> std::shared_ptr<erhe::primitive::Triangle_soup>
+{
+    std::shared_ptr<erhe::primitive::Triangle_soup> soup = std::make_shared<erhe::primitive::Triangle_soup>();
+    soup->vertex_format = erhe::dataformat::Vertex_format{
+        {0, {{erhe::dataformat::Format::format_32_vec3_float, erhe::dataformat::Vertex_attribute_usage::position}}}
+    };
+    const float positions[9] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    soup->vertex_data.resize(sizeof(positions));
+    std::memcpy(soup->vertex_data.data(), &positions[0], sizeof(positions));
+    soup->index_data = {0, 1, 2};
+    return soup;
+}
+
+// Usd_save (doc/erhe/usd.md, "Saving on a worker thread").
+TEST(Usd_save, file_holds_the_scene_as_it_was)
+{
+    Round_trip trip{"cube.usda"};
+    ASSERT_TRUE(trip.source.error.empty()) << trip.source.error;
+    std::vector<std::shared_ptr<erhe::scene::Xform>> children;
+    for (int i = 0; i < 6; ++i) {
+        const std::shared_ptr<erhe::scene::Xform> child = std::make_shared<erhe::scene::Xform>("Child_" + std::to_string(i));
+        child->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
+        child->set_parent(trip.source_root);
+        children.push_back(child);
+    }
+    const std::filesystem::path expected_path = temporary_path("capture_expected.usda");
+    const std::filesystem::path path          = temporary_path("capture.usda");
+    erhe::usd::Usd_save_arguments arguments{.path = expected_path, .root_node = trip.source_root, .materials = trip.source.data.materials};
+    ASSERT_TRUE(erhe::usd::save_usda(arguments).error.empty());
+    arguments.path = path;
+    erhe::usd::Usd_save usd_save{arguments};
+
+    children[0]->set_parent(std::shared_ptr<erhe::Hierarchy>{});
+    children[1]->set_name("Renamed");
+    children[2]->set_parent_from_node(erhe::scene::Trs_transform{glm::vec3{9.0f, 9.0f, 9.0f}});
+    children[3]->disable_flag_bits(erhe::Item_flags::visible | erhe::Item_flags::content);
+    children[4]->set_parent(children[5]);
+    children.clear();
+    for (const std::shared_ptr<erhe::primitive::Material>& material : trip.source.data.materials) {
+        if (material) {
+            material->set_name("Other_material");
+        }
+    }
+    for (const std::shared_ptr<erhe::scene::Node>& node : trip.source.data.nodes) {
+        const std::shared_ptr<erhe::scene::Mesh> mesh = std::dynamic_pointer_cast<erhe::scene::Mesh>(node);
+        if (mesh) {
+            mesh->set_primitives({});
+        }
+    }
+
+    erhe::usd::Usd_save_result result;
+    std::thread worker{[&usd_save, &result]() { result = usd_save.write(); }};
+    worker.join();
+    EXPECT_TRUE(result.error.empty()) << result.error;
+    const std::string expected = read_text(expected_path);
+    EXPECT_NE(expected.find("Child_0"), std::string::npos);
+    EXPECT_EQ(read_text(path), expected);
+}
+
+TEST(Usd_save, unreadable_triangle_data_fails_the_save_and_keeps_the_file)
+{
+    const std::shared_ptr<erhe::scene::Xform> root = std::make_shared<erhe::scene::Xform>("root");
+    const std::shared_ptr<erhe::scene::Mesh>  mesh = std::make_shared<erhe::scene::Mesh>("Lost_mesh");
+    mesh->enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui);
+    const std::shared_ptr<erhe::primitive::Primitive> primitive = std::make_shared<erhe::primitive::Primitive>(make_triangle_soup());
+    primitive->render_shape->set_triangle_soup_source(std::make_shared<Unreadable_soup_source>());
+    mesh->add_primitive(primitive, {});
+    mesh->set_parent(root);
+
+    const std::filesystem::path         path = temporary_path("unreadable.usda");
+    const erhe::usd::Usd_save_arguments arguments{.path = path, .root_node = root};
+    ASSERT_TRUE(erhe::usd::save_usda(arguments).error.empty());
+    const std::string before = read_text(path);
+    EXPECT_NE(before.find("Lost_mesh"), std::string::npos);
+
+    ASSERT_TRUE(primitive->release_triangle_soup());
+    const erhe::usd::Usd_save_result result = erhe::usd::save_usda(arguments);
+    EXPECT_NE(result.error.find("Lost_mesh"),      std::string::npos) << result.error;
+    EXPECT_NE(result.error.find("moved_away.glb"), std::string::npos) << result.error;
+    EXPECT_EQ(read_text(path), before);
+}

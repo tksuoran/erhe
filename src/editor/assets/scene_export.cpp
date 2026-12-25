@@ -165,6 +165,14 @@ public:
     bool                     has_bvh_item{false};
 };
 
+// A mesh of the world-space form, with the primitives it had when the job began.
+class Export_bake_mesh
+{
+public:
+    std::shared_ptr<erhe::scene::Mesh>       mesh;
+    std::vector<erhe::scene::Mesh_primitive> primitives;
+};
+
 // R4.8: the node's names and uids from the scene root down to it.
 [[nodiscard]] auto make_node_record(const erhe::scene::Node& node) -> std::string
 {
@@ -611,7 +619,7 @@ public:
     std::map<std::pair<const erhe::scene::Mesh*, std::size_t>, std::size_t> world_primitive_indices;
     std::map<Key, std::vector<std::size_t>>                                  world_primitives_by_key;
     // Bake World-Space Meshes: the admitted meshes and what loading their form needs.
-    std::vector<std::shared_ptr<erhe::scene::Mesh>>                          bake_meshes;
+    std::vector<Export_bake_mesh>                                            bake_meshes;
     std::optional<erhe::primitive::Build_info>                               form_build_info;
     std::optional<erhe::primitive::Build_info>                               form_skinned_build_info;
     erhe::graphics::Device*                                                  graphics_device{nullptr};
@@ -881,9 +889,12 @@ auto begin_scene_export(
             std::unordered_set<const erhe::scene::Mesh*> seen;
             for (const Export_world_primitive& world_primitive : impl.world_primitives) {
                 if (seen.insert(world_primitive.mesh).second) {
-                    impl.bake_meshes.push_back(std::static_pointer_cast<erhe::scene::Mesh>(
-                        const_cast<erhe::scene::Mesh*>(world_primitive.mesh)->shared_from_this()
-                    ));
+                    impl.bake_meshes.push_back(Export_bake_mesh{
+                        .mesh = std::static_pointer_cast<erhe::scene::Mesh>(
+                            const_cast<erhe::scene::Mesh*>(world_primitive.mesh)->shared_from_this()
+                        ),
+                        .primitives = world_primitive.mesh->get_primitives()
+                    });
                 }
             }
         }
@@ -1105,6 +1116,10 @@ auto begin_scene_export(
     );
     for (std::size_t i = 1, end = impl.files.size(); i < end; ++i) {
         log_export->info("{} of '{}': depends on the {} '{}' (depth {})", verb, scene_root.get_name(), c_str(impl.files[i].role), erhe::file::to_string(impl.files[i].source_path), impl.files[i].depth);
+    }
+    // The jobs that write a Scene item or compute its key.
+    if ((mode == Scene_export_mode::export_items) || (mode == Scene_export_mode::status)) {
+        capture_scene_save_gltf(*impl.save);
     }
     return scene_export;
 }
@@ -2360,7 +2375,7 @@ auto Scene_export::Impl::ensure_scene_item(std::string& out_scene_item, Key& out
     begin_stage(Scene_export_stage::scene_item, 0);
     out_scene_item = export_scene_save_gltf(*save);
     if (out_scene_item.empty()) {
-        log_export->error("Export: the Scene item of '{}' was not written", scene_name);
+        fail(fmt::format("Export: the Scene item of '{}' was not written: {}", scene_name, get_scene_save_error(*save)));
         return false;
     }
     const std::span<const std::byte> bytes = std::as_bytes(std::span<const char>{out_scene_item.data(), out_scene_item.size()});
@@ -2848,7 +2863,7 @@ auto Scene_export::Impl::compute_status() -> bool
         begin_stage(Scene_export_stage::scene_item, 0);
         const std::string scene_item = export_scene_save_gltf(*save);
         if (scene_item.empty()) {
-            log_export->error("Status: the Scene item of '{}' was not written", scene_name);
+            fail(fmt::format("Status: the Scene item of '{}' was not written: {}", scene_name, get_scene_save_error(*save)));
             return false;
         }
         scene_key = make_scene_item_key(target, scene_stamp, std::as_bytes(std::span<const char>{scene_item.data(), scene_item.size()}));
@@ -3077,10 +3092,11 @@ void Scene_export::Impl::load_world_form()
             document_primitives[i] = mesh->get_primitives().front().primitive;
         }
     }
-    for (const std::shared_ptr<erhe::scene::Mesh>& mesh : bake_meshes) {
+    for (const Export_bake_mesh& bake_mesh : bake_meshes) {
+        const std::shared_ptr<erhe::scene::Mesh>& mesh = bake_mesh.mesh;
         World_space_form_mesh form_mesh{};
         form_mesh.mesh = mesh;
-        const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
+        const std::vector<erhe::scene::Mesh_primitive>& primitives = bake_mesh.primitives;
         form_mesh.shapes.resize(primitives.size(), nullptr);
         form_mesh.world_primitives.resize(primitives.size());
         for (std::size_t p = 0, end = primitives.size(); p < end; ++p) {

@@ -2040,6 +2040,9 @@ public:
     erhe::gltf::Gltf_export_progress                    progress;
     World_space_bake_plan                               world_space_bake;
     std::optional<erhe::gltf::Gltf_export_arguments>    export_arguments;
+    std::unique_ptr<erhe::gltf::Gltf_export>            gltf_export; // the captured scene
+    std::string                                         error;
+    double                                              capture_ms{0.0}; // on the main thread
     Overwritten_sources                                 overwritten;
     std::string                                         editor_asset_record; // R2.2, relative to the written file
     std::shared_ptr<Editor_asset>                       mesh_bake_asset;
@@ -2268,6 +2271,7 @@ auto begin_scene_save_gltf(
     // The terrains are copied here, on the main thread, and written after the scene file by the write phase.
     if (kind == Gltf_scene_save_kind::scene) {
         impl.terrain_store = begin_terrain_store(scene_root, path, impl.terrain_store_result);
+        capture_scene_save_gltf(*save);
     }
     return save;
 }
@@ -2277,29 +2281,47 @@ auto get_scene_save_export_arguments(Gltf_scene_save& save) -> erhe::gltf::Gltf_
     return save.impl->export_arguments.value();
 }
 
+void capture_scene_save_gltf(Gltf_scene_save& save)
+{
+    ERHE_PROFILE_FUNCTION();
+    Gltf_scene_save::Impl& impl = *save.impl;
+    const std::chrono::steady_clock::time_point capture_start = std::chrono::steady_clock::now();
+    impl.gltf_export = std::make_unique<erhe::gltf::Gltf_export>(impl.export_arguments.value(), impl.path);
+    impl.capture_ms  = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - capture_start).count();
+}
+
+auto get_scene_save_error(const Gltf_scene_save& save) -> const std::string&
+{
+    return save.impl->error;
+}
+
 auto export_scene_save_gltf(Gltf_scene_save& save) -> std::string
 {
     ERHE_PROFILE_FUNCTION();
     Gltf_scene_save::Impl& impl = *save.impl;
+    ERHE_VERIFY(impl.gltf_export);
     const std::chrono::steady_clock::time_point export_start = std::chrono::steady_clock::now();
-    std::string gltf = erhe::gltf::export_gltf(impl.export_arguments.value());
+    erhe::gltf::Gltf_export_document document = impl.gltf_export->write_document();
+    ERHE_VERIFY(document.external_files.empty()); // a Scene item is binary
     impl.export_ms  = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - export_start).count();
-    impl.file_bytes = gltf.size();
-    return gltf;
+    impl.file_bytes = document.bytes.size();
+    impl.error      = std::move(document.error);
+    return std::move(document.bytes);
 }
 
 auto write_scene_save_gltf(Gltf_scene_save& save) -> bool
 {
     ERHE_PROFILE_FUNCTION();
     Gltf_scene_save::Impl& impl = *save.impl;
+    ERHE_VERIFY(impl.gltf_export);
     const std::chrono::steady_clock::time_point export_start = std::chrono::steady_clock::now();
-    const erhe::gltf::Gltf_export_document document = erhe::gltf::export_gltf_document(impl.export_arguments.value(), impl.path);
+    const erhe::gltf::Gltf_export_document document = impl.gltf_export->write_document();
     impl.export_ms  = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - export_start).count();
     impl.file_bytes = 0;
     if (document.empty()) {
-        // An image source that changed on disk since the load (logged by the
-        // exporter): nothing is written, the old file stays as it was.
-        log_parsers->error("save_scene_gltf: export of '{}' failed - nothing written", erhe::file::to_string(impl.path));
+        // A source that changed on disk since the load: nothing is written, the old file stays as it was.
+        impl.error = document.error;
+        log_parsers->error("save_scene_gltf: export of '{}' failed - nothing written: {}", erhe::file::to_string(impl.path), document.error);
         return false;
     }
     // Through temporary files: saving onto the scene's own source keeps the
@@ -2373,7 +2395,7 @@ void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_sc
     }
     log_parsers->info(
         "save_scene_gltf: '{}' prepared mesh data: {} prepared ({} retained), {} skipped ({}), BVH reused {} / rebuilt {} / stored {} / none {}, "
-        "degenerate triangles dropped {}, preparation {:.1f} ms, export {:.1f} ms, file {} bytes",
+        "degenerate triangles dropped {}, preparation {:.1f} ms, scene capture {:.1f} ms (main thread), export {:.1f} ms, file {} bytes",
         erhe::file::to_string(path),
         prepared_statistics.prepared_count,
         prepared_statistics.retained_count,
@@ -2385,6 +2407,7 @@ void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_sc
         prepared_statistics.bvh_none_count,
         prepared_statistics.dropped_degenerate_triangles,
         prepared_statistics.preparation_ms,
+        impl.capture_ms,
         impl.export_ms,
         impl.file_bytes
     );

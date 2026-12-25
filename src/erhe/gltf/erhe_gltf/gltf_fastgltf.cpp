@@ -62,6 +62,8 @@
 #include <fastgltf/tools.hpp>
 #include <fastgltf/types.hpp>
 
+#include <fmt/ranges.h>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
@@ -10765,9 +10767,471 @@ public:
     {
     }
 
+    // Reads every item the document is written from (doc/erhe/gltf.md "Exporting on a worker thread"). The scene
+    // may change once this has returned: export_gltf() reads no item.
+    void capture();
+
     [[nodiscard]] auto export_gltf() -> Gltf_export_document;
 
 private:
+    // -- What capture() reads and export_gltf() writes from ------------------
+    // The pointers name items in maps, payloads and providers; their values are read by capture() alone. The mesh and
+    // texture data they lead to is shared: an edit gives a mesh other primitives and leaves these as they are.
+
+    // A texture slot that still resolves to the texture it had at the capture.
+    class Captured_texture_reference final : public erhe::graphics::Texture_reference
+    {
+    public:
+        explicit Captured_texture_reference(const erhe::graphics::Texture* texture)
+            : m_texture{texture}
+            , m_owner  {(texture != nullptr) ? texture->weak_from_this().lock() : std::shared_ptr<const erhe::Item_base>{}}
+        {
+        }
+        auto get_referenced_texture() const -> const erhe::graphics::Texture* override { return m_texture; }
+
+    private:
+        const erhe::graphics::Texture*         m_texture{nullptr};
+        std::shared_ptr<const erhe::Item_base> m_owner;
+    };
+
+    class Captured_material
+    {
+    public:
+        std::shared_ptr<const erhe::primitive::Material> material;
+        std::string                                      name;
+        erhe::primitive::Material_values                 values;
+        erhe::primitive::Material_texture_samplers       texture_samplers;
+        std::optional<std::string>                       style_path;
+    };
+
+    class Captured_mesh
+    {
+    public:
+        std::string                              name;
+        std::vector<erhe::scene::Mesh_primitive> primitives;
+        const erhe::scene::Skin*                 skin{nullptr}; // in m_skins
+    };
+
+    class Captured_skin
+    {
+    public:
+        std::shared_ptr<const erhe::scene::Skin> skin;
+        std::string                              name;
+        erhe::scene::Skin_data                   data;
+    };
+
+    class Captured_camera
+    {
+    public:
+        fastgltf::Camera camera;
+        std::string      extension; // the ERHE_camera member
+    };
+
+    class Captured_light
+    {
+    public:
+        fastgltf::Light light;
+        std::string     extension; // the ERHE_light member
+    };
+
+    // One prim the file holds, with those below it.
+    class Captured_prim
+    {
+    public:
+        std::shared_ptr<const erhe::Typed>       prim;
+        const erhe::scene::Node*                 node{nullptr}; // null for a class that carries no transform
+        const erhe::scene::Mesh*                 mesh{nullptr}; // null too for a mesh written without its data
+        std::string                              name;
+        uint64_t                                 flag_bits{0};
+        fastgltf::TRS                            transform{};
+        std::string                              properties;       // JSON object of the local values
+        std::string                              class_members;    // of ERHE_node, each with its leading comma
+        std::string                              instance_members; // the same, for the kind of node this is
+        std::string                              curve_path;       // the ERHE_curve value; empty for no curve
+        std::vector<Item_object_reference_value> node_references;
+        std::unique_ptr<Captured_camera>         camera_data;
+        std::unique_ptr<Captured_light>          light_data;
+        std::vector<Captured_prim>               children;
+    };
+
+    class Captured_animation_channel
+    {
+    public:
+        erhe::scene::Animation_channel channel;
+        std::string                    target_name;
+        std::string                    target_path; // of a target the file has no uid for
+        std::string                    property_name;
+        bool                           targets_exported_scene{false};
+    };
+
+    class Captured_animation
+    {
+    public:
+        std::shared_ptr<const erhe::scene::Animation> animation;
+        std::string                                   name;
+        std::optional<float>                          local_start_time;
+        std::optional<float>                          local_end_time;
+        float                                         start_time{0.0f};
+        float                                         end_time  {0.0f};
+        float                                         first_time{0.0f};
+        float                                         last_time {0.0f};
+        std::vector<erhe::scene::Animation_sampler>   samplers;
+        std::vector<Captured_animation_channel>       channels;
+    };
+
+    class Captured_clip
+    {
+    public:
+        std::size_t                                   track{0};
+        std::shared_ptr<const erhe::scene::Animation> animation;
+        std::string                                   animation_name;
+        std::string                                   properties; // JSON object
+    };
+
+    class Captured_sequence
+    {
+    public:
+        std::string                name;
+        std::string                members; // of the JSON object up to its clips
+        std::vector<Captured_clip> clips;
+    };
+
+    std::vector<Captured_prim>                                               m_prims; // below the root node
+    std::unordered_map<const erhe::scene::Mesh*, Captured_mesh>              m_meshes;
+    std::unordered_map<const erhe::scene::Skin*, Captured_skin>              m_skins;
+    std::unordered_map<const erhe::primitive::Material*, Captured_material>  m_materials;
+    std::vector<Captured_animation>                                          m_animations;
+    std::vector<Captured_sequence>                                           m_sequences;
+    std::unordered_map<const erhe::Item_base*, std::string>                  m_item_names; // of the items a log line can name
+
+    [[nodiscard]] auto get_captured(const erhe::scene::Mesh& mesh) const -> const Captured_mesh&
+    {
+        const auto i = m_meshes.find(&mesh);
+        ERHE_VERIFY(i != m_meshes.end());
+        return i->second;
+    }
+
+    [[nodiscard]] auto get_captured(const erhe::primitive::Material& material) const -> const Captured_material&
+    {
+        const auto i = m_materials.find(&material);
+        ERHE_VERIFY(i != m_materials.end());
+        return i->second;
+    }
+
+    [[nodiscard]] auto get_captured_name(const erhe::Item_base* const item) const -> std::string
+    {
+        const auto i = m_item_names.find(item);
+        return (i != m_item_names.end()) ? i->second : std::string{(item == nullptr) ? "<null>" : "<unknown>"};
+    }
+
+    void capture_name(const erhe::Item_base* const item)
+    {
+        if (item != nullptr) {
+            m_item_names.try_emplace(item, item->get_name());
+        }
+    }
+
+    void capture_material(const std::shared_ptr<erhe::primitive::Material>& material)
+    {
+        if (!material || m_materials.contains(material.get())) {
+            return;
+        }
+        Captured_material captured{
+            .material         = material,
+            .name             = std::string{material->get_name()},
+            .values           = material->get_authored_values(),
+            .texture_samplers = material->get_data().texture_samplers,
+            .style_path       = {}
+        };
+        for (erhe::primitive::Material_texture_sampler* const slot : {
+            &captured.texture_samplers.base_color,
+            &captured.texture_samplers.metallic_roughness,
+            &captured.texture_samplers.normal,
+            &captured.texture_samplers.occlusion,
+            &captured.texture_samplers.emissive,
+            &captured.texture_samplers.detail_blend
+        }) {
+            if (slot->texture_reference) {
+                slot->texture_reference = std::make_shared<Captured_texture_reference>(slot->texture_reference->get_referenced_texture());
+            }
+        }
+        if (material->get_style()) {
+            captured.style_path = material->get_style()->get_reference_path();
+        }
+        m_materials.emplace(material.get(), std::move(captured));
+    }
+
+    void capture_mesh(const erhe::scene::Mesh* const mesh)
+    {
+        if ((mesh == nullptr) || m_meshes.contains(mesh)) {
+            return;
+        }
+        for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh->get_primitives()) {
+            capture_material(mesh_primitive.material);
+        }
+        if (mesh->skin && !m_skins.contains(mesh->skin.get())) {
+            const erhe::scene::Skin_data& data = mesh->skin->skin_data;
+            for (const std::shared_ptr<erhe::scene::Node>& joint : data.joints) {
+                capture_name(joint.get());
+            }
+            capture_name(data.skeleton.get());
+            m_skins.emplace(mesh->skin.get(), Captured_skin{.skin = mesh->skin, .name = std::string{mesh->skin->get_name()}, .data = data});
+        }
+        m_meshes.emplace(mesh, Captured_mesh{.name = std::string{mesh->get_name()}, .primitives = mesh->get_primitives(), .skin = mesh->skin.get()});
+    }
+
+    // The values every written prim has.
+    void capture_prim_values(const erhe::Typed& prim, Captured_prim& out)
+    {
+        out.name            = prim.get_name();
+        out.flag_bits       = prim.get_flag_bits();
+        out.properties      = item_local_properties_to_json(prim);
+        out.node_references = item_local_object_references(prim);
+        for (const Item_object_reference_value& reference : out.node_references) {
+            capture_name(reference.target.get());
+        }
+        // The prim class of a prim that carries no transform
+        // (doc/erhe/usd_compatibility_design.md C5): a node without the field is an
+        // Xform, the class every glTF node has had. A `Typed` also names the
+        // USD `typeName` token it carries.
+        if (!erhe::is<erhe::scene::Node>(&prim)) {
+            const bool is_scope = erhe::is<erhe::Scope>(&prim);
+            out.class_members += fmt::format(",\"prim_class\":\"{}\"", is_scope ? "Scope" : "Typed");
+            if (!is_scope) {
+                out.class_members += fmt::format(",\"prim_type_name\":\"{}\"", prim.get_prim_type_name());
+            }
+        }
+        if (prim.get_style()) {
+            // The style item's name (doc/editor/style_library.md D4); quotes and
+            // backslashes escaped, the only characters a JSON string needs.
+            std::string escaped;
+            for (const char c : prim.get_style()->get_reference_path()) {
+                if ((c == '"') || (c == '\\')) {
+                    escaped += '\\';
+                }
+                escaped += c;
+            }
+            out.class_members += fmt::format(",\"style\":\"{}\"", escaped);
+        }
+    }
+
+    [[nodiscard]] auto capture_prim(const std::shared_ptr<const erhe::Typed>& prim) -> Captured_prim
+    {
+        Captured_prim out{};
+        out.prim = prim;
+        out.node = dynamic_cast<const erhe::scene::Node*>(prim.get());
+        capture_prim_values(*prim, out);
+        if (out.node == nullptr) {
+            capture_children(*prim, out.children);
+            return out;
+        }
+        out.transform = from_erhe(out.node->authored_parent_from_node_transform());
+        if (const erhe::scene::Curve* const curve = dynamic_cast<const erhe::scene::Curve*>(out.node); curve != nullptr) {
+            out.curve_path = erhe::gltf::curve_path_to_json(curve->get_path());
+        }
+        if (m_arguments.external_assets.contains(out.node)) {
+            // The instance content is not written - the referenced file
+            // supplies it - but the overrides the user made inside the
+            // instance are the referencing file's own
+            // (doc/erhe/usd_compatibility_design.md X2).
+            const std::string overrides = instance_overrides_to_json(*out.node);
+            if (!overrides.empty()) {
+                out.instance_members = fmt::format(",\"overrides\":{}", overrides);
+            }
+            return out;
+        }
+        if (const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(out.node); mesh != nullptr) {
+            // Exclusion hook (doc/editor/gltf_scene_roundtrip.md phase 3): an
+            // excluded mesh is a baked artifact rebuilt on load (graph-mesh
+            // controlled) - the node exports without it (no glTF mesh, no
+            // mesh_flags, no skin).
+            if (m_arguments.excluded_mesh_data.contains(mesh)) {
+                out.instance_members = ",\"prim_class\":\"Mesh\"";
+            } else {
+                out.mesh = mesh;
+                capture_mesh(mesh);
+            }
+        }
+        if (const erhe::scene::Camera* const camera = dynamic_cast<const erhe::scene::Camera*>(out.node); camera != nullptr) {
+            out.camera_data = std::make_unique<Captured_camera>(capture_camera(*camera));
+        }
+        if (const erhe::scene::Light* const light = dynamic_cast<const erhe::scene::Light*>(out.node); light != nullptr) {
+            out.light_data = std::make_unique<Captured_light>(capture_light(*light));
+        }
+        capture_children(*out.node, out.children);
+        return out;
+    }
+
+    // The direct children the file holds. An import root on the identity path is no node of the file
+    // (is_transparent_import_root), its children are in its place.
+    void capture_children(const erhe::Hierarchy& parent, std::vector<Captured_prim>& out)
+    {
+        for (const std::shared_ptr<erhe::Hierarchy>& child : parent.get_children()) {
+            const std::shared_ptr<const erhe::Typed> prim = std::dynamic_pointer_cast<const erhe::Typed>(child);
+            if (!prim) {
+                continue;
+            }
+            const uint64_t flag_bits = prim->get_flag_bits();
+            if ((flag_bits & erhe::Item_flags::session_only) != 0) {
+                // Editor session state (the default camera injected for a
+                // file that authors none), not file content: the file
+                // carries the cameras it authored or the user created, and
+                // the next open injects the default again.
+                continue;
+            }
+            if ((prim->get_type() & m_arguments.excluded_item_type_bits) != 0) {
+                // The editor's joint prim: written as the
+                // KHR_physics_rigid_bodies joint of the node whose body is
+                // its first party, from the physics description, not as a
+                // node of its own.
+                continue;
+            }
+            if (erhe::is<erhe::scene::Node>(prim.get()) && is_transparent_import_root(flag_bits)) {
+                capture_children(*prim, out);
+                continue;
+            }
+            if ((flag_bits & erhe::Item_flags::render_proxy) != 0) {
+                // Render proxies (lightmap piece meshes) are derived data,
+                // rebuilt by their owner - never part of the file content.
+                continue;
+            }
+            if (const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(prim.get()); mesh != nullptr) {
+                // A Mesh is a prim (doc/erhe/usd_compatibility_design.md C5), so the
+                // exclusion hook applies here: an excluded mesh is a baked
+                // artifact its owner rebuilds on load, and writing it as a
+                // transform-only node would resurrect it as an empty prim
+                // beside the rebuilt one.
+                if (m_arguments.excluded_meshes.contains(mesh) || ((flag_bits & m_arguments.excluded_item_flag_bits) != 0)) {
+                    continue;
+                }
+            }
+            if ((flag_bits & erhe::Item_flags::content) == 0) {
+                // Item_flags::content marks scene content; everything else
+                // living under the root is transient editor furniture -
+                // rendertarget UI quads (hotbar / hud), tool visuals,
+                // controllers - recreated by its owner every session. A
+                // rendertarget mesh in particular must never reach the
+                // exporter: its texture is GPU-rendered every frame with no
+                // retained source image bytes to serialize.
+                continue;
+            }
+            out.push_back(capture_prim(prim));
+        }
+    }
+
+    void capture_animation(const std::shared_ptr<erhe::scene::Animation>& animation)
+    {
+        using erhe::scene::Animation;
+        Captured_animation captured{
+            .animation        = animation,
+            .name             = std::string{animation->get_name()},
+            .local_start_time = animation->read_local_value(Animation::start_time_property),
+            .local_end_time   = animation->read_local_value(Animation::end_time_property),
+            .start_time       = animation->get_value(Animation::start_time_property),
+            .end_time         = animation->get_value(Animation::end_time_property),
+            .first_time       = animation->get_first_time(),
+            .last_time        = animation->get_last_time(),
+            .samplers         = animation->samplers,
+            .channels         = {}
+        };
+        captured.channels.reserve(animation->channels.size());
+        for (const erhe::scene::Animation_channel& channel : animation->channels) {
+            Captured_animation_channel captured_channel{.channel = channel};
+            if (channel.target && (channel.property != nullptr)) {
+                const erhe::Item_base& target = *channel.target;
+                captured_channel.target_name   = target.get_name();
+                captured_channel.property_name = erhe::property::Property_registry::get().qualified_name(target, *channel.property);
+                if (const erhe::scene::Scene* const scene = dynamic_cast<const erhe::scene::Scene*>(&target); scene != nullptr) {
+                    captured_channel.targets_exported_scene = (scene->get_root_node().get() == &m_arguments.root_node);
+                } else if (dynamic_cast<const erhe::scene::Node*>(&target) == nullptr) {
+                    captured_channel.target_path = target.get_reference_path();
+                }
+            }
+            captured.channels.push_back(std::move(captured_channel));
+        }
+        m_animations.push_back(std::move(captured));
+    }
+
+    void capture_sequence(const erhe::scene::Animation_sequence& sequence)
+    {
+        const erhe::scene::Animation_arrangement& arrangement = sequence.get_arrangement();
+        Captured_sequence captured{.name = std::string{sequence.get_name()}, .members = {}, .clips = {}};
+        std::string& members = captured.members;
+        members += "{\"name\":";
+        append_json_string(members, sequence.get_name());
+        members += fmt::format(",\"properties\":{}", item_local_properties_to_json(sequence));
+        if (sequence.get_style()) {
+            members += ",\"style\":";
+            append_json_string(members, sequence.get_style()->get_reference_path());
+        }
+        members += ",\"tracks\":[";
+        const char* separator = "";
+        for (const erhe::scene::Animation_track& track : arrangement.tracks) {
+            members += fmt::format("{}{{\"name\":", separator);
+            append_json_string(members, track.name);
+            members += fmt::format(",\"muted\":{}}}", track.muted);
+            separator = ",";
+        }
+        members += "]";
+        for (const erhe::scene::Animation_clip& clip : arrangement.clips) {
+            Captured_clip captured_clip{.track = clip.track, .animation = clip.animation.lock(), .animation_name = {}, .properties = "{"};
+            if (captured_clip.animation) {
+                captured_clip.animation_name = captured_clip.animation->get_name();
+            }
+            const char* value_separator = "";
+            erhe::scene::for_each_clip_file_value(
+                clip,
+                [&captured_clip, &value_separator](const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) {
+                    captured_clip.properties += value_separator;
+                    append_json_string(captured_clip.properties, property.get_name());
+                    captured_clip.properties += ':';
+                    append_json_string(captured_clip.properties, erhe::property::to_string(property, value));
+                    value_separator = ",";
+                }
+            );
+            captured_clip.properties += "}";
+            captured.clips.push_back(std::move(captured_clip));
+        }
+        m_sequences.push_back(std::move(captured));
+    }
+
+    void capture_physics(const erhe::scene::Physics_description& physics)
+    {
+        for (const erhe::scene::Physics_synthesized_collider& collider : physics.synthesized_colliders) {
+            capture_mesh(collider.geometry.mesh.get());
+        }
+        for (const erhe::scene::Physics_node_description& description : physics.node_physics) {
+            capture_name(description.node.get());
+            if (description.collider.has_value()) {
+                capture_mesh(description.collider->geometry.mesh.get());
+            }
+            if (description.trigger.has_value() && description.trigger->geometry.has_value()) {
+                capture_mesh(description.trigger->geometry->mesh.get());
+            }
+        }
+    }
+
+    // The names the warnings about payloads and references of items outside the export give.
+    void capture_payload_names()
+    {
+        const Gltf_export_extension_payloads& payloads = m_arguments.extension_payloads;
+        for (const auto& [node, payload] : payloads.nodes) {
+            capture_name(node);
+        }
+        for (const auto& [camera, payload] : payloads.cameras) {
+            capture_name(camera);
+        }
+        for (const auto& [material, payload] : payloads.materials) {
+            capture_name(material);
+        }
+        for (const auto& [mesh, payload] : payloads.meshes) {
+            capture_name(mesh);
+        }
+        for (const auto& [key, payload] : payloads.mesh_primitives) {
+            capture_name(key.first);
+        }
+    }
+
     [[nodiscard]] static auto from_erhe(const erhe::scene::Trs_transform& erhe_trs_transform) -> fastgltf::TRS
     {
         // glm quat has [w x y z], gltf has [x y z w]
@@ -10810,6 +11274,33 @@ private:
         return m_held_soups.emplace(&shape, shape.get_triangle_soup()).first->second;
     }
     std::unordered_set<const erhe::primitive::Primitive_shape*> m_authoring_export_shapes;
+
+    // A mesh whose released soup does not read back fails the export: written without it, the file would lose the mesh.
+    [[nodiscard]] auto read_mesh_soups(const Captured_mesh& mesh) -> bool
+    {
+        for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh.primitives) {
+            const erhe::primitive::Primitive_render_shape* const render_shape = mesh_primitive.primitive ? mesh_primitive.primitive->render_shape.get() : nullptr;
+            if ((render_shape == nullptr) || !render_shape->has_triangle_soup() || get_export_soup(*render_shape)) {
+                continue;
+            }
+            const std::shared_ptr<const erhe::primitive::Triangle_soup_source> source = render_shape->get_triangle_soup_source();
+            fail_export(fmt::format("the triangle data of mesh '{}' cannot be read back from {}", mesh.name, source ? source->describe() : std::string{"its source"}));
+            return false;
+        }
+        return true;
+    }
+
+    void fail_export(const std::string& error)
+    {
+        log_gltf->error("glTF export: {} - export failed", error);
+        constexpr std::size_t c_max_told = 10;
+        if (m_errors.size() < c_max_told) {
+            m_errors.push_back(error);
+        } else if (m_errors.size() == c_max_told) {
+            m_errors.push_back("and more (see the log)");
+        }
+        m_export_failed = true;
+    }
 
     std::unordered_map<erhe::primitive::Triangle_soup*, Export_entry> m_erhe_triangle_soup_entries;
     [[nodiscard]] auto process_triangle_soup(
@@ -11193,7 +11684,7 @@ private:
         if (!m_arguments.world_mesh_item_provider) {
             return false;
         }
-        const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh.get_primitives();
+        const std::vector<erhe::scene::Mesh_primitive>& primitives = get_captured(mesh).primitives;
         bool any = false;
         for (std::size_t i = 0, end = primitives.size(); i < end; ++i) {
             const erhe::primitive::Primitive* const primitive = primitives[i].primitive.get();
@@ -11227,7 +11718,7 @@ private:
         if (has_world_mesh_items(mesh)) {
             return true;
         }
-        const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh.get_primitives();
+        const std::vector<erhe::scene::Mesh_primitive>& primitives = get_captured(mesh).primitives;
         for (std::size_t i = 0, end = primitives.size(); i < end; ++i) {
             const erhe::primitive::Primitive* const primitive = primitives[i].primitive.get();
             if ((primitive == nullptr) || !primitive->render_shape) {
@@ -11244,20 +11735,15 @@ private:
     // The render shapes of the exported meshes, each once, in walk order,
     // with the first LOD request seen for it.
     void collect_render_shapes(
-        const erhe::Hierarchy&                                    node,
+        const std::vector<Captured_prim>&                         prims,
         std::vector<Soup_export_shape>&                           out_shapes,
         std::unordered_map<const erhe::primitive::Primitive_render_shape*, std::size_t>& shape_indices
     )
     {
-        for (const std::shared_ptr<erhe::Hierarchy>& child : node.get_children()) {
-            const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(child.get());
-            if (
-                (mesh != nullptr) &&
-                !m_arguments.excluded_meshes.contains(mesh) &&
-                !m_arguments.excluded_mesh_data.contains(mesh) &&
-                ((mesh->get_flag_bits() & m_arguments.excluded_item_flag_bits) == 0)
-            ) {
-                for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh->get_primitives()) {
+        for (const Captured_prim& prim : prims) {
+            const erhe::scene::Mesh* const mesh = prim.mesh;
+            if (mesh != nullptr) {
+                for (const erhe::scene::Mesh_primitive& mesh_primitive : get_captured(*mesh).primitives) {
                     erhe::primitive::Primitive_render_shape* const render_shape =
                         mesh_primitive.primitive ? mesh_primitive.primitive->render_shape.get() : nullptr;
                     if (render_shape == nullptr) {
@@ -11278,7 +11764,7 @@ private:
                     }
                 }
             }
-            collect_render_shapes(*child, out_shapes, shape_indices);
+            collect_render_shapes(prim.children, out_shapes, shape_indices);
         }
     }
 
@@ -11289,7 +11775,7 @@ private:
         std::vector<Soup_export_shape> shapes;
         {
             std::unordered_map<const erhe::primitive::Primitive_render_shape*, std::size_t> shape_indices;
-            collect_render_shapes(m_arguments.root_node, shapes, shape_indices);
+            collect_render_shapes(m_prims, shapes, shape_indices);
         }
         Gltf_export_progress* const progress = m_arguments.progress;
         if (progress != nullptr) {
@@ -11456,7 +11942,7 @@ private:
             if (has_world_mesh_items(*mesh)) {
                 continue;
             }
-            const std::vector<erhe::scene::Mesh_primitive>& primitives = mesh->get_primitives();
+            const std::vector<erhe::scene::Mesh_primitive>& primitives = get_captured(*mesh).primitives;
             for (std::size_t i = 0, end = primitives.size(); i < end; ++i) {
                 const erhe::primitive::Primitive* const primitive = primitives[i].primitive.get();
                 if ((primitive == nullptr) || !primitive->render_shape) {
@@ -11882,6 +12368,7 @@ private:
         if (fi != m_exported_materials.end()) {
             return fi->second;
         }
+        const Captured_material& captured = get_captured(*material);
 
         // ERHE_asset_reference proxy (asset-manager plan phase R6): the
         // material's definition lives in another container - emit a
@@ -11893,7 +12380,7 @@ private:
         if (reference_it != m_arguments.material_asset_references.end()) {
             const Gltf_export_asset_reference& reference = reference_it->second;
             fastgltf::Material stub_material{};
-            stub_material.name = std::string{material->get_name()};
+            stub_material.name = std::string{captured.name};
             const std::size_t stub_material_index = m_gltf_asset.materials.size();
             m_gltf_asset.materials.push_back(std::move(stub_material));
             const std::size_t file_index = get_file_index(reference.path, reference.mime_type);
@@ -11910,7 +12397,7 @@ private:
         const std::optional<Gltf_material_override> material_override = m_arguments.material_override
             ? m_arguments.material_override(*material)
             : std::optional<Gltf_material_override>{};
-        erhe::primitive::Material_values data = material->get_authored_values();
+        erhe::primitive::Material_values data = captured.values;
         if (material_override.has_value()) {
             data.normalmap_encoding = material_override->normalmap_encoding;
             data.metallic_channel   = material_override->metallic_channel;
@@ -11954,7 +12441,7 @@ private:
                 .volume                                   = {},
                 .packedNormalMetallicRoughnessTexture     = {},
                 .packedOcclusionRoughnessMetallicTextures = {},
-                .name                                     = std::string{material->get_name()}
+                .name                                     = std::string{captured.name}
             };
             // Preserve the unlit BxDF via the standard KHR_materials_unlit
             // extension; the import path keys off material.unlit in the
@@ -12018,7 +12505,7 @@ private:
             // source image stream; slots whose texture has no exportable
             // source (e.g. graph-texture bakes) stay empty.
             {
-                const erhe::primitive::Material_texture_samplers& slots = material->get_data().texture_samplers;
+                const erhe::primitive::Material_texture_samplers& slots = captured.texture_samplers;
                 fastgltf::TextureInfo base_color_texture{};
                 if (fill_texture_info(slots.base_color, slot_item(&Gltf_material_override::base_color), base_color_texture)) {
                     gltf_material.pbrData.baseColorTexture = std::move(base_color_texture);
@@ -12044,7 +12531,7 @@ private:
             }
             m_gltf_asset.materials.push_back(std::move(gltf_material));
         }
-        record_material_extensions(*material, data, gltf_material_index);
+        record_material_extensions(captured, data, gltf_material_index);
         m_exported_materials.insert({material, gltf_material_index});
         return gltf_material_index;
     }
@@ -12055,7 +12542,7 @@ private:
     // Migrates the legacy material extras writer (same conditional field
     // set); the extras remain parsed for older files.
     std::unordered_map<std::size_t, std::string> m_internal_material_extensions;
-    void record_material_extensions(const erhe::primitive::Material& material, const erhe::primitive::Material_values& data, const std::size_t gltf_material_index)
+    void record_material_extensions(const Captured_material& material, const erhe::primitive::Material_values& data, const std::size_t gltf_material_index)
     {
 
         // Skip fields at their round-trip defaults; unlit rides on
@@ -12079,11 +12566,11 @@ private:
                 (sampler.texgen_mode != erhe::primitive::Texgen_mode::uv2);
         };
         const bool emit_sampler_texgen =
-            sampler_emits_texgen(material.get_data().texture_samplers.base_color) ||
-            sampler_emits_texgen(material.get_data().texture_samplers.metallic_roughness) ||
-            sampler_emits_texgen(material.get_data().texture_samplers.normal) ||
-            sampler_emits_texgen(material.get_data().texture_samplers.occlusion) ||
-            sampler_emits_texgen(material.get_data().texture_samplers.emissive);
+            sampler_emits_texgen(material.texture_samplers.base_color) ||
+            sampler_emits_texgen(material.texture_samplers.metallic_roughness) ||
+            sampler_emits_texgen(material.texture_samplers.normal) ||
+            sampler_emits_texgen(material.texture_samplers.occlusion) ||
+            sampler_emits_texgen(material.texture_samplers.emissive);
         const bool emit_normalmap_encoding =
             data.normalmap_encoding != erhe::primitive::Normalmap_encoding::right_handed_three_channel;
         // glTF's packing is the default: occlusion R, roughness G, metallic B.
@@ -12093,12 +12580,12 @@ private:
             (data.roughness_channel != channel_defaults.roughness_channel) ||
             (data.occlusion_channel != channel_defaults.occlusion_channel);
 
-        const bool emit_style = static_cast<bool>(material.get_style());
+        const bool emit_style = material.style_path.has_value();
 
         // Detail blend: every value that differs from its default, and the
         // slot texture when it has an exportable source.
         const erhe::primitive::Material_values detail_defaults{};
-        const erhe::primitive::Material_texture_sampler& detail_slot = material.get_data().texture_samplers.detail_blend;
+        const erhe::primitive::Material_texture_sampler& detail_slot = material.texture_samplers.detail_blend;
         std::optional<std::size_t> detail_texture_index{};
         if (detail_slot.texture_reference) {
             const erhe::graphics::Texture* detail_texture = detail_slot.texture_reference->get_referenced_texture();
@@ -12153,11 +12640,11 @@ private:
             separator = ",";
         };
 
-        process_sampler("base_color",         material.get_data().texture_samplers.base_color);
-        process_sampler("metallic_roughness", material.get_data().texture_samplers.metallic_roughness);
-        process_sampler("normal",             material.get_data().texture_samplers.normal);
-        process_sampler("occlusion",          material.get_data().texture_samplers.occlusion);
-        process_sampler("emissive",           material.get_data().texture_samplers.emissive);
+        process_sampler("base_color",         material.texture_samplers.base_color);
+        process_sampler("metallic_roughness", material.texture_samplers.metallic_roughness);
+        process_sampler("normal",             material.texture_samplers.normal);
+        process_sampler("occlusion",          material.texture_samplers.occlusion);
+        process_sampler("emissive",           material.texture_samplers.emissive);
 
         if (emit_roughness_y) {
             fields += fmt::format("{}\"roughness_y\":{}", separator, data.roughness.y);
@@ -12239,7 +12726,7 @@ private:
             // The style item's name (doc/editor/style_library.md D4); quotes and
             // backslashes escaped, the only characters a JSON string needs.
             std::string escaped;
-            for (const char c : material.get_style()->get_reference_path()) {
+            for (const char c : material.style_path.value()) {
                 if ((c == '"') || (c == '\\')) {
                     escaped += '\\';
                 }
@@ -12304,7 +12791,11 @@ private:
             return fi->second;
         }
 
-        const std::vector<erhe::scene::Mesh_primitive>& erhe_primitives = erhe_mesh->get_primitives();
+        const Captured_mesh&                            captured        = get_captured(*erhe_mesh);
+        const std::vector<erhe::scene::Mesh_primitive>& erhe_primitives = captured.primitives;
+        if (!read_mesh_soups(captured)) {
+            return std::nullopt;
+        }
         const bool has_exportable_primitive = std::any_of(
             erhe_primitives.begin(), erhe_primitives.end(),
             [this](const erhe::scene::Mesh_primitive& erhe_mesh_primitive) {
@@ -12312,7 +12803,7 @@ private:
             }
         );
         if (!has_exportable_primitive) {
-            log_gltf->info("glTF export: mesh '{}' has no exportable primitive - node written without a mesh", erhe_mesh->get_name());
+            log_gltf->info("glTF export: mesh '{}' has no exportable primitive - node written without a mesh", captured.name);
             return std::nullopt;
         }
 
@@ -12326,7 +12817,7 @@ private:
                 return (it != m_arguments.extension_payloads.mesh_primitives.end()) && (it->first.first == erhe_mesh);
             }();
 
-        Mesh_content_key content_key{std::string{erhe_mesh->get_name()}, {}};
+        Mesh_content_key content_key{std::string{captured.name}, {}};
         if (!has_extension_payloads) {
             for (const erhe::scene::Mesh_primitive& erhe_mesh_primitive : erhe_primitives) {
                 const void* source = primitive_export_source(erhe_mesh_primitive);
@@ -12352,7 +12843,7 @@ private:
         }
 
         fastgltf::Mesh gltf_mesh{};
-        gltf_mesh.name = std::string{erhe_mesh->get_name()};
+        gltf_mesh.name = std::string{captured.name};
         std::vector<std::optional<std::size_t>>& primitive_index_map = m_erhe_mesh_primitive_index_map[erhe_mesh];
         primitive_index_map.resize(erhe_primitives.size());
         std::vector<std::pair<std::size_t, std::string>> pending_geometry_extensions; // (gltf primitive index, extension members)
@@ -12380,7 +12871,7 @@ private:
                 continue;
             }
             if (primitive_export_source(erhe_mesh_primitive) == nullptr) {
-                log_gltf->info("glTF export: mesh '{}' primitive {} has no facets - skipped", erhe_mesh->get_name(), primitive_index);
+                log_gltf->info("glTF export: mesh '{}' primitive {} has no facets - skipped", captured.name, primitive_index);
                 continue;
             }
             // The triangle soup, when present, is the primitive's source of
@@ -12548,7 +13039,7 @@ private:
                 {
                     log_gltf->warn(
                         "KHR_materials_variants: variant '{}' binds mesh '{}' primitive {}, which is outside the exported asset - skipped",
-                        variant.name, binding.mesh->get_name(), binding.primitive_index
+                        variant.name, get_captured_name(binding.mesh), binding.primitive_index
                     );
                     continue;
                 }
@@ -12568,7 +13059,7 @@ private:
                     // the first binding written wins.
                     log_gltf->warn(
                         "KHR_materials_variants: variant '{}' binds two materials to mesh '{}' primitive {} - keeping material {}",
-                        variant.name, binding.mesh->get_name(), binding.primitive_index, mapped->materialIndex
+                        variant.name, get_captured_name(binding.mesh), binding.primitive_index, mapped->materialIndex
                     );
                     continue;
                 }
@@ -12579,15 +13070,22 @@ private:
     }
 
     std::unordered_map<const erhe::scene::Camera*, std::size_t> m_erhe_camera_to_gltf_camera_index;
-    [[nodiscard]] auto process_camera(erhe::scene::Camera* erhe_camera) -> std::size_t
+    [[nodiscard]] auto process_camera(const erhe::scene::Camera* erhe_camera, const Captured_camera& captured) -> std::size_t
     {
-        ERHE_VERIFY(erhe_camera != nullptr);
-        const erhe::scene::Projection erhe_projection = erhe_camera->get_authored_projection();
-
-        auto fi = m_erhe_camera_to_gltf_camera_index.find(erhe_camera);
+        const auto fi = m_erhe_camera_to_gltf_camera_index.find(erhe_camera);
         if (fi != m_erhe_camera_to_gltf_camera_index.end()) {
             return fi->second;
         }
+        const std::size_t gltf_camera_index = m_gltf_asset.cameras.size();
+        m_gltf_asset.cameras.push_back(captured.camera);
+        m_erhe_camera_to_gltf_camera_index.insert({erhe_camera, gltf_camera_index});
+        m_internal_camera_extensions.emplace(gltf_camera_index, captured.extension);
+        return gltf_camera_index;
+    }
+
+    [[nodiscard]] static auto capture_camera(const erhe::scene::Camera& erhe_camera) -> Captured_camera
+    {
+        const erhe::scene::Projection erhe_projection = erhe_camera.get_authored_projection();
 
         // Core glTF cameras are only an interchange approximation of erhe's
         // Projection (yfov/aspect + xmag/ymag cannot express asymmetric
@@ -12681,19 +13179,15 @@ private:
                 // approximation instead of aborting the export.
                 log_gltf->warn(
                     "glTF export: camera '{}' projection type '{}' has no core glTF equivalent - writing a perspective approximation",
-                    erhe_camera->get_name(),
+                    erhe_camera.get_name(),
                     erhe::scene::Projection::c_type_strings[static_cast<unsigned int>(erhe_projection.projection_type)]
                 );
                 make_perspective((erhe_projection.fov_y > 0.0f) ? erhe_projection.fov_y : (glm::pi<float>() / 4.0f), std::nullopt);
                 break;
             }
         }
-        gltf_camera.name = erhe_camera->get_name();
-        std::size_t gltf_camera_index = m_gltf_asset.cameras.size();
-        m_gltf_asset.cameras.emplace_back(std::move(gltf_camera));
-        m_erhe_camera_to_gltf_camera_index.insert({erhe_camera, gltf_camera_index});
-        record_camera_extensions(*erhe_camera, erhe_projection, gltf_camera_index);
-        return gltf_camera_index;
+        gltf_camera.name = erhe_camera.get_name();
+        return Captured_camera{.camera = std::move(gltf_camera), .extension = make_camera_extension(erhe_camera, erhe_projection)};
     }
 
     // ERHE_camera extension per emitted glTF camera
@@ -12703,13 +13197,9 @@ private:
     // frusta), plus exposure, shadow_range and the camera Item flags.
     // Floats format with fmt "{}" (shortest round-trip, value-exact).
     std::unordered_map<std::size_t, std::string> m_internal_camera_extensions;
-    void record_camera_extensions(
-        const erhe::scene::Camera&     erhe_camera,
-        const erhe::scene::Projection& projection,
-        const std::size_t              gltf_camera_index
-    )
+    [[nodiscard]] static auto make_camera_extension(const erhe::scene::Camera& erhe_camera, const erhe::scene::Projection& projection) -> std::string
     {
-        std::string members = fmt::format(
+        return fmt::format(
             "\"ERHE_camera\":{{\"projection_type\":\"{}\""
             ",\"perspective_z_near\":{},\"perspective_z_far\":{},\"orthographic_z_near\":{},\"orthographic_z_far\":{}"
             ",\"fov_x\":{},\"fov_y\":{},\"fov_left\":{},\"fov_right\":{},\"fov_up\":{},\"fov_down\":{}"
@@ -12729,7 +13219,6 @@ private:
             persistent_item_flags_to_json(erhe_camera.get_flag_bits()),
             item_local_properties_to_json(erhe_camera)
         );
-        m_internal_camera_extensions.emplace(gltf_camera_index, std::move(members));
     }
 
     // Appends one tightly packed float accessor (own buffer + buffer view;
@@ -12839,8 +13328,7 @@ private:
         // export rather than dropping the image from the file.
         std::vector<std::byte> source_bytes;
         if (!image_source->read(source_bytes) || source_bytes.empty()) {
-            log_gltf->error("glTF export: the source image of texture '{}' cannot be read - export failed", texture->get_name());
-            m_export_failed = true;
+            fail_export(fmt::format("the source image of texture '{}' cannot be read", texture->get_name()));
             m_exported_images.insert({texture, std::nullopt});
             return std::nullopt;
         }
@@ -13006,6 +13494,7 @@ private:
     // Set when a texture source that must be written cannot be read
     // (Gltf_image_source::read()); export_gltf() then returns nothing.
     bool                                m_export_failed{false};
+    std::vector<std::string>            m_errors; // what the user is told
 
     // Runs the Basis -> raw block (ASTC 4x4 / BC) transcodes process_image() queued, in
     // parallel on the executor, and fills their buffers. A failed transcode
@@ -13276,10 +13765,8 @@ private:
 
     void process_animations()
     {
-        for (const std::shared_ptr<erhe::scene::Animation>& animation : m_arguments.animations) {
-            if (animation) {
-                process_animation(*animation);
-            }
+        for (const Captured_animation& animation : m_animations) {
+            process_animation(animation);
         }
     }
 
@@ -13310,10 +13797,11 @@ private:
     };
     std::map<std::size_t, Exported_animation> m_animation_extensions; // by glTF animation index
 
-    void locate_animation_target(const erhe::Item_base& target, Exported_animation_channel& channel) const
+    void locate_animation_target(const Captured_animation_channel& captured, Exported_animation_channel& channel) const
     {
-        if (const erhe::scene::Scene* const scene = dynamic_cast<const erhe::scene::Scene*>(&target); scene != nullptr) {
-            if (scene->get_root_node().get() == &m_arguments.root_node) {
+        const erhe::Item_base& target = *captured.channel.target;
+        if (dynamic_cast<const erhe::scene::Scene*>(&target) != nullptr) {
+            if (captured.targets_exported_scene) {
                 channel.target_location = Animation_target_location::scene;
             }
             return;
@@ -13348,7 +13836,7 @@ private:
             }
         }
         channel.target_location = Animation_target_location::path;
-        channel.target_path     = target.get_reference_path();
+        channel.target_path     = captured.target_path;
     }
 
     [[nodiscard]] auto add_animation_sampler(
@@ -13377,22 +13865,21 @@ private:
         return gltf_sampler_index;
     }
 
-    void process_animation(const erhe::scene::Animation& animation)
+    void process_animation(const Captured_animation& animation)
     {
         fastgltf::Animation gltf_animation{};
-        gltf_animation.name = std::string{animation.get_name()};
-        using erhe::scene::Animation;
+        gltf_animation.name = std::string{animation.name};
         Exported_animation extension{
             .placeholder_sampler = {},
-            .start_time          = animation.read_local_value(Animation::start_time_property),
-            .end_time            = animation.read_local_value(Animation::end_time_property),
+            .start_time          = animation.local_start_time,
+            .end_time            = animation.local_end_time,
             .channels            = {}
         };
         const bool has_bounds = extension.start_time.has_value() || extension.end_time.has_value();
         if (!has_bounds) {
-            const float start = animation.get_value(Animation::start_time_property);
-            const float end   = animation.get_value(Animation::end_time_property);
-            if ((animation.get_first_time() < start) || (animation.get_last_time() > end)) {
+            const float start = animation.start_time;
+            const float end   = animation.end_time;
+            if ((animation.first_time < start) || (animation.last_time > end)) {
                 // Keep a default range that deliberately excludes keys distinct from a legacy file.
                 extension.start_time = start;
                 extension.end_time   = end;
@@ -13404,41 +13891,42 @@ private:
         std::map<std::pair<std::size_t, std::size_t>, std::size_t> sampler_map;
 
         std::string skipped;
-        const auto skip_channel = [&skipped](const erhe::scene::Animation_channel& channel, const std::string_view reason) {
+        const auto skip_channel = [&skipped](const Captured_animation_channel& captured, const std::string_view reason) {
             skipped += fmt::format(
                 "{}'{}' of '{}' ({})",
                 skipped.empty() ? "" : ", ",
-                (channel.property != nullptr) ? channel.property->get_name() : std::string_view{"<no property>"},
-                channel.target ? channel.target->get_name() : std::string{"<no target>"},
+                (captured.channel.property != nullptr) ? captured.channel.property->get_name() : std::string_view{"<no property>"},
+                captured.channel.target ? captured.target_name : std::string{"<no target>"},
                 reason
             );
         };
 
-        for (const erhe::scene::Animation_channel& channel : animation.channels) {
+        for (const Captured_animation_channel& captured : animation.channels) {
+            const erhe::scene::Animation_channel& channel = captured.channel;
             if (!channel.target || (channel.property == nullptr)) {
-                skip_channel(channel, "drives nothing");
+                skip_channel(captured, "drives nothing");
                 continue;
             }
             const std::size_t component_count = erhe::scene::get_component_count(channel);
             if (component_count == 0) {
-                skip_channel(channel, "its type has no keyframe form");
+                skip_channel(captured, "its type has no keyframe form");
                 continue;
             }
             if (channel.sampler_index >= animation.samplers.size()) {
-                skip_channel(channel, "no sampler");
+                skip_channel(captured, "no sampler");
                 continue;
             }
             const erhe::scene::Animation_sampler& sampler     = animation.samplers[channel.sampler_index];
             const bool                            cubic       = (sampler.interpolation_mode == erhe::scene::Animation_interpolation_mode::CUBICSPLINE);
             const std::size_t                     value_count = sampler.timestamps.size() * component_count * (cubic ? 3 : 1);
             if (sampler.timestamps.empty() || (sampler.data.size() < value_count)) {
-                skip_channel(channel, "inconsistent keyframe data");
+                skip_channel(captured, "inconsistent keyframe data");
                 continue;
             }
             Exported_animation_channel extension_channel{};
-            locate_animation_target(*channel.target, extension_channel);
+            locate_animation_target(captured, extension_channel);
             if (extension_channel.target_location == Animation_target_location::outside) {
-                skip_channel(channel, "outside the exported content");
+                skip_channel(captured, "outside the exported content");
                 continue;
             }
 
@@ -13471,16 +13959,16 @@ private:
                 continue;
             }
             extension_channel.sampler_index = sampler_it->second;
-            extension_channel.property_name = erhe::property::Property_registry::get().qualified_name(*channel.target, *channel.property);
+            extension_channel.property_name = captured.property_name;
             extension.channels.push_back(std::move(extension_channel));
         }
 
         if (!skipped.empty()) {
-            log_gltf->warn("glTF export: animation '{}' is written without the channels the file cannot hold: {}", animation.get_name(), skipped);
+            log_gltf->warn("glTF export: animation '{}' is written without the channels the file cannot hold: {}", animation.name, skipped);
         }
         if (gltf_animation.channels.empty()) {
             if (extension.channels.empty() && !animation.channels.empty() && !has_bounds && !is_placed_by_exported_sequence(animation)) {
-                log_gltf->warn("glTF export: animation '{}' has no exportable channels - skipped", animation.get_name());
+                log_gltf->warn("glTF export: animation '{}' has no exportable channels - skipped", animation.name);
                 return;
             }
             // Core glTF requires a channel and a sampler: one that targets no node, which every reader ignores.
@@ -13498,15 +13986,15 @@ private:
         if (extension.placeholder_sampler.has_value() || !extension.channels.empty() || extension.start_time.has_value() || extension.end_time.has_value()) {
             m_animation_extensions.emplace(gltf_animation_index, std::move(extension));
         }
-        m_exported_animations.insert({&animation, gltf_animation_index});
+        m_exported_animations.insert({animation.animation.get(), gltf_animation_index});
         m_gltf_asset.animations.emplace_back(std::move(gltf_animation));
     }
 
-    [[nodiscard]] auto is_placed_by_exported_sequence(const erhe::scene::Animation& animation) const -> bool
+    [[nodiscard]] auto is_placed_by_exported_sequence(const Captured_animation& animation) const -> bool
     {
-        for (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence : m_arguments.sequences) {
-            for (const erhe::scene::Animation_clip& clip : sequence->get_arrangement().clips) {
-                if (clip.animation.lock().get() == &animation) {
+        for (const Captured_sequence& sequence : m_sequences) {
+            for (const Captured_clip& clip : sequence.clips) {
+                if (clip.animation == animation.animation) {
                     return true;
                 }
             }
@@ -13519,53 +14007,25 @@ private:
     {
         std::string out{"{\"version\":1,\"sequences\":["};
         const char* sequence_separator = "";
-        for (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence : m_arguments.sequences) {
-            const erhe::scene::Animation_arrangement& arrangement = sequence->get_arrangement();
+        for (const Captured_sequence& sequence : m_sequences) {
             out += sequence_separator;
-            out += "{\"name\":";
-            append_json_string(out, sequence->get_name());
-            out += fmt::format(",\"properties\":{}", item_local_properties_to_json(*sequence));
-            if (sequence->get_style()) {
-                out += ",\"style\":";
-                append_json_string(out, sequence->get_style()->get_reference_path());
-            }
-            out += ",\"tracks\":[";
+            out += sequence.members;
+            out += ",\"clips\":[";
             const char* separator = "";
-            for (const erhe::scene::Animation_track& track : arrangement.tracks) {
-                out += fmt::format("{}{{\"name\":", separator);
-                append_json_string(out, track.name);
-                out += fmt::format(",\"muted\":{}}}", track.muted);
-                separator = ",";
-            }
-            out += "],\"clips\":[";
-            separator = "";
-            for (const erhe::scene::Animation_clip& clip : arrangement.clips) {
+            for (const Captured_clip& clip : sequence.clips) {
                 out += fmt::format("{}{{\"track\":{}", separator, clip.track);
-                const std::shared_ptr<erhe::scene::Animation> animation = clip.animation.lock();
-                if (animation) {
-                    const auto it = m_exported_animations.find(animation.get());
+                if (clip.animation) {
+                    const auto it = m_exported_animations.find(clip.animation.get());
                     if (it != m_exported_animations.end()) {
                         out += fmt::format(",\"animation\":{}", it->second);
                     } else {
                         log_gltf->warn(
                             "glTF export: sequence '{}' places the animation '{}', which the file does not hold - the clip is written without it",
-                            sequence->get_name(), animation->get_name()
+                            sequence.name, clip.animation_name
                         );
                     }
                 }
-                out += ",\"properties\":{";
-                const char* value_separator = "";
-                erhe::scene::for_each_clip_file_value(
-                    clip,
-                    [&out, &value_separator](const erhe::property::Dependency_property& property, const erhe::property::Property_value& value) {
-                        out += value_separator;
-                        append_json_string(out, property.get_name());
-                        out += ':';
-                        append_json_string(out, erhe::property::to_string(property, value));
-                        value_separator = ",";
-                    }
-                );
-                out += "}}";
+                out += fmt::format(",\"properties\":{}}}", clip.properties);
                 separator = ",";
             }
             out += "]}";
@@ -13656,17 +14116,18 @@ private:
         if (fi != m_exported_skins.end()) {
             return fi->second;
         }
-        const erhe::scene::Skin_data& skin_data = skin->skin_data;
+        const Captured_skin&          captured  = m_skins.at(skin);
+        const erhe::scene::Skin_data& skin_data = captured.data;
 
         fastgltf::Skin gltf_skin{};
-        gltf_skin.name = std::string{skin->get_name()};
+        gltf_skin.name = std::string{captured.name};
         for (const std::shared_ptr<erhe::scene::Node>& joint : skin_data.joints) {
             const std::optional<std::size_t> joint_index = find_gltf_node_index(joint);
             if (!joint_index.has_value()) {
                 log_gltf->warn(
                     "glTF export: skin '{}' joint '{}' is outside the exported subtree - skipping skin",
-                    skin->get_name(),
-                    joint ? joint->get_name() : std::string{"<null>"}
+                    captured.name,
+                    get_captured_name(joint.get())
                 );
                 m_exported_skins.insert({skin, std::nullopt});
                 return std::nullopt;
@@ -13674,7 +14135,7 @@ private:
             gltf_skin.joints.emplace_back(joint_index.value());
         }
         if (gltf_skin.joints.empty()) {
-            log_gltf->warn("glTF export: skin '{}' has no joints - skipping skin", skin->get_name());
+            log_gltf->warn("glTF export: skin '{}' has no joints - skipping skin", captured.name);
             m_exported_skins.insert({skin, std::nullopt});
             return std::nullopt;
         }
@@ -13687,7 +14148,7 @@ private:
             } else {
                 log_gltf->warn(
                     "glTF export: skin '{}' skeleton '{}' is outside the exported subtree - omitting skeleton",
-                    skin->get_name(), skin_data.skeleton->get_name()
+                    captured.name, get_captured_name(skin_data.skeleton.get())
                 );
             }
         }
@@ -13695,7 +14156,7 @@ private:
             if (skin_data.inverse_bind_matrices.size() != skin_data.joints.size()) {
                 log_gltf->warn(
                     "glTF export: skin '{}' has {} inverse bind matrices for {} joints - omitting inverseBindMatrices",
-                    skin->get_name(), skin_data.inverse_bind_matrices.size(), skin_data.joints.size()
+                    captured.name, skin_data.inverse_bind_matrices.size(), skin_data.joints.size()
                 );
             } else {
                 const float* matrix_floats = reinterpret_cast<const float*>(skin_data.inverse_bind_matrices.data());
@@ -13786,86 +14247,54 @@ private:
     std::unordered_map<std::size_t, Node_extension_payload> m_internal_node_extensions;
     bool                                                    m_uses_curve{false}; // ERHE_curve
     void record_node_extensions(
-        const erhe::Typed&                         erhe_node,
-        const std::size_t                          gltf_node_index,
-        const std::shared_ptr<erhe::scene::Mesh>&  erhe_mesh,
-        const std::shared_ptr<erhe::scene::Light>& erhe_light,
-        const std::string_view                     extra_erhe_node_members = {},
-        const uint64_t                             extra_flag_bits         = 0 // written as set on the node and the mesh
+        const Captured_prim&   prim,
+        const std::size_t      gltf_node_index,
+        const std::string_view extra_erhe_node_members = {},
+        const uint64_t         extra_flag_bits         = 0 // written as set on the node and the mesh
     )
     {
-        std::string members = fmt::format(
-            "\"flags\":{},\"properties\":{}",
-            persistent_item_flags_to_json(erhe_node.get_flag_bits() | extra_flag_bits),
-            item_local_properties_to_json(erhe_node)
-        );
-        // The prim class of a prim that carries no transform
-        // (doc/erhe/usd_compatibility_design.md C5): a node without the field is an
-        // Xform, the class every glTF node has had. A `Typed` also names the
-        // USD `typeName` token it carries.
-        if (!erhe::is<erhe::scene::Node>(&erhe_node)) {
-            const bool is_scope = erhe::is<erhe::Scope>(&erhe_node);
-            members += fmt::format(",\"prim_class\":\"{}\"", is_scope ? "Scope" : "Typed");
-            if (!is_scope) {
-                members += fmt::format(",\"prim_type_name\":\"{}\"", erhe_node.get_prim_type_name());
-            }
-        }
-        if (erhe_node.get_style()) {
-            // The style item's name (doc/editor/style_library.md D4); quotes and
-            // backslashes escaped, the only characters a JSON string needs.
-            std::string escaped;
-            for (const char c : erhe_node.get_style()->get_reference_path()) {
-                if ((c == '"') || (c == '\\')) {
-                    escaped += '\\';
-                }
-                escaped += c;
-            }
-            members += fmt::format(",\"style\":\"{}\"", escaped);
-        }
-        if (erhe_mesh) {
-            members += fmt::format(
-                ",\"mesh_flags\":{},\"mesh_properties\":{}",
-                persistent_item_flags_to_json(erhe_mesh->get_flag_bits() | extra_flag_bits),
-                item_local_properties_to_json(*erhe_mesh)
-            );
+        const std::string flags = persistent_item_flags_to_json(prim.flag_bits | extra_flag_bits);
+        std::string members = fmt::format("\"flags\":{},\"properties\":{}{}", flags, prim.properties, prim.class_members);
+        if (prim.mesh != nullptr) {
+            members += fmt::format(",\"mesh_flags\":{},\"mesh_properties\":{}", flags, prim.properties);
         }
         members += extra_erhe_node_members;
         std::string trailing;
         // A Curve prim is its glTF node; its path rides ERHE_curve (doc/gltf_extensions/ERHE_curve.md).
-        const erhe::scene::Curve* const erhe_curve = dynamic_cast<const erhe::scene::Curve*>(&erhe_node);
-        if (erhe_curve != nullptr) {
-            trailing += ",\"ERHE_curve\":" + erhe::gltf::curve_path_to_json(erhe_curve->get_path());
+        if (!prim.curve_path.empty()) {
+            trailing += ",\"ERHE_curve\":" + prim.curve_path;
             m_uses_curve = true;
         }
-        if (erhe_light) {
-            trailing += fmt::format(
-                ",\"ERHE_light\":{{\"cast_shadow\":{},\"infinite_range\":{},\"flags\":{},\"properties\":{}}}",
-                erhe_light->get_cast_shadow() ? "true" : "false",
-                (erhe_light->get_animation_base_value(erhe::scene::Light::range_property) <= 0.0f) ? "true" : "false",
-                persistent_item_flags_to_json(erhe_light->get_flag_bits()),
-                item_local_properties_to_json(*erhe_light)
-            );
+        if (prim.light_data) {
+            trailing += "," + prim.light_data->extension;
         }
         m_internal_node_extensions.emplace(
             gltf_node_index,
             Node_extension_payload{
                 .erhe_node_members = std::move(members),
                 .trailing_members  = std::move(trailing),
-                .node_references   = item_local_object_references(erhe_node)
+                .node_references   = prim.node_references
             }
         );
     }
 
-    auto process_light(const erhe::scene::Light* erhe_light) -> std::size_t
+    auto process_light(const erhe::scene::Light* erhe_light, const Captured_light& captured) -> std::size_t
     {
         const auto it = m_exported_lights.find(erhe_light);
         if (it != m_exported_lights.end()) {
             return it->second;
         }
+        const std::size_t gltf_light_index = m_gltf_asset.lights.size();
+        m_gltf_asset.lights.push_back(captured.light);
+        m_exported_lights.emplace(erhe_light, gltf_light_index);
+        return gltf_light_index;
+    }
 
+    [[nodiscard]] static auto capture_light(const erhe::scene::Light& erhe_light) -> Captured_light
+    {
         using erhe::scene::Light;
-        const erhe::scene::Light_type light_type = erhe_light->get_light_type();
-        const float                   range      = erhe_light->get_animation_base_value(Light::range_property);
+        const erhe::scene::Light_type light_type = erhe_light.get_light_type();
+        const float                   range      = erhe_light.get_animation_base_value(Light::range_property);
 
         fastgltf::Light gltf_light{};
         // Qualified: Gltf_exporter's from_erhe(Trs_transform) member hides
@@ -13874,11 +14303,11 @@ private:
         // KHR_lights_punctual has no color temperature, so bake the blackbody
         // contribution into the exported color to preserve appearance.
         const glm::vec3 effective_color = Light::get_effective_color(
-            erhe_light->get_animation_base_value(Light::color_property),
-            erhe_light->get_animation_base_value(Light::temperature_property)
+            erhe_light.get_animation_base_value(Light::color_property),
+            erhe_light.get_animation_base_value(Light::temperature_property)
         );
         gltf_light.color     = fastgltf::math::nvec3{effective_color.x, effective_color.y, effective_color.z};
-        gltf_light.intensity = erhe_light->get_animation_base_value(Light::intensity_property);
+        gltf_light.intensity = erhe_light.get_animation_base_value(Light::intensity_property);
         // KHR_lights_punctual: range is not allowed on directional lights;
         // erhe uses range 0 to mean infinite.
         if ((light_type != erhe::scene::Light_type::directional) && (range > 0.0f)) {
@@ -13887,99 +14316,41 @@ private:
         if (light_type == erhe::scene::Light_type::spot) {
             // From the axis, at most pi / 2, which the float nearest to it is over.
             const float max_angle = std::nextafter(glm::half_pi<float>(), 0.0f);
-            gltf_light.innerConeAngle = std::min(0.5f * erhe_light->get_animation_base_value(Light::inner_spot_angle_property), max_angle);
-            gltf_light.outerConeAngle = std::min(0.5f * erhe_light->get_animation_base_value(Light::outer_spot_angle_property), max_angle);
+            gltf_light.innerConeAngle = std::min(0.5f * erhe_light.get_animation_base_value(Light::inner_spot_angle_property), max_angle);
+            gltf_light.outerConeAngle = std::min(0.5f * erhe_light.get_animation_base_value(Light::outer_spot_angle_property), max_angle);
         }
-        gltf_light.name = erhe_light->get_name();
+        gltf_light.name = erhe_light.get_name();
 
-        const std::size_t gltf_light_index = m_gltf_asset.lights.size();
-        m_gltf_asset.lights.emplace_back(std::move(gltf_light));
-        m_exported_lights.emplace(erhe_light, gltf_light_index);
-        return gltf_light_index;
+        return Captured_light{
+            .light     = std::move(gltf_light),
+            .extension = fmt::format(
+                "\"ERHE_light\":{{\"cast_shadow\":{},\"infinite_range\":{},\"flags\":{},\"properties\":{}}}",
+                erhe_light.get_cast_shadow() ? "true" : "false",
+                (range <= 0.0f) ? "true" : "false",
+                persistent_item_flags_to_json(erhe_light.get_flag_bits()),
+                item_local_properties_to_json(erhe_light)
+            )
+        };
     }
 
-    // Append the gltf node indices for erhe_node's child nodes to
+    // Append the gltf node indices for the captured prims to
     // out_node_indices. Every node is written with its own local transform
-    // (R6.1); an import root on the identity path is written as no node
-    // (is_transparent_import_root), its children in its place.
+    // (R6.1).
     template <typename Index_vector>
-    void process_child_nodes(const erhe::Hierarchy& erhe_node, Index_vector& out_node_indices)
+    void process_prims(const std::vector<Captured_prim>& prims, Index_vector& out_node_indices)
     {
-        for (const std::shared_ptr<erhe::Hierarchy>& child : erhe_node.get_children()) {
-            const erhe::Typed* erhe_child_prim = dynamic_cast<const erhe::Typed*>(child.get());
-            if (erhe_child_prim == nullptr) {
-                continue;
-            }
-            if ((erhe_child_prim->get_flag_bits() & erhe::Item_flags::session_only) != 0) {
-                // Editor session state (the default camera injected for a
-                // file that authors none), not file content: the file
-                // carries the cameras it authored or the user created, and
-                // the next open injects the default again.
-                continue;
-            }
-            if ((erhe_child_prim->get_type() & m_arguments.excluded_item_type_bits) != 0) {
-                // The editor's joint prim: written as the
-                // KHR_physics_rigid_bodies joint of the node whose body is
-                // its first party, from the physics description, not as a
-                // node of its own.
-                continue;
-            }
-            const erhe::scene::Node* erhe_child_node = dynamic_cast<const erhe::scene::Node*>(child.get());
-            if (erhe_child_node == nullptr) {
-                // A prim of a class that carries no transform: the transform
-                // that reached it composes with its children instead (C5).
-                if ((erhe_child_prim->get_flag_bits() & erhe::Item_flags::render_proxy) != 0) {
-                    continue;
-                }
-                if ((erhe_child_prim->get_flag_bits() & erhe::Item_flags::content) == 0) {
-                    continue;
-                }
-                out_node_indices.push_back(process_prim_node(*erhe_child_prim));
-                continue;
-            }
-            if (is_transparent_import_root(erhe_child_node->get_flag_bits())) {
-                process_child_nodes(*erhe_child_node, out_node_indices);
-                continue;
-            }
-            if ((erhe_child_node->get_flag_bits() & erhe::Item_flags::render_proxy) != 0) {
-                // Render proxies (lightmap piece meshes) are derived data,
-                // rebuilt by their owner - never part of the file content.
-                continue;
-            }
-            {
-                // A Mesh is a prim (doc/erhe/usd_compatibility_design.md C5), so the
-                // exclusion hook applies here: an excluded mesh is a baked
-                // artifact its owner rebuilds on load, and writing it as a
-                // transform-only node would resurrect it as an empty prim
-                // beside the rebuilt one.
-                const erhe::scene::Mesh* const erhe_child_mesh = dynamic_cast<const erhe::scene::Mesh*>(erhe_child_node);
-                if (erhe_child_mesh != nullptr) {
-                    if (m_arguments.excluded_meshes.contains(erhe_child_mesh)) {
-                        continue;
-                    }
-                    if ((erhe_child_mesh->get_flag_bits() & m_arguments.excluded_item_flag_bits) != 0) {
-                        continue;
-                    }
-                }
-            }
-            if ((erhe_child_node->get_flag_bits() & erhe::Item_flags::content) == 0) {
-                // Item_flags::content marks scene content; everything else
-                // living under the root is transient editor furniture -
-                // rendertarget UI quads (hotbar / hud), tool visuals,
-                // controllers - recreated by its owner every session. A
-                // rendertarget mesh in particular must never reach the
-                // exporter: its texture is GPU-rendered every frame with no
-                // retained source image bytes to serialize.
+        for (const Captured_prim& prim : prims) {
+            if (prim.node == nullptr) {
+                out_node_indices.push_back(process_prim_node(prim));
                 continue;
             }
             // World-space bake: the mesh goes under the world space node; a
             // transform-only node keeps its place when anything is written under it.
-            const erhe::scene::Mesh* const baked_mesh = dynamic_cast<const erhe::scene::Mesh*>(erhe_child_node);
-            if ((find_world_bake(baked_mesh) != nullptr) && (m_arguments.prepared_mesh_data == Prepared_mesh_data::write)) {
-                if (is_world_bake_ready(*baked_mesh)) {
-                    m_world_space_node_indices.push_back(process_node(*erhe_child_node, Node_bake_role::world_space_mesh));
+            if ((find_world_bake(prim.mesh) != nullptr) && (m_arguments.prepared_mesh_data == Prepared_mesh_data::write)) {
+                if (is_world_bake_ready(*prim.mesh)) {
+                    m_world_space_node_indices.push_back(process_node(prim, Node_bake_role::world_space_mesh));
                     ++m_prepared_statistics.world_bake_mesh_count;
-                    const std::optional<std::size_t> placeholder_index = process_placeholder_node(*erhe_child_node);
+                    const std::optional<std::size_t> placeholder_index = process_placeholder_node(prim);
                     if (placeholder_index.has_value()) {
                         out_node_indices.push_back(placeholder_index.value());
                         ++m_prepared_statistics.world_bake_placeholder_count;
@@ -13988,7 +14359,7 @@ private:
                 }
                 ++m_prepared_statistics.world_bake_failed_count;
             }
-            out_node_indices.push_back(process_node(*erhe_child_node));
+            out_node_indices.push_back(process_node(prim));
         }
     }
 
@@ -13996,16 +14367,16 @@ private:
     // ERHE_node `prim_class` names the class, the glTF node carries the
     // identity transform, and the transform that reached the prim passes
     // through to its children (doc/erhe/usd_compatibility_design.md C5).
-    auto process_prim_node(const erhe::Typed& erhe_prim) -> std::size_t
+    auto process_prim_node(const Captured_prim& prim) -> std::size_t
     {
         fastgltf::Node gltf_node{};
-        gltf_node.name = erhe_prim.get_name();
-        process_child_nodes(erhe_prim, gltf_node.children);
+        gltf_node.name = prim.name;
+        process_prims(prim.children, gltf_node.children);
 
         const std::size_t gltf_node_index = m_gltf_asset.nodes.size();
         m_gltf_asset.nodes.emplace_back(std::move(gltf_node));
-        m_erhe_prim_to_gltf_node_index.insert({&erhe_prim, gltf_node_index});
-        record_node_extensions(erhe_prim, gltf_node_index, {}, {});
+        m_erhe_prim_to_gltf_node_index.insert({prim.prim.get(), gltf_node_index});
+        record_node_extensions(prim, gltf_node_index);
         return gltf_node_index;
     }
 
@@ -14018,12 +14389,12 @@ private:
     // The transform-only node left in a baked mesh's place: its transform and
     // children, no mesh, no identity. Not written when no child is written
     // under it (every child baked too, or not content).
-    auto process_placeholder_node(const erhe::scene::Node& erhe_node) -> std::optional<std::size_t>
+    auto process_placeholder_node(const Captured_prim& prim) -> std::optional<std::size_t>
     {
         fastgltf::Node gltf_node{};
-        gltf_node.name      = erhe_node.get_name();
-        gltf_node.transform = from_erhe(erhe_node.authored_parent_from_node_transform());
-        process_child_nodes(erhe_node, gltf_node.children);
+        gltf_node.name      = prim.name;
+        gltf_node.transform = prim.transform;
+        process_prims(prim.children, gltf_node.children);
         if (gltf_node.children.empty()) {
             return {};
         }
@@ -14032,60 +14403,31 @@ private:
         return placeholder_index;
     }
 
-    auto process_node(const erhe::scene::Node& erhe_node, const Node_bake_role bake_role = Node_bake_role::none) -> std::size_t
+    auto process_node(const Captured_prim& prim, const Node_bake_role bake_role = Node_bake_role::none) -> std::size_t
     {
+        const bool     world_space = (bake_role == Node_bake_role::world_space_mesh);
         fastgltf::Node gltf_node{};
-
-        gltf_node.name = erhe_node.get_name();
-        gltf_node.transform = from_erhe(
-            (bake_role == Node_bake_role::world_space_mesh)
-                ? erhe::scene::Trs_transform{}
-                : erhe_node.authored_parent_from_node_transform()
-        );
+        gltf_node.name      = prim.name;
+        gltf_node.transform = world_space ? from_erhe(erhe::scene::Trs_transform{}) : prim.transform;
 
         // glTF 2.1: a prefab-instance node is written as an externalAsset
         // reference. Children are not exported - the
         // instantiated content comes from the referenced file.
-        const auto external_asset_it = m_arguments.external_assets.find(&erhe_node);
+        const auto external_asset_it = m_arguments.external_assets.find(prim.node);
         if (external_asset_it != m_arguments.external_assets.end()) {
             gltf_node.externalAssetIndex = get_external_asset_index(external_asset_it->second);
-            size_t gltf_external_node_index = m_gltf_asset.nodes.size();
+            const std::size_t gltf_external_node_index = m_gltf_asset.nodes.size();
             m_gltf_asset.nodes.emplace_back(std::move(gltf_node));
-            m_erhe_node_to_gltf_node_index.insert({&erhe_node, gltf_external_node_index});
-            // The instance content is not written - the referenced file
-            // supplies it - but the overrides the user made inside the
-            // instance are the referencing file's own
-            // (doc/erhe/usd_compatibility_design.md X2).
-            const std::string overrides = instance_overrides_to_json(erhe_node);
-            const std::string override_members = overrides.empty()
-                ? std::string{}
-                : fmt::format(",\"overrides\":{}", overrides);
-            record_node_extensions(erhe_node, gltf_external_node_index, {}, {}, override_members);
+            m_erhe_node_to_gltf_node_index.insert({prim.node, gltf_external_node_index});
+            record_node_extensions(prim, gltf_external_node_index, prim.instance_members);
             return gltf_external_node_index;
         }
 
-        // Exclusion hook (doc/editor/gltf_scene_roundtrip.md phase 3): an
-        // excluded mesh is a baked artifact rebuilt on load (graph-mesh
-        // controlled) - the node exports without it (no glTF mesh, no
-        // mesh_flags, no skin).
         // A Mesh prim is written as one glTF node with `mesh` set (C5); a
         // Mesh CHILD of this node is a prim of its own and is written by
-        // process_child_nodes below.
-        std::shared_ptr<erhe::scene::Mesh> erhe_mesh = std::dynamic_pointer_cast<erhe::scene::Mesh>(
-            const_cast<erhe::scene::Node&>(erhe_node).shared_from_this()
-        );
-        const bool omit_mesh_payload = erhe_mesh && m_arguments.excluded_mesh_data.contains(erhe_mesh.get());
-        if (erhe_mesh && (m_arguments.excluded_meshes.contains(erhe_mesh.get()) || omit_mesh_payload)) {
-            erhe_mesh.reset();
-        }
-        if (erhe_mesh && ((erhe_mesh->get_flag_bits() & m_arguments.excluded_item_flag_bits) != 0)) {
-            // Belt and braces for the child-node content filter above: a
-            // rendertarget mesh (UI quad rendered into every frame) has no
-            // serializable texture source; the node exports without it.
-            erhe_mesh.reset();
-        }
-        if (erhe_mesh) {
-            const std::optional<std::size_t> gltf_mesh_index = process_mesh(erhe_mesh.get(), bake_role == Node_bake_role::world_space_mesh);
+        // process_prims below.
+        if (prim.mesh != nullptr) {
+            const std::optional<std::size_t> gltf_mesh_index = process_mesh(prim.mesh, world_space);
             if (gltf_mesh_index.has_value()) {
                 gltf_node.meshIndex = gltf_mesh_index.value();
             }
@@ -14093,43 +14435,30 @@ private:
 
         // A Camera / Light prim is written as one glTF node with `camera` /
         // `light` set (C5); a Camera or Light CHILD of this node is a prim of
-        // its own and is written by process_child_nodes below.
-        const std::shared_ptr<erhe::scene::Camera> erhe_camera = std::dynamic_pointer_cast<erhe::scene::Camera>(
-            const_cast<erhe::scene::Node&>(erhe_node).shared_from_this()
-        );
-        if (erhe_camera) {
-            gltf_node.cameraIndex = process_camera(erhe_camera.get());
+        // its own and is written by process_prims below.
+        if (prim.camera_data) {
+            gltf_node.cameraIndex = process_camera(static_cast<const erhe::scene::Camera*>(prim.node), *prim.camera_data);
+        }
+        if (prim.light_data) {
+            gltf_node.lightIndex = process_light(static_cast<const erhe::scene::Light*>(prim.node), *prim.light_data);
         }
 
-        const std::shared_ptr<erhe::scene::Light> erhe_light = std::dynamic_pointer_cast<erhe::scene::Light>(
-            const_cast<erhe::scene::Node&>(erhe_node).shared_from_this()
-        );
-        if (erhe_light) {
-            gltf_node.lightIndex = process_light(erhe_light.get());
+        if (!world_space) {
+            process_prims(prim.children, gltf_node.children);
         }
 
-        // Direct children only: for_each_child_const() walks ALL descendants
-        // (it delegates to the recursive for_each_const()), and process_node
-        // recurses itself - using it here exported every nested node once
-        // per ancestor level. import_root children are unwrapped.
-        if (bake_role != Node_bake_role::world_space_mesh) {
-            process_child_nodes(erhe_node, gltf_node.children);
-        }
-
-        size_t gltf_node_index = m_gltf_asset.nodes.size();
+        const std::size_t gltf_node_index = m_gltf_asset.nodes.size();
         m_gltf_asset.nodes.emplace_back(std::move(gltf_node));
-        m_erhe_node_to_gltf_node_index.insert({&erhe_node, gltf_node_index});
+        m_erhe_node_to_gltf_node_index.insert({prim.node, gltf_node_index});
         // A baked mesh is written as the bake operation leaves it (doc/editor/world_space_bake.md).
-        const uint64_t baked_flag_bits = (bake_role == Node_bake_role::world_space_mesh)
-            ? erhe::Item_flags::lock_channel_mask
-            : uint64_t{0};
-        record_node_extensions(
-            erhe_node, gltf_node_index, erhe_mesh, erhe_light, omit_mesh_payload ? ",\"prim_class\":\"Mesh\"" : "", baked_flag_bits
-        );
-        if (erhe_mesh && erhe_mesh->skin) {
-            // node.skinIndex is resolved by process_skins() after the node
-            // pass - joint nodes may come later in traversal order.
-            m_pending_node_skins.emplace_back(gltf_node_index, erhe_mesh->skin.get());
+        record_node_extensions(prim, gltf_node_index, prim.instance_members, world_space ? erhe::Item_flags::lock_channel_mask : uint64_t{0});
+        if (prim.mesh != nullptr) {
+            const erhe::scene::Skin* const skin = get_captured(*prim.mesh).skin;
+            if (skin != nullptr) {
+                // node.skinIndex is resolved by process_skins() after the node
+                // pass - joint nodes may come later in traversal order.
+                m_pending_node_skins.emplace_back(gltf_node_index, skin);
+            }
         }
         return gltf_node_index;
     }
@@ -14390,11 +14719,11 @@ private:
             if (!node_index.has_value()) {
                 log_gltf->warn(
                     "glTF physics export: physics node '{}' is outside the exported subtree - skipping",
-                    description.node ? description.node->get_name() : std::string{"<null>"}
+                    get_captured_name(description.node.get())
                 );
                 continue;
             }
-            const std::string& node_name = description.node->get_name();
+            const std::string node_name = get_captured_name(description.node.get());
             fastgltf::Node& gltf_node = m_gltf_asset.nodes[node_index.value()];
             gltf_node.physicsRigidBody = fastgltf::PhysicsRigidBody{};
             fastgltf::PhysicsRigidBody& rigid_body = *gltf_node.physicsRigidBody;
@@ -14597,7 +14926,7 @@ private:
                 uid = make_derived_gltf_uid(fmt::format("{}#{}", carried, attempt));
             }
             if (uid != carried) {
-                log_gltf->warn("glTF export: uid '{}' of '{}' collides with another identifier - written as '{}'", carried, target.item->get_name(), uid);
+                log_gltf->warn("glTF export: uid '{}' of '{}' collides with another identifier - written as '{}'", carried, *target.gltf_name, uid);
             }
             *target.gltf_uid = std::string{uid};
             used_uids.insert(uid);
@@ -14705,6 +15034,44 @@ private:
     }
 };
 
+void Gltf_exporter::capture()
+{
+    ERHE_PROFILE_FUNCTION();
+
+    if (m_arguments.mesh_item_document.empty()) {
+        capture_children(m_arguments.root_node, m_prims);
+    }
+    if (m_arguments.world_bake != nullptr) {
+        for (const auto& [mesh, transform] : m_arguments.world_bake->baked_meshes) {
+            capture_mesh(mesh);
+        }
+    }
+    if (m_arguments.physics_data != nullptr) {
+        capture_physics(*m_arguments.physics_data);
+    }
+    for (const Gltf_export_extra_mesh& extra_mesh : m_arguments.extra_meshes) {
+        capture_material(extra_mesh.material);
+    }
+    for (const Gltf_export_material_variant& variant : m_arguments.material_variants) {
+        for (const Gltf_export_material_variant_binding& binding : variant.bindings) {
+            capture_name(binding.mesh);
+            capture_material(binding.material);
+        }
+    }
+    for (const std::shared_ptr<erhe::primitive::Material>& extra_material : m_arguments.extra_materials) {
+        capture_material(extra_material);
+    }
+    for (const std::shared_ptr<erhe::scene::Animation>& animation : m_arguments.animations) {
+        if (animation) {
+            capture_animation(animation);
+        }
+    }
+    for (const std::shared_ptr<erhe::scene::Animation_sequence>& sequence : m_arguments.sequences) {
+        capture_sequence(*sequence);
+    }
+    capture_payload_names();
+}
+
 auto Gltf_exporter::export_gltf() -> Gltf_export_document
 {
     m_gltf_asset.assetInfo = fastgltf::AssetInfo{
@@ -14726,12 +15093,8 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
 
     {
         fastgltf::Scene scene{};
-        // Direct children only (see the matching comment in process_node);
-        // the recursive for_each_child_const() made every descendant a
-        // scene root and re-exported nested subtrees. import_root children
-        // (the implicit wrapper import creates) are unwrapped.
         if (m_arguments.mesh_item_document.empty()) {
-            process_child_nodes(m_arguments.root_node, scene.nodeIndices);
+            process_prims(m_prims, scene.nodeIndices);
         } else {
             process_mesh_item_document(scene.nodeIndices);
         }
@@ -14745,7 +15108,9 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
             // The flags of the node the bake operation creates, plus its locks.
             erhe::scene::Xform world_space{m_arguments.world_bake->world_space_node_name};
             world_space.enable_flag_bits(erhe::Item_flags::content | erhe::Item_flags::show_in_ui | erhe::Item_flags::lock_channel_mask);
-            record_node_extensions(world_space, world_space_node_index, {}, {});
+            Captured_prim world_space_prim{};
+            capture_prim_values(world_space, world_space_prim);
+            record_node_extensions(world_space_prim, world_space_node_index);
         }
         m_gltf_asset.scenes.push_back(std::move(scene));
     }
@@ -14818,7 +15183,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
     if (m_export_failed) {
         // A source the file must carry could not be read (logged where it
         // failed): no partial file.
-        return {};
+        return Gltf_export_document{.bytes = {}, .error = fmt::format("{}", fmt::join(m_errors, "; "))};
     }
 
     // After every node pass (the columns name node indices), before
@@ -14858,7 +15223,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
             if (it != m_erhe_node_to_gltf_node_index.end()) {
                 export_extras_context.node_extensions[it->second] = payload;
             } else {
-                log_gltf->warn("glTF export: extension payload for node '{}' outside the exported asset - skipped", node ? node->get_name() : std::string{"<null>"});
+                log_gltf->warn("glTF export: extension payload for node '{}' outside the exported asset - skipped", get_captured_name(node));
             }
         }
         for (const auto& [camera, payload] : payloads.cameras) {
@@ -14866,7 +15231,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
             if (it != m_erhe_camera_to_gltf_camera_index.end()) {
                 export_extras_context.camera_extensions[it->second] = payload;
             } else {
-                log_gltf->warn("glTF export: extension payload for camera '{}' outside the exported asset - skipped", camera ? camera->get_name() : std::string{"<null>"});
+                log_gltf->warn("glTF export: extension payload for camera '{}' outside the exported asset - skipped", get_captured_name(camera));
             }
         }
         for (const auto& [material, payload] : payloads.materials) {
@@ -14874,7 +15239,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
             if (it != m_exported_materials.end()) {
                 export_extras_context.material_extensions[it->second] = payload;
             } else {
-                log_gltf->warn("glTF export: extension payload for material '{}' outside the exported asset - skipped", material ? material->get_name() : std::string{"<null>"});
+                log_gltf->warn("glTF export: extension payload for material '{}' outside the exported asset - skipped", get_captured_name(material));
             }
         }
         for (const auto& [mesh, payload] : payloads.meshes) {
@@ -14882,7 +15247,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
             if (it != m_erhe_mesh_to_gltf_mesh_index.end()) {
                 export_extras_context.mesh_extensions[it->second] = payload;
             } else {
-                log_gltf->warn("glTF export: extension payload for mesh '{}' outside the exported asset - skipped", mesh ? mesh->get_name() : std::string{"<null>"});
+                log_gltf->warn("glTF export: extension payload for mesh '{}' outside the exported asset - skipped", get_captured_name(mesh));
             }
         }
         for (const auto& [key, payload] : payloads.mesh_primitives) {
@@ -14896,7 +15261,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
             {
                 log_gltf->warn(
                     "glTF export: extension payload for mesh '{}' primitive {} outside the exported asset - skipped",
-                    mesh ? mesh->get_name() : std::string{"<null>"}, erhe_primitive_index
+                    get_captured_name(mesh), erhe_primitive_index
                 );
                 continue;
             }
@@ -14936,7 +15301,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
                 if (target_it == m_erhe_node_to_gltf_node_index.end()) {
                     log_gltf->warn(
                         "glTF export: property '{}' names node '{}', which is outside the exported asset - written by path only",
-                        reference.name, target_node->get_name()
+                        reference.name, get_captured_name(target_node)
                     );
                     continue;
                 }
@@ -14985,7 +15350,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
                 for (const auto& [node, extension_members] : node_entries) {
                     const auto it = m_erhe_node_to_gltf_node_index.find(node);
                     if (it == m_erhe_node_to_gltf_node_index.end()) {
-                        log_gltf->warn("glTF export: extension payload for node '{}' outside the exported asset - skipped", (node != nullptr) ? node->get_name() : std::string{"<null>"});
+                        log_gltf->warn("glTF export: extension payload for node '{}' outside the exported asset - skipped", get_captured_name(node));
                         continue;
                     }
                     merge_extension_members(export_extras_context.node_extensions[it->second], extension_members);
@@ -15064,7 +15429,7 @@ auto Gltf_exporter::export_gltf() -> Gltf_export_document
             merge_extension_members(export_extras_context.asset_extensions, fmt::format("\"ERHE_animation\":{}", write_animation_extension()));
             declare_extension_used("ERHE_animation");
         }
-        if (!m_arguments.sequences.empty()) {
+        if (!m_sequences.empty()) {
             merge_extension_members(export_extras_context.asset_extensions, fmt::format("\"ERHE_sequences\":{}", write_sequences_extension()));
             declare_extension_used("ERHE_sequences");
         }
@@ -15195,10 +15560,34 @@ auto Gltf_export_document::get_byte_count() const -> std::size_t
     return byte_count;
 }
 
+class Gltf_export::Impl
+{
+public:
+    Impl(const Gltf_export_arguments& arguments, const std::filesystem::path& path)
+        : exporter{arguments, erhe::file::to_string(path.stem())}
+    {
+    }
+
+    Gltf_exporter exporter;
+};
+
+Gltf_export::Gltf_export(const Gltf_export_arguments& arguments, const std::filesystem::path& path)
+    : m_impl{std::make_unique<Impl>(arguments, path)}
+{
+    m_impl->exporter.capture();
+}
+
+Gltf_export::~Gltf_export() noexcept = default;
+
+auto Gltf_export::write_document() -> Gltf_export_document
+{
+    return m_impl->exporter.export_gltf();
+}
+
 auto export_gltf_document(const Gltf_export_arguments& arguments, const std::filesystem::path& path) -> Gltf_export_document
 {
-    Gltf_exporter exporter{arguments, erhe::file::to_string(path.stem())};
-    return exporter.export_gltf();
+    Gltf_export gltf_export{arguments, path};
+    return gltf_export.write_document();
 }
 
 auto write_gltf_document(const std::filesystem::path& path, const Gltf_export_document& document) -> bool
@@ -15229,6 +15618,7 @@ auto get_gltf_buffer_file_path(const std::filesystem::path& path) -> std::filesy
 [[nodiscard]] auto export_gltf(const Gltf_export_arguments& arguments) -> std::string
 {
     Gltf_exporter exporter{arguments, "buffer"};
+    exporter.capture();
     Gltf_export_document document = exporter.export_gltf();
     if (!document.external_files.empty()) {
         log_gltf->error("export_gltf(): the text document references buffer files - use export_gltf_document() + write_gltf_document()");

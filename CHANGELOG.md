@@ -17,6 +17,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::net`: `Server::set_connection_limits()` takes `Connection_limits`: unfinished handshakes and connections, of all and of one address (`doc/erhe/net.md` "Limits of a server").
 - `erhe::file`: `damaged_file.hpp`: `report_damaged_file()` keeps a copy of a damaged file, tells it and returns whether the file can be written anew without a loss; `add_file_notice()`, `get_file_notice()` and `dismiss_file_notice()` are the texts that a program shows (`doc/erhe/file.md` "Damaged files").
 - `erhe::file`: `list_directory()` lists a directory without an exception; `initialize_logging(configuration_path)` also reads the log levels of the program.
+- `erhe::gltf`: `Gltf_export` reads the scene when it is made and writes the document from what it read, on any thread, while the scene changes; `Gltf_export_document::error` tells why an export gave no document (`doc/erhe/gltf.md` "Exporting on a worker thread").
+- `erhe::usd`: `Usd_save` does the same for `save_usda()` (`doc/erhe/usd.md` "Saving on a worker thread").
 - `erhe::commands`: `Command::is_key_fallback()` makes the key bindings of a command dispatch after those of all others (`doc/erhe/commands.md` "Binding model").
 - `erhe::imgui`: `Imgui_host::is_popup_escape()` tells whether an Escape press closes an open combo or menu; the host marks such a press handled (`doc/erhe/imgui.md` "Input routing").
 - `erhe::imgui`: `make_line_width_edit()` edits a line width of `Primitive_renderer::set_thickness()` as a size and a choice of pixels or a size in the scene.
@@ -75,6 +77,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::dataformat`: `convert()` reads signed bytes of one and two components, reads one component of scalar formats, and reads sRGB components as unsigned with a linear alpha; a value above 255 for a `uint8` destination is an error.
 - `erhe::graphics`: a DDS file shorter than its levels is refused.
 - `erhe::primitive`: `mesh_from_triangle_soup()` takes attributes of every component type, and leaves out an attribute that a mesh has no place for.
+- `erhe::gltf`, `erhe::usd`: an export fails, and names the mesh, when the released triangle data of a mesh cannot be read back; the mesh was left out of the file.
 - `erhe::gltf`: spot light angles are halved on export and doubled on import, as `KHR_lights_punctual` states them from the axis of the cone and `Light` across it; a spot light wider than 90 degrees exports. Spot lights of files written before come in twice as wide.
 
 ## [0.1.0] - 2026-12-24

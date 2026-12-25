@@ -51,7 +51,7 @@ auto write_material_container_file(
     };
     const erhe::gltf::Gltf_export_document document = erhe::gltf::export_gltf_document(export_arguments, path);
     if (document.empty()) {
-        out_error = fmt::format("material container export produced no data for '{}'", erhe::file::to_string(path));
+        out_error = fmt::format("material container export produced no data for '{}': {}", erhe::file::to_string(path), document.error);
         return false;
     }
     if (!erhe::gltf::write_gltf_document(path, document)) {
