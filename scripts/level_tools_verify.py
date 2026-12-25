@@ -280,6 +280,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
+from erhe_mcp import IMGUI_CTRL  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
@@ -306,8 +307,6 @@ DEFAULT_LAYOUT_DRAG_IMAGE = os.path.join("logs", "level_tools_layout_drag.png")
 DEFAULT_SEGMENT_HANDLES_IMAGE = os.path.join("logs", "level_tools_segment_handles.png")
 DEFAULT_THUMBNAILS_IMAGE = os.path.join("logs", "level_tools_kit_thumbnails.png")
 WINDOW          = "Level Kit"
-# ImGui's Ctrl (text input on a drag, select all): with io.ConfigMacOSXBehaviors it is the Cmd (super) key on macOS.
-IMGUI_CTRL      = ["super"] if sys.platform == "darwin" else ["ctrl"]
 IMAGE_WIDTH     = 1600
 IMAGE_HEIGHT    = 600
 TOLERANCE       = 1.0e-3
@@ -22353,7 +22352,7 @@ def foliage_tool_checks(editor, directory, made):
     stack_mid = editor.call("get_undo_redo_stack")
     # Ctrl+Z reaches the undo command, which declines without a log line (Operation_stack::can_undo() reads the
     # stroke's block reason); the unchanged stack is the check.
-    editor.call("key_press", {"key": "z", "modifiers": IMGUI_CTRL})
+    editor.call("key_press", {"key": "z", "modifiers": ["ctrl"]})
     editor.wait_frames(3)
     stack_after_key = editor.call("get_undo_redo_stack")
     check("1. mid-stroke undo and redo (MCP) are refused with the stroke's reason, and Ctrl+Z through key_press undoes nothing",

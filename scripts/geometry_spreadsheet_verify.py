@@ -18,9 +18,10 @@ import base64
 import os
 import struct
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from erhe_mcp import check_true, report  # noqa: E402
+from erhe_mcp import IMGUI_CTRL, check_true, report  # noqa: E402
 from prepared_asset_verify import add_editor_arguments, editor_client  # noqa: E402
 
 WINDOW = "Geometry Spreadsheet"
@@ -39,6 +40,13 @@ class Editor:
     def advance(self, frames=3):
         for _ in range(frames):
             self.call("advance_time", {"seconds": 0.016})
+
+    def wait_until_idle(self, timeout_s=120.0):
+        """Operations on meshes run on workers."""
+        deadline = time.monotonic() + timeout_s
+        while not self.call("get_async_status")["idle"]:
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"the editor was not idle within {timeout_s} s")
 
     def sheet(self, **kwargs):
         return self.call("get_geometry_spreadsheet", kwargs)
@@ -209,6 +217,7 @@ def phase_2(e):
     e.click("Vertex")
     vertex_count = e.sheet()["row_count"]
     e.call("catmull_clark", {"scene_name": e.scene, "node_name": BOX})
+    e.wait_until_idle()
     e.advance(6)
     s = e.sheet()
     new_counts = e.call("get_mesh_geometry_info", {"scene_name": e.scene, "node_name": BOX})["counts"]
@@ -316,11 +325,11 @@ def phase_3(e):
     check_true("click selects the vertex", selected_components(e, "vertices") == [10])
     mode = e.call("get_mesh_component_selection")["mode"]
     check_true("click switches to vertex component mode", mode == "vertex", mode)
-    e.click_row(12, modifiers=["ctrl"])
+    e.click_row(12, modifiers=IMGUI_CTRL)
     check_true("Ctrl+click adds", selected_components(e, "vertices") == [10, 12], f"{selected_components(e, 'vertices')}")
     e.click_row(14, modifiers=["shift"])
     check_true("Shift+click adds the range", selected_components(e, "vertices") == [10, 12, 13, 14], f"{selected_components(e, 'vertices')}")
-    e.click_row(12, modifiers=["ctrl"])
+    e.click_row(12, modifiers=IMGUI_CTRL)
     check_true("Ctrl+click toggles off", selected_components(e, "vertices") == [10, 13, 14], f"{selected_components(e, 'vertices')}")
     e.click_row(3)
     check_true("plain click replaces", selected_components(e, "vertices") == [3], f"{selected_components(e, 'vertices')}")
@@ -337,7 +346,7 @@ def phase_3(e):
     e.call("imgui_scroll", {"window": WINDOW, "label": "normal.x", "dy": 100})  # phase 2 scrolled this table down
     e.advance(4)
     e.click_row(4)
-    e.click_row(6, modifiers=["ctrl"])
+    e.click_row(6, modifiers=IMGUI_CTRL)
     s = e.sheet(first_row=0, row_count=10)
     selected = [row["element"] for row in s["rows"] if row["selected"]]
     selection = (selected_components(e, "corners"), e.call("get_mesh_component_selection")["mode"])
@@ -442,7 +451,7 @@ def phase_4(e):
     x, y = cell_point(e, 5, "position.y")
     e.call("mouse_click", {"x": x, "y": y, "double": True})
     e.advance(3)
-    e.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    e.call("key_press", {"key": "a", "modifiers": IMGUI_CTRL})
     e.call("type_text", {"text": "0.125"})
     e.advance(3)
     e.call("key_press", {"key": "enter"})
@@ -462,7 +471,7 @@ def phase_4(e):
     depth = len(e.call("get_undo_redo_stack")["undo"])
     e.call("mouse_click", {"x": x, "y": y, "double": True})
     e.advance(3)
-    e.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    e.call("key_press", {"key": "a", "modifiers": IMGUI_CTRL})
     e.call("type_text", {"text": "9"})
     e.call("key_press", {"key": "escape"})
     e.advance(4)

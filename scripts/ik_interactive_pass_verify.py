@@ -33,7 +33,7 @@ import sys
 import tempfile
 import time
 
-from erhe_mcp import DEFAULT_PORT, McpClient, check_true, report, wait_for_server
+from erhe_mcp import DEFAULT_PORT, IMGUI_CTRL, McpClient, check_true, report, wait_for_server
 from mcp_viewport_isolation import isolate_viewport
 import editor_build  # noqa: E402
 
@@ -718,8 +718,8 @@ def set_move_tool_slider(rig: Rig, row: str, text: str):
     e = rig.e
     if e.find_item("Transform", row) is None:
         return False
-    e.click("Transform", row, modifiers=["ctrl"])
-    e.key("a", ["ctrl"])
+    e.click("Transform", row, modifiers=IMGUI_CTRL)
+    e.key("a", IMGUI_CTRL)
     e.call("type_text", {"text": text})
     e.advance(2)
     e.key("enter")
@@ -978,9 +978,9 @@ def ui_type_field(rig: Rig, node, group, label, text):
     item = ensure_row_visible(e, label)
     if item is None:
         return False
-    e.call("imgui_click", {"window": "Properties", "id": item["id"], "modifiers": ["ctrl"]})
+    e.call("imgui_click", {"window": "Properties", "id": item["id"], "modifiers": IMGUI_CTRL})
     e.advance(2)
-    e.key("a", ["ctrl"])
+    e.key("a", IMGUI_CTRL)
     e.call("type_text", {"text": text})
     e.advance(2)
     e.key("enter")

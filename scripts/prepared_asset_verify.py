@@ -2667,8 +2667,9 @@ def phase_cache_database(args, work, prepared, source_images, images_dir):
           (from_cache not in text) and (peak > 0) and (len(items) == 4) and not any("format_8_" in name for name in formats), json.dumps(formats))
     program_items = [item for item in read_store(prepared)[0].values() if item[0] == KIND_GRAPH_PROGRAM]
     total, from_asset = programs["cache: the first start"]
-    check("cache: the first start takes the SPIR-V of every program from the prepared asset",
-          (total > 0) and (from_asset == total) and (len(program_items) == total), f"{programs} {len(program_items)} items")
+    check("cache: the prepared asset holds the SPIR-V of every program", (total > 0) and (len(program_items) == total), f"{programs} {len(program_items)} items")
+    if "vkCreateInstance() with flags" in text:  # only Vulkan makes programs of SPIR-V (uses_stage_modules())
+        check("cache: the first start takes the SPIR-V of every program from the prepared asset", from_asset == total, str(programs))
     check("cache: each item carries its last use", all(item[5].isdigit() and int(item[5]) > 0 for item in items.values()), str([item[5] for item in items.values()]))
 
     # A stranger last used long ago, and one used after the scene's own items.
