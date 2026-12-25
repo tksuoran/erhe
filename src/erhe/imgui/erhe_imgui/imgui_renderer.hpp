@@ -395,6 +395,10 @@ private:
     // rendergraph mutex to unregister itself.
     std::vector<std::shared_ptr<erhe::graphics::Texture_reference>> m_expired_texture_references;
 
+    // Render thread, scratch of render_draw_data(): the texture of each command of the batch. A reference is asked
+    // once, because its answer can change in between (the main thread releases the node it names).
+    std::vector<const erhe::graphics::Texture*> m_batch_textures;
+
     Imgui_host* m_ime_host{nullptr};
 };
 
