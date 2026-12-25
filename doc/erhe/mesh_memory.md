@@ -295,18 +295,13 @@ keeps the buckets and their entry vectors for reuse (`Render_bucket::reset()`),
 so steady-state bucketing allocates nothing.
 
 `bucket_primitives(buckets, mesh_memory, environment_shader_key, meshes,
-primitive_mode, variant_signature_policy)` walks the mesh span, derives a
-per-primitive shader key (or reuses the environment key when the policy is
-`accept_all_variant_signatures`), and either appends each primitive to an
+primitive_mode, blending_mode_policy, ...)` walks the mesh span, derives a
+per-primitive shader key from the environment key, the material, the vertex
+format and the skinning state, and either appends each primitive to an
 existing bucket whose `accept()` returns true or starts a new bucket.
 
-`Variant_signature_policy` has two values:
-- `accept_all_variant_signatures` -- used by the shadow renderer; the
-  environment shader key is reused as-is.
-- `require_exact_variant_signature` -- used by the forward renderer; the
-  per-primitive key is derived from material + vertex format + skinning state
-  so primitives that need different shader variants end up in different
-  buckets.
+`Blending_mode_policy` says which primitives a pass buckets, by the blending
+class of their mode.
 
 ## Config
 
@@ -317,8 +312,8 @@ existing bucket whose `accept()` returns true or starts a new bucket.
 | `vertex_pool_block_size_mb` | 32 | Default capacity of a freshly grown vertex pool block. |
 | `index_pool_block_size_mb` | 16 | Default capacity of a freshly grown index pool block. |
 | `edge_line_vertex_pool_block_size_mb` | 8 | Currently unused -- the edge-line vertex pool is not implemented; the config key is reserved. |
-| `quantize_vertex_positions` | true | Store the optimized mesh variant's positions as snorm16x3 normalized into the primitive AABB (the base variant always stores float3; no effect unless `optimize_meshes` is on). Ignored on a device that cannot use snorm16x3 as vertex input. See `doc/erhe/vertex_position_quantization.md`. |
-| `optimize_meshes` | true | Build an additional meshoptimizer-optimized variant of every renderable mesh. See `doc/erhe/meshoptimizer_integration.md`. |
+| `quantize_vertex_positions` | false (`config/editor/mesh_memory.json`: true) | Store the optimized mesh variant's positions as snorm16x3 normalized into the primitive AABB (the base variant always stores float3; no effect unless `optimize_meshes` is on). Ignored on a device that cannot use snorm16x3 as vertex input. See `doc/erhe/vertex_position_quantization.md`. |
+| `optimize_meshes` | false (`config/editor/mesh_memory.json`: true) | Build an additional meshoptimizer-optimized variant of every renderable mesh. See `doc/erhe/meshoptimizer_integration.md`. |
 | `max_buffers_per_pool` | 64 | Hard cap. `Buffer_pool::create_new_block` aborts when exceeded. |
 
 ## Notes

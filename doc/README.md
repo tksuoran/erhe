@@ -137,9 +137,9 @@ points from a library to a library it links. The graph is transitively
 reduced: a link that is also reachable through another path is left out
 (`erhe::scene_renderer` links `erhe::graphics` directly, and the graph shows
 it through `erhe::renderer`). Dashed arrows exist only with the named backend
-(`ERHE_GRAPHICS_API=opengl`, `ERHE_XR_LIBRARY=openxr`). `erhe_pch` and the
-`erhe_smoke` executable are not shown; `erhe::version` links no other erhe
-library. The diagram uses the ELK layout engine with model order ignored, so
+(`ERHE_GRAPHICS_API=opengl`, `ERHE_XR_LIBRARY=openxr`). `erhe_pch`,
+`erhe_licenses` (no link to another library) and the `erhe_smoke` executable are
+not shown. The diagram uses the ELK layout engine with model order ignored, so
 ELK's layer sweep is free to reorder nodes to minimize edge crossings.
 
 ```mermaid
@@ -150,41 +150,44 @@ config:
     considerModelOrder: NONE
 ---
 flowchart TD
+    asset_store --> file
     bfxr --> log
-    buffer --> profile
-    buffer --> utility
+    buffer --> verify
     circular_ring_buffer --> utility
     codegen --> file
     commands --> window
     commands -. OpenXR .-> xr
+    dataformat --> hash
     dataformat --> log
     file --> defer
     file --> log
     frame_pacing --> profile
+    frame_pacing --> verify
     geometry --> math
     geometry_renderer --> renderer
     gl --> dataformat
     gltf --> scene
     gltf --> task
-    erhe_graph["graph"] --> defer
-    erhe_graph --> item
+    erhe_graph["graph"] --> item
     graphics --> circular_ring_buffer
     graphics --> file
     graphics --> frame_pacing
     graphics --> item
     graphics --> math
+    graphics --> version
     graphics --> window
+    imgui --> codegen
     imgui --> commands
-    imgui --> renderer
     imgui --> rendergraph
     item --> property
-    log --> hash
     log --> verify
     math --> dataformat
     math --> profile
     message_bus --> profile
     net --> log
-    physics --> primitive
+    physics --> item
+    physics --> math
+    primitive --> geometry
     primitive --> graphics
     primitive --> raytrace
     profile -. OpenGL .-> gl
@@ -192,8 +195,7 @@ flowchart TD
     property --> profile
     property --> utility
     raytrace --> buffer
-    raytrace --> file
-    raytrace --> geometry
+    raytrace --> math
     raytrace --> time
     renderer --> codegen
     renderer --> scene
@@ -201,11 +203,11 @@ flowchart TD
     rendergraph --> erhe_graph
     rendergraph --> graphics
     scene --> primitive
-    scene_renderer --> message_bus
     scene_renderer --> renderer
+    scene_renderer --> task
     sdf --> math
-    sdf --> verify
     task --> graphics
+    terrain --> hash
     terrain --> log
     texgen --> verify
     time --> log
@@ -221,7 +223,6 @@ flowchart TD
     window --> utility
     xr --> codegen
     xr --> graphics
-    version
 ```
 
 ## Index

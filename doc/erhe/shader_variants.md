@@ -624,7 +624,7 @@ differs.
 The four light-count axes per type are populated from
 `compute_light_layer_partition(lights)`, which returns a
 `Light_layer_partition { per_type_shadow[4], per_type_nonshadow[4] }`.
-`Light_buffer::update_light_buffer` consumes the same partition for
+`Light_buffer::update` consumes the same partition for
 its UBO slot assignment so the shader-side counts and the packed UBO
 layout cannot diverge.
 
@@ -784,21 +784,17 @@ disappears at compile time.
 ## How renderers use the cache
 
 `bucket_primitives()` in `mesh_memory.{hpp,cpp}` walks a mesh span,
-groups primitives by buffer set, and -- under the
-`require_exact_variant_signature` policy -- by `Shader_key`. Each
+groups primitives by buffer set and by `Shader_key`. Each
 resulting `Render_bucket` carries a `Shader_key` plus its hash; the
 renderer looks the key up in `Shader_variant_cache::get(...)` once per
 bucket and binds the resolved `Shader_stages` for the draw.
 
-- `Forward_renderer::render` uses
-  `Variant_signature_policy::require_exact_variant_signature`, so
-  buckets split per material / vertex-format / skin-state and each
-  one gets the right-sized variant.
-- `Shadow_renderer::render` uses
-  `Variant_signature_policy::accept_all_variant_signatures`. The
-  shadow path runs a depth-only variant
-  (`Shader_bool::VARIANT_DEPTH_ONLY`) and intentionally does not
-  resolve per material, so one bucket per buffer set is sufficient.
+- In `Forward_renderer` buckets split per material / vertex-format /
+  skin-state, and each one gets the right-sized variant.
+- `Shadow_renderer` buckets with an empty environment key, so only the
+  material and vertex-format axes split a bucket. Each pass then ORs its
+  variant bits (depth-only, distance, cube) into every prepared key, which
+  does not change the partition.
 
 ## Adoption status
 
@@ -819,9 +815,9 @@ The legacy stand-alone shaders are folded in as variant axes:
   value; `standard.frag` emits an `#if ERHE_SHADER_DEBUG == N`
   override block per value at the end of `main()` that fully
   replaces the lit colour.
-- ID rendering, brush preview, and rendertarget paths are
-  `VARIANT_ID_RENDER`, `VARIANT_BRUSH_PREVIEW`, and
-  `VARIANT_RENDERTARGET` boolean axes. An ID-render key whose
+- ID rendering and brush preview are the `VARIANT_ID_RENDER` and
+  `VARIANT_BRUSH_PREVIEW` boolean axes; rendertarget meshes draw with an
+  unlit material. An ID-render key whose
   `MATERIAL_BLENDING_MODE` is `alpha_test` or `screen_door` derives
   `ERHE_VARIANT_ID_RENDER_ALPHA_TEST` (`erhe_standard_variant.glsl`):
   that variant is not a position pass, so it carries the lit varyings
@@ -878,7 +874,7 @@ correct for their (old) keys and may be reused by other materials.
 For this to be visible, `Base_render_pipeline::get_pipeline_for` must
 key its `Render_pipeline` variants by the full
 `(shader_stages, vertex_input, vertex_format, render-pass format)`
-tuple, not by render-pass format alone. `compute_format_hash` in
+tuple, not by render-pass format alone. `hash_format_key()` in
 `render_pipeline.cpp` folds the three pointers in. Before that fix,
 the first shader variant to draw under a given Base_render_pipeline +
 format would lock its pipeline into the cache and every later variant

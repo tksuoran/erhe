@@ -20,7 +20,7 @@ Implements the undo/redo operation system and all concrete editor operations.
   - `Catmull_clark_subdivision_operation`, `Sqrt3_subdivision_operation`
   - Conway operators: `Dual`, `Ambo`, `Truncate`, `Kis`, `Join`, `Meta`, `Gyro`, `Chamfer`, `Subdivide`
   - `Triangulate`, `Reverse`, `Normalize`, `Repair`, `Weld`
-  - `Generate_tangents`, `Make_raytrace`, `Bake_transform`
+  - `Generate_tangents`, `Bake_transform`
   - `Merge_faces`
   - Delete and dissolve on the mesh-component selection
     (`doc/plans/mesh_modeling.md` section 4.3, `erhe_geometry/operation/dissolve.hpp`):

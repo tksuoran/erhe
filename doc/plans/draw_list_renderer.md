@@ -65,7 +65,7 @@ From `doc/erhe/draw_list_material_set.md`:
   `Scene_pass_resources` already owns, and **stop `Id_renderer` borrowing a
   joint buffer** through `Forward_renderer::get_joint_buffer()`. Both were
   unblocked by the `Scene_pass_resources` extraction.
-- **Verification still owed** (section 4 of that document): V5's A/B
+- **Verification still owed** (section 3 of that document): V5's A/B
   screenshots of a textured scene, and an explicit run of the OpenGL
   sampler-array (non-bindless) heap path, the weakest heap path and the one
   most changed by a persistent heap.

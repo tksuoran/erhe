@@ -1509,14 +1509,6 @@ def merge_entries(summary: dict, fresh: list) -> dict:
     return summary
 
 
-def entries_of_newest_run(records: list) -> int:
-    dates = [str(r.get("surveyed_at", ""))[:10] for r in records if r.get("surveyed_at")]
-    if not dates:
-        return len(records)
-    newest = max(dates)
-    return sum(1 for date in dates if date == newest)
-
-
 # --------------------------------------------------------------------------
 # Document
 # --------------------------------------------------------------------------
@@ -1790,9 +1782,7 @@ def write_document(path: pathlib.Path, summary: dict) -> None:
                    "files author them. No gap row: the survey's capture uses its own camera, "
                    "not the authored one.")
         out.append("")
-    newest = entries_of_newest_run(records)
-    on_date = "" if (newest == len(records)) else f" ({newest} of them on that date)"
-    out.append(f"Run: {summary['run_date']}{on_date}, {summary['entry_count']} entries, "
+    out.append(f"The survey holds {summary['entry_count']} entries, "
                f"{summary['wall_time_s']:.0f} s of survey time.")
     out.append(f"Verdicts: {counts['works']} works, {counts['works, gap']} works with a gap, "
                f"{counts['fails']} fails, {counts['crash']} crash.")
@@ -2031,9 +2021,6 @@ def check_bookkeeping() -> bool:
             or (summary["entries"][0]["verdict"] != "works") \
             or (abs(summary["wall_time_s"] - 14.0) > 1.0e-6) or (summary["run_date"] != "2026-09-08"):
         print("self-test: FAIL - a restricted run did not merge into the whole survey")
-        ok = False
-    if entries_of_newest_run(summary["entries"]) != 1:
-        print("self-test: FAIL - the mixed-date entry count is wrong")
         ok = False
 
     # An expected diagnostic and an expected appearance gap leave the verdict

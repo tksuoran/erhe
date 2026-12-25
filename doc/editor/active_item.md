@@ -73,7 +73,7 @@ keeps its name. The identifiers of this one say `active_item` everywhere:
    leaves the selection unchanged; Ctrl-click on the active selected item
    deselects it and it stays active (Blender `SEL_OP_XOR`,
    `view3d_select.cc`). Applies in the viewport
-   (`Selection::toggle_mesh_selection`) and the hierarchy
+   (`Selection::on_viewport_select_toggle`) and the hierarchy
    (`Item_tree::item_update_selection`, ctrl branch).
 5. `remove_from_selection`, `clear_selection()`, the empty-space click and
    `Selection_tool::handle_priority_update` leave the active item as it is.
@@ -126,7 +126,7 @@ when the helper returns empty:
 | `Brush_tool` "Parent to Active" | active node |
 | `Operations::can_flip_joint` / `flip_joint` | active node |
 | `Operations::create_brush` | active mesh, else first selected mesh |
-| `Scene_commands::create_new_rigid_body` / `create_new_joint` | target = active node; `create_new_joint` connects to another selected node of the same host |
+| `Scene_commands::create_new_joint` | target = active node; connects to another selected node of the same host |
 | `Clipboard::resolve_paste_target` | active hierarchy item, else its own fallbacks |
 | `Create::find_parent` | active node |
 | Operations "Attach" (`Operations::attach_selection_to_active`, also the MCP tool `attach_selection_to_active`) | every selected node of the command target selection other than the active node is parented under the active node in one compound operation (Blender Ctrl-P); nodes that are ancestors of the active node are skipped with a warning; enabled with an active node and at least one other selected node |

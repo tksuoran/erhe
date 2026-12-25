@@ -264,7 +264,7 @@ public:
     // cleared. Exact: a sync_library() that changes nothing, a repeated
     // add_ref() of an already-referenced material and a release() that leaves
     // the count above zero all leave it alone. The GPU update consumes this
-    // edge (phase 3); it is public so a test can too.
+    // edge; it is public so a test can too.
     [[nodiscard]] auto is_membership_dirty   () const -> bool;
     void               clear_membership_dirty();
 

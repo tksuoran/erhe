@@ -23,6 +23,7 @@ cmake \
     -G "Xcode" \
     -B build_xcode_vulkan_minimal \
     -S . \
+    "$@" \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=1 \
     -Wno-dev \
     -DERHE_USE_PRECOMPILED_HEADERS=ON \

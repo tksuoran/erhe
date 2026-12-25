@@ -352,7 +352,7 @@ check, in order:
 
 1. `xrCreateInstance` succeeds on Quest 3.
 2. `xrCreateSession` succeeds through the existing
-   `Graphics_device::get_native_handles()` Vulkan path, which is already
+   `erhe::graphics::Device::get_native_handles()` Vulkan path, which is already
    platform-clean and does not reach into native window handles.
 3. The editor enters an immersive session and renders one frame to each eye
    swapchain through the existing rendergraph.

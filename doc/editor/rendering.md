@@ -57,7 +57,7 @@ Multiple viewports can exist simultaneously, each with their own shadow node, sc
 
 1. **ID rendering** -- If the viewport is hovered (or a region scan or pick probe is pending), `Id_renderer::render()` draws the id pass the prepare phase prepared for the view (`Id_renderer::prepare`), a unique 32-bit ID per mesh primitive, into a separate FBO. GPU readback with a ring buffer (4 entries for pipeline latency) returns the mesh, primitive index, triangle ID, and depth at the mouse position.
 
-2. **Tool pre-rendering** -- recorded before the node runs, on the main thread in M2 (`Viewport_scene_view::prepare_render`, into the frame slot named by the view's `Viewport_render_state` of the frame): `Debug_renderer::begin_frame()` opens the view's frame slot in the debug renderer's copy of the frame being prepared (one copy per frame in flight, so the render phase of the previous frame keeps drawing its own), `Tools::render_viewport_tools()` submits tool geometry (gizmos, manipulators) using the 6-pass stencil protocol described below, and `Renderable::render()` is called without an encoder for first-pass setup. The node then runs `Debug_renderer::compute()`, which expands the lines recorded for the frame it renders.
+2. **Tool pre-rendering** -- recorded before the node runs, on the main thread in M2 (`Viewport_scene_view::prepare_render`, into the frame slot named by the view's `Viewport_render_state` of the frame): `Debug_renderer::begin_frame()` opens the view's frame slot in the debug renderer's copy of the frame being prepared (one copy per frame in flight, so the render phase of the previous frame keeps drawing its own), `Tools::render_viewport_tools()` has the tools record their lines and labels (gizmos, manipulators; "Tool rendering" below), and `Renderable::render()` is called without an encoder for first-pass setup. The node then runs `Debug_renderer::compute()`, which expands the lines recorded for the frame it renders.
 
 3. **Render pass begins** -- A `Render_command_encoder` is created and an MSAA render pass starts, clearing color, depth, and stencil. The color clears to the scene's Clear Color (Properties > Scene Settings > Background), premultiplied; it shows where the sky is off, and its alpha lets the desktop show through a transparent window (`doc/erhe/window.md` "Window transparency"). The prepare phase copies it into `Viewport_render_state::clear_color`, and `Render_target::set_clear_color()` rebuilds the target only when it changes.
 
@@ -74,7 +74,7 @@ Multiple viewports can exist simultaneously, each with their own shadow node, sc
 `Shadow_render_node` owns a depth texture array (one layer per light) and a `Light_projections` object. With the draw-list gate on, the casters come from the scene's shadow draw lists; with it off (the bucket path), `Shadow_render_node::prepare_casters()` buckets the content layer's casters in the last M2 step into the node's slot for the frame (`Shadow_renderer::prepare`, a `Render_bucket_snapshot` without the pass variant bits). Both paths take the frustum fit bounds from the scene's `Draw_list_scene` slot (`get_shadow_bounds`), so the render phase reads no mesh or node. Its pre-execute hook (before any node of the frame executes) fits the light projections and adds the draw-list passes' culling views (`Shadow_renderer::fit()`, doc/plans/culling.md phase 6a); its execute calls `erhe::scene_renderer::Shadow_renderer::draw()`, which:
 
 - Renders each light into its own array layer via a separate render pass
-- Uses a depth-only shader with `Color_writes_disabled`
+- Uses a depth-only shader with `Color_blend_state::color_writes_disabled`
 - Culls front faces: only back faces write shadow depth, which reduces peter-panning
   for closed meshes. Caveat: open / single-sided meshes do not cast shadows from their
   front side. Mirrored (negative-determinant) casters draw with the front-face-flipped
@@ -91,7 +91,7 @@ The `Composer` holds an ordered list of `Composition_pass` instances. `render_co
 - `Composition_pass::prepare()` (main thread, the last M2 step; `doc/editor/editor.md` "Frame phases and the render thread") evaluates the pass's gating for one scene view - `enabled`, the `is_enabled` predicate, the view's render style, whether edge lines go to `Content_wide_line_renderer`, whether the pass is draw-list eligible, its primitive settings - and, for a pass on the bucket path, has `Forward_renderer::prepare()` bucket its meshes into a `Render_bucket_snapshot` (complete primitive records and draw commands). `Composer::prepare()` fills one `Composition_pass_prepared` per pass into the view's `Composer_frame_slots` slot for the frame.
 - `Composition_pass::render(context, prepared)` (render phase) draws what was prepared: the fullscreen draw, the wide-line draw, the draw-list draw or the snapshot (`Forward_renderer::render(Draw_parameters, Render_bucket_snapshot)`), and records the outcome for `get_composition_passes`. A draw-list pass that drew GPU-generated commands (`Cull_classification::gpu` on a device with draw indirect count) records the entry and culled counts of the retired frame's GPU count readback for the same pass and scene view (frames in flight late; `Composition_pass_stats::draw_list_counts_frame_index` names that frame, MCP `last_draw_list_counts_frame_index`), so they equal the `cpu` counts only on a static frame; the pass's selection is registered with its culling view in `Composer::add_cull_views()` (`doc/erhe/draw_list_renderer.md` Q6 "GPU command generation").
 
-The potentially visible set rule (`doc/editor/pvs.md`, `doc/erhe/draw_list_renderer.md` Q6 "PVS") reaches the viewports through their culling views: `Composer::prepare()` (the prepare phase) computes the PVS query box of a viewport (`Render_context::viewport_scene_view`, content `scene_and_editor_aids`, one view with a perspective camera), the camera position plus and minus the editor setting `pvs_query_margin` (default 0.05 m) per axis, keeps it in the view's `Composer_prepared` and registers it with the scene's draw lists (`Draw_list_scene::register_pvs_view()`, keyed by the scene view, `get_pvs_view_key()`): the change site of the PVS page streaming (`doc/erhe/draw_list_renderer.md` Q6 "PVS resident set and page table"). `Composer::add_cull_views()` (the render phase) gives the view's color culling view that box, and every draw-list pass of the view and its occlusion test pass share that view. The streaming settings `pvs_resident_pages` (default 64) and `pvs_stream_radius_pages` (default 1) are pushed to every scene's draw lists from their change sites (Settings window "PVS Resident Pages" / "PVS Stream Radius" when the edit is done, MCP `set_pvs_streaming`; `App_scenes::set_pvs_streaming_settings()`) and to a scene's at its registration (`App_scenes::register_scene_root()`). An open releases the database's in-memory bits once the scene file holds them (`Pvs_database::release_bits()` in `open_scene_gltf()`): the pages stream from the file; a save onto that file reads them back into memory first (`make_bits_resident()` in `begin_scene_save_gltf()`). Scene image captures, orthographic cameras, previews, thumbnails, the id pass, the shadow passes and the headset register no box. The editor setting `pvs_culling` (default on; Settings window "PVS Culling", MCP `set_pvs_culling`) is carried by the render settings snapshot to `Scene_root::publish_draw_lists()`; the draw lists apply it only while the scene's database is ready. `Scene_root::set_pvs_database()` hands the database to the scene's `Draw_list_scene` (at its next flush), and the draw lists' staleness callback calls `Scene_root::mark_pvs_stale()`; a scene close detaches the database from the draw lists first (`Scene_root::detach_pvs_consumer()` in `Editor::on_close_scene()`, right after the scene leaves the set of open scenes), so the teardown's unregistrations mark nothing stale. A draw-list pass records the rule's tested and culled counts of its view in `Composition_pass_stats` (`pvs_tested_count`, `pvs_culled_count`; MCP `get_composition_passes` `last_pvs_*`, and per viewport in `get_pvs_status` `views`).
+The potentially visible set rule (`doc/editor/pvs.md`, `doc/erhe/draw_list_renderer.md` Q6 "PVS") reaches the viewports through their culling views: `Composer::prepare()` (the prepare phase) computes the PVS query box of a viewport (`Render_context::viewport_scene_view`, content `scene_and_editor_aids`, one view with a perspective camera), the camera position plus and minus the editor setting `pvs_query_margin` (default 0.05 m) per axis, keeps it in the view's `Composer_prepared` and registers it with the scene's draw lists (`Draw_list_scene::register_pvs_view()`, keyed by the scene view, `get_pvs_view_key()`): the change site of the PVS page streaming (`doc/erhe/draw_list_renderer.md` Q6 "PVS resident set and page table"). `Composer::add_cull_views()` (the render phase) gives the view's color culling view that box, and every draw-list pass of the view and its occlusion test pass share that view. The streaming settings `pvs_resident_pages` (default 64) and `pvs_stream_radius_pages` (default 1) are pushed to every scene's draw lists from their change sites (Settings window "PVS Resident Pages" / "PVS Stream Radius" when the edit is done, MCP `set_pvs_streaming`; `App_scenes::set_pvs_streaming_settings()`) and to a scene's at its registration (`App_scenes::register_scene_root()`). The database holds its bits in memory for its whole life (`Pvs_database::get_bits()`), and the pages stream to the GPU from there. Scene image captures, orthographic cameras, previews, thumbnails, the id pass, the shadow passes and the headset register no box. The editor setting `pvs_culling` (default on; Settings window "PVS Culling", MCP `set_pvs_culling`) is carried by the render settings snapshot to `Scene_root::publish_draw_lists()`; the draw lists apply it only while the scene's database is ready. `Scene_root::set_pvs_database()` hands the database to the scene's `Draw_list_scene` (at its next flush), and the draw lists' staleness callback calls `Scene_root::mark_pvs_stale()`; a scene close detaches the database from the draw lists first (`Scene_root::detach_pvs_consumer()` in `Editor::on_close_scene()`, right after the scene leaves the set of open scenes), so the teardown's unregistrations mark nothing stale. A draw-list pass records the rule's tested and culled counts of its view in `Composition_pass_stats` (`pvs_tested_count`, `pvs_culled_count`; MCP `get_composition_passes` `last_pvs_*`, and per viewport in `get_pvs_status` `views`).
 
 The edge-line passes that `Content_wide_line_renderer` draws are fed in M2 too: `Viewport_scene_view::prepare_wide_line_feed` puts the records of their meshes into the same slot (`Composer_prepared::wide_line_feed`), and the render phase queues them (`add_feed`); the edge-line passes' `render()` calls draw them. The ribbon vertex shader expands every queued edge into a 6-vertex quad from the mesh's edge-line vertex buffer, so a frame writes one small view block per record and nothing per edge. The feed (`App_rendering::prepare_wide_line_feed()`) leaves out a mesh whose world box lies outside every view's frustum and has no edge count limit. Viewports and scene image captures prepare in M2 and pass the slot as `Render_context::composer_prepared`; the previews and the headset call `Composition_pass::render_immediate()`, which prepares where it renders.
 
@@ -202,7 +202,7 @@ motivated this fallback is gone -- OpenGL 4.5 + DSA is now the hard minimum.)
 Mirrored (negative-scale) world transforms reverse apparent triangle winding. This is
 handled per bucket, not per pass: `bucket_primitives()` partitions `Render_bucket`s by
 the mesh's `Item_flags::negative_determinant` flag (maintained by
-`Mesh::handle_node_transform_update()`), and each renderer (forward, shadow, ID) asks
+`Mesh::handle_transform_update()`), and each renderer (forward, shadow, ID) asks
 `Base_render_pipeline::get_pipeline_for()` for the front-face-flipped pipeline variant
 when drawing a negative-determinant bucket. The variant is cached alongside the
 non-flipped one because the pipeline variant hash covers the rasterization state. The
@@ -252,7 +252,7 @@ alpha tested, premultiplied for translucent).
 
 ### Edge lines
 
-- Shader: `wide_lines_draw_color`
+- Shader: `content_line_ribbon.vert` with `content_line_after_compute.frag`, drawn by `Content_wide_line_renderer`
 - Depth: test less_or_equal, write enabled
 - Stencil: function=equal 0, test_mask=0x7F, write_mask=0x7F, z_pass_op=incr
 - Blend: premultiplied alpha
@@ -260,7 +260,7 @@ alpha tested, premultiplied for translucent).
 
 ### Hidden lines
 
-- Shader: `wide_lines_draw_color`
+- Shader: as the edge lines
 - Depth: test greater (behind geometry), write disabled
 - Stencil: function=equal 0, test_mask=0xFF, write_mask=0x7F, z_pass_op=incr
 - Blend: constant alpha 0.2 (ghost lines)
@@ -268,7 +268,7 @@ alpha tested, premultiplied for translucent).
 
 ### Selection outline
 
-- Shader: `wide_lines_draw_color` (line topology + geometry-shader expansion when the GS path is enabled, otherwise compute-shader-fed triangle output via `Content_wide_line_renderer`)
+- Shader: as the edge lines
 - Depth: disabled
 - Stencil: function=not_equal 0x80, test_mask=0x80, write_mask=0x80, z_pass_op=replace
 - Blend: premultiplied alpha, alpha-to-coverage
@@ -336,72 +336,37 @@ The sky and the grid run before the masks, so for them bit 7 marks only the sele
 
 ### Bits 0-6 -- per-feature stencil tags
 
-Different rendering features write distinct values into the lower 7 bits to prevent mutual overdraw. Edge line and hidden line passes write via incr from 0, using write_mask=0x7F to preserve the selection bit. Tool rendering writes specific tag values to classify fragments as visible or hidden.
+Different rendering features write distinct values into the lower 7 bits to prevent mutual overdraw. Edge line and hidden line passes write via incr from 0, using write_mask=0x7F to preserve the selection bit. The bone pass writes a tag for its visible and one for its hidden fragments, and `Debug_renderer` writes the `stencil_reference` of each bucket of lines.
 
 ### Stencil values
 
 | Value | Name | Used by |
 | :--- | :--- | :--- |
 | 1 | `s_stencil_edge_lines` | Edge line passes (written by incr from 0) |
-| 2 | `s_stencil_tool_mesh_hidden` | Tool fragments behind scene geometry |
-| 3 | `s_stencil_tool_mesh_visible` | Tool fragments in front of scene geometry |
-| 8 | `s_stencil_line_renderer_grid_minor` | Grid minor lines |
-| 9 | `s_stencil_line_renderer_grid_major` | Grid major lines |
-| 10 | `s_stencil_line_renderer_selection` | Selection highlight lines |
-| 11 | `s_stencil_line_renderer_tools` | Tool debug lines |
+| 4 | `s_stencil_bone_mesh_hidden` | Bone fragments behind scene geometry |
+| 5 | `s_stencil_bone_mesh_visible` | Bone fragments in front of scene geometry |
+| 1 - 7 | `Debug_renderer_config::stencil_reference` | Lines and shapes of tools and overlays: where buckets overlap, the higher reference wins whatever the draw order |
 
-## Tool rendering -- 6-pass stencil protocol
+`Debug_renderer` draws after the composition passes of the render pass, into the same stencil buffer. A line draws only where the stencil holds no higher value, so the tag of a bone also keeps off lines of a lower reference.
 
-Tools (transform gizmos, manipulators) need to render with x-ray visibility: visible parts are drawn opaque, occluded parts are drawn with transparency. This requires a 6-pass protocol using the scene depth buffer and stencil tagging.
+## Tool rendering
 
-All 6 passes render the same tool mesh geometry. They happen before the main render pass starts (in `Tools::render_viewport_tools()`), operating against the scene depth buffer from the previous frame or ID render.
+Tools (transform gizmos, manipulators) draw through `Tool::tool_render()`: each records lines and filled shapes into a `Debug_renderer` bucket (`doc/erhe/renderer.md`) and labels into the `Text_renderer`. A bucket's `Debug_renderer_config` says whether its visible part, its hidden part or both draw. The visible part passes the depth test; the hidden part, behind scene geometry, blends at a dim constant factor, or at full strength in x-ray mode. `stencil_reference` orders the buckets, so the parts of a gizmo cover each other the same way in every frame.
 
-### Pass 1: Tag hidden parts (`tool1_hidden_stencil`)
+## Solid bones -- 6-pass stencil protocol
 
-- Depth test: greater (fragments behind scene geometry pass)
-- Depth write: disabled
-- Stencil: function=always, z_pass_op=replace with value 2
-- Color: writes disabled
-- Effect: fragments of the tool mesh that are behind scene geometry get stencil value 2
+The solid bone meshes are drawn opaque where they are visible and with transparency where scene geometry hides them. One composition pass ("Bone solid (N.V)") carries six pipelines of `Pipeline_renderpasses`, which all draw the same meshes in the main render pass, after the other content passes. Every pass writes the stencil with mask 0x7F, so the selection bit stays.
 
-### Pass 2: Tag visible parts (`tool2_visible_stencil`)
+| Pass | Pipeline | Depth test | Depth write | Stencil | Color |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | `bone1_hidden_stencil` | greater | no | write 4 | no |
+| 2 | `bone2_visible_stencil` | less or equal | no | write 5 | no |
+| 3 | `bone3_depth_clear` | always, at the far plane | yes | - | no |
+| 4 | `bone4_depth` | ordinary | yes | - | no |
+| 5 | `bone5_visible_color` | less or equal | yes | equal 5 | opaque |
+| 6 | `bone6_hidden_color` | less or equal | yes | equal 4 | blended at 0.6 |
 
-- Depth test: less_or_equal (fragments in front of or at scene geometry pass)
-- Depth write: disabled
-- Stencil: function=always, z_pass_op=replace with value 3
-- Color: writes disabled
-- Effect: visible fragments overwrite with stencil value 3 (overrides value 2 where the tool is in front)
-
-### Pass 3: Depth clear (`tool3_depth_clear`)
-
-- Depth test: always
-- Depth write: enabled
-- Viewport depth range: fixed at far plane value (0.0 for reverse-Z, 1.0 for forward)
-- Color: writes disabled
-- Effect: resets depth to far plane everywhere the tool mesh covers, so the next pass can write proper tool depth
-
-### Pass 4: Depth setup (`tool4_depth`)
-
-- Depth test: less (standard)
-- Depth write: enabled
-- Color: writes disabled
-- Effect: writes the tool mesh's actual depth values (against the cleared-to-far background)
-
-### Pass 5: Render visible parts (`tool5_visible_color`)
-
-- Depth test: less_or_equal
-- Stencil: function=equal 3 (only where tagged as visible)
-- Color: writes enabled, blend disabled (opaque)
-- Effect: renders the tool mesh opaque where it was visible against scene geometry
-
-### Pass 6: Render hidden parts (`tool6_hidden_color`)
-
-- Depth test: less_or_equal
-- Stencil: function=equal 2 (only where tagged as hidden)
-- Color: writes enabled, blend with constant alpha 0.6
-- Effect: renders the tool mesh with 60% transparency where it was behind scene geometry
-
-This protocol avoids z-fighting between tool and scene geometry by clearing and re-establishing depth, while the stencil tags ensure each fragment is drawn with the correct opacity.
+Passes 3 and 4 replace the scene depth under the bones by the bones' own depth. The color passes then sort bone against bone, while the stencil tags still say what scene geometry hides.
 
 ## Post-processing
 
@@ -430,7 +395,7 @@ The output is the level 0 of the upsample texture (returned as a texture view if
 
 ## ID renderer
 
-`Id_renderer` renders a unique 32-bit ID per mesh primitive for GPU-based mouse picking. It uses a separate FBO with a 32-bit uint color attachment and a depth texture. The pipeline uses the `id` shader with `depth_test_always` to write IDs for all visible geometry.
+`Id_renderer` renders a unique 32-bit ID per mesh primitive for GPU-based mouse picking. It uses a separate FBO with a 32-bit uint color attachment and a depth texture. The pipeline uses the `id` shader with the ordinary depth test (`depth_test_enabled_stencil_test_disabled`), so the nearest mesh gives the ID of a pixel.
 
 GPU readback uses a ring buffer of 4 transfer entries to handle pipeline latency. The result provides: mesh reference, primitive index within mesh, triangle ID, and depth value at the queried pixel.
 
@@ -451,7 +416,7 @@ The raytrace scene has no raymarched SDF (`doc/editor/geometry_nodes.md` "Viewpo
 | `src/editor/renderers/composer.cpp` | Composer iteration |
 | `src/editor/renderers/composition_pass.cpp` | Single composition pass execution |
 | `src/editor/renderers/id_renderer.cpp` | ID buffer rendering and readback |
-| `src/editor/tools/tools.cpp` | Tool 6-pass stencil pipeline setup |
+| `src/editor/tools/tools.cpp` | The tools, the priority tool, `Tools::render_viewport_tools()` |
 | `src/erhe/scene_renderer/erhe_scene_renderer/forward_renderer.cpp` | Core forward rendering |
 | `src/erhe/scene_renderer/erhe_scene_renderer/shadow_renderer.cpp` | Shadow depth rendering |
 | `src/erhe/graphics/erhe_graphics/state/depth_stencil_state.hpp` | Stencil state types |

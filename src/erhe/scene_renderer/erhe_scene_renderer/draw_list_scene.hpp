@@ -1293,7 +1293,7 @@ public:
     [[nodiscard]] auto get_primitive_record_stride() const -> std::size_t { return m_primitive_record_stride; }
 
     // The material GPU slot one entry's CACHED record was written with
-    // (doc/erhe/draw_list_material_set.md, phase 1). This is what a draw
+    // (doc/erhe/draw_list_material_set.md V3). This is what a draw
     // resolves the material through, and it is not derivable from the mesh:
     // a stale record keeps naming a slot while the Mesh_primitive already
     // names a different material. The regression test for that class of bug

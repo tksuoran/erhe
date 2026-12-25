@@ -77,7 +77,7 @@ world bounds are compared with the scene's too (`bounds_deviation` in the
 summary): a disagreement over a tenth of the diagonal is a gap, the way a
 dropped transform, an unapplied skin or a stray prototype shows up.
 
-Run: 2026-09-13 (1 of them on that date), 146 entries, 3198 s of survey time.
+The survey holds 146 entries, 3198 s of survey time.
 Verdicts: 137 works, 8 works with a gap, 1 fails, 0 crash.
 
 ## Verdicts checked by eye

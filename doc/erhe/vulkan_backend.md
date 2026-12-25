@@ -168,8 +168,7 @@ capped at `INT_MAX` before being stored in signed fields (drivers report
 
 - `texture_heap_path = Texture_heap_path::vulkan_descriptor_indexing`
 - `use_binary_shaders = true`, `glsl_version = 460`
-- `use_compute_shader`, `use_shader_storage_buffers`, `use_clear_texture`,
-  `use_texture_view`, `use_persistent_buffers` all true
+- `use_clear_texture`, `use_texture_view`, `use_persistent_buffers` all true
 - Coordinate conventions: depth range `zero_to_one`, framebuffer origin
   `top_left`, no clip-space Y flip, texture origin `top_left`
 - Depth/stencil resolve modes from

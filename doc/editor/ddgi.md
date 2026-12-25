@@ -247,7 +247,7 @@ the infinite-bounce solution.
 the construction / bind-group / pipeline recipe and the lightmap tick for
 lifecycle:
 
-- Constructed in `editor.cpp`'s `post_processing_task` next to
+- Constructed in the `Post_processing` init step of `editor.cpp` next to
   `Ray_trace_renderer`, held as a `unique_ptr` member, published to
   `App_context` in `fill_app_context()`. A part constructor may not read
   `context.editor_settings` - it is assigned after part construction.

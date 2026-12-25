@@ -531,7 +531,7 @@ vectors, dirty flags, `write/read_parameters` JSON + factory type name
 (`geometry_graph_node_factory.cpp`), ax::NodeEditor window with undoable edits
 through `Operation_stack` (`geometry_graph_window.cpp`), four payload-agnostic
 undo operations (`geometry_graph_operations.cpp`), JSON v1 serialization with
-full validation (`geometry_graph_serialization.cpp`), MCP tool surface
+full validation (`geometry_graph/graph_mesh_serialization.cpp`), MCP tool surface
 (`mcp_server.cpp`). The async shadow-clone evaluation exists because geometry
 ops are expensive; texture-graph evaluation is *string composition* (cheap),
 so that machinery is **not** copied - see decisions below.

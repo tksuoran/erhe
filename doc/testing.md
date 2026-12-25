@@ -8,15 +8,22 @@ instead (`doc/agents/editor_runs.md`).
 
 ## Suites
 
-Several `erhe::*` libraries have gtest suites under `src/erhe/<name>/test/`
-(bfxr, circular_ring_buffer, codegen, dataformat, geometry, gltf, graphics, item, math,
-net, physics, primitive, raytrace, renderer, usd, window), plus `mcp_server_tests` for the editor's
-MCP server, `bfxr_model_tests` (`src/bfxr/test/`), `hextiles_core_tests` (`src/hextiles/core/test/`), `hextiles_net_tests`
+Most `erhe::*` libraries have a gtest suite under `src/erhe/<name>/test/`
+(asset_store, bfxr, circular_ring_buffer, codegen, commands, dataformat, file,
+frame_pacing, geometry, gltf, graph, graphics, hash, item, math, net, physics,
+primitive, property, raytrace, renderer, rendergraph, scene, scene_renderer, sdf,
+task, terrain, texgen, usd, utility, voxel, window). Those of gltf, graphics,
+scene_renderer and voxel have a second suite, `erhe_<name>_gpu_tests`, that needs a
+graphics device; renderer and rendergraph have only that one. The editor has one
+under `src/editor/<directory>/test/` for assets, brushes, game, geometry_graph,
+level, navigation, renderers, rig, texture_graph and transform, and
+`mcp_server_tests` (`src/editor/mcp/test/`) for its MCP server. The programs have
+`bfxr_model_tests` (`src/bfxr/test/`), `hextiles_core_tests` (`src/hextiles/core/test/`), `hextiles_net_tests`
 (`src/hextiles/net/test/`, network games over loopback), `hextiles_play_tests` (`src/hextiles/play/test/`) and `hextiles_agent_tests` (`src/hextiles/agent/test/`). `erhe_usd_tests` additionally needs `-DERHE_USD_LIBRARY=lightusd`,
 and `erhe_physics_tests` needs a backend that simulates
 (`-DERHE_PHYSICS_LIBRARY=jolt`, the default, or `box3d`); a `box3d` tree adds
 that backend's own tests to the suite. Each builds an `erhe_<name>_tests`
-executable, gated behind `-DERHE_BUILD_TESTS=ON` (default OFF). The root
+executable (an `editor_*_tests` one for the editor's), gated behind `-DERHE_BUILD_TESTS=ON` (default OFF). The root
 `CMakeLists.txt` fetches googletest once for all of them; a new test directory
 links `GTest::gtest`, calls `erhe_add_test(<target>)` (`cmake/functions.cmake`)
 and `add_dependencies(erhe_tests <target>)`. `erhe_smoke` (`doc/erhe/smoke.md`)
@@ -675,6 +682,11 @@ binary with `--gtest_filter` past the aborting case, or use a tree with
 `-DERHE_TESTS_PER_CASE=ON` or `-DERHE_GPU_TESTS_PER_PROCESS=ON` (`GPU_MODE=ctest` in
 `scripts/run_graphics_tests_metal.sh` configures one) to get every case's
 result.
+
+`check_source_rules` (`scripts/check_source_rules.py`) is the one ctest entry
+that reads the sources instead of running them: text encoding, banned
+identifiers, paths of one machine, output that bypasses the log. The checks of
+`.clang-tidy` are run by hand on the files of a change; no build runs them.
 
 Pick the set by what the change touches. The full suite is for a change to a
 shared library that the deviceless suites exercise (`erhe::geometry`,

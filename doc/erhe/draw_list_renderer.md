@@ -152,7 +152,7 @@ content fill opaque / translucent, from `app_rendering.cpp` /
 | `SHADOW_FILTER`, `SHADOW_BIAS`, `SHADOW_TECHNIQUE`, `SHADOW_DEPTH_BITS` (color path) | Graphics preset (`app_settings`), identical for every pass | User changes the graphics preset | **Global config** - baked, and recomputed and compared alongside the light partition (R18). The shadow path's distance-technique toggle is the same preset input but is modelled as the R4a sub-variant, not as config |
 | `SHADER_MULTIVIEW_COUNT` | key value 0 when `views.size()==1` (desktop viewports), N when `views.size()==N>=2` (XR) | Per scene view; desktop mirror plus headset can render the same scene in one frame | **View-config axis** - enumerated up front from the same source prewarm uses (`multiview_view_counts`); a draw list caches a resolved variant per enumerated view config; a not-yet-enumerated config seen at draw time resolves lazily once (R19) |
 | `SHADER_DEBUG` | The view's Shader Debug mode (the bone N.V pass has a per-pass override - not covered) | Debug UI | **View axis**, like `OVERDRAW`: `Draw_color_parameters::shader_debug` applies to the lists of `shader_debug_layers` (the editor: content), resolved per (multiview, overdraw, shader debug) with the debug varyings of the list's vertex format (`apply_shader_debug_varyings()`) |
-| Force-enable mask | 0 for content fill; `VARIANT_DEPTH_ONLY` for the selection stencil masks; shadow: `VARIANT_DEPTH_ONLY` (directional / spot), `+ VARIANT_SHADOW_DISTANCE` when the distance technique is active, `VARIANT_SHADOW_CUBE` for point-light cube faces (on a cull_none base pipeline); other masks (`SOLID_WIREFRAME`, `EDGE_LINES_CORNER_CAP`, `VARIANT_BRUSH_PREVIEW`) belong to passes that are not covered | Light type per shadow pass; graphics preset; pass definition | **Baked as sub-variant axes**: shadow {depth-only, depth-only+distance, cube} - resolved per shadow list, selected by the caller per shadow pass; color {standard, depth-only} (the depth-only color sub-variant) - resolved per color list, selected by the caller per color pass |
+| Force-enable mask | 0 for content fill; `VARIANT_DEPTH_ONLY` for the selection stencil masks; shadow: `VARIANT_DEPTH_ONLY` (directional / spot), `+ VARIANT_SHADOW_DISTANCE` when the distance technique is active, `VARIANT_SHADOW_CUBE` for point-light cube faces (on a cull_none base pipeline); other masks (`SOLID_WIREFRAME`, `VARIANT_BRUSH_PREVIEW`) belong to passes that are not covered | Light type per shadow pass; graphics preset; pass definition | **Baked as sub-variant axes**: shadow {depth-only, depth-only+distance, cube} - resolved per shadow list, selected by the caller per shadow pass; color {standard, depth-only} (the depth-only color sub-variant) - resolved per color list, selected by the caller per color pass |
 | Force-disable mask | Always 0 in the editor | - | **Fixed to 0** |
 | `Blending_mode_policy` | `opaque_primitives_only` / `alpha_tested_primitives_only` / `translucent_primitives_only` for fill passes; opaque-only for shadow | Static per pass | **Already baked** - this is the draw list's blending classification (R7) |
 | `Item_filter` | Selected / not-selected / visible splits | Selection and visibility change constantly | Not a shader input - see Q1 / Q2 |
@@ -827,7 +827,7 @@ Drawing:
   transform (`world_from_node()` determinant), not from the mesh's
   `Item_flags::negative_determinant` bit: the mesh's own parenting calls
   `handle_item_host_update` (and thus `register_mesh`) *before*
-  `handle_node_transform_update` (which sets the flag), so a mesh attached
+  `handle_transform_update` (which sets the flag), so a mesh attached
   under a mirrored parent would otherwise register with the flag clear and flip
   one call later. When the sign changes on a registered object,
   `flush_pending()` sees the observed bit differ from the registered value and
@@ -1812,11 +1812,11 @@ registration and unregistration, primitives changed (from
 `Mesh::update_rt_primitives` and `clear_primitives`), flags changed (from
 `Mesh::handle_flag_bits_update`), material changed (from
 `Mesh::set_primitive_material`), transform changed (from
-`Mesh::handle_node_transform_update`) and primitive data changed (from
+`Mesh::handle_transform_update`) and primitive data changed (from
 `Mesh::set_primitive_lightmap_uv_scale_offset`).
 
 **Threading contract (mandatory).** `Mesh::update_rt_primitives()` and
-`Mesh::handle_node_transform_update()` - and thus the hooks above - run on
+`Mesh::handle_transform_update()` - and thus the hooks above - run on
 `tf::Executor` worker threads (deferred finalize of
 `Async_raytrace_kickoff_operation`, under `item_host_mutex`), while the draws
 run on the editor's render thread (R, `doc/editor/editor.md` "Frame phases and
@@ -1904,8 +1904,8 @@ the effective scene root has a non-null `Draw_list_scene` (R1b);
 `primitive_mode == polygon_fill`; the pass has no `shader_debug_override`
 (the view's mode is passed as `Render_parameters::shader_debug`);
 `shader_stages_override` is null; the shader-key force-enable and
-force-disable masks are zero; and the blending-mode policy maps to a
-`Blending_selection`. A pass with `Composition_pass_output::depth_stencil`
+force-disable masks are zero; and the blending-mode policy maps to
+blending classes of the draw lists. A pass with `Composition_pass_output::depth_stencil`
 (the selection stencil masks) routes like any other: it draws the depth-only
 color sub-variant (`Render_parameters::sub_variant`) with no shader debug
 mode and no overdraw counting, and on the bucket path the same pass forces

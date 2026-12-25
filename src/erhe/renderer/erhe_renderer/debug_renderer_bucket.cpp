@@ -110,7 +110,7 @@ auto Debug_renderer_bucket::Debug_renderer_bucket::make_pipeline(const Pass_kind
     // selected mesh. It is not part of the debug renderer's own layering --
     // the write mask has always excluded it -- so the test must exclude it
     // too. The hidden pass used to test with 0xff, which made the comparison
-    // stencil_reference (2..11) > 128 fail for every fragment inside a
+    // stencil_reference (1..7) > 128 fail for every fragment inside a
     // selected mesh: hidden debug lines (skin bones in particular) vanished
     // exactly over the selected object and nowhere else.
     constexpr unsigned int stencil_mask = 0b01111111u;
