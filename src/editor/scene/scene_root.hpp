@@ -734,10 +734,9 @@ public:
     // not carry").
     void apply_variant_selections(App_context& context);
 
-    // Persistent scene identity (Scene_settings::scene_id, saved with the
-    // scene): creation timestamp + random suffix, generated lazily here for
-    // scenes that lack one (from-scratch scenes and pre-scene_id files
-    // alike - no back-compat kept). Side data (the lightmap tile set
+    // Persistent scene identity (Scene_settings::scene_id, written by every
+    // scene save): creation timestamp + random suffix, generated here for
+    // scenes that lack one. Side data (the lightmap tile set
     // manifest) is stamped with it and rejected on mismatch, so a scratch
     // scene never adopts another scene's untitled.lightmap set.
     [[nodiscard]] auto get_scene_id() -> const std::string&;

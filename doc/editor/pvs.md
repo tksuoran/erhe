@@ -118,7 +118,7 @@ viewpoints is not conservative; it stays the verification oracle (the
   (`<scene>.lightmap/`) is for the large, partially baked lightmap tiles.
   The header records the scene's stored `scene_id` (empty for a scene that
   has none); the open compares it with the Scene item's stored id and logs
-  a warning on a mismatch, applying the database either way.
+  a warning when the header has another id, applying the database either way.
 - D2 Bake region. A box and a cell size in the scene's export settings
   (`Scene_settings` `export_settings`: `pvs_region_min`, `pvs_region_max`,
   `pvs_cell_size`, saved through `ERHE_scene`, also shown in the scene's

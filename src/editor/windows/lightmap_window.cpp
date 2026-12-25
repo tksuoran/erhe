@@ -86,7 +86,16 @@ namespace {
     // (unsaved scenes share the untitled.lightmap directory).
     const std::shared_ptr<Scene_root> scene_root = context.selection->get_active_scene_root();
     if (scene_root) {
+        // The file of an opened scene without an id (an imported or old one) gets it with the next save.
+        const bool file_has_no_id = !scene_root->get_source_path().empty() && scene_root->get_scene_settings().scene_id.empty();
         manifest->scene_id = scene_root->get_scene_id();
+        if (file_has_no_id && (context.lightmap_report != nullptr)) {
+            context.lightmap_report->add_warning(
+                Lightmap_report::Stage::persist,
+                "manifest.json",
+                "the scene file has no scene id yet - save the scene, or it will not use these tiles when it is opened again"
+            );
+        }
     }
     manifest->bake_hash        = (context.lightmap_baker != nullptr)
         ? context.lightmap_baker->get_bake_parameters_hash()

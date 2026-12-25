@@ -1030,11 +1030,6 @@ auto get_terrain_container_name(const std::filesystem::path& container) -> std::
     return erhe::file::to_string(container.filename());
 }
 
-auto has_terrains_to_store(const Scene_root& scene_root) -> bool
-{
-    return !scene_root.get_terrain_system().get_terrains().empty();
-}
-
 auto begin_terrain_store(Scene_root& scene_root, const std::filesystem::path& scene_path, Terrain_store_result& out_result) -> std::unique_ptr<Terrain_store_snapshot>
 {
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
