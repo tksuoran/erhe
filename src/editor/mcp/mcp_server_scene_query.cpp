@@ -4177,8 +4177,10 @@ auto Mcp_server::query_frame_pacing_frames(const json& args) -> std::string
 
     const std::int64_t latest = window->get_capture_latest_frame_id();
     const std::int64_t count  = std::clamp<std::int64_t>(get_integer(args, "count", 120), 1, 2000);
-    std::int64_t first = get_integer(args, "first_frame_id", latest - count + 1);
-    first = std::max(first, window->get_capture_first_frame_id());
+    // Held to the capture and the frame after it, so that the last id cannot overflow.
+    const std::int64_t first = std::clamp(
+        get_integer(args, "first_frame_id", latest - count + 1, std::int64_t{0}), window->get_capture_first_frame_id(), latest + 1
+    );
     const std::int64_t last = std::min(latest, first + count - 1);
 
     json frames = json::array();

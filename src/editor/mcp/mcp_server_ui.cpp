@@ -2074,7 +2074,7 @@ public:
 ) -> bool
 {
     out_selector.has_id = args.contains("id") && args.at("id").is_number_integer();
-    out_selector.id     = out_selector.has_id ? args.at("id").get<ImGuiID>() : 0;
+    out_selector.id     = out_selector.has_id ? get_integer(args, "id", ImGuiID{0}) : 0;
     out_selector.label  = args.value("label", std::string{});
     if (!out_selector.has_id && out_selector.label.empty()) {
         out_error = "label (or id) is required";
@@ -2082,7 +2082,7 @@ public:
     }
     out_selector.window       = args.value("window", std::string{});
     out_selector.has_index    = args.contains("index");
-    out_selector.index        = get_integer(args, "index", 0);
+    out_selector.index        = get_integer(args, "index", 0, 0);
     out_selector.visible_only = args.value("visible_only", true);
     return true;
 }
