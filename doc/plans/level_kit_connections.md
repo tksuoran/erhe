@@ -78,7 +78,10 @@ The user's rulings (2026-11-19):
   clamp."): a shape's declared parameter ranges are where the UI's drags run,
   not limits. A float parameter takes any finite value of its range's sign
   (`Kit_parameter_values::validate()`); integer ranges stay limits; a flowed
-  value a shape still refuses is clamped to the declared range.
+  value a shape still refuses is clamped to the declared range. Amended
+  2026-12-25 ("good for now"): a float value is held within 100 times its
+  declared range (`limit_kit_value()`), since a shape cannot be made of a
+  value without a bound.
 - L24 (2026-11-19, the user: "Existing fit - at least the code which does it
   with scaling - should be removed, and replaced with setting length
   property; we might need a more generic child.length property (instead of
