@@ -330,7 +330,7 @@ auto Mcp_server::action_select_mesh_components(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::shared_ptr<erhe::scene::Mesh>        mesh;
     std::shared_ptr<erhe::geometry::Geometry> geometry;
     if (!resolve_mesh_geometry(node, primitive_index, mesh, geometry)) {
@@ -366,7 +366,7 @@ auto Mcp_server::action_select_mesh_components(const json& args) -> std::string
 
     if (args.contains("vertices") && args["vertices"].is_array()) {
         for (const auto& v : args["vertices"]) {
-            const GEO::index_t vertex = v.get<GEO::index_t>();
+            const GEO::index_t vertex = to_integer<GEO::index_t>(v, "vertices");
             if (vertex >= vertex_count) {
                 return make_error_content("Vertex index out of range: " + std::to_string(vertex) + " >= " + std::to_string(vertex_count));
             }
@@ -378,8 +378,8 @@ auto Mcp_server::action_select_mesh_components(const json& args) -> std::string
             if (!e.is_array() || (e.size() != 2)) {
                 return make_error_content("Each edge must be a [v0, v1] vertex-index pair");
             }
-            const GEO::index_t v0 = e[0].get<GEO::index_t>();
-            const GEO::index_t v1 = e[1].get<GEO::index_t>();
+            const GEO::index_t v0 = to_integer<GEO::index_t>(e[0], "edges");
+            const GEO::index_t v1 = to_integer<GEO::index_t>(e[1], "edges");
             if ((v0 >= vertex_count) || (v1 >= vertex_count)) {
                 return make_error_content("Edge vertex index out of range (vertex_count " + std::to_string(vertex_count) + ")");
             }
@@ -388,7 +388,7 @@ auto Mcp_server::action_select_mesh_components(const json& args) -> std::string
     }
     if (args.contains("facets") && args["facets"].is_array()) {
         for (const auto& f : args["facets"]) {
-            const GEO::index_t facet = f.get<GEO::index_t>();
+            const GEO::index_t facet = to_integer<GEO::index_t>(f, "facets");
             if (facet >= facet_count) {
                 return make_error_content("Facet index out of range: " + std::to_string(facet) + " >= " + std::to_string(facet_count));
             }
@@ -398,7 +398,7 @@ auto Mcp_server::action_select_mesh_components(const json& args) -> std::string
     if (args.contains("corners") && args["corners"].is_array()) {
         const GEO::index_t corner_count = geo_mesh.facet_corners.nb();
         for (const auto& c : args["corners"]) {
-            const GEO::index_t corner = c.get<GEO::index_t>();
+            const GEO::index_t corner = to_integer<GEO::index_t>(c, "corners");
             if (corner >= corner_count) {
                 return make_error_content("Corner index out of range: " + std::to_string(corner) + " >= " + std::to_string(corner_count));
             }
@@ -580,7 +580,7 @@ auto Mcp_server::action_select_linked_mesh_components(const json& args) -> std::
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::vector<Mesh_component_target> targets;
     append_mesh_component_targets(erhe::scene::get_mesh(node.get()), targets);
     const Mesh_component_target* target = nullptr;
@@ -599,7 +599,7 @@ auto Mcp_server::action_select_linked_mesh_components(const json& args) -> std::
     const GEO::index_t vertex_count = target->geometry->get_mesh().vertices.nb();
     std::vector<GEO::index_t> seed_vertices;
     for (const json& v : args["vertices"]) {
-        const GEO::index_t vertex = v.get<GEO::index_t>();
+        const GEO::index_t vertex = to_integer<GEO::index_t>(v, "vertices");
         if (vertex >= vertex_count) {
             return make_error_content("Vertex index out of range: " + std::to_string(vertex) + " >= " + std::to_string(vertex_count));
         }
@@ -657,7 +657,7 @@ auto Mcp_server::action_select_mesh_loop(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::vector<Mesh_component_target> targets;
     append_mesh_component_targets(erhe::scene::get_mesh(node.get()), targets);
     const Mesh_component_target* target = nullptr;
@@ -673,8 +673,8 @@ auto Mcp_server::action_select_mesh_loop(const json& args) -> std::string
     if (!args.contains("edge") || !args["edge"].is_array() || (args["edge"].size() != 2)) {
         return make_error_content("edge (a [v0, v1] vertex-index pair) is required");
     }
-    const GEO::index_t v0 = args["edge"][0].get<GEO::index_t>();
-    const GEO::index_t v1 = args["edge"][1].get<GEO::index_t>();
+    const GEO::index_t v0 = to_integer<GEO::index_t>(args["edge"][0], "edge");
+    const GEO::index_t v1 = to_integer<GEO::index_t>(args["edge"][1], "edge");
     const erhe::geometry::Geometry& geometry     = *target->geometry;
     const GEO::index_t              vertex_count = geometry.get_mesh().vertices.nb();
     if ((v0 >= vertex_count) || (v1 >= vertex_count) || (v0 == v1)) {
@@ -812,7 +812,7 @@ auto Mcp_server::query_mesh_geometry_info(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::shared_ptr<erhe::scene::Mesh>        mesh;
     std::shared_ptr<erhe::geometry::Geometry> geometry;
     if (!resolve_mesh_geometry(node, primitive_index, mesh, geometry)) {
@@ -856,7 +856,7 @@ auto Mcp_server::query_mesh_attribute_values(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::shared_ptr<erhe::scene::Mesh>        mesh;
     std::shared_ptr<erhe::geometry::Geometry> geometry;
     if (!resolve_mesh_geometry(node, primitive_index, mesh, geometry)) {
@@ -890,7 +890,7 @@ auto Mcp_server::query_mesh_attribute_values(const json& args) -> std::string
 
     json elements = json::array();
     for (const auto& idx_j : args["indices"]) {
-        const GEO::index_t idx = idx_j.get<GEO::index_t>();
+        const GEO::index_t idx = to_integer<GEO::index_t>(idx_j, "indices");
         json elem;
         elem["index"] = idx;
         json attrs = json::object();
@@ -975,7 +975,7 @@ auto Mcp_server::action_set_mesh_attribute_values(const json& args) -> std::stri
     if (!mesh) {
         return make_error_content("Node has no mesh: " + node->get_name());
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     const std::string attribute       = args.value("attribute", "");
     if (attribute.empty()) {
         return make_error_content("attribute is required (a Mesh_attributes member name such as corner_color_0, or position)");
@@ -985,7 +985,7 @@ auto Mcp_server::action_set_mesh_attribute_values(const json& args) -> std::stri
     }
     std::vector<GEO::index_t> elements;
     for (const json& element : args["elements"]) {
-        elements.push_back(element.get<GEO::index_t>());
+        elements.push_back(to_integer<GEO::index_t>(element, "elements"));
     }
 
     // One value for all elements (value), one per element (values), or clear.
@@ -1192,7 +1192,7 @@ auto Mcp_server::query_mesh_corner_frames(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::shared_ptr<erhe::scene::Mesh>        mesh;
     std::shared_ptr<erhe::geometry::Geometry> geometry;
     if (!resolve_mesh_geometry(node, primitive_index, mesh, geometry)) {
@@ -1254,7 +1254,7 @@ auto Mcp_server::action_set_mesh_corner_frames(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::shared_ptr<erhe::scene::Mesh>        mesh;
     std::shared_ptr<erhe::geometry::Geometry> geometry;
     if (!resolve_mesh_geometry(node, primitive_index, mesh, geometry)) {
@@ -1398,7 +1398,7 @@ auto Mcp_server::action_paint_vertex_channel(const json& args) -> std::string
         centers.emplace_back(center[0].get<float>(), center[1].get<float>(), center[2].get<float>());
     }
 
-    const std::size_t    primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t    primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     Channel_paint_stroke stroke{m_context};
     const std::optional<std::string> refusal = stroke.begin(mesh, primitive_index, settings);
     if (refusal.has_value()) {
@@ -1506,7 +1506,7 @@ auto Mcp_server::action_set_edge_sharpness(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::shared_ptr<erhe::scene::Mesh>        mesh;
     std::shared_ptr<erhe::geometry::Geometry> geometry;
     if (!resolve_mesh_geometry(node, primitive_index, mesh, geometry)) {
@@ -1556,8 +1556,8 @@ auto Mcp_server::action_set_edge_sharpness(const json& args) -> std::string
             if (!e.is_array() || (e.size() != 2)) {
                 return make_error_content("Each edge must be a [v0, v1] vertex-index pair");
             }
-            const GEO::index_t v0 = e[0].get<GEO::index_t>();
-            const GEO::index_t v1 = e[1].get<GEO::index_t>();
+            const GEO::index_t v0 = to_integer<GEO::index_t>(e[0], "edges");
+            const GEO::index_t v1 = to_integer<GEO::index_t>(e[1], "edges");
             if ((v0 >= vertex_count) || (v1 >= vertex_count)) {
                 return make_error_content("Edge vertex index out of range (vertex_count " + std::to_string(vertex_count) + ")");
             }
@@ -1716,7 +1716,7 @@ auto Mcp_server::run_geometry_op_with_target(const json& args, const std::functi
             if (!id_val.is_number_unsigned() && !id_val.is_number_integer()) {
                 return "node_ids entries must be integers";
             }
-            target_ids.insert(id_val.get<std::size_t>());
+            target_ids.insert(to_integer<std::size_t>(id_val, "node_ids"));
         }
         targets = find_items_by_ids(*sr, target_ids);
         if (targets.size() != target_ids.size()) {
@@ -1872,7 +1872,7 @@ auto Mcp_server::action_csg(const json& args) -> std::string
             if (!id_value.is_number_unsigned() && !id_value.is_number_integer()) {
                 return make_error_content("tool_node_ids entries must be integers");
             }
-            json lookup = {{"tool_node_id", id_value.get<std::size_t>()}};
+            json lookup = {{"tool_node_id", to_integer<std::size_t>(id_value, "tool_node_ids")}};
             const std::shared_ptr<erhe::scene::Node> tool_node = find_node_in_scene(*sr, lookup, "tool_node_id", "tool_node_name");
             if (!tool_node) {
                 return make_error_content("Tool node not found: " + id_value.dump());
@@ -2052,7 +2052,7 @@ auto Mcp_server::action_project_texcoords(const json& args) -> std::string
     else {
         return make_error_content("Unknown projection: " + projection + " (planar|cylindrical|spherical)");
     }
-    parameters.axis = std::clamp(args.value("axis", 2), 0, 2);
+    parameters.axis = std::clamp(get_integer(args, "axis", 2), 0, 2);
     const json scale_json = args.value("scale", json::array({1.0f, 1.0f}));
     const json offset_json = args.value("offset", json::array({0.0f, 0.0f}));
     if ((!scale_json.is_array()) || (scale_json.size() != 2) || (!offset_json.is_array()) || (offset_json.size() != 2)) {
@@ -2284,7 +2284,7 @@ auto Mcp_server::action_subdivide_mesh_edges(const json& args) -> std::string
     // Explicit-state rule (doc/agents/mcp_api_guidelines.md): the option
     // defaults are the library defaults, never the Operations window's widgets.
     erhe::geometry::operation::Subdivide_edges_options options{};
-    options.cuts       = args.value("cuts",       options.cuts);
+    options.cuts       = get_integer(args, "cuts",       options.cuts);
     options.smoothness = args.value("smoothness", options.smoothness);
     options.only_quads = args.value("only_quads", options.only_quads);
     if ((options.cuts < 1) || (options.cuts > 500)) {
@@ -2330,10 +2330,10 @@ auto Mcp_server::action_generate_texture_coordinates(const json& args) -> std::s
     if (m_context.operations == nullptr) {
         return make_error_content("Operations not available");
     }
-    const std::size_t texcoord_slot   = args.value("texcoord_slot", std::size_t{0});
+    const std::size_t texcoord_slot   = get_integer(args, "texcoord_slot", std::size_t{0});
     const float       hard_angles_deg = args.value("hard_angles_deg", 45.0f);
-    const int         parameterizer   = args.value("parameterizer", 3);
-    const int         packer          = args.value("packer", 2);
+    const int         parameterizer   = get_integer(args, "parameterizer", 3);
+    const int         packer          = get_integer(args, "packer", 2);
     const std::string refusal = m_context.operations->run_reporting_refusal([&]() {
         m_context.operations->make_atlas(texcoord_slot, hard_angles_deg, parameterizer, packer);
     });
@@ -2562,7 +2562,7 @@ auto Mcp_server::action_loop_cut_mesh(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::vector<Mesh_component_target> targets;
     append_mesh_component_targets(erhe::scene::get_mesh(node.get()), targets);
     const Mesh_component_target* target = nullptr;
@@ -2578,13 +2578,13 @@ auto Mcp_server::action_loop_cut_mesh(const json& args) -> std::string
     if (!args.contains("edge") || !args["edge"].is_array() || (args["edge"].size() != 2)) {
         return make_error_content("edge (a [v0, v1] vertex-index pair) is required");
     }
-    const GEO::index_t v0           = args["edge"][0].get<GEO::index_t>();
-    const GEO::index_t v1           = args["edge"][1].get<GEO::index_t>();
+    const GEO::index_t v0           = to_integer<GEO::index_t>(args["edge"][0], "edge");
+    const GEO::index_t v1           = to_integer<GEO::index_t>(args["edge"][1], "edge");
     const GEO::index_t vertex_count = target->geometry->get_mesh().vertices.nb();
     if ((v0 >= vertex_count) || (v1 >= vertex_count) || (v0 == v1)) {
         return make_error_content("edge vertices must be two distinct indices below vertex_count " + std::to_string(vertex_count));
     }
-    const int cuts = args.value("cuts", 1);
+    const int cuts = get_integer(args, "cuts", 1);
     if ((cuts < 1) || (cuts > 500)) {
         return make_error_content("cuts must be in [1, 500]");
     }
@@ -2649,7 +2649,7 @@ auto Mcp_server::action_knife_cut_mesh(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::vector<Mesh_component_target> targets;
     append_mesh_component_targets(erhe::scene::get_mesh(node.get()), targets);
     const Mesh_component_target* target = nullptr;
@@ -2692,7 +2692,7 @@ auto Mcp_server::action_knife_cut_mesh(const json& args) -> std::string
             return make_error_content(prefix + "position must be [x, y, z]");
         }
         if (snap == "vertex") {
-            const GEO::index_t vertex = entry.value("vertex", GEO::NO_INDEX);
+            const GEO::index_t vertex = get_integer(entry, "vertex", GEO::NO_INDEX);
             if (vertex >= vertex_count) {
                 return make_error_content(prefix + "vertex must be below vertex_count " + std::to_string(vertex_count));
             }
@@ -2705,8 +2705,8 @@ auto Mcp_server::action_knife_cut_mesh(const json& args) -> std::string
             if (!entry.contains("edge") || !entry["edge"].is_array() || (entry["edge"].size() != 2)) {
                 return make_error_content(prefix + "edge (a [v0, v1] vertex-index pair) is required for an edge point");
             }
-            const GEO::index_t v0 = entry["edge"][0].get<GEO::index_t>();
-            const GEO::index_t v1 = entry["edge"][1].get<GEO::index_t>();
+            const GEO::index_t v0 = to_integer<GEO::index_t>(entry["edge"][0], "edge");
+            const GEO::index_t v1 = to_integer<GEO::index_t>(entry["edge"][1], "edge");
             if ((v0 >= vertex_count) || (v1 >= vertex_count) || (v0 == v1) || (geometry.get_edge(v0, v1) == GEO::NO_EDGE)) {
                 return make_error_content(prefix + "(" + std::to_string(v0) + ", " + std::to_string(v1) + ") is not an edge");
             }
@@ -2717,7 +2717,7 @@ auto Mcp_server::action_knife_cut_mesh(const json& args) -> std::string
                 position = 0.5f * (vertex_position(v0) + vertex_position(v1));
             }
         } else if (snap == "facet") {
-            const GEO::index_t facet = entry.value("facet", GEO::NO_INDEX);
+            const GEO::index_t facet = get_integer(entry, "facet", GEO::NO_INDEX);
             if (facet >= geo_mesh.facets.nb()) {
                 return make_error_content(prefix + "facet must be below facet_count " + std::to_string(geo_mesh.facets.nb()));
             }
@@ -2868,7 +2868,7 @@ auto Mcp_server::action_bevel_mesh_edges(const json& args) -> std::string
     erhe::geometry::operation::Bevel_edges_options options{};
     options.amount     = args.value("amount",     options.amount);
     options.loop_slide = args.value("loop_slide", options.loop_slide);
-    options.segments   = args.value("segments",   options.segments);
+    options.segments   = get_integer(args, "segments",   options.segments);
     options.profile    = args.value("profile",    options.profile);
     if ((options.segments < 1) || (options.segments > 1000)) {
         return make_error_content("bevel_mesh_edges: segments must be 1 .. 1000");
@@ -3007,7 +3007,7 @@ auto Mcp_server::query_mesh_buffer_info(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     const std::string variant_name    = args.value("variant", "original");
     erhe::primitive::Mesh_variant variant{erhe::primitive::Mesh_variant::original};
     if (!parse_mesh_variant(variant_name, variant)) {
@@ -3106,7 +3106,7 @@ auto Mcp_server::query_mesh_buffer_data(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     const std::string variant_name    = args.value("variant", "original");
     erhe::primitive::Mesh_variant variant{erhe::primitive::Mesh_variant::original};
     if (!parse_mesh_variant(variant_name, variant)) {
@@ -3133,7 +3133,7 @@ auto Mcp_server::query_mesh_buffer_data(const json& args) -> std::string
         return make_error_content("Mesh_memory or graphics device is not available");
     }
 
-    const std::size_t                    stream_index = args.value("stream", std::size_t{0});
+    const std::size_t                    stream_index = get_integer(args, "stream", std::size_t{0});
     erhe::graphics::Buffer*              source_buffer{nullptr};
     const erhe::primitive::Buffer_range* range        {nullptr};
     if (has_streams) {
@@ -3167,12 +3167,12 @@ auto Mcp_server::query_mesh_buffer_data(const json& args) -> std::string
     // carries every byte as text.
     constexpr std::size_t max_element_count = 4096;
     constexpr std::size_t max_byte_count    = 256 * 1024;
-    const std::size_t first_element = args.value("first_element", std::size_t{0});
+    const std::size_t first_element = get_integer(args, "first_element", std::size_t{0});
     if (first_element >= range->count) {
         return make_error_content("first_element out of range (range has " + std::to_string(range->count) + " elements)");
     }
     const std::size_t available = range->count - first_element;
-    const std::size_t requested = args.value("element_count", std::min(available, max_element_count));
+    const std::size_t requested = get_integer(args, "element_count", std::min(available, max_element_count));
     if (requested == 0) {
         return make_error_content("element_count must be greater than zero");
     }
@@ -3328,7 +3328,7 @@ auto Mcp_server::action_bridge_mesh_loops(const json& args) -> std::string
     options.merge        = args.value("merge",        options.merge);
     options.merge_factor = args.value("merge_factor", options.merge_factor);
     options.twist_offset = args.value("twist_offset", options.twist_offset);
-    options.cuts         = args.value("cuts",         options.cuts);
+    options.cuts         = get_integer(args, "cuts",         options.cuts);
     if ((options.merge_factor < 0.0f) || (options.merge_factor > 1.0f)) {
         return make_error_content("merge_factor must be in [0, 1]");
     }
@@ -3414,7 +3414,7 @@ auto Mcp_server::action_smooth_mesh_vertices(const json& args) -> std::string
     }
     erhe::geometry::operation::Smooth_vertices_options options{};
     options.factor = args.value("factor", options.factor);
-    options.repeat = args.value("repeat", options.repeat);
+    options.repeat = get_integer(args, "repeat", options.repeat);
     if ((options.factor < 0.0f) || (options.factor > 1.0f)) {
         return make_error_content("factor must be in [0, 1]");
     }
@@ -3547,7 +3547,7 @@ auto Mcp_server::query_mesh_weld_state(const json& args) -> std::string
     if (!node) {
         return make_error_content("Node not found (give node_id or node_name)");
     }
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
     std::shared_ptr<erhe::scene::Mesh>        mesh;
     std::shared_ptr<erhe::geometry::Geometry> geometry;
     if (!resolve_mesh_geometry(node, primitive_index, mesh, geometry)) {
@@ -3795,7 +3795,7 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
         result["ring"]["dragged"]   = gizmo_tool.is_dragging();
         result["ring"]["angle"]     = glm::degrees(gizmo_tool.get_turn_angle());
     }
-    const std::size_t gizmo_limit = args.value("gizmo_limit", std::size_t{0});
+    const std::size_t gizmo_limit = get_integer(args, "gizmo_limit", std::size_t{0});
     if (gizmo_limit > 0) {
         const std::optional<Frame_gizmo_view> gizmo_view = (pointer_view != nullptr) ? make_frame_gizmo_view(m_context, *pointer_view) : std::nullopt;
         if (!gizmo_view.has_value()) {
@@ -3832,7 +3832,7 @@ auto Mcp_server::query_mesh_frame_vectors(const json& args) -> std::string
         }
         result["gizmos"] = std::move(entries);
     }
-    const std::size_t vector_limit = args.value("vector_limit", std::size_t{0});
+    const std::size_t vector_limit = get_integer(args, "vector_limit", std::size_t{0});
     if (vector_limit > 0) {
         const Viewport_scene_view* const view = pointer_view;
         if (view == nullptr) {

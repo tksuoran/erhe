@@ -552,7 +552,7 @@ auto Mcp_server::query_navigation_summary(const json& args) -> std::string
     if (args.contains("max_islands") && !args.at("max_islands").is_number_unsigned()) {
         return make_error_content("'max_islands' must be a non-negative integer");
     }
-    const std::size_t max_islands = args.value("max_islands", std::size_t{32});
+    const std::size_t max_islands = get_integer(args, "max_islands", std::size_t{32});
     const Scene_navigation&                navigation = scene_root->get_navigation();
     const std::shared_ptr<Navigation_mesh> mesh       = navigation.get_mesh();
     if (!mesh) {
@@ -723,7 +723,7 @@ auto Mcp_server::query_navigation_mesh(const json& args) -> std::string
         return make_error_content("'max_polygons' must be a non-negative integer");
     }
     const bool        reachable_only = args.value("reachable_only", false);
-    const std::size_t max_polygons   = args.value("max_polygons", std::size_t{1000});
+    const std::size_t max_polygons   = get_integer(args, "max_polygons", std::size_t{1000});
     const std::shared_ptr<Navigation_mesh> mesh = scene_root->get_navigation().get_mesh();
     if (!mesh) {
         return make_json_content(json{{"scene_name", scene_root->get_name()}, {"available", false}}).dump();

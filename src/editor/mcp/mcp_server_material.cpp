@@ -230,7 +230,7 @@ public:
 ) -> bool
 {
     if (ref.is_number_integer() || ref.is_number_unsigned()) {
-        const std::size_t target_id = ref.get<std::size_t>();
+        const std::size_t target_id = to_integer<std::size_t>(ref, "texture");
         for (const auto& tex : tex_list) {
             if (tex->get_id() == target_id) {
                 out_texture = tex;
@@ -779,7 +779,7 @@ auto Mcp_server::action_edit_material(const json& args) -> std::string
 
     const std::string scene_name    = args.value("scene_name", "");
     const std::string material_name = args.value("material_name", "");
-    const std::size_t material_id   = args.value("material_id", std::size_t{0});
+    const std::size_t material_id   = get_integer(args, "material_id", std::size_t{0});
 
     std::shared_ptr<erhe::primitive::Material> material;
     std::shared_ptr<Content_library>           library;
@@ -1015,7 +1015,7 @@ auto Mcp_server::action_create_material(const json& args) -> std::string
 auto Mcp_server::action_assign_mesh_material(const json& args) -> std::string
 {
     const std::string scene_name      = args.value("scene_name", "");
-    const std::size_t primitive_index = args.value("primitive_index", std::size_t{0});
+    const std::size_t primitive_index = get_integer(args, "primitive_index", std::size_t{0});
 
     Scene_root* const scene_root = find_scene(scene_name);
     if (scene_root == nullptr) {
@@ -1045,7 +1045,7 @@ auto Mcp_server::action_assign_mesh_material(const json& args) -> std::string
     // scene's library and the asset manager (cross-scene assignment is a real
     // gesture - dragging one scene's material onto another scene's mesh), the
     // name path looks in the target scene's own library.
-    const std::size_t material_id   = args.value("material_id", std::size_t{0});
+    const std::size_t material_id   = get_integer(args, "material_id", std::size_t{0});
     const std::string material_name = args.value("material_name", "");
     std::shared_ptr<erhe::primitive::Material> material;
     if (material_id != 0) {

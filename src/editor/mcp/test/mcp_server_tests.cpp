@@ -2762,6 +2762,55 @@ TEST_F(Mcp_test, a_save_over_an_instanced_file_is_refused)
     std::filesystem::remove_all(directory, error_code);
 }
 
+// The set would be refused as another scene's when the file is opened again.
+TEST_F(Mcp_test, a_lightmap_set_baked_after_a_save_carries_the_id_of_the_scene_file)
+{
+    Mcp_client&                 client    = Mcp_env::get().client();
+    const std::filesystem::path directory = std::filesystem::temp_directory_path() / ("erhe_mcp_lightmap_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(directory);
+    const std::string path = (directory / "scene.glb").string();
+    const std::vector<std::string> before = scene_names(client);
+    client.call_tool("create_scene", json::object());
+    advance_frames(client, 6);
+    std::string scene;
+    for (const std::string& name : scene_names(client)) {
+        if (std::find(before.begin(), before.end(), name) == before.end()) {
+            scene = name;
+        }
+    }
+    ASSERT_FALSE(scene.empty());
+    const Mcp_client::Tool_result shape = client.call_tool("create_shape", json{{"scene_name", scene}, {"shape", "box"}, {"motion_mode", "none"}});
+    ASSERT_FALSE(shape.is_error) << shape.text;
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+    client.call_tool("set_item_property", json{{"scene_name", scene}, {"item_id", shape.payload.at("node_id")}, {"property", "lightmapped"}, {"value", "true"}});
+    client.call_tool("select_items", json{{"scene_name", scene}, {"ids", {shape.payload.at("node_id")}}}); // makes the scene the active one
+
+    const Mcp_client::Tool_result saved = save_and_wait(client, "save_scene", json{{"scene_name", scene}, {"path", path}, {"set_as_source", true}}, 60000);
+    ASSERT_FALSE(saved.is_error) << saved.text;
+    std::ifstream     scene_stream{path, std::ios::binary};
+    const std::string scene_bytes{std::istreambuf_iterator<char>{scene_stream}, std::istreambuf_iterator<char>{}};
+
+    const Mcp_client::Tool_result prepared = client.call_tool("lightmap_prepare_tiles", json{{"scene_name", scene}});
+    ASSERT_FALSE(prepared.is_error) << prepared.text;
+    ASSERT_TRUE(wait_until_idle(client, 60000));
+    const Mcp_client::Tool_result baked = client.call_tool("lightmap_bake_to_disk", json::object());
+    if (baked.is_error && (baked.text.find("not available") != std::string::npos)) {
+        client.call_tool("reset_editor_state", json::object());
+        GTEST_SKIP() << baked.text;
+    }
+    ASSERT_FALSE(baked.is_error) << baked.text;
+    std::ifstream     manifest_stream{path + ".lightmap/manifest.json"};
+    const json        manifest = json::parse(manifest_stream, nullptr, false);
+    ASSERT_TRUE(manifest.is_object());
+    const std::string scene_id = manifest.value("scene_id", std::string{});
+    EXPECT_FALSE(scene_id.empty());
+    EXPECT_NE(scene_bytes.find(scene_id), std::string::npos) << "the scene file does not carry the id " << scene_id;
+
+    client.call_tool("reset_editor_state", json::object());
+    std::error_code error_code;
+    std::filesystem::remove_all(directory, error_code);
+}
+
 // A USD file may reference its own prims, but no prim may contain itself.
 TEST_F(Mcp_test, a_usd_save_over_an_instanced_file_is_refused)
 {
@@ -2822,6 +2871,44 @@ TEST_F(Mcp_test, an_integer_beyond_32_bits_is_refused)
     for (const std::pair<const char*, json>& call : calls) {
         EXPECT_TRUE(client.call_tool(call.first, call.second).is_error) << call.first << " " << call.second.dump();
     }
+}
+
+TEST_F(Mcp_test, a_negative_count_or_index_is_refused_by_name)
+{
+    Mcp_env&    env    = Mcp_env::get();
+    Mcp_client& client = env.client();
+    const auto undo_size = [&client]() -> std::size_t {
+        return client.call_tool("get_undo_redo_stack", json::object()).payload.at("undo").size();
+    };
+    const Mcp_client::Tool_result shape = client.call_tool("create_shape", json{{"scene_name", env.scene_name()}, {"shape", "box"}, {"motion_mode", "none"}});
+    ASSERT_FALSE(shape.is_error) << shape.text;
+    const json node_id = shape.payload.at("node_id");
+
+    const std::size_t undo_before = undo_size();
+    ASSERT_GE(undo_before, 1u);
+    for (const char* const tool : {"undo", "redo"}) {
+        for (const int count : {-1, 0}) {
+            const Mcp_client::Tool_result refused = client.call_tool(tool, json{{"count", count}});
+            EXPECT_TRUE(refused.is_error) << tool << " " << count;
+            EXPECT_NE(refused.text.find("'count'"), std::string::npos) << refused.text;
+        }
+    }
+    EXPECT_EQ(undo_size(), undo_before);
+
+    const auto select = [&](const json& primitive_index, const json& vertex) -> Mcp_client::Tool_result {
+        return client.call_tool("select_mesh_components", json{
+            {"scene_name", env.scene_name()}, {"node_id", node_id}, {"primitive_index", primitive_index}, {"vertices", {vertex}}
+        });
+    };
+    EXPECT_FALSE(select(0, 0).is_error) << select(0, 0).text;
+    const Mcp_client::Tool_result primitive_refused = select(-1, 0);
+    EXPECT_TRUE(primitive_refused.is_error);
+    EXPECT_NE(primitive_refused.text.find("'primitive_index'"), std::string::npos) << primitive_refused.text;
+    const Mcp_client::Tool_result vertex_refused = select(0, std::int64_t{1} << 32); // 0 in the low 32 bits
+    EXPECT_TRUE(vertex_refused.is_error);
+    EXPECT_NE(vertex_refused.text.find("'vertices'"), std::string::npos) << vertex_refused.text;
+    client.call_tool("clear_mesh_component_selection", json::object());
+    EXPECT_FALSE(client.call_tool("undo", json{{"count", 1}}).is_error);
 }
 
 // Ambiguous material names are not constructible: create_material refuses a

@@ -573,7 +573,7 @@ auto Mcp_server::action_select_items(const json& args) -> std::string
     std::set<std::size_t> target_ids;
     for (const auto& id_val : ids_json) {
         if (id_val.is_number_unsigned() || id_val.is_number_integer()) {
-            target_ids.insert(id_val.get<std::size_t>());
+            target_ids.insert(to_integer<std::size_t>(id_val, "ids"));
         }
     }
 
@@ -617,7 +617,7 @@ auto Mcp_server::action_select_items(const json& args) -> std::string
     if (args.contains("active")) {
         const json& active_value = args.at("active");
         if (active_value.is_number_unsigned() || active_value.is_number_integer()) {
-            const std::size_t active_id = active_value.get<std::size_t>();
+            const std::size_t active_id = to_integer<std::size_t>(active_value, "active");
             for (const std::shared_ptr<erhe::Item_base>& item : items_to_select) {
                 if (item->get_id() == active_id) {
                     active_item = item;
@@ -708,7 +708,7 @@ auto Mcp_server::action_set_active_item(const json& args) -> std::string
     std::shared_ptr<erhe::Item_base> item;
     if (args.contains("id") && (args.at("id").is_number_unsigned() || args.at("id").is_number_integer())) {
         std::set<std::size_t> target_ids;
-        target_ids.insert(args.at("id").get<std::size_t>());
+        target_ids.insert(to_integer<std::size_t>(args.at("id"), "id"));
         const std::vector<std::shared_ptr<erhe::Item_base>> found = find_items_by_ids(*sr, target_ids);
         if (!found.empty()) {
             item = found.front();
@@ -788,7 +788,7 @@ auto Mcp_server::action_delete_nodes(const json& args) -> std::string
     std::set<std::size_t> target_ids;
     for (const auto& id_val : args.value("ids", json::array())) {
         if (id_val.is_number_unsigned() || id_val.is_number_integer()) {
-            target_ids.insert(id_val.get<std::size_t>());
+            target_ids.insert(to_integer<std::size_t>(id_val, "ids"));
         }
     }
     std::set<std::string> target_names;
@@ -893,7 +893,7 @@ auto Mcp_server::action_set_item_flags(const json& args) -> std::string
     std::set<std::size_t> target_ids;
     for (const auto& id_val : ids_json) {
         if (id_val.is_number_unsigned() || id_val.is_number_integer()) {
-            target_ids.insert(id_val.get<std::size_t>());
+            target_ids.insert(to_integer<std::size_t>(id_val, "ids"));
         }
     }
     uint64_t flag_bits = 0;
@@ -1322,7 +1322,7 @@ auto Mcp_server::action_lightmap_subdivide_tile(const json& args) -> std::string
     if (m_context.lightmap_window == nullptr) {
         return make_error_content("Lightmap window not available");
     }
-    const Lightmap_tile_key key{args.value("level", 0), args.value("ix", 0), args.value("iz", 0)};
+    const Lightmap_tile_key key{get_integer(args, "level", 0), get_integer(args, "ix", 0), get_integer(args, "iz", 0)};
     const std::string error = m_context.lightmap_window->subdivide_tile(key);
     if (!error.empty()) {
         return make_error_content("Subdivide failed: " + error);
@@ -1340,7 +1340,7 @@ auto Mcp_server::action_lightmap_merge_tile(const json& args) -> std::string
     if (m_context.lightmap_window == nullptr) {
         return make_error_content("Lightmap window not available");
     }
-    const Lightmap_tile_key key{args.value("level", 0), args.value("ix", 0), args.value("iz", 0)};
+    const Lightmap_tile_key key{get_integer(args, "level", 0), get_integer(args, "ix", 0), get_integer(args, "iz", 0)};
     const std::string error = m_context.lightmap_window->merge_tile(key);
     if (!error.empty()) {
         return make_error_content("Merge failed: " + error);
@@ -1408,7 +1408,7 @@ auto Mcp_server::action_push_shader_debug(const json& args) -> std::string
     if (!args.contains("shader_debug")) {
         return make_error_content("Missing required argument: shader_debug (Shader_debug enum value, e.g. 7 = texcoord_0)");
     }
-    const int  value       = args.value("shader_debug", 0);
+    const int  value       = get_integer(args, "shader_debug", 0);
     const int  value_count = static_cast<int>(std::size(erhe::scene_renderer::c_shader_debug_strings));
     if ((value < 0) || (value >= value_count)) {
         return make_error_content(
@@ -1514,7 +1514,7 @@ auto Mcp_server::action_lightmap_reorder_charts(const json& args) -> std::string
     }
     const int tile = args.value("active", false)
         ? Lightmap_window::c_reorder_active_tiles
-        : args.value("tile", Lightmap_window::c_reorder_all_tiles);
+        : get_integer(args, "tile", Lightmap_window::c_reorder_all_tiles);
     if (!m_context.lightmap_window->reorder_charts_by_bake(tile)) {
         return make_error_content("No bake to order by (bake first), no prepared world-space partition, or a prepare is in flight");
     }
@@ -2769,7 +2769,7 @@ auto Mcp_server::place_brush_instance(
 
     std::shared_ptr<erhe::primitive::Material> material;
     const std::string material_name = args.value("material_name", "");
-    const std::size_t material_id   = args.value("material_id", std::size_t{0});
+    const std::size_t material_id   = get_integer(args, "material_id", std::size_t{0});
     if (material_id != 0) {
         // The id path reaches materials in any scene's library AND the
         // asset manager's loaded containers (which live in no scene) -
@@ -2999,7 +2999,7 @@ auto Mcp_server::action_place_brush(const json& args) -> std::string
         return r.dump();
     }
 
-    const std::size_t brush_id   = args.value("brush_id", std::size_t{0});
+    const std::size_t brush_id   = get_integer(args, "brush_id", std::size_t{0});
     const std::string brush_name = args.value("brush_name", "");
     std::shared_ptr<Brush> brush;
     const auto& brush_list = library->get_all<Brush>();
@@ -3080,7 +3080,7 @@ auto Mcp_server::action_place_brush_instances(const json& args) -> std::string
 
     const auto& brush_list = library->get_all<Brush>();
     auto find_brush = [&brush_list](const json& p) -> std::shared_ptr<Brush> {
-        const std::size_t brush_id   = p.value("brush_id", std::size_t{0});
+        const std::size_t brush_id   = get_integer(p, "brush_id", std::size_t{0});
         const std::string brush_name = p.value("brush_name", "");
         for (const auto& b : brush_list) {
             if ((brush_id != 0) ? (b->get_id() == brush_id) : (!brush_name.empty() && (b->get_name() == brush_name))) {
@@ -3111,7 +3111,7 @@ auto Mcp_server::action_place_brush_instances(const json& args) -> std::string
         }
         std::shared_ptr<erhe::Hierarchy> parent_override{};
         if (p.contains("parent_index")) {
-            const std::size_t parent_index = p.value("parent_index", std::size_t{0});
+            const std::size_t parent_index = get_integer(p, "parent_index", std::size_t{0});
             if ((parent_index >= i) || !attach_nodes[parent_index]) {
                 json r = make_text_content(
                     "placements[" + std::to_string(i) + "]: parent_index " + std::to_string(parent_index) +
@@ -3948,7 +3948,7 @@ auto Mcp_server::action_edit_camera(const json& args) -> std::string
         return r.dump();
     }
 
-    const std::size_t camera_id   = args.contains("camera_id") ? args.value("camera_id", std::size_t{0}) : args.value("id", std::size_t{0});
+    const std::size_t camera_id   = args.contains("camera_id") ? get_integer(args, "camera_id", std::size_t{0}) : get_integer(args, "id", std::size_t{0});
     const std::string camera_name = args.contains("camera_name") ? args.value("camera_name", "") : args.value("name", "");
     std::shared_ptr<erhe::scene::Camera> camera{};
     for (const std::shared_ptr<erhe::scene::Camera>& candidate : sr->get_scene().get_cameras()) {
@@ -4113,7 +4113,7 @@ auto Mcp_server::action_wait_frames(const json& args) -> std::string
         return {};
     }
     return make_json_content({
-        {"frames",       args.value("frames", 1)},
+        {"frames",       get_integer(args, "frames", 1)},
         {"frame_number", (m_context.time != nullptr) ? m_context.time->get_frame_number() : 0}
     }).dump();
 }
@@ -4313,7 +4313,7 @@ auto Mcp_server::action_clipboard_copy_nodes(const json& args) -> std::string
     std::set<std::size_t> target_ids;
     for (const auto& v : ids_json) {
         if (v.is_number()) {
-            target_ids.insert(v.get<std::size_t>());
+            target_ids.insert(to_integer<std::size_t>(v, "node_ids"));
         }
     }
     if (target_ids.empty()) {
@@ -4415,7 +4415,7 @@ auto Mcp_server::action_lock_items(const json& args) -> std::string
     const json ids_json = args.value("ids", json::array());
     std::set<std::size_t> target_ids;
     for (const auto& v : ids_json) {
-        if (v.is_number()) target_ids.insert(v.get<std::size_t>());
+        if (v.is_number()) target_ids.insert(to_integer<std::size_t>(v, "ids"));
     }
     auto items = find_items_by_ids(*sr, target_ids);
     if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{items}); refusal.has_value()) {
@@ -4439,7 +4439,7 @@ auto Mcp_server::action_unlock_items(const json& args) -> std::string
     const json ids_json = args.value("ids", json::array());
     std::set<std::size_t> target_ids;
     for (const auto& v : ids_json) {
-        if (v.is_number()) target_ids.insert(v.get<std::size_t>());
+        if (v.is_number()) target_ids.insert(to_integer<std::size_t>(v, "ids"));
     }
     auto items = find_items_by_ids(*sr, target_ids);
     if (const std::optional<std::string> refusal = read_only_part_refusal_of_any(std::span<const std::shared_ptr<erhe::Item_base>>{items}); refusal.has_value()) {
@@ -4464,7 +4464,7 @@ auto Mcp_server::action_add_tags(const json& args) -> std::string
     const json tags_json = args.value("tags", json::array());
     std::set<std::size_t> target_ids;
     for (const auto& v : ids_json) {
-        if (v.is_number()) target_ids.insert(v.get<std::size_t>());
+        if (v.is_number()) target_ids.insert(to_integer<std::size_t>(v, "ids"));
     }
     std::vector<std::string> tags;
     for (const auto& v : tags_json) {
@@ -4495,7 +4495,7 @@ auto Mcp_server::action_remove_tags(const json& args) -> std::string
     const json tags_json = args.value("tags", json::array());
     std::set<std::size_t> target_ids;
     for (const auto& v : ids_json) {
-        if (v.is_number()) target_ids.insert(v.get<std::size_t>());
+        if (v.is_number()) target_ids.insert(to_integer<std::size_t>(v, "ids"));
     }
     std::vector<std::string> tags;
     for (const auto& v : tags_json) {

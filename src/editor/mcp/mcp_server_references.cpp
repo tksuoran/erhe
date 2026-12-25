@@ -767,7 +767,7 @@ auto Mcp_server::action_debug_set_transform_hover(const json& args) -> std::stri
     if (transform_tool == nullptr) {
         return make_error_content("Transform tool is not available");
     }
-    const int handle_value = args.value("handle", 0);
+    const int handle_value = get_integer(args, "handle", 0);
     if ((handle_value < 0) || (handle_value > static_cast<int>(Handle::e_handle_rotate_free))) {
         return make_error_content("handle is out of range");
     }

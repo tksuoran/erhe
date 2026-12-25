@@ -212,7 +212,7 @@ auto make_unit_quaternion(const float xyzw[4], const std::string_view key, std::
 
 auto find_node_in_scene(Scene_root& scene_root, const json& args, const char* id_key, const char* name_key) -> std::shared_ptr<erhe::scene::Node>
 {
-    const std::size_t node_id   = args.value(id_key, std::size_t{0});
+    const std::size_t node_id   = get_integer(args, id_key, std::size_t{0});
     const std::string node_name = args.value(name_key, "");
     if ((node_id == 0) && node_name.empty()) {
         return {};
@@ -230,7 +230,7 @@ auto find_node_in_scene(Scene_root& scene_root, const json& args, const char* id
 
 auto find_prim_in_scene(Scene_root& scene_root, const json& args, const char* id_key, const char* name_key) -> std::shared_ptr<erhe::Hierarchy>
 {
-    const std::size_t prim_id   = args.value(id_key, std::size_t{0});
+    const std::size_t prim_id   = get_integer(args, id_key, std::size_t{0});
     const std::string prim_name = args.value(name_key, "");
     if ((prim_id == 0) && prim_name.empty()) {
         return {};
@@ -281,7 +281,7 @@ auto find_unique_prim_in_scene(
     }
     const bool has_id   = args.contains(id_key) && args.at(id_key).is_number_integer();
     const bool has_name = args.contains(name_key) && args.at(name_key).is_string() && !args.at(name_key).get<std::string>().empty();
-    const std::size_t prim_id = has_id ? args.at(id_key).get<std::size_t>() : std::size_t{0};
+    const std::size_t prim_id = has_id ? to_integer<std::size_t>(args.at(id_key), id_key) : std::size_t{0};
     if (!has_name && (prim_id == 0)) {
         if (absent == Absent_prim::scene_root) {
             return std::static_pointer_cast<erhe::Hierarchy>(root_node);
@@ -372,7 +372,7 @@ auto find_resource_parent(Scene_root& scene_root, const json& args, std::shared_
 
 auto find_light_in_scene(Scene_root& scene_root, const json& args, const char* id_key, const char* name_key) -> std::shared_ptr<erhe::scene::Light>
 {
-    const std::size_t light_id   = args.value(id_key, std::size_t{0});
+    const std::size_t light_id   = get_integer(args, id_key, std::size_t{0});
     const std::string light_name = args.value(name_key, "");
     if ((light_id == 0) && light_name.empty()) {
         return {};
@@ -600,7 +600,7 @@ auto parse_joint_drives(const json& drives_json, erhe::physics::Physics_joint_se
     std::array<bool, erhe::physics::c_joint_axis_count> axis_driven{};
     std::size_t entry_index = 0;
     for (const json& drive_json : drives_json) {
-        const int axis_argument = drive_json.value("axis", 0);
+        const int axis_argument = get_integer(drive_json, "axis", 0);
         if ((axis_argument < 0) || (axis_argument > 2)) {
             return "drives[" + std::to_string(entry_index) + "] names axis " + std::to_string(axis_argument) + ", which is outside 0..2";
         }

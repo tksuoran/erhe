@@ -43,6 +43,15 @@ the method reads any `Operations` member that the window's widgets mutate; if
 so, add an overload taking the value explicitly and call that from the MCP
 handler.
 
+## Integer arguments
+
+A handler reads an integer with `get_integer()`, `to_integer()` (an array
+element) or `read_integer()` (`mcp/mcp_server_shared.hpp`), never with
+`args.value()` or `get<>()`, which convert a negative or too large number into
+another one. A refused value throws `Argument_error`, which the call answers
+with; so read the arguments before the first change. The schema in
+`config/editor/mcp_tools.json` states the `minimum`.
+
 ## Image tools: rendering requests state the resolution, captures do not
 
 An MCP tool that renders an image (`render_scene_image`, the texture graph

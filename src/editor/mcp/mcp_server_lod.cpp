@@ -202,7 +202,7 @@ auto Mcp_server::action_generate_lods(const json& args) -> std::string
             if (!id_value.is_number_unsigned() && !id_value.is_number_integer()) {
                 return make_error_content("node_ids entries must be integers");
             }
-            target_ids.insert(id_value.get<std::size_t>());
+            target_ids.insert(to_integer<std::size_t>(id_value, "node_ids"));
         }
         targets = find_items_by_ids(*scene_root, target_ids);
         if (targets.size() != target_ids.size()) {
