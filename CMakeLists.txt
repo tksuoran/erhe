@@ -190,9 +190,11 @@ if (${ERHE_PHYSICS_LIBRARY} STREQUAL "jolt")
     include(JoltPhysicsCompatibility)
 endif ()
 
-# GCC fuses multiply-adds across statements by default; float results must match the other compilers (doc/cmake_conventions.md).
-if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+# GCC and Clang fuse multiply-adds by default, MSVC does not; float results must match between compilers (doc/cmake_conventions.md).
+if (NOT MSVC)
     add_compile_options(-ffp-contract=off)
+elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_compile_options("/clang:-ffp-contract=off")
 endif ()
 
 # Every executable and shared library of the build, erhe's and the

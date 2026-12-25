@@ -26,21 +26,21 @@ dependencies. The configure options themselves are tabulated in
   XR).
 - A new test target registers with the `erhe_tests` aggregate target
   (`doc/testing.md`).
-- GCC builds with `-ffp-contract=off` (root `CMakeLists.txt`): its default
-  `fast` fuses multiply-adds across statements (with the global `-mfma` of
-  `cmake/JoltPhysicsCompatibility.cmake` on x86-64), so values meant to be
-  bit-equal - welded vertices, content hashes, keys - would differ from the
-  Clang and MSVC builds. Geogram gets the same flag on every non-MSVC
-  compiler (`doc/erhe/geogram.md`), and with GCC `-fno-openmp`: its GCC platform alone turns OpenMP on, which makes the
-  programs need `libgomp` of the system.
-- Clang keeps its default `-ffp-contract=on`, which fuses a multiply-add
-  within one expression only, and MSVC builds with `/fp:precise` (its
-  default, also set by `cmake/JoltPhysicsCompatibility.cmake` through
-  `CROSS_PLATFORM_DETERMINISTIC`), which does not contract. Float code meant
-  to give the same bits on every platform therefore writes each product and
-  each sum as its own statement (precedent: the scatter sampler in
-  `src/editor/level/level_repeat.cpp`, `doc/editor/level_tools.md` "Scatter
-  layouts").
+- Every compiler builds without fused multiply-adds: the root
+  `CMakeLists.txt` passes `-ffp-contract=off` to GCC and Clang (clang-cl gets
+  it through `/clang:`), and MSVC builds with `/fp:precise` (its default, also
+  set by `cmake/JoltPhysicsCompatibility.cmake` through
+  `CROSS_PLATFORM_DETERMINISTIC`), which does not contract. The defaults fuse
+  where the processor has the instruction - always on arm64, on x86-64 with the
+  global `-mfma` of `cmake/JoltPhysicsCompatibility.cmake` - GCC (`fast`)
+  across statements and Clang (`on`) within one expression. Then
+  `a + (b * c)` and the same sum with the product in a variable of its own, or
+  in another node of a geometry graph, differ in the last bit, and values meant
+  to be equal - welded vertices, content hashes, keys, a kit shape file and its
+  code shape - differ with it.
+- Geogram is also built with `-ffp-contract=off` by a rule of its own
+  (`doc/erhe/geogram.md`), and with GCC `-fno-openmp`: its GCC platform alone
+  turns OpenMP on, which makes the programs need `libgomp` of the system.
 
 ## Third-party licences
 
