@@ -228,7 +228,7 @@ void generate_column(const Kit_parameter_values& values, GEO::Mesh& mesh)
         for (const Leaf_row& row : leaf_rows) {
             for (int k = 0; k < row.count; ++k) {
                 const float     angle   = (kit_two_pi * ((static_cast<float>(k) * (8.0f / static_cast<float>(row.count))) + row.phase)) / 8.0f;
-                const glm::vec3 outward{std::cos(angle), 0.0f, -std::sin(angle)};
+                const glm::vec3 outward = get_rounded_around_y(angle);
                 const float     rise    = row.rise * bell;
                 const glm::vec3 base    = ((top_radius + (0.01f * d)) * outward) + glm::vec3{0.0f, capital_y + (row.start * bell), 0.0f};
                 Kit_leaf leaf;

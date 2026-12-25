@@ -26,13 +26,6 @@ namespace editor {
 
 namespace {
 
-// get_kit_around_y() with the sine and the cosine rounded from double, as the formulas of a shape file have them: facets far
-// out and nearly level show the last bit of a point.
-[[nodiscard]] auto get_rounded_around_y(const float angle) -> glm::vec3
-{
-    return glm::vec3{static_cast<float>(std::cos(static_cast<double>(angle))), 0.0f, static_cast<float>(-std::sin(static_cast<double>(angle)))};
-}
-
 // Radius factors in [1 - depth, 1] around a ring: three lobes of random phase and weight, so an outline is no circle.
 class Lobes
 {

@@ -80,6 +80,13 @@ constexpr float     kit_golden_angle = 2.39996323f;
     return glm::vec3{std::cos(angle), 0.0f, -std::sin(angle)};
 }
 
+// The same rounded from double, as the formulas of a shape file have it (the float sine of a platform may differ in the last
+// bit): for points whose facets show it.
+[[nodiscard]] inline auto get_rounded_around_y(const float angle) -> glm::vec3
+{
+    return glm::vec3{static_cast<float>(std::cos(static_cast<double>(angle))), 0.0f, static_cast<float>(-std::sin(static_cast<double>(angle)))};
+}
+
 // A draw of the random stream in [-1, 1).
 [[nodiscard]] auto draw_kit_signed(Kit_random& random) -> float;
 
