@@ -21,6 +21,7 @@ constexpr const char* c_unit_types_file                = "unit_types_v2.json";
 
 constexpr std::size_t definition_file_count    = 4;
 constexpr std::size_t max_definition_text_size = 1024 * 1024; // bytes of all of them
+constexpr int         max_strike_result        = 2000;        // of any definitions; the battle oracle has a probability for each, and Strike_values fit an int
 
 // A definition file
 class Definition_text

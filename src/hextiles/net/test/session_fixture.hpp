@@ -40,6 +40,10 @@ private:
     erhe::net::Client m_client;
 };
 
+// Of a host that is not a Host_session: a token as a host makes it, and the default parameters of a game
+[[nodiscard]] auto make_test_token     () -> std::string;
+[[nodiscard]] auto make_test_parameters() -> Public_parameters;
+
 [[nodiscard]] auto make_join  (const std::string& name, Seat_kind kind = Seat_kind::human) -> Join_message;
 [[nodiscard]] auto make_rejoin(const std::string& token) -> Rejoin_message;
 

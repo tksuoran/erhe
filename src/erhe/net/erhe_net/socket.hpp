@@ -40,11 +40,11 @@ public:
     auto send_pending        () -> bool;
     auto recv                () -> bool;
 
-    // For each address of the server, for the TLS handshake, and for the peer to close after disconnect()
+    // For each address of the server, for the TLS handshake, and from disconnect() until the peer has closed
     void set_connect_timeout (int timeout_ms)  { m_connect_timeout_ms = timeout_ms; }
     void check_timeout       ();
 
-    // Closes once the queued data is sent and the peer has closed, which takes further polls; a second call closes at once
+    // Closes once the queued data is sent and the peer has closed, or at the timeout, which takes further polls; a second call closes at once
     void disconnect          ();
 
     // Closes at once and drops queued data

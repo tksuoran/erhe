@@ -1,5 +1,6 @@
 #include "protocol.hpp"
 
+#include "game_setup.hpp"
 #include "json_reader.hpp"
 #include "map.hpp"
 #include "name_text.hpp"
@@ -106,6 +107,19 @@ constexpr std::array<Refusal_name, 16> refusal_names{{
         parent.fail();
     }
     return parameters;
+}
+
+// Before the host has chosen a map there is no size and no parameter; those of a lobby need not fit together until the start
+[[nodiscard]] auto has_valid_game(const Lobby_state& lobby) -> bool
+{
+    if ((lobby.map_width == 0) && (lobby.map_height == 0)) {
+        return lobby.parameters == Public_parameters{};
+    }
+    return
+        (lobby.map_width > 0) &&
+        (lobby.map_height > 0) &&
+        ((lobby.map_width * lobby.map_height) <= Map::max_tile_count) &&
+        are_in_range(lobby.parameters);
 }
 
 [[nodiscard]] auto to_json(const Unit& unit) -> Json
@@ -252,9 +266,13 @@ template <typename T>
 }
 
 template <typename T>
-[[nodiscard]] auto read_list(Json_reader& parent, const char* const key, T (&read_item)(Json_reader&)) -> std::vector<T>
+[[nodiscard]] auto read_list(Json_reader& parent, const char* const key, T (&read_item)(Json_reader&), const std::size_t max_count = std::numeric_limits<std::size_t>::max()) -> std::vector<T>
 {
     std::vector<T> items;
+    if (parent.get_array(key).size() > max_count) {
+        parent.fail();
+        return items;
+    }
     for (const Json& json : parent.get_array(key)) {
         Json_reader reader{json};
         items.push_back(read_item(reader));
@@ -272,7 +290,7 @@ template <typename T>
         .number   = reader.get_integer("number",   1),
         .sender   = reader.get_integer("sender",   0, max_player_count - 1),
         .receiver = reader.get_integer("receiver", no_player, max_player_count - 1),
-        .turn     = reader.get_integer("turn",     0),
+        .turn     = reader.get_integer("turn",     0, highest_turn),
         .text     = reader.get_string("text")
     };
     if (!is_valid_player_message(message.text)) {
@@ -586,7 +604,11 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
         definitions.texts           = read_definition_texts(reader, "definitions");
         message = std::move(definitions);
     } else if (type == "welcome") {
-        message = Welcome_message{.token = reader.get_string("token")};
+        Welcome_message welcome{.token = reader.get_string("token")};
+        if (!is_valid_token(welcome.token)) {
+            return std::nullopt;
+        }
+        message = std::move(welcome);
     } else if (type == "lobby") {
         Lobby_message lobby_message;
         lobby_message.lobby.player_names     = reader.get_player_names("player_names");
@@ -597,7 +619,10 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
         lobby_message.lobby.map_height       = reader.get_integer("map_height", 0, Map::max_tile_count);
         lobby_message.lobby.parameters       = read_parameters(reader, json);
         lobby_message.player                 = reader.get_integer("player", 0, static_cast<int>(lobby_message.lobby.player_names.size()) - 1);
-        lobby_message.lobby.turn             = reader.get_integer("turn", 0);
+        lobby_message.lobby.turn             = reader.get_integer("turn", 0, highest_turn);
+        if (!has_valid_game(lobby_message.lobby)) {
+            return std::nullopt;
+        }
         const Json& seat_states = reader.get_array("seat_states");
         if (!seat_states.empty() && (seat_states.size() != lobby_message.lobby.player_names.size())) {
             return std::nullopt;
@@ -620,7 +645,8 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
         start_message.map_height   = reader.get_integer("map_height", 1, Map::max_tile_count);
         start_message.parameters   = read_parameters(reader, json);
         start_message.player       = reader.get_integer("player", 0, static_cast<int>(start_message.player_names.size()) - 1);
-        if ((start_message.map_width * start_message.map_height) > Map::max_tile_count) { // at most 25600 * 25600
+        const bool is_map_size = (start_message.map_width * start_message.map_height) <= Map::max_tile_count; // at most 25600 * 25600
+        if (!is_map_size || !are_valid(start_message.parameters)) {
             return std::nullopt;
         }
         message = std::move(start_message);
@@ -638,7 +664,7 @@ auto decode_host_message(const std::string_view text) -> std::optional<Host_mess
             .result  = static_cast<Command_result>(reader.get_integer("result", 0, static_cast<int>(Command_result::game_over)))
         };
     } else if (type == "messages") {
-        message = Player_messages_message{.messages = read_list(reader, "messages", read_player_message)};
+        message = Player_messages_message{.messages = read_list(reader, "messages", read_player_message, max_resent_messages)};
     } else if (type == "message_result") {
         message = Message_result_message{
             .request = reader.get_u32("request"),
@@ -668,6 +694,11 @@ auto is_valid_player_name(const std::string_view name) -> bool
         return false;
     }
     return !has_control_character(name) && is_utf8(name);
+}
+
+auto is_valid_token(const std::string_view token) -> bool
+{
+    return (token.size() == token_length) && std::all_of(token.begin(), token.end(), [](const char c) -> bool { return ((c >= '0') && (c <= '9')) || ((c >= 'a') && (c <= 'f')); });
 }
 
 auto is_valid_style(const std::string_view style) -> bool

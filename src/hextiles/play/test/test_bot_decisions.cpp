@@ -261,6 +261,13 @@ TEST_F(Bot_decision, remembers_a_city_below_0_hit_points)
     memory.update(get_tiles(), view);
     memory.add_damage(view);
     EXPECT_EQ(memory.get_hit_points(get_tiles(), city, city_type), -5);
+
+    // An attack in every turn without an end
+    view.events.back().amount = -lowest_hit_points / 2;
+    for (int i = 0; i < 10; ++i) {
+        memory.add_damage(view);
+    }
+    EXPECT_EQ(memory.get_hit_points(get_tiles(), city, city_type), lowest_hit_points + get_tiles().get_unit_type(city_type).hit_points);
 }
 
 // Rule R22

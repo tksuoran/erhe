@@ -70,6 +70,14 @@ public:
         return ::recv(m_socket, &byte, 1, 0) == 0;
     }
 
+    // Takes what has arrived, at most the size of the buffer
+    auto receive(const std::span<char> buffer) -> std::size_t
+    {
+        EXPECT_TRUE(prepare_socket(m_socket));
+        const Socket_io_result result = ::recv(m_socket, buffer.data(), static_cast<int>(buffer.size()), 0);
+        return (result > 0) ? static_cast<std::size_t>(result) : 0;
+    }
+
     void send(const void* data, const std::size_t size)
     {
         EXPECT_EQ(::send(m_socket, static_cast<const char*>(data), static_cast<int>(size), ERHE_NET_SEND_FLAGS), static_cast<Socket_io_result>(size));
@@ -401,6 +409,65 @@ TEST_P(Loopback, disconnect_sends_what_is_queued)
     m_server.disconnect();
     EXPECT_EQ(m_server.get_state(), Connection_state::closing);
     ASSERT_TRUE(poll_until([&]() { return (m_client_received.size() == sent) && (m_server.get_state() == Connection_state::closed); }));
+}
+
+TEST_P(Loopback, disconnect_delivers_the_queue_to_a_peer_that_reads_late)
+{
+    std::vector<Disconnect_reason> client_reasons;
+    std::vector<Disconnect_reason> server_reasons;
+    m_client.set_disconnected_handler([&client_reasons](const Disconnect_reason reason) -> void { client_reasons.push_back(reason); });
+    m_server.set_disconnected_handler([&server_reasons](Connection_id, const Disconnect_reason reason) -> void { server_reasons.push_back(reason); });
+    ASSERT_TRUE(wait_connected());
+    std::vector<std::string> sent;
+    for (std::string message = make_message(0, 300'000); m_server.broadcast(message) == 1; message = make_message(sent.size(), 300'000)) {
+        sent.push_back(message);
+    }
+    m_server.disconnect();
+    for (int i = 0; i < 10; ++i) {
+        m_server.poll(1);
+    }
+    EXPECT_EQ(m_server.get_state(), Connection_state::closing);
+    ASSERT_TRUE(poll_until([&]() -> bool { return (client_reasons.size() == 1) && (server_reasons.size() == 1); }));
+    EXPECT_TRUE(m_client_received == sent); // not EXPECT_EQ, which prints megabytes
+    EXPECT_EQ(client_reasons.front(), Disconnect_reason::peer_closed);
+    EXPECT_EQ(server_reasons.front(), Disconnect_reason::local_request);
+}
+
+// Catches: queued data that keeps a closing connection open for good
+TEST_P(Loopback, disconnect_of_the_server_ends_when_the_client_does_not_read)
+{
+    constexpr std::chrono::milliseconds timeout{500};
+    m_server.set_connect_timeout(static_cast<int>(timeout.count()));
+    std::vector<Disconnect_reason> reasons;
+    m_server.set_disconnected_handler([&reasons](Connection_id, const Disconnect_reason reason) -> void { reasons.push_back(reason); });
+    ASSERT_TRUE(wait_connected());
+    while (m_server.broadcast(make_message(0, 300'000)) == 1) {} // the client is not polled from here on
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    m_server.disconnect();
+    while (reasons.empty() && ((std::chrono::steady_clock::now() - start) < (10 * timeout))) {
+        m_server.poll(1);
+    }
+    EXPECT_GE(std::chrono::steady_clock::now() - start, timeout);
+    EXPECT_EQ(m_server.get_state(), Connection_state::closed);
+    EXPECT_EQ(reasons, std::vector<Disconnect_reason>{Disconnect_reason::local_request});
+}
+
+TEST_P(Loopback, disconnect_of_the_client_ends_when_the_server_does_not_read)
+{
+    constexpr std::chrono::milliseconds timeout{500};
+    std::vector<Disconnect_reason> reasons;
+    m_client.set_disconnected_handler([&reasons](const Disconnect_reason reason) -> void { reasons.push_back(reason); });
+    ASSERT_TRUE(wait_connected());
+    m_client.set_connect_timeout(static_cast<int>(timeout.count()));
+    while (m_client.send(make_message(0, 300'000)) == Send_result::queued) {} // the server is not polled from here on
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    m_client.disconnect();
+    while (reasons.empty() && ((std::chrono::steady_clock::now() - start) < (10 * timeout))) {
+        m_client.poll(1);
+    }
+    EXPECT_GE(std::chrono::steady_clock::now() - start, timeout);
+    EXPECT_EQ(m_client.get_state(), Connection_state::closed);
+    EXPECT_EQ(reasons, std::vector<Disconnect_reason>{Disconnect_reason::local_request});
 }
 
 // Catches: a close that resets the connection, after which Windows drops what the peer has not read
@@ -878,6 +945,28 @@ TEST_F(Connect_test, a_silent_peer_does_not_hold_a_tls_handshake)
     Raw_peer peer{port};
     ASSERT_TRUE(poll_until([&]() { return peer.is_closed_by_server(); }));
     EXPECT_EQ(m_server_events, Events{});
+}
+
+// Catches: a deadline that a peer moves by reading a little at a time
+TEST_F(Connect_test, disconnect_ends_when_the_peer_reads_slowly)
+{
+    constexpr std::chrono::milliseconds timeout{500};
+    m_server.set_connect_timeout(static_cast<int>(timeout.count()));
+    ASSERT_TRUE(m_server.listen("127.0.0.1", m_port));
+    Raw_peer peer{m_port};
+    ASSERT_TRUE(poll_until([this]() -> bool { return m_server_events.size() == 1; }));
+    while (m_server.broadcast(make_message(0, 300'000)) == 1) {}
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    m_server.disconnect();
+    std::array<char, 256> buffer{};
+    std::size_t           read_byte_count = 0;
+    while ((m_server_events.size() == 1) && ((std::chrono::steady_clock::now() - start) < (10 * timeout))) {
+        read_byte_count += peer.receive(buffer);
+        m_server.poll(1);
+    }
+    EXPECT_GE(std::chrono::steady_clock::now() - start, timeout);
+    EXPECT_GT(read_byte_count, 0u);
+    EXPECT_EQ(m_server_events, (Events{"127.0.0.1", c_str(Disconnect_reason::local_request)}));
 }
 
 TEST_F(Connect_test, tls_tells_a_cut_connection_from_an_orderly_end)

@@ -48,7 +48,11 @@ Call `initialize_logging()` (`net_log.hpp`) and `initialize_net()`
   direction (after the closing message of TLS) and drops what still arrives,
   until the peer has closed too or the connect timeout has passed. The state is
   `closing` meanwhile, and the disconnected event (`local_request`) comes at the
-  end, so keep polling. A socket that closes while its peer still sends resets
+  end, so keep polling. The timeout runs once, from the call of `disconnect()`,
+  whatever is still queued: what the peer has not taken by then is dropped, and
+  a peer that reads slowly gets no more time, so nobody can hold a closing
+  connection. An owner with much to send to a slow peer sets a longer timeout.
+  A socket that closes while its peer still sends resets
   the connection, and on Windows the peer then loses the messages it has not
   read. A second `disconnect()`, a new `connect()` or `listen()`, or destroying
   the object closes at once and drops what is queued.
@@ -200,6 +204,6 @@ platform.
 `erhe_net_tests` (`src/erhe/net/test/`) covers the socket options, the ring
 buffer, the local addresses, the port mapping against a router that
 `fake_router.cpp` plays at 127.0.0.1, the TLS layer in memory, and loopback connections over IPv4 and IPv6,
-plain, encrypted and with a shared key: stalled readers, peers that leave or send bad input,
+plain, encrypted and with a shared key: stalled readers, also while closing, peers that leave or send bad input,
 handlers that disconnect, a last message to a peer that still sends, the events, the certificates, keys and peers TLS
 refuses, and the limit of unfinished handshakes.

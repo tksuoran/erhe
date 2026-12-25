@@ -431,7 +431,7 @@ TEST_F(Rejoin, a_host_that_is_silent_is_lost)
     int               sign_count = 0;
     server.set_connected_handler(
         [&server](const erhe::net::Connection_id connection, const std::string&) -> void {
-            server.send(connection, encode(Welcome_message{.token = "x"}));
+            server.send(connection, encode(Welcome_message{.token = make_test_token()}));
             server.send(connection, encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = {"Host", "Bob"}, .player_kinds = {Seat_kind::human, Seat_kind::human}}}));
         }
     );
@@ -485,9 +485,9 @@ TEST_F(Rejoin, the_place_in_the_game_is_known_before_the_first_view)
         [&server, &player](const erhe::net::Connection_id connection, const std::string&) -> void {
             player = connection;
             const std::vector<std::string> names{"Host", "Bob"};
-            server.send(connection, encode(Welcome_message{.token = "x"}));
+            server.send(connection, encode(Welcome_message{.token = make_test_token()}));
             server.send(connection, encode(Lobby_message{.player = 1, .lobby = Lobby_state{.player_names = names, .player_kinds = {Seat_kind::human, Seat_kind::human}}}));
-            server.send(connection, encode(Game_start_message{.player = 1, .map_width = 4, .map_height = 4, .player_names = names, .player_kinds = {Seat_kind::human, Seat_kind::human}}));
+            server.send(connection, encode(Game_start_message{.player = 1, .map_width = 4, .map_height = 4, .parameters = make_test_parameters(), .player_names = names, .player_kinds = {Seat_kind::human, Seat_kind::human}}));
             server.disconnect(connection); // after what is queued
         }
     );
@@ -513,7 +513,7 @@ TEST_F(Rejoin, the_place_in_the_game_is_known_before_the_first_view)
         )
     );
     EXPECT_EQ(client.get_end(), Session_end::closed_by_host); // a connection that ends without a reason
-    EXPECT_EQ(tokens, std::vector<std::string>{"x"});
+    EXPECT_EQ(tokens, std::vector<std::string>{make_test_token()});
     EXPECT_EQ(view_count, 0);
 }
 

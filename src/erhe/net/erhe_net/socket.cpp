@@ -198,6 +198,7 @@ void Socket::disconnect()
             return;
         }
         set_state(Connection_state::closing);
+        restart_timeout(); // once for all of closing: a peer that reads slowly does not move the deadline
         if (!has_pending_writes()) {
             finish_sending();
         }
@@ -212,7 +213,6 @@ void Socket::finish_sending()
 {
     m_is_sending_over = true;
     shutdown(m_socket, SD_SEND);
-    restart_timeout();
 }
 
 // Starts connecting. Returns false when the address is not found.
@@ -273,11 +273,12 @@ void Socket::restart_timeout()
 
 void Socket::check_timeout()
 {
-    if (((m_state != Connection_state::connecting) && !m_is_sending_over) || (std::chrono::steady_clock::now() < m_deadline)) {
+    const bool has_deadline = (m_state == Connection_state::connecting) || (m_state == Connection_state::closing);
+    if (!has_deadline || (std::chrono::steady_clock::now() < m_deadline)) {
         return;
     }
-    if (m_is_sending_over) {
-        log_socket->info("{} did not close in time", m_address);
+    if (m_state == Connection_state::closing) {
+        log_socket->info("{} did not {} in time", m_address, m_is_sending_over ? "close" : "read what was queued");
         close(Disconnect_reason::local_request);
         return;
     }

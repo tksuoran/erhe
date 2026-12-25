@@ -4,6 +4,7 @@
 #include "core_log.hpp"
 #include "game_rules.hpp"
 #include "map.hpp"
+#include "player_view.hpp"
 #include "random.hpp"
 #include "tiles.hpp"
 
@@ -23,24 +24,19 @@ constexpr int least_neighbor_land      = 2;  // rule R28, hexes
 constexpr int start_land_radius        = 3;
 constexpr int least_start_land         = 12;
 
+constexpr int highest_protection_turn_count = 100;
+constexpr int highest_starting_technology   = 100;
+constexpr int highest_factor                = 100; // ten times as fast or as slow
+
+// Each turn adds 1 to the technology, and get_usable_technology() multiplies it by the factor
+static_assert(highest_turn <= ((std::numeric_limits<int>::max() / highest_factor) - highest_starting_technology));
+
 auto check_parameters(const Map& map, const Game_parameters& parameters, const int player_count) -> Setup_result
 {
     if ((player_count < 2) || (player_count > max_player_count)) {
         return Setup_result::bad_player_count;
     }
-    if (
-        (parameters.coastal_city_count    < 0) || (parameters.coastal_city_count > max_city_count) ||
-        (parameters.land_city_count       < 0) || (parameters.land_city_count    > max_city_count) ||
-        ((parameters.coastal_city_count + parameters.land_city_count) > max_city_count) ||
-        (parameters.minimum_city_distance < 1) ||
-        (parameters.starting_city_count   < 1) || (parameters.starting_city_count > max_city_count) ||
-        (parameters.protection_turn_count < 0) || (parameters.protection_turn_count > 100) ||
-        (parameters.starting_technology   < 0) || (parameters.starting_technology   > 100) ||
-        (parameters.technology_factor     < 1) || (parameters.technology_factor     > 100) ||
-        (parameters.production_factor     < 1) || (parameters.production_factor     > 100) ||
-        (parameters.max_turn_count        < 0) || (parameters.max_turn_count        > highest_max_turn_count) ||
-        ((parameters.max_turn_count != 0) && (parameters.max_turn_count <= parameters.protection_turn_count)) // a turn with attacks comes first
-    ) {
+    if (!are_valid(get_public_parameters(parameters))) {
         return Setup_result::bad_parameters;
     }
     // Columns alternate, so they match over the edge only when their number is even
@@ -336,6 +332,29 @@ auto c_str(const Setup_result result) -> const char*
         case Setup_result::too_few_cities:   return "The map has too few cities for the players";
         default:                             return "?";
     }
+}
+
+auto are_in_range(const Public_parameters& parameters) -> bool
+{
+    const auto is_within = [](const int value, const int min_value, const int max_value) -> bool { return (value >= min_value) && (value <= max_value); };
+    return
+        is_within(parameters.coastal_city_count,    0, max_city_count) &&
+        is_within(parameters.land_city_count,       0, max_city_count) &&
+        is_within(parameters.minimum_city_distance, 1, Map::max_tile_count) && // no two hexes of any map are so far apart, so more never leaves room for a second city
+        is_within(parameters.starting_city_count,   1, max_city_count) &&
+        is_within(parameters.protection_turn_count, 0, highest_protection_turn_count) &&
+        is_within(parameters.starting_technology,   0, highest_starting_technology) &&
+        is_within(parameters.technology_factor,     1, highest_factor) &&
+        is_within(parameters.production_factor,     1, highest_factor) &&
+        is_within(parameters.max_turn_count,        0, highest_max_turn_count);
+}
+
+auto are_valid(const Public_parameters& parameters) -> bool
+{
+    return
+        are_in_range(parameters) &&
+        ((parameters.coastal_city_count + parameters.land_city_count) <= max_city_count) &&
+        ((parameters.max_turn_count == 0) || (parameters.max_turn_count > parameters.protection_turn_count)); // a turn with attacks comes first
 }
 
 auto make_city_layout(

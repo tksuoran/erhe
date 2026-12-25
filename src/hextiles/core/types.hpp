@@ -69,6 +69,8 @@ constexpr int max_unit_count   = 240;
 constexpr int max_player_count = 4;
 constexpr int max_biome_count  = 32;
 constexpr int highest_max_turn_count = 1000; // rule R19
+constexpr int highest_turn           = 10'000'000;     // no rule ends a game; until here the technology fits an int (game_setup.cpp)
+constexpr int lowest_hit_points      = -1'000'000'000; // of a defended city, which the rules do not limit; leaves room to calculate
 
 } // namespace hextiles
 

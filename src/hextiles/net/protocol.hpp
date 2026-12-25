@@ -29,6 +29,7 @@ constexpr int         max_note_count          = 1000;     // of one player in a 
 constexpr int         max_turn_message_count  = 10;       // of one player in the turn of anyone (rule R20)
 constexpr int         max_game_message_count  = 1000;     // of one player in a game, so that a recording stays readable
 constexpr std::size_t max_resent_messages     = 200;      // the newest of the game, for a player who comes back
+constexpr std::size_t token_length            = 64;       // digits of Welcome_message::token
 constexpr int         max_turn_limit_seconds  = 24 * 60 * 60;
 constexpr int         no_turn_limit           = -1;       // Turn_limit_message::seconds_left of a seat without a limit
 
@@ -137,7 +138,7 @@ using Client_message = std::variant<Join_message, Rejoin_message, Command_messag
 class Welcome_message
 {
 public:
-    std::string token; // a secret between the host and this player; never log it
+    std::string token; // a secret between the host and this player; never log it; see is_valid_token()
 };
 
 // Before the welcome or the start, to a client whose definition_hash is not that of the game
@@ -281,6 +282,9 @@ using Host_message = std::variant<
 
 // 1 to max_name_length bytes of UTF-8 with no control characters and no space at either end
 [[nodiscard]] auto is_valid_player_name(std::string_view name) -> bool;
+
+// token_length hexadecimal digits with small letters, as the host makes them
+[[nodiscard]] auto is_valid_token(std::string_view token) -> bool;
 
 // At most max_style_length small letters and underscores; empty is no style
 [[nodiscard]] auto is_valid_style(std::string_view style) -> bool;

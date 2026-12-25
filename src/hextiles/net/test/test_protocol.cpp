@@ -1,4 +1,5 @@
 #include "protocol.hpp"
+#include "session_fixture.hpp"
 
 #include <gtest/gtest.h>
 
@@ -283,7 +284,7 @@ TEST(Protocol, bad_client_messages_are_refused)
 
 TEST(Protocol, every_message_with_one_bad_field_is_refused)
 {
-    const std::string start = encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = {"A"}, .player_kinds = {Seat_kind::human}});
+    const std::string start = encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .parameters = make_test_parameters(), .player_names = {"A"}, .player_kinds = {Seat_kind::human}});
     const std::string view  = encode(
         View_update{
             .player_counts = {Player_count{.cities = 3, .units = 4}},
@@ -321,9 +322,9 @@ TEST(Protocol, every_message_with_one_bad_field_is_refused)
         }
         EXPECT_GT(change_count, 10);
     }
-    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 161, .map_height = 160, .player_names = {"A"}, .player_kinds = {Seat_kind::human}})).has_value());
-    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 1, .map_width = 2,   .map_height = 2,   .player_names = {"A"}, .player_kinds = {Seat_kind::human}})).has_value());
-    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 0,   .map_height = 2,   .player_names = {"A"}, .player_kinds = {Seat_kind::human}})).has_value());
+    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 161, .map_height = 160, .parameters = make_test_parameters(), .player_names = {"A"}, .player_kinds = {Seat_kind::human}})).has_value());
+    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 1, .map_width = 2,   .map_height = 2,   .parameters = make_test_parameters(), .player_names = {"A"}, .player_kinds = {Seat_kind::human}})).has_value());
+    EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 0,   .map_height = 2,   .parameters = make_test_parameters(), .player_names = {"A"}, .player_kinds = {Seat_kind::human}})).has_value());
 }
 
 TEST(Protocol, a_host_gives_only_names_that_can_join)
@@ -331,7 +332,7 @@ TEST(Protocol, a_host_gives_only_names_that_can_join)
     for (const std::vector<std::string>& names : {std::vector<std::string>{}, {"A", ""}, {"A", "B\n"}, {"A", std::string(33, 'x')}, {"A", "B", "C", "D", "E"}}) {
         const std::vector<Seat_kind> kinds(names.size(), Seat_kind::human);
         EXPECT_FALSE(decode_host_message(encode(Lobby_message{.player = 0, .lobby = Lobby_state{.player_names = names, .player_kinds = kinds}})).has_value());
-        EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = names, .player_kinds = kinds})).has_value());
+        EXPECT_FALSE(decode_host_message(encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .parameters = make_test_parameters(), .player_names = names, .player_kinds = kinds})).has_value());
     }
 }
 
@@ -351,7 +352,7 @@ TEST(Protocol, kinds_and_the_role_of_the_host_are_in_range)
             encode(Lobby_message{.player = 0, .lobby = Lobby_state{.player_names = names, .player_kinds = kinds, .host_role = role}})
         ).has_value();
         const bool at_start = decode_host_message(
-            encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .player_names = names, .player_kinds = kinds, .host_role = role})
+            encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .parameters = make_test_parameters(), .player_names = names, .player_kinds = kinds, .host_role = role})
         ).has_value();
         EXPECT_EQ(in_lobby, at_start);
         return in_lobby;
@@ -454,6 +455,59 @@ TEST(Protocol, the_strikes_of_an_event_are_in_range)
         EXPECT_FALSE(decode_host_message(change(participants, "\"participants\":" + values)).has_value()) << values;
     }
     EXPECT_FALSE(decode_host_message(change(strikes, "\"x\":0")).has_value()); // one without the other
+}
+
+TEST(Protocol, a_token_has_the_form_that_the_host_gives_it)
+{
+    const auto is_taken = [](const std::string& token) -> bool { return decode_host_message(encode(Welcome_message{.token = token})).has_value(); };
+    EXPECT_TRUE (is_taken(std::string(token_length, '0')));
+    EXPECT_TRUE (is_taken("0123456789abcdef" + std::string(token_length - 16, 'f')));
+    EXPECT_FALSE(is_taken(""));
+    EXPECT_FALSE(is_taken(std::string(token_length - 1, 'a')));
+    EXPECT_FALSE(is_taken(std::string(token_length + 1, 'a')));
+    for (const char* const digit : {"A", "g", "/", ":", "`", " "}) {
+        EXPECT_FALSE(is_taken(std::string(token_length - 1, 'a') + digit)) << digit;
+    }
+}
+
+TEST(Protocol, the_game_of_a_lobby_is_in_range)
+{
+    const auto is_taken = [](const int width, const int height, const Public_parameters& parameters, const int turn) -> bool {
+        const Lobby_state lobby{
+            .player_names = {"A"}, .player_kinds = {Seat_kind::human}, .map_width = width, .map_height = height, .parameters = parameters, .turn = turn
+        };
+        return decode_host_message(encode(Lobby_message{.player = 0, .lobby = lobby})).has_value();
+    };
+    const Public_parameters valid = make_test_parameters();
+    EXPECT_TRUE (is_taken(  0,   0, Public_parameters{}, 0)); // no map yet
+    EXPECT_FALSE(is_taken(  0,   0, valid,               0));
+    EXPECT_FALSE(is_taken(  0, 160, valid,               0));
+    EXPECT_TRUE (is_taken(160, 160, valid,               highest_turn));
+    EXPECT_FALSE(is_taken(160, 160, valid,               highest_turn + 1));
+    EXPECT_FALSE(is_taken(160, 161, valid,               0));
+    EXPECT_FALSE(is_taken(160, 160, Public_parameters{}, 0));
+
+    // The host still changes them, so in a lobby they need not fit together
+    Public_parameters parameters = valid;
+    parameters.max_turn_count = parameters.protection_turn_count;
+    EXPECT_TRUE(is_taken(160, 160, parameters, 0));
+    const auto can_start = [](const Public_parameters& of_start) -> bool {
+        return decode_host_message(encode(Game_start_message{.player = 0, .map_width = 2, .map_height = 2, .parameters = of_start, .player_names = {"A"}, .player_kinds = {Seat_kind::human}})).has_value();
+    };
+    EXPECT_TRUE (can_start(valid));
+    EXPECT_FALSE(can_start(parameters));
+    EXPECT_FALSE(can_start(Public_parameters{}));
+}
+
+TEST(Protocol, a_list_of_messages_is_no_longer_than_the_host_makes_it)
+{
+    const auto is_taken = [](const std::size_t count, const int turn) -> bool {
+        const std::vector<Player_message> messages(count, Player_message{.number = 1, .sender = 0, .turn = turn, .text = "a"});
+        return decode_host_message(encode(Player_messages_message{.messages = messages})).has_value();
+    };
+    EXPECT_TRUE (is_taken(max_resent_messages,     highest_turn));
+    EXPECT_FALSE(is_taken(max_resent_messages + 1, highest_turn));
+    EXPECT_FALSE(is_taken(1,                       highest_turn + 1));
 }
 
 } // namespace hextiles::test

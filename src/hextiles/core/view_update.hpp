@@ -2,14 +2,20 @@
 
 #include "city_names.hpp"
 #include "coordinate.hpp"
+#include "game_event.hpp"
 #include "player_view.hpp"
 #include "types.hpp"
 
+#include <cstddef>
 #include <vector>
 
 namespace hextiles {
 
 class Tiles;
+
+// What a host keeps for one view, also while the player is away: the newest events, and strikes for as many as one battle can have
+constexpr std::size_t max_view_event_count  = 256;
+constexpr std::size_t max_view_strike_count = static_cast<std::size_t>(max_strike_count);
 
 class Terrain_change
 {

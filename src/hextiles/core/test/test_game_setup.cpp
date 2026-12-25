@@ -1,5 +1,6 @@
 #include "city_names.hpp"
 #include "game_fixture.hpp"
+#include "player_view.hpp"
 
 #include <algorithm>
 #include <array>
@@ -348,6 +349,68 @@ TEST(Game_setup, refusals)
     EXPECT_TRUE(state == before);
     parameters.max_turn_count = parameters.protection_turn_count + 1;
     EXPECT_EQ(create_game(tiles, map, parameters, player_names, state), Setup_result::ok);
+}
+
+TEST(Parameter_ranges, the_last_value_is_valid_and_the_next_one_is_not)
+{
+    class Range
+    {
+    public:
+        const char* name;
+        int Public_parameters::* field;
+        int min_value;
+        int max_value;
+    };
+    const std::vector<Range> ranges{
+        {"coastal_city_count",    &Public_parameters::coastal_city_count,    0, max_city_count},
+        {"land_city_count",       &Public_parameters::land_city_count,       0, max_city_count},
+        {"minimum_city_distance", &Public_parameters::minimum_city_distance, 1, Map::max_tile_count},
+        {"starting_city_count",   &Public_parameters::starting_city_count,   1, max_city_count},
+        {"protection_turn_count", &Public_parameters::protection_turn_count, 0, 100},
+        {"starting_technology",   &Public_parameters::starting_technology,   0, 100},
+        {"technology_factor",     &Public_parameters::technology_factor,     1, 100},
+        {"production_factor",     &Public_parameters::production_factor,     1, 100},
+        {"max_turn_count",        &Public_parameters::max_turn_count,        0, highest_max_turn_count}
+    };
+    Public_parameters valid = get_public_parameters(Game_parameters{});
+    valid.coastal_city_count = 0;
+    valid.land_city_count    = 0;
+    ASSERT_TRUE(are_valid(valid));
+    for (const Range& range : ranges) {
+        Public_parameters parameters = valid;
+        for (const int value : {range.min_value, range.max_value}) {
+            parameters.*range.field = value;
+            EXPECT_TRUE(are_in_range(parameters)) << range.name << " " << value;
+            EXPECT_TRUE(are_valid   (parameters)) << range.name << " " << value;
+        }
+        for (const int value : {range.min_value - 1, range.max_value + 1}) {
+            parameters.*range.field = value;
+            EXPECT_FALSE(are_in_range(parameters)) << range.name << " " << value;
+            EXPECT_FALSE(are_valid   (parameters)) << range.name << " " << value;
+        }
+    }
+
+    // In range and not possible together
+    Public_parameters parameters = valid;
+    parameters.coastal_city_count = 50;
+    parameters.land_city_count    = 51;
+    EXPECT_TRUE (are_in_range(parameters));
+    EXPECT_FALSE(are_valid   (parameters));
+    parameters = valid;
+    parameters.max_turn_count = parameters.protection_turn_count;
+    EXPECT_TRUE (are_in_range(parameters));
+    EXPECT_FALSE(are_valid   (parameters));
+}
+
+// No game is lost by the limit of the distance
+TEST(Parameter_ranges, no_two_hexes_of_a_map_are_as_far_apart_as_the_highest_city_distance)
+{
+    for (const Tile_coordinate size : {Tile_coordinate{2, 12800}, Tile_coordinate{160, 160}, Tile_coordinate{25600, 1}}) {
+        const Map map = make_map(size.x, size.y, Terrain_default);
+        int       farthest = 0;
+        map.for_each_tile([&map, &farthest](const Tile_coordinate position) -> void { farthest = std::max(farthest, map.distance(Tile_coordinate{0, 0}, position)); });
+        EXPECT_LT(farthest, Map::max_tile_count) << size.x;
+    }
 }
 
 } // namespace hextiles::test
