@@ -188,6 +188,7 @@ attempt and the launch must be retried.
 | `ERHE_USE_UBSAN` | UndefinedBehaviorSanitizer (Clang, GCC, AppleClang; ignored on MSVC) | `ON`, `OFF` | `OFF` |
 | `ERHE_USE_TSAN` | ThreadSanitizer (Clang, GCC, AppleClang; exclusive with `ERHE_USE_ASAN`, ignored on MSVC) | `ON`, `OFF` | `OFF` |
 | `ERHE_WARNINGS_AS_ERRORS` | Warnings as errors on every erhe target with MSVC (`/WX`); the CPM dependencies keep their own policy | `ON`, `OFF` | `ON` |
+| `ERHE_STANDARD_LIBRARY_CHECKS` | The cheap checks of the C++ standard library in every configuration (see the note below) | `ON`, `OFF` | `ON` |
 | `ERHE_USE_FPNG` | Build the fpng image writer (fast PNG save) | `ON`, `OFF` | `ON` |
 | `ERHE_BASIS_ENCODER` | Build the Basis Universal encoder (`doc/erhe/graphics.md` "Basis Universal encoder"; Export's Basis texture items); forced `OFF` on Android | `ON`, `OFF` | `ON` |
 | `ERHE_OPTIMIZE_GEOMETRY_IN_DEBUG` | `-O2` for Geogram, meshoptimizer, `erhe_geometry`, mesh building and ray tracing shapes in Debug builds (debug info and asserts stay); turn `OFF` to step through that code. Not applied with MSVC, sanitizers or precompiled headers | `ON`, `OFF` | `ON` |
@@ -239,6 +240,25 @@ the `#ifndef NDEBUG` checks - for example the whole-scene
 **ERHE_AUDIO_LIBRARY** -- Currently only used by non-functional experimental code of the editor. Best left as `none`. Hextiles (`doc/hextiles.md` "Sound") and bfxr (`doc/bfxr.md`) always have their sound.
 
 **ERHE_FONT_RASTERIZATION_LIBRARY** / **ERHE_TEXT_LAYOUT_LIBRARY** -- Disabling either removes native text rendering (ImGui content is not affected).
+
+**ERHE_STANDARD_LIBRARY_CHECKS** -- A wrong index of a `std::vector`, `std::span` or
+`std::string`, `front()` of an empty container and the like end the program at
+that place, also in Release. The option sets one macro per library, for every
+target of the tree, the CPM dependencies included:
+
+| Library | Macro | Since | A failed check |
+|---|---|---|---|
+| libc++ | `_LIBCPP_HARDENING_MODE` = `_LIBCPP_HARDENING_MODE_FAST` | LLVM 18 | traps, without a message |
+| libstdc++ | `_GLIBCXX_ASSERTIONS` | every supported version | prints file, line and condition to stderr, then `abort()` |
+| MSVC STL | `_MSVC_STL_HARDENING=1` | Visual Studio 2022 17.14 | `__fastfail` |
+
+An older library ignores its macro. None of the three changes the ABI, so a
+prebuilt library without the checks links. Xcode takes the setting as
+`CLANG_CXX_STANDARD_LIBRARY_HARDENING`: `fast`, and `extensive` in Debug with
+either value of the option. The tree sets no `_FORTIFY_SOURCE` and no stack
+protector: Apple clang and Ubuntu's GCC have both on by default. MSVC has its
+own (`/GS`) on by default, and the Release flags of Jolt turn it off
+(`ERHE_PHYSICS_LIBRARY` above).
 
 **ERHE_USE_ASAN** / **ERHE_USE_UBSAN** -- Sanitizers for every target of the
 tree, the CPM dependencies included (`cmake/Clang.cmake`, `GNU.cmake`,
