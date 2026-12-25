@@ -329,6 +329,9 @@ public:
     [[nodiscard]] auto get_nearest_hover                        (uint32_t slot_mask) const -> const Hover_entry*;
     // The pointer is on the Hotbar quad, which the desktop draws over everything else in the view.
     [[nodiscard]] auto is_pointer_on_hotbar                     () const -> bool;
+    // A UI quad is in front of what the control ray meets at the position: the Hotbar on the desktop, wherever that is, and
+    // a nearer Hud or Hotbar in the headset, which draws them depth tested.
+    [[nodiscard]] auto is_behind_ui_quad                        (const glm::vec3& position) const -> bool;
 
     // Adjusts a caller's get_nearest_hover() mask for the active selection
     // mode. Pass the slots the caller wants in ordinary object mode; in bone

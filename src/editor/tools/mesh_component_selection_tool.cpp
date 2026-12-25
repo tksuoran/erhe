@@ -1507,15 +1507,12 @@ void Mesh_component_selection_tool::update_loop_preview()
 auto Mesh_component_selection_tool::pick(Scene_view& scene_view) const -> Pick_result
 {
     Pick_result result;
-    if (scene_view.is_pointer_on_hotbar()) {
-        return result;
-    }
-
     const Hover_entry& content = scene_view.get_hover(Hover_entry::content_slot);
     std::shared_ptr<erhe::scene::Mesh> mesh = content.scene_mesh_weak.lock();
     if (
         !content.valid                ||
         !content.position.has_value() ||
+        scene_view.is_behind_ui_quad(content.position.value()) ||
         !content.geometry             ||
         !mesh                         ||
         (content.facet == GEO::NO_INDEX) ||

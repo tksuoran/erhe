@@ -1028,9 +1028,9 @@ void Headset_view::update_pointer_context_from_controller()
     if (scene_object_hits) {
         update_hover_with_id_render();
     }
+    update_quad_layer_hover(); // before the analytic tools, which a nearer quad covers
     this->Scene_view::update_hover_with_analytic_tools();
     this->Scene_view::update_grid_hover();
-    update_quad_layer_hover();
     if (scene_object_hits) {
         m_hit_test_timing.add(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start_time).count());
         m_hit_test_timing.log_if_due("hit testing (prepare phase: raytrace, ID pick readback, tools, grid, quads)");

@@ -65,7 +65,7 @@ Extends `doc/editor/mesh_component_selection.md` and `doc/editor/transform.md`.
   - Not reviewed by R3: list building, `assign_gizmos()` and drawing of `mesh_frame_overlay.cpp`, `corner_mark.cpp`, `protractor.cpp`, the line shaders, the sphere math of the tip drag.
 - **S11c Restore Last Selection:** built (`doc/editor/selection.md` "Restoring the last selection"). Not reviewed by Fable.
   - No check: clicks on a selected tree row, bone or Layers row, the Selection window's button, the menu entry, a box drag over nothing, a Face mode brush stroke, a curve segment, a closed scene, two scenes, refusal during a drag.
-- **S12 Final pass:** done on 6fa9dd708 with the checks listed under "Harness"; all pass on the Vulkan and USD trees. The Hotbar covers the gizmos and elements behind it (`doc/editor/tools.md` "Hotbar"); open: under OpenXR a handle behind the Hotbar still takes the press.
+- **S12 Final pass:** done on 6fa9dd708 with the checks listed under "Harness"; all pass on the Vulkan and USD trees. The Hotbar covers the gizmos and elements behind it (`doc/editor/tools.md` "Hotbar"); the user's check in a headset that a handle behind the Hud or Hotbar takes no press is open.
   - Not run: the glTF validator, Blender and usdchecker parts of `scene_roundtrip_verify.py`, and its prefab part, whose file is absent.
 
 ## Risks

@@ -561,6 +561,19 @@ auto Scene_view::is_pointer_on_hotbar() const -> bool
     return entry.valid && mesh && ((mesh->get_flag_bits() & required) == required);
 }
 
+auto Scene_view::is_behind_ui_quad(const glm::vec3& position) const -> bool
+{
+    if (!m_context.OpenXR) {
+        return is_pointer_on_hotbar();
+    }
+    const Hover_entry&             quad      = m_hover_entries[Hover_entry::rendertarget_slot];
+    const std::optional<glm::vec3> origin    = get_control_ray_origin_in_world();
+    const std::optional<glm::vec3> direction = get_control_ray_direction_in_world();
+    return
+        quad.valid && quad.position.has_value() && origin.has_value() && direction.has_value() &&
+        (glm::dot(quad.position.value() - origin.value(), direction.value()) < glm::dot(position - origin.value(), direction.value()));
+}
+
 auto Scene_view::get_camera_viewport() const -> erhe::math::Viewport
 {
     return erhe::math::Viewport{};
@@ -654,6 +667,10 @@ void Scene_view::update_hover_with_analytic_tools()
     for (Analytic_hover_provider* provider : m_context.analytic_hover_providers) {
         std::optional<Hover_entry> entry = provider->pick_analytic_hover(*this, origin_opt.value(), direction_opt.value());
         if (!entry.has_value()) {
+            continue;
+        }
+        if (!is_drag_held && is_behind_ui_quad(entry->position.value())) {
+            provider->clear_analytic_hover(*this);
             continue;
         }
         entry->analytic_provider = provider;
