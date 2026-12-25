@@ -209,6 +209,23 @@ tool is active or in kit mode; `get_kit_shape()`, `get_kit_values()`,
 `get_kit_slot_materials()` and `get_kit_yaw_steps()` keep reporting the tool's
 own state, which the drag leaves as it was.
 
+## Edits in place
+
+An edit in place of the Geometry a brush holds (`doc/editor/operations.md` "Shared
+geometry") gives the brush the rebuilt primitive (`Brush::replace_primitive()`):
+
+- the scales made before are copies of the old geometry. They become outdated: the next
+  instance of such a scale gets a new copy, and `find_scaled()` still finds the old one
+  for the instances that have it;
+- after a vertex move the brush's body is the convex hull of the moved geometry, which
+  is what the edited meshes get, also when the brush was given another shape. Its volume,
+  and with it the mass from a density, changes in the ratio of the two shapes; placement
+  frames are read anew;
+- an edit of an instance of another scale changes that scale alone.
+
+The operation keeps the brush's `Brush_shape` from before the edit, and its undo restores
+it (`Brush::restore_shape()`).
+
 ## Copies
 
 A brush instance's collision shape is runtime state of its scene's

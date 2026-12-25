@@ -96,10 +96,14 @@ public:
     std::optional<float>                       mass_override  {};   // rigid body mass; inertia is rescaled to match
 };
 
+class Brush_shape;
+
 class Brush : public erhe::Item<erhe::Item_base, erhe::Typed, Brush, erhe::Item_kind::not_clonable>
 {
 public:
     static constexpr float c_scale_factor = 65536.0;
+    // Of a scale made before an edit of the brush's geometry: only find_scaled() finds it, for the instances that have it.
+    static constexpr int   c_outdated_scale_key = std::numeric_limits<int>::min();
 
     class Scaled
     {
@@ -147,8 +151,15 @@ public:
     [[nodiscard]] auto find_scaled               (const std::shared_ptr<erhe::primitive::Primitive>& primitive) const -> const Scaled*;
     // Whether the brush or a scaled copy of it that is made holds the geometry; prepares and builds nothing.
     [[nodiscard]] auto uses_geometry             (const erhe::geometry::Geometry& geometry) const -> bool;
-    // The next instances get this rebuild in place of what the brush has built of the same geometry.
-    void               replace_primitive         (const std::shared_ptr<erhe::primitive::Primitive>& rebuilt);
+    // After an edit of the geometry in place: the next instances, of every scale, get this rebuild. get_moved_collision_shape
+    // is set for an edit that moved vertices.
+    void               replace_primitive         (
+        const std::shared_ptr<erhe::primitive::Primitive>&                      rebuilt,
+        const std::function<std::shared_ptr<erhe::physics::ICollision_shape>()>& get_moved_collision_shape
+    );
+    // What replace_primitive() changes, for the undo of the edit.
+    [[nodiscard]] auto capture_shape             () const -> std::shared_ptr<const Brush_shape>;
+    void               restore_shape             (const Brush_shape& shape);
     [[nodiscard]] auto make_instance             (const Instance_create_info& instance_create_info) -> std::shared_ptr<erhe::scene::Node>;
     [[nodiscard]] auto get_bounding_box          () -> erhe::math::Aabb;
     // The mesh primitives an instance gets; at least 1.
@@ -187,6 +198,7 @@ private:
     // sees the statistics.
     void update_facet_statistics(const erhe::geometry::Geometry& geometry);
     // The parts at the scale: the brush's own part primitives at 1, else scaled copies.
+    void set_moved_collision_shape(const std::shared_ptr<erhe::physics::ICollision_shape>& collision_shape);
     [[nodiscard]] auto make_part_primitives(float scale, const std::shared_ptr<erhe::primitive::Primitive>& whole) const -> std::vector<std::shared_ptr<erhe::primitive::Primitive>>;
 
     // The create info as given, minus the geometry and the generator, which
@@ -200,6 +212,20 @@ private:
     std::vector<Scaled>                               m_scaled_entries;
     std::map<GEO::index_t, std::vector<GEO::index_t>> m_corner_count_to_facets;
     GEO::index_t                                      m_max_corner_count{0};
+};
+
+class Brush_shape
+{
+public:
+    std::shared_ptr<erhe::primitive::Primitive>              primitive;
+    std::vector<std::shared_ptr<erhe::primitive::Primitive>> part_primitives;
+    std::vector<Reference_frame>                             reference_frames;
+    std::vector<Brush::Scaled>                               scaled_entries;
+    erhe::primitive::Normal_style                            normal_style;
+    float                                                    volume;
+    Collision_volume_calculator                              collision_volume_calculator;
+    std::shared_ptr<erhe::physics::ICollision_shape>         collision_shape;
+    Collision_shape_generator                                collision_shape_generator;
 };
 
 class Operation;

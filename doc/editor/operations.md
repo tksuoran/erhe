@@ -276,9 +276,8 @@ In Fork mode an edit of the components of such a mesh - move, extrude, slide, in
 bevel, weld, frames - copies the Geometry for that mesh first (`make_geometry_fork()`),
 so the brush and the next instances of it keep their shape, also when the mesh is the
 brush's only instance. In Shared mode the edit is in place and every mesh with the
-Geometry shows it, and so do the next instances of a brush that holds the Geometry
-(`Brush::replace_primitive()`); scales of the brush made before, its volume and its
-collision shape keep the old form. The copy has the same elements, and the component selection goes along
+Geometry shows it, and so do the next instances, of every scale, of a brush that holds
+the Geometry (`doc/editor/brushes.md` "Edits in place"). The copy has the same elements, and the component selection goes along
 with the fork, its undo and its redo (`Fork_content::same_elements`).
 
 In Fork mode a paste gives what was copied. In Shared mode the copy in the clipboard

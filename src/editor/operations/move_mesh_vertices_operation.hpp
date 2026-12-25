@@ -79,7 +79,7 @@ private:
     std::vector<GEO::vec3f>                      m_before_positions; // parallel to vertices
     std::vector<std::optional<GEO::vec2f>>       m_before_texcoords; // parallel to corner_texcoords
     erhe::geometry::Stored_frame_values          m_before_frames;
-    std::vector<Retained_mesh_primitives>        m_before_primitives;
+    Retained_primitives                          m_before_primitives;
     std::vector<Mesh_operation::Entry::Version>  m_before_physics; // parallel to m_before_primitives
 };
 

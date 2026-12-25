@@ -376,7 +376,7 @@ void Set_geometry_attribute_operation::apply(App_context& context, const Step st
     // Undo: the meshes take back the primitives they held before the edit.
     if (step == Step::undo) {
         restore_mesh_primitives(context, m_before_primitives);
-        const bool finalize = needs_finalize(context, m_before_primitives, m_parameters.build_info);
+        const bool finalize = needs_finalize(context, m_before_primitives.meshes, m_parameters.build_info);
         m_before_primitives.clear();
         scene_lock.unlock();
         if (finalize) {

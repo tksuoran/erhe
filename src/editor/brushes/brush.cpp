@@ -52,6 +52,22 @@ const erhe::property::Property<erhe::property::Object_reference> Brush::material
         }
     );
 
+namespace {
+
+// The volume in the ratio of the two shapes; the volume as it was when they do not tell one.
+[[nodiscard]] auto get_moved_volume(
+    const float                                  volume,
+    const erhe::physics::ICollision_shape* const before,
+    const erhe::physics::ICollision_shape* const after
+) -> float
+{
+    const float mass_before = (before != nullptr) ? before->get_mass_properties().mass : 0.0f;
+    const float mass_after  = (after  != nullptr) ? after ->get_mass_properties().mass : 0.0f;
+    return ((mass_before > 0.0f) && (mass_after > 0.0f)) ? (volume * (mass_after / mass_before)) : volume;
+}
+
+} // anonymous namespace
+
 Brush::Brush(const Brush_data& create_info)
     : Item           {create_info.get_name()}
     , m_data         {create_info}
@@ -313,24 +329,119 @@ auto Brush::uses_geometry(const erhe::geometry::Geometry& geometry) const -> boo
         is_given(m_geometry_slot.get_geometry_if_ready()) ||
         std::any_of(m_data.part_geometries.begin(), m_data.part_geometries.end(), is_given) ||
         std::any_of(m_scaled_entries.begin(), m_scaled_entries.end(), [&is_built_from](const Scaled& scaled) {
-            return is_built_from(scaled.primitive) || std::any_of(scaled.part_primitives.begin(), scaled.part_primitives.end(), is_built_from);
+            return
+                (scaled.scale_key != c_outdated_scale_key) &&
+                (is_built_from(scaled.primitive) || std::any_of(scaled.part_primitives.begin(), scaled.part_primitives.end(), is_built_from));
         });
 }
 
-void Brush::replace_primitive(const std::shared_ptr<erhe::primitive::Primitive>& rebuilt)
+void Brush::replace_primitive(
+    const std::shared_ptr<erhe::primitive::Primitive>&                      rebuilt,
+    const std::function<std::shared_ptr<erhe::physics::ICollision_shape>()>& get_moved_collision_shape
+)
 {
     const erhe::geometry::Geometry* const geometry = rebuilt->render_shape->get_geometry_const().get();
-    const auto replace = [&rebuilt, geometry](std::shared_ptr<erhe::primitive::Primitive>& primitive) {
-        if (primitive && primitive->render_shape && (primitive->render_shape->get_geometry_const().get() == geometry)) {
-            primitive = rebuilt;
+    const auto replace = [&rebuilt, geometry](std::shared_ptr<erhe::primitive::Primitive>& primitive) -> bool {
+        if (!primitive || !primitive->render_shape || (primitive->render_shape->get_geometry_const().get() != geometry)) {
+            return false;
         }
+        primitive = rebuilt;
+        return true;
     };
-    replace(m_primitive);
-    std::for_each(m_part_primitives.begin(), m_part_primitives.end(), replace);
-    for (Scaled& scaled : m_scaled_entries) {
-        replace(scaled.primitive);
-        std::for_each(scaled.part_primitives.begin(), scaled.part_primitives.end(), replace);
+    const auto is_given = [geometry](const std::shared_ptr<erhe::geometry::Geometry>& part) -> bool { return part.get() == geometry; };
+    const bool is_whole = is_given(m_geometry_slot.get_geometry_if_ready());
+    if (!is_whole && std::none_of(m_data.part_geometries.begin(), m_data.part_geometries.end(), is_given)) {
+        // The geometry of one scale: that scale alone has the edit.
+        for (Scaled& scaled : m_scaled_entries) {
+            const bool is_scaled_whole = replace(scaled.primitive);
+            for (std::shared_ptr<erhe::primitive::Primitive>& part : scaled.part_primitives) {
+                static_cast<void>(replace(part));
+            }
+            if (is_scaled_whole && get_moved_collision_shape && scaled.collision_shape) {
+                const std::shared_ptr<erhe::physics::ICollision_shape> moved = get_moved_collision_shape();
+                scaled.volume          = get_moved_volume(scaled.volume, scaled.collision_shape.get(), moved.get());
+                scaled.collision_shape = moved;
+                scaled.local_inertia   = glm::mat4{0.0f};
+                if (moved) {
+                    moved->calculate_local_inertia(m_data.density * scaled.volume, scaled.local_inertia);
+                }
+            }
+        }
+        return;
     }
+
+    static_cast<void>(replace(m_primitive));
+    for (std::shared_ptr<erhe::primitive::Primitive>& part : m_part_primitives) {
+        static_cast<void>(replace(part));
+    }
+    if (is_whole) {
+        m_data.normal_style = rebuilt->render_shape->get_normal_style();
+    }
+    if (get_moved_collision_shape) {
+        m_reference_frames.clear();
+        // A brush that is not built yet and has no shape of its own makes one of the moved geometry when it is.
+        const bool makes_body = m_primitive && (m_data.body == Brush_body::from_geometry);
+        if (is_whole && (m_data.collision_shape || m_data.collision_shape_generator || makes_body)) {
+            set_moved_collision_shape(get_moved_collision_shape());
+        }
+    }
+
+    // The other scales are copies of the geometry from before the edit.
+    std::erase_if(m_scaled_entries, [](const Scaled& scaled) {
+        const long own_uses = 1 + std::count(scaled.part_primitives.begin(), scaled.part_primitives.end(), scaled.primitive);
+        return (scaled.scale_key == c_outdated_scale_key) && (scaled.part_primitives.size() == 1) && (scaled.primitive.use_count() <= own_uses);
+    });
+    for (Scaled& scaled : m_scaled_entries) {
+        if (scaled.scale_key == static_cast<int>(c_scale_factor)) {
+            scaled = create_scaled(scaled.scale_key);
+        } else {
+            scaled.scale_key = c_outdated_scale_key;
+        }
+    }
+}
+
+void Brush::set_moved_collision_shape(const std::shared_ptr<erhe::physics::ICollision_shape>& collision_shape)
+{
+    if ((m_data.volume == 0.0f) && m_data.collision_volume_calculator) {
+        m_data.volume = m_data.collision_volume_calculator(1.0f);
+    }
+    const std::shared_ptr<erhe::physics::ICollision_shape> before = (!m_data.collision_shape && m_data.collision_shape_generator)
+        ? m_data.collision_shape_generator(1.0f)
+        : m_data.collision_shape;
+    m_data.volume                      = get_moved_volume(m_data.volume, before.get(), collision_shape.get());
+    m_data.collision_shape             = collision_shape;
+    m_data.collision_shape_generator   = {};
+    m_data.collision_volume_calculator = {};
+}
+
+auto Brush::capture_shape() const -> std::shared_ptr<const Brush_shape>
+{
+    return std::make_shared<const Brush_shape>(
+        Brush_shape{
+            .primitive                   = m_primitive,
+            .part_primitives             = m_part_primitives,
+            .reference_frames            = m_reference_frames,
+            .scaled_entries              = m_scaled_entries,
+            .normal_style                = m_data.normal_style,
+            .volume                      = m_data.volume,
+            .collision_volume_calculator = m_data.collision_volume_calculator,
+            .collision_shape             = m_data.collision_shape,
+            .collision_shape_generator   = m_data.collision_shape_generator
+        }
+    );
+}
+
+void Brush::restore_shape(const Brush_shape& shape)
+{
+    m_primitive                        = shape.primitive;
+    m_part_primitives                  = shape.part_primitives;
+    m_reference_frames                 = shape.reference_frames;
+    m_scaled_entries                   = shape.scaled_entries;
+    m_data.normal_style                = shape.normal_style;
+    m_data.volume                      = shape.volume;
+    m_data.collision_volume_calculator = shape.collision_volume_calculator;
+    m_data.collision_shape             = shape.collision_shape;
+    m_data.collision_shape_generator   = shape.collision_shape_generator;
 }
 
 auto Brush::get_part_count() const -> std::size_t
@@ -352,7 +463,7 @@ auto Brush::make_part_primitives(const float scale, const std::shared_ptr<erhe::
         scaled_geometry->copy_with_transform(*part->render_shape->get_geometry().get(), GEO::create_scaling_matrix(scale));
         scaled_geometry->set_name(fmt::format("{} scaled by {}", part->get_name(), scale));
         std::shared_ptr<erhe::primitive::Primitive> scaled_part = std::make_shared<erhe::primitive::Primitive>(
-            scaled_geometry, m_data.build_info, m_data.normal_style
+            scaled_geometry, m_data.build_info, part->render_shape->get_normal_style()
         );
         scaled_part->render_shape->make_raytrace();
         result.push_back(std::move(scaled_part));

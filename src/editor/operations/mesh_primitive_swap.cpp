@@ -15,6 +15,8 @@
 #include "erhe_scene/scene.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <algorithm>
+
 namespace editor {
 
 namespace {
@@ -42,26 +44,43 @@ void swap_mesh_primitives(
 
 namespace {
 
-// The brushes that hold the primitive's geometry give their next instances the primitive.
-void replace_brush_primitive(App_context& context, const erhe::scene::Mesh& mesh, const std::shared_ptr<erhe::primitive::Primitive>& primitive)
+// The brushes that hold the geometry. A kit brush is in no library: its pieces, the meshes, name it.
+[[nodiscard]] auto collect_brushes(
+    App_context&                                           context,
+    const std::vector<std::shared_ptr<erhe::scene::Mesh>>& meshes,
+    const erhe::geometry::Geometry&                        geometry
+) -> std::vector<std::shared_ptr<Brush>>
 {
-    // A kit brush is in no library: its pieces name it.
-    const std::optional<Brush_placement_data> placement = read_brush_placement(mesh);
-    if (placement.has_value() && placement.value().brush) {
-        placement.value().brush->replace_primitive(primitive);
+    std::vector<std::shared_ptr<Brush>> brushes;
+    const auto add = [&brushes, &geometry](const std::shared_ptr<Brush>& brush) {
+        if (brush && brush->uses_geometry(geometry) && (std::find(brushes.begin(), brushes.end(), brush) == brushes.end())) {
+            brushes.push_back(brush);
+        }
+    };
+    for (const std::shared_ptr<erhe::scene::Mesh>& mesh : meshes) {
+        const std::optional<Brush_placement_data> placement = read_brush_placement(*mesh);
+        if (placement.has_value()) {
+            add(placement.value().brush);
+        }
     }
     for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
         const std::shared_ptr<Content_library> library = scene_root->get_content_library();
-        if (!library) {
-            continue;
-        }
-        for (const std::shared_ptr<Brush>& brush : library->get_all<Brush>()) {
-            brush->replace_primitive(primitive);
+        if (library) {
+            for (const std::shared_ptr<Brush>& brush : library->get_all<Brush>()) {
+                add(brush);
+            }
         }
     }
+    return brushes;
 }
 
 } // anonymous namespace
+
+void Retained_primitives::clear()
+{
+    meshes.clear();
+    brushes.clear();
+}
 
 void share_rebuilt_primitive(
     App_context&                                       context,
@@ -69,7 +88,8 @@ void share_rebuilt_primitive(
     const erhe::geometry::Geometry*                    geometry,
     const std::shared_ptr<erhe::primitive::Primitive>& new_primitive,
     const std::function<void(erhe::scene::Mesh&)>&     after_swap,
-    std::vector<Retained_mesh_primitives>* const       out_retained
+    Retained_primitives* const                         out_retained,
+    const std::function<std::shared_ptr<erhe::physics::ICollision_shape>()>& get_moved_collision_shape
 )
 {
     Scene_root* const scene_root = static_cast<Scene_root*>(mesh->get_item_host());
@@ -94,11 +114,17 @@ void share_rebuilt_primitive(
 
     if (out_retained != nullptr) {
         out_retained->clear();
-        out_retained->reserve(referers.size());
+        out_retained->meshes.reserve(referers.size());
+    }
+    for (const std::shared_ptr<Brush>& brush : collect_brushes(context, referers, *geometry)) {
+        if (out_retained != nullptr) {
+            out_retained->brushes.push_back(Retained_brush_shape{.brush = brush, .shape = brush->capture_shape()});
+        }
+        brush->replace_primitive(new_primitive, get_moved_collision_shape);
     }
     for (const std::shared_ptr<erhe::scene::Mesh>& referer : referers) {
         if (out_retained != nullptr) {
-            out_retained->push_back(Retained_mesh_primitives{.mesh = referer, .primitives = referer->get_primitives()});
+            out_retained->meshes.push_back(Retained_mesh_primitives{.mesh = referer, .primitives = referer->get_primitives()});
         }
         std::vector<erhe::scene::Mesh_primitive> new_primitives = referer->get_primitives();
         for (erhe::scene::Mesh_primitive& mesh_primitive : new_primitives) {
@@ -107,7 +133,6 @@ void share_rebuilt_primitive(
             }
         }
         swap_mesh_primitives(referer, new_primitives);
-        replace_brush_primitive(context, *referer, new_primitive);
         if (after_swap) {
             after_swap(*referer);
         }
@@ -146,18 +171,16 @@ auto needs_finalize(
 
 void restore_mesh_primitives(
     App_context&                                                 context,
-    const std::vector<Retained_mesh_primitives>&                 retained,
+    const Retained_primitives&                                   retained,
     const std::function<void(erhe::scene::Mesh&, std::size_t)>& after_swap
 )
 {
-    for (std::size_t i = 0, end = retained.size(); i < end; ++i) {
-        const Retained_mesh_primitives& entry = retained[i];
+    for (const Retained_brush_shape& entry : retained.brushes) {
+        entry.brush->restore_shape(*entry.shape);
+    }
+    for (std::size_t i = 0, end = retained.meshes.size(); i < end; ++i) {
+        const Retained_mesh_primitives& entry = retained.meshes[i];
         swap_mesh_primitives(entry.mesh, entry.primitives);
-        for (const erhe::scene::Mesh_primitive& mesh_primitive : entry.primitives) {
-            if (mesh_primitive.primitive && mesh_primitive.primitive->render_shape && mesh_primitive.primitive->render_shape->get_geometry_const()) {
-                replace_brush_primitive(context, *entry.mesh, mesh_primitive.primitive);
-            }
-        }
         if (after_swap) {
             after_swap(*entry.mesh, i);
         }

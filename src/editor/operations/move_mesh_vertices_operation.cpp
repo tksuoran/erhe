@@ -29,6 +29,7 @@
 #include <geogram/mesh/mesh.h>
 
 #include <algorithm>
+#include <optional>
 #include <string>
 
 using erhe::geometry::get_pointf;
@@ -176,10 +177,15 @@ void Move_mesh_vertices_operation::execute(App_context& context)
     const bool raytrace_ok   = new_primitive->make_raytrace();
     ERHE_VERIFY(renderable_ok && raytrace_ok);
 
-    // Shared convex-hull collision shape (same Geometry -> same local-space hull),
-    // built lazily on the first referencing mesh that has a body in a scene with a physics world.
-    std::shared_ptr<erhe::physics::ICollision_shape> shared_collision_shape;
-    const GEO::Mesh&                                 geo_mesh = m_parameters.geometry->get_mesh();
+    // One convex hull for the meshes and the brushes, built on the first use. Without a volume there is none, and the
+    // mesh is left without a rigid body.
+    std::optional<std::shared_ptr<erhe::physics::ICollision_shape>> moved_collision_shape;
+    const auto get_moved_collision_shape = [this, &moved_collision_shape]() -> std::shared_ptr<erhe::physics::ICollision_shape> {
+        if (!moved_collision_shape.has_value()) {
+            moved_collision_shape = Mesh_operation::make_convex_hull_collision_shape(*m_parameters.geometry);
+        }
+        return moved_collision_shape.value();
+    };
 
     m_before_physics.clear();
     share_rebuilt_primitive(
@@ -192,37 +198,15 @@ void Move_mesh_vertices_operation::execute(App_context& context)
             m_before_physics.push_back(physics_before);
             Mesh_operation::Entry::Version       physics_after{};
             if (has_physics_world(mesh.get_item_host()) && (physics_before.motion_mode != erhe::physics::Motion_mode::e_none)) {
-                if (!shared_collision_shape) {
-                    GEO::Mesh convex_hull{};
-                    // A moved-vertex result with no volume has no convex hull;
-                    // make_convex_hull() logs the reason and the mesh is left
-                    // without a rigid body.
-                    const bool convex_hull_ok = make_convex_hull(geo_mesh, convex_hull);
-                    if (convex_hull_ok) {
-                        std::vector<float> coordinates;
-                        coordinates.resize(convex_hull.vertices.nb() * 3);
-                        for (GEO::index_t vertex : convex_hull.vertices) {
-                            const GEO::vec3f p = get_pointf(convex_hull.vertices, vertex);
-                            coordinates[3 * vertex + 0] = p.x;
-                            coordinates[3 * vertex + 1] = p.y;
-                            coordinates[3 * vertex + 2] = p.z;
-                        }
-                        shared_collision_shape = erhe::physics::ICollision_shape::create_convex_hull_shape_shared(
-                            coordinates.data(),
-                            static_cast<int>(convex_hull.vertices.nb()),
-                            static_cast<int>(3 * sizeof(float))
-                        );
-                    }
-                }
-
-                if (shared_collision_shape) {
-                    physics_after.collision_shape = shared_collision_shape;
-                    physics_after.motion_mode     = physics_before.motion_mode;
+                physics_after.collision_shape = get_moved_collision_shape();
+                if (physics_after.collision_shape) {
+                    physics_after.motion_mode = physics_before.motion_mode;
                 }
             }
             Mesh_operation::restore_physics(mesh, physics_after);
         },
-        &m_before_primitives
+        &m_before_primitives,
+        get_moved_collision_shape
     );
 
     // Background re-optimization: the finalize's snapshot sees the complete
@@ -256,7 +240,7 @@ void Move_mesh_vertices_operation::undo(App_context& context)
             Mesh_operation::restore_physics(mesh, m_before_physics.at(i));
         }
     );
-    const bool finalize = needs_finalize(context, m_before_primitives, m_parameters.build_info);
+    const bool finalize = needs_finalize(context, m_before_primitives.meshes, m_parameters.build_info);
     // The restored primitives are live again; redo captures them anew.
     m_before_primitives.clear();
     m_before_physics.clear();

@@ -134,7 +134,7 @@ private:
     erhe::primitive::Normal_style         m_normal_style_before{erhe::primitive::Normal_style::corner_normals};
     erhe::primitive::Normal_style         m_normal_style_after {erhe::primitive::Normal_style::corner_normals};
     // Held from execute to undo: the primitives the rebuild replaced.
-    std::vector<Retained_mesh_primitives> m_before_primitives;
+    Retained_primitives                   m_before_primitives;
 };
 
 } // namespace editor
