@@ -13,6 +13,8 @@
 #include "erhe_geometry/geometry_serialization.hpp"
 #include "erhe_gltf/gltf_log.hpp"
 #include "erhe_gltf/image_transfer.hpp"
+#include "erhe_graphics/device.hpp"
+#include "erhe_graphics/image_writer.hpp"
 #include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_item/item_log.hpp"
@@ -106,6 +108,19 @@ protected:
                 erhe::geometry::register_geogram_attribute_types();
             }
         );
+    }
+
+    void drain(erhe::gltf::Gltf_data& data)
+    {
+        ASSERT_TRUE(device().wait_frame());
+        {
+            erhe::gltf::Image_transfer image_transfer{device(), erhe::gltf::Image_transfer_mode::blocking_drain, 16 * 1024 * 1024};
+            data.image_residency.drain(data, device(), image_transfer);
+            image_transfer.flush();
+        }
+        ASSERT_TRUE(device().end_frame());
+        EXPECT_EQ(data.image_residency.get_pending_image_count(), 0u);
+        EXPECT_EQ(data.image_residency.get_pending_byte_count(), 0u);
     }
 
     [[nodiscard]] auto make_texture(const char* name) -> std::shared_ptr<erhe::graphics::Texture>
@@ -464,32 +479,24 @@ TEST_F(Gltf_texture_gpu_test, unused_library_texture_and_material_round_trip)
     EXPECT_EQ(bindings[0].image_index, 0u);
 }
 
-// An image outside the image file limits (doc/erhe/graphics.md) has no texture; the import goes on with the next image.
-TEST_F(Gltf_texture_gpu_test, image_outside_the_limits_settles_without_a_texture)
+// A black RGBA8 PNG file in the temporary directory; false when this build writes no PNG
+[[nodiscard]] auto write_black_png(const char* const name, const int width, const int height) -> bool
 {
-    std::shared_ptr<erhe::gltf::Gltf_image_source> good = make_png_source();
-    std::vector<std::byte>                         wide = good->encoded_bytes;
-    const std::byte ihdr[] = { // width 16385, height 1, RGBA8, and its CRC
-        std::byte{0x00}, std::byte{0x00}, std::byte{0x40}, std::byte{0x01}, std::byte{0x00}, std::byte{0x00}, std::byte{0x00}, std::byte{0x01},
-        std::byte{0x08}, std::byte{0x06}, std::byte{0x00}, std::byte{0x00}, std::byte{0x00}
-    };
-    std::memcpy(wide.data() + 16, ihdr, sizeof(ihdr));
-    uint32_t crc = 0xffffffffu;
-    for (std::size_t i = 12; i < 29; ++i) {
-        crc ^= static_cast<uint32_t>(wide[i]);
-        for (int bit = 0; bit < 8; ++bit) {
-            crc = ((crc & 1u) != 0) ? ((crc >> 1) ^ 0xedb88320u) : (crc >> 1);
-        }
+    const std::unique_ptr<erhe::graphics::Image_writer> writer = erhe::graphics::Image_writer::create();
+    if (!writer->is_supported()) {
+        return false;
     }
-    crc ^= 0xffffffffu;
-    for (std::size_t i = 0; i < 4; ++i) {
-        wide[29 + i] = static_cast<std::byte>((crc >> (24 - (8 * i))) & 0xffu);
+    const std::vector<std::byte> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4, std::byte{0});
+    return writer->write_png(write_temporary_file(name, ""), width, height, width * 4, erhe::dataformat::Format::format_8_vec4_unorm, pixels);
+}
+
+// An image larger than the textures of the device has no texture; the import goes on with the next image.
+TEST_F(Gltf_texture_gpu_test, image_larger_than_the_device_takes_settles_without_a_texture)
+{
+    const int max_texture_size = device().get_info().max_texture_size;
+    if ((max_texture_size >= 65535) || !write_black_png("limits_wide.png", max_texture_size + 1, 1) || !write_black_png("limits_good.png", 4, 4)) {
+        GTEST_SKIP() << "needs a PNG writer, and a PNG file larger than " << max_texture_size;
     }
-    const auto write_image = [](const char* name, const std::vector<std::byte>& bytes) {
-        static_cast<void>(write_temporary_file(name, std::string_view{reinterpret_cast<const char*>(bytes.data()), bytes.size()}));
-    };
-    write_image("limits_wide.png", wide);
-    write_image("limits_good.png", good->encoded_bytes);
 
     erhe::scene::Scene    scene{"limits", nullptr};
     erhe::gltf::Gltf_data data = parse_file(
@@ -500,18 +507,37 @@ TEST_F(Gltf_texture_gpu_test, image_outside_the_limits_settles_without_a_texture
         ),
         scene
     );
-    ASSERT_TRUE(device().wait_frame());
-    {
-        erhe::gltf::Image_transfer image_transfer{device(), erhe::gltf::Image_transfer_mode::blocking_drain, 4096};
-        data.image_residency.drain(data, device(), image_transfer);
-        image_transfer.flush();
-    }
-    ASSERT_TRUE(device().end_frame());
-    EXPECT_EQ(data.image_residency.get_pending_image_count(), 0u);
-    EXPECT_EQ(data.image_residency.get_pending_byte_count(), 0u);
+    ASSERT_NO_FATAL_FAILURE(drain(data));
     ASSERT_EQ(data.images.size(), 2u);
     EXPECT_FALSE(data.images[0]);
     EXPECT_TRUE (data.images[1]);
+}
+
+// The texture plan halves an image that does not fit the budget: a file larger than the device's textures can be one that fits.
+TEST_F(Gltf_texture_gpu_test, image_larger_than_the_device_takes_loads_when_it_is_halved)
+{
+    const int max_texture_size = device().get_info().max_texture_size;
+    const int width            = max_texture_size + 64;
+    if ((width > 65535) || !write_black_png("halved.png", width, 512)) {
+        GTEST_SKIP() << "needs a PNG writer, and a PNG file larger than " << max_texture_size;
+    }
+
+    erhe::scene::Scene    scene{"halved", nullptr};
+    erhe::gltf::Gltf_data data = parse_file(
+        write_temporary_file(
+            "halved.gltf",
+            R"({"asset":{"version":"2.0"},"images":[{"uri":"halved.png"}],"textures":[{"source":0}],
+"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}]})"
+        ),
+        scene
+    );
+    data.image_residency.block_encode_format = erhe::graphics::Block_encode_format::none;
+    data.image_residency.texture_byte_budget = 16 * 1024 * 1024; // the image takes three times as much
+    ASSERT_NO_FATAL_FAILURE(drain(data));
+    ASSERT_EQ(data.images.size(), 1u);
+    ASSERT_TRUE(data.images[0]);
+    EXPECT_EQ(data.images[0]->get_width(),  width / 2);
+    EXPECT_EQ(data.images[0]->get_height(), 256);
 }
 
 } // anonymous namespace

@@ -73,6 +73,15 @@ auto encode_image_to_basis_ktx2(
         loader.close();
         return {};
     }
+    const std::string layout_error = get_image_file_layout_error(
+        Image_file_layout{.width = static_cast<std::uint64_t>(info.width), .height = static_cast<std::uint64_t>(info.height)},
+        max_texture_file_extent
+    );
+    if (!layout_error.empty()) {
+        log_texture->error("Basis encoder: no KTX2 file can hold the image: {}", layout_error);
+        loader.close();
+        return {};
+    }
     std::vector<std::uint8_t> pixels(get_image_byte_count(info));
     const bool loaded = loader.load(pixels);
     loader.close();

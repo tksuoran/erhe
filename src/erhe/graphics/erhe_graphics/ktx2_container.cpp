@@ -206,7 +206,8 @@ auto parse_ktx2_prefix(const std::span<const std::uint8_t> prefix, Ktx2_containe
             .layer_count = std::max(container.layer_count, 1u),
             .face_count  = container.face_count,
             .level_count = stored_level_count
-        }
+        },
+        max_texture_file_extent
     );
     if (!layout_error.empty()) {
         log_texture->warn("KTX2: {}", layout_error);
@@ -302,7 +303,8 @@ auto write_ktx2_raw_blocks(const Ktx2_raw_blocks_image& image) -> std::vector<st
         return {};
     }
     const std::string layout_error = get_image_file_layout_error(
-        Image_file_layout{.width = image.width, .height = image.height, .level_count = image.levels.size()}
+        Image_file_layout{.width = image.width, .height = image.height, .level_count = image.levels.size()},
+        max_texture_file_extent
     );
     if (!layout_error.empty()) {
         log_texture->warn("KTX2 write: {}", layout_error);

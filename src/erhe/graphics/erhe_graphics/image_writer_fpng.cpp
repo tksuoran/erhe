@@ -40,11 +40,11 @@ auto Image_writer_fpng::write_png(
     const std::size_t component_count   = erhe::dataformat::get_component_count(format);
     const std::size_t bytes_per_channel = erhe::dataformat::get_component_byte_size(format);
     if ((bytes_per_channel != 1) || ((component_count != 3) && (component_count != 4))) {
-        log_save_png->error("Image_writer_fpng: unsupported pixel format for '{}' (need 8-bit RGB or RGBA)", path.string());
+        log_save_png->error("Image_writer_fpng: unsupported pixel format for '{}' (need 8-bit RGB or RGBA)", erhe::file::to_string(path));
         return false;
     }
     if ((width <= 0) || (height <= 0)) {
-        log_save_png->error("Image_writer_fpng: invalid size {}x{} for '{}'", width, height, path.string());
+        log_save_png->error("Image_writer_fpng: invalid size {}x{} for '{}'", width, height, erhe::file::to_string(path));
         return false;
     }
 
@@ -54,7 +54,7 @@ auto Image_writer_fpng::write_png(
     if (data.size() < required) {
         log_save_png->error(
             "Image_writer_fpng: data too small ({} < {}) for '{}'",
-            data.size(), required, path.string()
+            data.size(), required, erhe::file::to_string(path)
         );
         return false;
     }
@@ -85,15 +85,15 @@ auto Image_writer_fpng::write_png(
         0
     );
     if (!ok) {
-        log_save_png->error("Image_writer_fpng: encoding failed for '{}'", path.string());
+        log_save_png->error("Image_writer_fpng: encoding failed for '{}'", erhe::file::to_string(path));
         return false;
     }
     if (!erhe::file::write_file_via_temp(path, std::string_view{reinterpret_cast<const char*>(png.data()), png.size()})) {
-        log_save_png->error("Image_writer_fpng: '{}' was not written", path.string());
+        log_save_png->error("Image_writer_fpng: '{}' was not written", erhe::file::to_string(path));
         return false;
     }
 
-    log_save_png->info("Saved PNG '{}' ({}x{}, {} channels)", path.string(), width, height, num_chans);
+    log_save_png->info("Saved PNG '{}' ({}x{}, {} channels)", erhe::file::to_string(path), width, height, num_chans);
     return true;
 }
 

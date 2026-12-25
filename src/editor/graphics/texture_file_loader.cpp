@@ -11,8 +11,6 @@
 #include "erhe_gltf/image_transfer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/image_file_limits.hpp"
-#include "erhe_graphics/image_loader.hpp"
-#include "erhe_graphics/ktx2_container.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_task/task.hpp"
@@ -23,11 +21,8 @@
 
 #include <imgui/imgui.h>
 
-#include <fmt/format.h>
-
 #include <algorithm>
 #include <cctype>
-#include <exception>
 
 namespace editor {
 
@@ -76,19 +71,15 @@ auto is_texture_file_extension(const std::filesystem::path& path) -> bool
         (extension == ".dds" );
 }
 
-// One decode in flight. The worker fills info / pixels / ok / error and sets
-// finished; everything else - the Texture, the upload, the callback - happens
-// on the main thread in tick().
+// One decode in flight. The worker fills decoded and sets finished; everything
+// else - the Texture, the upload, the callback - happens on the main thread in tick().
 class Texture_file_loader::Request
 {
 public:
     std::filesystem::path                                               path;
     std::string                                                         name;
     std::atomic<bool>                                                   finished{false};
-    bool                                                                ok{false};
-    std::string                                                         error;
-    erhe::graphics::Image_info                                          info{};
-    std::vector<std::uint8_t>                                           pixels;
+    Texture_file_decode                                                 decoded;
     // Filled in by whoever started the request: writes the result into the
     // cache entry, or hands it to a load_async() caller. Runs on the main
     // thread from tick().
@@ -122,54 +113,19 @@ auto Texture_file_loader::start_request(const std::filesystem::path& path, const
     request->path = path;
     request->name = erhe::file::to_string(path.filename());
 
-    // Transcode preference is a device property (KTX2 / Basis sources), so it
-    // must be sampled here on the main thread, not on the worker.
+    // Transcode preference (KTX2 / Basis sources) and the largest texture are device
+    // properties, so they must be sampled here on the main thread, not on the worker.
     erhe::graphics::Transcode_format_preference transcode_format_preference =
         erhe::graphics::Transcode_format_preference::rgba8;
+    int max_texture_size = static_cast<int>(erhe::graphics::max_texture_file_extent);
     if (m_context.graphics_device != nullptr) {
         transcode_format_preference = erhe::gltf::query_gltf_device_options(*m_context.graphics_device).transcode_format_preference;
+        max_texture_size            = m_context.graphics_device->get_info().max_texture_size;
     }
 
-    const auto decode = [request, transcode_format_preference, use]() {
+    const auto decode = [request, transcode_format_preference, max_texture_size, use]() {
         ERHE_PROFILE_SCOPE("texture file decode");
-        if ((use == Texture_file_use::source) && erhe::graphics::is_ktx2_raw_blocks_file(request->path)) {
-            request->error = "a raw block KTX2 file is raw GPU block data, derived data that is not accepted as a texture source";
-            request->finished.store(true, std::memory_order_release);
-            return;
-        }
-        erhe::graphics::Image_loader loader;
-        // A standalone image file carries no usage information, so it is
-        // decoded as sRGB color data - the common case for the textures a
-        // user browses. A normal / ORM map imported this way needs its
-        // material slot to treat it as non-color data.
-        const bool linear = false;
-        if (!loader.open(request->path, request->info, linear, transcode_format_preference)) {
-            request->error = "could not decode image";
-            request->finished.store(true, std::memory_order_release);
-            return;
-        }
-        const erhe::graphics::Image_info& info = request->info;
-        const std::size_t byte_count = erhe::graphics::get_image_byte_count(info);
-        if (byte_count == 0) {
-            request->error = "image is empty";
-            loader.close();
-            request->finished.store(true, std::memory_order_release);
-            return;
-        }
-        try {
-            request->pixels.resize(byte_count);
-        } catch (const std::exception& e) {
-            request->error = fmt::format("out of memory for {} bytes of pixels: {}", byte_count, e.what());
-            loader.close();
-            request->finished.store(true, std::memory_order_release);
-            return;
-        }
-        request->ok = loader.load(std::span<std::uint8_t>{request->pixels.data(), request->pixels.size()});
-        loader.close();
-        if (!request->ok) {
-            request->error = "could not read image pixels";
-            request->pixels = std::vector<std::uint8_t>{};
-        }
+        request->decoded = decode_texture_file(request->path, use, transcode_format_preference, max_texture_size);
         request->finished.store(true, std::memory_order_release);
     };
 
@@ -249,15 +205,15 @@ void Texture_file_loader::publish(
     std::size_t&                    remaining_budget_bytes
 )
 {
-    if (!request.ok) {
-        log_asset_browser->warn("Texture '{}': {}", erhe::file::to_string(request.path), request.error);
+    if (!request.decoded.ok) {
+        log_asset_browser->warn("Texture '{}': {}", erhe::file::to_string(request.path), request.decoded.error);
         if (request.on_ready) {
-            request.on_ready({}, request.error);
+            request.on_ready({}, request.decoded.error);
         }
         return;
     }
 
-    const erhe::graphics::Image_info& info = request.info;
+    const erhe::graphics::Image_info& info = request.decoded.info;
     erhe::graphics::Texture_create_info texture_create_info{
         .device      = *m_context.graphics_device,
         .usage_mask  =
@@ -297,7 +253,7 @@ void Texture_file_loader::publish(
     const erhe::gltf::Image_upload_result result = m_image_transfer->upload_into_frame(
         command_buffer,
         info,
-        std::span<const std::uint8_t>{request.pixels.data(), request.pixels.size()},
+        std::span<const std::uint8_t>{request.decoded.pixels.data(), request.decoded.pixels.size()},
         *texture.get(),
         generate_mipmap,
         remaining_budget_bytes
@@ -308,7 +264,7 @@ void Texture_file_loader::publish(
         return;
     }
 
-    request.pixels = std::vector<std::uint8_t>{};
+    request.decoded.pixels = std::vector<std::uint8_t>{};
     if (request.on_ready) {
         request.on_ready(texture, {});
     }
@@ -344,12 +300,12 @@ void Texture_file_loader::tick(erhe::graphics::Command_buffer& command_buffer)
         }
         // A finished decode that finds no budget left publishes next frame;
         // publish() leaves it untouched in that case.
-        const bool was_pixels_pending = request->ok && !request->pixels.empty();
+        const bool was_pixels_pending = request->decoded.ok && !request->decoded.pixels.empty();
         {
             const Background_apply_meter::Scope apply_scope{*m_context.background_apply_meter, "texture_file_loader"};
             publish(*request, command_buffer, remaining_budget_bytes);
         }
-        if (was_pixels_pending && !request->pixels.empty()) {
+        if (was_pixels_pending && !request->decoded.pixels.empty()) {
             break; // out of upload budget this frame
         }
         m_pending.erase(m_pending.begin() + static_cast<std::ptrdiff_t>(i));

@@ -285,9 +285,9 @@ TEST(Image_loader_malformed, absurd_dimensions)
 TEST(Image_loader_malformed, extent_above_the_limit)
 {
     erhe::graphics::Image_info info{};
-    EXPECT_EQ(probe(make_png(16384, 1), info), erhe::graphics::Image_prefix_result::complete);
-    EXPECT_EQ(probe(make_png(16385, 1), info), erhe::graphics::Image_prefix_result::malformed);
-    EXPECT_EQ(probe(make_png(1, 16385), info), erhe::graphics::Image_prefix_result::malformed);
+    EXPECT_EQ(probe(make_png(65535, 1), info), erhe::graphics::Image_prefix_result::complete);
+    EXPECT_EQ(probe(make_png(65536, 1), info), erhe::graphics::Image_prefix_result::malformed);
+    EXPECT_EQ(probe(make_png(1, 65536), info), erhe::graphics::Image_prefix_result::malformed);
 }
 
 TEST(Image_loader_malformed, zero_dimensions)

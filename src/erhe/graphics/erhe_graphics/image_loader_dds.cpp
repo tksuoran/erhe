@@ -64,7 +64,8 @@ auto dxgi_to_erhe(const DXGI_FORMAT dxgi_format, const bool supports_alpha) -> e
             .width       = header.width,
             .height      = header.height,
             .level_count = std::max(header.mipmapCount, 1u)
-        }
+        },
+        max_texture_file_extent
     );
     if (!layout_error.empty()) {
         log_texture->warn("DDS: {}", layout_error);

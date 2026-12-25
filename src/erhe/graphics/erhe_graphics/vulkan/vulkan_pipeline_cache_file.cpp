@@ -83,7 +83,7 @@ auto read_pipeline_cache_file(
         (device_id      != identity.device_id) ||
         (std::memcmp(data.data() + c_uuid_offset, identity.uuid.data(), identity.uuid.size()) != 0)
     ) {
-        log_context->info("Pipeline cache file {} is for another device or driver; ignoring it", path.string());
+        log_context->info("Pipeline cache file {} is for another device or driver; ignoring it", erhe::file::to_string(path));
         return {};
     }
     return data;
@@ -97,13 +97,13 @@ auto write_pipeline_cache_file(
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     if (ec) {
-        log_context->warn("Failed to create pipeline cache directory '{}': {}", path.parent_path().string(), ec.message());
+        log_context->warn("Failed to create pipeline cache directory '{}': {}", erhe::file::to_string(path.parent_path()), ec.message());
         return false;
     }
 
     const std::string_view bytes{reinterpret_cast<const char*>(data.data()), data.size()};
     if (!erhe::file::write_file_via_temp(path, bytes)) {
-        log_context->warn("Failed to store pipeline cache file {}", path.string());
+        log_context->warn("Failed to store pipeline cache file {}", erhe::file::to_string(path));
         return false;
     }
     return true;
