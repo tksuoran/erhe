@@ -105,11 +105,17 @@ public:
     // For a caller that would change a scene before it has an operation: logs the refusal and returns true while a scene plays.
     // It also sets the notice the status bar shows (get_refusal_notice()).
     [[nodiscard]] auto refuse_during_play(std::string_view action) -> bool;
-    // refuse_during_play() for a gesture asked every frame: logs and notes once, until the next press clears the notice.
-    [[nodiscard]] auto refuse_gesture_during_play(std::string_view action) -> bool;
+    // Empty when no scene save or other job of Scene_save_service runs. Every scene: scenes share their mesh data.
+    [[nodiscard]] auto get_save_refusal(std::string_view action) const -> std::string;
+    // Why a gesture that changes a scene cannot begin: a play or a running save (doc/editor/operations.md "Gestures"); else empty.
+    [[nodiscard]] auto get_gesture_refusal(std::string_view action) const -> std::string;
+    // Each such gesture asks this before it begins, also every frame: logs and notes once, until the next press clears the notice.
+    [[nodiscard]] auto refuse_gesture(std::string_view action) -> bool;
     [[nodiscard]] auto get_play_hold() const -> Play_hold;
     // A refusal of an action that made no operation: logged, and shown as the notice.
     void               note_refusal(const std::string& refusal);
+    // A job of the user that failed: logged as an error, and shown as the notice.
+    void               note_failure(const std::string& error);
     // Shown as the notice, without a log line: what a load found (Scene_exclusivity).
     void               set_notice(std::string notice);
     // The last refusal that followed an action, for the status bar; the next press of any device and the end of the last play clear it.

@@ -5,7 +5,6 @@
 #include "navigation/navigation_mesh.hpp"
 #include "operations/operation_stack.hpp"
 #include "scene/scene_root.hpp"
-#include "scene/scene_save_service.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
 #include "erhe_verify/verify.hpp"
@@ -97,14 +96,11 @@ auto Navigation_paint_stroke::begin(const std::shared_ptr<Scene_root>& scene_roo
     if (!mesh) {
         return fmt::format("scene '{}' has no navigation mesh - build one first", scene_root->get_name());
     }
-    if ((m_context.scene_save_service != nullptr) && m_context.scene_save_service->is_read_only(*scene_root)) {
-        return fmt::format("scene '{}' is read-only while a save or a navigation build runs", scene_root->get_name());
-    }
     if (m_context.operation_stack == nullptr) {
         return "there is no undo stack";
     }
-    if (m_context.operation_stack->refuse_gesture_during_play("Navigation paint stroke")) {
-        return m_context.operation_stack->get_play_refusal("Navigation paint stroke");
+    if (m_context.operation_stack->refuse_gesture("Navigation paint stroke")) {
+        return m_context.operation_stack->get_gesture_refusal("Navigation paint stroke");
     }
     std::string refusal;
     m_token = m_context.operation_stack->begin_live_edit(

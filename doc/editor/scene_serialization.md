@@ -343,11 +343,14 @@ doc/editor/navigation.md "Job") runs a `Scene_service_job` through the same step
 
 1. The request waits until the scene is quiescent: nothing queued on the
    `Operation_stack`, no async operation, scene commit or asset load in
-   flight (`App_context::is_scene_load_in_flight()`), no mouse drag, held or
-   focused widget with a changed value, live component edit, live level kit
-   parameter preview or transform animation. A request for a scene that was
+   flight (`App_context::is_scene_load_in_flight()`), no drag of the mouse or a
+   controller, from its press on (`Commands::is_drag_open()`), no scripted
+   transform drag, held or focused widget with a changed value, live component
+   edit, stroke, live level kit parameter preview or transform animation. A request for a scene that was
    closed, or has a close pending, fails.
-2. `begin_scene_save_gltf()` runs on the main thread: it collects the
+2. The layouts and world transforms of the scenes are brought up to date
+   (`Scene_save_service::settle_scenes()`), since a job starts before the
+   frame's own pass over them. `begin_scene_save_gltf()` runs on the main thread: it collects the
    export arguments and the overwritten-source handling below, and captures
    the scene (`capture_scene_save_gltf()`, an `erhe::gltf::Gltf_export`;
    doc/erhe/gltf.md "Exporting on a worker thread"). Then the scene is
@@ -388,14 +391,23 @@ the user can change is held:
   until the camera is keyed: keying clears `session_only`, so an animated
   default camera and its animation are saved),
   and `Scene_root::request_close()` refuses it;
+- no gesture that changes a scene starts (`Operation_stack::refuse_gesture()`,
+  doc/editor/operations.md "Where the user meets the refusal"): a stroke or a
+  drag writes a `Geometry` before its operation is queued. Camera navigation
+  and selection stay;
 - MCP refuses every tool but the status and save tools
   (doc/agents/mcp_server_usage.md "Saving scenes").
 
 A save whose mesh or image data cannot be read back from the file it was
 released to (moved, deleted or changed since the load) fails: the job's
 `error` names the meshes or the texture and the file they come from, and the
-old scene file stays as it was. `scripts/save_overlap_verify.py` checks saves
-while the editor's nodes move and a save with a source file that is gone.
+old scene file stays as it was. An exception out of a step of the job, on
+either thread, ends the job as a failed one, and the scene is writable again.
+A save or Export that the user asked for and that is refused or fails shows its
+`error` in the status line until the next press
+(`Operation_stack::get_refusal_notice()`), and a failure is logged as an error.
+`scripts/save_overlap_verify.py` checks saves while the editor's nodes move and
+while the Paint tool drags, and a save with a source file that is gone.
 
 The status line shows the running save: the scene, the export stage
 (`erhe::gltf::Gltf_export_stage`: reading mesh data, preparing meshes,

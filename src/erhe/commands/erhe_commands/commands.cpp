@@ -967,6 +967,25 @@ auto Commands::last_mouse_position_delta() const -> glm::vec2
     return m_last_mouse_position_delta;
 }
 
+auto Commands::is_drag_open() const -> bool
+{
+    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::recursive_mutex)> lock{m_command_mutex};
+    if (m_active_mouse_command != nullptr) {
+        return true;
+    }
+    return std::any_of(
+        m_mouse_bindings.begin(),
+        m_mouse_bindings.end(),
+        [](const std::unique_ptr<Mouse_binding>& binding) -> bool {
+            if (binding->get_type() != Command_binding::Type::Mouse_drag) {
+                return false;
+            }
+            const State state = binding->get_command()->get_command_state();
+            return (state == State::Ready) || (state == State::Active);
+        }
+    );
+}
+
 void Commands::update_active_mouse_command(Command* const command)
 {
     inactivate_ready_commands();

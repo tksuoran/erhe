@@ -216,6 +216,8 @@ public:
 
     [[nodiscard]] auto get_command_priority(Command* command) const -> int;
     [[nodiscard]] auto get_active_mouse_command() -> Command* { return m_active_mouse_command; }
+    // A command with a mouse drag binding is Ready (pressed, no motion yet) or Active, whatever device drives it.
+    [[nodiscard]] auto is_drag_open() const -> bool;
 
     // While set, input events reach only the commands of this host; update and menu bindings are not input.
     // nullptr gives the input back to every host but the focus-only commands. At each change, the key bindings that

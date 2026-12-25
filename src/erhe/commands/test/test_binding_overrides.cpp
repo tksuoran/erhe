@@ -566,6 +566,30 @@ TEST(Binding_overrides, disabling_a_host_ends_its_gestures)
     EXPECT_EQ(turn.get_command_state(), erhe::commands::State::Inactive);
 }
 
+TEST(Binding_overrides, a_drag_is_open_from_its_press_to_its_release)
+{
+    Commands commands;
+    erhe::commands::Command_host tool;
+    Drag_command drag   {commands, "Test.drag"};
+    Drag_command preview{commands, "Test.preview"}; // not bound: it rests active, which is no drag
+    drag   .set_host(&tool);
+    preview.set_host(&tool);
+    commands.register_command(&drag);
+    commands.bind_command_to_mouse_drag(&drag, erhe::window::Mouse_button_left, false);
+    EXPECT_FALSE(commands.is_drag_open());
+    send(commands, mouse_button_event(erhe::window::Mouse_button_left, true));
+    ASSERT_EQ(drag.get_command_state(), erhe::commands::State::Ready);
+    EXPECT_TRUE(commands.is_drag_open()) << "pressed, no motion yet";
+    send(commands, mouse_move_event(10.0f, 10.0f, 5.0f, 0.0f));
+    ASSERT_EQ(commands.get_active_mouse_command(), &drag);
+    EXPECT_TRUE(commands.is_drag_open());
+    send(commands, mouse_button_event(erhe::window::Mouse_button_left, false));
+    EXPECT_FALSE(commands.is_drag_open());
+
+    preview.set_active();
+    EXPECT_FALSE(commands.is_drag_open());
+}
+
 TEST(Binding_overrides, input_focus_host_takes_the_input_while_set)
 {
     Commands commands;

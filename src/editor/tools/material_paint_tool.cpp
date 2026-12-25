@@ -167,7 +167,7 @@ auto Material_paint_tool::get_hover_mesh(const Scene_view& scene_view) -> const 
 
 auto Material_paint_tool::on_paint_ready() -> bool
 {
-    return (m_material.get() != nullptr) && (get_hover_mesh() != nullptr) && !m_context.operation_stack->refuse_gesture_during_play("Material paint");
+    return (m_material.get() != nullptr) && (get_hover_mesh() != nullptr) && !m_context.operation_stack->refuse_gesture("Material paint");
 }
 
 auto Material_paint_tool::on_pick_ready() -> bool

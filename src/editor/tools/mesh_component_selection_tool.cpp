@@ -1631,7 +1631,7 @@ auto Mesh_component_selection_tool::edge_world_normal(
 
 auto Mesh_component_selection_tool::begin_slide() -> bool
 {
-    if (m_context.operation_stack->refuse_gesture_during_play("Slide")) {
+    if (m_context.operation_stack->refuse_gesture("Slide")) {
         return false;
     }
     const Mesh_component_mode mode = m_mesh_component_selection.get_mode();
@@ -2014,7 +2014,7 @@ void Mesh_component_selection_tool::update_loop_cut_preview()
 
 auto Mesh_component_selection_tool::begin_loop_cut() -> bool
 {
-    if (m_context.operation_stack->refuse_gesture_during_play("Loop cut")) {
+    if (m_context.operation_stack->refuse_gesture("Loop cut")) {
         return false;
     }
     if (m_loop_cut.active) {
@@ -2827,7 +2827,7 @@ void Mesh_component_selection_tool::update_knife_preview()
 
 auto Mesh_component_selection_tool::begin_knife() -> bool
 {
-    if (m_context.operation_stack->refuse_gesture_during_play("Knife")) {
+    if (m_context.operation_stack->refuse_gesture("Knife")) {
         return false;
     }
     if (m_knife.active) {
@@ -3508,7 +3508,7 @@ void Mesh_component_selection_tool::apply_inset_values()
 
 auto Mesh_component_selection_tool::begin_inset() -> bool
 {
-    if (m_context.operation_stack->refuse_gesture_during_play("Inset")) {
+    if (m_context.operation_stack->refuse_gesture("Inset")) {
         return false;
     }
     if (m_inset.active || m_bevel.active || m_loop_cut.active || m_knife.active || (m_context.transform_tool == nullptr)) {
@@ -4001,7 +4001,7 @@ void Mesh_component_selection_tool::apply_bevel_values()
 
 auto Mesh_component_selection_tool::begin_bevel() -> bool
 {
-    if (m_context.operation_stack->refuse_gesture_during_play("Bevel")) {
+    if (m_context.operation_stack->refuse_gesture("Bevel")) {
         return false;
     }
     if (m_bevel.active || m_inset.active || m_loop_cut.active || m_knife.active || (m_context.transform_tool == nullptr)) {

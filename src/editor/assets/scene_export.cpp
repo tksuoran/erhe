@@ -201,6 +201,7 @@ class Export_texture
 {
 public:
     const erhe::graphics::Texture*                       texture{nullptr};
+    std::string                                          name{}; // of the texture, when the job began
     std::shared_ptr<const erhe::gltf::Gltf_image_source> source{};
     erhe::graphics::Texture_properties                   properties;
     bool                                                 keyed{false}; // a Basis Universal or PNG / JPEG source: it has a Texture key
@@ -341,7 +342,7 @@ void collect_export_textures(
             if ((texture == nullptr) || graph_bakes.contains(texture) || !texture_indices.try_emplace(texture, out_textures.size()).second) {
                 continue;
             }
-            out_textures.push_back(Export_texture{.texture = texture, .properties = texture->get_texture_properties(), .file_index = material_files[m]});
+            out_textures.push_back(Export_texture{.texture = texture, .name = std::string{texture->get_name()}, .properties = texture->get_texture_properties(), .file_index = material_files[m]});
         }
     }
 }
@@ -955,7 +956,7 @@ auto begin_scene_export(
     for (const std::shared_ptr<erhe::graphics::Texture>& image : graph_images) {
         const std::size_t index = impl.texture_indices.try_emplace(image.get(), impl.textures.size()).first->second;
         if (index == impl.textures.size()) {
-            impl.textures.push_back(Export_texture{.texture = image.get(), .properties = image->get_texture_properties(), .file_index = 0});
+            impl.textures.push_back(Export_texture{.texture = image.get(), .name = std::string{image->get_name()}, .properties = image->get_texture_properties(), .file_index = 0});
         }
         impl.textures[index].is_graph_input = true;
     }
@@ -1918,7 +1919,7 @@ void Scene_export::Impl::ensure_basis_texture_items(const std::size_t file_index
         });
         if (!stored) {
             log_export->warn(
-                "Export: the Basis texture item of '{}' was not made ({})", first.texture->get_name(),
+                "Export: the Basis texture item of '{}' was not made ({})", first.name,
                 payload.empty() ? (erhe::graphics::is_basis_encoder_available() ? "the encode failed" : "this build has no Basis Universal encoder") : "the editor asset did not store it"
             );
         }

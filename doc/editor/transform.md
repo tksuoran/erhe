@@ -527,7 +527,7 @@ revert or kept entry covers it. That keeps the physics-driven drag of a jointed
 body usable during a play.
 
 A gizmo drag or an MCP `drag_selection` starts during a play
-(`get_drag_play_refusal()`) only as the pull of a jointed body
+(`get_drag_refusal()`) only as the pull of a jointed body
 (`Physics_driven_drag::is_pull_of_jointed_bodies()`: a translate or rotate drag
 whose every moved node is a jointed dynamic body of a playing scene); every
 other drag, a component edit among them, is refused at its start with the

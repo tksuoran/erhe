@@ -182,6 +182,14 @@ void Viewport_window::update_hover_info()
     viewport_scene_view->update_hover();
 }
 
+void Viewport_window::clear_hover_info()
+{
+    const std::shared_ptr<Viewport_scene_view> viewport_scene_view = m_viewport_scene_view.lock();
+    if (viewport_scene_view) {
+        viewport_scene_view->clear_hover();
+    }
+}
+
 void Viewport_window::on_begin()
 {
     update_title_from_scene();

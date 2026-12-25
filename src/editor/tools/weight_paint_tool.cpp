@@ -208,7 +208,7 @@ auto Weight_paint_tool::try_ready() -> bool
         log_tools->trace("WPT try_ready: command host not enabled");
         return false;
     }
-    if (m_context.operation_stack->refuse_gesture_during_play("Weight paint")) {
+    if (m_context.operation_stack->refuse_gesture("Weight paint")) {
         return false;
     }
     Scene_view* scene_view = get_hover_scene_view();

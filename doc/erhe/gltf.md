@@ -672,19 +672,23 @@ reads every item the document is written from into records of its own: the
 prim tree with its child lists, names, flag bits, authored transforms and
 local values, the cameras, lights, curves and instance overrides, each mesh's
 primitive list and skin, the materials with the texture each slot resolves
-to, the animations and the sequences. `write_document()` then runs once, on
+to, each texture's name, properties and image source
+(`image_source_provider` is asked here, once per texture), the animations and
+the sequences. `write_document()` then runs once, on
 any thread, and reads those records only: a scene that changes meanwhile does
-not change the document. `export_gltf()` and `export_gltf_document()` do both
+not change the document. A second call is refused with an error. `export_gltf()` and `export_gltf_document()` do both
 steps in a row.
 
 - Item pointers stay the keys of the caller's maps, payloads and providers;
   after the constructor nothing reads through them but the uids, which an item
-  in a scene keeps. The providers run in `write_document()`, so they answer
+  in a scene keeps. The other providers run in `write_document()`, so they answer
   from the caller's own data. `arguments` outlives the object, and `pvs_item`
   may be set until `write_document()` starts.
 - The mesh data is shared, not copied: the caller sees to it that nobody
   writes a `Geometry`, a triangle soup or `Primitive::lod_settings` until the
   document is written.
+- A prepared write gives a soup the LOD chain that any mesh of the scene asks
+  for, also one the document does not hold (the content of an external asset).
 - The object holds references to what it read; it is destroyed on the thread
   that owns the scene.
 

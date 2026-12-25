@@ -238,7 +238,7 @@ reads.
 
 - While a scene plays, every schematic edit is refused through
   `Operation_stack::get_play_refusal()`: the window's widgets sit in a
-  `Play_gate_scope`, the handle tool calls `refuse_gesture_during_play()`,
+  `Play_gate_scope`, the handle tool calls `refuse_gesture()`,
   and no `schematic_*` tool is a play tool (F11). The graph is read and
   drawn as it is.
 - Animation does not reach a kit parameter: the record is a string and no

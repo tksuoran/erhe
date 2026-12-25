@@ -1013,7 +1013,7 @@ auto Curve_tool::can_run(const Curve_tool_action action) const -> bool
 
 auto Curve_tool::run(const Curve_tool_action action) -> bool
 {
-    if (m_context.operation_stack->refuse_gesture_during_play("Curve edit")) {
+    if (m_context.operation_stack->refuse_gesture("Curve edit")) {
         return false;
     }
     const std::shared_ptr<erhe::scene::Curve> curve = m_target.lock();

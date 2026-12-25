@@ -197,7 +197,7 @@ auto Timeline_drag::begin() -> bool
         (m_press.gesture == Clip_gesture::duplicate) ? "Duplicate Clip"    :
         (m_press.gesture == Clip_gesture::trim)      ? "Trim Clip"         :
                                                        "Change Clip Speed";
-    if (stack.refuse_gesture_during_play(action)) {
+    if (stack.refuse_gesture(action)) {
         return false;
     }
     std::string refusal = get_item_edit_refusal(*m_press.sequence);

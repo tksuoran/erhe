@@ -689,7 +689,7 @@ void Level_kit_window::kit_item_drag_source(const Kit_shape_definition& shape, c
     // The drop places a piece: no drag starts while a scene plays.
     if (m_play_hold == Play_hold::playing) {
         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-            static_cast<void>(m_context.operation_stack->refuse_gesture_during_play("Place piece"));
+            static_cast<void>(m_context.operation_stack->refuse_gesture("Place piece"));
         }
         return;
     }

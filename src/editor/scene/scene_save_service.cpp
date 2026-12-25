@@ -14,6 +14,7 @@
 #include "renderers/pvs_baker.hpp"
 #include "scene/scene_root.hpp"
 #include "time.hpp"
+#include "transform/transform_tool.hpp"
 #include "config/generated/navigation_mode.hpp"
 #include "config/generated/navigation_settings.hpp"
 #include "config/generated/scene_export_settings.hpp"
@@ -83,6 +84,15 @@ auto get_export_action(const Scene_export_mode mode) -> const char*
         default:                                   return "Export";
     }
 }
+
+namespace {
+
+[[nodiscard]] auto get_request_action(const Scene_save_request& request) -> const char*
+{
+    return (request.job == Scene_save_job::save_scene) ? "Save" : get_export_action(request.export_mode);
+}
+
+} // anonymous namespace
 
 Scene_service_job::~Scene_service_job() noexcept = default;
 
@@ -284,16 +294,25 @@ void Scene_save_service::refuse_requests_during_play()
     }
     for (Scene_save_request& request : refused) {
         const std::shared_ptr<Scene_root> scene_root = request.scene_root.lock();
-        const std::string_view            action     = (request.job == Scene_save_job::save_scene) ? std::string_view{"Save"} : std::string_view{get_export_action(request.export_mode)};
+        const std::string_view            action     = get_request_action(request);
         // The scene to save when it is the one that plays, else the one that does.
         std::string refusal = scene_root ? get_scene_play_refusal(*scene_root, action) : std::string{};
         if (refusal.empty()) {
             refusal = m_context.operation_stack->get_play_refusal(action);
         }
+        refuse_request(request, refusal);
+    }
+}
+
+void Scene_save_service::refuse_request(const Scene_save_request& request, const std::string& refusal)
+{
+    if (request.automatic || (m_context.operation_stack == nullptr)) {
         log_operations->warn("{}", refusal);
-        if (request.on_finished) {
-            request.on_finished(make_failed_result(refusal));
-        }
+    } else {
+        m_context.operation_stack->note_refusal(refusal);
+    }
+    if (request.on_finished) {
+        request.on_finished(make_failed_result(refusal));
     }
 }
 
@@ -305,8 +324,11 @@ auto Scene_save_service::get_busy_reason(const Open_value_edit open_value_edit) 
     if (m_context.is_scene_load_in_flight()) {
         return "queued or running operations have not finished";
     }
-    if ((m_context.commands != nullptr) && (m_context.commands->get_active_mouse_command() != nullptr)) {
+    if ((m_context.commands != nullptr) && m_context.commands->is_drag_open()) {
         return "a mouse drag is in progress";
+    }
+    if ((m_context.transform_tool != nullptr) && m_context.transform_tool->is_scripted_drag_active()) {
+        return "a scripted transform drag is in progress (end or cancel it first)";
     }
     // A held row or slider writes its scene live and records at its release.
     if ((open_value_edit == Open_value_edit::busy) && (m_context.imgui_renderer != nullptr) && m_context.imgui_renderer->is_value_edit_open()) {
@@ -401,14 +423,17 @@ void Scene_save_service::update_requests()
         }
         if (ok && m_running_export && (get_scene_export_continuation(*m_running_export) == Scene_export_continuation::pvs_bake)) {
             m_worker.join();
-            if (start_scene_export_pvs_bake(m_context, *m_running_export, m_running_scene_root)) {
-                m_pvs_bake_stage = true;
+            std::string error;
+            try {
+                m_pvs_bake_stage = start_scene_export_pvs_bake(m_context, *m_running_export, m_running_scene_root);
+            } catch (const std::exception& e) {
+                error = fmt::format("Export of '{}' failed: {}", m_running_scene_root->get_name(), e.what());
+                m_context.pvs_baker->cancel();
+            }
+            if (m_pvs_bake_stage) {
                 return;
             }
-            {
-                std::lock_guard<std::mutex> lock{m_worker_mutex};
-                m_worker_ok = false;
-            }
+            static_cast<void>(fail_running(std::move(error)));
         }
         finish_running();
     }
@@ -420,10 +445,7 @@ void Scene_save_service::update_requests()
         }
         Scene_save_request request = std::move(m_requests.front());
         m_requests.pop_front();
-        log_operations->warn("Scene save of '{}' failed: the scene was closed before the save ran", erhe::file::to_string(request.path));
-        if (request.on_finished) {
-            request.on_finished(make_failed_result("the scene was closed before the save ran"));
-        }
+        refuse_request(request, fmt::format("{} failed: the scene was closed before the save ran", get_request_action(request)));
     }
     refuse_requests_during_play();
     if (m_requests.empty()) {
@@ -465,12 +487,40 @@ void Scene_save_service::start(Scene_save_request&& request)
 {
     const std::shared_ptr<Scene_root> scene_root = request.scene_root.lock();
     if (!scene_root) {
-        log_operations->warn("Scene save of '{}' failed: the scene was closed before the save ran", erhe::file::to_string(request.path));
-        if (request.on_finished) {
-            request.on_finished(make_failed_result("the scene was closed before the save ran"));
-        }
+        refuse_request(request, fmt::format("{} failed: the scene was closed before the save ran", get_request_action(request)));
         return;
     }
+    try {
+        start_job(request, scene_root);
+    } catch (const std::exception& e) {
+        const std::string error = fmt::format("{} of '{}' failed: {}", get_request_action(request), scene_root->get_name(), e.what());
+        if (!m_active) {
+            if (request.automatic) {
+                log_operations->error("{}", error);
+            } else {
+                m_context.operation_stack->note_failure(error);
+            }
+            if (request.on_finished) {
+                request.on_finished(make_failed_result(error));
+            }
+            return;
+        }
+        // The job was made the running one, its worker was not started.
+        static_cast<void>(fail_running(error));
+        finish_running();
+    }
+}
+
+void Scene_save_service::settle_scenes()
+{
+    // The frame's layout and transform pass comes later: without it a job would read what this frame changed half done.
+    m_context.app_scenes->update_layout_nodes();
+    m_context.app_scenes->update_node_transforms();
+}
+
+void Scene_save_service::start_job(Scene_save_request& request, const std::shared_ptr<Scene_root>& scene_root)
+{
+    settle_scenes();
     const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
 
     if ((request.job == Scene_save_job::store) && (request.export_mode == Scene_export_mode::build_navigation)) {
@@ -489,10 +539,7 @@ void Scene_save_service::start(Scene_save_request&& request)
         // A refused Export builds no navigation mesh.
         const std::string refusal = get_scene_export_refusal(m_context, *scene_root, c_str(request.target), request.export_mode);
         if (!refusal.empty()) {
-            log_operations->warn("{}", refusal);
-            if (request.on_finished) {
-                request.on_finished(make_failed_result(refusal));
-            }
+            refuse_request(request, refusal);
             return;
         }
         Export_navigation_report navigation{};
@@ -513,9 +560,7 @@ void Scene_save_service::start(Scene_save_request&& request)
         save = begin_scene_save_gltf(m_context, *scene_root, request.path, Gltf_scene_save_kind::scene, erhe::gltf::Gltf_texture_export::source, nullptr);
     }
     if (!save && !usd_save && !scene_export) {
-        if (request.on_finished) {
-            request.on_finished(make_failed_result("save refused: " + request.path.string() + " (details in logs/log.txt)"));
-        }
+        refuse_request(request, fmt::format("{} of '{}' refused (details in logs/log.txt)", get_request_action(request), scene_root->get_name()));
         return;
     }
 
@@ -549,10 +594,7 @@ auto Scene_save_service::start_service_job(Scene_save_request& request, const st
     refusal = fmt::format("{} of '{}' refused: this editor is built without ERHE_USE_RECAST", get_export_action(request.export_mode), scene_root->get_name());
 #endif
     if (!job) {
-        log_operations->warn("{}", refusal);
-        if (request.on_finished) {
-            request.on_finished(make_failed_result(refusal));
-        }
+        refuse_request(request, refusal);
         return false;
     }
     run_service_job(request, scene_root, std::move(job));
@@ -609,11 +651,7 @@ auto Scene_save_service::start_export_navigation_stage(
     std::string refusal;
     std::shared_ptr<Scene_service_job> job = make_navigation_build_job(m_context, scene_root, Navigation_build_purpose::export_stage, refusal);
     if (!job) {
-        const std::string error = fmt::format("Export of '{}' failed: {}", scene_root->get_name(), refusal);
-        log_export->warn("{}", error);
-        if (request.on_finished) {
-            request.on_finished(make_failed_result(error));
-        }
+        refuse_request(request, fmt::format("Export of '{}' failed: {}", scene_root->get_name(), refusal));
         return Export_navigation_stage::failed;
     }
     run_service_job(request, scene_root, std::move(job));
@@ -630,19 +668,30 @@ auto Scene_save_service::start_export_navigation_stage(
 #endif
 }
 
+auto Scene_save_service::fail_running(std::string error) -> bool
+{
+    m_running_error = std::move(error);
+    std::lock_guard<std::mutex> lock{m_worker_mutex};
+    m_worker_ok = false;
+    return false;
+}
+
 auto Scene_save_service::continue_export_after_navigation() -> bool
+{
+    try {
+        return start_export_after_navigation();
+    } catch (const std::exception& e) {
+        return fail_running(fmt::format("Export of '{}' failed: {}", m_running_scene_root->get_name(), e.what()));
+    }
+}
+
+auto Scene_save_service::start_export_after_navigation() -> bool
 {
     Scene_save_result navigation_result{};
     m_running_service_job->finish(m_context, true, navigation_result);
     m_running_service_job.reset();
-    const auto fail = [this](std::string error) -> bool {
-        m_running_error = std::move(error);
-        std::lock_guard<std::mutex> lock{m_worker_mutex};
-        m_worker_ok = false;
-        return false;
-    };
     if (!navigation_result.saved) {
-        return fail(navigation_result.error);
+        return fail_running(navigation_result.error);
     }
 #if defined(ERHE_USE_DETOUR)
     m_running_navigation = make_export_navigation_report(*m_running_scene_root, Export_navigation_result::made);
@@ -654,11 +703,12 @@ auto Scene_save_service::continue_export_after_navigation() -> bool
         "Export of '{}': navigation mesh made in {:.1f} ms; the Export goes on",
         m_running_scene_root->get_name(), m_running_navigation.navigation_ms
     );
+    settle_scenes();
     std::unique_ptr<Scene_export> scene_export = begin_scene_export(
         m_context, *m_running_scene_root, c_str(m_running_request.target), m_running_request.path, m_running_request.export_mode, m_running_request.drop
     );
     if (!scene_export) {
-        return fail(fmt::format("Export of '{}' refused after its navigation stage (details in logs/log.txt)", m_running_scene_root->get_name()));
+        return fail_running(fmt::format("Export of '{}' refused after its navigation stage (details in logs/log.txt)", m_running_scene_root->get_name()));
     }
     set_scene_export_navigation(*scene_export, m_running_navigation);
     m_running_export = std::move(scene_export);
@@ -672,7 +722,13 @@ auto Scene_save_service::continue_export_after_navigation() -> bool
 
 void Scene_save_service::update_pvs_bake_stage()
 {
-    const Scene_export_pvs_bake_state state = update_scene_export_pvs_bake(m_context, *m_running_export);
+    Scene_export_pvs_bake_state state = Scene_export_pvs_bake_state::failed;
+    try {
+        state = update_scene_export_pvs_bake(m_context, *m_running_export);
+    } catch (const std::exception& e) {
+        m_running_error = fmt::format("Export of '{}' failed: {}", m_running_scene_root->get_name(), e.what());
+        m_context.pvs_baker->cancel();
+    }
     if (state == Scene_export_pvs_bake_state::running) {
         return;
     }
@@ -695,6 +751,7 @@ void Scene_save_service::launch_worker()
         std::lock_guard<std::mutex> lock{m_worker_mutex};
         m_worker_done = false;
         m_worker_ok   = false;
+        m_worker_error.clear();
     }
     Gltf_scene_save*   const save_pointer    = m_running_save.get();
     Usd_scene_save*    const usd_pointer     = m_running_usd_save.get();
@@ -703,7 +760,8 @@ void Scene_save_service::launch_worker()
     m_worker = std::thread{
         [this, save_pointer, usd_pointer, export_pointer, service_pointer]() {
             ERHE_PROFILE_THREAD_NAME("Scene save");
-            bool ok = false;
+            bool        ok = false;
+            std::string error;
             try {
                 ok =
                     (service_pointer != nullptr) ? service_pointer->run() :
@@ -711,33 +769,24 @@ void Scene_save_service::launch_worker()
                     (usd_pointer     != nullptr) ? write_scene_save_usd(*usd_pointer) :
                     write_scene_save_gltf(*save_pointer);
             } catch (const std::exception& e) {
-                log_operations->error("Scene save threw: {}", e.what());
+                error = e.what();
             }
             std::lock_guard<std::mutex> lock{m_worker_mutex};
-            m_worker_ok   = ok;
-            m_worker_done = true;
+            m_worker_ok    = ok;
+            m_worker_error = std::move(error);
+            m_worker_done  = true;
         }
     };
 }
 
-void Scene_save_service::finish_running()
+void Scene_save_service::finish_job(bool& ok, Scene_save_result& result)
 {
-    ERHE_VERIFY(m_active);
-    if (m_worker.joinable()) {
-        m_worker.join();
-    }
-    bool ok = false;
-    {
-        std::lock_guard<std::mutex> lock{m_worker_mutex};
-        ok = m_worker_ok;
-    }
-    Scene_save_result result{};
-    result.saved   = ok;
-    result.warning = m_running_request.shape_warning;
-    result.usd   = (m_running_usd_save != nullptr);
     if (m_running_service_job) {
         m_running_service_job->finish(m_context, ok, result);
         ok = result.saved;
+        if (!ok && !m_running_error.empty()) {
+            result.error = m_running_error;
+        }
     } else if (ok && m_running_export && (get_scene_export_mode(*m_running_export) == Scene_export_mode::status)) {
         result.status_report = finish_scene_status(*m_running_export);
     } else if (ok && m_running_export) {
@@ -770,6 +819,34 @@ void Scene_save_service::finish_running()
     } else {
         result.error = "save failed: " + erhe::file::to_string(get_running_path()) + " (details in logs/log.txt)";
     }
+}
+
+void Scene_save_service::finish_running()
+{
+    ERHE_VERIFY(m_active);
+    if (m_worker.joinable()) {
+        m_worker.join();
+    }
+    bool ok = false;
+    {
+        std::lock_guard<std::mutex> lock{m_worker_mutex};
+        ok = m_worker_ok;
+        if (m_running_error.empty() && !m_worker_error.empty()) {
+            m_running_error = fmt::format("{} of '{}' failed: {}", get_request_action(m_running_request), m_running_scene_root->get_name(), m_worker_error);
+        }
+        m_worker_error.clear();
+    }
+    Scene_save_result result{};
+    result.saved   = ok;
+    result.warning = m_running_request.shape_warning;
+    result.usd   = (m_running_usd_save != nullptr);
+    try {
+        finish_job(ok, result);
+    } catch (const std::exception& e) {
+        ok           = false;
+        result.saved = false;
+        result.error = fmt::format("{} of '{}' failed as it ended: {}", get_request_action(m_running_request), m_running_scene_root->get_name(), e.what());
+    }
     if (!ok && m_cancel_requested) {
         result.cancelled = true;
         result.error     = fmt::format("{} of '{}' cancelled", get_export_action(m_running_request.export_mode), m_running_scene_root->get_name());
@@ -787,6 +864,9 @@ void Scene_save_service::finish_running()
             erhe::file::to_string(get_running_path()),
             result.save_ms / 1000.0
         );
+    }
+    if (!ok && !result.cancelled && !m_running_request.automatic) {
+        m_context.operation_stack->note_failure(result.error);
     }
 
     // A job that writes the stores changes what every scene's status reads (R8.12).

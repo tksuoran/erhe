@@ -713,7 +713,7 @@ auto Brush_tool::try_rotate(int direction) -> bool
 
 auto Brush_tool::try_insert_ready() -> bool
 {
-    if (is_enabled() && m_context.operation_stack->refuse_gesture_during_play("Brush placement")) {
+    if (is_enabled() && m_context.operation_stack->refuse_gesture("Brush placement")) {
         return false;
     }
     return is_enabled() &&

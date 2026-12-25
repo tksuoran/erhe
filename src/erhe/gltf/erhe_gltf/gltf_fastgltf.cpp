@@ -10804,6 +10804,15 @@ private:
         std::optional<std::string>                       style_path;
     };
 
+    class Captured_texture
+    {
+    public:
+        std::shared_ptr<const erhe::Item_base>   owner; // keeps the key alive
+        std::string                              name;
+        erhe::graphics::Texture_properties       properties;
+        std::shared_ptr<const Gltf_image_source> image_source; // null: no exportable source
+    };
+
     class Captured_mesh
     {
     public:
@@ -10900,6 +10909,8 @@ private:
     std::unordered_map<const erhe::scene::Mesh*, Captured_mesh>              m_meshes;
     std::unordered_map<const erhe::scene::Skin*, Captured_skin>              m_skins;
     std::unordered_map<const erhe::primitive::Material*, Captured_material>  m_materials;
+    std::unordered_map<const erhe::graphics::Texture*, Captured_texture>     m_textures;
+    std::vector<std::shared_ptr<erhe::primitive::Primitive>>                 m_unwritten_lod_primitives; // with a LOD request, of meshes the file does not hold
     std::vector<Captured_animation>                                          m_animations;
     std::vector<Captured_sequence>                                           m_sequences;
     std::unordered_map<const erhe::Item_base*, std::string>                  m_item_names; // of the items a log line can name
@@ -10918,6 +10929,13 @@ private:
         return i->second;
     }
 
+    [[nodiscard]] auto get_captured(const erhe::graphics::Texture& texture) const -> const Captured_texture&
+    {
+        const auto i = m_textures.find(&texture);
+        ERHE_VERIFY(i != m_textures.end());
+        return i->second;
+    }
+
     [[nodiscard]] auto get_captured_name(const erhe::Item_base* const item) const -> std::string
     {
         const auto i = m_item_names.find(item);
@@ -10929,6 +10947,22 @@ private:
         if (item != nullptr) {
             m_item_names.try_emplace(item, item->get_name());
         }
+    }
+
+    void capture_texture(const erhe::graphics::Texture* const texture)
+    {
+        if ((texture == nullptr) || m_textures.contains(texture)) {
+            return;
+        }
+        m_textures.emplace(
+            texture,
+            Captured_texture{
+                .owner        = texture->weak_from_this().lock(),
+                .name         = std::string{texture->get_name()},
+                .properties   = texture->get_texture_properties(),
+                .image_source = m_arguments.image_source_provider ? m_arguments.image_source_provider(texture) : std::shared_ptr<const Gltf_image_source>{}
+            }
+        );
     }
 
     void capture_material(const std::shared_ptr<erhe::primitive::Material>& material)
@@ -10952,7 +10986,9 @@ private:
             &captured.texture_samplers.detail_blend
         }) {
             if (slot->texture_reference) {
-                slot->texture_reference = std::make_shared<Captured_texture_reference>(slot->texture_reference->get_referenced_texture());
+                const erhe::graphics::Texture* const texture = slot->texture_reference->get_referenced_texture();
+                capture_texture(texture);
+                slot->texture_reference = std::make_shared<Captured_texture_reference>(texture);
             }
         }
         if (material->get_style()) {
@@ -11116,6 +11152,30 @@ private:
                 continue;
             }
             out.push_back(capture_prim(prim));
+        }
+    }
+
+    // A soup has one chain, which a LOD request of any of its users asks for: the content of a prefab instance, which
+    // the file does not hold, can share its soups with a written mesh.
+    void capture_unwritten_lod_requests(const erhe::Hierarchy& parent)
+    {
+        for (const std::shared_ptr<erhe::Hierarchy>& child : parent.get_children()) {
+            const erhe::scene::Mesh* const mesh = dynamic_cast<const erhe::scene::Mesh*>(child.get());
+            if (
+                (mesh != nullptr) &&
+                !m_meshes.contains(mesh) &&
+                !m_arguments.excluded_meshes.contains(mesh) &&
+                !m_arguments.excluded_mesh_data.contains(mesh) &&
+                ((mesh->get_flag_bits() & m_arguments.excluded_item_flag_bits) == 0)
+            ) {
+                for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh->get_primitives()) {
+                    const std::shared_ptr<erhe::primitive::Primitive>& primitive = mesh_primitive.primitive;
+                    if (primitive && primitive->render_shape && primitive->lod_settings.has_value()) {
+                        m_unwritten_lod_primitives.push_back(primitive);
+                    }
+                }
+            }
+            capture_unwritten_lod_requests(*child);
         }
     }
 
@@ -11776,6 +11836,15 @@ private:
         {
             std::unordered_map<const erhe::primitive::Primitive_render_shape*, std::size_t> shape_indices;
             collect_render_shapes(m_prims, shapes, shape_indices);
+            for (const std::shared_ptr<erhe::primitive::Primitive>& primitive : m_unwritten_lod_primitives) {
+                erhe::primitive::Primitive_render_shape* const render_shape = primitive->render_shape.get();
+                const auto [it, inserted] = shape_indices.try_emplace(render_shape, shapes.size());
+                if (inserted) {
+                    shapes.push_back(Soup_export_shape{.render_shape = render_shape, .lod_settings = primitive->lod_settings, .unbaked_user = false, .baked_user = false});
+                } else if (!shapes[it->second].lod_settings.has_value()) {
+                    shapes[it->second].lod_settings = primitive->lod_settings;
+                }
+            }
         }
         Gltf_export_progress* const progress = m_arguments.progress;
         if (progress != nullptr) {
@@ -11807,7 +11876,10 @@ private:
                 continue;
             }
             Soup_export_shape& entry = out_shapes[soup.get()];
-            entry.render_shape = shapes[i].render_shape;
+            // An unwritten shape has no user here and stands for the soup only when no written one does.
+            if ((entry.render_shape == nullptr) || shapes[i].unbaked_user || shapes[i].baked_user) {
+                entry.render_shape = shapes[i].render_shape;
+            }
             if (!entry.lod_settings.has_value()) {
                 entry.lod_settings = shapes[i].lod_settings;
             }
@@ -13315,11 +13387,10 @@ private:
             }
         }
 
-        const std::shared_ptr<const Gltf_image_source> image_source = m_arguments.image_source_provider
-            ? m_arguments.image_source_provider(texture)
-            : std::shared_ptr<const Gltf_image_source>{};
+        const Captured_texture&                         captured     = get_captured(*texture);
+        const std::shared_ptr<const Gltf_image_source>& image_source = captured.image_source;
         if (!image_source || (image_source->get_byte_count() == 0)) {
-            log_gltf->warn("glTF export: texture '{}' has no retained source image bytes - texture slot skipped", texture->get_name());
+            log_gltf->warn("glTF export: texture '{}' has no retained source image bytes - texture slot skipped", captured.name);
             m_exported_images.insert({texture, std::nullopt});
             return std::nullopt;
         }
@@ -13328,7 +13399,7 @@ private:
         // export rather than dropping the image from the file.
         std::vector<std::byte> source_bytes;
         if (!image_source->read(source_bytes) || source_bytes.empty()) {
-            fail_export(fmt::format("the source image of texture '{}' cannot be read", texture->get_name()));
+            fail_export(fmt::format("the source image of texture '{}' cannot be read", captured.name));
             m_exported_images.insert({texture, std::nullopt});
             return std::nullopt;
         }
@@ -13336,7 +13407,7 @@ private:
         if (mime_type == fastgltf::MimeType::None) {
             // mimeType is required when an image uses a buffer view; without
             // it the file would be invalid.
-            log_gltf->warn("glTF export: texture '{}' source stream has unrecognized media type - texture slot skipped", texture->get_name());
+            log_gltf->warn("glTF export: texture '{}' source stream has unrecognized media type - texture slot skipped", captured.name);
             m_exported_images.insert({texture, std::nullopt});
             return std::nullopt;
         }
@@ -13381,11 +13452,11 @@ private:
             .bufferViewIndex = buffer_view_index,
             .mimeType        = mime_type
         };
-        gltf_image.name = std::string{texture->get_name()};
+        gltf_image.name = captured.name;
         const std::size_t image_index = m_gltf_asset.images.size();
         m_gltf_asset.images.emplace_back(std::move(gltf_image));
         m_exported_images.insert({texture, image_index});
-        m_image_texture_properties.emplace_back(image_index, texture->get_texture_properties());
+        m_image_texture_properties.emplace_back(image_index, captured.properties);
         if (raw_ktx2) {
             m_raw_ktx2_images.insert(image_index);
         }
@@ -13399,9 +13470,9 @@ private:
                     .buffer_index      = buffer_index,
                     .buffer_view_index = buffer_view_index,
                     .source_bytes      = transcode_to_raw ? std::move(source_bytes) : std::vector<std::byte>{},
-                    .color_space       = get_ktx2_color_space(texture->get_texture_properties()),
-                    .normal_layout     = get_ktx2_normal_layout(texture->get_texture_properties()),
-                    .name              = texture->get_name(),
+                    .color_space       = get_ktx2_color_space(captured.properties),
+                    .normal_layout     = get_ktx2_normal_layout(captured.properties),
+                    .name              = captured.name,
                     .result            = {}
                 }
             );
@@ -13415,7 +13486,8 @@ private:
     // nullopt (the export fails) for a meta that does not parse.
     [[nodiscard]] auto write_texture_item_image(const erhe::graphics::Texture& texture, const Gltf_item_reference& item) -> std::optional<std::size_t>
     {
-        const std::optional<std::size_t> image_index = write_item_image(texture.get_name(), texture.get_texture_properties(), item);
+        const Captured_texture&          captured    = get_captured(texture);
+        const std::optional<std::size_t> image_index = write_item_image(captured.name, captured.properties, item);
         m_exported_images.insert({&texture, image_index});
         return image_index;
     }
@@ -13495,6 +13567,7 @@ private:
     // (Gltf_image_source::read()); export_gltf() then returns nothing.
     bool                                m_export_failed{false};
     std::vector<std::string>            m_errors; // what the user is told
+    bool                                m_is_written{false}; // export_gltf() was called: its working state is used up
 
     // Runs the Basis -> raw block (ASTC 4x4 / BC) transcodes process_image() queued, in
     // parallel on the executor, and fills their buffers. A failed transcode
@@ -15040,6 +15113,9 @@ void Gltf_exporter::capture()
 
     if (m_arguments.mesh_item_document.empty()) {
         capture_children(m_arguments.root_node, m_prims);
+        if (m_arguments.prepared_mesh_data == Prepared_mesh_data::write) {
+            capture_unwritten_lod_requests(m_arguments.root_node);
+        }
     }
     if (m_arguments.world_bake != nullptr) {
         for (const auto& [mesh, transform] : m_arguments.world_bake->baked_meshes) {
@@ -15061,6 +15137,9 @@ void Gltf_exporter::capture()
     for (const std::shared_ptr<erhe::primitive::Material>& extra_material : m_arguments.extra_materials) {
         capture_material(extra_material);
     }
+    for (const std::shared_ptr<erhe::graphics::Texture>& extra_texture : m_arguments.extra_textures) {
+        capture_texture(extra_texture.get());
+    }
     for (const std::shared_ptr<erhe::scene::Animation>& animation : m_arguments.animations) {
         if (animation) {
             capture_animation(animation);
@@ -15074,6 +15153,13 @@ void Gltf_exporter::capture()
 
 auto Gltf_exporter::export_gltf() -> Gltf_export_document
 {
+    if (m_is_written) {
+        Gltf_export_document refused{};
+        refused.error = "a glTF export writes its document once";
+        log_gltf->error("glTF export refused: {}", refused.error);
+        return refused;
+    }
+    m_is_written = true;
     m_gltf_asset.assetInfo = fastgltf::AssetInfo{
         .copyright  = "",
         .generator  = "erhe",

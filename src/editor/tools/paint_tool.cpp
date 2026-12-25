@@ -408,7 +408,7 @@ auto Paint_tool::try_ready() -> bool
     if (!Command_host::is_enabled()) {
         return false;
     }
-    if (m_context.operation_stack->refuse_gesture_during_play("Paint")) {
+    if (m_context.operation_stack->refuse_gesture("Paint")) {
         return false;
     }
 

@@ -372,7 +372,7 @@ public:
     // adjust_scale() once per frame, and end_scripted_drag() records the
     // undoable operation and releases the bodies like a gizmo release.
     // Refused while a pointer drag, a scripted drag or a component selection
-    // is active, when nothing is selected, or by get_drag_play_refusal().
+    // is active, when nothing is selected, or by get_drag_refusal().
     // A translate drag snaps the transform anchor to the surface with `surface` (D4.6, U51), along surface.direction or, with
     // camera_ray, the last viewport camera's ray through the anchor; a drag of any kind snaps to connectors within
     // connector_snap_distance meters (D3.13, 0 = off), turning by connector_snap_orientation, rotate with surface.orient (U50).
@@ -548,7 +548,7 @@ private:
     void on_animation_update(Animation_update_message& message);
     void on_node_touched    (Node_touched_message& message);
     // While a scene plays only the pull of jointed bodies starts (it records nothing); empty when the drag may start.
-    [[nodiscard]] auto get_drag_play_refusal(Transform_drag_kind kind) const -> std::string;
+    [[nodiscard]] auto get_drag_refusal(Transform_drag_kind kind) const -> std::string;
     // At every start of an edit and every numeric step: the moved entries adopt the pose they show.
     void begin_node_edit();
     // An edit that ended without its record or cancel gives back what it adopted.

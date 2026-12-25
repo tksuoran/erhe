@@ -187,6 +187,7 @@ public:
     void set_camera                  (const std::shared_ptr<erhe::scene::Camera>& camera);
     void update_pointer_2d_position  (glm::vec2 position_in_viewport);
     void update_hover                (bool ray_only = false);
+    void clear_hover                 (); // for a view that finds none: a scene being saved
     // Force the ID pass to render for the next `frame_count` frames even
     // though no real pointer hovers the viewport. The MCP pick_at probe needs
     // this: it arms a pointer position, but the per-frame ImGui draw resets
@@ -261,6 +262,7 @@ public:
 
 private:
     void update_hover_with_id_render();
+    void send_hover_update          (); // Hover_mesh_message, when a slot changed
 
     // (Re)builds the overlay render target (color matching the content sample
     // count + single-sample resolved output) and its render pass, which loads

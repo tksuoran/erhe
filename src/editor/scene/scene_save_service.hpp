@@ -217,7 +217,13 @@ private:
     // Fails every queued request but the status jobs while a scene plays (doc/editor/operations.md "While a scene plays").
     void refuse_requests_during_play();
     void serve_prepared_keys();
+    // Ends a request that did not become the running job: logged, shown in the status line unless it is automatic, on_finished.
+    void refuse_request(const Scene_save_request& request, const std::string& refusal);
+    // An exception out of start_job() ends the job as failed.
     void start         (Scene_save_request&& request);
+    void start_job     (Scene_save_request& request, const std::shared_ptr<Scene_root>& scene_root);
+    // Layouts and world transforms of every scene, up to date for a job that reads them.
+    void settle_scenes ();
     // A store job of a Scene_service_job; false (finished as refused) when it does not start.
     [[nodiscard]] auto start_service_job(Scene_save_request& request, const std::shared_ptr<Scene_root>& scene_root) -> bool;
     // Makes the job the running one and calls on_started.
@@ -229,7 +235,12 @@ private:
     ) -> Export_navigation_stage;
     // After the navigation stage's worker run succeeded: installs the mesh and starts the Scene_export; false (failed) when either fails.
     [[nodiscard]] auto continue_export_after_navigation() -> bool;
+    [[nodiscard]] auto start_export_after_navigation   () -> bool;
+    // Marks the running job, whose worker has ended or was not started, as failed; returns false.
+    auto fail_running(std::string error) -> bool;
     void finish_running();
+    // The main thread part of the ended job, and its result; `ok` is the worker's and turns false when this part fails.
+    void finish_job(bool& ok, Scene_save_result& result);
     // The worker thread of the running save; an Export with a PVS bake runs it twice.
     void launch_worker();
     // The running Export's PVS bake stage, each update() while it runs.
@@ -264,6 +275,7 @@ private:
     mutable std::mutex                         m_worker_mutex;
     bool                                       m_worker_done{false};
     bool                                       m_worker_ok  {false};
+    std::string                                m_worker_error; // the text of an exception out of the worker's job
 };
 
 }

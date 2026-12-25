@@ -53,6 +53,8 @@ bindings, and a per-command override replaces them.
   `add_bindings_changed_callback()`; persistence form `get_binding_overrides()` /
   `apply_binding_overrides()` with `Binding_override {command_name, bindings}`.
 - Only one mouse command can be active at a time (`accept_mouse_command` gating).
+- `commands.is_drag_open()` -- True from the press of a drag to its release: a drag command that is
+  Ready (pressed, no motion yet) or Active, driven by the mouse or by a controller.
 - `commands.set_input_focus_host(host)` / `get_input_focus_host()` -- While a host is set, input
   events (key, mouse button, drag, motion, wheel, controller and XR) reach only the bindings of the
   commands that host holds; update and menu bindings are not input events and run as before.
@@ -127,6 +129,6 @@ The editor's Input Bindings window, the `input_bindings.json` file and the MCP b
 - Tests: `erhe_commands_tests` (`src/erhe/commands/test/`): `Binding_desc` text form round trips,
   overrides, input kind enforcement, conflicts, rebind during a drag, `sort_bindings()` from a
   command dispatched by `tick()`, masked key bindings dispatching before mask-less ones, fallback commands last, the
-  active gesture's host taking its keys first, a command refusing a binding, an exact drag modifier
+  active gesture's host taking its keys first, a command refusing a binding, a drag open from press to release, an exact drag modifier
   match, the input focus host taking the input while set (the releases of held keys and the end of
   a running and a Ready gesture at each change), the end of a gesture whose host is disabled, focus-only commands and their conflicts.

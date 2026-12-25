@@ -69,7 +69,7 @@ void Schematic_handle_tool::on_hover_scene_view(Hover_scene_view_message& messag
 
 auto Schematic_handle_tool::get_drag_refusal(const Schematic_handle_node& node) const -> std::string
 {
-    if (std::string refusal = m_context.operation_stack->get_play_refusal("Handle drag"); !refusal.empty()) {
+    if (std::string refusal = m_context.operation_stack->get_gesture_refusal("Handle drag"); !refusal.empty()) {
         return refusal;
     }
     if (const erhe::graph::Pin* const driver = node.get_value_driver(); driver != nullptr) {

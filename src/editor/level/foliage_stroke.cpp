@@ -201,8 +201,8 @@ auto Foliage_stroke::begin(
     if (m_open) {
         return "a stroke is open already";
     }
-    if (m_context.operation_stack->refuse_gesture_during_play("Foliage stroke")) {
-        return m_context.operation_stack->get_play_refusal("Foliage stroke");
+    if (m_context.operation_stack->refuse_gesture("Foliage stroke")) {
+        return m_context.operation_stack->get_gesture_refusal("Foliage stroke");
     }
     if (const char* const reason = m_context.operation_stack->get_undo_block_reason(); reason != nullptr) {
         return std::string{"a stroke cannot begin while "} + reason;

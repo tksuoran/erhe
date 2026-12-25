@@ -328,6 +328,34 @@ TEST_F(Gltf_texture_gpu_test, raw_ktx2_texture_round_trips_through_erhe_texture_
     }
 }
 
+// A Gltf_export reads a texture's name and asks for its image source when it is made, not while it writes.
+TEST_F(Gltf_texture_gpu_test, texture_is_written_as_it_was_when_the_export_was_made)
+{
+    const std::shared_ptr<erhe::graphics::Texture>       texture = make_texture("first_name");
+    const std::shared_ptr<erhe::gltf::Gltf_image_source> source  = make_source({0xABu, 'K', 'T', 'X', ' ', '2', '0', 0xBBu, '\r', '\n', 0x1Au, '\n', 1, 2, 3, 4}, "image/ktx2");
+    erhe::primitive::Material_create_info info{.name = "material"};
+    info.data.texture_samplers.base_color.texture_reference = texture;
+    erhe::scene::Scene scene{"source", nullptr};
+    int                source_request_count = 0;
+    const erhe::gltf::Gltf_export_arguments arguments{
+        .root_node             = *scene.get_root_node(),
+        .binary                = true,
+        .image_source_provider = [&source, &source_request_count](const erhe::graphics::Texture*) -> std::shared_ptr<const erhe::gltf::Gltf_image_source> {
+            ++source_request_count;
+            return source;
+        },
+        .extra_materials       = {std::make_shared<erhe::primitive::Material>(info)}
+    };
+    erhe::gltf::Gltf_export gltf_export{arguments, "texture_capture.glb"};
+    EXPECT_EQ(source_request_count, 1);
+    texture->set_name("second_name");
+    const erhe::gltf::Gltf_export_document document = gltf_export.write_document();
+    EXPECT_TRUE(document.error.empty()) << document.error;
+    EXPECT_EQ(source_request_count, 1);
+    EXPECT_NE(document.bytes.find("first_name"),  std::string::npos);
+    EXPECT_EQ(document.bytes.find("second_name"), std::string::npos);
+}
+
 // A texture loaded from a file exports by re-reading its stream from that
 // file (doc/erhe/gltf.md "Image source streams"): the re-export carries the
 // same bytes. Once the file has changed, the source refuses to read and the

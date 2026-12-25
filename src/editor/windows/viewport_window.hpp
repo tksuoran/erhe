@@ -55,6 +55,7 @@ public:
     void draw_toolbar             ();
     void on_mouse_move            (glm::vec2 mouse_position_in_window);
     void update_hover_info        ();
+    void clear_hover_info         ();
 
     // Public API
     [[nodiscard]] auto viewport_scene_view() const -> std::shared_ptr<Viewport_scene_view>;
