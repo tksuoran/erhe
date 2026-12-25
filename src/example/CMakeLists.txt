@@ -67,6 +67,7 @@ target_link_libraries(
         erhe::renderer
         erhe::scene
         erhe::scene_renderer
+        erhe::task
         erhe::ui
         erhe::verify
         erhe::version

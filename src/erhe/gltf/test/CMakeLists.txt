@@ -39,6 +39,7 @@ target_link_libraries(${_target}
         erhe::property
         erhe::raytrace
         erhe::scene
+        erhe::task
         GTest::gtest
         simdjson::simdjson
         Taskflow

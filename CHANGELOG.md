@@ -66,6 +66,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::gltf`: `parse_gltf()` reports what the parse or one of its tasks throws in `Gltf_data::errors` (`doc/erhe/gltf.md`).
 - `erhe::usd`: `load_usd()` and `convert_stage()` report what the reading of a file throws as `Usd_load_result::error`; sizes, sample times and stage units that are not usable are left out with a warning (`doc/erhe/usd.md` "Import").
 - `erhe::texgen`: `Composer::compose()` ends for parameter values and default expressions that name themselves, with an error marker (`doc/erhe/texgen.md`).
 - `erhe::task`: `spawn()` and `spawn_dependent()` log an exception that leaves the task, and `for_each_index()` rethrows the first exception of its function instead of forbidding one.

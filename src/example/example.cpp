@@ -46,6 +46,7 @@
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/scene.hpp"
 #include "erhe_scene/scene_log.hpp"
+#include "erhe_task/task_log.hpp"
 #include "erhe_scene/xform.hpp"
 #include "erhe_scene_renderer/forward_renderer.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
@@ -697,6 +698,7 @@ auto run_example() -> int
 #endif
     erhe::dataformat::initialize_logging();
     erhe::gltf::initialize_logging();
+    erhe::task::initialize_logging();
     erhe::graphics::initialize_logging();
     erhe::property::initialize_logging();
     erhe::item::initialize_logging();

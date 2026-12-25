@@ -25,6 +25,7 @@
 #include <span>
 #include <fstream>
 #include <string>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -409,6 +410,53 @@ TEST(Gltf_soup_reload, glb_reader_parse_equals_file_parse)
         }
     );
     EXPECT_FALSE(short_data.errors.empty());
+}
+
+class Throwing_reader : public erhe::gltf::Gltf_buffer_reader
+{
+public:
+    // Reads past the first `readable` bytes throw.
+    Throwing_reader(std::vector<std::byte> bytes, const std::uint64_t readable) : m_reader{std::move(bytes)}, m_readable{readable} {}
+
+    auto read_at(const std::uint64_t offset, const std::span<std::byte> out) const -> bool override
+    {
+        if ((offset + out.size()) > m_readable) {
+            throw std::runtime_error{"no more bytes"};
+        }
+        return m_reader.read_at(offset, out);
+    }
+
+private:
+    Glb_bytes_reader m_reader;
+    std::uint64_t    m_readable;
+};
+
+TEST(Gltf_soup_reload, an_exception_ends_as_a_failed_parse)
+{
+    const std::vector<std::byte> glb = make_glb();
+    tf::Executor                 executor{2};
+    std::uint32_t                json_length = 0;
+    std::memcpy(&json_length, glb.data() + 12, sizeof(json_length));
+    const std::uint64_t          bin_begin = 12 + 8 + json_length + 8;
+    for (const std::uint64_t readable : {std::uint64_t{0}, bin_begin}) { // in the header, in the reads of the soups
+        for (const bool parallel : {false, true}) {
+            erhe::scene::Scene                       scene{"throws", nullptr};
+            const std::shared_ptr<erhe::scene::Node> root_node = scene.get_root_node();
+            const erhe::gltf::Gltf_data              data      = erhe::gltf::parse_gltf(
+                erhe::gltf::Gltf_parse_arguments{
+                    .executor   = executor,
+                    .root_node  = root_node,
+                    .path       = "throws.glb",
+                    .parallel   = parallel,
+                    .glb_reader = std::make_shared<Throwing_reader>(glb, readable),
+                    .glb_size   = glb.size()
+                }
+            );
+            ASSERT_EQ(data.errors.size(), 1u);
+            EXPECT_NE(data.errors.front().find("no more bytes"), std::string::npos) << data.errors.front();
+            EXPECT_TRUE(data.meshes.empty());
+        }
+    }
 }
 
 TEST(Gltf_soup_reload, external_bin_parse_equals_data_uri_parse)

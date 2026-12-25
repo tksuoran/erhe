@@ -8444,9 +8444,27 @@ void log_check_warnings(const Gltf_check_result& check_result, const std::filesy
     }
 }
 
+auto parse_gltf_file(const Gltf_parse_arguments& arguments) -> Gltf_data;
+
 } // anonymous namespace
 
 auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
+{
+    // An exception of the parse or of one of its tasks ends it as a failed parse.
+    Gltf_data                        data;
+    const std::optional<std::string> error = erhe::task::run_caught([&data, &arguments]() { data = parse_gltf_file(arguments); });
+    if (error.has_value()) {
+        Gltf_data failed;
+        failed.errors.push_back(fmt::format("'{}' cannot be read: {}", arguments.path.string(), error.value()));
+        log_gltf->error("glTF load error: {}", failed.errors.back());
+        return failed;
+    }
+    return data;
+}
+
+namespace {
+
+auto parse_gltf_file(const Gltf_parse_arguments& arguments) -> Gltf_data
 {
     ERHE_PROFILE_FUNCTION();
 
@@ -9508,6 +9526,8 @@ auto parse_gltf(const Gltf_parse_arguments& arguments) -> Gltf_data
 
     return result;
 }
+
+} // anonymous namespace
 
 auto scan_gltf(std::filesystem::path path) -> Gltf_scan
 {

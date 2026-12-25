@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 
@@ -312,6 +313,15 @@ TEST(Brush_geometry_slot_test, failing_generator_is_failed_for_every_waiting_cal
     for (int i = 0; i < thread_count; ++i) {
         EXPECT_EQ(results[static_cast<std::size_t>(i)], nullptr);
     }
+}
+
+TEST(Brush_geometry_slot_test, a_prepared_callback_that_throws_leaves_the_slot_failed)
+{
+    Brush_geometry_slot slot{{}, []() { return make_triangle_geometry(); }};
+    slot.set_prepared_callback([](const erhe::geometry::Geometry&) { throw std::runtime_error{"no bounds"}; });
+    EXPECT_THROW(static_cast<void>(slot.get_geometry("throwing brush")), std::runtime_error);
+    EXPECT_EQ(slot.get_state(), Brush_geometry_state::failed);
+    EXPECT_EQ(slot.get_geometry("throwing brush"), nullptr); // no caller waits for the preparation that ended
 }
 
 TEST(Brush_geometry_slot_test, request_queues_once_and_is_a_no_op_in_other_states)
