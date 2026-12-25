@@ -6,7 +6,7 @@ name: build
 #   - manual "Run workflow" button (workflow_dispatch), with a choice of the jobs
 #   - called by nightly.yml for the slow jobs
 # A push and a pull request run the fast jobs only. The slow ones (job
-# `build-slow`: sanitizers, macOS Metal, Windows headless) take 1.5 to 3 hours.
+# `build-slow`: sanitizers, macOS Metal, Windows headless) take 1.5 to 4 hours.
 # Feature-branch pushes intentionally do NOT build, to keep noise down on a
 # high-commit repo. Open a PR against main (or trigger manually) to get CI.
 #
@@ -58,8 +58,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Entries without a `timeout` get 120 minutes. The Linux entries set 180:
     # a build with an empty compiler cache compiles everything, and a slow
-    # hosted runner has taken twice as long as usual to compile - enough to
-    # cancel the sanitizer entry (Build editor 55 -> 100 min) before its tests ran.
+    # hosted runner has taken twice as long as usual to compile.
     timeout-minutes: ${{ matrix.timeout || 120 }}
     # actions: write removes the older compiler caches
     permissions: &build_permissions
@@ -257,7 +256,7 @@ jobs:
           if-no-files-found: ignore
 
       # After the tests, so a program that does not compile hides no test result.
-      # The sanitizer entry has no time left for it.
+      # The sanitizer entry leaves it out: it takes long enough already.
       - name: Build hextiles and bfxr
         if: ${{ !matrix.asan_options }}
         run: cmake --build "${{ matrix.build_dir }}" --target hextiles bfxr --config "${{ matrix.config }}" --parallel
@@ -335,9 +334,9 @@ jobs:
             build_dir: build_ninja_linux_vulkan
             results: build_ninja_linux_vulkan_sanitizers
             config: Release
-            timeout: 180
-            ccache: linux-sanitizers
-            ccache_size: 1G
+            # No ccache: more than 1 GB, and GitHub's 10 GB are full. It
+            # compiles everything, about 3.5 hours.
+            timeout: 350
             tests: true
             asan_options: detect_leaks=0
             ubsan_options: print_stacktrace=1:halt_on_error=1

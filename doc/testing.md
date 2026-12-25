@@ -635,7 +635,7 @@ longest ago. The workflows keep three kinds:
   of vcpkg.json, cmake/vcpkg.cmake and cmake/triplets/>`: with them a configure
   installs OpenSSL from an archive and does not build it.
 - Compiler cache (ccache), key `ccache-<entry>-<run id>`, for the entries that
-  build with Ninja: the three Linux entries and macOS Vulkan
+  build with Ninja on every push: Linux OpenGL and Vulkan, and macOS Vulkan
   (`CMAKE_<LANG>_COMPILER_LAUNCHER=ccache` in the environment). A job reads the
   newest cache of its entry and, on `main`, removes the older ones of the
   entry and saves a new one, also when it ran out of time, so one cache per
