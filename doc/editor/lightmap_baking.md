@@ -533,6 +533,10 @@ count or vertex density.
   tile's working set is ever resident. An incremental manifest lists every
   layout tile before all payloads exist, and the streamer stats payloads at
   manifest load and skips absent ones - those are not-yet-baked, not errors.
+  It looks for the manifest once per scene and source path; whoever writes or
+  removes a set calls `Lightmap_streamer::invalidate()`. A set that is copied
+  beside the scene file from outside the editor shows when the scene is opened
+  again.
 - **Save on evict.** The residency ranking never drops a tile whose published
   content is unsaved (`Tile_state::dirty_since_save`): it parks the tile in a
   pending-save queue keeping its slot (gathering stops), and the tile is

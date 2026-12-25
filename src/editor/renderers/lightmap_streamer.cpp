@@ -62,13 +62,28 @@ void Lightmap_streamer::invalidate()
     reset();
 }
 
+void Lightmap_streamer::forget_scene(const Scene_root& scene_root)
+{
+    if (m_scene_root == &scene_root) {
+        reset();
+        m_scene_root = nullptr;
+    }
+}
+
+void Lightmap_streamer::on_scene_source_path_changed(const Scene_root& scene_root)
+{
+    if ((m_scene_root == &scene_root) && !m_manifest_loaded) {
+        reset();
+    }
+}
+
 void Lightmap_streamer::reset()
 {
     // A pending worker read keeps its shared state alive on its own; it is
     // simply dropped on completion (m_pending no longer matches).
     m_pending.reset();
     m_manifest_loaded         = false;
-    m_manifest_missing_logged = false;
+    m_no_manifest             = false;
     m_piece_hint_logged       = false;
     m_foreign_rejected        = false;
     m_stale                   = false;
@@ -97,12 +112,9 @@ auto Lightmap_streamer::try_load_manifest(Scene_root& scene_root) -> bool
     }
     std::string error;
     if (!Lightmap_tile_io::read_manifest(m_directory, m_manifest, &error)) {
-        if (!m_manifest_missing_logged) {
-            m_manifest_missing_logged = true;
-            log_render->warn("Lightmap_streamer: {}", error);
-            if (m_context.lightmap_report != nullptr) {
-                m_context.lightmap_report->add_error(Lightmap_report::Stage::stream, "manifest.json", error);
-            }
+        log_render->warn("Lightmap_streamer: {}", error);
+        if (m_context.lightmap_report != nullptr) {
+            m_context.lightmap_report->add_error(Lightmap_report::Stage::stream, "manifest.json", error);
         }
         return false;
     }
@@ -471,11 +483,12 @@ void Lightmap_streamer::update(Scene_root& scene_root, const glm::vec3* camera_p
         reset();
         m_scene_root = &scene_root;
     }
-    if (m_foreign_rejected) {
-        return; // another scene's set; re-checked on invalidate()
+    if (m_foreign_rejected || m_no_manifest) {
+        return; // another scene's set, or none; re-checked on invalidate()
     }
     if (!m_manifest_loaded) {
         if (!try_load_manifest(scene_root)) {
+            m_no_manifest = true;
             return;
         }
     }

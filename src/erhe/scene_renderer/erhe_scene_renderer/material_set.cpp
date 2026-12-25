@@ -475,29 +475,24 @@ void Material_set::sync_library(const std::span<const std::shared_ptr<erhe::prim
     // Reconciled by difference, not by rebuild: the slot a material already
     // holds must survive a library update that did not mention it, or every
     // cached record naming that slot would have to be rewritten.
+    ++m_library_sync_serial;
     for (const std::shared_ptr<erhe::primitive::Material>& material : materials) {
         if (!material) {
             continue;
         }
-        const uint32_t index = allocate_slot(material);
-        m_materials[index].in_library = true;
+        Material_slot& slot = m_materials[allocate_slot(material)];
+        slot.in_library          = true;
+        slot.library_sync_serial = m_library_sync_serial;
     }
 
-    for (std::size_t i = default_material_slot_index + 1, end = m_materials.size(); i < end; ++i) {
+    // The release below can free slots, and appends none.
+    for (std::size_t i = first_material_slot_index, end = m_materials.size(); i < end; ++i) {
         Material_slot& slot = m_materials[i];
-        if (!slot.alive || !slot.in_library) {
+        if (!slot.alive || !slot.in_library || (slot.library_sync_serial == m_library_sync_serial)) {
             continue;
         }
-        const erhe::primitive::Material* material = slot.material.get();
-        const bool still_in_library = std::any_of(
-            materials.begin(),
-            materials.end(),
-            [material](const std::shared_ptr<erhe::primitive::Material>& entry) { return entry.get() == material; }
-        );
-        if (!still_in_library) {
-            slot.in_library = false;
-            release_slot_if_unreferenced(static_cast<uint32_t>(i));
-        }
+        slot.in_library = false;
+        release_slot_if_unreferenced(static_cast<uint32_t>(i));
     }
 }
 
