@@ -139,7 +139,8 @@ TEST(Map, a_file_that_is_no_map_is_refused_and_the_map_stays)
         Map              map = old;
         std::string      error;
         File_read_stream stream{path};
-        EXPECT_EQ(map.read(get_tiles(), stream, error), error.empty());
+        const bool       is_read = map.read(get_tiles(), stream, error);
+        EXPECT_EQ(is_read, error.empty());
         EXPECT_EQ(map == old, !error.empty());
         return error;
     };
