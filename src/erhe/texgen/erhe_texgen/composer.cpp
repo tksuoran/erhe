@@ -639,6 +639,7 @@ public:
     std::map<std::string, std::size_t> inputs; // input name -> input index
     Input_reference_form               input_reference_form{Input_reference_form::as_declared};
     std::set<std::size_t>              instance_helper_inputs; // non-function inputs whose helper instance emitted
+    std::set<std::size_t>              active_defaults;        // unconnected inputs whose default expression is being replaced
 };
 
 class Compose_engine
@@ -713,7 +714,7 @@ private:
     std::size_t                   m_replacement_count{0}; // of the whole composition, as the bytes below
     std::size_t                   m_replaced_bytes{0};    // text searched and copied by the replacements
     static constexpr std::size_t  s_max_replacement_count{1u << 20};
-    static constexpr std::size_t  s_max_replaced_bytes{std::size_t{1} << 32};
+    static constexpr std::size_t  s_max_replaced_bytes{std::size_t{1} << 29};
 };
 
 auto Compose_engine::register_uniform(
@@ -942,11 +943,9 @@ auto Compose_engine::replace_input(
         // (using the owning node's seed, resolved through
         // scope.variables["seed"]). Default expressions are authored in the
         // input's own type, so no type conversion is applied.
-        // A default expression can sample its own input.
-        if (m_depth >= s_max_depth) {
-            return std::string{"(error: max depth)"};
+        if (!scope.active_defaults.insert(input_index).second) {
+            return std::string{"(error: cycle)"}; // the default expression samples its own input
         }
-        ++m_depth;
         const std::string old_uv = scope.variables["uv"];
         scope.variables["uv"] = coordinate;
         const std::string replaced = replace_variables(
@@ -956,7 +955,7 @@ auto Compose_engine::replace_input(
             context
         );
         scope.variables["uv"] = old_uv;
-        --m_depth;
+        scope.active_defaults.erase(input_index);
         // Parenthesize so precedence matches the connected path, which yields
         // an atomic local. Skip the wrap when the result is already one
         // parenthesized group (avoids "((x))").
