@@ -450,6 +450,14 @@ private:
     // normal only). Runs from update_pointer_context_from_controller() after
     // the raytrace / grid hover passes.
     void update_quad_layer_hover();
+    // A long press of the right A logs what the control ray meets (doc/editor/tools.md "Pointer trace").
+    void update_pointer_trace();
+    [[nodiscard]] auto get_ui_quad_distance() const -> std::optional<float> override;
+    void set_clip_quads      (std::span<erhe::renderer::View> views, const glm::mat4& world_from_head) const;
+    void log_pointer_trace   () const;
+    // A long press of the left trigger asks the PC for an image of the headset (doc/editor/tools.md "Headset capture").
+    void update_capture_request();
+    void log_quad_layers       () const;
 
     // Combined stereo frustum - the single union-of-eye-views implementation.
     // OpenXR has no API for a single frustum bounding both eyes, so the
@@ -539,7 +547,12 @@ private:
 
     // Quad composition layers to hover-test (see register_quad_view()).
     std::vector<Quad_view*>                              m_quad_views;
+    std::optional<std::chrono::steady_clock::time_point> m_next_pointer_trace; // while A is held
+    std::optional<std::chrono::steady_clock::time_point> m_capture_hold_start; // while the left trigger is held
+    bool                                                 m_capture_requested{false}; // by this hold
+    int                                                  m_capture_serial{0};
     std::vector<erhe::renderer::View>                    m_prepare_debug_views; // scratch of prepare_tools(), capacity kept
+    std::optional<float>                                 m_quad_ray_distance; // to the nearest quad on the control ray, seen or not
     Quad_view*                                           m_hovered_quad_view{nullptr}; // the nearest one on the control ray
 
     App_context&                                         m_app_context;

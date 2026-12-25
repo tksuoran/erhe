@@ -31,6 +31,7 @@ editor untitled.lightmap/manifest.json the baked lightmap of the open scene, whi
 # Includes are searched in res/editor/shaders first; these are in res/shaders
 editor res/editor/shaders/erhe_bxdf.glsl in res/shaders
 editor res/editor/shaders/erhe_camera_view.glsl in res/shaders
+editor res/editor/shaders/erhe_clip_quads.glsl in res/shaders
 editor res/editor/shaders/erhe_ddgi.glsl in res/shaders
 editor res/editor/shaders/erhe_ddgi_tiles.glsl in res/shaders
 editor res/editor/shaders/erhe_fp16_paths.glsl in res/shaders

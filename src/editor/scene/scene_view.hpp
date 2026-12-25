@@ -335,7 +335,7 @@ public:
     // a nearer Hud or Hotbar in the headset, which draws them depth tested.
     [[nodiscard]] auto is_behind_ui_quad                        (const glm::vec3& position) const -> bool;
     // Along the control ray to the nearest Hud or Hotbar in the headset; none on the desktop.
-    [[nodiscard]] auto get_ui_quad_distance                     () const -> std::optional<float>;
+    [[nodiscard]] virtual auto get_ui_quad_distance             () const -> std::optional<float>;
     // Along the control ray to where the drawn thing begins; none without a hit.
     [[nodiscard]] auto get_front_distance                       (const Hover_entry& entry) const -> std::optional<float>;
     [[nodiscard]] auto is_analytic_drag_held                    () const -> bool;

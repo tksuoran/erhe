@@ -10,6 +10,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::renderer`: `Debug_renderer_config::clip_by_quads` and `View::world_from_clip_quads` keep lines and triangles from showing behind a quad that a compositor draws (`doc/erhe/renderer.md` "Compositor quads").
+- `erhe::xr`: `Quad_layer::get_pose_in_stage()`, `get_size()` and `is_quad_in_front()`; depth-tested quad layers of one composition order are submitted far to near.
 - `erhe::renderer`: `Debug_renderer::set_slot_views()` replaces the views of a recorded frame slot before `compute()`.
 - `erhe::commands`: `Command::is_key_fallback()` makes the key bindings of a command dispatch after those of all others (`doc/erhe/commands.md` "Binding model").
 - `erhe::imgui`: `Imgui_host::is_popup_escape()` tells whether an Escape press closes an open combo or menu; the host marks such a press handled (`doc/erhe/imgui.md` "Input routing").

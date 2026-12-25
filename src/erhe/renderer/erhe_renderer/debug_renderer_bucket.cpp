@@ -30,7 +30,8 @@ bool operator==(const Debug_renderer_config& lhs, const Debug_renderer_config& r
         (lhs.draw_hidden       == rhs.draw_hidden      ) &&
         (lhs.thin_lines        == rhs.thin_lines       ) &&
         (lhs.xray              == rhs.xray             ) &&
-        (lhs.write_depth       == rhs.write_depth      );
+        (lhs.write_depth       == rhs.write_depth      ) &&
+        (lhs.clip_by_quads     == rhs.clip_by_quads    );
 }
 
 auto Debug_renderer_shader_key::derive(const Debug_renderer_config& config) -> Debug_renderer_shader_key
@@ -197,6 +198,42 @@ Debug_renderer_bucket::Debug_renderer_bucket(
     }
 }
 
+namespace {
+
+// Window x, y and 1 to: the position on the quad scaled by z, z (positive before the camera), and the quad's window
+// depth, which is linear in x and y on a plane. All zero, which clips nothing, for a quad seen from its edge.
+[[nodiscard]] auto get_clip_quad_from_window(const View& view, const mat4& world_from_quad, const float vp_y_sign, const float window_to_ndc_scale) -> mat4
+{
+    const mat4      clip_from_quad = view.clip_from_world * world_from_quad;
+    const vec4&     u              = clip_from_quad[0];
+    const vec4&     v              = clip_from_quad[1];
+    const vec4&     o              = clip_from_quad[3];
+    const glm::mat3 ndc_from_quad{vec3{u.x, u.y, u.w}, vec3{v.x, v.y, v.w}, vec3{o.x, o.y, o.w}};
+    const float     scale          = glm::length(ndc_from_quad[0]) * glm::length(ndc_from_quad[1]) * glm::length(ndc_from_quad[2]);
+    if (std::abs(glm::determinant(ndc_from_quad)) <= (1.0e-6f * scale)) {
+        return mat4{0.0f};
+    }
+    const float     sx = 2.0f / view.viewport.z;
+    const float     sy = vp_y_sign * 2.0f / view.viewport.w;
+    const glm::mat3 ndc_from_window{
+        vec3{sx, 0.0f, 0.0f},
+        vec3{0.0f, sy, 0.0f},
+        vec3{-1.0f - (sx * view.viewport.x), -vp_y_sign - (sy * view.viewport.y), 1.0f}
+    };
+    const glm::mat3 quad_from_window = glm::inverse(ndc_from_quad) * ndc_from_window;
+    vec3            depth            = vec3{u.z, v.z, o.z} * quad_from_window;
+    depth.z += window_to_ndc_scale - 1.0f;
+    depth   /= window_to_ndc_scale;
+    return mat4{
+        vec4{quad_from_window[0], depth.x},
+        vec4{quad_from_window[1], depth.y},
+        vec4{quad_from_window[2], depth.z},
+        vec4{0.0f}
+    };
+}
+
+} // anonymous namespace
+
 auto Debug_renderer_bucket::update_view_buffer(
     std::span<const View> views,
     std::size_t           primitive_count
@@ -270,6 +307,15 @@ auto Debug_renderer_bucket::update_view_buffer(
     const float window_to_ndc_scale = reverse_depth ? 1.0f : 2.0f;
     write(view_gpu_data, program_interface.line_bias_margin_offset,    as_span(line_bias_margin));
     write(view_gpu_data, program_interface.window_to_ndc_scale_offset, as_span(window_to_ndc_scale));
+
+    if (m_config.clip_by_quads) {
+        for (std::size_t i = 0; i < views.size(); ++i) {
+            for (std::size_t j = 0; j < views[i].clip_quad_count; ++j) {
+                const mat4 clip_quad = get_clip_quad_from_window(views[i], views[i].world_from_clip_quads[j], vp_y_sign, window_to_ndc_scale);
+                write(view_gpu_data, (i * cam_stride) + program_interface.view_camera_clip_quads_offset + (j * sizeof(mat4)), as_span(clip_quad));
+            }
+        }
+    }
 
     // Anti-aliasing: on extends the ribbon by half a pixel and outputs the
     // analytic coverage; off keeps the ribbon at the geometric width and
@@ -569,13 +615,17 @@ void Debug_renderer_bucket::render(
         using Line_pass = Debug_renderer_program_interface::Line_pass;
         using Line_draw = Debug_renderer_program_interface::Line_draw;
         using Line_view = Debug_renderer_program_interface::Line_view;
+        const Line_view line_view =
+            !multiview               ? Line_view::single :
+            m_config.clip_by_quads   ? Line_view::multiview_clip_by_quads :
+                                       Line_view::multiview;
         auto render_compute_draws = [&](const Line_pass pass, const Line_draw draw_kind, erhe::graphics::Base_render_pipeline& pipeline) {
             // The hidden variant scales its output by view.hidden_dim (0.1,
             // or 1.0 for an xray bucket), so both passes blend premultiplied
             // and the dim factor follows the anti-aliased coverage. The
             // fringe variant keeps the partial-coverage fragments the core
             // variant discards.
-            erhe::graphics::Shader_stages* shader_stages = pi.get_line_stages(pass, draw_kind, multiview ? Line_view::multiview : Line_view::single);
+            erhe::graphics::Shader_stages* shader_stages = pi.get_line_stages(pass, draw_kind, line_view);
             if ((shader_stages == nullptr) || !shader_stages->is_valid()) {
                 return;
             }
@@ -673,7 +723,7 @@ void Debug_renderer_bucket::render(
             // position and passes color through, so it serves line and
             // triangle topologies alike from the shared line_vertex_format.
             erhe::graphics::Shader_stages* line_shader_stages = multiview
-                ? pi.multiview_line_shader_stages.get()
+                ? (m_config.clip_by_quads ? pi.multiview_clip_line_shader_stages.get() : pi.multiview_line_shader_stages.get())
                 : pi.line_shader_stages.get();
             if ((line_shader_stages == nullptr) || !line_shader_stages->is_valid()) {
                 return;

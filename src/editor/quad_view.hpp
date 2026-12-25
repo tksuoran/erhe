@@ -78,6 +78,8 @@ public:
     // The quad's world transform (last set via set_world_from_quad /
     // set_world_from_node). Valid in both paths.
     [[nodiscard]] auto get_world_from_quad() const -> glm::mat4;
+    // Where the compositor shows the layer for a head pose: a head-locked one moves with it.
+    [[nodiscard]] auto get_world_from_quad(const glm::mat4& world_from_head) const -> glm::mat4;
 
     // The quad's physical extents in meters (content pixels / pixels_per_meter).
     // The quad mesh is centered at its node origin, so the half-height is
@@ -187,6 +189,7 @@ private:
     // scale applied about the quad center.
     glm::mat4                                m_base_world_from_quad{1.0f};
     glm::mat4                                m_world_from_quad{1.0f};
+    glm::mat4 m_head_from_quad{1.0f}; // of a head-locked layer
     float                                    m_scale{1.0f};
     bool                                     m_head_locked{false};
 #if defined(ERHE_XR_LIBRARY_OPENXR)

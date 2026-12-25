@@ -171,12 +171,26 @@ In the headset the Hud and the Hotbar are quad layers, depth tested against the
 scene. Of the two the nearer one is drawn over the other: `Xr_session::end_frame()`
 submits depth-tested quads far to near. A press goes to what is drawn in front:
 a quad covers handles and mesh components that are farther along the controller ray
-(`Scene_view::get_ui_quad_distance()`, `is_behind_ui_quad()`), and a handle counts by the nearest
-point of its drawn arrow head or cube, not by its axis (`Handle_pick::front_t`). A quad has no
+(`Scene_view::get_ui_quad_distance()`, `is_behind_ui_quad()`), and a handle counts from where
+the ray enters its drawn arrow head or cube, not by its axis (`Handle_pick::front_t`). A quad has no
 cursor while a nearer quad or handle is under the ray or a handle is dragged
 (`Headset_view::is_quad_view_covered()`); a press that began on a quad keeps its cursor.
 The inside of the rotation sphere and the faces of the scale box, where nothing is drawn,
 take no press from a quad.
+Scene content nearer than a quad hides it, and the quad is not hovered there
+(`Headset_view::update_quad_layer_hover()`). The gizmo shows only before the quads, also where
+content hides the quad: `Render_context::get_gizmo()` draws it clipped by the quads
+(`doc/erhe/renderer.md` "Compositor quads") and writes its depth, which the compositor tests the quads against.
+The frame vectors write their depth but are not clipped, as a mesh can have very many: a quad covers those behind it,
+and where content hides the quad they show through the content.
+
+**Headset capture.** Holding the left controller's trigger for 0.6 s logs a numbered request
+(`editor.xr` "Headset capture") with the place of every quad; `scripts/quest_capture.py` on the PC
+answers each with an image of what the headset shows.
+
+**Pointer trace.** Holding the right controller's A logs what the control ray meets, after 0.6 s and
+then every 0.5 s (`editor.xr` "Pointer trace"): each hover slot, quad and gizmo handle with its
+distance along the ray, and which of them has the press.
 
 On the desktop the extents are the camera's frustum at the
 hotbar's depth. Under OpenXR, with the headset camera, they are the rectangle

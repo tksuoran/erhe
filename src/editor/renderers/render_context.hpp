@@ -70,6 +70,10 @@ public:
     [[nodiscard]] auto get_camera_node() const -> const erhe::scene::Node*;
     [[nodiscard]] auto get_scene      () const -> const erhe::scene::Scene*;
     [[nodiscard]] auto get            (const erhe::renderer::Debug_renderer_config& config) const -> erhe::renderer::Primitive_renderer;
+    // For what the user grabs: in the headset it shows before the Hud and Hotbar, and never behind them.
+    [[nodiscard]] auto get_gizmo      (erhe::renderer::Debug_renderer_config config) const -> erhe::renderer::Primitive_renderer;
+    // The same without depth, for a backdrop in one plane with what is drawn on it.
+    [[nodiscard]] auto get_gizmo_backdrop(erhe::renderer::Debug_renderer_config config) const -> erhe::renderer::Primitive_renderer;
 
     erhe::graphics::Command_buffer*         command_buffer     {nullptr};
     erhe::graphics::Render_command_encoder* encoder            {nullptr};

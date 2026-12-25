@@ -72,6 +72,7 @@ erhe_target_sources_grouped(
     res/shaders/erhe_ddgi.glsl
     res/shaders/erhe_ddgi_tiles.glsl
     res/shaders/erhe_camera_view.glsl
+    res/shaders/erhe_clip_quads.glsl
     res/shaders/erhe_ggx.glsl
     res/shaders/erhe_light.glsl
     res/shaders/erhe_light_cluster.glsl

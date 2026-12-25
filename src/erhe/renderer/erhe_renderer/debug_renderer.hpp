@@ -91,8 +91,8 @@ public:
     // both paths; the C++ side just writes view_count = 1 vs N.
     enum class Line_pass : unsigned int { visible = 0, hidden = 1 };
     enum class Line_draw : unsigned int { core = 0, fringe = 1 };
-    enum class Line_view : unsigned int { single = 0, multiview = 1 };
-    std::unique_ptr<erhe::graphics::Shader_stages>   line_shader_stage_variants[2][2][2];
+    enum class Line_view : unsigned int { single = 0, multiview = 1, multiview_clip_by_quads = 2 };
+    std::unique_ptr<erhe::graphics::Shader_stages>   line_shader_stage_variants[2][2][3];
     [[nodiscard]] auto get_line_stages(Line_pass pass, Line_draw draw, Line_view view) const -> erhe::graphics::Shader_stages*
     {
         return line_shader_stage_variants[static_cast<unsigned int>(pass)][static_cast<unsigned int>(draw)][static_cast<unsigned int>(view)].get();
@@ -107,6 +107,7 @@ public:
     // the direct-path buckets (triangles, thin lines) in the
     // headset pass.
     std::unique_ptr<erhe::graphics::Shader_stages>   multiview_line_shader_stages;
+    std::unique_ptr<erhe::graphics::Shader_stages>   multiview_clip_line_shader_stages; // for Debug_renderer_config::clip_by_quads
 
     // Strength of the hidden (occluded) pass: 0.1 dims it, an xray bucket
     // draws it at 1.0. The compute tier applies it in the fragment shader
@@ -146,6 +147,7 @@ public:
     std::size_t                                      view_camera_fov_offset                   {0};
     std::size_t                                      view_camera_view_position_in_world_offset{0};
     std::size_t                                      view_camera_pixel_scale_offset           {0};
+    std::size_t                                      view_camera_clip_quads_offset           {0};
     std::size_t                                      view_camera_stride                       {0};
 
     // Offsets in view_block, after the cameras[] array.
