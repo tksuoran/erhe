@@ -4556,6 +4556,7 @@ public:
             init_status_display_ptr->set_line(1, "");
             init_status_display_ptr->set_line(2, "");
             init_status_display_ptr->pump();
+            m_close_requested = init_status_display_ptr->is_close_requested(); // run() then renders no frame
         }
 
 #if defined(ERHE_XR_LIBRARY_OPENXR)

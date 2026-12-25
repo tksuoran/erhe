@@ -57,7 +57,10 @@ headless run:
   written;
 - the system clipboard is not used (ImGui's own one is) and no native file
   dialog opens;
-- presentation and frame pacing to a display do not exist.
+- presentation and frame pacing to a display do not exist;
+- SIGTERM and SIGINT end the editor as closing its window does, with or without
+  the MCP server. One that arrives during the startup takes effect when the
+  startup is done, before the first frame.
 
 Vulkan and Metal have the mode; OpenGL has no context without a window and
 refuses it. The verify scripts (`scripts/editor_build.py`) and the
