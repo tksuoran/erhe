@@ -445,7 +445,7 @@ void main()
                         encoder.set_render_pipeline(*fill_pipeline);
                         encoder.draw_primitives(erhe::graphics::Primitive_type::triangle, 0, fill_positions.size());
                     }
-                    m_renderer->render(encoder, line_pipeline, &color_blend, 0);
+                    m_renderer->render(encoder, render_pass, line_pipeline, &color_blend, 0);
                 }
                 m_renderer->end_frame();
             }

@@ -1,5 +1,6 @@
 #include "erhe_graphics/render_pipeline.hpp"
 #include "erhe_graphics/render_pass.hpp"
+#include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/surface.hpp"
 #include "erhe_graphics/swapchain.hpp"
 #include "erhe_graphics/texture.hpp"
@@ -253,6 +254,8 @@ public:
     if (key.shader_stages != nullptr) {
         // Pointer
         v = erhe::hash::hash(&key.shader_stages, sizeof(Shader_stages*), v);
+        const uint64_t reload_serial = key.shader_stages->get_reload_serial();
+        v = erhe::hash::hash(&reload_serial, sizeof(uint64_t), v);
     }
     if (key.vertex_input != nullptr) {
         v = erhe::hash::hash(&key.vertex_input->get_data(), sizeof(Vertex_input_state_data), v);
