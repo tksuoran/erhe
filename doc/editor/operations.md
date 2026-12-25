@@ -179,6 +179,8 @@ saved scene records.
   `Mesh_geometry_changed_message`.
 - `Mesh_material_assign_operation` sends `Mesh_materials_changed_message`
   once per mesh at execute and undo.
+- `Merge_operation` is refused, naming the mesh, when the triangle data of a
+  source cannot be read.
 - `Merge_operation` records each removed source's sibling index when it
   removes it and undo re-inserts the sources in reverse removal order at
   those indices.

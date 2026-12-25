@@ -58,6 +58,7 @@ private:
     };
 
     Parameters                                                 m_parameters;
+    std::string                                                m_refusal; // set when a source has no readable geometry
     std::vector<Entry>                                         m_sources;
     // The compound shape the merged mesh's body is made from; empty when the
     // sources carried no body or the scene has no physics world.
