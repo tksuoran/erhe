@@ -3075,6 +3075,10 @@ auto Mcp_server::action_place_brush_instances(const json& args) -> std::string
                     {placement_keys, batch_placement_keys}
                 );
             }
+            // These throw for a value that is no id or index; the loop below reads them after it has placed others.
+            for (const char* const key : {"brush_id", "material_id", "parent_node_id", "parent_index"}) {
+                static_cast<void>(get_integer(p, key, std::size_t{0}));
+            }
         }
     }
 

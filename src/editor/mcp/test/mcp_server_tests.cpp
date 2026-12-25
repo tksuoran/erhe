@@ -609,6 +609,34 @@ TEST_F(Mcp_test, get_async_status_reports_background_work)
     EXPECT_TRUE(status.payload.value("idle", false)) << status.text;
 }
 
+TEST_F(Mcp_test, a_placement_with_a_bad_index_leaves_no_half_applied_batch)
+{
+    Mcp_env&    env    = Mcp_env::get();
+    Mcp_client& client = env.client();
+    const Mcp_client::Tool_result shape = client.call_tool("create_shape", json{
+        {"scene_name", env.scene_name()}, {"shape", "box"}, {"add_brush", true}, {"name", "batch_brush"}, {"motion_mode", "none"}
+    });
+    ASSERT_FALSE(shape.is_error) << shape.text;
+    advance_frames(client, 2);
+    const auto node_count = [&]() -> std::size_t {
+        return client.call_tool("get_scene_nodes", json{{"scene_name", env.scene_name()}}).payload.at("nodes").size();
+    };
+    const std::size_t count_before = node_count();
+    for (const char* const key : {"parent_index", "parent_node_id", "material_id", "brush_id"}) {
+        json bad{{"position", {0.0, 0.0, 0.0}}};
+        bad[key] = -1;
+        const Mcp_client::Tool_result result = client.call_tool("place_brush_instances", json{
+            {"scene_name", env.scene_name()},
+            {"defaults",   json{{"brush_name", "batch_brush"}, {"motion_mode", "none"}}},
+            {"placements", json::array({json{{"position", {0.0, 0.0, 0.0}}}, bad})}
+        });
+        EXPECT_TRUE(result.is_error) << key;
+        EXPECT_NE(result.text.find(key), std::string::npos) << result.text;
+        advance_frames(client, 2);
+        EXPECT_EQ(node_count(), count_before) << key;
+    }
+}
+
 // get_node_details addresses a prim by its id as readily as by its name: the
 // ids get_scene_nodes hands out are what a caller holds after a walk of the
 // tree, and a name may repeat between subtrees.
@@ -2796,6 +2824,8 @@ TEST_F(Mcp_test, a_lightmap_set_baked_after_a_save_carries_the_id_of_the_scene_f
     const Mcp_client::Tool_result baked = client.call_tool("lightmap_bake_to_disk", json::object());
     if (baked.is_error && (baked.text.find("not available") != std::string::npos)) {
         client.call_tool("reset_editor_state", json::object());
+        std::error_code skip_error_code;
+        std::filesystem::remove_all(directory, skip_error_code);
         GTEST_SKIP() << baked.text;
     }
     ASSERT_FALSE(baked.is_error) << baked.text;
