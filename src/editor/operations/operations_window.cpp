@@ -3941,8 +3941,9 @@ void Operations::export_gltf_to(const std::filesystem::path& requested_path)
     save_scene_geometry_group_edits(m_context, *scene_root);
     m_context.geometry_graph_window->wait_for_evaluation(*scene_root); // the file holds the meshes of the edits
 
-    if (const std::string refusal = m_context.prefab_library->get_self_reference_refusal(*root_node, path); !refusal.empty()) {
-        log_operations->error("glTF export of '{}' refused: {}", erhe::file::to_string(path), refusal);
+    const std::string self_reference_refusal = m_context.prefab_library->get_self_reference_refusal(*root_node, path);
+    if (!self_reference_refusal.empty()) {
+        log_operations->error("glTF export of '{}' refused: {}", erhe::file::to_string(path), self_reference_refusal);
         return;
     }
 

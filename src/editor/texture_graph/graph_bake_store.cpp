@@ -165,8 +165,8 @@ auto read_graph_bake_item(Asset_store& store, const Key& key, Graph_bake_image& 
     }
     constexpr int max_size = 16384;
     const nlohmann::json meta = parse_json(info->meta);
-    const auto get_size = [&meta](const char* const key, const int max_value) -> int {
-        return static_cast<int>(find_json_integer(meta, key, 1, max_value).value_or(0));
+    const auto get_size = [&meta](const char* const name, const int max_value) -> int {
+        return static_cast<int>(find_json_integer(meta, name, 1, max_value).value_or(0));
     };
     if (meta.is_object()) {
         out.format      = find_item_format(get_json_string(meta, "format"));

@@ -80,6 +80,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <typeinfo>
 #include <unordered_map>
 #include <vector>
 
@@ -9193,12 +9194,12 @@ auto convert_stage(const Stage& stage, const Usd_load_arguments& arguments) -> U
         importer.convert(stage.get_impl());
         return result;
     } catch (const std::exception& exception) {
-        // The geometry library and the USD reader report with exceptions; a file must not end the program.
+        // The importer, the USD reader and the geometry library throw the same types of the standard library.
         while (arguments.root_node && (arguments.root_node->get_child_count() > old_child_count)) {
             arguments.root_node->get_children().back()->recursive_remove();
         }
         Usd_load_result failed{};
-        failed.error = fmt::format("USD file '{}' cannot be converted: {}", erhe::file::to_string(arguments.path), exception.what());
+        failed.error = fmt::format("USD file '{}' cannot be converted: {} ({})", erhe::file::to_string(arguments.path), exception.what(), typeid(exception).name());
         log_usd->error("{}", failed.error);
         return failed;
     }
@@ -9213,7 +9214,7 @@ auto load_usd(const Usd_load_arguments& arguments) -> Usd_load_result
         load_stage_result = load_stage(arguments.path, arguments.variant_selections);
     } catch (const std::exception& exception) {
         load_stage_result.stage.reset();
-        load_stage_result.error = fmt::format("USD file '{}' cannot be read: {}", erhe::file::to_string(arguments.path), exception.what());
+        load_stage_result.error = fmt::format("USD file '{}' cannot be read: {} ({})", erhe::file::to_string(arguments.path), exception.what(), typeid(exception).name());
         log_usd->error("{}", load_stage_result.error);
     }
     if (!load_stage_result.stage) {
