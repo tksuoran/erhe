@@ -80,9 +80,7 @@ public:
     }
 };
 
-// erhe::dataformat::convert() covers about half of the Format enum and its
-// default branches are fatal, so anything outside this list must skip the
-// overdraw pass rather than abort the process. These are the position formats
+// The overdraw pass is skipped for anything outside this list. These are the position formats
 // erhe actually produces (glTF restricts POSITION to float, and the AABB
 // quantization adds snorm16x3).
 [[nodiscard]] auto is_convertible_position_format(const erhe::dataformat::Format format) -> bool

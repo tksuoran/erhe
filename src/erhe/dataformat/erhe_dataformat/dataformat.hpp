@@ -171,6 +171,13 @@ enum class Format_kind {
 [[nodiscard]] auto get_alpha_size_bits    (Format format) -> std::size_t;
 [[nodiscard]] auto get_depth_size_bits    (Format format) -> std::size_t;
 [[nodiscard]] auto get_stencil_size_bits  (Format format) -> std::size_t;
+
+// Converts one element. Fatal for a value that the destination cannot hold, and for a source format
+// without components to read (undefined, block-compressed, depth / stencil).
 void convert(const void* src, Format src_format, void* dst, Format dst_format, float scale);
+
+// convert() for values read from a file: limits them to the range of an 8 or 16 bit integer
+// destination, NaN becomes 0.
+void convert_clamped(const void* src, Format src_format, void* dst, Format dst_format);
 
 } // namespace erhe::dataformat
