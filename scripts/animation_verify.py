@@ -91,6 +91,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
+from erhe_mcp import IMGUI_CTRL  # noqa: E402
 from prepared_asset_verify import RESULTS, Editor, Gltf_builder, check, decode_png  # noqa: E402
 
 CAMERA  = "Cam"
@@ -902,7 +903,7 @@ def run_rows(editor, shots):
     rows.open_group("Animation")
     start = depth()
     for label, seconds in (("Start Time", "0.5"), ("End Time", "2.5")):
-        editor.call("imgui_click", {"window": "Properties", "id": rows.row(label)["id"], "modifiers": ["ctrl"]})
+        editor.call("imgui_click", {"window": "Properties", "id": rows.row(label)["id"], "modifiers": IMGUI_CTRL})
         editor.call("type_text", {"text": seconds})
         editor.call("key_press", {"key": "enter"})
         rows.settle()
@@ -926,7 +927,7 @@ def run_rows(editor, shots):
     rows.settle()
     strip_end = next(item for item in rows.items("Animation") if item.get("label") == "##timeline_end")
     start = depth()
-    editor.call("imgui_click", {"window": "Animation", "id": strip_end["id"], "modifiers": ["ctrl"]})
+    editor.call("imgui_click", {"window": "Animation", "id": strip_end["id"], "modifiers": IMGUI_CTRL})
     editor.call("type_text", {"text": "4"})
     editor.call("key_press", {"key": "enter"})
     rows.settle()
@@ -1370,9 +1371,9 @@ def check_adoption_rows(editor, posed):
     pose  = lights()
     start = posed.depth()
     rect  = rows.row("Intensity")
-    editor.call("mouse_click", {"x": rect["center_x"], "y": rect["center_y"], "modifiers": ["ctrl"]})
+    editor.call("mouse_click", {"x": rect["center_x"], "y": rect["center_y"], "modifiers": IMGUI_CTRL})
     editor.wait_frames(2)
-    editor.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+    editor.call("key_press", {"key": "a", "modifiers": IMGUI_CTRL})
     editor.call("type_text", {"text": "20"})
     editor.call("key_press", {"key": "enter"})
     posed.settle()
@@ -1819,9 +1820,9 @@ def run_timeline(editor, shots):
     edit_clip = lambda: timeline.read()["playback"]["edit_clip"]
     timeline.click(3.5, 0)
     check("timeline: a click selects the clip under the pointer alone, and it takes the keys", (timeline.selected(), edit_clip()) == ([1], 1), f"{timeline.selected()} {edit_clip()}")
-    timeline.click(1.0, 1, modifiers=["ctrl"])
+    timeline.click(1.0, 1, modifiers=IMGUI_CTRL)
     check("timeline: Ctrl adds a clip, and the first keeps the keys", (timeline.selected(), edit_clip()) == ([1, 3], 1), f"{timeline.selected()} {edit_clip()}")
-    timeline.click(3.5, 0, modifiers=["ctrl"])
+    timeline.click(3.5, 0, modifiers=IMGUI_CTRL)
     check("timeline: Ctrl takes a clip out, and the one left takes the keys", (timeline.selected(), edit_clip()) == ([3], 3), f"{timeline.selected()} {edit_clip()}")
     timeline.click(7.6, 2)
     check("timeline: a click beside the clips selects none, and none takes the keys", (timeline.selected(), edit_clip()) == ([], None), f"{timeline.selected()} {edit_clip()}")
@@ -1951,7 +1952,7 @@ def run_timeline(editor, shots):
     layout({"window": "Timeline", "target": viewport, "direction": "right", "fraction": 0.2})
     shot("timeline_narrow.png")
     timeline.click(1.0, 0)
-    timeline.click(5.5, 2, modifiers=["ctrl"])
+    timeline.click(5.5, 2, modifiers=IMGUI_CTRL)
     layout({"window": "Animation", "target": viewport, "direction": "down", "fraction": 0.25}, {"window": "Timeline", "target": "Animation", "direction": "right", "fraction": 0.5})
     editor.wait_frames(3)
     shot("timeline_beside_animation.png")
@@ -2192,7 +2193,7 @@ def run_timeline_edit(editor, shots):
     state = view.drag_state()
     check("timeline-edit: an edge near the edge of another clip snaps to it", (abs(view.values(0)["end"] - 5.0) < 1e-5) and (abs(state["snap_time"] - 5.0) < 1e-5), f"{view.values(0)} {state}")
     view.shot("timeline_move_snapped.png")
-    view.drag(view.at(near - 1.0, 3), view.at(near - 1.0, 3, 1.0), modifiers=["ctrl"], hold=True)
+    view.drag(view.at(near - 1.0, 3), view.at(near - 1.0, 3, 1.0), modifiers=IMGUI_CTRL, hold=True)
     state = view.drag_state()
     check("timeline-edit: Ctrl while dragging gives the snapping up", (view.values(0)["end"] - 5.0 > 3.0 * view.pixel()) and (state["snap_time"] is None) and (len(view.clips()) == len(before)), f"{view.values(0)} {state}")
     view.key("escape")
@@ -2207,7 +2208,7 @@ def run_timeline_edit(editor, shots):
     view.drag(view.at(2.0, 0), view.at(near - 1.0, 3), hold=True)
     state = view.drag_state()
     check("timeline-edit: with the button off nothing snaps", state["snap_time"] is None, str(state))
-    view.drag(view.at(near - 1.0, 3), view.at(near - 1.0, 3, 1.0), modifiers=["ctrl"], hold=True)
+    view.drag(view.at(near - 1.0, 3), view.at(near - 1.0, 3, 1.0), modifiers=IMGUI_CTRL, hold=True)
     check("timeline-edit: and Ctrl snaps", view.drag_state()["snap_time"] == 5.0, str(view.drag_state()))
     view.key("escape")
     view.release()
@@ -2255,20 +2256,20 @@ def run_timeline_edit(editor, shots):
     posed.step("undo")
 
     # A duplicate. Ctrl is down at the press and inverts the snapping only after it was up once.
-    view.drag(view.at(2.0, 0), view.at(9.5, 0), modifiers=["ctrl"], hold=True)
+    view.drag(view.at(2.0, 0), view.at(9.5, 0), modifiers=IMGUI_CTRL, hold=True)
     check("timeline-edit: a Ctrl drag moves a copy", (len(view.clips()) == 5) and (view.clips()[0] == before[0]) and view.is_at(4, track=0, start=8.5) and (timeline.selected() == [4]), f"{view.clips()[4:]} {timeline.selected()}")
     view.key("escape")
     view.release()
     check("timeline-edit: Escape takes the copy away and gives the selection back", (view.clips() == before) and (timeline.selected() == [0]) and (posed.depth() == depth), f"{timeline.selected()} {posed.depth() - depth}")
-    view.drag(view.at(2.0, 0), view.at(9.5, 0), modifiers=["ctrl"])
+    view.drag(view.at(2.0, 0), view.at(9.5, 0), modifiers=IMGUI_CTRL)
     posed.settle()
     view.one_entry("a duplicate", depth, before, view.clips())
     posed.step("undo")
-    timeline.click(2.0, 0, modifiers=["ctrl"])
+    timeline.click(2.0, 0, modifiers=IMGUI_CTRL)
     check("timeline-edit: a Ctrl click without a drag toggles the selection", (len(view.clips()) == 4) and (timeline.selected() == [0]), str(timeline.selected()))
 
     # Several clips.
-    timeline.click(6.0, 2, modifiers=["ctrl"])
+    timeline.click(6.0, 2, modifiers=IMGUI_CTRL)
     check("timeline-edit: two clips are selected", sorted(timeline.selected()) == [0, 2], str(timeline.selected()))
     before, depth = view.clips(), posed.depth()
     view.drag(view.at(6.0, 2), view.at(7.0, 2))
@@ -2350,7 +2351,7 @@ def run_timeline_edit(editor, shots):
     before, depth = view.clips(), posed.depth()
     editor.call("physics_play", {"scene_name": scene})
     editor.wait_frames(3)
-    for label, start, end, arguments in (("a move", view.at(2.0, 0), view.at(4.0, 0), {}), ("a trim", view.edge(0, "end"), view.edge(0, "end", 2.0), {}), ("a duplicate", view.at(2.0, 0), view.at(9.0, 0), {"modifiers": ["ctrl"]})):
+    for label, start, end, arguments in (("a move", view.at(2.0, 0), view.at(4.0, 0), {}), ("a trim", view.edge(0, "end"), view.edge(0, "end", 2.0), {}), ("a duplicate", view.at(2.0, 0), view.at(9.0, 0), {"modifiers": IMGUI_CTRL})):
         view.drag(start, end, hold=True, **arguments)
         check(f"timeline-edit: {label} is refused during a physics play, with the reason in the status bar", (view.drag_state() is None) and (view.clips() == before) and view.notice("the scene is playing"), str(view.drag_state()))
         editor.call("mouse_release")
@@ -2432,7 +2433,7 @@ def run_timeline_frames(editor, shots):
     scrub = lambda fraction, **arguments: (editor.call("mouse_drag", dict({"from": [strip()["x"] + 0.2 * strip()["width"], strip()["center_y"]], "to": [strip()["x"] + fraction * strip()["width"], strip()["center_y"]]}, **arguments)), posed.settle(), time_of())[-1]
     on = scrub(0.373)
     check("timeline-frames: the Animation window's scrub lands on a frame of the default 30 fps without a sequence", is_on_frame(on, 30.0) and (on > 0.0), str(on))
-    inverted = scrub(0.373, modifiers=["ctrl"])
+    inverted = scrub(0.373, modifiers=IMGUI_CTRL)
     check("timeline-frames: Ctrl inverts it", (not is_on_frame(inverted, 30.0)) and (abs(inverted - on) < 0.5 / 30.0 + 1e-6), f"{inverted} {on}")
     press_animation(magnet)
     off = scrub(0.373)
@@ -2462,7 +2463,7 @@ def run_timeline_frames(editor, shots):
     check("timeline-frames: a key dragged in the curve canvas lands on a frame", is_on_frame(snapped, 30.0) and (snapped != 2.0), str(snapped))
     posed.step("undo")
     check("timeline-frames: its undo gives the time back, and the drag was one entry", (end_time() == 2.0) and (posed.depth() == depth), f"{end_time()} {posed.depth() - depth}")
-    free = drag_key(modifiers=["ctrl"])
+    free = drag_key(modifiers=IMGUI_CTRL)
     posed.step("undo")
     check("timeline-frames: Ctrl leaves the time as dragged", (not is_on_frame(free, 30.0)) and (abs(free - snapped) <= 0.5 / 30.0 + 1e-6) and (frame_time(round(free * 30.0), 30.0) == snapped), f"{free} {snapped}")
     press_animation(magnet)
@@ -2524,11 +2525,11 @@ def run_timeline_frames(editor, shots):
     timeline.press("\U000f0ef6", "Frame the sequence (Home)")
     shot("timeline_frames_timeline.png")
     check("timeline-frames: a sequence has 30 fps by default", timeline.read()["sequence"]["frame_rate"] == 30.0)
-    type_into(lambda: timeline.press("##frame", modifiers=["ctrl"]), "15")
+    type_into(lambda: timeline.press("##frame", modifiers=IMGUI_CTRL), "15")
     state = timeline.playback()
     check("timeline-frames: the frame field seeks the sequence to the time of the frame", (state["source"], state["time"]) == ("sequence", frame_time(15, 30.0)), str(state))
     depth = posed.depth()
-    type_into(lambda: timeline.press("##frame_rate", modifiers=["ctrl"]), "24")
+    type_into(lambda: timeline.press("##frame_rate", modifiers=IMGUI_CTRL), "24")
     check("timeline-frames: the frame rate field sets the rate of the sequence in one undo entry", (timeline.read()["sequence"]["frame_rate"], posed.depth()) == (24.0, depth + 1), f"{timeline.read()['sequence']['frame_rate']} {posed.depth() - depth}")
     posed.step("undo")
     check("timeline-frames: its undo gives 30 fps back", (timeline.read()["sequence"]["frame_rate"], posed.depth()) == (30.0, depth))
@@ -2540,11 +2541,11 @@ def run_timeline_frames(editor, shots):
     snapped_scrub = lambda **arguments: (timeline.drag(timeline.point(0.5), timeline.point(target), **arguments), timeline.settle(), time_of())[-1]
     on = snapped_scrub()
     check("timeline-frames: a scrub on the ruler lands on a frame", is_on_frame(on, 24.0) and (abs(on - target) <= 0.5 / 24.0 + 0.01), f"{on}")
-    free = snapped_scrub(modifiers=["ctrl"])
+    free = snapped_scrub(modifiers=IMGUI_CTRL)
     check("timeline-frames: Ctrl leaves the scrub where it is", (not is_on_frame(free, 24.0)) and (abs(free - target) < 0.01), f"{free}")
     timeline.press(magnet)
     check("timeline-frames: the magnet of the Timeline turns it off", not is_on_frame(snapped_scrub(), 24.0))
-    check("timeline-frames: and Ctrl then snaps", is_on_frame(snapped_scrub(modifiers=["ctrl"]), 24.0))
+    check("timeline-frames: and Ctrl then snaps", is_on_frame(snapped_scrub(modifiers=IMGUI_CTRL), 24.0))
     timeline.press(magnet)
     check("timeline-frames: the magnet of the Animation window is its own", is_on_frame(snapped_scrub(), 24.0))
 
@@ -2553,14 +2554,14 @@ def run_timeline_frames(editor, shots):
     posed.settle()
     editor.call("animation_playback", {"scene_name": scene, "source": "sequence"})
     posed.settle()
-    check("timeline-frames: with a sequence the Animation window scrubs on its 24 fps", is_on_frame(scrub(0.373), 24.0) and (not is_on_frame(scrub(0.373, modifiers=["ctrl"]), 24.0)))
+    check("timeline-frames: with a sequence the Animation window scrubs on its 24 fps", is_on_frame(scrub(0.373), 24.0) and (not is_on_frame(scrub(0.373, modifiers=IMGUI_CTRL), 24.0)))
 
     # 23.976 fps: the time of a frame is computed in double from the rate and made a float.
-    type_into(lambda: timeline.press("##frame_rate", modifiers=["ctrl"]), "23.976")
+    type_into(lambda: timeline.press("##frame_rate", modifiers=IMGUI_CTRL), "23.976")
     rate = timeline.read()["sequence"]["frame_rate"]
     check("timeline-frames: a fractional rate is kept", abs(rate - 23.976) < 1e-5, str(rate))
     for frame in (24, 90):
-        type_into(lambda: timeline.press("##frame", modifiers=["ctrl"]), str(frame))
+        type_into(lambda: timeline.press("##frame", modifiers=IMGUI_CTRL), str(frame))
         check(f"timeline-frames: frame {frame} of 23.976 fps is {frame} / rate", time_of() == frame_time(frame, rate), f"{time_of()} {frame_time(frame, rate)}")
     posed.step("undo")
     layout()

@@ -14,6 +14,7 @@ import json
 import math
 import os
 import select
+import sys
 import threading
 import time
 import urllib.error
@@ -21,6 +22,10 @@ import urllib.error
 
 # Matches the editor's default preferred port; both sides honor ERHE_MCP_PORT.
 DEFAULT_PORT = int(os.environ.get("ERHE_MCP_PORT", "3743"))
+
+# The modifiers of an ImGui widget's Ctrl (text input on a drag, select all, adding to a selection): on macOS ImGui
+# swaps Cmd and Ctrl (io.ConfigMacOSXBehaviors). erhe's own key bindings and viewport tools take "ctrl" everywhere.
+IMGUI_CTRL = ["super"] if sys.platform == "darwin" else ["ctrl"]
 
 # How long a call may take: a tool works on the editor's main thread, and one that makes a large mesh or a terrain takes
 # over 10 s in a Debug build. Only an editor that hangs reaches it.

@@ -39,7 +39,7 @@ import argparse
 import math
 import sys
 
-from erhe_mcp import check_close, check_true, pick_scene, report
+from erhe_mcp import IMGUI_CTRL, check_close, check_true, pick_scene, report
 from prepared_asset_verify import add_editor_arguments, editor_client
 
 NODE_NAME = "rotation inspector smoke test"
@@ -149,7 +149,7 @@ def type_into(client, label, text):
     item = visible_item(client, label)
     if item is None:
         return False
-    client.call("mouse_click", {"x": item["center_x"], "y": item["center_y"], "modifiers": ["ctrl"]})
+    client.call("mouse_click", {"x": item["center_x"], "y": item["center_y"], "modifiers": IMGUI_CTRL})
     client.call("type_text", {"text": text})
     client.call("key_press", {"key": "enter"})
     settle(client)
