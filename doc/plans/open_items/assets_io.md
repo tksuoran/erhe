@@ -47,3 +47,9 @@ save: `doc/editor/scene_serialization.md`.
   references and instances, styles from class prims, variants, skinning,
   graphs, folders, physics, animation, DrawModes):
   `doc/plans/usd_compatibility.md` "User checks (windowed, pending)".
+
+## On hold
+
+- Hashes for the archives of Bistro and Intel Sponza: a fetch checks the
+  `sha256` of an archive that states one (`doc/editor/asset_fetch.md`), and none
+  does. It needs one full download of the three, about 5 GB.
