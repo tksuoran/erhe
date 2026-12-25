@@ -34,11 +34,14 @@ constexpr const char* c_edit_popup_name = "Edit Binding";
 [[nodiscard]] auto current_modifier_mask() -> uint32_t
 {
     const ImGuiIO& io = ImGui::GetIO();
+    // Bindings name the key; with ConfigMacOSXBehaviors ImGui has Cmd in KeyCtrl and Ctrl in KeySuper.
+    const bool is_ctrl_down  = io.ConfigMacOSXBehaviors ? io.KeySuper : io.KeyCtrl;
+    const bool is_super_down = io.ConfigMacOSXBehaviors ? io.KeyCtrl  : io.KeySuper;
     uint32_t mask = 0u;
-    if (io.KeyCtrl ) { mask = mask | erhe::window::Key_modifier_bit_ctrl;  }
-    if (io.KeyShift) { mask = mask | erhe::window::Key_modifier_bit_shift; }
-    if (io.KeyAlt  ) { mask = mask | erhe::window::Key_modifier_bit_menu;  }
-    if (io.KeySuper) { mask = mask | erhe::window::Key_modifier_bit_super; }
+    if (is_ctrl_down)  { mask = mask | erhe::window::Key_modifier_bit_ctrl;  }
+    if (io.KeyShift)   { mask = mask | erhe::window::Key_modifier_bit_shift; }
+    if (io.KeyAlt)     { mask = mask | erhe::window::Key_modifier_bit_menu;  }
+    if (is_super_down) { mask = mask | erhe::window::Key_modifier_bit_super; }
     return mask;
 }
 

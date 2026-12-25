@@ -678,10 +678,8 @@ Device_impl::Device_impl(
 
     // Create vulkan surface
     std::unique_ptr<Surface_impl> surface_impl{};
-    VkSurfaceKHR vulkan_surface{VK_NULL_HANDLE};
     if (m_context_window != nullptr) {
-        surface_impl   = std::make_unique<Surface_impl>(*this, surface_create_info, headless);
-        vulkan_surface = surface_impl->get_vulkan_surface();
+        surface_impl = std::make_unique<Surface_impl>(*this, surface_create_info, headless);
 
         // The window-side display refresh source: the display the window is
         // on, now and whenever the window moves or that display changes

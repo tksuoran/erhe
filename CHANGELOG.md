@@ -98,6 +98,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::imgui`: `Imgui_host` writes the layout file itself, through a temporary file; `io.IniFilename` is always null.
 - `erhe::log`: `load_log_configuration()` returns whether the whole text could be read.
 - `erhe::geometry`: `Normal_style` moves here from `erhe::primitive` (`erhe_geometry/normal_style.hpp`); `erhe::primitive::Normal_style` is an alias of it.
+- `erhe::graphics`: `Shader_resource::add_sampler()` and the sampler constructor of `Shader_resource` take no `Sampler_aspect`; the aspect of a sampler is that of its `Bind_group_layout_binding`.
+- `erhe::geometry`: `Geometry::validate()` and `Geometry::sanitize()` accept a facet that comes back to a vertex later, such as a polygon with a hole; operations removed it (`doc/erhe/geometry.md` "Flat data").
 
 ### Removed
 

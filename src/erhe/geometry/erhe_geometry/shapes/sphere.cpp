@@ -66,7 +66,6 @@ public:
         for (int slice = 0; slice < slice_count; ++slice) {
             const int          stack              = 1;
             const scalar       rel_slice_centroid = (static_cast<scalar>(slice) + scalar{0.5}) / static_cast<scalar>(slice_count);
-            const scalar       rel_stack_centroid = (static_cast<scalar>(stack) - scalar{0.5}) / static_cast<scalar>(slice_count);
             const Vertex_data  average_data       = make_vertex_data(rel_slice_centroid, 0.0);
             const GEO::index_t tip_corner         = make_corner(facet, 0, slice, 0);
             make_corner(facet, 1, slice,     stack);
@@ -95,11 +94,7 @@ public:
         // Middle quads, bottom up
         facet = mesh.facets.create_quads(get_grid_count(stack_count - 2, slice_count));
         for (int stack = 1; stack < (stack_count - 1); ++stack) {
-            const scalar rel_stack_centroid = (static_cast<scalar>(stack) + scalar{0.5}) / static_cast<scalar>(stack_count);
-
             for (int slice = 0; slice < slice_count; ++slice) {
-                const scalar rel_slice_centroid = (static_cast<scalar>(slice) + scalar{0.5}) / static_cast<scalar>(slice_count);
-
                 make_corner(facet, 0, slice + 1, stack    );
                 make_corner(facet, 1, slice,     stack    );
                 make_corner(facet, 2, slice,     stack + 1);
@@ -126,7 +121,6 @@ public:
         for (int slice = 0; slice < slice_count; ++slice) {
             const int    stack              = stack_count - 1;
             const scalar rel_slice_centroid = (static_cast<scalar>(slice) + scalar{0.5}) / static_cast<scalar>(slice_count);
-            const scalar rel_stack_centroid = (static_cast<scalar>(stack) + scalar{0.5}) / static_cast<scalar>(stack_count);
 
             const Vertex_data average_data = make_vertex_data(rel_slice_centroid, 1.0);
 

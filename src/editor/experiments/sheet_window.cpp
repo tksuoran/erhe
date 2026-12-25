@@ -167,7 +167,6 @@ void Sheet_window::imgui()
 
     if (dirty) {
         m_sheet.evaluate_expressions();
-        dirty = false;
     }
 }
 

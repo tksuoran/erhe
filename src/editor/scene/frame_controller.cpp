@@ -53,10 +53,8 @@ Frame_controller::Frame_controller()
     reset();
     rotate_x      .set_damp     (0.700f);
     rotate_y      .set_damp     (0.700f);
-    rotate_z      .set_damp     (0.700f);
     rotate_x      .set_max_delta(0.02f);
     rotate_y      .set_max_delta(0.02f);
-    rotate_z      .set_max_delta(0.02f);
     translate_x   .set_damp     (0.92f);
     translate_y   .set_damp     (0.92f);
     translate_z   .set_damp     (0.92f);
@@ -126,7 +124,6 @@ auto Frame_controller::get_variable(const Variable control) -> erhe::math::Input
         case Variable::translate_z: return translate_z;
         case Variable::rotate_x   : return rotate_x;
         case Variable::rotate_y   : return rotate_y;
-        case Variable::rotate_z   : return rotate_z;
         default: {
             ERHE_FATAL("bad control %04x", static_cast<unsigned int>(control));
         }
@@ -207,7 +204,6 @@ void Frame_controller::reset()
     zoom.reset();
     rotate_x.reset();
     rotate_y.reset();
-    rotate_z.reset();
 }
 
 void Frame_controller::update()
@@ -316,7 +312,6 @@ void Frame_controller::set_active_control_value(const Variable variable, float v
         case Variable::translate_z: active_translate_z = value; break;
         case Variable::rotate_x:    active_rotate_x = value; break;
         case Variable::rotate_y:    active_rotate_y = value; break;
-        case Variable::rotate_z:    active_rotate_z = value; break;
         default: break;
     }
 }
@@ -334,7 +329,6 @@ void Frame_controller::update_fixed_step()
     zoom          .update();
     rotate_x      .update();
     rotate_y      .update();
-    rotate_z      .update();
     speed_modifier.update();
 
     const float speed = move_speed + speed_modifier.current_value();

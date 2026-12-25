@@ -97,8 +97,6 @@ void Shader_graph_node::set_ui_size(const float width, const float height)
 
 void Shader_graph_node::node_editor(App_context& app_context, ax::NodeEditor::EditorContext& node_editor)
 {
-    log_graph_editor->info("Shader_graph_node {} {}", get_name(), get_id());
-
     ImGui::PushID(static_cast<int>(get_id()));
     ERHE_DEFER( ImGui::PopID(); );
 

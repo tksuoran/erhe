@@ -358,7 +358,6 @@ void Paint_tool::tool_render(const Render_context& context)
 
     float        max_distance_squared = std::numeric_limits<float>::max();
     GEO::index_t nearest_vertex       = 0;
-    GEO::index_t nearest_corner       = 0;
     m_render_vertices.clear();
     for (GEO::index_t corner : geo_mesh.facets.corners(facet)) {
         const GEO::index_t vertex = geo_mesh.facet_corners.vertex(corner);
@@ -369,7 +368,6 @@ void Paint_tool::tool_render(const Render_context& context)
         if (d2 < max_distance_squared) {
             max_distance_squared = d2;
             nearest_vertex = vertex;
-            nearest_corner = corner;
         }
     }
 

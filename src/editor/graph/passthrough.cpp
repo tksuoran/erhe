@@ -18,8 +18,7 @@ void Passthrough::evaluate(Shader_graph&)
 
 void Passthrough::imgui()
 {
-    const Payload in  = accumulate_input_from_links(0);
-    const Payload out = get_output(0);
+    const Payload in = accumulate_input_from_links(0);
     ImGui::Text("%d", in.int_value[0]); // TODO Handle format
 }
 
