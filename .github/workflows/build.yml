@@ -310,7 +310,8 @@ jobs:
     name: ${{ matrix.name }}
     if: inputs.jobs == 'slow' || inputs.jobs == 'all'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.timeout || 120 }}
+    # Windows headless has taken 112 minutes, macOS Metal 105
+    timeout-minutes: ${{ matrix.timeout || 240 }}
     permissions: *build_permissions
     env: *build_env
     defaults: *build_defaults
