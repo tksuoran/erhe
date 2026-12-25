@@ -12,6 +12,7 @@ cmake \
     -G "Ninja" \
     -B build_ninja_windows \
     -S . \
+    "$@" \
     -DCMAKE_BUILD_TYPE=Debug \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=1 \
     -Wno-dev \

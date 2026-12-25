@@ -189,7 +189,7 @@ visually indistinguishable.
 | Material / line shaders | Compiled with `ERHE_MULTIVIEW` -> `c_view_index = gl_ViewIndex` |
 | `Headset_view::render_headset` | Calls `Xr_session::render_frame_multiview(...)` |
 | Render pass for the headset | `view_mask = 0b11`, attachments are layered, framebuffer `layers = 1` (per Vulkan multiview spec) |
-| Forward renderer | `render_views(...)` updates `cameras[]` once and dispatches one pass |
+| Forward renderer | `render()` with two entries in `Base_render_parameters::views` updates `cameras[]` once and dispatches one pass |
 | Wide-line / debug-line | One compute dispatch with per-view-strided output, one draw call per primitive group |
 | Shadow fit | Cyclopean view |
 
@@ -206,7 +206,7 @@ per-eye renderer dispatches, single-view shaders).
 | `src/erhe/graphics/erhe_graphics/vulkan/vulkan_render_pass.cpp` | Threads `view_mask` into `VkSubpassDescription2`; layered image views |
 | `src/erhe/graphics/erhe_graphics/shader_stages.{hpp,cpp}` | `Shader_stages_create_info::view_count`; emits `GL_EXT_multiview` / `ERHE_MULTIVIEW` / `ERHE_VIEW_COUNT` when `view_count > 1` |
 | `src/erhe/scene_renderer/erhe_scene_renderer/camera_buffer.{hpp,cpp}` | `cameras[view_count]`; `update_views(span)` |
-| `src/erhe/scene_renderer/erhe_scene_renderer/forward_renderer.{hpp,cpp}` | `render_views(...)` entry |
+| `src/erhe/scene_renderer/erhe_scene_renderer/forward_renderer.{hpp,cpp}` | `render()` takes the views as `Base_render_parameters::views` |
 | `src/erhe/scene_renderer/erhe_scene_renderer/light_buffer.{hpp,cpp}` | Cyclopean shadow fit |
 | `src/erhe/scene_renderer/erhe_scene_renderer/shader_key.hpp` | `Shader_int::SHADER_MULTIVIEW_COUNT` axis |
 | `src/erhe/scene_renderer/erhe_scene_renderer/shader_variant_cache.{hpp,cpp}` | Resolves the multiview variant via the same cache |
@@ -217,7 +217,7 @@ per-eye renderer dispatches, single-view shaders).
 | `res/shaders/compute_before_line.comp` | Per-view loop |
 | `res/shaders/content_line_ribbon.vert` | Per-view quad from `c_view_index` |
 | `res/shaders/*line*.vert` | Multiview SSBO indexing |
-| `res/shaders/standard.{vert,frag}`, `points.vert`, `id.vert`, `textured.vert`, `error.vert`, `wide_lines.{vert,geom}`, `edge_lines.{vert,frag}` | Use `c_view_index` |
+| `res/shaders/standard.{vert,frag}`, `textured.vert`, `error.vert`, `edge_lines.{vert,frag}` | Use `c_view_index` |
 | `src/editor/editor.cpp` | Set `view_count` from XR cap |
 | `src/editor/xr/headset_view.{hpp,cpp}` | Multiview render path |
 | `src/erhe/xr/erhe_xr/xr_session.{hpp,cpp}` | `render_frame_multiview()`; shared layered swapchain |

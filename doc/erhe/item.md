@@ -126,7 +126,7 @@ So an item reports the purpose its flags already imply without authoring
 anything, a local value (or one from a style, or one inherited from an
 ancestor) overrides it, and clearing that value returns to the derived
 value. `set_flag_bits` reads the effective value before it moves one of
-`Item_flags::purpose_inputs` and refreshes the property's default layer
+`Item_flags::get_purpose_inputs()` and refreshes the property's default layer
 after, so observers, expressions and the Properties window row see the
 change.
 

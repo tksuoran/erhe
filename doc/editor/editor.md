@@ -17,7 +17,7 @@ The editor is the main application built on the erhe C++ graphics engine. It pro
   5. Calls `editor.run()` to enter the main loop.
 
 - **`Editor` constructor**:
-  1. Loads per-library configs from `config/` directory (e.g. `config/erhe_graphics.json`).
+  1. Loads per-library configs from the `config/editor/` directory (e.g. `config/editor/erhe_graphics.json`).
   2. Creates the foreground and the background executor ("Worker executors").
   3. Creates no-dependency subsystems: `Commands`, `App_message_bus`, `App_settings`, `Input_state`, `Time`.
   4. Creates the OS window and `erhe::graphics::Device`.
@@ -680,8 +680,8 @@ settings, scenes, lights, cameras and materials (through the M2
 snapshots and publishes), a rendergraph node's enabled flag
 (`Rendergraph_node::set_enabled`), the post-processing parameters, the
 BRDF slice angles and material, the ray trace switch, the lightmap
-sampling mode (`Render_settings::lightmap_bicubic_sampling`, handed to
-`Forward_renderer::set_lightmap_bicubic` at the start of R), the scene the
+sampling mode (`Render_settings::lightmap_bicubic_sampling`, copied into the
+`Indirect_light_binding` the forward passes read at the start of R), the scene the
 indirect diffuse ticks run on (`Frame_packet::indirect_diffuse_scene_root`,
 from `App_scenes::get_single_scene_root`), the rendergraph's node list and
 connections, the debug renderer's line bias
@@ -929,7 +929,7 @@ ImGui window implementations:
 
 ### Config (`config/`)
 
-Per-library configuration structs are loaded from individual JSON files in `config/` (e.g. `config/erhe_graphics.json`, `config/window.json`). Configuration structs are code-generated (via `erhe_codegen`) into `config/generated/`. Where the editor reads and writes its files: `doc/editor/config.md` "Files".
+Per-library configuration structs are loaded from individual JSON files in `config/editor/` (e.g. `config/editor/erhe_graphics.json`, `config/editor/window.json`). Configuration structs are code-generated (via `erhe_codegen`) into `config/generated/`. Where the editor reads and writes its files: `doc/editor/config.md` "Files".
 
 ### Additional Subsystems
 
@@ -1233,7 +1233,7 @@ Initialization is serial: `Editor::Editor()` constructs the parts in 25 named st
 
 ### Physics Integration
 
-Each `Scene_root` owns a physics world and a `Node_physics_system`. A node carries a rigid body through the `Node_physics.*` values of the node itself (`doc/erhe/property_system.md` section 4.26); the system owns the body, the collision shape and the world registration (`doc/editor/scene.md`). Physics callbacks (`on_body_activated`/`on_body_deactivated`) set `no_transform_update` flags to let physics drive transforms for active bodies; `Node_physics_system::on_body_activation` queues the changes reported during the simulation steps (M1) and `Scene_root::apply_queued_body_activations` applies them in M2 ("Frame phases and the render thread"). The owner pointer on a rigid body names the system's `Node_physics_entry`. A scene simulates while it plays and stands still otherwise (`doc/editor/physics.md` "Play").
+Each `Scene_root` owns a physics world and a `Node_physics_system`. A node carries a rigid body through the `Node_physics.*` values of the node itself (`doc/erhe/property_system.md` section 4.26); the system owns the body, the collision shape and the world registration (`doc/editor/scene.md`). Physics callbacks (`IWorld::set_on_body_activated` / `set_on_body_deactivated`) set `no_transform_update` flags to let physics drive transforms for active bodies; `Node_physics_system::on_body_activation` queues the changes reported during the simulation steps (M1) and `Scene_root::apply_queued_body_activations` applies them in M2 ("Frame phases and the render thread"). The owner pointer on a rigid body names the system's `Node_physics_entry`. A scene simulates while it plays and stands still otherwise (`doc/editor/physics.md` "Play").
 
 ### Brush Placement
 
@@ -1425,7 +1425,7 @@ The editor embeds an MCP (Model Context Protocol) server on `127.0.0.1:3743` for
 - **Action tools**: `select_items` (by ID), `place_brush` (by brush ID + position), `request_brush_geometry` (tier 2 brush geometry preparation, doc/editor/brushes.md G3), `physics_play`, `physics_stop`, `resolve_physics_conflict`, `lock_items`, `unlock_items`, `add_tags`, `remove_tags`
 - **Physics tools**: `create_physics_body` / `edit_physics_body` (the `Node_physics.*` values of a node), `create_joint` / `edit_joint` (the `Joint` prim below a node), `create_physics_material` / `edit_physics_material`, `create_collision_filter` / `edit_collision_filter`, `create_physics_joint_settings` / `edit_physics_joint_settings` (shared content-library items), `wake_physics_bodies`; `get_node_details` reports the body under `physics`
 - **Property tools**: `get_item_properties` / `set_item_property` - the generic erhe::property view of any item (registered properties with value, source, default, enum labels, expression text and error; undoable writes of a value or an `expression` formula through `Property_set_operation`; an object property (a material texture slot, a primitive's material) is written by name or `reference_id`, and `sub_object` addresses a property sub-object such as a mesh primitive listed under `sub_objects` - doc/erhe/property_system.md D28, D29; the item reports `sealed` and `style`), `set_item_style` / `clear_item_style` (the style layer, D25, through `Style_set_operation`). See doc/erhe/property_system.md D13, D22, D25.
-- **Animation tools**: `animation_playback` (transport, target, `autokey` mode `off` / `modified` / `all`), `animation_edit_keyframe`, `animation_create_key` / `animation_delete_key` (key or unkey `properties` of `items` at a time through `insert_keys()` / `delete_keys()`, "Keyframing" above; create-key creates and targets an animation when none is targeted; named items resolve in `scene_name` when given, and a name found in several open scenes is an error)
+- **Animation tools**: `animation_playback` (transport, target, `autokey` mode `off` / `modified` / `all`), `animation_edit_keyframe`, `animation_create_key` / `animation_delete_key` (key or unkey `properties` of `items` at a time through `insert_keys()` / `make_delete_keys_operation()`, "Keyframing" above; create-key creates and targets an animation when none is targeted; named items resolve in `scene_name` when given, and a name found in several open scenes is an error)
 - **Editor commands**: All registered `Command` objects (undo, redo, delete, etc.)
 
 The HTTP server (cpp-httplib) runs on a background thread. All requests are queued to the main thread via `std::promise`/`std::future` for thread safety. `process_queued_requests()` is called once per frame in M2 ("Frame phases and the render thread"). `GET /health` answers 503 until that first call and 200 from then on, so a client that waits for 200 never sends a `tools/call` the main loop cannot answer within the 5 s request timeout. The listening socket sets `SO_EXCLUSIVEADDRUSE` (Windows) / `SO_REUSEADDR` only (POSIX) so a second editor's bind on the port fails and its port scan moves on, instead of two editors sharing one port. See `doc/agents/mcp_server_usage.md` for full API reference with curl examples.

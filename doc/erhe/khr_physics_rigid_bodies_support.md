@@ -66,11 +66,12 @@ dynamic.
 
 ## Authoring without an import
 
-`Scene_commands::create_new_rigid_body` and `create_new_joint` are undoable
-(`Node_attach_operation`) and reachable from the `scene.create_new_rigid_body`
-and `scene.create_new_joint` commands, the Create menu, and the item-tree
-context menu ("Create > Joint"; a joint auto-connects to another selected
-node). The Create menu also creates Physics Material, Collision Filter
+A node gets a rigid body from its physics values: the Properties window's Add
+Property row (`doc/erhe/property_system.md` D12) or the MCP tool
+`create_physics_body`. `Scene_commands::create_new_joint` is undoable
+(`Item_insert_remove_operation`) and reachable from the
+`scene.create_new_joint` command, the Create menu, and the item-tree context
+menu ("Create > Joint"; a joint auto-connects to another selected node). The Create menu also creates Physics Material, Collision Filter
 and Joint Settings content-library items. An edit of a shared item reaches
 the live simulation through the observers `Node_physics_system` and
 `Joint_system` subscribe to it. The MCP tools are `get_physics_items`,
@@ -82,7 +83,7 @@ physics fields of `get_node_details`.
 
 ## Export design
 
-- `build_gltf_physics_data(scene) -> erhe::scene::Physics_description`
+- `build_physics_description(scene) -> erhe::scene::Physics_description`
   (`src/editor/parsers/gltf_physics_export.{hpp,cpp}`) walks the rigid-body values and
   the scene's `Joint` prims. Collision shape introspection dedups implicit shapes
   into the top-level array; convex hull and mesh shapes become mesh-keyed

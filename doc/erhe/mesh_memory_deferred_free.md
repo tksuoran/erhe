@@ -27,11 +27,11 @@ or scene close, not only to loading.
 ## How the deferral works
 
 - `erhe::buffer::Buffer_allocation_owner` is the interface a pool implements
-  (`retire_allocation(byte_offset, byte_count) noexcept`). `Buffer_allocation`
+  (`release_allocation(byte_offset, byte_count) noexcept`). `Buffer_allocation`
   stores an owner pointer rather than a `Free_list_allocator*`, and its
-  `release()` calls `retire_allocation()`. `Free_list_allocator::free()`
+  `release()` calls `release_allocation()`. `Free_list_allocator::free()`
   remains, but only owners call it.
-- `retire_allocation` pushes the retirement onto a mutex-protected pending
+- `release_allocation` pushes the retirement onto a mutex-protected pending
   list and never touches the free list. The mutex is required: workers may
   destroy `Buffer_mesh` temporaries.
 - `Mesh_memory::flush(command_buffer)` (main thread, once per tick) moves all

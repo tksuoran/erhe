@@ -121,8 +121,8 @@ decisions into the recipe, a rebuild supplies them. A rebuild derives its
 it must not use the async path's loader queue, which gates publication on the
 loader watermark.
 
-`Content_library_attach_operation` needs no change of its own. Releasing
-`m_usership` on undo would be actively wrong: with the lossless gate failing,
+The operations inside the compound need no change of their own. Releasing
+their asset references on undo would be actively wrong: with the lossless gate failing,
 the payload is kept, so an unload would succeed while the history still owns
 every asset, and `unload_record` would merely log "undeclared asset user" and
 erase the record anyway. Releasing the payload destroys the compound and its

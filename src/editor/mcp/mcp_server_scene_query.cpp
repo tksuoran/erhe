@@ -295,7 +295,7 @@ auto Mcp_server::query_draw_lists(const json& args) -> std::string
         }
     }
     // Per-entry record inspection, for one mesh at a time
-    // (doc/erhe/draw_list_material_set.md, phase 1). Bounded on purpose: a
+    // (doc/erhe/draw_list_material_set.md V3). Bounded on purpose: a
     // scene's every entry would be a huge payload, and the thing worth
     // reading is what ONE mesh's cached records resolved to. material_index
     // is read out of the cached record, material_id / material_name off the

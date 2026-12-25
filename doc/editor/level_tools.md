@@ -688,7 +688,7 @@ edited directly; unlocked, it leaves them alone and they are ordinary pieces.
   `set_item_property` and the Properties window's rows check it first (`check_layout_value_write()`), so it records
   no undo entry: `set_item_property` refuses it naming `level_set_layout`,
   and a row takes its live edit back and logs the refusal
-  (`Dependency_property_rows::refuse_layout_write()`). Both refuse an
+  (`Dependency_property_rows::refuse_kit_write()`). Both refuse an
   expression and a cleared value of the group. Every operation that writes a
   `Kit_layout` value (and its undo and redo) queues
   `Kit_layout_changed_message` (`App_context::on_item_property_changed()`),

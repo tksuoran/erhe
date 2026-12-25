@@ -4,6 +4,7 @@ cmake \
  -A x64 \
  -B build_vs2026_opengl \
  -S . \
+ "$@" \
  -Wno-dev \
  -DERHE_USE_PRECOMPILED_HEADERS=ON \
  -DERHE_FONT_RASTERIZATION_LIBRARY=freetype \

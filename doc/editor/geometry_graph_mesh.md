@@ -24,8 +24,7 @@ textures are cheap to re-resolve every frame - a pull model.
 Geometry is structurally different. Producing the mesh is expensive (geometry
 copy, process, GPU primitive build) and already runs through an explicit push
 pipeline: async worker evaluate, then main-thread apply. A per-frame
-pull-resolve seam like a `Geometry_reference` would be an unused fiction,
-because nothing may rebuild geometry per frame.
+pull-resolve seam for geometry would have no use, because nothing may rebuild geometry per frame.
 
 So the back-link is a value of the consuming `Node` itself: the attached value
 group `Geometry_graph_mesh` (`src/editor/geometry_graph/geometry_graph_mesh.{hpp,cpp}`,

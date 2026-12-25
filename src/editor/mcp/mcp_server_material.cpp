@@ -992,8 +992,8 @@ auto Mcp_server::action_create_material(const json& args) -> std::string
 }
 
 // Assign a material to one mesh primitive - the MCP equivalent of dragging a
-// material from the library onto a mesh (doc/erhe/draw_list_material_set.md,
-// phase 1). Two things make this a test surface rather than a convenience:
+// material from the library onto a mesh (doc/erhe/draw_list_material_set.md
+// V3). Two things make this a test surface rather than a convenience:
 //
 // - it goes through Mesh::set_primitive_material(), the one writer of a
 //   primitive's material (R4), so every notification the editor raises for a

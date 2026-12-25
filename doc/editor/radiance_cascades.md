@@ -161,7 +161,7 @@ small volume (the window and the MCP stats report the real numbers).
 ## Textures
 
 `Radiance_cascades_renderer` (`src/editor/renderers/radiance_cascades_renderer.{hpp,cpp}`)
-is constructed in `editor.cpp`'s `post_processing_task` next to
+is constructed in the `Post_processing` init step of `editor.cpp` next to
 `Ddgi_renderer`, owned by `Editor`, and published as
 `App_context::radiance_cascades_renderer`. Per cascade it allocates two
 atlases, RGBA16F, storage + sampled + transfer: **raw** (the traced

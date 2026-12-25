@@ -97,7 +97,7 @@ out of the scene. So a cached reference must handle BOTH.
 - The message is published once per frame by
   `Asset_manager::flush_pending_removals()`, from `Editor::frame_prepare_phase()` just before
   the message bus pump. The producers are the content-library detach walk
-  (`release_host_for_subtree`), `Item_insert_remove_operation`, and
+  (`Content_library::announce_detached()`), `Item_insert_remove_operation`, and
   `Asset_manager::on_scene_unregistered` - so no new removal path needs its
   own integration.
 - Re-resolving state needs the same care as a cached `shared_ptr`: an item
@@ -215,8 +215,8 @@ exception into the refusal of the file, as the graph loads do.
 ## Config JSON formatting
 
 Applies to JSON files consumed by `erhe_codegen`-generated loaders (the
-hand-authored files under `src/editor/config/` that pair with codegen-produced
-structs) and to `src/editor/config/logging.json`.
+hand-authored files under `config/editor/` that pair with codegen-produced
+structs) and to `config/editor/logging.json`.
 
 - Write each `"key": value` pair on a single line.
 - Omit the `"_version"` key when its value would be `1` (a missing `_version`
