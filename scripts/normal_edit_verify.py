@@ -5463,8 +5463,8 @@ def rows_mixed_items(e, rows):
     def type_into(label, text, *keys):
         item = rows.item(label)
         e.call("imgui_scroll_to_item", {"window": PROPERTIES, "id": item["id"]})
-        e.call("imgui_click", {"window": PROPERTIES, "id": item["id"], "modifiers": ["ctrl"]})
-        e.call("key_press", {"key": "a", "modifiers": ["ctrl"]})
+        e.call("imgui_click", {"window": PROPERTIES, "id": item["id"], "modifiers": IMGUI_CTRL})
+        e.call("key_press", {"key": "a", "modifiers": IMGUI_CTRL})
         e.call("type_text", {"text": text})
         for key in keys:
             e.call("key_press", {"key": key})
