@@ -228,7 +228,11 @@ public:
             ++i;
             continue;
         }
-        out_error = fmt::format("the character '{}' has no counterpart", c);
+        std::size_t end = i + 1; // of the whole UTF-8 character
+        while ((end < text.size()) && ((static_cast<unsigned char>(text[end]) & 0xc0u) == 0x80u)) {
+            ++end;
+        }
+        out_error = fmt::format("the character '{}' has no counterpart", text.substr(i, end - i));
         return false;
     }
     out_tokens.push_back(Token{});

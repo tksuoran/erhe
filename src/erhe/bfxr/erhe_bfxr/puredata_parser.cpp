@@ -57,7 +57,7 @@ constexpr std::string_view c_outlet = "outlet~";
 [[nodiscard]] auto to_index(const std::string_view text) -> std::size_t
 {
     const double number = to_number(text);
-    ERHE_VERIFY(number >= 0.0);
+    ERHE_VERIFY((number >= 0.0) && (number < 65536.0)); // more than the objects of any patch
     return static_cast<std::size_t>(number);
 }
 

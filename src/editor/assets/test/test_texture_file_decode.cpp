@@ -86,11 +86,26 @@ TEST_F(Texture_file_decode_test, an_exception_is_a_failed_decode)
     EXPECT_EQ(decode.pixels.size(), 4u);
 }
 
+// The sanitizers end a program that asks for more than they can give, where new throws otherwise.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+constexpr bool c_is_huge_allocation_fatal = true;
+#elif defined(__has_feature)
+#   if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+constexpr bool c_is_huge_allocation_fatal = true;
+#   else
+constexpr bool c_is_huge_allocation_fatal = false;
+#   endif
+#else
+constexpr bool c_is_huge_allocation_fatal = false;
+#endif
+
 TEST_F(Texture_file_decode_test, pixels_without_memory_are_an_answer)
 {
     std::vector<std::uint8_t> pixels;
     EXPECT_FALSE(try_resize_pixels(pixels, std::numeric_limits<std::size_t>::max()));
-    EXPECT_FALSE(try_resize_pixels(pixels, std::numeric_limits<std::size_t>::max() / 4));
+    if constexpr (!c_is_huge_allocation_fatal) {
+        EXPECT_FALSE(try_resize_pixels(pixels, std::numeric_limits<std::size_t>::max() / 4));
+    }
     EXPECT_TRUE(pixels.empty());
     EXPECT_TRUE(try_resize_pixels(pixels, 4));
     EXPECT_EQ(pixels.size(), 4u);

@@ -436,6 +436,19 @@ TEST(Material_maker_import_groups, config_and_linked_controls_on_switch_and_buff
     expect_loadable(graph, "switches");
 }
 
+TEST(Material_maker_import_groups, a_size_beyond_every_integer_is_the_largest_one)
+{
+    std::string       text = read_text(std::filesystem::path{ERHE_TEXTURE_GRAPH_TEST_FIXTURES_DIR} / "group_parameters.ptex");
+    const std::string size = R"("widget": "size", "value": 8)";
+    const std::size_t at   = text.find(size);
+    ASSERT_NE(at, std::string::npos);
+    text.replace(at, size.size(), R"("widget": "size", "value": 1e300)");
+    const Material_maker_import_result result = import_json(text);
+    ASSERT_TRUE(result.error.empty()) << result.error;
+    const nlohmann::json& asset = group_asset(result.texture_graph, group_type_by_label(result.texture_graph, "Switches"));
+    EXPECT_EQ(find_parameter(asset, "mode")->at("configurations")[0].at("values")[1].at("value"), 2048);
+}
+
 TEST(Material_maker_import_groups, library_nesting_counts)
 {
     // mwf_output is a library group 3 deep: with 5 kept graphs around it the outermost would nest 9 deep.

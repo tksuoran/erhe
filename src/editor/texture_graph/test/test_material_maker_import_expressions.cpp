@@ -122,6 +122,8 @@ TEST(Material_maker_import_expressions, function_mapping)
     EXPECT_EQ(translate_material_maker_formula("atan(1.0, 2.0) - -PI", no_variables(), error), "atan2(1.0, 2.0) - -pi");
     EXPECT_TRUE(translate_material_maker_formula("length(2.0)", no_variables(), error).empty());
     EXPECT_NE(error.find("'length' has no counterpart"), std::string::npos) << error;
+    EXPECT_TRUE(translate_material_maker_formula("1.0 \xc3\xa4 2.0", no_variables(), error).empty());
+    EXPECT_NE(error.find("'\xc3\xa4' has no counterpart"), std::string::npos) << error; // the whole character
     EXPECT_TRUE(translate_material_maker_formula("$uv.x", [](const std::string&, std::string&) -> std::optional<std::string> { return "{x}"; }, error).empty());
 
     // Through the import: a mapped formula is an expression; an unmapped one is listed by node and parameter.

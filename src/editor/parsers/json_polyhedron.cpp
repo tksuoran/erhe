@@ -7,16 +7,61 @@
 
 #include <geogram/mesh/mesh_repair.h>
 
+#include <algorithm>
 #include <exception>
 
 namespace editor {
 
+namespace {
+
+[[nodiscard]] auto is_array_of(const rapidjson::Value& value, const rapidjson::SizeType min_size, const auto& is_element) -> bool
+{
+    return value.IsArray() && (value.Size() >= min_size) && std::all_of(value.Begin(), value.End(), is_element);
+}
+
+// The members the code below reads without a check.
+[[nodiscard]] auto is_polyhedron(const rapidjson::Value& value) -> bool
+{
+    if (!value.IsObject()) {
+        return false;
+    }
+    const auto end      = value.MemberEnd();
+    const auto name     = value.FindMember("name");
+    const auto category = value.FindMember("category");
+    const auto vertex   = value.FindMember("vertex");
+    const auto face     = value.FindMember("face");
+    if ((name == end) || (category == end) || (vertex == end) || (face == end) || !name->value.IsString()) {
+        return false;
+    }
+    const auto is_string   = [](const rapidjson::Value& element) { return element.IsString(); };
+    const auto is_number   = [](const rapidjson::Value& element) { return element.IsNumber(); };
+    const auto is_position = [&](const rapidjson::Value& element) { return is_array_of(element, 3, is_number); };
+    if (!is_array_of(category->value, 0, is_string) || !is_array_of(vertex->value, 0, is_position)) {
+        return false;
+    }
+    const rapidjson::SizeType vertex_count = vertex->value.Size();
+    const auto is_vertex = [vertex_count](const rapidjson::Value& element) { return element.IsUint() && (element.GetUint() < vertex_count); };
+    const auto is_facet  = [&](const rapidjson::Value& element) { return is_array_of(element, 3, is_vertex); };
+    return is_array_of(face->value, 0, is_facet);
+}
+
+[[nodiscard]] auto is_library(const rapidjson::Document& document) -> bool
+{
+    return
+        !document.HasParseError() && document.IsObject() &&
+        std::all_of(document.MemberBegin(), document.MemberEnd(), [](const auto& member) { return is_polyhedron(member.value); });
+}
+
+} // anonymous namespace
+
 Json_library::Json_library()
 {
+    m_json.SetObject();
 }
 
 Json_library::Json_library(const std::filesystem::path& path)
 {
+    m_json.SetObject();
     const auto opt_text = erhe::file::read("Json_library", path);
     if (!opt_text.has_value()) {
         return;
@@ -25,6 +70,11 @@ Json_library::Json_library(const std::filesystem::path& path)
     const std::string& text = opt_text.value();
 
     m_json.Parse(text.c_str(), text.length());
+    if (!is_library(m_json)) {
+        log_parsers->error("'{}' is not a polyhedron library", erhe::file::to_string(path));
+        m_json.SetObject();
+        return;
+    }
 
     for (auto i = m_json.MemberBegin(), end = m_json.MemberEnd(); i != end; ++i) {
         const std::string key_name       = (*i).name.GetString();
@@ -87,7 +137,6 @@ auto Json_library::make_geometry(erhe::geometry::Geometry& geometry, const std::
         {
             GEO::index_t vertex = 0;
             for (auto& json_vertex : json_vertices.GetArray()) {
-                assert(json_vertex.IsArray());
                 const double x = json_vertex[0].GetDouble();
                 const double y = json_vertex[1].GetDouble();
                 const double z = json_vertex[2].GetDouble();
@@ -97,13 +146,11 @@ auto Json_library::make_geometry(erhe::geometry::Geometry& geometry, const std::
 
         const auto& json_faces = (*json_mesh).value["face"];
         for (auto& json_face : json_faces.GetArray()) {
-            assert(json_face.IsArray());
             const size_t corner_count = json_face.GetArray().Size();
             const GEO::index_t mesh_facet = mesh.facets.create_polygon(static_cast<GEO::index_t>(corner_count));
             GEO::index_t local_facet_corner = 0;
             for (auto& corner : json_face.GetArray()) {
                 const int vertex = corner.GetInt();
-                assert(vertex < (int)vertex_count);
                 mesh.facets.set_vertex(mesh_facet, local_facet_corner, vertex);
                 ++local_facet_corner;
             }

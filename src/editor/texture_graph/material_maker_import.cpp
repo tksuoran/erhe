@@ -3640,7 +3640,7 @@ private:
                 if (!number.has_value()) {
                     return std::nullopt;
                 }
-                return nlohmann::json(std::clamp(1 << std::clamp(static_cast<int>(number.value()), 0, 30), c_buffer_min_size, c_buffer_max_size));
+                return nlohmann::json(std::clamp(1 << clamped_int(number.value(), 0, 30), c_buffer_min_size, c_buffer_max_size));
             }
             case Route_form::target_format: return number.has_value() ? std::optional<nlohmann::json>{(number.value() != 0.0) ? "float32" : "float16"} : std::nullopt;
             case Route_form::target_filter: return number.has_value() ? std::optional<nlohmann::json>{(number.value() != 0.0) ? "linear" : "nearest"} : std::nullopt;

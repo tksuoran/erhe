@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -135,8 +137,8 @@ ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value va
 }
 ERHE_CODEGEN_NOINLINE inline void deserialize_field(simdjson::ondemand::value val, float& out)
 {
-    double v;
-    if (!val.get_double().get(v)) {
+    double v; // one beyond the range of float would become infinity
+    if (!val.get_double().get(v) && (std::abs(v) <= static_cast<double>(std::numeric_limits<float>::max()))) {
         out = static_cast<float>(v);
     } else {
         report_wrong_value(val);

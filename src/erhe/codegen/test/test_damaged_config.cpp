@@ -107,6 +107,17 @@ void test_wrong_values_keep_the_right_ones()
     std::printf("PASSED\n");
 }
 
+void test_float_out_of_range_keeps_the_default()
+{
+    std::printf("test_float_out_of_range_keeps_the_default... ");
+    const Fixture fixture;
+    fixture.write(R"({ "scale": -7.5e+299 })");
+    const Demo_params params = erhe::codegen::load_config<Demo_params>(fixture.path);
+    CODEGEN_TEST_CHECK(params.scale == c_default_scale);
+    CODEGEN_TEST_CHECK(Fixture::get_notice().find("scale") != std::string::npos);
+    std::printf("PASSED\n");
+}
+
 void test_empty_file_and_read_only()
 {
     std::printf("test_empty_file_and_read_only... ");
@@ -213,6 +224,7 @@ void run_damaged_config_tests()
     test_good_file_is_not_reported();
     test_malformed_file_is_kept();
     test_wrong_values_keep_the_right_ones();
+    test_float_out_of_range_keeps_the_default();
     test_empty_file_and_read_only();
     test_needs_save();
     test_load_and_repair();
