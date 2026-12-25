@@ -5,6 +5,11 @@ set(ERHE_ADDITIONAL_GL_INCLUDES "${PROJECT_SOURCE_DIR}/src/khronos/khronos")
 
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/MP>)
 
+# cl 19.52 with /arch:AVX reads 16 bytes for one compared integer: a rare access violation (doc/cmake_conventions.md).
+if (CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 19.50)
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/d2pattern-opt-lowered-pre-color->)
+endif ()
+
 function (erhe_target_settings_toolchain target)
     target_compile_definitions(${target} PUBLIC $<$<COMPILE_LANGUAGE:CXX>:NOMINMAX>)
     target_compile_definitions(${target} PUBLIC $<$<COMPILE_LANGUAGE:CXX>:_CRT_SECURE_NO_WARNINGS>)

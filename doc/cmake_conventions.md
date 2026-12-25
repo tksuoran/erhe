@@ -41,6 +41,23 @@ dependencies. The configure options themselves are tabulated in
 - Geogram is also built with `-ffp-contract=off` by a rule of its own
   (`doc/erhe/geogram.md`), and with GCC `-fno-openmp`: its GCC platform alone
   turns OpenMP on, which makes the programs need `libgomp` of the system.
+- MSVC (`cl` 19.50 and later) gets `/d2pattern-opt-lowered-pre-color-` on
+  every target, the dependencies included (`cmake/msvc.cmake`; clang-cl uses
+  `cmake/Clang.cmake` and does not get it). With `/O2` and `/arch:AVX` or
+  higher, cl 19.52 compiles a compare of one integer in memory that selects
+  between two floating point values, `(p[i] >= 0) ? 1.05f : 1.0f`, into
+  `vpcmpgtd xmm, xmm, xmmword ptr [p + i * 4]`: a load of 16 bytes for the 4
+  of the integer. The value is right, but where the bytes after it lie in a
+  page that is not accessible, the load is an access violation, so a correct
+  program crashes rarely, depending on where the heap put an array. The
+  undocumented switch turns that peephole optimization off. cl 19.44 does not
+  have the fault; versions between are not tested. `/arch:AVX2` comes from
+  Jolt's public options, so it reaches `Jolt`, `erhe_physics`, the editor and
+  its tests. `scripts/check_wide_loads.py <program or directory>` finds such
+  loads in the disassembly of a built program or an unpacked package (it needs
+  `dumpbin` on `PATH`; exit code 0 for none, 1 for a finding, 2 when it could
+  not read a program). Before the switch is removed for a later compiler, the
+  scan of an editor built without it has to be clean.
 
 ## Third-party licences
 
