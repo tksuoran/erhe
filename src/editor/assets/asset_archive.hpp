@@ -62,4 +62,8 @@ public:
     const Archive_extract_monitor& monitor
 ) -> std::string;
 
+// Moves every entry of from into to, an existing directory. Moves nothing when to has one of the names already.
+// Returns an empty string or the error.
+[[nodiscard]] auto move_into_directory(const std::filesystem::path& from, const std::filesystem::path& to) -> std::string;
+
 }
