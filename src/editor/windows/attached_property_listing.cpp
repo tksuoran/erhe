@@ -44,8 +44,14 @@ void collect_addable_properties(
         out.push_back(&property);
     };
     const erhe::property::Property_registry& registry = erhe::property::Property_registry::get();
-    registry.for_each_attached_property_of(owner_type, consider);
-    registry.for_each_secondary_property(object, consider);
+    const erhe::property::Property_list attached  = registry.get_attached_properties_of(owner_type);
+    const erhe::property::Property_list secondary = registry.get_secondary_properties(object);
+    for (const erhe::property::Dependency_property* const property : *attached) {
+        consider(*property);
+    }
+    for (const erhe::property::Dependency_property* const property : *secondary) {
+        consider(*property);
+    }
 }
 
 }

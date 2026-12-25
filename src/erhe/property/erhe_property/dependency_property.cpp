@@ -89,7 +89,7 @@ void Dependency_property::override_metadata(const Owner_type owner_type, Propert
     ERHE_VERIFY(type_of(metadata.default_value.value()) == m_type);
     ERHE_VERIFY(validate(metadata.default_value.value()));
     m_overrides.push_back(Override{.owner_type = owner_type, .metadata = std::move(metadata)});
-    Property_registry::get().invalidate_bridged_inheriting_properties();
+    Property_registry::get().invalidate_property_lists();
 }
 
 auto Dependency_property::inherits_for_any_owner() const -> bool
@@ -223,7 +223,7 @@ auto Property_registry::register_property(Dependency_property::Registration&& re
         m_by_owner.resize(static_cast<std::size_t>(key.owner_type) + 1);
     }
     m_by_owner[key.owner_type].push_back(index);
-    m_bridged_inheriting.clear();
+    clear_property_lists_locked();
     return *m_properties.back();
 }
 
@@ -236,7 +236,7 @@ void Property_registry::add_owner(const Dependency_property& property, const Own
         ERHE_FATAL("property '%s' is already registered for owner type %u (%s)", key.name.c_str(), static_cast<unsigned int>(owner_type), m_owner_types[owner_type].name.c_str());
     }
     m_by_owner_and_name.emplace(key, property.get_index());
-    m_bridged_inheriting.clear();
+    clear_property_lists_locked();
     if (m_by_owner.size() <= owner_type) {
         m_by_owner.resize(static_cast<std::size_t>(owner_type) + 1);
     }
@@ -256,7 +256,7 @@ void Property_registry::add_former_name(const Dependency_property& property, con
 auto Property_registry::find(const Owner_type owner_type, const std::string_view name) const -> const Dependency_property*
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
-    const auto i = m_by_owner_and_name.find(Owner_name_key{.owner_type = owner_type, .name = std::string{name}});
+    const auto i = m_by_owner_and_name.find(Owner_name_view{.owner_type = owner_type, .name = name});
     if (i == m_by_owner_and_name.end()) {
         return nullptr;
     }
@@ -335,36 +335,29 @@ auto Property_registry::is_secondary_property(const Dependency_object& object, c
     return !metadata.bridge.is_bound() && !metadata.is_computed();
 }
 
-void Property_registry::for_each_secondary_property(const Dependency_object& object, const std::function<void(const Dependency_property&)>& callback) const
+auto Property_registry::make_secondary_properties(const Dependency_object& object, const Owner_type secondary) const -> std::vector<const Dependency_property*>
 {
-    const std::optional<Owner_type> secondary = object.get_secondary_property_owner_type();
-    if (!secondary.has_value()) {
-        return;
-    }
     // The secondary type's own chain first (root first, as for an object of
     // that type), then the own registrations of each strict descendant of
     // the secondary type, descendants in allocation order.
     std::vector<const Dependency_property*> visited;
-    for_each_property_of_object(
-        secondary.value(),
-        [this, &object, &callback, &visited](const Dependency_property& property) {
-            if (is_secondary_property(object, property)) {
-                visited.push_back(&property);
-                callback(property);
-            }
+    const Property_list                     chain_list = get_properties_of_object(secondary);
+    for (const Dependency_property* const property : *chain_list) {
+        if (is_secondary_property(object, *property)) {
+            visited.push_back(property);
         }
-    );
+    }
     std::vector<Owner_type> descendants;
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
         for (std::size_t id = 0; id < m_owner_types.size(); ++id) {
-            if (id == secondary.value()) {
+            if (id == secondary) {
                 continue;
             }
             // The parent walk under the lock: is_owner_type_or_descendant
             // would take it again.
             for (Owner_type ancestor = static_cast<Owner_type>(id); ; ancestor = m_owner_types[ancestor].parent) {
-                if (ancestor == secondary.value()) {
+                if (ancestor == secondary) {
                     descendants.push_back(static_cast<Owner_type>(id));
                     break;
                 }
@@ -391,9 +384,43 @@ void Property_registry::for_each_secondary_property(const Dependency_object& obj
             }
             if (is_secondary_property(object, *property)) {
                 visited.push_back(property);
-                callback(*property);
             }
         }
+    }
+    return visited;
+}
+
+auto Property_registry::get_secondary_properties(const Dependency_object& object) const -> Property_list
+{
+    static const Property_list s_empty = std::make_shared<const std::vector<const Dependency_property*>>();
+    const std::optional<Owner_type> secondary = object.get_secondary_property_owner_type();
+    if (!secondary.has_value()) {
+        return s_empty;
+    }
+    // is_secondary_property() reads nothing of the object but its two owner types.
+    const uint64_t key = (static_cast<uint64_t>(object.get_property_owner_type()) << 32) | secondary.value();
+    uint64_t serial{0};
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        const auto i = m_secondary_lists.find(key);
+        if (i != m_secondary_lists.end()) {
+            return i->second;
+        }
+        serial = m_property_lists_serial;
+    }
+    Property_list list = std::make_shared<const std::vector<const Dependency_property*>>(make_secondary_properties(object, secondary.value()));
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if (serial == m_property_lists_serial) { // else a registration came while the list was made
+        m_secondary_lists[key] = list;
+    }
+    return list;
+}
+
+void Property_registry::for_each_secondary_property(const Dependency_object& object, const std::function<void(const Dependency_property&)>& callback) const
+{
+    const Property_list list = get_secondary_properties(object);
+    for (const Dependency_property* const property : *list) {
+        callback(*property);
     }
 }
 
@@ -435,15 +462,39 @@ auto Dependency_property::applies_to(const Owner_type object_type) const -> bool
     return m_attached && is_owner_type_or_descendant(object_type, m_holder_type);
 }
 
-void Property_registry::for_each_attached_property_of(const Owner_type object_type, const std::function<void(const Dependency_property&)>& callback) const
+auto Property_registry::get_attached_properties_of(const Owner_type object_type) const -> Property_list
 {
+    uint64_t serial{0};
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        const auto i = m_attached_lists.find(object_type);
+        if (i != m_attached_lists.end()) {
+            return i->second;
+        }
+        serial = m_property_lists_serial;
+    }
+    std::vector<const Dependency_property*> properties;
     for_each_attached_property(
-        [object_type, &callback](const Dependency_property& property) {
+        [object_type, &properties](const Dependency_property& property) {
             if (property.applies_to(object_type)) {
-                callback(property);
+                properties.push_back(&property);
             }
         }
     );
+    Property_list list = std::make_shared<const std::vector<const Dependency_property*>>(std::move(properties));
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if (serial == m_property_lists_serial) { // else a registration came while the list was made
+        m_attached_lists[object_type] = list;
+    }
+    return list;
+}
+
+void Property_registry::for_each_attached_property_of(const Owner_type object_type, const std::function<void(const Dependency_property&)>& callback) const
+{
+    const Property_list list = get_attached_properties_of(object_type);
+    for (const Dependency_property* const property : *list) {
+        callback(*property);
+    }
 }
 
 void Property_registry::for_each_attached_property(const std::function<void(const Dependency_property&)>& callback) const
@@ -475,6 +526,7 @@ auto Property_registry::get_count() const -> std::size_t
 
 void Property_registry::append_bridged_inheriting_properties(const Owner_type object_type, std::vector<const Dependency_property*>& properties) const
 {
+    uint64_t serial{0};
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
         if ((object_type < m_bridged_inheriting.size()) && m_bridged_inheriting[object_type].has_value()) {
@@ -482,6 +534,7 @@ void Property_registry::append_bridged_inheriting_properties(const Owner_type ob
             properties.insert(properties.end(), list.begin(), list.end());
             return;
         }
+        serial = m_property_lists_serial;
     }
     // for_each_property_of_object takes the mutex itself.
     std::vector<const Dependency_property*> list;
@@ -495,22 +548,31 @@ void Property_registry::append_bridged_inheriting_properties(const Owner_type ob
     );
     properties.insert(properties.end(), list.begin(), list.end());
     const std::lock_guard<std::mutex> lock{m_mutex};
+    if (serial != m_property_lists_serial) {
+        return; // a registration came while the list was made
+    }
     if (object_type >= m_bridged_inheriting.size()) {
         m_bridged_inheriting.resize(static_cast<std::size_t>(object_type) + 1);
     }
     m_bridged_inheriting[object_type] = std::move(list);
 }
 
-void Property_registry::invalidate_bridged_inheriting_properties()
+void Property_registry::invalidate_property_lists()
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
-    m_bridged_inheriting.clear();
+    clear_property_lists_locked();
 }
 
-void Property_registry::for_each_property_of_object(
-    const Owner_type                                           object_type,
-    const std::function<void(const Dependency_property&)>&     callback
-) const
+void Property_registry::clear_property_lists_locked()
+{
+    ++m_property_lists_serial;
+    m_bridged_inheriting.clear();
+    m_object_lists      .clear();
+    m_attached_lists    .clear();
+    m_secondary_lists   .clear();
+}
+
+auto Property_registry::make_properties_of_object(const Owner_type object_type) const -> std::vector<const Dependency_property*>
 {
     const std::vector<Owner_type> chain = owner_chain(object_type);
     // Nearest level first so a shadowed name and a multiply-owned property
@@ -542,10 +604,40 @@ void Property_registry::for_each_property_of_object(
         }
     }
     level_begin.push_back(visited.size());
+    std::vector<const Dependency_property*> properties;
+    properties.reserve(visited.size());
     for (std::size_t level = chain.size(); level > 0; --level) {
         for (std::size_t i = level_begin[level - 1], end = level_begin[level]; i < end; ++i) {
-            callback(*visited[i]);
+            properties.push_back(visited[i]);
         }
+    }
+    return properties;
+}
+
+auto Property_registry::get_properties_of_object(const Owner_type object_type) const -> Property_list
+{
+    uint64_t serial{0};
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        const auto i = m_object_lists.find(object_type);
+        if (i != m_object_lists.end()) {
+            return i->second;
+        }
+        serial = m_property_lists_serial;
+    }
+    Property_list list = std::make_shared<const std::vector<const Dependency_property*>>(make_properties_of_object(object_type));
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if (serial == m_property_lists_serial) { // else a registration came while the list was made
+        m_object_lists[object_type] = list;
+    }
+    return list;
+}
+
+void Property_registry::for_each_property_of_object(const Owner_type object_type, const std::function<void(const Dependency_property&)>& callback) const
+{
+    const Property_list list = get_properties_of_object(object_type);
+    for (const Dependency_property* const property : *list) {
+        callback(*property);
     }
 }
 

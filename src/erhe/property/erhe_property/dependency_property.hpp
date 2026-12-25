@@ -112,6 +112,9 @@ private:
     std::vector<const Dependency_property*> m_default_followers;
 };
 
+// Properties in listing order. Shared, so a list being walked outlives a registration that drops it from the registry.
+using Property_list = std::shared_ptr<const std::vector<const Dependency_property*>>;
+
 class Property_registry
 {
 public:
@@ -150,6 +153,7 @@ public:
     // Every secondary property of the object: the secondary type's own
     // chain in the order for_each_property_of_object lists it, then the
     // own registrations of each descendant type, in allocation order.
+    [[nodiscard]] auto get_secondary_properties(const Dependency_object& object) const -> Property_list;
     void for_each_secondary_property(const Dependency_object& object, const std::function<void(const Dependency_property&)>& callback) const;
     // The owner type called `name`, if one has been allocated.
     [[nodiscard]] auto find_owner_type(std::string_view name) const -> std::optional<Owner_type>;
@@ -164,6 +168,7 @@ public:
     void for_each_attached_property(const std::function<void(const Dependency_property&)>& callback) const;
     // The attached properties an object of the given type may hold
     // (Dependency_property::applies_to), in registration order.
+    [[nodiscard]] auto get_attached_properties_of(Owner_type object_type) const -> Property_list;
     void for_each_attached_property_of(Owner_type object_type, const std::function<void(const Dependency_property&)>& callback) const;
     [[nodiscard]] auto get      (uint16_t index) const -> const Dependency_property&;
     [[nodiscard]] auto get_count() const -> std::size_t;
@@ -177,15 +182,17 @@ public:
     // to object_type's own, each level in registration order. A name
     // registered at several levels is visited once, at the nearest level;
     // a property owned by several levels (add_owner) likewise.
+    [[nodiscard]] auto get_properties_of_object(Owner_type object_type) const -> Property_list;
     void for_each_property_of_object(Owner_type object_type, const std::function<void(const Dependency_property&)>& callback) const;
 
     // Appends the properties of for_each_property_of_object(object_type)
     // that are bridged for object_type and inherit for at least one owner
     // type: what every object of that type supplies to its inheritance
-    // descendants without holding an entry. The list is built once per
-    // owner type; a registration or a metadata override drops the lists.
+    // descendants without holding an entry.
     void append_bridged_inheriting_properties(Owner_type object_type, std::vector<const Dependency_property*>& properties) const;
-    void invalidate_bridged_inheriting_properties();
+    // Every list above is built once per owner type and kept until a
+    // registration or a metadata override drops them.
+    void invalidate_property_lists();
 
     // Owner type id table (owner_type.hpp): entry 0 is the root.
     auto               allocate_owner_type(Owner_type parent, std::string_view name) -> Owner_type;
@@ -209,14 +216,35 @@ private:
     public:
         Owner_type  owner_type;
         std::string name;
-        [[nodiscard]] auto operator==(const Owner_name_key&) const -> bool = default;
+    };
+    // What a lookup passes: no string is made of the name.
+    class Owner_name_view
+    {
+    public:
+        Owner_type       owner_type;
+        std::string_view name;
     };
     class Owner_name_hash
     {
     public:
+        using is_transparent = void;
+        [[nodiscard]] auto operator()(const Owner_name_view& key) const -> std::size_t
+        {
+            return std::hash<std::string_view>{}(key.name) ^ (std::hash<Owner_type>{}(key.owner_type) * 0x9e3779b97f4a7c15ull);
+        }
         [[nodiscard]] auto operator()(const Owner_name_key& key) const -> std::size_t
         {
-            return std::hash<std::string>{}(key.name) ^ (std::hash<Owner_type>{}(key.owner_type) * 0x9e3779b97f4a7c15ull);
+            return (*this)(Owner_name_view{.owner_type = key.owner_type, .name = key.name});
+        }
+    };
+    class Owner_name_equal
+    {
+    public:
+        using is_transparent = void;
+        template <typename A, typename B>
+        [[nodiscard]] auto operator()(const A& lhs, const B& rhs) const -> bool
+        {
+            return (lhs.owner_type == rhs.owner_type) && (std::string_view{lhs.name} == std::string_view{rhs.name});
         }
     };
 
@@ -224,14 +252,21 @@ private:
 
     // Ancestor chain of object_type, nearest first, ending with the root.
     [[nodiscard]] auto owner_chain(Owner_type object_type) const -> std::vector<Owner_type>;
+    [[nodiscard]] auto make_properties_of_object(Owner_type object_type) const -> std::vector<const Dependency_property*>;
+    [[nodiscard]] auto make_secondary_properties(const Dependency_object& object, Owner_type secondary) const -> std::vector<const Dependency_property*>;
+    void clear_property_lists_locked();
 
     mutable std::mutex                                                 m_mutex;
     std::deque<Owner_entry>                                            m_owner_types;
     std::vector<std::string>                                           m_group_names; // group id - 1 indexes this
     std::vector<std::unique_ptr<Dependency_property>>                  m_properties;
-    std::unordered_map<Owner_name_key, uint16_t, Owner_name_hash>      m_by_owner_and_name;
+    std::unordered_map<Owner_name_key, uint16_t, Owner_name_hash, Owner_name_equal> m_by_owner_and_name;
     std::vector<std::vector<uint16_t>>                                 m_by_owner; // indexed by owner type id, registration order
     mutable std::vector<std::optional<std::vector<const Dependency_property*>>> m_bridged_inheriting; // indexed by owner type id
+    uint64_t                                                           m_property_lists_serial{0}; // moves when the kept lists are dropped
+    mutable std::unordered_map<Owner_type, Property_list>              m_object_lists;
+    mutable std::unordered_map<Owner_type, Property_list>              m_attached_lists;
+    mutable std::unordered_map<uint64_t, Property_list>                m_secondary_lists; // key: object type << 32 | secondary type
 };
 
 // Conversion between an object's member and the stored Property_value, for
