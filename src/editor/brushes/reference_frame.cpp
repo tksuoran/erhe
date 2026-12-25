@@ -1,16 +1,15 @@
 #include "brushes/reference_frame.hpp"
-#include "grid/grid.hpp"
+#include "grid/grid_frame.hpp"
 
 #include "editor_log.hpp"
 
 #include "erhe_geometry/geometry.hpp"
 
-#include <glm/gtx/matrix_operation.hpp>
+#include <glm/glm.hpp>
 
 using erhe::geometry::get_pointf;
 using erhe::geometry::mesh_facet_centerf;
 using erhe::geometry::mesh_facet_normalf;
-using erhe::geometry::to_geo_mat4f;
 using erhe::geometry::to_geo_vec3f;
 using erhe::geometry::to_glm_mat4;
 using erhe::geometry::to_glm_vec3;
@@ -92,27 +91,19 @@ void Reference_frame::transform_by(const GEO::mat4f& transform)
 {
     switch (m_frame_source) {
         case Frame_source::derived_from_surface_points: {
+            // Up to a positive scale the inverse transpose: a plane keeps its normal, and the normal its side, in a mirror too.
+            const glm::mat3 linear{to_glm_mat4(transform)};
+            const glm::mat3 cofactor{glm::cross(linear[1], linear[2]), glm::cross(linear[2], linear[0]), glm::cross(linear[0], linear[1])};
+            const glm::vec3 normal = cofactor * to_glm_vec3(m_N);
             m_centroid  = GEO::vec3f{transform * GEO::vec4f{m_centroid, 1.0f}};
             m_position0 = GEO::vec3f{transform * GEO::vec4f{m_position0, 1.0f}};
             m_position1 = GEO::vec3f{transform * GEO::vec4f{m_position1, 1.0f}};
             m_scale     = 0.5f * (GEO::distance(m_centroid, m_position0) + GEO::distance(m_centroid, m_position1));
-            m_B         = GEO::vec3f{transform * GEO::vec4f{m_B, 0.0f}};
             m_T         = GEO::vec3f{transform * GEO::vec4f{m_T, 0.0f}};
-            m_N         = GEO::vec3f{transform * GEO::vec4f{m_N, 0.0f}};
+            m_N         = to_geo_vec3f((glm::determinant(linear) < 0.0f) ? -normal : normal);
             m_B         = GEO::normalize(GEO::cross(m_N, m_T));
             m_N         = GEO::normalize(GEO::cross(m_T, m_B));
             m_T         = GEO::normalize(GEO::cross(m_B, m_N));
-            break;
-        }
-
-        case Frame_source::direct_tangent_frame: {
-            const glm::mat4  transform_        = to_glm_mat4(transform);
-            const glm::mat4  normal_transform_ = glm::transpose(glm::adjugate(transform_));
-            const GEO::mat4f normal_transform  = to_geo_mat4f(normal_transform_);
-            m_T     = GEO::vec3f{transform * GEO::vec4f{m_T, 0.0f}};
-            m_B     = GEO::vec3f{transform * GEO::vec4f{m_B, 0.0f}};
-            m_N     = GEO::vec3f{transform * GEO::vec4f{m_N, 0.0f}};
-            m_scale = 0.5f * (GEO::length(m_T) + GEO::length(m_B));
             break;
         }
 
@@ -121,10 +112,6 @@ void Reference_frame::transform_by(const GEO::mat4f& transform)
             return;
         }
     }
-    // TODO Use adjugate as normal_transform
-    //// GEO::mat4 inverse;
-    //// transform.compute_inverse(inve  rse);
-    //// const GEO::mat4 normal_transform = inverse.transpose();
 }
 
 auto Reference_frame::scale() const -> float
