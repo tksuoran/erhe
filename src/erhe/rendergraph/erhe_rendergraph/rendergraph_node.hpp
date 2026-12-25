@@ -71,7 +71,7 @@ public:
 
     [[nodiscard]] auto get_rendergraph () -> Rendergraph&;
     [[nodiscard]] auto get_rendergraph () const -> const Rendergraph&;
-    [[nodiscard]] auto get_debug_label () const -> erhe::utility::Debug_label;
+    [[nodiscard]] auto get_debug_label () const -> const erhe::utility::Debug_label&;
     [[nodiscard]] auto get_size        () const -> std::optional<glm::vec2>;
     // Main thread: the live enabled flag (set_enabled()). A change reaches
     // the render phase at the next Rendergraph::prepare_frame(), which copies

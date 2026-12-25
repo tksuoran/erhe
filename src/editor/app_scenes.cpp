@@ -1,5 +1,6 @@
 #include "app_scenes.hpp"
 #include "renderers/ray_trace_scene.hpp"
+#include "renderers/lightmap_streamer.hpp"
 
 #include "animation/scene_animation.hpp"
 #include "app_context.hpp"
@@ -164,6 +165,9 @@ void App_scenes::notify_scene_source_path_changed(Scene_root& scene_root)
     if (m_context.asset_manager != nullptr) {
         m_context.asset_manager->on_scene_source_path_changed(scene_root);
     }
+    if (m_context.lightmap_streamer != nullptr) {
+        m_context.lightmap_streamer->on_scene_source_path_changed(scene_root);
+    }
 }
 
 auto App_scenes::is_saving(const Scene_root& scene_root) const -> bool
@@ -209,15 +213,10 @@ void App_scenes::flush_draw_lists()
 {
     ERHE_PROFILE_FUNCTION();
 
-    // Copy under m_mutex, flush outside it: flush_draw_lists() takes the
-    // scene root's item_host_mutex, and m_mutex must never be held while
-    // waiting on that (is_host_registered() is called from item-host code).
-    std::vector<std::shared_ptr<Scene_root>> scene_roots;
-    {
-        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-        scene_roots = m_scene_roots;
-    }
-    for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
+    // Main thread, which alone writes the set, so without m_mutex:
+    // flush_draw_lists() takes the scene root's item_host_mutex, and m_mutex
+    // must never be held while waiting on that.
+    for (const std::shared_ptr<Scene_root>& scene_root : get_scene_roots()) {
         scene_root->flush_draw_lists();
     }
 }
@@ -658,31 +657,13 @@ void App_scenes::update_material_sets(erhe::graphics::Command_buffer& command_bu
     // this frame binds (doc/erhe/draw_list_material_set.md D9).
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
 
-    // Copy under m_mutex for the same documented reason flush_draw_lists()
-    // does: the work below takes scene-root locks, and m_mutex must never be
-    // held while waiting on those.
-    std::vector<std::shared_ptr<Scene_root>> scene_roots;
-    {
-        const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-        scene_roots = m_scene_roots;
-    }
-    for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
+    // Without m_mutex, as in flush_draw_lists().
+    for (const std::shared_ptr<Scene_root>& scene_root : get_scene_roots()) {
+        scene_root->sync_library_materials();
+
         // A root without a content library still updates (and so publishes)
         // both sets: its passes bind them like any other root's.
-        const std::shared_ptr<Content_library>& content_library = scene_root->get_content_library();
-        std::span<const std::shared_ptr<erhe::primitive::Material>> material_span{};
-        if (content_library) {
-            material_span = std::span<const std::shared_ptr<erhe::primitive::Material>>{
-                content_library->get_all<erhe::primitive::Material>()
-            };
-        }
-
-        // A root with a draw list carries TWO sets, and the two reconcile the
-        // same library independently: a material normally holds a different
-        // slot in each, and each render path resolves through the set it
-        // binds.
         erhe::scene_renderer::Material_set& forward_set = scene_root->get_material_set();
-        forward_set.sync_library(material_span);
         forward_set.flush_pending();
         if (forward_set.has_gpu()) {
             forward_set.update(command_buffer);
@@ -691,7 +672,6 @@ void App_scenes::update_material_sets(erhe::graphics::Command_buffer& command_bu
         erhe::scene_renderer::Draw_list_scene* draw_list_scene = scene_root->get_draw_list_scene();
         if (draw_list_scene != nullptr) {
             erhe::scene_renderer::Material_set& draw_list_set = draw_list_scene->get_material_set();
-            draw_list_set.sync_library(material_span);
             if (draw_list_set.has_gpu()) {
                 draw_list_set.update(command_buffer);
             }

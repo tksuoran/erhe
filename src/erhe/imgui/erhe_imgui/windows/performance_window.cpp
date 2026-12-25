@@ -361,8 +361,9 @@ void Performance_window::sample_gpu_timers()
 {
     ERHE_PROFILE_FUNCTION();
 
-    const auto all_gpu_timers = erhe::graphics::Gpu_timer::all_gpu_timers();
-    for (auto* timer : all_gpu_timers) {
+    m_gpu_timers.clear();
+    erhe::graphics::Gpu_timer::for_each_gpu_timer([this](erhe::graphics::Gpu_timer& timer) { m_gpu_timers.push_back(&timer); });
+    for (erhe::graphics::Gpu_timer* timer : m_gpu_timers) {
         bool found{false};
         for (auto& plot : m_gpu_timer_plots) {
             if (plot.gpu_timer() == timer) {
@@ -380,9 +381,9 @@ void Performance_window::sample_gpu_timers()
         std::remove_if(
             m_gpu_timer_plots.begin(),
             m_gpu_timer_plots.end(),
-            [&all_gpu_timers](auto& plot) -> bool {
+            [this](auto& plot) -> bool {
                 bool found{false};
-                for (auto* timer : all_gpu_timers) {
+                for (erhe::graphics::Gpu_timer* timer : m_gpu_timers) {
                     if (plot.gpu_timer() == timer) {
                         found = true;
                         break;

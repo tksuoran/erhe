@@ -107,7 +107,7 @@ public:
     // Implements Imgui_window
     void imgui() override;
 
-    // Reconciles the GPU timer plots with Gpu_timer::all_gpu_timers() and
+    // Reconciles the GPU timer plots with the live Gpu_timers and
     // samples them. Call it where no thread creates, destroys or records the
     // timers (the editor: after joining the render phase, before kicking the
     // next one; a single threaded app: once per frame). imgui() never touches
@@ -122,6 +122,7 @@ private:
     std::vector<Gpu_timer_plot> m_gpu_timer_plots;
     std::vector<Cpu_timer_plot> m_cpu_timer_plots;
     std::vector<Plot*>          m_generic_plots;
+    std::vector<erhe::graphics::Gpu_timer*> m_gpu_timers; // sample_gpu_timers() scratch
     bool                        m_pause{false};
 };
 

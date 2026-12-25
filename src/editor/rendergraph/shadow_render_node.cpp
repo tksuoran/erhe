@@ -111,6 +111,7 @@ Shadow_render_node::Shadow_render_node(
     : erhe::rendergraph::Rendergraph_node{rendergraph, "shadow_maps"}
     , m_context            {context}
     , m_scene_view         {scene_view}
+    , m_tint_supported     {is_shadow_tint_supported(graphics_device)}
     , m_configuration_slots{graphics_device.get_number_of_frames_in_flight()}
 {
     ERHE_VERIFY(!m_configuration_slots.empty());
@@ -567,7 +568,8 @@ void Shadow_render_node::prepare()
         (m_context.render_settings->graphics_preset.shadow_technique == Shadow_technique_mode::distance);
     // Likewise the tint maps; the scenes' draw lists take the same value at
     // the preset's change site (App_rendering::handle_graphics_settings_changed()).
-    m_requested_configuration.tint = get_shadow_tint(m_context.render_settings->graphics_preset, *m_context.graphics_device);
+    const Graphics_preset_entry& preset = m_context.render_settings->graphics_preset;
+    m_requested_configuration.tint = preset.shadow_enable && preset.shadow_tint && m_tint_supported;
     const uint64_t      frame_index = m_context.graphics_device->get_frame_index();
     Configuration_slot& slot        = m_configuration_slots[frame_index % m_configuration_slots.size()];
     slot.frame_index   = frame_index;

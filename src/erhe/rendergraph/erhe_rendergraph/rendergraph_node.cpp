@@ -271,7 +271,7 @@ auto Rendergraph_node::get_rendergraph() const -> const Rendergraph&
     return m_rendergraph;
 }
 
-auto Rendergraph_node::get_debug_label() const -> erhe::utility::Debug_label
+auto Rendergraph_node::get_debug_label() const -> const erhe::utility::Debug_label&
 {
     return m_debug_label;
 }

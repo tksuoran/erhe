@@ -398,6 +398,9 @@ public:
     [[nodiscard]] auto get_material_set()       -> erhe::scene_renderer::Material_set&;
     [[nodiscard]] auto get_material_set() const -> const erhe::scene_renderer::Material_set&;
 
+    // Prepare phase: gives both material sets the content library's materials when one was added or removed.
+    void sync_library_materials();
+
     // Enqueue this mesh's current material list (or its release) into the
     // forward set. Called from the mesh hooks, which the Scene_host contract
     // allows to run on a worker thread, so both enqueue rather than apply.
@@ -850,6 +853,7 @@ private:
     // outlives every Scene_root (an Editor member declared before the parts).
     Scene_payload_release*                          m_payload_release{nullptr};
     std::shared_ptr<Content_library>                m_content_library;
+    bool                                            m_library_materials_changed{true}; // set by register_prim() / unregister_prim()
     std::filesystem::path                           m_source_path;
     Scene_source_format                             m_source_format{Scene_source_format::none};
     std::shared_ptr<Prepared_asset>                 m_prepared_asset;

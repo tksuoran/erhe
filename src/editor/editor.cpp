@@ -5386,6 +5386,9 @@ public:
         if (m_lightmap_partitioner) {
             m_lightmap_partitioner->on_scene_closed(scene_root.get());
         }
+        if (m_lightmap_streamer) {
+            m_lightmap_streamer->forget_scene(*scene_root);
+        }
 
         if (m_texture_graph_baker) {
             m_texture_graph_baker->on_close_scene(*scene_root);
