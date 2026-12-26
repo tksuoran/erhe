@@ -60,7 +60,7 @@ This chapter takes you once through the editor, from an empty scene to a saved o
 <!-- picture: start: The editor after its start. -->
 
 The large window on the right is a viewport: it shows the scene through a camera. The scene is called Default Scene. It
-has one light and two cameras, and nothing else. What you see is the grid. Its thick lines are one meter apart,
+has one light and one camera, and nothing else. What you see is the grid. Its thick lines are one meter apart,
 and the numbers count the meters from the center of the scene.
 
 ### 2. Add something to look at
@@ -90,7 +90,7 @@ too.
 <!-- picture: selected: The octahedron is selected. -->
 
 The octahedron now has a yellow outline, and its row in **Scene Hierarchy** is highlighted. Everything that a scene
-contains is called an item: the solids and the floor, but also the light and the cameras.
+contains is called an item: the solids and the floor, but also the light and the camera.
 
 ### 5. Move it
 

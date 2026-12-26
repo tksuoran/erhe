@@ -64,8 +64,6 @@
 using erhe::geometry::to_geo_mat4f;
 using erhe::geometry::transform;
 
-#define ERHE_ENABLE_SECOND_CAMERA 1
-
 namespace editor {
 
 using erhe::scene::Light;
@@ -188,8 +186,8 @@ auto Scene_builder::add_cameras(const Add_cameras_args& args) -> bool
     const float camera_distance  = args.camera_distance;
     const float camera_elevation = args.camera_elevation;
 
-    std::shared_ptr<erhe::scene::Camera> camera_a_node = make_camera(
-        "Camera A",
+    std::shared_ptr<erhe::scene::Camera> camera = make_camera(
+        "Camera",
         vec3{0.0f, camera_elevation, camera_distance},
         vec3{0.0f, 0.25f, 0.0f},
         args.z_near,
@@ -198,46 +196,22 @@ auto Scene_builder::add_cameras(const Add_cameras_args& args) -> bool
         args.shadow_range
     );
 
-#if defined(ERHE_ENABLE_SECOND_CAMERA)
-    std::shared_ptr<erhe::scene::Camera> camera_b_node = make_camera(
-        "Camera B",
-        vec3{-7.0f, 1.0f, 0.0f},
-        vec3{ 0.0f, 0.5f, 0.0f},
-        args.z_near,
-        args.z_far,
-        args.camera_exposure,
-        args.shadow_range
-    );
-#endif
-
     const std::shared_ptr<erhe::scene::Node>& root_node = m_scene_root->get_scene().get_root_node();
     std::vector<std::shared_ptr<Operation>> operations;
-    operations.reserve(3);
+    operations.reserve(2);
     operations.push_back(
         std::make_shared<Item_insert_remove_operation>(
             Item_insert_remove_operation::Parameters{
                 .context = m_context,
-                .item    = camera_a_node,
+                .item    = camera,
                 .parent  = root_node,
                 .mode    = Item_insert_remove_operation::Mode::insert
             }
         )
     );
-#if defined(ERHE_ENABLE_SECOND_CAMERA)
-    operations.push_back(
-        std::make_shared<Item_insert_remove_operation>(
-            Item_insert_remove_operation::Parameters{
-                .context = m_context,
-                .item    = camera_b_node,
-                .parent  = root_node,
-                .mode    = Item_insert_remove_operation::Mode::insert
-            }
-        )
-    );
-#endif
 
     // The default desktop viewport is rendergraph + imgui plumbing tied
-    // to camera_a, not a scene-graph insert. On OpenXR the headset path
+    // to the camera, not a scene-graph insert. On OpenXR the headset path
     // renders the scene, so the desktop viewport is skipped. When the
     // viewport IS created, it goes through
     // Scene_builder_viewport_resources_operation so undo tears down the
@@ -245,14 +219,11 @@ auto Scene_builder::add_cameras(const Add_cameras_args& args) -> bool
     // node together with the camera insertion.
     const bool create_default_viewport = !m_context.OpenXR && m_scene_config.imgui_window_scene_view;
     if (create_default_viewport) {
-        const std::shared_ptr<erhe::scene::Camera>& camera_a = camera_a_node;
-        ERHE_VERIFY(camera_a);
-
         operations.push_back(
             std::make_shared<Scene_builder_viewport_resources_operation>(
                 Scene_builder_viewport_resources_operation::Parameters{
                     .scene_root             = m_scene_root,
-                    .camera                 = camera_a,
+                    .camera                 = camera,
                     .name                   = "Default Viewport",
                     .enable_post_processing = m_enable_post_processing
                 }

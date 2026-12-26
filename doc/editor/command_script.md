@@ -156,7 +156,7 @@ zero-argument; per-invocation args are pushed into the command beforehand via
 | `scene.add_default_scene`     | Runs `commands_default_scene.json` on the active scene (see above). | yes, one step per command |
 | `scene.load_scene`            | Handled directly by `run_startup_script()`: queues loading the scene file at `args.path` (same path as File > Open Scene). | no       |
 | `scene.set_property`          | Handled directly by `run_startup_script()`: sets one registered erhe::property property of the item named `args.item` in the default scene (prims, content-library materials) to `args.value`, given in the property's string form (`erhe_property/property_string.hpp`: `true`/`false`, numbers, space-separated vector components, quaternions as `x y z w`, enumeration labels); omitting `value` resets to the default. `args.expression` instead of `value` drives the property by a formula (`doc/erhe/property_system.md` D22, e.g. `"{Driver/translation.y} * 2"`). Needs a scene (`scene.create` first). | yes (Property_set_operation) |
-| `scene.add_cameras`           | Builds default camera(s) from its `Add_cameras_args` (camera_distance, camera_elevation, camera_exposure, shadow_range) and -- on desktop builds with `imgui_window_scene_view` enabled -- the default `Viewport_scene_view` + `Viewport_window` bound to "Camera A". | partial (camera node insertion is undoable; the viewport / rendergraph plumbing is not) |
+| `scene.add_cameras`           | Builds the default camera from its `Add_cameras_args` (camera_distance, camera_elevation, camera_exposure, shadow_range) and -- on desktop builds with `imgui_window_scene_view` enabled -- the default `Viewport_scene_view` + `Viewport_window` bound to it. | partial (camera node insertion is undoable; the viewport / rendergraph plumbing is not) |
 | `scene.add_room`              | Builds a floor brush from its `Add_room_args` and queues an undoable insert of one floor instance (locked from viewport edit). `args.floor: false` makes it a no-op. | yes      |
 | `scene.add_lights`            | Adds the directional/spot/point lights described by its `Add_lights_args` (each light type split into shadow-casting and non-shadow-casting counts) and sets the light layer's ambient color. | yes (single undo restores ambient + removes all lights) |
 | `scene.add_platonic_solids`   | Adds one instance per platonic-solid brush, packed in a 2D layout.      | yes      |
@@ -280,13 +280,13 @@ If the new command takes per-invocation args:
 
 ## Limitations
 
-- **`scene.add_cameras` undoes the cameras but not the viewport.** The
+- **`scene.add_cameras` undoes the camera but not the viewport.** The
   desktop default `Viewport_scene_view` plus `Viewport_window` are
-  rendergraph and imgui plumbing tied to "Camera A"; they are not scene
+  rendergraph and imgui plumbing tied to the camera; they are not scene
   nodes and do not fit `Item_insert_remove_operation`, so they are
   created as a non-undoable side effect of `scene.add_cameras` after the
   camera-node compound op is queued. Undoing the command removes the
-  camera nodes and leaves the viewport, and re-running the command would
+  camera node and leaves the viewport, and re-running the command would
   create a second viewport on top of the first. Run it once per session.
 - **`Scene_builder::add_cubes` is not undoable**, and its only call site
   is behind an `#if 0` in `operations_window.cpp`. Reviving the button

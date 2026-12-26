@@ -53,7 +53,7 @@ try:
         s = math.sqrt(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2; return [(m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s, (m[1][0] - m[0][1]) / s]
 
     def set_camera(pos, rot):
-        mcp("set_node_transform", {"scene_name": SCENE, "node_name": "Camera A", "translation": pos, "rotation_xyzw": rot})
+        mcp("set_node_transform", {"scene_name": SCENE, "node_name": "Camera", "translation": pos, "rotation_xyzw": rot})
 
     last = [None]
 

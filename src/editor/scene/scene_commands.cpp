@@ -601,9 +601,8 @@ auto Scene_commands::create_new_scene() -> std::shared_ptr<Scene_root>
     );
     reset_scene_settings_groups(scene_root->get_scene_settings(), *m_context.editor_settings);
 
-    // The only scene content: a default camera matching the default scene's
-    // "Camera A" (Scene_builder::make_camera with the Add_cameras_args
-    // defaults). Added before the scene is registered / has a viewport, so no
+    // The only scene content: a default camera matching that of the default
+    // scene (Scene_builder::make_camera with the Add_cameras_args defaults). Added before the scene is registered / has a viewport, so no
     // other part can observe the scene camera-less; not routed through the
     // Operation_stack because the scene creation itself is not undoable.
     std::shared_ptr<erhe::scene::Camera> camera = std::make_shared<erhe::scene::Camera>("Camera");
