@@ -158,10 +158,18 @@ auto parse_vulkan_version_settings(const Vulkan_version_setting_texts& texts) ->
     return settings;
 }
 
-auto choose_vulkan_version(const uint32_t max_api_version, const uint32_t loader_api_version, const uint32_t device_api_version) -> uint32_t
+auto choose_vulkan_version(const uint32_t max_api_version, const uint32_t device_api_version) -> uint32_t
 {
-    const uint32_t version = std::min({max_api_version, loader_api_version, device_api_version});
+    const uint32_t version = std::min(max_api_version, device_api_version);
     return VK_MAKE_API_VERSION(0, VK_API_VERSION_MAJOR(version), VK_API_VERSION_MINOR(version), 0);
+}
+
+auto check_vulkan_loader(const uint32_t loader_api_version) -> std::vector<std::string>
+{
+    if (loader_api_version >= vulkan_version_1_1) {
+        return {};
+    }
+    return { fmt::format("A Vulkan loader of version 1.1 is needed, and it has {}", get_vulkan_version_name(loader_api_version)) };
 }
 
 auto check_vulkan_requirements(

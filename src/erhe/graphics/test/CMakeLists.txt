@@ -229,6 +229,13 @@ if (_gpu_tests_supported)
     # (cmake/functions.cmake); labeled "gpu" so a device-less machine leaves
     # it out (ctest -LE gpu).
     erhe_add_gpu_test(${_gpu_target})
+    if (ERHE_GRAPHICS_API STREQUAL "vulkan")
+        # What the backend does without these features (doc/testing.md "Labels")
+        erhe_add_gpu_test(${_gpu_target}
+            VARIANT     fallbacks
+            ENVIRONMENT "ERHE_VULKAN_DISABLE=descriptorIndexing,synchronization2,pushDescriptor" "ERHE_GPU_TEST_RESULTS_DIR=gpu_test_results_fallbacks"
+        )
+    endif ()
     add_dependencies(erhe_tests ${_gpu_target})
 else ()
     message(STATUS "erhe_graphics_gpu_tests skipped: no Device bring-up path for ERHE_GRAPHICS_API='${ERHE_GRAPHICS_API}' + ERHE_WINDOW_LIBRARY='${ERHE_WINDOW_LIBRARY}' (need vulkan with any window library, or opengl/metal/metal4 with a non-none window library)")

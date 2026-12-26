@@ -63,7 +63,7 @@ struct("Vulkan_config",
             added_in=3,
             default='"1.3"',
             short_desc="Highest Vulkan version to use",
-            long_desc="1.1, 1.2 or 1.3. The version in use is the lowest of this, the loader's and the device's. A lower value shows on a new driver what the program does on an old one. The environment variable ERHE_VULKAN_MAX_API_VERSION overrides it. Change requires restart.",
+            long_desc="1.1, 1.2 or 1.3. The version in use is the lower of this and the device's. A lower value shows on a new driver what the program does on an old one. The environment variable ERHE_VULKAN_MAX_API_VERSION overrides it. Change requires restart.",
             visible=True,
             developer=False
         ),

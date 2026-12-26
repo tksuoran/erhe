@@ -140,8 +140,9 @@ python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
 - With more than one device, the commands that use one need `--device <serial>`
   or `ANDROID_SERIAL`.
 - `run` starts hextiles again (`am start -S`) and succeeds when a line that this
-  start logs under the tag `erhe` matches `--wait`, or with the first such line
-  without `--wait`. It fails when the Vulkan device is refused, the process
+  start logs under the tag `erhe` matches `--wait`. Without `--wait` that is
+  "The graphics device is ready", which `erhe::graphics::Device` logs when
+  nothing can refuse the device any more. It fails when the Vulkan device is refused, the process
   crashes, `main()` returns or the process ends before that, or `--timeout`
   seconds (60) pass. A refusal is printed with its reasons. The log of the
   device is not cleared.
@@ -189,7 +190,10 @@ Hextiles reads plain files, so its files are copied out of the APK.
    `program/` of the internal storage hold the files. `program_files.txt` in
    that directory is the stamp. When it equals the asset, nothing is copied.
    Otherwise the directory is removed and copied again, the stamp first out and
-   last in, so an interrupted copy is repeated at the next start.
+   last in, so an interrupted copy is repeated at the next start. A package
+   without the asset fails the start with a message in logcat: the build with
+   `ERHE_ANDROID_APP=hextiles` defines `ERHE_ANDROID_PACKAGE_HAS_PROGRAM_FILES`
+   for `erhe::file`. The editor is built without it and has no such files.
 
 `program/` is then the resource root, and the internal storage is the user root
 and the working directory (`doc/erhe/file.md` "Program directories"). So what

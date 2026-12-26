@@ -504,9 +504,9 @@ Device_impl::Device_impl(
     }
 
     m_loader_api_version = volkGetInstanceVersion();
-    const uint32_t instance_api_version = choose_vulkan_version(m_version_settings.max_api_version, m_loader_api_version, m_loader_api_version);
-    if (instance_api_version < vulkan_version_1_1) {
-        refuse({}, check_vulkan_requirements(Vulkan_device_support{ .api_version = instance_api_version }, m_version_settings.disabled, c_vertex_feature_policy).missing);
+    std::vector<std::string> loader_reasons = check_vulkan_loader(m_loader_api_version);
+    if (!loader_reasons.empty()) {
+        refuse({}, std::move(loader_reasons));
     }
 
     uint32_t instance_layer_count{0};
@@ -612,7 +612,7 @@ Device_impl::Device_impl(
         .applicationVersion = 0,
         .pEngineName        = "ERHE",
         .engineVersion      = 2025012,
-        .apiVersion         = instance_api_version
+        .apiVersion         = m_version_settings.max_api_version // what erhe is written for, also above the loader's
     };
 
     // Setup vulkan instance extensions
@@ -708,16 +708,12 @@ Device_impl::Device_impl(
     }
 
     // Check extensions which are promoted to core or deprecated
-    if (application_info.apiVersion < VK_API_VERSION_1_1) {
-        check_instance_extension(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME, m_instance_extensions.m_VK_KHR_get_physical_device_properties2);
-    } else {
-        // VK_KHR_get_surface_capabilities2 is surface-dependent (not core in 1.1);
-        // do not assume it in headless mode.
-        if (!headless) {
-            m_instance_extensions.m_VK_KHR_get_surface_capabilities2 = true;
-        }
-        m_instance_extensions.m_VK_KHR_get_physical_device_properties2 = true;
+    // VK_KHR_get_surface_capabilities2 is surface-dependent (not core in 1.1);
+    // do not assume it in headless mode.
+    if (!headless) {
+        m_instance_extensions.m_VK_KHR_get_surface_capabilities2 = true;
     }
+    m_instance_extensions.m_VK_KHR_get_physical_device_properties2 = true;
 
     m_capabilities.m_surface_capabilities2 = m_instance_extensions.m_VK_KHR_get_surface_capabilities2;
 

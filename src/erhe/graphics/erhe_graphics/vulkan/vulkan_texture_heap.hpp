@@ -46,7 +46,7 @@ protected:
     {
     public:
         VkDescriptorSet set          {VK_NULL_HANDLE};
-        uint64_t        frame        {0}; // frame index of last acquisition
+        uint64_t        frame        {0}; // frame index of the last acquisition or bind
         std::size_t     written_count{0}; // slots holding non-fallback descriptors
         bool            is_bound     {false}; // a command buffer has bound it since the last acquisition
     };

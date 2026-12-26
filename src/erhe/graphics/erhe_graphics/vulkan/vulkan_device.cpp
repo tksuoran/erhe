@@ -828,7 +828,7 @@ auto Device_impl::choose_physical_device(
                 m_graphics_config.vulkan.disable_ray_tracing ||
                 is_ray_tracing_blocked_by_capture_layer(physical_device, m_graphics_config.renderdoc_capture_support);
             const float score = get_physical_device_score(
-                physical_device, surface_impl, device_disable_ray_tracing, m_present_timing_use, m_version_settings, m_loader_api_version
+                physical_device, surface_impl, device_disable_ray_tracing, m_present_timing_use, m_version_settings
             );
             if (score > best_score) {
                 best_score      = score;
@@ -854,13 +854,13 @@ auto Device_impl::choose_physical_device(
     m_vulkan_physical_device = selected_device;
     VkPhysicalDeviceProperties selected_properties{};
     vkGetPhysicalDeviceProperties(m_vulkan_physical_device, &selected_properties);
-    m_vulkan_api_version = choose_vulkan_version(m_version_settings.max_api_version, m_loader_api_version, selected_properties.apiVersion);
+    m_vulkan_api_version = choose_vulkan_version(m_version_settings.max_api_version, selected_properties.apiVersion);
     log_context->info(
-        "Vulkan version in use = {} (maximum setting {}, loader {}, device {})",
+        "Vulkan version in use = {} (maximum setting {}, device {}, loader {})",
         get_vulkan_version_name(m_vulkan_api_version),
         get_vulkan_version_name(m_version_settings.max_api_version),
-        get_vulkan_version_name(m_loader_api_version),
-        get_vulkan_version_name(selected_properties.apiVersion)
+        get_vulkan_version_name(selected_properties.apiVersion),
+        get_vulkan_version_name(m_loader_api_version)
     );
     const bool queues_ok = query_device_queue_family_indices(
         m_vulkan_physical_device, surface_impl, &m_graphics_queue_family_index, &m_present_queue_family_index
@@ -905,8 +905,7 @@ auto Device_impl::get_physical_device_score(
     Surface_impl*                  surface_impl,
     const bool                     disable_ray_tracing,
     const Present_timing_use       present_timing_use,
-    const Vulkan_version_settings& version_settings,
-    const uint32_t                 loader_api_version
+    const Vulkan_version_settings& version_settings
 ) -> float
 {
     const bool queues_ok = query_device_queue_family_indices(vulkan_physical_device, surface_impl, nullptr, nullptr);
@@ -933,7 +932,7 @@ auto Device_impl::get_physical_device_score(
 
     Device_extensions device_extensions{};
     const bool headless = (surface_impl == nullptr) || surface_impl->is_headless();
-    const uint32_t api_version = choose_vulkan_version(version_settings.max_api_version, loader_api_version, device_properties.apiVersion);
+    const uint32_t api_version = choose_vulkan_version(version_settings.max_api_version, device_properties.apiVersion);
     const float extension_score = query_device_extensions(
         vulkan_physical_device, device_extensions, nullptr, headless, disable_ray_tracing, present_timing_use, api_version, version_settings.disabled
     );

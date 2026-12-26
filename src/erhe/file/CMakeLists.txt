@@ -32,6 +32,10 @@ if (ERHE_TARGET_OS_ANDROID)
     )
     # SDL_IOFromFile routes asset paths through AAssetManager on Android.
     target_link_libraries(${_target} PRIVATE SDL3::SDL3-static log)
+    if (ERHE_ANDROID_APP STREQUAL "hextiles")
+        # A package without them is damaged (doc/android.md "Program files").
+        target_compile_definitions(${_target} PRIVATE ERHE_ANDROID_PACKAGE_HAS_PROGRAM_FILES)
+    endif ()
 endif ()
 
 erhe_target_settings(${_target} "erhe")

@@ -65,8 +65,11 @@ public:
 
 [[nodiscard]] auto parse_vulkan_version_settings(const Vulkan_version_setting_texts& texts) -> Vulkan_version_settings;
 
-// The lowest of the three as major.minor, without a patch or a variant
-[[nodiscard]] auto choose_vulkan_version(uint32_t max_api_version, uint32_t loader_api_version, uint32_t device_api_version) -> uint32_t;
+// The lower one as major.minor, without a patch or a variant
+[[nodiscard]] auto choose_vulkan_version(uint32_t max_api_version, uint32_t device_api_version) -> uint32_t;
+
+// Why no instance can be made with this loader; empty from version 1.1 on, whatever the version of the device is
+[[nodiscard]] auto check_vulkan_loader(uint32_t loader_api_version) -> std::vector<std::string>;
 
 // What the chosen version, the extensions and the feature query say, with the disabled features taken out.
 class Vulkan_device_support

@@ -12,7 +12,7 @@ each needs, so that "erhe runs on Mali-G52" is one piece of work.
 Build order steps 1 - 5 are built once, as units K1 - K6 of
 [hextiles_android.md](hextiles_android.md) "Steps", lane K, with hextiles as the first program checked.
 What those units do not have stays here: `imageCubeArray`, `demote`, the editor's device run
-(step 6), non-uniform indices ("Open") and the paging. Built: the version choice, the feature
+(step 7), non-uniform indices ("Open") and the paging. Built: the version choice, the feature
 queries and the refusal of a device (K1, `doc/erhe/vulkan_backend.md` "Version and
 requirements"), the heap path with its selection (K2), barriers and submits without
 `synchronization2` (K3), and descriptor sets without push descriptors (K4).
@@ -130,7 +130,15 @@ list renderer and `Material_set`, so they are a separate plan.
 4. **`synchronization2` lowering**: built.
 5. **Clip distance, vertex stores, cube array, demote**. Verify each under
    the profiles layer with the feature off.
-6. **Device run**: a Mali-G52 board or phone; the editor starts, the
+6. **Editor on the sampler array**: the editor under
+   `ERHE_VULKAN_DISABLE=descriptorIndexing` with the validation layer. A set of the
+   sampler array may hold no destroyed texture when it is used (`texture_heap.hpp`),
+   also in a slot that the draw does not index. `Material_set::update()`
+   (`material_set.cpp`, "The heap is repopulated by the record write") resets a heap
+   only when a material changed, so check that a material texture that is replaced or
+   deleted changes a serial before the next frame binds the heap: edit, replace and
+   delete a texture of a material, and close a scene, without a validation message.
+7. **Device run**: a Mali-G52 board or phone; the editor starts, the
    default scene renders, the shader variant browser records the modules,
    and `scripts/shader_analytics.py --core Mali-G52` reports them without
    capability errors.

@@ -33,6 +33,7 @@ PROCESS_START = re.compile(r"Start proc (\d+):" + re.escape(PACKAGE) + r"/")
 APP_TAGS      = ("erhe", "SDL", "AndroidRuntime", "libc")
 REFUSED       = re.compile(r"The Vulkan device is refused, (\d+) reason\(s\)") # vulkan_device_init.cpp
 REASON        = re.compile(r"\]\s+- ")
+DEVICE_READY  = re.compile(r"The graphics device is ready: ") # device.cpp; comes after everything that refuses the device
 
 
 class Tool_error(Exception):
@@ -92,7 +93,7 @@ class Watcher:
     """Decides from the lines of `logcat -v threadtime` how a start went. feed() returns True when it is decided."""
 
     def __init__(self, pattern):
-        self.pattern        = re.compile(pattern) if pattern is not None else None # None: the first line of the log
+        self.pattern        = re.compile(pattern) if pattern is not None else DEVICE_READY
         self.pid            = None
         self.matched        = None
         self.outcome        = None # "matched", "refused", "crashed", "ended"
@@ -144,7 +145,7 @@ class Watcher:
                 self.refusal      = [line]
             elif self.refusal and (len(self.refusal) <= self.reason_count) and REASON.search(message):
                 self.refusal.append(line)
-            if (self.matched is None) and ((self.pattern is None) or self.pattern.search(message)):
+            if (self.matched is None) and self.pattern.search(message):
                 self.matched = line
             # A match inside a refusal waits for the whole list of reasons
             if (self.matched is not None) and ((not self.refusal) or (len(self.refusal) > self.reason_count)):
@@ -413,7 +414,7 @@ def parse_arguments(argv):
     command.set_defaults(function=build)
     commands.add_parser("install", parents=[device_options, build_type]).set_defaults(function=install)
     command = commands.add_parser("run", parents=[device_options])
-    command.add_argument("--wait", help="regular expression for a line of the log; without it, the first line")
+    command.add_argument("--wait", help="regular expression for a line of the log; without it, the one after the graphics device is made")
     command.add_argument("--timeout", type=float, default=60.0, help="seconds to wait (default 60)")
     command.add_argument("--screenshot", help="PNG file of the screen, taken after the wait")
     command.add_argument("--pull-log", help="file for logs/log.txt, taken after the wait (debug build)")

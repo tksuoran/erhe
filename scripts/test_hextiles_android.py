@@ -15,6 +15,7 @@ START   = line(900, "I", "ActivityManager", "Start proc 100:org.erhe.hextiles/u0
 DIED    = line(900, "I", "ActivityManager", "Process org.erhe.hextiles (pid 100) has died: fg TOP")
 MAIN_END = line(100, "V", "SDL", "Finished main function")
 HEADER  = line(100, "F", "erhe", "[15:35:17.861] [C] [erhe.graphics.context] The Vulkan device is refused, 2 reason(s):")
+READY   = line(100, "I", "erhe", "[15:35:17.861] [I] [erhe.graphics.startup] The graphics device is ready: Vulkan 1.1.0")
 REASONS = [line(100, "F", "erhe", f"[15:35:17.861] [C] [erhe.graphics.context]   - reason {i}") for i in (1, 2)]
 
 
@@ -73,8 +74,18 @@ class Watcher_test(unittest.TestCase):
         mine = line(100, "I", "erhe", "hello")
         self.assertEqual(watch("hello", [mine, START]).matched, mine)
 
-    def test_without_a_pattern_the_first_line_of_the_log(self):
-        self.assertEqual(watch(None, [START, line(100, "I", "erhe", "x")]).outcome, "matched")
+    def test_without_a_pattern_the_line_after_the_device_start(self):
+        watcher = watch(None, [START, line(100, "I", "erhe", "x")])
+        self.assertIsNone(watcher.outcome)
+        watcher.feed(READY)
+        self.assertEqual((watcher.outcome, watcher.matched), ("matched", READY))
+
+    def test_without_a_pattern_a_refusal_fails(self):
+        self.assertEqual(watch(None, [START, line(100, "I", "erhe", "x"), HEADER] + REASONS + [MAIN_END]).outcome, "refused")
+
+    def test_the_line_after_the_device_start_is_logged(self):
+        source = (tool.ROOT / "src" / "erhe" / "graphics" / "erhe_graphics" / "device.cpp").read_text(encoding="utf-8")
+        self.assertRegex(source, tool.DEVICE_READY)
 
     def test_refusal(self):
         watcher = watch("refused", [START, HEADER, REASONS[0]])

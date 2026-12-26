@@ -21,6 +21,7 @@ using erhe::graphics::Vulkan_sampler_array_budget;
 using erhe::graphics::Vulkan_sampler_limits;
 using erhe::graphics::Vulkan_version_settings;
 using erhe::graphics::Vulkan_version_setting_texts;
+using erhe::graphics::check_vulkan_loader;
 using erhe::graphics::check_vulkan_requirements;
 using erhe::graphics::choose_sampler_array_budget;
 using erhe::graphics::choose_texture_heap_path;
@@ -72,13 +73,21 @@ auto count_starting_with(const std::vector<std::string>& reasons, const std::str
     return count;
 }
 
-TEST(Vulkan_version, is_the_lowest_of_the_three)
+TEST(Vulkan_version, is_the_lower_of_the_setting_and_the_device)
 {
-    EXPECT_EQ(choose_vulkan_version(vulkan_version_1_3, c_version_1_4_370, c_version_1_4_370), vulkan_version_1_3);
-    EXPECT_EQ(choose_vulkan_version(vulkan_version_1_1, c_version_1_4_370, c_version_1_4_370), vulkan_version_1_1);
-    EXPECT_EQ(choose_vulkan_version(vulkan_version_1_3, c_version_1_4_370, c_version_1_1_191), vulkan_version_1_1);
-    EXPECT_EQ(choose_vulkan_version(vulkan_version_1_3, vulkan_version_1_2, c_version_1_4_370), vulkan_version_1_2);
-    EXPECT_EQ(choose_vulkan_version(vulkan_version_1_3, vulkan_version_1_0, c_version_1_4_370), vulkan_version_1_0);
+    EXPECT_EQ(choose_vulkan_version(vulkan_version_1_3, c_version_1_4_370), vulkan_version_1_3);
+    EXPECT_EQ(choose_vulkan_version(vulkan_version_1_1, c_version_1_4_370), vulkan_version_1_1);
+    EXPECT_EQ(choose_vulkan_version(vulkan_version_1_3, c_version_1_1_191), vulkan_version_1_1);
+    EXPECT_EQ(choose_vulkan_version(vulkan_version_1_3, vulkan_version_1_2), vulkan_version_1_2);
+    EXPECT_EQ(choose_vulkan_version(vulkan_version_1_3, vulkan_version_1_0), vulkan_version_1_0);
+}
+
+TEST(Vulkan_version, loader_is_refused_below_1_1_only)
+{
+    for (const uint32_t version : { vulkan_version_1_1, c_version_1_1_191, vulkan_version_1_2, c_version_1_4_370 }) {
+        EXPECT_TRUE(check_vulkan_loader(version).empty());
+    }
+    EXPECT_EQ(check_vulkan_loader(vulkan_version_1_0), std::vector<std::string>{"A Vulkan loader of version 1.1 is needed, and it has 1.0"});
 }
 
 TEST(Vulkan_version, setting_values)
@@ -154,7 +163,7 @@ TEST(Vulkan_requirements, version_below_1_1_is_the_only_reason)
 TEST(Vulkan_requirements, tablet)
 {
     const Vulkan_device_support tablet{
-        .api_version                                 = choose_vulkan_version(vulkan_version_1_3, c_version_1_4_370, c_version_1_1_191),
+        .api_version                                 = choose_vulkan_version(vulkan_version_1_3, c_version_1_1_191),
         .timeline_semaphore                          = true,
         .create_renderpass2                          = true,
         .shader_sampled_image_array_dynamic_indexing = true

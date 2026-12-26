@@ -81,8 +81,7 @@ and an optional `Vulkan_external_creators` (the OpenXR hook, see
 
 1. The version settings are read ("Version and requirements" below), then
    `volkInitialize()` and instance layer + extension enumeration.
-2. `vkCreateInstance` with the lower of the maximum setting and the loader's
-   version as `apiVersion`. The validation
+2. `vkCreateInstance` with the maximum setting as `apiVersion`. The validation
    layer is enabled only when `Graphics_config::vulkan.vulkan_validation_layers`
    is set and RenderDoc capture is not active.
 3. Physical-device selection (`choose_physical_device`), scored by type and
@@ -102,11 +101,23 @@ and an optional `Vulkan_external_creators` (the OpenXR hook, see
 
 ### Version and requirements
 
-The version in use (`Device_info::vulkan_api_version`) is the lowest of three:
-the setting `vulkan.max_api_version` (`1.1`, `1.2` or `1.3`, the default), the
-loader's version and the device's. The setting is new in version 3 of the
-`vulkan` section, so a file that has it also has `"_version": 3` there. The log has all of them: "Vulkan version in
-use = 1.3 (maximum setting 1.3, loader 1.4, device 1.4)". It decides:
+The version in use (`Device_info::vulkan_api_version`) is the lower of two:
+the setting `vulkan.max_api_version` (`1.1`, `1.2` or `1.3`, the default) and
+the device's version. The setting is new in version 3 of the
+`vulkan` section, so a file that has it also has `"_version": 3` there. The log has them and the loader's version:
+"Vulkan version in use = 1.3 (maximum setting 1.3, device 1.4, loader 1.4)".
+
+The loader's version does not lower it. `VkApplicationInfo::apiVersion` is the
+highest version that the program is designed to use, which is the setting. From
+version 1.1 on, a loader accepts every value there, and lets a device be used with
+a version above its own; its version bounds the commands of the instance alone,
+and the backend calls none that is newer than 1.1. So a device of Vulkan 1.3
+behind the 1.1 loader of an old Android is used as 1.3. A loader of version 1.0
+can refuse the instance (`VK_ERROR_INCOMPATIBLE_DRIVER`) and has no feature
+queries, so it is refused before `vkCreateInstance`, with the reason
+(`check_vulkan_loader()`).
+
+The version in use decides:
 
 - **The structs that are chained.** Vulkan 1.3 has its feature struct, 1.2 the
   one of 1.1 and descriptor indexing. On 1.1 the 16-bit storage, multiview and

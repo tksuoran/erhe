@@ -518,6 +518,13 @@ tests run one at a time, beside the deviceless ones. The GPU tests start after
 both test editors have exited (`DEPENDS`), since an idle editor renders frames
 and slows them down.
 
+A Vulkan tree has `erhe_graphics_gpu_tests` twice. The second entry,
+`erhe_graphics_gpu_tests.fallbacks`, runs the same binary with
+`ERHE_VULKAN_DISABLE=descriptorIndexing,synchronization2,pushDescriptor`, so a
+regression of what the backend does without these features fails a test on a
+driver that has them ([erhe/vulkan_backend.md](erhe/vulkan_backend.md) "Version and
+requirements"). It writes its artifacts to `gpu_test_results_fallbacks/`.
+
 ## Discovery
 
 The trees and suites with one ctest test per case (`ERHE_TESTS_PER_CASE`,

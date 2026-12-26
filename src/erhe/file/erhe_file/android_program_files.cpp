@@ -48,7 +48,12 @@ auto install_android_program_files(const std::filesystem::path& directory, std::
 
     const std::optional<std::string> file_list = read_asset(c_file_list);
     if (!file_list.has_value()) {
+#if defined(ERHE_ANDROID_PACKAGE_HAS_PROGRAM_FILES)
+        out_report = fmt::format("The package has no '{}', so it is damaged: {}", c_file_list, SDL_GetError());
+        return Program_files_result::failed;
+#else
         return Program_files_result::none_in_package;
+#endif
     }
     const std::string_view      text       = file_list.value();
     const std::string_view      version    = text.substr(0, text.find('\n'));

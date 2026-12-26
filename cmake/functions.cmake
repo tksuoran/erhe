@@ -184,7 +184,7 @@ endfunction()
 # ---- Register a test binary that brings up a graphics Device ----
 
 #[==[
-erhe_add_gpu_test(<target>)
+erhe_add_gpu_test(<target> [VARIANT <name> ENVIRONMENT <variable>=<value> ...])
 
 Registers the gtest executable <target> with ctest under the label "gpu"
 (doc/testing.md "Labels" and "Running").
@@ -203,20 +203,38 @@ graphics instance.
 The GPU tests and the tests that drive an editor share the lock "gpu_device",
 one at a time beside the deviceless tests, and the GPU tests come after the
 test editors have exited: an idle editor renders frames and slows them down.
+
+VARIANT registers the same executable once more, as <target>.<name>, with
+these environment variables.
 ]==]
 function(erhe_add_gpu_test target)
+  cmake_parse_arguments(PARSE_ARGV 1 _arg "" "VARIANT" "ENVIRONMENT")
+  set(_name ${target})
+  if (_arg_VARIANT)
+    set(_name "${target}.${_arg_VARIANT}")
+  endif ()
   # Ignored by ctest where the run has no such test.
   set(_editor_stops mcp_server_tests_fixture_mcp_editor_stop mcp_server_tests_fixture_mcp_editor_auth_stop)
   if (ERHE_GPU_TESTS_PER_PROCESS STREQUAL "ON")
     include(GoogleTest)
+    set(_variant_names "")
+    set(_variant_environment "")
+    if (_arg_VARIANT)
+      set(_variant_names TEST_SUFFIX ".${_arg_VARIANT}" TEST_LIST "${_name}_tests")
+      list(JOIN _arg_ENVIRONMENT "\\;" _environment) # one value for the generated script
+      set(_variant_environment ENVIRONMENT "${_environment}")
+    endif ()
     gtest_discover_tests(${target}
+      ${_variant_names}
       DISCOVERY_MODE PRE_TEST
-      PROPERTIES LABELS "gpu" RESOURCE_LOCK "gpu_device"
+      PROPERTIES LABELS "gpu" RESOURCE_LOCK "gpu_device" ${_variant_environment}
     )
   else ()
-    erhe_add_whole_gtest(${target} ${target})
+    erhe_add_whole_gtest(${_name} ${target})
     # erhe_graphics_gpu_tests takes about 7 s on Metal and 20 s on MoltenVK
     # in a Debug build; the bound leaves room for a slow software Vulkan.
-    set_tests_properties(${target} PROPERTIES LABELS "gpu" RESOURCE_LOCK "gpu_device" TIMEOUT 900 DEPENDS "${_editor_stops}")
+    set_tests_properties(${_name} PROPERTIES
+      LABELS "gpu" RESOURCE_LOCK "gpu_device" TIMEOUT 900 DEPENDS "${_editor_stops}" ENVIRONMENT "${_arg_ENVIRONMENT}"
+    )
   endif ()
 endfunction()

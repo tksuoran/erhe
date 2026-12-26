@@ -68,6 +68,8 @@ public:
     // they always have.
     void reset_heap       (Command_buffer& command_buffer);
     // invalid_texture_handle when the heap is full. After an allocate() the next draw needs a bind().
+    // A set of vulkan_sampler_array may hold no destroyed texture when a draw or dispatch uses it, also not in a slot
+    // that the shader does not index: each allocated texture lives until the next reset_heap().
     auto allocate         (const Texture* texture, const Sampler* sample) -> uint64_t;
     auto get_shader_handle(const Texture* texture, const Sampler* sample) -> uint64_t; // bindless ? handle : slot
     auto bind             (Render_command_encoder& encoder) -> std::size_t;

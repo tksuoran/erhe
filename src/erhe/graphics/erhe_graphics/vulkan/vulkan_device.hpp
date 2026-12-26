@@ -700,8 +700,7 @@ private:
         Surface_impl*                  surface_impl,
         bool                           disable_ray_tracing,
         Present_timing_use             present_timing_use,
-        const Vulkan_version_settings& version_settings,
-        uint32_t                       loader_api_version
+        const Vulkan_version_settings& version_settings
     ) -> float;
     [[nodiscard]] static auto query_device_queue_family_indices(
         VkPhysicalDevice vulkan_physical_device,

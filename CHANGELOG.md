@@ -46,8 +46,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::window`: text of 32 bytes or more in one system event arrives as several `Text_event`s; it ended the program before.
 - `erhe::imgui`: a click or a key press that begins and ends within one frame is no longer lost (`doc/erhe/imgui.md` "Presses
   within one frame"). A host of your own calls `update_input_trickling()` right before `ImGui::NewFrame()`.
-- `erhe::graphics`: `Device_info::vulkan_api_version` is the version in use, the lowest of the setting, the loader's and the
-  device's, and shaders are compiled to the SPIR-V version that belongs to it. A Vulkan device that can not be used ends the
+- `erhe::graphics`: `Device_info::vulkan_api_version` is the version in use, the lower of the setting and the device's,
+  and shaders are compiled to the SPIR-V version that belongs to it. A Vulkan device that can not be used ends the
   constructor of `Device` with an exception and every reason in the log, in place of `abort()` at the first one.
 - `erhe::graphics`: on both Vulkan heap paths shaders get the define `ERHE_TEXTURE_HEAP_VULKAN` in place of
   `ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING`.
