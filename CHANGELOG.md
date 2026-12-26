@@ -8,6 +8,16 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ## [Unreleased]
 
+### Programs
+
+#### erhe editor
+
+- Read the manual, with a first session to follow step by step: **Help > Manual**.
+
+#### All programs
+
+- Each archive has a `README.txt` that says how to start the program, where your files are, and where to report a problem.
+
 ### Added
 
 - `erhe::imgui`: `Imgui_settings::strong_font` and `Imgui_renderer::strong_font()`, a heavier weight of the primary font for a program that names one.

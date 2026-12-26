@@ -137,7 +137,9 @@ def gh(*arguments):
 
 def make_notes(tag, version):
     repository = os.environ.get("GITHUB_REPOSITORY", "tksuoran/erhe")
+    source = f"https://github.com/{repository}/blob/{tag}/doc"
     notes = (f"{get_programs_notes(version)}\n\n{START_NOTES}\n"
+             f"Manuals, here without the pictures that the downloads have: [editor]({source}/editor_manual.md), [hextiles]({source}/hextiles_manual.md).\n\n"
              f"Changes of the libraries: [CHANGELOG.md](https://github.com/{repository}/blob/{tag}/CHANGELOG.md).\n")
     if len(notes) > MAX_NOTES:
         raise Release_error(f"the text of the release has {len(notes)} characters, more than GitHub takes ({MAX_NOTES})")

@@ -46,7 +46,8 @@ The OpenGL backend requires OpenGL 4.5 (with Direct State Access) at minimum; 4.
 
 ## Editor
 
-The editor is a sandbox application for 3D scene creation and manipulation.
+The editor is a sandbox application for 3D scene creation and manipulation. Its manual for users is
+[doc/editor_manual.md](doc/editor_manual.md); a downloaded release has it with pictures, under Help > Manual.
 
 ### Scene and Viewport
 

@@ -124,8 +124,8 @@ library (`` `erhe::scene`: ``) and naming the affected types and functions.
   adds its bullet to `CHANGELOG.md` in the same commit.
 - A version's section has a `### Programs` group: what a user of the editor,
   hextiles and bfxr notices, in the user's words, without names of the source.
-  It is written at the release, from the commits since the previous one, and
-  is the text of the release ([building.md](building.md) "Releases").
+  It is written at the release, from the commits since the previous one and from
+  the lines that `[Unreleased]` already has, and is the text of the release ([building.md](building.md) "Releases").
 - A release renames `[Unreleased]` to `[<major>.<minor>.<patch>] - <date>` and
   opens a new empty `[Unreleased]` above it.
 
