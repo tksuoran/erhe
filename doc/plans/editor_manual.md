@@ -140,11 +140,11 @@ inside, from the source and a running editor of the same commit. The page's gene
 E3. A package has it as `doc/manual.html` beside `res/` and `config/` (the place of the hextiles manual), so it can be
 read before the program is started.
 E4. Each archive of the three programs also has `README.txt` in its top directory: plain text of at most 40 lines, one
-source file per program in the repository (`res/<program>/README.txt`, unverified whether `res/` or another directory
-suits the install rules best). It says what the program is, how to start it on this system, that the manual is
+source file per program in the repository, `src/<program>/README.txt` (`res/hextiles/` is installed whole, so a file
+there would be packed twice). It says what the program is, how to start it on this system, that the manual is
 `doc/manual.html` (editor, hextiles) or that there is none yet (bfxr), where the user's files and the log are, and
-where to report a problem. The readme repeats nothing else of the manual. On macOS the top directory of the archive
-is where the bundle is (unverified: the layout of the macOS archive outside the bundle).
+where to report a problem. The readme repeats nothing else of the manual. The top directory of the
+macOS archive holds the bundle, and the readme is beside it.
 E5. Inside the editor, Help > Manual opens the file in the browser of the system, as hextiles does. Help also gets
 Input Bindings, which opens that window. Without the file (a clone) the item is disabled and its tooltip says that a
 download has the manual.
@@ -231,8 +231,8 @@ Each step ends with its own checks only; the whole suites run in step 8.
    editor of the same commit and writes a file under the size limit; with one bold name and one key of the text
    changed by hand it fails and names the line; every step of the first session has a picture. Then the user reads
    the manual.
-5. `README.txt` for the three programs (E4). Check: the three files are ASCII and at most 40 lines; step 6 checks
-   their place.
+5. Done: the three `README.txt` (E4). Step 6 installs them (`DESTINATION "."` beside the licence) and adds them to
+   `PACKAGE_SOURCES` of `scripts/package.py`.
 6. Package and package test (E15, E16). Check on Linux: `scripts/package.py` for the editor and hextiles, then
    `scripts/package_verify.py` on the archives, with `doc/manual.html` and `README.txt` in both and each manual of
    its own program.
@@ -305,7 +305,7 @@ test and workflow, before the run by hand). The user reads the manual after step
 
 ## Unverified
 
-- The points marked unverified in E4, E8, E13 and E17.
+- The points marked unverified in E8, E13 and E17.
 - Every step of the first session (outline, chapter 3) is read from the source: the names of the hotbar slots, how a
   brush is placed from the Asset Browser, which entry saves a scene a user can open again, and whether the physics
   revert returns the default scene to its start.
