@@ -73,6 +73,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
   close event, not two.
+- `erhe_graphics`: `IRender_pipeline_observer`, `Device::add_render_pipeline_observer()` / `remove_render_pipeline_observer()` report the creation of `Base_render_pipeline` variants and the destruction of pipelines; `Base_render_pipeline::create_pipeline_like()` creates the variant of a create info with other shader stages.
+- `erhe_graphics`: `Shader_monitor::add_watch()` / `remove_watch()` call back on a change of source files; a default-constructed `Shader_monitor` takes watches without a device.
+- `erhe_graphics`: `Device::has_persistent_pipeline_data()` is true when device creation loaded persisted pipeline data.
 - `erhe_scene_renderer`: `Shader_variant_queue`, `Shader_variant_queue_entry` and `Shader_variant_need` order the pending specialized shader variant builds by need and choose the builds to start at each frame boundary (`erhe_scene_renderer/shader_variant_queue.hpp`).
 - `erhe_graphics`: `Device::get_build_statistics()` reports the count and summed time of SPIR-V compiles, SPIR-V cache hits, shader objects, render pipelines and compute pipelines since device creation (`Build_statistics`, `erhe_graphics/build_statistics.hpp`).
 - `erhe_scene_renderer`: `Shader_variant_cache::begin_collect()` / `end_collect()` record the distinct keys (`Shader_variant_request`) that the calling thread's `get()` would build, so a caller can build them in parallel and then find them built.

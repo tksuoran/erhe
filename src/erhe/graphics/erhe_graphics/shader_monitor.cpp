@@ -23,6 +23,7 @@
 #include "erhe_file/file.hpp"
 #include "erhe_verify/verify.hpp"
 
+#include <algorithm>
 #include <sstream>
 
 namespace erhe::graphics {
@@ -52,9 +53,11 @@ void Shader_monitor::begin(const bool enabled)
 }
 
 Shader_monitor::Shader_monitor(Device& device)
-    : m_device{device}
+    : m_device{&device}
 {
 }
+
+Shader_monitor::Shader_monitor() = default;
 
 Shader_monitor::~Shader_monitor() noexcept
 {
@@ -77,6 +80,7 @@ void Shader_monitor::set_enabled(const bool enabled)
 void Shader_monitor::add(Shader_stages_create_info create_info, erhe::graphics::Shader_stages* shader_stages)
 {
     ERHE_VERIFY(shader_stages != nullptr);
+    ERHE_VERIFY(m_device != nullptr);
 #if defined(ERHE_OS_ANDROID)
     // Disabled on Android - see Shader_monitor::begin().
     (void)create_info;
@@ -88,7 +92,7 @@ void Shader_monitor::add(Shader_stages_create_info create_info, erhe::graphics::
     for (const auto& shader : create_info.shaders) {
         for (const std::filesystem::path& path : shader.paths) {
             if (erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor::add", path)) {
-                Glsl_file_loader loader{m_device};
+                Glsl_file_loader loader{*m_device};
                 static_cast<void>(loader.read_shader_source_file(path, create_info.extra_include_paths));
                 for (const std::filesystem::path& included_path : loader.get_file_paths()) {
                     if (erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor::add", included_path)) {
@@ -164,12 +168,54 @@ void Shader_monitor::add(
         return;
     }
 
+    ERHE_VERIFY(m_device != nullptr);
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
 
+    get_file(path).reload_entries.emplace(create_info, shader_stages);
+}
+
+auto Shader_monitor::get_file(const std::filesystem::path& path) -> File&
+{
     File& f = m_files[path];
-    f.path      = path;
-    f.last_time = std::filesystem::last_write_time(path);
-    f.reload_entries.emplace(create_info, shader_stages);
+    // A later registration keeps the time: a change not yet handled stays detected.
+    if (f.path.empty()) {
+        std::error_code error_code;
+        f.path      = path;
+        f.last_time = std::filesystem::last_write_time(path, error_code);
+    }
+    return f;
+}
+
+auto Shader_monitor::add_watch(const std::span<const std::filesystem::path> dependency_paths, std::function<void()> callback) -> uint64_t
+{
+#if defined(ERHE_OS_ANDROID)
+    // Disabled on Android - see Shader_monitor::begin().
+    static_cast<void>(dependency_paths);
+    static_cast<void>(callback);
+    return 0;
+#else
+    if (!is_running()) {
+        return 0;
+    }
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    const uint64_t watch_id = m_next_watch_id++;
+    m_watches.emplace(watch_id, std::move(callback));
+    for (const std::filesystem::path& path : dependency_paths) {
+        if (erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor::add_watch", path)) {
+            get_file(path).watch_ids.push_back(watch_id);
+        }
+    }
+    return watch_id;
+#endif
+}
+
+void Shader_monitor::remove_watch(const uint64_t watch_id)
+{
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    m_watches.erase(watch_id);
+    for (auto& [path, file] : m_files) {
+        std::erase(file.watch_ids, watch_id);
+    }
 }
 
 void Shader_monitor::poll_thread()
@@ -196,7 +242,7 @@ void Shader_monitor::poll_thread()
                     continue;
                 }
 
-                if (f.last_time != time) {
+                if ((f.last_time != time) && (std::find(m_reload_list.begin(), m_reload_list.end(), &f) == m_reload_list.end())) {
                     m_reload_list.emplace_back(&f);
                 }
             }
@@ -209,18 +255,21 @@ void Shader_monitor::update_once_per_frame()
 {
     ERHE_PROFILE_FUNCTION();
 
-    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    std::vector<uint64_t> changed_watch_ids; // allocates only when a watched file changed
+    std::unique_lock<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
 
     // Every changed file leaves the source cache before any stages are
     // rebuilt: a rebuild reads all of its sources, changed or not.
-    for (const File* f : m_reload_list) {
-        m_device.get_shader_source_cache().erase(f->path);
+    if (m_device != nullptr) {
+        for (const File* f : m_reload_list) {
+            m_device->get_shader_source_cache().erase(f->path);
+        }
     }
 
     bool any_reloaded = false;
     for (auto* f : m_reload_list) {
         for (auto& entry : f->reload_entries) {
-            Shader_stages_prototype prototype = build_shader_stages(m_device, entry.create_info);
+            Shader_stages_prototype prototype = build_shader_stages(*m_device, entry.create_info);
             if (prototype.is_valid()) {
                 entry.shader_stages->reload(std::move(prototype));
                 any_reloaded = true;
@@ -230,6 +279,7 @@ void Shader_monitor::update_once_per_frame()
                 log_shader_monitor->warn("Shader reload FAIL {}", entry.create_info.get_description());
             }
         }
+        changed_watch_ids.insert(changed_watch_ids.end(), f->watch_ids.begin(), f->watch_ids.end());
         std::error_code error_code;
         const auto last_time = std::filesystem::last_write_time(f->path, error_code);
         if (!error_code) {
@@ -246,7 +296,22 @@ void Shader_monitor::update_once_per_frame()
     // pipeline cache on clear(); this mirrors that for monitor-driven
     // hot-reloads.)
     if (any_reloaded) {
-        m_device.clear_render_pipeline_cache();
+        m_device->clear_render_pipeline_cache();
+    }
+
+    // A watch of several changed files is called once. Callbacks run without
+    // m_mutex, so they may add and remove watches.
+    std::sort(changed_watch_ids.begin(), changed_watch_ids.end());
+    changed_watch_ids.erase(std::unique(changed_watch_ids.begin(), changed_watch_ids.end()), changed_watch_ids.end());
+    for (const uint64_t watch_id : changed_watch_ids) {
+        const std::map<uint64_t, std::function<void()>>::const_iterator i = m_watches.find(watch_id);
+        if (i == m_watches.end()) {
+            continue;
+        }
+        const std::function<void()> callback = i->second;
+        lock.unlock();
+        callback();
+        lock.lock();
     }
 }
 

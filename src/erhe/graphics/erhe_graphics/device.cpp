@@ -335,6 +335,61 @@ void Device::clear_render_pipeline_cache()
 {
     m_impl->clear_render_pipeline_cache();
 }
+void Device::add_render_pipeline_observer(IRender_pipeline_observer& observer)
+{
+    const std::lock_guard<std::mutex> lock{m_render_pipeline_observer_mutex};
+    m_render_pipeline_observers.push_back(&observer);
+}
+void Device::remove_render_pipeline_observer(IRender_pipeline_observer& observer)
+{
+    std::unique_lock<std::mutex> lock{m_render_pipeline_observer_mutex};
+    std::erase(m_render_pipeline_observers, &observer);
+    m_render_pipeline_notification_done.wait(lock, [this]() { return m_render_pipeline_notification_count == 0; });
+}
+// Observers are called without the mutex: one may wait for a thread that is
+// creating a pipeline, and so notifying.
+auto Device::begin_render_pipeline_notification() -> std::vector<IRender_pipeline_observer*>
+{
+    const std::lock_guard<std::mutex> lock{m_render_pipeline_observer_mutex};
+    if (!m_render_pipeline_observers.empty()) {
+        ++m_render_pipeline_notification_count;
+    }
+    return m_render_pipeline_observers;
+}
+void Device::end_render_pipeline_notification()
+{
+    {
+        const std::lock_guard<std::mutex> lock{m_render_pipeline_observer_mutex};
+        --m_render_pipeline_notification_count;
+    }
+    m_render_pipeline_notification_done.notify_all();
+}
+void Device::notify_render_pipeline_created(Base_render_pipeline& base, const Render_pipeline_create_info& create_info)
+{
+    const std::vector<IRender_pipeline_observer*> observers = begin_render_pipeline_notification();
+    if (observers.empty()) {
+        return;
+    }
+    for (IRender_pipeline_observer* observer : observers) {
+        observer->on_render_pipeline_created(base, create_info);
+    }
+    end_render_pipeline_notification();
+}
+void Device::notify_base_render_pipeline_destroyed(Base_render_pipeline& base)
+{
+    const std::vector<IRender_pipeline_observer*> observers = begin_render_pipeline_notification();
+    if (observers.empty()) {
+        return;
+    }
+    for (IRender_pipeline_observer* observer : observers) {
+        observer->on_base_render_pipeline_destroyed(base);
+    }
+    end_render_pipeline_notification();
+}
+auto Device::has_persistent_pipeline_data() const -> bool
+{
+    return m_impl->has_persistent_pipeline_data();
+}
 void Device::warmup_render_pipeline(const Render_pipeline_create_info& create_info)
 {
     // Construct + immediately destruct. The driver-level pipeline cache

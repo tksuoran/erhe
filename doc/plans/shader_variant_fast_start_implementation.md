@@ -58,15 +58,6 @@ generic shader equals its specialized variant and the image checks pass
 by construction. The editor's default path stays `specialized_only` until
 step 19.
 
-7. **Graphics hooks.** (a) `IRender_pipeline_observer`, the device's
-   observer list, `Base_render_pipeline::create_pipeline_like()` (D12.1,
-   D12.3). (b) `Shader_monitor::add_watch()` (D14.2) and
-   `Device::has_persistent_pipeline_data()` (D16.5). Verify:
-   `erhe_graphics_gpu_tests --gtest_filter=Render_pipeline_observer.*`
-   (a created variant is observed once; `create_pipeline_like()` returns
-   the object `get_pipeline_for()` then finds) and
-   `erhe_graphics_tests --gtest_filter=Shader_monitor_watch.*`.
-   Model: sonnet.
 8. **The cache's two paths.** D8, D9, D11 (pace input taken, rule of
    D11.4 behind a switch), D12.2 - D12.4, D13, D18, D19.1, D19.3. Touches
    `shader_variant_cache.{hpp,cpp}`, new `shader_variant_build.cpp`.

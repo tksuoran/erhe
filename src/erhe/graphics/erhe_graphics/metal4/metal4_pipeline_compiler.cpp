@@ -293,6 +293,11 @@ auto Pipeline_compiler::new_compute_pipeline_from_source(
     return pipeline;
 }
 
+auto Pipeline_compiler::has_loaded_archive() const -> bool
+{
+    return m_archive != nullptr; // written by the constructor only
+}
+
 void Pipeline_compiler::log_startup_summary()
 {
     const std::lock_guard<std::mutex> lock{m_statistics_mutex};

@@ -824,7 +824,9 @@ writer; its thread writes 1 s after the last one, or 5 s after the first one
 the file may lack, and the device's destruction writes what is pending. The
 writes do not depend on an orderly exit, which the Quest, where the system
 ends the process, does not have. A cache of the size of the file is not
-written: every pipeline came from it. The
+written: every pipeline came from it.
+`Device::has_persistent_pipeline_data()` is true when the cache was created
+from a file's data. The
 file name and the `VkPipelineCacheHeaderVersionOne` check in
 `read_pipeline_cache_file` keep the data of one device + driver build apart
 from every other, so a machine with several Vulkan devices keeps one file

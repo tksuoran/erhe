@@ -373,6 +373,11 @@ void Device_impl::destroy_instance()
     volkFinalize();
 }
 
+auto Device_impl::has_persistent_pipeline_data() const -> bool
+{
+    return m_pipeline_cache_loaded;
+}
+
 auto Device_impl::get_pipeline_cache() const -> VkPipelineCache
 {
     return m_pipeline_cache;

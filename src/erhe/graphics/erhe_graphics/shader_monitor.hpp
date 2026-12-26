@@ -4,9 +4,15 @@
 #include "erhe_profile/profile.hpp"
 
 #include <condition_variable>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <map>
 #include <mutex>
 #include <set>
+#include <span>
 #include <thread>
+#include <vector>
 
 namespace erhe::graphics {
 
@@ -17,6 +23,8 @@ class Shader_monitor
 {
 public:
     explicit Shader_monitor(Device& device);
+    // Watches only (add_watch()): without a device no stages can be added.
+    Shader_monitor();
     ~Shader_monitor() noexcept;
 
     void begin(bool enabled = true);
@@ -39,6 +47,14 @@ public:
     // not attempt to reload() the freed object on the next file change.
     void remove(Reloadable_shader_stages& reloadable_shader_stages);
     void remove(Shader_stages* shader_stages);
+
+    // update_once_per_frame() calls callback once when one of the files has
+    // changed, and rebuilds nothing for it. Returns the id for remove_watch(),
+    // 0 while the monitor is not running (nothing is registered).
+    [[nodiscard]] auto add_watch(std::span<const std::filesystem::path> dependency_paths, std::function<void()> callback) -> uint64_t;
+
+    // Call on the thread that calls update_once_per_frame().
+    void remove_watch(uint64_t watch_id);
 
 private:
     void set_run(bool value)
@@ -93,15 +109,21 @@ private:
         std::filesystem::file_time_type        last_time;
         std::filesystem::path                  path;
         std::set<Reload_entry, Compare_object> reload_entries;
+        std::vector<uint64_t>                  watch_ids;
     };
 
-    Device&                               m_device;
+    // The File of path, its change time taken when it is first watched. m_mutex held.
+    [[nodiscard]] auto get_file(const std::filesystem::path& path) -> File&;
+
+    Device*                               m_device{nullptr};
     bool                                  m_run{false}; // m_mutex
     std::condition_variable_any           m_run_changed;
     std::map<std::filesystem::path, File> m_files;
     ERHE_PROFILE_MUTEX(std::mutex,        m_mutex);
     std::thread                           m_poll_filesystem_thread;
     std::vector<File*>                    m_reload_list;
+    std::map<uint64_t, std::function<void()>> m_watches;     // m_mutex
+    uint64_t                              m_next_watch_id{1}; // m_mutex
 };
 
 } // namespace erhe::graphics

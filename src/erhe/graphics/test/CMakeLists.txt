@@ -14,6 +14,7 @@ add_executable(${_deviceless_target}
     test_zstd_codec.cpp
     test_present_calibration_cache.cpp
     test_present_calibration_runner.cpp
+    test_shader_monitor_watch.cpp
     test_shader_resource_size.cpp
     test_texture_properties.cpp
 )

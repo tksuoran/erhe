@@ -8,6 +8,7 @@
 #include "erhe_utility/debug_label.hpp"
 
 #include <array>
+#include <condition_variable>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -83,7 +84,9 @@ class Blit_command_encoder;
 class Command_buffer;
 class Command_encoder;
 class Compute_command_encoder;
+class Base_render_pipeline;
 class Device;
+class IRender_pipeline_observer;
 class Render_command_encoder;
 class Render_pass;
 class Render_pipeline;
@@ -753,6 +756,15 @@ public:
     // valid.
     void clear_render_pipeline_cache();
 
+    // Observers of Base_render_pipeline variant creation and destruction. Any
+    // thread; not from inside an observer call. remove returns after the calls
+    // already running on other threads have finished.
+    void add_render_pipeline_observer   (IRender_pipeline_observer& observer);
+    void remove_render_pipeline_observer(IRender_pipeline_observer& observer);
+
+    // True when init loaded pipelines persisted by an earlier run.
+    [[nodiscard]] auto has_persistent_pipeline_data() const -> bool;
+
     // Init-time prewarm. Constructs a Render_pipeline from the supplied
     // create_info and discards it; on Vulkan the resulting binary is
     // retained in the driver-level VkPipelineCache (m_pipeline_cache,
@@ -1108,6 +1120,18 @@ private:
     // and <map>, into every translation unit that includes device.hpp.
     // Declared before m_impl, which builds shaders and pipelines.
     Build_statistics_accumulator m_build_statistics;
+
+    // Declared before m_impl: its pipelines notify on destruction.
+    friend class Base_render_pipeline;
+    void notify_render_pipeline_created       (Base_render_pipeline& base, const Render_pipeline_create_info& create_info);
+    void notify_base_render_pipeline_destroyed(Base_render_pipeline& base);
+    [[nodiscard]] auto begin_render_pipeline_notification() -> std::vector<IRender_pipeline_observer*>;
+    void end_render_pipeline_notification();
+
+    std::mutex                              m_render_pipeline_observer_mutex;
+    std::condition_variable                 m_render_pipeline_notification_done;
+    std::vector<IRender_pipeline_observer*> m_render_pipeline_observers;
+    std::size_t                             m_render_pipeline_notification_count{0};
     // Declared before m_impl: the backend's init feeds the resolver (the
     // window's display mode) and the resolver applies to the recorder.
     std::unique_ptr<erhe::frame_pacing::Frame_time_recorder> m_frame_time_recorder;

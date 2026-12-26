@@ -58,6 +58,7 @@ public:
     // Runs the completion handlers stamped with a frame <= last_frame.
     void               run_completion_handlers(uint64_t last_frame = std::numeric_limits<uint64_t>::max());
     void               clear_render_pipeline_cache();
+    [[nodiscard]] auto has_persistent_pipeline_data() const -> bool;
     [[nodiscard]] auto recreate_surface_for_new_window() -> bool;
     [[nodiscard]] auto is_in_swapchain_frame() const -> bool;
 

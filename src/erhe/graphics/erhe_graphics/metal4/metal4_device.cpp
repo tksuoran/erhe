@@ -1945,6 +1945,11 @@ auto Device_impl::choose_depth_stencil_format(const unsigned int sort_flags, con
     return erhe::dataformat::Format::format_d32_sfloat;
 }
 
+auto Device_impl::has_persistent_pipeline_data() const -> bool
+{
+    return m_pipeline_compiler->has_loaded_archive();
+}
+
 auto Device_impl::get_shader_monitor() -> Shader_monitor&
 {
     return m_shader_monitor;

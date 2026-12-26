@@ -519,7 +519,8 @@ pipeline the compiler creates. Every creation passes `MTL4::CompilerTaskOptions`
 whose `lookupArchives` holds the archive loaded at device creation, so a
 pipeline the archive holds is not compiled again; such a pipeline is still
 captured (one created by `MTL4::Archive::newRenderPipelineState` directly is
-not, measured). `~Device_impl` serializes the capture with
+not, measured). `Device::has_persistent_pipeline_data()` is true when device
+creation opened an archive. `~Device_impl` serializes the capture with
 `serializeAsArchiveAndFlushToURL`. The archive therefore holds the pipelines
 of the last run: pipelines only an earlier run used are dropped.
 

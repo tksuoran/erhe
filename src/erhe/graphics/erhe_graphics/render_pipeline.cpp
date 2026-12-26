@@ -1,4 +1,5 @@
 #include "erhe_graphics/render_pipeline.hpp"
+#include "erhe_graphics/device.hpp"
 #include "erhe_graphics/render_pass.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/surface.hpp"
@@ -194,25 +195,35 @@ Base_render_pipeline::Base_render_pipeline(Device& device, const Base_render_pip
 {
 }
 
-Base_render_pipeline::~Base_render_pipeline() noexcept = default;
+Base_render_pipeline::~Base_render_pipeline() noexcept
+{
+    notify_destroyed();
+}
 
 Base_render_pipeline::Base_render_pipeline(Base_render_pipeline&& other) noexcept
-    : data      {std::move(other.data)}
-    , m_device  {other.m_device}
-    , m_variants{std::move(other.m_variants)}
 {
-    other.m_device = nullptr;
+    *this = std::move(other);
 }
 
 auto Base_render_pipeline::operator=(Base_render_pipeline&& other) noexcept -> Base_render_pipeline&
 {
     if (this != &other) {
+        // Observers know a pipeline by address: both addresses lose their variants.
+        notify_destroyed();
+        other.notify_destroyed();
         data       = std::move(other.data);
         m_device   = other.m_device;
         m_variants = std::move(other.m_variants);
         other.m_device = nullptr;
     }
     return *this;
+}
+
+void Base_render_pipeline::notify_destroyed() noexcept
+{
+    if (m_device != nullptr) {
+        m_device->notify_base_render_pipeline_destroyed(*this);
+    }
 }
 
 namespace {
@@ -386,9 +397,34 @@ auto Base_render_pipeline::create_variant(const uint64_t hash, const Render_pipe
         return nullptr;
     }
 
-    std::lock_guard<std::mutex> lock{m_mutex};
-    const std::pair<std::unordered_map<uint64_t, std::unique_ptr<Render_pipeline>>::iterator, bool> result = m_variants.emplace(hash, std::move(pipeline));
-    return result.first->second.get();
+    Render_pipeline* stored  {nullptr};
+    bool             inserted{false};
+    {
+        std::lock_guard<std::mutex> lock{m_mutex};
+        const std::pair<std::unordered_map<uint64_t, std::unique_ptr<Render_pipeline>>::iterator, bool> result = m_variants.emplace(hash, std::move(pipeline));
+        stored   = result.first->second.get();
+        inserted = result.second;
+    }
+    // Outside m_mutex: an observer may create pipelines of this base.
+    if (inserted) {
+        m_device->notify_render_pipeline_created(*this, stored->get_create_info());
+    }
+    return stored;
+}
+
+auto Base_render_pipeline::create_pipeline_like(
+    const Render_pipeline_create_info& create_info,
+    const Shader_stages* const         shader_stages
+) -> Render_pipeline*
+{
+    if (m_device == nullptr) {
+        return nullptr;
+    }
+    Render_pipeline_create_info ci{create_info};
+    ci.shader_stages = shader_stages;
+    const uint64_t hash = ci.get_hash();
+    Render_pipeline* const existing = find_variant(hash);
+    return (existing != nullptr) ? existing : create_variant(hash, ci);
 }
 
 auto Base_render_pipeline::find_pipeline_for(

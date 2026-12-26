@@ -19,6 +19,7 @@
 #include <array>
 #include <vector>
 #include <memory>
+#include <mutex>
 #include <string_view>
 #include <thread>
 
@@ -187,6 +188,106 @@ TEST_F(Base_render_pipeline_variants, a_reload_of_the_stages_leaves_the_old_vari
     ASSERT_NE(after, nullptr);
     EXPECT_NE(after, before);
     EXPECT_EQ(find(Front_face_flip::disabled), after);
+}
+
+class Recording_pipeline_observer : public IRender_pipeline_observer
+{
+public:
+    void on_render_pipeline_created(Base_render_pipeline& base, const Render_pipeline_create_info& create_info) override
+    {
+        const std::lock_guard<std::mutex> lock{mutex};
+        created_base  = &base;
+        create_infos.push_back(create_info);
+    }
+    void on_base_render_pipeline_destroyed(Base_render_pipeline& base) override
+    {
+        const std::lock_guard<std::mutex> lock{mutex};
+        destroyed.push_back(&base);
+    }
+
+    std::mutex                               mutex;
+    Base_render_pipeline*                    created_base{nullptr};
+    std::vector<Render_pipeline_create_info> create_infos;
+    std::vector<Base_render_pipeline*>       destroyed;
+};
+
+class Render_pipeline_observer : public Base_render_pipeline_variants
+{
+public:
+    void SetUp() override
+    {
+        Base_render_pipeline_variants::SetUp();
+        device().add_render_pipeline_observer(m_observer);
+    }
+
+    void TearDown() override
+    {
+        device().remove_render_pipeline_observer(m_observer);
+        Base_render_pipeline_variants::TearDown();
+    }
+
+    Recording_pipeline_observer m_observer;
+};
+
+TEST_F(Render_pipeline_observer, a_created_variant_is_observed_once)
+{
+    Render_pipeline* const created = get(Front_face_flip::disabled);
+    ASSERT_NE(created, nullptr);
+    EXPECT_EQ(get(Front_face_flip::disabled), created);
+    EXPECT_EQ(find(Front_face_flip::disabled), created);
+    ASSERT_EQ(m_observer.create_infos.size(), 1u);
+    EXPECT_EQ(m_observer.created_base, m_base.get());
+    EXPECT_EQ(m_observer.create_infos.front().shader_stages, m_shader_stages.get());
+
+    std::array<Render_pipeline*, 2> results{nullptr, nullptr};
+    {
+        std::thread t0{[&]() { results[0] = get(Front_face_flip::enabled); }};
+        std::thread t1{[&]() { results[1] = get(Front_face_flip::enabled); }};
+        t0.join();
+        t1.join();
+    }
+    EXPECT_EQ(m_observer.create_infos.size(), 2u);
+}
+
+TEST_F(Render_pipeline_observer, create_pipeline_like_returns_the_variant_get_pipeline_for_finds)
+{
+    ASSERT_TRUE(m_reload_prototype->is_valid());
+    Shader_stages other_stages{device(), std::move(*m_reload_prototype)};
+
+    // A state a draw can ask for: every override of the descriptor overload that changes it.
+    const auto get_drawn = [this](const Shader_stages* stages) -> Render_pipeline* {
+        return m_base->get_pipeline_for(
+            m_descriptor, &Color_blend_state::color_blend_disabled, stages, m_vertex_input.get(), m_vertex_format.get(),
+            true, true
+        );
+    };
+    ASSERT_NE(get_drawn(m_shader_stages.get()), nullptr);
+    ASSERT_EQ(m_observer.create_infos.size(), 1u);
+    const Render_pipeline_create_info use = m_observer.create_infos.front();
+
+    Render_pipeline* const like = m_base->create_pipeline_like(use, &other_stages);
+    ASSERT_NE(like, nullptr);
+    EXPECT_EQ(like->get_create_info().shader_stages, &other_stages);
+    EXPECT_EQ(m_observer.create_infos.size(), 2u);
+    EXPECT_EQ(get_drawn(&other_stages), like);
+    EXPECT_EQ(m_base->create_pipeline_like(use, &other_stages), like);
+    EXPECT_EQ(m_observer.create_infos.size(), 2u);
+}
+
+TEST_F(Render_pipeline_observer, a_destroyed_pipeline_is_observed_and_a_removed_observer_hears_nothing)
+{
+    ASSERT_NE(get(Front_face_flip::disabled), nullptr);
+    Base_render_pipeline* const address = m_base.get();
+    m_base.reset();
+    ASSERT_EQ(m_observer.destroyed.size(), 1u);
+    EXPECT_EQ(m_observer.destroyed.front(), address);
+
+    device().remove_render_pipeline_observer(m_observer);
+    {
+        Base_render_pipeline_create_info create_info;
+        Base_render_pipeline unobserved{device(), create_info};
+    }
+    EXPECT_EQ(m_observer.destroyed.size(), 1u);
 }
 
 } // namespace erhe::graphics::test

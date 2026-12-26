@@ -2697,6 +2697,7 @@ Device_impl::Device_impl(
         } else {
             log_context->info("Pipeline cache {}: {} bytes of initial data", m_pipeline_cache_path.string(), pipeline_cache_create_info.initialDataSize);
             m_pipeline_cache_file_size = pipeline_cache_create_info.initialDataSize;
+            m_pipeline_cache_loaded    = pipeline_cache_create_info.initialDataSize != 0;
             m_pipeline_cache_writer    = std::make_unique<Pipeline_cache_writer>([this]() { write_pipeline_cache(); }, Pipeline_cache_writer::Delays{});
         }
     }

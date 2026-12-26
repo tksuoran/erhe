@@ -137,6 +137,22 @@ private:
     std::unique_ptr<Render_pipeline_impl> m_impl;
 };
 
+class Base_render_pipeline;
+
+// Registered with Device::add_render_pipeline_observer(). Creation-time calls
+// only, on the thread that creates or destroys; a draw calls nothing.
+class IRender_pipeline_observer
+{
+public:
+    virtual ~IRender_pipeline_observer() noexcept = default;
+
+    // Once per variant stored in base. create_info is valid during the call.
+    virtual void on_render_pipeline_created(Base_render_pipeline& base, const Render_pipeline_create_info& create_info) = 0;
+
+    // base and its variants are about to go (destruction, or a move from / onto it).
+    virtual void on_base_render_pipeline_destroyed(Base_render_pipeline& base) = 0;
+};
+
 // Base_render_pipeline: stores pipeline state without format info.
 // Creates the actual Render_pipeline on first use, reading format info
 // from the active render pass. Caches variants for different formats.
@@ -197,12 +213,22 @@ public:
         Front_face_flip                        front_face_flip
     ) -> Render_pipeline*;
 
+    // The variant of create_info with shader_stages in place of its stages: the
+    // object get_pipeline_for() finds for the same arguments, created when
+    // missing. Any thread.
+    [[nodiscard]] auto create_pipeline_like(
+        const Render_pipeline_create_info& create_info,
+        const Shader_stages*               shader_stages
+    ) -> Render_pipeline*;
+
     [[nodiscard]] auto get_create_info() const -> const Base_render_pipeline_create_info&;
 
     // Direct access to the create info for reading topology etc.
     Base_render_pipeline_create_info data;
 
 private:
+    void notify_destroyed() noexcept;
+
     [[nodiscard]] auto find_variant   (uint64_t hash) const -> Render_pipeline*;
     [[nodiscard]] auto create_variant (uint64_t hash, const Render_pipeline_create_info& create_info) -> Render_pipeline*;
     [[nodiscard]] auto hash_format_key(
