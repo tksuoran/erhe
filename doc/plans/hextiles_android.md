@@ -497,7 +497,7 @@ and 2. Lanes K, P and T do not share files and can run two at a time in worktree
 follows K and D2; U follows T and D1.
 
 A unit that is done leaves its table. Done: P1, P2, P3 (`doc/android.md` "The application",
-"Hextiles package"), K1 - K6, R1
+"Hextiles package"), K1 - K6, R1, K7 but for the tablet
 (`doc/erhe/vulkan_backend.md` "Version and requirements", "Texture heap", "Without
 synchronization2", "Without push descriptors", `doc/erhe/imgui.md` "Clipping",
 `doc/erhe/graphics.md` "Storage blocks in vertex shaders"), T1 - T5
@@ -519,7 +519,7 @@ Lane K: Vulkan at the floor
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| K7 | The floor gate: `floor` on KosmicKrisp and on lavapipe in CI; the index buffer sized by the view; the tablet profile with `minUniformBufferOffsetAlignment` 64, which KosmicKrisp needs (`doc/reference/tb328xu_vulkan.md`). The zoom group has four known failures (F10 of `hextiles_features.md`) with and without `floor`; validation in a verify group needs a prepared `--cwd`; the frame time of a pinch on the tablet, and why Host Game takes over 2 s to open there | `scripts/hextiles_verify.py`, `.github/workflows/build.yml:371-500`, `tile_renderer.cpp:49-54` | `verify --only-zoom --only-tileset --only-game` under `floor`, validation clean; then on the tablet: the menu, a game against a bot, a screenshot pulled by P3 | K2 - K6, P3 |
+| K7 | The tablet part of the floor gate; the desktop and CI part is done (`doc/testing.md` "The Vulkan floor"; the CI step has not run yet). The frame time of a pinch there, from the first zoom to zoom 1, where the index buffer grows; the time that Host Game takes to open in a release build (a debug build generates the map with noise functions that are not optimized: 494 ms on the Mac, 12 ms in Release) | - | on the tablet: a game against a bot to its end, no error in the log | P3 |
 
 Lane T: touch input (independent of D1)
 
