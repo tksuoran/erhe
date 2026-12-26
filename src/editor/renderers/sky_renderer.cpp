@@ -38,6 +38,7 @@
 #include "erhe_scene_renderer/camera_buffer.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
+#include "erhe_scene_renderer/startup_builds.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
@@ -73,7 +74,8 @@ Sky_renderer::Sky_renderer(
     erhe::graphics::Command_buffer&          init_command_buffer,
     App_context&                             context,
     erhe::scene_renderer::Program_interface& program_interface,
-    const int                                view_count
+    const int                                view_count,
+    erhe::task::Parallel_batch&              startup_builds
 )
     : m_context          {context}
     , m_graphics_device  {graphics_device}
@@ -85,6 +87,7 @@ Sky_renderer::Sky_renderer(
 {
     static_cast<void>(init_command_buffer);
     static_cast<void>(view_count);
+    static_cast<void>(startup_builds);
 
 #if defined(ERHE_GRAPHICS_API_VULKAN) || defined(ERHE_GRAPHICS_API_OPENGL) || defined(ERHE_GRAPHICS_API_METAL)
     using namespace erhe::graphics;
@@ -226,30 +229,37 @@ Sky_renderer::Sky_renderer(
 
     // Compute shaders. LUT dimensions are compile-time constants in the GLSL;
     // the storage images come from the bind group layout.
-    m_transmittance_compute = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "sky_transmittance_lut",
             .shaders             = { { Shader_type::compute_shader, editor_shaders / "sky_transmittance_lut.comp" } },
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = m_transmittance_layout.get()
-        }
+        },
+        m_transmittance_compute,
+        m_transmittance_pipeline
     );
-    m_multiscatter_compute = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "sky_multiscatter_lut",
             .shaders             = { { Shader_type::compute_shader, editor_shaders / "sky_multiscatter_lut.comp" } },
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = m_multiscatter_layout.get()
-        }
+        },
+        m_multiscatter_compute,
+        m_multiscatter_pipeline
     );
 
     // Atmosphere graphics shader (fullscreen pass; reads the camera UBO).
     static const Fragment_outputs s_fragment_outputs{
         Fragment_output{ .name = "out_color", .type = Glsl_type::float_vec4, .location = 0 }
     };
-    m_atmosphere_shader = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_shader_stages_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "sky_atmosphere",
@@ -266,28 +276,8 @@ Sky_renderer::Sky_renderer(
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = m_atmosphere_layout.get(),
             .view_count          = static_cast<uint32_t>(m_view_count)
-        }
-    );
-
-    graphics_device.get_shader_monitor().add(*m_transmittance_compute);
-    graphics_device.get_shader_monitor().add(*m_multiscatter_compute);
-    graphics_device.get_shader_monitor().add(*m_atmosphere_shader);
-
-    m_transmittance_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "sky_transmittance_lut",
-            .shader_stages     = &m_transmittance_compute->shader_stages,
-            .bind_group_layout = m_transmittance_layout.get()
-        }
-    );
-    m_multiscatter_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "sky_multiscatter_lut",
-            .shader_stages     = &m_multiscatter_compute->shader_stages,
-            .bind_group_layout = m_multiscatter_layout.get()
-        }
+        },
+        m_atmosphere_shader
     );
 
     // Atmosphere render pipeline. Mirrors the gradient sky pipeline: fullscreen

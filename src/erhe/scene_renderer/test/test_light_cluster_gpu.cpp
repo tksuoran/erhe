@@ -20,6 +20,7 @@
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_math/math_util.hpp"
+#include "erhe_task/parallel_batch.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene/camera_snapshot.hpp"
 #include "erhe_scene/light.hpp"
@@ -160,7 +161,9 @@ protected:
     // cluster by cluster, and the overflow counters.
     void bin_and_compare(const Light_cluster_config& config)
     {
-        Light_cluster_gpu_binner gpu_binner{device(), shader_path()};
+        erhe::task::Parallel_batch startup_builds;
+        Light_cluster_gpu_binner   gpu_binner{device(), shader_path(), startup_builds};
+        startup_builds.run_on_calling_thread();
         ASSERT_TRUE(gpu_binner.is_supported()) << "light_cluster_bin.comp did not build";
 
         Light_cluster_binner& binner = m_binner;

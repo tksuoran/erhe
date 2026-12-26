@@ -26,6 +26,9 @@ namespace erhe::graphics {
     class Reloadable_shader_stages;
 }
 
+namespace erhe::task {
+    class Parallel_batch;
+}
 namespace erhe::scene_renderer {
 
 class Light_cluster_binner;
@@ -192,7 +195,17 @@ public:
     // Overflowing cluster count, longest list, two reserved uints.
     static constexpr std::size_t  counter_bytes         {4 * sizeof(uint32_t)};
 
-    Light_cluster_gpu_binner(erhe::graphics::Device& graphics_device, const std::filesystem::path& shader_path);
+    // The program builds in startup_builds; usable after its run().
+
+    Light_cluster_gpu_binner(
+
+        erhe::graphics::Device&      graphics_device,
+
+        const std::filesystem::path& shader_path,
+
+        erhe::task::Parallel_batch&  startup_builds
+
+    );
     ~Light_cluster_gpu_binner() noexcept;
     Light_cluster_gpu_binner(const Light_cluster_gpu_binner&)            = delete;
     Light_cluster_gpu_binner& operator=(const Light_cluster_gpu_binner&) = delete;

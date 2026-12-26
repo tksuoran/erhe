@@ -22,6 +22,9 @@ namespace erhe::graphics {
     class Shader_stages;
 }
 
+namespace erhe::task {
+    class Parallel_batch;
+}
 namespace erhe::scene_renderer {
 
 class Draw_list_scene;
@@ -209,7 +212,12 @@ public:
         };
     }
 
-    Gpu_cull_classifier(erhe::graphics::Device& graphics_device, const std::filesystem::path& shader_path);
+    // The programs build in startup_builds; the classifier is usable after its run().
+    Gpu_cull_classifier(
+        erhe::graphics::Device&      graphics_device,
+        const std::filesystem::path& shader_path,
+        erhe::task::Parallel_batch&  startup_builds
+    );
     ~Gpu_cull_classifier() noexcept;
     Gpu_cull_classifier(const Gpu_cull_classifier&)            = delete;
     Gpu_cull_classifier& operator=(const Gpu_cull_classifier&) = delete;
@@ -274,6 +282,10 @@ public:
     [[nodiscard]] auto get_occlusion_info_offset        () const -> std::size_t { return m_occlusion_info_offset; }
 
 private:
+    enum class Occlusion_support : unsigned int { absent, present };
+    // Applies the build results in the order a failure disables the passes: classify, compact, occlusion test.
+    void finish_startup_builds(Occlusion_support occlusion_support);
+
     erhe::graphics::Device&                                   m_graphics_device;
     bool                                                      m_device_capable{false};
     erhe::graphics::Shader_resource                           m_bounds_block;

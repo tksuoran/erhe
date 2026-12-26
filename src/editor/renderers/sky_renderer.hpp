@@ -16,6 +16,9 @@ namespace erhe::graphics {
     class Sampler;
     class Texture;
 }
+namespace erhe::task {
+    class Parallel_batch;
+}
 namespace erhe::scene_renderer {
     class Camera_buffer;
     class Program_interface;
@@ -51,7 +54,8 @@ public:
         erhe::graphics::Command_buffer&          init_command_buffer,
         App_context&                             context,
         erhe::scene_renderer::Program_interface& program_interface,
-        int                                      view_count
+        int                                      view_count,
+        erhe::task::Parallel_batch&              startup_builds
     );
     ~Sky_renderer() noexcept;
     Sky_renderer (const Sky_renderer&) = delete;

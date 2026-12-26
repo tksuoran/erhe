@@ -1,6 +1,7 @@
 #include "erhe_scene_renderer/gpu_cull_classifier.hpp"
 #include "erhe_scene_renderer/draw_list_scene.hpp"
 #include "erhe_scene_renderer/scene_renderer_log.hpp"
+#include "erhe_scene_renderer/startup_builds.hpp"
 
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/compute_pipeline_state.hpp"
@@ -8,6 +9,7 @@
 #include "erhe_graphics/render_pipeline.hpp"
 #include "erhe_graphics/shader_monitor.hpp"
 #include "erhe_graphics/shader_stages.hpp"
+#include "erhe_task/parallel_batch.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
@@ -86,7 +88,11 @@ auto c_str(const Lod_cpu_selection lod_cpu_selection) -> const char*
     }
 }
 
-Gpu_cull_classifier::Gpu_cull_classifier(erhe::graphics::Device& graphics_device, const std::filesystem::path& shader_path)
+Gpu_cull_classifier::Gpu_cull_classifier(
+    erhe::graphics::Device&      graphics_device,
+    const std::filesystem::path& shader_path,
+    erhe::task::Parallel_batch&  startup_builds
+)
     : m_graphics_device{graphics_device}
     , m_device_capable {is_device_capable(graphics_device)}
     , m_bounds_block{
@@ -397,7 +403,8 @@ Gpu_cull_classifier::Gpu_cull_classifier(erhe::graphics::Device& graphics_device
         }
     );
 
-    m_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name              = "cull_classify",
@@ -409,27 +416,10 @@ Gpu_cull_classifier::Gpu_cull_classifier(erhe::graphics::Device& graphics_device
             },
             .shaders           = { { Shader_type::compute_shader, shader_path / std::filesystem::path{"cull_classify.comp"} } },
             .bind_group_layout = m_bind_group_layout.get()
-        }
+        },
+        m_shader_stages,
+        m_pipeline
     );
-    graphics_device.get_shader_monitor().add(*m_shader_stages);
-    if (!m_shader_stages->shader_stages.is_valid()) {
-        log_startup->error("GPU culling classification: cull_classify.comp failed to build; the CPU path classifies");
-        return;
-    }
-
-    m_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "cull_classify",
-            .shader_stages     = &m_shader_stages->shader_stages,
-            .bind_group_layout = m_bind_group_layout.get()
-        }
-    );
-    if (!m_pipeline->is_valid()) {
-        log_startup->error("GPU culling classification: the cull_classify compute pipeline is not valid; the CPU path classifies");
-        m_pipeline.reset();
-        return;
-    }
 
     m_compact_bind_group_layout = std::make_unique<Bind_group_layout>(
         graphics_device,
@@ -440,13 +430,14 @@ Gpu_cull_classifier::Gpu_cull_classifier(erhe::graphics::Device& graphics_device
         }
     );
     // The two passes of cull_compact.comp, one bind group layout.
-    const auto make_compact_pass = [&](
+    const auto add_compact_pass = [&](
         const char*                                                pass_name,
         const char*                                                pass_define,
         std::unique_ptr<erhe::graphics::Reloadable_shader_stages>& stages,
         std::unique_ptr<erhe::graphics::Compute_pipeline>&         pipeline
-    ) -> bool {
-        stages = std::make_unique<Reloadable_shader_stages>(
+    ) -> void {
+        add_compute_pipeline_build(
+            startup_builds,
             graphics_device,
             Shader_stages_create_info{
                 .name              = pass_name,
@@ -465,47 +456,23 @@ Gpu_cull_classifier::Gpu_cull_classifier(erhe::graphics::Device& graphics_device
                 },
                 .shaders           = { { Shader_type::compute_shader, shader_path / std::filesystem::path{"cull_compact.comp"} } },
                 .bind_group_layout = m_compact_bind_group_layout.get()
-            }
+            },
+            stages,
+            pipeline
         );
-        graphics_device.get_shader_monitor().add(*stages);
-        if (!stages->shader_stages.is_valid()) {
-            log_startup->error("GPU culling: cull_compact.comp ({}) failed to build; the CPU path classifies and writes the draw commands", pass_name);
-            return false;
-        }
-        pipeline = std::make_unique<Compute_pipeline>(
-            graphics_device,
-            Compute_pipeline_data{
-                .name              = pass_name,
-                .shader_stages     = &stages->shader_stages,
-                .bind_group_layout = m_compact_bind_group_layout.get()
-            }
-        );
-        if (!pipeline->is_valid()) {
-            log_startup->error("GPU culling: the {} compute pipeline is not valid; the CPU path classifies and writes the draw commands", pass_name);
-            pipeline.reset();
-            return false;
-        }
-        return true;
     };
-    if (
-        !make_compact_pass("cull_compact_bits", "0", m_compact_bits_shader_stages, m_compact_bits_pipeline) ||
-        !make_compact_pass("cull_compact",      "1", m_compact_shader_stages,      m_compact_pipeline)
-    ) {
-        m_compact_bits_pipeline.reset();
-        m_compact_pipeline.reset();
-        m_pipeline.reset();
-        return;
-    }
+    add_compact_pass("cull_compact_bits", "0", m_compact_bits_shader_stages, m_compact_bits_pipeline);
+    add_compact_pass("cull_compact",      "1", m_compact_shader_stages,      m_compact_pipeline);
 
     // The raster occlusion test: storage reads in the vertex stage, storage
     // writes and atomics in the fragment stage.
     const Device_info& info = graphics_device.get_info();
-    if (
-        !info.fragment_stores_and_atomics ||
-        (info.max_vertex_shader_storage_blocks < 2) ||
-        (info.max_fragment_shader_storage_blocks < 1)
-    ) {
-        log_startup->info("GPU occlusion culling: not supported on this device (needs fragment shader storage writes and atomics)");
+    const bool occlusion_capable =
+        info.fragment_stores_and_atomics &&
+        (info.max_vertex_shader_storage_blocks >= 2) &&
+        (info.max_fragment_shader_storage_blocks >= 1);
+    if (!occlusion_capable) {
+        startup_builds.add({}, [this]() { finish_startup_builds(Occlusion_support::absent); });
         return;
     }
     m_occlusion_bind_group_layout = std::make_unique<Bind_group_layout>(
@@ -521,7 +488,8 @@ Gpu_cull_classifier::Gpu_cull_classifier(erhe::graphics::Device& graphics_device
             .uses_texture_heap = false
         }
     );
-    m_occlusion_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    add_shader_stages_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name              = "occlusion_test",
@@ -532,21 +500,17 @@ Gpu_cull_classifier::Gpu_cull_classifier(erhe::graphics::Device& graphics_device
                 { Shader_type::fragment_shader, shader_path / std::filesystem::path{"occlusion_test.frag"} }
             },
             .bind_group_layout = m_occlusion_bind_group_layout.get()
-        }
+        },
+        m_occlusion_shader_stages
     );
-    graphics_device.get_shader_monitor().add(*m_occlusion_shader_stages);
-    if (!m_occlusion_shader_stages->shader_stages.is_valid()) {
-        log_startup->error("GPU occlusion culling: occlusion_test.vert / .frag failed to build; no occlusion test");
-        m_occlusion_shader_stages.reset();
-        return;
-    }
     // The multiview variant (ERHE_MULTIVIEW: gl_ViewIndex picks the view),
     // for the occlusion test inside a multiview render pass (the headset).
     // Multiview is a Vulkan-only capability (Device_info reflects it only
     // there); the other backends build no multiview variant.
 #if defined(ERHE_GRAPHICS_API_VULKAN)
     if (info.max_multiview_view_count >= occlusion_max_view_count) {
-        m_occlusion_multiview_shader_stages = std::make_unique<Reloadable_shader_stages>(
+        add_shader_stages_build(
+            startup_builds,
             graphics_device,
             Shader_stages_create_info{
                 .name              = "occlusion_test_multiview",
@@ -558,13 +522,9 @@ Gpu_cull_classifier::Gpu_cull_classifier(erhe::graphics::Device& graphics_device
                 },
                 .bind_group_layout = m_occlusion_bind_group_layout.get(),
                 .view_count        = static_cast<uint32_t>(occlusion_max_view_count)
-            }
+            },
+            m_occlusion_multiview_shader_stages
         );
-        graphics_device.get_shader_monitor().add(*m_occlusion_multiview_shader_stages);
-        if (!m_occlusion_multiview_shader_stages->shader_stages.is_valid()) {
-            log_startup->error("GPU occlusion culling: multiview occlusion_test.vert / .frag failed to build; no occlusion test in multiview passes");
-            m_occlusion_multiview_shader_stages.reset();
-        }
     }
 #endif
     // Depth test against the view's depth (the device's depth direction:
@@ -588,6 +548,71 @@ Gpu_cull_classifier::Gpu_cull_classifier(erhe::graphics::Device& graphics_device
             .color_blend       = &Color_blend_state::color_writes_disabled
         }
     );
+    startup_builds.add({}, [this]() { finish_startup_builds(Occlusion_support::present); });
+}
+
+void Gpu_cull_classifier::finish_startup_builds(const Occlusion_support occlusion_support)
+{
+    erhe::graphics::Shader_monitor& shader_monitor = m_graphics_device.get_shader_monitor();
+    const auto drop_stages = [&shader_monitor](std::unique_ptr<erhe::graphics::Reloadable_shader_stages>& stages) {
+        if (stages) {
+            shader_monitor.remove(*stages);
+            stages.reset();
+        }
+    };
+    const auto drop_occlusion = [&]() {
+        drop_stages(m_occlusion_shader_stages);
+        drop_stages(m_occlusion_multiview_shader_stages);
+        m_occlusion_pipeline.reset();
+    };
+    if (!m_shader_stages->shader_stages.is_valid()) {
+        log_startup->error("GPU culling classification: cull_classify.comp failed to build; the CPU path classifies");
+    } else if (!m_pipeline->is_valid()) {
+        log_startup->error("GPU culling classification: the cull_classify compute pipeline is not valid; the CPU path classifies");
+    }
+    if (!m_pipeline || !m_pipeline->is_valid()) {
+        m_pipeline.reset();
+        m_compact_bits_pipeline.reset();
+        m_compact_pipeline.reset();
+        drop_occlusion();
+        return;
+    }
+    bool compact_ok = true;
+    for (const std::unique_ptr<erhe::graphics::Reloadable_shader_stages>* stages : {&m_compact_bits_shader_stages, &m_compact_shader_stages}) {
+        const std::string& pass_name = (*stages)->create_info.name;
+        const std::unique_ptr<erhe::graphics::Compute_pipeline>& pipeline = (stages == &m_compact_bits_shader_stages) ? m_compact_bits_pipeline : m_compact_pipeline;
+        if (!(*stages)->shader_stages.is_valid()) {
+            log_startup->error("GPU culling: cull_compact.comp ({}) failed to build; the CPU path classifies and writes the draw commands", pass_name);
+            compact_ok = false;
+            break;
+        }
+        if (!pipeline->is_valid()) {
+            log_startup->error("GPU culling: the {} compute pipeline is not valid; the CPU path classifies and writes the draw commands", pass_name);
+            compact_ok = false;
+            break;
+        }
+    }
+    if (!compact_ok) {
+        m_compact_bits_pipeline.reset();
+        m_compact_pipeline.reset();
+        m_pipeline.reset();
+        drop_occlusion();
+        return;
+    }
+
+    if (occlusion_support == Occlusion_support::absent) {
+        log_startup->info("GPU occlusion culling: not supported on this device (needs fragment shader storage writes and atomics)");
+        return;
+    }
+    if (!m_occlusion_shader_stages->shader_stages.is_valid()) {
+        log_startup->error("GPU occlusion culling: occlusion_test.vert / .frag failed to build; no occlusion test");
+        drop_occlusion();
+        return;
+    }
+    if (m_occlusion_multiview_shader_stages && !m_occlusion_multiview_shader_stages->shader_stages.is_valid()) {
+        log_startup->error("GPU occlusion culling: multiview occlusion_test.vert / .frag failed to build; no occlusion test in multiview passes");
+        drop_stages(m_occlusion_multiview_shader_stages);
+    }
 }
 
 Gpu_cull_classifier::~Gpu_cull_classifier() noexcept = default;

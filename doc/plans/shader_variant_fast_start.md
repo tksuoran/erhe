@@ -447,6 +447,31 @@ shader variants`) instead. Compute pipelines are their own counter now.
 - The Bistro runs name the scene file of the main clone with `--scene`,
   since the asset is not tracked.
 
+### R22 breakdown, Vulkan, parallel renderer programs (implementation step 3b)
+
+The same setup and command lines as step 3. The renderers that own compute
+pipelines build their programs in one `erhe::task::Parallel_batch` on the
+foreground executor during init (`doc/editor/prewarm.md` "Renderer
+programs"); everything else is as in step 3a. Columns as in step 3a.
+
+| scene | case | start s | drain s | SPIR-V compile ms (count) | SPIR-V cache hits ms (count) | shader objects ms (count) | render pipelines ms (count) | compute pipelines ms (count) | prewarm_all ms | init before prewarm ms | longest render_ms to drain |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| default | cold | 2.30 (2.29-2.56) | 2.40 (2.30-2.61) | 10595 (10422-16838) (649) | 0 (2) | 80 (67-84) (651) | 424 (419-431) (25) | 2740 (2666-2789) (33) | 460 (451-700) | 1415 (1411-1437) | 340 |
+| default | warm | 0.92 (0.91-0.95) | 1.00 (0.99-1.00) | 0 (0) | 525 (494-561) (651) | 79 (78-83) (651) | 3 (3-12) (25) | 8 (6-23) (33) | 43 (42-44) | 820 (811-848) | 34 |
+| Bistro | cold | 4.23 (4.19-4.24) | 4.22 (4.18-4.22) | 1348 (1276-1394) (135) | 0 (2) | 6 (5-6) (137) | 1005 (1004-1021) (29) | 2700 (2600-2718) (33) | 36 (30-39) | 1380 (1370-1381) | 1144 |
+| Bistro | warm | 2.38 (2.36-2.40) | 2.37 (2.35-2.39) | 0 (0) | 45 (38-49) (137) | 8 (7-16) (137) | 35 (31-41) (29) | 13 (4-19) (33) | 4 (3-5) | 808 (803-821) | 79 |
+
+- The build counts equal steps 3 and 3a in every case.
+- Cold: init before the prewarm falls from 2.99 s to 1.42 s (default) and
+  from 2.84 s to 1.38 s (Bistro), 0.6 s above the warm start's 0.82 s; the
+  cold start falls from 3.98 s to 2.30 s (default) and from 5.71 s to
+  4.23 s (Bistro). The compute pipelines' summed time rises from 1.5 s to
+  2.7 s, created side by side.
+- Warm: unchanged within the spread (0.93 to 0.92 s, 2.41 to 2.38 s); the
+  warm builds were short already.
+- Bistro: the scene's keys and 16 of its pipelines still build at their
+  first draw (the 1.1 s frame), now the largest serial build left.
+
 ### Key census (M1 part one)
 
 Distinct `Shader_key`s of a cold `specialized_only` run, with the varying

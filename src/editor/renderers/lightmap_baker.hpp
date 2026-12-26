@@ -44,6 +44,7 @@ namespace erhe::primitive {
 }
 namespace erhe::scene { class Mesh; }
 namespace erhe::scene_renderer { class Mesh_memory; }
+namespace erhe::task { class Parallel_batch; }
 
 namespace editor {
 
@@ -224,7 +225,11 @@ public:
         bool                     enabled{false};
     };
 
-    Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::scene_renderer::Mesh_memory& mesh_memory);
+    Lightmap_baker(
+        erhe::graphics::Device&            graphics_device,
+        erhe::scene_renderer::Mesh_memory& mesh_memory,
+        erhe::task::Parallel_batch&        startup_builds
+    );
     ~Lightmap_baker() noexcept;
 
     void set_options(const Bake_options& options);
@@ -583,6 +588,17 @@ public:
 private:
     // Calls the set_join_render_phase() hook before a standalone submit.
     void join_render_phase();
+
+    // The passes in the order of the constructor: a failed build disables the passes from it on.
+    enum class Build_step : unsigned int { gather, adjust, dilate, resolve, denoise };
+    void add_ray_query_builds(
+        erhe::graphics::Device&            graphics_device,
+        erhe::scene_renderer::Mesh_memory& mesh_memory,
+        erhe::task::Parallel_batch&        startup_builds,
+        bool                               top_left,
+        bool                               env_no_smooth
+    );
+    void release_builds_from(Build_step step);
     // Resolve / publish variant (record_resolve_and_dilate, the tick plan).
     enum class Publish_kind : unsigned int {
         none,     // no publish (mid-sweep tick: the display keeps the last publish)

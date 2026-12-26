@@ -36,6 +36,9 @@ namespace erhe::scene {
     class Camera;
     class Camera_snapshot;
 }
+namespace erhe::task {
+    class Parallel_batch;
+}
 namespace erhe::scene_renderer {
     class Camera_buffer;
     class Light_buffer;
@@ -81,7 +84,8 @@ public:
         erhe::graphics::Command_buffer&          init_command_buffer,
         App_context&                             context,
         erhe::scene_renderer::Program_interface& program_interface,
-        erhe::scene_renderer::Mesh_memory&       mesh_memory
+        erhe::scene_renderer::Mesh_memory&       mesh_memory,
+        erhe::task::Parallel_batch&              startup_builds
     );
     ~Ray_trace_renderer() noexcept;
 

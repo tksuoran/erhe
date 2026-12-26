@@ -1,5 +1,6 @@
 #include "erhe_scene_renderer/overdraw_counter.hpp"
 #include "erhe_scene_renderer/scene_renderer_log.hpp"
+#include "erhe_scene_renderer/startup_builds.hpp"
 
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
@@ -175,7 +176,11 @@ void Overdraw_view_state::release()
     m_statistics = Overdraw_statistics{};
 }
 
-Overdraw_counter::Overdraw_counter(erhe::graphics::Device& graphics_device, const std::filesystem::path& shader_path)
+Overdraw_counter::Overdraw_counter(
+    erhe::graphics::Device&      graphics_device,
+    const std::filesystem::path& shader_path,
+    erhe::task::Parallel_batch&  startup_builds
+)
     : m_graphics_device{graphics_device}
     , m_input_block{
         graphics_device,
@@ -230,7 +235,8 @@ Overdraw_counter::Overdraw_counter(erhe::graphics::Device& graphics_device, cons
         }
     );
 
-    m_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name              = "overdraw_reduce",
@@ -241,25 +247,18 @@ Overdraw_counter::Overdraw_counter(erhe::graphics::Device& graphics_device, cons
             .interface_blocks  = { &m_input_block, &m_counts_block, &m_result_block },
             .shaders           = { { Shader_type::compute_shader, shader_path / std::filesystem::path{"overdraw_reduce.comp"} } },
             .bind_group_layout = m_bind_group_layout.get()
+        },
+        m_shader_stages,
+        m_pipeline,
+        [this]() {
+            if (!m_shader_stages->shader_stages.is_valid()) {
+                log_startup->error("Overdraw counting: overdraw_reduce.comp failed to build; no overdraw statistics");
+            } else if (!m_pipeline->is_valid()) {
+                log_startup->error("Overdraw counting: the overdraw_reduce compute pipeline is not valid; no overdraw statistics");
+                m_pipeline.reset();
+            }
         }
     );
-    graphics_device.get_shader_monitor().add(*m_shader_stages);
-    if (!m_shader_stages->shader_stages.is_valid()) {
-        log_startup->error("Overdraw counting: overdraw_reduce.comp failed to build; no overdraw statistics");
-        return;
-    }
-    m_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "overdraw_reduce",
-            .shader_stages     = &m_shader_stages->shader_stages,
-            .bind_group_layout = m_bind_group_layout.get()
-        }
-    );
-    if (!m_pipeline->is_valid()) {
-        log_startup->error("Overdraw counting: the overdraw_reduce compute pipeline is not valid; no overdraw statistics");
-        m_pipeline.reset();
-    }
 }
 
 Overdraw_counter::~Overdraw_counter() noexcept = default;

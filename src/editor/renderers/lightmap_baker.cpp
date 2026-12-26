@@ -41,6 +41,7 @@
 #include "erhe_math/math_util.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/primitive_buffer.hpp"
+#include "erhe_task/parallel_batch.hpp"
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -1341,9 +1342,44 @@ const erhe::graphics::Color_blend_state c_seam_blend_state{
     return hash;
 }
 
+// Adds the build of out_stages and, with out_pipeline, of the compute pipeline on them; a failed build leaves both null.
+void add_lightmap_build(
+    erhe::task::Parallel_batch&                          batch,
+    erhe::graphics::Device&                              graphics_device,
+    erhe::graphics::Shader_stages_create_info&&          create_info,
+    std::unique_ptr<erhe::graphics::Shader_stages>&      out_stages,
+    std::unique_ptr<erhe::graphics::Compute_pipeline>*   out_pipeline
+)
+{
+    batch.add(
+        [&graphics_device, &out_stages, out_pipeline, create_info = std::move(create_info)]() {
+            erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(graphics_device, create_info);
+            if (!prototype.is_valid()) {
+                log_render->warn("Lightmap_baker: {} shader failed to compile/link", create_info.name);
+                return;
+            }
+            out_stages = std::make_unique<erhe::graphics::Shader_stages>(graphics_device, std::move(prototype));
+            if (out_pipeline != nullptr) {
+                *out_pipeline = std::make_unique<erhe::graphics::Compute_pipeline>(
+                    graphics_device,
+                    erhe::graphics::Compute_pipeline_data{
+                        .name              = out_stages->name().c_str(),
+                        .shader_stages     = out_stages.get(),
+                        .bind_group_layout = create_info.bind_group_layout
+                    }
+                );
+            }
+        }
+    );
+}
+
 } // anonymous namespace
 
-Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::scene_renderer::Mesh_memory& mesh_memory)
+Lightmap_baker::Lightmap_baker(
+    erhe::graphics::Device&            graphics_device,
+    erhe::scene_renderer::Mesh_memory& mesh_memory,
+    erhe::task::Parallel_batch&        startup_builds
+)
     : m_graphics_device{graphics_device}
     , m_mesh_memory    {mesh_memory}
     , m_tick_slots     (graphics_device.get_number_of_frames_in_flight())
@@ -1406,63 +1442,11 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
         },
         .bind_group_layout = m_bind_group_layout.get()
     };
-    Shader_stages_prototype prototype = build_shader_stages(graphics_device, shader_create_info);
-    if (!prototype.is_valid()) {
-        log_render->warn("Lightmap_baker: G-buffer shader failed to compile/link");
-        return;
-    }
-    m_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(prototype));
+    add_lightmap_build(startup_builds, graphics_device, std::move(shader_create_info), m_shader_stages, nullptr);
 
     const erhe::scene_renderer::Vertex_input_entry& vertex_input_entry =
         mesh_memory.get_vertex_input_from_vertex_format(mesh_memory.vertex_format_not_skinned);
-
-    Render_pipeline_create_info pipeline_create_info;
-    pipeline_create_info.base.input_assembly                    = Input_assembly_state::triangle;
-    // Charts are rasterized in UV space. The unwrap is orientation-
-    // preserving, so valid triangles keep the mesh's CCW winding there -
-    // but folded parametrization triangles (observed on curved shapes:
-    // ~1.6% of the torus) arrive mirrored and would overwrite good texels
-    // with positions from elsewhere on the surface (they bake black).
-    // Culling the flipped winding drops exactly the folds; texels only a
-    // fold covered stay invalid and are filled by dilation instead.
-    pipeline_create_info.base.rasterization                     = Rasterization_state::cull_mode_back_cw.with_winding_flip_if(top_left);
-    // Native conservative rasterization (article alignment item 1): every
-    // texel a chart triangle touches gets a fragment in ONE pass; the
-    // jitter re-render loops in bake_gbuffer() are the alternatives
-    // (Bake_options::coverage_mode selects; conservative falls back to
-    // 9-tap without the extension). Both pipeline variants are built up
-    // front so the mode switches without a pipeline rebuild.
-    m_conservative_supported = graphics_device.get_info().use_conservative_rasterization;
-    pipeline_create_info.base.rasterization.conservative_enable = false;
-    pipeline_create_info.base.depth_stencil.depth_test_enable   = false;
-    pipeline_create_info.base.depth_stencil.depth_write_enable  = false;
-    pipeline_create_info.base.depth_stencil.stencil_test_enable = false;
-    pipeline_create_info.base.bind_group_layout                 = m_bind_group_layout.get();
-    pipeline_create_info.base.color_blend                       = &Color_blend_state::color_blend_disabled;
-    pipeline_create_info.shader_stages                          = m_shader_stages.get();
-    pipeline_create_info.vertex_input                           = vertex_input_entry.vertex_input.get();
-    pipeline_create_info.color_attachment_count                 = 4;
-    pipeline_create_info.color_attachment_formats[0]            = c_position_format;
-    pipeline_create_info.color_attachment_formats[1]            = c_normal_format;
-    pipeline_create_info.color_attachment_formats[2]            = c_albedo_format;
-    pipeline_create_info.color_attachment_formats[3]            = c_position_format; // smooth position
-    pipeline_create_info.sample_count                           = 1;
-
-    m_pipeline = std::make_unique<Render_pipeline>(graphics_device, pipeline_create_info);
-    if (!m_pipeline->is_valid()) {
-        log_render->warn("Lightmap_baker: G-buffer pipeline is not valid");
-        m_pipeline.reset();
-    }
-    if (m_conservative_supported) {
-        pipeline_create_info.base.rasterization.conservative_enable = true;
-        m_pipeline_conservative = std::make_unique<Render_pipeline>(graphics_device, pipeline_create_info);
-        if (!m_pipeline_conservative->is_valid()) {
-            log_render->warn("Lightmap_baker: conservative G-buffer pipeline is not valid - jitter fallback only");
-            m_pipeline_conservative.reset();
-            m_conservative_supported = false;
-        }
-        pipeline_create_info.base.rasterization.conservative_enable = false;
-    }
+    erhe::graphics::Vertex_input_state* const vertex_input = vertex_input_entry.vertex_input.get();
 
     // Gather: ray query in compute, exactly the machinery Ray_trace_renderer
     // proves out. The bounce ray additionally needs buffer device addresses
@@ -1471,10 +1455,174 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
     // supported, otherwise from the stream-0 pool via the instance records.
     // Absent ray query, the layout + G-buffer still work; only baking is
     // unavailable.
-    if (!graphics_device.get_info().use_ray_query) {
+    const bool use_ray_query = graphics_device.get_info().use_ray_query;
+    if (!use_ray_query) {
         log_render->info("Lightmap_baker: ray query not available, lightmap gather disabled");
-        return;
     }
+    const char* const no_smooth_env = std::getenv("ERHE_LM_NO_SMOOTH");
+    const bool        env_no_smooth = (no_smooth_env != nullptr) && (no_smooth_env[0] == '1');
+    if (use_ray_query) {
+        add_ray_query_builds(graphics_device, mesh_memory, startup_builds, top_left, env_no_smooth);
+    }
+
+    // Pipelines on the built stages, and the order in which a failed build disables the passes after it.
+    startup_builds.add(
+        {},
+        [this, &graphics_device, top_left, vertex_input, use_ray_query, env_no_smooth]() {
+            using namespace erhe::graphics;
+            if (!m_shader_stages) {
+                release_builds_from(Build_step::gather);
+                return;
+            }
+            Render_pipeline_create_info pipeline_create_info;
+            pipeline_create_info.base.input_assembly                    = Input_assembly_state::triangle;
+            // Charts are rasterized in UV space. The unwrap is orientation-
+            // preserving, so valid triangles keep the mesh's CCW winding there -
+            // but folded parametrization triangles (observed on curved shapes:
+            // ~1.6% of the torus) arrive mirrored and would overwrite good texels
+            // with positions from elsewhere on the surface (they bake black).
+            // Culling the flipped winding drops exactly the folds; texels only a
+            // fold covered stay invalid and are filled by dilation instead.
+            pipeline_create_info.base.rasterization                     = Rasterization_state::cull_mode_back_cw.with_winding_flip_if(top_left);
+            // Native conservative rasterization (article alignment item 1): every
+            // texel a chart triangle touches gets a fragment in ONE pass; the
+            // jitter re-render loops in bake_gbuffer() are the alternatives
+            // (Bake_options::coverage_mode selects; conservative falls back to
+            // 9-tap without the extension). Both pipeline variants are built up
+            // front so the mode switches without a pipeline rebuild.
+            m_conservative_supported = graphics_device.get_info().use_conservative_rasterization;
+            pipeline_create_info.base.rasterization.conservative_enable = false;
+            pipeline_create_info.base.depth_stencil.depth_test_enable   = false;
+            pipeline_create_info.base.depth_stencil.depth_write_enable  = false;
+            pipeline_create_info.base.depth_stencil.stencil_test_enable = false;
+            pipeline_create_info.base.bind_group_layout                 = m_bind_group_layout.get();
+            pipeline_create_info.base.color_blend                       = &Color_blend_state::color_blend_disabled;
+            pipeline_create_info.shader_stages                          = m_shader_stages.get();
+            pipeline_create_info.vertex_input                           = vertex_input;
+            pipeline_create_info.color_attachment_count                 = 4;
+            pipeline_create_info.color_attachment_formats[0]            = c_position_format;
+            pipeline_create_info.color_attachment_formats[1]            = c_normal_format;
+            pipeline_create_info.color_attachment_formats[2]            = c_albedo_format;
+            pipeline_create_info.color_attachment_formats[3]            = c_position_format; // smooth position
+            pipeline_create_info.sample_count                           = 1;
+
+            m_pipeline = std::make_unique<Render_pipeline>(graphics_device, pipeline_create_info);
+            if (!m_pipeline->is_valid()) {
+                log_render->warn("Lightmap_baker: G-buffer pipeline is not valid");
+                m_pipeline.reset();
+            }
+            if (m_conservative_supported) {
+                pipeline_create_info.base.rasterization.conservative_enable = true;
+                m_pipeline_conservative = std::make_unique<Render_pipeline>(graphics_device, pipeline_create_info);
+                if (!m_pipeline_conservative->is_valid()) {
+                    log_render->warn("Lightmap_baker: conservative G-buffer pipeline is not valid - jitter fallback only");
+                    m_pipeline_conservative.reset();
+                    m_conservative_supported = false;
+                }
+                pipeline_create_info.base.rasterization.conservative_enable = false;
+            }
+            if (!use_ray_query) {
+                return;
+            }
+            if (!m_gather_pipeline) {
+                release_builds_from(Build_step::gather);
+                return;
+            }
+            if (!m_adjust_pipeline || !m_adjust_no_smooth_pipeline) {
+                release_builds_from(Build_step::adjust);
+                return;
+            }
+            // Supersampled origins exist only beside a supersampled gather.
+            const auto make_origin_pipeline = [&](const Shader_stages* const stages, std::unique_ptr<Render_pipeline>& out_pipeline, const char* const name) -> bool {
+                if (stages == nullptr) {
+                    return false;
+                }
+                Render_pipeline_create_info origin_pipeline_create_info;
+                origin_pipeline_create_info.base.input_assembly                    = Input_assembly_state::triangle;
+                // Same fold-culling raster state as the G-buffer, but NEVER
+                // conservative: valid sub-texel points must lie ON a triangle
+                // (interpolated attributes), not merely touch one.
+                origin_pipeline_create_info.base.rasterization                     = Rasterization_state::cull_mode_back_cw.with_winding_flip_if(top_left);
+                origin_pipeline_create_info.base.depth_stencil.depth_test_enable   = false;
+                origin_pipeline_create_info.base.depth_stencil.depth_write_enable  = false;
+                origin_pipeline_create_info.base.depth_stencil.stencil_test_enable = false;
+                origin_pipeline_create_info.base.bind_group_layout                 = m_bind_group_layout.get();
+                origin_pipeline_create_info.base.color_blend                       = &Color_blend_state::color_blend_disabled;
+                origin_pipeline_create_info.shader_stages                          = stages;
+                origin_pipeline_create_info.vertex_input                           = vertex_input;
+                origin_pipeline_create_info.color_attachment_count                 = 1;
+                origin_pipeline_create_info.color_attachment_formats[0]            = c_position_format;
+                origin_pipeline_create_info.sample_count                           = 1;
+                out_pipeline = std::make_unique<Render_pipeline>(graphics_device, origin_pipeline_create_info);
+                if (!out_pipeline->is_valid()) {
+                    log_render->warn("Lightmap_baker: {} pipeline is not valid", name);
+                    out_pipeline.reset();
+                    return false;
+                }
+                return true;
+            };
+            const bool origins_ok =
+                (m_gather_ss4_pipeline || m_gather_ss8_pipeline) &&
+                make_origin_pipeline(m_origin_shader_stages.get(),           m_origin_pipeline,           env_no_smooth ? "lightmap_origins_no_smooth" : "lightmap_origins") &&
+                make_origin_pipeline(m_origin_no_smooth_shader_stages.get(), m_origin_no_smooth_pipeline, "lightmap_origins_no_smooth");
+            if (!origins_ok) {
+                m_origin_shader_stages.reset();
+                m_origin_pipeline.reset();
+                m_origin_no_smooth_shader_stages.reset();
+                m_origin_no_smooth_pipeline.reset();
+                m_gather_ss4_shader_stages.reset();
+                m_gather_ss4_pipeline.reset();
+                m_gather_ss8_shader_stages.reset();
+                m_gather_ss8_pipeline.reset();
+            }
+            if (!m_dilate_pipeline) {
+                release_builds_from(Build_step::dilate);
+                return;
+            }
+            if (!m_resolve_pipeline) {
+                release_builds_from(Build_step::resolve);
+                return;
+            }
+            if (!m_denoise_pipeline) {
+                release_builds_from(Build_step::denoise);
+                return;
+            }
+            if (!m_seam_shader_stages) {
+                return;
+            }
+
+            Render_pipeline_create_info seam_pipeline_create_info;
+            seam_pipeline_create_info.base.input_assembly                    = Input_assembly_state::line;
+            seam_pipeline_create_info.base.rasterization                     = Rasterization_state::cull_mode_none;
+            seam_pipeline_create_info.base.depth_stencil.depth_test_enable   = false;
+            seam_pipeline_create_info.base.depth_stencil.depth_write_enable  = false;
+            seam_pipeline_create_info.base.depth_stencil.stencil_test_enable = false;
+            seam_pipeline_create_info.base.bind_group_layout                 = m_seam_layout.get();
+            seam_pipeline_create_info.base.color_blend                       = &c_seam_blend_state;
+            seam_pipeline_create_info.shader_stages                          = m_seam_shader_stages.get();
+            seam_pipeline_create_info.vertex_input                           = m_seam_vertex_input.get();
+            seam_pipeline_create_info.color_attachment_count                 = 1;
+            seam_pipeline_create_info.color_attachment_formats[0]            = c_atlas_format;
+            seam_pipeline_create_info.sample_count                           = 1;
+            m_seam_pipeline = std::make_unique<Render_pipeline>(graphics_device, seam_pipeline_create_info);
+            if (!m_seam_pipeline->is_valid()) {
+                log_render->warn("Lightmap_baker: seam blend pipeline is not valid");
+                m_seam_pipeline.reset();
+            }
+        }
+    );
+}
+
+void Lightmap_baker::add_ray_query_builds(
+    erhe::graphics::Device&             graphics_device,
+    erhe::scene_renderer::Mesh_memory&  mesh_memory,
+    erhe::task::Parallel_batch&         startup_builds,
+    const bool                          top_left,
+    const bool                          env_no_smooth
+)
+{
+    using namespace erhe::graphics;
+
     const bool use_position_fetch = graphics_device.get_info().use_ray_tracing_position_fetch;
 
     m_gather_block = std::make_unique<Shader_resource>(
@@ -1654,7 +1802,6 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
             .uses_texture_heap = false
         }
     );
-
     // Both gather variants (single per-texel origin, and supersampled
     // ray origins per Bake_options::supersample) are compiled up front so
     // the option switches without a shader rebuild.
@@ -1663,11 +1810,7 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
     if (env_no_indirect) {
         log_render->warn("Lightmap_baker: ERHE_LM_NO_INDIRECT=1 - bounce ray disabled");
     }
-    const auto make_gather = [&](
-        const int                                           supersample_factor,
-        std::unique_ptr<erhe::graphics::Shader_stages>&     out_shader_stages,
-        std::unique_ptr<erhe::graphics::Compute_pipeline>&  out_pipeline
-    ) -> bool {
+    for (const int supersample_factor : {0, 4, 8}) {
         const char* const name =
             (supersample_factor == 8) ? "lightmap_gather_supersample_8x8" :
             (supersample_factor == 4) ? "lightmap_gather_supersample_4x4" : "lightmap_gather";
@@ -1712,35 +1855,15 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
             },
             .bind_group_layout = m_gather_layout.get()
         };
-        Shader_stages_prototype gather_prototype = build_shader_stages(graphics_device, gather_create_info);
-        if (!gather_prototype.is_valid()) {
-            log_render->warn("Lightmap_baker: {} shader failed to compile/link", name);
-            return false;
-        }
-        out_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(gather_prototype));
-        out_pipeline = std::make_unique<Compute_pipeline>(
+        add_lightmap_build(
+            startup_builds,
             graphics_device,
-            Compute_pipeline_data{
-                .name              = name,
-                .shader_stages     = out_shader_stages.get(),
-                .bind_group_layout = m_gather_layout.get()
-            }
+            std::move(gather_create_info),
+            (supersample_factor == 8) ? m_gather_ss8_shader_stages : (supersample_factor == 4) ? m_gather_ss4_shader_stages : m_gather_shader_stages,
+            (supersample_factor == 8) ? &m_gather_ss8_pipeline     : (supersample_factor == 4) ? &m_gather_ss4_pipeline     : &m_gather_pipeline
         );
-        return true;
-    };
-    if (!make_gather(0, m_gather_shader_stages, m_gather_pipeline)) {
-        return;
     }
-    // Supersampled variants are optional: on failure the plain gather
-    // still works and Bake_options::supersample_factor has no effect.
-    if (!make_gather(4, m_gather_ss4_shader_stages, m_gather_ss4_pipeline)) {
-        m_gather_ss4_shader_stages.reset();
-        m_gather_ss4_pipeline.reset();
-    }
-    if (!make_gather(8, m_gather_ss8_shader_stages, m_gather_ss8_pipeline)) {
-        m_gather_ss8_shader_stages.reset();
-        m_gather_ss8_pipeline.reset();
-    }
+
     m_nearest_sampler = std::make_unique<Sampler>(
         graphics_device,
         Sampler_create_info{
@@ -1766,7 +1889,6 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
 
     m_tick_gather_ubo    = std::make_unique<Ring_buffer_client>(graphics_device, Buffer_target::uniform, "Lightmap_baker::gather_ubo",       0u);
     m_tick_instance_ssbo = std::make_unique<Ring_buffer_client>(graphics_device, Buffer_target::storage, "Lightmap_baker::instance_records", 1u);
-
     // Virtual-offset adjust pass (one dispatch per G-buffer bake): TLAS +
     // instance records (the committed_face_normal position-fetch fallback
     // reads them; bound in both variants so the layout is uniform) +
@@ -1822,16 +1944,12 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
     // still forces the smooth adoption off entirely (A/B diagnostics;
     // mirrors ERHE_LM_NO_INDIRECT) by compiling the "smooth" slot with the
     // define as well.
-    const char* const no_smooth_env = std::getenv("ERHE_LM_NO_SMOOTH");
-    const bool        env_no_smooth = (no_smooth_env != nullptr) && (no_smooth_env[0] == '1');
     if (env_no_smooth) {
         log_render->warn("Lightmap_baker: ERHE_LM_NO_SMOOTH=1 - terminator smooth position disabled");
     }
-    const auto make_adjust = [&](
-        const bool                                           with_smooth,
-        std::unique_ptr<erhe::graphics::Shader_stages>&      out_shader_stages,
-        std::unique_ptr<erhe::graphics::Compute_pipeline>&   out_pipeline
-    ) -> bool {
+    // Slot 0 is the smooth variant, compiled without smoothing under ERHE_LM_NO_SMOOTH=1.
+    for (const int slot : {0, 1}) {
+        const bool with_smooth = (slot == 0) && !env_no_smooth;
         Shader_stages_create_info adjust_create_info{
             .name       = with_smooth ? "lightmap_adjust" : "lightmap_adjust_no_smooth",
             .defines    = [&]() {
@@ -1862,27 +1980,13 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
             },
             .bind_group_layout = m_adjust_layout.get()
         };
-        Shader_stages_prototype adjust_prototype = build_shader_stages(graphics_device, adjust_create_info);
-        if (!adjust_prototype.is_valid()) {
-            log_render->warn("Lightmap_baker: adjust shader failed to compile/link");
-            return false;
-        }
-        out_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(adjust_prototype));
-        out_pipeline = std::make_unique<Compute_pipeline>(
+        add_lightmap_build(
+            startup_builds,
             graphics_device,
-            Compute_pipeline_data{
-                .name              = with_smooth ? "lightmap_adjust" : "lightmap_adjust_no_smooth",
-                .shader_stages     = out_shader_stages.get(),
-                .bind_group_layout = m_adjust_layout.get()
-            }
+            std::move(adjust_create_info),
+            (slot == 0) ? m_adjust_shader_stages : m_adjust_no_smooth_shader_stages,
+            (slot == 0) ? &m_adjust_pipeline     : &m_adjust_no_smooth_pipeline
         );
-        return true;
-    };
-    if (!make_adjust(!env_no_smooth, m_adjust_shader_stages, m_adjust_pipeline)) {
-        return;
-    }
-    if (!make_adjust(false, m_adjust_no_smooth_shader_stages, m_adjust_no_smooth_pipeline)) {
-        return;
     }
 
     // Supersample-origin raster pass (Bake_options::supersample_factor):
@@ -1892,79 +1996,42 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
     // Smooth / no-smooth variants mirror the adjust pass (ERHE_LM_NO_SMOOTH
     // env forces no-smooth like everywhere else); optional - on failure the
     // supersample option simply has no effect.
-    if (m_gather_ss4_pipeline || m_gather_ss8_pipeline) {
-        m_origin_fragment_outputs = std::make_unique<Fragment_outputs>(
-            std::initializer_list<Fragment_output>{
-                Fragment_output{ .name = "out_origin", .type = Glsl_type::float_vec4, .location = 0 }
-            }
-        );
-        const auto make_origin = [&](
-            const bool                                        with_smooth,
-            std::unique_ptr<erhe::graphics::Shader_stages>&   out_shader_stages,
-            std::unique_ptr<erhe::graphics::Render_pipeline>& out_pipeline
-        ) -> bool {
-            const char* const name = with_smooth ? "lightmap_origins" : "lightmap_origins_no_smooth";
-            Shader_stages_create_info origin_create_info{
-                .name             = name,
-                .defines          = [&]() {
-                    std::vector<std::pair<std::string, std::string>> defines{
-                        { "ERHE_LM_Y_SIGN", top_left ? "-1.0" : "1.0" }
-                    };
-                    if (!with_smooth) {
-                        defines.push_back({ "ERHE_LM_NO_SMOOTH", "1" });
-                    }
-                    return defines;
-                }(),
-                .interface_blocks = { m_draw_block.get() },
-                .fragment_outputs = m_origin_fragment_outputs.get(),
-                .vertex_format    = &mesh_memory.vertex_format_not_skinned,
-                .shaders = {
-                    { Shader_type::vertex_shader,   std::string_view{c_vertex_source} },
-                    { Shader_type::fragment_shader, std::string_view{c_origin_fragment_source} }
-                },
-                .bind_group_layout = m_bind_group_layout.get()
-            };
-            Shader_stages_prototype origin_prototype = build_shader_stages(graphics_device, origin_create_info);
-            if (!origin_prototype.is_valid()) {
-                log_render->warn("Lightmap_baker: {} shader failed to compile/link", name);
-                return false;
-            }
-            out_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(origin_prototype));
-            Render_pipeline_create_info origin_pipeline_create_info;
-            origin_pipeline_create_info.base.input_assembly                    = Input_assembly_state::triangle;
-            // Same fold-culling raster state as the G-buffer, but NEVER
-            // conservative: valid sub-texel points must lie ON a triangle
-            // (interpolated attributes), not merely touch one.
-            origin_pipeline_create_info.base.rasterization                     = Rasterization_state::cull_mode_back_cw.with_winding_flip_if(top_left);
-            origin_pipeline_create_info.base.depth_stencil.depth_test_enable   = false;
-            origin_pipeline_create_info.base.depth_stencil.depth_write_enable  = false;
-            origin_pipeline_create_info.base.depth_stencil.stencil_test_enable = false;
-            origin_pipeline_create_info.base.bind_group_layout                 = m_bind_group_layout.get();
-            origin_pipeline_create_info.base.color_blend                       = &Color_blend_state::color_blend_disabled;
-            origin_pipeline_create_info.shader_stages                          = out_shader_stages.get();
-            origin_pipeline_create_info.vertex_input                           = vertex_input_entry.vertex_input.get();
-            origin_pipeline_create_info.color_attachment_count                 = 1;
-            origin_pipeline_create_info.color_attachment_formats[0]            = c_position_format;
-            origin_pipeline_create_info.sample_count                           = 1;
-            out_pipeline = std::make_unique<Render_pipeline>(graphics_device, origin_pipeline_create_info);
-            if (!out_pipeline->is_valid()) {
-                log_render->warn("Lightmap_baker: {} pipeline is not valid", name);
-                out_pipeline.reset();
-                return false;
-            }
-            return true;
-        };
-        const bool origins_ok =
-            make_origin(!env_no_smooth, m_origin_shader_stages,           m_origin_pipeline) &&
-            make_origin(false,          m_origin_no_smooth_shader_stages, m_origin_no_smooth_pipeline);
-        if (!origins_ok) {
-            m_origin_pipeline.reset();
-            m_origin_no_smooth_pipeline.reset();
-            m_gather_ss4_shader_stages.reset();
-            m_gather_ss4_pipeline.reset();
-            m_gather_ss8_shader_stages.reset();
-            m_gather_ss8_pipeline.reset();
+    m_origin_fragment_outputs = std::make_unique<Fragment_outputs>(
+        std::initializer_list<Fragment_output>{
+            Fragment_output{ .name = "out_origin", .type = Glsl_type::float_vec4, .location = 0 }
         }
+    );
+    // Slot 0 is the smooth variant, compiled without smoothing under ERHE_LM_NO_SMOOTH=1.
+    for (const int slot : {0, 1}) {
+        const bool with_smooth = (slot == 0) && !env_no_smooth;
+        const char* const name = with_smooth ? "lightmap_origins" : "lightmap_origins_no_smooth";
+        Shader_stages_create_info origin_create_info{
+            .name             = name,
+            .defines          = [&]() {
+                std::vector<std::pair<std::string, std::string>> defines{
+                    { "ERHE_LM_Y_SIGN", top_left ? "-1.0" : "1.0" }
+                };
+                if (!with_smooth) {
+                    defines.push_back({ "ERHE_LM_NO_SMOOTH", "1" });
+                }
+                return defines;
+            }(),
+            .interface_blocks = { m_draw_block.get() },
+            .fragment_outputs = m_origin_fragment_outputs.get(),
+            .vertex_format    = &mesh_memory.vertex_format_not_skinned,
+            .shaders = {
+                { Shader_type::vertex_shader,   std::string_view{c_vertex_source} },
+                { Shader_type::fragment_shader, std::string_view{c_origin_fragment_source} }
+            },
+            .bind_group_layout = m_bind_group_layout.get()
+        };
+        add_lightmap_build(
+            startup_builds,
+            graphics_device,
+            std::move(origin_create_info),
+            (slot == 0) ? m_origin_shader_stages : m_origin_no_smooth_shader_stages,
+            nullptr
+        );
     }
 
     // Dilation pipeline. Both bindings are raw storage images, so the
@@ -2002,20 +2069,7 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
         },
         .bind_group_layout = m_dilate_layout.get()
     };
-    Shader_stages_prototype dilate_prototype = build_shader_stages(graphics_device, dilate_create_info);
-    if (!dilate_prototype.is_valid()) {
-        log_render->warn("Lightmap_baker: dilate shader failed to compile/link");
-        return;
-    }
-    m_dilate_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(dilate_prototype));
-    m_dilate_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "lightmap_dilate",
-            .shader_stages     = m_dilate_shader_stages.get(),
-            .bind_group_layout = m_dilate_layout.get()
-        }
-    );
+    add_lightmap_build(startup_builds, graphics_device, std::move(dilate_create_info), m_dilate_shader_stages, &m_dilate_pipeline);
 
     // Resolve (accum running average -> published atlas); same binding
     // shape as dilate, but its own layout because the source is the fp32
@@ -2052,20 +2106,7 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
         },
         .bind_group_layout = m_resolve_layout.get()
     };
-    Shader_stages_prototype resolve_prototype = build_shader_stages(graphics_device, resolve_create_info);
-    if (!resolve_prototype.is_valid()) {
-        log_render->warn("Lightmap_baker: resolve shader failed to compile/link");
-        return;
-    }
-    m_resolve_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(resolve_prototype));
-    m_resolve_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "lightmap_resolve",
-            .shader_stages     = m_resolve_shader_stages.get(),
-            .bind_group_layout = m_resolve_layout.get()
-        }
-    );
+    add_lightmap_build(startup_builds, graphics_device, std::move(resolve_create_info), m_resolve_shader_stages, &m_resolve_pipeline);
 
     // JNLM denoise (all raw storage-image bindings, no sampler offset).
     m_denoise_layout = std::make_unique<Bind_group_layout>(
@@ -2120,20 +2161,7 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
         },
         .bind_group_layout = m_denoise_layout.get()
     };
-    Shader_stages_prototype denoise_prototype = build_shader_stages(graphics_device, denoise_create_info);
-    if (!denoise_prototype.is_valid()) {
-        log_render->warn("Lightmap_baker: denoise shader failed to compile/link");
-        return;
-    }
-    m_denoise_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(denoise_prototype));
-    m_denoise_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "lightmap_denoise",
-            .shader_stages     = m_denoise_shader_stages.get(),
-            .bind_group_layout = m_denoise_layout.get()
-        }
-    );
+    add_lightmap_build(startup_builds, graphics_device, std::move(denoise_create_info), m_denoise_shader_stages, &m_denoise_pipeline);
 
     // Seam blend pass: line raster over the published atlas.
     m_seam_vertex_format = erhe::dataformat::Vertex_format{
@@ -2185,32 +2213,41 @@ Lightmap_baker::Lightmap_baker(erhe::graphics::Device& graphics_device, erhe::sc
         },
         .bind_group_layout = m_seam_layout.get()
     };
-    Shader_stages_prototype seam_prototype = build_shader_stages(graphics_device, seam_create_info);
-    if (!seam_prototype.is_valid()) {
-        log_render->warn("Lightmap_baker: seam blend shader failed to compile/link");
-        return;
-    }
-    m_seam_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(seam_prototype));
-
-    Render_pipeline_create_info seam_pipeline_create_info;
-    seam_pipeline_create_info.base.input_assembly                    = Input_assembly_state::line;
-    seam_pipeline_create_info.base.rasterization                     = Rasterization_state::cull_mode_none;
-    seam_pipeline_create_info.base.depth_stencil.depth_test_enable   = false;
-    seam_pipeline_create_info.base.depth_stencil.depth_write_enable  = false;
-    seam_pipeline_create_info.base.depth_stencil.stencil_test_enable = false;
-    seam_pipeline_create_info.base.bind_group_layout                 = m_seam_layout.get();
-    seam_pipeline_create_info.base.color_blend                       = &c_seam_blend_state;
-    seam_pipeline_create_info.shader_stages                          = m_seam_shader_stages.get();
-    seam_pipeline_create_info.vertex_input                           = m_seam_vertex_input.get();
-    seam_pipeline_create_info.color_attachment_count                 = 1;
-    seam_pipeline_create_info.color_attachment_formats[0]            = c_atlas_format;
-    seam_pipeline_create_info.sample_count                           = 1;
-    m_seam_pipeline = std::make_unique<Render_pipeline>(graphics_device, seam_pipeline_create_info);
-    if (!m_seam_pipeline->is_valid()) {
-        log_render->warn("Lightmap_baker: seam blend pipeline is not valid");
-        m_seam_pipeline.reset();
-    }
+    add_lightmap_build(startup_builds, graphics_device, std::move(seam_create_info), m_seam_shader_stages, nullptr);
     m_seam_vertex_ring = std::make_unique<Ring_buffer_client>(graphics_device, Buffer_target::vertex, "Lightmap_baker::seam_vertices", 0u);
+}
+
+void Lightmap_baker::release_builds_from(const Build_step step)
+{
+    if (step <= Build_step::gather) {
+        m_gather_shader_stages.reset();
+        m_gather_pipeline.reset();
+        m_gather_ss4_shader_stages.reset();
+        m_gather_ss4_pipeline.reset();
+        m_gather_ss8_shader_stages.reset();
+        m_gather_ss8_pipeline.reset();
+    }
+    if (step <= Build_step::adjust) {
+        m_adjust_shader_stages.reset();
+        m_adjust_pipeline.reset();
+        m_adjust_no_smooth_shader_stages.reset();
+        m_adjust_no_smooth_pipeline.reset();
+        m_origin_shader_stages.reset();
+        m_origin_no_smooth_shader_stages.reset();
+    }
+    if (step <= Build_step::dilate) {
+        m_dilate_shader_stages.reset();
+        m_dilate_pipeline.reset();
+    }
+    if (step <= Build_step::resolve) {
+        m_resolve_shader_stages.reset();
+        m_resolve_pipeline.reset();
+    }
+    if (step <= Build_step::denoise) {
+        m_denoise_shader_stages.reset();
+        m_denoise_pipeline.reset();
+    }
+    m_seam_shader_stages.reset();
 }
 
 void Lightmap_baker::set_join_render_phase(std::function<void()> join_render_phase)

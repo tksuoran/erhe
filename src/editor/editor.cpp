@@ -272,6 +272,7 @@
 #include "erhe_primitive/primitive_log.hpp"
 #include "erhe_raytrace/raytrace_executor.hpp"
 #include "erhe_task/executor.hpp"
+#include "erhe_task/parallel_batch.hpp"
 #include "erhe_task/task.hpp"
 #include "erhe_task/task_log.hpp"
 #include "erhe_terrain/terrain_log.hpp"
@@ -3502,6 +3503,10 @@ public:
             }
             ERHE_INIT_STEP_END
 
+            // The renderers below add their own programs and compute pipelines here; they build in one
+            // parallel pass after the last of them (doc/editor/prewarm.md "Renderer programs").
+            erhe::task::Parallel_batch startup_builds;
+
             // The draw lists' GPU culling classification (doc/plans/
             // culling.md phase 5): the Draw_list_scenes of the scene roots
             // created after this record their dispatches through it.
@@ -3509,13 +3514,15 @@ public:
             {
                 m_gpu_cull_classifier = std::make_unique<erhe::scene_renderer::Gpu_cull_classifier>(
                     *m_graphics_device.get(),
-                    erhe::file::get_resource_path("res/shaders")
+                    erhe::file::get_resource_path("res/shaders"),
+                    startup_builds
                 );
                 // The viewports' overdraw statistics (doc/plans/
                 // overdraw_visualization.md O5).
                 m_overdraw_counter = std::make_unique<erhe::scene_renderer::Overdraw_counter>(
                     *m_graphics_device.get(),
-                    erhe::file::get_resource_path("res/shaders")
+                    erhe::file::get_resource_path("res/shaders"),
+                    startup_builds
                 );
                 // The frame's culling classification (doc/plans/culling.md
                 // phase 6a): after every rendergraph node's pre-execute hook
@@ -3540,7 +3547,8 @@ public:
             {
                 m_light_cluster_gpu_binner = std::make_unique<erhe::scene_renderer::Light_cluster_gpu_binner>(
                     *m_graphics_device.get(),
-                    erhe::file::get_resource_path("res/shaders")
+                    erhe::file::get_resource_path("res/shaders"),
+                    startup_builds
                 );
             }
             ERHE_INIT_STEP_END
@@ -3707,7 +3715,8 @@ public:
                     *m_app_context.current_command_buffer,
                     m_app_context,
                     *m_program_interface.get(),
-                    xr_view_count
+                    xr_view_count,
+                    startup_builds
                 );
                 m_sdf_raymarch_renderer = std::make_unique<Sdf_raymarch_renderer>(
                     *m_graphics_device.get(),
@@ -3722,7 +3731,8 @@ public:
                     *m_app_context.current_command_buffer,
                     m_app_context,
                     *m_program_interface.get(),
-                    *m_mesh_memory.get()
+                    *m_mesh_memory.get(),
+                    startup_builds
                 );
                 m_ddgi_renderer = std::make_unique<Ddgi_renderer>(
                     *m_graphics_device.get(),
@@ -3730,7 +3740,8 @@ public:
                     m_app_context,
                     *m_program_interface.get(),
                     *m_mesh_memory.get(),
-                    get_producer_selection(m_editor_settings.indirect_diffuse_source, Indirect_diffuse_source::ddgi)
+                    get_producer_selection(m_editor_settings.indirect_diffuse_source, Indirect_diffuse_source::ddgi),
+                    startup_builds
                 );
                 m_radiance_cascades_renderer = std::make_unique<Radiance_cascades_renderer>(
                     *m_graphics_device.get(),
@@ -3739,9 +3750,10 @@ public:
                     *m_program_interface.get(),
                     *m_mesh_memory.get(),
                     m_editor_settings.radiance_cascades.merge_mode,
-                    get_producer_selection(m_editor_settings.indirect_diffuse_source, Indirect_diffuse_source::radiance_cascades)
+                    get_producer_selection(m_editor_settings.indirect_diffuse_source, Indirect_diffuse_source::radiance_cascades),
+                    startup_builds
                 );
-                m_lightmap_baker  = std::make_unique<Lightmap_baker>(*m_graphics_device.get(), *m_mesh_memory.get());
+                m_lightmap_baker  = std::make_unique<Lightmap_baker>(*m_graphics_device.get(), *m_mesh_memory.get(), startup_builds);
                 m_lightmap_baker->set_join_render_phase([this]() { join_render_phase(); });
                 m_lightmap_report = std::make_unique<Lightmap_report>();
                 m_lightmap_baker->set_report(m_lightmap_report.get());
@@ -3752,6 +3764,19 @@ public:
                 // swap: evicting tiles park in a pending-save queue that
                 // Lightmap_window::update() persists to <scene>.lightmap/.
                 m_lightmap_baker->set_save_on_evict(true);
+            }
+            ERHE_INIT_STEP_END
+
+            ERHE_INIT_STEP_BEGIN("Renderer programs (build)")
+            {
+                init_status_display.set_line(2, fmt::format("Building {} renderer programs", startup_builds.size()));
+                init_status_display.pump();
+#if defined(ERHE_GRAPHICS_API_OPENGL)
+                startup_builds.run_on_calling_thread(); // the GL driver compiles on the thread with the current context
+#else
+                startup_builds.run(*m_foreground_executor.get());
+#endif
+                init_status_display.set_line(2, "");
             }
             ERHE_INIT_STEP_END
 

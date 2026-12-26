@@ -141,6 +141,43 @@ pipelines warmed, shadow prewarm calls and nodes, the keys collected with the
 collect, build and resolve milliseconds, the resolve walk's scene / preview
 milliseconds, and the total.
 
+### Renderer programs
+
+The renderers that own compute pipelines build their programs in one
+`erhe::task::Parallel_batch` (`doc/erhe/task.md` "Parallel batch"), which
+`editor.cpp` declares before `Gpu_cull_classifier` and runs in the init step
+`Renderer programs (build)` after `Lightmap_baker`, with `run()` on the
+foreground executor (`run_on_calling_thread()` on OpenGL). Its entries:
+`Gpu_cull_classifier`, `Overdraw_counter` and `Light_cluster_gpu_binner`
+(`doc/erhe/scene_renderer.md` "Startup builds"), `Sky_renderer`,
+`Ray_trace_renderer`, `Ddgi_renderer`, `Radiance_cascades_renderer` and
+`Lightmap_baker` - 32 of the 33 compute pipelines of a start, and the
+graphics programs of those renderers. `Debug_renderer`
+(`compute_before_line`) and the graphics programs of the other renderers
+(ImGui, text, debug lines, content line ribbons, post processing) still
+build in their constructors, about 0.2 s cold. Each constructor creates its
+blocks, bind group layouts, buffers and samplers on the main thread and
+adds one entry per program: the build compiles the stages and creates the
+compute pipeline on them; the finish, on the main thread after every build,
+registers the stages with the `Shader_monitor`, creates the graphics
+pipelines on built stages (`Lightmap_baker`'s G-buffer, origin and seam
+pipelines) and applies the order in which a failed build disables what
+follows it (`Gpu_cull_classifier::finish_startup_builds()`,
+`Lightmap_baker::release_builds_from()`). Nothing reads these renderers'
+programs or pipelines between their constructors and the run.
+
+Compute pipeline creation from several threads at once holds: on Vulkan,
+`vkCreateComputePipelines` takes no externally synchronized parameter and
+the device's `VkPipelineCache` is created without
+`VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT`, so it is internally
+synchronized; `Pipeline_cache_writer::on_pipeline_created()` takes its
+mutex; `vkSetDebugUtilsObjectNameEXT` names the new pipeline, which no other
+thread holds yet. On Metal 4 `Pipeline_compiler::new_compute_pipeline()`
+goes through `MTL4::Compiler` and `MTL4::Archive`, thread-safe protocols,
+with its statistics under a mutex and an autorelease pool per call
+(`Scoped_transient_object_pool`). The build and shader-module facts of
+"Two passes" hold for the programs as well.
+
 ## The application-level encoder cache is not prewarmable
 
 `Render_command_encoder_impl`'s `m_pipeline_map` is keyed on

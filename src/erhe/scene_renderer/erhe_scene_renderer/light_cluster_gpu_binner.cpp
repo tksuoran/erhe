@@ -1,6 +1,7 @@
 #include "erhe_scene_renderer/light_cluster_gpu_binner.hpp"
 #include "erhe_scene_renderer/light_cluster.hpp"
 #include "erhe_scene_renderer/scene_renderer_log.hpp"
+#include "erhe_scene_renderer/startup_builds.hpp"
 
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/blit_command_encoder.hpp"
@@ -143,7 +144,11 @@ void Light_cluster_view_state::set_cpu_stats(const uint64_t frame_index, const L
     };
 }
 
-Light_cluster_gpu_binner::Light_cluster_gpu_binner(erhe::graphics::Device& graphics_device, const std::filesystem::path& shader_path)
+Light_cluster_gpu_binner::Light_cluster_gpu_binner(
+    erhe::graphics::Device&      graphics_device,
+    const std::filesystem::path& shader_path,
+    erhe::task::Parallel_batch&  startup_builds
+)
     : m_graphics_device{graphics_device}
     , m_input_block{
         graphics_device,
@@ -201,7 +206,8 @@ Light_cluster_gpu_binner::Light_cluster_gpu_binner(erhe::graphics::Device& graph
         }
     );
 
-    m_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name              = "light_cluster_bin",
@@ -212,25 +218,18 @@ Light_cluster_gpu_binner::Light_cluster_gpu_binner(erhe::graphics::Device& graph
             .interface_blocks  = { &m_input_block, &m_output_block, &m_counters_block },
             .shaders           = { { Shader_type::compute_shader, shader_path / std::filesystem::path{"light_cluster_bin.comp"} } },
             .bind_group_layout = m_bind_group_layout.get()
+        },
+        m_shader_stages,
+        m_pipeline,
+        [this]() {
+            if (!m_shader_stages->shader_stages.is_valid()) {
+                log_startup->error("Light cluster binning: light_cluster_bin.comp failed to build; views are binned on the CPU");
+            } else if (!m_pipeline->is_valid()) {
+                log_startup->error("Light cluster binning: the light_cluster_bin compute pipeline is not valid; views are binned on the CPU");
+                m_pipeline.reset();
+            }
         }
     );
-    graphics_device.get_shader_monitor().add(*m_shader_stages);
-    if (!m_shader_stages->shader_stages.is_valid()) {
-        log_startup->error("Light cluster binning: light_cluster_bin.comp failed to build; views are binned on the CPU");
-        return;
-    }
-    m_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "light_cluster_bin",
-            .shader_stages     = &m_shader_stages->shader_stages,
-            .bind_group_layout = m_bind_group_layout.get()
-        }
-    );
-    if (!m_pipeline->is_valid()) {
-        log_startup->error("Light cluster binning: the light_cluster_bin compute pipeline is not valid; views are binned on the CPU");
-        m_pipeline.reset();
-    }
 }
 
 Light_cluster_gpu_binner::~Light_cluster_gpu_binner() noexcept = default;

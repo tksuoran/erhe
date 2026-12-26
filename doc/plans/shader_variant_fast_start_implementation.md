@@ -45,17 +45,6 @@ D21.7) in the step's commit. Its rules:
 
 ### Part A: measure today
 
-3b. **Parallel startup pipelines and renderer programs (measures R22
-   again).** R23 for what step 3a left serial: the 33 compute pipelines
-   created one after another during init (about 1.5 s of the cold start)
-   and the startup SPIR-V compiles of the renderers' own programs outside
-   `renderers/programs.cpp`. Find the creation sites, gather them where
-   their order allows, and create them with `erhe::task::for_each_index()`
-   on the foreground executor (serial on OpenGL, as in step 3a); confirm
-   that compute pipeline creation is safe from several threads on Vulkan
-   and Metal 4. Verify as step 3a: same build counts, same keys, quiet
-   validation layer, new cold and warm times beside step 3a's. Model:
-   opus.
 4. **R30 target ruling (user).** The orchestrator presents the step 3
    table and proposes, per backend and scene: cold start on
    `generic_then_specialized` within 1.5 times the warm start of

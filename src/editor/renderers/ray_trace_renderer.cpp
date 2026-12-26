@@ -38,6 +38,7 @@
 #include "erhe_scene_renderer/material_buffer.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
+#include "erhe_scene_renderer/startup_builds.hpp"
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
 
@@ -78,7 +79,8 @@ Ray_trace_renderer::Ray_trace_renderer(
     erhe::graphics::Command_buffer&          init_command_buffer,
     App_context&                             context,
     erhe::scene_renderer::Program_interface& program_interface,
-    erhe::scene_renderer::Mesh_memory&       mesh_memory
+    erhe::scene_renderer::Mesh_memory&       mesh_memory,
+    erhe::task::Parallel_batch&              startup_builds
 )
     : m_graphics_device{graphics_device}
     , m_context        {context}
@@ -233,7 +235,8 @@ Ray_trace_renderer::Ray_trace_renderer(
         }
     );
 
-    m_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "ray_trace",
@@ -274,17 +277,10 @@ Ray_trace_renderer::Ray_trace_renderer(
             .shaders             = { { Shader_type::compute_shader, editor_shaders / "ray_trace.comp" } },
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = m_bind_group_layout.get()
-        }
-    );
-    graphics_device.get_shader_monitor().add(*m_shader_stages);
-
-    m_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "ray_trace",
-            .shader_stages     = &m_shader_stages->shader_stages,
-            .bind_group_layout = m_bind_group_layout.get()
-        }
+        },
+        m_shader_stages,
+        m_pipeline,
+        []() { log_startup->info("Ray_trace_renderer: GPU ray tracing (ray query) available"); }
     );
 
     m_camera_buffer = std::make_unique<erhe::scene_renderer::Camera_buffer>(
@@ -302,8 +298,6 @@ Ray_trace_renderer::Ray_trace_renderer(
         "Ray_trace_renderer::control",
         c_control_binding_point
     );
-
-    log_startup->info("Ray_trace_renderer: GPU ray tracing (ray query) available");
 }
 
 Ray_trace_renderer::~Ray_trace_renderer() noexcept = default;

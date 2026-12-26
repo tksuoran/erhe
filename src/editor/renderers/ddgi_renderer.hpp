@@ -41,6 +41,9 @@ namespace erhe::graphics {
     class Texture_heap;
     class Texture_reference;
 }
+namespace erhe::task {
+    class Parallel_batch;
+}
 namespace erhe::scene_renderer {
     class Material_buffer;
     class Mesh_memory;
@@ -179,7 +182,8 @@ public:
         App_context&                             context,
         erhe::scene_renderer::Program_interface& program_interface,
         erhe::scene_renderer::Mesh_memory&       mesh_memory,
-        Producer_selection                       selection
+        Producer_selection                       selection,
+        erhe::task::Parallel_batch&              startup_builds
     );
     ~Ddgi_renderer() noexcept;
 
@@ -356,12 +360,13 @@ private:
 
     // Builds one of the two blend passes from the shared ddgi_blend.comp.
     void create_blend_pass(
-        erhe::graphics::Device& graphics_device,
-        Blend_pass&             pass,
-        bool                    distance,
-        const char*             image_name,
-        const char*             image_format,
-        const char*             debug_label
+        erhe::graphics::Device&     graphics_device,
+        erhe::task::Parallel_batch& startup_builds,
+        Blend_pass&                 pass,
+        bool                        distance,
+        const char*                 image_name,
+        const char*                 image_format,
+        const char*                 debug_label
     );
 
     // Builds the reference irradiance pipeline (ddgi_reference.comp) and its
@@ -370,6 +375,7 @@ private:
     // hit path identically.
     void create_reference_pass(
         erhe::graphics::Device&                                     graphics_device,
+        erhe::task::Parallel_batch&                                 startup_builds,
         erhe::scene_renderer::Program_interface&                    program_interface,
         const std::vector<std::pair<std::string, std::string>>&     ray_hit_defines,
         const std::vector<erhe::graphics::Shader_stage_extension>& ray_hit_extensions
@@ -395,6 +401,7 @@ private:
     // persistent host-visible input / output buffers.
     void create_query_pass(
         erhe::graphics::Device&                  graphics_device,
+        erhe::task::Parallel_batch&              startup_builds,
         erhe::scene_renderer::Program_interface& program_interface
     );
 

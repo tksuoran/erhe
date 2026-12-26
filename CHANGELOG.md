@@ -75,6 +75,12 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   close event, not two.
 - `erhe_graphics`: `Device::get_build_statistics()` reports the count and summed time of SPIR-V compiles, SPIR-V cache hits, shader objects, render pipelines and compute pipelines since device creation (`Build_statistics`, `erhe_graphics/build_statistics.hpp`).
 - `erhe_scene_renderer`: `Shader_variant_cache::begin_collect()` / `end_collect()` record the distinct keys (`Shader_variant_request`) that the calling thread's `get()` would build, so a caller can build them in parallel and then find them built.
+- `erhe_task`: `Parallel_batch` gathers work from several owners and runs it in one parallel pass (`run()` on an executor, `run_on_calling_thread()`), then each entry's finish on the calling thread in add order (`erhe_task/parallel_batch.hpp`).
+- `erhe_scene_renderer`: `add_shader_stages_build()` / `add_compute_pipeline_build()` add the build of one program (and its compute pipeline) to a `Parallel_batch` (`erhe_scene_renderer/startup_builds.hpp`).
+
+### Changed
+
+- `erhe_scene_renderer`: the constructors of `Gpu_cull_classifier`, `Overdraw_counter` and `Light_cluster_gpu_binner` take an `erhe::task::Parallel_batch&`; their programs and compute pipelines build in it, and the object is usable after the batch's run. `erhe_scene_renderer` links `erhe::task` publicly.
 
 ### Changed
 

@@ -35,6 +35,9 @@ namespace erhe::graphics {
     class Texture;
     class Texture_reference;
 }
+namespace erhe::task {
+    class Parallel_batch;
+}
 namespace erhe::scene_renderer {
     class Light_buffer;
     class Light_projections;
@@ -240,7 +243,8 @@ public:
         erhe::scene_renderer::Program_interface& program_interface,
         erhe::scene_renderer::Mesh_memory&       mesh_memory,
         Radiance_cascades_merge_mode             merge_mode,
-        Producer_selection                       selection
+        Producer_selection                       selection,
+        erhe::task::Parallel_batch&              startup_builds
     );
     ~Radiance_cascades_renderer() noexcept;
 

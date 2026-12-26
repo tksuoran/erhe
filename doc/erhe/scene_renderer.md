@@ -46,6 +46,7 @@ Renders `erhe::scene` content (meshes, lights, shadows, skinning) to the GPU. Pr
 - erhe::dataformat (Format, Vertex_format)
 - erhe::math (Viewport)
 - erhe::ui (Glyph_outline_set for GPU glyph curve data)
+- erhe::task (Parallel_batch of the startup builds)
 - glm
 
 ## Notes
@@ -53,6 +54,22 @@ Renders `erhe::scene` content (meshes, lights, shadows, skinning) to the GPU. Pr
 - All GPU buffers use the ring buffer pattern for lock-free multi-frame usage, except `Cube_instance_buffer` and `Glyph_buffer` which are static (uploaded once at init).
 - `Primitive_buffer` supports ID-based GPU picking by assigning unique ID offsets to each primitive.
 - `Primitive_interface_settings::get_pass_color(item_flag_bits)` is the record color of every writer for a color source other than `id_offset` (the bucket and draw-list primitive records, the wide-line edge records): white for `mesh_wireframe_color`; for `constant_color` it picks one of three constant colors per primitive: `constant_color_active` for a selected entry that also carries every bit of `active_item_flag_bits` (the selection outline pass sets both, see `doc/editor/active_item.md` D5), `constant_color1` for an entry that carries a bit of `hovered_flag_bits` without being selected, and `constant_color0` otherwise. The two bit masks are the application's (the editor passes `Editor_item_flags::active_item` / `Editor_item_flags::hovered`); the library names no hover or active-item bit. `constant_color_active` is optional; when it is unset the writers substitute `constant_color0`, so a pass that does not distinguish the active item needs no change.
+
+### Startup builds
+`Gpu_cull_classifier`, `Overdraw_counter` and `Light_cluster_gpu_binner`
+take an `erhe::task::Parallel_batch` and add their programs and compute
+pipelines to it instead of building them in the constructor; the object is
+usable after the caller's `run()` of the batch, which applies the build
+results (the error lines, the fallbacks to the CPU paths) in the finish of
+its entries. `add_shader_stages_build()` and `add_compute_pipeline_build()`
+(`startup_builds.hpp`) are the entries an owner adds for one program: the
+build makes the `Reloadable_shader_stages` from the create info and, for the
+compute variant, the `Compute_pipeline` on them when they are valid (named
+after the stages, laid out by their bind group layout); the finish registers
+the stages with the `Shader_monitor` and then calls the owner's own finish.
+A create info refers to interface blocks the owner keeps, so the owner
+completes each block before it adds the entry. The editor's use is in
+`doc/editor/prewarm.md` "Renderer programs".
 
 ### Content edge line widths
 

@@ -43,6 +43,7 @@
 #include "erhe_scene_renderer/material_set.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
+#include "erhe_scene_renderer/startup_builds.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
@@ -177,7 +178,8 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
     erhe::scene_renderer::Program_interface& program_interface,
     erhe::scene_renderer::Mesh_memory&       mesh_memory,
     const Radiance_cascades_merge_mode       merge_mode,
-    const Producer_selection                 selection
+    const Producer_selection                 selection,
+    erhe::task::Parallel_batch&              startup_builds
 )
     : m_graphics_device{graphics_device}
     , m_context        {context}
@@ -429,7 +431,8 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
     // consecutive dispatches of one frame would be write-after-write
     // hazards although only cascade 0 writes it.
     const auto make_trace_pass = [&](Trace_pass& pass, const char* write_distance_define, const char* neighbours_define, const char* name) {
-        pass.shader_stages = std::make_unique<Reloadable_shader_stages>(
+        erhe::scene_renderer::add_compute_pipeline_build(
+            startup_builds,
             graphics_device,
             Shader_stages_create_info{
                 .name                = name,
@@ -461,16 +464,9 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
                 .shaders             = { { Shader_type::compute_shader, editor_shaders / "rc_trace.comp" } },
                 .extra_include_paths = shader_paths(),
                 .bind_group_layout   = m_trace_bind_group_layout.get()
-            }
-        );
-        graphics_device.get_shader_monitor().add(*pass.shader_stages);
-        pass.pipeline = std::make_unique<Compute_pipeline>(
-            graphics_device,
-            Compute_pipeline_data{
-                .name              = name,
-                .shader_stages     = &pass.shader_stages->shader_stages,
-                .bind_group_layout = m_trace_bind_group_layout.get()
-            }
+            },
+            pass.shader_stages,
+            pass.pipeline
         );
     };
     make_trace_pass(m_trace_cascade0,   "1", "0", "rc_trace_cascade0");
@@ -555,7 +551,8 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
             .uses_texture_heap = true
         }
     );
-    m_visibility_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "rc_visibility",
@@ -583,16 +580,9 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
             .shaders             = { { Shader_type::compute_shader, editor_shaders / "rc_visibility.comp" } },
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = m_visibility_bind_group_layout.get()
-        }
-    );
-    graphics_device.get_shader_monitor().add(*m_visibility_shader_stages);
-    m_visibility_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "rc_visibility",
-            .shader_stages     = &m_visibility_shader_stages->shader_stages,
-            .bind_group_layout = m_visibility_bind_group_layout.get()
-        }
+        },
+        m_visibility_shader_stages,
+        m_visibility_pipeline
     );
     m_visibility_timer = std::make_unique<Gpu_timer>(graphics_device, "RC visibility");
 
@@ -703,7 +693,8 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
         const char*                                mode_define,
         const char*                                name
     ) {
-        stages = std::make_unique<Reloadable_shader_stages>(
+        erhe::scene_renderer::add_compute_pipeline_build(
+            startup_builds,
             graphics_device,
             Shader_stages_create_info{
                 .name                = name,
@@ -712,16 +703,9 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
                 .shaders             = { { Shader_type::compute_shader, editor_shaders / "rc_merge.comp" } },
                 .extra_include_paths = shader_paths(),
                 .bind_group_layout   = m_merge_bind_group_layout.get()
-            }
-        );
-        graphics_device.get_shader_monitor().add(*stages);
-        pipeline = std::make_unique<Compute_pipeline>(
-            graphics_device,
-            Compute_pipeline_data{
-                .name              = name,
-                .shader_stages     = &stages->shader_stages,
-                .bind_group_layout = m_merge_bind_group_layout.get()
-            }
+            },
+            stages,
+            pipeline
         );
     };
     make_merge_pass(m_merge_shader_stages,            m_merge_pipeline,            "0", "rc_merge");
@@ -799,7 +783,8 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
                 .debug_label = distance ? "RC reduce distance" : "RC reduce irradiance"
             }
         );
-        pass.shader_stages = std::make_unique<Reloadable_shader_stages>(
+        erhe::scene_renderer::add_compute_pipeline_build(
+            startup_builds,
             graphics_device,
             Shader_stages_create_info{
                 .name                = name,
@@ -811,16 +796,9 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
                 .shaders             = { { Shader_type::compute_shader, editor_shaders / "rc_reduce.comp" } },
                 .extra_include_paths = shader_paths(),
                 .bind_group_layout   = pass.bind_group_layout.get()
-            }
-        );
-        graphics_device.get_shader_monitor().add(*pass.shader_stages);
-        pass.pipeline = std::make_unique<Compute_pipeline>(
-            graphics_device,
-            Compute_pipeline_data{
-                .name              = name,
-                .shader_stages     = &pass.shader_stages->shader_stages,
-                .bind_group_layout = pass.bind_group_layout.get()
-            }
+            },
+            pass.shader_stages,
+            pass.pipeline
         );
     };
     make_reduce_pass(m_reduce_irradiance, false);
@@ -867,7 +845,8 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
             .debug_label = "RC preview"
         }
     );
-    m_preview_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "rc_preview",
@@ -875,16 +854,9 @@ Radiance_cascades_renderer::Radiance_cascades_renderer(
             .shaders             = { { Shader_type::compute_shader, editor_shaders / "rc_preview.comp" } },
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = m_preview_bind_group_layout.get()
-        }
-    );
-    graphics_device.get_shader_monitor().add(*m_preview_shader_stages);
-    m_preview_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "rc_preview",
-            .shader_stages     = &m_preview_shader_stages->shader_stages,
-            .bind_group_layout = m_preview_bind_group_layout.get()
-        }
+        },
+        m_preview_shader_stages,
+        m_preview_pipeline
     );
 
     // The labels double as the Performance window plot names.

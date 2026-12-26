@@ -21,6 +21,9 @@ namespace erhe::graphics {
     class Reloadable_shader_stages;
 }
 
+namespace erhe::task {
+    class Parallel_batch;
+}
 namespace erhe::scene_renderer {
 
 // The overdraw statistics of one view and frame
@@ -134,7 +137,12 @@ private:
 class Overdraw_counter
 {
 public:
-    Overdraw_counter(erhe::graphics::Device& graphics_device, const std::filesystem::path& shader_path);
+    // The program builds in startup_builds; usable after its run().
+    Overdraw_counter(
+        erhe::graphics::Device&      graphics_device,
+        const std::filesystem::path& shader_path,
+        erhe::task::Parallel_batch&  startup_builds
+    );
     ~Overdraw_counter() noexcept;
     Overdraw_counter(const Overdraw_counter&)            = delete;
     Overdraw_counter& operator=(const Overdraw_counter&) = delete;

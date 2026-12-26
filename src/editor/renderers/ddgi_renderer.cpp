@@ -42,6 +42,7 @@
 #include "erhe_scene_renderer/material_buffer.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
+#include "erhe_scene_renderer/startup_builds.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
@@ -164,7 +165,8 @@ Ddgi_renderer::Ddgi_renderer(
     App_context&                             context,
     erhe::scene_renderer::Program_interface& program_interface,
     erhe::scene_renderer::Mesh_memory&       mesh_memory,
-    const Producer_selection                 selection
+    const Producer_selection                 selection,
+    erhe::task::Parallel_batch&              startup_builds
 )
     : m_graphics_device{graphics_device}
     , m_context        {context}
@@ -404,7 +406,8 @@ Ddgi_renderer::Ddgi_renderer(
         ray_hit_extensions.push_back({ Shader_type::compute_shader, "GL_EXT_ray_tracing_position_fetch" });
     }
 
-    m_trace_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "ddgi_trace",
@@ -433,17 +436,9 @@ Ddgi_renderer::Ddgi_renderer(
             .shaders             = { { Shader_type::compute_shader, editor_shaders / "ddgi_trace.comp" } },
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = m_trace_bind_group_layout.get()
-        }
-    );
-    graphics_device.get_shader_monitor().add(*m_trace_shader_stages);
-
-    m_trace_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "ddgi_trace",
-            .shader_stages     = &m_trace_shader_stages->shader_stages,
-            .bind_group_layout = m_trace_bind_group_layout.get()
-        }
+        },
+        m_trace_shader_stages,
+        m_trace_pipeline
     );
 
     m_light_buffer = std::make_unique<erhe::scene_renderer::Light_buffer>(
@@ -459,8 +454,8 @@ Ddgi_renderer::Ddgi_renderer(
         c_control_binding_point
     );
 
-    create_blend_pass(graphics_device, m_blend_irradiance, false, "i_probe_atlas", "rgba16f", "DDGI blend irradiance");
-    create_blend_pass(graphics_device, m_blend_distance,   true,  "i_probe_atlas", "rg16f",   "DDGI blend distance"  );
+    create_blend_pass(graphics_device, startup_builds, m_blend_irradiance, false, "i_probe_atlas", "rgba16f", "DDGI blend irradiance");
+    create_blend_pass(graphics_device, startup_builds, m_blend_distance,   true,  "i_probe_atlas", "rg16f",   "DDGI blend distance"  );
 
     m_relocate_bind_group_layout = std::make_unique<Bind_group_layout>(
         graphics_device,
@@ -491,7 +486,8 @@ Ddgi_renderer::Ddgi_renderer(
             .debug_label = "DDGI relocate"
         }
     );
-    m_relocate_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "ddgi_relocate",
@@ -500,20 +496,13 @@ Ddgi_renderer::Ddgi_renderer(
             .shaders             = { { Shader_type::compute_shader, editor_shaders / "ddgi_relocate.comp" } },
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = m_relocate_bind_group_layout.get()
-        }
-    );
-    graphics_device.get_shader_monitor().add(*m_relocate_shader_stages);
-    m_relocate_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "ddgi_relocate",
-            .shader_stages     = &m_relocate_shader_stages->shader_stages,
-            .bind_group_layout = m_relocate_bind_group_layout.get()
-        }
+        },
+        m_relocate_shader_stages,
+        m_relocate_pipeline
     );
 
-    create_query_pass(graphics_device, program_interface);
-    create_reference_pass(graphics_device, program_interface, ray_hit_defines, ray_hit_extensions);
+    create_query_pass(graphics_device, startup_builds, program_interface);
+    create_reference_pass(graphics_device, startup_builds, program_interface, ray_hit_defines, ray_hit_extensions);
 
     // Labels double as the Performance window plot names.
     m_pass_timings[static_cast<std::size_t>(Ddgi_pass::trace           )].timer = std::make_unique<Gpu_timer>(graphics_device, "DDGI trace");
@@ -526,12 +515,13 @@ Ddgi_renderer::Ddgi_renderer(
 }
 
 void Ddgi_renderer::create_blend_pass(
-    erhe::graphics::Device& graphics_device,
-    Blend_pass&             pass,
-    const bool              distance,
-    const char*             image_name,
-    const char*             image_format,
-    const char*             debug_label
+    erhe::graphics::Device&     graphics_device,
+    erhe::task::Parallel_batch& startup_builds,
+    Blend_pass&                 pass,
+    const bool                  distance,
+    const char*                 image_name,
+    const char*                 image_format,
+    const char*                 debug_label
 )
 {
     using namespace erhe::graphics;
@@ -568,7 +558,8 @@ void Ddgi_renderer::create_blend_pass(
         }
     );
 
-    pass.shader_stages = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = distance ? "ddgi_blend_distance" : "ddgi_blend_irradiance",
@@ -580,22 +571,15 @@ void Ddgi_renderer::create_blend_pass(
             .shaders             = { { Shader_type::compute_shader, editor_shaders / "ddgi_blend.comp" } },
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = pass.bind_group_layout.get()
-        }
-    );
-    graphics_device.get_shader_monitor().add(*pass.shader_stages);
-
-    pass.pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = distance ? "ddgi_blend_distance" : "ddgi_blend_irradiance",
-            .shader_stages     = &pass.shader_stages->shader_stages,
-            .bind_group_layout = pass.bind_group_layout.get()
-        }
+        },
+        pass.shader_stages,
+        pass.pipeline
     );
 }
 
 void Ddgi_renderer::create_query_pass(
     erhe::graphics::Device&                  graphics_device,
+    erhe::task::Parallel_batch&              startup_builds,
     erhe::scene_renderer::Program_interface& program_interface
 )
 {
@@ -689,7 +673,8 @@ void Ddgi_renderer::create_query_pass(
         }
     );
 
-    m_query_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "ddgi_sample",
@@ -704,17 +689,9 @@ void Ddgi_renderer::create_query_pass(
             .shaders             = { { Shader_type::compute_shader, editor_shaders / "ddgi_sample.comp" } },
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = m_query_bind_group_layout.get()
-        }
-    );
-    graphics_device.get_shader_monitor().add(*m_query_shader_stages);
-
-    m_query_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "ddgi_sample",
-            .shader_stages     = &m_query_shader_stages->shader_stages,
-            .bind_group_layout = m_query_bind_group_layout.get()
-        }
+        },
+        m_query_shader_stages,
+        m_query_pipeline
     );
 
     // Host-visible both ways: the CPU writes the points before the frame is
@@ -746,6 +723,7 @@ void Ddgi_renderer::create_query_pass(
 
 void Ddgi_renderer::create_reference_pass(
     erhe::graphics::Device&                                     graphics_device,
+    erhe::task::Parallel_batch&                                 startup_builds,
     erhe::scene_renderer::Program_interface&                    program_interface,
     const std::vector<std::pair<std::string, std::string>>&     ray_hit_defines,
     const std::vector<erhe::graphics::Shader_stage_extension>& ray_hit_extensions
@@ -837,7 +815,8 @@ void Ddgi_renderer::create_reference_pass(
         }
     );
 
-    m_reference_shader_stages = std::make_unique<Reloadable_shader_stages>(
+    erhe::scene_renderer::add_compute_pipeline_build(
+        startup_builds,
         graphics_device,
         Shader_stages_create_info{
             .name                = "ddgi_reference",
@@ -864,17 +843,9 @@ void Ddgi_renderer::create_reference_pass(
             .shaders             = { { Shader_type::compute_shader, editor_shaders / "ddgi_reference.comp" } },
             .extra_include_paths = shader_paths(),
             .bind_group_layout   = m_reference_bind_group_layout.get()
-        }
-    );
-    graphics_device.get_shader_monitor().add(*m_reference_shader_stages);
-
-    m_reference_pipeline = std::make_unique<Compute_pipeline>(
-        graphics_device,
-        Compute_pipeline_data{
-            .name              = "ddgi_reference",
-            .shader_stages     = &m_reference_shader_stages->shader_stages,
-            .bind_group_layout = m_reference_bind_group_layout.get()
-        }
+        },
+        m_reference_shader_stages,
+        m_reference_pipeline
     );
 
     // Same host-visible recipe as the irradiance query buffers.

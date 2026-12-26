@@ -68,6 +68,17 @@ for the report. `emplace` checks the subflow's executor, which is the
 executor running the task that owns the subflow.
 `tf::Taskflow::emplace` only builds a graph and is used directly.
 
+### Parallel batch (`erhe_task/parallel_batch.hpp`)
+- `Parallel_batch` -- work gathered from several owners and run in one
+  parallel pass. `add(build, finish)` appends an entry; `run(executor)` calls
+  every `build` through `for_each_index()` (the calling thread takes entries
+  beside the workers), then every `finish` on the calling thread in add
+  order, and empties the batch. `run_on_calling_thread()` does the same with
+  every `build` on the calling thread. An entry that a `finish` adds waits
+  for the next run. The first exception of a `build` is rethrown by `run()`,
+  and no `finish` runs. A `build` writes only what its own entry owns; a
+  `finish` may read the results of every entry.
+
 ### Logging (`erhe_task/task_log.hpp`)
 - `initialize_logging()` -- creates `log_task` (`erhe.task.log_task`); an
   application that calls `make_executor()` calls it first.
@@ -142,7 +153,9 @@ returns the foreground executor on a thread that is not a worker and on a
 foreground worker, the background executor on a background worker; a
 background worker's spawn onto the foreground executor dies (a death test).
 A throw in a batch, in an index loop and in a spawned task ends as
-"Exceptions" states.
+"Exceptions" states. A `Parallel_batch` builds each entry once and finishes
+them in add order on the caller, on the executor and on the calling thread;
+a throwing build is rethrown with no finish run.
 
 ## Notes
 - The check is a proxy for the invariant. It does not see a wait on tasks
