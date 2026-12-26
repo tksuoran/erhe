@@ -209,6 +209,8 @@ public:
 
     auto image       (Draw_texture_parameters&& parameters) -> bool;
     auto image_button(Draw_texture_parameters&& parameters) -> bool;
+    // Draws the part of the image that a convex polygon (clockwise) covers, without an item; image_min: where the whole image has its top left corner
+    void image_polygon(std::span<const ImVec2> corners, ImVec2 image_min, Draw_texture_parameters&& parameters);
 
     // The ImGui phase (main thread), right after ImGui::Render() of the
     // current context, through Imgui_host::copy_draw_data(): turns the

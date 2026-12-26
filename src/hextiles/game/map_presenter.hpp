@@ -39,6 +39,16 @@ public:
     int             percent {0}; // done; 100 while the product waits for room
 };
 
+// What the map shows of the units of a hex
+class Hex_units
+{
+public:
+    unit_tile_t  unit_tile{0}; // of a city, of the only unit or of a stack
+    Unit_opacity opacity  {Unit_opacity::full};
+    int          player   {0}; // whose they are
+    bool         is_city  {false};
+};
+
 enum class Hex_info_layout : unsigned int {
     columns = 0, // the Hex Info window
     card         // one under another, without hints of the mouse and the keys
@@ -73,10 +83,16 @@ public:
 
     void hover_imgui(std::optional<Tile_coordinate> position, Hex_info_layout layout) const; // the hex, its units, the odds and their notes
 
+    [[nodiscard]] auto find_units(Tile_coordinate position) const -> std::optional<Hex_units>; // also one that slides there; empty without a unit in sight
+
     [[nodiscard]] auto get_distance(Tile_coordinate position) const -> std::optional<int>; // from the selected unit; empty for its own hex
 
 private:
-    [[nodiscard]] auto get_unit_tile(Tile_coordinate position, Unit_opacity& out_opacity) const -> unit_tile_t; // of the units that are no sprites
+    enum class Unit_choice : unsigned int {
+        all = 0,
+        no_sprites // without the selected unit and those that slide
+    };
+    [[nodiscard]] auto find_units(Tile_coordinate position, Unit_choice choice) const -> std::optional<Hex_units>;
     void set_unit_tile(Tile_coordinate position); // into m_unit_tiles
     [[nodiscard]] auto is_standing  (const Unit& unit) const -> bool; // and its carrier does not slide
 

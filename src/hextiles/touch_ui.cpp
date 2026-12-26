@@ -201,15 +201,20 @@ auto hexagon_item(const char* const label, const Touch_place& place) -> Hexagon_
     return state;
 }
 
-void draw_hexagon(const Touch_place& place, const ImVec4& fill, const ImVec4& border, const float border_dp)
+auto get_hexagon_corners(const Touch_place& place) -> std::array<ImVec2, 6>
 {
-    const float  point  = get_hexagon_point_width(to_vec2(place.get_size()));
-    const float  middle = place.get_center().y;
-    const std::array<ImVec2, 6> corners{{
+    const float point  = get_hexagon_point_width(to_vec2(place.get_size()));
+    const float middle = place.get_center().y;
+    return std::array<ImVec2, 6>{{
         {place.min.x + point, place.min.y}, {place.max.x - point, place.min.y}, {place.max.x, middle},
         {place.max.x - point, place.max.y}, {place.min.x + point, place.max.y}, {place.min.x, middle}
     }};
-    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+}
+
+void draw_hexagon(const Touch_place& place, const ImVec4& fill, const ImVec4& border, const float border_dp)
+{
+    const std::array<ImVec2, 6> corners   = get_hexagon_corners(place);
+    ImDrawList* const           draw_list = ImGui::GetWindowDrawList();
     draw_list->AddConvexPolyFilled(corners.data(), 6, ImGui::GetColorU32(fill));
     draw_list->AddPolyline(corners.data(), 6, ImGui::GetColorU32(border), dp(border_dp), ImDrawFlags_Closed);
 }

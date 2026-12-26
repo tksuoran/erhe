@@ -993,6 +993,29 @@ auto Imgui_renderer::get_sampler(
     return m_nearest_sampler;
 }
 
+namespace {
+
+[[nodiscard]] auto from_glm(const glm::vec4& v) -> ImVec4
+{
+    return ImVec4{v.x, v.y, v.z, v.w};
+}
+
+[[nodiscard]] auto make_texture_id(const Draw_texture_parameters& parameters) -> Erhe_ImTextureID
+{
+    return Erhe_ImTextureID{
+        .texture_reference = parameters.texture_reference.get(),
+        .filter            = static_cast<unsigned int>(parameters.filter),
+        .mipmap_mode       = static_cast<unsigned int>(parameters.mipmap_mode),
+        .array_layer       = parameters.array_layer,
+        .lod               = parameters.lod,
+        .texel_transfer    = static_cast<unsigned int>(parameters.texel_transfer),
+        .texel_channels    = static_cast<unsigned int>(parameters.texel_channels),
+        .debug_label       = parameters.debug_label.string_view()
+    };
+}
+
+}
+
 auto Imgui_renderer::image(Draw_texture_parameters&& parameters) -> bool
 {
     SPDLOG_LOGGER_TRACE(
@@ -1009,16 +1032,7 @@ auto Imgui_renderer::image(Draw_texture_parameters&& parameters) -> bool
 
     if (parameters.texture_reference) {
         ImGui::ImageWithBg(
-            Erhe_ImTextureID{
-                .texture_reference = parameters.texture_reference.get(),
-                .filter            = static_cast<unsigned int>(parameters.filter),
-                .mipmap_mode       = static_cast<unsigned int>(parameters.mipmap_mode),
-                .array_layer       = parameters.array_layer,
-                .lod               = parameters.lod,
-                .texel_transfer    = static_cast<unsigned int>(parameters.texel_transfer),
-                .texel_channels    = static_cast<unsigned int>(parameters.texel_channels),
-                .debug_label       = parameters.debug_label.string_view()
-            },
+            make_texture_id(parameters),
             ImVec2{static_cast<float>(parameters.width), static_cast<float>(parameters.height)},
             parameters.uv0, parameters.uv1,
             parameters.background_color, parameters.tint_color
@@ -1029,15 +1043,6 @@ auto Imgui_renderer::image(Draw_texture_parameters&& parameters) -> bool
     }
 
     return ImGui::IsItemClicked();
-}
-
-namespace {
-
-[[nodiscard]] auto from_glm(const glm::vec4& v) -> ImVec4
-{
-    return ImVec4{v.x, v.y, v.z, v.w};
-}
-
 }
 
 auto Imgui_renderer::image_button(Draw_texture_parameters&& parameters) -> bool
@@ -1062,16 +1067,7 @@ auto Imgui_renderer::image_button(Draw_texture_parameters&& parameters) -> bool
     //// const uint64_t handle = m_graphics_device.get_handle(*texture.get(), sampler);
     ImGui::ImageButtonEx(
         parameters.id,
-        Erhe_ImTextureID{
-            .texture_reference = parameters.texture_reference.get(),
-            .filter            = static_cast<unsigned int>(parameters.filter),
-            .mipmap_mode       = static_cast<unsigned int>(parameters.mipmap_mode),
-            .array_layer       = parameters.array_layer,
-            .lod               = parameters.lod,
-            .texel_transfer    = static_cast<unsigned int>(parameters.texel_transfer),
-            .texel_channels    = static_cast<unsigned int>(parameters.texel_channels),
-            .debug_label       = parameters.debug_label.string_view()
-        },
+        make_texture_id(parameters),
         ImVec2{static_cast<float>(parameters.width), static_cast<float>(parameters.height)},
         parameters.uv0,
         parameters.uv1,
@@ -1080,6 +1076,21 @@ auto Imgui_renderer::image_button(Draw_texture_parameters&& parameters) -> bool
     );
     push_draw_texture_reference(parameters.texture_reference);
     return ImGui::IsItemClicked();
+}
+
+void Imgui_renderer::image_polygon(const std::span<const ImVec2> corners, const ImVec2 image_min, Draw_texture_parameters&& parameters)
+{
+    if (!parameters.texture_reference) {
+        return;
+    }
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    const ImVec2      image_max{image_min.x + static_cast<float>(parameters.width), image_min.y + static_cast<float>(parameters.height)};
+    draw_list->PushTexture(ImTextureRef{make_texture_id(parameters)});
+    const int first_vertex = draw_list->VtxBuffer.Size;
+    draw_list->AddConvexPolyFilled(corners.data(), static_cast<int>(corners.size()), ImGui::GetColorU32(from_glm(parameters.tint_color)));
+    ImGui::ShadeVertsLinearUV(draw_list, first_vertex, draw_list->VtxBuffer.Size, image_min, image_max, parameters.uv0, parameters.uv1, false);
+    draw_list->PopTexture();
+    push_draw_texture_reference(parameters.texture_reference);
 }
 
 void Imgui_renderer::push_texture_rect(

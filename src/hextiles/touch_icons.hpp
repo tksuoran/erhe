@@ -18,11 +18,6 @@ constexpr const char* c_flag_variant    = "\xf3\xb0\x89\x80";
 constexpr const char* c_eye_off         = "\xf3\xb0\x88\x89";
 constexpr const char* c_arrow_down_bold = "\xf3\xb0\x9c\xae";
 constexpr const char* c_arrow_up_bold   = "\xf3\xb0\x9c\xb7";
-constexpr const char* c_grass           = "\xf3\xb1\x94\x90";
-constexpr const char* c_road_variant    = "\xf3\xb0\x91\xa2";
-constexpr const char* c_barley          = "\xf3\xb0\x81\xb3";
-constexpr const char* c_castle          = "\xf3\xb0\x84\x9a";
-constexpr const char* c_bridge          = "\xf3\xb0\x98\x98";
 
 constexpr const char* c_pencil          = "\xf3\xb0\x8f\xab";
 constexpr const char* c_close           = "\xf3\xb0\x85\x96";

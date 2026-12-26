@@ -63,6 +63,8 @@ erhe_target_sources_grouped(
     game/cities_window.hpp
     game/direction_button.cpp
     game/direction_button.hpp
+    game/tile_button.cpp
+    game/tile_button.hpp
     game/game.cpp
     game/game.hpp
     game/game_window.cpp

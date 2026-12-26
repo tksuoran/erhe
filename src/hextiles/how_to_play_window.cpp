@@ -3,6 +3,9 @@
 #include "game/direction_button.hpp"
 #include "key_group.hpp"
 #include "page_parts.hpp"
+#include "terrain_type.hpp"
+#include "tile_renderer.hpp"
+#include "tiles.hpp"
 #include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
@@ -44,11 +47,13 @@ class Direction_sample
 public:
     Direction_drawing drawing;
     const char*       text;
+    bool              has_enemy{false};
 };
 
-constexpr std::array<Direction_sample, 6> c_directions{{
+constexpr std::array<Direction_sample, 7> c_directions{{
     {{.use = Direction_use::move},                                   "Yellow: moves the unit one hex."},
-    {{.use = Direction_use::attack, .win = 0.65},                    "Red with swords: attacks; the number is the chance to win."},
+    {{.use = Direction_use::attack, .win = 0.65},                    "Red with swords: attacks; the number is the chance to win.", true},
+    {{.use = Direction_use::blocked},                                "Dark red: an enemy that the unit can not attack now.", true},
     {{.use = Direction_use::blocked},                                "Grey: not possible. Tap it to be told why."},
     {{.use = Direction_use::move, .risk = Step_risk::fuel},          "Fuel?: after this move the fuel does not bring the unit back."},
     {{.use = Direction_use::move, .risk = Step_risk::terrain_damage}, "Risk: the terrain can take hit points."},
@@ -92,7 +97,7 @@ void meanings_imgui(const char* const name, const std::span<const Meaning> meani
 }
 
 // The buttons are pictures here: they are drawn as the panel draws them, and are no items
-void directions_imgui(ImFont* const icon_font)
+void directions_imgui(Tile_renderer& tile_renderer, const terrain_tile_t terrain_tile, const Hex_units& enemy, ImFont* const icon_font)
 {
     const float height = std::max(dp(52.0f), 2.5f * ImGui::GetFontSize());
     const float width  = std::ceil(height * 2.0f / std::sqrt(3.0f));
@@ -103,7 +108,13 @@ void directions_imgui(ImFont* const icon_font)
         Touch_place  place{Dp_rectangle{}};
         place.min = start;
         place.max = ImVec2{start.x + width, start.y + height};
-        draw_direction_button(place, direction_first, sample.drawing, icon_font);
+        Direction_drawing drawing = sample.drawing;
+        drawing.terrain_tile = terrain_tile;
+        if (sample.has_enemy) {
+            drawing.units     = enemy;
+            drawing.has_enemy = true;
+        }
+        draw_direction_button(tile_renderer, place, direction_first, drawing, icon_font);
         const float text_x      = width + dp(12.0f);
         const float text_width  = std::max(1.0f, ImGui::GetContentRegionAvail().x - text_x);
         const float text_height = ImGui::CalcTextSize(sample.text, nullptr, false, text_width).y;
@@ -145,8 +156,15 @@ void colors_imgui()
 
 }
 
-How_to_play_window::How_to_play_window(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows)
-    : Page_window{imgui_renderer, imgui_windows, "How to Play", "how_to_play"}
+How_to_play_window::How_to_play_window(
+    erhe::imgui::Imgui_renderer& imgui_renderer,
+    erhe::imgui::Imgui_windows&  imgui_windows,
+    Tile_renderer&               tile_renderer,
+    const Tiles&                 tiles
+)
+    : Page_window    {imgui_renderer, imgui_windows, "How to Play", "how_to_play"}
+    , m_tile_renderer{tile_renderer}
+    , m_tiles        {tiles}
 {
     hide_window();
 }
@@ -171,7 +189,8 @@ void How_to_play_window::content_imgui()
     end_region();
     if (begin_region("##right", columns.right)) {
         ImGui::SeparatorText("Directions");
-        directions_imgui(m_imgui_renderer.material_design_font());
+        const Hex_units enemy{.unit_tile = m_tile_renderer.get_single_unit_tile(1, m_tiles.get_start_unit_type()), .player = 1};
+        directions_imgui(m_tile_renderer, m_tiles.get_terrain_tile_from_terrain(Terrain_default), enemy, m_imgui_renderer.material_design_font());
         ImGui::SeparatorText("Colors");
         colors_imgui();
     }

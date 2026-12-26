@@ -670,6 +670,10 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
         {"menu",        to_array(layout.menu_button)},
         {"turn",        to_array(layout.turn)},
         {"news",        to_array(layout.news)},
+        {"city_info",     to_array(layout.city_info)},
+        {"city_previous", to_array(layout.city_previous)},
+        {"city_next",     to_array(layout.city_next)},
+        {"first_product", to_array(layout.first_product)},
         {"new_reports", to_array(layout.news_button)},
         {"panel",       to_array(layout.panel)},
         {"info",        to_array(layout.info)},
@@ -717,15 +721,29 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
     for (std::size_t i = 0; i < card.bar_count; ++i) {
         bars[card.bars[i].label] = nlohmann::json{{"value", card.bars[i].value}, {"max", card.bars[i].max_value}, {"is_low", card.bars[i].is_low}};
     }
+    const auto add_terrain = [&control](nlohmann::json& button, const std::optional<terrain_tile_t>& terrain_tile) -> void { // that the button shows
+        const Tiles* const tiles = control.get_tiles().get();
+        button["terrain_tile"] = terrain_tile.has_value() ? nlohmann::json(terrain_tile.value()) : nlohmann::json{};
+        button["terrain"]      = terrain_tile.has_value() ? nlohmann::json(tiles->get_terrain_type(tiles->get_terrain_from_tile(terrain_tile.value())).name) : nlohmann::json{};
+    };
     nlohmann::json             directions = nlohmann::json::array();
-    for (const Direction_state& state : panel->get_directions()) {
+    for (std::size_t i = 0; i < panel->get_directions().size(); ++i) {
+        const Direction_state& state = panel->get_directions()[i];
         directions.push_back(nlohmann::json{
-            {"position", to_json(state.position)}, {"use", c_str(state.use)}, {"reason", state.reason}, {"risk", c_str(state.risk)}, {"win", state.win}, {"lose", state.lose}
+            {"position", to_json(panel->get_direction_position(static_cast<direction_t>(i)))}, {"use", c_str(state.use)}, {"reason", state.reason}, {"risk", c_str(state.risk)}, {"win", state.win}, {"lose", state.lose}
         });
+        const Direction_drawing drawing = panel->get_direction_drawing(static_cast<direction_t>(i));
+        nlohmann::json&         button  = directions.back();
+        add_terrain(button, drawing.terrain_tile);
+        button["look"]  = c_str(get_look(drawing));
+        button["units"] = drawing.units.has_value()
+            ? nlohmann::json{{"unit_tile", drawing.units.value().unit_tile}, {"player", drawing.units.value().player}, {"is_enemy", drawing.has_enemy}}
+            : nlohmann::json{};
     }
     nlohmann::json commands = nlohmann::json::array();
     for (const Command_state& state : panel->get_commands()) {
         commands.push_back(nlohmann::json{{"command", c_str(state.command)}, {"reason", (state.reason != nullptr) ? state.reason : ""}, {"turns", state.turns}});
+        add_terrain(commands.back(), state.terrain_tile);
     }
     const City_view&        city     = panel->get_city_view();
     const Product_question& question = panel->get_product_question();

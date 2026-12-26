@@ -1,5 +1,7 @@
 #pragma once
 
+#include "game/direction_button.hpp"
+#include "game/map_presenter.hpp"
 #include "game/unit_card.hpp"
 #include "coordinate.hpp"
 #include "order_aim.hpp"
@@ -10,18 +12,17 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 
 namespace erhe::imgui { class Imgui_windows; }
 
 namespace hextiles {
 
 class City_view;
-class Dp_rectangle;
 class Game;
 class Game_window;
 class Player_view;
 enum class Search_direction : unsigned int;
-class Touch_place;
 class Product_state;
 class Reports_window;
 class Selection_window;
@@ -29,7 +30,6 @@ class Tile_renderer;
 class Touch_layout;
 class Touch_ui;
 
-enum class Button_look : unsigned int;
 
 enum class Touch_tab : unsigned int {
     unit = 0,
@@ -47,6 +47,7 @@ public:
     Unit_command command        {Unit_command::none};
     const char*  reason         {nullptr}; // why it is not possible now; nullptr when it is
     int          turns          {0};       // of a building; 0 is at once
+    std::optional<terrain_tile_t> terrain_tile; // what the building makes of the hex
 };
 
 // A change of the product of a city that loses progress and waits for its second tap
@@ -61,6 +62,22 @@ public:
     Unit_card::Text title   {};
     Unit_card::Text detail  {};
     Unit_card::Text hint    {};
+};
+
+// What is in the hex of a direction button, as the player knows it
+class Direction_hex
+{
+public:
+    Tile_coordinate               position{0, 0};
+    std::optional<terrain_tile_t> terrain_tile; // empty: not known
+    std::optional<Hex_units>      units;
+    bool                          has_enemy{false};
+};
+
+// Where the symbol of a button is: at the side that the button leads to
+enum class Symbol_side : unsigned int {
+    left = 0,
+    right
 };
 
 // What stands in the notice over Prev and Next
@@ -103,6 +120,7 @@ public:
     [[nodiscard]] auto is_available() const -> bool override; // not while a page covers it
 
     void start          (); // shows the panel for a new game
+    void end            (); // the game is left: nothing of it stays on the buttons
     void show_tab       (Touch_tab tab);
     void show_selection (); // the player has pointed at a hex
     void end_turn       (); // as the Game window does: the question about idle cities belongs to this window
@@ -111,6 +129,8 @@ public:
 
     [[nodiscard]] auto get_tab       () const -> Touch_tab;
     [[nodiscard]] auto get_directions() const -> const std::array<Direction_state, direction_count>&; // of the last change
+    [[nodiscard]] auto get_direction_position(direction_t direction) const -> Tile_coordinate; // next to the selected unit
+    [[nodiscard]] auto get_direction_drawing(direction_t direction) const -> Direction_drawing; // what its button shows, but for a finger on it
     [[nodiscard]] auto get_commands  () const -> const std::array<Command_state, touch_command_count>&;
     [[nodiscard]] auto get_card      () const -> const Unit_card&;
     [[nodiscard]] auto get_notice    () const -> const char*; // the first line of the notice of the Unit or the City tab, or empty
@@ -121,6 +141,8 @@ private:
     void tabs_imgui      (const Touch_layout& layout);
     void unit_info_imgui (const Dp_rectangle& whole_region);
     void next_unit_imgui (const Touch_layout& layout);
+    void next_city_imgui (const Touch_layout& layout);
+    [[nodiscard]] auto choose_button(const char* label, const Dp_rectangle& region, Symbol_side side, bool is_possible, const char* icon) -> bool;
     void directions_imgui(const Touch_layout& layout);
     void unit_image_imgui(const Dp_rectangle& region);
     void commands_imgui  (const Touch_layout& layout);
@@ -128,7 +150,7 @@ private:
     void city_info_imgui  (const Dp_rectangle& region);
     void city_content_imgui(const City_view& city);
     void production_imgui (const City_view& city);
-    void products_imgui   (const Dp_rectangle& region);
+    void products_imgui   (const Touch_layout& layout); // and Prev and Next
     void product_button   (const Touch_place& place, const Product_state& state);
     void tap_product      (const Product_state& state);
     void select_city      (Search_direction direction);
@@ -147,6 +169,8 @@ private:
     void load_command    ();
     [[nodiscard]] auto find_reason(Unit_command command) -> const char*;
     void update_orders   ();
+    void clear_orders    ();
+    void update_direction_hexes();
     [[nodiscard]] auto get_refusal() const -> const char*; // why the selected unit gets no order now; nullptr when it can get one
     [[nodiscard]] auto can_command_unit() const -> bool;
 
@@ -167,6 +191,7 @@ private:
     // Made by on_change()
     std::array<Direction_state, direction_count> m_directions;
     std::array<Command_state, touch_command_count> m_commands;
+    std::array<Direction_hex, direction_count> m_direction_hexes;
 };
 
 // The bar over the map: the way to the menu, the turn, the newest report and End Turn

@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 #include <imgui/imgui.h>
 
+#include <array>
 #include <functional>
 #include <vector>
 
@@ -87,6 +88,7 @@ public:
 // An item that takes the pointer only inside the hexagon in the place (is_in_hexagon()), so that the rectangles of neighbors can overlap
 [[nodiscard]] auto hexagon_item(const char* label, const Touch_place& place) -> Hexagon_state;
 void draw_hexagon(const Touch_place& place, const ImVec4& fill, const ImVec4& border, float border_dp);
+[[nodiscard]] auto get_hexagon_corners(const Touch_place& place) -> std::array<ImVec2, 6>; // clockwise from the top left
 
 // As region_button(), with this shape
 [[nodiscard]] auto hexagon_button(const char* label, const Touch_place& place, Button_look look, const char* text) -> bool;

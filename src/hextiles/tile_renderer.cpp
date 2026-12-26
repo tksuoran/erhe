@@ -1,5 +1,6 @@
 #include "tile_renderer.hpp"
 
+#include "map_projection.hpp"
 #include "tiles.hpp"
 #include "core_log.hpp"
 #include "file_util.hpp"
@@ -1151,10 +1152,10 @@ auto Tile_renderer::icon_image(const Tile_unit& unit, const int image_scale) -> 
 
 void Tile_renderer::draw_unit_image(const int place, const glm::vec2 center, const float height)
 {
-    draw_unit_place(place, center, height, glm::vec4{1.0f, 1.0f, 1.0f, 1.0f}, get_unit_shape(static_cast<unit_tile_t>(s_single_unit_tile_offset + place)));
+    draw_unit_place(place, center, height, glm::vec4{1.0f, 1.0f, 1.0f, 1.0f}, get_unit_shape(static_cast<unit_tile_t>(s_single_unit_tile_offset + place)), 1.0f);
 }
 
-void Tile_renderer::draw_unit_tile(const unit_tile_t unit_tile, const glm::vec2 center, const float height)
+void Tile_renderer::draw_unit_tile(const unit_tile_t unit_tile, const glm::vec2 center, const float height, const float opacity)
 {
     const std::optional<Tile_unit> unit = get_tile_unit(unit_tile);
     draw_unit_place(
@@ -1162,12 +1163,13 @@ void Tile_renderer::draw_unit_tile(const unit_tile_t unit_tile, const glm::vec2 
         center,
         height,
         unit.has_value() ? get_player_color(unit.value().player) : glm::vec4{1.0f, 1.0f, 1.0f, 1.0f},
-        get_unit_shape(unit_tile)
+        get_unit_shape(unit_tile),
+        opacity
     );
 }
 
 // The icon of the place in the color, or when there is none the texels of the tileset, which have their color
-void Tile_renderer::draw_unit_place(const int place, const glm::vec2 center, const float height, const glm::vec4& color, const Pixel_coordinate texel)
+void Tile_renderer::draw_unit_place(const int place, const glm::vec2 center, const float height, const glm::vec4& color, const Pixel_coordinate texel, const float opacity)
 {
     const std::shared_ptr<erhe::graphics::Texture>& icons   = m_window_icons.get_texture();
     const bool                                      is_icon = (place >= 0) && (m_unit_images == Unit_images::icons) && icons && m_svg_icons.has_unit(place);
@@ -1188,9 +1190,56 @@ void Tile_renderer::draw_unit_place(const int place, const glm::vec2 center, con
             .height            = static_cast<int>(size.y),
             .uv0               = position / texture_size,
             .uv1               = (position + source_size) / texture_size,
-            .tint_color        = is_icon ? color : glm::vec4{1.0f, 1.0f, 1.0f, 1.0f},
+            .tint_color        = is_icon ? glm::vec4{glm::vec3{color}, opacity * color.w} : glm::vec4{1.0f, 1.0f, 1.0f, opacity},
             .filter            = is_icon ? erhe::graphics::Filter::linear : erhe::graphics::Filter::nearest,
             .debug_label       = "Tile_renderer::draw_unit_image()"
+        }
+    );
+}
+
+constexpr float tile_cover = 1.07f; // the steps in the edge of a tile stay outside of the hexagon that it fills
+
+// With the scale of the set that the map would use at this size
+void Tile_renderer::draw_terrain(const terrain_tile_t terrain_tile, const std::span<const ImVec2> corners, const glm::vec2 center, const float height, const glm::vec4& tint)
+{
+    const int scale = get_terrain_level(m_terrain_scales, std::max(1.0f, tile_cover * height / static_cast<float>(Tile_shape::height)));
+    draw_tile(terrain_texture(scale), scale, get_terrain_shape(terrain_tile), corners, center, height, tint);
+}
+
+void Tile_renderer::draw_city(const unit_tile_t unit_tile, const std::span<const ImVec2> corners, const glm::vec2 center, const float height, const glm::vec4& tint)
+{
+    draw_tile(m_tileset_texture, 1, get_unit_shape(unit_tile), corners, center, height, tint);
+}
+
+void Tile_renderer::draw_tile(
+    const std::shared_ptr<erhe::graphics::Texture>& texture,
+    const int                                       texels_per_texel,
+    const Pixel_coordinate&                         texel,
+    const std::span<const ImVec2>                   corners,
+    const glm::vec2                                 center,
+    const float                                     height,
+    const glm::vec4&                                tint
+)
+{
+    const float     zoom        {tile_cover * height / static_cast<float>(Tile_shape::height)};
+    const glm::vec2 tile_size   {Tile_shape::full_width, Tile_shape::height};
+    const glm::vec2 texture_size{glm::vec2{texture->get_width(), texture->get_height()} / static_cast<float>(texels_per_texel)};
+    const glm::vec2 uv0         {glm::vec2{texel.x, texel.y} / texture_size};
+    const glm::vec2 size        {glm::round(zoom * tile_size)};
+    const glm::vec2 corner      {glm::round(center - (0.5f * size))};
+    const bool      is_sharp    {zoom >= (2.0f * static_cast<float>(texels_per_texel))}; // large texels, as those of a set with one scale
+    m_imgui_renderer.image_polygon(
+        corners,
+        ImVec2{corner.x, corner.y},
+        erhe::imgui::Draw_texture_parameters{
+            .texture_reference = texture,
+            .width             = static_cast<int>(size.x),
+            .height            = static_cast<int>(size.y),
+            .uv0               = uv0,
+            .uv1               = uv0 + (tile_size / texture_size),
+            .tint_color        = tint,
+            .filter            = is_sharp ? erhe::graphics::Filter::nearest : erhe::graphics::Filter::linear,
+            .debug_label       = "Tile_renderer::draw_tile()"
         }
     );
 }

@@ -106,6 +106,9 @@ void update_group_terrain(
     Tile_coordinate position
 );
 
+// The shape of the terrain that place_terrain() puts into the hex
+[[nodiscard]] auto get_placed_tile(const Tiles& tiles, const Map& map, Tile_coordinate position, terrain_t terrain) -> terrain_tile_t;
+
 using Placed_hexes = etl::vector<Tile_coordinate, 1 + direction_count>;
 
 // Puts the terrain into the hex, with the shape that fits its neighbors, and fits the shapes of those neighbors that link to the old terrain

@@ -1145,7 +1145,7 @@ void Game::cancel_waiting_order()
 void Game::hide_touch_windows()
 {
     if (m_touch_panel) {
-        m_touch_panel->hide_window();
+        m_touch_panel->end();
         m_touch_bar  ->hide_window();
     }
 }

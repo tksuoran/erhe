@@ -1376,6 +1376,9 @@ textures of a frame's images until it draws the next frame, and the destructor o
 recorded has completed (`add_completion_handler()` on Vulkan, Metal and Metal 4), so frames in flight and the texture heap of `Tile_renderer`, which is
 filled again in each `render()`, keep reading valid images.
 
+`Tile_renderer::draw_terrain()` fills a hexagon of the touch interface with a tile: at the largest scale of the set that is at most its size, as the map, and 7 % larger than the hexagon, so that the steps in the edge of the tile stay outside.
+It is sampled with the nearest texel, and linearly below twice the scale.
+
 A saved `terrain_<scale>.png` of the set in use is shown without a restart: `Terrain_set_watcher` looks at the write times and sizes of these files
 four times a second on a thread of its own and reports a change when two looks in a row agree, so that the file is complete. It does not hold its mutex while it looks, so a slow disk holds up no frame.
 `apply_requested_terrain_set()` then loads the set again as a switch does. Images that can not be read or have a wrong size leave the old ones in use, with an
@@ -1506,14 +1509,14 @@ A game has three windows with fixed places:
 
 | Window | Class | Regions |
 | --- | --- | --- |
-| Bar, 56 dp high over the map | `Touch_bar` | the menu button, the turn with the player and the technology, the newest report and the count of new ones, which open the Reports tab, and at the right end End Turn, which says whose turn it is while the others play |
+| Bar, 56 dp high over the map | `Touch_bar` | the menu button, beside it End Turn, which says whose turn it is while the others play, the turn with the player and the technology, the newest report and at the right end the count of new ones, which both open the Reports tab |
 | Panel, 360 dp wide at the right | `Touch_panel` | the tabs Unit, City, Reports and Game at the top and below them the regions of the tab |
 | Map | `Map_window` | all the rest; it is not covered and keeps its size when the tab changes |
 
 | Tab | Regions from top to bottom | Content |
 | --- | --- | --- |
 | Unit | `info`, Prev, Skip and Next, `honeycomb` | the card of the unit, the units of the hex and the other values ("The unit card"), at the lower end of `info` the notice of "Orders by touch"; the directions and the commands of the unit |
-| City | `info`, Prev and Next, `products` | the card of the city, its production and the products ("The City tab") |
+| City | `city_info`, `first_product` between `city_previous` and `city_next`, `products` | the card of the city, its production and the products ("The City tab") |
 | Reports | `list` | the recap and the reports ("Reports, messages and the end of a game") |
 | Game | `list` | the state of the turn, the players, Units, Cities, Messages, Resign, Leave Game |
 
@@ -1524,7 +1527,9 @@ End Turn is in the bar for every tab; its question about idle cities is a popup 
 outer ring is 14 dp farther out than in a map and its hexagons are larger by half of that: the gap between the rings is 12.6 dp or more and the one inside a ring 4 dp.
 
 The buttons are hexagons with a flat top (`hexagon_button()`, `hexagon_item()`); wide ones (Prev, Skip, Next, End Turn, the count of the reports, Cancel, the answers of a question) have the same points at their ends.
-Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. The products of the City tab are wide ones too, in straight columns, which fits as many rows as rectangles would. The tabs and the rows of units and lists are rectangles.
+Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. Prev, Skip and Next are three columns of a
+honeycomb: Skip is half a hexagon higher (26 dp), the points reach between each other, and the gap is 4 dp on all sides. So Skip stands on the northern hexagon of `honeycomb`, and Prev and Next go down beside it, which costs `info` no height.
+The products of the City tab go on in the same pattern (`get_product_place()`). The tabs and the rows of units and lists are rectangles.
 
 The buttons of the pages, the Game tab, the recap, the notices and the questions are hexagons too: `push_button()` (`game/ui_style.hpp`) is `ImGui::Button()` in desktop mode and in touch mode a
 hexagon 48 dp high or higher, as wide as its text and the two points need unless a width is given. Its look is neutral, or gold for the step that goes on (Connect, Continue, Open Lobby, Start).
@@ -1564,7 +1569,9 @@ Prev and Next go through the own cities in the order of their ids, also in the t
 
 `products` has one button for None and for each type that a city can make, in three columns: None, then the types that the city can make now in the order of the types, then the others, grey. A button
 has the name, the image and the turns from now (`get_product_state()`, which the desktop list of products uses too), or why it can not be made: the technology that is needed, or no way out of the
-city. The product of the city is filled; a tap on a grey one tells the reason in the notice. The rows are 48 dp or more and fill the region (7 rows, 21 buttons, on 1280 x 800 dp); a drag reaches the others.
+city. The product of the city is filled; a tap on a grey one tells the reason in the notice. None stands between Prev and Next, in the place that Skip has on the Unit tab, and does not
+scroll. The others are read below them from left to right, with the middle column half a hexagon higher (`get_product_place()`): 22 buttons are in sight on 1280 x 800 dp and 19 on 1024 x 600 dp, and a drag reaches the others. The three buttons on top are up to 20 dp
+higher than on the Unit tab when that shows one more whole row. `Touch_panel::products_imgui()` is one child window for all of it; Prev and Next get the finger first and are drawn last, since a product that scrolls goes under their points.
 
 A tap changes the product. When the change loses progress (rule R6), the first tap only says in the notice what is lost (`Product_question`) and the second tap on the same product makes it. Cancel,
 the current product, another city, another tab, a page, the back key and a change of the progress or of the turn drop the question.
@@ -1591,13 +1598,19 @@ button goes to the first own city that makes nothing, when there is one.
 
 Engineers have twelve, which is the most. With other rules a type can have both commands of a shared place; the second one then takes a free place, and a type with more than twelve would lack one.
 
+A button that builds shows, in place of an icon, the terrain tile that the hex would have (`find_building_terrain()`, `get_placed_tile()`): the bridge in the direction of its end, the road with the shape that fits its neighbors. A bridge
+without an end shows one from north to south. The tile is a bit dimmed, and darker and mixed with the grey fill when the building is not possible now. Demolish has its hammer.
+
 A building has its turns on the button. Load takes the unit aboard when there is one; with several it waits like the armed orders, with the units as rows in `info`. A command that is not possible now
 tells why in the notice when it is tapped (`Command_state::reason`, made by `Touch_panel::update_orders()` when the view or the selection changes).
 
 #### Orders by touch
 
 Each direction button shows what a tap does (`Direction_state`, made by `Player_control::find_direction_state()` with the checks of the rules that the desktop uses; `Touch_panel` asks for
-all six when the view or the selection changes). A word or a number says the same as the color:
+all six when the view or the selection changes). The button is a small map of the hex, in the order from below: the terrain tile, dimmed, as the player knows it, or only the dark fill where it is not known; the units that the map shows
+there (`Map_presenter::find_units()`, which the map uses too: one unit, the image of a stack, or the city over all of the button), brighter than the terrain; the arrow at the side of the
+middle of the honeycomb, which points out at them. `draw_direction_button()` has the places of the arrow, the swords, the units and the text for each direction (`Button_plan`). An enemy in sight always makes the
+button red. The terrain and the units are there in the turn of another player and in the recap too. A word or a number says the same as the color:
 
 | Button | A tap (`Game::tap_direction()`) |
 | --- | --- |
@@ -1605,6 +1618,7 @@ all six when the view or the selection changes). A word or a number says the sam
 | Yellow with Fuel? or Risk | moves; the way back to fuel is lost, which the "Low on fuel" question asks about first, or the terrain can take hit points |
 | Yellow with Load or Unload | loads into the carrier there, when the unit can not enter the hex itself, or unloads there. On terrain that both can enter the arrow moves the unit beside the carrier, and Load takes it aboard |
 | Red with crossed swords and a percentage, the chance to win | shows the odds, and the button says Attack; a second tap on it attacks. A press on anything else of the panel, or a tap on the map, drops it |
+| Dark red with a dim arrow, without swords and percentage: an enemy that the unit can not attack now | does nothing and tells why |
 | Grey | does nothing and tells why |
 
 Go To, Fire At, Demolish and Unload wait for a target on the map. The button is then filled with its color, the possible targets have the marks that Shift gives them on the desktop (Unload: those of the

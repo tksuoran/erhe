@@ -30,10 +30,7 @@ namespace {
 
 constexpr const char* rename_popup = "Rename City";
 
-constexpr int   product_column_count = 3;
-constexpr float product_gap          = 4.0f;
-constexpr float product_height       = 48.0f; // the least
-constexpr float rename_size          = 48.0f;
+constexpr float rename_size = 48.0f;
 
 template <typename... Arguments>
 void print(Unit_card::Text& out_text, fmt::format_string<Arguments...> format, Arguments&&... arguments)
@@ -175,39 +172,59 @@ void Touch_panel::production_imgui(const City_view& city)
     ImGui::SetCursorScreenPos(after);
 }
 
-// Three columns that fill the region with rows of 48 dp or more; more rows are reached by a drag
-void Touch_panel::products_imgui(const Dp_rectangle& region)
+// One region with Prev and Next, between which the products reach; the first product stays, the others scroll below these three
+void Touch_panel::products_imgui(const Touch_layout& layout)
 {
-    const City_view&  city  = get_city_view();
-    const Touch_place place {region};
-    ImGui::SetCursorScreenPos(place.min);
+    const City_view&  city = get_city_view();
+    const Touch_place first{layout.first_product};
+    const Touch_place rest {layout.products};
+    const int         count = static_cast<int>(city.products.size());
+    float             scroll    {0.0f};
+    float             max_scroll{0.0f};
+    ImGui::SetCursorScreenPos(ImVec2{rest.min.x, first.min.y});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
-    const bool is_shown = ImGui::BeginChild("##products", place.get_size(), ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoSavedSettings);
+    const bool is_shown = ImGui::BeginChild(
+        "##products", ImVec2{rest.get_size().x, rest.max.y - first.min.y}, ImGuiChildFlags_None,
+        ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar
+    );
     ImGui::PopStyleVar();
-    const int count = static_cast<int>(city.products.size());
-    if (is_shown && (count > 0)) {
-        const int    row_count  = (count + product_column_count - 1) / product_column_count;
-        const float  gap        = dp(product_gap);
-        const int    fitting    = static_cast<int>((place.get_size().y + gap) / (dp(product_height) + gap));
-        const int    shown_rows = std::max(1, std::min(fitting, row_count));
-        const float  height     = std::max(dp(product_height), std::floor((place.get_size().y - (static_cast<float>(shown_rows - 1) * gap)) / static_cast<float>(shown_rows)));
-        const ImVec2 origin     = ImGui::GetCursorScreenPos();
-        const float  width      = std::floor((ImGui::GetContentRegionAvail().x - (static_cast<float>(product_column_count - 1) * gap)) / static_cast<float>(product_column_count));
+    if (is_shown) {
+        // Prev and Next get the finger first and are drawn last: a product that scrolls goes under their points
+        ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+        const ImVec2      origin    = ImGui::GetCursorScreenPos();
+        scroll     = ImGui::GetScrollY();
+        max_scroll = ImGui::GetScrollMaxY();
+        draw_list->ChannelsSplit(2);
+        draw_list->ChannelsSetCurrent(1);
+        next_city_imgui(layout);
+        draw_list->ChannelsSetCurrent(0);
         ImGui::BeginDisabled(m_game.get_recap().is_holding());
         for (int i = 0; i < count; ++i) {
-            Touch_place cell{Dp_rectangle{}};
-            cell.min = ImVec2{
-                origin.x + (static_cast<float>(i % product_column_count) * (width + gap)),
-                origin.y + (static_cast<float>(i / product_column_count) * (height + gap))
-            };
-            cell.max = ImVec2{cell.min.x + width, cell.min.y + height};
+            Touch_place cell{get_product_place(layout, i)};
+            if (i == 0) {
+                product_button(cell, city.products.front());
+                continue;
+            }
+            const float top = Touch_place{get_product_place(layout, 1 + ((i - 1) % product_column_count))}.min.y; // of its column
+            cell.min.y -= scroll;
+            cell.max.y -= scroll;
+            ImGui::PushClipRect(ImVec2{rest.min.x, top}, rest.max, true);
             product_button(cell, city.products[static_cast<std::size_t>(i)]);
+            ImGui::PopClipRect();
         }
         ImGui::EndDisabled();
+        draw_list->ChannelsMerge();
         ImGui::SetCursorScreenPos(origin);
-        ImGui::Dummy(ImVec2{width, (static_cast<float>(row_count) * (height + gap)) - gap});
+        ImGui::Dummy(ImVec2{1.0f, (rest.min.y - first.min.y) + dp(get_product_height(count))});
     }
     ImGui::EndChild();
+    if (max_scroll > 0.0f) { // the scroll bar, which only shows the place, in the margin
+        const float height = rest.get_size().y;
+        const float length = height * height / (height + max_scroll);
+        const float x      = rest.max.x + dp(2.0f);
+        const float y      = rest.min.y + ((height - length) * scroll / max_scroll);
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2{x, y}, ImVec2{x + dp(4.0f), y + length}, ImGui::GetColorU32(ImGuiCol_ScrollbarGrab), dp(2.0f));
+    }
 }
 
 // One that can not be made now looks disabled, and a press tells the reason

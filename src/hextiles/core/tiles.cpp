@@ -521,6 +521,12 @@ void update_group_terrain(
     map.set_terrain_tile(position, updated_terrain_tile);
 }
 
+auto get_placed_tile(const Tiles& tiles, const Map& map, const Tile_coordinate position, const terrain_t terrain) -> terrain_tile_t
+{
+    const int group = tiles.get_terrain_type(terrain).group;
+    return (group >= 0) ? tiles.get_terrain_group_tile(group, get_link_mask(tiles, map, position, group)) : tiles.get_terrain_tile_from_terrain(terrain);
+}
+
 auto place_terrain(const Tiles& tiles, Map& map, const Tile_coordinate position, const terrain_t terrain) -> Placed_hexes
 {
     Placed_hexes changed;
@@ -531,11 +537,7 @@ auto place_terrain(const Tiles& tiles, Map& map, const Tile_coordinate position,
         }
     };
     const terrain_t old_terrain = get_terrain_at(tiles, map, position);
-    const int       group       = tiles.get_terrain_type(terrain).group;
-    set_tile(
-        position,
-        (group >= 0) ? tiles.get_terrain_group_tile(group, get_link_mask(tiles, map, position, group)) : tiles.get_terrain_tile_from_terrain(terrain)
-    );
+    set_tile(position, get_placed_tile(tiles, map, position, terrain));
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
         const Tile_coordinate neighbor       = map.neighbor(position, direction);
         const int             neighbor_group = get_terrain_type_at(tiles, map, neighbor).group;

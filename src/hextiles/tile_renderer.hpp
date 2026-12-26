@@ -117,7 +117,10 @@ public:
     // Images in the windows; image_scale: ui_scale.hpp
     void set_unit_images   (Unit_images unit_images);
     void draw_unit_image   (int place, glm::vec2 center, float height); // of the first player, in the current ImGui window, at screen pixels
-    void draw_unit_tile    (unit_tile_t unit_tile, glm::vec2 center, float height); // the same of one unit, in the color of its player
+    void draw_unit_tile    (unit_tile_t unit_tile, glm::vec2 center, float height, float opacity = 1.0f); // the same of one unit, in the color of its player
+    // These fill a hexagon of this height
+    void draw_terrain(terrain_tile_t terrain_tile, std::span<const ImVec2> corners, glm::vec2 center, float height, const glm::vec4& tint);
+    void draw_city   (unit_tile_t    unit_tile,    std::span<const ImVec2> corners, glm::vec2 center, float height, const glm::vec4& tint);
     void prepare_unit_icons(erhe::graphics::Command_buffer& command_buffer); // outside of a render pass, before the windows are drawn
     [[nodiscard]] auto get_svg_icons   () const -> const Svg_icons&;
     [[nodiscard]] auto get_window_icons() const -> const Window_icons&;
@@ -160,7 +163,16 @@ public:
     void render   (erhe::graphics::Render_command_encoder& render_encoder, const erhe::graphics::Render_pass& render_pass, erhe::math::Viewport viewport);
 
 private:
-    void draw_unit_place(int place, glm::vec2 center, float height, const glm::vec4& color, Pixel_coordinate texel); // no icon for a place of -1
+    void draw_unit_place(int place, glm::vec2 center, float height, const glm::vec4& color, Pixel_coordinate texel, float opacity); // no icon for a place of -1
+    void draw_tile(
+        const std::shared_ptr<erhe::graphics::Texture>& texture,
+        int                                             texels_per_texel,
+        const Pixel_coordinate&                         texel,
+        std::span<const ImVec2>                         corners,
+        glm::vec2                                       center,
+        float                                           height,
+        const glm::vec4&                                tint
+    );
     auto tile_image(
         const std::shared_ptr<erhe::graphics::Texture>& texture,
         int                                             texels_per_texel,

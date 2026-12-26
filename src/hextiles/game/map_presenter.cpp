@@ -171,9 +171,12 @@ void Map_presenter::update_unit_tile(const Tile_coordinate position)
 
 void Map_presenter::set_unit_tile(const Tile_coordinate position)
 {
-    Unit_opacity      opacity   = Unit_opacity::full;
-    const unit_tile_t unit_tile = get_unit_tile(position, opacity);
-    m_unit_tiles.set_unit_tile(position, unit_tile, opacity);
+    const std::optional<Hex_units> units = find_units(position, Unit_choice::no_sprites);
+    if (units.has_value()) {
+        m_unit_tiles.set_unit_tile(position, units.value().unit_tile, units.value().opacity);
+    } else {
+        m_unit_tiles.set_unit_tile(position, m_tile_renderer.get_special_unit_tile(no_unit_tile));
+    }
 }
 
 void Map_presenter::set_time(const double time_s)
@@ -755,7 +758,12 @@ void Map_presenter::add_aim_markers()
 }
 
 // The city when there is one, the unit when it is alone, and otherwise what kinds of units are there
-auto Map_presenter::get_unit_tile(const Tile_coordinate position, Unit_opacity& out_opacity) const -> unit_tile_t
+auto Map_presenter::find_units(const Tile_coordinate position) const -> std::optional<Hex_units>
+{
+    return find_units(position, Unit_choice::all);
+}
+
+auto Map_presenter::find_units(const Tile_coordinate position, const Unit_choice choice) const -> std::optional<Hex_units>
 {
     bool                                    are_all_hidden{true};
     const Player_view&                      view  = *m_source->get_view();
@@ -767,6 +775,9 @@ auto Map_presenter::get_unit_tile(const Tile_coordinate position, Unit_opacity& 
     std::optional<unit_tile_t>              city_tile;
     std::array<int, Battle_type::bit_count> battle_type_players{}; // 0 is no player
 
+    const auto is_left_out = [&](const unit_id_t id) -> bool {
+        return (choice == Unit_choice::no_sprites) && ((id == m_selected_unit) || m_animation.is_sliding(id));
+    };
     const auto visit = [&](const int player, const unit_t type, const Unit_mode mode) -> void {
         const Unit_type& unit_type = tiles.get_unit_type(type);
         if (unit_type.city_size > 0) {
@@ -782,27 +793,29 @@ auto Map_presenter::get_unit_tile(const Tile_coordinate position, Unit_opacity& 
         ++unit_count;
     };
     for (const Unit& unit : view.own_units) {
-        if ((unit.location == position) && (unit.carrier == no_unit_id) && (unit.id != m_selected_unit) && !m_animation.is_sliding(unit.id)) {
+        if ((unit.location == position) && (unit.carrier == no_unit_id) && !is_left_out(unit.id)) {
             visit(unit.player, unit.type, unit.mode);
         }
     }
     for (const Enemy_unit& unit : view.enemy_units) {
-        if ((unit.location == position) && !m_animation.is_sliding(unit.id)) {
+        if ((unit.location == position) && !is_left_out(unit.id)) {
             visit(unit.player, unit.type, unit.mode);
         }
     }
 
-    if (city_tile.has_value()) {
-        return city_tile.value();
-    }
     if (unit_count == 0) {
-        return m_tile_renderer.get_special_unit_tile(no_unit_tile);
+        return std::nullopt;
     }
-    out_opacity = are_all_hidden ? Unit_opacity::half : Unit_opacity::full;
-    if (unit_count == 1) {
-        return m_tile_renderer.get_single_unit_tile(tiles, first_player, first_type, first_mode);
+    if (city_tile.has_value()) {
+        return Hex_units{.unit_tile = city_tile.value(), .player = first_player, .is_city = true};
     }
-    return m_tile_renderer.get_multi_unit_tile(battle_type_players);
+    return Hex_units{
+        .unit_tile = (unit_count == 1)
+            ? m_tile_renderer.get_single_unit_tile(tiles, first_player, first_type, first_mode)
+            : m_tile_renderer.get_multi_unit_tile(battle_type_players),
+        .opacity   = are_all_hidden ? Unit_opacity::half : Unit_opacity::full,
+        .player    = first_player
+    };
 }
 
 } // namespace hextiles

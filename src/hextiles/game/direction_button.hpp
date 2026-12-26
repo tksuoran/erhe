@@ -1,10 +1,15 @@
 #pragma once
 
+#include "game/map_presenter.hpp"
 #include "order_aim.hpp"
 #include "touch_ui.hpp"
 #include "types.hpp"
 
+#include <optional>
+
 namespace hextiles {
+
+class Tile_renderer;
 
 // The look of a direction button of the touch interface: the panel and the How to Play page draw the same
 
@@ -23,9 +28,22 @@ public:
     Step_risk          risk    {Step_risk::none};
     double             win     {0.0}; // of an attack
     Direction_emphasis emphasis{Direction_emphasis::none};
+    std::optional<terrain_tile_t> terrain_tile; // of the hex; empty when it is not known
+    std::optional<Hex_units>      units;        // as the map shows them
+    bool                          has_enemy{false};
 };
 
-// Without an icon font an attack has no swords
-void draw_direction_button(const Touch_place& place, direction_t direction, const Direction_drawing& drawing, ImFont* icon_font);
+enum class Direction_look : unsigned int {
+    grey = 0, // not possible
+    yellow,   // a step
+    red,      // an attack
+    dark_red  // an enemy that can not be attacked now
+};
+
+[[nodiscard]] auto get_look(const Direction_drawing& drawing) -> Direction_look;
+[[nodiscard]] auto c_str   (Direction_look look) -> const char*;
+
+// The arrow is at the side of the middle of the honeycomb and points at the units and the terrain. Without an icon font an attack has no swords.
+void draw_direction_button(Tile_renderer& tile_renderer, const Touch_place& place, direction_t direction, const Direction_drawing& drawing, ImFont* icon_font);
 
 } // namespace hextiles

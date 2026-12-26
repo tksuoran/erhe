@@ -52,7 +52,7 @@ Menu_window::Menu_window(
     m_map_window.set_grid(m_game.get_view_settings().grid);
     m_game.set_definitions_handler([this]() -> void { m_oracle_window.on_game_changed(); });
     if (get_ui_mode() == Ui_mode::touch) {
-        m_how_to_play_window = std::make_unique<How_to_play_window>(imgui_renderer, imgui_windows);
+        m_how_to_play_window = std::make_unique<How_to_play_window>(imgui_renderer, imgui_windows, tile_renderer, tiles);
         touch_ui.add_page(*m_how_to_play_window);
         for (Page_window* const page : std::initializer_list<Page_window*>{
             this, &m_settings_window, &m_game.get_host_window(), &m_game.get_join_window(), &m_game.get_replays_window(),

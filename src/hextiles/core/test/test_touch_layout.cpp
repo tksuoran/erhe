@@ -37,7 +37,7 @@ void expect_inside(const Dp_rectangle& inner, const Dp_rectangle& outer)
 [[nodiscard]] auto get_unit_tab_regions(const Touch_layout& layout) -> std::vector<Dp_rectangle>
 {
     std::vector<Dp_rectangle> regions{layout.tabs.begin(), layout.tabs.end()};
-    regions.insert(regions.end(), {layout.info, layout.previous, layout.skip, layout.next, layout.honeycomb});
+    regions.insert(regions.end(), {layout.info, layout.skip, layout.honeycomb}); // Previous and Next reach between them
     return regions;
 }
 
@@ -72,7 +72,7 @@ void expect_apart(const std::vector<Dp_rectangle>& regions)
     return gap;
 }
 
-// doc/plans/hextiles_android.md "Third round: I", with the rulings U7 to U9
+// doc/plans/hextiles_android.md "Third round: I", with the rulings U7 to U10
 TEST(Touch_layout, usual_screen)
 {
     const Touch_layout layout = get_layout(1280.0f, 800.0f);
@@ -80,10 +80,10 @@ TEST(Touch_layout, usual_screen)
     expect_place(layout.map,   0.0f,  56.0f, 920.0f, 744.0f);
     expect_place(layout.bar_window,  0.0f,   0.0f, 920.0f, 56.0f);
     expect_place(layout.menu_button, 0.0f,   0.0f, 56.0f,  56.0f);
-    expect_place(layout.turn,        68.0f,  0.0f, 330.0f, 56.0f);
-    expect_place(layout.news,        410.0f, 0.0f, 262.0f, 56.0f);
-    expect_place(layout.news_button, 682.0f, 4.0f, 84.0f,  48.0f);
-    expect_place(layout.end_turn,    782.0f, 4.0f, 130.0f, 48.0f);
+    expect_place(layout.end_turn,    72.0f,  4.0f, 130.0f, 48.0f);
+    expect_place(layout.turn,        218.0f, 0.0f, 330.0f, 56.0f);
+    expect_place(layout.news,        560.0f, 0.0f, 260.0f, 56.0f);
+    expect_place(layout.news_button, 828.0f, 4.0f, 84.0f,  48.0f);
     for (std::size_t i = 0; i < layout.tabs.size(); ++i) {
         expect_place(layout.tabs[i],     920.0f + (90.0f * static_cast<float>(i)), 0.0f, 90.0f, 56.0f);
     }
@@ -94,6 +94,8 @@ TEST(Touch_layout, usual_screen)
     EXPECT_NEAR(layout.commands[6].bottom(),    792.0f, 0.01f);
     EXPECT_GT  (layout.info.size.y,             290.0f);
     EXPECT_EQ  (layout.previous.size,           (glm::vec2{layout.skip.size.x, 48.0f}));
+    EXPECT_NEAR(layout.previous.position.x,     928.0f,  0.01f);
+    EXPECT_NEAR(layout.next.right(),            1272.0f, 0.01f);
     expect_place(layout.list,       928.0f, 56.0f,  344.0f, 736.0f);
     expect_place(layout.page_back,  8.0f,   8.0f,  56.0f,  56.0f);
     expect_place(layout.page_title, 76.0f,  8.0f,  1196.0f, 56.0f);
@@ -144,6 +146,77 @@ TEST(Touch_layout, hexagons_are_apart_with_the_wider_gap_between_the_rings)
         EXPECT_NEAR(inside, 4.0f, 0.1f);
         EXPECT_NEAR(get_gap(layout.direction_buttons[0], layout.direction_buttons[1]), 4.0f, 0.1f);
         EXPECT_GT(between, 2.5f * inside);
+    }
+}
+
+// The products that can be seen without scrolling
+[[nodiscard]] auto get_product_places(const Touch_layout& layout) -> std::vector<Dp_rectangle>
+{
+    std::vector<Dp_rectangle> places;
+    for (int i = 0; i < 40; ++i) {
+        const Dp_rectangle place = get_product_place(layout, i);
+        if (place.bottom() <= layout.products.bottom() + 0.01f) {
+            places.push_back(place);
+        }
+    }
+    return places;
+}
+
+TEST(Touch_layout, three_columns_interlock_with_the_same_gap)
+{
+    for (const float height : {touch_least_panel_height, 600.0f, 700.0f, 800.0f, 1100.0f}) {
+        const Touch_layout layout = get_layout(1280.0f, height);
+        EXPECT_NEAR(layout.previous.position.y - layout.skip.position.y, 26.0f, 0.01f);
+        EXPECT_EQ  (layout.previous.position.y, layout.next.position.y);
+        EXPECT_NEAR(get_gap(layout.previous, layout.skip), 4.0f, 0.01f);
+        EXPECT_NEAR(get_gap(layout.skip,     layout.next), 4.0f, 0.01f);
+
+        std::vector<Dp_rectangle> cells = get_product_places(layout);
+        EXPECT_GE(cells.size(), static_cast<std::size_t>(3.0f * std::floor((layout.honeycomb.size.y + 4.0f) / 52.0f))); // that straight columns below Previous had
+        cells.insert(cells.end(), {layout.city_previous, layout.city_next});
+        for (std::size_t i = 0; i < cells.size(); ++i) {
+            EXPECT_NEAR(cells[i].size.y, 48.0f, 0.01f);
+            expect_inside(cells[i], layout.panel);
+            EXPECT_GE(cells[i].position.y, layout.city_info.bottom());
+            float least = 1000.0f;
+            for (std::size_t j = 0; j < cells.size(); ++j) {
+                least = (i != j) ? std::min(least, get_gap(cells[i], cells[j])) : least;
+            }
+            EXPECT_NEAR(least, 4.0f, 0.01f) << i << " at " << height;
+        }
+        EXPECT_LE(layout.previous.position.y - layout.city_previous.position.y, 20.01f);
+    }
+}
+
+// The first one on top, then rows from left to right, whose middle is half a hexagon higher
+TEST(Touch_layout, products_are_read_from_the_top)
+{
+    const Touch_layout layout = get_layout(1280.0f, 800.0f);
+    EXPECT_EQ(get_product_places(layout).size(), 22u);
+    for (int i = 1; i < 27; ++i) {
+        const Dp_rectangle place = get_product_place(layout, i);
+        EXPECT_NEAR(place.position.y, layout.products.position.y + (52.0f * static_cast<float>((i - 1) / 3)) - (((i - 1) % 3 == 1) ? 26.0f : 0.0f), 0.01f);
+        if ((i - 1) % 3 != 0) {
+            EXPECT_GT(place.position.x, get_product_place(layout, i - 1).position.x);
+        }
+    }
+    EXPECT_NEAR(get_product_height(27), (9.0f * 52.0f) - 4.0f, 0.01f);
+    EXPECT_EQ(get_product_height(0), 0.0f);
+    EXPECT_EQ(get_product_height(1), 0.0f);
+}
+
+TEST(Touch_layout, a_point_is_in_one_product)
+{
+    const Touch_layout        layout = get_layout(1024.0f, 600.0f);
+    std::vector<Dp_rectangle> cells  = get_product_places(layout);
+    cells.insert(cells.end(), {layout.city_previous, layout.city_next});
+    for (std::size_t i = 0; i < cells.size(); ++i) {
+        for (const glm::vec2 end : {glm::vec2{cells[i].position.x, cells[i].position.y + 24.0f}, glm::vec2{cells[i].right(), cells[i].position.y + 24.0f}}) {
+            const glm::vec2 inner = glm::mix(end, cells[i].position + (0.5f * cells[i].size), 0.03f);
+            for (std::size_t j = 0; j < cells.size(); ++j) {
+                EXPECT_EQ(is_in_hexagon(cells[j].position, cells[j].size, inner), i == j);
+            }
+        }
     }
 }
 

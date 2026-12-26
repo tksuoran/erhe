@@ -1,6 +1,7 @@
 #include "touch_layout.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace hextiles {
 
@@ -8,19 +9,17 @@ namespace {
 
 constexpr float margin           = 8.0f;
 constexpr float bar_height       = 56.0f; // also of the tabs
-constexpr float turn_x           = 68.0f;
 constexpr float turn_width       = 330.0f;
-constexpr float news_x           = 410.0f;
+constexpr float news_gap         = 12.0f; // to the turn
 constexpr float least_news_width = 120.0f;
 
 constexpr float end_turn_width   = 130.0f; // in the bar
 constexpr float news_button_width = 84.0f;
 constexpr float bar_button_height = 48.0f;
-constexpr float end_turn_gap     = 16.0f; // to the new reports
+constexpr float end_turn_gap     = 16.0f; // to the menu button and to the turn
 
-constexpr float previous_height   = 48.0f;
-constexpr float info_gap          = 8.0f;   // to Previous, Skip and Next below it
-constexpr float previous_gap      = 10.0f;  // to the honeycomb below them
+constexpr float info_gap          = 8.0f;   // to Skip below it
+constexpr float skip_gap          = 10.0f;  // to the honeycomb below it
 constexpr float usual_info_height = 160.0f; // the honeycomb gets smaller for it, down to its least size
 
 // The honeycomb: the hexagons of the outer ring are a bit larger, which closes the gaps that its distance opens in it
@@ -28,6 +27,12 @@ constexpr float sine_60             = 0.8660254f;
 constexpr float hexagon_gap         = 4.0f;  // inside a ring
 constexpr float ring_distance       = 14.0f; // how much farther out the outer ring is than in a map
 constexpr float least_hexagon_pitch = 52.0f; // from center to center of the inner ring: 48 dp and the gap
+
+// Three columns of wide hexagons with a flat top, the middle one half a hexagon higher, with hexagon_gap on all sides:
+// Previous, Skip and Next, and the products of a city
+constexpr float column_hexagon_height = 48.0f;
+constexpr float column_hexagon_pitch  = column_hexagon_height + hexagon_gap;
+constexpr float product_room_limit    = 20.0f; // what the City tab takes from its info region for one more whole row
 
 constexpr float page_title_x     = 76.0f;
 constexpr float page_top         = 72.0f; // of the body
@@ -84,6 +89,16 @@ constexpr float page_width       = 800.0f;
     return height;
 }
 
+// The top is that of the outer columns
+[[nodiscard]] auto make_column_hexagon(const float x, const float width, const float top, const int column) -> Dp_rectangle
+{
+    // The points of neighbors reach between each other: from center to center it is the width without a point and with the gap of two slanted sides
+    constexpr float overlap       = (0.25f * column_hexagon_height / sine_60) - (sine_60 * hexagon_gap);
+    const float     hexagon_width = (width + (2.0f * overlap)) / 3.0f;
+    const float     y             = (column == 1) ? (top - (0.5f * column_hexagon_pitch)) : top;
+    return make_rectangle(x + (static_cast<float>(column) * (hexagon_width - overlap)), y, hexagon_width, column_hexagon_height);
+}
+
 // From the bottom up: what the thumbs press keeps its place at the lower end, and the info region has the rest
 void place_panel(Touch_layout& layout)
 {
@@ -97,16 +112,27 @@ void place_panel(Touch_layout& layout)
         layout.tabs[i] = make_rectangle(layout.panel.position.x + (static_cast<float>(i) * tab_width), layout.panel.position.y, tab_width, bar_height);
     }
 
-    const float room             = bottom - top - usual_info_height - info_gap - previous_height - previous_gap;
+    // Skip stands on the northern hexagon of the honeycomb, and Previous and Next go down beside it
+    const float room             = bottom - top - usual_info_height - info_gap - column_hexagon_height - skip_gap;
     const float honeycomb_height = place_honeycomb(layout, x, width, bottom, room);
-    const float honeycomb_y      = bottom - honeycomb_height;
-    const float previous_y       = honeycomb_y - previous_gap - previous_height;
-    const float third_width      = (width - (2.0f * hexagon_gap)) / 3.0f;
-    layout.previous = make_rectangle(x,                                        previous_y, third_width, previous_height);
-    layout.skip     = make_rectangle(x + third_width + hexagon_gap,            previous_y, third_width, previous_height);
-    layout.next     = make_rectangle(x + (2.0f * (third_width + hexagon_gap)), previous_y, third_width, previous_height);
-    layout.info     = make_rectangle(x, top, width, previous_y - info_gap - top);
-    layout.products = make_rectangle(x, honeycomb_y, width, honeycomb_height);
+    const float skip_y           = bottom - honeycomb_height - skip_gap - column_hexagon_height;
+    const float previous_y       = skip_y + (0.5f * column_hexagon_pitch);
+    layout.previous = make_column_hexagon(x, width, previous_y, 0);
+    layout.skip     = make_column_hexagon(x, width, previous_y, 1);
+    layout.next     = make_column_hexagon(x, width, previous_y, 2);
+    layout.info     = make_rectangle(x, top, width, skip_y - info_gap - top);
+
+    // The products go on below Previous and Next in the same pattern; all of it is a bit higher when that shows one more whole row
+    const float products_room = bottom - (previous_y + column_hexagon_pitch);
+    const float row_count     = std::ceil((products_room + hexagon_gap) / column_hexagon_pitch);
+    const float missing       = (row_count * column_hexagon_pitch) - hexagon_gap - products_room;
+    const float lift          = (missing <= product_room_limit) ? missing : 0.0f;
+    const float city_y        = previous_y - lift;
+    layout.city_previous = make_column_hexagon(x, width, city_y, 0);
+    layout.first_product = make_column_hexagon(x, width, city_y, 1);
+    layout.city_next     = make_column_hexagon(x, width, city_y, 2);
+    layout.city_info     = make_rectangle(x, top, width, layout.first_product.position.y - info_gap - top);
+    layout.products      = make_rectangle(x, city_y + column_hexagon_pitch, width, products_room + lift);
     layout.list     = make_rectangle(x, top, width, bottom - top);
 }
 
@@ -117,13 +143,15 @@ void place_bar(Touch_layout& layout, const Dp_rectangle& safe_area, const float 
     layout.bar_window  = make_rectangle(0.0f, 0.0f, right, y + bar_height);
     layout.menu_button = make_rectangle(x, y, bar_height, bar_height);
     const float button_y = y + (0.5f * (bar_height - bar_button_height));
-    layout.end_turn    = make_rectangle(right - margin - end_turn_width, button_y, end_turn_width, bar_button_height);
-    layout.news_button = make_rectangle(layout.end_turn.position.x - end_turn_gap - news_button_width, button_y, news_button_width, bar_button_height);
+    layout.end_turn    = make_rectangle(layout.menu_button.right() + end_turn_gap, button_y, end_turn_width, bar_button_height);
+    layout.news_button = make_rectangle(right - margin - news_button_width, button_y, news_button_width, bar_button_height);
+    const float turn_x     = layout.end_turn.right() + end_turn_gap;
     const float free_right = layout.news_button.position.x - margin;
-    const float news_width = free_right - 2.0f - (x + news_x);
-    layout.turn = make_rectangle(x + turn_x, y, std::min(turn_width, free_right - (x + turn_x)), bar_height);
+    layout.turn = make_rectangle(turn_x, y, std::min(turn_width, free_right - turn_x), bar_height);
+    const float news_x     = layout.turn.right() + news_gap;
+    const float news_width = free_right - news_x;
     if (news_width >= least_news_width) {
-        layout.news = make_rectangle(x + news_x, y, news_width, bar_height);
+        layout.news = make_rectangle(news_x, y, news_width, bar_height);
     }
 }
 
@@ -154,6 +182,23 @@ auto is_in_hexagon(const glm::vec2 position, const glm::vec2 size, const glm::ve
     const glm::vec2 half    = 0.5f * size;
     const glm::vec2 offset  = glm::abs(point - (position + half));
     return (offset.y <= half.y) && (offset.x <= (half.x - (get_hexagon_point_width(size) * offset.y / half.y)));
+}
+
+auto get_product_place(const Touch_layout& layout, const int index) -> Dp_rectangle
+{
+    if (index == 0) {
+        return layout.first_product;
+    }
+    const float row = static_cast<float>((index - 1) / product_column_count);
+    return make_column_hexagon(
+        layout.products.position.x, layout.products.size.x, layout.products.position.y + (row * column_hexagon_pitch), (index - 1) % product_column_count
+    );
+}
+
+auto get_product_height(const int count) -> float
+{
+    const int row_count = (std::max(0, count - 1) + product_column_count - 1) / product_column_count;
+    return std::max(0.0f, (static_cast<float>(row_count) * column_hexagon_pitch) - hexagon_gap);
 }
 
 auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area) -> Touch_layout

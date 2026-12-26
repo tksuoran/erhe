@@ -21,6 +21,7 @@ public:
 
 constexpr std::size_t touch_tab_count     = 4;
 constexpr std::size_t touch_command_count = 12;
+constexpr int         product_column_count = 3;
 
 // A hexagon with a flat top fills its rectangle; in a wide rectangle its two points keep the angle of a regular one.
 // The position and the point can be in any unit.
@@ -35,22 +36,26 @@ public:
     Dp_rectangle map;
     Dp_rectangle bar_window;
     Dp_rectangle menu_button;
+    Dp_rectangle end_turn;
     Dp_rectangle turn;
     Dp_rectangle news;         // the newest report; empty on a bar without room for it
     Dp_rectangle news_button;  // how many reports are new
-    Dp_rectangle end_turn;
     Dp_rectangle panel_window;
     Dp_rectangle panel;
     std::array<Dp_rectangle, touch_tab_count> tabs;
-    Dp_rectangle info;         // of the unit or the city
+    Dp_rectangle info;         // of the unit
     Dp_rectangle previous;
-    Dp_rectangle skip;
+    Dp_rectangle skip;         // half a hexagon higher than the two beside it
     Dp_rectangle next;
     Dp_rectangle honeycomb;    // around the directions and the commands, hexagons whose rectangles overlap
     Dp_rectangle center;       // the hexagon in the middle, for the image of the unit
     std::array<Dp_rectangle, direction_count>     direction_buttons; // by direction_t
     std::array<Dp_rectangle, touch_command_count> commands;          // the ring around them, clockwise from the north
-    Dp_rectangle products;     // on the City tab, in place of the directions and the commands
+    Dp_rectangle city_info;    // on the City tab, in place of info
+    Dp_rectangle city_previous;
+    Dp_rectangle city_next;
+    Dp_rectangle first_product; // between these two, half a hexagon higher
+    Dp_rectangle products;     // where the others scroll, below city_previous and city_next; the middle column reaches half a hexagon higher
     Dp_rectangle list;         // on the Reports and Game tabs, in place of all below the tabs
 
     // A page fills the screen
@@ -66,6 +71,10 @@ constexpr float touch_least_panel_height = 546.0f; // below it the info region g
 constexpr float touch_least_info_height  = 120.0f;
 
 // safe_area: the part of the screen that nothing of the system covers
+// Of the product with the index, before any scrolling: the first one between Prev and Next, the others from left to right below them
+[[nodiscard]] auto get_product_place (const Touch_layout& layout, int index) -> Dp_rectangle;
+[[nodiscard]] auto get_product_height(int count) -> float; // of the content of products
+
 [[nodiscard]] auto get_touch_layout(glm::vec2 screen_size, const Dp_rectangle& safe_area) -> Touch_layout;
 
 } // namespace hextiles
