@@ -38,7 +38,6 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `Imgui_item_recorder::watch_hovered_item()` and
   `set_item_takes_drag()` for a widget of its own that drags up and down.
 - `erhe::imgui`: `Imgui_window::has_close_button()`, and `Input_script::list_item_rects()`.
-
 - `erhe::imgui`: a device without `shaderClipDistance` works: `Imgui_renderer` clips with scissors there, also on a turned surface
   (`doc/erhe/imgui.md` "Clipping"). The Vulkan device no longer needs the feature.
 - `erhe::graphics`: a Vulkan device without `vertexPipelineStoresAndAtomics` works. A vertex shader sees only the storage blocks that
