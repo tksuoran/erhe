@@ -45,6 +45,17 @@ D21.7) in the step's commit. Its rules:
 
 ### Part A: measure today
 
+3b. **Parallel startup pipelines and renderer programs (measures R22
+   again).** R23 for what step 3a left serial: the 33 compute pipelines
+   created one after another during init (about 1.5 s of the cold start)
+   and the startup SPIR-V compiles of the renderers' own programs outside
+   `renderers/programs.cpp`. Find the creation sites, gather them where
+   their order allows, and create them with `erhe::task::for_each_index()`
+   on the foreground executor (serial on OpenGL, as in step 3a); confirm
+   that compute pipeline creation is safe from several threads on Vulkan
+   and Metal 4. Verify as step 3a: same build counts, same keys, quiet
+   validation layer, new cold and warm times beside step 3a's. Model:
+   opus.
 4. **R30 target ruling (user).** The orchestrator presents the step 3
    table and proposes, per backend and scene: cold start on
    `generic_then_specialized` within 1.5 times the warm start of
@@ -208,7 +219,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   every diff itself and commits. It records the numbers of a measuring
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
-  step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 8,
+  step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 3b, 8,
   9, 10, 11, 14 - 24, 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources
