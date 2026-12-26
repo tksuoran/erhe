@@ -2276,6 +2276,7 @@ erhe_install_program(${_target}
     EXCLUDE
         res/fonts/SourceSansPro-Semibold.otf # of hextiles
         res/fonts/materialdesignicons.css # for GenerateIconFontCppHeaders.py
+    MANUAL
 )
 
 if (MSVC)

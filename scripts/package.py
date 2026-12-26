@@ -24,8 +24,11 @@ from pathlib import Path
 ROOT     = Path(__file__).resolve().parent.parent
 PROGRAMS = ["editor", "hextiles", "bfxr"]
 
+# The programs whose package has a manual; scripts/<program>_manual.py makes it
+MANUAL_PROGRAMS = ["editor", "hextiles"]
+
 # What the install rules (cmake/package.cmake) take from the repository
-PACKAGE_SOURCES = ["config", "res", "src/erhe/LICENSE"]
+PACKAGE_SOURCES = ["config", "res", "src/erhe/LICENSE", *(f"src/{program}/README.txt" for program in PROGRAMS)]
 
 # What this script writes into the output directory, and so may remove there
 ARCHIVE_NAME = re.compile(r"(editor|hextiles|bfxr)-\d+(?:\.\d+)*-(?:linux|macos|windows)-[^-.]+\.(?:tar\.gz|zip)")
@@ -91,14 +94,27 @@ def configure(platform, package_source):
     run_shown([str(script), f"-DERHE_PACKAGE_SOURCE_DIR={package_source.as_posix()}"])
 
 
-def add_manual(manual, hextiles, package_source):
-    """doc/manual.html beside the resources: the file that was built before, or a new one with the pictures of this program."""
-    target = package_source / "doc" / "manual.html"
-    target.parent.mkdir(exist_ok=True)
+def parse_manuals(parser, values):
+    """{program: file} of the --manual <program>=<file> options."""
+    manuals = {}
+    for value in values:
+        program, separator, file = value.partition("=")
+        if not separator or not file or program not in MANUAL_PROGRAMS:
+            parser.error(f"--manual {value}: <program>=<file> expected, with {' or '.join(MANUAL_PROGRAMS)}")
+        if program in manuals:
+            parser.error(f"--manual is given twice for {program}")
+        manuals[program] = Path(file)
+    return manuals
+
+
+def add_manual(program, manual, binary, package_source):
+    """doc/<program>/manual.html of the package source: the file that was built before, or a new one with the pictures of this program."""
+    target = package_source / "doc" / program / "manual.html"
+    target.parent.mkdir(parents=True)
     if manual:
         shutil.copyfile(manual, target)
     else:
-        run_shown([sys.executable, str(ROOT / "scripts" / "hextiles_manual.py"), "--hextiles", str(hextiles), "--output", str(target)])
+        run_shown([sys.executable, str(ROOT / "scripts" / f"{program}_manual.py"), f"--{program}", str(binary), "--output", str(target)])
 
 
 def find_program(build, program):
@@ -268,11 +284,13 @@ def make_packages(arguments):
                             "(their version says -dirty) and the resource files of the commit")
     describe = git("describe", "--tags", "--always", "--dirty").strip() # as src/erhe/version/generate_version.cmake
 
-    if "hextiles" in programs:
-        if arguments.manual and not arguments.manual.is_file():
-            raise Package_error(f"There is no manual {arguments.manual}")
-        if not arguments.manual and not shutil.which("pandoc"):
-            raise Package_error("pandoc is missing, which makes the manual of hextiles: install it, or name a manual.html with --manual")
+    with_manual = [program for program in programs if program in MANUAL_PROGRAMS and program not in arguments.no_manual]
+    for program in with_manual:
+        manual = arguments.manuals.get(program)
+        if manual and not manual.is_file():
+            raise Package_error(f"There is no manual {manual}")
+        if not manual and not shutil.which("pandoc"):
+            raise Package_error(f"pandoc is missing, which makes the manual of {program}: install it, or name a manual.html with --manual {program}=<file>")
 
     package_source = build / "package_source"
     make_package_source(package_source)
@@ -290,8 +308,8 @@ def make_packages(arguments):
     for program, path in binaries.items():
         check_commit(path, program, describe)
 
-    if "hextiles" in programs:
-        add_manual(arguments.manual, binaries["hextiles"], package_source)
+    for program in with_manual: # one after another: each draws
+        add_manual(program, arguments.manuals.get(program), binaries[program], package_source)
 
     time = int(git("log", "-1", "--format=%ct"))
     output.mkdir(parents=True, exist_ok=True)
@@ -319,12 +337,18 @@ def main():
     parser.add_argument("--no-build", action="store_true", help="pack what is built, without configuring and building")
     parser.add_argument("--allow-dirty", action="store_true", help="pack also when the working tree has uncommitted changes")
     parser.add_argument("--output", type=Path, help="directory of the archives (default: build_release_<platform>/packages)")
-    parser.add_argument("--manual", type=Path, help="manual.html of hextiles that scripts/hextiles_manual.py has made (default: made here, which needs pandoc and Pillow)")
+    parser.add_argument("--manual", action="append", default=[], metavar="program=file",
+                        help="manual.html that scripts/<program>_manual.py has made, for editor or hextiles; once per program (default: made here, which needs pandoc and Pillow)")
+    parser.add_argument("--no-manual", action="append", default=[], choices=MANUAL_PROGRAMS, help="pack this program without a manual; once per program")
     parser.add_argument("--jobs", "-j", type=int, help="compile jobs")
     arguments = parser.parse_args()
     unknown = [program for program in arguments.programs if program not in PROGRAMS]
     if unknown:
         parser.error(f"unknown program {unknown[0]}")
+    arguments.manuals = parse_manuals(parser, arguments.manual)
+    both = sorted(set(arguments.manuals) & set(arguments.no_manual))
+    if both:
+        parser.error(f"--manual and --no-manual are both given for {both[0]}")
     try:
         make_packages(arguments)
     except Package_error as error:

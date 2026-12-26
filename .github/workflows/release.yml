@@ -195,11 +195,11 @@ jobs:
 
       - name: Package
         run: |
-          python3 scripts/package.py --manual "$RUNNER_TEMP/manual/manual.html"
+          python3 scripts/package.py --manual "hextiles=$RUNNER_TEMP/manual/manual.html" --no-manual editor
           ccache --show-stats
 
       - name: Test the packages
-        run: python3 scripts/package_verify.py build_release_linux/packages/*.tar.gz
+        run: python3 scripts/package_verify.py --no-manual editor build_release_linux/packages/*.tar.gz
 
       - name: Upload the packages
         uses: actions/upload-artifact@v7
@@ -267,11 +267,11 @@ jobs:
 
       - name: Package
         run: |
-          python3 scripts/package.py --manual "$RUNNER_TEMP/manual/manual.html"
+          python3 scripts/package.py --manual "hextiles=$RUNNER_TEMP/manual/manual.html" --no-manual editor
 
       # The programs do not draw on the runner: its Metal device is that of a virtual machine
       - name: Test the packages
-        run: python3 scripts/package_verify.py --no-device build_release_macos/packages/*.zip
+        run: python3 scripts/package_verify.py --no-device --no-manual editor build_release_macos/packages/*.zip
 
       - name: Upload the packages
         uses: actions/upload-artifact@v7
@@ -343,12 +343,12 @@ jobs:
           path: ${{ runner.temp }}/manual
 
       - name: Package
-        run: py -3 scripts\package.py --manual "%RUNNER_TEMP%\manual\manual.html"
+        run: py -3 scripts\package.py --manual "hextiles=%RUNNER_TEMP%\manual\manual.html" --no-manual editor
 
       # The runner has no Vulkan driver. cmd expands no wildcard.
       - name: Test the packages
         shell: bash
-        run: py -3 scripts/package_verify.py --no-device build_release_windows/packages/*.zip
+        run: py -3 scripts/package_verify.py --no-device --no-manual editor build_release_windows/packages/*.zip
 
       # A fault of cl that crashes a correct program rarely (doc/cmake_conventions.md); dumpbin is from "Set up MSVC"
       - name: Look for wide loads of one integer
