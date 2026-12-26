@@ -25,6 +25,7 @@ namespace erhe::window {
 namespace erhe::imgui {
 
 class Imgui_renderer;
+enum class Layout_scaling : unsigned int;
 
 // Inverse of the erhe -> ImGui input mapping Imgui_host feeds ImGui with:
 // the erhe::window::Keycode for an ImGuiKey (Key_unknown when erhe has
@@ -99,6 +100,14 @@ public:
 
     [[nodiscard]] virtual auto is_visible     () const -> bool = 0; // TODO XXX FIX
     [[nodiscard]] virtual auto get_scale_value() const -> float;
+
+    // Called by Imgui_renderer. A host scales its style and layout only when it was set up for that (Window_imgui_host).
+    virtual void on_ui_font_size_changed(float old_font_size, float new_font_size, Layout_scaling layout_scaling);
+    virtual void begin_layout_scaling   ();
+    virtual void end_layout_scaling     ();
+
+    // Factor of the sizes in pixels that the code of the windows states; 1 in a host that does not scale
+    [[nodiscard]] auto get_ui_scale() const -> float;
 
     [[nodiscard]] auto name                       () const -> const std::string&;
     [[nodiscard]] auto want_capture_keyboard      () const -> bool;
@@ -192,6 +201,7 @@ protected:
     Imgui_renderer& m_imgui_renderer;
     ImGuiContext*   m_imgui_context{nullptr};
     ImGuiID         m_root_dock_id {0};
+    float           m_ui_scale     {1.0f};
 
     std::vector<Imgui_draw_data_copy> m_draw_data_frames; // one per device frame in flight
 

@@ -7385,6 +7385,173 @@ TEST_F(Mcp_test, property_row_is_addressable_by_its_label)
     advance_frames(client, 3);
 }
 
+namespace {
+
+// Settings > User Interface > UI Font Size, edited like a user does; the size it had comes back at the end.
+class Ui_font_size_field
+{
+public:
+    explicit Ui_font_size_field(Mcp_client& client)
+        : m_client{client}
+    {
+        call("set_window_visibility", json{{"title", "Settings"}, {"visible", true}, {"focus", true}});
+        advance_frames(m_client, 4);
+        if (items().empty()) {
+            call("imgui_click", json{{"window", "Settings"}, {"label", "User Interface"}});
+            advance_frames(m_client, 3);
+        }
+    }
+
+    ~Ui_font_size_field()
+    {
+        type("16");
+        call("set_window_visibility", json{{"title", "Settings"}, {"visible", false}});
+        advance_frames(m_client, 3);
+    }
+
+    Ui_font_size_field           (const Ui_font_size_field&) = delete;
+    Ui_font_size_field& operator=(const Ui_font_size_field&) = delete;
+
+    void type(const char* const text)
+    {
+        json field = c_field;
+        call("imgui_scroll_to_item", field);
+        field["modifiers"] = json::array({c_imgui_shortcut_modifier});
+        call("imgui_click", field);
+        call("type_text", json{{"text", text}});
+        call("key_press", json{{"key", "enter"}});
+        advance_frames(m_client, 4);
+    }
+
+    // The pointer goes on from where the last call left it, with the button down.
+    void press_and_drag_by(const float dx)
+    {
+        call("imgui_scroll_to_item", c_field);
+        const json item = call("get_imgui_item_rect", c_field);
+        m_press_x = std::floor(item.value("center_x", 0.0f));
+        m_press_y = std::floor(item.value("center_y", 0.0f));
+        call("mouse_drag", json{{"from", {m_press_x, m_press_y}}, {"to", {m_press_x + dx, m_press_y}}, {"frames", 20}, {"hold", true}});
+        advance_frames(m_client, 3);
+    }
+    void drag_on_to(const float dx)
+    {
+        call("inject_input_events", json{{"events", json::array({json{{"type", "mouse_move"}, {"frame", 0}, {"x", m_press_x + dx}, {"y", m_press_y}}})}});
+        advance_frames(m_client, 3);
+    }
+    void release()
+    {
+        call("mouse_release", json{{"button", "left"}});
+        advance_frames(m_client, 3);
+    }
+
+private:
+    [[nodiscard]] auto items() -> json
+    {
+        return call("get_imgui_items", json{{"window", "Settings"}, {"label_contains", "UI Font Size"}, {"visible_only", false}}).value("items", json::array());
+    }
+
+    auto call(const char* const tool, const json& arguments) -> json
+    {
+        const Mcp_client::Tool_result result = m_client.call_tool(tool, arguments);
+        EXPECT_FALSE(result.is_error) << tool << ": " << result.text;
+        return result.payload;
+    }
+
+    inline static const json c_field = json{{"window", "Settings"}, {"label", "UI Font Size"}};
+
+    Mcp_client& m_client;
+    float       m_press_x{0.0f};
+    float       m_press_y{0.0f};
+};
+
+class Ui_layout
+{
+public:
+    explicit Ui_layout(Mcp_client& client)
+    {
+        const Mcp_client::Tool_result windows = client.call_tool("get_imgui_windows", json::object());
+        EXPECT_FALSE(windows.is_error) << windows.text;
+        for (const json& window : windows.payload["windows"]) {
+            const std::string name = window.value("name", "");
+            if (name == "Operations") {
+                panel_width = window.value("width", 0.0f);
+            } else if (name == "Settings") {
+                floating_width  = window.value("width",  0.0f);
+                floating_height = window.value("height", 0.0f);
+                floating_x      = window.value("x",      0.0f);
+                floating_y      = window.value("y",      0.0f);
+            } else if (name == "erhe root window") {
+                root_width = window.value("width", 0.0f);
+            }
+        }
+        viewport_width = first_viewport(client).width;
+    }
+
+    float root_width     {0.0f};
+    float panel_width    {0.0f};
+    float viewport_width {0.0f};
+    float floating_width {0.0f};
+    float floating_height{0.0f};
+    float floating_x     {0.0f};
+    float floating_y     {0.0f};
+};
+
+void expect_same_layout(const Ui_layout& a, const Ui_layout& b)
+{
+    EXPECT_NEAR(a.panel_width,     b.panel_width,     1.0f);
+    EXPECT_NEAR(a.viewport_width,  b.viewport_width,  3.0f); // it takes the rounding of three panels
+    EXPECT_NEAR(a.floating_width,  b.floating_width,  1.0f);
+    EXPECT_NEAR(a.floating_height, b.floating_height, 1.0f);
+    EXPECT_NEAR(a.floating_x,      b.floating_x,      1.0f);
+    EXPECT_NEAR(a.floating_y,      b.floating_y,      1.0f);
+}
+
+} // namespace
+
+// doc/erhe/imgui.md "UI scale"
+TEST_F(Mcp_test, ui_font_size_scales_the_layout)
+{
+    Mcp_client&        client = Mcp_env::get().client();
+    Ui_font_size_field field{client};
+    field.type("16");
+    const Ui_layout base{client};
+    ASSERT_GT(base.panel_width,    0.0f) << "the default layout docks the Operations window";
+    ASSERT_GT(base.viewport_width, 0.0f);
+    ASSERT_GT(base.floating_width, 0.0f);
+
+    field.type("24");
+    const Ui_layout larger{client};
+    EXPECT_NEAR(larger.panel_width,     1.5f * base.panel_width,     1.0f);
+    EXPECT_LT  (larger.viewport_width,  base.viewport_width);
+    EXPECT_NEAR(larger.floating_width,  1.5f * base.floating_width,  1.0f);
+    EXPECT_NEAR(larger.floating_height, 1.5f * base.floating_height, 1.0f);
+
+    field.type("16");
+    expect_same_layout(Ui_layout{client}, base);
+}
+
+// One drag to a size at which the viewport has its least share, and back.
+TEST_F(Mcp_test, ui_font_size_drag_adds_no_rounding)
+{
+    Mcp_client&        client = Mcp_env::get().client();
+    Ui_font_size_field field{client};
+    field.type("16");
+    field.press_and_drag_by(40.0f); // to about 20
+    const Ui_layout before{client};
+    field.drag_on_to(700.0f);
+    const Ui_layout largest{client};
+    EXPECT_GT(largest.panel_width,    before.panel_width);
+    EXPECT_GT(largest.viewport_width, 0.24f * largest.root_width);
+    EXPECT_LT(largest.viewport_width, 0.26f * largest.root_width);
+    EXPECT_GE(largest.floating_x, 0.0f);
+    EXPECT_GE(largest.floating_y, 0.0f);
+    EXPECT_LE(largest.floating_x + largest.floating_width, largest.root_width);
+    field.drag_on_to(40.0f);
+    const Ui_layout after{client};
+    field.release();
+    expect_same_layout(after, before);
+}
+
 // doc/agents/mcp_api_guidelines.md "Arguments are validated, never
 // reinterpreted": a rotation_xyzw that is not a unit quaternion is refused
 // (the node keeps its rotation, nothing is recorded for undo), while one that

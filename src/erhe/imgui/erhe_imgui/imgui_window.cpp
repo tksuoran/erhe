@@ -231,9 +231,10 @@ auto Imgui_window::begin() -> bool
         ImGui::SetNextWindowFocus();
     }
     bool keep_visible{true};
+    const float ui_scale = (m_imgui_host != nullptr) ? m_imgui_host->get_ui_scale() : 1.0f;
     ImGui::SetNextWindowSizeConstraints(
-        ImVec2{m_min_size[0], m_min_size[1]},
-        ImVec2{m_max_size[0], m_max_size[1]}
+        ImVec2{ui_scale * m_min_size[0], ui_scale * m_min_size[1]},
+        ImVec2{ui_scale * m_max_size[0], ui_scale * m_max_size[1]}
     );
     const bool not_collapsed = ImGui::Begin(m_title.c_str(), &keep_visible, flags());
     if (!keep_visible) {

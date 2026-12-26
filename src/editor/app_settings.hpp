@@ -137,6 +137,9 @@ public:
     // logic) and from the Settings window "Load Presets" button.
     void read(bool openxr);
 
+    static constexpr float c_default_font_size = 16.0f; // sizes in pixels in the code of the windows are for this one
+
+    // Factor for a size in pixels, with the scale of the display
     [[nodiscard]] auto get_ui_scale() const -> float;
 
     // Editor_settings_config::use_draw_lists, unless a session-only override

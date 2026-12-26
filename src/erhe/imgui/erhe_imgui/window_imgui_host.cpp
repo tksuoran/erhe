@@ -4,6 +4,7 @@
 #include "erhe_graphics/surface.hpp"
 #include "erhe_imgui/imgui_log.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
+#include "erhe_imgui/scoped_imgui_context.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/gpu_timer.hpp"
@@ -14,6 +15,9 @@
 
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
+
+#include <algorithm>
+#include <iterator>
 
 namespace erhe::imgui {
 
@@ -166,6 +170,10 @@ void Window_imgui_host::begin_imgui_frame()
     const auto cursor = static_cast<erhe::window::Mouse_cursor>(ImGui::GetMouseCursor());
     m_context_window.set_cursor(cursor);
 
+    if (m_is_style_pending) {
+        m_is_style_pending = false;
+        apply_style();
+    }
     update_imgui_ini();
     begin_item_recording();
 
@@ -228,6 +236,11 @@ void Window_imgui_host::begin_imgui_frame()
             operation(*this);
         }
         m_running_dock_operations.clear();
+    }
+    if (m_is_layout_pending) {
+        m_is_layout_pending = false;
+        const ImVec2 available = ImGui::GetContentRegionAvail();
+        m_layout_scaler.apply(ImVec2{available.x, available.y - status_bar_height}, m_imgui_renderer.get_ui_font_size() / m_captured_font_size);
     }
     // PassthruCentralNode fills the dockspace under docked windows with WindowBg; transparent when the window is.
     if (transparent_window) {
@@ -341,6 +354,68 @@ void Window_imgui_host::set_status_bar_callback(const std::function<void(Window_
 void Window_imgui_host::set_dock_layout_callback(Dock_layout_callback callback)
 {
     m_dock_layout_callback = std::move(callback);
+}
+
+void Window_imgui_host::enable_ui_scaling(const float style_font_size)
+{
+    m_style_font_size  = style_font_size;
+    m_base_style       = m_imgui_context->Style;
+    m_ui_scale         = m_imgui_renderer.get_ui_font_size() / style_font_size;
+    m_is_style_pending = true;
+}
+
+void Window_imgui_host::on_ui_font_size_changed(const float old_font_size, const float new_font_size, const Layout_scaling layout_scaling)
+{
+    if (m_style_font_size == 0.0f) {
+        return;
+    }
+    m_ui_scale         = new_font_size / m_style_font_size;
+    m_is_style_pending = true;
+    if (layout_scaling == Layout_scaling::keep) {
+        return;
+    }
+    // A layout still to be scaled is not captured again: it does not have the old font size yet.
+    if (!m_is_layout_scaling_open && !m_is_layout_pending) {
+        m_captured_font_size = old_font_size;
+        capture_layout();
+    }
+    m_is_layout_pending = true;
+}
+
+void Window_imgui_host::begin_layout_scaling()
+{
+    if (m_style_font_size == 0.0f) {
+        return;
+    }
+    m_is_layout_scaling_open = true;
+    if (!m_is_layout_pending) {
+        m_captured_font_size = m_imgui_renderer.get_ui_font_size();
+        capture_layout();
+    }
+}
+
+void Window_imgui_host::end_layout_scaling()
+{
+    m_is_layout_scaling_open = false;
+}
+
+void Window_imgui_host::capture_layout()
+{
+    Scoped_imgui_context imgui_context{*this};
+    m_layout_scaler.capture(m_root_dock_id);
+}
+
+void Window_imgui_host::apply_style()
+{
+    ImGuiStyle& current = m_imgui_context->Style;
+    ImGuiStyle  scaled  = make_scaled_style(m_base_style, m_ui_scale);
+    // Not sizes: ImGui sets the font fields, and the style editor changes colors.
+    scaled.FontSizeBase           = current.FontSizeBase;
+    scaled.FontScaleMain          = current.FontScaleMain;
+    scaled.FontScaleDpi           = current.FontScaleDpi;
+    scaled._NextFrameFontSizeBase = current._NextFrameFontSizeBase;
+    std::copy(std::begin(current.Colors), std::end(current.Colors), std::begin(scaled.Colors));
+    current = scaled;
 }
 
 void Window_imgui_host::queue_dock_operation(Dock_operation operation)

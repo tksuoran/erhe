@@ -626,9 +626,36 @@ auto Imgui_renderer::get_imgui_settings() const -> const Imgui_settings&
     return m_imgui_settings;
 }
 
-void Imgui_renderer::on_font_config_changed(Imgui_settings& settings)
+void Imgui_renderer::on_font_config_changed(const Imgui_settings& settings, const Layout_scaling layout_scaling)
 {
+    const float old_font_size = get_ui_font_size();
     m_imgui_settings = settings;
+    const float new_font_size = get_ui_font_size();
+    if (new_font_size == old_font_size) {
+        return;
+    }
+    for (Imgui_host* const imgui_host : m_imgui_hosts) {
+        imgui_host->on_ui_font_size_changed(old_font_size, new_font_size, layout_scaling);
+    }
+}
+
+void Imgui_renderer::begin_layout_scaling()
+{
+    for (Imgui_host* const imgui_host : m_imgui_hosts) {
+        imgui_host->begin_layout_scaling();
+    }
+}
+
+void Imgui_renderer::end_layout_scaling()
+{
+    for (Imgui_host* const imgui_host : m_imgui_hosts) {
+        imgui_host->end_layout_scaling();
+    }
+}
+
+auto Imgui_renderer::get_ui_font_size() const -> float
+{
+    return m_imgui_settings.scale_factor * m_imgui_settings.font_size;
 }
 
 auto Imgui_renderer::primary_font() const -> ImFont*

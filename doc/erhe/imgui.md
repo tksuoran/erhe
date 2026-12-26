@@ -143,6 +143,48 @@ is generic docking code, independent of erhe.
   the inner segments staying collinear. `capture_screenshot` shows the same
   thing as pixels.
 
+## UI scale
+
+A change of the UI font size zooms the whole desktop UI. A program opts in
+with `Window_imgui_host::enable_ui_scaling(style_font_size)`: the style of the
+context, as it is at the call, is for a UI font of that many pixels. The editor
+does so (16 pixels); hextiles scales the sizes in its code itself and bfxr its
+style, so they do not opt in and `on_font_config_changed()` changes only their
+text. The effective size is `Imgui_renderer::get_ui_font_size()`, the font size
+of the settings times the scale of the display, so both changes take the same
+path.
+
+- **Style.** The host keeps the style of the opt-in and makes the scaled one
+  from it at each change (`make_scaled_style()`, `ImGuiStyle::ScaleAllSizes()`),
+  before `ImGui::NewFrame()`. Lines of one pixel stay one pixel at a scale
+  below 1. At scale 1 the style is the base style, unchanged. Colors keep their
+  present values; other edits of the style editor last until the next change.
+- **Layout.** `Imgui_renderer::on_font_config_changed(settings, layout_scaling)`
+  takes `Layout_scaling::scale` for a change the user sees, and `keep` (the
+  default) when the layout has the size of the font already: a start reads the
+  dock and window sizes of the font size that was saved with them.
+  `Ui_layout_scaler` stores the layout before the change and applies the factor
+  to it in the next frame, right before `ImGui::DockSpace()`.
+- **An edit of many steps** is enclosed in `begin_layout_scaling()` and
+  `end_layout_scaling()`: every step scales the layout stored at the begin, so a
+  drag to another size and back restores it exactly. Without them each change
+  scales the layout as it is.
+- **Docked panels.** A dock node beside the central node gets the factor times
+  its size on the split axis (`ImGuiDockNode::SizeRef`), and the central node
+  the rest. The central node keeps a quarter of the dockspace per axis, or its
+  own size when that is smaller: all panels of that axis then get the same
+  smaller factor. Splits without the central node below them, and a cross
+  splitter grid that holds it (a four view), keep their proportions.
+- **Floating windows** get the factor times their size, at most the main
+  viewport below the menu bar, also those that are closed. The free space
+  around a window is divided as before, so all of it stays in the viewport and
+  a window at an edge stays there.
+- **Sizes in the code of a window** multiply with `Imgui_host::get_ui_scale()`,
+  as `Imgui_window::begin()` does with the size limits of the window (the
+  editor: `App_settings::get_ui_scale()`). Resizable fixed columns of ImGui
+  tables follow the font by themselves (`ImGuiTable::RefScale`).
+- Rendertarget hosts do not scale their style or layout.
+
 ## Input routing
 
 Every input event goes to the `Imgui_host` first, then to the application

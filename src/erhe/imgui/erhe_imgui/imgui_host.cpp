@@ -411,6 +411,23 @@ void Imgui_host::set_begin_callback(const std::function<void(Imgui_host& viewpor
     m_begin_callback = callback;
 }
 
+void Imgui_host::on_ui_font_size_changed(float, float, Layout_scaling)
+{
+}
+
+void Imgui_host::begin_layout_scaling()
+{
+}
+
+void Imgui_host::end_layout_scaling()
+{
+}
+
+auto Imgui_host::get_ui_scale() const -> float
+{
+    return m_ui_scale;
+}
+
 auto Imgui_host::get_scale_value() const -> float
 {
     return 1.0f;

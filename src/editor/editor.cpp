@@ -4323,6 +4323,7 @@ public:
 
         const std::shared_ptr<erhe::imgui::Window_imgui_host>& window_imgui_host = m_imgui_windows->get_window_imgui_host();
         if (!m_app_context.OpenXR) {
+            window_imgui_host->enable_ui_scaling(App_settings::c_default_font_size);
             window_imgui_host->set_begin_callback(
                 [this](erhe::imgui::Imgui_host& imgui_host) {
                     // Menus edit the scenes: disabled while a scene save runs.
@@ -5102,7 +5103,8 @@ public:
         const float new_scale = input_event.u.window_scale_event.scale;
         if (new_scale != m_app_settings.imgui.scale_factor) {
             m_app_settings.imgui.scale_factor = new_scale;
-            m_imgui_renderer->on_font_config_changed(m_app_settings.imgui);
+            m_imgui_renderer->end_layout_scaling(); // a window that closed during an edit of the font size left it open
+            m_imgui_renderer->on_font_config_changed(m_app_settings.imgui, erhe::imgui::Layout_scaling::scale);
             // The queue runs with the frame's upload command buffer open.
             m_imgui_windows->queue(
                 [this, new_scale]() {

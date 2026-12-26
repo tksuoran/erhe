@@ -52,6 +52,13 @@ public:
     float       icon_font_size           {0.0f};
 };
 
+// What a change of the font size does with the docked panels and floating windows (doc/erhe/imgui.md "UI scale")
+enum class Layout_scaling : unsigned int
+{
+    keep = 0, // they have the right size already, for example those of a saved layout
+    scale     // they change with the font
+};
+
 class Imgui_draw_data_copy;
 class Imgui_host;
 
@@ -204,7 +211,14 @@ public:
     [[nodiscard]] auto get_font_atlas() -> ImFontAtlas*;
     void use_as_backend_renderer_on_context(ImGuiContext* imgui_context);
 
-    void on_font_config_changed(Imgui_settings& settings);
+    void on_font_config_changed(const Imgui_settings& settings, Layout_scaling layout_scaling = Layout_scaling::keep);
+
+    // Between these two calls every change scales the layout as it was at the begin, so steps add no rounding.
+    void begin_layout_scaling();
+    void end_layout_scaling  ();
+
+    // Font size of the desktop UI in pixels: that of the settings times the scale of the display
+    [[nodiscard]] auto get_ui_font_size() const -> float;
 
     auto image       (Draw_texture_parameters&& parameters) -> bool;
     auto image_button(Draw_texture_parameters&& parameters) -> bool;

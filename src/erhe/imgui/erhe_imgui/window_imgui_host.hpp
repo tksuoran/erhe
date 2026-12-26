@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_imgui/imgui_host.hpp"
+#include "erhe_imgui/ui_layout_scaler.hpp"
 #include "erhe_rendergraph/rendergraph_node.hpp"
 #include "erhe_dataformat/dataformat.hpp"
 #include "erhe_math/viewport.hpp"
@@ -53,7 +54,14 @@ public:
     using Dock_operation = std::function<void(Window_imgui_host& host)>;
     void queue_dock_operation       (Dock_operation operation);
 
+    // The style of the context, as it is now, is for a UI font of this many pixels: from here on its sizes and the
+    // layout follow the font size (doc/erhe/imgui.md "UI scale").
+    void enable_ui_scaling          (float style_font_size);
+
     // Implements Imgui_host
+    void on_ui_font_size_changed(float old_font_size, float new_font_size, Layout_scaling layout_scaling) override;
+    void begin_layout_scaling() override;
+    void end_layout_scaling  () override;
     void begin_imgui_frame  ()                            override;
 
     // Render phase, before the rendergraph executes: (re)creates the
@@ -69,6 +77,8 @@ public:
     void stop_text_input    ()                            override;
 
 private:
+    void capture_layout();
+    void apply_style   ();
 
     erhe::window::Context_window&                m_context_window;
     erhe::graphics::Device&                      m_graphics_device;
@@ -81,6 +91,14 @@ private:
     Dock_layout_callback                         m_dock_layout_callback{};
     std::vector<Dock_operation>                  m_dock_operations;
     std::vector<Dock_operation>                  m_running_dock_operations;
+
+    float            m_style_font_size         {0.0f}; // 0: no UI scaling
+    ImGuiStyle       m_base_style;
+    bool             m_is_style_pending        {false};
+    Ui_layout_scaler m_layout_scaler;
+    float            m_captured_font_size      {0.0f};
+    bool             m_is_layout_scaling_open  {false}; // between begin_layout_scaling() and end_layout_scaling()
+    bool             m_is_layout_pending       {false};
 };
 
 } // namespace erhe::imgui

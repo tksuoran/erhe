@@ -12,6 +12,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::window`: `open_file_in_browser()` opens a file in the browser of the system (SDL; other window libraries report that
   they can not) and `make_file_url()` makes its `file:` address (`erhe_window/browser.hpp`).
+- `erhe::imgui`: `Window_imgui_host::enable_ui_scaling()` lets the style and the layout follow the UI font size;
+  `Imgui_renderer::on_font_config_changed()` takes a `Layout_scaling` (default `keep`), and `begin_layout_scaling()` /
+  `end_layout_scaling()` enclose an edit of several steps. New: `Imgui_renderer::get_ui_font_size()`, `Imgui_host::get_ui_scale()`.
 
 ## [0.1.0] - 2026-12-26
 

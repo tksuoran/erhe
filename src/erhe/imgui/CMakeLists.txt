@@ -25,6 +25,8 @@ erhe_target_sources_grouped(
     erhe_imgui/scoped_imgui_context.hpp
     erhe_imgui/script_input.cpp
     erhe_imgui/script_input.hpp
+    erhe_imgui/ui_layout_scaler.cpp
+    erhe_imgui/ui_layout_scaler.hpp
     erhe_imgui/window_imgui_host.cpp
     erhe_imgui/window_imgui_host.hpp
 
