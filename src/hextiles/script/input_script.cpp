@@ -550,6 +550,7 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     summary["windows"]    = list_windows(*m_context.imgui_host.get_imgui_context());
     summary["keys"]       = make_key_summary(m_context.commands);
     summary["manual"]     = make_manual_summary(m_context.menu_window.get_manual());
+    summary["touch"]      = make_touch_summary(m_context.touch_ui, m_context.menu_window.get_game(), *m_context.imgui_host.get_imgui_context());
     summary["map_window"] = make_map_window_summary(m_context.map_window, m_context.tile_renderer);
     summary["tile_set"]   = m_context.tile_renderer.terrain_set_name();
     summary["tile_set_reload_count"] = m_context.tile_renderer.get_terrain_reload_count();

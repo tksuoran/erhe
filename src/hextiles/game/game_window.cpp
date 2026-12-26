@@ -33,11 +33,6 @@ constexpr const char* fuel_warning_popup    = "Low on fuel";
 constexpr int         max_shown_idle_cities = 8;
 constexpr float       column_spacing = 16.0f; // between two texts in one line
 
-[[nodiscard]] auto get_popup_button_size() -> ImVec2
-{
-    return ImVec2{scaled(150.0f), 0.0f};
-}
-
 // Keeps the next text or button in the line when it fits into the window
 void same_line_if_fits(const char* const label)
 {
@@ -74,7 +69,9 @@ void Game_window::start()
 {
     m_has_shown_outcome = false;
     m_resigning_player  = 0;
-    show_window();
+    if (get_ui_mode() == Ui_mode::desktop) { // the touch interface has its panel
+        show_window();
+    }
 }
 
 void Game_window::imgui()
@@ -102,17 +99,96 @@ void Game_window::imgui()
         away_players_imgui(*view);
         fuel_warning_imgui();
     }
-    if (is_closed) {
-        big_text((m_game.get_rejoin_ticket() != nullptr) ? "Disconnected" : "The game has ended", bad_color);
-        rejoin_button();
-    }
+    closed_imgui();
     if (m_game.get_host_session() != nullptr) {
         recording_imgui(*m_game.get_host_session());
     }
     resign_imgui();
     leave_imgui();
-    if (is_closed || (view == nullptr) || (view->winner != no_player) || view->players[view->player].eliminated) {
+    outcome_question_imgui(view);
+}
+
+void Game_window::closed_imgui()
+{
+    if (m_game.get_session()->get_session_state() == Session_state::closed) {
+        big_text((m_game.get_rejoin_ticket() != nullptr) ? "Disconnected" : "The game has ended", bad_color);
+        rejoin_button();
+    }
+}
+
+void Game_window::outcome_question_imgui(const Player_view* const view)
+{
+    if ((view == nullptr) || (view->winner != no_player) || view->players[view->player].eliminated) {
         outcome_imgui(view);
+    }
+}
+
+// Nothing without a seat in a game: observing and recordings are not in the touch interface (D8 of doc/plans/hextiles_android.md)
+auto Game_window::get_own_view() -> const Player_view*
+{
+    const Session* const session = m_game.get_session();
+    const bool           is_open = (session != nullptr) && (session->get_session_state() != Session_state::closed);
+    return is_open ? m_game.get_control().get_view() : nullptr;
+}
+
+void Game_window::game_tab_imgui()
+{
+    if (m_game.get_session() == nullptr) {
+        return;
+    }
+    const Player_view* const view = get_own_view();
+    own_definitions_note(m_game);
+    closed_imgui();
+    if (view != nullptr) {
+        turn_imgui(*view);
+        players_imgui(*view);
+        lists_imgui();
+        messages_imgui();
+        away_players_imgui(*view);
+    }
+    if (m_game.get_host_session() != nullptr) {
+        recording_imgui(*m_game.get_host_session());
+    }
+    resign_imgui();
+    leave_game_imgui();
+}
+
+void Game_window::questions_imgui()
+{
+    if (m_game.get_session() == nullptr) {
+        return;
+    }
+    const Player_view* const view = get_own_view();
+    if (view != nullptr) {
+        fuel_warning_imgui();
+        idle_cities_imgui(*view);
+    }
+    outcome_question_imgui(view);
+}
+
+void Game_window::end_turn()
+{
+    const Player_view* const view = m_game.get_control().get_view();
+    if (view == nullptr) {
+        return;
+    }
+    m_game.show_now();
+    if (get_idle_city_count(*view) > 0) {
+        ImGui::OpenPopup(idle_cities_popup);
+    } else {
+        m_game.get_control().end_round();
+    }
+}
+
+void Game_window::players_imgui(const Player_view& view)
+{
+    ImGui::SeparatorText("Players");
+    for (int player = 0; player < static_cast<int>(view.players.size()); ++player) {
+        const Public_player& public_player = view.players[static_cast<std::size_t>(player)];
+        const ImVec4&        color         = ImGui::GetStyle().Colors[(player == view.current_player) ? ImGuiCol_Text : ImGuiCol_TextDisabled];
+        m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(player, player_icon_unit_type), 2);
+        ImGui::SameLine();
+        ImGui::TextColored(color, "%s%s%s", public_player.name.c_str(), (player == view.player) ? " (you)" : "", public_player.eliminated ? " (out of the game)" : "");
     }
 }
 
@@ -231,7 +307,7 @@ void Game_window::observer_players_imgui(Host_session& host)
 void Game_window::rejoin_button()
 {
     const Rejoin_ticket* const ticket = m_game.get_rejoin_ticket();
-    if ((ticket != nullptr) && ImGui::Button("Rejoin", get_popup_button_size())) {
+    if ((ticket != nullptr) && question_button("Rejoin")) {
         m_game.request_rejoin(*ticket); // hides this window
         ImGui::CloseCurrentPopup();     // nothing happens outside the popup
     }
@@ -256,7 +332,7 @@ void Game_window::turn_imgui(const Player_view& view)
     }
 
     ImGui::Text("Turn %d", view.turn);
-    ImGui::SameLine(0.0f, scaled(column_spacing));
+    same_line_for(ImGui::CalcTextSize("Technology 100").x, scaled(column_spacing));
     ImGui::Text("Technology %d", view.technology);
     if (view.turn <= view.parameters.protection_turn_count) {
         ImGui::TextDisabled("No attacks until turn %d", view.parameters.protection_turn_count + 1);
@@ -307,23 +383,21 @@ auto Game_window::get_idle_city_count(const Player_view& view) const -> int
 
 void Game_window::end_round_imgui(const Player_view& view)
 {
-    Player_control& control = m_game.get_control();
     if (ImGui::Button("End Turn", ImVec2{-1.0f, ImGui::GetFrameHeight() * 1.3f})) {
-        m_game.show_now();
-        if (get_idle_city_count(view) > 0) {
-            ImGui::OpenPopup(idle_cities_popup);
-        } else {
-            control.end_round();
-        }
+        end_turn();
     }
+    idle_cities_imgui(view);
+}
 
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
-    if (!ImGui::BeginPopupModal(idle_cities_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+void Game_window::idle_cities_imgui(const Player_view& view)
+{
+    Player_control& control = m_game.get_control();
+    if (!begin_question(idle_cities_popup)) {
         return;
     }
     const int idle_count = get_idle_city_count(view);
     ImGui::TextColored(warning_color, "%d cit%s nothing. End the turn anyway?", idle_count, (idle_count == 1) ? "y produces" : "ies produce");
-    ImGui::TextDisabled("Click a city to go to it:");
+    ImGui::TextDisabled((get_ui_mode() == Ui_mode::touch) ? "Tap a city to go to it:" : "Click a city to go to it:");
     int shown_count = 0;
     for (const Unit& unit : view.own_units) {
         if (!is_city(*control.get_tiles(), unit) || (unit.production != Unit_none)) {
@@ -335,22 +409,22 @@ void Game_window::end_round_imgui(const Player_view& view)
         }
         ++shown_count;
         ImGui::PushID(static_cast<int>(unit.id));
-        if (ImGui::Selectable(unit.name.empty() ? "City" : unit.name.c_str())) { // closes the popup
+        if (row_selectable(unit.name.empty() ? "City" : unit.name.c_str(), false)) { // closes the popup
             control.pick_unit(unit.id);
         }
         ImGui::PopID();
     }
     ImGui::Spacing();
-    if (ImGui::Button("End Anyway", get_popup_button_size())) {
+    if (question_button("End Anyway")) {
         control.end_round();
         ImGui::CloseCurrentPopup();
     }
-    ImGui::SameLine();
+    same_line_for_question_button("Go Back");
     // The question is over when the time of the turn is
-    if (ImGui::Button("Go Back", get_popup_button_size()) || !control.is_own_turn()) {
+    if (question_button("Go Back") || !control.is_own_turn()) {
         ImGui::CloseCurrentPopup();
     }
-    ImGui::EndPopup();
+    end_question();
 }
 
 void Game_window::commands_imgui(const Player_view& view)
@@ -399,12 +473,12 @@ void Game_window::lists_imgui()
         m_game.get_units_window().toggle_window_visibility();
     }
     ImGui::SetItemTooltip("All units with their condition and their values");
-    ImGui::SameLine();
+    same_line_for(get_button_width("Cities"));
     if (ImGui::Button("Cities")) {
         m_game.get_cities_window().toggle_window_visibility();
     }
     ImGui::SetItemTooltip("All cities with what they produce");
-    ImGui::SameLine();
+    same_line_for(get_button_width("Messages"));
 }
 
 void Game_window::messages_imgui()
@@ -415,7 +489,7 @@ void Game_window::messages_imgui()
     ImGui::SetItemTooltip("Write to the other players, and read what they wrote");
     const int unread_count = m_game.get_control().get_unread_message_count();
     if (unread_count > 0) {
-        ImGui::SameLine(0.0f, scaled(column_spacing));
+        same_line_for(ImGui::CalcTextSize("10 new messages").x, scaled(column_spacing));
         ImGui::TextColored(new_color, "%d new message%s", unread_count, (unread_count == 1) ? "" : "s");
     }
 }
@@ -454,22 +528,21 @@ void Game_window::resign_away_player_imgui(const std::string& name)
         m_opens_resign_popup = false;
         ImGui::OpenPopup(resign_other_popup);
     }
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
-    if (!ImGui::BeginPopupModal(resign_other_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (!begin_question(resign_other_popup)) {
         return;
     }
     ImGui::Text("The units and cities of %s are removed, and %s cannot continue to play.", name.c_str(), name.c_str());
     const bool is_away = m_game.get_session()->is_away(m_resigning_player);
-    if (is_away && ImGui::Button("Resign Player", get_popup_button_size())) {
+    if (is_away && question_button("Resign Player")) {
         static_cast<void>(m_game.get_host_session()->resign_away_player(m_resigning_player)); // the next view shows it
         ImGui::CloseCurrentPopup();
     }
-    ImGui::SameLine();
+    same_line_for_question_button("Keep Waiting");
     // The question is over when the player is back
-    if (ImGui::Button("Keep Waiting", get_popup_button_size()) || !is_away) {
+    if (question_button("Keep Waiting") || !is_away) {
         ImGui::CloseCurrentPopup();
     }
-    ImGui::EndPopup();
+    end_question();
 }
 
 void Game_window::resign_imgui()
@@ -479,21 +552,20 @@ void Game_window::resign_imgui()
         if (ImGui::Button("Resign")) {
             ImGui::OpenPopup(resign_popup);
         }
-        ImGui::SameLine();
+        same_line_for(get_button_width("Leave Game"));
     }
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
-    if (ImGui::BeginPopupModal(resign_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (begin_question(resign_popup)) {
         ImGui::TextUnformatted("This ends the game for you: your units and cities are removed. You can watch the others play on.");
         ImGui::TextUnformatted("To go on later, take Leave Game instead.");
-        if (ImGui::Button("Give Up", get_popup_button_size())) {
+        if (question_button("Give Up")) {
             m_game.get_control().resign();
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Play On", get_popup_button_size())) {
+        same_line_for_question_button("Play On");
+        if (question_button("Play On")) {
             ImGui::CloseCurrentPopup();
         }
-        ImGui::EndPopup();
+        end_question();
     }
 }
 
@@ -525,21 +597,25 @@ void Game_window::leave_imgui()
     }
     ImGui::SetItemTooltip("What every unit does to every other one; the game goes on");
     ImGui::SameLine();
-    if (ImGui::Button("Leave Game")) {
+    leave_game_imgui();
+}
+
+void Game_window::leave_game_imgui(const float width)
+{
+    if (ImGui::Button("Leave Game", ImVec2{width, 0.0f})) {
         ImGui::OpenPopup("Leave the game?");
     }
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
-    if (ImGui::BeginPopupModal("Leave the game?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (begin_question("Leave the game?")) {
         leave_text_imgui();
-        if (ImGui::Button("Leave", get_popup_button_size())) {
+        if (question_button("Leave")) {
             ImGui::CloseCurrentPopup();
             m_menu_window.show_menu();
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Stay", get_popup_button_size())) {
+        same_line_for_question_button("Stay");
+        if (question_button("Stay")) {
             ImGui::CloseCurrentPopup();
         }
-        ImGui::EndPopup();
+        end_question();
     }
 }
 
@@ -549,13 +625,12 @@ void Game_window::fuel_warning_imgui()
     if (question.has_value() && !ImGui::IsPopupOpen(fuel_warning_popup)) {
         ImGui::OpenPopup(fuel_warning_popup);
     }
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
-    if (!ImGui::BeginPopupModal(fuel_warning_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (!begin_question(fuel_warning_popup)) {
         return;
     }
     if (!question.has_value()) {
         ImGui::CloseCurrentPopup(); // answered or dropped elsewhere
-        ImGui::EndPopup();
+        end_question();
         return;
     }
     const Player_control& control = m_game.get_control();
@@ -564,25 +639,27 @@ void Game_window::fuel_warning_imgui()
     ImGui::TextColored(warning_color, "From there the fuel of %s does not bring it back to an own city or carrier.", name);
     ImGui::TextUnformatted("It can be lost when the fuel runs out.");
     std::optional<Fuel_answer> answer;
-    if (ImGui::Button("Ignore", get_popup_button_size())) {
+    if (question_button("Ignore")) {
         answer = Fuel_answer::ignore;
     }
     ImGui::SetItemTooltip("Make the move");
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel", get_popup_button_size())) {
+    same_line_for_question_button("Cancel");
+    if (question_button("Cancel")) {
         answer = Fuel_answer::cancel;
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Return to Refuel", get_popup_button_size())) {
+    same_line_for_question_button("Return to Refuel");
+    if (question_button("Return to Refuel")) {
         answer = Fuel_answer::return_to_refuel;
     }
     ImGui::SetItemTooltip("Go to the nearest own city or carrier with room");
-    ImGui::TextDisabled("Options > Warn Before Fuel Runs Out turns this question off");
+    if (get_ui_mode() == Ui_mode::desktop) {
+        ImGui::TextDisabled("Options > Warn Before Fuel Runs Out turns this question off");
+    }
     if (answer.has_value()) {
         ImGui::CloseCurrentPopup();
         m_game.answer_fuel_question(answer.value());
     }
-    ImGui::EndPopup();
+    end_question();
 }
 
 void Game_window::outcome_counts_imgui(const Player_view& view)
@@ -599,10 +676,8 @@ void Game_window::outcome_imgui(const Player_view* const view)
         m_has_shown_outcome = true;
         ImGui::OpenPopup(outcome_popup);
     }
-    const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
     const bool can_rejoin = m_game.get_rejoin_ticket() != nullptr;
-    if (!ImGui::BeginPopupModal(can_rejoin ? disconnected_popup : outcome_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (!begin_question(can_rejoin ? disconnected_popup : outcome_popup)) {
         return;
     }
     if ((view == nullptr) || ((view->winner == no_player) && !view->players[view->player].eliminated)) {
@@ -630,15 +705,15 @@ void Game_window::outcome_imgui(const Player_view* const view)
     }
     ImGui::Spacing();
     rejoin_button();
-    if (ImGui::Button("Back to Menu", get_popup_button_size())) {
+    if (question_button("Back to Menu")) {
         ImGui::CloseCurrentPopup();
         m_menu_window.show_menu();
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Look at the Map", get_popup_button_size())) {
+    same_line_for_question_button("Look at the Map");
+    if (question_button("Look at the Map")) {
         ImGui::CloseCurrentPopup();
     }
-    ImGui::EndPopup();
+    end_question();
 }
 
 } // namespace hextiles

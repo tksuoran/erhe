@@ -182,6 +182,10 @@ public:
     // fullscreen: the refresh rate above, or how the display presents, may
     // have changed.
     void register_display_changed_callback(std::function<void()> callback);
+    // The part that no camera cutout, rounded corner or gesture area of the system covers; the whole window on most desktops
+    [[nodiscard]] auto get_safe_area() const -> Window_area;
+    // Called from poll_events() after get_safe_area() changed, also with the size of the window.
+    void register_safe_area_changed_callback(std::function<void()> callback);
     // Thread-safe; updated by poll_events() on SDL_EVENT_WINDOW_HDR_STATE_CHANGED.
     [[nodiscard]] auto get_hdr_state() const -> Window_hdr_state;
     // Called from poll_events() after get_hdr_state() changed.
@@ -265,6 +269,7 @@ private:
     std::function<void()>      m_redraw_callback;
     std::function<void()>      m_display_changed_callback;
     std::function<void()>      m_hdr_state_changed_callback;
+    std::function<void()>      m_safe_area_changed_callback;
     mutable std::mutex         m_hdr_state_mutex;
     Window_hdr_state           m_hdr_state;
     Window_hdr_state           m_os_hdr_state;

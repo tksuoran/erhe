@@ -12,6 +12,7 @@
 #include "game/reports_window.hpp"
 #include "game/selection_window.hpp"
 #include "game/sound_player.hpp"
+#include "game/touch_panel.hpp"
 #include "game/units_window.hpp"
 
 #include "bot_player.hpp"
@@ -55,6 +56,7 @@ class Map_window;
 class Menu_window;
 class Tile_renderer;
 class Tiles;
+class Touch_ui;
 
 // Runs when a key is released that was pressed for the game: a press that closed a popup was not
 class Game_key_command final : public erhe::commands::Command
@@ -102,6 +104,7 @@ public:
         Menu_window&                 menu_window,
         Tile_renderer&               tile_renderer,
         const Tiles&                 tiles, // of the editors: a new game gets a copy
+        Touch_ui&                    touch_ui,
         Sound_device                 sound_device,
         const Router_settings&       router_settings,
         Settings_repair              settings_repair
@@ -170,6 +173,8 @@ public:
     // The orders of the map and the keys to the selected unit. With Fuel_warning::on, one that loses the way back to fuel waits for the answer.
     void order_selected(Tile_coordinate target);
     void move_selected (direction_t direction);
+    void move_by_player(direction_t direction); // by a key or a direction button; while the recap is shown it goes back to now
+    [[nodiscard]] auto is_commanding() const -> bool; // the windows show the own game, not a replay
     [[nodiscard]] auto get_fuel_question() const -> const std::optional<Fuel_question>&;
     void answer_fuel_question(Fuel_answer answer);
     [[nodiscard]] auto get_rejoin_store  () -> Rejoin_store&;
@@ -191,6 +196,10 @@ public:
     // For a script: the time of the animation goes on by this and then stands still, until it runs again
     void step_presentation_time(double seconds);
     void run_presentation_time ();
+
+    [[nodiscard]] auto is_shown       () const -> bool; // the map shows a game
+    [[nodiscard]] auto get_touch_panel() const -> const Touch_panel*; // nullptr on the desktop
+    void leave_game_imgui(float width); // the button with its question
 
     void hide_windows();
     void status_imgui(); // the line at the bottom of the application window
@@ -289,8 +298,8 @@ private:
     [[nodiscard]] auto is_computer_turn() const -> bool; // of a bot or an AI agent, while this player is in the game
     void start_play ();
     void update_definitions(); // when a game may have been opened or left
-    [[nodiscard]] auto is_commanding() const -> bool; // the windows show the own game, not a replay
     void leave      ();
+    void hide_touch_windows();
     void save_ticket();
     void set_session(std::unique_ptr<Session> session);
     void drop_ticket();
@@ -305,6 +314,7 @@ private:
         move = 0,
         other
     };
+    void run_order  (Key_use use, const std::function<void()>& action); // shows the own game first, when something else is shown
     void add_key    (Key_use use, std::string_view name, std::span<const erhe::window::Keycode> keys, std::function<void()> action);
 
     erhe::commands::Commands& m_commands;
@@ -356,6 +366,10 @@ private:
     Cities_window             m_cities_window;
     Selection_window          m_selection_window;
     Hex_info_window           m_hex_info_window;
+
+    // Only in touch mode, in place of the windows of a game
+    std::unique_ptr<Touch_panel> m_touch_panel;
+    std::unique_ptr<Touch_bar>   m_touch_bar;
 
     std::vector<std::unique_ptr<Game_key_command>> m_key_commands;
 };

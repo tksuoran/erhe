@@ -66,9 +66,9 @@ void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby,
             }
         }
         if ((host_game != nullptr) && host_game->can_remove_bot(lobby.player_names[player])) {
-            ImGui::SameLine(0.0f, scaled(16.0f));
+            same_line_for(get_button_width("Remove"), scaled(16.0f));
             ImGui::PushID(player);
-            if (ImGui::SmallButton("Remove")) {
+            if (small_button("Remove")) {
                 host_game->request_remove_bot(lobby.player_names[player]);
             }
             ImGui::PopID();
@@ -109,7 +109,7 @@ Join_window::Join_window(
     Menu_window&                 menu_window,
     Tile_renderer&               tile_renderer
 )
-    : Imgui_window   {imgui_renderer, imgui_windows, "Join Game", "join_game"}
+    : Page_window   {imgui_renderer, imgui_windows, "Join Game", "join_game"}
     , m_game         {game}
     , m_menu_window  {menu_window}
     , m_tile_renderer{tile_renderer}
@@ -176,15 +176,20 @@ void Join_window::connect()
     m_game.request_join(m_address, m_port, m_player_name, m_key);
 }
 
-void Join_window::imgui()
+void Join_window::on_back()
 {
-    const ImVec2 button_size{scaled(130.0f), 0.0f};
+    m_menu_window.show_menu();
+}
+
+void Join_window::content_imgui()
+{
+    constexpr float button_width = 130.0f;
 
     const Client_session* const client  = m_game.get_client_session();
     const Session_state         state   = (client != nullptr) ? client->get_session_state() : Session_state::closed;
     const bool                  is_open = state != Session_state::closed;
 
-    ImGui::PushItemWidth(scaled(200.0f));
+    ImGui::PushItemWidth(get_field_width(200.0f));
     ImGui::BeginDisabled(is_open);
     if (ImGui::InputText("Your Name", &m_player_name)) {
         check_name();
@@ -208,19 +213,21 @@ void Join_window::imgui()
 
     ImGui::Spacing();
     if (is_open) {
-        if (ImGui::Button("Cancel", button_size)) {
+        if (sized_button("Cancel", button_width)) {
             m_game.request_leave();
         }
     } else {
         ImGui::BeginDisabled(!m_is_name_valid || !m_is_key_valid || !m_invitation_text.empty() || m_address.empty());
-        if (ImGui::Button("Connect", button_size)) {
+        if (sized_button("Connect", button_width)) {
             connect();
         }
         ImGui::EndDisabled();
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Back to Menu", button_size)) {
-        m_menu_window.show_menu();
+    if (!is_page()) { // which has its Back button
+        ImGui::SameLine();
+        if (sized_button("Back to Menu", button_width)) {
+            m_menu_window.show_menu();
+        }
     }
 
     ImGui::Spacing();
@@ -250,6 +257,7 @@ void Join_window::rejoin_imgui()
         }
         ImGui::PopID();
         ImGui::SameLine();
+        align_text_to_row();
         ImGui::Text("%s at %s port %d", ticket.player_name.c_str(), ticket.address.c_str(), ticket.port);
     }
 }

@@ -5,8 +5,7 @@
 #include "game_state.hpp"
 #include "host_session.hpp"
 #include "map.hpp"
-
-#include "erhe_imgui/imgui_window.hpp"
+#include "page_window.hpp"
 
 #include <chrono>
 #include <memory>
@@ -54,7 +53,7 @@ enum class Map_water : unsigned int {
 [[nodiscard]] auto parse_map_water(std::string_view text) -> std::optional<Map_water>; // "from_seed", "25", "40", "55"
 
 // The choices for a new game, and its lobby
-class Host_window : public erhe::imgui::Imgui_window
+class Host_window : public Page_window
 {
 public:
     Host_window(
@@ -67,8 +66,9 @@ public:
         const Tiles&                 tiles
     );
 
-    // Implements Imgui_window
-    void imgui() override;
+    // Implements Page_window
+    void content_imgui() override;
+    void on_back() override; // to the menu
 
     void open            (); // shows the window with a new seed
     void on_lobby_changed();

@@ -7,6 +7,7 @@
 #include "player_view.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "touch_layout.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
@@ -100,7 +101,7 @@ Units_window::Units_window(
     Player_control&              control,
     Tile_renderer&               tile_renderer
 )
-    : Imgui_window   {imgui_renderer, imgui_windows, "Units", "units"}
+    : Page_window   {imgui_renderer, imgui_windows, "Units", "units"}
     , m_source       {&control}
     , m_control      {&control}
     , m_tile_renderer{tile_renderer}
@@ -125,12 +126,17 @@ void Units_window::on_change()
     m_list.on_change();
 }
 
-auto Units_window::flags() -> ImGuiWindowFlags
+auto Units_window::window_flags() const -> ImGuiWindowFlags
 {
     return ImGuiWindowFlags_NoNavInputs; // the keys are those of the map
 }
 
-auto Units_window::is_available() const -> bool
+auto Units_window::get_page_body(const Touch_layout& layout) const -> const Dp_rectangle&
+{
+    return layout.wide_page_body;
+}
+
+auto Units_window::has_content() const -> bool
 {
     return m_source->get_view() != nullptr;
 }
@@ -192,15 +198,21 @@ void Units_window::unit_row(const Player_view& view, const Unit& unit)
     ImGui::PushID(static_cast<int>(unit.id));
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
+    begin_row_image(Tile_renderer::get_image_size(image_scale).y);
     m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(tiles, unit.player, unit.type, unit.mode), image_scale);
-    ImGui::SameLine();
-    if (ImGui::Selectable(type.name.c_str(), (selected_unit != nullptr) && (selected_unit->id == unit.id), ImGuiSelectableFlags_SpanAllColumns)) {
+    end_row_image();
+    if (row_selectable(type.name.c_str(), (selected_unit != nullptr) && (selected_unit->id == unit.id), ImGuiSelectableFlags_SpanAllColumns)) {
         m_source->pick_unit(unit.id);
+        if (is_page()) { // it covers the map
+            hide_window();
+        }
     }
     if (ImGui::TableNextColumn()) {
+        align_text_to_row();
         ImGui::TextUnformatted(view.players[static_cast<std::size_t>(unit.player)].name.c_str());
     }
     ImGui::TableNextColumn();
+    align_text_to_row(); // and the columns after it
     ImGui::Text("%d, %d", unit.location.x, unit.location.y);
     share_cell(unit.hit_points, type.hit_points);
     ImGui::TableNextColumn();
@@ -222,12 +234,13 @@ void Units_window::unit_row(const Player_view& view, const Unit& unit)
     ImGui::PopID();
 }
 
-void Units_window::imgui()
+void Units_window::content_imgui()
 {
     const Player_view& view = *m_source->get_view();
-    constexpr ImGuiTableFlags table_flags =
+    const ImGuiTableFlags table_flags = get_table_flags(
         ImGuiTableFlags_Sortable | ImGuiTableFlags_Resizable | ImGuiTableFlags_Reorderable | ImGuiTableFlags_Hideable | ImGuiTableFlags_RowBg |
-        ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit;
+        ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit
+    );
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2{scaled(8.0f), scaled(2.0f)});
     if (!ImGui::BeginTable("units", static_cast<int>(c_columns.size()), table_flags)) {
         ImGui::PopStyleVar();
@@ -238,7 +251,7 @@ void Units_window::imgui()
         ImGui::TableSetupColumn(info.name, ImGuiTableColumnFlags_None, 0.0f, static_cast<ImGuiID>(info.column));
     }
     ImGui::TableSetColumnEnabled(static_cast<int>(Column::owner), view.player == no_player); // a player sees only its own here
-    ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+    ImGui::TableNextRow(ImGuiTableRowFlags_Headers, get_touch_item_size());
     for (const Column_info& info : c_columns) {
         if (ImGui::TableSetColumnIndex(static_cast<int>(info.column))) {
             ImGui::TableHeader(info.name);

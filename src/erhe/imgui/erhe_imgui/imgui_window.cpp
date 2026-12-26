@@ -78,6 +78,7 @@ void Imgui_window::set_window_visibility(const bool visible)
     if (!m_ini_label.empty()) {
         m_imgui_windows.save_window_state();
     }
+    on_visibility_change(visible ? Window_visibility::visible : Window_visibility::hidden);
 }
 
 void Imgui_window::show_window()
@@ -174,6 +175,11 @@ void Imgui_window::set_initial_placement(
     m_initial_dock_target_title = dock_target_title;
     m_initial_width_ratio       = fallback_width_ratio;
     m_initial_height_ratio      = fallback_height_ratio;
+}
+
+void Imgui_window::clear_initial_placement()
+{
+    m_has_initial_placement = false;
 }
 
 void Imgui_window::apply_initial_placement()
@@ -292,6 +298,11 @@ auto Imgui_window::want_finger_events() const -> bool
 auto Imgui_window::want_cursor_relative_hold() const -> bool
 {
     return false;
+}
+
+void Imgui_window::on_visibility_change(const Window_visibility visibility)
+{
+    static_cast<void>(visibility);
 }
 
 void Imgui_window::on_begin()

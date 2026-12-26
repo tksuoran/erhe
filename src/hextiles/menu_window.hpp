@@ -3,12 +3,11 @@
 #include "game/game.hpp"
 #include "game/oracle_window.hpp"
 #include "help_window.hpp"
-#include "map_editor/map_editor.hpp"
 #include "manual.hpp"
+#include "map_editor/map_editor.hpp"
+#include "page_window.hpp"
 #include "settings_window.hpp"
 #include "type_editors/type_editor.hpp"
-
-#include "erhe_imgui/imgui_window.hpp"
 
 #include <string>
 
@@ -24,8 +23,9 @@ class Hextiles_settings;
 class Tiles;
 class Tile_renderer;
 class Map_window;
+class Touch_ui;
 
-class Menu_window : public erhe::imgui::Imgui_window
+class Menu_window : public Page_window
 {
 public:
     Menu_window(
@@ -39,17 +39,18 @@ public:
         Hextiles_settings&                 settings,
         Sound_device                       sound_device,
         const Router_settings&             router_settings,
+        Touch_ui&                          touch_ui,
         Run_kind                           run_kind
     );
 
-    // Implements Imgui_window
-    void imgui() override;
-    auto flags() -> ImGuiWindowFlags override;
-    auto has_close_button() const -> bool override; // none in touch mode: nothing would be left on the screen
-    void on_begin() override;
+    // Implements Page_window
+    void content_imgui() override;
+    [[nodiscard]] auto window_flags() const -> ImGuiWindowFlags override;
+    [[nodiscard]] auto can_go_back () const -> bool override; // to the game, when there is one
 
     void file_notice_imgui(); // the oldest notice about a file, with a button; in the window that calls it
     void show_menu(); // leaves the game, if there is one
+    void go_back(); // of Android, inside of a frame: closes the popup, the page or the card on top, and does nothing without one
     void show_host_window();
     void show_join_window();
     void continue_recording(const std::filesystem::path& path, std::optional<int> port, std::optional<int> turn_limit_seconds, std::optional<Host_access> access, Start_policy start_policy); // as the button of the replays window
@@ -65,7 +66,13 @@ public:
     [[nodiscard]] auto get_settings_window() -> Settings_window&;
 
 private:
+    void game_page_imgui(); // the page during a game
+    void editor_buttons (const ImVec2& button_size); // and the oracle
+    void quit_button    (const ImVec2& button_size);
+    void manual_button  (const ImVec2& button_size);
+
     erhe::window::Input_event_handler& m_input_event_handler;
+    Touch_ui&                          m_touch_ui;
     Tiles&                             m_tiles;
     Tile_renderer&                     m_tile_renderer;
     Map_window&                        m_map_window;

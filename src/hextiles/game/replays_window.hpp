@@ -1,8 +1,7 @@
 #pragma once
 
+#include "page_window.hpp"
 #include "recording_file.hpp"
-
-#include "erhe_imgui/imgui_window.hpp"
 
 #include <filesystem>
 #include <string>
@@ -21,7 +20,7 @@ enum class Recording_filter : unsigned int {
 };
 
 // The recordings directory, newest first; as Replays or as Continue Game. It is read when the window opens and with Refresh, not while it is drawn.
-class Replays_window : public erhe::imgui::Imgui_window
+class Replays_window : public Page_window
 {
 public:
     Replays_window(
@@ -31,9 +30,12 @@ public:
         Menu_window&                 menu_window
     );
 
-    // Implements Imgui_window
-    void imgui() override;
-    auto flags() -> ImGuiWindowFlags override;
+    // Implements Page_window
+    void content_imgui() override;
+    void on_back() override; // to the menu
+    [[nodiscard]] auto get_page_title() const -> const char* override;
+    [[nodiscard]] auto get_page_body (const Touch_layout& layout) const -> const Dp_rectangle& override;
+    [[nodiscard]] auto window_flags() const -> ImGuiWindowFlags override;
 
     void open   (Recording_filter filter); // shows the window with the list as it is now
     void refresh();

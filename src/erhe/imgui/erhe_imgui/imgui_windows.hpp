@@ -34,7 +34,8 @@ class Window_imgui_host;
 // Where the open state of the windows comes from at startup (doc/erhe/imgui.md).
 enum class Window_state_source : unsigned int {
     persistent = 0, // <config_path>windows.json, written by save_window_state()
-    defaults   = 1  // <config_path>default_windows.json, never written
+    defaults   = 1, // <config_path>default_windows.json, never written
+    none       = 2  // every window is hidden; neither windows.json nor the dock layout is read or written
 };
 
 class Imgui_windows : public erhe::window::Input_event_handler

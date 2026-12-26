@@ -44,6 +44,16 @@ public:
 
     void on_change(); // of the view or the selection
 
+    // For the touch interface, which has its own places for them (doc/hextiles.md "Touch interface")
+    void unit_info_imgui  (); // the hex, its units and the selected one
+    void load_orders_imgui(); // what the selected unit can load
+    void more_orders_imgui(); // the orders without a place of their own
+    void city_info_imgui  ();
+    void products_imgui   ();
+    void questions_imgui  (); // the popups
+    [[nodiscard]] auto has_load_options () const -> bool;
+    [[nodiscard]] auto get_selected_city() const -> const Unit*; // nullptr when something else is selected
+
 private:
     using Name_buffer = std::array<char, max_name_length + 1>;
 
@@ -59,16 +69,22 @@ private:
     void own_unit_row    (const Unit& unit);
     void city_imgui      (const Player_view& view, const Unit& city);
     void city_fields_imgui(const Player_view& view, const Unit& city);
+    void city_condition_imgui(const Unit& city);
     void production_imgui(const Player_view& view, const Unit& city);
+    void progress_imgui  (const Player_view& view, const Unit& city);
     void besieged_imgui  ();
     void unit_imgui      (const Player_view& view, const Unit& unit);
+    void condition_imgui (const Unit& unit);
     void strength_imgui  (const Unit& unit);
     void fuel_imgui      (const Unit& unit);
     void cargo_imgui     (const Player_view& view, const Unit& unit);
+    void cargo_space_imgui(const Player_view& view, const Unit& unit);
 
     // Only with a control
     void city_name_imgui (Player_control& control, const Unit& city);
     void orders_imgui    (Player_control& control, const Unit& unit);
+    void move_to_imgui   (Player_control& control, const Unit& unit);
+    void disband_imgui   (const Unit& unit);
     void odds_imgui      (const Player_control& control, const Unit& unit);
     void mode_imgui      (Player_control& control, const Unit& unit);
     void building_imgui  (Player_control& control, const Unit& unit);

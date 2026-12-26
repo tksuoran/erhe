@@ -16,6 +16,7 @@
 #include "session_log.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_codegen/config_io.hpp"
@@ -197,7 +198,7 @@ public:
         , m_text_renderer       {m_graphics_device, m_init_command_buffer, true, get_map_text_font_size()}
         , m_rendergraph         {m_graphics_device}
         , m_imgui_renderer      {m_graphics_device, m_init_command_buffer, m_settings.imgui}
-        , m_imgui_windows       {m_imgui_renderer, m_graphics_device, m_rendergraph, &m_window, "config/hextiles/"}
+        , m_imgui_windows       {m_imgui_renderer, m_graphics_device, m_rendergraph, &m_window, "config/hextiles/", (get_ui_mode() == Ui_mode::touch) ? erhe::imgui::Window_state_source::none : erhe::imgui::Window_state_source::persistent}
         , m_logs                {m_commands, m_imgui_renderer, "config/hextiles/logging.json"}
         , m_log_settings_window {m_imgui_renderer, m_imgui_windows, m_logs}
         , m_tail_log_window     {m_imgui_renderer, m_imgui_windows, m_logs}
@@ -205,9 +206,8 @@ public:
         , m_performance_window  {m_imgui_renderer, m_imgui_windows}
         , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer}
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer, m_window, (options.touch_input == erhe::window::Touch_input::mouse) ? Map_pointer::mouse : Map_pointer::fingers, m_init_command_buffer}
-        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options)), get_run_kind(options)}
+        , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options)), m_touch_ui, get_run_kind(options)}
     {
-        set_ui_mode((options.touch_input == erhe::window::Touch_input::mouse) ? Ui_mode::desktop : Ui_mode::touch);
         m_settings.style              = &m_imgui_windows.get_window_imgui_host()->get_imgui_context()->Style;
         m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;
         m_settings.imgui.scale_factor = m_window.get_scale_factor();
@@ -239,6 +239,7 @@ public:
                     m_request_resize_pending = true;
                     m_last_window_width  = m_window.get_width();
                     m_last_window_height = m_window.get_height();
+                    update_touch_layout();
                 }
                 // TODO throttle redraws - if last redraw was less than live resize redraw threshold limit ago, don't redraw
                 if ((m_last_window_width != 0) && (m_last_window_height != 0)) {
@@ -248,6 +249,12 @@ public:
             }
         );
 
+        if (get_ui_mode() == Ui_mode::touch) {
+            m_imgui_windows.get_window_imgui_host()->set_root_window(erhe::imgui::Root_window::none);
+            m_map_window.set_touch_ui(m_touch_ui);
+            m_window.register_safe_area_changed_callback([this]() -> void { update_touch_layout(); });
+            update_touch_layout();
+        }
         m_imgui_windows.get_window_imgui_host()->set_status_bar_callback(
             [this](erhe::imgui::Window_imgui_host&) -> void { m_menu_window.get_game().status_imgui(); }
         );
@@ -287,8 +294,38 @@ public:
         m_settings.imgui.scale_factor = input_event.u.window_scale_event.scale;
         m_gesture_recognizer.set_pixels_per_dp(input_event.u.window_scale_event.scale);
         m_settings.apply_ui_font(m_imgui_renderer);
+        update_touch_layout();
         m_is_text_font_old = true;
         return true;
+    }
+
+    // Of Android; at the press, since the release comes half a second later there
+    auto on_key_event(const erhe::window::Input_event& input_event) -> bool override
+    {
+        const erhe::window::Key_event& key_event = input_event.u.key_event;
+        if ((get_ui_mode() != Ui_mode::touch) || (key_event.keycode != erhe::window::Key_back)) {
+            return false;
+        }
+        m_is_back_requested = m_is_back_requested || key_event.pressed;
+        return true;
+    }
+
+    void update_touch_layout()
+    {
+        const erhe::window::Window_area safe_area = m_window.get_safe_area();
+        m_touch_ui.update_layout(
+            glm::vec2{m_window.get_width(), m_window.get_height()},
+            glm::vec2{safe_area.position},
+            glm::vec2{safe_area.size},
+            m_settings.imgui.scale_factor
+        );
+    }
+
+    void go_back()
+    {
+        m_is_back_requested = false;
+        const erhe::imgui::Scoped_imgui_context imgui_context{*m_imgui_windows.get_window_imgui_host()};
+        m_menu_window.go_back();
     }
 
     [[nodiscard]] auto get_map_text_font_size() const -> int
@@ -319,6 +356,7 @@ public:
                     .map_window       = m_map_window,
                     .menu_window      = m_menu_window,
                     .tile_renderer    = m_tile_renderer,
+                    .touch_ui         = m_touch_ui,
                     .write_screenshot = [this](const std::string& path) -> bool { return write_screenshot(path); }
                 },
                 m_options.script_path
@@ -360,6 +398,7 @@ public:
                 m_window_resize_event.reset();
                 m_last_window_width  = m_window.get_width();
                 m_last_window_height = m_window.get_height();
+                update_touch_layout();
             }
 
             int64_t new_timestamp_ns = has_deterministic_clock
@@ -666,11 +705,15 @@ public:
             // Single threaded: the GPU timers are idle here.
             m_performance_window.sample_gpu_timers();
             m_imgui_windows .begin_frame(m_graphics_device.get_frame_index());
-            viewport_menu();
+            if (get_ui_mode() == Ui_mode::desktop) {
+                viewport_menu();
+            } else if (m_is_back_requested) {
+                go_back();
+            }
             m_imgui_windows .draw_imgui_windows();
             m_imgui_windows .end_frame();
 
-            if (m_map_window.is_window_visible()) {
+            if (m_map_window.is_window_visible() && m_map_window.is_available()) {
                 m_map_window.render(command_buffer);
             }
             // Single thread: the frame copies its node enabled flags, then
@@ -711,6 +754,8 @@ public:
     erhe::window::Context_window     m_window;
     erhe::window::Gesture_recognizer m_gesture_recognizer;
     Hextiles_settings                m_settings;
+    Touch_ui                         m_touch_ui; // before the windows, which have their places there
+    bool                             m_is_back_requested{false};
     bool                             m_is_text_font_old{false};
     erhe::commands::Commands         m_commands;
     erhe::graphics::Device           m_graphics_device;
@@ -795,6 +840,7 @@ auto run_hextiles(const Run_options& given_options) -> int
         return EXIT_FAILURE;
     }
 
+    set_ui_mode((options.touch_input == erhe::window::Touch_input::mouse) ? Ui_mode::desktop : Ui_mode::touch); // before the windows
     std::unique_ptr<Hextiles> hextiles;
     try {
         hextiles = std::make_unique<Hextiles>(options, tiles.value());

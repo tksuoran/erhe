@@ -154,6 +154,16 @@ A `Gesture` has a type, a `Gesture_phase` and a position in pixels:
 `Gesture_settings` has the distances in dp and the times; `set_pixels_per_dp()`
 follows `get_scale_factor()`.
 
+## Back button
+
+With a `touch_input` other than `mouse` the back button and the back gesture of Android do not end the activity (`SDL_HINT_ANDROID_TRAP_BACK_BUTTON`): they are the key `Key_back`. Act on
+the press, since from API level 33 on the release comes half a second later. While the on-screen keyboard is open, the system takes the first one to close it. The key has the name `back`.
+
+## Safe area
+
+`Context_window::get_safe_area()` is the part of the window, in pixels, that no camera cutout, rounded corner or bar of the system covers; without SDL and without a window it is the whole
+window. `register_safe_area_changed_callback()` gives a function that `poll_events()` calls after a change.
+
 ## Screen of another device
 
 `Window_configuration::emulated_screen` (`Emulated_screen`: a size in pixels and a

@@ -20,6 +20,7 @@ namespace hextiles {
 class Map_window;
 class Menu_window;
 class Tile_renderer;
+class Touch_ui;
 
 // The steps and conditions of the game (doc/hextiles.md "Script") on top of the shared ones
 class Input_script : public erhe::imgui::Input_script
@@ -34,6 +35,7 @@ public:
         Map_window&                             map_window;
         Menu_window&                            menu_window;
         Tile_renderer&                          tile_renderer;
+        const Touch_ui&                         touch_ui;
         std::function<bool(const std::string&)> write_screenshot; // of the last frame
     };
 

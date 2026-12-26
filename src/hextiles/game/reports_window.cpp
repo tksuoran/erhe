@@ -67,7 +67,9 @@ void Reports_window::imgui()
         ImGui::Separator();
     }
     ImGui::BeginChild("##reports", ImVec2{0.0f, 0.0f}, ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs); // what is above it stays in view
+    push_child_text_wrap();
     reports_imgui();
+    ImGui::PopTextWrapPos();
     ImGui::EndChild();
 }
 
@@ -88,14 +90,14 @@ void Reports_window::recap_imgui()
         recap.go_to(0);
     }
     ImGui::SetItemTooltip("To the end of your last turn");
-    ImGui::SameLine(0.0f, spacing);
+    same_line_for(step_size.x, spacing);
     if (ImGui::Button("<", step_size)) {
         m_game.show_recap();
         recap.step(Search_direction::previous);
     }
     ImGui::SetItemTooltip("One step back");
     ImGui::EndDisabled();
-    ImGui::SameLine(0.0f, spacing);
+    same_line_for(play_size.x, spacing);
     if (ImGui::Button(is_playing ? "Pause###play" : "Play###play", play_size)) {
         if (is_playing) {
             recap.pause();
@@ -105,28 +107,28 @@ void Reports_window::recap_imgui()
         }
     }
     ImGui::SetItemTooltip("Shows on the map what you saw of the others since your last turn");
-    ImGui::SameLine(0.0f, spacing);
+    same_line_for(step_size.x, spacing);
     ImGui::BeginDisabled(position == end);
     if (ImGui::Button(">", step_size)) {
         recap.step(Search_direction::next);
     }
     ImGui::SetItemTooltip("One step forward");
     ImGui::EndDisabled();
-    ImGui::SameLine(0.0f, spacing);
+    same_line_for(get_button_width("Now"), spacing);
     ImGui::BeginDisabled(!is_shown);
     if (ImGui::Button("Now")) {
         m_game.show_now();
     }
     ImGui::SetItemTooltip("Back to your units as they are now; a right click on the map and the keys of the game do the same");
     ImGui::EndDisabled();
-    ImGui::SameLine(0.0f, spacing);
+    same_line_for(get_combo_width(90.0f), spacing);
 
     View_settings settings = m_game.get_view_settings();
     ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::BeginCombo("##speed", c_str(settings.recap_speed))) {
         for (int i = 0; i < recap_speed_count; ++i) {
             const Recap_speed speed = static_cast<Recap_speed>(i);
-            if (ImGui::Selectable(c_str(speed), speed == settings.recap_speed)) {
+            if (row_selectable(c_str(speed), speed == settings.recap_speed)) {
                 settings.recap_speed = speed;
                 m_game.set_view_settings(settings);
                 m_game.save_view_settings();
@@ -169,6 +171,7 @@ void Reports_window::reports_imgui()
             const Report& report = reports[i];
             ImGui::PushID(static_cast<int>(i - player_turn.begin));
             if (report.is_new) {
+                align_text_to_row();
                 ImGui::TextColored(new_color, "New");
                 ImGui::SameLine(0.0f, scaled(8.0f));
             }

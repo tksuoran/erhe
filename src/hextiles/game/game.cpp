@@ -7,6 +7,7 @@
 #include "hextiles_log.hpp"
 #include "listen_address.hpp"
 #include "map_window.hpp"
+#include "menu_window.hpp"
 #include "protocol.hpp"
 #include "tiles.hpp"
 #include "ui_scale.hpp"
@@ -64,6 +65,7 @@ Game::Game(
     Menu_window&                 menu_window,
     Tile_renderer&               tile_renderer,
     const Tiles&                 tiles,
+    Touch_ui&                    touch_ui,
     const Sound_device           sound_device,
     const Router_settings&       router_settings,
     const Settings_repair        settings_repair
@@ -91,6 +93,10 @@ Game::Game(
     , m_selection_window{imgui_renderer, imgui_windows, m_control, menu_window, tile_renderer, m_map_presenter.get_fuel_range()}
     , m_hex_info_window {imgui_renderer, imgui_windows, map_window, m_map_presenter}
 {
+    if (get_ui_mode() == Ui_mode::touch) {
+        m_touch_panel = std::make_unique<Touch_panel>(imgui_renderer, imgui_windows, *this, m_game_window, m_reports_window, m_selection_window, touch_ui);
+        m_touch_bar   = std::make_unique<Touch_bar>  (imgui_renderer, imgui_windows, *this, tile_renderer, *m_touch_panel, touch_ui, menu_window);
+    }
     m_control       .set_change_handler([this](const Control_change change) -> void { on_control_change(change); });
     m_recap         .set_change_handler([this](const Control_change change) -> void { on_change(change); });
     m_replay_control.set_change_handler([this](const Control_change change) -> void { on_change(change); });
@@ -144,6 +150,9 @@ Game::Game(
         [this](const Tile_coordinate position) -> void {
             if (m_is_playing) {
                 select_hex_of_player(position);
+                if (m_touch_panel) {
+                    m_touch_panel->show_selection();
+                }
             }
         }
     );
@@ -203,24 +212,32 @@ void Game::finish_others()
     m_map_presenter.get_animation().finish((unit != nullptr) ? unit->id : no_unit_id);
 }
 
+void Game::run_order(const Key_use use, const std::function<void()>& action)
+{
+    if (!is_commanding()) {
+        show_now();
+        return;
+    }
+    if (use == Key_use::move) {
+        finish_others();
+    } else {
+        m_map_presenter.get_animation().finish();
+    }
+    action();
+}
+
+void Game::move_by_player(const direction_t direction)
+{
+    run_order(Key_use::move, [this, direction]() -> void { move_selected(direction); });
+}
+
 void Game::add_key(const Key_use use, const std::string_view name, const std::span<const erhe::window::Keycode> keys, std::function<void()> action)
 {
     Game_key_command* const command = m_key_commands.emplace_back(
         std::make_unique<Game_key_command>(
             m_commands,
             name,
-            [this, use, action = std::move(action)]() -> void {
-                if (is_commanding()) {
-                    if (use == Key_use::move) {
-                        finish_others();
-                    } else {
-                        m_map_presenter.get_animation().finish();
-                    }
-                    action();
-                } else {
-                    show_now();
-                }
-            }
+            [this, use, action = std::move(action)]() -> void { run_order(use, action); }
         )
     ).get();
     m_commands.register_command(command);
@@ -739,6 +756,7 @@ void Game::leave()
     m_units_window    .hide_window();
     m_cities_window   .hide_window();
     m_selection_window.hide_window();
+    hide_touch_windows();
     m_internet_port.close();
     if (m_session) {
         m_session->close();
@@ -782,7 +800,9 @@ void Game::order_selected(const Tile_coordinate target)
     const Unit* const unit = m_control.get_selected_unit();
     if ((unit != nullptr) && (m_view_settings_store.get().fuel_warning == Fuel_warning::on) && m_control.loses_way_back(target)) {
         m_fuel_question = Fuel_question{.unit = unit->id, .target = target};
-        m_game_window.show_window();
+        if (!m_touch_panel) { // which is there already
+            m_game_window.show_window();
+        }
         return;
     }
     m_control.order_selected(target);
@@ -896,14 +916,6 @@ void Game::status_imgui()
     if (!m_is_playing) {
         return;
     }
-    if (get_ui_mode() == Ui_mode::touch) { // no hints of a mouse and of keys
-        if (m_recap.is_holding()) {
-            ImGui::TextDisabled("The computer plays: you see its moves when your turn starts");
-        } else if (m_recap.is_open()) {
-            ImGui::TextDisabled("Looking back");
-        }
-        return;
-    }
     // The hex under the pointer is in the Hex Info window
     if (m_recap.is_holding()) {
         ImGui::TextDisabled("The computer plays: you see its moves when your turn starts    Left click: select    Right drag: scroll    Wheel: zoom    G: grid");
@@ -936,6 +948,30 @@ void Game::hide_windows()
     m_cities_window   .hide_window();
     m_selection_window.hide_window();
     m_hex_info_window .hide_window();
+    hide_touch_windows();
+}
+
+void Game::hide_touch_windows()
+{
+    if (m_touch_panel) {
+        m_touch_panel->hide_window();
+        m_touch_bar  ->hide_window();
+    }
+}
+
+auto Game::is_shown() const -> bool
+{
+    return m_is_playing;
+}
+
+auto Game::get_touch_panel() const -> const Touch_panel*
+{
+    return m_touch_panel.get();
+}
+
+void Game::leave_game_imgui(const float width)
+{
+    m_game_window.leave_game_imgui(width);
 }
 
 void Game::start_play()
@@ -952,10 +988,13 @@ void Game::start_play()
     m_host_window     .hide_window();
     m_join_window     .hide_window();
     m_game_window     .start();
-    m_reports_window  .show_window();
-    m_selection_window.show_window();
-    if (get_ui_mode() == Ui_mode::desktop) { // a long press shows the hex in touch mode
-        m_hex_info_window.show_window();
+    if (m_touch_panel) { // a long press shows the hex
+        m_touch_panel->start();
+        m_touch_bar  ->show_window();
+    } else {
+        m_reports_window  .show_window();
+        m_selection_window.show_window();
+        m_hex_info_window .show_window();
     }
     if (is_commanding()) {
         m_messages_window.start();
@@ -993,6 +1032,9 @@ void Game::on_change(const Control_change change)
         m_map_presenter.update_selection();
     }
     m_selection_window.on_change();
+    if (m_touch_panel) {
+        m_touch_panel->on_change();
+    }
     m_units_window    .on_change();
     m_cities_window   .on_change();
     if (selected_hex.has_value() && (selected_hex != m_shown_hex) && (change == Control_change::view)) {

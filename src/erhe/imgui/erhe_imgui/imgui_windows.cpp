@@ -48,6 +48,9 @@ Imgui_windows::Imgui_windows(
             erhe::utility::Debug_label{m_config_path + "window_imgui_host"}
         );
         m_default_host = m_window_imgui_host.get();
+        if (m_window_state_source == Window_state_source::none) {
+            m_window_imgui_host->set_imgui_ini_path({}); // before the first frame, which loads it
+        }
     }
 }
 
@@ -153,6 +156,9 @@ void Imgui_windows::unregister_imgui_window(Imgui_window* window)
 
 auto Imgui_windows::get_persistent_window_open(std::string_view ini_label) const -> bool
 {
+    if (m_window_state_source == Window_state_source::none) {
+        return false;
+    }
     if (m_config_path.empty()) {
         return true;
     }
@@ -166,7 +172,7 @@ auto Imgui_windows::get_persistent_window_open(std::string_view ini_label) const
 
 auto Imgui_windows::has_persistent_window_state(std::string_view ini_label) const -> bool
 {
-    if (m_config_path.empty()) {
+    if (m_config_path.empty() || (m_window_state_source == Window_state_source::none)) {
         return false;
     }
     return get_windows_config().windows.contains(std::string{ini_label});
@@ -175,7 +181,7 @@ auto Imgui_windows::has_persistent_window_state(std::string_view ini_label) cons
 auto Imgui_windows::get_persistent_open_window_labels() const -> std::vector<std::string>
 {
     std::vector<std::string> labels;
-    if (m_config_path.empty()) {
+    if (m_config_path.empty() || (m_window_state_source == Window_state_source::none)) {
         return labels;
     }
     const Windows_visibility_config& config = get_windows_config();
@@ -206,7 +212,7 @@ auto Imgui_windows::get_windows_config_path() const -> std::string
 
 void Imgui_windows::save_window_state()
 {
-    if (m_window_state_source == Window_state_source::defaults) {
+    if (m_window_state_source != Window_state_source::persistent) {
         return;
     }
     // A read_only persistence policy (an AI-driven run) writes no configuration by design.

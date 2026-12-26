@@ -4,14 +4,17 @@
 #include "tiles.hpp"
 #include "game/game.hpp"
 #include "map_editor/map_editor.hpp"
+#include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_file/damaged_file.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 
 #include <algorithm>
+#include <initializer_list>
 
 namespace hextiles {
 
@@ -26,15 +29,17 @@ Menu_window::Menu_window(
     Hextiles_settings&                 settings,
     const Sound_device                 sound_device,
     const Router_settings&             router_settings,
+    Touch_ui&                          touch_ui,
     const Run_kind                     run_kind
 )
-    : Imgui_window         {imgui_renderer, imgui_windows, "Menu", "menu"}
+    : Page_window         {imgui_renderer, imgui_windows, "Menu", "menu"}
     , m_input_event_handler{input_event_handler}
+    , m_touch_ui           {touch_ui}
     , m_tiles              {tiles}
     , m_tile_renderer      {tile_renderer}
     , m_map_window         {map_window}
     , m_map_editor         {commands, imgui_renderer, imgui_windows, m_map_window, *this, m_tile_renderer, m_tiles}
-    , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, sound_device, router_settings, is_automated_run(run_kind) ? Settings_repair::none : Settings_repair::write_anew}
+    , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, touch_ui, sound_device, router_settings, is_automated_run(run_kind) ? Settings_repair::none : Settings_repair::write_anew}
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
     , m_oracle_window      {imgui_renderer, imgui_windows, m_game, *this, m_tile_renderer, m_tiles}
     , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings, m_tile_renderer}
@@ -42,25 +47,41 @@ Menu_window::Menu_window(
     , m_help_window        {commands, imgui_renderer, imgui_windows, m_manual, m_tile_renderer}
 {
     m_game.set_definitions_handler([this]() -> void { m_oracle_window.on_game_changed(); });
+    if (get_ui_mode() == Ui_mode::touch) {
+        for (Page_window* const page : std::initializer_list<Page_window*>{
+            this, &m_settings_window, &m_game.get_host_window(), &m_game.get_join_window(), &m_game.get_replays_window(),
+            &m_game.get_messages_window(), &m_game.get_units_window(), &m_game.get_cities_window()
+        }) {
+            touch_ui.add_page(*page);
+        }
+    }
     show_window();
 }
 
-auto Menu_window::flags() -> ImGuiWindowFlags
+auto Menu_window::window_flags() const -> ImGuiWindowFlags
 {
     return ImGuiWindowFlags_AlwaysAutoResize; // all buttons are seen, whatever size a layout file has
 }
 
-// In touch mode in the middle of the screen, where it has room for all its buttons; a finger does not move it
-void Menu_window::on_begin()
+auto Menu_window::can_go_back() const -> bool
 {
-    if (get_ui_mode() == Ui_mode::touch) {
-        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2{0.5f, 0.5f});
-    }
+    return m_game.is_shown();
 }
 
-auto Menu_window::has_close_button() const -> bool
+void Menu_window::go_back()
 {
-    return get_ui_mode() != Ui_mode::touch;
+    const ImGuiContext& imgui_context = *ImGui::GetCurrentContext();
+    if (imgui_context.OpenPopupStack.Size > 0) {
+        m_game.answer_fuel_question(Fuel_answer::cancel); // which would open its popup again; nothing for the other popups
+        ImGui::ClosePopupToLevel(imgui_context.OpenPopupStack.Size - 1, true);
+        return;
+    }
+    Page_window* const page = m_touch_ui.get_page();
+    if (page != nullptr) {
+        page->go_back();
+        return;
+    }
+    m_map_window.close_card();
 }
 
 void Menu_window::show_menu()
@@ -71,6 +92,9 @@ void Menu_window::show_menu()
     m_map_window   .hide_window();
     m_type_editor  .hide_windows();
     m_oracle_window.hide_window();
+    if (is_page()) { // each page that is open would be shown before this one
+        m_settings_window.hide_window();
+    }
     show_window();
 }
 
@@ -163,28 +187,31 @@ void Menu_window::file_notice_imgui()
     }
 }
 
-void Menu_window::imgui()
+void Menu_window::quit_button(const ImVec2& button_size)
 {
-    // The labels have the wider padding of the touch style
-    const float  width = (get_ui_mode() == Ui_mode::touch) ? std::max(scaled(200.0f), dp(200.0f)) : scaled(130.0f);
-    const ImVec2 button_size{width, 0.0f};
+    if (ImGui::Button("Quit", button_size)) {
+        m_input_event_handler.on_window_close_event(
+            erhe::window::Input_event{
+                .type         = erhe::window::Input_event_type::window_close_event,
+                .timestamp_ns = 0, // TODO
+                .u            = { .dummy = false }
+            }
+        ); // hacky(ish)?
+    }
+}
 
-    file_notice_imgui();
+void Menu_window::manual_button(const ImVec2& button_size)
+{
+    ImGui::BeginDisabled(!m_manual.is_there());
+    if (ImGui::Button("Manual", button_size)) {
+        m_manual.open();
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("%s", m_manual.get_tooltip());
+}
 
-    if (ImGui::Button("Host Game", button_size)) {
-        show_host_window();
-    }
-    if (ImGui::Button("Join Game", button_size)) {
-        show_join_window();
-    }
-    if (ImGui::Button("Continue Game", button_size)) {
-        show_replays_window(Recording_filter::unfinished);
-    }
-    ImGui::SetItemTooltip("Go on with a game that you hosted: each one is saved while it is played");
-    if (ImGui::Button("Replays", button_size)) {
-        show_replays_window(Recording_filter::all);
-    }
-    ImGui::SetItemTooltip("Watch a game that was recorded");
+void Menu_window::editor_buttons(const ImVec2& button_size)
+{
     if (ImGui::Button("Map Editor", button_size)) {
         hide_window();
         m_map_window.show_window();
@@ -203,24 +230,50 @@ void Menu_window::imgui()
     if (ImGui::Button("Battle Oracle", button_size)) {
         show_battle_oracle();
     }
+}
+
+void Menu_window::game_page_imgui()
+{
+    const ImVec2 button_size{ImGui::GetContentRegionAvail().x, 0.0f};
+    if (ImGui::Button("Settings", button_size)) {
+        m_settings_window.show_window();
+    }
+    manual_button(button_size);
+    m_game.leave_game_imgui(button_size.x);
+}
+
+void Menu_window::content_imgui()
+{
+    if (is_page() && m_game.is_shown()) {
+        game_page_imgui();
+        return;
+    }
+    const ImVec2 button_size{is_page() ? ImGui::GetContentRegionAvail().x : scaled(130.0f), 0.0f};
+
+    file_notice_imgui();
+
+    if (ImGui::Button("Host Game", button_size)) {
+        show_host_window();
+    }
+    if (ImGui::Button("Join Game", button_size)) {
+        show_join_window();
+    }
+    if (ImGui::Button("Continue Game", button_size)) {
+        show_replays_window(Recording_filter::unfinished);
+    }
+    ImGui::SetItemTooltip("Go on with a game that you hosted: each one is saved while it is played");
+    if (ImGui::Button("Replays", button_size)) {
+        show_replays_window(Recording_filter::all);
+    }
+    ImGui::SetItemTooltip("Watch a game that was recorded");
+    if (!is_page()) { // D8 of doc/plans/hextiles_android.md
+        editor_buttons(button_size);
+    }
     if (ImGui::Button("Settings", button_size)) {
         m_settings_window.toggle_window_visibility();
     }
-    ImGui::BeginDisabled(!m_manual.is_there());
-    if (ImGui::Button("Manual", button_size)) {
-        m_manual.open();
-    }
-    ImGui::EndDisabled();
-    ImGui::SetItemTooltip("%s", m_manual.get_tooltip());
-    if (ImGui::Button("Quit", button_size)) {
-        m_input_event_handler.on_window_close_event(
-            erhe::window::Input_event{
-                .type         = erhe::window::Input_event_type::window_close_event,
-                .timestamp_ns = 0, // TODO
-                .u            = { .dummy = false }
-            }
-        ); // hacky(ish)?
-    }
+    manual_button(button_size);
+    quit_button(button_size);
 }
 
 } // namespace hextiles

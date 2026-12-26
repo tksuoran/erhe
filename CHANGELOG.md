@@ -43,6 +43,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::graphics`: a Vulkan device without `vertexPipelineStoresAndAtomics` works. A vertex shader sees only the storage blocks that
   are created with `Block_create_info::readonly`, so one that uses another no longer compiles; `Interface_block_selection`,
   `Shader_resource::is_writable_storage_block()` (`doc/erhe/graphics.md` "Storage blocks in vertex shaders").
+- `erhe::window`: `Key_back`, the back button of Android, and `Context_window::get_safe_area()` with
+  `register_safe_area_changed_callback()` (`doc/erhe/window.md` "Back button", "Safe area").
+- `erhe::imgui`: `Window_state_source::none`, `Window_imgui_host::set_root_window()`, `Imgui_window::clear_initial_placement()` and
+  `Imgui_window::on_visibility_change()`, for a program that places its windows itself (`doc/erhe/imgui.md` "Windows with fixed places").
 
 ### Changed
 

@@ -22,6 +22,12 @@ namespace erhe::imgui {
 
 class Imgui_renderer;
 
+// What the host puts under the windows
+enum class Root_window : unsigned int {
+    dock_space = 0, // a menu bar, the dock space and a status bar
+    none            // no docking either: each window has its own place
+};
+
 // Imgui_host which displays Imgui_window instance into (glfw) Window.
 class Window_imgui_host : public Imgui_host
 {
@@ -45,6 +51,7 @@ public:
     using Dock_layout_callback = std::function<void(Window_imgui_host& host, ImVec2 available_size)>;
 
     [[nodiscard]] auto get_viewport() const -> erhe::math::Viewport;
+    void set_root_window            (Root_window root_window);
     void set_status_bar_callback    (const std::function<void(Window_imgui_host& host)>& callback);
     void set_dock_layout_callback   (Dock_layout_callback callback);
 
@@ -73,6 +80,7 @@ public:
     auto on_finger_event    (const erhe::window::Input_event& input_event) -> bool override;
 
 private:
+    void draw_root_window   ();
 
     erhe::window::Context_window&                m_context_window;
     erhe::graphics::Device&                      m_graphics_device;
@@ -80,6 +88,7 @@ private:
     erhe::dataformat::Format                     m_render_pass_color_format{erhe::dataformat::Format::format_undefined};
     std::unique_ptr<erhe::graphics::Gpu_timer>   m_gpu_timer;
     Finger_mouse                                 m_finger_mouse;
+    Root_window                                  m_root_window        {Root_window::dock_space};
     bool                                         m_is_visible         {false};
     float                                        m_this_frame_dt_s    {0.0f};
     std::function<void(Window_imgui_host& host)> m_status_bar_callback{};

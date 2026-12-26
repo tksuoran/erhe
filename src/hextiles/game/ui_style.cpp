@@ -1,10 +1,30 @@
 #include "game/ui_style.hpp"
 
+#include "ui_scale.hpp"
+
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
+#include <algorithm>
+#include <cstring>
 #include <string_view>
 
 namespace hextiles {
+
+namespace {
+
+constexpr float question_button_width = 150.0f;
+
+[[nodiscard]] auto is_touch() -> bool
+{
+    return get_ui_mode() == Ui_mode::touch;
+}
+
+[[nodiscard]] auto get_sized_button_width(const char* const label, const float width) -> float
+{
+    return is_touch() ? std::max({scaled(width), dp(104.0f), get_button_width(label)}) : scaled(width);
+}
+
+}
 
 void big_text(const char* const text, const ImVec4& color)
 {
@@ -20,12 +40,167 @@ auto wrapped_selectable(const char* const text, const ImVec4& color) -> bool
     const ImVec2 position   = ImGui::GetCursorScreenPos();
     const float  wrap_width = ImGui::GetContentRegionAvail().x;
     const ImVec2 size       = ImGui::CalcTextSize(text, nullptr, false, wrap_width);
-    const bool   is_pressed = ImGui::Selectable("##text", false, ImGuiSelectableFlags_None, ImVec2{0.0f, size.y});
+    const float  height     = std::max(size.y, get_touch_item_size());
+    const bool   is_pressed = ImGui::Selectable("##text", false, ImGuiSelectableFlags_None, ImVec2{0.0f, height});
     erhe::imgui::set_item_debug_label(std::string_view{text});
     ImGui::GetWindowDrawList()->AddText(
-        ImGui::GetFont(), ImGui::GetFontSize(), position, ImGui::GetColorU32(color), text, nullptr, wrap_width
+        ImGui::GetFont(), ImGui::GetFontSize(), ImVec2{position.x, position.y + (0.5f * (height - size.y))}, ImGui::GetColorU32(color), text, nullptr, wrap_width
     );
     return is_pressed;
+}
+
+auto get_button_width(const char* const label) -> float
+{
+    return ImGui::CalcTextSize(label, nullptr, true).x + (2.0f * ImGui::GetStyle().FramePadding.x);
+}
+
+auto get_check_width(const char* const label) -> float
+{
+    return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label, nullptr, true).x;
+}
+
+auto get_field_width(const float width) -> float
+{
+    return is_touch() ? std::max(scaled(width) + (2.0f * ImGui::GetStyle().FramePadding.x), dp(72.0f)) : scaled(width);
+}
+
+auto get_combo_width(const float width) -> float
+{
+    return is_touch() ? (get_field_width(width) + ImGui::GetFrameHeight()) : scaled(width);
+}
+
+void same_line_for(const float width, const float spacing)
+{
+    if (is_touch()) {
+        const float gap   = (spacing < 0.0f) ? ImGui::GetStyle().ItemSpacing.x : spacing;
+        const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        if ((ImGui::GetItemRectMax().x + gap + width) > right) {
+            return;
+        }
+    }
+    ImGui::SameLine(0.0f, spacing);
+}
+
+auto sized_button(const char* const label, const float width) -> bool
+{
+    return ImGui::Button(label, ImVec2{get_sized_button_width(label, width), 0.0f});
+}
+
+void same_line_for_sized_button(const char* const label, const float width)
+{
+    same_line_for(get_sized_button_width(label, width));
+}
+
+auto small_button(const char* const label) -> bool
+{
+    return is_touch() ? ImGui::Button(label) : ImGui::SmallButton(label);
+}
+
+auto row_selectable(const char* const label, const bool is_selected, const ImGuiSelectableFlags flags) -> bool
+{
+    return ImGui::Selectable(label, is_selected, flags, ImVec2{0.0f, is_touch() ? std::max(get_touch_item_size(), ImGui::GetTextLineHeight()) : 0.0f});
+}
+
+void begin_row_image(const float height)
+{
+    if (is_touch()) {
+        ImGui::BeginGroup();
+        ImGui::Dummy(ImVec2{0.0f, std::max(0.0f, 0.5f * (get_touch_item_size() - height) - ImGui::GetStyle().ItemSpacing.y)});
+    }
+}
+
+void end_row_image()
+{
+    if (is_touch()) {
+        ImGui::EndGroup();
+    }
+    ImGui::SameLine();
+}
+
+void push_child_text_wrap()
+{
+    ImGui::PushTextWrapPos(is_touch() ? 0.0f : -1.0f);
+}
+
+void align_text_to_row()
+{
+    if (is_touch()) {
+        ImGui::AlignTextToFramePadding();
+    }
+}
+
+void same_line_at(const float offset)
+{
+    const float least_text_width = 5.0f * ImGui::GetFontSize();
+    if (!is_touch() || ((offset + least_text_width) <= (ImGui::GetWindowWidth() - ImGui::GetStyle().ScrollbarSize))) {
+        ImGui::SameLine(offset);
+    }
+    align_text_to_row();
+}
+
+void table_headers_row()
+{
+    if (!is_touch()) {
+        ImGui::TableHeadersRow();
+        return;
+    }
+    ImGui::TableNextRow(ImGuiTableRowFlags_Headers, get_touch_item_size() + (2.0f * ImGui::GetStyle().CellPadding.y));
+    for (int column = 0, end = ImGui::TableGetColumnCount(); column < end; ++column) {
+        if (ImGui::TableSetColumnIndex(column)) {
+            ImGui::PushID(column);
+            ImGui::TableHeader(ImGui::TableGetColumnName(column));
+            ImGui::PopID();
+        }
+    }
+}
+
+auto get_table_flags(const ImGuiTableFlags desktop_flags) -> ImGuiTableFlags
+{
+    constexpr ImGuiTableFlags for_a_mouse = ImGuiTableFlags_Resizable | ImGuiTableFlags_Reorderable;
+    return is_touch() ? ((desktop_flags & ~for_a_mouse) | ImGuiTableFlags_NoSavedSettings) : desktop_flags;
+}
+
+auto begin_question(const char* const title) -> bool
+{
+    const ImGuiViewport* const viewport = ImGui::GetMainViewport();
+    if (!is_touch()) {
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+        return ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    }
+    const float width = std::min(dp(600.0f), viewport->Size.x - dp(32.0f));
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2{0.5f, 0.5f});
+    ImGui::SetNextWindowSizeConstraints(ImVec2{width, 0.0f}, ImVec2{width, viewport->Size.y - dp(32.0f)});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{dp(24.0f), dp(24.0f)});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, dp(1.0f));
+    const bool is_open = ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::PopStyleVar(2);
+    if (!is_open) {
+        return false;
+    }
+    ImGui::PushTextWrapPos(0.0f);
+    const char* const title_end = std::strstr(title, "##");
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.375f);
+    ImGui::TextUnformatted(title, title_end);
+    ImGui::PopFont();
+    return true;
+}
+
+void end_question()
+{
+    if (is_touch()) {
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::EndPopup();
+}
+
+auto question_button(const char* const label) -> bool
+{
+    return sized_button(label, question_button_width);
+}
+
+void same_line_for_question_button(const char* const label)
+{
+    same_line_for_sized_button(label, question_button_width);
 }
 
 } // namespace hextiles

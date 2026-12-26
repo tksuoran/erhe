@@ -1,6 +1,6 @@
 #pragma once
 
-#include "erhe_imgui/imgui_window.hpp"
+#include "page_window.hpp"
 
 #include <string>
 
@@ -13,7 +13,7 @@ class Hextiles_settings;
 class Tile_renderer;
 
 // What the user sets for the whole program
-class Settings_window : public erhe::imgui::Imgui_window
+class Settings_window : public Page_window
 {
 public:
     Settings_window(
@@ -24,10 +24,8 @@ public:
         Tile_renderer&               tile_renderer
     );
 
-    // Implements Imgui_window
-    void imgui() override;
-    auto flags           () -> ImGuiWindowFlags override;
-    auto has_close_button() const -> bool       override;
+    // Implements Page_window
+    void content_imgui() override;
 
     void set_tile_set(const std::string& name); // stores it and requests the switch, as the widget does
 

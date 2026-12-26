@@ -187,6 +187,17 @@ void Window_imgui_host::begin_imgui_frame()
         m_imgui_renderer.get_imgui_settings().font_size
     );
 
+    if (m_root_window == Root_window::dock_space) {
+        draw_root_window();
+    }
+
+    m_request_cursor_relative_hold = false;
+}
+
+void Window_imgui_host::draw_root_window()
+{
+    const int   width             = m_context_window.get_width();
+    const int   height            = m_context_window.get_height();
     const float status_bar_height = ImGui::GetFrameHeight();
 
     // Root window
@@ -264,8 +275,6 @@ void Window_imgui_host::begin_imgui_frame()
     ImGui::EndChild();
 
     ImGui::End();
-
-    m_request_cursor_relative_hold = false;
 }
 
 void Window_imgui_host::end_imgui_frame()
@@ -339,6 +348,16 @@ auto Window_imgui_host::get_viewport() const -> erhe::math::Viewport
         .width  = m_context_window.get_width(),
         .height = m_context_window.get_height()
     };
+}
+
+void Window_imgui_host::set_root_window(const Root_window root_window)
+{
+    m_root_window = root_window;
+    if (root_window == Root_window::dock_space) {
+        m_imgui_context->IO.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    } else {
+        m_imgui_context->IO.ConfigFlags &= ~ImGuiConfigFlags_DockingEnable;
+    }
 }
 
 void Window_imgui_host::set_status_bar_callback(const std::function<void(Window_imgui_host& host)>& callback)

@@ -47,6 +47,7 @@ namespace hextiles {
 class Map;
 class Map_window;
 class Tile_renderer;
+class Touch_ui;
 enum class Tile_texture : unsigned int;
 class Tile_unit;
 class Unit_tile_layer;
@@ -224,8 +225,11 @@ public:
     [[nodiscard]] auto want_keyboard_events() const -> bool       override;
     [[nodiscard]] auto want_mouse_events   () const -> bool       override;
     [[nodiscard]] auto want_finger_events  () const -> bool       override;
+    [[nodiscard]] auto is_available        () const -> bool       override; // not while a page covers it
 
     // Public API
+    void set_touch_ui     (const Touch_ui& touch_ui); // the map has its place there from now on
+    void close_card       (); // of a long press, when it is open
     void set_map          (const Map* map, const Unit_tile_layer* unit_tiles = nullptr); // without a map the window is empty
     void set_markers      (std::span<const Map_marker> markers);
     void set_marks        (std::span<const Map_sprite> marks);   // under the sprites
@@ -302,7 +306,6 @@ private:
     void on_tap      (const erhe::window::Gesture& gesture);
     void on_move     (const erhe::window::Gesture& gesture); // a drag or a pinch
     void open_card   (glm::vec2 content_position);
-    void close_card  ();
     void draw_card   ();
     void draw_markers();
     void draw_edge_triangles() const;
@@ -325,6 +328,7 @@ private:
     Tile_renderer&                 m_tile_renderer;
     erhe::window::Context_window&  m_context_window;
     Map_pointer                    m_pointer;
+    const Touch_ui*                m_touch_ui{nullptr}; // nullptr on the desktop
 
     std::optional<glm::vec2>       m_hover_window_position;
     std::optional<Tile_coordinate> m_hover_tile_position;

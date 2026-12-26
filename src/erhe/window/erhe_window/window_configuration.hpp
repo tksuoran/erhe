@@ -31,6 +31,14 @@ enum class Touch_input : unsigned int {
     mouse_as_finger // the same, and the mouse sends finger events too (doc/erhe/window.md "Mouse as a finger")
 };
 
+// A part of the window, in its pixels
+class Window_area
+{
+public:
+    glm::ivec2 position{0, 0};
+    glm::ivec2 size    {0, 0};
+};
+
 class Window_configuration
 {
 public:

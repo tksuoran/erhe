@@ -32,9 +32,20 @@ public:
     void imgui() override;
     auto flags() -> ImGuiWindowFlags override;
 
-    void start(); // shows the window for a new game
+    void start(); // for a new game; shows the window of the desktop
+
+    // For the touch interface, which has its own places for them (doc/hextiles.md "Touch interface")
+    void game_tab_imgui  (); // all but the commands of the turn
+    void questions_imgui (); // the popups, in the window that also calls end_turn()
+    void leave_game_imgui(float width = 0.0f);
+    void end_turn        (); // asks first when a city produces nothing
 
 private:
+    [[nodiscard]] auto get_own_view() -> const Player_view*; // nullptr when the session is closed
+    void closed_imgui      ();
+    void outcome_question_imgui(const Player_view* view); // once, when the game is over for this player
+    void idle_cities_imgui (const Player_view& view); // the question of end_turn()
+    void players_imgui     (const Player_view& view);
     void observer_imgui(Host_session& host); // for a host without a seat
     void observer_players_imgui(Host_session& host);
     void reviewing_imgui(); // a recording from a file, with no session

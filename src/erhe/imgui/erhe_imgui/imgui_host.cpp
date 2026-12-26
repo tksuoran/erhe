@@ -42,6 +42,7 @@ auto from_erhe(const erhe::window::Keycode keycode) -> ImGuiKey
         case erhe::window::Key_right_alt    : return ImGuiKey_RightAlt      ;
         case erhe::window::Key_right_super  : return ImGuiKey_RightSuper    ;
         case erhe::window::Key_menu         : return ImGuiKey_Menu          ;
+        case erhe::window::Key_back         : return ImGuiKey_AppBack       ;
         case erhe::window::Key_0            : return ImGuiKey_0             ;
         case erhe::window::Key_1            : return ImGuiKey_1             ;
         case erhe::window::Key_2            : return ImGuiKey_2             ;

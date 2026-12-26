@@ -4,6 +4,7 @@
 #include "game/game.hpp"
 #include "game/ui_style.hpp"
 #include "menu_window.hpp"
+#include "touch_layout.hpp"
 #include "game_state.hpp"
 #include "ui_scale.hpp"
 
@@ -51,7 +52,7 @@ Replays_window::Replays_window(
     Game&                        game,
     Menu_window&                 menu_window
 )
-    : Imgui_window  {imgui_renderer, imgui_windows, "Replays", "replays"}
+    : Page_window  {imgui_renderer, imgui_windows, "Replays", "replays"}
     , m_game        {game}
     , m_menu_window {menu_window}
 {
@@ -59,7 +60,7 @@ Replays_window::Replays_window(
     hide_window();
 }
 
-auto Replays_window::flags() -> ImGuiWindowFlags
+auto Replays_window::window_flags() const -> ImGuiWindowFlags
 {
     return ImGuiWindowFlags_NoNavInputs;
 }
@@ -139,20 +140,38 @@ auto Replays_window::get_summaries() const -> const std::vector<Recording_summar
     return m_summaries;
 }
 
-void Replays_window::imgui()
+void Replays_window::on_back()
 {
-    if (m_filter == Recording_filter::unfinished) {
+    hide_window();
+    m_menu_window.show_menu();
+}
+
+auto Replays_window::get_page_title() const -> const char*
+{
+    return (m_filter == Recording_filter::unfinished) ? "Continue Game" : "Replays";
+}
+
+auto Replays_window::get_page_body(const Touch_layout& layout) const -> const Dp_rectangle&
+{
+    return layout.wide_page_body;
+}
+
+void Replays_window::content_imgui()
+{
+    if (!is_page() && (m_filter == Recording_filter::unfinished)) {
         ImGui::SeparatorText("Continue Game");
     }
     if (ImGui::Button("Refresh")) {
         refresh();
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Back to Menu")) {
-        hide_window();
-        m_menu_window.show_menu();
+    if (!is_page()) { // which has its Back button
+        ImGui::SameLine();
+        if (ImGui::Button("Back to Menu")) {
+            on_back();
+        }
     }
     ImGui::SameLine();
+    align_text_to_row();
     ImGui::TextDisabled("%d game%s in %s", static_cast<int>(m_rows.size()), (m_rows.size() == 1) ? "" : "s", m_game.get_recording_directory().string().c_str());
     if (!m_message.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, bad_color);
@@ -164,7 +183,7 @@ void Replays_window::imgui()
         return;
     }
     if (m_rows.empty()) {
-        ImGui::TextWrapped("Every game that this program hosts is recorded here, and a game of bots or AI agents can be watched again.");
+        ImGui::TextWrapped(is_page() ? "Every game that this program hosts is recorded here." : "Every game that this program hosts is recorded here, and a game of bots or AI agents can be watched again.");
         return;
     }
     table_imgui();
@@ -174,6 +193,7 @@ void Replays_window::imgui()
 void Replays_window::date_and_players_imgui(const Row& row)
 {
     ImGui::TableNextColumn();
+    align_text_to_row(); // and the columns after it
     ImGui::TextUnformatted(row.date.empty() ? row.file.c_str() : row.date.c_str());
     ImGui::TableNextColumn();
     ImGui::TextWrapped("%s", row.players.c_str());
@@ -189,11 +209,11 @@ void Replays_window::unfinished_imgui()
         return;
     }
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));
+    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, is_page() ? ImGui::CalcTextSize("2026-12-26 00:00:00 ").x : scaled(150.0f));
     ImGui::TableSetupColumn("Players", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("Turn",    ImGuiTableColumnFlags_WidthFixed, scaled(60.0f));
-    ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, scaled(100.0f));
-    ImGui::TableHeadersRow();
+    ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, is_page() ? get_button_width("Continue") : scaled(100.0f));
+    table_headers_row();
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
         ImGui::TableNextRow();
@@ -221,12 +241,12 @@ void Replays_window::table_imgui()
         return;
     }
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));
+    ImGui::TableSetupColumn("Date",    ImGuiTableColumnFlags_WidthFixed, is_page() ? ImGui::CalcTextSize("2026-12-26 00:00:00 ").x : scaled(150.0f));
     ImGui::TableSetupColumn("Players", ImGuiTableColumnFlags_WidthStretch, 3.0f);
     ImGui::TableSetupColumn("Result",  ImGuiTableColumnFlags_WidthStretch, 2.0f);
     ImGui::TableSetupColumn("Turns",   ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));
-    ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, scaled(150.0f));
-    ImGui::TableHeadersRow();
+    ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, is_page() ? get_button_width("Continue") : scaled(150.0f));
+    table_headers_row();
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
         const Row& row = m_rows[i];
         ImGui::PushID(static_cast<int>(i));
@@ -243,13 +263,17 @@ void Replays_window::table_imgui()
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(row.state.c_str());
         ImGui::TableNextColumn();
-        ImGui::BeginDisabled(!row.can_open);
-        if (ImGui::Button("Open")) {
-            m_game.request_open_recording(m_summaries[i].path);
+        if (!is_page()) { // which has no Replay window (D8 of doc/plans/hextiles_android.md)
+            ImGui::BeginDisabled(!row.can_open);
+            if (ImGui::Button("Open")) {
+                m_game.request_open_recording(m_summaries[i].path);
+            }
+            ImGui::EndDisabled();
+            if (row.can_continue) {
+                ImGui::SameLine();
+            }
         }
-        ImGui::EndDisabled();
         if (row.can_continue) {
-            ImGui::SameLine();
             continue_button(i);
         }
         ImGui::PopID();

@@ -4,6 +4,7 @@
 #include "map.hpp"
 #include "pixel_lookup.hpp"
 #include "tile_renderer.hpp"
+#include "touch_ui.hpp"
 #include "texture_util.hpp"
 #include "tile_shape.hpp"
 #include "unit_tile_layer.hpp"
@@ -295,17 +296,32 @@ void Map_window::handle_mouse()
 
 auto Map_window::flags() -> ImGuiWindowFlags
 {
-    return ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNavInputs;
+    return (m_touch_ui != nullptr) ? get_touch_window_flags() : (ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNavInputs);
+}
+
+void Map_window::set_touch_ui(const Touch_ui& touch_ui)
+{
+    m_touch_ui = &touch_ui;
+    clear_initial_placement();
+}
+
+auto Map_window::is_available() const -> bool
+{
+    return (m_touch_ui == nullptr) || (m_touch_ui->get_page() == nullptr);
 }
 
 void Map_window::on_begin()
 {
+    if (m_touch_ui != nullptr) {
+        place_next_window(m_touch_ui->get_layout().map);
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, (m_touch_ui != nullptr) ? 0.0f : ImGui::GetStyle().WindowBorderSize);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
 }
 
 void Map_window::on_end()
 {
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
     m_is_hovered = ImGui::IsWindowHovered();
     if (m_is_hovered && (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right))) {
         m_owns_mouse = true;

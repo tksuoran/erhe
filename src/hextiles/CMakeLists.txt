@@ -86,6 +86,8 @@ erhe_target_sources_grouped(
     game/selection_window.hpp
     game/sound_player.cpp
     game/sound_player.hpp
+    game/touch_panel.cpp
+    game/touch_panel.hpp
     game/ui_style.cpp
     game/ui_style.hpp
     game/unit_list.cpp
@@ -105,6 +107,8 @@ erhe_target_sources_grouped(
     map_window.hpp
     menu_window.cpp
     menu_window.hpp
+    page_window.cpp
+    page_window.hpp
     settings_window.cpp
     settings_window.hpp
     svg_icons.cpp
@@ -115,6 +119,8 @@ erhe_target_sources_grouped(
     texture_util.hpp
     tile_renderer.cpp
     tile_renderer.hpp
+    touch_ui.cpp
+    touch_ui.hpp
     ui_scale.cpp
     ui_scale.hpp
     unit_tile_layer.cpp

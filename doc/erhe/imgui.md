@@ -216,6 +216,12 @@ since Dear ImGui closes it with that key.
   drop over the viewport drive its hover (for the drop preview) without
   requesting input (`doc/editor/windows.md`).
 
+## Windows with fixed places
+
+A program that places its windows itself (hextiles in touch mode) constructs `Imgui_windows` with `Window_state_source::none`: every window starts hidden, and neither `windows.json` nor the layout file of ImGui is read or
+written. `Window_imgui_host::set_root_window(Root_window::none)` leaves out the menu bar, the dock space and the status bar, and turns docking off. Such a window calls
+`clear_initial_placement()` and places itself in `on_begin()`. `Imgui_window::on_visibility_change()` tells a window that it was shown or hidden.
+
 ## Fingers
 
 `Window_imgui_host` handles the finger events of the window

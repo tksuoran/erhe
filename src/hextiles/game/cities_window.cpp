@@ -9,6 +9,7 @@
 #include "player_view.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "touch_layout.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
@@ -48,7 +49,7 @@ Cities_window::Cities_window(
     Player_control&              control,
     Tile_renderer&               tile_renderer
 )
-    : Imgui_window   {imgui_renderer, imgui_windows, "Cities", "cities"}
+    : Page_window   {imgui_renderer, imgui_windows, "Cities", "cities"}
     , m_source       {&control}
     , m_control      {&control}
     , m_tile_renderer{tile_renderer}
@@ -73,12 +74,17 @@ void Cities_window::on_change()
     m_list.on_change();
 }
 
-auto Cities_window::flags() -> ImGuiWindowFlags
+auto Cities_window::window_flags() const -> ImGuiWindowFlags
 {
     return ImGuiWindowFlags_NoNavInputs; // the keys are those of the map
 }
 
-auto Cities_window::is_available() const -> bool
+auto Cities_window::get_page_body(const Touch_layout& layout) const -> const Dp_rectangle&
+{
+    return layout.wide_page_body;
+}
+
+auto Cities_window::has_content() const -> bool
 {
     return m_source->get_view() != nullptr;
 }
@@ -132,13 +138,18 @@ void Cities_window::city_row(const Player_view& view, const Unit& city)
     ImGui::TableNextRow(ImGuiTableRowFlags_None, Tile_renderer::get_image_size(image_scale).y);
     ImGui::TableNextColumn();
     const bool is_selected = (selected_unit != nullptr) && (selected_unit->id == city.id);
-    if (ImGui::Selectable(city.name.empty() ? "City" : city.name.c_str(), is_selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap)) {
+    if (row_selectable(city.name.empty() ? "City" : city.name.c_str(), is_selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap)) {
         m_source->pick_unit(city.id);
+        if (is_page()) { // it covers the map
+            hide_window();
+        }
     }
     if (ImGui::TableNextColumn()) {
+        align_text_to_row();
         ImGui::TextUnformatted(view.players[static_cast<std::size_t>(city.player)].name.c_str());
     }
     ImGui::TableNextColumn();
+    align_text_to_row(); // and the columns after it
     ImGui::Text("%d, %d", city.location.x, city.location.y);
     ImGui::TableNextColumn();
     ImGui::Text("%d", type.city_size);
@@ -180,7 +191,7 @@ void Cities_window::product_imgui(const Player_view& view, const Unit& city)
     }
     ImGui::SameLine();
     if (m_control != nullptr) {
-        product_combo(*m_control, view, tiles, m_tile_renderer, city, "##product", "Product", scaled(160.0f));
+        product_combo(*m_control, view, tiles, m_tile_renderer, city, "##product", "Product", get_combo_width(160.0f));
     } else if (is_idle) {
         ImGui::TextColored(warning_color, "Nothing");
     } else {
@@ -188,12 +199,13 @@ void Cities_window::product_imgui(const Player_view& view, const Unit& city)
     }
 }
 
-void Cities_window::imgui()
+void Cities_window::content_imgui()
 {
     const Player_view& view = *m_source->get_view();
-    constexpr ImGuiTableFlags table_flags =
+    const ImGuiTableFlags table_flags = get_table_flags(
         ImGuiTableFlags_Sortable | ImGuiTableFlags_Resizable | ImGuiTableFlags_Reorderable | ImGuiTableFlags_Hideable | ImGuiTableFlags_RowBg |
-        ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit;
+        ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit
+    );
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2{scaled(8.0f), scaled(2.0f)});
     if (!ImGui::BeginTable("cities", column_count, table_flags)) {
         ImGui::PopStyleVar();
@@ -213,7 +225,7 @@ void Cities_window::imgui()
     setup_column("Progress", Column::progress);
     setup_column("Ready in", Column::ready);
     ImGui::TableSetColumnEnabled(static_cast<int>(Column::owner), view.player == no_player); // a player sees only its own here
-    ImGui::TableHeadersRow();
+    table_headers_row();
     m_list.update(view);
     for (const unit_id_t id : m_list.get_ids()) {
         const Unit* const city = view.find_own_unit(id);

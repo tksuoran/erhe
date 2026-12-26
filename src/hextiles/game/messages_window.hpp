@@ -1,8 +1,7 @@
 #pragma once
 
+#include "page_window.hpp"
 #include "types.hpp"
-
-#include "erhe_imgui/imgui_window.hpp"
 
 #include <cstdint>
 #include <string>
@@ -14,7 +13,7 @@ namespace hextiles {
 class Player_control;
 
 // What the players wrote to each other (rule R20), the newest first, and a line to write
-class Messages_window : public erhe::imgui::Imgui_window
+class Messages_window : public Page_window
 {
 public:
     Messages_window(
@@ -23,10 +22,10 @@ public:
         Player_control&              control
     );
 
-    // Implements Imgui_window
-    void imgui() override;
-    auto flags() -> ImGuiWindowFlags override;
-    [[nodiscard]] auto is_available() const -> bool override; // while the player has a view of a game
+    // Implements Page_window
+    void content_imgui() override;
+    [[nodiscard]] auto window_flags() const -> ImGuiWindowFlags override;
+    [[nodiscard]] auto has_content() const -> bool override; // while the player has a view of a game
 
     void start(); // a game has begun; the window stays closed until the player opens it
     void stop ();

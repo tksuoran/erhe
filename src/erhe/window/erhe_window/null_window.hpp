@@ -73,6 +73,8 @@ public:
     [[nodiscard]] auto get_display_refresh_period_seconds() const -> double;
     [[nodiscard]] auto get_display_name() const -> std::string;
     void register_display_changed_callback(std::function<void()> callback);
+    [[nodiscard]] auto get_safe_area() const -> Window_area; // the whole window
+    void register_safe_area_changed_callback(std::function<void()> callback);
     [[nodiscard]] auto get_hdr_state() const -> Window_hdr_state;
     void register_hdr_state_changed_callback(std::function<void()> callback);
     // Main thread. The white SDR content renders at while HDR is enabled, in nits; 0 follows the OS.

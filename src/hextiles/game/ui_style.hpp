@@ -21,4 +21,35 @@ void big_text(const char* text, const ImVec4& color);
 // A text that can be clicked, as wide as the window and with as many lines as it needs. Push an ID for each.
 [[nodiscard]] auto wrapped_selectable(const char* text, const ImVec4& color) -> bool;
 
+// The rest is as with a mouse in Ui_mode::desktop. In touch mode each item is large enough for a finger, and what has no room in its line begins the next one.
+
+[[nodiscard]] auto get_button_width(const char* label) -> float; // with its padding
+[[nodiscard]] auto get_check_width (const char* label) -> float; // of a check box or a radio button
+[[nodiscard]] auto get_field_width (float width) -> float;       // of a text or number field; the width is that of scaled()
+
+[[nodiscard]] auto get_combo_width(float width) -> float;        // the same of a combo, with its arrow
+
+// ImGui::SameLine(0, spacing) for an item of this width in pixels; a negative spacing is that of the style
+void same_line_for(float width, float spacing = -1.0f);
+
+// A button of this width, that of scaled(), and in touch mode as wide as its label needs
+[[nodiscard]] auto sized_button(const char* label, float width) -> bool;
+void same_line_for_sized_button(const char* label, float width);
+
+[[nodiscard]] auto small_button  (const char* label) -> bool; // in a line of text
+[[nodiscard]] auto row_selectable(const char* label, bool is_selected, ImGuiSelectableFlags flags = ImGuiSelectableFlags_None) -> bool; // of a list
+void begin_row_image(float height); // of an image before a row_selectable() of the same line, in the middle of its height
+void end_row_image  ();
+void push_child_text_wrap(); // a child window does not take over the wrapping of its parent; ImGui::PopTextWrapPos() ends it
+void align_text_to_row(); // for a text behind a row_selectable()
+void same_line_at(float offset); // for such a text in a column; in touch mode it goes to the next line when the column is outside
+void table_headers_row();
+[[nodiscard]] auto get_table_flags(ImGuiTableFlags desktop_flags) -> ImGuiTableFlags; // no finger moves or resizes a column
+
+// A question in the middle of the screen, a modal popup. Call end_question() only when it is true.
+[[nodiscard]] auto begin_question(const char* title) -> bool;
+void end_question();
+[[nodiscard]] auto question_button(const char* label) -> bool;
+void same_line_for_question_button(const char* label);
+
 } // namespace hextiles

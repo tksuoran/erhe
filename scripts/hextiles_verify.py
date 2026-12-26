@@ -37,9 +37,10 @@ Groups; without an --only-* option all of them run:
                  the setting is kept for the next start; a saved image is drawn without a restart and a broken one is refused;
                  the sets are written into the working directories of the run and
                  removed after it
-  --only-touch   the touch interface, in a process with --touch and --tablet: the size of the window, items of at least 48 dp on
-                 the Menu and Settings pages, taps, long presses, drags that scroll or move a slider; in a game the first zoom,
-                 pan, pinch, double tap, for which no icon is drawn, taps on a stack and the long press card
+  --only-touch   the touch interface, in four processes with --touch and --tablet: the size of the window, items of at least 48 dp
+                 and nothing cut off on every page and tab, taps, long presses, drags that scroll or move a slider, Back and the
+                 back key; a game by taps alone, with the regions of the draft; on the map the first zoom, pan, pinch, double tap,
+                 for which no icon is drawn, taps on a stack and the long press card
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
                  script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
@@ -80,7 +81,9 @@ For the program of a release package: --packaged leaves the directories empty, s
 """
 
 import argparse
+import concurrent.futures
 import json
+import math
 import os
 import queue
 import re
@@ -127,6 +130,7 @@ VALIDATION_ERROR = re.compile(r"VALIDATION(\|[A-Z_]+)* ERROR \[")
 SKIPPED_DRAW = "A draw or dispatch is skipped"
 
 failures = []
+check_lock = threading.Lock()
 check_count = 0
 vulkan_floor = False       # --vulkan-floor
 tablet_profile = False     # --tablet-profile
@@ -139,10 +143,11 @@ PACKAGED = False  # --packaged: the program brings its own config/ and res/
 
 def check(condition, text):
     global check_count
-    check_count += 1
-    print(f"{'ok  ' if condition else 'FAIL'} {text}", flush=True)
-    if not condition:
-        failures.append(text)
+    with check_lock:  # programs that run side by side
+        check_count += 1
+        print(f"{'ok  ' if condition else 'FAIL'} {text}", flush=True)
+        if not condition:
+            failures.append(text)
 
 
 def default_hextiles():
@@ -310,6 +315,7 @@ class Player:
     def __init__(self, name, executable, working_directory, log_directory="hextiles_verify", arguments=(), environment=None, plays_recap=False):
         self.name = name
         self.executable = executable
+        self.working_directory = working_directory
         self.working_directory = working_directory
         self.directory = os.path.join(working_directory, "logs", log_directory)
         check_vulkan_log(os.path.join(self.directory, "log.txt"), is_program_log=True)
@@ -2664,30 +2670,48 @@ def png_size(path):
 
 TOUCH_SIZE_DP = 48
 # Items with an id that no finger presses, by (page, label), with the reason
-NOT_PRESSED = {}
+NOT_PRESSED = {("Panel", "Your turn")}  # the state of the turn, a text
 
 
 def small_items(view, page):
     """The items of the page, and of a popup over it, that a finger presses and that are narrower or lower than 48 dp.
 
-    An item with the id 0 (a text, a separator) can not be pressed. The label is that of the item, or the place of one without."""
+    A scroll bar has no label: it only shows the place, and a finger scrolls by a drag of the content.
+    The label is that of the item, or the place of one without."""
     small = []
     for item in view["item_rects"]:
-        if item["window"] not in (page, "popup") or item["id"] == 0 or (page, item["label"]) in NOT_PRESSED:
-            continue
         width, height = item["size_dp"]
+        is_scroll_bar = item["label"] == "" and min(width, height) <= 8.01
+        if item["window"] not in (page, "popup") or is_scroll_bar or (page, item["label"]) in NOT_PRESSED:
+            continue
         if width < TOUCH_SIZE_DP - 0.01 or height < TOUCH_SIZE_DP - 0.01:
             small.append(f"{item['window']}: {item['label'] or item['position']} ({width:.0f} x {height:.0f} dp)")
     return small
 
 
-def check_item_sizes(view, page, expected):
-    """Every item of the page is at least 48 x 48 dp; expected: labels that have to be there, so that the check has items."""
+def outer_items(view, page):
+    """The items of the page that reach over the side of the region that they start in, or of the screen."""
+    regions = view["touch"]["regions"]
+    scale = view["touch"]["scale"]
+    left, _, width, _ = regions["panel"] if page == "Panel" else (0, 0, regions["panel"][0] + regions["panel"][2], 0)
+    outer = []
+    for item in view["item_rects"]:
+        x = item["position"][0] / scale
+        if item["window"] == page and (x < left - 0.7 or x + item["size_dp"][0] > left + width + 0.7):
+            outer.append(f"{item['label'] or item['position']} ({x:.0f} to {x + item['size_dp'][0]:.0f} dp)")
+    return outer
+
+
+def check_item_sizes(view, page, expected, name=None):
+    """Every item of the page is at least 48 x 48 dp and nothing is cut off at the right; expected: labels that have to be there."""
+    name = name or f"{page} page"
     labels = {item["label"] for item in view["item_rects"] if item["window"] == page}
     missing = [label for label in expected if label not in labels]
-    check(not missing, f"the {page} page has its items {expected}" + (f", missing {missing}" if missing else ""))
+    check(not missing, f"the {name} has its items {expected}" + (f", missing {missing}" if missing else ""))
     small = small_items(view, page)
-    check(not small, f"every item of the {page} page is at least {TOUCH_SIZE_DP} x {TOUCH_SIZE_DP} dp" + (f": {'; '.join(small)}" if small else ""))
+    check(not small, f"every item of the {name} is at least {TOUCH_SIZE_DP} x {TOUCH_SIZE_DP} dp" + (f": {'; '.join(small)}" if small else ""))
+    wide = view["touch"]["cut_off"] + outer_items(view, page)
+    check(not wide, f"nothing of the {name} is cut off at the right" + (f": {'; '.join(wide)}" if wide else ""))
 
 
 def item_top(view, window, label):
@@ -2695,7 +2719,7 @@ def item_top(view, window, label):
 
 
 def check_touch_scrolling(player):
-    """On the Host Game page, which is higher than the screen of the tablet."""
+    """On the Host Game page, which is higher than a screen of 600 dp."""
     def drag(label, by):
         return player.play({"drag_finger": {"item": label, "window": "Host Game", "by": by}})
 
@@ -2710,9 +2734,9 @@ def check_touch_scrolling(player):
     check(view["host_map"]["player_limit"] == dragged and abs(moved_by - 60) <= 1,
           f"a finger that moves up from the slider scrolls the page by its way ({moved_by:.0f}) and leaves the slider")
     top = item_top(view, "Host Game", "New Seed")
-    view = drag("New Seed", [0, -100])
+    view = drag("New Seed", [0, -60])
     moved_by = top - item_top(view, "Host Game", "New Seed")
-    check(view["host_map"]["seed"] == seed and abs(moved_by - 100) <= 1, f"a drag over a button scrolls ({moved_by:.0f}) and does not click it")
+    check(view["host_map"]["seed"] == seed and abs(moved_by - 60) <= 1, f"a drag over a button scrolls ({moved_by:.0f}) and does not click it")
     view = player.play({"long_press": {"item": "New Seed", "window": "Host Game"}})
     check(view["host_map"]["seed"] == seed, "a long press on a button of a page that scrolls does not click it")
     view = player.play(tap("New Seed", window="Host Game"))
@@ -2720,57 +2744,222 @@ def check_touch_scrolling(player):
     drag("New Seed", [0, -2000])
 
 
-def check_touch(executable, base_directory):
-    """The program with --touch on the screen of the tablet; every step is a finger."""
-    directory = base_directory + "_touch"
+def start_touch_player(executable, base_directory, name, tablet):
+    """The program with --touch on the screen of the tablet, with a working directory of its own; every step is a finger."""
+    directory = f"{base_directory}_{name}"
     make_working_directory(directory)
     shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
-    settings_path = os.path.join(directory, "state", "hextiles", "view.json")
+    return Player("Ann", executable, directory, f"hextiles_verify_{name}", arguments=("--touch", "--tablet", tablet), environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+
+
+def go_back(player, page):
+    return player.play(tap("Back", window=page))
+
+
+def check_touch_pages(player):
+    """The pages that the Menu opens: one at a time, with a Back button that returns to it."""
+    settings_path = os.path.join(player.working_directory, "state", "hextiles", "view.json")
 
     def font_size():
         with open(settings_path, encoding="utf-8") as file:
             return json.load(file).get("ui_font_size", 16.0)
 
-    player = Player("Ann", executable, directory, "hextiles_verify_touch", arguments=("--touch", "--tablet", "1280x800@1.5"))
-    try:
-        player.screenshot("70_touch_menu")
-        size = png_size(player._path("70_touch_menu.png"))
-        check(size == (1920, 1200), f"--tablet 1280x800@1.5 makes a window of 1920 x 1200 pixels: {size}")
-        view = player.play(tap("Host Game", window="Menu", cancel=True))
-        check("Host Game" not in view["windows"] and "Menu" in view["windows"], "a canceled tap on Host Game does nothing")
-        check_item_sizes(view, "Menu", ["Host Game", "Join Game", "Settings", "Quit"])
-        view = player.play({"long_press": {"item": "Host Game", "window": "Menu"}})
-        check("Host Game" not in view["windows"] and "Menu" in view["windows"], "a long press on a button does not click it")
+    player.screenshot("70_touch_menu")
+    size = png_size(player._path("70_touch_menu.png"))
+    check(size == (1920, 1200), f"--tablet 1280x800@1.5 makes a window of 1920 x 1200 pixels: {size}")
+    view = player.play(tap("Host Game", window="Menu", cancel=True))
+    check(view["touch"]["page"] == "Menu", "a canceled tap on Host Game does nothing")
+    check_item_sizes(view, "Menu", ["Host Game", "Join Game", "Continue Game", "Replays", "Settings", "Manual", "Quit"])
+    labels = {item["label"] for item in view["item_rects"]}
+    check(not labels & {"Back", "Map Editor", "Terrain Editor", "Unit Editor", "Battle Oracle"}, "the Menu page has no Back, no editors and no oracle")
+    view = player.play({"long_press": {"item": "Host Game", "window": "Menu"}})
+    check(view["touch"]["page"] == "Menu", "a long press on a button does not click it")
 
-        view = player.play(tap("Settings", window="Menu"), {"wait": {"item": {"item": "Close", "window": "Settings"}}})
-        check_item_sizes(view, "Settings", ["UI Font Size", "Reset", "Tile Set", "Close"])
-        view = player.play(tap("Tile Set", window="Settings"))
-        check_item_sizes(view, "Settings", ["Reset", "Close"])
-        check(any(item["window"] == "popup" and item["label"] == "Classic" for item in view["item_rects"]), "the list of Tile Set is open and measured")
-        player.play(tap("Classic"), {"drag_finger": {"item": "UI Font Size", "window": "Settings", "by": [60, 0]}})
-        check(font_size() > 16.0, f"a finger drags a number: {font_size():.1f}")
-        changed = font_size()
-        player.play({"long_press": {"item": "Reset", "window": "Settings"}})
-        check(font_size() == changed, "a long press on Reset does not press it")
-        view = player.play({"wait": {"item": {"item": "Close", "window": "Settings"}}})
-        check_item_sizes(view, "Settings", ["UI Font Size", "Reset", "Tile Set", "Close"])
-        player.play(tap("Reset", window="Settings"))
-        check(font_size() == 16.0, "a tap on it does")
-        view = player.play(tap("Close", window="Settings"))
-        check("Settings" not in view["windows"], "Close closes the Settings page")
+    view = player.play(tap("Settings", window="Menu"))
+    check(view["touch"]["page"] == "Settings", "a tap on Settings opens its page")
+    check_item_sizes(view, "Settings", ["Back", "UI Font Size", "Reset", "Tile Set"])
+    view = player.play(tap("Tile Set", window="Settings"))
+    check_item_sizes(view, "Settings", ["Reset", "Back"], "Settings page under the list of Tile Set")
+    check(any(item["window"] == "popup" and item["label"] == "Classic" for item in view["item_rects"]), "the list of Tile Set is open and measured")
+    view = player.play({"key": "back"})
+    check(view["touch"]["page"] == "Settings" and not any(item["window"] == "popup" for item in view["item_rects"]), "the back key closes the list and leaves the page")
+    player.play({"drag_finger": {"item": "UI Font Size", "window": "Settings", "by": [60, 0]}})
+    changed = font_size()
+    check(changed > 16.0, f"a finger drags a number: {changed:.1f}")
+    player.play({"long_press": {"item": "Reset", "window": "Settings"}})
+    check(font_size() == changed, "a long press on Reset does not press it")
+    check_item_sizes(player.view, "Settings", ["Back", "UI Font Size", "Reset", "Tile Set"], f"Settings page at the font size {changed:.1f}")
+    player.play(tap("Reset", window="Settings"))
+    check(font_size() == 16.0, "a tap on it does")
+    check(go_back(player, "Settings")["touch"]["page"] == "Menu", "Back closes the Settings page")
+    view = player.play(tap("Settings", window="Menu"), {"key": "back"})
+    check(view["touch"]["page"] == "Menu", "and so does the back key")
+    view = player.play({"key": "back"})
+    check(view["touch"]["page"] == "Menu" and player.process.poll() is None, "which does nothing on the Menu")
 
-        view = player.play(tap("Host Game", window="Menu"), {"wait": {"item": {"item": "New Seed", "window": "Host Game"}}})
-        check("Host Game" in view["windows"] and "Menu" not in view["windows"], "a tap on Host Game opens its window")
+    for button, page, expected in (("Host Game", "Host Game", ["Your Name", "Player Limit", "New Seed", "Open Lobby"]), ("Join Game", "Join Game", ["Your Name", "Connect"]),
+                                   ("Continue Game", "Replays", ["Refresh"]), ("Replays", "Replays", ["Refresh"])):
+        view = player.play(tap(button, window="Menu"))
+        check(view["touch"]["page"] == page, f"a tap on {button} opens its page")
+        check_item_sizes(view, page, ["Back", *expected], f"{button} page")
+        check(go_back(player, page)["touch"]["page"] == "Menu", "and Back returns")
+    view = player.play({"pinch": {"x": 100, "y": 600, "scale": 2.0, "by": [20, 0]}})  # beside the body of the Menu
+    check(view["touch"]["page"] == "Menu", "a pinch is played")
+
+
+# Of the draft, i1.png to i6.png of layout I at 1280 x 800 dp: x, y, width and height
+DRAFT_REGIONS = {
+    "map": [0, 56, 920, 744], "bar": [0, 0, 920, 56], "menu": [0, 0, 56, 56], "new_reports": [860, 0, 56, 56], "panel": [920, 0, 360, 800],
+    "info": [928, 56, 344, 308], "previous": [928, 372, 168, 56], "next": [1104, 372, 168, 56], "directions": [928, 435, 344, 218],
+    "products": [928, 438, 344, 282], "list": [928, 56, 344, 668], "end_turn": [928, 732, 344, 60], "back": [8, 8, 56, 56],
+}
+DRAFT_ITEMS = {
+    "Menu": "menu", "Prev": "previous", "Next": "next", "End Turn": "end_turn", "Skip": "skip",
+    **{label: ("tabs", index) for index, label in enumerate(("Unit", "City", "Reports", "Game"))},
+    **{label: ("commands", index) for index, label in enumerate(("Sentry", "Go To", "Load", "More"))},
+    **{label: ("direction_buttons", index) for index, label in enumerate(("North", "North East", "South East", "South", "South West", "North West"))},
+}
+
+
+def check_draft_regions(view):
+    regions, scale = view["touch"]["regions"], view["touch"]["scale"]
+    wrong = {name: regions[name] for name, region in DRAFT_REGIONS.items() if any(abs(a - b) > 0.5 for a, b in zip(regions[name], region))}
+    check(not wrong, "the regions have the sizes and the places of the draft" + (f": {wrong}" if wrong else ""))
+    centers = [[x + 0.5 * width, y + 0.5 * height] for x, y, width, height in regions["direction_buttons"]]
+    lengths = [math.dist(center, [1100, 544]) for center in centers]
+    check(all(abs(length - 74) < 0.5 for length in lengths), f"the direction buttons are 74 dp around the middle: {[round(length, 1) for length in lengths]}")
+    moved = []
+    for item in view["item_rects"]:
+        place = DRAFT_ITEMS.get(item["label"]) if item["window"] in ("Panel", "Bar") else None
+        if place is not None:
+            region = regions[place] if isinstance(place, str) else regions[place[0]][place[1]]
+            rectangle = [item["position"][0] / scale, item["position"][1] / scale, *item["size_dp"]]
+            if any(abs(a - b) > 1.0 for a, b in zip(rectangle, region)):
+                moved.append(f"{item['label']}: {rectangle}, not {region}")
+    seen = {item["label"] for item in view["item_rects"] if item["window"] in ("Panel", "Bar")}
+    missing = sorted(set(DRAFT_ITEMS) - seen)
+    check(not moved and not missing, "every button is in its region" + (f": {moved}, missing {missing}" if moved or missing else ""))
+
+
+def check_touch_game(player):
+    """A game against a bot that is hosted, played and left by taps alone."""
+    def show_tab(tab):
+        return player.play(tap(tab, window="Panel"))
+
+    def host_page_tap(label):
+        """The rows under the screen come up by a drag."""
+        player.play({"drag_finger": {"x": 600, "y": 900, "by": [0, -1500]}}, tap(label, window="Host Game"))
+
+    player.play(tap("Host Game", window="Menu"), {"enter": {"item": "Port", "text": str(find_free_port())}})
+    host_page_tap("Open Lobby")
+    player.play({"wait": {"state": "lobby"}})
+    host_page_tap("Add Bot")
+    view = player.play({"wait": {"lobby_players": 2}})
+    check_item_sizes(view, "Host Game", ["Back", "Remove", "Style"], "lobby")
+    host_page_tap("Start")
+    view = player.play({"wait": {"own_turn": True}})
+    touch = view["touch"]
+    check(touch["page"] is None and touch["tab"] == "unit" and set(view["windows"]) >= {"Panel", "Bar"}, f"taps host a game, which starts on the Unit tab: {touch['page']}, {touch['tab']}")
+    check(not set(view["windows"]) & {"Game", "Reports", "Selection", "Hex Info"}, f"without the windows of the desktop: {view['windows']}")
+    check_draft_regions(view)
+    size = view["map_window"]["size"]
+    check(size == [1380, 1116], f"the map takes the rest: {size}")
+    player.screenshot("72_touch_unit")
+
+    view = player.play(tap("Next", window="Panel"))
+    unit = own_unit(view, view["selected_unit"])
+    check(unit is not None and view["touch"]["tab"] == "unit", "Next selects a unit")
+    check_item_sizes(view, "Panel", list(DRAFT_ITEMS)[1:], "Unit tab")
+    for direction in ("North", "North East", "South East", "South", "South West", "North West"):
+        view = player.play(tap(direction, window="Panel"), {"wait": {"animating": False}})
+        moved = own_unit(view, unit["id"])
+        if moved["location"] != unit["location"]:
+            break
+    check(moved["location"] != unit["location"] and moved["move_points"] < unit["move_points"], f"{direction} moves it from {unit['location']} to {moved['location']}")
+    view = player.play(tap("Sentry", window="Panel"))
+    check(view["touch"]["tab"] == "unit", "Sentry leaves the tab")
+    player.play({"point_window": {"x": -1, "y": -1}})
+    view = player.play(tap("Next", window="Panel"), tap("More", window="Panel"))
+    check_item_sizes(view, "Panel", ["Disband"], "Unit tab with More")
+    view = player.play(tap("Disband", window="Panel"))
+    check_item_sizes(view, "Panel", [], "Disband question")
+    view = player.play({"key": "back"})
+    check(own_unit(view, view["selected_unit"]) is not None and not any(item["window"] == "popup" for item in view["item_rects"]), "the back key closes the question and disbands nothing")
+    player.play(tap("More", window="Panel"))
+
+    home = cities(view)[0]
+    view = player.play(map_view(6.0, center=home["location"]))
+    for _ in range(4):
+        view = player.play(tap({"hex": {"x": home["location"][0], "y": home["location"][1]}}))
+        if view["selected_unit"] == home["id"]:
+            break
+    check(view["touch"]["tab"] == "city", f"a tap on a city shows the City tab: {view['touch']['tab']}")
+    check_item_sizes(view, "Panel", ["Prev", "Next", "None", "Infantry"], "City tab")
+    view = player.play(tap("Infantry", window="Panel"))
+    check(own_unit(view, home["id"])["production"] != home["production"], "a tap on a product sets the production")
+    player.screenshot("73_touch_city")
+    check_item_sizes(show_tab("Reports"), "Panel", ["End Turn"], "Reports tab")
+    check_item_sizes(show_tab("Game"), "Panel", ["Units", "Cities", "Messages", "Resign", "Leave Game"], "Game tab")
+    for page, expected in (("Messages", ["Send"]), ("Units", []), ("Cities", [])):
+        view = player.play(tap(page, window="Panel"))
+        check(view["touch"]["page"] == page and "Panel" not in {item["window"] for item in view["item_rects"]}, f"{page} opens over the map and the panel")
+        check_item_sizes(view, page, ["Back", *expected])
+        view = go_back(player, page)
+        check(view["touch"]["page"] is None and view["touch"]["tab"] == "game", "and Back returns to the tab")
+    view = player.play(tap("Menu", window="Bar"))
+    check(view["touch"]["page"] == "Menu", "the menu button opens the Menu")
+    check_item_sizes(view, "Menu", ["Back", "Settings", "Leave Game"], "Menu page in a game")
+    view = player.play(tap("Settings", window="Menu"), {"key": "back"}, {"key": "back"})
+    check(view["touch"]["page"] is None and view["is_own_turn"], "the back key closes one page after the other, and the game goes on")
+    view = player.play({"key": "back"})
+    check(view["touch"]["page"] is None and view["is_own_turn"] and player.process.poll() is None, "with nothing on top it neither leaves the game nor ends the program")
+
+    turn = view["turn"]
+    view = player.play(tap("End Turn", window="Panel"))
+    if any(item["label"] == "End Anyway" for item in view["item_rects"]):
+        check_item_sizes(view, "Panel", [], "question about the cities")
+        view = player.play(tap("End Anyway"))
+    view = player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60})
+    check(view["turn"] == turn + 1, "a tap on End Turn ends the turn")
+    view = player.play(tap("Menu", window="Bar"), tap("Leave Game", window="Menu"))
+    check_item_sizes(view, "Menu", [], "question before the game is left")
+    view = player.play(tap("Leave"))
+    check(view["touch"]["page"] == "Menu" and "Panel" not in view["windows"], "Leave Game returns to the Menu")
+    view = player.play(tap("Continue Game", window="Menu"))
+    check_item_sizes(view, "Replays", ["Back", "Continue"], "Continue Game page with a game")
+    go_back(player, "Replays")
+
+
+def check_touch(executable, base_directory):
+    """Independent programs side by side, each with its own list of checks."""
+    def run(name, tablet, play):
+        player = start_touch_player(executable, base_directory, name, tablet)
+        try:
+            play(player)
+            check(player.quit() == 0, f"the script of {name} ends without a failure")
+        finally:
+            player.stop()
+
+    def scroll(player):
+        player.play(tap("Host Game", window="Menu"))
         check_touch_scrolling(player)
-        view = player.play(tap("Back to Menu", window="Host Game"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
-        check("Host Game" not in view["windows"] and "Menu" in view["windows"], "a tap on Back to Menu returns")
+        go_back(player, "Host Game")
+        for button, page in (("Host Game", "Host Game"), ("Join Game", "Join Game"), ("Settings", "Settings")):
+            check_item_sizes(player.play(tap(button, window="Menu")), page, ["Back"], f"{button} page of a screen of 1024 x 600 dp")
+            go_back(player, page)
 
-        view = player.play({"pinch": {"x": 400, "y": 600, "scale": 2.0, "by": [20, 0]}})  # beside the Menu
-        check("Menu" in view["windows"], "a pinch is played")
-        check(player.quit() == 0, "the script ends without a failure")
-    finally:
-        player.stop()
-    check_touch_map(executable, base_directory)
+    parts = [
+        ("touch",        "1280x800@1.5", check_touch_pages),
+        ("touch_scroll", "1024x600@1",   scroll),
+        ("touch_game",   "1280x800@1.5", check_touch_game),
+        ("touch_map",    "1280x800@1.5", check_touch_map),
+    ]
+    with concurrent.futures.ThreadPoolExecutor(len(parts)) as executor:
+        for (name, _, _), future in [(part, executor.submit(run, *part)) for part in parts]:
+            try:
+                future.result()
+            except (RuntimeError, subprocess.TimeoutExpired) as error:
+                check(False, f"{name}: {error}")
 
 
 def long_press_at(place):
@@ -2781,89 +2970,80 @@ def moved(place, by):
     return (place[0] + by[0], place[1] + by[1])
 
 
-def check_touch_map(executable, base_directory):
-    """The map under fingers, in a game against a bot on the screen of the tablet."""
-    directory = base_directory + "_touch_map"
-    make_working_directory(directory)
-    shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
-    player = Player("Ann", executable, directory, "hextiles_verify_touch_map", arguments=("--touch", "--tablet", "1280x800@1.5"),
-                    environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
-    try:
-        view = player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}},
-                           {"drag_finger": {"x": 960, "y": 900, "by": [0, -2000]}},  # Add Bot and Start are below the screen
-                           click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
-        player.play({"point_window": {"x": -1, "y": -1}})  # the clicks of the lobby left a mouse pointer, which a finger screen has none of
-        map_window = view["map_window"]
-        check(map_window["zoom"] == 6.0, f"a game starts at 6 pixels per texel: {map_window['zoom']}")
-        home = cities(view)[0]["location"]
-        size = map_window["size"]
-        center = tuple(a + b for a, b in zip(map_window["position"], map_center(size)))
-        side = (150, 0)  # two columns at the first zoom
+def check_touch_map(player):
+    """The map under fingers, in a game against a bot."""
+    view = player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}},
+                       {"drag_finger": {"x": 960, "y": 900, "by": [0, -2000]}},  # Add Bot and Start are below the screen
+                       click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    player.play({"point_window": {"x": -1, "y": -1}})  # the clicks of the lobby left a mouse pointer, which a finger screen has none of
+    map_window = view["map_window"]
+    check(map_window["zoom"] == 6.0, f"a game starts at 6 pixels per texel: {map_window['zoom']}")
+    home = cities(view)[0]["location"]
+    size = map_window["size"]
+    center = tuple(a + b for a, b in zip(map_window["position"], map_center(size)))
+    side = (150, 0)  # two columns at the first zoom
 
-        def hex_at(place):
-            """By a long press, which is then closed."""
-            card = player.play(long_press_at(place))["map_window"]["card"]
-            player.play(tap({"x": place[0], "y": place[1]}))
-            return card["hex"] if card else None
+    def hex_at(place):
+        """By a long press, which is then closed."""
+        card = player.play(long_press_at(place))["map_window"]["card"]
+        player.play(tap({"x": place[0], "y": place[1]}))
+        return card["hex"] if card else None
 
-        player.play(map_view(6.0, center=home))
-        check(hex_at(center) == home, "the hex in the middle of the map window is where the view put it")
+    player.play(map_view(6.0, center=home))
+    check(hex_at(center) == home, "the hex in the middle of the map window is where the view put it")
 
-        icons = view["map_window"]["icons"]
-        check(icons["source"] in ("cache", "drawn") and icons["uploads"] == 1, f"the icons of the map are made one time: {icons}")
-        way = (-260, 170)
-        before = player.play(map_view(6.0, center=home))["map_window"]
-        view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": list(way)}})
-        check(view["map_window"]["center_tile"] != before["center_tile"] and hex_at(moved(center, way)) == home, "a drag pans: the hex stays under the finger")
+    icons = view["map_window"]["icons"]
+    check(icons["source"] in ("cache", "drawn") and icons["uploads"] == 1, f"the icons of the map are made one time: {icons}")
+    way = (-260, 170)
+    before = player.play(map_view(6.0, center=home))["map_window"]
+    view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": list(way)}})
+    check(view["map_window"]["center_tile"] != before["center_tile"] and hex_at(moved(center, way)) == home, "a drag pans: the hex stays under the finger")
 
-        player.play(map_view(6.0, center=home))
-        view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": list(way), "cancel": True}})
-        check(view["map_window"]["center_tile"] == before["center_tile"] and hex_at(center) == home, "a canceled drag leaves the view as it was")
+    player.play(map_view(6.0, center=home))
+    view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": list(way), "cancel": True}})
+    check(view["map_window"]["center_tile"] == before["center_tile"] and hex_at(center) == home, "a canceled drag leaves the view as it was")
 
-        other = hex_at(moved(center, side))
-        way = (90, 60)
-        view = player.play(map_view(6.0, center=home), {"pinch": {"x": center[0], "y": center[1], "scale": 2.0, "by": list(way)}})
-        zoom = view["map_window"]["zoom"]
-        check(abs(zoom - 12.0) < 0.05, f"a pinch to twice the distance doubles the zoom: {zoom}")
-        check(hex_at(moved(center, way)) == home and hex_at(moved(center, moved(way, (2 * side[0], 0)))) == other,
-              "what was under the fingers is under them, twice as large")
+    other = hex_at(moved(center, side))
+    way = (90, 60)
+    view = player.play(map_view(6.0, center=home), {"pinch": {"x": center[0], "y": center[1], "scale": 2.0, "by": list(way)}})
+    zoom = view["map_window"]["zoom"]
+    check(abs(zoom - 12.0) < 0.05, f"a pinch to twice the distance doubles the zoom: {zoom}")
+    check(hex_at(moved(center, way)) == home and hex_at(moved(center, moved(way, (2 * side[0], 0)))) == other,
+          "what was under the fingers is under them, twice as large")
 
-        place = moved(center, side)
-        view = player.play(map_view(6.0, center=home), tap({"x": place[0], "y": place[1]}, count=2))
-        check(view["map_window"]["zoom"] == 7.0 and hex_at(place) == other, "a double tap zooms to the next whole zoom around the tap")
-        view = player.play(map_view(12.0, center=home), tap({"x": center[0], "y": center[1]}, count=2))
-        check(view["map_window"]["zoom"] == 6.0, "and from twice the first zoom back to the first one")
-        for scale in (0.4, 1.3, 2.9):
-            view = player.play({"pinch": {"x": center[0], "y": center[1], "scale": scale, "by": [0, 0]}})
-        check(view["map_window"]["icons"] == icons, f"no pinch and no double tap has drawn or uploaded an icon: {view['map_window']['icons']}")
+    place = moved(center, side)
+    view = player.play(map_view(6.0, center=home), tap({"x": place[0], "y": place[1]}, count=2))
+    check(view["map_window"]["zoom"] == 7.0 and hex_at(place) == other, "a double tap zooms to the next whole zoom around the tap")
+    view = player.play(map_view(12.0, center=home), tap({"x": center[0], "y": center[1]}, count=2))
+    check(view["map_window"]["zoom"] == 6.0, "and from twice the first zoom back to the first one")
+    for scale in (0.4, 1.3, 2.9):
+        view = player.play({"pinch": {"x": center[0], "y": center[1], "scale": scale, "by": [0, 0]}})
+    check(view["map_window"]["icons"] == icons, f"no pinch and no double tap has drawn or uploaded an icon: {view['map_window']['icons']}")
 
-        # The stack of the city: a tap selects, the next one the next unit, and a double tap goes one unit on only
-        stack = sorted(unit["id"] for unit in player.view["own_units"] if unit["location"] == home)
-        view = player.play(map_view(6.0, center=home), tap({"x": moved(center, side)[0], "y": center[1]}))
-        check(view["selected_hex"] == other and view["selected_unit"] == 0 and view["map_window"]["hover_tile"] is None, f"a tap on a hex without units selects none, and nothing stays hovered")
-        selected = [player.play(tap({"x": center[0], "y": center[1]}))["selected_unit"] for _ in range(len(stack) + 1)]
-        check(set(selected) == set(stack) and selected[0] == selected[-1] and (len(stack) < 2 or selected[0] != selected[1]),
-              f"taps select the units of the stack in turn: {selected}")
-        view = player.play(tap({"x": center[0], "y": center[1]}, count=2))
-        check(view["selected_unit"] == selected[1 % len(stack)] and view["map_window"]["zoom"] == 7.0, f"a double tap selects as one tap: {view['selected_unit']}")
+    # The stack of the city: a tap selects, the next one the next unit, and a double tap goes one unit on only
+    stack = sorted(unit["id"] for unit in player.view["own_units"] if unit["location"] == home)
+    view = player.play(map_view(6.0, center=home), tap({"x": moved(center, side)[0], "y": center[1]}))
+    check(view["selected_hex"] == other and view["selected_unit"] == 0 and view["map_window"]["hover_tile"] is None, f"a tap on a hex without units selects none, and nothing stays hovered")
+    selected = [player.play(tap({"x": center[0], "y": center[1]}))["selected_unit"] for _ in range(len(stack) + 1)]
+    check(set(selected) == set(stack) and selected[0] == selected[-1] and (len(stack) < 2 or selected[0] != selected[1]),
+          f"taps select the units of the stack in turn: {selected}")
+    view = player.play(tap({"x": center[0], "y": center[1]}, count=2))
+    check(view["selected_unit"] == selected[1 % len(stack)] and view["map_window"]["zoom"] == 7.0, f"a double tap selects as one tap: {view['selected_unit']}")
 
-        chosen = view["selected_unit"]
-        place = moved(center, side)
-        view = player.play(map_view(6.0, center=home), long_press_at(place))
-        card = view["map_window"]["card"]
-        check(card is not None and card["hex"] == other and view["map_window"]["hover_tile"] == other, f"a long press opens the card of the hex, which stays: {card}")
-        (x, y), (width, height) = card["position"], card["size"]
-        check(width > 0 and height > 0 and not (x <= place[0] < x + width and y <= place[1] < y + height), f"beside the finger: {card}")
-        view = player.play(tap({"x": center[0], "y": center[1]}))
-        check(view["map_window"]["card"] is None and view["map_window"]["hover_tile"] is None and view["selected_unit"] == chosen,
-              "the next tap closes the card and selects nothing")
-        view = player.play(long_press_at(center))
-        player.screenshot("71_touch_card")
-        view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": [0, 100]}})
-        check(view["map_window"]["card"] is None, "a drag closes the card")
-        check(player.quit() == 0, "the script ends without a failure")
-    finally:
-        player.stop()
+    chosen = view["selected_unit"]
+    place = moved(center, side)
+    view = player.play(map_view(6.0, center=home), long_press_at(place))
+    card = view["map_window"]["card"]
+    check(card is not None and card["hex"] == other and view["map_window"]["hover_tile"] == other, f"a long press opens the card of the hex, which stays: {card}")
+    (x, y), (width, height) = card["position"], card["size"]
+    check(width > 0 and height > 0 and not (x <= place[0] < x + width and y <= place[1] < y + height), f"beside the finger: {card}")
+    view = player.play(tap({"x": center[0], "y": center[1]}))
+    check(view["map_window"]["card"] is None and view["map_window"]["hover_tile"] is None and view["selected_unit"] == chosen,
+          "the next tap closes the card and selects nothing")
+    view = player.play(long_press_at(center))
+    player.screenshot("71_touch_card")
+    view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": [0, 100]}})
+    check(view["map_window"]["card"] is None, "a drag closes the card")
 
 
 def check_turns_of_the_computer(executable, base_directory):

@@ -59,6 +59,8 @@ public:
         float            fallback_width_ratio,
         float            fallback_height_ratio
     );
+    // No placement at the first begin(), for a window whose on_begin() places it
+    void clear_initial_placement ();
     void set_show_in_menu        (bool show);
     // The visibility of a window the persisted window-state config has no entry for (visible
     // unless set); call it from the derived window's constructor.
@@ -90,6 +92,8 @@ public:
 
     virtual void imgui               () = 0;
     virtual void hidden              ();
+    // After each change of is_window_visible(); not at the construction, when the class of the window is not complete.
+    virtual void on_visibility_change(Window_visibility visibility);
     // False: the window is not drawn, whatever its stored visibility.
     [[nodiscard]] virtual auto is_available() const -> bool;
     virtual void on_begin            ();

@@ -10,15 +10,21 @@
 #include "map_sounds.hpp"
 #include "map_window.hpp"
 #include "oracle_explorer.hpp"
+#include "page_window.hpp"
 #include "player_control.hpp"
 #include "replay_control.hpp"
 #include "report.hpp"
 #include "rule_helpers.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "touch_ui.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_commands/command.hpp"
 #include "erhe_commands/commands.hpp"
+
+#include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 
 #include <nlohmann/json.hpp>
 
@@ -642,6 +648,63 @@ auto make_key_summary(const erhe::commands::Commands& commands) -> nlohmann::jso
         summary[binding.get_command()->get_name()].push_back(erhe::window::c_str(binding.get_keycode()));
     }
     return summary;
+}
+
+auto make_touch_summary(const Touch_ui& touch_ui, const Game& game, const ImGuiContext& imgui_context) -> nlohmann::json
+{
+    const Touch_panel* const panel = game.get_touch_panel();
+    if (panel == nullptr) {
+        return nlohmann::json{};
+    }
+    const auto to_json = [](const Dp_rectangle& rectangle) -> nlohmann::json {
+        return nlohmann::json::array({rectangle.position.x, rectangle.position.y, rectangle.size.x, rectangle.size.y});
+    };
+    const Touch_layout& layout = touch_ui.get_layout();
+    nlohmann::json      regions{
+        {"map",         to_json(layout.map)},
+        {"bar",         to_json(layout.bar_window)},
+        {"menu",        to_json(layout.menu_button)},
+        {"turn",        to_json(layout.turn)},
+        {"news",        to_json(layout.news)},
+        {"new_reports", to_json(layout.news_button)},
+        {"panel",       to_json(layout.panel)},
+        {"info",        to_json(layout.info)},
+        {"previous",    to_json(layout.previous)},
+        {"next",        to_json(layout.next)},
+        {"directions",  to_json(layout.directions)},
+        {"skip",        to_json(layout.skip)},
+        {"products",    to_json(layout.products)},
+        {"list",        to_json(layout.list)},
+        {"end_turn",    to_json(layout.end_turn)},
+        {"back",        to_json(layout.page_back)},
+        {"title",       to_json(layout.page_title)},
+        {"page",        to_json(layout.page_body)},
+        {"wide_page",   to_json(layout.wide_page_body)}
+    };
+    const auto add_all = [&regions, &to_json](const char* const name, const std::span<const Dp_rectangle> rectangles) -> void {
+        for (const Dp_rectangle& rectangle : rectangles) {
+            regions[name].push_back(to_json(rectangle));
+        }
+    };
+    add_all("tabs",              layout.tabs);
+    add_all("direction_buttons", layout.direction_buttons);
+    add_all("commands",          layout.commands);
+    nlohmann::json cut_off = nlohmann::json::array();
+    for (const ImGuiWindow* const window : imgui_context.Windows) {
+        const bool is_region        = (window->Flags & ImGuiWindowFlags_ChildWindow) != 0;
+        const bool scrolls_sideways = (window->Flags & ImGuiWindowFlags_HorizontalScrollbar) != 0;
+        if (window->WasActive && is_region && !scrolls_sideways && (window->ScrollMax.x > 0.0f)) {
+            cut_off.push_back(window->Name);
+        }
+    }
+    const Page_window* const page = touch_ui.get_page();
+    return nlohmann::json{
+        {"scale",   dp(1000.0f) / 1000.0f}, // pixels per dp; dp() gives whole ones
+        {"cut_off", cut_off},
+        {"regions", regions},
+        {"page",    (page != nullptr) ? nlohmann::json(page->get_title()) : nlohmann::json{}},
+        {"tab",     ((page == nullptr) && game.is_shown()) ? nlohmann::json(c_str(panel->get_tab())) : nlohmann::json{}}
+    };
 }
 
 auto make_manual_summary(const Manual& manual) -> nlohmann::json

@@ -52,6 +52,8 @@ auto Context_window::get_display_refresh_rate() const -> float { return 0.0f; }
 auto Context_window::get_display_refresh_period_seconds() const -> double { return 0.0; }
 auto Context_window::get_display_name() const -> std::string { return {}; }
 void Context_window::register_display_changed_callback(std::function<void()> callback) { static_cast<void>(callback); }
+void Context_window::register_safe_area_changed_callback(std::function<void()> callback) { static_cast<void>(callback); }
+auto Context_window::get_safe_area() const -> Window_area { return Window_area{.position = glm::ivec2{0, 0}, .size = glm::ivec2{get_width(), get_height()}}; }
 auto Context_window::get_hdr_state() const -> Window_hdr_state { return Window_hdr_state{}; }
 void Context_window::register_hdr_state_changed_callback(std::function<void()> callback) { static_cast<void>(callback); }
 void Context_window::set_hdr_reference_white_nits(const float nits) { static_cast<void>(nits); }

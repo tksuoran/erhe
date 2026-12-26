@@ -26,7 +26,7 @@ Messages_window::Messages_window(
     erhe::imgui::Imgui_windows&  imgui_windows,
     Player_control&              control
 )
-    : Imgui_window{imgui_renderer, imgui_windows, "Messages", "messages"}
+    : Page_window{imgui_renderer, imgui_windows, "Messages", "messages"}
     , m_control   {control}
 {
     set_initial_placement("Reports", 0.25f, 0.3f);
@@ -34,12 +34,12 @@ Messages_window::Messages_window(
     hide_window();
 }
 
-auto Messages_window::flags() -> ImGuiWindowFlags
+auto Messages_window::window_flags() const -> ImGuiWindowFlags
 {
     return ImGuiWindowFlags_NoNavInputs;
 }
 
-auto Messages_window::is_available() const -> bool
+auto Messages_window::has_content() const -> bool
 {
     return m_control.get_view() != nullptr;
 }
@@ -92,14 +92,14 @@ void Messages_window::receiver_imgui()
 {
     const Player_view& view = *m_control.get_view();
     const auto get_name = [&view](const int player) -> const char* { return (player == no_player) ? "All" : view.players[static_cast<std::size_t>(player)].name.c_str(); };
-    ImGui::SetNextItemWidth(scaled(110.0f));
+    ImGui::SetNextItemWidth(get_combo_width(110.0f));
     if (ImGui::BeginCombo("##receiver", get_name(m_receiver))) {
         for (int player = no_player; player < static_cast<int>(view.players.size()); ++player) {
             if (player == view.player) {
                 continue;
             }
             ImGui::PushID(player);
-            if (ImGui::Selectable(get_name(player), player == m_receiver)) {
+            if (row_selectable(get_name(player), player == m_receiver)) {
                 m_receiver = player;
             }
             ImGui::PopID();
@@ -141,7 +141,7 @@ void Messages_window::write_imgui()
     }
 }
 
-void Messages_window::imgui()
+void Messages_window::content_imgui()
 {
     read_answer();
     write_imgui();
@@ -155,6 +155,7 @@ void Messages_window::imgui()
         return;
     }
     ImGui::BeginChild("##messages");
+    push_child_text_wrap();
     for (std::size_t i = messages.size(); i > 0; --i) {
         const Player_message& message   = messages[i - 1];
         const bool            is_own    = message.sender == view.player;
@@ -172,10 +173,11 @@ void Messages_window::imgui()
         ImGui::TextWrapped("%s", message.text.c_str());
         ImGui::PopStyleColor();
     }
+    ImGui::PopTextWrapPos();
     ImGui::EndChild();
 
     // Read when the player turns to the window; one that only stays open could be overlooked
-    const bool is_looked_at = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) || ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
+    const bool is_looked_at = is_page() || ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) || ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
     if (is_looked_at && (messages.back().number > read_number)) {
         m_control.mark_messages_read(messages.back().number);
     }

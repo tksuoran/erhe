@@ -2,7 +2,7 @@
 
 #include "types.hpp"
 
-#include "erhe_imgui/imgui_window.hpp"
+#include "page_window.hpp"
 #include "erhe_net/shared_key.hpp"
 
 #include <optional>
@@ -29,7 +29,7 @@ void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby,
 void own_definitions_imgui(const Game& game);
 void own_definitions_note (const Game& game); // the same in one short line
 
-class Join_window : public erhe::imgui::Imgui_window
+class Join_window : public Page_window
 {
 public:
     Join_window(
@@ -40,8 +40,9 @@ public:
         Tile_renderer&               tile_renderer
     );
 
-    // Implements Imgui_window
-    void imgui() override;
+    // Implements Page_window
+    void content_imgui() override;
+    void on_back() override; // to the menu
 
     void open       (); // shows the window with the games the player can come back to
     void set_address(const std::string& address, int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key);

@@ -142,7 +142,8 @@ constexpr Keycode Key_right_control = 345;
 constexpr Keycode Key_right_alt     = 346;
 constexpr Keycode Key_right_super   = 347;
 constexpr Keycode Key_menu          = 348;
-constexpr Keycode Key_last          = Key_menu;
+constexpr Keycode Key_back          = 349; // of Android, also its back gesture (doc/erhe/window.md "Back button")
+constexpr Keycode Key_last          = Key_back;
 
 extern auto c_str(Keycode code) -> const char*;
 

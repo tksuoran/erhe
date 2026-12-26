@@ -67,6 +67,8 @@ erhe_target_sources_grouped(
     tile_shape.hpp
     tiles.cpp
     tiles.hpp
+    touch_layout.cpp
+    touch_layout.hpp
     types.hpp
     unit_type.cpp
     unit_type.hpp

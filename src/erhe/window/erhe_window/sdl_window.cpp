@@ -188,6 +188,7 @@ auto sdl_key_to_erhe(const SDL_Keycode sdl_key) -> Keycode
         case SDLK_RALT               : return Key_right_alt;
         case SDLK_RGUI               : return Key_right_super;
         case SDLK_MENU               : return Key_menu;
+        case SDLK_AC_BACK            : return Key_back;
         case SDLK_UNKNOWN            : return Key_unknown;
         default:                       return Key_unknown;
     }
@@ -575,6 +576,25 @@ auto Context_window::get_hdr_state() const -> Window_hdr_state
     return m_hdr_state;
 }
 
+void Context_window::register_safe_area_changed_callback(std::function<void()> callback)
+{
+    m_safe_area_changed_callback = std::move(callback);
+}
+
+auto Context_window::get_safe_area() const -> Window_area
+{
+    SDL_Window* const window = static_cast<SDL_Window*>(m_sdl_window);
+    SDL_Rect          area{};
+    if ((window == nullptr) || !SDL_GetWindowSafeArea(window, &area)) {
+        return Window_area{.position = glm::ivec2{0, 0}, .size = glm::ivec2{get_width(), get_height()}};
+    }
+    const float pixel_density = SDL_GetWindowPixelDensity(window);
+    return Window_area{
+        .position = glm::ivec2{glm::round(pixel_density * glm::vec2{area.x, area.y})},
+        .size     = glm::ivec2{glm::round(pixel_density * glm::vec2{area.w, area.h})}
+    };
+}
+
 void Context_window::register_hdr_state_changed_callback(std::function<void()> callback)
 {
     m_hdr_state_changed_callback = std::move(callback);
@@ -755,6 +775,7 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
 
     if (configuration.touch_input != Touch_input::mouse) {
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+        SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // Key_back in place of the end of the activity
     }
 
     if (configuration.mode == Window_mode::headless) {
@@ -1553,6 +1574,12 @@ void Context_window::handle_sdl_event(void* sdl_event)
                 // and decides.
                 if (m_display_changed_callback) {
                     m_display_changed_callback();
+                }
+                break;
+            }
+            case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED: {
+                if (m_safe_area_changed_callback) {
+                    m_safe_area_changed_callback();
                 }
                 break;
             }
