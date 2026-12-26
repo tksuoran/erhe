@@ -45,16 +45,11 @@ D21.7) in the step's commit. Its rules:
 
 ### Part A: measure today
 
-2. **`scripts/shader_start_bench.py`.** The harness of D21.1 for today's
-   editor (the path argument arrives with step 11), with `--key-census`:
-   from a cold run at trace level it reads the `Shader_variant_cache miss
-   key` blocks and prints, per candidate axis and per conversion group of
-   Part C, how many distinct keys remain when the group's axes and the
-   varying axes are removed from the text. Precedent:
-   `scripts/worker_executors_bench.py`. Adds its paragraph to
-   `doc/testing.md`. Verify: one cold and one warm run of the default
-   scene produce the JSON and the table line. Model: sonnet.
-3. **Baseline (measures R22, M1 part one).** Cold and warm, default scene
+3. **Baseline (measures R22, M1 part one).** Drain time here is the first
+   frame with no background work outside the `shader_session_programs`
+   statistics jobs (the bench script's `DRAIN_IGNORED_OWNERS`); their own
+   drain is recorded beside it, and whether they slow the startup builds
+   is part of the breakdown. Cold and warm, default scene
    and Bistro (opened by a `--commands` startup script), Vulkan; the key
    census of both scenes; each candidate axis of M1 read against the
    interface rule of R2 in the shader sources. Records the R22 breakdown,

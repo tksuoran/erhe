@@ -297,6 +297,21 @@ brush instance in Fork mode; it writes `selected_elements.png`.
 `--only commands` checks the normal commands (`doc/editor/operations.md` "Normal commands").
 The script launches through `prepared_asset_verify.editor_client()`.
 
+`scripts/shader_start_bench.py --editor <editor>` measures, on the wall clock,
+a headless editor's start time (frame 12), the time until it is idle with no
+background work, its `Startup builds:` counts, `main_ms` / `render_ms` and GPU
+timers, in `cold` cases (no `spirv_cache/` or `pipeline_cache/`, driver disk
+cache off) and `warm` cases (the caches a drained run left), `--runs` times each
+(5 by default), and prints one table line per case; `--scene <file>` opens that
+scene from a startup script, `--edit` adds the frames after a material edit, a
+graphics preset change and a shader file edit, and `--key-census` prints how
+many distinct shader keys remain with each candidate run-time axis and each
+conversion group removed
+(`doc/plans/shader_variant_fast_start_design.md` D21). The editor runs from a
+scratch directory under `logs/shader_start_bench/`, which also receives one
+JSON and one editor log per run. A timing run is made with a Release editor and
+nothing else running on the machine.
+
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,
 body poses and both ways to end a play (`doc/editor/physics.md` "Controls").
 Use `--only-gate` for operations and background work held during play,

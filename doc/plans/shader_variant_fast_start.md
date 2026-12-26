@@ -249,12 +249,14 @@ compiles synchronously on the frame that needs it and stalls that frame.
 
 ### Frame-time budget
 
-- R18. While the queue is not empty, every frame's time on the main thread
-  and on the render thread stays within 10 ms of the baseline: the median
-  frame time of the same view, on the same path, with the queue empty. It
-  is measured in the default scene and in Bistro, Release build,
-  wall-clock run, from the per-frame phase times the editor records
-  (`doc/editor/editor.md` "Phase timing"), over the frames from the first
+- R18. While the queue is not empty, every frame's main loop tick
+  (`duration_ms` of `get_frame_ticks`) stays within 10 ms of the
+  baseline: the median tick of the same view, on the same path, with the
+  queue empty. The tick covers work outside the phase terms, such as a
+  hot reload; the `main_ms` and `render_ms` columns
+  (`doc/editor/editor.md` "Phase timing") attribute a long tick to its
+  thread. It is measured in the default scene and in Bistro, Release
+  build, wall-clock run, over the frames from the first
   frame to the drain and over the frames that follow a material edit, a
   preset change and a hot reload. The frames that switch variants (R9) are
   among them. The queue's concurrency (R7) and its pacing keep the build
