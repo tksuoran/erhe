@@ -280,7 +280,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_build  # noqa: E402
-from erhe_mcp import IMGUI_CTRL, skip  # noqa: E402
+from erhe_mcp import IMGUI_CTRL, open_tree_rows, skip  # noqa: E402
 import prepared_asset_verify as pav  # noqa: E402
 from prepared_asset_verify import Editor, check  # noqa: E402
 from mcp_viewport_isolation import isolate_viewport  # noqa: E402
@@ -11495,7 +11495,11 @@ def open_window(editor, name):
         editor.call("imgui_click", {"label": "Window"})
         editor.call("imgui_click", {"window": "Window###Menu_00", "label": name})
         wait_until(editor, shown, frames=30)
-    return shown()
+    if not shown():
+        return False
+    if name == TRANSFORM_WINDOW:
+        open_tree_rows(editor.call, TRANSFORM_WINDOW, ["Move tool", "Rotate Tool"])  # closed at the start; the checks use their rows
+    return True
 
 
 def surface_sites(editor):

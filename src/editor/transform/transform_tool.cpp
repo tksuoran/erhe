@@ -4386,8 +4386,15 @@ Edit_state::Edit_state(
 {
     static_cast<void>(property_editor);
     const bool component_mode = shared.component_mode;
+    const bool has_target       = component_mode || !shared.entries.empty();
     const bool is_rotation_only = transform_tool.is_frame_rotation_gizmo();
-    if (component_mode) {
+    if (!has_target) {
+        // The rows stay, disabled, with the values of an identity transform.
+        static const erhe::scene::Trs_transform identity{};
+        m_use_world_mode     = true;
+        m_transform          = &identity;
+        m_rotation_transform = &identity;
+    } else if (component_mode) {
         // Mesh component editing: there is no node; all edits are world-space deltas
         // around the selection-centroid anchor.
         m_multiselect        = false;
@@ -4450,7 +4457,7 @@ Edit_state::Edit_state(
     }
 
     bool euler_matches_gizmo = true;
-    if (!component_mode) {
+    if (has_target && !component_mode) {
         const std::shared_ptr<erhe::scene::Node> first_parent = m_first_node->get_parent_node();
         euler_matches_gizmo = !m_multiselect &&
             (
@@ -4532,7 +4539,14 @@ Edit_state::Edit_state(
         }
     );
 
+    ImGui::BeginDisabled(!has_target);
     p.show_entries();
+    ImGui::EndDisabled();
+
+    if (!has_target) {
+        rotation_inspector.set_active(false);
+        return;
+    }
 
     if (m_translate_state.value_changed) {
         transform_tool.apply_translation_edit(m_translation, !m_use_world_mode);
@@ -4656,10 +4670,6 @@ auto Transform_tool::get_rotate_ring_frames(const glm::mat3& basis) const -> Rot
 
 void Transform_tool::transform_properties()
 {
-    if (shared.entries.empty() && !shared.component_mode) {
-        return;
-    }
-
     const Play_gate_scope play_gate{*m_context.operation_stack, m_context.operation_stack->get_play_hold(), "Transform", Play_gate_extent::group};
     m_edit_state = Edit_state(shared, *this, m_rotation, m_property_editor);
 }

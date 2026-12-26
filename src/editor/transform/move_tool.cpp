@@ -48,7 +48,7 @@ void Move_tool::imgui(Property_editor& property_editor)
 {
     Property_editor& p = property_editor;
     p.reset();
-    p.push_group(Property_row_id::move_move_tool, "Move tool", ImGuiTreeNodeFlags_DefaultOpen);
+    p.push_group(Property_row_id::move_move_tool, "Move tool");
     p.add_entry(Property_row_id::move_snap_enable, "Snap Enable", [this]() { ImGui::Checkbox("##", &get_shared().settings.translate_snap_enable); });
     if (m_context.level_kits != nullptr) {
         p.add_entry(Property_row_id::move_snap_to_surface, "Snap To Surface",   [this]() { surface_snap_checkbox  (*m_context.level_kits, Surface_widget_label::hidden); });

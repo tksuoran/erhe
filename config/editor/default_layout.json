@@ -19,19 +19,19 @@
             "window": "Scene Hierarchy [1]",
             "target": "$primary_viewport",
             "direction": "left",
-            "fraction": 0.15
+            "fraction": 0.13
         },
         {
             "window": "Operations",
             "target": "$primary_viewport",
             "direction": "left",
-            "fraction": 0.12
+            "fraction": 0.115
         },
         {
             "window": "Properties",
             "target": "$primary_viewport",
             "direction": "left",
-            "fraction": 0.15
+            "fraction": 0.2
         },
         {
             "window": "Transform",

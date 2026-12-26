@@ -33,7 +33,7 @@ import sys
 import tempfile
 import time
 
-from erhe_mcp import DEFAULT_PORT, IMGUI_CTRL, McpClient, check_true, report, skip, wait_for_scene_release, wait_for_server
+from erhe_mcp import DEFAULT_PORT, IMGUI_CTRL, McpClient, check_true, open_tree_rows, report, skip, wait_for_scene_release, wait_for_server
 from mcp_viewport_isolation import isolate_viewport
 import editor_build  # noqa: E402
 
@@ -670,6 +670,7 @@ def setup(e: Editor) -> Rig:
 
     # Move tool parameters are session state: a reused editor keeps what an
     # earlier run left, so set them rather than assume the startup values.
+    open_tree_rows(e.call, "Transform", ["Move tool"])
     bone_ik = e.find_item("Transform", "Bone IK")
     was_on = (bone_ik is not None) and bone_ik["status"].get("checked", False)
     ok = (set_bone_ik(rig, True) and set_effector_orientation(rig, "Keep World")

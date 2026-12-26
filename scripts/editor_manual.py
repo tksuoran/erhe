@@ -680,6 +680,7 @@ def pictures_of_the_screen(new_editor):
     e.key("z", "ctrl")
     e.settle()
     e.check(e.moved("dodecahedron", before) < 0.001, "undo does not take the number back")
+    e.click("Move tool", "Transform")
     e.click("Snap Enable", "Transform")
     grip = e.handle("Translate X")
     e.drag(grip, (grip[0] - 77, grip[1]))
