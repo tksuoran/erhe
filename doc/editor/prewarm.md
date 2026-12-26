@@ -89,14 +89,18 @@ nodes are typically built lazily after init. Finally it calls
    `Shader_variant_request` and returns null instead of compiling: under
    `specialized_only` each distinct key once, on a generic path each
    distinct generic key once (`doc/erhe/shader_variants.md` "Resolution
-   paths"). The walk's callers already skip a null result, so this pass
+   paths"). On `generic_then_specialized`, `end_collect()` turns the
+   request of a generic key the pass asked for one specialized key into a
+   specialized request of that key ("Singleton generic keys" there); on
+   `generic_only` every generic key stays generic. The walk's callers already skip a null result, so this pass
    builds nothing: no shader, no pipeline. Keys asked from other threads
    meanwhile are built as usual.
 2. Build: `erhe::task::for_each_index()` on the foreground executor calls
    `Shader_variant_cache::build_request()` once per request; the main
-   thread takes indices beside the workers. Under `specialized_only` that
-   builds the key's specialized variant, on a generic path the generic
-   shader alone. A build runs outside the cache's lock and the first entry
+   thread takes indices beside the workers. A specialized request builds
+   the key's specialized variant (every key under `specialized_only`, the
+   singleton keys on `generic_then_specialized`), a generic request the
+   generic shader alone. A build runs outside the cache's lock and the first entry
    stored is kept when two threads build one key. On OpenGL the driver
    compiles on the thread with the current context, so the loop runs on the
    calling thread there.
@@ -105,7 +109,8 @@ nodes are typically built lazily after init. Finally it calls
    nodes) run on the built stages: on a generic path on the generic
    shaders, whose pipelines the background builds then make for the
    specialized variants. On a generic path this pass makes each key's
-   entry, tags it and, on `generic_then_specialized`, queues it.
+   entry, tags it and, on `generic_then_specialized`, queues it; a
+   singleton key's entry is already published and is only tagged.
 
 The path is the one `Shader_variant_service` applied at its construction
 (`doc/erhe/shader_variants.md` "Editor wiring"); the summary line names it.

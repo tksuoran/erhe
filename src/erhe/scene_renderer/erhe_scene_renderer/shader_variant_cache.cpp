@@ -112,6 +112,8 @@ void Shader_variant_cache::begin_collect()
     m_collect_thread = std::this_thread::get_id();
     m_collected.clear();
     m_collected_keys.clear();
+    m_collected_generics.clear();
+    m_collected_generic_members.clear();
 }
 
 auto Shader_variant_cache::end_collect() -> std::vector<Shader_variant_request>
@@ -119,7 +121,26 @@ auto Shader_variant_cache::end_collect() -> std::vector<Shader_variant_request>
     const std::lock_guard<std::mutex> lock{m_mutex};
     ERHE_VERIFY(m_collect_thread == std::this_thread::get_id());
     m_collect_thread = std::thread::id{};
+    // A generic shader standing in for one key costs a build and its pipelines more than the key's own variant.
+    std::size_t singleton_count = 0;
+    if (m_path == Shader_variant_path::generic_then_specialized) {
+        for (const auto& [generic_key, collected] : m_collected_generics) {
+            if (collected.key_count == 1) {
+                m_collected[collected.request_index].kind = Shader_variant_request_kind::specialized;
+                ++singleton_count;
+            }
+        }
+    }
+    if (!m_collected_generics.empty()) {
+        log_startup->info(
+            "Shader_variant_cache: collected {} generic key(s), {} of one specialized key built specialized",
+            m_collected_generics.size(),
+            singleton_count
+        );
+    }
     m_collected_keys.clear();
+    m_collected_generics.clear();
+    m_collected_generic_members.clear();
     return std::move(m_collected);
 }
 
@@ -127,9 +148,17 @@ void Shader_variant_cache::build_request(const Shader_variant_request& request)
 {
     if (request.kind == Shader_variant_request_kind::generic) {
         static_cast<void>(ensure_generic(make_generic_key(request.key, request.vertex_format), request.vertex_format));
-    } else {
-        static_cast<void>(get(request.key, request.vertex_format));
+        return;
     }
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        const auto it = m_variants.find(request.key);
+        if ((it != m_variants.end()) && (it->second->state != Shader_variant_state::unbuilt)) {
+            return;
+        }
+    }
+    // Not through resolve(): on a generic path a singleton key would build its generic shader there.
+    static_cast<void>(resolve_specialized(request.key, request.vertex_format, Resolve_use::get, Shader_variant_need::none));
 }
 
 void Shader_variant_cache::reset_walk_needs()
@@ -271,7 +300,13 @@ auto Shader_variant_cache::resolve(
             const Shader_variant_request_kind kind = generic ? Shader_variant_request_kind::generic : Shader_variant_request_kind::specialized;
             const Shader_key collect_key = generic ? make_generic_key(key, vertex_format) : key;
             if (m_collected_keys.insert(collect_key).second) {
+                if (generic) {
+                    m_collected_generics.emplace(collect_key, Collected_generic{.request_index = m_collected.size(), .key_count = 0});
+                }
                 m_collected.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format, .kind = kind});
+            }
+            if (generic && m_collected_generic_members.insert(key).second) {
+                ++m_collected_generics.at(collect_key).key_count;
             }
             return {};
         }

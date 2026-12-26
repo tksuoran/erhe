@@ -1136,4 +1136,101 @@ TEST_F(Shader_variant_paths, collect_records_unbuilt_entry_on_specialized_only)
     EXPECT_EQ(m_cache->get_counts().published, 0u) << "nothing compiled while collecting";
 }
 
+// A generic key the collect pass asks for one specialized key builds that key's variant, not the generic shader.
+TEST_F(Shader_variant_paths, singleton_generic_key_builds_specialized)
+{
+    m_cache->set_build_executor(*m_executor, 1);
+    m_cache->set_path(Shader_variant_path::generic_then_specialized);
+    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+
+    m_cache->begin_collect();
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    const std::vector<Shader_variant_request> requests = m_cache->end_collect();
+    ASSERT_EQ(requests.size(), 1u);
+    EXPECT_EQ(requests[0].kind, Shader_variant_request_kind::specialized);
+
+    m_cache->build_request(requests[0]);
+    const Shader_variant_resolution resolution = m_cache->request(make_key(), &vertex_input().vertex_format, Shader_variant_need::scene);
+    ASSERT_NE(resolution.stages, nullptr);
+    EXPECT_FALSE(resolution.stand_in);
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages) << "a later resolution creates no generic";
+    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->wait_for_builds();
+    const Shader_variant_counts counts = m_cache->get_counts();
+    EXPECT_EQ(counts.generic, 0u);
+    EXPECT_EQ(counts.published, 1u);
+    EXPECT_EQ(counts.queued + counts.building + counts.built, 0u) << "no background build";
+
+    // A key first needed after the walk resolves on the generic path as before.
+    Shader_key other_key = make_key();
+    other_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 1u);
+    const Shader_variant_resolution other = m_cache->request(other_key, &vertex_input().vertex_format, Shader_variant_need::scene);
+    EXPECT_TRUE(other.stand_in);
+    EXPECT_EQ(m_cache->get_counts().generic, 1u);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages) << "the singleton entry stays specialized";
+
+    // A path switch leaves the entry on its specialized variant, as for an entry made under specialized_only.
+    m_cache->set_path(Shader_variant_path::generic_only);
+    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages);
+    m_cache->set_path(Shader_variant_path::specialized_only);
+    m_cache->frame_boundary(3, Shader_variant_pace::within_budget);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages);
+}
+
+// A generic key asked for two specialized keys stays one generic request.
+TEST_F(Shader_variant_paths, shared_generic_key_builds_generic)
+{
+    m_cache->set_path(Shader_variant_path::generic_then_specialized);
+    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    Shader_key other_key = make_key();
+    other_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 1u);
+    ASSERT_TRUE(make_generic_key(make_key(), &vertex_input().vertex_format) == make_generic_key(other_key, &vertex_input().vertex_format));
+
+    m_cache->begin_collect();
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    EXPECT_EQ(m_cache->get(other_key,  &vertex_input().vertex_format), nullptr);
+    const std::vector<Shader_variant_request> requests = m_cache->end_collect();
+    ASSERT_EQ(requests.size(), 1u);
+    EXPECT_EQ(requests[0].kind, Shader_variant_request_kind::generic);
+}
+
+// generic_only measures generic shaders: a singleton generic key stays generic there.
+TEST_F(Shader_variant_paths, singleton_generic_key_stays_generic_on_generic_only)
+{
+    m_cache->set_path(Shader_variant_path::generic_only);
+    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->begin_collect();
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    const std::vector<Shader_variant_request> requests = m_cache->end_collect();
+    ASSERT_EQ(requests.size(), 1u);
+    EXPECT_EQ(requests[0].kind, Shader_variant_request_kind::generic);
+}
+
+// A singleton key whose specialized variant fails has no stand-in: it fails as under specialized_only.
+TEST_F(Shader_variant_paths, failed_singleton_specialized_variant_is_captured)
+{
+    use_shader_copy();
+    m_cache->set_path(Shader_variant_path::generic_then_specialized);
+    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->begin_collect();
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    const std::vector<Shader_variant_request> requests = m_cache->end_collect();
+    ASSERT_EQ(requests.size(), 1u);
+
+    write_standard_frag(read_standard_frag() + std::string{c_broken_line});
+    Shader_error_callback_counter callback_counter{device()};
+    const Log_capture             log_capture{"erhe.scene_renderer.startup"};
+    m_cache->build_request(requests[0]);
+    EXPECT_EQ(m_cache->request(make_key(), &vertex_input().vertex_format, Shader_variant_need::scene).stages, nullptr);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    const Shader_variant_counts counts = m_cache->get_counts();
+    EXPECT_EQ(counts.failed, 1u);
+    EXPECT_EQ(counts.generic, 0u);
+    EXPECT_EQ(callback_counter.get_count(), 0);
+    EXPECT_EQ(log_capture.count(c_specialized_failed_log), 1u) << "built once";
+}
+
 } // namespace erhe::scene_renderer::test

@@ -1083,6 +1083,27 @@ return null stages (the error shader) and one error line names the generic
 key ("Build failures"). A change of its sources builds it again ("Hot
 reload + invalidation").
 
+### Singleton generic keys
+
+On `generic_then_specialized` a generic shader that stands in for one key
+costs a build and its pipelines beside the key's own specialized variant,
+and saves nothing. The need walk's collect pass (`doc/editor/prewarm.md`
+"Two passes") counts the distinct specialized keys it asks under each
+generic key; `end_collect()` turns the request of a generic key with one
+specialized key into a `specialized` request of that key. Its build
+(`build_request()`) resolves the key as `specialized_only` does, whatever
+the path: the entry has no generic entry, is published at the build and
+is never queued. Its later resolutions find that entry, so no generic
+shader is made for it; a key first needed after the walk resolves on the
+path as usual, also one under the same generic key. A singleton key whose
+specialized variant fails has no stand-in and fails as under
+`specialized_only` ("Build failures"). Path switches treat such an entry
+as one made under `specialized_only`: it keeps its specialized variant on
+`generic_only` too. On `generic_only` every collected generic key stays a
+generic request, since that path exists to measure the generic shaders.
+Each `end_collect()` with generic keys logs one line with the count of
+generic keys and of those built specialized.
+
 ### Build failures
 
 The cache builds every entry, generic and specialized, synchronous and in

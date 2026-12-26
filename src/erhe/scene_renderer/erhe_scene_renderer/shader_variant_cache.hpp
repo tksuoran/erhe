@@ -257,9 +257,11 @@ public:
     // Until end_collect(), a resolution on the calling thread that would build records its key and returns null
     // (doc/editor/prewarm.md); on a generic path each generic key is recorded once.
     void begin_collect();
-    // The distinct requests recorded since begin_collect(), in the order first asked.
+    // The distinct requests recorded since begin_collect(), in the order first asked; on generic_then_specialized a
+    // generic key of one specialized key is requested specialized (doc/erhe/shader_variants.md "Resolution paths").
     [[nodiscard]] auto end_collect() -> std::vector<Shader_variant_request>;
-    // Any thread: builds what the request names; a generic shader is built without an entry for its key.
+    // Any thread: builds what the request names; a generic shader is built without an entry for its key, a
+    // specialized request makes an entry without a generic shader, whatever the path.
     void build_request(const Shader_variant_request& request);
 
     // Any thread: ends the currency of the need walk's tags (doc/erhe/shader_variants.md "Build queue").
@@ -413,9 +415,18 @@ private:
     std::size_t                                           m_drain_built {0};
     std::size_t                                           m_drain_failed{0};
 
+    class Collected_generic
+    {
+    public:
+        std::size_t request_index{0}; // in m_collected
+        std::size_t key_count    {0}; // distinct specialized keys asked
+    };
+
     std::thread::id                                       m_collect_thread{}; // default id: not collecting
     std::vector<Shader_variant_request>                   m_collected;
     std::unordered_set<Shader_key, Shader_key_hash>       m_collected_keys;
+    std::unordered_map<Shader_key, Collected_generic, Shader_key_hash> m_collected_generics; // by generic key
+    std::unordered_set<Shader_key, Shader_key_hash>       m_collected_generic_members; // full keys of generic requests
 
     Overdraw_weight_provider                                  m_overdraw_weight_provider;
     uint64_t                                                  m_overdraw_weight_serial{0};

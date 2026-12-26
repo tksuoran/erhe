@@ -602,3 +602,38 @@ where step 3 counted 277.
 - With the shadow filter, technique and bias run-time, the terrain render
   differed in one pixel by 5/256 (12 pixels by 1 - 2) on shadow tie pixels
   along terrain creases; with them literal it was identical.
+
+### Singleton generic keys (implementation step 14a)
+
+The setup and command lines of step 14. On `generic_then_specialized` the
+need walk builds the specialized variant of a generic key it asks for one
+specialized key (doc/erhe/shader_variants.md "Singleton generic keys").
+
+| scene | generic keys collected | of one specialized key | generic shaders at the drain |
+|---|---|---|---|
+| default | 135 | 37 | 98 |
+| Bistro | 8 (library keys) | 7 | 12 |
+
+| scene | case | path | start s | drain s | render pipelines ms (count) | SPIR-V compiles |
+|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 2.32 (2.28-2.62) | 2.40 (2.30-2.71) | 413 (25) | 657 |
+| default | cold | generic_then_specialized | 2.09 (2.03-2.13) | 5.07 (4.87-5.48) | 419 (25) | 381 |
+| default | warm | specialized_only | 0.96 (0.96-0.98) | 1.00 (1.00-1.00) | 17 (25) | 0 |
+| default | warm | generic_then_specialized | 0.96 (0.95-0.97) | 1.11 (1.10-1.12) | 17 (25) | 0 |
+| Bistro | cold | specialized_only | 4.43 (4.38-4.56) | 4.42 (4.36-4.55) | 1063 (29) | 135 |
+| Bistro | cold | generic_then_specialized | 4.95 (4.72-4.97) | 5.63 (5.39-5.66) | 2599 (40) | 159 |
+| Bistro | warm | specialized_only | 2.46 (2.43-2.55) | 2.45 (2.42-2.53) | 38 (29) | 0 |
+| Bistro | warm | generic_then_specialized | 2.50 (2.48-2.54) | 2.52 (2.50-2.57) | 86 (40) | 0 |
+
+- Default scene: 37 generic shaders fewer, the cold start and the drain
+  within the spread of step 14 (2.07 s and 5.05 s): the 37 specialized
+  variants are built in the parallel pass in place of their generic
+  shaders, and no pipeline is saved, since the walk's pipeline warmups
+  make 25 either way.
+- Bistro: the bench opens the scene by its startup script after the
+  prewarm, so its scene keys are not in the need walk and resolve at
+  their first draw, each on the generic path: 11 generic shaders and the
+  40 render pipelines remain, and the cold start stays 0.5 s above
+  `specialized_only`. The step's target (Bistro cold on
+  `generic_then_specialized` no slower than `specialized_only`) is not
+  met by a rule of the need walk alone.

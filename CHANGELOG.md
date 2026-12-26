@@ -95,6 +95,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe_scene_renderer`: on `generic_then_specialized`, `Shader_variant_cache::end_collect()` requests a generic key that the collect pass asked for one specialized key as `specialized`, and `build_request()` of a `specialized` request makes the key's entry without a generic shader on every path.
 - `erhe::graphics`: `Shader_stages_prototype::get_dependency_paths()` is `get_dependencies()`, `Shader_stages_create_info::final_source()` collects `Shader_dependency`s, `Glsl_file_loader::get_file_paths()` is `get_dependencies()`, `Shader_source_cache::find_or_read()` returns a `Shader_source` (text and write time), and the `Shader_monitor::add()` overload taking dependency paths is removed (`add()` takes them from the stages).
 - `erhe::graphics`: `Shader_source_cache` reads a file again when its write time differs from that of the cached text; `erase()` is removed.
 - `erhe_scene_renderer`: `Forward_renderer::prewarm_standard_variants()` and `Shadow_renderer::prewarm_pipelines()` resolve with `Shader_variant_cache::request()` and tag their keys `scene` or `library`, instead of `get()`.
