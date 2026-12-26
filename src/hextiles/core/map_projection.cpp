@@ -62,6 +62,18 @@ auto get_key_zoom(const float zoom, const float scale) -> float
     return std::max(std::round(zoom * scale), Map_projection::min_zoom);
 }
 
+auto get_touch_first_zoom(const float pixels_per_dp) -> float
+{
+    constexpr float texel_dp = 4.0f; // a hex is 56 x 48 dp
+    return std::max(std::round(texel_dp * pixels_per_dp), Map_projection::min_zoom);
+}
+
+auto get_double_tap_zoom(const float zoom, const float first_zoom) -> float
+{
+    const float largest_zoom = 2.0f * first_zoom;
+    return (zoom >= largest_zoom) ? first_zoom : std::min(std::floor(zoom) + 1.0f, largest_zoom);
+}
+
 // The texels in view are fewer than window / zoom + max_extra_texels on each axis, and the level is at most the zoom
 auto Map_projection::get_level_texture_size(const glm::ivec2 window_size, const int top_scale) -> glm::ivec2
 {
@@ -82,10 +94,14 @@ void Map_projection::set_zoom(const float zoom)
 
 void Map_projection::zoom_at(const float zoom, const glm::vec2 window_position)
 {
-    const glm::vec2 from_center = window_position - get_window_center();
-    const glm::vec2 texel       = (from_center + m_pixel_offset) / m_zoom;
+    zoom_between(zoom, window_position, window_position);
+}
+
+void Map_projection::zoom_between(const float zoom, const glm::vec2 from, const glm::vec2 to)
+{
+    const glm::vec2 texel = ((from - get_window_center()) + m_pixel_offset) / m_zoom;
     m_zoom         = std::max(zoom, min_zoom);
-    m_pixel_offset = (texel * m_zoom) - from_center;
+    m_pixel_offset = (texel * m_zoom) - (to - get_window_center());
     scroll(glm::vec2{0.0f, 0.0f});
 }
 

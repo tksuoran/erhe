@@ -20,6 +20,7 @@
 #include "erhe_renderer/text_renderer.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_verify/verify.hpp"
+#include "erhe_window/window.hpp"
 
 #include <imgui/imgui.h>
 
@@ -156,11 +157,15 @@ Map_window::Map_window(
     erhe::imgui::Imgui_renderer&   imgui_renderer,
     erhe::imgui::Imgui_windows&    imgui_windows,
     erhe::renderer::Text_renderer& text_renderer,
-    Tile_renderer&                 tile_renderer
+    Tile_renderer&                 tile_renderer,
+    erhe::window::Context_window&  context_window,
+    const Map_pointer              pointer
 )
     : Framebuffer_window    {graphics_device, imgui_renderer, imgui_windows, "Map", erhe::utility::Debug_label{"map"}, "map"}
     , m_text_renderer       {text_renderer}
     , m_tile_renderer       {tile_renderer}
+    , m_context_window      {context_window}
+    , m_pointer             {pointer}
     , m_free_zoom_command   {commands, *this}
     , m_mouse_scroll_command{commands, *this}
     , m_scroll_left_command {commands, *this, "Map.scroll_left",  -4.0f,  0.0f }
@@ -248,6 +253,7 @@ void Map_window::imgui()
         handle_mouse();
         draw_labels();
         draw_edge_triangles();
+        draw_card();
     }
 }
 
@@ -267,7 +273,7 @@ void Map_window::handle_mouse()
     const ImGuiIO& io = ImGui::GetIO();
     if ((m_map == nullptr) || !ImGui::IsItemHovered()) {
         m_hover_window_position.reset();
-        set_hover_tile(std::nullopt);
+        set_hover_tile(m_card.has_value() ? std::optional<Tile_coordinate>{m_card.value().position} : std::nullopt);
         return;
     }
     hover(io.MousePos);
@@ -315,6 +321,8 @@ void Map_window::hidden()
 {
     m_is_hovered = false;
     m_owns_mouse = false;
+    m_is_moved   = false;
+    m_card.reset();
     m_hover_window_position.reset();
     set_hover_tile(std::nullopt);
     set_shift(Shift_key::released);
@@ -330,11 +338,191 @@ auto Map_window::want_mouse_events() const -> bool
     return m_is_hovered || m_owns_mouse;
 }
 
+auto Map_window::want_finger_events() const -> bool
+{
+    return m_pointer == Map_pointer::fingers;
+}
+
+auto Map_window::is_in_content(const glm::vec2 content_position) const -> bool
+{
+    return
+        (content_position.x >= 0.0f) && (content_position.x < m_content_rect_width) &&
+        (content_position.y >= 0.0f) && (content_position.y < m_content_rect_height);
+}
+
 void Map_window::on_gesture(const erhe::window::Gesture& gesture)
 {
     if (log_map_window->should_log(spdlog::level::trace)) {
         log_map_window->trace("Gesture: {}", gesture.describe());
     }
+    // The fingers beside every window come here too
+    if ((m_pointer != Map_pointer::fingers) || !is_window_visible() || (m_map == nullptr) || !m_texture) {
+        return;
+    }
+    switch (gesture.type) {
+        case erhe::window::Gesture_type::tap: {
+            on_tap(gesture);
+            break;
+        }
+        case erhe::window::Gesture_type::long_press: {
+            if (gesture.phase == erhe::window::Gesture_phase::begin) {
+                open_card(to_content(gesture.position));
+            } else if (gesture.phase == erhe::window::Gesture_phase::cancel) {
+                close_card();
+            }
+            break;
+        }
+        case erhe::window::Gesture_type::drag:
+        case erhe::window::Gesture_type::pinch: {
+            on_move(gesture);
+            break;
+        }
+    }
+}
+
+// The first tap of a double tap has selected already, so the second one zooms only and a stack does not cycle
+void Map_window::on_tap(const erhe::window::Gesture& gesture)
+{
+    const glm::vec2 position = to_content(gesture.position);
+    if (!is_in_content(position)) {
+        return;
+    }
+    if (gesture.tap_count == 2) {
+        const float first_zoom = get_touch_first_zoom(m_context_window.get_scale_factor());
+        m_projection.zoom_at(get_double_tap_zoom(m_projection.get_zoom(), first_zoom), position);
+        return;
+    }
+    if (m_card.has_value()) {
+        close_card();
+        return;
+    }
+    if (m_tap_handler) {
+        m_tap_handler(pixel_to_tile(Pixel_coordinate{static_cast<pixel_t>(position.x), static_cast<pixel_t>(position.y)}));
+    }
+}
+
+void Map_window::on_move(const erhe::window::Gesture& gesture)
+{
+    if (gesture.phase == erhe::window::Gesture_phase::begin) {
+        // The begin of a drag has the way so far, so that is where the finger went down
+        m_is_moved = is_in_content(to_content(gesture.position - gesture.total));
+        if (m_is_moved) {
+            m_view_before_move = m_projection;
+            close_card();
+        }
+    }
+    if (!m_is_moved) {
+        return;
+    }
+    switch (gesture.phase) {
+        case erhe::window::Gesture_phase::begin:
+        case erhe::window::Gesture_phase::change: {
+            if (gesture.type == erhe::window::Gesture_type::drag) {
+                scroll(-gesture.delta);
+            } else {
+                const glm::vec2 position = to_content(gesture.position);
+                m_projection.zoom_between(m_projection.get_zoom() * gesture.scale, position - gesture.delta, position);
+            }
+            break;
+        }
+        case erhe::window::Gesture_phase::cancel: {
+            m_projection = m_view_before_move;
+            m_is_moved   = false;
+            break;
+        }
+        case erhe::window::Gesture_phase::end: {
+            m_is_moved = false;
+            break;
+        }
+    }
+}
+
+void Map_window::open_card(const glm::vec2 content_position)
+{
+    if (!m_card_handler || !is_in_content(content_position)) {
+        return;
+    }
+    const Tile_coordinate position = pixel_to_tile(
+        Pixel_coordinate{static_cast<pixel_t>(content_position.x), static_cast<pixel_t>(content_position.y)}
+    );
+    m_card = Map_card{.position = position};
+    set_hover_tile(position); // the odds and the marker are those of the hex of the card
+}
+
+void Map_window::close_card()
+{
+    if (!m_card.has_value()) {
+        return;
+    }
+    m_card.reset();
+    set_hover_tile(std::nullopt);
+}
+
+// Beside the hex, so that the finger on the hex does not cover it
+void Map_window::draw_card()
+{
+    if (!m_card.has_value() || !m_card_handler) {
+        return;
+    }
+    Map_card&       card    = m_card.value();
+    const glm::vec2 content = get_content_size();
+    const glm::vec2 center  = find_tile_center(card.position);
+    if (!is_in_content(center)) {
+        card.size = glm::vec2{0.0f, 0.0f};
+        return;
+    }
+    const float     pixels_per_dp = m_context_window.get_scale_factor();
+    const glm::vec2 half_hex      = 0.5f * m_projection.get_zoom() * glm::vec2{Tile_shape::full_width, Tile_shape::height};
+    const float     beside        = std::max(half_hex.x, 32.0f * pixels_per_dp) + (8.0f * pixels_per_dp);
+    const float     width         = std::min(scaled(400.0f), content.x);
+    const float     x             = (center.x < (0.5f * content.x)) ? (center.x + beside) : (center.x - beside - width);
+    const float     y             = (center.y < (0.5f * content.y)) ? (center.y - half_hex.y) : (center.y + half_hex.y - m_card_height);
+    const glm::vec2 corner        = get_content_position() + glm::round(glm::vec2{
+        std::clamp(x, 0.0f, std::max(0.0f, content.x - width)),
+        std::clamp(y, 0.0f, std::max(0.0f, content.y - m_card_height))
+    });
+
+    ImGui::SetCursorScreenPos(ImVec2{corner.x, corner.y});
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_PopupBg));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{scaled(12.0f), scaled(12.0f)});
+    const bool is_shown = ImGui::BeginChild(
+        "##hex_card",
+        ImVec2{width, 0.0f},
+        ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
+        ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings
+    );
+    if (is_shown) {
+        ImGui::PushTextWrapPos(0.0f);
+        m_card_handler(card.position);
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    m_card_height = ImGui::GetItemRectSize().y;
+    card.corner   = corner;
+    card.size     = glm::vec2{width, m_card_height};
+}
+
+auto Map_window::get_card() const -> std::optional<Map_card>
+{
+    return m_card;
+}
+
+void Map_window::set_tap_handler(Tap_handler handler)
+{
+    m_tap_handler = std::move(handler);
+}
+
+void Map_window::set_card_handler(Card_handler handler)
+{
+    m_card_handler = std::move(handler);
+    close_card();
+}
+
+void Map_window::set_first_zoom(const float mouse_zoom)
+{
+    set_zoom((m_pointer == Map_pointer::fingers) ? get_touch_first_zoom(m_context_window.get_scale_factor()) : mouse_zoom);
 }
 
 void Map_window::scroll(const glm::vec2 delta)
@@ -656,6 +844,8 @@ void Map_window::set_map(const Map* map, const Unit_tile_layer* unit_tiles)
     m_sprites.clear();
     m_pointed_place.reset();
     m_hover_window_position.reset();
+    m_card.reset();
+    m_is_moved = false;
     set_hover_tile(std::nullopt);
 }
 

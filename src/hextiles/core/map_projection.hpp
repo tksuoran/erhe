@@ -33,6 +33,12 @@ public:
 // A step of a key: the whole zoom nearest to the scaled one
 [[nodiscard]] auto get_key_zoom(float zoom, float scale) -> float;
 
+// The first zoom of the map under fingers, whole: 4 pixels per texel for each pixel of a dp
+[[nodiscard]] auto get_touch_first_zoom(float pixels_per_dp) -> float;
+
+// A double tap: the next whole zoom, and from twice the first zoom back to the first one
+[[nodiscard]] auto get_double_tap_zoom(float zoom, float first_zoom) -> float;
+
 class Texel_rectangle
 {
 public:
@@ -64,6 +70,7 @@ public:
     void set_window_size(glm::ivec2 size);
     void set_zoom       (float zoom);
     void zoom_at        (float zoom, glm::vec2 window_position); // what is at the position stays there
+    void zoom_between   (float zoom, glm::vec2 from, glm::vec2 to); // what is at from goes to to, as under two fingers
     void scroll         (glm::vec2 window_delta);
     void scroll_to      (Tile_coordinate center_tile);
 

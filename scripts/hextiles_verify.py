@@ -36,7 +36,7 @@ Groups; without an --only-* option all of them run:
                  the sets are written into the working directories of the run and
                  removed after it
   --only-touch   the touch interface, in a process with --touch and --tablet: taps, a canceled tap, a finger that drags, and the
-                 size of the window
+                 size of the window; in a game the first zoom, pan, pinch, double tap, taps on a stack and the long press card
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
                  script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
@@ -2586,6 +2586,94 @@ def check_touch(executable, base_directory):
         check(font_size() == 16.0, "a long press on a button presses it")
         view = player.play({"pinch": {"x": 960, "y": 600, "scale": 2.0, "by": [20, 0]}})
         check("Settings" in view["windows"], "a pinch is played")
+        check(player.quit() == 0, "the script ends without a failure")
+    finally:
+        player.stop()
+    check_touch_map(executable, base_directory)
+
+
+def long_press_at(place):
+    return {"long_press": {"x": place[0], "y": place[1]}}
+
+
+def moved(place, by):
+    return (place[0] + by[0], place[1] + by[1])
+
+
+def check_touch_map(executable, base_directory):
+    """The map under fingers, in a game against a bot on the screen of the tablet."""
+    directory = base_directory + "_touch_map"
+    make_working_directory(directory)
+    shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
+    player = Player("Ann", executable, directory, "hextiles_verify_touch_map", arguments=("--touch", "--tablet", "1280x800@1.5"),
+                    environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+    try:
+        view = player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}},
+                           click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+        player.play({"point_window": {"x": -1, "y": -1}})  # the clicks of the lobby left a mouse pointer, which a finger screen has none of
+        map_window = view["map_window"]
+        check(map_window["zoom"] == 6.0, f"a game starts at 6 pixels per texel: {map_window['zoom']}")
+        home = cities(view)[0]["location"]
+        size = map_window["size"]
+        center = tuple(a + b for a, b in zip(map_window["position"], map_center(size)))
+        side = (150, 0)  # two columns at the first zoom
+
+        def hex_at(place):
+            """By a long press, which is then closed."""
+            card = player.play(long_press_at(place))["map_window"]["card"]
+            player.play(tap({"x": place[0], "y": place[1]}))
+            return card["hex"] if card else None
+
+        player.play(map_view(6.0, center=home))
+        check(hex_at(center) == home, "the hex in the middle of the map window is where the view put it")
+
+        way = (-260, 170)
+        before = player.play(map_view(6.0, center=home))["map_window"]
+        view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": list(way)}})
+        check(view["map_window"]["center_tile"] != before["center_tile"] and hex_at(moved(center, way)) == home, "a drag pans: the hex stays under the finger")
+
+        player.play(map_view(6.0, center=home))
+        view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": list(way), "cancel": True}})
+        check(view["map_window"]["center_tile"] == before["center_tile"] and hex_at(center) == home, "a canceled drag leaves the view as it was")
+
+        other = hex_at(moved(center, side))
+        way = (90, 60)
+        view = player.play(map_view(6.0, center=home), {"pinch": {"x": center[0], "y": center[1], "scale": 2.0, "by": list(way)}})
+        zoom = view["map_window"]["zoom"]
+        check(abs(zoom - 12.0) < 0.05, f"a pinch to twice the distance doubles the zoom: {zoom}")
+        check(hex_at(moved(center, way)) == home and hex_at(moved(center, moved(way, (2 * side[0], 0)))) == other,
+              "what was under the fingers is under them, twice as large")
+
+        place = moved(center, side)
+        view = player.play(map_view(6.0, center=home), tap({"x": place[0], "y": place[1]}, count=2))
+        check(view["map_window"]["zoom"] == 7.0 and hex_at(place) == other, "a double tap zooms to the next whole zoom around the tap")
+        view = player.play(map_view(12.0, center=home), tap({"x": center[0], "y": center[1]}, count=2))
+        check(view["map_window"]["zoom"] == 6.0, "and from twice the first zoom back to the first one")
+
+        # The stack of the city: a tap selects, the next one the next unit, and a double tap goes one unit on only
+        stack = sorted(unit["id"] for unit in player.view["own_units"] if unit["location"] == home)
+        view = player.play(map_view(6.0, center=home), tap({"x": moved(center, side)[0], "y": center[1]}))
+        check(view["selected_hex"] == other and view["selected_unit"] == 0 and view["map_window"]["hover_tile"] is None, f"a tap on a hex without units selects none, and nothing stays hovered")
+        selected = [player.play(tap({"x": center[0], "y": center[1]}))["selected_unit"] for _ in range(len(stack) + 1)]
+        check(set(selected) == set(stack) and selected[0] == selected[-1] and (len(stack) < 2 or selected[0] != selected[1]),
+              f"taps select the units of the stack in turn: {selected}")
+        view = player.play(tap({"x": center[0], "y": center[1]}, count=2))
+        check(view["selected_unit"] == selected[1 % len(stack)] and view["map_window"]["zoom"] == 7.0, f"a double tap selects as one tap: {view['selected_unit']}")
+
+        chosen = view["selected_unit"]
+        place = moved(center, side)
+        view = player.play(map_view(6.0, center=home), long_press_at(place))
+        card = view["map_window"]["card"]
+        check(card is not None and card["hex"] == other and view["map_window"]["hover_tile"] == other, f"a long press opens the card of the hex, which stays: {card}")
+        (x, y), (width, height) = card["position"], card["size"]
+        check(width > 0 and height > 0 and not (x <= place[0] < x + width and y <= place[1] < y + height), f"beside the finger: {card}")
+        view = player.play(tap({"x": center[0], "y": center[1]}))
+        check(view["map_window"]["card"] is None and view["map_window"]["hover_tile"] is None and view["selected_unit"] == chosen,
+              "the next tap closes the card and selects nothing")
+        view = player.play(long_press_at(center))
+        player.screenshot("71_touch_card")
+        view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": [0, 100]}})
+        check(view["map_window"]["card"] is None, "a drag closes the card")
         check(player.quit() == 0, "the script ends without a failure")
     finally:
         player.stop()

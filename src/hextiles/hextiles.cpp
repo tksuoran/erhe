@@ -203,7 +203,7 @@ public:
         , m_frame_log_window    {m_imgui_renderer, m_imgui_windows, m_logs}
         , m_performance_window  {m_imgui_renderer, m_imgui_windows}
         , m_tile_renderer       {m_graphics_device, m_init_command_buffer, m_imgui_renderer}
-        , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer}
+        , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer, m_window, (options.touch_input == erhe::window::Touch_input::mouse) ? Map_pointer::mouse : Map_pointer::fingers}
         , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options)), get_run_kind(options)}
     {
         m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;

@@ -39,6 +39,11 @@ public:
     int             percent {0}; // done; 100 while the product waits for room
 };
 
+enum class Hex_info_layout : unsigned int {
+    columns = 0, // the Hex Info window
+    card         // one under another, without hints of the mouse and the keys
+};
+
 // Turns the view of the player into the tiles, the markers and the sprites of the map window, when they change
 class Map_presenter
 {
@@ -63,7 +68,7 @@ public:
 
     [[nodiscard]] auto get_products() const -> std::span<const City_product>; // those that the map shows
 
-    void hover_imgui(std::optional<Tile_coordinate> position) const; // the hex, the odds and their notes in three columns
+    void hover_imgui(std::optional<Tile_coordinate> position, Hex_info_layout layout) const; // the hex, its units, the odds and their notes
 
     [[nodiscard]] auto get_distance(Tile_coordinate position) const -> std::optional<int>; // from the selected unit; empty for its own hex
 
@@ -76,7 +81,7 @@ private:
     void fuel_risk_text    (const Unit& unit, const Fuel_risk& risk) const;
     void units_text        (Tile_coordinate position) const; // each with its player
     void odds_text         () const; // the numbers of an attack or a shot at the pointed hex
-    void odds_notes_text   () const;
+    void odds_notes_text   (Hex_info_layout layout) const;
     void update_markers    ();
     void add_range_markers ();
     void add_demolition_markers(); // rule R25, while Shift aims a unit that demolishes

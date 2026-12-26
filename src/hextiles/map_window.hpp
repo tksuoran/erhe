@@ -37,6 +37,9 @@ namespace erhe::imgui {
 namespace erhe::renderer {
     class Text_renderer;
 }
+namespace erhe::window {
+    class Context_window;
+}
 
 namespace hextiles {
 
@@ -169,6 +172,21 @@ enum class Shift_key : unsigned int {
     pressed
 };
 
+// What the map is pointed at with
+enum class Map_pointer : unsigned int {
+    mouse = 0,
+    fingers // the map takes the fingers on it, as gestures (doc/hextiles.md "The map under fingers")
+};
+
+// The card of a long press: the hex, and the place of the card in the window of the application
+class Map_card
+{
+public:
+    Tile_coordinate position;
+    glm::vec2       corner{0.0f, 0.0f};
+    glm::vec2       size  {0.0f, 0.0f};
+};
+
 class Map_window : public erhe::imgui::Framebuffer_window
 {
 public:
@@ -176,6 +194,8 @@ public:
     using Click_handler   = std::function<void(Tile_coordinate position, erhe::window::Mouse_button button)>;
     using Hover_handler   = std::function<void(std::optional<Tile_coordinate> position)>;  // when the hex under the pointer changes
     using Shift_handler   = std::function<void(Shift_key shift_key)>; // when the key changes while no text is entered; released when the window is hidden
+    using Tap_handler     = std::function<void(Tile_coordinate position)>; // a finger selects the hex
+    using Card_handler    = std::function<void(Tile_coordinate position)>; // draws the ImGui content of the card of a hex
 
     Map_window(
         erhe::commands::Commands&      commands,
@@ -183,7 +203,9 @@ public:
         erhe::imgui::Imgui_renderer&   imgui_renderer,
         erhe::imgui::Imgui_windows&    imgui_windows,
         erhe::renderer::Text_renderer& text_renderer,
-        Tile_renderer&                 tile_renderer
+        Tile_renderer&                 tile_renderer,
+        erhe::window::Context_window&  context_window,
+        Map_pointer                    pointer
     );
 
     // Implements Framebuffer_window
@@ -199,6 +221,7 @@ public:
     void hidden              ()                     override;
     [[nodiscard]] auto want_keyboard_events() const -> bool       override;
     [[nodiscard]] auto want_mouse_events   () const -> bool       override;
+    [[nodiscard]] auto want_finger_events  () const -> bool       override;
 
     // Public API
     void set_map          (const Map* map, const Unit_tile_layer* unit_tiles = nullptr); // without a map the window is empty
@@ -212,6 +235,8 @@ public:
     void set_click_handler  (Click_handler handler);
     void set_hover_handler  (Hover_handler handler);
     void set_shift_handler  (Shift_handler handler);
+    void set_tap_handler    (Tap_handler handler);
+    void set_card_handler   (Card_handler handler); // without one a long press does nothing
 
     // Of the fingers that ImGui left to the application
     void on_gesture(const erhe::window::Gesture& gesture);
@@ -242,6 +267,7 @@ public:
     void scale_zoom   (float scale); // of a key; keeps the center of the window in place
     void zoom_pointer (float scale); // of the wheel; keeps what is under the pointer in place
     void set_zoom     (float zoom);
+    void set_first_zoom(float mouse_zoom); // of a game: the given one with a mouse, by the scale of the display with fingers
     void set_view     (Tile_coordinate center_tile, float zoom, glm::vec2 pixel_offset); // for a script
 
     auto tile_image   (terrain_tile_t terrain, int scale = 1) -> bool;
@@ -249,6 +275,7 @@ public:
 
     [[nodiscard]] auto get_hover_window_position() const -> std::optional<glm::vec2>       { return m_hover_window_position; }
     [[nodiscard]] auto get_hover_tile_position  () const -> std::optional<Tile_coordinate> { return m_hover_tile_position; }
+    [[nodiscard]] auto get_card     () const -> std::optional<Map_card>; // with a size of 0 while its hex is not in view
     [[nodiscard]] auto get_icon_zoom() const -> float; // for which the icons were drawn; 0 without them
     [[nodiscard]] auto uses_marker_icons() const -> bool; // the markers and the hover marker are vector images
     [[nodiscard]] auto get_terrain_scale() const -> int { return m_terrain_scale; } // of the last frame drawn
@@ -269,6 +296,12 @@ private:
     void handle_mouse();
     void set_shift   (Shift_key shift_key);
     void set_hover_tile(std::optional<Tile_coordinate> position);
+    [[nodiscard]] auto is_in_content(glm::vec2 content_position) const -> bool;
+    void on_tap      (const erhe::window::Gesture& gesture);
+    void on_move     (const erhe::window::Gesture& gesture); // a drag or a pinch
+    void open_card   (glm::vec2 content_position);
+    void close_card  ();
+    void draw_card   ();
     void draw_markers();
     void draw_edge_triangles() const;
     void draw_labels        () const;
@@ -288,6 +321,8 @@ private:
     // Commands
     erhe::renderer::Text_renderer& m_text_renderer;
     Tile_renderer&                 m_tile_renderer;
+    erhe::window::Context_window&  m_context_window;
+    Map_pointer                    m_pointer;
 
     std::optional<glm::vec2>       m_hover_window_position;
     std::optional<Tile_coordinate> m_hover_tile_position;
@@ -327,6 +362,12 @@ private:
     Click_handler                 m_click_handler;
     Hover_handler                 m_hover_handler;
     Shift_handler                 m_shift_handler;
+    Tap_handler                   m_tap_handler;
+    Card_handler                  m_card_handler;
+    std::optional<Map_card>       m_card;            // its hex is the hovered one while no mouse hovers
+    float                         m_card_height{0.0f}; // of the last frame drawn
+    Map_projection                m_view_before_move;  // that a canceled gesture brings back
+    bool                          m_is_moved{false};   // by a drag or a pinch that began on the map
     Shift_key                     m_shift_key{Shift_key::released};
 
     bool                          m_is_hovered    {false};

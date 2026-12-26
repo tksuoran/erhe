@@ -354,4 +354,51 @@ TEST(Texel_sample, coverage_is_the_share_inside_the_image)
     }
 }
 
+TEST(Map_projection, zoom_between_keeps_the_texel_under_the_fingers)
+{
+    for_each_projection([](Map_projection projection) {
+        for (const float scale : {0.5f, 1.0f, 1.7f, 3.0f}) {
+            const glm::vec2       from{120.0f, 340.0f};
+            const glm::vec2       to  {520.0f,  90.0f};
+            const float           old_zoom = projection.get_zoom();
+            const glm::vec2       old_texel = projection.window_to_texel(from);
+            const Tile_coordinate old_center = projection.get_center_tile();
+            projection.zoom_between(old_zoom * scale, from, to);
+            EXPECT_EQ(projection.get_zoom(), std::max(old_zoom * scale, Map_projection::min_zoom));
+            const Tile_coordinate moved = projection.get_center_tile() - old_center;
+            const glm::vec2       texel = projection.window_to_texel(to) + glm::vec2{moved.x * Tile_shape::interleave_width, moved.y * Tile_shape::height};
+            // A whole zoom shows the offset rounded, at both ends
+            EXPECT_NEAR(texel.x, old_texel.x, 1.0f / std::min(old_zoom, projection.get_zoom()));
+            EXPECT_NEAR(texel.y, old_texel.y, 1.0f / std::min(old_zoom, projection.get_zoom()));
+        }
+    });
+}
+
+TEST(Map_projection, pan_moves_the_map_with_the_finger)
+{
+    for_each_projection([](Map_projection projection) {
+        const glm::vec2       delta{-731.0f, 265.0f};
+        const glm::vec2       from {400.0f, 300.0f};
+        const glm::vec2       old_texel  = projection.window_to_texel(from);
+        const Tile_coordinate old_center = projection.get_center_tile();
+        projection.scroll(-delta);
+        const Tile_coordinate moved = projection.get_center_tile() - old_center;
+        const glm::vec2       texel = projection.window_to_texel(from + delta) + glm::vec2{moved.x * Tile_shape::interleave_width, moved.y * Tile_shape::height};
+        EXPECT_NEAR(texel.x, old_texel.x, 1.0f / projection.get_zoom());
+        EXPECT_NEAR(texel.y, old_texel.y, 1.0f / projection.get_zoom());
+    });
+}
+
+TEST(Map_projection, touch_zooms)
+{
+    EXPECT_EQ(get_touch_first_zoom(1.0f),   4.0f);
+    EXPECT_EQ(get_touch_first_zoom(1.5f),   6.0f);
+    EXPECT_EQ(get_touch_first_zoom(2.625f), 11.0f);
+    EXPECT_EQ(get_double_tap_zoom(6.0f,  6.0f), 7.0f);
+    EXPECT_EQ(get_double_tap_zoom(2.4f,  6.0f), 3.0f);
+    EXPECT_EQ(get_double_tap_zoom(11.5f, 6.0f), 12.0f);
+    EXPECT_EQ(get_double_tap_zoom(12.0f, 6.0f), 6.0f);
+    EXPECT_EQ(get_double_tap_zoom(20.0f, 6.0f), 6.0f);
+}
+
 } // namespace hextiles::test

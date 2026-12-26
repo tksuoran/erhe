@@ -123,8 +123,7 @@ Game::Game(
                 return;
             }
             if (button == erhe::window::Mouse_button_left) {
-                m_map_presenter.get_animation().finish();
-                m_source->select_hex(position);
+                select_hex_of_player(position);
             } else if (m_recap.is_open()) {
                 show_now(); // an order is for the units as they are now
             } else if (m_source == &m_control) {
@@ -140,6 +139,14 @@ Game::Game(
         }
     );
 
+    // A finger selects only; it sends no order, also not while a demolition is aimed
+    m_map_window.set_tap_handler(
+        [this](const Tile_coordinate position) -> void {
+            if (m_is_playing) {
+                select_hex_of_player(position);
+            }
+        }
+    );
     m_map_window.set_hover_handler(
         [this](const std::optional<Tile_coordinate> position) -> void { m_control.set_pointed_hex(is_commanding() ? position : std::nullopt); }
     );
@@ -182,6 +189,12 @@ Game::~Game() noexcept
     if (m_session) {
         m_session->poll(0); // sends what is queued
     }
+}
+
+void Game::select_hex_of_player(const Tile_coordinate position)
+{
+    m_map_presenter.get_animation().finish();
+    m_source->select_hex(position);
 }
 
 void Game::finish_others()
@@ -708,6 +721,7 @@ void Game::leave()
 {
     m_fuel_question.reset();
     if (m_is_playing) {
+        m_map_window.set_card_handler({});
         m_map_window.set_map(nullptr);
         m_map_window.hide_window();
         m_is_playing = false;
@@ -922,7 +936,10 @@ void Game::start_play()
     update_definitions();
     m_shown_hex.reset();
     m_map_presenter.start();
-    m_map_window.set_zoom(is_commanding() ? game_start_zoom : observer_zoom);
+    m_map_window.set_first_zoom(is_commanding() ? game_start_zoom : observer_zoom);
+    m_map_window.set_card_handler(
+        [this](const Tile_coordinate position) -> void { m_map_presenter.hover_imgui(position, Hex_info_layout::card); }
+    );
     m_map_window.show_window();
     m_host_window     .hide_window();
     m_join_window     .hide_window();

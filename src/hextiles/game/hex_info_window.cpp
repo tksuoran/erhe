@@ -69,7 +69,7 @@ void Hex_info_window::on_begin()
 
 void Hex_info_window::imgui()
 {
-    m_map_presenter.hover_imgui(m_map_window.get_hover_tile_position());
+    m_map_presenter.hover_imgui(m_map_window.get_hover_tile_position(), Hex_info_layout::columns);
 }
 
 } // namespace hextiles

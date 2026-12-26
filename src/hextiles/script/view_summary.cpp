@@ -596,6 +596,15 @@ auto make_map_window_summary(const Map_window& map_window) -> nlohmann::json
     const std::optional<Tile_coordinate> hover_tile    = map_window.get_hover_tile_position();
     const std::optional<terrain_tile_t>  hover_terrain = map_window.get_hover_terrain_tile();
     const std::optional<Edge_triangles>  triangles     = map_window.get_edge_triangles();
+    const std::optional<Map_card>        card          = map_window.get_card();
+    nlohmann::json                       card_summary;
+    if (card.has_value()) {
+        card_summary = nlohmann::json{
+            {"hex",      to_json(card.value().position)},
+            {"position", nlohmann::json::array({card.value().corner.x, card.value().corner.y})},
+            {"size",     nlohmann::json::array({card.value().size.x, card.value().size.y})}
+        };
+    }
     nlohmann::json                       triangle_tips;
     if (triangles.has_value()) {
         for (const Edge_triangle& triangle : triangles.value()) {
@@ -605,6 +614,7 @@ auto make_map_window_summary(const Map_window& map_window) -> nlohmann::json
     return nlohmann::json{
         {"center_tile",   to_json(map_window.get_center_tile())},
         {"triangles",     triangle_tips},
+        {"card",          card_summary},
         {"position",      nlohmann::json::array({position.x, position.y})},
         {"size",          nlohmann::json::array({size.x, size.y})},
         {"zoom",          map_window.get_zoom()},

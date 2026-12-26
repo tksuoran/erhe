@@ -298,6 +298,7 @@ private:
     [[nodiscard]] auto make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_session&;
 
     void finish_others(); // all of the animation but the slide of the selected unit
+    void select_hex_of_player(Tile_coordinate position); // by a left click or a tap
 
     // What the key does to the animation that still runs: a move joins the slide of the unit that it moves
     enum class Key_use : unsigned int {

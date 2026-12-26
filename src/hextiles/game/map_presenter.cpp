@@ -579,12 +579,15 @@ void Map_presenter::odds_text() const
     }
 }
 
-void Map_presenter::odds_notes_text() const
+void Map_presenter::odds_notes_text(const Hex_info_layout layout) const
 {
     const Attack_odds* const  odds         = (m_control != nullptr) ? m_control->get_pointed_odds() : nullptr;
     const Terrain_odds* const       terrain_odds = (m_control != nullptr) ? m_control->get_terrain_odds() : nullptr;
     const Demolition_preview* const demolition   = (m_control != nullptr) ? m_control->get_demolition_preview() : nullptr;
     if (demolition != nullptr) {
+        if ((layout == Hex_info_layout::card) && (demolition->now == Command_result::ok)) {
+            return; // the note names the right click
+        }
         ImGui::PushStyleColor(ImGuiCol_Text, (demolition->now != Command_result::ok) ? warning_color : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("%s", demolition->note.c_str());
         ImGui::PopStyleColor();
@@ -604,10 +607,18 @@ void Map_presenter::odds_notes_text() const
     }
 }
 
-void Map_presenter::hover_imgui(const std::optional<Tile_coordinate> position) const
+void Map_presenter::hover_imgui(const std::optional<Tile_coordinate> position, const Hex_info_layout layout) const
 {
     if (!position.has_value() || (m_source == nullptr) || (m_source->get_view() == nullptr)) {
         ImGui::TextDisabled("Point at a hex of the map");
+        return;
+    }
+    if (layout == Hex_info_layout::card) {
+        terrain_text(position.value());
+        ImGui::Separator();
+        units_text(position.value());
+        odds_text();
+        odds_notes_text(layout);
         return;
     }
     if (!ImGui::BeginTable("##hex_info", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV)) {
@@ -621,7 +632,7 @@ void Map_presenter::hover_imgui(const std::optional<Tile_coordinate> position) c
     ImGui::TableNextColumn();
     odds_text();
     ImGui::TableNextColumn();
-    odds_notes_text();
+    odds_notes_text(layout);
     ImGui::EndTable();
 }
 
