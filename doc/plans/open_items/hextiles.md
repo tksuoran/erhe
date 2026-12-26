@@ -9,6 +9,7 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 
 ## An agent can close
 
+- The steps of `doc/plans/hextiles_android.md` (Android tablets), lanes K, P and T first, then U; lane E after the first version.
 - The steps of `doc/plans/hextiles_features.md` (missing features), in order, before anything else here. Its "Future work" (standing orders, the
   seventh game of AI agents) waits for the user's word.
 - The steps of `doc/plans/hextiles_agents.md` (LLM agents as players, observing, recording, replay), in order; a step that is
@@ -29,9 +30,6 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - The map and the tile sets ran on Metal 4 only: run `scripts/hextiles_verify.py --only-tileset` and `--only-zoom` on Vulkan.
 
 ## Needs the user
-
-- Choose the touch interface for Android tablets from the drafts and rule on the open decisions of `doc/plans/hextiles_android.md`
-  (D1 - D11); its lanes P, K and T do not wait for the choice of the interface.
 
 - Play against the bot and say what to change (user, 2026-12-19: "I test after 1-5 is implemented"), after the steps F6, B1, B2, F8 and F9.
 

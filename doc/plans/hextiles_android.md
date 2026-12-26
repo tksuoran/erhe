@@ -1,6 +1,6 @@
 # Hextiles on Android tablets
 
-Status: proposed
+Status: in progress
 
 Extends `doc/hextiles.md` (the game) and `doc/android.md` (the Android build, which
 packages the editor for Quest today). Hextiles gets an Android package for tablets with a
@@ -27,6 +27,13 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   each of the six directions and buttons for the previous and the next unit, and it shows
   unit information such as hit points and move points.
 
+- U5 (user, 2026-12-26): the interface is draft I ("Third round") with the orders O5. This
+  settles D1.
+- U6 (user, 2026-12-26, "ok" to these defaults): Vulkan alone in the first version (D2),
+  Android 10, API 29, or newer (D4), arm64 only (D5), an APK for sideloading first (D6), no
+  map editor and no type editors (D8), landscape only (D9). "We can keep type editors out
+  of scope."
+
 ## Floor
 
 The reference device is a Lenovo TB328XU: Android 12 (API 31), arm64-v8a, 3.6 GB,
@@ -47,7 +54,9 @@ works; the desktop checks of G5 give the faster loop and catch use of anything a
 
 ## Open decisions
 
-Each is the user's; the steps that depend on one name it. Recommendations are the plan's.
+D1, D2, D4, D5, D6, D8 (the editors) and D9 are settled by U5 and U6; their text is kept for the
+reasons. D3 waits for the E steps. D7, D10, D11 and the rest of D8 were not put to the user one by
+one: the work uses the recommendations, and the user may change them.
 
 - D1. Which touch interface alternative ("Touch interface drafts", E - I; A - D predate U4) and which way to
   give orders (O1 - O5, which can be combined with any layout). Gates the U steps. No
@@ -561,7 +570,7 @@ Lane U: interface (after D1; the list is cut again by the chosen alternative)
 | Unit | Work | Check | Needs |
 |---|---|---|---|
 | U1 | `Ui_mode`, the fixed regions of the chosen layout, pages in place of windows, no docking and no menu bar in touch mode | `verify --only-touch`: the regions have the sizes of the draft at `--tablet 1280x800@1.5` | D1, T4 |
-| U2 | Orders by the chosen O, with the odds before sending and the armed modes Fire At and Demolish | script: move, attack, fire, unload and go-to without a key or the right button | U1, T3 |
+| U2 | Orders by O5, with the odds before sending and the armed modes Fire At and Demolish | script: move, attack, fire, unload and go-to without a key or the right button | U1, T3 |
 | U3 | Unit view: stack, orders, the reasons of disabled orders as text | 48 dp check; script presses every order | U1 |
 | U4 | City view and the product grid, rename | script changes a product and a name | U1 |
 | U5 | Reports, recap, messages | script opens a report and sends a message | U1 |
