@@ -288,6 +288,17 @@ TEST(Touch_layout, bar_without_room_has_no_news)
     EXPECT_LE(layout.turn.right(), layout.news_button.position.x);
 }
 
+// A phone in landscape is lower than the panel needs: everything gets smaller until it fits
+TEST(Touch_layout, low_screen_has_a_smaller_scale)
+{
+    EXPECT_EQ(get_touch_scale(1.5f, 1200.0f), 1.5f);
+    EXPECT_EQ(get_touch_scale(1.5f, 900.0f),  1.5f);
+    const float scale = get_touch_scale(2.625f, 1080.0f); // 891 x 411 dp
+    EXPECT_NEAR(1080.0f / scale, touch_least_panel_height, 0.01f);
+    EXPECT_GE(get_layout(2340.0f / scale, 1080.0f / scale).info.size.y, touch_least_info_height);
+    EXPECT_NEAR(get_touch_scale(2.0f, 100.0f), 1.2f, 0.001f); // not smaller than a finger can use
+}
+
 TEST(Touch_layout, safe_area)
 {
     const Dp_rectangle safe_area{.position = glm::vec2{30.0f, 10.0f}, .size = glm::vec2{1280.0f - 54.0f, 800.0f - 26.0f}};

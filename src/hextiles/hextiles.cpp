@@ -222,7 +222,7 @@ public:
     {
         m_settings.style              = &m_imgui_windows.get_window_imgui_host()->get_imgui_context()->Style;
         m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;
-        m_settings.imgui.scale_factor = m_window.get_scale_factor();
+        m_settings.imgui.scale_factor = get_ui_scale();
         m_settings.apply_ui_font(m_imgui_renderer);
         m_tile_renderer.request_terrain_set(m_menu_window.get_game().get_view_settings().tile_set); // loaded at the start of the first frame
 
@@ -304,8 +304,8 @@ public:
     // The window has come to a display with another scale, or the scale of the display was changed
     auto on_window_scale_event(const erhe::window::Input_event& input_event) -> bool override
     {
-        m_settings.imgui.scale_factor = input_event.u.window_scale_event.scale;
         m_gesture_recognizer.set_pixels_per_dp(input_event.u.window_scale_event.scale);
+        m_settings.imgui.scale_factor = get_ui_scale();
         m_settings.apply_ui_font(m_imgui_renderer);
         update_touch_layout();
         m_is_text_font_old = true;
@@ -323,8 +323,20 @@ public:
         return true;
     }
 
+    [[nodiscard]] auto get_ui_scale() const -> float
+    {
+        const float display_scale = m_window.get_scale_factor();
+        return (get_ui_mode() == Ui_mode::touch) ? get_touch_scale(display_scale, static_cast<float>(m_window.get_safe_area().size.y)) : display_scale;
+    }
+
+    // Between two frames of ImGui, since the font can change
     void update_touch_layout()
     {
+        const float ui_scale = get_ui_scale();
+        if (ui_scale != m_settings.imgui.scale_factor) {
+            m_settings.imgui.scale_factor = ui_scale;
+            m_settings.apply_ui_font(m_imgui_renderer);
+        }
         const erhe::window::Window_area safe_area = m_window.get_safe_area();
         m_touch_ui.update_layout(
             glm::vec2{m_window.get_width(), m_window.get_height()},

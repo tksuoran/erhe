@@ -21,6 +21,8 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
   for the MVP.
 - Events sent into a connection that was already dead (up to 30 s) are lost as reports; the view has their effects.
   Keeping them needs acknowledgements. Reports that arrive with a rejoin show the current turn, not their own.
+- `send_by_touch()` of `scripts/hextiles_verify.py` waits 10 updates for the answer of the host, so "the eleventh message of a turn"
+  can fail on a busy machine (once in 5 runs of `--only-touch`); it needs a wait for the reported state.
 - `get_local_addresses()` of `erhe::net` is not compiled on Windows and Android yet.
 - The map of hextiles (`zoom_renderer.cpp`, `zoom.frag`) has not run on OpenGL since it is drawn in two passes.
 - The file and lock code for Windows in `src/hextiles/net/recording_file.cpp` is not compiled yet.
