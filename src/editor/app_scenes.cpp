@@ -8,6 +8,7 @@
 #include "scene/scene_save_service.hpp"
 #include "assets/asset_manager.hpp"
 #include "editor_log.hpp"
+#include "operations/operation_stack.hpp"
 #include "app_settings.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "items.hpp"
@@ -125,6 +126,9 @@ void App_scenes::register_scene_root(const std::shared_ptr<Scene_root>& scene_ro
     // App_context is populated).
     if (m_context.asset_manager != nullptr) {
         m_context.asset_manager->on_scene_registered(scene_root);
+    }
+    if (m_context.operation_stack != nullptr) {
+        m_context.operation_stack->mark_opened_scene(scene_root);
     }
 }
 

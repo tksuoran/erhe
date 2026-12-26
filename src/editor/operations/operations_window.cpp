@@ -4032,9 +4032,14 @@ void Operations::save_scene()
         log_operations->warn("save_scene: no scene to save");
         return;
     }
+    save_scene(scene_root, After_save::keep_open);
+}
+
+void Operations::save_scene(const std::shared_ptr<Scene_root>& scene_root, const After_save after_save)
+{
     const std::string refusal = get_prepared_run_refusal(*scene_root, "Save");
     if (!refusal.empty()) {
-        log_operations->warn("{}", refusal);
+        m_context.operation_stack->note_refusal(refusal);
         return;
     }
     const std::filesystem::path path = resolve_scene_save_path(*scene_root);
@@ -4045,10 +4050,11 @@ void Operations::save_scene()
             m_save_confirm_scene_root    = scene_root;
             m_save_confirm_path          = path;
             m_save_confirm_imgui_context = nullptr;
+            m_save_confirm_after_save    = after_save;
             return;
         }
     }
-    save_scene_to_file(*scene_root, path);
+    save_scene_to_file(*scene_root, path, after_save);
 }
 
 void Operations::bake_world_space_meshes()
@@ -4111,7 +4117,7 @@ void Operations::export_scene(const Prepare_target target)
     );
 }
 
-void Operations::save_scene_to_file(Scene_root& scene_root, const std::filesystem::path& path)
+void Operations::save_scene_to_file(Scene_root& scene_root, const std::filesystem::path& path, const After_save after_save)
 {
     // Save follows the scene's own format (doc/erhe/usd_compatibility_design.md
     // E1, G3): Scene_save_service writes a USDA layer for a USD-backed scene
@@ -4128,9 +4134,14 @@ void Operations::save_scene_to_file(Scene_root& scene_root, const std::filesyste
             .path           = path,
             .job            = Scene_save_job::save_scene,
             .source_binding = source_binding,
-            .on_finished    = [name = scene_root.get_name(), path](const Scene_save_result& result) {
-                if (result.saved) {
-                    log_operations->info("Scene '{}' saved to '{}'", name, erhe::file::to_string(path));
+            .on_finished    = [this, weak_scene_root = scene_root.weak_from_this(), name = scene_root.get_name(), path, after_save](const Scene_save_result& result) {
+                if (!result.saved) {
+                    return; // the service shows why; a scene that was to close stays open
+                }
+                log_operations->info("Scene '{}' saved to '{}'", name, erhe::file::to_string(path));
+                const std::shared_ptr<Scene_root> saved_scene_root = weak_scene_root.lock();
+                if ((after_save == After_save::close) && saved_scene_root) {
+                    static_cast<void>(saved_scene_root->request_close(*m_context.app_message_bus));
                 }
             }
         }
@@ -4159,6 +4170,10 @@ void Operations::on_close_scene(const std::shared_ptr<Scene_root>& scene_root)
         m_save_confirm_scene_root.reset();
         m_save_confirm_imgui_context = nullptr;
     }
+    if (m_close_confirm_scene_root == scene_root) {
+        m_close_confirm_scene_root.reset();
+        m_close_confirm_imgui_context = nullptr;
+    }
     // imgui() re-resolves get_last_selected<Material>() into this strong
     // reference every frame; because the last-selected entry is a weak_ptr,
     // this member is what keeps it lockable - a self-sustaining pin that
@@ -4176,6 +4191,70 @@ void Operations::on_close_scene(const std::shared_ptr<Scene_root>& scene_root)
 
 void Operations::imgui_modal_dialogs()
 {
+    save_confirm_dialog();
+    close_confirm_dialog();
+}
+
+void Operations::close_scene(const std::shared_ptr<Scene_root>& scene_root)
+{
+    if (m_context.operation_stack->has_unsaved_changes(*scene_root)) {
+        m_close_confirm_scene_root    = scene_root;
+        m_close_confirm_imgui_context = nullptr;
+        return;
+    }
+    static_cast<void>(scene_root->request_close(*m_context.app_message_bus));
+}
+
+void Operations::close_confirm_dialog()
+{
+    if (!m_close_confirm_scene_root) {
+        return;
+    }
+    constexpr const char* title = "Save changes before closing?";
+    if (m_close_confirm_imgui_context == nullptr) {
+        m_close_confirm_imgui_context = ImGui::GetCurrentContext();
+        ImGui::OpenPopup(title);
+    } else if (ImGui::GetCurrentContext() != m_close_confirm_imgui_context) {
+        return;
+    }
+    bool answered = true; // also when Escape closed the popup, which is Cancel
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        const bool        is_only_scene = m_context.app_scenes->get_scene_roots().size() == 1;
+        const std::string refusal       = get_prepared_run_refusal(*m_close_confirm_scene_root, "Save");
+        ImGui::Text(is_only_scene ? "The scene '%s' has unsaved changes." : "The scene '%s' may have unsaved changes.", m_close_confirm_scene_root->get_name().c_str());
+        ImGui::TextUnformatted("Undo does not bring back a closed scene.");
+        if (!refusal.empty()) {
+            ImGui::TextUnformatted(refusal.c_str());
+        }
+        ImGui::Separator();
+        ImGui::BeginDisabled(!refusal.empty());
+        const bool save = ImGui::Button("Save");
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        const bool discard = ImGui::Button("Don't Save");
+        ImGui::SameLine();
+        const bool cancel = ImGui::Button("Cancel");
+        if (save) {
+            save_scene(m_close_confirm_scene_root, After_save::close);
+        }
+        if (discard) {
+            static_cast<void>(m_close_confirm_scene_root->request_close(*m_context.app_message_bus));
+        }
+        answered = save || discard || cancel;
+        if (answered) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    if (answered) {
+        m_close_confirm_scene_root.reset();
+        m_close_confirm_imgui_context = nullptr;
+    }
+}
+
+void Operations::save_confirm_dialog()
+{
     if (!m_save_confirm_scene_root) {
         return;
     }
@@ -4192,7 +4271,7 @@ void Operations::imgui_modal_dialogs()
         ImGui::Text("'%s' already exists.", erhe::file::to_string(m_save_confirm_path).c_str());
         ImGui::Separator();
         if (ImGui::Button("Overwrite")) {
-            save_scene_to_file(*m_save_confirm_scene_root, m_save_confirm_path);
+            save_scene_to_file(*m_save_confirm_scene_root, m_save_confirm_path, m_save_confirm_after_save);
             m_save_confirm_scene_root.reset();
             m_save_confirm_imgui_context = nullptr;
             ImGui::CloseCurrentPopup();

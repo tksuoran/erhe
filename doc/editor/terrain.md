@@ -1565,10 +1565,9 @@ replaces; a save writes the whole container beside the user's scene.
   refused or failed store leaves the scene file saved (`saved: true`) and
   logs one error line, "Terrain store of scene '<scene>' <outcome>:
   <reason>; the terrains are not stored", in `logs/log.txt` and the Log
-  window (an open the asset store refuses adds its own line). The editor
-  keeps no "unsaved changes" state for a scene (closing a scene discards
-  its edits without a prompt), so a terrain edit marks nothing beyond its
-  dirty set either.
+  window (an open the asset store refuses adds its own line). A
+  terrain edit marks its dirty set; whether the scene has unsaved changes
+  follows from its undo entry (`doc/editor/operations.md` "Unsaved changes").
 - Save Scene to another path (Save As) writes a complete container there
   carrying the scene's id: a save does not change the scene id, so both
   scene files and both containers carry the same one, and each container

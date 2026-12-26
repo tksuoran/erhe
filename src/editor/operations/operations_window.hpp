@@ -101,6 +101,11 @@ class Separate_selection_operation;
 
 // Obstacles the Add Joint initial-orientation search treats as blocking when
 // looking for a non-intersecting placement.
+enum class After_save : unsigned int {
+    keep_open = 0,
+    close
+};
+
 enum class Add_joint_avoidance : unsigned int {
     joint_pair  = 0, // only the other body being joined
     whole_world = 1  // every other body in the physics world
@@ -369,6 +374,8 @@ public:
     // instance in every scene refreshes); a scene with no source file saves
     // to res/editor/scenes/<scene name>.glb, confirming overwrite.
     void save_scene();
+    // Closes the scene, after a question when it has unsaved changes (imgui_modal_dialogs()).
+    void close_scene(const std::shared_ptr<Scene_root>& scene_root);
     // File > Export (Quest) / Export (PC): an Export of the target scene into its
     // editor asset and the target's prepared asset at the default location
     // (doc/editor/prepared_assets.md). The scene's source binding is unchanged.
@@ -380,7 +387,7 @@ public:
     void build_navigation_mesh();
 #endif
     // Renders pending modal confirmation dialogs (the File > Save glTF (erhe)
-    // overwrite prompt). Called once per frame from App_windows::viewport_menu
+    // overwrite prompt, the question before a scene closes). Called once per frame from App_windows::viewport_menu
     // -- the imgui-host begin callback -- so the modal shows regardless of the
     // Operations window's own visibility.
     void imgui_modal_dialogs();
@@ -399,7 +406,10 @@ public:
 private:
     // Saves the scene as a single erhe-authored glTF file (shared by
     // save_scene and the overwrite-confirmation modal).
-    void save_scene_to_file(Scene_root& scene_root, const std::filesystem::path& path);
+    void save_scene_to_file(Scene_root& scene_root, const std::filesystem::path& path, After_save after_save);
+    void save_scene(const std::shared_ptr<Scene_root>& scene_root, After_save after_save);
+    void save_confirm_dialog();
+    void close_confirm_dialog();
 
     void async_for_selected_nodes_with_mesh(std::function<void(Mesh_operation_parameters&&)> op, bool selection_aware = false);
 
@@ -678,6 +688,11 @@ private:
     std::shared_ptr<Scene_root>    m_save_confirm_scene_root{};
     std::filesystem::path          m_save_confirm_path{};
     ImGuiContext*                  m_save_confirm_imgui_context{nullptr};
+    After_save                     m_save_confirm_after_save{After_save::keep_open};
+
+    // The scene whose close waits for an answer; pinned to one imgui host like the overwrite confirmation.
+    std::shared_ptr<Scene_root>    m_close_confirm_scene_root{};
+    ImGuiContext*                  m_close_confirm_imgui_context{nullptr};
 
     Make_mesh_config m_make_mesh_config{};
     Asset_fetch_source m_bistro_fetch_source        {get_bistro_fetch_source()};

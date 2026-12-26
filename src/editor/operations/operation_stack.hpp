@@ -29,10 +29,12 @@ namespace editor {
 
 class App_context;
 class App_message_bus;
+class Scene_root;
 class Operation;
 class Mcp_server;
 class Operation_stack;
 class Scene_play_message;
+class Scene_root;
 class Selection_tool;
 
 class Undo_command : public erhe::commands::Command
@@ -213,6 +215,14 @@ public:
     // executing -- indefinitely.
     void clear_history();
 
+    // The serial of the newest undo entry: the same position is the same state of the scenes (Saved_point).
+    [[nodiscard]] auto get_position() const -> std::size_t;
+    // Counts the changes of every open scene, since an entry does not say which scenes it changes
+    // (doc/editor/operations.md "Unsaved changes").
+    [[nodiscard]] auto has_unsaved_changes(const Scene_root& scene_root) const -> bool;
+    // A scene that opened or was created is unchanged once the operations queued with it have run.
+    void mark_opened_scene(const std::shared_ptr<Scene_root>& scene_root);
+
     // Exchanges an operation that has executed for the entry to record; null: nothing is recorded (doc/editor/graph_editor.md).
     using Record_hook = std::function<std::shared_ptr<Operation>(const std::shared_ptr<Operation>& operation)>;
     void set_record_hook(Record_hook hook);
@@ -291,6 +301,7 @@ private:
     void run_follow_up();
     void renew_follow_up(); // of an entry whose follow-up went with a cancelled live edit
     void settle();
+    void mark_opened_scenes();
     [[nodiscard]] auto make_entry(const std::shared_ptr<Operation>& operation) const -> std::shared_ptr<Operation>;
 
     App_context&  m_context;
@@ -314,6 +325,8 @@ private:
     std::string                             m_follow_up_cause;           // describes the entry it waits for
     bool                                    m_undo_requested{false};
     bool                                    m_redo_requested{false};
+
+    std::vector<std::weak_ptr<Scene_root>>  m_opened_scenes; // wait for mark_opened_scenes()
 
     Operation_group                         m_group;
     Live_edit                               m_live_edit;

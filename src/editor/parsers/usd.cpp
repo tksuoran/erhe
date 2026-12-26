@@ -4417,6 +4417,7 @@ void finish_scene_save_usd(App_context& context, Usd_scene_save& save)
     if (context.asset_manager != nullptr) {
         context.asset_manager->on_scene_saved(scene_root);
     }
+    scene_root.get_saved_point().mark(context.operation_stack->get_position());
     context.app_message_bus->scene_saved.send_message(Scene_saved_message{.path = path});
     log_parsers->info("save_scene_usd: scene '{}' saved to '{}'", scene_root.get_name(), erhe::file::to_string(path));
 }

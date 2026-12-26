@@ -7,6 +7,7 @@
 #include "editor_log.hpp"
 #include "level/level_kits.hpp"
 #include "operations/operation.hpp"
+#include "operations/saved_point.hpp"
 #include "scene/scene_play.hpp"
 #include "scene/scene_root.hpp"
 #include "scene/scene_save_service.hpp"
@@ -516,6 +517,7 @@ void Operation_stack::update()
         undo_refused_applied();
     }
     if (m_queued.empty() && !m_undo_requested && !m_redo_requested && (m_follow_up == Follow_up::none)) {
+        mark_opened_scenes();
         return;
     }
 
@@ -572,6 +574,37 @@ void Operation_stack::update()
         request_follow_up(follow_up, *operation);
     }
     m_queued.clear();
+}
+
+auto Operation_stack::get_position() const -> std::size_t
+{
+    return m_executed.is_empty() ? Saved_point::empty_history : m_executed.get_newest()->get_serial();
+}
+
+auto Operation_stack::has_unsaved_changes(const Scene_root& scene_root) const -> bool
+{
+    verify_main_thread();
+    return scene_root.get_saved_point().is_changed(get_position());
+}
+
+void Operation_stack::mark_opened_scene(const std::shared_ptr<Scene_root>& scene_root)
+{
+    verify_main_thread();
+    // A redone open brings back a scene with its point: a save may have followed the first open.
+    if (!scene_root->get_saved_point().is_marked()) {
+        m_opened_scenes.push_back(scene_root);
+    }
+}
+
+void Operation_stack::mark_opened_scenes()
+{
+    for (const std::weak_ptr<Scene_root>& entry : m_opened_scenes) {
+        const std::shared_ptr<Scene_root> scene_root = entry.lock();
+        if (scene_root && !scene_root->get_saved_point().is_marked()) {
+            scene_root->get_saved_point().mark(get_position());
+        }
+    }
+    m_opened_scenes.clear();
 }
 
 auto Operation_stack::get_undo_block_reason() const -> const char*
@@ -799,6 +832,11 @@ void Operation_stack::clear_history()
     verify_main_thread();
     ERHE_VERIFY(!m_executing);
 
+    if (m_context.app_scenes != nullptr) {
+        for (const std::shared_ptr<Scene_root>& scene_root : m_context.app_scenes->get_scene_roots()) {
+            scene_root->get_saved_point().on_history_cleared(get_position());
+        }
+    }
     m_executed.clear();
     m_undone.clear();
 }

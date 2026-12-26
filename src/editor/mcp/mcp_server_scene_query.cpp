@@ -1475,7 +1475,8 @@ auto Mcp_server::query_list_scenes(const json& args) -> std::string
             // The file the scene is bound to and the format Save Scene
             // writes it in (doc/erhe/usd_compatibility_design.md E1).
             {"source_format",       c_str(sr->get_source_format())},
-            {"source_path",         sr->get_source_path().string()}
+            {"source_path",         sr->get_source_path().string()},
+            {"unsaved_changes",     m_context.operation_stack->has_unsaved_changes(*sr)}
         });
     }
 

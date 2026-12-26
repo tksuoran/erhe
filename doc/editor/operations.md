@@ -534,6 +534,24 @@ pair as an error. A canvas edit goes through `Imgui_windows::queue()`.
 `set_settle_hook()` sets what brings lazily followed state up to date before
 each entry and after an undo, redo or cancelled live edit. It changes no scene.
 
+## Unsaved changes
+
+`Operation_stack::has_unsaved_changes()` compares the newest undo entry with
+the one at which the scene was last like its file, its `Saved_point`
+(`operations/saved_point.hpp`): a finished save sets it, and an opened or new
+scene gets it once the operations queued with it have run. An undo back to it
+makes the scene unchanged again. A scene close clears the history, so each
+scene that stays keeps whether it was changed.
+
+- An entry does not say which scenes it changes, so an edit in one scene
+  counts for every open one; the question then says "may have".
+- A change without an entry calls `Saved_point::note_change_beyond_history()`
+  (Make External, Make Internal, Copy to Scene).
+- Close in the Scene Hierarchy asks Save / Don't Save / Cancel for a changed
+  scene (`Operations::close_scene()`); after Save the scene closes when the
+  save has succeeded. MCP `close_scene` and the exit of the editor do not ask;
+  MCP `list_scenes` reports `unsaved_changes`.
+
 ## While a scene plays
 
 While any scene plays (`Scene_play`, `doc/editor/physics.md` "Play") the undo
