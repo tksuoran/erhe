@@ -1,6 +1,6 @@
 # Releases: packages of the editor, hextiles and bfxr on GitHub
 
-Status: proposed
+Status: in progress
 
 Extends [../building.md](../building.md) and the "CI" section of [../testing.md](../testing.md). "Steps" says
 what is built. A line marked "unverified" was not checked; "Unverified" at the end says how to check it.
@@ -355,9 +355,7 @@ Each step is one coder. A step is checked with its own checks only; `ctest` and 
 step 12. A step that needs Windows or macOS is built there by a session on that platform, or through a CI run
 that the user starts.
 
-1. CI builds the three programs: `build.yml` does (not run yet); fix what does not compile
-   on Windows and macOS (P15). Check: the build run. This closes the first items of
-   `doc/plans/open_items/bfxr.md` and `network.md` as far as building goes.
+1. Done: `build.yml` builds the three programs on Windows, macOS and Linux.
 2. Done: D12. A package has no test scenes and no models (P4), and bfxr is packed without Footsteppr
    ([../bfxr.md](../bfxr.md) "Footsteppr"), which comes back with a permission: `ERHE_BFXR_FOOTSTEPPR` in the release wrapper.
 3. Done on Linux: directories for hextiles, bfxr, `hextiles_agent`, `example` and `hello_swap` (R1 - R4, R6). Not
@@ -374,15 +372,14 @@ that the user starts.
    ([../erhe/scene_renderer.md](../erhe/scene_renderer.md) "Microfacet BRDFs") from their papers, a grid line coverage of our own
    ([../editor/grid.md](../editor/grid.md) "Line coverage"), the shard noise (P21); the licences of Mango's AES and fast_float are in the table. Left:
    - the shaders are not compiled with Metal or OpenGL (step 9 builds the Metal editor).
-7. Done on Linux: install rules, `scripts/configure_release_linux.sh` and `scripts/package.py` (R7 - R10, R12). Left:
-   - the Windows branch in `cmake/package.cmake` is written, not run (step 9).
+7. Done on Linux: install rules, `scripts/configure_release_linux.sh` and `scripts/package.py` (R7 - R10, R12); on Windows and macOS with step 9.
 8. Done on Linux: `scripts/package_verify.py` with the trace (R13 - R15, "Package test";
    [../building.md](../building.md) "Testing a package"). Left:
    - Windowed checks run under Xvfb: the NVIDIA driver crashes with `SDL_VIDEODRIVER=offscreen`.
 8b. Done on Linux: the fixes of the review of 7 and 8. Left:
    - without `build_release_<platform>/` beside the scripts, a library that only the link closure tells is not missed in the notices.
 9. macOS is done: the wrapper, the bundle, the signature, the symbols and the package test on Apple silicon
-   ([../building.md](../building.md) "Packages of macOS"). Left there: a first start of a downloaded, quarantined package through "Open Anyway" (D4);
+   ([../building.md](../building.md) "Packages of macOS"). Left there:
    an icon, which no program has; the local network question of macOS, which hextiles gets without a text of its own
    (`NSLocalNetworkUsageDescription`).
    Windows packaging: built and tested there ([../building.md](../building.md) "Packages of Windows"). Left: a double click on Windows
@@ -390,20 +387,16 @@ that the user starts.
 10. Built on Linux: [../hextiles_manual.md](../hextiles_manual.md), `scripts/hextiles_manual.py`, the menu item, `manual.html` in the package
     (D13; [../hextiles.md](../hextiles.md) "The manual"). Left:
     - the user reads it;
-    - `release.yml` builds it once on Linux and gives it to the package jobs (`scripts/package.py --manual <file>`);
     - the menu item is not tried on Windows and macOS.
 11. Done: `release.yml` (R16), `scripts/release_check.py`, "Releases" in `doc/building.md`, the changelog
-    rule of `doc/README.md`. Runs by hand on GitHub gave the nine archives, three per platform, each platform with
-    `SHA256SUMS` of its own run. Left:
-    - no run by hand has had all three platforms at once: the tag run is the first that collects nine archives;
+    rule of `doc/README.md`. The run of the tag
+    `v0.1.0` collected the nine archives and made the draft. Left:
     - the Windows and macOS jobs run `package_verify.py` with `--no-device`: the Windows runner has no Vulkan driver, and on
       the macOS runner every run that draws ends with an abort (exit code -6, the reason is in a log that the run does not
-      show). The whole script passed on their archives on real machines; run it again on the archives of the tag run;
+      show). The whole script passed on the archives of `v0.1.0` on real machines; do the same for each release;
     - the Metal backend aborts where it finds no usable device; the Vulkan one ends with a reason and a message box;
     - a job that gets no macOS runner is cancelled after 15 minutes ("The job was not acquired by Runner"): restart it.
-12. Final pass. Done: the review of the release machinery. Left: `ctest` and the whole verify scripts on the commit of
-    the tag; the hands-on row of "Package test" on the three platforms from the archives of a run; then the tag `v0.1.0`
-    on the commit that renames the changelog section, and the user publishes the draft.
+12. Done: `v0.1.0` is published (2026-12-26), after the user tried the draft on Windows, Linux and macOS.
 
 Order: 1 and 2 first. 3 before 4. 5, 6 and 10 touch other files and can run beside 3 and 4 in worktrees. 7
 needs 2 - 6; 8 needs 7; 9 needs 7; 11 needs 8 - 10.
