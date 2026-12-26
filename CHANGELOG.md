@@ -91,6 +91,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::graphics`: `Shader_source_cache` reads a file again when its write time differs from that of the cached text; `erase()` is removed.
 - `erhe_scene_renderer`: `Forward_renderer::prewarm_standard_variants()` and `Shadow_renderer::prewarm_pipelines()` resolve with `Shader_variant_cache::request()` and tag their keys `scene` or `library`, instead of `get()`.
 - `erhe_scene_renderer`: the `ERHE_SHADER_BOOL` / `ERHE_SHADER_INT` entries are `X(NAME, CLASS)` / `X(NAME, CLASS, VALUE_COUNT)`, and `Shader_key::get_defines()` also emits the `ERHE_HAS_` / `ERHE_IS_` / `ERHE_VALUE_` forms of every axis.
 - `erhe_scene_renderer`: the constructors of `Gpu_cull_classifier`, `Overdraw_counter` and `Light_cluster_gpu_binner` take an `erhe::task::Parallel_batch&`; their programs and compute pipelines build in it, and the object is usable after the batch's run. `erhe_scene_renderer` links `erhe::task` publicly.

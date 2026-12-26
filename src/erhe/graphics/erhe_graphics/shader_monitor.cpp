@@ -1,5 +1,4 @@
 #include "erhe_graphics/shader_monitor.hpp"
-#include "erhe_graphics/shader_source_cache.hpp"
 
 #if defined(ERHE_GRAPHICS_API_OPENGL)
 # include "erhe_graphics/gl/gl_device.hpp"
@@ -257,14 +256,6 @@ void Shader_monitor::update_once_per_frame()
 
     std::vector<uint64_t> changed_watch_ids; // allocates only when a watched file changed
     std::unique_lock<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
-
-    // Every changed file leaves the source cache before any stages are
-    // rebuilt: a rebuild reads all of its sources, changed or not.
-    if (m_device != nullptr) {
-        for (const File* f : m_reload_list) {
-            m_device->get_shader_source_cache().erase(f->path);
-        }
-    }
 
     bool any_reloaded = false;
     for (auto* f : m_reload_list) {

@@ -14,9 +14,8 @@ namespace erhe::graphics {
 // Owned by the Device; shader stages are built on worker threads, so every
 // access takes the mutex.
 //
-// A cached text stays valid until the file changes on disk: Shader_monitor
-// erases the entry of a changed file before it rebuilds the stages that use
-// it, which is the only place shader sources are re-read at run time.
+// A cached text is used while the file keeps the write time it was read at,
+// so a file edited before the Shader_monitor watches it is read again.
 class Shader_source_cache
 {
 public:
@@ -28,11 +27,16 @@ public:
     // when the path is not an existing, non-empty regular file.
     [[nodiscard]] auto find_or_read(const std::filesystem::path& path) -> std::optional<std::string>;
 
-    void erase(const std::filesystem::path& path);
-
 private:
-    std::mutex                                   m_mutex;
-    std::map<std::filesystem::path, std::string> m_sources;
+    class Entry
+    {
+    public:
+        std::string                     text;
+        std::filesystem::file_time_type write_time;
+    };
+
+    std::mutex                             m_mutex;
+    std::map<std::filesystem::path, Entry> m_sources;
 };
 
 } // namespace erhe::graphics
