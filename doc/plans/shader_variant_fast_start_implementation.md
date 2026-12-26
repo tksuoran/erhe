@@ -72,11 +72,18 @@ its fetches, and measures M1 part two (D21.3). Verify, for each:
 (`Layer_height_blend_gpu_test.*` for step 18), and the bench table. Model:
 opus.
 
-14. **Environment axes.** D5.3 - D5.5 (the light block words), D4.7: the
-    light counts, `LIGHT_SHADING_CLUSTERED`, shadow filter, bias,
-    technique and depth bits, `USE_SHADOW_TINT`, `USE_DDGI`,
-    `USE_LIGHTMAP`, `SOLID_WIREFRAME`. Also verify: `shadow_verify.py`
-    groups of the changed filter and technique values.
+14a. **Singleton generic keys build specialized.** Step 14 measured
+    Bistro cold on `generic_then_specialized` at 5.05 s against 4.32 s on
+    `specialized_only`: its 19 generic keys cover 20 specialized keys, so
+    the walk builds a generic shader and then its one specialized variant
+    (40 pipelines against 29). The need walk counts the specialized keys
+    of each generic key; a generic key that covers one resolves its key on
+    the specialized path at init, as `specialized_only` does, and is not
+    built. Keys first needed after the walk resolve as before. Verify:
+    `Shader_variant_paths.*` with a singleton case; the bench table
+    (Release, default scene and Bistro, cold and warm, 5 runs) shows
+    Bistro cold on `generic_then_specialized` no slower than
+    `specialized_only`. Model: opus.
 15. **Primitive data path and material model axes.** D5.1, D5.2 (the
     primitive record words, the flat varying); `BXDF_MODEL`, the blending
     mode within the color pass kind (it stays compile-time where it
