@@ -2266,6 +2266,7 @@ erhe_install_program(${_target}
         res/shaders
     EXCLUDE
         res/fonts/materialdesignicons.css # for GenerateIconFontCppHeaders.py
+    MANUAL
 )
 
 if (MSVC)

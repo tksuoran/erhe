@@ -1548,7 +1548,7 @@ checks and converts the text of any program's manual) makes it in about half a m
 `build/hextiles_manual/manual.html`. It needs pandoc and Pillow. It plays five short games with the script steps below and takes the
 pictures from them, with `ERHE_DETERMINISTIC_CLOCK=1`, a held animation, and fixed seeds, start times and addresses: the same program and text make the same bytes on the
 same machine. Pandoc converts the text, since it knows the Markdown of GitHub with its tables and heading links, makes the
-table of contents, and only one machine needs it: the others get the finished file (`scripts/package.py --manual`).
+table of contents, and only one machine needs it: the others get the finished file (`scripts/package.py --manual hextiles=<file>`).
 
 What the source of the manual may hold, and what the script checks:
 

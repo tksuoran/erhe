@@ -224,9 +224,17 @@ Each step ends with its own checks only; the whole suites run in step 8.
    and macOS, the Fetch buttons.
 5. Done: the three `README.txt` (E4). Step 6 installs them (`DESTINATION "."` beside the licence) and adds them to
    `PACKAGE_SOURCES` of `scripts/package.py`.
-6. Package and package test (E15, E16). Check on Linux: `scripts/package.py` for the editor and hextiles, then
-   `scripts/package_verify.py` on the archives, with `doc/manual.html` and `README.txt` in both and each manual of
-   its own program.
+6. In work: the packages hold `README.txt` and the manuals (E15, E16). Written: `--manual <program>=<file>` and
+   `--no-manual <program>` of `scripts/package.py`, `--no-manual` of `package_verify.py`, the install rules,
+   [../building.md](../building.md). The manual script passes with a Release editor. The release workflow passes
+   `--no-manual editor`, which step 7 removes. Left:
+   - no whole run of `package.py` and `package_verify.py` has ended yet: the archives must list `doc/manual.html` and
+     `README.txt`, and `package_verify.py` must pass;
+   - `add_manual()` failed once with "File exists" on `package_source/doc/editor`; the cause is not known;
+   - `editor_manual.py`, step "change the hotbar" (exchange, empty, drag a brush): its last form was not played yet;
+   - two editors run at once, with 1.2 - 1.5 GB of GPU memory each: beside other GPU work a run ends with
+     `VK_ERROR_OUT_OF_DEVICE_MEMORY` in the log of an editor, which is no fault of the text;
+   - not tried on Windows and macOS (step 8).
 7. Workflow (E17, E18) and the texts that point to the manual: `Readme.md`, the editor's line of the release text in
    `CHANGELOG.md` "Programs", [../building.md](../building.md) "Releases",
    [../editor/editor.md](../editor/editor.md) "The manual" (what E1 - E14 state, in the present tense),

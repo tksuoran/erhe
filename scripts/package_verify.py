@@ -9,6 +9,7 @@ with strace: a file of the package that was looked for and is not there fails un
 it, and an installed file that no run opened fails unless scripts/package_unopened.txt names it. The licence files are
 compared with those of the repository, so the scripts have to be of the commit of the package.
 
+--no-manual <program>  the archive was made with package.py --no-manual: it is to have no doc/manual.html
 --jobs <n>  runs side by side, of all archives together (default: a quarter of the threads); one editor runs at a time
 --keep      leaves the temporary directory, with the logs, the traces and the screenshots
 --no-trace  tests without the trace, on Linux without strace too
@@ -54,6 +55,9 @@ UNOPENED_LIST  = os.path.join(SCRIPTS, "package_unopened.txt")
 RUN_TIMEOUT_S  = 1800 # of one run on few cores with software rendering, under strace
 CALL_TIMEOUT_S = 120
 TRACE_END_TIMEOUT_S = 30
+
+# The programs whose package has a manual
+MANUAL_PROGRAMS = ["editor", "hextiles"]
 
 # Synths of bfxr that the release wrappers leave out (doc/bfxr.md "Footsteppr")
 BFXR_ABSENT_SYNTHS = ["Footsteppr"]
@@ -388,7 +392,7 @@ children = Children()
 
 
 class Package:
-    def __init__(self, archive, root, index, is_traced):
+    def __init__(self, archive, root, index, is_traced, no_manual=()):
         name = os.path.basename(archive)
         match = re.match(r"(editor|hextiles|bfxr)-(.+)-(linux|macos|windows)-[^-]+\.(tar\.gz|zip)$", name)
         if not match:
@@ -396,6 +400,7 @@ class Package:
         self.archive = archive
         self.program, self.version, self.platform = match.group(1), match.group(2), match.group(3)
         self.is_traced = is_traced
+        self.is_manual_left_out = self.program in no_manual
         self.test_root = root
         self.root = os.path.join(root, str(index))
         unpack_directory = os.path.join(self.root, "p\u00e4ck \u00e4ge \u65e5") # a space and characters outside ASCII
@@ -587,7 +592,8 @@ def check_files_and_start(package):
             report.check(file.read().strip() == text.strip(), "erhe_package.txt holds that line")
     else:
         report.check(False, "erhe_package.txt is there")
-    if package.program == "hextiles":
+    check_readme(package, report)
+    if package.program in MANUAL_PROGRAMS:
         check_manual(package, report)
     commit = re.search(r"\((.+)\)", text)
     check_licenses(package, report, commit.group(1) if commit else "")
@@ -610,14 +616,28 @@ def check_bundle(package, report):
     report.check(information.get("CFBundleShortVersionString") == package.version, f"and the version {information.get('CFBundleShortVersionString')}")
 
 
+def check_readme(package, report):
+    path = os.path.join(package.directory, "README.txt")
+    if not os.path.isfile(path):
+        report.check(False, "README.txt is in the top directory")
+        return
+    with open(path, encoding="utf-8") as file:
+        first_line = file.readline().strip()
+    report.check(re.match(rf"(erhe )?{package.program}\b", first_line) is not None, f"README.txt names {package.program}: {first_line!r}")
+
+
 def check_manual(package, report):
     path = os.path.join(package.resources, "doc", "manual.html")
+    if package.is_manual_left_out:
+        report.check(not os.path.exists(path), f"there is no doc/manual.html (--no-manual {package.program})")
+        return
     if not os.path.isfile(path):
         report.check(False, "doc/manual.html is there")
         return
     with open(path, encoding="utf-8") as file:
-        made_with = re.search(r'<meta name="generator" content="hextiles ([^"]+)">', file.read())
-    report.check(made_with is not None and made_with[1] == package.version, f"manual.html is that of hextiles {made_with[1] if made_with else 'of no version'}")
+        made_with = re.search(r'<meta name="generator" content="([^" ]+) ([^"]+)">', file.read())
+    report.check(made_with is not None and made_with[1] == package.program and made_with[2] == package.version,
+                 f"manual.html is that of {f'{made_with[1]} {made_with[2]}' if made_with else 'no program'}")
 
 
 def check_licenses(package, report, commit):
@@ -1015,6 +1035,7 @@ def check_after_the_runs(package, optional, unopened):
     for path in unused:
         report.check(False, f"installed and not opened: {path}")
     stale = [pattern for who, pattern, _ in unopened if who in ("*", package.program)
+             and not (package.is_manual_left_out and pattern == "doc/manual.html")
              and not any(fnmatch.fnmatchcase(path, pattern) and path not in trace.opened for path in regular)]
     report.check(not stale, f"every line of {os.path.basename(UNOPENED_LIST)} covers a file that is not opened" + (f", not {', '.join(stale)}" if stale else ""))
     return report
@@ -1069,10 +1090,10 @@ def check_editors(packages, runs, optional, unopened):
             run_check(check, package)
 
 
-def check_packages(pool, archives, root, is_traced, runs):
+def check_packages(pool, archives, root, is_traced, runs, no_manual=()):
     """Every run of every package is a task of the pool, but for the editors, which are one; runs is RUNS or a part of it."""
     optional, unopened = read_list(OPTIONAL_LIST), read_list(UNOPENED_LIST)
-    unpacking = [pool.submit(Package, os.path.abspath(archive), root, index, is_traced) for index, archive in enumerate(archives)]
+    unpacking = [pool.submit(Package, os.path.abspath(archive), root, index, is_traced, no_manual) for index, archive in enumerate(archives)]
     finish(unpacking)
     packages = [future.result() for future in unpacking]
 
@@ -1119,6 +1140,8 @@ def main():
     parser.add_argument("--keep", action="store_true", help="leave the temporary directory")
     parser.add_argument("--no-trace", action="store_true", help="test without strace")
     parser.add_argument("--no-device", action="store_true", help="leave out the runs that draw")
+    parser.add_argument("--no-manual", action="append", default=[], choices=MANUAL_PROGRAMS,
+                        help="the archive of this program was made with package.py --no-manual; once per program")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs is 1 or more")
@@ -1153,7 +1176,7 @@ def main():
     os.mkdir(root, 0o700)
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs)
     try:
-        check_packages(pool, args.archives, root, is_traced, {program: [] for program in RUNS} if args.no_device else RUNS)
+        check_packages(pool, args.archives, root, is_traced, {program: [] for program in RUNS} if args.no_device else RUNS, args.no_manual)
         for failure in Report.failures:
             print(f"FAIL {failure}")
         print(f"{Report.check_count - len(Report.failures)} of {Report.check_count} checks passed in {time.monotonic() - started:.0f} s with {args.jobs} jobs", flush=True)

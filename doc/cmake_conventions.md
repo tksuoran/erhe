@@ -101,6 +101,7 @@ what a package of the program holds ([building.md](building.md) "Release package
   that the linker left out since nothing of it is used (`--as-needed`, the default of the GCC of Ubuntu). On Windows the DLLs of
   the C runtime that the program needs are installed too, in a build with `ERHE_PACKAGE_BUILD`. Another imported library, one of the system or one that is opened by name at
   run time is not.
+- **The texts** are `src/<program>/README.txt`, which every package has in its top directory, and, with `MANUAL`, `doc/manual.html`.
 - Only a committed file gets into a package, since `scripts/package.py` takes them from the commit.
 
 ## Dependencies
