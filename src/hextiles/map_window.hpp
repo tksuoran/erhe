@@ -181,6 +181,11 @@ enum class Map_pointer : unsigned int {
     fingers // the map takes the fingers on it, as gestures (doc/hextiles.md "The map under fingers")
 };
 
+enum class Tap_use : unsigned int {
+    none = 0,
+    taken
+};
+
 // The card of a long press: the hex, and the place of the card in the window of the application
 class Map_card
 {
@@ -197,7 +202,7 @@ public:
     using Click_handler   = std::function<void(Tile_coordinate position, erhe::window::Mouse_button button)>;
     using Hover_handler   = std::function<void(std::optional<Tile_coordinate> position)>;  // when the hex under the pointer changes
     using Shift_handler   = std::function<void(Shift_key shift_key)>; // when the key changes while no text is entered; released when the window is hidden
-    using Tap_handler     = std::function<void(Tile_coordinate position)>; // a finger selects the hex
+    using Tap_handler     = std::function<auto(Tile_coordinate position, int tap_count) -> Tap_use>; // of a finger; 2 is the second tap of a double tap
     using Card_handler    = std::function<void(Tile_coordinate position)>; // draws the ImGui content of the card of a hex
 
     Map_window(
@@ -242,7 +247,7 @@ public:
     void set_click_handler  (Click_handler handler);
     void set_hover_handler  (Hover_handler handler);
     void set_shift_handler  (Shift_handler handler);
-    void set_tap_handler    (Tap_handler handler);
+    void set_tap_handler    (Tap_handler handler); // a double tap zooms unless its second tap is taken
     void set_card_handler   (Card_handler handler); // without one a long press does nothing
 
     // Of the fingers that ImGui left to the application

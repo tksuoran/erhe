@@ -88,6 +88,7 @@ private:
     void update_markers    ();
     void add_range_markers ();
     void add_demolition_markers(); // rule R25, while Shift aims a unit that demolishes
+    void add_aim_markers   (); // the target of an order that waits for its second tap
     void add_fuel_markers  ();
     void add_move_markers  ();
     void update_fuel_range ();

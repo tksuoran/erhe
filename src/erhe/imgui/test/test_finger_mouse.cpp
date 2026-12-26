@@ -65,6 +65,9 @@ protected:
         ImGui::SetCursorPos(ImVec2{20.0f, 20.0f});
         m_click_count += ImGui::Button("Button", ImVec2{100.0f, 40.0f}) ? 1 : 0;
         m_is_hovered   = ImGui::IsItemHovered();
+        if (m_takes_long_press) {
+            erhe::imgui::set_item_takes_long_press();
+        }
         ImGui::SetCursorPos(ImVec2{20.0f, 80.0f});
         ImGui::SetNextItemWidth(100.0f);
         ImGui::SliderFloat("##slider", &m_slider_value, 0.0f, 1.0f);
@@ -123,6 +126,7 @@ protected:
     float                  m_slider_value{0.0f};
     bool                   m_is_hovered  {false};
     bool                   m_open_popup  {false};
+    bool                   m_takes_long_press{false};
 };
 
 TEST_F(Finger_mouse_test, tap_within_one_frame_clicks_and_leaves_no_hover)
@@ -458,7 +462,7 @@ TEST_F(Finger_scroll_test, nested_window_scrolls_first_and_passes_on_at_its_end)
     expect_nothing_is_left();
 }
 
-TEST_F(Finger_scroll_test, rested_finger_is_the_items_and_does_not_click)
+TEST_F(Finger_scroll_test, rested_finger_is_the_items_and_clicks_when_lifted)
 {
     frames(2);
     send(1, Finger_phase::down, list_slider_position);
@@ -473,17 +477,18 @@ TEST_F(Finger_scroll_test, rested_finger_is_the_items_and_does_not_click)
     frames(40);
     send(1, Finger_phase::up, list_button_position);
     frames(4);
-    EXPECT_EQ(m_list_click_count, 0);
+    EXPECT_EQ(m_list_click_count, 1);
     expect_nothing_is_left();
 }
 
-TEST_F(Finger_mouse_test, long_press_does_not_click_and_leaves_a_slider)
+TEST_F(Finger_mouse_test, long_press_clicks_when_the_finger_is_lifted_and_leaves_a_slider)
 {
     send(1, Finger_phase::down, button_position);
     frames(40);
+    EXPECT_EQ(m_click_count, 0);
     send(1, Finger_phase::up, button_position);
     frames(4);
-    EXPECT_EQ(m_click_count, 0);
+    EXPECT_EQ(m_click_count, 1);
     expect_nothing_is_left();
 
     send(1, Finger_phase::down, slider_position);
@@ -493,6 +498,24 @@ TEST_F(Finger_mouse_test, long_press_does_not_click_and_leaves_a_slider)
     send(1, Finger_phase::up, slider_position);
     frames(4);
     EXPECT_EQ(m_slider_value, value);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_mouse_test, an_item_with_a_long_press_of_its_own_is_not_clicked_by_one)
+{
+    m_takes_long_press = true;
+    send(1, Finger_phase::down, button_position);
+    frames(40);
+    EXPECT_NE(m_context->ActiveId, 0u);
+    send(1, Finger_phase::up, button_position);
+    frames(4);
+    EXPECT_EQ(m_click_count, 0);
+    expect_nothing_is_left();
+
+    send(1, Finger_phase::down, button_position);
+    send(1, Finger_phase::up,   button_position);
+    frames(4);
+    EXPECT_EQ(m_click_count, 1);
     expect_nothing_is_left();
 }
 

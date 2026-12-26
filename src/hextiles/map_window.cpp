@@ -398,24 +398,22 @@ void Map_window::on_gesture(const erhe::window::Gesture& gesture)
     }
 }
 
-// The first tap of a double tap has selected already, so the second one zooms only and a stack does not cycle
+// The first tap of a double tap has selected already, so the second one only zooms, or it is that on the target of an order
 void Map_window::on_tap(const erhe::window::Gesture& gesture)
 {
     const glm::vec2 position = to_content(gesture.position);
     if (!is_in_content(position)) {
         return;
     }
-    if (gesture.tap_count == 2) {
-        const float first_zoom = get_touch_first_zoom(m_context_window.get_scale_factor());
-        m_projection.zoom_at(get_double_tap_zoom(m_projection.get_zoom(), first_zoom), position);
-        return;
-    }
-    if (m_card.has_value()) {
+    if ((gesture.tap_count == 1) && m_card.has_value()) {
         close_card();
         return;
     }
-    if (m_tap_handler) {
-        m_tap_handler(pixel_to_tile(Pixel_coordinate{static_cast<pixel_t>(position.x), static_cast<pixel_t>(position.y)}));
+    const Tile_coordinate tile = pixel_to_tile(Pixel_coordinate{static_cast<pixel_t>(position.x), static_cast<pixel_t>(position.y)});
+    const Tap_use         use  = m_tap_handler ? m_tap_handler(tile, gesture.tap_count) : Tap_use::none;
+    if ((gesture.tap_count == 2) && (use == Tap_use::none)) {
+        const float first_zoom = get_touch_first_zoom(m_context_window.get_scale_factor());
+        m_projection.zoom_at(get_double_tap_zoom(m_projection.get_zoom(), first_zoom), position);
     }
 }
 

@@ -6,6 +6,7 @@
 #include "game_rules.hpp"
 #include "known_state.hpp"
 #include "map_view_source.hpp"
+#include "order_aim.hpp"
 #include "path_search.hpp"
 #include "player_view.hpp"
 #include "protocol.hpp"
@@ -95,15 +96,28 @@ public:
     void build_with_selected   (Building building); // rule R17; a refusal is the message
     void begin_demolition_selected(); // rule R25: the next demolish_at() names the hex; again: the own hex. A refusal is the message
     void demolish_at           (Tile_coordinate target); // ends the aim; a refusal is the message
-    void cancel_demolition     ();
     [[nodiscard]] auto is_aiming_demolition() const -> bool;
     void demolish_with_selected(Tile_coordinate target); // Shift and a right click (rule R25); a refusal is the message
     [[nodiscard]] auto is_shift_demolition() const -> bool; // the any_hex aim demolishes with the selected unit, which can not fire
     void skip_selected         ();
     void toggle_sentry_selected();
     void cancel_selected_orders();
-    [[nodiscard]] auto loses_way_back(Tile_coordinate target) -> bool; // order_selected() would take the selected unit beyond the fuel to come back
+    // order_selected(), or with go_to go_to_selected(), would take the selected unit beyond the fuel to come back
+    [[nodiscard]] auto loses_way_back(Tile_coordinate target, Order_mode mode = Order_mode::none) -> bool;
+    void go_to_selected(Tile_coordinate target); // a move-to, also to a neighbor hex; a refusal is the message
     void order_way_back(); // a move-to of the selected unit to the nearest own city or carrier with room; a refusal is the message
+
+    // The one order of the selected unit that waits for its target or for its second tap (doc/hextiles.md "Orders by touch").
+    // A command, another selection and the end of the turn drop it.
+    void arm_order    (Order_mode mode); // not attack; waits for aim_at(). A refusal is the message
+    void aim_at       (Tile_coordinate target); // of the armed order: makes the preview
+    void aim_attack   (Tile_coordinate target); // of a neighbor hex, with its preview
+    void cancel_aim   ();
+    void show_message (const std::string& message); // why something did not happen
+    [[nodiscard]] auto check_order   (Order_mode mode) -> Command_result; // whether arm_order() arms it
+    [[nodiscard]] auto get_aim       () const -> const Order_aim&;
+    [[nodiscard]] auto get_preview   () const -> const Order_preview*; // of the target of the aim; nullptr without one
+    [[nodiscard]] auto find_direction_state(direction_t direction) -> Direction_state; // of the selected unit; makes the odds of an attack
 
     // Other commands
     void load          (unit_id_t carrier, unit_id_t unit);
@@ -158,8 +172,8 @@ public:
     [[nodiscard]] auto get_attack_odds    () const -> const Attack_odds*;
     [[nodiscard]] auto get_pointed_odds   () const -> const Attack_odds*; // the same, when the pointer is on that hex
     [[nodiscard]] auto get_terrain_odds   () const -> const Terrain_odds*; // of the pointed hex, while the player aims at any hex; nullptr when none
-    [[nodiscard]] auto get_demolition_preview() const -> const Demolition_preview*; // of the pointed hex, while is_shift_demolition(); nullptr when none
-    [[nodiscard]] auto get_demolition_hexes() const -> std::span<const Tile_coordinate>; // the own hex and neighbors it can demolish now, while is_shift_demolition()
+    [[nodiscard]] auto get_demolition_preview() const -> const Demolition_preview*; // of the pointed hex, while is_shift_demolition() or an armed demolition; nullptr when none
+    [[nodiscard]] auto get_demolition_hexes() const -> std::span<const Tile_coordinate>; // the own hex and neighbors it can demolish now, while is_shift_demolition() or an armed demolition
 
     // What the rules say to a command now; without a connection nobody has the turn
     [[nodiscard]] auto check(const Game_command& command) -> Command_result;
@@ -169,9 +183,11 @@ private:
     void record_view  (const Player_view& view); // after m_step and m_view_reports, before the turn is taken over
     void on_result    (uint32_t request, Command_result result);
     void go           (const Unit& unit, Tile_coordinate target);
+    [[nodiscard]] auto check_step            (const Unit& unit, Tile_coordinate target) -> Command_result; // of go()
     [[nodiscard]] auto has_no_room           (const Unit& unit, Tile_coordinate target) -> bool; // an own unit there or a full own city
     [[nodiscard]] auto select_unit_in_the_way(const Unit& unit, Tile_coordinate target) -> bool; // true when it did
     void take_steps   ();
+    [[nodiscard]] auto find_move_to_path(const Unit& unit, Tile_coordinate target, std::vector<Tile_coordinate>& out_path) const -> Path_result; // of order_move_to()
     void set_selection(std::optional<Tile_coordinate> position, unit_id_t unit);
     void update_hints (); // what depends on the selection, the view and the orders
     void update_odds  (); // when the pointed hex, the selection or the view changes
@@ -179,7 +195,12 @@ private:
     void update_move_fuel_risk(const Unit& unit);
     void update_fire_range(const Unit& unit);
     void update_demolition_hexes(const Unit& unit);
-    void update_demolition_preview(const Unit& unit, Tile_coordinate target);
+    [[nodiscard]] auto make_demolition_preview(const Unit& unit, Tile_coordinate target, Demolition_preview& out_preview) -> bool; // false for a hex that is not explored
+    void drop_aim      (); // with its message
+    void check_aim     (); // drops one that is over
+    void update_preview(const Unit& unit);
+    [[nodiscard]] auto find_carrier   (const Unit& unit, Tile_coordinate position) -> unit_id_t; // that can load the unit now, or no_unit_id
+    [[nodiscard]] auto aims_at_any_hex() const -> bool; // Shift, or an armed shot
     void demolish(const Unit& unit, Tile_coordinate target); // a refusal is the message
     [[nodiscard]] auto wants_demolition(const Unit& unit) const -> bool;
     [[nodiscard]] auto has_visible_enemy(Tile_coordinate position) const -> bool;
@@ -210,7 +231,9 @@ private:
     std::string                            m_message;
     std::optional<Tile_coordinate>         m_selected_hex;
     unit_id_t                              m_selected_unit{no_unit_id};
-    unit_id_t                              m_demolition_unit{no_unit_id}; // aims at the hex to demolish
+    Order_aim                              m_aim;
+    Order_preview                          m_preview; // of the target of the aim
+    Attack_odds                            m_step_odds; // scratch, of the preview and of find_direction_state()
     std::array<Neighbor_hex, direction_count> m_neighbors;
     std::size_t                            m_neighbor_count{0};
     std::vector<Tile_coordinate>           m_path;

@@ -88,7 +88,11 @@ void Menu_window::go_back()
         page->go_back();
         return;
     }
-    m_map_window.close_card();
+    if (m_map_window.get_card().has_value()) {
+        m_map_window.close_card();
+        return;
+    }
+    m_game.get_control().cancel_aim();
 }
 
 void Menu_window::show_menu()

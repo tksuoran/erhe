@@ -502,7 +502,7 @@ TEST_F(Fire_control_test, a_demolition_aims_at_the_hex_that_is_clicked)
     control.begin_demolition_selected();
     EXPECT_TRUE(control.is_aiming_demolition());
     EXPECT_FALSE(control.get_message().empty());
-    control.cancel_demolition();
+    control.cancel_aim();
     EXPECT_FALSE(control.is_aiming_demolition());
     EXPECT_EQ(session->commands.size(), command_count);
 
@@ -682,6 +682,205 @@ TEST_F(Fire_control_test, the_odds_are_those_of_a_shot_in_range_and_of_an_attack
     session->report();
     ASSERT_NE(control.get_pointed_odds(), nullptr);
     EXPECT_EQ(control.get_pointed_odds()->duel.kind, Attack_kind::close);
+}
+
+// What a tap on a direction button does (doc/hextiles.md "Orders by touch")
+class Order_aim_test : public Fire_control_test
+{
+protected:
+    [[nodiscard]] auto get_direction(const Tile_coordinate from, const Tile_coordinate to) const -> direction_t
+    {
+        for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+            if (state.map.neighbor(from, direction) == to) {
+                return direction;
+            }
+        }
+        ADD_FAILURE() << "not a neighbor";
+        return direction_north;
+    }
+
+    auto select_new_unit(const unit_t type, const Tile_coordinate position) -> unit_id_t
+    {
+        const unit_id_t unit = add(0, type, position);
+        session->report();
+        control.select_unit(unit);
+        return unit;
+    }
+
+    static constexpr unit_t    engineers_type{5};
+    static constexpr terrain_t deep_water    {4};
+};
+
+TEST_F(Order_aim_test, a_direction_moves_attacks_or_tells_why_not)
+{
+    const Tile_coordinate south  = state.map.neighbor(target, direction_south);
+    const unit_id_t       panzer = select_new_unit(heavy_panzer, south);
+    const Direction_state attack = control.find_direction_state(direction_north);
+    EXPECT_EQ(attack.use,      Direction_use::attack);
+    EXPECT_EQ(attack.position, target);
+    EXPECT_GT(attack.win + attack.lose, 0.0);
+    EXPECT_LE(attack.win + attack.lose, 2.0);
+    const Direction_state move = control.find_direction_state(direction_south);
+    EXPECT_EQ(move.use,  Direction_use::move);
+    EXPECT_EQ(move.risk, Step_risk::none);
+    for (const Neighbor_hex& neighbor : control.get_neighbors()) { // the same as the marks on the map
+        const Direction_use use = control.find_direction_state(get_direction(south, neighbor.position)).use;
+        EXPECT_EQ(use, (neighbor.use == Neighbor_use::attack) ? Direction_use::attack : Direction_use::move);
+    }
+
+    state.parameters.protection_turn_count = state.turn;
+    session->report();
+    EXPECT_EQ(control.find_direction_state(direction_north).use, Direction_use::blocked);
+    EXPECT_STREQ(control.find_direction_state(direction_north).reason, c_str(Command_result::protection_in_force));
+    EXPECT_EQ(control.find_direction_state(direction_south).use, Direction_use::move);
+
+    state.find_unit(panzer)->move_points = 0;
+    session->report();
+    EXPECT_EQ(control.find_direction_state(direction_south).use, Direction_use::blocked);
+    EXPECT_STREQ(control.find_direction_state(direction_south).reason, c_str(Command_result::not_enough_move_points));
+
+    state.current_player = 1;
+    session->report();
+    EXPECT_STREQ(control.find_direction_state(direction_south).reason, c_str(Command_result::not_current_player));
+}
+
+TEST_F(Order_aim_test, a_direction_loads_into_a_carrier_on_water_and_unloads_from_it)
+{
+    constexpr unit_t      transport_type = 21;
+    const Tile_coordinate shore{15, 5};
+    const Tile_coordinate sea = state.map.neighbor(shore, direction_south);
+    set_terrain(sea, deep_water);
+    const unit_id_t ship = add(0, transport_type, sea);
+    const unit_id_t unit = select_new_unit(infantry_unit_type, shore);
+    const Direction_state load_state = control.find_direction_state(direction_south);
+    EXPECT_EQ(load_state.use,     Direction_use::load);
+    EXPECT_EQ(load_state.carrier, ship);
+    control.load(load_state.carrier, unit);
+    session->answer();
+    ASSERT_EQ(state.find_unit(unit)->carrier, ship);
+    EXPECT_EQ(control.find_direction_state(direction_north).use, Direction_use::unload);
+
+    EXPECT_EQ(control.check_order(Order_mode::go_to), Command_result::unit_is_carried);
+    control.arm_order(Order_mode::unload);
+    control.aim_at(shore);
+    ASSERT_NE(control.get_preview(), nullptr);
+    EXPECT_TRUE(control.get_preview()->is_possible);
+    control.order_selected(shore);
+    EXPECT_TRUE(session->commands.back() == Game_command{(Unload_command{.unit = unit, .target = shore})});
+    session->answer();
+    EXPECT_EQ(control.get_aim().mode, Order_mode::none);
+    EXPECT_EQ(control.check_order(Order_mode::unload), Command_result::unit_not_carried);
+}
+
+TEST_F(Order_aim_test, an_armed_order_is_dropped_by_everything_else)
+{
+    const std::size_t command_count = session->commands.size();
+    const auto arm = [this]() -> void {
+        control.select_unit(gun);
+        control.arm_order(Order_mode::go_to);
+        ASSERT_EQ(control.get_aim().mode, Order_mode::go_to);
+        ASSERT_EQ(control.get_preview(), nullptr);
+    };
+    arm();
+    control.cancel_aim();
+    EXPECT_EQ(control.get_aim().mode, Order_mode::none);
+    arm();
+    control.select_hex({0, 0});
+    EXPECT_EQ(control.get_aim().mode, Order_mode::none);
+    arm();
+    session->report(); // what happens elsewhere keeps it
+    EXPECT_EQ(control.get_aim().mode, Order_mode::go_to);
+    state.current_player = 1;
+    session->report();
+    EXPECT_EQ(control.get_aim().mode, Order_mode::none);
+    control.arm_order(Order_mode::go_to);
+    EXPECT_EQ(control.get_aim().mode, Order_mode::none);
+    EXPECT_EQ(control.get_message(), c_str(Command_result::not_current_player));
+    state.current_player = 0;
+    session->report();
+    EXPECT_EQ(session->commands.size(), command_count);
+    arm();
+    control.toggle_mode_selected(); // any command, also one that is refused
+    EXPECT_EQ(control.get_aim().mode, Order_mode::none);
+}
+
+TEST_F(Order_aim_test, the_way_of_go_to_is_shown_before_it_is_ordered)
+{
+    const Tile_coordinate near_hex = state.map.neighbor(home, direction_south);
+    control.arm_order(Order_mode::go_to);
+    control.aim_at(target);
+    ASSERT_NE(control.get_preview(), nullptr);
+    EXPECT_FALSE(control.get_preview()->is_possible);
+    EXPECT_EQ(control.get_preview()->title, c_str(Path_result::enemy_in_target));
+    EXPECT_TRUE(control.get_move_to_path().empty());
+    control.aim_at(near_hex);
+    EXPECT_TRUE(control.get_preview()->is_possible) << control.get_preview()->title;
+    ASSERT_EQ(control.get_move_to_path().size(), 1u);
+    EXPECT_EQ(control.get_move_to_path().front(), near_hex);
+    EXPECT_FALSE(control.get_orders().get_move_to(gun).has_value());
+    EXPECT_TRUE(session->commands.empty());
+
+    state.find_unit(gun)->move_points = 0; // a step would be refused: the unit waits for the next turn
+    session->report();
+    EXPECT_NE(control.get_preview()->title.find("2 turns"), std::string::npos) << control.get_preview()->title;
+    control.go_to_selected(near_hex);
+    EXPECT_EQ(control.get_orders().get_move_to(gun), near_hex);
+    EXPECT_EQ(control.get_aim().mode, Order_mode::none);
+}
+
+TEST_F(Order_aim_test, an_armed_shot_has_the_marks_and_the_odds_of_shift)
+{
+    const Tile_coordinate empty{10, 11};
+    state.known_terrain[0].learn(empty, state.map.get_terrain_tile(empty));
+    session->report();
+    control.arm_order(Order_mode::fire);
+    EXPECT_EQ(control.get_fire_aim(), Fire_aim::enemies_in_sight); // Shift is not held
+    const std::vector<Tile_coordinate>& hexes = control.get_fire_range()->other_hexes;
+    EXPECT_EQ(std::count(hexes.begin(), hexes.end(), empty), 1);
+    control.aim_at(empty);
+    EXPECT_TRUE(control.get_preview()->is_possible);
+    EXPECT_EQ(control.get_preview()->title, "One shot turns the plain into broken plain: 50%");
+    control.aim_at(target);
+    EXPECT_TRUE(control.get_preview()->is_possible);
+    EXPECT_TRUE(control.get_preview()->title.starts_with("Fire at ")) << control.get_preview()->title;
+    control.aim_at(home);
+    EXPECT_FALSE(control.get_preview()->is_possible);
+    EXPECT_EQ(control.get_preview()->title, c_str(Command_result::target_not_in_range));
+    control.cancel_aim();
+    EXPECT_TRUE(control.get_fire_range()->other_hexes.empty());
+}
+
+TEST_F(Order_aim_test, an_armed_demolition_marks_its_hexes_and_key_m_does_not)
+{
+    const Tile_coordinate site{15, 5};
+    static_cast<void>(select_new_unit(engineers_type, site));
+    control.begin_demolition_selected();
+    EXPECT_TRUE(control.is_aiming_demolition());
+    EXPECT_TRUE(control.get_demolition_hexes().empty());
+    control.arm_order(Order_mode::demolish);
+    EXPECT_FALSE(control.is_aiming_demolition());
+    EXPECT_FALSE(control.get_demolition_hexes().empty());
+    const std::size_t command_count = session->commands.size();
+    control.aim_at(site);
+    EXPECT_TRUE(control.get_preview()->is_possible);
+    EXPECT_TRUE(control.get_preview()->title.starts_with("Demolish: ")) << control.get_preview()->title;
+    EXPECT_EQ(session->commands.size(), command_count);
+    control.demolish_with_selected(site);
+    EXPECT_EQ(session->commands.size(), command_count + 1);
+}
+
+TEST_F(Order_aim_test, an_attack_waits_and_ends_when_the_enemy_is_gone)
+{
+    static_cast<void>(select_new_unit(heavy_panzer, state.map.neighbor(target, direction_south)));
+    control.aim_attack(target);
+    EXPECT_EQ(control.get_aim().mode, Order_mode::attack);
+    ASSERT_NE(control.get_preview(), nullptr);
+    EXPECT_TRUE(control.get_preview()->is_possible);
+    EXPECT_NE(control.get_preview()->title.find("win"), std::string::npos) << control.get_preview()->title;
+    EXPECT_TRUE(session->commands.empty());
+    std::erase_if(state.units, [this](const Unit& unit) -> bool { return unit.location == target; });
+    session->report();
+    EXPECT_EQ(control.get_aim().mode, Order_mode::none);
 }
 
 } // namespace hextiles::test

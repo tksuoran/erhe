@@ -37,6 +37,11 @@ auto dp(const float size) -> float
     return std::round(s_pixels_per_dp * size);
 }
 
+auto get_pixels_per_dp() -> float
+{
+    return s_pixels_per_dp;
+}
+
 auto get_touch_item_size() -> float
 {
     return (s_ui_mode == Ui_mode::touch) ? dp(touch_item_size_dp) : 0.0f;

@@ -61,8 +61,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   down event of a finger cancels the first one in place of ending the program.
 - `erhe::imgui`: a tap in an update without a frame is dropped; it acted in a later frame before.
 - `erhe::graphics`: a Vulkan surface that is lost while its swapchain is made skips the frame; it ended the program before.
-- `erhe::imgui`: a long press of a finger on an item does not click it. `Finger_mouse` takes an `Imgui_item_recorder` of its
-  context, and `Finger_mouse::update()` the pixels for each dp (`doc/erhe/imgui.md` "Fingers").
+- `erhe::imgui`: a finger that rests on an item clicks it when it is lifted, however long it rested, unless the item said
+  `set_item_takes_long_press()`. `Finger_mouse` takes an `Imgui_item_recorder` of its context, and `Finger_mouse::update()` the
+  pixels for each dp (`doc/erhe/imgui.md` "Fingers").
 - `erhe::window`: text of 32 bytes or more in one system event arrives as several `Text_event`s; it ended the program before.
 - `erhe::imgui`: a click or a key press that begins and ends within one frame is no longer lost (`doc/erhe/imgui.md` "Presses
   within one frame"). A host of your own calls `update_input_trickling()` right before `ImGui::NewFrame()`.

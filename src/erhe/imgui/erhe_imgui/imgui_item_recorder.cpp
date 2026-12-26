@@ -84,6 +84,7 @@ void Imgui_item_recorder::watch_hovered_item()
     m_is_watching               = true;
     m_is_hovered_item_inputable = false;
     m_is_hovered_item_dragging  = false;
+    m_is_hovered_item_long_pressing = false;
     m_context->TestEngineHookItems = true;
 }
 
@@ -112,6 +113,18 @@ void Imgui_item_recorder::take_drag(const ImGuiID id)
 {
     if (m_is_watching && (id != 0) && (id == m_context->HoveredId)) {
         m_is_hovered_item_dragging = true;
+    }
+}
+
+auto Imgui_item_recorder::is_hovered_item_long_pressing() const -> bool
+{
+    return m_is_hovered_item_long_pressing;
+}
+
+void Imgui_item_recorder::take_long_press(const ImGuiID id)
+{
+    if (m_is_watching && (id != 0) && (id == m_context->HoveredId)) {
+        m_is_hovered_item_long_pressing = true;
     }
 }
 
@@ -358,15 +371,30 @@ void set_item_debug_role(const std::string_view role)
     recorder->set_item_role(ImGui::GetCurrentContext()->LastItemData.ID, role);
 }
 
-void set_item_takes_drag()
+namespace {
+
+// nullptr in a frame that neither records nor watches a finger
+[[nodiscard]] auto get_hooked_recorder() -> Imgui_item_recorder*
 {
     ImGuiContext* const context = ImGui::GetCurrentContext();
-    if ((context == nullptr) || !context->TestEngineHookItems) {
-        return;
-    }
-    Imgui_item_recorder* const recorder = Imgui_item_recorder::find_for_context(context);
+    return ((context != nullptr) && context->TestEngineHookItems) ? Imgui_item_recorder::find_for_context(context) : nullptr;
+}
+
+}
+
+void set_item_takes_drag()
+{
+    Imgui_item_recorder* const recorder = get_hooked_recorder();
     if (recorder != nullptr) {
-        recorder->take_drag(context->LastItemData.ID);
+        recorder->take_drag(ImGui::GetCurrentContext()->LastItemData.ID);
+    }
+}
+
+void set_item_takes_long_press()
+{
+    Imgui_item_recorder* const recorder = get_hooked_recorder();
+    if (recorder != nullptr) {
+        recorder->take_long_press(ImGui::GetCurrentContext()->LastItemData.ID);
     }
 }
 

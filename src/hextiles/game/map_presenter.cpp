@@ -34,6 +34,7 @@ constexpr uint32_t damage_area_tint  = 0xaa0055aau; // orange: keeps its red, lo
 constexpr uint32_t fuel_risk_tint    = 0xbb0000bbu; // red: keeps its red, loses about three quarters of its green and blue
 constexpr uint32_t attack_color      = 0xff3030ffu;
 constexpr uint32_t path_color        = 0xffffffffu;
+constexpr uint32_t aim_color         = 0xffffffffu;
 constexpr uint32_t range_color       = 0xffff10ffu; // of the border of the range and of the hexes with enemies in it
 constexpr uint32_t fuel_reach_color  = 0xff0060ffu; // orange; fuel_reach_text_color and fuel_return_text_color are the same for texts
 constexpr uint32_t fuel_return_color = 0xffffff48u; // light blue
@@ -671,6 +672,7 @@ void Map_presenter::update_markers()
     if (selected_hex.has_value()) {
         m_markers.push_back(Map_marker{.position = selected_hex.value(), .color = selection_color});
     }
+    add_aim_markers();
     m_map_window.set_markers(m_markers);
 }
 
@@ -739,6 +741,16 @@ void Map_presenter::add_demolition_markers()
     }
     for (const Tile_coordinate position : m_control->get_demolition_hexes()) {
         m_markers.push_back(Map_marker{.position = position, .shape = Map_marker_shape::dot, .color = range_color});
+    }
+}
+
+void Map_presenter::add_aim_markers()
+{
+    if ((m_control == nullptr) || !m_control->get_aim().target.has_value()) {
+        return;
+    }
+    for (direction_t side = direction_first; side <= direction_last; ++side) {
+        m_markers.push_back(Map_marker{.position = m_control->get_aim().target.value(), .shape = Map_marker_shape::edge, .color = aim_color, .side = side});
     }
 }
 

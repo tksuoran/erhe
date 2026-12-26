@@ -87,6 +87,7 @@ private:
     void disband_imgui   (const Unit& unit);
     void odds_imgui      (const Player_control& control, const Unit& unit);
     void mode_imgui      (Player_control& control, const Unit& unit);
+    void fire_imgui      (Player_control& control, const Unit& unit); // only in touch mode
     void building_imgui  (Player_control& control, const Unit& unit);
     void disband_popup_imgui(Player_control& control, const Player_view& view);
     void capture_imgui   (Player_control& control, const Unit& unit);
@@ -105,6 +106,7 @@ private:
 
     // Made by on_change()
     Command_result           m_capture_result{Command_result::not_on_city_terrain};
+    Command_result           m_fire_result   {Command_result::no_ranged_attack}; // of an armed shot
     Command_result           m_mode_result   {Command_result::no_low_mode}; // of the change to the other mode
     bool                     m_is_besieged   {false}; // rule R23, of the selected city or of the city of the selected unit
     std::vector<Load_option> m_load_options;

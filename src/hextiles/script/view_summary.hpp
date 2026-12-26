@@ -28,7 +28,7 @@ class Touch_ui;
 [[nodiscard]] auto make_manual_summary(const Manual& manual) -> nlohmann::json;
 
 // The regions in dp, the page on top, the tab of the panel and the windows with content that is cut off at the right; null on the desktop
-[[nodiscard]] auto make_touch_summary(const Touch_ui& touch_ui, const Game& game, const ImGuiContext& imgui_context) -> nlohmann::json;
+[[nodiscard]] auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext& imgui_context) -> nlohmann::json;
 
 // What the oracle window shows: the matrix without its filters, and the pair
 [[nodiscard]] auto make_oracle_summary(const Tiles& tiles, const Oracle_explorer& explorer) -> nlohmann::json;

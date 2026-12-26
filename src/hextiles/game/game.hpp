@@ -90,6 +90,7 @@ class Fuel_question
 public:
     unit_id_t       unit{no_unit_id};
     Tile_coordinate target;
+    Order_mode      mode{Order_mode::none}; // go_to: a move-to, also to a neighbor hex
 };
 
 // Owns the session of a network game, the bots that play in it from this process, and the windows to host, join, play and observe it
@@ -185,7 +186,12 @@ public:
     // The orders of the map and the keys to the selected unit. With Fuel_warning::on, one that loses the way back to fuel waits for the answer.
     void order_selected(Tile_coordinate target);
     void move_selected (direction_t direction);
-    void move_by_player(direction_t direction); // by a key or a direction button; while the recap is shown it goes back to now
+    void order_selected(Tile_coordinate target, Order_mode mode);
+
+    // The touch interface (doc/hextiles.md "Orders by touch"). While the recap is shown each only goes back to now, as a key does.
+    void tap_direction (direction_t direction);
+    void tap_order_mode(Order_mode mode); // arms it, or drops it when it is armed
+    void order_by_player(const std::function<void()>& action); // drops what waits for a target
     [[nodiscard]] auto is_commanding() const -> bool; // the windows show the own game, not a replay
     [[nodiscard]] auto get_fuel_question() const -> const std::optional<Fuel_question>&;
     void answer_fuel_question(Fuel_answer answer);
@@ -323,6 +329,8 @@ private:
 
     void finish_others(); // all of the animation but the slide of the selected unit
     void select_hex_of_player(Tile_coordinate position); // by a left click or a tap
+    [[nodiscard]] auto tap_hex(Tile_coordinate position, int tap_count) -> Tap_use;
+    void give_aimed_order(); // that of the preview
 
     // What the key does to the animation that still runs: a move joins the slide of the unit that it moves
     enum class Key_use : unsigned int {

@@ -10,6 +10,7 @@
 #include "menu_window.hpp"
 #include "protocol.hpp"
 #include "tiles.hpp"
+#include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_commands/commands.hpp"
@@ -152,17 +153,8 @@ Game::Game(
         }
     );
 
-    // A finger selects only; it sends no order, also not while a demolition is aimed
-    m_map_window.set_tap_handler(
-        [this](const Tile_coordinate position) -> void {
-            if (m_is_playing) {
-                select_hex_of_player(position);
-                if (m_touch_panel) {
-                    m_touch_panel->show_selection();
-                }
-            }
-        }
-    );
+    m_map_window.set_tap_handler([this](const Tile_coordinate position, const int tap_count) -> Tap_use { return tap_hex(position, tap_count); });
+    touch_ui.set_page_handler([this]() -> void { m_control.cancel_aim(); });
     m_map_window.set_hover_handler(
         [this](const std::optional<Tile_coordinate> position) -> void { m_control.set_pointed_hex(is_commanding() ? position : std::nullopt); }
     );
@@ -194,7 +186,7 @@ Game::Game(
     add_key(Key_use::other, "Game.build_fortress",       std::array{Key_t},     [this]() -> void { m_control.build_with_selected(Building::fortress); });
     add_key(Key_use::other, "Game.build_bridge",         std::array{Key_b},     [this]() -> void { m_control.build_with_selected(Building::bridge); });
     add_key(Key_use::other, "Game.demolish",             std::array{Key_m},     [this]() -> void { m_control.begin_demolition_selected(); });
-    add_key(Key_use::other, "Game.cancel_demolition",    std::array{Key_escape}, [this]() -> void { m_control.cancel_demolition(); });
+    add_key(Key_use::other, "Game.cancel_demolition",    std::array{Key_escape}, [this]() -> void { m_control.cancel_aim(); });
     add_key(Key_use::other, "Game.cancel_orders",        std::array{Key_x},     [this]() -> void { m_control.cancel_selected_orders(); });
 }
 
@@ -233,9 +225,100 @@ void Game::run_order(const Key_use use, const std::function<void()>& action)
     action();
 }
 
-void Game::move_by_player(const direction_t direction)
+// Only a hex that an order waits for is no selection; an attack waits for the second tap on its button
+auto Game::tap_hex(const Tile_coordinate position, const int tap_count) -> Tap_use
 {
-    run_order(Key_use::move, [this, direction]() -> void { move_selected(direction); });
+    if (!m_is_playing) {
+        return Tap_use::none;
+    }
+    const Order_aim& aim = m_control.get_aim();
+    if (is_commanding() && (aim.mode != Order_mode::none) && (aim.mode != Order_mode::attack)) {
+        m_map_presenter.get_animation().finish();
+        const Order_preview* const preview = m_control.get_preview();
+        if ((aim.target == position) && (preview != nullptr) && preview->is_possible) {
+            give_aimed_order();
+        } else {
+            m_control.aim_at(position);
+        }
+        return Tap_use::taken;
+    }
+    if (tap_count > 1) {
+        return Tap_use::none;
+    }
+    select_hex_of_player(position);
+    if (m_touch_panel) {
+        m_touch_panel->show_selection();
+    }
+    return Tap_use::taken;
+}
+
+void Game::give_aimed_order()
+{
+    if (!m_control.can_command()) {
+        return; // a command is on its way: the aim stays
+    }
+    const Order_aim       aim    = m_control.get_aim();
+    const Tile_coordinate target = aim.target.value();
+    m_control.cancel_aim(); // also when a question comes first
+    switch (aim.mode) {
+        case Order_mode::attack:
+        case Order_mode::unload:   order_selected(target); break;
+        case Order_mode::go_to:    order_selected(target, Order_mode::go_to); break;
+        case Order_mode::fire:     m_control.fire_selected(target); break;
+        case Order_mode::demolish: m_control.demolish_with_selected(target); break;
+        case Order_mode::none:     break;
+    }
+}
+
+void Game::tap_direction(const direction_t direction)
+{
+    run_order(
+        Key_use::move,
+        [this, direction]() -> void {
+            const Direction_state state     = m_control.find_direction_state(direction);
+            const Order_aim&      aim       = m_control.get_aim();
+            const bool            is_second = (aim.mode == Order_mode::attack) && (aim.target == state.position);
+            if (state.use == Direction_use::attack) {
+                if (is_second) {
+                    give_aimed_order();
+                } else {
+                    m_control.aim_attack(state.position);
+                }
+                return;
+            }
+            m_control.cancel_aim();
+            switch (state.use) {
+                case Direction_use::load:    m_control.load(state.carrier, m_control.get_selected_unit()->id); break;
+                case Direction_use::blocked: m_control.show_message(state.reason); break;
+                default:                     order_selected(state.position); break;
+            }
+        }
+    );
+}
+
+void Game::tap_order_mode(const Order_mode mode)
+{
+    run_order(
+        Key_use::other,
+        [this, mode]() -> void {
+            if (m_control.get_aim().mode == mode) {
+                m_control.cancel_aim();
+            } else {
+                m_control.arm_order(mode);
+            }
+        }
+    );
+}
+
+void Game::order_by_player(const std::function<void()>& action)
+{
+    run_order(
+        Key_use::other,
+        [this, &action]() -> void {
+            m_control.cancel_aim();
+            action();
+        }
+    );
 }
 
 void Game::add_key(const Key_use use, const std::string_view name, const std::span<const erhe::window::Keycode> keys, std::function<void()> action)
@@ -871,21 +954,30 @@ void Game::show_recap()
     m_recap.start();
 }
 
-// The map stays where it is
 void Game::order_selected(const Tile_coordinate target)
+{
+    order_selected(target, Order_mode::none);
+}
+
+// The map stays where it is
+void Game::order_selected(const Tile_coordinate target, const Order_mode mode)
 {
     if (m_fuel_question.has_value()) {
         return; // the popup takes the answer first
     }
     const Unit* const unit = m_control.get_selected_unit();
-    if ((unit != nullptr) && (m_view_settings_store.get().fuel_warning == Fuel_warning::on) && m_control.loses_way_back(target)) {
-        m_fuel_question = Fuel_question{.unit = unit->id, .target = target};
+    if ((unit != nullptr) && (m_view_settings_store.get().fuel_warning == Fuel_warning::on) && m_control.loses_way_back(target, mode)) {
+        m_fuel_question = Fuel_question{.unit = unit->id, .target = target, .mode = mode};
         if (!m_touch_panel) { // which is there already
             m_game_window.show_window();
         }
         return;
     }
-    m_control.order_selected(target);
+    if (mode == Order_mode::go_to) {
+        m_control.go_to_selected(target);
+    } else {
+        m_control.order_selected(target);
+    }
 }
 
 void Game::move_selected(const direction_t direction)
@@ -913,7 +1005,14 @@ void Game::answer_fuel_question(const Fuel_answer answer)
         return; // the selection changed while the popup was open
     }
     switch (answer) {
-        case Fuel_answer::ignore:           m_control.order_selected(question.target); break;
+        case Fuel_answer::ignore: {
+            if (question.mode == Order_mode::go_to) {
+                m_control.go_to_selected(question.target);
+            } else {
+                m_control.order_selected(question.target);
+            }
+            break;
+        }
         case Fuel_answer::return_to_refuel: m_control.order_way_back(); break;
         case Fuel_answer::cancel:           break;
     }

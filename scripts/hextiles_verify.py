@@ -2740,9 +2740,10 @@ def check_touch_scrolling(player):
     moved_by = top - item_top(view, "Host Game", "New Seed")
     check(view["host_map"]["seed"] == seed and abs(moved_by - 20) <= 1, f"a drag over a button scrolls ({moved_by:.0f}) and does not click it")
     view = player.play({"long_press": {"item": "New Seed", "window": "Host Game"}})
-    check(view["host_map"]["seed"] == seed, "a long press on a button of a page that scrolls does not click it")
+    check(view["host_map"]["seed"] != seed, "a finger that rests on a button of a page that scrolls clicks it when it is lifted")
+    seed = view["host_map"]["seed"]
     view = player.play(tap("New Seed", window="Host Game"))
-    check(view["host_map"]["seed"] != seed, "a tap on it clicks")
+    check(view["host_map"]["seed"] != seed, "and so does a tap")
     drag("New Seed", [0, -2000])
 
 
@@ -2782,7 +2783,8 @@ def check_touch_pages(player):
     labels = {item["label"] for item in view["item_rects"]}
     check(not labels & {"Back", "Map Editor", "Terrain Editor", "Unit Editor", "Battle Oracle"}, "the Menu page has no Back, no editors and no oracle")
     view = player.play({"long_press": {"item": "Host Game", "window": "Menu"}})
-    check(view["touch"]["page"] == "Menu", "a long press on a button does not click it")
+    check(view["touch"]["page"] == "Host Game", "a finger that rests on a button clicks it when it is lifted")
+    go_back(player, "Host Game")
 
     view = player.play(tap("Settings", window="Menu"))
     check(view["touch"]["page"] == "Settings", "a tap on Settings opens its page")
@@ -2795,11 +2797,11 @@ def check_touch_pages(player):
     player.play(tap("UI Font Size +", window="Settings"))
     changed = font_size()
     check(changed == 17.0, f"a tap on plus steps a number: {changed:.1f}")
-    player.play({"long_press": {"item": "Reset", "window": "Settings"}})
-    check(font_size() == changed, "a long press on Reset does not press it")
     check_item_sizes(player.view, "Settings", ["Back", "UI Font Size +", "Reset", "Tile Set"], f"Settings page at the font size {changed:.1f}")
-    player.play(tap("Reset", window="Settings"))
-    check(font_size() == 16.0, "a tap on it does")
+    player.play({"long_press": {"item": "Reset", "window": "Settings", "cancel": True}})
+    check(font_size() == changed, "a canceled long press on Reset does not press it")
+    player.play({"long_press": {"item": "Reset", "window": "Settings"}})
+    check(font_size() == 16.0, "a finger that rests on it does")
     check(go_back(player, "Settings")["touch"]["page"] == "Menu", "Back closes the Settings page")
     view = player.play(tap("Settings", window="Menu"), {"key": "back"})
     check(view["touch"]["page"] == "Menu", "and so does the back key")
@@ -2822,11 +2824,12 @@ DRAFT_REGIONS = {
     "info": [928, 56, 344, 308], "previous": [928, 372, 168, 56], "next": [1104, 372, 168, 56], "directions": [928, 435, 344, 218],
     "products": [928, 438, 344, 282], "list": [928, 56, 344, 668], "end_turn": [928, 732, 344, 60], "back": [8, 8, 56, 56],
 }
+DIRECTIONS = ("North", "North East", "South East", "South", "South West", "North West")
 DRAFT_ITEMS = {
     "Menu": "menu", "Prev": "previous", "Next": "next", "End Turn": "end_turn", "Skip": "skip",
     **{label: ("tabs", index) for index, label in enumerate(("Unit", "City", "Reports", "Game"))},
-    **{label: ("commands", index) for index, label in enumerate(("Sentry", "Go To", "Load", "More"))},
-    **{label: ("direction_buttons", index) for index, label in enumerate(("North", "North East", "South East", "South", "South West", "North West"))},
+    **{label: ("commands", index) for index, label in enumerate(("Sentry", "Go To", "Demolish", "More"))},  # of the Engineers
+    **{label: ("direction_buttons", index) for index, label in enumerate(DIRECTIONS)},
 }
 
 
@@ -2872,7 +2875,7 @@ def check_touch_game(player):
     unit = own_unit(view, view["selected_unit"])
     check(unit is not None and view["touch"]["tab"] == "unit", "Next selects a unit")
     check_item_sizes(view, "Panel", list(DRAFT_ITEMS)[1:], "Unit tab")
-    for direction in ("North", "North East", "South East", "South", "South West", "North West"):
+    for direction in DIRECTIONS:
         view = player.play(tap(direction, window="Panel"), {"wait": {"animating": False}})
         moved = own_unit(view, unit["id"])
         if moved["location"] != unit["location"]:
@@ -3094,6 +3097,8 @@ def check_touch(executable, base_directory):
         ("touch_settings", "1280x800@1.5", check_touch_settings),
         ("touch_join",     "1280x800@1.5", check_touch_join),
         ("touch_sizes",    "1024x600@1",   check_touch_sizes),
+        ("touch_orders", "1280x800@1.5", lambda player: check_touch_orders(player, executable, base_directory)),
+        ("touch_cargo",  "1280x800@1.5", check_touch_cargo),
     ]
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as executor:
         for (name, _, _), future in [(part, executor.submit(run, *part)) for part in parts]:
@@ -3101,6 +3106,281 @@ def check_touch(executable, base_directory):
                 future.result()
             except (RuntimeError, subprocess.TimeoutExpired) as error:
                 check(False, f"{name}: {error}")
+
+
+def tap_panel(player, *labels):
+    return player.play(*(tap(label, window="Panel") for label in labels))
+
+
+def tap_hex(player, hex, **arguments):
+    return player.play(tap({"hex": {"x": hex[0], "y": hex[1]}}, **arguments))
+
+
+def tap_production(player, type_name):
+    """By the City tab, whose list scrolls."""
+    home = cities(player.view)[0]
+    for _ in range(9):
+        if player.view["selected_unit"] == home["id"]:
+            break
+        tap_hex(player, home["location"])
+    scale = player.view["touch"]["scale"]
+    x, y, width, height = (value * scale for value in player.view["touch"]["regions"]["products"])
+    for _ in range(20):
+        item = next(item for item in player.view["item_rects"] if item["window"] == "Panel" and item["label"] == type_name)
+        if y <= item["position"][1] and item["position"][1] + item["size_dp"][1] * scale <= y + height:
+            break
+        player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.8 * height, "by": [0, -0.6 * height]}})
+    view = tap_panel(player, type_name)
+    check(cities(view)[0]["production"] == type_name, f"taps make the city produce {type_name}")
+
+
+def tap_unit(player, unit_id):
+    """With Next, which goes over the units that can act."""
+    for _ in range(12):
+        if player.view["selected_unit"] == unit_id:
+            return player.view
+        tap_panel(player, "Next")
+    raise RuntimeError(f"Next does not select unit {unit_id}")
+
+
+def tap_end_turn(player):
+    view = tap_panel(player, "End Turn")
+    return player.play(tap("End Anyway")) if any(item["label"] == "End Anyway" for item in view["item_rects"]) else view
+
+
+def find_direction(view, use):
+    return next((index for index, state in enumerate(view["touch"]["directions"]) if state["use"] == use), None)
+
+
+def check_order_buttons(view, text):
+    """The buttons have the color of what the map marks: a neighbor to go to, to unload to or to attack."""
+    expected = {tuple(neighbor["location"]): neighbor["use"] for neighbor in view["neighbors"]}
+    states = {tuple(state["position"]): state["use"] for state in view["touch"]["directions"] if state["use"] not in ("blocked", "load")}
+    reasons = [state["reason"] for state in view["touch"]["directions"] if state["use"] == "blocked"]
+    check(states == expected and all(reasons), f"{text}: the direction buttons say what the map shows, and the {len(reasons)} blocked ones have a reason")
+
+
+def check_drop(player, text, *steps):
+    """Go To is armed, then the steps drop it without an order."""
+    before = player.view
+    view = tap_panel(player, "Go To")
+    armed = view["touch"]["aim"]["mode"]
+    view = player.play(*steps)
+    unit = before["selected_unit"]
+    check(armed == "go_to" and view["touch"]["aim"]["mode"] == "none" and own_unit(view, unit)["move_to"] is None and own_unit(view, unit)["location"] == own_unit(before, unit)["location"],
+          f"{text} drops an armed order: {armed}, {view['touch']['aim']['mode']}")
+    return view
+
+
+def check_touch_orders(player, executable, base_directory):
+    """Orders by taps alone, against a second program that the steps of a mouse play."""
+    directory = f"{base_directory}_touch_enemy"
+    make_working_directory(directory)
+    enemy = Player("Bob", executable, directory, "hextiles_verify_touch_enemy", environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+    try:
+        port = find_free_port()
+        player.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": dict(SHORT_GAME_PARAMETERS, production_factor=1)}}, {"wait": {"state": "lobby"}})
+        enemy.play({"join": {"name": "Bob", "address": LOOPBACK, "port": port}}, {"wait": {"state": "lobby"}})
+        player.play({"wait": {"lobby_players": 2}}, {"drag_finger": {"x": 960, "y": 900, "by": [0, -2000]}}, tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
+        enemy.play({"wait": {"own_turn": False}})
+        check_touch_engineers(player)
+        check_touch_battle(player, enemy)
+    finally:
+        enemy.stop()
+
+
+def check_touch_engineers(player):
+    view = tap_panel(player, "Next")
+    engineers = view["selected_unit"]
+    start = own_unit(view, engineers)["location"]
+    check_order_buttons(view, "Engineers in the city")
+
+    view = tap_panel(player, "Demolish")
+    check(view["touch"]["aim"] == {"mode": "demolish", "target": None, "is_possible": False, "detail": ""} and view["touch"]["notice"].startswith("Demolish: tap") and len(view["demolition_hexes"]) > 0,
+          f"Demolish waits for a hex and marks {len(view['demolition_hexes'])}")
+    check_item_sizes(view, "Panel", ["Cancel"], "Unit tab with an armed order")
+    player.screenshot("74_touch_demolish")
+    target = view["demolition_hexes"][0]
+    view = tap_hex(player, start)
+    check(view["touch"]["aim"]["target"] == start and not view["touch"]["aim"]["is_possible"] and "Cannot demolish" in view["touch"]["notice"], f"a hex where it is not possible tells why: {view['touch']['notice']}, {view['touch']['aim']['detail']}")
+    view = tap_hex(player, target)
+    check(view["touch"]["aim"]["is_possible"] and view["touch"]["notice"].startswith("Demolish: ") and target in view["demolition_hexes"], f"the first tap shows what it would do: {view['touch']['notice']}")
+    view = tap_hex(player, target)
+    check(view["touch"]["aim"]["mode"] == "none" and view["selected_unit"] == engineers and target not in tap_panel(player, "Demolish")["demolition_hexes"], "the second tap demolishes")
+
+    tap_panel(player, "Demolish")
+    check(player.view["touch"]["aim"]["mode"] == "none", "the same button drops it")
+    check_drop(player, "Cancel", tap("Cancel", window="Panel"))
+    check_drop(player, "the back key", {"key": "back"})
+    check_drop(player, "another tab", tap("Reports", window="Panel"), tap("Unit", window="Panel"))
+    check_drop(player, "a page", tap("Menu", window="Bar"), {"key": "back"})
+    check_drop(player, "Next", tap("Next", window="Panel"))
+    check_drop(player, "More", tap("More", window="Panel"), tap("More", window="Panel"))
+    far = [start[0], start[1] + 3]
+    place = {"x": 690, "y": 500}
+    view = player.play(tap("Go To", window="Panel"), {"drag_finger": {**place, "by": [90, 0]}}, {"pinch": {**place, "scale": 1.2, "by": [0, 0]}}, {"long_press": place}, tap(place), map_view(6.0, center=start))
+    check(view["touch"]["aim"]["mode"] == "go_to" and view["touch"]["aim"]["target"] is None and view["map_window"]["card"] is None, "a drag, a pinch and the card of a long press keep it")
+
+    view = tap_hex(player, far)
+    unit = own_unit(view, engineers)
+    check(view["touch"]["aim"]["target"] == far and "turn" in view["touch"]["notice"] and unit["move_to"] is None and unit["location"] == start, f"Go To shows the way first: {view['touch']['notice']}")
+    player.screenshot("75_touch_go_to")
+    check_item_sizes(view, "Panel", ["Cancel"], "Unit tab with a target")
+    view = player.play(tap({"hex": {"x": far[0], "y": far[1]}}), {"wait": {"animating": False}})
+    unit = own_unit(view, engineers)
+    check(unit["location"] != start and unit["move_to"] == far and view["touch"]["aim"]["mode"] == "none", f"the second tap sends the unit: {unit['location']}, to {unit['move_to']}")
+
+    view = tap_panel(player, "Prev")
+    if view["selected_unit"] != engineers:
+        view = tap_hex(player, unit["location"])
+    states = view["touch"]["directions"]
+    index = find_direction(view, "blocked")
+    view = tap_panel(player, DIRECTIONS[index])
+    check(view["touch"]["notice"] == states[index]["reason"] != "" and own_unit(view, engineers)["location"] == unit["location"], f"a grey button moves nobody and tells why: {view['touch']['notice']}")
+    player.screenshot("76_touch_blocked")
+    check_item_sizes(view, "Panel", [], "Unit tab with a reason")
+
+
+def check_touch_battle(player, enemy):
+    """A Panzer fires at a heavy one that has come near, goes next to it and attacks."""
+    tap_production(player, "Panzer")
+    home = cities(player.view)[0]["location"]
+    tap_end_turn(player)
+    view = tap_panel(player, "Unit", "North")
+    check(not view["is_own_turn"] and view["touch"]["notice"] != "" and all(state["use"] == "blocked" for state in view["touch"]["directions"]), f"in the turn of another player the buttons are grey: {view['touch']['notice']}")
+    enemy.play({"wait": {"own_turn": True}})
+    set_production(enemy, cities(enemy.view)[0], "H. Panzer")
+    for _ in range(12):
+        attacker = next(iter(units_of_type(enemy.view, "H. Panzer")), None)
+        while attacker is not None and distance(enemy.view, attacker["location"], home) > 2:
+            select_unit(enemy, attacker)
+            steps = [n["location"] for n in enemy.view["neighbors"] if n["use"] == "move" and distance(enemy.view, n["location"], home) < distance(enemy.view, attacker["location"], home)]
+            if not steps:
+                break
+            enemy.play(click_hex(steps[0], "right"), {"wait": {"animating": False}})
+            attacker = own_unit(enemy.view, attacker["id"])
+        enemy.play(*press_end_round(enemy.view))
+        player.play({"wait": {"own_turn": True}})
+        if attacker is not None and distance(enemy.view, attacker["location"], home) == 2 and units_of_type(player.view, "Panzer"):
+            break
+        tap_end_turn(player)
+        enemy.play({"wait": {"own_turn": True}})
+    tap_panel(player, "Unit")
+    panzer = units_of_type(player.view, "Panzer")[0]
+    target = attacker["location"]
+    view = tap_unit(player, panzer["id"])
+    hit_points = view["enemy_units"][0]["hit_points"]
+
+    view = tap_panel(player, "Fire At")
+    check(view["touch"]["aim"]["mode"] == "fire" and view["fire_range"]["targets"] == [target] and len(view["fire_range"]["other_hexes"]) > 0, f"Fire At marks the enemy and {len(view['fire_range']['other_hexes'])} other hexes")
+    ground = view["fire_range"]["other_hexes"][0]
+    view = tap_hex(player, ground)
+    check(view["touch"]["aim"]["target"] == ground and view["touch"]["aim"]["is_possible"], f"a hex without an enemy has the odds for its terrain: {view['touch']['notice']}")
+    view = tap_hex(player, target)
+    check(view["touch"]["aim"]["is_possible"] and "Fire at H. Panzer" in view["touch"]["notice"] and own_unit(view, panzer["id"])["shots_left"] == 1, f"the first tap on the enemy shows the odds: {view['touch']['notice']}")
+    player.screenshot("77_touch_fire")
+    check_item_sizes(view, "Panel", ["Cancel"], "Unit tab with the odds of a shot")
+    zoom = view["map_window"]["zoom"]
+    view = tap_hex(player, target)
+    check(own_unit(view, panzer["id"])["shots_left"] == 0 and view["touch"]["aim"]["mode"] == "none" and view["map_window"]["zoom"] == zoom, "the second tap fires")
+    player.play({"wait": {"animating": False}})
+    view = tap_panel(player, "Fire At")
+    check(view["touch"]["aim"]["mode"] == "none" and "cannot fire again" in view["touch"]["notice"], f"without a shot the button tells why: {view['touch']['notice']}")
+
+    # Next to the enemy, by a finger that rests on the arrow
+    index = min((i for i, state in enumerate(view["touch"]["directions"]) if state["use"] == "move"), key=lambda i: distance(view, view["touch"]["directions"][i]["position"], target))
+    view = player.play({"long_press": {"item": DIRECTIONS[index], "window": "Panel"}}, {"wait": {"animating": False}})
+    unit = own_unit(view, panzer["id"])
+    check(distance(view, unit["location"], target) == 1, f"a slow press on {DIRECTIONS[index]} moves the panzer next to the enemy: {unit['location']}, {target}")
+    check_order_buttons(view, "Panzer next to an enemy")
+    red = find_direction(view, "attack")
+    state = view["touch"]["directions"][red]
+    check(state["position"] == target and 0.0 <= state["win"] <= 1.0, f"{DIRECTIONS[red]} is red with the chance to win: {state['win']:.2f}, {state['lose']:.2f}")
+    hit_points = view["enemy_units"][0]["hit_points"]
+
+    def is_unhurt(view):
+        return view["enemy_units"][0]["hit_points"] == hit_points and own_unit(view, panzer["id"]) == unit
+
+    view = tap_panel(player, DIRECTIONS[red])
+    check(is_unhurt(view) and view["touch"]["aim"]["mode"] == "attack" and view["touch"]["aim"]["target"] == target and "win" in view["touch"]["notice"] and "lose" in view["touch"]["notice"], f"the first tap shows the odds: {view['touch']['notice']}")
+    player.screenshot("78_touch_attack")
+    check_item_sizes(view, "Panel", list(DIRECTIONS), "Unit tab with a waiting attack")
+    x, y, width, _ = (value * view["touch"]["scale"] for value in view["touch"]["regions"]["info"])
+    view = player.play(tap({"x": x + 0.6 * width, "y": y + 20}))
+    check(is_unhurt(view) and view["touch"]["aim"]["mode"] == "none", "a tap beside the buttons drops the attack")
+    view = player.play(tap(DIRECTIONS[red], window="Panel"), tap(DIRECTIONS[find_direction(view, "blocked")], window="Panel")) if find_direction(view, "blocked") is not None else tap_panel(player, DIRECTIONS[red], "Sentry", "Sentry")
+    check(is_unhurt(view) and view["touch"]["aim"]["mode"] == "none", "and so does another button")
+    tap_unit(player, panzer["id"])
+    view = tap_panel(player, DIRECTIONS[red], "Reports", "Unit")
+    check(is_unhurt(view) and view["touch"]["aim"]["mode"] == "none", "and another tab")
+    view = tap_hex(player, target)
+    check(is_unhurt(view) and view["selected_hex"] == target and view["selected_unit"] == 0, "a tap on the enemy on the map shows it and does not attack")
+    player.screenshot("79_touch_enemy")
+    check_item_sizes(view, "Panel", [], "Unit tab with an enemy")
+    tap_hex(player, unit["location"])
+    view = tap_unit(player, panzer["id"])
+    if view["recap"]["is_available"]:
+        view = tap_panel(player, "Reports")
+        view = player.play(tap("|<", window="Panel"))
+        shown = view["recap"]["is_shown"]
+        view = tap_panel(player, "Unit", DIRECTIONS[red])
+        check(shown and not view["recap"]["is_shown"] and is_unhurt(view) and view["touch"]["aim"]["mode"] == "none", "while the recap is shown a button of an order only goes back to now")
+    report_count = len(view["reports"])
+    view = tap_panel(player, DIRECTIONS[red], DIRECTIONS[red])
+    check(not (view["enemy_units"] and own_unit(view, panzer["id"]) and is_unhurt(view)) and len(view["reports"]) > report_count and view["touch"]["aim"]["mode"] == "none", "the second tap on the same button attacks")
+
+
+def check_touch_cargo(player):
+    """Engineers go aboard a ship and ashore, in a game against a bot."""
+    parameters = dict(SHORT_GAME_PARAMETERS, production_factor=1, protection_turn_count=20, coastal_city_count=2, land_city_count=0, seed=12345)
+    player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": parameters, "map": "one_land_mass"}}, {"wait": {"state": "lobby"}},
+                {"drag_finger": {"x": 960, "y": 900, "by": [0, -2000]}}, tap("Add Bot", window="Host Game"), {"wait": {"lobby_players": 2}},
+                tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
+    tap_production(player, "Transport")
+    while not units_of_type(player.view, "Transport") and player.view["turn"] < 12:
+        turn = player.view["turn"]
+        tap_end_turn(player)
+        player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60})
+    ship = units_of_type(player.view, "Transport")[0]["id"]
+    engineers = units_of_type(player.view, "Engineers")[0]["id"]
+
+    def is_aboard(view):
+        return own_unit(view, engineers)["carrier"] == ship
+
+    land = tap_unit(player, engineers)["touch"]["directions"]
+    sea = tap_unit(player, ship)["touch"]["directions"]
+    index = next(i for i in range(len(DIRECTIONS)) if sea[i]["use"] == "move" and land[i]["use"] == "blocked")
+    player.play(tap(DIRECTIONS[index], window="Panel"), {"wait": {"animating": False}})
+    view = tap_unit(player, engineers)
+    check(view["touch"]["directions"][index]["use"] == "load", "the arrow to a ship on water that the unit can not enter loads it")
+    check(is_aboard(tap_panel(player, DIRECTIONS[index])), "by one tap")
+    view = player.view
+    check_order_buttons(view, "Engineers aboard")
+    check_item_sizes(view, "Panel", ["Unload", "Go To"], "Unit tab of a carried unit")
+    player.screenshot("80_touch_unload")
+    view = tap_panel(player, "Go To")
+    check(view["touch"]["aim"]["mode"] == "none" and view["touch"]["notice"] != "", f"a carried unit goes nowhere: {view['touch']['notice']}")
+    view = tap_panel(player, "Unload")
+    target = view["touch"]["directions"][find_direction(view, "unload")]["position"]
+    check(view["touch"]["aim"]["mode"] == "unload", "Unload waits for a hex")
+    view = tap_hex(player, target)
+    check(is_aboard(view) and view["touch"]["aim"]["is_possible"], f"the first tap shows it: {view['touch']['notice']}")
+    view = player.play(tap({"hex": {"x": target[0], "y": target[1]}}), {"wait": {"animating": False}})
+    check(not is_aboard(view) and own_unit(view, engineers)["location"] == target, "the second one unloads")
+
+    tap_unit(player, ship)
+    view = tap_panel(player, "Load")
+    check_item_sizes(view, "Panel", ["Load Engineers"], "Unit tab with Load")
+    check(is_aboard(tap_panel(player, "Load Engineers")), "Load and its button take the unit aboard")
+    turn = player.view["turn"]
+    tap_end_turn(player)
+    player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60})
+    tap_unit(player, ship)
+    view = tap_panel(player, "Unit", "Engineers")
+    check(view["selected_unit"] == engineers, "a tap on its row selects the carried unit")
+    index = find_direction(view, "unload")
+    view = player.play(tap(DIRECTIONS[index], window="Panel"), {"wait": {"animating": False}})
+    check(not is_aboard(view), f"{DIRECTIONS[index]} unloads it by one tap")
 
 
 def long_press_at(place):

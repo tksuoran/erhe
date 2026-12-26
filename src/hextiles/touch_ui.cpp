@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace hextiles {
 
@@ -31,6 +32,7 @@ public:
 {
     const ImVec4* const colors = ImGui::GetStyle().Colors;
     switch (look) {
+        case Button_look::disabled: return Button_colors{ImVec4{0.118f, 0.145f, 0.184f, 1.0f}, ImVec4{0.227f, 0.271f, 0.333f, 1.0f}, ImVec4{0.455f, 0.514f, 0.596f, 1.0f}};
         case Button_look::selected: return Button_colors{colors[ImGuiCol_ButtonActive], ImVec4{0.56f, 0.76f, 1.00f, 1.0f}, colors[ImGuiCol_Text]};
         case Button_look::go:       return Button_colors{ImVec4{0.91f, 0.72f, 0.20f, 1.0f}, ImVec4{1.00f, 0.87f, 0.49f, 1.0f}, ImVec4{0.09f, 0.07f, 0.04f, 1.0f}};
         case Button_look::flat:     return Button_colors{ImVec4{0.0f, 0.0f, 0.0f, 0.0f}, ImVec4{0.0f, 0.0f, 0.0f, 0.0f}, colors[ImGuiCol_Text]};
@@ -64,12 +66,20 @@ void Touch_ui::add_page(Page_window& page)
 void Touch_ui::open_page(Page_window& page)
 {
     close_page(page);
+    if (m_page_handler) {
+        m_page_handler();
+    }
     m_pages.push_back(&page);
 }
 
 void Touch_ui::close_page(Page_window& page)
 {
     std::erase(m_pages, &page);
+}
+
+void Touch_ui::set_page_handler(std::function<void()> handler)
+{
+    m_page_handler = std::move(handler);
 }
 
 auto Touch_ui::get_page() const -> Page_window*

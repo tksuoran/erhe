@@ -46,6 +46,7 @@ void Player_control::set_session(Session* const session)
     m_pointed_hex.reset();
     m_odds_target.reset();
     m_selected_unit   = no_unit_id;
+    m_aim             = Order_aim{};
     m_neighbor_count  = 0;
     m_can_fire        = false;
     m_waiting_count   = 0;
@@ -432,7 +433,7 @@ auto Player_control::send_command(const Game_command& command) -> uint32_t
     if (std::holds_alternative<End_round_command>(command)) {
         m_reports.mark_all_read();
     }
-    m_demolition_unit = no_unit_id;
+    m_aim = Order_aim{};
     m_message.clear();
     m_pending_request = m_session->send_command(command);
     if (!is_busy()) {
@@ -443,9 +444,9 @@ auto Player_control::send_command(const Game_command& command) -> uint32_t
 
 void Player_control::set_selection(const std::optional<Tile_coordinate> position, const unit_id_t unit)
 {
-    m_selected_hex     = position;
-    m_selected_unit    = unit;
-    m_demolition_unit = no_unit_id;
+    m_selected_hex  = position;
+    m_selected_unit = unit;
+    m_aim           = Order_aim{};
     m_message.clear();
     update_hints();
     notify(Control_change::selection);
@@ -512,8 +513,8 @@ void Player_control::update_odds()
         return;
     }
     if (wants_demolition(*unit) && m_pointed_hex.has_value()) {
-        update_demolition_preview(*unit, m_pointed_hex.value());
-    } else if ((m_fire_aim == Fire_aim::any_hex) && m_pointed_hex.has_value()) {
+        m_has_demolition_preview = make_demolition_preview(*unit, m_pointed_hex.value(), m_demolition_preview);
+    } else if (aims_at_any_hex() && m_pointed_hex.has_value()) {
         const Command_result now = check(Ranged_attack_command{.unit = unit->id, .target = m_pointed_hex.value()});
         m_has_terrain_odds = calculate_terrain_odds(*m_tiles, m_known.get_state(), *unit, m_pointed_hex.value(), now, m_terrain_odds);
     }
@@ -528,11 +529,11 @@ void Player_control::update_odds()
     m_has_odds = m_odds_calculator.value().calculate(m_known.get_state(), m_enemies, *unit, target, kind, now, m_odds);
 }
 
-void Player_control::update_demolition_preview(const Unit& unit, const Tile_coordinate target)
+auto Player_control::make_demolition_preview(const Unit& unit, const Tile_coordinate target, Demolition_preview& out_preview) -> bool
 {
     const Game_state& state = m_known.get_state();
     if (!state.map.contains(target) || !state.known_terrain[static_cast<std::size_t>(unit.player)].is_known(target)) {
-        return;
+        return false;
     }
     const Command_result now = check(Build_command{
         .unit     = unit.id,
@@ -541,13 +542,13 @@ void Player_control::update_demolition_preview(const Unit& unit, const Tile_coor
     });
     const terrain_t                terrain = m_tiles->get_terrain_from_tile(state.map.get_terrain_tile(target));
     const std::optional<terrain_t> result  = find_demolished_terrain(*m_tiles, terrain);
-    m_demolition_preview.target = target;
-    m_demolition_preview.now    = now;
-    m_demolition_preview.text   = (now == Command_result::ok)
+    out_preview.target = target;
+    out_preview.now    = now;
+    out_preview.text   = (now == Command_result::ok)
         ? fmt::format("Demolish: {} -> {}", describe_terrain(m_tiles->get_terrain_type(terrain)), describe_terrain(m_tiles->get_terrain_type(result.value())))
         : fmt::format("Cannot demolish the {}", describe_terrain(m_tiles->get_terrain_type(terrain)));
-    m_demolition_preview.note   = (now == Command_result::ok) ? "A right click demolishes at once" : fmt::format("Not now: {}", c_str(now));
-    m_has_demolition_preview = true;
+    out_preview.note   = (now == Command_result::ok) ? "A right click demolishes at once" : fmt::format("Not now: {}", c_str(now));
+    return true;
 }
 
 void Player_control::update_fire_range(const Unit& unit)
@@ -558,7 +559,7 @@ void Player_control::update_fire_range(const Unit& unit)
         m_fire_range.distance = get_mode_values(*m_tiles, unit).range;
         find_fire_targets(*m_tiles, m_known.get_state(), unit, m_fire_range.targets);
         m_fire_range.other_hexes.clear();
-        if (m_fire_aim == Fire_aim::any_hex) {
+        if (aims_at_any_hex()) {
             find_other_fire_hexes(*m_tiles, m_known.get_state(), unit, m_fire_range.other_hexes);
         }
     }
@@ -656,6 +657,7 @@ void Player_control::update_hints()
     m_move_area.edges.clear();
     m_path.clear();
     m_waiting_count = m_orders.get_waiting_count();
+    check_aim();
     update_odds();
 
     const Unit* const unit = get_selected_unit();
@@ -677,10 +679,7 @@ void Player_control::update_hints()
     for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
         const Tile_coordinate position   = state.map.neighbor(unit->location, direction);
         const bool            is_carried = unit->carrier != no_unit_id;
-        const Command_result  result     = is_carried
-            ? check(Unload_command{.unit = unit->id, .target = position})
-            : check(Move_command  {.unit = unit->id, .target = position});
-        if (result != Command_result::ok) {
+        if (check_step(*unit, position) != Command_result::ok) {
             continue;
         }
         const bool has_enemy = std::any_of(
@@ -693,6 +692,9 @@ void Player_control::update_hints()
             .use      = is_carried ? Neighbor_use::unload : (has_enemy ? Neighbor_use::attack : Neighbor_use::move)
         };
         ++m_neighbor_count;
+    }
+    if (m_aim.target.has_value()) {
+        update_preview(*unit);
     }
 }
 
@@ -771,11 +773,16 @@ void Player_control::order_selected(const Tile_coordinate target)
     static_cast<void>(order_move_to(unit->id, target)); // a refusal is the message
 }
 
-auto Player_control::has_no_room(const Unit& unit, const Tile_coordinate target) -> bool
+auto Player_control::check_step(const Unit& unit, const Tile_coordinate target) -> Command_result
 {
-    const Command_result result = (unit.carrier != no_unit_id)
+    return (unit.carrier != no_unit_id)
         ? check(Unload_command{.unit = unit.id, .target = target})
         : check(Move_command  {.unit = unit.id, .target = target});
+}
+
+auto Player_control::has_no_room(const Unit& unit, const Tile_coordinate target) -> bool
+{
+    const Command_result result = check_step(unit, target);
     return (result == Command_result::battle_type_taken) || (result == Command_result::stack_full);
 }
 
@@ -794,7 +801,7 @@ auto Player_control::select_unit_in_the_way(const Unit& unit, const Tile_coordin
     return true;
 }
 
-auto Player_control::loses_way_back(const Tile_coordinate target) -> bool
+auto Player_control::loses_way_back(const Tile_coordinate target, const Order_mode mode) -> bool
 {
     const Unit* const unit = get_selected_unit();
     if (!can_command() || (unit == nullptr) || (unit->carrier != no_unit_id) || is_city(*m_tiles, *unit) || has_visible_enemy(target)) {
@@ -808,7 +815,7 @@ auto Player_control::loses_way_back(const Tile_coordinate target) -> bool
         return false;
     }
     const Game_state& state = m_known.get_state();
-    if (!is_neighbor(state.map, unit->location, target) && is_aircraft(unit_type)) {
+    if (((mode == Order_mode::go_to) || !is_neighbor(state.map, unit->location, target)) && is_aircraft(unit_type)) {
         return false; // its move-to stops before that (Fuel_rule::keep_way_back)
     }
     Route_planner planner{*m_tiles};
@@ -820,6 +827,21 @@ auto Player_control::loses_way_back(const Tile_coordinate target) -> bool
     Route route;
     planner.find_route(target, route);
     return (route.result == Path_result::ok) && !route.can_return;
+}
+
+void Player_control::go_to_selected(const Tile_coordinate target)
+{
+    const Unit* const unit = get_selected_unit();
+    if (!can_command() || (unit == nullptr)) {
+        return;
+    }
+    const Command_result result = check_order(Order_mode::go_to);
+    if (result != Command_result::ok) {
+        m_message = c_str(result);
+        return;
+    }
+    m_aim = Order_aim{};
+    static_cast<void>(order_move_to(unit->id, target)); // a refusal is the message
 }
 
 void Player_control::order_way_back()
@@ -840,15 +862,22 @@ void Player_control::order_way_back()
     }
 }
 
+auto Player_control::find_move_to_path(const Unit& unit, const Tile_coordinate target, std::vector<Tile_coordinate>& out_path) const -> Path_result
+{
+    const Game_state& state  = m_known.get_state();
+    const Path_result result = find_path(*m_tiles, state, unit, target, m_path_mode, out_path);
+    if (result != Path_result::no_way) {
+        return result;
+    }
+    std::vector<unit_id_t> moving; // the order waits for them; once per order
+    m_orders.find_moving_units(moving);
+    return find_path(*m_tiles, state, unit, target, m_path_mode, out_path, moving);
+}
+
 auto Player_control::order_move_to(const unit_id_t unit, const Tile_coordinate target) -> Path_result
 {
     const Game_state& state  = m_known.get_state();
-    Path_result       result = find_path(*m_tiles, state, *state.find_unit(unit), target, m_path_mode, m_path);
-    if (result == Path_result::no_way) {
-        std::vector<unit_id_t> moving; // the order waits for them; once per order
-        m_orders.find_moving_units(moving);
-        result = find_path(*m_tiles, state, *state.find_unit(unit), target, m_path_mode, m_path, moving);
-    }
+    const Path_result result = find_move_to_path(*state.find_unit(unit), target, m_path);
     m_message = (result == Path_result::ok) ? "" : c_str(result);
     if (result == Path_result::ok) {
         m_orders.wake(unit);
@@ -940,7 +969,7 @@ void Player_control::begin_demolition_selected()
     if ((unit == nullptr) || !can_command()) {
         return;
     }
-    if (m_demolition_unit == unit->id) {
+    if (is_aiming_demolition()) {
         demolish_at(unit->location); // the key again
         return;
     }
@@ -949,14 +978,14 @@ void Player_control::begin_demolition_selected()
         m_message = c_str(result);
         return;
     }
-    m_demolition_unit = unit->id;
-    m_message          = "Demolish: click the hex of the unit or a neighbor hex; M again for the own hex, Escape cancels";
+    m_aim     = Order_aim{.mode = Order_mode::demolish, .unit = unit->id};
+    m_message = "Demolish: click the hex of the unit or a neighbor hex; M again for the own hex, Escape cancels";
 }
 
 void Player_control::demolish_at(const Tile_coordinate target)
 {
-    const Unit* const unit = m_known.get_state().find_unit(m_demolition_unit);
-    m_demolition_unit = no_unit_id;
+    const Unit* const unit = m_known.get_state().find_unit(m_aim.unit);
+    m_aim = Order_aim{};
     if (unit == nullptr) {
         m_message.clear();
         return;
@@ -991,6 +1020,9 @@ void Player_control::demolish(const Unit& unit, const Tile_coordinate target)
 auto Player_control::wants_demolition(const Unit& unit) const -> bool
 {
     const Unit_type& type = m_tiles->get_unit_type(unit.type);
+    if ((m_aim.mode == Order_mode::demolish) && (m_aim.confirmation == Aim_confirmation::second_tap)) {
+        return true;
+    }
     return (m_fire_aim == Fire_aim::any_hex) && can_build(type, Building::demolition) && !has_ranged_attack(type, unit.mode); // a unit that fires keeps Shift for firing
 }
 
@@ -1029,17 +1061,249 @@ void Player_control::update_demolition_hexes(const Unit& unit)
     }
 }
 
-void Player_control::cancel_demolition()
+auto Player_control::is_aiming_demolition() const -> bool
 {
-    if (m_demolition_unit != no_unit_id) {
-        m_demolition_unit = no_unit_id;
-        m_message.clear();
+    return (m_aim.mode == Order_mode::demolish) && (m_aim.confirmation == Aim_confirmation::none);
+}
+
+auto Player_control::aims_at_any_hex() const -> bool
+{
+    return (m_fire_aim == Fire_aim::any_hex) || (m_aim.mode == Order_mode::fire);
+}
+
+void Player_control::drop_aim()
+{
+    m_aim = Order_aim{};
+    m_message.clear();
+}
+
+void Player_control::check_aim()
+{
+    if ((m_aim.mode == Order_mode::none) || (is_own_turn() && (m_aim.unit == m_selected_unit))) {
+        return;
+    }
+    drop_aim();
+}
+
+void Player_control::cancel_aim()
+{
+    if (m_aim.mode == Order_mode::none) {
+        return;
+    }
+    const bool has_marks = m_aim.confirmation == Aim_confirmation::second_tap;
+    drop_aim();
+    if (has_marks) {
+        update_hints();
+        notify(Control_change::selection);
     }
 }
 
-auto Player_control::is_aiming_demolition() const -> bool
+void Player_control::show_message(const std::string& message)
 {
-    return m_demolition_unit != no_unit_id;
+    m_message = message;
+}
+
+auto Player_control::get_aim() const -> const Order_aim&
+{
+    return m_aim;
+}
+
+auto Player_control::get_preview() const -> const Order_preview*
+{
+    return m_aim.target.has_value() ? &m_preview : nullptr;
+}
+
+auto Player_control::check_order(const Order_mode mode) -> Command_result
+{
+    const Unit* const unit = get_selected_unit();
+    if (!is_own_turn()) {
+        return Command_result::not_current_player;
+    }
+    if (unit == nullptr) {
+        return Command_result::no_such_unit;
+    }
+    const Game_state& state = m_known.get_state();
+    switch (mode) {
+        case Order_mode::go_to: {
+            return
+                is_city(*m_tiles, *unit)      ? Command_result::city_can_not_move :
+                (unit->carrier != no_unit_id) ? Command_result::unit_is_carried   : Command_result::ok;
+        }
+        case Order_mode::fire: {
+            return check_fire(*m_tiles, state, *unit);
+        }
+        case Order_mode::demolish: {
+            return check_demolition_near(*m_tiles, state, *unit);
+        }
+        case Order_mode::unload: {
+            if (unit->carrier == no_unit_id) {
+                return Command_result::unit_not_carried;
+            }
+            // What keeps it from every hex tells more than the terrain of one of them
+            Command_result reason = Command_result::terrain_not_passable;
+            for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+                const Command_result result = check_step(*unit, state.map.neighbor(unit->location, direction));
+                if (result == Command_result::ok) {
+                    return result;
+                }
+                reason = (reason == Command_result::terrain_not_passable) ? result : reason;
+            }
+            return reason;
+        }
+        default: {
+            return Command_result::no_such_unit;
+        }
+    }
+}
+
+void Player_control::arm_order(const Order_mode mode)
+{
+    const Command_result result = check_order(mode);
+    drop_aim();
+    if (result == Command_result::ok) {
+        m_aim = Order_aim{.mode = mode, .confirmation = Aim_confirmation::second_tap, .unit = m_selected_unit};
+    } else {
+        m_message = c_str(result);
+    }
+    if (get_view() != nullptr) {
+        update_hints();
+        notify(Control_change::selection);
+    }
+}
+
+void Player_control::aim_at(const Tile_coordinate target)
+{
+    if ((m_aim.mode == Order_mode::none) || (m_aim.confirmation != Aim_confirmation::second_tap)) {
+        return;
+    }
+    m_aim.target = target;
+    m_message.clear();
+    update_hints(); // makes the preview
+    notify(Control_change::selection);
+}
+
+void Player_control::aim_attack(const Tile_coordinate target)
+{
+    if (!is_own_turn() || (get_selected_unit() == nullptr)) {
+        return;
+    }
+    m_aim = Order_aim{.mode = Order_mode::attack, .confirmation = Aim_confirmation::second_tap, .unit = m_selected_unit};
+    aim_at(target);
+}
+
+// After the hints, of which a move-to in sight has the path
+void Player_control::update_preview(const Unit& unit)
+{
+    const Game_state&     state  = m_known.get_state();
+    const Tile_coordinate target = m_aim.target.value();
+    switch (m_aim.mode) {
+        case Order_mode::attack: {
+            const Command_result now = check_step(unit, target);
+            if (m_odds_calculator.value().calculate(state, m_enemies, unit, target, Attack_kind::close, now, m_step_odds)) {
+                describe_attack(*m_tiles, m_step_odds, m_preview);
+            } else {
+                drop_aim(); // the enemy is gone
+            }
+            break;
+        }
+        case Order_mode::go_to: {
+            std::vector<Tile_coordinate> path;
+            const Path_result            result = find_move_to_path(unit, target, path);
+            Route                        route;
+            if (result == Path_result::ok) {
+                Route_planner planner{*m_tiles};
+                planner.start(state, unit, m_path_mode, Refuel_place::own_city_or_carrier);
+                planner.find_route(target, route);
+                if (route.result != Path_result::ok) { // through the hexes of units that are on their way
+                    route.progress.turns = count_turns(*m_tiles, state, unit, path);
+                }
+                m_path = path;
+            }
+            route.result = result;
+            describe_way(*m_tiles, state, unit, route, target, get_view()->get_city_name(target), m_preview);
+            break;
+        }
+        case Order_mode::fire: {
+            const Command_result now = check(Ranged_attack_command{.unit = unit.id, .target = target});
+            Terrain_odds         terrain_odds;
+            if (now != Command_result::ok) {
+                describe_refusal(c_str(now), m_preview);
+            } else if (m_odds_calculator.value().calculate(state, m_enemies, unit, target, Attack_kind::ranged, now, m_step_odds)) {
+                describe_shot(*m_tiles, m_step_odds, m_preview);
+            } else if (calculate_terrain_odds(*m_tiles, state, unit, target, now, terrain_odds)) {
+                describe_shot(terrain_odds, m_preview);
+            }
+            break;
+        }
+        case Order_mode::demolish: {
+            Demolition_preview demolition;
+            if (make_demolition_preview(unit, target, demolition)) {
+                describe_demolition(demolition, m_preview);
+            } else {
+                describe_refusal(c_str(Command_result::target_not_explored), m_preview);
+            }
+            break;
+        }
+        case Order_mode::unload: {
+            const Command_result now = check_step(unit, target);
+            if (now == Command_result::ok) {
+                describe_unloading(*m_tiles, state, unit, target, m_preview);
+            } else {
+                describe_refusal(c_str(now), m_preview);
+            }
+            break;
+        }
+        case Order_mode::none: {
+            break;
+        }
+    }
+}
+
+auto Player_control::find_carrier(const Unit& unit, const Tile_coordinate position) -> unit_id_t
+{
+    if (unit.carrier != no_unit_id) {
+        return no_unit_id;
+    }
+    for (const Unit& other : get_view()->own_units) {
+        if ((other.location == position) && (other.carrier == no_unit_id) && (check(Load_command{.carrier = other.id, .unit = unit.id}) == Command_result::ok)) {
+            return other.id;
+        }
+    }
+    return no_unit_id;
+}
+
+auto Player_control::find_direction_state(const direction_t direction) -> Direction_state
+{
+    Direction_state   state;
+    const Unit* const unit = get_selected_unit();
+    if (unit == nullptr) {
+        state.reason = is_own_turn() ? "No unit is selected" : c_str(Command_result::not_current_player);
+        return state;
+    }
+    const Game_state& game_state = m_known.get_state();
+    state.position = game_state.map.neighbor(unit->location, direction);
+    const Command_result result = check_step(*unit, state.position);
+    if (result != Command_result::ok) {
+        state.carrier = find_carrier(*unit, state.position);
+        state.use     = (state.carrier != no_unit_id) ? Direction_use::load : Direction_use::blocked;
+        state.reason  = (state.carrier != no_unit_id) ? "" : c_str(result);
+        return state;
+    }
+    if (has_visible_enemy(state.position)) {
+        state.use = Direction_use::attack;
+        if (m_odds_calculator.value().calculate(game_state, m_enemies, *unit, state.position, Attack_kind::close, result, m_step_odds)) {
+            state.win  = m_step_odds.defender_destroyed;
+            state.lose = m_step_odds.attacker_destroyed;
+        }
+        return state;
+    }
+    state.use = (unit->carrier != no_unit_id) ? Direction_use::unload : Direction_use::move;
+    if (m_move_area.find_fuel_risk(state.position) != nullptr) {
+        state.risk = Step_risk::fuel;
+    } else if (get_max_terrain_damage(*m_tiles, game_state, *unit, state.position) > 0) {
+        state.risk = Step_risk::terrain_damage;
+    }
+    return state;
 }
 
 void Player_control::disband(const unit_id_t unit)

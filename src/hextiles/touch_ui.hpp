@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 #include <imgui/imgui.h>
 
+#include <functional>
 #include <vector>
 
 namespace hextiles {
@@ -23,11 +24,13 @@ public:
     void add_page   (Page_window& page);
     void open_page  (Page_window& page); // by the page itself, when it is shown or hidden
     void close_page (Page_window& page);
+    void set_page_handler(std::function<void()> handler); // before a page covers the game or another page
     [[nodiscard]] auto get_page() const -> Page_window*; // nullptr while no page covers the game
 
 private:
     Touch_layout              m_layout;
     std::vector<Page_window*> m_pages; // the open ones, the shown one last
+    std::function<void()>     m_page_handler;
 };
 
 // The pixels of a region, whole ones
@@ -45,6 +48,7 @@ public:
 
 enum class Button_look : unsigned int {
     normal = 0,
+    disabled, // and yet it can be pressed, to tell why
     selected,
     go,  // what goes on with the game
     flat // without a frame

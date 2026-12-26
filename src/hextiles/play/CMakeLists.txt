@@ -71,6 +71,8 @@ erhe_target_sources_grouped(
     moves_text.hpp
     oracle_explorer.cpp
     oracle_explorer.hpp
+    order_aim.cpp
+    order_aim.hpp
     path_search.cpp
     path_search.hpp
     player_control.cpp

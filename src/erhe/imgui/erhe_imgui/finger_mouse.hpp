@@ -27,7 +27,7 @@ void update_input_trickling(ImGuiContext& imgui_context);
 class Finger_mouse
 {
 public:
-    // item_recorder: of this context; it tells whether the item under a finger takes a horizontal drag itself
+    // item_recorder: of this context; it tells what the item under a finger takes itself: a drag, a long press
     Finger_mouse(ImGuiContext& imgui_context, Imgui_item_recorder& item_recorder);
 
     // The owner is chosen by the down event and is the same until the finger is gone. finger_window_ids: the ImGui windows whose fingers are the application's.

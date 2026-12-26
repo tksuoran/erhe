@@ -190,7 +190,7 @@ void Finger_mouse::start_drag(const glm::vec2 position)
         .down_window   = (window != nullptr) ? window->ID : 0
     };
     // an item is hovered before it is pressed
-    m_steps.push_back(Step{.type = Step_type::move, .position = position, .probe = is_undecided ? Press_probe::watch : Press_probe::none});
+    m_steps.push_back(Step{.type = Step_type::move, .position = position, .probe = Press_probe::watch});
     if (!is_undecided) {
         m_steps.push_back(Step{.type = Step_type::press, .position = position});
     }
@@ -267,8 +267,9 @@ void Finger_mouse::end_drag(const glm::vec2 position)
         apply_scroll();
         return;
     }
-    if (!m_drag.has_moved && ((get_time() - m_drag.down_time) >= long_press_time_s)) {
-        m_steps.push_back(Step{.type = Step_type::cancel, .position = position}); // a long press clicks nothing
+    const bool is_long_press = !m_drag.has_moved && ((get_time() - m_drag.down_time) >= long_press_time_s);
+    if (is_long_press && m_drag.is_probed && m_item_recorder.is_hovered_item_long_pressing()) {
+        m_steps.push_back(Step{.type = Step_type::cancel, .position = position}); // the item has acted on the press
         return;
     }
     m_steps.push_back(Step{.type = Step_type::release, .position = position});

@@ -252,11 +252,13 @@ hovered afterwards. A tap is therefore never lost, however short, and its press
 comes one frame after the finger. A canceled finger takes the position away and
 releases in the same frame, so no button acts and a slider keeps its value.
 
-A finger that stays within 8 dp of where it went down for 0.5 s (the values of
-the recognizer, [window.md](window.md) "Gestures") is a long press: its lift is
-a canceled release, so no button, check box or combo acts. A slider, a drag
-field and a text field have acted on the press and keep what they have, and a
-button with `ImGuiItemFlags_ButtonRepeat` repeats while the finger is down.
+A finger can rest on an item as long as it wants: a button, check box or combo
+acts when the finger is lifted on it, as on Android. An item with a meaning of
+its own for a long press (a finger that stays within 8 dp of where it went down
+for 0.5 s, the values of the recognizer, [window.md](window.md) "Gestures")
+calls `set_item_takes_long_press()` after itself; the lift after a long press is
+then a canceled release, which does not click it. A button with
+`ImGuiItemFlags_ButtonRepeat` repeats while the finger is down.
 
 ### Drawing on demand
 

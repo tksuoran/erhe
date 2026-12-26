@@ -2,6 +2,7 @@
 #include "game/product_combo.hpp"
 
 #include "game/ui_style.hpp"
+#include "combat.hpp"
 #include "fuel_range.hpp"
 #include "game_state.hpp"
 #include "map_view_source.hpp"
@@ -122,6 +123,7 @@ void Selection_window::on_change()
     m_mode_result = (unit != nullptr)
         ? m_control->check(Set_mode_command{.unit = unit->id, .mode = (unit->mode == Unit_mode::low) ? Unit_mode::normal : Unit_mode::low})
         : Command_result::no_low_mode;
+    m_fire_result = m_control->check_order(Order_mode::fire);
     const Game_state& state = m_control->get_known_state();
     m_is_besieged = (unit != nullptr) && has_own_city(get_tiles(), state, unit->player, unit->location) && is_besieged(get_tiles(), state, unit->player, unit->location);
     for (std::size_t i = 0; i < m_build_results.size(); ++i) {
@@ -246,6 +248,7 @@ void Selection_window::more_orders_imgui()
         return;
     }
     mode_imgui(*m_control, *unit);
+    fire_imgui(*m_control, *unit);
     building_imgui(*m_control, *unit);
     ImGui::BeginDisabled(!m_control->is_own_turn());
     disband_imgui(*unit);
@@ -720,6 +723,19 @@ void Selection_window::mode_imgui(Player_control& control, const Unit& unit)
     }
 }
 
+// Also for a carrier that fires, which has Load in the row of commands
+void Selection_window::fire_imgui(Player_control& control, const Unit& unit)
+{
+    if (!has_ranged_attack(get_tiles().get_unit_type(unit.type), unit.mode)) {
+        return;
+    }
+    ImGui::BeginDisabled(m_fire_result != Command_result::ok);
+    if (sized_button("Fire At", button_width)) {
+        control.arm_order(Order_mode::fire);
+    }
+    ImGui::EndDisabled();
+}
+
 // Rule R17, for a type that can build
 void Selection_window::building_imgui(Player_control& control, const Unit& unit)
 {
@@ -760,7 +776,9 @@ void Selection_window::building_imgui(Player_control& control, const Unit& unit)
                 ImGui::SetTooltip("Builds a %s in this hex at once (%c)", get_buildings()[i].name, keys[i]);
             }
         }
-        if (is_pressed && (building == Building::demolition)) {
+        if (is_pressed && is_touch() && (building == Building::demolition)) {
+            control.arm_order(Order_mode::demolish);
+        } else if (is_pressed && (building == Building::demolition)) {
             control.begin_demolition_selected();
         } else if (is_pressed) {
             control.build_with_selected(building);

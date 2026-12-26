@@ -19,6 +19,7 @@ void set_ui_font_size(float pixels);
 // A length in dp, in whole pixels of the display; unlike scaled() it does not follow the font size
 void set_pixels_per_dp(float pixels_per_dp);
 [[nodiscard]] auto dp(float size) -> float;
+[[nodiscard]] auto get_pixels_per_dp() -> float;
 
 // The least width and height of an item that a finger presses: 48 dp in touch mode, 0 (no change) otherwise
 [[nodiscard]] auto get_touch_item_size() -> float;

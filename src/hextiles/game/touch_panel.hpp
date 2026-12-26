@@ -1,10 +1,12 @@
 #pragma once
 
 #include "coordinate.hpp"
+#include "order_aim.hpp"
 #include "types.hpp"
 
 #include "erhe_imgui/imgui_window.hpp"
 
+#include <array>
 #include <cstddef>
 
 namespace erhe::imgui { class Imgui_windows; }
@@ -20,6 +22,8 @@ class Selection_window;
 class Tile_renderer;
 class Touch_layout;
 class Touch_ui;
+
+enum class Button_look : unsigned int;
 
 enum class Touch_tab : unsigned int {
     unit = 0,
@@ -56,7 +60,9 @@ public:
     void show_selection (); // the player has pointed at a hex
     void on_change      (); // of the view or the selection: the Unit and the City tab follow it, the others stay
 
-    [[nodiscard]] auto get_tab() const -> Touch_tab;
+    [[nodiscard]] auto get_tab       () const -> Touch_tab;
+    [[nodiscard]] auto get_directions() const -> const std::array<Direction_state, direction_count>&; // of the last change
+    [[nodiscard]] auto get_notice    () const -> const char*; // the first line of the notice of the Unit tab, or empty
 
 private:
     // What the info region of the Unit tab shows
@@ -67,7 +73,7 @@ private:
     };
 
     void tabs_imgui      (const Touch_layout& layout);
-    void unit_info_imgui (const Dp_rectangle& region);
+    void unit_info_imgui (const Dp_rectangle& whole_region);
     void next_unit_imgui (const Touch_layout& layout);
     void directions_imgui(const Touch_layout& layout);
     void commands_imgui  (const Touch_layout& layout);
@@ -77,10 +83,17 @@ private:
     void game_imgui      (const Dp_rectangle& region);
     void end_turn_imgui  (const Dp_rectangle& region);
 
-    void state_imgui     (); // why something did not happen, and how many units can still act
+    // Above Prev and Next: the order that waits, or why something did not happen. Returns its height in dp, 0 without one.
+    [[nodiscard]] auto notice_imgui(const Dp_rectangle& region) -> float;
+    void state_imgui     (); // how many units can still act
     void direction_button(const Dp_rectangle& region, direction_t direction);
     void skip_button     (const Dp_rectangle& region);
     void toggle_info     (Unit_info info);
+    // A button of an order: with a reason it looks disabled, and a press tells the reason. True when the order can be given.
+    [[nodiscard]] auto order_button(const char* label, const Dp_rectangle& region, Button_look look, const char* text, const char* reason) -> bool;
+    void order_mode_button(const char* label, const Dp_rectangle& region, Order_mode mode, const char* text);
+    void update_orders   ();
+    [[nodiscard]] auto get_refusal() const -> const char*; // why the selected unit gets no order now; nullptr when it can get one
     [[nodiscard]] auto can_command_unit() const -> bool;
 
     Game&             m_game;
@@ -91,6 +104,13 @@ private:
     Touch_tab         m_tab       {Touch_tab::unit};
     Unit_info         m_unit_info {Unit_info::condition};
     unit_id_t         m_shown_unit{no_unit_id};
+    bool              m_is_direction_hovered{false}; // in this frame
+
+    // Made by on_change()
+    std::array<Direction_state, direction_count> m_directions;
+    Order_mode     m_third_order {Order_mode::none}; // in place of Load, for a unit that never loads
+    Command_result m_go_to_result{Command_result::ok};
+    Command_result m_third_result{Command_result::ok};
 };
 
 // The bar over the map: the way to the menu, the turn and the newest report

@@ -81,6 +81,9 @@ public:
     // Whether that item said set_item_takes_drag()
     [[nodiscard]] auto is_hovered_item_dragging () const -> bool;
     void take_drag(ImGuiID id);
+    // Whether it said set_item_takes_long_press()
+    [[nodiscard]] auto is_hovered_item_long_pressing() const -> bool;
+    void take_long_press(ImGuiID id);
     [[nodiscard]] auto is_recording             () const -> bool;
 
     // Frame boundaries of a recorded frame. begin_frame() clears the records
@@ -155,6 +158,7 @@ private:
     bool                     m_is_watching    {false};
     bool                     m_is_hovered_item_inputable{false};
     bool                     m_is_hovered_item_dragging {false};
+    bool                     m_is_hovered_item_long_pressing{false};
     uint64_t                 m_hook_call_count{0};
     ImGuiID                  m_scroll_to_item_id   {0};
     int                      m_scroll_to_item_flags{0};
@@ -178,6 +182,10 @@ void set_item_debug_role(std::string_view role);
 // For a widget that drags in every direction: a finger on the item submitted last does not scroll the window
 // (doc/erhe/imgui.md "Scrolling by drag"). Costs one branch when no finger is watched.
 void set_item_takes_drag();
+
+// For an item with a meaning of its own for a long press: the lift after one does not click the item submitted last
+// (doc/erhe/imgui.md "Fingers"). Costs one branch when no finger is watched.
+void set_item_takes_long_press();
 
 // True while the current ImGui context is recording its items. Code that
 // names items builds its label text only while this holds, so a frame nobody
