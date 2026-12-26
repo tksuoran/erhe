@@ -61,6 +61,20 @@ D21.7) in the step's commit. Its rules:
    the classification table and the order of steps 14 - 18. A group whose
    census shows no reduction and whose axes no material or preset edit
    changes is struck from Part C. Model: opus (reads the shader sources).
+3a. **Parallel startup compiles (measures R22 again).** The two passes of
+   D16.1 under today's path: `prewarm_all()` collects the distinct keys
+   it would `get()`, builds them with `erhe::task::for_each_index()` on
+   the foreground executor, then runs its walk and finds every variant
+   built. (b) The startup programs of `renderers/programs.cpp` compile
+   their stages in parallel the same way (the commented-out Taskflow
+   there). First confirm that glslang compiles and links on several
+   threads at once (process init, per-thread state) and that
+   `Spirv_cache` stores from several threads; fix what does not hold.
+   Verify: cold and warm bench runs of the default scene and Bistro show
+   the same `Startup builds:` counts as step 3 and the new start times;
+   `get_shader_variants` lists the same keys; the validation layer is
+   quiet. Records the new R22 breakdown beside step 3's; later
+   measurements compare against it. Model: opus.
 4. **R30 target ruling (user).** The orchestrator presents the step 3
    table and proposes, per backend and scene: cold start on
    `generic_then_specialized` within 1.5 times the warm start of
@@ -110,7 +124,8 @@ phase of every access to an entry, the frame boundary step against R9
 and `AGENTS.md` "No update each frame patterns", allocation in the
 per-frame paths (D8.7), lifetime of uses and retired objects.
 
-11. **Editor service and the path setting.** D15, D16.1, D16.2, D16.4,
+11. **Editor service and the path setting.** D15, D16.1 (the collect pass
+    of step 3a gathers generic keys), D16.2, D16.4,
     D20; `prewarm.cpp` as the need walk with the parallel build pass
     (R23); `kick_frame()` and shutdown wiring; `shader_variant_path` in
     the settings, its UI row and `set_graphics_settings`; the bench
@@ -222,7 +237,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   every diff itself and commits. It records the numbers of a measuring
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
-  step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 8,
+  step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 8,
   9, 10, 11, 14 - 24, 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources

@@ -62,8 +62,9 @@ compiles synchronously on the frame that needs it and stalls that frame.
   variants through `Shader_variant_cache` (`glCompileShader` in
   `gl_shader_stages_prototype.cpp`); its background build needs worker
   contexts (`doc/plans/gl_worker_contexts.md`) and is later work.
-- S4. The other startup programs (`renderers/programs.cpp`) stay as they
-  are. This work adds no startup program: every shader it adds is built
+- S4. The other startup programs (`renderers/programs.cpp`) keep their
+  set; their stages compile in parallel (R23). This work adds no startup
+  program: every shader it adds is built
   through `Shader_variant_cache` on demand.
 - S5. The example programs that draw the standard shader through
   `erhe::scene_renderer` (`src/example` and the like) run `specialized_only`
@@ -294,9 +295,9 @@ compiles synchronously on the frame that needs it and stalls that frame.
   Provisional target until the user rules on it (implementation step 4):
   cold start on `generic_then_specialized` within 1.5 times the warm
   start on `specialized_only`, per backend and scene.
-- R23. The startup builds (R1) run in parallel on the foreground executor
-  during init: both S1 backends create shader objects and pipelines
-  concurrently.
+- R23. The startup builds run in parallel on the foreground executor
+  during init, on every path of R15: the SPIR-V compiles of the prewarm
+  and of the startup programs (S4), the shader objects and the pipelines.
 - R24. Each pipeline bringup technique of M4 that lowers the start time on
   a backend, with R4 and R18 kept, is adopted on that backend, behind a
   `Device_info` capability flag set at device init.
