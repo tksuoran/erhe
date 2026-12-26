@@ -15,6 +15,8 @@ physics: `doc/editor/physics.md`.
   - Ctrl+D leaves the original selected on top of the copy; Ctrl+V pastes below the last selected item even after Escape.
   - Box3D (not the releases, which use Jolt): a solid with too many hull points (octahedron after two Catmull-Clark) gets
     no hull ("b3CreateHull failed") and hangs in the air.
+  - The Load Scene dialog shows no USD files until "All files" is chosen, and the command that saves a USD scene is named
+    "Save glTF (erhe)". Sliders of the Create window take no typed number on a double-click, as other number fields do.
   - No command brings back the default window layout. Input Bindings: Reset All does not ask, commands have internal names.
 - UI Font Size as a zoom (`doc/erhe/imgui.md` "UI scale"), what keeps its pixels: the navigation gizmo and the zoom / pan
   buttons of the viewport, Hotbar Icon Size, table columns that are not resizable (Log, Light Mixer, geometry sheet), pixel
