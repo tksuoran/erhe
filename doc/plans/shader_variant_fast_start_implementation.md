@@ -72,16 +72,6 @@ its fetches, and measures M1 part two (D21.3). Verify, for each:
 (`Layer_height_blend_gpu_test.*` for step 18), and the bench table. Model:
 opus.
 
-15. **Primitive data path and material model axes.** D5.1, D5.2 (the
-    primitive record words, the flat varying); `BXDF_MODEL`, the blending
-    mode within the color pass kind (it stays compile-time where it
-    selects an `*_ALPHA_TEST` pass gate or the overdraw early fragment
-    tests), circular brushed metal and its texgen mode, specular
-    anti-aliasing. With the blending mode run-time, a pipeline use is
-    classified by the pipeline state it was created on, not by the
-    generic key's reduced blending class (Review 1 finding 3), with a
-    `Shader_variant_paths` case for a translucent key.
-
 **Review 2** (Fable, medium) on steps 11 - 15: the GLSL convention as
 applied (D4.4 - D4.6, D6), the record layouts (D5,
 `doc/erhe/gpu_coding_rules.md`), the environment words in every pass that
