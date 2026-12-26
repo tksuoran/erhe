@@ -46,6 +46,12 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   high are hexagons stretched in width. The colors are those of the groups in the Help
   window, so a possible move is yellow and not green as in O5; an attack stays red and a
   blocked direction grey.
+- U10 (user, 2026-12-26, after playing the panel of U7 - U9: "The UI is pretty good now"):
+  the buttons that build show the terrain hex that they make, a bit dimmed; the direction
+  buttons show the terrain of their hex, dimmed, with the arrow moved inwards so that it
+  points at the hex; End Turn stands at the top left and not at the right (this replaces
+  the place of U8); the middle column of the products is offset by half a cell, and Skip
+  is offset upwards, so that both follow a hex pattern.
 
 ## Floor
 
@@ -556,6 +562,7 @@ Lane U: interface (after D1; the list is cut again by the chosen alternative)
 
 | Unit | Work | Check | Needs |
 |---|---|---|---|
+| U9 | The changes of ruling U10 in the panel, the bar and the City tab | `--only-touch`; pictures for the user | U4 |
 | U7 | The Units and Cities lists and the end of a game are done. Left: the End Turn question, the gestures page. Also the outline of U9 for the buttons of the pages (`hexagon_button()` in `touch_ui.hpp`). At a font size of 100 the footer buttons of Host Game are clipped (`page_imgui()` gives them 64 dp) and a column is wider than its region | 48 dp check | U3, U4 |
 | U8 | Final pass: the four hextiles test programs, the whole `verify`, `ctest -L "gpu|editor"` for the backend changes, `check_doc_links.py`; the documents: `doc/hextiles.md` "Future work" and touch sections, `doc/hextiles_manual.md`, `doc/erhe/graphics.md`, `doc/erhe/vulkan_backend.md`, `doc/erhe/window.md`, `doc/android.md`, `CHANGELOG.md`; then the user plays on the tablet | all pass | all |
 
