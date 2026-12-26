@@ -38,6 +38,17 @@ auto c_str(const Shader_variant_state state) -> const char*
     }
 }
 
+auto c_str(const Shader_variant_draw draw) -> const char*
+{
+    switch (draw) {
+        case Shader_variant_draw::specialized: return "specialized";
+        case Shader_variant_draw::generic:     return "generic";
+        case Shader_variant_draw::error:       return "error";
+        case Shader_variant_draw::none:        return "none";
+        default:                               return "?";
+    }
+}
+
 Shader_variant_generic::Shader_variant_generic(const Shader_key& key_in, const erhe::dataformat::Vertex_format* vertex_format_in)
     : key          {key_in}
     , vertex_format{vertex_format_in}
@@ -149,20 +160,24 @@ auto Shader_variant_cache::get_overdraw_weight(const Shader_key& key, const erhe
     if (provider) {
         Shader_key twin = key;
         twin.set(Shader_int::OVERDRAW, static_cast<uint32_t>(Overdraw_count::off));
-        // The twin's identity as get() and make_prototype() build its create info.
-        erhe::graphics::Shader_stages_create_info twin_create_info{
-            .name          = "standard",
-            .defines       = twin.get_defines(),
-            .vertex_format = vertex_format
-        };
-        m_program_interface.add_program_defines(twin_create_info.defines);
-        weight = provider(twin_create_info.name, twin_create_info.get_variant_defines());
+        weight = provider("standard", get_variant_defines(twin, vertex_format));
     }
     const std::lock_guard<std::mutex> lock{m_mutex};
     if (serial == m_overdraw_weight_serial) { // else the weight is of a replaced provider
         m_overdraw_weights.emplace(key, weight);
     }
     return weight;
+}
+
+auto Shader_variant_cache::get_variant_defines(
+    const Shader_key&                      key,
+    const erhe::dataformat::Vertex_format* vertex_format
+) const -> std::vector<std::pair<std::string, std::string>>
+{
+    // As build_stages() and Program_interface::make_prototype() make the create info.
+    erhe::graphics::Shader_stages_create_info create_info = make_create_info(key, vertex_format);
+    m_program_interface.add_program_defines(create_info.defines);
+    return create_info.get_variant_defines();
 }
 
 auto Shader_variant_cache::normalize_key(const Shader_key& key_in, const erhe::dataformat::Vertex_format* vertex_format) -> Shader_key
@@ -309,10 +324,12 @@ auto Shader_variant_cache::resolve_specialized(
         log_startup->trace("Shader_variant_cache miss key:\n{}", key.describe());
     }
 
+    const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
     Built_stages built = build_stages(key, vertex_format);
     if (!built.stages) {
         return {};
     }
+    const float build_ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start_time).count();
 
     erhe::graphics::Reloadable_shader_stages* const stages = built.stages.get();
     bool                                            stored = false;
@@ -328,6 +345,7 @@ auto Shader_variant_cache::resolve_specialized(
         if ((variant.state == Shader_variant_state::unbuilt) || (variant.state == Shader_variant_state::failed)) {
             variant.specialized = std::move(built.stages);
             variant.monitored   = true;
+            variant.build_ms    = build_ms;
             set_state_locked(variant, Shader_variant_state::published);
             m_monitored.push_back(stages);
             stored = true;
@@ -904,7 +922,8 @@ auto Shader_variant_cache::get_counts() const -> Shader_variant_counts
         .published = m_state_counts[static_cast<std::size_t>(Shader_variant_state::published)],
         .failed    = m_state_counts[static_cast<std::size_t>(Shader_variant_state::failed)],
         .generic   = m_generics.size(),
-        .stand_in  = m_generic_variant_count - m_generic_published_count
+        // specialized_only draws no stand-in: an unpublished entry builds at its next resolution.
+        .stand_in  = (m_path == Shader_variant_path::specialized_only) ? 0 : (m_generic_variant_count - m_generic_published_count)
     };
 }
 
@@ -912,6 +931,65 @@ auto Shader_variant_cache::get_state(const Shader_variant& variant) const -> Sha
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
     return variant.state;
+}
+
+auto Shader_variant_cache::status_locked(const Shader_variant& variant) const -> Shader_variant_status
+{
+    Shader_variant_draw draw = Shader_variant_draw::none;
+    if (variant.state == Shader_variant_state::published) {
+        draw = Shader_variant_draw::specialized;
+    } else if ((variant.generic != nullptr) && (m_path != Shader_variant_path::specialized_only)) {
+        draw = variant.generic->stages ? Shader_variant_draw::generic : Shader_variant_draw::error;
+    }
+    return Shader_variant_status{.state = variant.state, .draw = draw};
+}
+
+auto Shader_variant_cache::get_status(const Shader_variant& variant) const -> Shader_variant_status
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    return status_locked(variant);
+}
+
+void Shader_variant_cache::for_each_variant(
+    const Shader_variant_need_report                       need_report,
+    const std::function<void(const Shader_variant_info&)>& visitor
+) const
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    for (const auto& [key, variant] : m_variants) {
+        Shader_variant_info info{
+            .variant       = variant.get(),
+            .key           = &variant->key,
+            .vertex_format = variant->vertex_format,
+            .key_hash      = variant->key.get_hash(),
+            .status        = status_locked(*variant),
+            .build_ms      = variant->build_ms
+        };
+        if (variant->generic != nullptr) {
+            info.generic_key_hash = variant->generic->key.get_hash();
+        }
+        if (need_report == Shader_variant_need_report::evaluate) {
+            info.need = m_queue.evaluate_need(*variant, m_frame_index);
+        }
+        visitor(info);
+    }
+}
+
+void Shader_variant_cache::for_each_generic(const std::function<void(const Shader_variant_generic_info&)>& visitor) const
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    for (const auto& [key, generic] : m_generics) {
+        visitor(
+            Shader_variant_generic_info{
+                .key           = &generic->key,
+                .vertex_format = generic->vertex_format,
+                .key_hash      = generic->key.get_hash(),
+                .built         = static_cast<bool>(generic->stages),
+                .variant_count = generic->variants.size(),
+                .pipeline_uses = generic->uses
+            }
+        );
+    }
 }
 
 void Shader_variant_cache::on_render_pipeline_created(

@@ -19,6 +19,8 @@ enum class Shader_variant_need : uint8_t {
     none    = 3
 };
 
+[[nodiscard]] auto c_str(Shader_variant_need need) -> const char*;
+
 // Need data of one cache entry. The address must stay stable while a queue holds it.
 class Shader_variant_queue_entry
 {

@@ -842,7 +842,12 @@ of adjacent columns of one analytics core ("Mali G310",
 horizontal scrolling; right-clicking it opens a checkbox per vendor (all on
 by default, for the session) that hides or shows every column of that
 vendor, its fragments estimate columns included. Both header rows and the
-`#`, Program and Variant key columns stay frozen. The SPIR-V disassembly is made from the `.spv` files
+`#`, Program, Path, State and Variant key columns stay frozen. A counts line
+names the shader variant path in effect and the variant cache's counts, and
+Path and State show, for a program of the cache, the shader its entry draws
+with and the entry's state (`generic` / `built` for a generic shader, `-` for
+any other program); both are read from the cache as they are drawn
+(`doc/erhe/shader_variants.md` "Observation"). The SPIR-V disassembly is made from the `.spv` files
 when a program is selected; included files are read from their paths then.
 The window reloads its directory when the report records a program
 (`Shader_variant_report::set_add_callback()`), when `capture_fragment_invocations`

@@ -3884,7 +3884,7 @@ public:
                 m_app_context.pvs_window              = m_pvs_window.get();
                 m_scene_control_window   = std::make_unique<Scene_control_window            >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_app_context);
 #if defined(ERHE_SPIRV)
-                m_shader_variants_window = std::make_unique<Shader_variants_window          >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_graphics_device->get_shader_variant_report(), m_shader_session_programs.get(), m_shader_analytics_service.get());
+                m_shader_variants_window = std::make_unique<Shader_variants_window          >(*m_imgui_renderer.get(), *m_imgui_windows.get(),  m_graphics_device->get_shader_variant_report(), m_shader_session_programs.get(), m_shader_analytics_service.get(), m_shader_variant_cache.get());
                 m_app_context.shader_variants_window  = m_shader_variants_window.get();
 #endif
                 m_app_context.frame_pacing_window   = m_frame_pacing_window.get();

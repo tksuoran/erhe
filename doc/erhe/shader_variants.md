@@ -1048,10 +1048,6 @@ Applying a path:
   not published gets a `dropped` change; it builds its specialized variant
   synchronously at its next resolution.
 
-`get_counts()` returns `queued`, `building`, `built`, `published`,
-`failed`, the generic shader count and the count of entries drawing a
-stand-in; `get_state(variant)` the state of one entry.
-
 ## Background builds
 
 The owner gives the cache an executor and a concurrency, at least 1, with
@@ -1106,6 +1102,40 @@ A specialized variant built in the background is not registered with the
 `Shader_monitor` for reload in place; its sources are watched instead
 ("Hot reload + invalidation"). Generic shaders are registered, like
 synchronously built variants.
+
+## Observation
+
+Every read takes the cache mutex and is callable from any thread; the two
+walks are cold paths.
+
+- `get_counts()` returns `queued`, `building`, `built`, `published`,
+  `failed`, the generic shader count and the count of entries drawing a
+  stand-in (0 on `specialized_only`).
+- `get_state(variant)` returns the state of one entry, `get_status(variant)`
+  its state and the shader its draws use (`Shader_variant_draw`):
+  `specialized`, `generic` (the stand-in), `error` (the generic shader failed
+  to build) or `none` (no draw shader until its next resolution).
+- `for_each_variant(need_report, visitor)` reports one `Shader_variant_info`
+  per entry: the entry, its key and vertex format, the key hash, the generic
+  key hash (absent for an entry without a generic shader), the status, the
+  need ("Build queue") and the build time of its specialized variant. The
+  need reads the draw stamps the render phase writes, so
+  `Shader_variant_need_report::evaluate` is for a caller that runs while no
+  render phase does; `omit` leaves the need out.
+- `for_each_generic(visitor)` reports one `Shader_variant_generic_info` per
+  generic entry: its key, vertex format and key hash, whether it built, the
+  number of its entries and its pipeline uses ("Background builds").
+- `get_variant_defines(key, vertex_format)` returns the defines that identify
+  a key's program to the device's shader program observer.
+
+A visitor runs under the cache mutex and calls nothing of the cache.
+
+In the editor, MCP `get_shader_variants`
+(`doc/agents/mcp_server_usage.md`) returns the counts, both walks and the
+axis table, and the Shader Variants window (`doc/editor/editor.md` "Shader
+variant browser") shows the counts and, per program of the cache, the Path
+and State columns. `get_async_status` carries the queue as the owner
+`shader_variants` ("Editor wiring").
 
 ## Editor wiring
 

@@ -1710,6 +1710,33 @@ being results waiting to be applied on the main thread;
 Background work is not part of `idle`: a script that needs it finished
 waits for `background_idle` too (`doc/editor/editor.md` "Worker executors").
 
+### get_shader_variants
+
+The shader variant cache (`doc/erhe/shader_variants.md` "Observation").
+Arguments, all optional: `state` (list only the entries in this state:
+`unbuilt`, `queued`, `building`, `built`, `published`, `failed`), `limit`
+(most entries, and most generics, listed; default 100) and `describe` (the
+full define list of each listed key; default false).
+
+Returns `{shader_variant_path, counts, entry_count, entries, generic_count,
+generics, axes}`:
+
+- `counts`: `{queued, building, built, published, failed, generic, stand_in}`.
+- `entries`, sorted by `key_hash`: `{key_hash, generic_key_hash, state, path,
+  need, build_ms}`. `generic_key_hash` is null for an entry without a generic
+  shader, `path` the shader its draws use (`specialized`, `generic`, `error`,
+  `none`), `need` `visible`, `scene`, `library` or `none`. `entry_count`
+  counts the entries matching `state`, before `limit`.
+- `generics`, sorted by `key_hash`: `{key_hash, built, variant_count,
+  pipeline_uses}`, a pipeline use being `{pipeline, blending_class, hash}`.
+  `state` does not filter them.
+- `axes`: every variant axis, `{name, type, class, value_count}`, `type`
+  `bool` or `int`, `class` `compile_time`, `primitive` or `environment`,
+  `value_count` 0 for a count axis.
+
+The call joins the render phase in flight. To wait for the background builds,
+poll `get_async_status` until the owner `shader_variants` is at rest.
+
 ### get_executor_status
 
 The editor's two executors and the owners of background work

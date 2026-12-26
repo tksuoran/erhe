@@ -6,6 +6,17 @@
 
 namespace erhe::scene_renderer {
 
+auto c_str(const Shader_variant_need need) -> const char*
+{
+    switch (need) {
+        case Shader_variant_need::visible: return "visible";
+        case Shader_variant_need::scene:   return "scene";
+        case Shader_variant_need::library: return "library";
+        case Shader_variant_need::none:    return "none";
+        default:                           return "?";
+    }
+}
+
 void Shader_variant_queue_entry::release_holder()
 {
     ERHE_VERIFY(m_holder_count > 0);

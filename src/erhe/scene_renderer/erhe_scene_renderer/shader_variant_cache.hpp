@@ -81,6 +81,28 @@ enum class Shader_variant_state : uint8_t {
 inline constexpr std::size_t shader_variant_state_count = 6;
 [[nodiscard]] auto c_str(Shader_variant_state state) -> const char*;
 
+// The shader an entry's draws use now.
+enum class Shader_variant_draw : uint8_t {
+    specialized = 0,
+    generic     = 1, // the stand-in
+    error       = 2, // the generic shader failed to build
+    none        = 3  // no draw shader until the next resolution
+};
+[[nodiscard]] auto c_str(Shader_variant_draw draw) -> const char*;
+
+class Shader_variant_status
+{
+public:
+    Shader_variant_state state{Shader_variant_state::unbuilt};
+    Shader_variant_draw  draw {Shader_variant_draw::none};
+};
+
+// evaluate reads the draw stamps: only where no render phase runs.
+enum class Shader_variant_need_report : uint8_t {
+    omit     = 0,
+    evaluate = 1
+};
+
 // Whether the frame just joined exceeded its budget (the owner's measure).
 enum class Shader_variant_pace : uint8_t {
     within_budget = 0,
@@ -170,6 +192,32 @@ public:
     std::size_t stand_in {0}; // entries drawing their generic shader
 };
 
+// One entry of for_each_variant(); the pointers are valid during the visit, variant while the cache lives.
+class Shader_variant_info
+{
+public:
+    const Shader_variant*                  variant         {nullptr};
+    const Shader_key*                      key             {nullptr};
+    const erhe::dataformat::Vertex_format* vertex_format   {nullptr};
+    uint64_t                               key_hash        {0};
+    std::optional<uint64_t>                generic_key_hash{};
+    Shader_variant_status                  status          {};
+    std::optional<Shader_variant_need>     need            {};
+    float                                  build_ms        {0.0f}; // of the specialized variant; 0: not built
+};
+
+// One generic entry of for_each_generic(); the pointers are valid during the visit.
+class Shader_variant_generic_info
+{
+public:
+    const Shader_key*                            key          {nullptr};
+    const erhe::dataformat::Vertex_format*       vertex_format{nullptr};
+    uint64_t                                     key_hash     {0};
+    bool                                         built        {false}; // false: the build failed
+    std::size_t                                  variant_count{0};     // the entries of this generic key
+    std::span<const Shader_variant_pipeline_use> pipeline_uses{};
+};
+
 class Shader_variant_cache final : public erhe::graphics::IRender_pipeline_observer
 {
 public:
@@ -242,6 +290,14 @@ public:
 
     [[nodiscard]] auto get_counts() const -> Shader_variant_counts;
     [[nodiscard]] auto get_state (const Shader_variant& variant) const -> Shader_variant_state;
+    [[nodiscard]] auto get_status(const Shader_variant& variant) const -> Shader_variant_status;
+
+    // Cold paths (observation). The visitor runs under the cache mutex and calls nothing of the cache.
+    void for_each_variant(Shader_variant_need_report need_report, const std::function<void(const Shader_variant_info&)>& visitor) const;
+    void for_each_generic(const std::function<void(const Shader_variant_generic_info&)>& visitor) const;
+
+    // Shader_stages_create_info::get_variant_defines() of the program of a key, as the program observer sees it.
+    [[nodiscard]] auto get_variant_defines(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) const -> std::vector<std::pair<std::string, std::string>>;
 
     // Implements IRender_pipeline_observer
     void on_render_pipeline_created       (erhe::graphics::Base_render_pipeline& base, const erhe::graphics::Render_pipeline_create_info& create_info) override;
@@ -275,6 +331,7 @@ private:
     // m_mutex held
     [[nodiscard]] auto uses_generic_locked(const Shader_key& key) const -> bool;
     [[nodiscard]] auto resolution_locked  (Shader_variant& variant, Resolve_use use, Shader_variant_need need) -> Shader_variant_resolution;
+    [[nodiscard]] auto status_locked(const Shader_variant& variant) const -> Shader_variant_status;
     void set_state_locked      (Shader_variant& variant, Shader_variant_state state);
     void queue_locked          (Shader_variant& variant);
     void queue_needed_locked   ();

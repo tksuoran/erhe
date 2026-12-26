@@ -526,6 +526,28 @@
     "name": "get_executor_status"
   },
   {
+    "description": "The shader variant cache (doc/erhe/shader_variants.md). Returns shader_variant_path (the path in effect), counts {queued, building, built, published, failed, generic (generic shaders), stand_in (entries drawing their generic shader)}, entries (one per full shader key, sorted by key_hash: key_hash, generic_key_hash (null for an entry without a generic shader), state (unbuilt, queued, building, built, published, failed), path (the shader its draws use: specialized, generic, error or none), need (visible, scene, library or none), build_ms of its specialized variant, describe on request), entry_count (entries matching state, before limit), generics (one per generic shader: key_hash, built, variant_count, pipeline_uses [{pipeline, blending_class, hash}], describe on request), generic_count and axes (every variant axis: name, type bool or int, class compile_time, primitive or environment, value_count; 0 for a count axis).",
+    "inputSchema": {
+      "properties": {
+        "state": {
+          "description": "List only the entries in this state (generics are not filtered)",
+          "enum": ["unbuilt", "queued", "building", "built", "published", "failed"],
+          "type": "string"
+        },
+        "limit": {
+          "description": "Most entries, and most generics, to list (default 100)",
+          "type": "integer"
+        },
+        "describe": {
+          "description": "Add the full define list of each listed key (default false)",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "get_shader_variants"
+  },
+  {
     "description": "Set the frame pacer's application-commanded cadence floor N_min (FR1 set_min_vsyncs, behavior doc scenario 9). Raising above the current cadence downshifts immediately; lowering lets the normal upshift path (dwell + headroom) bring the cadence back down. Clamped to [1, 8]; applied at the next frame tick.",
     "inputSchema": {
       "properties": {

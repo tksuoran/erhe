@@ -757,6 +757,7 @@ erhe_target_sources_grouped(
     mcp/mcp_server_sequence.cpp
     mcp/mcp_server_overdraw.cpp
     mcp/mcp_server_shader_cost.cpp
+    mcp/mcp_server_shader_variants.cpp
     mcp/mcp_server_physics.cpp
     mcp/mcp_server_scene_action.cpp
     mcp/mcp_server_scene_query.cpp

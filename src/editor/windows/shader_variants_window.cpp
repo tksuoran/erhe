@@ -11,6 +11,7 @@
 #include "erhe_graphics/spirv_cache.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_scene_renderer/shader_variant_cache.hpp"
 
 #include <fmt/format.h>
 #include <imgui/imgui.h>
@@ -35,6 +36,13 @@ using ordered_json = nlohmann::ordered_json;
 namespace {
 
 constexpr std::size_t c_none = static_cast<std::size_t>(-1);
+// The columns every program has, in table order; the analytics columns follow.
+constexpr std::size_t c_column_path          = 2;
+constexpr std::size_t c_column_state         = 3;
+constexpr std::size_t c_column_key           = 4;
+constexpr std::size_t c_column_bytes_before  = 6;
+constexpr std::size_t c_column_bytes_after   = 7;
+constexpr std::size_t c_base_column_count    = 11;
 const ImVec4 c_good_color{0.36f, 0.76f, 0.46f, 1.0f};
 const ImVec4 c_bad_color {0.94f, 0.44f, 0.40f, 1.0f};
 
@@ -427,12 +435,14 @@ Shader_variants_window::Shader_variants_window(
     erhe::imgui::Imgui_windows&                  imgui_windows,
     erhe::graphics::Shader_variant_report* const report,
     Shader_session_programs* const               session_programs,
-    const Shader_analytics_service* const        shader_analytics_service
+    const Shader_analytics_service* const        shader_analytics_service,
+    erhe::scene_renderer::Shader_variant_cache* const shader_variant_cache
 )
     : erhe::imgui::Imgui_window{imgui_renderer, imgui_windows, "Shader Variants", "shader_variants", true}
     , m_report          {report}
     , m_session_programs        {session_programs}
     , m_shader_analytics_service{shader_analytics_service}
+    , m_shader_variant_cache    {shader_variant_cache}
 {
     set_min_size(480.0f, 240.0f);
     set_initial_placement("", 0.8f, 0.8f);
@@ -834,10 +844,10 @@ void Shader_variants_window::build_key_slots()
             key_tooltip += fmt::format("\n{} = {}", axis.code, axis.name);
         }
     }
-    m_columns[2].tooltip = std::move(key_tooltip);
+    m_columns[c_column_key].tooltip = std::move(key_tooltip);
 }
 
-// Columns 0 - 8: index, name, key, stages, SPIR-V bytes and instructions
+// The base columns but Path and State: index, name, key, stages, SPIR-V bytes and instructions
 // before / after optimization ("-" for a module a session program has not
 // read yet).
 void Shader_variants_window::set_spirv_cells(Program& program) const
@@ -870,9 +880,11 @@ void Shader_variants_window::set_spirv_cells(Program& program) const
         return is_known ? std::optional<double>{static_cast<double>(value)} : std::nullopt;
     };
     const double percent = (bytes > 0) ? (100.0 * static_cast<double>(optimized_bytes) / static_cast<double>(bytes)) : 0.0;
-    std::array<Cell, 9> cells{
+    std::array<Cell, c_base_column_count> cells{
         number_cell(static_cast<double>(program.index)),
         text_cell(program.name),
+        text_cell({}), // Path: set_variant_cells()
+        text_cell({}), // State
         text_cell(program.key_text),
         text_cell(std::move(stages)),
         number_cell(known(before_known, bytes)),
@@ -891,6 +903,63 @@ void Shader_variants_window::set_spirv_cells(Program& program) const
     }
 }
 
+// Matches the programs with the cache's entries by the key the session lists them under.
+void Shader_variants_window::join_variants()
+{
+    if (m_shader_variant_cache == nullptr) {
+        return;
+    }
+    class Entry
+    {
+    public:
+        erhe::scene_renderer::Shader_key            key;
+        const erhe::dataformat::Vertex_format*      vertex_format{nullptr};
+        const erhe::scene_renderer::Shader_variant* variant{nullptr}; // null: a generic shader
+    };
+    // Copied out: the visitors run under the cache mutex and may not call the cache.
+    std::vector<Entry> entries;
+    m_shader_variant_cache->for_each_variant(
+        erhe::scene_renderer::Shader_variant_need_report::omit,
+        [&entries](const erhe::scene_renderer::Shader_variant_info& info) {
+            entries.push_back(Entry{.key = *info.key, .vertex_format = info.vertex_format, .variant = info.variant});
+        }
+    );
+    m_shader_variant_cache->for_each_generic(
+        [&entries](const erhe::scene_renderer::Shader_variant_generic_info& info) {
+            entries.push_back(Entry{.key = *info.key, .vertex_format = info.vertex_format, .variant = nullptr});
+        }
+    );
+    std::unordered_map<std::string, const erhe::scene_renderer::Shader_variant*> variants_by_program;
+    for (const Entry& entry : entries) {
+        ordered_json defines = ordered_json::array();
+        for (const auto& [name, value] : m_shader_variant_cache->get_variant_defines(entry.key, entry.vertex_format)) {
+            defines.push_back(ordered_json::array({name, value}));
+        }
+        variants_by_program.insert_or_assign(ordered_json::array({"standard", std::move(defines)}).dump(), entry.variant);
+    }
+    for (Program& program : m_programs) {
+        const auto it = variants_by_program.find(program.fragments_key);
+        if (it != variants_by_program.end()) {
+            program.variant        = it->second;
+            program.generic_shader = (it->second == nullptr);
+        }
+    }
+}
+
+// The values the table sorts by; the rows drawn are read from the cache as they are drawn.
+void Shader_variants_window::set_variant_cells(Program& program) const
+{
+    const char* path  = program.generic_shader ? "generic" : "-";
+    const char* state = program.generic_shader ? "built"   : "-";
+    if (program.variant != nullptr) {
+        const erhe::scene_renderer::Shader_variant_status status = m_shader_variant_cache->get_status(*program.variant);
+        path  = erhe::scene_renderer::c_str(status.draw);
+        state = erhe::scene_renderer::c_str(status.state);
+    }
+    program.cells[c_column_path ].text = path;
+    program.cells[c_column_state].text = state;
+}
+
 void Shader_variants_window::build_cells()
 {
     const auto number_cell = [](const std::optional<double> value) -> Cell {
@@ -905,6 +974,7 @@ void Shader_variants_window::build_cells()
     for (Program& program : m_programs) {
         program.cells.clear();
         set_spirv_cells(program);
+        set_variant_cells(program);
     }
 
     const ordered_json* cores = member(&m_analytics, "cores");
@@ -1227,7 +1297,8 @@ void Shader_variants_window::reload()
         return;
     }
 
-    for (const char* label : {"#", "Program", "Variant key", "Stages", "Bytes before", "Bytes after", "Bytes %", "Instr. before", "Instr. after"}) {
+    // In the order of the c_column_* indices.
+    for (const char* label : {"#", "Program", "Path", "State", "Variant key", "Stages", "Bytes before", "Bytes after", "Bytes %", "Instr. before", "Instr. after"}) {
         const bool numeric = (std::strcmp(label, "#") == 0) || std::string_view{label}.starts_with("Bytes") || std::string_view{label}.starts_with("Instr");
         m_columns.push_back(Column{.label = label, .tooltip = {}, .numeric = numeric, .bad = Bad_rule::none, .group = {}, .vendor = Column_vendor::none});
     }
@@ -1241,6 +1312,7 @@ void Shader_variants_window::reload()
     } else {
         load_sidecars();
     }
+    join_variants();
     build_key_slots();
     build_cells();
     m_vendor_columns_dirty = true; // a new column set: apply the vendor choice to it
@@ -1277,6 +1349,9 @@ void Shader_variants_window::update_shown()
             i = j;
         }
     }
+    for (Program& program : m_programs) {
+        set_variant_cells(program);
+    }
     m_shown.clear();
     for (std::size_t i = 0; i < m_programs.size(); ++i) {
         const std::string& text = m_programs[i].filter_text;
@@ -1306,12 +1381,12 @@ void Shader_variants_window::update_shown()
     std::size_t after_count  = 0;
     for (const std::size_t i : m_shown) {
         const Program& program = m_programs[i];
-        if (program.cells[4].has_number) {
-            before += static_cast<std::size_t>(program.cells[4].number);
+        if (program.cells[c_column_bytes_before].has_number) {
+            before += static_cast<std::size_t>(program.cells[c_column_bytes_before].number);
             ++before_count;
         }
-        if (program.cells[5].has_number) {
-            after += static_cast<std::size_t>(program.cells[5].number);
+        if (program.cells[c_column_bytes_after].has_number) {
+            after += static_cast<std::size_t>(program.cells[c_column_bytes_after].number);
             ++after_count;
         }
     }
@@ -1454,6 +1529,14 @@ void Shader_variants_window::bar_imgui()
         ImGui::TextDisabled("%s", m_session_analysis_info.c_str());
     }
 
+    if (m_shader_variant_cache != nullptr) {
+        const erhe::scene_renderer::Shader_variant_counts counts = m_shader_variant_cache->get_counts();
+        ImGui::TextDisabled(
+            "Variant cache (%s): %zu queued, %zu building, %zu built, %zu published, %zu failed, %zu generic shaders, %zu stand-ins",
+            erhe::scene_renderer::c_str(m_shader_variant_cache->get_path()),
+            counts.queued, counts.building, counts.built, counts.published, counts.failed, counts.generic, counts.stand_in
+        );
+    }
     if (!m_load_error.empty()) {
         ImGui::TextWrapped("%s", m_load_error.c_str());
         return;
@@ -1488,13 +1571,17 @@ void Shader_variants_window::table_imgui()
     if (!ImGui::BeginTable("##variants", static_cast<int>(m_columns.size()), flags)) {
         return;
     }
-    ImGui::TableSetupScrollFreeze(3, 2); // #, Program, Variant key; the group row and the column header row
+    // #, Program, Path, State, Variant key; the group row and the column header row
+    ImGui::TableSetupScrollFreeze(static_cast<int>(c_column_key) + 1, 2);
     for (std::size_t c = 0; c < m_columns.size(); ++c) {
         ImGuiTableColumnFlags column_flags = ImGuiTableColumnFlags_None;
         if (c == 0) {
             column_flags |= ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_NoHide;
         }
-        ImGui::TableSetupColumn(m_columns[c].label.c_str(), column_flags, 0.0f, static_cast<ImGuiID>(c));
+        // Path and State change while shown: as wide as their longest value, not the first rows'.
+        const char* const widest = (c == c_column_path) ? "specialized" : (c == c_column_state) ? "published" : nullptr;
+        const float       width  = (widest != nullptr) ? ImGui::CalcTextSize(widest).x : 0.0f;
+        ImGui::TableSetupColumn(m_columns[c].label.c_str(), column_flags, width, static_cast<ImGuiID>(c));
     }
     // Change-driven: a vendor toggled in the group row menu, or a reload built new columns.
     if (m_vendor_columns_dirty) {
@@ -1550,7 +1637,7 @@ void Shader_variants_window::table_imgui()
                     }
                     continue;
                 }
-                if (c == 2) {
+                if (c == c_column_key) {
                     if (mono_font != nullptr) {
                         ImGui::PushFont(mono_font, 0.0f);
                     }
@@ -1568,6 +1655,11 @@ void Shader_variants_window::table_imgui()
                     if (mono_font != nullptr) {
                         ImGui::PopFont();
                     }
+                    continue;
+                }
+                if ((program.variant != nullptr) && ((c == c_column_path) || (c == c_column_state))) {
+                    const erhe::scene_renderer::Shader_variant_status status = m_shader_variant_cache->get_status(*program.variant);
+                    ImGui::TextUnformatted((c == c_column_path) ? erhe::scene_renderer::c_str(status.draw) : erhe::scene_renderer::c_str(status.state));
                     continue;
                 }
                 if (cell.bad) {

@@ -12289,3 +12289,130 @@ TEST_F(Mcp_test, physics_exclusivity_create_physics_body_records_one_undo_entry)
     EXPECT_EQ(scene.body("free").dump(), state);
     EXPECT_TRUE(scene.call("get_physics_play_state", json::object()).at("conflicts").empty());
 }
+
+// ---- Shader variant cache observation (doc/erhe/shader_variants.md "Observation") -----
+
+namespace {
+
+class Mcp_Shader_variants : public Mcp_test
+{
+protected:
+    void TearDown() override
+    {
+        // The editor is shared: the other tests run on the default path.
+        if (Mcp_env::get().connected()) {
+            Mcp_env::get().client().call_tool("set_graphics_settings", json{{"shader_variant_path", "specialized_only"}});
+            advance_frames(Mcp_env::get().client(), 2);
+        }
+    }
+};
+
+[[nodiscard]] auto get_shader_variants(Mcp_client& client, const json& arguments) -> json
+{
+    const Mcp_client::Tool_result result = client.call_tool("get_shader_variants", arguments);
+    EXPECT_FALSE(result.is_error) << result.text;
+    return result.payload;
+}
+
+} // namespace
+
+TEST_F(Mcp_Shader_variants, get_shader_variants_reports_counts_entries_and_axes)
+{
+    Mcp_client& client = Mcp_env::get().client();
+    advance_frames(client, 4);
+
+    const json all = get_shader_variants(client, json{{"limit", 100000}});
+    ASSERT_TRUE(all.contains("counts") && all.contains("entries") && all.contains("axes")) << all.dump();
+    for (const char* count : {"queued", "building", "built", "published", "failed", "generic", "stand_in"}) {
+        EXPECT_TRUE(all["counts"].contains(count)) << count;
+    }
+    EXPECT_GT(all["counts"].value("published", std::size_t{0}), 0u);
+    ASSERT_FALSE(all["entries"].empty());
+    EXPECT_EQ(all["entries"].size(), all.value("entry_count", std::size_t{0}));
+    for (const char* field : {"key_hash", "generic_key_hash", "state", "path", "need", "build_ms"}) {
+        EXPECT_TRUE(all["entries"][0].contains(field)) << field;
+    }
+    EXPECT_FALSE(all["entries"][0].contains("describe"));
+
+    const json& axes = all["axes"];
+    const auto find_axis = [&axes](const char* name) -> json {
+        for (const json& axis : axes) {
+            if (axis.value("name", "") == name) {
+                return axis;
+            }
+        }
+        return json::object();
+    };
+    EXPECT_EQ(find_axis("USE_NORMAL_TEXTURE").value("value_count", 0), 2);
+    EXPECT_EQ(find_axis("BXDF_MODEL")        .value("class", ""),      "compile_time");
+    EXPECT_EQ(find_axis("BXDF_MODEL")        .value("value_count", 0), 6);
+
+    const json published = get_shader_variants(client, json{{"state", "published"}, {"limit", 1}, {"describe", true}});
+    ASSERT_EQ(published["entries"].size(), 1u) << published.dump();
+    EXPECT_EQ(published["entries"][0].value("state", ""), "published");
+    EXPECT_EQ(published["entries"][0].value("path",  ""), "specialized");
+    EXPECT_NE(published["entries"][0].value("describe", "").find("ERHE_BXDF_MODEL"), std::string::npos);
+    EXPECT_EQ(published.value("entry_count", std::size_t{0}), all["counts"].value("published", std::size_t{1}));
+
+    const json failed = get_shader_variants(client, json{{"state", "failed"}});
+    EXPECT_TRUE(failed["entries"].empty()) << failed.dump();
+
+    EXPECT_TRUE(client.call_tool("get_shader_variants", json{{"state", "none"}}).is_error);
+    EXPECT_TRUE(client.call_tool("get_shader_variants", json{{"limit", -1}}).is_error);
+}
+
+TEST_F(Mcp_Shader_variants, set_graphics_settings_shader_variant_path_builds_in_the_background)
+{
+    Mcp_env&    env    = Mcp_env::get();
+    Mcp_client& client = env.client();
+
+    const Mcp_client::Tool_result set = client.call_tool("set_graphics_settings", json{{"shader_variant_path", "generic_then_specialized"}});
+    ASSERT_FALSE(set.is_error) << set.text;
+    EXPECT_TRUE(client.call_tool("set_graphics_settings", json{{"shader_variant_path", "nonsense"}}).is_error);
+    advance_frames(client, 2);
+
+    // A debug mode no other test renders: its keys resolve on the generic path.
+    const Mcp_client::Tool_result render = client.call_tool(
+        "render_scene_image",
+        json{
+            {"scene",        env.scene_name()},
+            {"camera",       {{"eye", {3.0, 3.0, 6.0}}, {"target", {0.0, 0.0, 0.0}}}},
+            {"width",        64},
+            {"height",       64},
+            {"shader_debug", 35},
+            {"path",         "logs/shader_variants_probe.png"}
+        }
+    );
+    ASSERT_FALSE(render.is_error) << render.text;
+
+    // The shader_variants owner, not background_idle: other owners' statistics take minutes on a cold SPIR-V cache.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{300};
+    bool drained = false;
+    json variants;
+    while (!drained && (std::chrono::steady_clock::now() < deadline)) {
+        advance_frames(client, 2);
+        const Mcp_client::Tool_result status = client.call_tool("get_async_status", json::object());
+        ASSERT_FALSE(status.is_error) << status.text;
+        ASSERT_TRUE(status.payload.contains("background") && status.payload["background"].contains("shader_variants")) << status.text;
+        const json& owner = status.payload["background"]["shader_variants"];
+        drained =
+            (owner.value("queued",  std::size_t{1}) == 0) &&
+            (owner.value("running", std::size_t{1}) == 0) &&
+            (owner.value("ready",   std::size_t{1}) == 0);
+    }
+    ASSERT_TRUE(drained);
+
+    variants = get_shader_variants(client, json{{"limit", 100000}});
+    EXPECT_EQ(variants.value("shader_variant_path", ""), "generic_then_specialized");
+    EXPECT_EQ(variants["counts"].value("failed", std::size_t{1}), 0u) << variants["counts"].dump();
+    EXPECT_GT(variants["counts"].value("generic", std::size_t{0}), 0u) << variants["counts"].dump();
+    EXPECT_GT(variants["counts"].value("published", std::size_t{0}), 0u) << variants["counts"].dump();
+    const bool published_from_generic = std::any_of(
+        variants["entries"].begin(), variants["entries"].end(),
+        [](const json& entry) {
+            return !entry["generic_key_hash"].is_null() && (entry.value("state", "") == "published") && (entry.value("path", "") == "specialized");
+        }
+    );
+    EXPECT_TRUE(published_from_generic) << variants["counts"].dump();
+    EXPECT_FALSE(variants["generics"].empty());
+}

@@ -134,7 +134,7 @@ gtest_discover_tests(${_target}
     TEST_FILTER "Mcp_request_test*"
 )
 gtest_discover_tests(${_target}
-    TEST_FILTER "Mcp_test.*"
+    TEST_FILTER "Mcp_test.*:Mcp_Shader_variants.*"
     PROPERTIES
         FIXTURES_REQUIRED "mcp_editor"
         # One at a time: the client tests share one editor, and the GPU tests the device with it.

@@ -22,6 +22,10 @@ namespace erhe::imgui {
     class Imgui_renderer;
     class Imgui_windows;
 }
+namespace erhe::scene_renderer {
+    class Shader_variant;
+    class Shader_variant_cache;
+}
 
 namespace editor {
 
@@ -31,7 +35,8 @@ class Shader_session_programs;
 
 // The shader variant browser of a browser directory, or of this session's
 // programs from their SPIR-V cache records, as a window (doc/editor/editor.md
-// "Shader variant browser"). Main thread except request_reload().
+// "Shader variant browser"). The Path and State columns and the counts line are read from the cache as they
+// are drawn. Main thread except request_reload().
 class Shader_variants_window : public erhe::imgui::Imgui_window
 {
 public:
@@ -40,7 +45,8 @@ public:
         erhe::imgui::Imgui_windows&            imgui_windows,
         erhe::graphics::Shader_variant_report* report,
         Shader_session_programs*               session_programs,
-        const Shader_analytics_service*        shader_analytics_service
+        const Shader_analytics_service*        shader_analytics_service,
+        erhe::scene_renderer::Shader_variant_cache* shader_variant_cache
     );
     ~Shader_variants_window() noexcept override;
 
@@ -124,6 +130,8 @@ private:
         std::vector<Key_slot>    key_slots;
         std::string              filter_text;   // lower case
         std::vector<Cell>        cells;         // one per column
+        const erhe::scene_renderer::Shader_variant* variant{nullptr}; // the cache entry of a specialized variant
+        bool                     generic_shader{false}; // a generic shader of the cache
     };
     class Column_group
     {
@@ -167,6 +175,8 @@ private:
     void select_session    (std::size_t program_index);
     void set_spirv_cells   (Program& program) const;
     [[nodiscard]] auto is_session() const -> bool { return m_directory.empty() && (m_session_programs != nullptr); }
+    void join_variants     ();
+    void set_variant_cells (Program& program) const;
     void load_sidecars     ();
     void build_key_slots   ();
     void build_cells       ();
@@ -186,6 +196,7 @@ private:
     erhe::graphics::Shader_variant_report* m_report{nullptr};
     Shader_session_programs*               m_session_programs{nullptr};
     const Shader_analytics_service*        m_shader_analytics_service{nullptr}; // its cores name the session's vendor columns
+    erhe::scene_renderer::Shader_variant_cache* m_shader_variant_cache{nullptr};
     std::vector<Shader_session_program>    m_session_scratch; // load_session(), capacity kept
     // What select_session() read from a session program's records, by program id.
     class Session_detail

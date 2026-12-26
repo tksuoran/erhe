@@ -282,6 +282,7 @@ private:
     auto query_frame_pacing_frames  (const nlohmann::json& args) -> std::string;
     auto query_frame_ticks          (const nlohmann::json& args) -> std::string;
     auto query_executor_status      (const nlohmann::json& args) -> std::string;
+    auto query_shader_variants      (const nlohmann::json& args) -> std::string;
     auto action_recalibrate_present        (const nlohmann::json& args) -> std::string;
     auto action_set_frame_pacing_min_vsyncs(const nlohmann::json& args) -> std::string;
     auto action_set_frame_activity_override(const nlohmann::json& args) -> std::string;

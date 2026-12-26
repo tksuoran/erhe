@@ -58,9 +58,6 @@ generic shader equals its specialized variant and the image checks pass
 by construction. The editor's default path stays `specialized_only` until
 step 19.
 
-12. **Observation.** D19.2, D19.4, `get_shader_variants`, the window
-    columns. Verify: `mcp_server_tests
-    --gtest_filter=*Shader_variants*` (D22.4). Model: sonnet.
 13. **`scripts/shader_variant_verify.py`.** D22.2, every group, with the
     test scenes of `--only-images` covering the candidate axes of the
     step 3 table (the coverage check passes vacuously while no axis is
