@@ -72,18 +72,21 @@ its fetches, and measures M1 part two (D21.3). Verify, for each:
 (`Layer_height_blend_gpu_test.*` for step 18), and the bench table. Model:
 opus.
 
-14a. **Singleton generic keys build specialized.** Step 14 measured
-    Bistro cold on `generic_then_specialized` at 5.05 s against 4.32 s on
-    `specialized_only`: its 19 generic keys cover 20 specialized keys, so
-    the walk builds a generic shader and then its one specialized variant
-    (40 pipelines against 29). The need walk counts the specialized keys
-    of each generic key; a generic key that covers one resolves its key on
-    the specialized path at init, as `specialized_only` does, and is not
-    built. Keys first needed after the walk resolve as before. Verify:
-    `Shader_variant_paths.*` with a singleton case; the bench table
-    (Release, default scene and Bistro, cold and warm, 5 runs) shows
-    Bistro cold on `generic_then_specialized` no slower than
-    `specialized_only`. Model: opus.
+14b. **Need walk at scene open.** Step 14a measured Bistro cold on
+    `generic_then_specialized` at 4.95 s against 4.43 s: the startup
+    script opens Bistro after the init walk, so its keys resolve at the
+    first draw, one by one, on every path (the ~1.1 s first-draw frame of
+    step 3). When a scene's content is ready (load, import, open), the
+    need walk of `prewarm_all()` runs over that scene alone: collect, the
+    parallel build (singletons specialized, D16 / step 14a), then the
+    resolve walk with need `scene`, before the scene's first draw. On
+    `specialized_only` this turns the serial first-draw compiles into one
+    parallel batch. Verify: the bench table (Release, default scene and
+    Bistro, cold and warm, both paths, 5 runs), Bistro cold no slower on
+    `generic_then_specialized` than on `specialized_only` and both faster
+    than step 14a; `shader_variant_verify.py --only-switch`; R18 on the
+    frame that runs the walk is reported (it is a load frame, outside the
+    10 ms budget, as a scene load is). Model: opus.
 15. **Primitive data path and material model axes.** D5.1, D5.2 (the
     primitive record words, the flat varying); `BXDF_MODEL`, the blending
     mode within the color pass kind (it stays compile-time where it
