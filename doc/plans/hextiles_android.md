@@ -52,6 +52,8 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   points at the hex; End Turn stands at the top left and not at the right (this replaces
   the place of U8); the middle column of the products is offset by half a cell, and Skip
   is offset upwards, so that both follow a hex pattern.
+  Added the same day: "direction buttons should also show the units the target has, if
+  enemy the button shall have red coloring", also when the enemy can not be attacked now.
 
 ## Floor
 
