@@ -121,7 +121,7 @@ def record(handle, index, dedupe=True):
 
 
 def set_camera(pos, rot):
-    mcp("set_node_transform", {"scene_name": SCENE, "node_name": "Camera A", "translation": pos, "rotation_xyzw": rot})
+    mcp("set_node_transform", {"scene_name": SCENE, "node_name": "Camera", "translation": pos, "rotation_xyzw": rot})
 
 
 def scenario_static(handle):
