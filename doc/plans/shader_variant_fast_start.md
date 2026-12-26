@@ -7,7 +7,9 @@ choose their behavior with run-time branches, and for building the
 preprocessor-specialized variants of the current variant system
 (`doc/erhe/shader_variants.md`) on throttled background threads, switching
 each draw to its specialized variant once that variant is ready. It extends
-`doc/erhe/shader_variants.md` and `doc/editor/prewarm.md`.
+`doc/erhe/shader_variants.md` and `doc/editor/prewarm.md`. The design that
+meets it is `doc/plans/shader_variant_fast_start_design.md`; the build order
+is `doc/plans/shader_variant_fast_start_implementation.md`.
 
 ## Why
 
@@ -41,7 +43,9 @@ compiles synchronously on the frame that needs it and stalls that frame.
 - **Queue**: the specialized variants waiting for their build or being
   built (R6). It **drains** when it holds none.
 - **Start time**: the time from process start to frame 12
-  (`Main loop: completed frame 12` in `logs/log.txt`).
+  (`Main loop: completed frame 12` in `logs/log.txt`). With a scene that a
+  startup script opens (Bistro), the 12 frames count from the first frame
+  at which the scene load is idle.
 - **Cold start**: a start with no `spirv_cache/` and no `pipeline_cache/`
   and with the driver's own on-disk shader cache off where the driver has a
   switch for it (Mesa: `MESA_SHADER_CACHE_DISABLE=true`, `doc/testing.md`).
@@ -82,22 +86,25 @@ compiles synchronously on the frame that needs it and stalls that frame.
   same order as the loop path; its light count axes are 0.
 - The layer mix fetches its textures under a run-time branch with explicit
   gradients taken in uniform control flow (`sample_texture_grad()`).
-- Vulkan pipelines are created whole (`vkCreateGraphicsPipelines`), with
-  viewport, scissor and depth bias as the only dynamic state. The pipeline
-  a draw binds is created at its first bind
-  (`vulkan_render_command_encoder.cpp`) and kept in the device's pipeline
-  map, keyed by the shader modules, the pipeline state, the vertex input,
-  the sample count and the active render pass object.
-  `Device::warmup_render_pipeline()` fills the driver's `VkPipelineCache`
-  alone, so the first bind after it creates its pipeline from that cache.
+- The pipeline a standard shader draw binds is a `Render_pipeline` of the
+  pass's `Base_render_pipeline`, made by `get_pipeline_for()` at the first
+  draw with its shader stages (and their reload serial), pipeline state,
+  vertex input and render pass format (attachment formats, sample count,
+  view mask) and kept in that `Base_render_pipeline`. `get_pipeline_for()`
+  is callable from any thread; of two creations of one key the first one
+  stored is kept.
+- Vulkan pipelines are created whole (`vkCreateGraphicsPipelines`, against
+  a render pass compatible with the format), with viewport, scissor and
+  depth bias as the only dynamic state. `Device::warmup_render_pipeline()`
+  makes and destroys a `Render_pipeline`: it fills the driver's
+  `VkPipelineCache` alone, so the first draw after it creates its pipeline
+  from that cache.
 - The one `VkPipelineCache` is read from and written to `pipeline_cache/`
   and gathers the pipelines of every run (`doc/erhe/vulkan_backend.md`
   "Pipeline cache persistence").
-- Metal 4 compiles each render pipeline state synchronously through its
-  `MTL4::Compiler` (`metal4_pipeline_compiler.cpp`), which is thread safe.
-  The pipeline a draw binds comes from `Pipeline_state_cache`, keyed by
-  the stage functions, the pass formats, the sample count, the blend state
-  and the vertex input; a miss compiles under the cache's one mutex.
+- Metal 4 compiles the pipeline state of a `Render_pipeline` synchronously
+  at its construction through the device's `MTL4::Compiler`
+  (`metal4_pipeline_compiler.cpp`), which is thread safe.
 - The Metal 4 pipeline archive holds the pipelines the last run created
   and is written at device destruction (`doc/erhe/metal4_backend.md`
   "Pipeline archive"). The Metal backend keeps no pipeline state across
@@ -171,8 +178,9 @@ compiles synchronously on the frame that needs it and stalls that frame.
 - R8. The queue is the owner's own pending list, ordered by need: keys
   drawn in a visible view first, then the other keys of the loaded scenes,
   then the remaining prewarm keys (content library materials, previews).
-  The order is evaluated when a build slot frees. A key that has left all
-  three classes before its build starts leaves the queue.
+  The order is evaluated at each frame boundary, for the builds that start
+  before the next one. A key that has left all three classes before its
+  build starts leaves the queue.
 - R9. A specialized variant replaces the generic shader for its draws at a
   frame boundary, on a frame after it is ready. The completion of the
   build drives the switch: the owner of each cached shader resolution
@@ -261,7 +269,8 @@ compiles synchronously on the frame that needs it and stalls that frame.
 - R20. A test renders the default scene and a set of test scenes with
   `generic_only` and with `specialized_only` through `render_scene_image`
   and compares the images under the R4 tolerance. The scenes together draw
-  every value of every run-time axis and every shader debug mode; the test
+  every value of every run-time axis (of a count axis: 0, 1 and more than
+  1) and every shader debug mode; the test
   reads the axis lists (R2) and fails for a run-time axis value no scene
   draws.
 - R21. A cold start and a warm start measurement report, per S1 backend
@@ -282,9 +291,12 @@ compiles synchronously on the frame that needs it and stalls that frame.
   this work makes (M4).
 - R30. The first R22 breakdown sets a numeric cold start target per S1
   backend, recorded here; the work is done when R21 meets it.
+  Provisional target until the user rules on it (implementation step 4):
+  cold start on `generic_then_specialized` within 1.5 times the warm
+  start on `specialized_only`, per backend and scene.
 - R23. The startup builds (R1) run in parallel on the foreground executor
   during init: both S1 backends create shader objects and pipelines
-  concurrently, on Metal 4 outside the mutex of `Pipeline_state_cache`.
+  concurrently.
 - R24. Each pipeline bringup technique of M4 that lowers the start time on
   a backend, with R4 and R18 kept, is adopted on that backend, behind a
   `Device_info` capability flag set at device init.
@@ -316,10 +328,10 @@ compiles synchronously on the frame that needs it and stalls that frame.
 - M2. Warm-start strategy (R13): start time with warm caches for "generic
   first, then switch" and "cached specialized variants before the first
   frame", on Vulkan and Metal 4, and the cost of telling that the caches
-  hold a key: a `Spirv_cache` lookup of each stage, and for the pipeline
-  a creation that fails when a compile is required
-  (`VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT` on Vulkan, a
-  lookup in the archive on Metal 4).
+  hold a key: a `Spirv_cache` lookup of each stage, and whether device init
+  loaded a persistent pipeline cache of this driver build. The pipeline
+  states a key is drawn with are known from its draws alone, so the test
+  covers the cache as a whole and no single pipeline.
 - M3. Default background concurrency (R7): the largest number of
   concurrent builds that meets R18 on the measuring machine, and the time
   until the queue drains with it.
