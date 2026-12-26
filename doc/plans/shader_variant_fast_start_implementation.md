@@ -58,9 +58,6 @@ generic shader equals its specialized variant and the image checks pass
 by construction. The editor's default path stays `specialized_only` until
 step 19.
 
-6. **`Shader_variant_queue`.** D10.2 - D10.5 as a class without a device.
-   New files. Verify: `erhe_scene_renderer_tests
-   --gtest_filter=Shader_variant_queue.*`. Model: sonnet.
 7. **Graphics hooks.** (a) `IRender_pipeline_observer`, the device's
    observer list, `Base_render_pipeline::create_pipeline_like()` (D12.1,
    D12.3). (b) `Shader_monitor::add_watch()` (D14.2) and
@@ -73,6 +70,11 @@ step 19.
 8. **The cache's two paths.** D8, D9, D11 (pace input taken, rule of
    D11.4 behind a switch), D12.2 - D12.4, D13, D18, D19.1, D19.3. Touches
    `shader_variant_cache.{hpp,cpp}`, new `shader_variant_build.cpp`.
+   The cache entry derives from `Shader_variant_queue_entry` (its
+   "Build queue" section in `doc/erhe/shader_variants.md`): entries of
+   `get_dropped()`, and of `get_queued()` before `clear()`, return to
+   `unbuilt`; D9.2 publishes in `evaluate_need()` then `get_queue_order()`
+   order; the pace rule passes concurrency 0 on an over-budget frame.
    Verify: `erhe_scene_renderer_gpu_tests
    --gtest_filter=Shader_variant_paths.*` (D22.3). Model: opus.
 9. **Draw paths.** D8.6, D9.3, D10.1: `Draw_list_scene` resolutions,

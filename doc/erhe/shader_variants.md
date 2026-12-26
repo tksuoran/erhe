@@ -922,6 +922,31 @@ The legacy stand-alone shaders are folded in as variant axes:
   see `doc/editor/rendering.md`) is the `SOLID_WIREFRAME` boolean
   axis, gated on `Device_info::use_solid_wireframe`.
 
+## Build queue
+
+`Shader_variant_queue` (`shader_variant_queue.{hpp,cpp}`) holds the
+pending builds of specialized variants and their order. It uses no device
+and has no lock: its owner calls it under its own mutex. A cache entry
+carries its need data as a `Shader_variant_queue_entry`.
+
+The need of an entry is the first of these that applies:
+
+| Need | Applies when |
+|---|---|
+| `visible` | `stamp_drawn()` within the last 8 frames |
+| `scene` | the holder count is above 0 |
+| `scene` or `library` | the need walk's tag (`tag_walk_need()`), current until `reset_walk_needs()` |
+| `none` | otherwise |
+
+`push()` queues an entry. `choose_start_list()` runs at each frame
+boundary: it evaluates the need of every queued entry, removes those of
+need `none` (`get_dropped()`), and chooses the start list, the first
+`2 * concurrency - building` entries in the order of need (`visible`,
+`scene`, `library`), then of queueing. `take()` removes and returns the
+head of the start list; an entry queued after the choice waits for the
+next boundary. The containers keep their capacity, so a frame boundary
+allocates nothing.
+
 ## Hot reload + invalidation
 
 Cached entries are owned by `Shader_variant_cache` for the editor's

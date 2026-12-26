@@ -10,8 +10,9 @@
 # arithmetic, the CPU reference of its disocclusion passes
 # (test_pvs_disocclusion.cpp) runs over synthetic layered buffers, and the
 # PVS page residency policy (test_pvs_residency.cpp) and the streaming's
-# queues (test_pvs_streaming.cpp) and the shadow map cache's passes
-# (test_shadow_map_cache.cpp) are plain bookkeeping.
+# queues (test_pvs_streaming.cpp), the shadow map cache's passes
+# (test_shadow_map_cache.cpp) and the shader variant build queue
+# (test_shader_variant_queue.cpp) are plain bookkeeping.
 set(_target "erhe_scene_renderer_tests")
 add_executable(${_target}
     main.cpp
@@ -30,6 +31,7 @@ add_executable(${_target}
     test_shader_axis.cpp
     test_shader_define_constants.cpp
     test_shader_key.cpp
+    test_shader_variant_queue.cpp
     test_shadow_caster_class.cpp
     test_shadow_map_cache.cpp
     test_wind_spectrum.cpp

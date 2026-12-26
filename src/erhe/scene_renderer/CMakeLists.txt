@@ -71,6 +71,8 @@ erhe_target_sources_grouped(
     erhe_scene_renderer/shader_key.hpp
     erhe_scene_renderer/shader_variant_cache.cpp
     erhe_scene_renderer/shader_variant_cache.hpp
+    erhe_scene_renderer/shader_variant_queue.cpp
+    erhe_scene_renderer/shader_variant_queue.hpp
     erhe_scene_renderer/startup_builds.cpp
     erhe_scene_renderer/startup_builds.hpp
     erhe_scene_renderer/shadow_caster_class.cpp
