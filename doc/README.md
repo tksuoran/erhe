@@ -401,6 +401,7 @@ flowchart TD
 - [editor/weight_paint.md](editor/weight_paint.md) (experimental): Blender-style weight painting
 - [editor/window_target_items.md](editor/window_target_items.md) (mostly stable): Editor windows with independent target items
 - [editor/windows.md](editor/windows.md) (stable): ImGui window implementations for the editor UI, including viewport display, property inspection, settings, and configuration
+- [editor_manual.md](editor_manual.md) (experimental): The manual of the editor for its users, and the source of `manual.html` in its packages
 
 ### Bfxr
 

@@ -219,10 +219,9 @@ Each step ends with its own checks only; the whole suites run in step 8.
 2. Done: `binding_labels` and `default_labels` of `list_input_bindings` (E12); menu entries are recorded items (E11).
 3. Done: Help > Manual and Help > Input Bindings (E5, E9), `erhe::window::open_file_in_browser()` (E8), which hextiles
    uses too; `manual` of `get_server_info`. Not tried: a real browser start from the editor (step 8).
-4. The text and `scripts/editor_manual.py` (M1 - M3, the outline, E1, E2, E10 - E13). Check: the script exits 0 on an
-   editor of the same commit and writes a file under the size limit; with one bold name and one key of the text
-   changed by hand it fails and names the line; every step of the first session has a picture. Then the user reads
-   the manual.
+4. Done: [../editor_manual.md](../editor_manual.md) and `scripts/editor_manual.py` (4 MiB, 21 pictures, about 2 minutes),
+   reviewed by a first-time reader. The user reads it. Not tried: USD (that build has none), the start messages of Windows
+   and macOS, the Fetch buttons.
 5. Done: the three `README.txt` (E4). Step 6 installs them (`DESTINATION "."` beside the licence) and adds them to
    `PACKAGE_SOURCES` of `scripts/package.py`.
 6. Package and package test (E15, E16). Check on Linux: `scripts/package.py` for the editor and hextiles, then

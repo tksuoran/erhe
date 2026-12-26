@@ -12,10 +12,16 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 
 ROOT       = Path(__file__).resolve().parent.parent
 MAX_COLORS = 256   # of a picture
+
+# When a picture counts as one with bands (has_bands())
+BAND_BLOCK     = 8     # pixels of an area
+MAX_BAND_STEP  = 1     # of 255, between the mean brightness of an area
+MAX_BAND_SHARE = 0.002 # of the smooth areas
+MAX_SMOOTH_DETAIL = 3  # of 255, from a pixel to those around it in a smooth area
 
 
 class Manual_error(Exception):
@@ -31,6 +37,36 @@ def encode_picture(image):
     stream = io.BytesIO()
     image.quantize(MAX_COLORS, dither=Image.Dither.NONE).save(stream, "PNG", optimize=True)
     return stream.getvalue(), image.size
+
+
+def has_bands(image, shown):
+    """Whether the smooth areas of an RGB image have steps when it is shown as the second one: their mean brightness is
+    another one then. Text and edges do not count."""
+    size    = (max(1, image.width // BAND_BLOCK), max(1, image.height // BAND_BLOCK))
+    grays   = [picture.convert("L") for picture in (image, shown)]
+    means   = [gray.resize(size, Image.Resampling.BOX) for gray in grays]
+    errors  = ImageChops.difference(*means).tobytes()
+    details = ImageChops.difference(grays[0], grays[0].filter(ImageFilter.BoxBlur(BAND_BLOCK // 2))).filter(ImageFilter.MaxFilter(BAND_BLOCK + 1)).resize(size, Image.Resampling.NEAREST).tobytes()
+    smooth  = [error for error, detail in zip(errors, details) if detail <= MAX_SMOOTH_DETAIL]
+    return sum(1 for error in smooth if error > MAX_BAND_STEP) > len(smooth) * MAX_BAND_SHARE
+
+
+def encode_rendered_picture(image):
+    """As encode_picture(), for an image with a rendered scene: the smallest form that shows no bands."""
+    forms = [encode_picture(image)[0]]
+    for options in ({"format": "WEBP", "quality": 90, "method": 6}, {"format": "PNG", "optimize": True}):
+        stream = io.BytesIO()
+        image.save(stream, **options)
+        forms.append(stream.getvalue())
+    for data in sorted(forms, key=len):
+        with Image.open(io.BytesIO(data)) as shown:
+            if not has_bands(image, shown.convert("RGB")):
+                return data, image.size
+    raise Manual_error("no form of a picture is without bands") # the last form has every color
+
+
+def get_media_type(data):
+    return "image/webp" if data[:4] == b"RIFF" else "image/png"
 
 
 # ------------------------------------------------------------------------------------------------------------------------
@@ -96,7 +132,7 @@ def make_figure(name, caption, pictures):
     shown = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(caption))
     plain = html.escape(caption.replace("**", ""), quote=True)
     size  = "wide" if width > 1000 else ("narrow" if width < 500 else "")
-    return (f'<figure class="{size}"><img width="{width}" height="{height}" alt="{plain}" src="data:image/png;base64,{base64.b64encode(data).decode("ascii")}">'
+    return (f'<figure class="{size}"><img width="{width}" height="{height}" alt="{plain}" src="data:{get_media_type(data)};base64,{base64.b64encode(data).decode("ascii")}">'
             f"<figcaption>{shown}</figcaption></figure>")
 
 
@@ -202,8 +238,8 @@ def check_pandoc():
         raise Manual_error("pandoc is missing: install it (https://pandoc.org), on Ubuntu with 'apt install pandoc'")
 
 
-def write_manual(text, source, output, program, version, pictures, tables, names, keys, work, modifiers=frozenset(), unlisted=frozenset()):
-    """Checks the text of the file source against what the program has shown and writes the HTML file."""
+def write_manual(text, source, output, program, version, pictures, tables, names, keys, work, modifiers=frozenset(), unlisted=frozenset(), max_size=None):
+    """Checks the text of the file source against what the program has shown and writes the HTML file, of at most max_size bytes."""
     errors = []
     check_markers(text, pictures, tables, errors)
     check_names(text, names, errors)
@@ -211,7 +247,10 @@ def write_manual(text, source, output, program, version, pictures, tables, names
     if errors:
         raise Manual_error(f"{source.relative_to(ROOT).as_posix()} does not fit the program:\n  " + "\n  ".join(errors))
     page   = convert(text, program, version, pictures, tables, work)
+    data   = page.encode("utf-8")
+    if max_size and len(data) > max_size:
+        raise Manual_error(f"the manual has {len(data) / (1024 * 1024):.1f} MiB, more than the {max_size / (1024 * 1024):g} MiB that it may have")
     output = output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(page.encode("utf-8"))
+    output.write_bytes(data)
     print(f"{output}  {output.stat().st_size / (1024 * 1024):.1f} MiB, {len(pictures)} pictures")
