@@ -118,9 +118,8 @@ void Shader_variant_cache::run_build_task()
             variant = static_cast<Shader_variant*>(entry);
             set_state_locked(*variant, Shader_variant_state::building);
             generation = variant->source_generation;
-            const erhe::primitive::Blending_class blending_class = variant->key.get_blending_class();
             for (const Shader_variant_pipeline_use& use : variant->generic->uses) {
-                if (use.blending_class == blending_class) {
+                if (use.applies_to(variant->key)) {
                     uses.push_back(use);
                 }
             }
@@ -233,7 +232,7 @@ void Shader_variant_cache::build_variant(
             variant.build_ms    = std::chrono::duration<float, std::milli>(elapsed).count();
             m_stages_owners.insert_or_assign(
                 &variant.specialized->shader_stages,
-                Stages_owner{.generic = variant.generic, .blending_class = variant.key.get_blending_class()}
+                Stages_owner{.generic = variant.generic}
             );
             set_state_locked(variant, Shader_variant_state::built);
             m_built.push_back(&variant);

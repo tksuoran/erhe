@@ -162,8 +162,10 @@ first draw. The code that makes the content ready sends
 `Scene_content_ready_message` (sync) with the scene root:
 `Scene_open_operation` at its first execution (a foreign glTF opened as a
 scene, MCP `open_scene`, the `scene.load_scene` of a foreign glTF),
-`Operations::on_scene_opened()` (an erhe scene or a USD stage loaded) and
-`Import_gltf_operation` (a glTF imported into a scene, at each execution).
+`Operations::on_scene_opened()` (an erhe scene or a USD stage loaded),
+`Import_gltf_operation` (a glTF imported into a scene, at each execution)
+and `Scene_content_ready_operation`, the last step of the USD import
+compound (a USD file imported into a scene, at each execution).
 Each sends it after the scene's global tools are homed, so their meshes
 are walked too. The editor subscribes right after the init walk, which
 covers every scene made before it, and calls `prewarm_scene()` from the

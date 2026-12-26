@@ -15,9 +15,9 @@ vec3 fresnel_schlick(float cos_theta, vec3 f0) {
 // filters the specular lobe over the pixel footprint.
 // Tokuyoshi and Kaplanyan 2019: alpha^2 + min(2 variance, kappa).
 //
-// The mode is the ERHE_SPECULAR_ANTI_ALIASING compile-time variant axis
+// The mode is the SPECULAR_ANTI_ALIASING variant axis
 // (erhe::scene_renderer::Specular_anti_aliasing); only the selected mode's
-// code exists in a variant:
+// code exists in a specialized variant, every mode's in a generic shader:
 //   OFF               - no kernel.
 //   NORMAL_KERNEL     - from the screen space derivatives of the shading
 //                       normal (after normal mapping), once per fragment.
@@ -37,8 +37,18 @@ vec3 fresnel_schlick(float cos_theta, vec3 f0) {
 #define ERHE_SPECULAR_ANTI_ALIASING_OFF               0
 #define ERHE_SPECULAR_ANTI_ALIASING_NORMAL_KERNEL     1
 #define ERHE_SPECULAR_ANTI_ALIASING_FINITE_DIFFERENCE 2
-#if !defined(ERHE_SPECULAR_ANTI_ALIASING)
+#if !defined(ERHE_SPECULAR_ANTI_ALIASING) && !defined(ERHE_HAS_SPECULAR_ANTI_ALIASING)
 #  define ERHE_SPECULAR_ANTI_ALIASING ERHE_SPECULAR_ANTI_ALIASING_OFF
+#endif
+// ERHE_SPECULAR_AA_FINITE_DIFFERENCE_CODE: the finite difference kernel's code exists.
+#if defined(ERHE_FRAGMENT_SHADER)
+#  if defined(ERHE_HAS_SPECULAR_ANTI_ALIASING)
+#    if ERHE_HAS_SPECULAR_ANTI_ALIASING(ERHE_SPECULAR_ANTI_ALIASING_FINITE_DIFFERENCE)
+#      define ERHE_SPECULAR_AA_FINITE_DIFFERENCE_CODE 1
+#    endif
+#  elif ERHE_SPECULAR_ANTI_ALIASING == ERHE_SPECULAR_ANTI_ALIASING_FINITE_DIFFERENCE
+#    define ERHE_SPECULAR_AA_FINITE_DIFFERENCE_CODE 1
+#  endif
 #endif
 
 // sigma is the standard deviation of the screen space pixel filter (the
@@ -81,7 +91,7 @@ vec3 shading_frame_half_vector(mat3 TBN_t, vec3 V, vec3 L)
     return normalize(wo + wi);
 }
 
-#if (ERHE_SPECULAR_ANTI_ALIASING == ERHE_SPECULAR_ANTI_ALIASING_FINITE_DIFFERENCE) && defined(ERHE_FRAGMENT_SHADER)
+#if defined(ERHE_SPECULAR_AA_FINITE_DIFFERENCE_CODE)
 // Fine derivatives where available: a coarse derivative may give the
 // second row of a quad the first row's x difference, and value plus that
 // difference is then not the neighbouring pixel's value.

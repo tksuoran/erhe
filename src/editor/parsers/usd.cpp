@@ -52,6 +52,7 @@ auto is_usd_file_extension(const std::filesystem::path& path) -> bool
 #include "texture_graph/texture_graph_node_factory.hpp"
 #include "texture_graph/texture_payload.hpp"
 #include "operations/async_raytrace_kickoff_operation.hpp"
+#include "operations/scene_content_ready_operation.hpp"
 #include "operations/compound_operation.hpp"
 #include "operations/library_attach_operation.hpp"
 #include "operations/item_insert_remove_operation.hpp"
@@ -3295,6 +3296,8 @@ auto make_import_usd_operation(
             std::move(mesh_node_items)
         )
     );
+    // As Import_gltf_operation: each execution walks the imported draws before their first frame.
+    operations.push_back(std::make_shared<Scene_content_ready_operation>(scene_root));
 
     std::shared_ptr<Compound_operation> compound = std::make_shared<Compound_operation>(
         Compound_operation::Parameters{.operations = std::move(operations)}

@@ -72,7 +72,8 @@ enable / disable masks of the passes (`Forward_renderer`, `Shadow_renderer`,
 `erhe::primitive::Bxdf_model` (`unlit`, `isotropic_brdf`,
 `anisotropic_brdf`, `anisotropic_slope`, `anisotropic_engine_ready`, `leaf`;
 the leaf model is described in [leaf_material.md](leaf_material.md)). The GLSL `BXDF_CALL` macro in `standard.frag` dispatches on
-this constant.
+its value: the model's call in a specialized variant, a selection among the
+models in a generic shader ("Axis forms").
 
 ### Layer materials
 
@@ -546,6 +547,10 @@ prewarm's extra materials after the force masks, `apply_render_environment()`
 in `forward_renderer.cpp` and `Draw_list_scene::resolve_color_stages()`.
 The axis therefore always follows the key's final bits.
 
+The axis is compile-time ("Axis classes"); its uses have the two forms, a
+generic shader with it run-time taking the mode from the environment words
+and the derivatives under a branch on that uniform mode.
+
 Variant cost: one extra variant per anisotropic variant per mode in use;
 isotropic, slope, unlit, depth, shadow and ID variants never multiply.
 Prewarm (`prewarm.cpp`, `Scene_preview::prewarm_variants()`) warms the
@@ -757,11 +762,12 @@ Each entry of `ERHE_SHADER_BOOL` is `X(NAME, CLASS)` and each entry of
 `SHADOW_FILTER`, whose values are 0, 2, 4 and 6) and 0 for a count axis (the
 six light counts, `SHADER_MULTIVIEW_COUNT`, `OVERDRAW_WEIGHT`).
 
-The run-time axes, all of class `environment`, are the six light counts,
+The run-time axes are, of class `environment`, the six light counts,
 `SHADOW_DEPTH_BITS`, `USE_SHADOW_TINT`, `USE_DDGI` and `USE_LIGHTMAP`
-("Environment words"). Every other axis is `compile_time`, among them five
-environment axes whose uses have the two forms all the same, so that each
-is the edit of its class token (design D2.3):
+("Environment words"), and of class `primitive`, `BXDF_MODEL` and
+`MATERIAL_BLENDING_MODE` ("Primitive words"). Every other axis is
+`compile_time`, among them eight axes whose uses have the two forms all the
+same, so that each is the edit of its class token (design D2.3):
 
 - `LIGHT_SHADING_CLUSTERED`, `SHADOW_FILTER`, `SHADOW_TECHNIQUE` and
   `SHADOW_BIAS`: a generic shader that branches on them compiles every
@@ -775,6 +781,14 @@ is the edit of its class token (design D2.3):
 - `SOLID_WIREFRAME`: only the solid wireframe passes draw the expanded fill
   vertex formats, whose keys `USE_WIREFRAME_STREAM` keeps apart, so a
   run-time `SOLID_WIREFRAME` would remove no generic key.
+- `USE_CIRCULAR_BRUSHED_METAL` with `CIRCULAR_BRUSHED_METAL_TEXGEN_MODE`
+  (class token `primitive`) and `SPECULAR_ANTI_ALIASING` (class token
+  `environment`: the mode is the pass's, and a generic shader reads it only
+  in the anisotropic BRDF's path): run-time they removed no startup key in
+  either scene, and the brushed metal block with its texgen selection and
+  every kernel mode in every generic shader raised the generic shaders'
+  pipeline builds (Bistro on `generic_only`: 2.02 s against 1.81 s with
+  them literal).
 
 `c_shader_axis_table` (a `Shader_axis_table`, built at compile time by
 `make_shader_axis_table()`) holds per axis its class, its value count and, for
@@ -804,7 +818,9 @@ A compile-time axis of a generic shader has the specialized forms. A run-time
 axis of a generic shader has no `ERHE_<AXIS>` define, so a use that is not
 written with the forms fails to compile. `erhe_standard_variant.glsl` defines
 `ERHE_ENVIRONMENT_AXES_<word>` and the `ERHE_RUNTIME_LIGHT_COUNT_*` names of a
-generic shader over the light block ("Environment words").
+generic shader over the light block ("Environment words") and
+`ERHE_PRIMITIVE_AXES_<word>` over the draw's primitive record ("Primitive
+words").
 `ERHE_OVERDRAW_WEIGHT` and its forms exist on cost counting variants only.
 
 The prefixes `ERHE_HAS_`, `ERHE_IS_` and `ERHE_VALUE_` belong to these forms
@@ -827,7 +843,21 @@ A derived gate whose inputs include a run-time axis has the same two forms,
 defined in `erhe_standard_variant.glsl`:
 `ERHE_HAS_SHADOW_NORMAL_OFFSET` / `ERHE_IS_SHADOW_NORMAL_OFFSET` (the bias at
 `normal_offset`), `ERHE_HAS_USE_LIGHTMAP_SAMPLING` /
-`ERHE_IS_USE_LIGHTMAP_SAMPLING` and `ERHE_HAS_SOLID_WIREFRAME_VARYINGS`. The
+`ERHE_IS_USE_LIGHTMAP_SAMPLING`, `ERHE_HAS_SOLID_WIREFRAME_VARYINGS`,
+`ERHE_HAS_LIT_BXDF` / `ERHE_IS_LIT_BXDF` (the BxDF model is not unlit) and,
+in `standard.frag`, `ERHE_HAS_USES_ANISOTROPIC_BRDF` /
+`ERHE_IS_USES_ANISOTROPIC_BRDF`. Two gates stay compile-time on purpose:
+`ERHE_MATERIAL_ALPHA_TESTED` (the key's blending mode discards, which the
+`*_ALPHA_TEST` pass gates and the overdraw variants' early fragment tests
+read; a generic shader has it from `ERHE_MATERIAL_ALPHA_TESTED_CLASS`,
+"Generic key") and `ERHE_VARIANT_LIT_COLOR` (the variant writes the lit
+color: not a position pass, an alpha-tested id, PVS or depth-only form or the
+shadow tint caster), which gates the code only the lit color reads, so a
+generic shader of those passes reads no light block they do not bind (design
+D4.6). The BxDF dispatch (`BXDF_CALL`) and the specular anti-aliasing kernel
+(`ERHE_SPECULAR_AA_KERNEL`) are the call of the key's model and mode in a
+specialized variant and a selection among the models and modes in a generic
+shader. The
 presence of the plain `ERHE_<AXIS>` define tells a compile-time axis from a
 run-time one where only a literal will do: the visibility phase's array of
 `standard.frag` exists where the light counts are defined, and the position
@@ -882,6 +912,49 @@ On the generic shader of a color key:
   gradients, `textureGather()`, `texelFetch()`), and the solid wireframe's
   barycentric derivatives are taken ahead of its axis branch (design D6).
 
+## Primitive words
+
+A generic shader reads its run-time primitive axes from the draw's primitive
+record (design D5.1, D5.2): `variant_axes_0` and `variant_axes_1` hold
+`pack_primitive_axes()` of the key the draw resolves, with the pass's force
+masks already applied (the light block's `variant_force_enable` /
+`variant_force_disable` are not read):
+
+- the bucket paths (`Primitive_buffer::write_primitive()`: the forward,
+  shadow and id passes) write the bucket's key, which `bucket_primitives()`
+  derived with the pass's force masks;
+- the draw lists write the list's `primitive_key`
+  (`Draw_list_scene::write_entry_record()`; a draw-list key takes no force
+  mask). A material edit that changes the key re-registers the object into
+  the list of its new key, which writes its records again;
+- `Primitive_buffer::update()` of nodes writes zero words (no generic shader
+  draws those records).
+
+The two fields take the record's padding after `base_vertex`: the record size
+is unchanged. `standard.vert` of a generic shader passes the words to the
+fragment stage as `flat uvec2 v_primitive_axes`, at location 7 component 1
+beside the flat `v_material_index` (a location of its own would pass the 128
+vertex output components of the variants with the most varyings;
+doc/erhe/gpu_coding_rules.md "Varying locations"). `standard.frag` declares
+it ahead of the includes that read the axes (`erhe_shadow_tint.glsl`).
+
+The primitive bits fit word 0: `BXDF_MODEL` bits 0 - 2,
+`MATERIAL_BLENDING_MODE` bits 3 - 5. On the generic shader of a color key:
+
+- every model the varyings allow is compiled and `BXDF_CALL` selects the
+  draw's (the anisotropic models fall back to the isotropic BRDF without
+  the tangent frame, as in a specialized variant); `make_generic_key()`
+  turns the normal and tangent frame varyings on where the format has them.
+  `FP16_PATHS`, set on lit keys alone, still keeps unlit keys apart where
+  fp16 paths are on;
+- the alpha-test and screen-door discards are compiled and branch on the
+  mode, after every derivative of the material inputs, so such a shader has
+  no early depth test: Bistro's viewport on `generic_only` took 1.61 ms of
+  GPU time against 0.96 ms with the blending mode literal (0.83 ms with
+  both axes literal);
+- the premultiplied output branches on `alpha_blend`, and the shadow tint
+  caster's transmittance on the mode (`erhe_shadow_tint.glsl`).
+
 ## Generic key
 
 `make_generic_key(key, vertex_format)` returns the key of the generic shader
@@ -893,7 +966,11 @@ that draws `key`:
 - `blending_mode` is kept while `MATERIAL_BLENDING_MODE` is compile-time.
   Under a run-time blending mode it is `alpha_test` or `opaque`, the
   alpha-tested class of `key`, on the ID render, PVS, depth-only and overdraw
-  keys, and empty on every other key;
+  keys, and empty on every other key. `get_defines()` of such a generic key
+  emits `ERHE_MATERIAL_ALPHA_TESTED_CLASS` 1 or 0 in place of
+  `ERHE_MATERIAL_BLENDING_MODE`, so the two classes compile their pass gates
+  apart and the mode within the class (`alpha_test`, `screen_door`) is read
+  from the record;
 - a varying axis whose `derive()` condition reads a run-time axis is on where
   the vertex format can supply it.
 
@@ -1211,8 +1288,9 @@ A build of an entry, on a worker holding a `Scoped_worker_context`:
    the shader object) and logs `Shader_variant_cache miss: compiling new
    specialized variant (key <hash>)`;
 3. creates, with `Base_render_pipeline::create_pipeline_like()`, the
-   pipeline of every pipeline use of its generic entry whose blending class
-   is its key's, so the first draw after the switch finds that object. Just
+   pipeline of every pipeline use of its generic entry that applies to its
+   key (`Shader_variant_pipeline_use::applies_to()`), so the first draw
+   after the switch finds that object. Just
    before each creation it checks under the mutex that the use is still
    recorded and marks its `Base_render_pipeline` in build; a use removed by
    a destroyed base is skipped;
@@ -1226,8 +1304,16 @@ The cache is an `IRender_pipeline_observer` of the device from the first
 frame boundary that applies a generic path. A pipeline created with the
 stages of a generic shader, or of a built specialized variant, records a
 pipeline use (`Shader_variant_pipeline_use`: the `Base_render_pipeline`,
-the create info without its stages, the blending class of the entry's key)
-on the generic entry, unique by the hash of those. A state first used after
+the create info without its stages, its `Shader_variant_use_blend`) on the
+generic entry, unique by the hash of those. The blend class comes from the
+state the pipeline was created on, since one generic shader draws every
+blending class while the blending mode is run-time: `any` where the base
+pipeline fixes the color blend state (the use applies to every key),
+otherwise `blended` when the state blends (translucent keys) and
+`unblended` when it does not (opaque and alpha-tested keys). A renderer that
+draws a key with a state its class does not predict (a translucent key
+through a base without a blend state of its own, unblended) gets that
+pipeline at the first draw after the switch. A state first used after
 an entry was built creates its pipeline at the first draw, as under
 `specialized_only`. A destroyed `Base_render_pipeline` removes its uses,
 after a pipeline creation on it in progress has finished; it does not wait

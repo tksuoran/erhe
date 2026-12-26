@@ -201,8 +201,8 @@ inline constexpr const char* c_shader_debug_strings[] = {
     X(LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED,        environment,  0)   \
     X(LIGHT_COUNT_POINT_SHADOWMAPPED,           environment,  0)   \
     X(LIGHT_COUNT_POINT_NOT_SHADOWMAPPED,       environment,  0)   \
-    X(BXDF_MODEL,                               compile_time, 6)   \
-    X(MATERIAL_BLENDING_MODE,                   compile_time, 7)   \
+    X(BXDF_MODEL,                               primitive,    6)   \
+    X(MATERIAL_BLENDING_MODE,                   primitive,    7)   \
     X(SHADER_DEBUG,                             compile_time, 45)  \
     X(SHADOW_FILTER,                            compile_time, 7)   \
     X(SHADOW_BIAS,                              compile_time, 3)   \

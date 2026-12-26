@@ -1728,8 +1728,10 @@ generics, axes}`:
   `none`), `need` `visible`, `scene`, `library` or `none`. `entry_count`
   counts the entries matching `state`, before `limit`.
 - `generics`, sorted by `key_hash`: `{key_hash, built, variant_count,
-  pipeline_uses}`, a pipeline use being `{pipeline, blending_class, hash}`.
-  `state` does not filter them.
+  pipeline_uses}`, a pipeline use being `{pipeline, blend, hash}`: `blend`
+  `any` (the base pipeline fixes the blend state), `unblended` (opaque and
+  alpha-tested keys) or `blended` (translucent keys). `state` does not filter
+  them.
 - `axes`: every variant axis, `{name, type, class, value_count}`, `type`
   `bool` or `int`, `class` `compile_time`, `primitive` or `environment`,
   `value_count` 0 for a count axis.

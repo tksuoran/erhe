@@ -167,6 +167,10 @@ layout(location = 27) out vec3     v_position_scale_only;
 #if !defined(ERHE_VARIANT_POSITION_PASS)
 layout(location = 7) flat out uint v_material_index;
 #endif
+// The draw's run-time axes (doc/erhe/shader_variants.md "Primitive words").
+#if defined(ERHE_GENERIC) && !defined(ERHE_VARIANT_POSITION_PASS)
+layout(location = 7, component = 1) flat out uvec2 v_primitive_axes; // beside v_material_index: a new location would pass 128 output components
+#endif
 
 #if defined(ERHE_USE_LAYER_MATERIALS) && !defined(ERHE_VARIANT_POSITION_PASS)
 layout(location = 28) out vec4 v_layer_weights_low;
@@ -601,6 +605,9 @@ void main()
 #   endif
 
     v_material_index = primitive.primitives[ERHE_PRIMITIVE_INDEX].material_index;
+#   if defined(ERHE_GENERIC)
+    v_primitive_axes = uvec2(primitive.primitives[ERHE_PRIMITIVE_INDEX].variant_axes_0, primitive.primitives[ERHE_PRIMITIVE_INDEX].variant_axes_1);
+#   endif
 
 #   if defined(ERHE_USE_VERTEX_VARYING_TEXCOORD0)
     // xy of the primitive's texcoord affine is channel 0, zw is channel 1. The

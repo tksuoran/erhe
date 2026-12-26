@@ -12,8 +12,8 @@
 //     world_from_node is the identity),
 //   - ERHE_VALUE_LIGHT_COUNT_*_* being a compile-time integer literal in a
 //     specialized variant so the light loops unroll or vanish,
-//   - ERHE_BXDF_MODEL being a compile-time integer literal mapped from
-//     erhe::primitive::Bxdf_model.
+//   - ERHE_VALUE_BXDF_MODEL being a compile-time integer literal in a
+//     specialized variant, mapped from erhe::primitive::Bxdf_model.
 //
 // No non-variant fallback path exists; if you hit an "undefined macro"
 // error in standard.frag / standard.vert, it means a code path is
@@ -32,6 +32,15 @@
 #  define ERHE_RUNTIME_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED        int(light_block.spot_light_count - light_block.spot_shadow_count)
 #  define ERHE_RUNTIME_LIGHT_COUNT_POINT_SHADOWMAPPED           int(light_block.point_shadow_count)
 #  define ERHE_RUNTIME_LIGHT_COUNT_POINT_NOT_SHADOWMAPPED       int(light_block.point_light_count - light_block.point_shadow_count)
+// The draw's own run-time axes (doc/erhe/shader_variants.md "Primitive words"), its pass's force masks applied: the
+// fragment stage reads the flat varying standard.vert passes.
+#  if defined(ERHE_FRAGMENT_SHADER)
+#    define ERHE_PRIMITIVE_AXES_0 v_primitive_axes.x
+#    define ERHE_PRIMITIVE_AXES_1 v_primitive_axes.y
+#  else
+#    define ERHE_PRIMITIVE_AXES_0 primitive.primitives[ERHE_PRIMITIVE_INDEX].variant_axes_0
+#    define ERHE_PRIMITIVE_AXES_1 primitive.primitives[ERHE_PRIMITIVE_INDEX].variant_axes_1
+#  endif
 #endif
 
 // Material_blending_mode enum values. Keep in sync with
@@ -55,6 +64,22 @@
 #define ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR  5
 #define ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST   6
 
+// ERHE_MATERIAL_ALPHA_TESTED: the key's blending mode discards in the color
+// pass (alpha_test, screen_door). A generic shader with a run-time blending
+// mode has it from ERHE_MATERIAL_ALPHA_TESTED_CLASS, which its key carries
+// where the pass gates below read it (doc/erhe/shader_variants.md "Generic
+// key").
+#if defined(ERHE_MATERIAL_BLENDING_MODE)
+#  if (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST) || \
+      (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR)
+#    define ERHE_MATERIAL_ALPHA_TESTED 1
+#  endif
+#elif defined(ERHE_MATERIAL_ALPHA_TESTED_CLASS)
+#  if ERHE_MATERIAL_ALPHA_TESTED_CLASS
+#    define ERHE_MATERIAL_ALPHA_TESTED 1
+#  endif
+#endif
+
 // ERHE_VARIANT_ID_RENDER_ALPHA_TEST is a derived gate: the ID-render variant
 // of a material whose fragments the color pass discards (alpha_test,
 // screen_door). The id pass then discards exactly where the color pass does:
@@ -62,9 +87,7 @@
 // material inputs up to the discard in standard.frag, and writes the packed id
 // there instead of the lit color. Every other ID-render variant draws the
 // primitive's whole surface (opaque and translucent materials alike).
-#if defined(ERHE_VARIANT_ID_RENDER) && \
-    ((ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST) || \
-     (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR))
+#if defined(ERHE_VARIANT_ID_RENDER) && defined(ERHE_MATERIAL_ALPHA_TESTED)
 #  define ERHE_VARIANT_ID_RENDER_ALPHA_TEST 1
 #endif
 
@@ -81,8 +104,7 @@
 // other PVS variant is a position pass over the primitive's whole surface.
 #if defined(ERHE_VARIANT_PVS_DEPTH) || defined(ERHE_VARIANT_PVS_ID)
 #  define ERHE_VARIANT_PVS 1
-#  if (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST) || \
-      (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR)
+#  if defined(ERHE_MATERIAL_ALPHA_TESTED)
 #    define ERHE_VARIANT_PVS_ALPHA_TEST 1
 #  endif
 #endif
@@ -101,9 +123,7 @@
 // opaque primitives only (shadow_renderer.cpp opaque_primitives_only) and
 // the draw-list shadow key carries no material blending bits. Revisit this
 // gate when alpha-tested casters cast shadows.
-#if defined(ERHE_VARIANT_DEPTH_ONLY) && !defined(ERHE_VARIANT_SHADOW_DISTANCE) && \
-    ((ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST) || \
-     (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR))
+#if defined(ERHE_VARIANT_DEPTH_ONLY) && !defined(ERHE_VARIANT_SHADOW_DISTANCE) && defined(ERHE_MATERIAL_ALPHA_TESTED)
 #  define ERHE_VARIANT_DEPTH_ONLY_ALPHA_TEST 1
 #endif
 
@@ -135,6 +155,14 @@
 // variants stay in lock-step.
 #if (defined(ERHE_VARIANT_DEPTH_ONLY) && !defined(ERHE_VARIANT_DEPTH_ONLY_ALPHA_TEST)) || defined(ERHE_VARIANT_FLAT_DRAW_COLOR) || (defined(ERHE_VARIANT_ID_RENDER) && !defined(ERHE_VARIANT_ID_RENDER_ALPHA_TEST)) || (defined(ERHE_VARIANT_PVS) && !defined(ERHE_VARIANT_PVS_ALPHA_TEST)) || ((defined(ERHE_VARIANT_SHADOW_DISTANCE) || defined(ERHE_VARIANT_SHADOW_CUBE)) && !defined(ERHE_VARIANT_SHADOW_TINT)) || defined(ERHE_VARIANT_POINTS)
 #  define ERHE_VARIANT_POSITION_PASS 1
+#endif
+
+// ERHE_VARIANT_LIT_COLOR is a derived gate: the variant writes the lit color.
+// The alpha-tested id, PVS and depth-only forms and the shadow tint caster
+// stop after the discard; code that only the lit color reads (and the light
+// block, which only the color passes bind) is gated on this.
+#if !defined(ERHE_VARIANT_POSITION_PASS) && !defined(ERHE_VARIANT_ID_RENDER) && !defined(ERHE_VARIANT_PVS) && !defined(ERHE_VARIANT_DEPTH_ONLY) && !defined(ERHE_VARIANT_SHADOW_TINT)
+#  define ERHE_VARIANT_LIT_COLOR 1
 #endif
 
 // ERHE_VARIANT_SHADOW_CUBE and ERHE_VARIANT_SHADOW_DISTANCE are position
@@ -214,15 +242,22 @@
 // part of world_from_node, plus v_position_scale_only, the node-space position
 // with that same scale applied. ERHE_SELECT_TEXCOORD projects the latter onto
 // the former, in place of the world v_position and the shading frame's
-// v_T / v_B. Every ERHE_*_TEXGEN_MODE axis is always defined by
+// v_T / v_B. Every compile-time ERHE_*_TEXGEN_MODE axis is defined by
 // Shader_key::get_defines(), so the test folds at compile time.
+// The circular brushed metal term reads its axes' ERHE_HAS_ forms: where they
+// are run-time the varyings exist wherever the block that reads them compiles
+// (the tangent frame varyings, standard.frag).
+#if ERHE_HAS_USE_CIRCULAR_BRUSHED_METAL && ERHE_HAS_CIRCULAR_BRUSHED_METAL_TEXGEN_MODE(ERHE_TEXGEN_MODE_TANGENT) && \
+    defined(ERHE_USE_VERTEX_VARYING_TANGENT) && defined(ERHE_USE_VERTEX_VARYING_BITANGENT) && defined(ERHE_USE_VERTEX_VARYING_NORMAL)
+#  define ERHE_CIRCULAR_BRUSHED_METAL_TANGENT_TEXGEN 1
+#endif
 #if (ERHE_BASE_COLOR_TEXGEN_MODE             == ERHE_TEXGEN_MODE_TANGENT) || \
     (ERHE_METALLIC_ROUGHNESS_TEXGEN_MODE     == ERHE_TEXGEN_MODE_TANGENT) || \
     (ERHE_NORMAL_TEXGEN_MODE                 == ERHE_TEXGEN_MODE_TANGENT) || \
     (ERHE_OCCLUSION_TEXGEN_MODE              == ERHE_TEXGEN_MODE_TANGENT) || \
     (ERHE_EMISSIVE_TEXGEN_MODE               == ERHE_TEXGEN_MODE_TANGENT) || \
     (ERHE_DETAIL_BLEND_TEXGEN_MODE           == ERHE_TEXGEN_MODE_TANGENT) || \
-    (ERHE_CIRCULAR_BRUSHED_METAL_TEXGEN_MODE == ERHE_TEXGEN_MODE_TANGENT)
+    defined(ERHE_CIRCULAR_BRUSHED_METAL_TANGENT_TEXGEN)
 #  define ERHE_USE_TANGENT_TEXGEN 1
 #endif
 
@@ -234,7 +269,7 @@
     (ERHE_OCCLUSION_TEXGEN_MODE              == ERHE_TEXGEN_MODE_TERRAIN_UV) || \
     (ERHE_EMISSIVE_TEXGEN_MODE               == ERHE_TEXGEN_MODE_TERRAIN_UV) || \
     (ERHE_DETAIL_BLEND_TEXGEN_MODE           == ERHE_TEXGEN_MODE_TERRAIN_UV) || \
-    (ERHE_CIRCULAR_BRUSHED_METAL_TEXGEN_MODE == ERHE_TEXGEN_MODE_TERRAIN_UV)
+    (ERHE_HAS_USE_CIRCULAR_BRUSHED_METAL && ERHE_HAS_CIRCULAR_BRUSHED_METAL_TEXGEN_MODE(ERHE_TEXGEN_MODE_TERRAIN_UV))
 #  define ERHE_USE_TERRAIN_UV_TEXGEN 1
 #endif
 
@@ -274,6 +309,13 @@
 #define ERHE_BXDF_MODEL_ANISOTROPIC_ENGINE_READY 4
 #define ERHE_BXDF_MODEL_LEAF                     5
 
+// ERHE_HAS_LIT_BXDF / ERHE_IS_LIT_BXDF are the two forms of a derived gate:
+// the draw's BxDF model is not unlit.
+#if !defined(ERHE_BXDF_MODEL) || (ERHE_BXDF_MODEL != ERHE_BXDF_MODEL_UNLIT)
+#  define ERHE_HAS_LIT_BXDF 1
+#endif
+#define ERHE_IS_LIT_BXDF (ERHE_VALUE_BXDF_MODEL != ERHE_BXDF_MODEL_UNLIT)
+
 // Material_blending_mode enum values. Keep in sync with
 // erhe::primitive::Material_blending_mode. The fragment shader branches
 // on ERHE_MATERIAL_BLENDING_MODE to pick the per-fragment output policy:
@@ -306,10 +348,16 @@
 // discard (the alpha-test / screen-door discard of the lit path). The
 // overdraw variants key their early fragment tests on it
 // (erhe_overdraw.glsl).
-#if !defined(ERHE_VARIANT_POSITION_PASS) && \
-    ((ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST) || \
-     ((ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR) && !defined(ERHE_VARIANT_SHADOW_TINT)))
-#  define ERHE_FRAGMENT_MAY_DISCARD 1
+// A generic shader's key carries the alpha-tested class on the overdraw keys.
+#if !defined(ERHE_VARIANT_POSITION_PASS)
+#  if defined(ERHE_MATERIAL_BLENDING_MODE)
+#    if (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST) || \
+        ((ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR) && !defined(ERHE_VARIANT_SHADOW_TINT))
+#      define ERHE_FRAGMENT_MAY_DISCARD 1
+#    endif
+#  elif defined(ERHE_MATERIAL_ALPHA_TESTED)
+#    define ERHE_FRAGMENT_MAY_DISCARD 1
+#  endif
 #endif
 
 #endif // ERHE_STANDARD_VARIANT_GLSL

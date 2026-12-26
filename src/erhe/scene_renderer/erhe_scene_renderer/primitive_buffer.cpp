@@ -47,6 +47,8 @@ Primitive_interface::Primitive_interface(erhe::graphics::Device& graphics_device
         .skinning_factor  = primitive_struct.add_float("skinning_factor"       )->get_offset_in_parent(),
         .base_joint_index = primitive_struct.add_uint ("base_joint_index"      )->get_offset_in_parent(),
         .base_vertex      = primitive_struct.add_uint ("base_vertex"           )->get_offset_in_parent(),
+        .variant_axes_0   = primitive_struct.add_uint ("variant_axes_0"        )->get_offset_in_parent(),
+        .variant_axes_1   = primitive_struct.add_uint ("variant_axes_1"        )->get_offset_in_parent(),
         .position_scale   = primitive_struct.add_vec4 ("position_scale"        )->get_offset_in_parent(),
         .position_offset  = primitive_struct.add_vec4 ("position_offset"       )->get_offset_in_parent(),
         .texcoord_scale   = primitive_struct.add_vec4 ("texcoord_scale"        )->get_offset_in_parent(),
@@ -147,6 +149,7 @@ void Primitive_buffer::write_primitive(
     const erhe::primitive::Buffer_mesh&   buffer_mesh_ref,
     const erhe::primitive::Primitive_mode primitive_mode,
     const Primitive_interface_settings&   settings,
+    const Shader_axis_words&              primitive_axes,
     uint32_t&                             io_id_offset,
     std::vector<Id_range>* const          id_ranges,
     const std::span<std::byte>            primitive_gpu_data,
@@ -239,6 +242,8 @@ void Primitive_buffer::write_primitive(
     write(primitive_gpu_data, write_offset + offsets.skinning_factor,       as_span(skinning_factor ));
     write(primitive_gpu_data, write_offset + offsets.base_joint_index,      as_span(base_joint_index));
     write(primitive_gpu_data, write_offset + offsets.base_vertex,           as_span(base_vertex     ));
+    write(primitive_gpu_data, write_offset + offsets.variant_axes_0,        as_span(primitive_axes[0]));
+    write(primitive_gpu_data, write_offset + offsets.variant_axes_1,        as_span(primitive_axes[1]));
     write(primitive_gpu_data, write_offset + offsets.position_scale,        as_span(quantization.scale ));
     write(primitive_gpu_data, write_offset + offsets.position_offset,       as_span(quantization.offset));
     write(primitive_gpu_data, write_offset + offsets.texcoord_scale,        as_span(texcoord_quantization.scale ));
@@ -283,6 +288,7 @@ auto Primitive_buffer::update(
     std::span<std::byte>              primitive_gpu_data = buffer_range.get_span();
     std::size_t                       write_offset       = 0;
     uint32_t                          id_offset_unused   = 0;
+    const Shader_axis_words           primitive_axes     = pack_primitive_axes(bucket.shader_key);
 
     for (const Mesh_primitive_entry& entry : bucket.entries) {
         ERHE_VERIFY(entry.mesh != nullptr);
@@ -294,6 +300,7 @@ auto Primitive_buffer::update(
             *entry.buffer_mesh,
             primitive_mode,
             settings,
+            primitive_axes,
             id_offset_unused,
             nullptr,
             primitive_gpu_data,
@@ -320,12 +327,13 @@ void Primitive_buffer::append_records(
     const std::size_t begin      = out.size();
     out.resize(begin + bucket.entries.size() * entry_size);
     const std::span<std::byte> records{out.data() + begin, bucket.entries.size() * entry_size};
-    std::size_t write_offset     = 0;
-    uint32_t    id_offset_unused = 0;
+    std::size_t             write_offset     = 0;
+    uint32_t                id_offset_unused = 0;
+    const Shader_axis_words primitive_axes   = pack_primitive_axes(bucket.shader_key);
     for (const Mesh_primitive_entry& entry : bucket.entries) {
         ERHE_VERIFY(entry.mesh != nullptr);
         ERHE_VERIFY(entry.buffer_mesh != nullptr);
-        write_primitive(*entry.mesh, material_source, entry.mesh_primitive_index, *entry.buffer_mesh, primitive_mode, settings, id_offset_unused, nullptr, records, write_offset);
+        write_primitive(*entry.mesh, material_source, entry.mesh_primitive_index, *entry.buffer_mesh, primitive_mode, settings, primitive_axes, id_offset_unused, nullptr, records, write_offset);
     }
     ERHE_VERIFY(write_offset == records.size());
 }
@@ -346,11 +354,12 @@ void Primitive_buffer::append_records(
     const std::size_t begin      = out.size();
     out.resize(begin + bucket.entries.size() * entry_size);
     const std::span<std::byte> records{out.data() + begin, bucket.entries.size() * entry_size};
-    std::size_t write_offset = 0;
+    std::size_t             write_offset   = 0;
+    const Shader_axis_words primitive_axes = pack_primitive_axes(bucket.shader_key);
     for (const Mesh_primitive_entry& entry : bucket.entries) {
         ERHE_VERIFY(entry.mesh != nullptr);
         ERHE_VERIFY(entry.buffer_mesh != nullptr);
-        write_primitive(*entry.mesh, material_source, entry.mesh_primitive_index, *entry.buffer_mesh, primitive_mode, settings, io_id_offset, &id_ranges, records, write_offset);
+        write_primitive(*entry.mesh, material_source, entry.mesh_primitive_index, *entry.buffer_mesh, primitive_mode, settings, primitive_axes, io_id_offset, &id_ranges, records, write_offset);
     }
     ERHE_VERIFY(write_offset == records.size());
 }
@@ -488,6 +497,10 @@ auto Primitive_buffer::update(
         write(primitive_gpu_data, write_offset + offsets.size,             size_span                );
         write(primitive_gpu_data, write_offset + offsets.skinning_factor,  as_span(skinning_factor ));
         write(primitive_gpu_data, write_offset + offsets.base_joint_index, as_span(base_joint_index));
+        // No key: these draws resolve no generic shader.
+        const Shader_axis_words no_axes{};
+        write(primitive_gpu_data, write_offset + offsets.variant_axes_0,   as_span(no_axes[0]));
+        write(primitive_gpu_data, write_offset + offsets.variant_axes_1,   as_span(no_axes[1]));
         // No Buffer_mesh here (this overload iterates Nodes, and correspondingly
         // never writes base_vertex either), so these draws can only ever be
         // passthrough. Write the identity affine for hygiene.

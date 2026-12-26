@@ -3,6 +3,10 @@
 // must come before the BxDF / light includes below (the ID-render variant
 // skips them entirely).
 #include "erhe_standard_variant.glsl"
+// The draw's run-time axes, ERHE_PRIMITIVE_AXES_* (erhe_standard_variant.glsl); ahead of the includes that read them.
+#if defined(ERHE_GENERIC) && !defined(ERHE_VARIANT_POSITION_PASS)
+layout(location = 7, component = 1) flat in uvec2 v_primitive_axes; // beside v_material_index: a new location would pass 128 output components
+#endif
 #if ERHE_OVERDRAW != 0
 #include "erhe_overdraw.glsl"
 #endif
@@ -465,11 +469,11 @@ layout(location = 16) flat in float v_wire_width;
 // OR when a debug visualization needs N / V / T / B / sampled
 // material properties. The debug overrides read those even in the
 // unlit case so they can still show normals, roughness, etc.
-#if ((ERHE_BXDF_MODEL != ERHE_BXDF_MODEL_UNLIT) || (ERHE_SHADER_DEBUG != 0)) && !defined(ERHE_VARIANT_SHADOW_TINT)
+#if (defined(ERHE_HAS_LIT_BXDF) || (ERHE_SHADER_DEBUG != 0)) && !defined(ERHE_VARIANT_SHADOW_TINT)
 #  define ERHE_USES_LIT_LOCALS 1
 #endif
 
-#if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF) && defined(ERHE_USE_VARYING_POSITION)
+#if ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_LEAF) && defined(ERHE_USE_VARYING_POSITION)
 // The direction toward the light of a 2D shadow map's record (directional, or
 // spot when its projection is perspective), from the fragment.
 vec3 erhe_leaf_shadow_record_to_light(uint shadow_record)
@@ -479,11 +483,13 @@ vec3 erhe_leaf_shadow_record_to_light(uint shadow_record)
 }
 #endif
 
-// The BxDF dispatch below calls anisotropic_brdf(), which takes the
-// specular anti-aliasing kernel (erhe_bxdf.glsl).
-#if ((ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_BRDF) || (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_ENGINE_READY)) && defined(ERHE_USE_VERTEX_VARYING_TANGENT) && defined(ERHE_USE_VERTEX_VARYING_BITANGENT)
-#  define ERHE_USES_ANISOTROPIC_BRDF 1
+// ERHE_HAS_USES_ANISOTROPIC_BRDF / ERHE_IS_USES_ANISOTROPIC_BRDF: the BxDF
+// dispatch below calls anisotropic_brdf(), which takes the specular
+// anti-aliasing kernel (erhe_bxdf.glsl).
+#if (ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_ANISOTROPIC_BRDF) || ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_ANISOTROPIC_ENGINE_READY)) && defined(ERHE_USE_VERTEX_VARYING_TANGENT) && defined(ERHE_USE_VERTEX_VARYING_BITANGENT)
+#  define ERHE_HAS_USES_ANISOTROPIC_BRDF 1
 #endif
+#define ERHE_IS_USES_ANISOTROPIC_BRDF ((ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_BRDF) || (ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_ENGINE_READY))
 
 #if ((ERHE_SHADER_DEBUG == 41) || (ERHE_SHADER_DEBUG == 42)) && defined(ERHE_USE_LAYER_MATERIALS) && !defined(ERHE_VARIANT_POSITION_PASS)
 // One color per layer (palette entry) mixed by the weights (doc/erhe/shader_variants.md "Terrain layer debug modes").
@@ -970,9 +976,9 @@ void main()
     // light's shadow lookup. Light from behind a leaf enters through its far
     // face, the material's thickness behind this one, and is looked up
     // there (doc/erhe/leaf_material.md "Shading").
-#  if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF) && defined(ERHE_USE_VARYING_POSITION)
+#  if ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_LEAF) && defined(ERHE_USE_VARYING_POSITION)
     vec3 leaf_far_face_offset = N * float(material.thickness);
-#    define ERHE_SHADOW_POSITION(TO_LIGHT) ((dot(N, (TO_LIGHT)) < 0.0) ? (v_view_relative_position - leaf_far_face_offset) : v_view_relative_position)
+#    define ERHE_SHADOW_POSITION(TO_LIGHT) (((ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF) && (dot(N, (TO_LIGHT)) < 0.0)) ? (v_view_relative_position - leaf_far_face_offset) : v_view_relative_position)
 #  else
 #    define ERHE_SHADOW_POSITION(TO_LIGHT) v_view_relative_position
 #  endif
@@ -1015,9 +1021,14 @@ void main()
     // What this surface wrote into the tint maps as a tint caster
     // (erhe_shadow_tint_transmittance() of an opaque or alpha-tested leaf),
     // which the lookups divide out of the tint they read.
-#    if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF) && \
-        ((ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_OPAQUE) || (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST))
-    vec3 shadow_receiver_transmittance = vec3(material.diffuse_transmission.rgb) * float(material.diffuse_transmission.w);
+#    if ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_LEAF) && \
+        (ERHE_HAS_MATERIAL_BLENDING_MODE(ERHE_MATERIAL_BLENDING_MODE_OPAQUE) || ERHE_HAS_MATERIAL_BLENDING_MODE(ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST))
+    vec3 shadow_receiver_transmittance = (
+        (ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF) &&
+        ((ERHE_VALUE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_OPAQUE) || (ERHE_VALUE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST))
+    )
+        ? (vec3(material.diffuse_transmission.rgb) * float(material.diffuse_transmission.w))
+        : vec3(1.0);
 #    else
     vec3 shadow_receiver_transmittance = vec3(1.0);
 #    endif
@@ -1078,8 +1089,8 @@ void main()
     // not flip the BRDF anisotropy axis.
     float anisotropy_strength = 1.0;
 
-#  if defined(ERHE_USE_CIRCULAR_BRUSHED_METAL) && defined(ERHE_USE_VERTEX_VARYING_TANGENT) && defined(ERHE_USE_VERTEX_VARYING_BITANGENT) && defined(ERHE_USE_VERTEX_VARYING_NORMAL)
-    {
+#  if ERHE_HAS_USE_CIRCULAR_BRUSHED_METAL && defined(ERHE_USE_VERTEX_VARYING_TANGENT) && defined(ERHE_USE_VERTEX_VARYING_BITANGENT) && defined(ERHE_USE_VERTEX_VARYING_NORMAL)
+    if (ERHE_IS_USE_CIRCULAR_BRUSHED_METAL) {
         // Circular-brushed-metal modelling. The 8.0 multiplier was
         // chosen empirically to put the perceived "centre of the
         // disc" at length(brushed_uv) ~ 0.125 (1/8); above that
@@ -1091,7 +1102,7 @@ void main()
         // The texcoord set holding the per-facet radial coordinates is
         // selected per material (default set 1, where
         // generate_mesh_facet_texture_coordinates writes them).
-        vec2  brushed_uv = ERHE_SELECT_TEXCOORD(ERHE_CIRCULAR_BRUSHED_METAL_TEXGEN_MODE);
+        vec2  brushed_uv = ERHE_SELECT_TEXCOORD(ERHE_VALUE_CIRCULAR_BRUSHED_METAL_TEXGEN_MODE);
         // length(brushed_uv) * k_circular_scale can be zero at
         // the UV origin; the normalize below would then be
         // undefined. Epsilon-guard the denominator and zero out
@@ -1131,8 +1142,8 @@ void main()
     // floor is 0.09; highlights sharper than that are not resolved by the
     // fp16 BRDF anyway (its N.H resolution is 2^-11).
     const float c_roughness_floor = 0.09;
-#  elif ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_ENGINE_READY
-    const float c_roughness_floor = 1e-7;
+#  elif ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_ANISOTROPIC_ENGINE_READY)
+    float c_roughness_floor = (ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_ENGINE_READY) ? 1e-7 : 1e-4;
 #  else
     const float c_roughness_floor = 1e-4;
 #  endif
@@ -1242,26 +1253,42 @@ void main()
 
     float N_dot_V = clamped_dot(N, V);
 
-#  if defined(ERHE_USES_ANISOTROPIC_BRDF)
-    // Specular anti-aliasing (erhe_bxdf.glsl; ERHE_SPECULAR_ANTI_ALIASING
-    // axis): every derivative it needs is taken here, once per fragment, in
-    // uniform control flow, ahead of the lightmap branch and the light loops.
-    // ERHE_SPECULAR_AA_KERNEL(L, point_to_light, positional) is the kernel
-    // roughness of one light.
+#  if defined(ERHE_HAS_USES_ANISOTROPIC_BRDF)
+    // Specular anti-aliasing (erhe_bxdf.glsl; SPECULAR_ANTI_ALIASING axis):
+    // every derivative it needs is taken here, once per fragment, in uniform
+    // control flow (the mode is the pass's), ahead of the lightmap branch and
+    // the light loops. ERHE_SPECULAR_AA_KERNEL(L, point_to_light, positional)
+    // is the kernel roughness of one light.
     mat3 TBN_t = transpose(mat3(T, B, N));
-#    if ERHE_SPECULAR_ANTI_ALIASING == ERHE_SPECULAR_ANTI_ALIASING_FINITE_DIFFERENCE
-    Specular_aa_fragment specular_aa = specular_aa_begin_fragment(
-        TBN_t,
-        V,
-        v_view_relative_position,
-        view_position_in_world - v_position.xyz,
-        T,
-        B,
-        N
-    );
-#      define ERHE_SPECULAR_AA_KERNEL(L_arg, P2L_arg, POSITIONAL_arg) specular_aa_light_kernel(specular_aa, TBN_t, L_arg, P2L_arg, POSITIONAL_arg)
+#    if ERHE_HAS_SPECULAR_ANTI_ALIASING(ERHE_SPECULAR_ANTI_ALIASING_FINITE_DIFFERENCE) && defined(ERHE_VARIANT_LIT_COLOR)
+    Specular_aa_fragment specular_aa;
+    if (ERHE_VALUE_SPECULAR_ANTI_ALIASING == ERHE_SPECULAR_ANTI_ALIASING_FINITE_DIFFERENCE) {
+        specular_aa = specular_aa_begin_fragment(
+            TBN_t,
+            V,
+            v_view_relative_position,
+            view_position_in_world - v_position.xyz,
+            T,
+            B,
+            N
+        );
+    }
+#      define ERHE_SPECULAR_AA_KERNEL_FINITE_DIFFERENCE(L_arg, P2L_arg, POSITIONAL_arg) specular_aa_light_kernel(specular_aa, TBN_t, L_arg, P2L_arg, POSITIONAL_arg)
+#    endif
+#    if ERHE_HAS_SPECULAR_ANTI_ALIASING(ERHE_SPECULAR_ANTI_ALIASING_NORMAL_KERNEL) && defined(ERHE_VARIANT_LIT_COLOR)
+    vec2 specular_aa_kernel = vec2(0.0);
+    if (ERHE_VALUE_SPECULAR_ANTI_ALIASING == ERHE_SPECULAR_ANTI_ALIASING_NORMAL_KERNEL) {
+        specular_aa_kernel = specular_aa_kernel_from_normal_derivatives(dFdx(N), dFdy(N), T, B);
+    }
+#    endif
+#    if !defined(ERHE_SPECULAR_ANTI_ALIASING)
+#      define ERHE_SPECULAR_AA_KERNEL(L_arg, P2L_arg, POSITIONAL_arg) ( \
+        (ERHE_VALUE_SPECULAR_ANTI_ALIASING == ERHE_SPECULAR_ANTI_ALIASING_FINITE_DIFFERENCE) ? ERHE_SPECULAR_AA_KERNEL_FINITE_DIFFERENCE(L_arg, P2L_arg, POSITIONAL_arg) : \
+        (ERHE_VALUE_SPECULAR_ANTI_ALIASING == ERHE_SPECULAR_ANTI_ALIASING_NORMAL_KERNEL)     ? specular_aa_kernel : \
+        vec2(0.0))
+#    elif ERHE_SPECULAR_ANTI_ALIASING == ERHE_SPECULAR_ANTI_ALIASING_FINITE_DIFFERENCE
+#      define ERHE_SPECULAR_AA_KERNEL(L_arg, P2L_arg, POSITIONAL_arg) ERHE_SPECULAR_AA_KERNEL_FINITE_DIFFERENCE(L_arg, P2L_arg, POSITIONAL_arg)
 #    elif ERHE_SPECULAR_ANTI_ALIASING == ERHE_SPECULAR_ANTI_ALIASING_NORMAL_KERNEL
-    vec2 specular_aa_kernel = specular_aa_kernel_from_normal_derivatives(dFdx(N), dFdy(N), T, B);
 #      define ERHE_SPECULAR_AA_KERNEL(L_arg, P2L_arg, POSITIONAL_arg) specular_aa_kernel
 #    else
 #      define ERHE_SPECULAR_AA_KERNEL(L_arg, P2L_arg, POSITIONAL_arg) vec2(0.0)
@@ -1276,12 +1303,13 @@ void main()
     // specular anti-aliasing derivatives), so those stay in uniform control
     // flow; the ambient / light terms below take no derivatives: the
     // lightmap, DDGI and shadow-map reads there select level 0 explicitly.
-#if ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST
-    if (sampled_alpha < float(material.alpha_cutoff)) {
+#if ERHE_HAS_MATERIAL_BLENDING_MODE(ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST)
+    if ((ERHE_VALUE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_TEST) && (sampled_alpha < float(material.alpha_cutoff))) {
         discard;
     }
-#elif (ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR) && !defined(ERHE_VARIANT_SHADOW_TINT)
-    {
+#endif
+#if ERHE_HAS_MATERIAL_BLENDING_MODE(ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR) && !defined(ERHE_VARIANT_SHADOW_TINT)
+    if (ERHE_VALUE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_SCREEN_DOOR) {
         const float bayer4[16] = float[16](
              0.0/16.0,  8.0/16.0,  2.0/16.0, 10.0/16.0,
             12.0/16.0,  4.0/16.0, 14.0/16.0,  6.0/16.0,
@@ -1305,8 +1333,8 @@ void main()
 #  if (ERHE_OVERDRAW == ERHE_OVERDRAW_SHADED) || (ERHE_OVERDRAW == ERHE_OVERDRAW_COST)
     erhe_count_overdraw();
 #  endif
-#  if ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_BLEND
-    out_color = vec4(0.0);
+#  if ERHE_HAS_MATERIAL_BLENDING_MODE(ERHE_MATERIAL_BLENDING_MODE_ALPHA_BLEND)
+    out_color = (ERHE_VALUE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_BLEND) ? vec4(0.0) : vec4(0.0, 0.0, 0.0, 1.0);
 #  else
     out_color = vec4(0.0, 0.0, 0.0, 1.0);
 #  endif
@@ -1332,15 +1360,16 @@ void main()
     // pipeline multiplies the transmittance into the tint color map and
     // keeps the value nearest the light in the tint depth map.
     {
-#  if ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF
-        // A closed leaf (thickness above 0) is one layer: the faces turned
-        // away from the light write nothing.
-        if ((float(material.thickness) > 0.0) && !ERHE_FRONT_FACING) {
-            discard;
-        }
-        vec3 covered_transmittance = vec3(material.diffuse_transmission.rgb) * float(material.diffuse_transmission.w);
-#  else
         vec3 covered_transmittance = vec3(0.0);
+#  if ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_LEAF)
+        if (ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF) {
+            // A closed leaf (thickness above 0) is one layer: the faces turned
+            // away from the light write nothing.
+            if ((float(material.thickness) > 0.0) && !ERHE_FRONT_FACING) {
+                discard;
+            }
+            covered_transmittance = vec3(material.diffuse_transmission.rgb) * float(material.diffuse_transmission.w);
+        }
 #  endif
         out_tint_color = vec4(erhe_shadow_tint_transmittance(vec3(base_color), sampled_alpha, covered_transmittance), 1.0);
         out_tint_depth = vec4(shadow_tint_depth);
@@ -1358,16 +1387,20 @@ void main()
 #  define ERHE_ACCUMULATE_TERM(term) (term)
 #endif
 
-    acc_vec3 color;
-#if ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_UNLIT
-    color = acc_vec3(ERHE_ACCUMULATE_TERM(vec3(base_color)));
-#else
-    {
-        // Compile-time BxDF dispatch. The Anisotropic branches need T
-        // and B; if the mesh / variant did not enable the
-        // tangent/bitangent varyings, fall back to the isotropic call
-        // (using roughness_x) so the shader still links and renders
-        // something reasonable.
+    acc_vec3 color = acc_vec3(0.0);
+#if ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_UNLIT)
+    if (ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_UNLIT) {
+        color = acc_vec3(ERHE_ACCUMULATE_TERM(vec3(base_color)));
+    }
+#endif
+#if defined(ERHE_HAS_LIT_BXDF)
+    if (ERHE_IS_LIT_BXDF) {
+        // BxDF dispatch. The Anisotropic branches need T and B; if the
+        // mesh / variant did not enable the tangent/bitangent varyings,
+        // fall back to the isotropic call (using roughness_x) so the
+        // shader still links and renders something reasonable. A
+        // specialized variant compiles the one call of its model, a
+        // generic shader selects among the models it can draw.
         // BXDF_CALL(L, point_to_light, positional): positional is 1.0 for
         // spot and point lights (point_to_light changes with the fragment
         // position) and 0.0 for directional lights; the anisotropic BRDF's
@@ -1376,10 +1409,11 @@ void main()
         // (erhe_fp16_paths.glsl): the anisotropic and slope BRDFs are fp32,
         // the isotropic BRDF runs its lobe math in brdf_* precision on the
         // fp32 vectors' dot products (erhe_bxdf.glsl).
-#  if (ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_SLOPE) && defined(ERHE_USE_VERTEX_VARYING_TANGENT) && defined(ERHE_USE_VERTEX_VARYING_BITANGENT)
-        mat3 TBN_t = transpose(mat3(T, B, N));
-#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) slope_brdf(vec3(base_color), float(roughness_x), float(roughness_y), float(metallic), material.reflectance, TBN_t, L_arg, V)
-#  elif ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF
+#  if ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_ANISOTROPIC_SLOPE) && defined(ERHE_USE_VERTEX_VARYING_TANGENT) && defined(ERHE_USE_VERTEX_VARYING_BITANGENT)
+        mat3 TBN_t_slope = transpose(mat3(T, B, N));
+#    define ERHE_BXDF_CALL_SLOPE(L_arg, P2L_arg, POSITIONAL_arg) slope_brdf(vec3(base_color), float(roughness_x), float(roughness_y), float(metallic), material.reflectance, TBN_t_slope, L_arg, V)
+#  endif
+#  if ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_LEAF)
         // The face the viewer sees selects its parameters; the material's
         // base color, roughness and reflectance are the front face's.
         float      leaf_transmission_factor = float(material.diffuse_transmission.w);
@@ -1388,15 +1422,43 @@ void main()
         brdf_vec3  leaf_transmission        = brdf_vec3(vec3(material.diffuse_transmission.rgb) * leaf_transmission_factor);
         brdf_float leaf_roughness           = ERHE_FRONT_FACING ? brdf_float(roughness_x) : brdf_float(max(float(material.back_base_color_roughness.w), c_roughness_floor));
         brdf_float leaf_reflectance         = brdf_float(ERHE_FRONT_FACING ? float(material.reflectance) : float(material.back_reflectance));
-#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) leaf_bsdf(leaf_reflect_albedo, leaf_roughness, leaf_reflectance, leaf_transmission, L_arg, V, N)
-#  elif defined(ERHE_USES_ANISOTROPIC_BRDF)
-#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) anisotropic_brdf(vec3(base_color), float(roughness_x), float(roughness_y), float(metallic), material.reflectance, L_arg, V, T, B, N, ERHE_SPECULAR_AA_KERNEL(L_arg, P2L_arg, POSITIONAL_arg))
-#  else
+#    define ERHE_BXDF_CALL_LEAF(L_arg, P2L_arg, POSITIONAL_arg) leaf_bsdf(leaf_reflect_albedo, leaf_roughness, leaf_reflectance, leaf_transmission, L_arg, V, N)
+#  endif
+#  if defined(ERHE_HAS_USES_ANISOTROPIC_BRDF)
+#    define ERHE_BXDF_CALL_ANISOTROPIC(L_arg, P2L_arg, POSITIONAL_arg) anisotropic_brdf(vec3(base_color), float(roughness_x), float(roughness_y), float(metallic), material.reflectance, L_arg, V, T, B, N, ERHE_SPECULAR_AA_KERNEL(L_arg, P2L_arg, POSITIONAL_arg))
+#  endif
+        // The isotropic BRDF: its model's call, and the fallback of the others.
+#  if !defined(ERHE_BXDF_MODEL) || !(defined(ERHE_BXDF_CALL_SLOPE) || defined(ERHE_BXDF_CALL_LEAF) || defined(ERHE_BXDF_CALL_ANISOTROPIC))
         brdf_vec3  brdf_base_color  = brdf_vec3(base_color);
         brdf_float brdf_roughness   = brdf_float(roughness_x);
         brdf_float brdf_metallic    = brdf_float(metallic);
         brdf_float brdf_reflectance = brdf_float(float(material.reflectance));
-#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) isotropic_brdf(brdf_base_color, brdf_roughness, brdf_metallic, brdf_reflectance, L_arg, V, N)
+#    define ERHE_BXDF_CALL_ISOTROPIC(L_arg, P2L_arg, POSITIONAL_arg) isotropic_brdf(brdf_base_color, brdf_roughness, brdf_metallic, brdf_reflectance, L_arg, V, N)
+#  endif
+#  if !defined(ERHE_BXDF_MODEL)
+        // The models' results as vec3, exact for the fp16 BRDF result (an fp16 value is an fp32 value).
+#    if !defined(ERHE_BXDF_CALL_SLOPE)
+#      define ERHE_BXDF_CALL_SLOPE(L_arg, P2L_arg, POSITIONAL_arg) vec3(0.0)
+#    endif
+#    if !defined(ERHE_BXDF_CALL_LEAF)
+#      define ERHE_BXDF_CALL_LEAF(L_arg, P2L_arg, POSITIONAL_arg) vec3(0.0)
+#    endif
+#    if !defined(ERHE_BXDF_CALL_ANISOTROPIC)
+#      define ERHE_BXDF_CALL_ANISOTROPIC(L_arg, P2L_arg, POSITIONAL_arg) vec3(0.0)
+#    endif
+#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) ( \
+        (ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_ANISOTROPIC_SLOPE) ? vec3(ERHE_BXDF_CALL_SLOPE(L_arg, P2L_arg, POSITIONAL_arg)) : \
+        (ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF)              ? vec3(ERHE_BXDF_CALL_LEAF(L_arg, P2L_arg, POSITIONAL_arg)) : \
+        ERHE_IS_USES_ANISOTROPIC_BRDF                               ? vec3(ERHE_BXDF_CALL_ANISOTROPIC(L_arg, P2L_arg, POSITIONAL_arg)) : \
+        vec3(ERHE_BXDF_CALL_ISOTROPIC(L_arg, P2L_arg, POSITIONAL_arg)))
+#  elif defined(ERHE_BXDF_CALL_SLOPE)
+#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) ERHE_BXDF_CALL_SLOPE(L_arg, P2L_arg, POSITIONAL_arg)
+#  elif defined(ERHE_BXDF_CALL_LEAF)
+#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) ERHE_BXDF_CALL_LEAF(L_arg, P2L_arg, POSITIONAL_arg)
+#  elif defined(ERHE_BXDF_CALL_ANISOTROPIC)
+#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) ERHE_BXDF_CALL_ANISOTROPIC(L_arg, P2L_arg, POSITIONAL_arg)
+#  else
+#    define BXDF_CALL(L_arg, P2L_arg, POSITIONAL_arg) ERHE_BXDF_CALL_ISOTROPIC(L_arg, P2L_arg, POSITIONAL_arg)
 #  endif
 
         //color += (0.5 + 0.5 * N.y) * light_block.ambient_light.rgb * base_color;
@@ -1441,19 +1503,22 @@ void main()
         }
 #endif
 
-#if ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF
-        // Ambient light reaches both faces: the viewer's face reflects its
-        // side, the far face's side is transmitted.
-        vec3 ambient_back_term = ambient_term;
+#if ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_LEAF)
+        if (ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF) {
+            // Ambient light reaches both faces: the viewer's face reflects its
+            // side, the far face's side is transmitted.
+            vec3 ambient_back_term = ambient_term;
 #  if ERHE_HAS_USE_DDGI
-        if (ERHE_IS_USE_DDGI && !lightmap_valid) {
-            ambient_back_term = ddgi_sample_irradiance(v_position.xyz, -N, V);
-        }
+            if (ERHE_IS_USE_DDGI && !lightmap_valid) {
+                ambient_back_term = ddgi_sample_irradiance(v_position.xyz, -N, V);
+            }
 #  endif
-        color  = (acc_vec3(ERHE_ACCUMULATE_TERM(ambient_term)) * acc_vec3(leaf_reflect_albedo) + acc_vec3(ERHE_ACCUMULATE_TERM(ambient_back_term)) * acc_vec3(leaf_transmission)) * acc_float(occlusion);
-#else
-        color  = acc_vec3(ERHE_ACCUMULATE_TERM(ambient_term)) * acc_vec3(base_color) * acc_float(occlusion);
+            color  = (acc_vec3(ERHE_ACCUMULATE_TERM(ambient_term)) * acc_vec3(leaf_reflect_albedo) + acc_vec3(ERHE_ACCUMULATE_TERM(ambient_back_term)) * acc_vec3(leaf_transmission)) * acc_float(occlusion);
+        } else
 #endif
+        {
+            color  = acc_vec3(ERHE_ACCUMULATE_TERM(ambient_term)) * acc_vec3(base_color) * acc_float(occlusion);
+        }
         color += acc_vec3(ERHE_ACCUMULATE_TERM(emissive));
 
         if (!lightmap_valid) {
@@ -1495,8 +1560,8 @@ void main()
         : ERHE_VISIBILITY_TO_ACC(ERHE_SAMPLE_POINT_LIGHT_VISIBILITY((SHADOW_RECORD), LIGHT)))
 #  endif
         // The leaf model also shades lights behind the surface (transmission).
-#  if ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF
-#    define ERHE_LIGHT_REACHES(N_DOT_L) ((N_DOT_L) != 0.0)
+#  if ERHE_HAS_BXDF_MODEL(ERHE_BXDF_MODEL_LEAF)
+#    define ERHE_LIGHT_REACHES(N_DOT_L) ((ERHE_VALUE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF) ? ((N_DOT_L) != 0.0) : ((N_DOT_L) > 0.0))
 #  else
 #    define ERHE_LIGHT_REACHES(N_DOT_L) ((N_DOT_L) > 0.0)
 #  endif
@@ -1682,6 +1747,10 @@ void main()
 
         } // !lightmap_valid - analytic lights gated off for lightmapped draws
 #  undef BXDF_CALL
+#  undef ERHE_BXDF_CALL_SLOPE
+#  undef ERHE_BXDF_CALL_LEAF
+#  undef ERHE_BXDF_CALL_ANISOTROPIC
+#  undef ERHE_BXDF_CALL_ISOTROPIC
 #  if defined(ERHE_SPECULAR_AA_KERNEL)
 #    undef ERHE_SPECULAR_AA_KERNEL
 #  endif
@@ -1725,24 +1794,27 @@ void main()
     const float c_output_max = m_half_max;
 #endif
 
-#if ERHE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_BLEND
-    // Premultiplied alpha: blend state combines with src_factor=ONE. The
-    // coverage is sampled_alpha - material.opacity times the vertex color
-    // alpha and the base color texture's alpha - which is where a blended
-    // material that carries its opacity in the texture (glTF BLEND with an
-    // alpha channel, UsdPreviewSurface with inputs:opacity connected to a
-    // texture's outputs:a) has its per-fragment coverage.
-    out_color.rgb = to_render_target_range(exposed_color * sampled_alpha, c_output_max);
-    out_color.a   = sampled_alpha;
-#else
-    // opaque / alpha_test / screen_door / multiply / add / subtract:
-    // emit straight lit color. The fixed-function Color_blend_state on
-    // the multiply / add / subtract pipelines combines this with the
-    // framebuffer using src.rgb only; the opaque / discard modes write
-    // alpha = 1 with blending disabled.
-    out_color.rgb = to_render_target_range(exposed_color, c_output_max);
-    out_color.a   = 1.0;
+#if ERHE_HAS_MATERIAL_BLENDING_MODE(ERHE_MATERIAL_BLENDING_MODE_ALPHA_BLEND)
+    if (ERHE_VALUE_MATERIAL_BLENDING_MODE == ERHE_MATERIAL_BLENDING_MODE_ALPHA_BLEND) {
+        // Premultiplied alpha: blend state combines with src_factor=ONE. The
+        // coverage is sampled_alpha - material.opacity times the vertex color
+        // alpha and the base color texture's alpha - which is where a blended
+        // material that carries its opacity in the texture (glTF BLEND with an
+        // alpha channel, UsdPreviewSurface with inputs:opacity connected to a
+        // texture's outputs:a) has its per-fragment coverage.
+        out_color.rgb = to_render_target_range(exposed_color * sampled_alpha, c_output_max);
+        out_color.a   = sampled_alpha;
+    } else
 #endif
+    {
+        // opaque / alpha_test / screen_door / multiply / add / subtract:
+        // emit straight lit color. The fixed-function Color_blend_state on
+        // the multiply / add / subtract pipelines combines this with the
+        // framebuffer using src.rgb only; the opaque / discard modes write
+        // alpha = 1 with blending disabled.
+        out_color.rgb = to_render_target_range(exposed_color, c_output_max);
+        out_color.a   = 1.0;
+    }
 
     // Per-viewport debug visualization overrides. Each branch fully
     // replaces the lit color; ERHE_SHADER_DEBUG is a count axis

@@ -816,6 +816,8 @@ erhe_target_sources_grouped(
     operations/scene_builder_floor_resources_operation.hpp
     operations/scene_builder_viewport_resources_operation.cpp
     operations/scene_builder_viewport_resources_operation.hpp
+    operations/scene_content_ready_operation.cpp
+    operations/scene_content_ready_operation.hpp
     operations/merge_operation.cpp
     operations/merge_operation.hpp
     operations/merge_static_subtree_operation.cpp

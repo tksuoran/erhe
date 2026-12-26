@@ -37,3 +37,24 @@ std140/std430 alignment explicitly:
 
 Example: a block with `uvec2 texture_handle`, `vec2 uv_min`, `vec2 uv_max`
 needs a `vec2 padding` appended to make the total size 32 bytes (2 x vec4).
+
+## Varying locations
+
+A vertex stage's outputs, built-ins included (`gl_Position`,
+`gl_PointSize`: 7 components), fit `maxVertexOutputComponents` (128 on
+NVIDIA): locations 0 - 29 of `standard.vert` already reach that in the
+variants with the most varyings. A new flat varying of a variant
+that may have them all goes into the free components of an existing
+location of the same base type and interpolation (`layout(location = 7,
+component = 1)` beside the flat `uint` at component 0), not into a new
+location.
+
+## Primitive record writers
+
+The primitive record (`Primitive_struct`) is written by three writers that
+copy or patch whole records: `Primitive_buffer::write_primitive()` (the
+bucket paths), `Draw_list_scene::write_entry_record()` (the draw lists) and
+`Primitive_buffer::update()` of nodes. A new field is written by all three;
+a field that depends on the draw's `Shader_key` is computed from the key the
+draw resolves (the bucket's key, the list's `primitive_key`), never from the
+material again.

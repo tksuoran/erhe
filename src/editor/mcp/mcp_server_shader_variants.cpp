@@ -5,7 +5,6 @@
 #include "mcp/mcp_server_shared.hpp"
 #include "app_context.hpp"
 
-#include "erhe_primitive/enums.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
 #include "erhe_scene_renderer/shader_variant_cache.hpp"
 
@@ -149,7 +148,7 @@ auto Mcp_server::query_shader_variants(const json& args) -> std::string
             for (const erhe::scene_renderer::Shader_variant_pipeline_use& use : info.pipeline_uses) {
                 uses.push_back({
                     {"pipeline",       std::string{use.create_info.base.debug_label.string_view()}},
-                    {"blending_class", erhe::primitive::c_str(use.blending_class)},
+                    {"blend",          erhe::scene_renderer::c_str(use.blend)},
                     {"hash",           format_key_hash(use.hash)}
                 });
             }

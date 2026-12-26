@@ -8,6 +8,7 @@
 #include "erhe_primitive/buffer_mesh.hpp"
 #include "erhe_primitive/enums.hpp"
 #include "erhe_scene_renderer/generated/primitive_color_source.hpp"
+#include "erhe_scene_renderer/shader_key.hpp"
 
 #include <glm/glm.hpp>
 
@@ -49,6 +50,8 @@ public:
     std::size_t base_vertex;        // uint  1 * 4 bytes - first vertex of this primitive in the shared vertex pool;
                                     // the ID-render shader subtracts it from gl_VertexID so the packed triangle id
                                     // is the 0-based per-primitive facet index (not a pool-global vertex index).
+    std::size_t variant_axes_0;     // uint  1 * 4 bytes - pack_primitive_axes() of the draw's key (doc/erhe/shader_variants.md "Primitive words")
+    std::size_t variant_axes_1;     // uint  1 * 4 bytes
     std::size_t position_scale;     // vec4  4 * 4 bytes - xyz = object space AABB half extent, w unused
     std::size_t position_offset;    // vec4  4 * 4 bytes - xyz = object space AABB center,      w unused
                                     // Vertex position dequantization affine: decoded = a_position * scale + offset.
@@ -327,6 +330,7 @@ private:
         const erhe::primitive::Buffer_mesh& buffer_mesh,
         erhe::primitive::Primitive_mode     primitive_mode,
         const Primitive_interface_settings& settings,
+        const Shader_axis_words&            primitive_axes,
         uint32_t&                           io_id_offset,
         std::vector<Id_range>*              id_ranges,
         std::span<std::byte>                primitive_gpu_data,

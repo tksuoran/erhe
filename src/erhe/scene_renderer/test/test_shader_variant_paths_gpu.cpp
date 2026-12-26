@@ -150,6 +150,28 @@ private:
     bool                                 m_released{false};
 };
 
+// The stages and the color blend state of every pipeline created while it is registered.
+class Pipeline_recording_observer : public erhe::graphics::IRender_pipeline_observer
+{
+public:
+    void on_render_pipeline_created(erhe::graphics::Base_render_pipeline&, const erhe::graphics::Render_pipeline_create_info& create_info) override
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        m_created.emplace_back(create_info.shader_stages, create_info.base.get_color_blend(0).enabled);
+    }
+    void on_base_render_pipeline_destroyed(erhe::graphics::Base_render_pipeline&) override {}
+
+    [[nodiscard]] auto count(const erhe::graphics::Shader_stages* stages, const bool blended) -> std::size_t
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        return static_cast<std::size_t>(std::count(m_created.begin(), m_created.end(), std::make_pair(stages, blended)));
+    }
+
+private:
+    std::mutex                                                       m_mutex;
+    std::vector<std::pair<const erhe::graphics::Shader_stages*, bool>> m_created;
+};
+
 // The warnings and errors one logger writes while this lives.
 class Log_capture
 {
@@ -1304,6 +1326,68 @@ TEST_F(Shader_variant_paths, failed_singleton_specialized_variant_is_captured)
     EXPECT_EQ(counts.generic, 0u);
     EXPECT_EQ(callback_counter.get_count(), 0);
     EXPECT_EQ(log_capture.count(c_specialized_failed_log), 1u) << "built once";
+}
+
+// A translucent and an opaque key share one generic shader under a run-time blending mode: the build of each makes
+// the pipelines of the uses whose blend state its draws take, classified by the state each use was created on.
+TEST_F(Shader_variant_paths, translucent_key_builds_the_blended_uses)
+{
+    use_generic_then_specialized();
+    erhe::primitive::Material translucent_material{std::string_view{"translucent"}};
+    translucent_material.set_blending_mode(erhe::primitive::Material_blending_mode::alpha_blend);
+    const Shader_key opaque_key      = make_key();
+    const Shader_key translucent_key = Shader_key{}.derive(&translucent_material, &vertex_input().vertex_format, Vertex_space::node, Vertex_motion::rest);
+    ASSERT_EQ(translucent_key.get_blending_class(), erhe::primitive::Blending_class::translucent);
+
+    const Shader_variant_resolution opaque      = m_cache->acquire(opaque_key,      &vertex_input().vertex_format);
+    const Shader_variant_resolution translucent = m_cache->acquire(translucent_key, &vertex_input().vertex_format);
+    ASSERT_NE(opaque.stages, nullptr);
+    ASSERT_NE(translucent.stages, nullptr);
+    ASSERT_TRUE(opaque.stand_in);
+    ASSERT_TRUE(translucent.stand_in);
+    if (c_shader_axis_table.is_run_time(Shader_int::MATERIAL_BLENDING_MODE)) {
+        EXPECT_EQ(opaque.stages, translucent.stages) << "one generic shader for both blending classes";
+    }
+
+    // A base that takes the draw's blend state, as the forward renderer's: one draw of each class.
+    erhe::graphics::Base_render_pipeline_create_info base_create_info = m_pipeline->data;
+    base_create_info.debug_label = erhe::utility::Debug_label{"shader variant paths draw blend"};
+    base_create_info.color_blend = nullptr;
+    erhe::graphics::Base_render_pipeline draw_blend_pipeline{device(), base_create_info};
+    const Vertex_input_entry& entry = vertex_input();
+    const auto make_use = [&](const erhe::graphics::Color_blend_state& color_blend) -> erhe::graphics::Render_pipeline_create_info {
+        erhe::graphics::Render_pipeline_create_info create_info{
+            .base          = draw_blend_pipeline.data,
+            .vertex_input  = entry.vertex_input.get(),
+            .vertex_format = &entry.vertex_format
+        };
+        create_info.base.color_blend = &color_blend;
+        create_info.set_format(m_format);
+        return create_info;
+    };
+    const erhe::graphics::Render_pipeline_create_info unblended_use = make_use(erhe::graphics::Color_blend_state::color_blend_disabled);
+    const erhe::graphics::Render_pipeline_create_info blended_use   = make_use(erhe::graphics::Color_blend_state::color_blend_premultiplied);
+    ASSERT_NE(draw_blend_pipeline.create_pipeline_like(unblended_use, &opaque.stages->shader_stages), nullptr);
+    ASSERT_NE(draw_blend_pipeline.create_pipeline_like(blended_use, &translucent.stages->shader_stages), nullptr);
+
+    Pipeline_recording_observer observer;
+    device().add_render_pipeline_observer(observer);
+    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->wait_for_builds();
+    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    device().remove_render_pipeline_observer(observer);
+    ASSERT_EQ(m_cache->get_state(*opaque.variant),      Shader_variant_state::published);
+    ASSERT_EQ(m_cache->get_state(*translucent.variant), Shader_variant_state::published);
+
+    const erhe::graphics::Shader_stages* opaque_stages      = &m_cache->get(opaque_key,      &entry.vertex_format)->shader_stages;
+    const erhe::graphics::Shader_stages* translucent_stages = &m_cache->get(translucent_key, &entry.vertex_format)->shader_stages;
+    EXPECT_EQ(observer.count(translucent_stages, true),  1u) << "the translucent key's pipeline blends";
+    EXPECT_EQ(observer.count(translucent_stages, false), 0u) << "no opaque state pipeline for the translucent key";
+    EXPECT_EQ(observer.count(opaque_stages,      false), 1u) << "the opaque key's pipeline does not blend";
+    EXPECT_EQ(observer.count(opaque_stages,      true),  0u) << "no blended pipeline for the opaque key";
+
+    m_cache->release(opaque.variant);
+    m_cache->release(translucent.variant);
 }
 
 } // namespace erhe::scene_renderer::test

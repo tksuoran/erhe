@@ -122,14 +122,26 @@ enum class Shader_variant_pace_rule : uint8_t {
     enabled  = 1
 };
 
+// The keys a pipeline use applies to, by its color blend state (doc/erhe/shader_variants.md "Background builds").
+enum class Shader_variant_use_blend : uint8_t {
+    any       = 0, // the base pipeline fixes the blend state: every key
+    unblended = 1, // blending off on a base that takes the draw's state: opaque and alpha-tested keys
+    blended   = 2  // blending on on such a base: translucent keys
+};
+
+[[nodiscard]] auto c_str(Shader_variant_use_blend blend) -> const char*;
+
 // A pipeline state a generic shader was drawn with: its pipeline, the create info without stages.
 class Shader_variant_pipeline_use
 {
 public:
     erhe::graphics::Base_render_pipeline*       base{nullptr};
     erhe::graphics::Render_pipeline_create_info create_info{};
-    erhe::primitive::Blending_class             blending_class{erhe::primitive::Blending_class::opaque};
+    Shader_variant_use_blend                    blend{Shader_variant_use_blend::any};
     uint64_t                                    hash{0};
+
+    // Whether a build of key creates this use's pipeline.
+    [[nodiscard]] auto applies_to(const Shader_key& key) const -> bool;
 };
 
 class Shader_variant;
@@ -320,8 +332,7 @@ private:
     class Stages_owner
     {
     public:
-        Shader_variant_generic*         generic{nullptr};
-        erhe::primitive::Blending_class blending_class{erhe::primitive::Blending_class::opaque};
+        Shader_variant_generic* generic{nullptr};
     };
 
     class Built_stages

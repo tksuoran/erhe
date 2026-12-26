@@ -319,12 +319,13 @@ group (the failure group: one per half), each in its own scratch directory
 `logs/shader_variant_verify/<name>/` with `config/` from HEAD, no caches and, but
 for `--no-validation`, the Vulkan validation layer (a message fails the group):
 `--only-images` renders the default scene and test scenes (material axes, graphics
-preset values, light limits, every `Shader_debug` mode, the solid wireframe
-style, World-space meshes, terrain, wind, DDGI, lightmap) with `generic_only` and
-with `specialized_only` through `render_scene_image`, compares them within 4/256
-per channel, and fails for a value of a run-time axis of `get_shader_variants`
-that no render drew (it also lists the candidate axes drawn with fewer than two
-values);
+preset values, light limits, every brushed metal texgen mode, every
+`Shader_debug` mode, the solid wireframe style, World-space meshes, terrain,
+wind, DDGI, lightmap) with `generic_only` and with `specialized_only` through
+`render_scene_image`, compares them within 4/256 per channel, and fails for a
+value of a run-time axis of `get_shader_variants` that no render drew (it also
+lists the candidate axes drawn with fewer than two values) and for a generic
+shader that failed to build;
 `--only-switch` drains a cold `generic_then_specialized` start and checks the
 counts and one image on each path; `--only-edit` checks that a material edit
 which changes a key builds nothing synchronously; `--only-reload` edits

@@ -60,6 +60,10 @@ GENERIC_ONLY     = "generic_only"
 SPECIALIZED_ONLY = "specialized_only"
 GENERIC_THEN     = "generic_then_specialized"
 
+# erhe::primitive::Texgen_mode by its property names, the brushed metal material's default (Uv 1) last.
+BRUSHED_TEXGEN_MODES = ["Uv 0", "Uv 2", "World XY", "World XZ", "World YZ", "Node XY", "Node XZ", "Node YZ", "Tangent",
+                        "Terrain UV", "Uv 1"]
+
 # The values of the sparse enumerated axes (design D2.1); every other enumerated axis has 0 .. value_count - 1.
 SPARSE_AXIS_VALUES = {"SHADOW_FILTER": {0, 2, 4, 6}, "SHADOW_DEPTH_BITS": {0, 16, 24, 32}}
 
@@ -555,6 +559,13 @@ def group_images(args):
             s.call("set_graphics_preset", restore)
             s.wait_idle()
 
+        # Every texgen mode of the circular brushed metal block, a material edit; the list ends at the default.
+        for mode in BRUSHED_TEXGEN_MODES:
+            s.call("set_item_property", {"scene_name": materials, "item_name": "Brushed",
+                                         "property": "circular_brushed_metal_texgen_mode", "value": mode})
+            s.wait_idle()
+            checks.compare(materials, MATERIALS_CAMERA, "brushed_" + mode.lower().replace(" ", "_"))
+
         axes = s.variants()["axes"]
         debug_modes = next(axis["value_count"] for axis in axes if axis["name"] == "SHADER_DEBUG")
         for mode in range(1, debug_modes):
@@ -598,6 +609,7 @@ def group_images(args):
         s.call("lightmap_set_render", {"enabled": False})
 
         check_axis_coverage(checks, axes)
+        check("images: every generic shader built", LOG_GENERIC_ERROR not in s.log())
         for scene, largest in checks.largest.items():
             print(f"  largest difference in {scene}: {largest}")
     finally:

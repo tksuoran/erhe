@@ -522,10 +522,10 @@ the format (R2's varying rule).
 | `USE_DDGI` | environment | run-time | the DDGI samplers are in the layout |
 | `USE_LIGHTMAP` | environment | run-time | atlas sampler in the layout; its varyings follow the `texcoord_2` attribute |
 | `SOLID_WIREFRAME` | environment | compile-time | its varyings read `a_custom_4`, which no key axis named: run-time, its generic key shared one shader between the fill and the expanded fill formats and the wireframe draws lost their edges (step 14: 3221 pixels above 4/256, largest 222). The new compile-time `USE_WIREFRAME_STREAM` names the attribute; only the solid wireframe passes draw that format, so the axis removes no generic key |
-| `BXDF_MODEL` | material model | run-time | a dispatch among functions; `FP16_PATHS` (compile-time, lit keys only) still splits unlit from lit where fp16 paths are on |
-| `MATERIAL_BLENDING_MODE` | material model | run-time in the color pass | output policy and discard are code; it selects the `*_ALPHA_TEST` pass gates (ID, PVS, depth-only: the varying set) and `early_fragment_tests` of the overdraw variants, so the alpha-tested class stays compile-time there |
-| `USE_CIRCULAR_BRUSHED_METAL`, its texgen mode | material model | run-time | reads the tangent frame varyings, which the varying axes carry |
-| `SPECULAR_ANTI_ALIASING` | material model | run-time | its derivatives are taken in uniform control flow (R25) |
+| `BXDF_MODEL` | material model | run-time | a dispatch among functions; `FP16_PATHS` (compile-time, lit keys only) still splits unlit from lit where fp16 paths are on. Step 15: removes 80 startup keys of the default scene; its generic shaders' pipelines take about 30 % longer each ("M1 part two, material model group") |
+| `MATERIAL_BLENDING_MODE` | material model | run-time in the color pass | output policy and discard are code; it selects the `*_ALPHA_TEST` pass gates (ID, PVS, depth-only: the varying set) and `early_fragment_tests` of the overdraw variants, so the alpha-tested class stays compile-time there (`ERHE_MATERIAL_ALPHA_TESTED_CLASS`). Step 15: removes 7 Bistro keys and merges generic shaders (fewer pipelines); the discard costs the generic shaders their early depth test |
+| `USE_CIRCULAR_BRUSHED_METAL`, its texgen mode | material model | compile-time | reads the tangent frame varyings, which the varying axes carry; kept in the key by step 15 with `SPECULAR_ANTI_ALIASING`: run-time they removed no startup key and raised the generic shaders' pipeline time ("M1 part two, material model group") |
+| `SPECULAR_ANTI_ALIASING` | material model | compile-time | its derivatives are taken in uniform control flow (R25), the mode being the pass's (class token `environment`); kept in the key by step 15 (see `USE_CIRCULAR_BRUSHED_METAL`) |
 | `WORLD_SPACE_VERTICES` | mesh | run-time | the identity node transform path; R26 by D7 |
 | `USE_WIND` | mesh | run-time | procedural displacement; the stream attributes are `USE_WIND_VERTEX_STREAM` (compile-time) |
 | `USE_*_TEXTURE` (5) | material textures | run-time | heap fetches under a branch with gradients (D6) |
@@ -681,3 +681,73 @@ default scene opens before the init walk and has no scene walk.
   `generic_then_specialized`; the content library materials raised the
   walk to 205 keys; without the pass filters the collect pass took
   about 65 ms.
+
+### M1 part two, material model group (implementation step 15)
+
+The setup and command lines of step 14. Run-time, of class `primitive`:
+`BXDF_MODEL` and `MATERIAL_BLENDING_MODE`, read from the primitive record
+(doc/erhe/shader_variants.md "Primitive words"). Kept compile-time by the
+measurements below: `USE_CIRCULAR_BRUSHED_METAL`, its texgen mode and
+`SPECULAR_ANTI_ALIASING` (M1 classification above).
+
+| scene | specialized keys | generic keys (startup, `generic_only`) |
+|---|---|---|
+| default | 281 | 103 (step 14: 135) |
+| Bistro | 64 (with the scene walk of step 14b) | 53 (both axes literal: 5 more, by the SPIR-V compiles) |
+
+Per axis, the startup keys a run-time axis removes (the census of step 14's
+setup) and one invocation of three cold runs per configuration:
+the default scene on `generic_then_specialized`, and Bistro on
+`generic_only`, where every draw is on a generic shader (on
+`generic_then_specialized` the scene walk builds Bistro's keys specialized).
+
+| run-time axes | keys removed, default / Bistro | default start s | default SPIR-V compiles | Bistro start s | Bistro pipelines ms (count) | Bistro GPU ms viewport |
+|---|---|---|---|---|---|---|
+| none (step 14b) | 0 / 0 | 2.07 | 381 | 4.96 | 1697 (29) | 0.83 |
+| `BXDF_MODEL` | 80 / 0 | 2.03 | 317 | 5.53 | 2222 (29) | 0.96 |
+| `MATERIAL_BLENDING_MODE` | 0 / 7 | 2.08 | 381 | 4.62 | 1378 (26) | 1.37 |
+| both | 80 / 7 | 2.05 | 317 | 5.12 | 1808 (26) | 1.61 |
+| both, brushed metal and its texgen mode, specular anti-aliasing | 80 / 7 | 2.03 | 317 | 5.33 | 2022 (26) | 1.66 |
+
+| scene | case | path | start s | drain s | render pipelines ms (count) | SPIR-V compiles | GPU ms viewport / shadows at rest |
+|---|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 2.33 (2.28-2.43) | 2.40 (2.30-2.50) | 405 (25) | 657 | 0.791 / 0.311 |
+| default | cold | generic_then_specialized | 2.06 (2.03-2.10) | 5.17 (4.97-5.66) | 421 (25) | 317 | 0.793 / 0.292 |
+| default | warm | specialized_only | 0.97 (0.95-0.98) | 1.00 (1.00-1.00) | 16 (25) | 0 | 0.728 / 0.210 |
+| default | warm | generic_then_specialized | 0.95 (0.95-0.97) | 1.12 (1.11-1.13) | 17 (25) | 0 | 0.730 / 0.201 |
+| default | warm | generic_only | 0.95 (0.95-0.98) | 1.00 (1.00-1.00) | 22 (25) | 0 | 0.843 / 0.211 |
+| Bistro | cold | specialized_only | 4.52 (4.32-4.56) | 4.50 (4.31-4.54) | 1253 (29) | 223 | 0.795 / 1.944 |
+| Bistro | cold | generic_then_specialized | 4.54 (4.50-4.56) | 4.53 (4.49-4.55) | 1270 (29) | 225 | 0.739 / 1.827 |
+| Bistro | warm | specialized_only | 2.54 (2.51-2.56) | 2.53 (2.50-2.55) | 42 (29) | 0 | 0.678 / 1.474 |
+| Bistro | warm | generic_then_specialized | 2.52 (2.51-2.54) | 2.51 (2.49-2.53) | 42 (29) | 0 | 0.685 / 1.477 |
+| Bistro | warm | generic_only | 2.50 (2.47-2.54) | 2.49 (2.46-2.52) | 37 (26) | 0 | 1.363 / 1.489 |
+
+- `BXDF_MODEL` removes 80 default scene keys: 64 SPIR-V compiles fewer at
+  the cold start on `generic_then_specialized` (381 to 317), the start 2.10
+  to 2.06 s. Its generic shaders compile every model the varyings allow, and
+  their pipelines take about 30 % longer each (Bistro on `generic_only`: 77
+  against 58 ms); it stays run-time, since on the default path the scene
+  walk keeps Bistro off the generic shaders and the default scene's
+  pipelines do not change (421 against 415 ms).
+- `MATERIAL_BLENDING_MODE` removes no default scene key and 7 of Bistro's,
+  and merges generic shaders (Bistro: 29 to 26 pipelines, 1697 to 1378 ms
+  on `generic_only`). Its discard in every generic shader of a color key
+  costs the early depth test: Bistro's viewport on `generic_only` takes 1.36
+  ms of GPU time against 0.68 ms on `specialized_only` (R19 holds: the
+  longest tick at rest is 3.5 ms against 2.9 ms, the rest median 2.0 against
+  1.3 ms).
+- The brushed metal block with its texgen selection and every specular
+  anti-aliasing mode in every generic shader removed no startup key in
+  either scene and raised Bistro's generic pipelines from 1808 to 2022 ms:
+  both stay compile-time, their uses keeping the two forms.
+- Bistro cold on `specialized_only` (4.52 s) is within the invocation
+  spread step 14b measured (4.26, 4.56 and 4.51 s), its pipeline term moving
+  with it (1.25 s); `generic_then_specialized` matches it (4.54 s).
+- Images (`shader_variant_verify.py --only-images`, Debug, validation on):
+  170 of 170 checks, every render identical but `ddgi` (largest difference
+  1); every value of the 12 run-time axes drawn, and every brushed metal
+  texgen mode rendered (a material edit per mode).
+- R18: on `generic_then_specialized` the longest main loop tick between
+  the start and the drain is 3.0 - 3.5 ms cold and 1.6 - 2.5 ms warm
+  (default scene), against a rest median of 1.3 - 1.4 ms; Bistro has no
+  frame between its start and its drain.

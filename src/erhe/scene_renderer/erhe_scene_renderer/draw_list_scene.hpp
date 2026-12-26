@@ -1390,7 +1390,7 @@ private:
     // For writing (through edit_draw_list()).
     [[nodiscard]] auto get_record(const Draw_list_entry_location& location) -> std::byte*;
     // Full record from the live mesh / node / primitive for one entry.
-    void write_entry_record      (const Draw_list_object& object, const Draw_list_entry& entry, std::byte* record) const;
+    void write_entry_record      (const Draw_list_object& object, const Draw_list_entry& entry, const Draw_list_key& key, std::byte* record) const;
     // world_from_node / normal_transform of every record of the object from
     // its node; records object.transform_serial.
     void write_object_transform  (uint32_t object_index);

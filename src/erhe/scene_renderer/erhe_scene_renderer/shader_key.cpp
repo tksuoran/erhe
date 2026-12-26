@@ -135,6 +135,12 @@ auto Shader_key::get_defines(const Shader_axis_table& table) const -> std::vecto
     ERHE_SHADER_INT(ERHE_X)
 #undef ERHE_X
 
+    // The alpha-tested class make_generic_key() keeps on the keys whose pass gates read it (doc/erhe/shader_variants.md "Generic key").
+    if (generic && table.is_run_time(Shader_int::MATERIAL_BLENDING_MODE) && blending_mode.has_value()) {
+        const bool alpha_tested = (blending_mode.value() == erhe::primitive::Material_blending_mode::alpha_test);
+        defines.emplace_back(std::string{"ERHE_MATERIAL_ALPHA_TESTED_CLASS"}, alpha_tested ? std::string{"1"} : std::string{"0"});
+    }
+
     return defines;
 }
 

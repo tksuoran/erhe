@@ -256,6 +256,27 @@ TEST(Shader_axis, run_time_blending_mode_keeps_the_alpha_tested_class_of_gated_p
     }
 }
 
+// The generic shader of a gated pass compiles its pass gates from the class its key keeps (erhe_standard_variant.glsl).
+TEST(Shader_axis, gated_generic_key_defines_its_alpha_tested_class)
+{
+    const Vertex_format     format = make_format();
+    const Shader_axis_table table  = make_test_table();
+    Shader_key key{};
+    key.set(Shader_int::MATERIAL_BLENDING_MODE, static_cast<uint32_t>(Material_blending_mode::alpha_test));
+    key.blending_mode = Material_blending_mode::alpha_test;
+    EXPECT_EQ(find_define(make_generic_key(key, &format, table).get_defines(table), "ERHE_MATERIAL_ALPHA_TESTED_CLASS"), std::nullopt);
+    Shader_key id_key = key;
+    id_key.set(Shader_bool::VARIANT_ID_RENDER, true);
+    const std::vector<std::pair<std::string, std::string>> defines = make_generic_key(id_key, &format, table).get_defines(table);
+    EXPECT_EQ(find_define(defines, "ERHE_MATERIAL_ALPHA_TESTED_CLASS"), "1");
+    EXPECT_EQ(find_define(defines, "ERHE_MATERIAL_BLENDING_MODE"),      std::nullopt);
+    id_key.set(Shader_int::MATERIAL_BLENDING_MODE, static_cast<uint32_t>(Material_blending_mode::opaque));
+    id_key.blending_mode = Material_blending_mode::opaque;
+    EXPECT_EQ(find_define(make_generic_key(id_key, &format, table).get_defines(table), "ERHE_MATERIAL_ALPHA_TESTED_CLASS"), "0");
+    // A specialized key names its mode.
+    EXPECT_EQ(find_define(id_key.get_defines(table), "ERHE_MATERIAL_ALPHA_TESTED_CLASS"), std::nullopt);
+}
+
 TEST(Shader_axis, packing_the_empty_run_time_set_gives_zero_words)
 {
     const Vertex_format     format = make_format();
@@ -362,6 +383,27 @@ TEST(Shader_axis, environment_axes_are_run_time)
     expected.set(Shader_int::LIGHT_COUNT_SPOT_SHADOWMAPPED, 0u);
     EXPECT_EQ(unpacked, expected);
     EXPECT_EQ(pack_primitive_axes(key), Shader_axis_words{});
+}
+
+TEST(Shader_axis, material_model_axes_of_step_15)
+{
+    // Run-time: the draw's model and blending mode, in primitive word 0 (doc/erhe/shader_variants.md "Primitive words").
+    EXPECT_EQ(c_shader_axis_table.get(Shader_int::BXDF_MODEL).axis_class,             Shader_axis_class::primitive);
+    EXPECT_EQ(c_shader_axis_table.get(Shader_int::MATERIAL_BLENDING_MODE).axis_class, Shader_axis_class::primitive);
+    EXPECT_EQ(c_shader_axis_table.get(Shader_int::BXDF_MODEL).word,             0u);
+    EXPECT_EQ(c_shader_axis_table.get(Shader_int::MATERIAL_BLENDING_MODE).word, 0u);
+    // Kept compile_time by step 15's measurements (doc/erhe/shader_variants.md "Axis classes").
+    EXPECT_EQ(c_shader_axis_table.get(Shader_bool::USE_CIRCULAR_BRUSHED_METAL).axis_class,        Shader_axis_class::compile_time);
+    EXPECT_EQ(c_shader_axis_table.get(Shader_int::CIRCULAR_BRUSHED_METAL_TEXGEN_MODE).axis_class, Shader_axis_class::compile_time);
+    EXPECT_EQ(c_shader_axis_table.get(Shader_int::SPECULAR_ANTI_ALIASING).axis_class,             Shader_axis_class::compile_time);
+    // A key of every primitive value round trips through the words of the real table.
+    Shader_key key{};
+    key.set(Shader_int::BXDF_MODEL,             static_cast<uint32_t>(Bxdf_model::leaf));
+    key.set(Shader_int::MATERIAL_BLENDING_MODE, static_cast<uint32_t>(Material_blending_mode::alpha_test));
+    Shader_key unpacked{};
+    unpack_primitive_axes(pack_primitive_axes(key), unpacked);
+    EXPECT_EQ(unpacked, key);
+    EXPECT_EQ(pack_environment_axes(key), Shader_axis_words{});
 }
 
 TEST(Shader_axis, generic_key_of_a_color_key_clears_the_environment)

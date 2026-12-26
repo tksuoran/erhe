@@ -50,6 +50,26 @@ auto c_str(const Shader_variant_draw draw) -> const char*
     }
 }
 
+auto c_str(const Shader_variant_use_blend blend) -> const char*
+{
+    switch (blend) {
+        case Shader_variant_use_blend::any:       return "any";
+        case Shader_variant_use_blend::unblended: return "unblended";
+        case Shader_variant_use_blend::blended:   return "blended";
+        default:                                  return "?";
+    }
+}
+
+auto Shader_variant_pipeline_use::applies_to(const Shader_key& key) const -> bool
+{
+    switch (blend) {
+        case Shader_variant_use_blend::any:       return true;
+        case Shader_variant_use_blend::unblended: return key.get_blending_class() != erhe::primitive::Blending_class::translucent;
+        case Shader_variant_use_blend::blended:   return key.get_blending_class() == erhe::primitive::Blending_class::translucent;
+        default:                                  return false;
+    }
+}
+
 Shader_variant_generic::Shader_variant_generic(const Shader_key& key_in, const erhe::dataformat::Vertex_format* vertex_format_in)
     : key          {key_in}
     , vertex_format{vertex_format_in}
@@ -529,7 +549,7 @@ void Shader_variant_cache::store_generic_stages_locked(
     generic.stages = std::move(stages);
     m_stages_owners.insert_or_assign(
         &generic.stages->shader_stages,
-        Stages_owner{.generic = &generic, .blending_class = generic.key.get_blending_class()}
+        Stages_owner{.generic = &generic}
     );
     m_monitored.push_back(generic.stages.get());
 }
@@ -1114,14 +1134,18 @@ void Shader_variant_cache::on_render_pipeline_created(
         return;
     }
     const Stages_owner& owner = it->second;
+    // Classified by the state it was created on: under a run-time blending mode one generic shader draws every class.
+    const bool base_fixes_blend = (base.get_create_info().color_blend != nullptr);
     Shader_variant_pipeline_use use{
-        .base           = &base,
-        .create_info    = create_info,
-        .blending_class = owner.blending_class
+        .base        = &base,
+        .create_info = create_info,
+        .blend       = base_fixes_blend
+            ? Shader_variant_use_blend::any
+            : (create_info.base.get_color_blend(0).enabled ? Shader_variant_use_blend::blended : Shader_variant_use_blend::unblended)
     };
     use.create_info.shader_stages = nullptr;
     use.hash = erhe::hash::hash(
-        static_cast<uint8_t>(use.blending_class),
+        static_cast<uint8_t>(use.blend),
         erhe::hash::hash(static_cast<uint64_t>(reinterpret_cast<std::uintptr_t>(&base)), use.create_info.get_hash())
     );
     std::vector<Shader_variant_pipeline_use>& uses = owner.generic->uses;

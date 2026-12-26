@@ -599,7 +599,7 @@ void Draw_list_scene::add_entries(const uint32_t object_index)
                 draw_list.primitive_records.resize(draw_list.entries.size() * m_primitive_record_stride);
                 // The bounds: write_object_bounds() below, as for world_aabb.
                 draw_list.bounds.resize(draw_list.entries.size());
-                write_entry_record(object, entry, get_record(object.locations.back()));
+                write_entry_record(object, entry, draw_list.key, get_record(object.locations.back()));
                 // The shader stages resolve in the render phase, at the list's
                 // first draw (R17): the color environment they combine with is
                 // the render phase's.
@@ -785,7 +785,7 @@ void write_position_quantization_fields(
 
 } // anonymous namespace
 
-void Draw_list_scene::write_entry_record(const Draw_list_object& object, const Draw_list_entry& entry, std::byte* record) const
+void Draw_list_scene::write_entry_record(const Draw_list_object& object, const Draw_list_entry& entry, const Draw_list_key& key, std::byte* record) const
 {
     const Primitive_struct&  offsets = m_primitive_interface.offsets;
     const erhe::scene::Mesh* mesh    = object.info.mesh.get();
@@ -805,6 +805,10 @@ void Draw_list_scene::write_entry_record(const Draw_list_object& object, const D
     const erhe::primitive::Buffer_mesh* buffer_mesh = (primitive != nullptr) ? primitive->get_renderable_mesh(entry.variant) : nullptr;
     write_slot_fields(record, offsets, object, m_material_set, *mesh, mesh_primitive, buffer_mesh);
     std::memcpy(record + offsets.base_vertex, &entry.base_vertex, sizeof(uint32_t));
+    // The list's key is the primitive part of every key its draws resolve, so its words are theirs (D5.1).
+    const Shader_axis_words primitive_axes = pack_primitive_axes(key.primitive_key);
+    std::memcpy(record + offsets.variant_axes_0, &primitive_axes[0], sizeof(uint32_t));
+    std::memcpy(record + offsets.variant_axes_1, &primitive_axes[1], sizeof(uint32_t));
     write_position_quantization_fields(record, offsets, *mesh, buffer_mesh);
 }
 
@@ -1124,8 +1128,9 @@ void Draw_list_scene::refresh_object_records(const uint32_t object_index)
     // dropped material while the un-rewritten records still name it.
     sync_object_materials(object_index);
     for (const Draw_list_entry_location& location : object.locations) {
-        const Draw_list_entry& entry = m_draw_lists[location.draw_list_index].entries[location.entry_index];
-        write_entry_record(object, entry, get_record(location));
+        const Draw_list&       draw_list = m_draw_lists[location.draw_list_index];
+        const Draw_list_entry& entry     = draw_list.entries[location.entry_index];
+        write_entry_record(object, entry, draw_list.key, get_record(location));
     }
     // The records now hold the node's current transform and claim its
     // serial below, so a transform op of the same flush skips
