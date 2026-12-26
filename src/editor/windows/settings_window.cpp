@@ -191,9 +191,24 @@ void Settings_window::imgui()
     push_group(Property_row_id::settings_user_interface, "User Interface", ImGuiTreeNodeFlags_Framed);
     add_entry(Property_row_id::settings_ui_font_size, "UI Font Size", [this](){
         auto& imgui = m_context.app_settings->imgui;
-        const bool font_size_changed = ImGui::DragFloat("UI Font Size", &imgui.font_size, 0.1f, 6.0f, 100.0f, "%.1f");
+        const float old_font_size = imgui.font_size;
+        const bool font_size_changed = ImGui::DragFloat("UI Font Size", &imgui.font_size, 0.1f, 6.0f, 100.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemActivated()) {
+            m_font_sizes_at_edit_start = Font_sizes{
+                .ui              = old_font_size,
+                .material_design = imgui.material_design_font_size,
+                .icon            = imgui.icon_font_size
+            };
+            m_context.imgui_renderer->begin_layout_scaling();
+        }
         if (font_size_changed) {
-            m_context.imgui_renderer->on_font_config_changed(imgui);
+            const float factor = imgui.font_size / m_font_sizes_at_edit_start.ui;
+            imgui.material_design_font_size = factor * m_font_sizes_at_edit_start.material_design;
+            imgui.icon_font_size            = factor * m_font_sizes_at_edit_start.icon;
+            m_context.imgui_renderer->on_font_config_changed(imgui, erhe::imgui::Layout_scaling::scale);
+        }
+        if (ImGui::IsItemDeactivated()) {
+            m_context.imgui_renderer->end_layout_scaling();
         }
     });
 

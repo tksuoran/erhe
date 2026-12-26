@@ -9,6 +9,11 @@ physics: `doc/editor/physics.md`.
 
 ## Needs another platform or hardware
 
+- UI Font Size as a zoom (`doc/erhe/imgui.md` "UI scale"), what keeps its pixels: the navigation gizmo and the zoom / pan
+  buttons of the viewport, Hotbar Icon Size, table columns that are not resizable (Log, Light Mixer, geometry sheet), pixel
+  widths in about 25 editor files (most in `lightmap_window`, `debug_visualizations`, `texture_graph_widgets`, `paint_tool`):
+  multiply by `App_settings::get_ui_scale()`. A start on a display of another scale than that of the saved layout does not
+  scale the layout. Not tried: a window that moves to a monitor of another scale.
 - Collision under scale, what remains (`doc/editor/physics.md` "Collision
   shapes follow the node's scale"): a brush of a density other than the
   default writes the mass of its placed volume, which a later scale change

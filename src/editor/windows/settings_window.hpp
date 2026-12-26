@@ -39,6 +39,14 @@ public:
     void imgui() override;
 
 private:
+    class Font_sizes
+    {
+    public:
+        float ui             {0.0f};
+        float material_design{0.0f};
+        float icon           {0.0f};
+    };
+
     [[nodiscard]] auto get_graphics_preset() -> Graphics_preset_entry&;
 
     // Change-site handlers for the graphics preset section (replace the former
@@ -55,6 +63,7 @@ private:
     int                      m_graphics_preset_index{0};
     int                      m_shadow_resolution_index{0};
     int                      m_shadow_depth_bits_index{0};
+    Font_sizes               m_font_sizes_at_edit_start; // the icon fonts follow UI Font Size
     std::string              m_present_calibration_feedback; // set by the re-measure button only
 };
 

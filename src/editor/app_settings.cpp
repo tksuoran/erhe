@@ -78,7 +78,7 @@ auto App_settings::user_state() const -> const User_state_config&
 
 auto App_settings::get_ui_scale() const -> float
 {
-    return imgui.font_size / 16.0f;
+    return imgui.scale_factor * imgui.font_size / c_default_font_size;
 }
 
 // The preset's Specular_anti_aliasing_mode values are the
