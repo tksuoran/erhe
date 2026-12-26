@@ -258,7 +258,8 @@ private:
     std::shared_ptr<erhe::scene::Node>              m_radial_menu_node;
     std::shared_ptr<erhe::scene::Mesh>              m_radial_menu_background_mesh;
     std::vector<std::shared_ptr<erhe::scene::Mesh>> m_radial_menu_icons;
-    bool                                            m_mesh_visible{true};
+    bool                                            m_mesh_visible{true};    // as the hovered viewport asks
+    bool                                            m_hidden_by_user{false}; // the toggle; outlasts the pointer leaving the viewport
 
     bool  m_needs_rebuild{false};
     bool  m_enabled      {true};

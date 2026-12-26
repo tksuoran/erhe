@@ -1307,26 +1307,30 @@ auto Hotbar::toggle_mesh_visibility() -> bool
 
     update_node_transform();
 
-    set_mesh_visibility(!m_mesh_visible);
-    return m_mesh_visible;
+    m_hidden_by_user = !m_hidden_by_user;
+    set_mesh_visibility(m_mesh_visible);
+    return m_mesh_visible && !m_hidden_by_user;
 }
 
 void Hotbar::set_mesh_visibility(const bool value)
 {
+    m_mesh_visible = value;
+    const bool visible = value && !m_hidden_by_user;
+
     // The hotbar window renders into the rendertarget imgui host owned by the
     // quad view, which is only built once a scene exists (attach_to_scene ->
     // init_hotbar). Until then there is no host and a visible window would be
     // drawn into the main desktop window instead (seen with --no-scene), so
     // keep the window hidden while no quad exists; init_hotbar() re-applies
     // m_show once the quad is built.
-    m_window.set_window_visibility(value && (m_quad_view != nullptr));
+    m_window.set_window_visibility(visible && (m_quad_view != nullptr));
 
     if (m_quad_view) {
-        m_quad_view->set_visible(value);
+        m_quad_view->set_visible(visible);
     }
 
     if (m_radial_menu_background_mesh) {
-        m_radial_menu_background_mesh->set_visible(value);
+        m_radial_menu_background_mesh->set_visible(visible);
     }
 }
 
