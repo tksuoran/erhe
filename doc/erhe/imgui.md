@@ -234,8 +234,11 @@ in a program that runs without a person. The program calls `update()` once per
 frame before the window polls its events, ends when `is_finished()`, and
 reports `has_failed()`. Mouse and keyboard steps are gestures of
 `Script_input`, which injects window events like those of a user, spread over
-frames. A step waits until what it needs is there, at most `timeout_s` seconds
-(30 unless the step has another value). The log category
+frames. The steps of fingers inject finger events ([window.md](window.md)
+"Fingers"), whatever `touch_input` is, and each waits 0.35 s of ImGui's time after
+the finger before it, so that only `count` makes a double tap. A step waits until
+what it needs is there, at most `timeout_s` seconds (30 unless the step has
+another value). The log category
 `erhe.imgui.input_script` names each step at level `info`, and the reason at
 level `error` when one fails.
 
@@ -247,6 +250,10 @@ level `error` when one fails.
 | `{"drag_item": {"item", "window", "index", "by"}}` | Drags from an item to the right by this many pixels, for a number field |
 | `{"paste": {"item", "window", "index"}}` | Replaces the text of a field with the clipboard |
 | `{"save_clipboard": "<path>"}`, `{"load_clipboard": "<path>"}` | Writes the clipboard to a file, or the text of a file to the clipboard; a headless window has a clipboard of the process |
+| `{"tap": {<place>, "count", "cancel"}}`, `{"tap": "<item>"}` | A finger goes down and up, `count` times (1). The place of a finger is an item, as in `click`, or `"x"` and `"y"` in pixels of the window; a program adds others with `find_place()`. With `"cancel": true` the system takes the touch away in place of the lift, in this and the next three steps too |
+| `{"long_press": {<place>, "cancel"}}` | A finger that stays down for 0.6 s |
+| `{"drag_finger": {<place>, "by": [x, y], "cancel"}}` | A finger that goes down at the place and moves by these pixels |
+| `{"pinch": {<place>, "scale", "by": [x, y], "cancel"}}` | Two fingers with the place in their middle, whose distance is multiplied by `scale` while the middle moves by `by` (0, 0) |
 | `{"wheel": <steps>}` | Turns the mouse wheel where the pointer is |
 | `{"key": "<name>"}` | A key by the name of `erhe::window::c_str(Keycode)`, for example `space`, `keypad 8`, with any of `ctrl+`, `shift+` and `alt+` before it, for example `ctrl+s`; `ctrl` is what ImGui takes for it, Cmd on macOS |
 | `{"hold_shift": true}` | Presses Shift and holds it until `false` releases it |

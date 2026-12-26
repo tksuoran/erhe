@@ -1,7 +1,10 @@
 #pragma once
 
+#include "erhe_window/emulated_screen.hpp"
+
 #include <glm/glm.hpp>
 
+#include <optional>
 #include <string>
 
 namespace erhe::window {
@@ -23,8 +26,9 @@ enum class Device_input : unsigned int {
 
 // What a touch screen sends (doc/erhe/window.md "Fingers"). SDL window only.
 enum class Touch_input : unsigned int {
-    mouse = 0, // the first finger is the mouse with its left button
-    fingers    // each finger sends finger events, and no mouse event
+    mouse = 0,      // the first finger is the mouse with its left button
+    fingers,        // each finger sends finger events, and no mouse event
+    mouse_as_finger // the same, and the mouse sends finger events too (doc/erhe/window.md "Mouse as a finger")
 };
 
 class Window_configuration
@@ -65,6 +69,7 @@ public:
 #endif
     glm::ivec2      size                    {1920, 1080};
     float           display_fraction        {0.0f}; // Windowed: over 0, this part of the width and height of the display without its panels, in place of size (SDL)
+    std::optional<Emulated_screen> emulated_screen{}; // in place of size and display_fraction, and of the scale of the display (SDL)
     std::string     title                   {};
     int             initial_clear           {3};
     bool            initialize_frame_capture{false};

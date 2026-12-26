@@ -1455,6 +1455,18 @@ Menu > Settings has UI Font Size, 16 unless changed, which is kept with the othe
 The widths, gaps and buttons in the code of the windows are written for a font of 24 pixels and go through `scaled()`. The images of tiles and units have a whole number of pixels for each texel
 (`get_image_texel_size()`, rounded up), so ask `Tile_renderer::get_image_size()` for their size. The names of cities on the map grow with the zoom up to a size that follows the font. The zoom of the map does not depend on the scale.
 
+### Trying the touch interface on a desktop
+
+`hextiles --touch` runs with touch input: the mouse is a finger with its left button and two with its wheel, a touch screen works too, and the right
+button and the keys do nothing outside of text fields ([erhe/window.md](erhe/window.md) "Mouse as a finger"). The window is closed as any other. On Android it is always touch input.
+
+`hextiles --tablet <width>x<height>@<scale>` gives the window the size in dp and the pixels for each dp of a tablet: with `1280x800@1.5` it has 1920 x 1200 pixels and
+the scale 1.5. On a display without room for it the window and the scale are smaller by the same factor, which the log tells ([erhe/window.md](erhe/window.md) "Screen of another device").
+With `--headless` a screenshot has exactly the pixels. The two options are independent of each other.
+
+`Hextiles::process_input_events()` gives each gesture of the fingers that ImGui does not take to `Map_window::on_gesture()`. The map leaves its
+fingers to ImGui, so a tap there is a left click.
+
 ## Frame rate and power saving
 
 The window is drawn at the rate of the display: `frame_pacing_tier` is `s` in `config/hextiles/erhe_graphics.json`, which presents with vsync (plain FIFO on Vulkan, a
@@ -1612,7 +1624,7 @@ The file of the tests has the Settler, which the shipped unit types have no more
 `hextiles --script <file>` plays a JSON list of steps and exits, with 0 when all succeed. With `--headless` it needs no
 display. The real input is ignored. With `ERHE_DETERMINISTIC_CLOCK=1` each frame is 1/60 s of the user interface and the animation; the network keeps the time of the system. `script/input_script.cpp` adds the steps and the conditions below to those of
 `erhe::imgui::Input_script`, which has `click`, `enter`, `drag_item`, `paste`, `save_clipboard`, `load_clipboard`, `wheel`,
-`key`, `hold_shift`, `screenshot`, `run` and `quit` ([erhe/imgui.md](erhe/imgui.md) "Input script"). A step here also waits
+`key`, `hold_shift`, `tap`, `long_press`, `drag_finger`, `pinch`, `screenshot`, `run` and `quit` ([erhe/imgui.md](erhe/imgui.md) "Input script"). A step here also waits
 until no command is on its way. Use `paste` for an invitation: the log has the text of `enter`.
 
 | Step | Does |
@@ -1626,6 +1638,7 @@ until no command is on its way. Use `paste` for an invitation: the log has the t
 | `{"continue": {"path", "port", "turn_limit"}}` | Opens the lobby of a recording as the Continue button of the Replays window does; `port`, `turn_limit` in seconds and `require_invitation` (then false) can be left out, and a refusal is the message of that window |
 | `{"drag_timeline": {"from", "to"}}` | Drags on the timeline of the Replay window from one position to another, a count of commands |
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
+| `{"tap": {"hex": {"x", "y"}}}` | In `tap`, `long_press`, `drag_finger` and `pinch` a hex of the map, scrolled into view, is a place too; what lies over the map there is not looked at |
 | `{"point_hex": {"x", "y"}}` | Moves the pointer onto a hex of the map, scrolled into view, without a click |
 | `{"map_view": {"x", "y", "zoom", "offset": [x, y]}}` | Puts the hex into the center of the map window, then scrolls by the offset in pixels |
 | `{"point_map": {"x", "y"}}`, `{"click_map": {"x", "y"}}` | Moves the pointer to a pixel of the map window, counted from its top left; the second one clicks there |
@@ -1648,6 +1661,7 @@ checks that the file of a game with a human is refused while it runs. `--only-zo
 zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, the drag and the wheel. `--only-animation` looks at the
 centering on units, the triangles, the marks, the fuel range and the View menu, then at a slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
+`--only-touch` runs a process with `--touch --tablet 1280x800@1.5`: the size of the picture, taps that open and leave Host Game, a canceled tap, and a finger that drags a number.
 `--only-recap` plays against an AI agent and a bot: the map holds still in its turns, and the recap plays them at the next own turn; the other groups start with the recap off. `--only-tileset` makes a set from `classic` with `enlarge.py` in the working directory of the run, which has a `res/hextiles/tilesets` of its own, and compares the map that it draws with
 that of `classic` at zooms below, at and between its scales, with a whole and a fractional offset, each channel within 1 of 255, and the level that each zoom draws at: the terrain and the grid,
 then markers of each shape, the hover marker and sprites, then the units, the selected unit and its marks at the start of a game with a bot. Tile Set and the step `tile_set` switch a running

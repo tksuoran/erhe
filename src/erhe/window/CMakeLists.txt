@@ -5,6 +5,10 @@ erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     erhe_window/clipboard.cpp
     erhe_window/clipboard.hpp
+    erhe_window/emulated_screen.cpp
+    erhe_window/emulated_screen.hpp
+    erhe_window/gesture_recognizer.cpp
+    erhe_window/gesture_recognizer.hpp
     erhe_window/renderdoc_capture.cpp
     erhe_window/renderdoc_capture.hpp
     erhe_window/start_failure.cpp

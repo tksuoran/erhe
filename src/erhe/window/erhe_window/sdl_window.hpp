@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -205,8 +206,26 @@ private:
     // Runs the event synthesizer and hands the events collected since the last poll to get_input_events().
     void swap_input_events();
     void cancel_fingers(int64_t timestamp);
+
+    // Touch_input::mouse_as_finger
+    [[nodiscard]] auto handle_mouse_as_finger(void* sdl_event) -> bool; // whether the event goes no further
+    [[nodiscard]] auto take_text_key         (int key, bool pressed) -> bool;
+    [[nodiscard]] auto is_finger_down        (Finger_id id) const -> bool;
+    void turn_wheel_pinch                    (int64_t timestamp, glm::vec2 center, float steps);
+    void send_wheel_fingers                  (int64_t timestamp, Finger_phase phase);
+    void lift_wheel_fingers                  (int64_t timestamp);
+
     void update_hdr_state();
     void apply_hdr_reference_white();
+
+    // The two fingers that the wheel has put down
+    class Wheel_pinch
+    {
+    public:
+        glm::vec2 center;
+        float     half_distance;
+        int64_t   timestamp; // of the last turn
+    };
 
     struct Joystick_info
     {
@@ -237,6 +256,9 @@ private:
     int                        m_input_event_queue_write{0};
     std::vector<Input_event>   m_input_events[2];
     std::vector<Finger_event>  m_fingers; // the last event of each finger that is down
+    std::optional<Wheel_pinch> m_wheel_pinch;
+    std::vector<int>           m_text_keys; // SDL keys that went down while text was entered
+    bool                       m_is_text_input_active{false};
     std::vector<std::filesystem::path> m_drop_paths; // of the drop that is not complete yet
     std::thread                m_joystick_scan_task;
     std::function<void(Context_window& context_window)> m_input_event_synthesizer_callback;

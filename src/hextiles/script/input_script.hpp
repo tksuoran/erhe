@@ -42,6 +42,7 @@ public:
 private:
     [[nodiscard]] auto run_step        (const nlohmann::json& step) -> Step_state override;
     [[nodiscard]] auto is_condition_met(const std::string& name, const nlohmann::json& value) -> bool override;
+    [[nodiscard]] auto find_place      (const nlohmann::json& arguments) -> std::optional<glm::vec2> override; // also a hex, scrolled into view
     [[nodiscard]] auto is_ready        () -> bool override; // not while the session is replaced or a command has no result
 
     [[nodiscard]] auto run_host      (const nlohmann::json& arguments) -> Step_state;

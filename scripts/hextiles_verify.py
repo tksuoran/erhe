@@ -8,7 +8,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
                                        [--only-game] [--only-rejoin] [--only-players] [--only-oracle]
                                        [--only-observe] [--only-replay] [--only-zoom] [--only-animation]
                                        [--only-ranged] [--only-agents] [--only-launcher] [--only-continue]
-                                       [--only-invitation] [--only-internet] [--only-tileset]
+                                       [--only-invitation] [--only-internet] [--only-tileset] [--only-touch]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -35,6 +35,8 @@ Groups; without an --only-* option all of them run:
                  the setting is kept for the next start; a saved image is drawn without a restart and a broken one is refused;
                  the sets are written into the working directories of the run and
                  removed after it
+  --only-touch   the touch interface, in a process with --touch and --tablet: taps, a canceled tap, a finger that drags, and the
+                 size of the window
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
                  script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
@@ -2542,6 +2544,51 @@ def check_recap_at_turn_start(host, client, target, gun_id):
     view = toggle_turn_start(client)
     check(view["is_own_turn"] and not view["recap"]["is_at_turn_start"], "to its end, and the option is off again")
     finish_turn(client, host)
+
+
+def tap(place, **arguments):
+    """The place: the label of an item, or the fields of a place (doc/erhe/imgui.md "Input script")."""
+    return {"tap": {**({"item": place} if isinstance(place, str) else place), **arguments}}
+
+
+def png_size(path):
+    with open(path, "rb") as file:
+        header = file.read(24)
+    return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
+
+
+def check_touch(executable, base_directory):
+    """The program with --touch on the screen of the tablet; every step is a finger."""
+    directory = base_directory + "_touch"
+    make_working_directory(directory)
+    shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
+    settings_path = os.path.join(directory, "state", "hextiles", "view.json")
+
+    def font_size():
+        with open(settings_path, encoding="utf-8") as file:
+            return json.load(file).get("ui_font_size", 16.0)
+
+    player = Player("Ann", executable, directory, "hextiles_verify_touch", arguments=("--touch", "--tablet", "1280x800@1.5"))
+    try:
+        player.screenshot("70_touch_menu")
+        size = png_size(player._path("70_touch_menu.png"))
+        check(size == (1920, 1200), f"--tablet 1280x800@1.5 makes a window of 1920 x 1200 pixels: {size}")
+        view = player.play(tap("Host Game", window="Menu", cancel=True))
+        check("Host Game" not in view["windows"] and "Menu" in view["windows"], "a canceled tap on Host Game does nothing")
+        view = player.play(tap("Host Game", window="Menu"), {"wait": {"item": {"item": "Open Lobby"}}})
+        check("Host Game" in view["windows"] and "Menu" not in view["windows"], "a tap on Host Game opens its window")
+        view = player.play(tap("Back to Menu", window="Host Game"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
+        check("Host Game" not in view["windows"] and "Menu" in view["windows"], "a tap on Back to Menu returns")
+
+        player.play(tap("Settings", window="Menu"), {"drag_finger": {"item": "UI Font Size", "window": "Settings", "by": [60, 0]}})
+        check(font_size() > 16.0, f"a finger drags a number: {font_size():.1f}")
+        player.play({"long_press": {"item": "Reset", "window": "Settings"}})
+        check(font_size() == 16.0, "a long press on a button presses it")
+        view = player.play({"pinch": {"x": 960, "y": 600, "scale": 2.0, "by": [20, 0]}})
+        check("Settings" in view["windows"], "a pinch is played")
+        check(player.quit() == 0, "the script ends without a failure")
+    finally:
+        player.stop()
 
 
 def check_turns_of_the_computer(executable, base_directory):
@@ -5190,11 +5237,12 @@ def main():
     parser.add_argument("--only-internet", action="store_true", help="run this group")
     parser.add_argument("--only-recap", action="store_true", help="run this group")
     parser.add_argument("--only-tileset", action="store_true", help="run this group")
+    parser.add_argument("--only-touch", action="store_true", help="run this group")
     parser.add_argument("--packaged", action="store_true", help="the executable is that of a release package")
     args = parser.parse_args()
     global PACKAGED
     PACKAGED = args.packaged
-    runs_all = not (args.only_recap or args.only_tileset or args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
+    runs_all = not (args.only_touch or args.only_recap or args.only_tileset or args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -5212,6 +5260,8 @@ def main():
         groups.append(("hextiles_verify_zoom", zoom_map, 2))
     if runs_all or args.only_tileset:
         groups.append(("hextiles_verify_tileset", lambda players: check_tileset(executable, host_directory, players), 0))
+    if runs_all or args.only_touch:
+        groups.append(("hextiles_verify_touch", lambda players: check_touch(executable, host_directory), 0))
     if runs_all or args.only_recap:
         groups.append(("hextiles_verify_recap", lambda players: check_turns_of_the_computer(executable, host_directory), 0))
     if runs_all or args.only_animation:

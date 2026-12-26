@@ -709,13 +709,51 @@ void Context_window::register_redraw_callback(std::function<void()> callback)
     m_redraw_callback = callback;
 }
 
+namespace {
+
+// Gives a hidden window the pixels of the screen, or what there is room for; the result is what it has got
+[[nodiscard]] auto resize_to_emulated_screen(SDL_Window* const window, const Emulated_screen& wanted) -> Emulated_screen
+{
+    const float pixel_density = SDL_GetWindowPixelDensity(window);
+    SDL_Rect    usable_bounds{};
+    if ((pixel_density <= 0.0f) || !SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &usable_bounds)) {
+        log_window->warn("The room for the emulated screen is not known: {}", SDL_GetError());
+        return wanted;
+    }
+    int top   {0};
+    int left  {0};
+    int bottom{0};
+    int right {0};
+    static_cast<void>(SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right)); // all 0 where the system does not tell
+    const glm::ivec2      room{usable_bounds.w - left - right, usable_bounds.h - top - bottom};
+    const Emulated_screen screen = fit_emulated_screen(wanted, glm::ivec2{pixel_density * glm::vec2{room}});
+    const glm::ivec2      size{glm::round(glm::vec2{screen.size_in_pixels} / pixel_density)};
+    if (!SDL_SetWindowSize(window, size.x, size.y)) {
+        log_window->warn("SDL_SetWindowSize() failed: {}", SDL_GetError());
+    }
+    static_cast<void>(SDL_SetWindowPosition(window, usable_bounds.x + left + ((room.x - size.x) / 2), usable_bounds.y + top + ((room.y - size.y) / 2)));
+    static_cast<void>(SDL_SyncWindow(window));
+    if (screen == wanted) {
+        log_window->info("Emulated screen: {} x {} pixels, scale {}", screen.size_in_pixels.x, screen.size_in_pixels.y, screen.scale_factor);
+    } else {
+        log_window->warn(
+            "The display has no room for the emulated screen of {} x {} pixels at scale {}: the window has {} x {} pixels at scale {}, which keeps the layout",
+            wanted.size_in_pixels.x, wanted.size_in_pixels.y, wanted.scale_factor,
+            screen.size_in_pixels.x, screen.size_in_pixels.y, screen.scale_factor
+        );
+    }
+    return screen;
+}
+
+}
+
 // Currently this is not thread safe.
 // For now, only call this from main thread.
 auto Context_window::open(const Window_configuration& configuration) -> bool
 {
     ERHE_PROFILE_FUNCTION();
 
-    if (configuration.touch_input == Touch_input::fingers) {
+    if (configuration.touch_input != Touch_input::mouse) {
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     }
 
@@ -731,7 +769,10 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
         }
         ++s_window_count;
         m_configuration = configuration;
-        log_window->info("Headless: no window, {} x {} backbuffer", configuration.size.x, configuration.size.y);
+        if (m_configuration.emulated_screen.has_value()) {
+            m_configuration.size = m_configuration.emulated_screen->size_in_pixels;
+        }
+        log_window->info("Headless: no window, {} x {} backbuffer", m_configuration.size.x, m_configuration.size.y);
         return true;
 #endif
     }
@@ -958,7 +999,10 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
 #endif
 
     glm::ivec2 window_size = configuration.size;
-    if ((configuration.display_fraction > 0.0f) && !configuration.fullscreen) {
+    std::optional<Emulated_screen> emulated_screen = ((window_flags & SDL_WINDOW_FULLSCREEN) != 0) ? std::nullopt : configuration.emulated_screen;
+    if (emulated_screen.has_value()) {
+        window_flags |= SDL_WINDOW_HIDDEN; // until it has its size, which needs the pixel density of the window
+    } else if ((configuration.display_fraction > 0.0f) && !configuration.fullscreen) {
         SDL_Rect usable_bounds{};
         if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable_bounds)) {
             window_size = glm::ivec2{configuration.display_fraction * glm::vec2{usable_bounds.w, usable_bounds.h}};
@@ -997,6 +1041,10 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
             SDL_Quit();
         }
         return false;
+    }
+
+    if (emulated_screen.has_value()) {
+        emulated_screen = resize_to_emulated_screen(sdl_window, emulated_screen.value());
     }
 
     // Requested fullscreen refresh rate (frame pacing testing): pick the
@@ -1141,6 +1189,7 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
         set_cursor(Mouse_cursor_NotAllowed); // before m_configuration: the cursor is fixed from there on
     }
     m_configuration = configuration;
+    m_configuration.emulated_screen = emulated_screen;
 #if defined(ERHE_GRAPHICS_API_OPENGL)
     // Effective depth of the GL default framebuffer; the other backends pick
     // the swapchain format from the requested depth.
@@ -1304,6 +1353,14 @@ void Context_window::poll_events(float wait_time)
 
 void Context_window::swap_input_events()
 {
+    if (m_wheel_pinch.has_value()) {
+        constexpr int64_t rest_time_ns = 150'000'000; // the wheel has stopped
+        const int64_t     timestamp    = static_cast<int64_t>(SDL_GetTicksNS());
+        if ((timestamp - m_wheel_pinch->timestamp) > rest_time_ns) {
+            lift_wheel_fingers(timestamp);
+        }
+    }
+
     if (m_input_event_synthesizer_callback) {
         m_input_event_synthesizer_callback(*this);
     }
@@ -1360,6 +1417,11 @@ namespace {
     return SDL_GetTouchDeviceType(touch_id) == SDL_TOUCH_DEVICE_DIRECT;
 }
 
+// The fingers of Touch_input::mouse_as_finger; SDL uses the device for the finger events of a mouse, which is_touch_screen() refuses
+constexpr Finger_id mouse_button_finger{.device = SDL_MOUSE_TOUCHID, .finger = 1};
+constexpr Finger_id wheel_left_finger  {.device = SDL_MOUSE_TOUCHID, .finger = 2};
+constexpr Finger_id wheel_right_finger {.device = SDL_MOUSE_TOUCHID, .finger = 3};
+
 [[nodiscard]] auto to_finger_phase(const uint32_t sdl_event_type) -> Finger_phase
 {
     switch (sdl_event_type) {
@@ -1382,6 +1444,9 @@ void Context_window::handle_sdl_event(void* sdl_event)
 {
     SDL_Event& poll_event = *static_cast<SDL_Event*>(sdl_event);
     if ((m_configuration.device_input == Device_input::ignore) && is_device_input_event(poll_event.type)) {
+        return;
+    }
+    if ((m_configuration.touch_input == Touch_input::mouse_as_finger) && handle_mouse_as_finger(sdl_event)) {
         return;
     }
     {
@@ -1408,7 +1473,7 @@ void Context_window::handle_sdl_event(void* sdl_event)
             case SDL_EVENT_FINGER_UP:
             case SDL_EVENT_FINGER_CANCELED: {
                 const Finger_phase phase = to_finger_phase(poll_event.type);
-                if (m_configuration.touch_input != Touch_input::fingers) {
+                if (m_configuration.touch_input == Touch_input::mouse) {
                     break;
                 }
                 if ((phase == Finger_phase::down) && !is_touch_screen(poll_event.tfinger.touchID)) {
@@ -1594,6 +1659,7 @@ void Context_window::set_device_input(const Device_input device_input)
         set_cursor_relative_hold(false);
         set_cursor(Mouse_cursor_NotAllowed);
         m_key_modifiers = 0;
+        m_text_keys.clear();
         m_drop_paths.clear();
         cancel_fingers(timestamp);
         handle_cursor_enter_event(timestamp, false);
@@ -1725,6 +1791,7 @@ void Context_window::set_text_input_area(int x, int y, int w, int h)
 
 void Context_window::start_text_input()
 {
+    m_is_text_input_active = true;
     auto* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
     if (window != nullptr) {
         log_window_event->info("SDL_StartTextInput()");
@@ -1734,6 +1801,7 @@ void Context_window::start_text_input()
 
 void Context_window::stop_text_input()
 {
+    m_is_text_input_active = false;
     auto* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
     if (window != nullptr) {
         log_window_event->info("SDL_StopTextInput()");
@@ -1807,6 +1875,9 @@ void Context_window::handle_window_resize_event(int64_t timestamp, int width, in
 
 void Context_window::handle_window_scale_event(int64_t timestamp)
 {
+    if (m_configuration.emulated_screen.has_value()) {
+        return; // its scale stays
+    }
     auto* window = static_cast<SDL_Window*>(m_sdl_window);
     const float scale = (window != nullptr) ? SDL_GetWindowDisplayScale(window) : 1.0f;
     m_input_events[m_input_event_queue_write].push_back(
@@ -1865,6 +1936,9 @@ void Context_window::handle_window_focus_event(int64_t timestamp, bool focused)
 
 void Context_window::handle_cursor_enter_event(int64_t timestamp, bool entered)
 {
+    if (entered && (m_configuration.touch_input == Touch_input::mouse_as_finger)) {
+        return; // a finger does not hover
+    }
     // Only emit on an actual change. This avoids redundant events and lets the
     // SDL_WINDOW_MOUSE_FOCUS reconciliation in poll_events() share this path safely.
     if (entered == m_mouse_inside_window) {
@@ -2015,6 +2089,112 @@ void Context_window::cancel_fingers(const int64_t timestamp)
     while (!m_fingers.empty()) {
         const Finger_event finger = m_fingers.back();
         handle_finger_event(timestamp, finger.id, Finger_phase::cancel, finger.x, finger.y);
+    }
+    m_wheel_pinch.reset();
+}
+
+auto Context_window::is_finger_down(const Finger_id id) const -> bool
+{
+    return std::any_of(m_fingers.begin(), m_fingers.end(), [id](const Finger_event& finger) { return finger.id == id; });
+}
+
+auto Context_window::handle_mouse_as_finger(void* sdl_event) -> bool
+{
+    const SDL_Event& event     = *static_cast<const SDL_Event*>(sdl_event);
+    const int64_t    timestamp = static_cast<int64_t>(event.common.timestamp);
+    switch (event.type) {
+        case SDL_EVENT_MOUSE_MOTION: {
+            lift_wheel_fingers(timestamp);
+            handle_finger_event(timestamp, mouse_button_finger, Finger_phase::move, event.motion.x * m_pixel_density, event.motion.y * m_pixel_density);
+            return true;
+        }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP: {
+            const bool is_press = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+            if ((event.button.button != SDL_BUTTON_LEFT) || (is_press == is_finger_down(mouse_button_finger))) {
+                return true;
+            }
+            lift_wheel_fingers(timestamp);
+            handle_finger_event(
+                timestamp,
+                mouse_button_finger,
+                is_press ? Finger_phase::down : Finger_phase::up,
+                event.button.x * m_pixel_density,
+                event.button.y * m_pixel_density
+            );
+            return true;
+        }
+        case SDL_EVENT_MOUSE_WHEEL: {
+            if (!is_finger_down(mouse_button_finger) && (event.wheel.y != 0.0f)) {
+                const float direction = (m_mouse_wheel_direction == Mouse_wheel_direction::inverted) ? -1.0f : 1.0f;
+                turn_wheel_pinch(timestamp, m_pixel_density * glm::vec2{event.wheel.mouse_x, event.wheel.mouse_y}, direction * event.wheel.y);
+            }
+            return true;
+        }
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP: {
+            return !take_text_key(static_cast<int>(event.key.key), event.key.down);
+        }
+        default: {
+            return false;
+        }
+    }
+}
+
+// Keys work in a text field only; the release of a key that went down there comes through afterwards too
+auto Context_window::take_text_key(const int key, const bool pressed) -> bool
+{
+    const std::vector<int>::iterator i = std::find(m_text_keys.begin(), m_text_keys.end(), key);
+    if (!pressed) {
+        if (i == m_text_keys.end()) {
+            return false;
+        }
+        m_text_keys.erase(i);
+        return true;
+    }
+    if (!m_is_text_input_active) {
+        return false;
+    }
+    if (i == m_text_keys.end()) { // else the key repeats
+        m_text_keys.push_back(key);
+    }
+    return true;
+}
+
+void Context_window::turn_wheel_pinch(const int64_t timestamp, const glm::vec2 center, const float steps)
+{
+    constexpr float start_half_distance = 8.0f; // so close that both fingers are on what the pointer is on
+    constexpr float min_half_distance   = 2.0f;
+    constexpr float max_half_distance   = 64.0f;
+    constexpr float step_factor         = 1.1f;
+    const float     factor              = std::pow(step_factor, steps);
+    if (m_wheel_pinch.has_value()) {
+        const float half_distance = factor * m_wheel_pinch->half_distance;
+        if ((half_distance < min_half_distance) || (half_distance > max_half_distance)) {
+            lift_wheel_fingers(timestamp); // and put down again, as a person does
+        }
+    }
+    if (!m_wheel_pinch.has_value()) {
+        m_wheel_pinch = Wheel_pinch{.center = center, .half_distance = start_half_distance, .timestamp = timestamp};
+        send_wheel_fingers(timestamp, Finger_phase::down);
+    }
+    m_wheel_pinch->half_distance = std::clamp(factor * m_wheel_pinch->half_distance, min_half_distance, max_half_distance);
+    m_wheel_pinch->timestamp     = timestamp;
+    send_wheel_fingers(timestamp, Finger_phase::move);
+}
+
+void Context_window::send_wheel_fingers(const int64_t timestamp, const Finger_phase phase)
+{
+    const Wheel_pinch pinch = m_wheel_pinch.value();
+    handle_finger_event(timestamp, wheel_left_finger,  phase, pinch.center.x - pinch.half_distance, pinch.center.y);
+    handle_finger_event(timestamp, wheel_right_finger, phase, pinch.center.x + pinch.half_distance, pinch.center.y);
+}
+
+void Context_window::lift_wheel_fingers(const int64_t timestamp)
+{
+    if (m_wheel_pinch.has_value()) {
+        send_wheel_fingers(timestamp, Finger_phase::up);
+        m_wheel_pinch.reset();
     }
 }
 
@@ -2260,6 +2440,9 @@ auto Context_window::get_wl_display() const -> struct wl_display*
 
 auto Context_window::get_scale_factor() const -> float
 {
+    if (m_configuration.emulated_screen.has_value()) {
+        return m_configuration.emulated_screen->scale_factor;
+    }
     auto* window = static_cast<SDL_Window*>(m_sdl_window);
     return window != nullptr ? SDL_GetWindowDisplayScale(window) : 1.0f;
 }

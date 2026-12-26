@@ -13,6 +13,7 @@
 #include "erhe_commands/command.hpp"
 #include "erhe_commands/input_arguments.hpp"
 #include "erhe_imgui/windows/framebuffer_window.hpp"
+#include "erhe_window/gesture_recognizer.hpp"
 #include "erhe_window/window_event_handler.hpp"
 
 #include <functional>
@@ -211,6 +212,9 @@ public:
     void set_click_handler  (Click_handler handler);
     void set_hover_handler  (Hover_handler handler);
     void set_shift_handler  (Shift_handler handler);
+
+    // Of the fingers that ImGui left to the application
+    void on_gesture(const erhe::window::Gesture& gesture);
 
     // Commands
     void scroll                (glm::vec2 delta);

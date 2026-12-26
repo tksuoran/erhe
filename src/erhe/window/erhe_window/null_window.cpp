@@ -6,7 +6,10 @@ namespace erhe::window {
 Context_window::Context_window(const Window_configuration& configuration)
     : m_configuration{configuration}
 {
-    log_window->info("Null window backend: created window '{}' ({}x{})", configuration.title, configuration.size.x, configuration.size.y);
+    if (m_configuration.emulated_screen.has_value()) {
+        m_configuration.size = m_configuration.emulated_screen->size_in_pixels;
+    }
+    log_window->info("Null window backend: created window '{}' ({}x{})", m_configuration.title, m_configuration.size.x, m_configuration.size.y);
 }
 
 Context_window::~Context_window() noexcept = default;
@@ -277,7 +280,7 @@ auto Context_window::get_window_handle() const -> void*
 
 auto Context_window::get_scale_factor() const -> float
 {
-    return 1.0f;
+    return m_configuration.emulated_screen.has_value() ? m_configuration.emulated_screen->scale_factor : 1.0f;
 }
 
 #if defined(ERHE_OS_WINDOWS)

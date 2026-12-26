@@ -58,6 +58,16 @@ constexpr int    screenshot_settle_frames = 3;
     return mask;
 }
 
+[[nodiscard]] auto get_finger_release(const nlohmann::json& arguments) -> Finger_release
+{
+    return (arguments.is_object() && arguments.value("cancel", false)) ? Finger_release::cancel : Finger_release::lift;
+}
+
+[[nodiscard]] auto get_way(const nlohmann::json& way) -> glm::vec2
+{
+    return glm::vec2{way.at(0).get<float>(), way.at(1).get<float>()};
+}
+
 [[nodiscard]] auto find_window(const ImGuiContext& context, const ImGuiID id) -> const ImGuiWindow*
 {
     for (const ImGuiWindow* const window : context.Windows) {
@@ -106,6 +116,10 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("wheel"         )) { return run_wheel         (step.at("wheel"         )); }
     if (step.contains("key"           )) { return run_key           (step.at("key"           )); }
     if (step.contains("hold_shift"    )) { return run_hold_shift    (step.at("hold_shift"    )); }
+    if (step.contains("tap"           )) { return run_tap           (step.at("tap"           )); }
+    if (step.contains("long_press"    )) { return run_long_press    (step.at("long_press"    )); }
+    if (step.contains("drag_finger"   )) { return run_drag_finger   (step.at("drag_finger"   )); }
+    if (step.contains("pinch"         )) { return run_pinch         (step.at("pinch"         )); }
     if (step.contains("drop_files"    )) { return run_drop_files    (step.at("drop_files"    )); }
     if (step.contains("screenshot"    )) { return run_screenshot    (step.at("screenshot"    )); }
     if (step.contains("quit"          )) { m_steps.resize(1); return Step_state::done; }
@@ -405,6 +419,62 @@ auto Input_script::run_key(const nlohmann::json& arguments) -> Step_state
         return Step_state::failed;
     }
     m_input.press_key(key, modifier_mask);
+    return Step_state::done;
+}
+
+auto Input_script::find_place(const nlohmann::json& arguments) -> std::optional<glm::vec2>
+{
+    if (arguments.is_object() && arguments.contains("x")) {
+        return glm::vec2{arguments.at("x").get<float>(), arguments.at("y").get<float>()};
+    }
+    m_status = "the item is not shown or disabled";
+    return find_item(arguments);
+}
+
+auto Input_script::run_tap(const nlohmann::json& arguments) -> Step_state
+{
+    const std::optional<glm::vec2> position = find_place(arguments);
+    if (!position.has_value()) {
+        return Step_state::running;
+    }
+    m_input.tap(position.value(), arguments.is_object() ? arguments.value("count", 1) : 1, get_finger_release(arguments));
+    return Step_state::done;
+}
+
+auto Input_script::run_long_press(const nlohmann::json& arguments) -> Step_state
+{
+    const std::optional<glm::vec2> position = find_place(arguments);
+    if (!position.has_value()) {
+        return Step_state::running;
+    }
+    m_input.long_press(position.value(), get_finger_release(arguments));
+    return Step_state::done;
+}
+
+auto Input_script::run_drag_finger(const nlohmann::json& arguments) -> Step_state
+{
+    const glm::vec2                by       = get_way(arguments.at("by"));
+    const std::optional<glm::vec2> position = find_place(arguments);
+    if (!position.has_value()) {
+        return Step_state::running;
+    }
+    m_input.drag_finger(position.value(), by, get_finger_release(arguments));
+    return Step_state::done;
+}
+
+auto Input_script::run_pinch(const nlohmann::json& arguments) -> Step_state
+{
+    const float     scale = arguments.at("scale").get<float>();
+    const glm::vec2 by    = arguments.contains("by") ? get_way(arguments.at("by")) : glm::vec2{0.0f, 0.0f};
+    if (scale <= 0.0f) {
+        m_status = "the scale is over 0";
+        return Step_state::failed;
+    }
+    const std::optional<glm::vec2> center = find_place(arguments);
+    if (!center.has_value()) {
+        return Step_state::running;
+    }
+    m_input.pinch(center.value(), by, scale, get_finger_release(arguments));
     return Step_state::done;
 }
 

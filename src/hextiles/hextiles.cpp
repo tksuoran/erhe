@@ -136,15 +136,15 @@ public:
             erhe::window::Window_configuration{
                 .mode                     = options.window_mode,
                 .device_input             = options.script_path.empty() ? erhe::window::Device_input::accept : erhe::window::Device_input::ignore,
-#if defined(ERHE_OS_ANDROID)
-                .touch_input              = erhe::window::Touch_input::fingers,
-#endif
+                .touch_input              = options.touch_input,
                 .size                     = glm::ivec2{1920, 1080}, // of a scripted run, which has the same on every display
                 .display_fraction         = options.script_path.empty() ? 0.9f : 0.0f,
+                .emulated_screen          = options.tablet,
                 .title                    = get_window_name(),
                 .initialize_frame_capture = m_graphics_config.renderdoc_capture_support
             }
         }
+        , m_gesture_recognizer{erhe::window::Gesture_settings{.pixels_per_dp = m_window.get_scale_factor()}}
         , m_commands{}
 
         , m_graphics_device{
@@ -282,6 +282,7 @@ public:
     auto on_window_scale_event(const erhe::window::Input_event& input_event) -> bool override
     {
         m_settings.imgui.scale_factor = input_event.u.window_scale_event.scale;
+        m_gesture_recognizer.set_pixels_per_dp(input_event.u.window_scale_event.scale);
         m_settings.apply_ui_font(m_imgui_renderer);
         m_is_text_font_old = true;
         return true;
@@ -594,6 +595,18 @@ public:
         }
     }
 
+    // Once in each tick, also when nothing is drawn: a finger that is lifted then would stay down for ImGui and the gestures
+    void process_input_events(const float dt_s, const int64_t timestamp_ns)
+    {
+        std::vector<erhe::window::Input_event>& input_events = m_window.get_input_events();
+        m_imgui_windows.process_events(dt_s, timestamp_ns); // the fingers that ImGui takes are handled then
+        m_commands.tick(timestamp_ns, input_events);
+        for (const erhe::window::Gesture& gesture : m_gesture_recognizer.update(input_events, timestamp_ns)) {
+            m_map_window.on_gesture(gesture);
+        }
+        input_events.clear(); // the redraw callback ticks again before the next events come
+    }
+
     void tick(float dt_s, int64_t timestamp_ns)
     {
         m_in_tick = true;
@@ -602,8 +615,7 @@ public:
         m_menu_window.get_game().update(static_cast<double>(timestamp_ns) / 1'000'000'000.0);
 
         if (m_frame_activity == Frame_activity::hidden) {
-            m_imgui_windows.process_events(dt_s, timestamp_ns); // the loss of the focus, for example
-            m_commands.tick(timestamp_ns, m_window.get_input_events());
+            process_input_events(dt_s, timestamp_ns); // the loss of the focus, for example
             m_in_tick = false;
             return;
         }
@@ -636,10 +648,7 @@ public:
                 use_loaded_terrain_set();
             }
 
-            std::vector<erhe::window::Input_event>& input_events = m_window.get_input_events();
-
-            m_imgui_windows .process_events(dt_s, timestamp_ns);
-            m_commands.tick(timestamp_ns, input_events);
+            process_input_events(dt_s, timestamp_ns);
 
             // The window ImGui host's swapchain render pass follows the
             // window size (the application's job since the host no longer
@@ -677,6 +686,8 @@ public:
             // Submit + implicit present.
             erhe::graphics::Command_buffer* cbs[] = { &command_buffer };
             m_graphics_device.submit_command_buffers(std::span<erhe::graphics::Command_buffer* const>{cbs});
+        } else {
+            process_input_events(dt_s, timestamp_ns);
         }
 
         const bool end_frame_ok = m_graphics_device.end_frame();
@@ -695,6 +706,7 @@ public:
     Frame_activity                   m_frame_activity{Frame_activity::active};
     Graphics_config                  m_graphics_config;
     erhe::window::Context_window     m_window;
+    erhe::window::Gesture_recognizer m_gesture_recognizer;
     Hextiles_settings                m_settings;
     bool                             m_is_text_font_old{false};
     erhe::commands::Commands         m_commands;

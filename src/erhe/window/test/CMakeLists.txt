@@ -3,7 +3,10 @@ add_executable(${_target}
     main.cpp
     test_device_input.cpp
     test_file_drop.cpp
+    test_emulated_screen.cpp
     test_finger.cpp
+    test_gesture_recognizer.cpp
+    test_mouse_as_finger.cpp
     test_text.cpp
 )
 

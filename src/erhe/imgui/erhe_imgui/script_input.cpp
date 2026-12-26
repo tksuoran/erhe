@@ -17,6 +17,12 @@ namespace {
 constexpr int settle_frame_count = 3; // hover is found one frame after the pointer has moved
 constexpr int tail_frame_count   = 3; // popups open one frame after the click
 
+constexpr uint64_t script_finger_device    = 0x65726865; // unlike that of a touch screen
+constexpr int      finger_tail_frame_count = 4 + tail_frame_count; // ImGui takes a tap in four frames
+constexpr int      finger_step_count       = 8;
+constexpr double   finger_pause_s          = 0.35; // longer than the double taps of ImGui and of erhe::window::Gesture_recognizer
+constexpr double   long_press_s            = 0.6;  // longer than that of erhe::window::Gesture_recognizer
+
 [[nodiscard]] auto make_event(const erhe::window::Input_event_type type) -> erhe::window::Input_event
 {
     return erhe::window::Input_event{.type = type, .timestamp_ns = 0, .u = {.dummy = false}};
@@ -41,9 +47,18 @@ void Script_input::begin_gesture()
         return;
     }
     m_has_entered = true;
+    add_focus();
     erhe::window::Input_event enter = make_event(erhe::window::Input_event_type::cursor_enter_event);
     enter.u.cursor_enter_event.entered = 1;
     add(enter);
+}
+
+void Script_input::add_focus()
+{
+    if (m_has_focus) {
+        return;
+    }
+    m_has_focus = true;
     erhe::window::Input_event focus = make_event(erhe::window::Input_event_type::window_focus_event);
     focus.u.window_focus_event.focused = true;
     add(focus);
@@ -114,6 +129,89 @@ void Script_input::drag(const glm::vec2 from, const glm::vec2 to, const erhe::wi
     add_button(button, 0, Press_state::released);
     ++m_end_frame;
     end_gesture();
+}
+
+void Script_input::add_finger(const std::size_t finger, const erhe::window::Finger_phase phase, const glm::vec2 position, const double wait_s)
+{
+    const glm::vec2 delta = (phase == erhe::window::Finger_phase::down) ? glm::vec2{0.0f, 0.0f} : (position - m_fingers[finger]);
+    erhe::window::Input_event event = make_event(erhe::window::Input_event_type::finger_event);
+    event.u.finger_event = erhe::window::Finger_event{
+        .id    = erhe::window::Finger_id{.device = script_finger_device, .finger = finger},
+        .phase = phase,
+        .x     = position.x,
+        .y     = position.y,
+        .dx    = delta.x,
+        .dy    = delta.y
+    };
+    m_events.push_back(Timed_event{.frame = m_end_frame, .event = event, .finger_wait_s = wait_s});
+    m_fingers[finger] = position;
+}
+
+void Script_input::release_finger(const std::size_t finger, const Finger_release release, const double wait_s)
+{
+    add_finger(finger, (release == Finger_release::lift) ? erhe::window::Finger_phase::up : erhe::window::Finger_phase::cancel, m_fingers[finger], wait_s);
+}
+
+void Script_input::begin_finger_gesture()
+{
+    add_focus(); // but the pointer does not enter
+}
+
+void Script_input::end_finger_gesture()
+{
+    m_end_frame += finger_tail_frame_count;
+}
+
+void Script_input::tap(const glm::vec2 position, const int count, const Finger_release release)
+{
+    begin_finger_gesture();
+    for (int i = 0; i < count; ++i) {
+        add_finger(0, erhe::window::Finger_phase::down, position, (i == 0) ? finger_pause_s : 0.0);
+        ++m_end_frame;
+        release_finger(0, release);
+        ++m_end_frame;
+    }
+    end_finger_gesture();
+}
+
+void Script_input::long_press(const glm::vec2 position, const Finger_release release)
+{
+    begin_finger_gesture();
+    add_finger(0, erhe::window::Finger_phase::down, position, finger_pause_s);
+    ++m_end_frame;
+    release_finger(0, release, long_press_s);
+    end_finger_gesture();
+}
+
+void Script_input::drag_finger(const glm::vec2 from, const glm::vec2 by, const Finger_release release)
+{
+    begin_finger_gesture();
+    add_finger(0, erhe::window::Finger_phase::down, from, finger_pause_s);
+    m_end_frame += settle_frame_count; // ImGui has the press before the first motion
+    for (int step = 1; step <= finger_step_count; ++step) {
+        add_finger(0, erhe::window::Finger_phase::move, from + (by * (static_cast<float>(step) / static_cast<float>(finger_step_count))));
+        ++m_end_frame;
+    }
+    release_finger(0, release);
+    end_finger_gesture();
+}
+
+void Script_input::pinch(const glm::vec2 center, const glm::vec2 by, const float scale, const Finger_release release)
+{
+    constexpr float min_half_distance = 40.0f;
+    const float     half_distance     = min_half_distance / std::min(1.0f, scale);
+    begin_finger_gesture();
+    for (int step = 0; step <= finger_step_count; ++step) {
+        const float                      progress = static_cast<float>(step) / static_cast<float>(finger_step_count);
+        const erhe::window::Finger_phase phase    = (step == 0) ? erhe::window::Finger_phase::down : erhe::window::Finger_phase::move;
+        const glm::vec2                  offset{half_distance * (1.0f + (progress * (scale - 1.0f))), 0.0f};
+        add_finger(0, phase, center + (by * progress) - offset, (step == 0) ? finger_pause_s : 0.0);
+        add_finger(1, phase, center + (by * progress) + offset);
+        ++m_end_frame;
+    }
+    release_finger(0, release);
+    release_finger(1, release);
+    end_finger_gesture();
 }
 
 void Script_input::wheel(const float steps)
@@ -194,6 +292,12 @@ void Script_input::update()
         const bool                is_press = (event.type == erhe::window::Input_event_type::mouse_button_event) && event.u.mouse_button_event.pressed;
         if (is_press && would_be_double_click(event)) {
             return; // the same again in the next frame
+        }
+        if (event.type == erhe::window::Input_event_type::finger_event) {
+            if (m_imgui_context.Time < (m_last_finger_time + m_events[m_next_event].finger_wait_s)) {
+                return;
+            }
+            m_last_finger_time = m_imgui_context.Time;
         }
         event.timestamp_ns = timestamp_ns;
         m_context_window.inject_input_event(event);

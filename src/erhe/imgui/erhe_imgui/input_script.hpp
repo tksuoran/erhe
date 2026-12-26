@@ -70,6 +70,9 @@ protected:
 
     void fail(const std::string& reason);
 
+    // Where a finger goes down: an item as in find_item(), or a pixel of the window with "x" and "y"
+    [[nodiscard]] virtual auto find_place(const nlohmann::json& arguments) -> std::optional<glm::vec2>;
+
     // The center of an item that can be clicked and has stayed at its place for a frame
     [[nodiscard]] auto find_item      (const nlohmann::json& arguments) -> std::optional<glm::vec2>;
     [[nodiscard]] auto find_record_now(const nlohmann::json& arguments) const -> const Item_record*;
@@ -97,6 +100,10 @@ private:
     [[nodiscard]] auto run_wheel         (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_hold_shift    (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_key           (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_tap           (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_long_press    (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_drag_finger   (const nlohmann::json& arguments) -> Step_state;
+    [[nodiscard]] auto run_pinch         (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_drop_files    (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_screenshot    (const nlohmann::json& arguments) -> Step_state;
     [[nodiscard]] auto run_run           (const nlohmann::json& arguments) -> Step_state;

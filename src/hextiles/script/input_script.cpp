@@ -308,6 +308,21 @@ auto Input_script::point_at_hex(const Tile_coordinate hex) -> std::optional<glm:
     return position;
 }
 
+auto Input_script::find_place(const nlohmann::json& arguments) -> std::optional<glm::vec2>
+{
+    if (!arguments.is_object() || !arguments.contains("hex")) {
+        return erhe::imgui::Input_script::find_place(arguments);
+    }
+    const nlohmann::json&          location = arguments.at("hex");
+    const Tile_coordinate          hex{location.at("x").get<coordinate_t>(), location.at("y").get<coordinate_t>()};
+    const std::optional<glm::vec2> position = m_context.map_window.get_tile_center(hex);
+    if (!position.has_value()) {
+        m_status = "the hex is not in view";
+        m_context.map_window.scroll_to(hex);
+    }
+    return position;
+}
+
 auto Input_script::run_click_hex(const nlohmann::json& arguments) -> Step_state
 {
     const Tile_coordinate          hex{arguments.at("x").get<coordinate_t>(), arguments.at("y").get<coordinate_t>()};

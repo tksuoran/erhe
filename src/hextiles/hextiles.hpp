@@ -4,6 +4,7 @@
 
 #include "erhe_window/window_configuration.hpp"
 
+#include <optional>
 #include <string>
 
 namespace hextiles {
@@ -12,6 +13,12 @@ class Run_options
 {
 public:
     erhe::window::Window_mode window_mode{erhe::window::Window_mode::windowed};
+#if defined(ERHE_OS_ANDROID)
+    erhe::window::Touch_input touch_input{erhe::window::Touch_input::fingers};
+#else
+    erhe::window::Touch_input touch_input{erhe::window::Touch_input::mouse};
+#endif
+    std::optional<erhe::window::Emulated_screen> tablet{}; // whose size and scale the window has
     int                       frame_count{0};    // exit after this many frames; 0 runs until closed
     std::string               screenshot_path{}; // headless only: PNG of the last frame. The paths are as given on the command line, in UTF-8
     std::string               continue_path  {}; // a recording of a game that goes on

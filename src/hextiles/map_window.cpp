@@ -330,6 +330,13 @@ auto Map_window::want_mouse_events() const -> bool
     return m_is_hovered || m_owns_mouse;
 }
 
+void Map_window::on_gesture(const erhe::window::Gesture& gesture)
+{
+    if (log_map_window->should_log(spdlog::level::trace)) {
+        log_map_window->trace("Gesture: {}", gesture.describe());
+    }
+}
+
 void Map_window::scroll(const glm::vec2 delta)
 {
     m_projection.scroll(delta);

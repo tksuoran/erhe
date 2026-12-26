@@ -85,6 +85,9 @@ sends in the SDL window:
   them. `erhe::imgui` then makes the ImGui mouse
   ([imgui.md](imgui.md) "Fingers"). It is for a program that takes its pointer
   input from ImGui: `bfxr`, and `hextiles` on Android.
+- `mouse_as_finger`: as `fingers`, and the mouse makes finger events too ("Mouse
+  as a finger"). It is for trying a touch interface on a desktop
+  (`hextiles --touch`).
 
 A finger event (`Input_event_type::finger_event`,
 `Input_event_handler::on_finger_event()`) has the `Finger_id` (the device and
@@ -92,8 +95,76 @@ the finger of it), a `Finger_phase` and the position and its change in the
 pixels of the mouse events. Each finger sends one `down`, any number of `move`
 and one `up` or `cancel`; `cancel` says that the system took the touch away, and
 what the finger began ends without acting. A mouse and a pen send mouse events
-only, in both modes, and the fingers on a touch pad send none. Injected finger
-events pass in both modes.
+only, except with `mouse_as_finger`, and the fingers on a touch pad send none.
+Injected finger events pass in every mode.
+
+## Mouse as a finger
+
+With `Touch_input::mouse_as_finger` the SDL window turns what the mouse does into
+finger events before anything else sees it, so the program gets what a touch
+screen would send:
+
+- The left button is a finger. The pointer without the button is nothing: there
+  are no motion and no enter events, so nothing hovers.
+- The wheel is two fingers side by side around the pointer, which stay down from
+  one step to the next and go apart or together by a factor of 1.1 each. They are
+  lifted when the wheel has rested for 0.15 s, the pointer moves or the button goes
+  down, and put down again when they are too close or too far apart. They are real
+  fingers for ImGui as well: a turn over a button presses it.
+- The other buttons do nothing. A key does nothing unless a text field is active
+  (`start_text_input()`), where every key works, as those of an on-screen keyboard
+  do; the release of a key that went down there comes through afterwards too. Escape
+  thus leaves a text field and closes nothing else.
+- What belongs to the window system works: the close button of the window, the
+  system's own keys to close or quit, focus, resizing and file drops. A touch screen
+  works beside the mouse.
+
+## Gestures
+
+`Gesture_recognizer` (`gesture_recognizer.hpp`) makes gestures of the fingers that
+nobody has handled, for a program that calls it after
+`Imgui_windows::process_events()`. `update(input_events, time_ns)` gives the steps
+of the gestures of one frame. Call it once in every frame that has a finger down,
+also without events: that call is what finds a long press. The caller gives the time
+of the frame, from a clock of its choice, and the time stamps of the events are not
+read, so a deterministic clock decides here too. It allocates nothing once its lists
+have grown.
+
+A `Gesture` has a type, a `Gesture_phase` and a position in pixels:
+
+| Type | Steps | Holds |
+| --- | --- | --- |
+| `tap` | `end`, when the finger is lifted | where the finger went down; `tap_count` 1, or 2 for the second tap of a double tap |
+| `long_press` | `begin` after 0.5 s with the finger still down, then `end` | where the finger went down; it does not become a drag |
+| `drag` | `begin` when the finger is more than 8 dp away, `change`, `end` | the finger, `delta` since the last step and `total`; `begin` has the way so far, so the deltas add up to the way of the finger |
+| `pinch` | `begin` with the second finger, `change`, `end` | the middle of the two fingers, its `delta` and `total`, and `scale`, the factor of their distance since the last step |
+
+- **Double tap.** A tap is reported at once, and the second one says that it is the
+  second, so a single tap never waits. The second finger goes down within 0.3 s and
+  24 dp; a third tap counts as a first.
+- **Pinch.** What was under `position - delta` is under `position` after a step,
+  `scale` times as large; applied step by step, both fingers keep what is under them.
+- **From one finger to two and back.** The drag ends and the pinch begins, and when
+  one finger is lifted the pinch ends and a drag begins with the other, at once and
+  with a delta of 0. A third finger does nothing until one of the two is lifted. The
+  last lift of a pinch is thus a short drag, never a tap.
+- **Cancel.** The gesture gets the step `cancel`, a tap none at all, and nothing begins
+  until every finger is gone. An application does not act on it.
+
+`Gesture_settings` has the distances in dp and the times; `set_pixels_per_dp()`
+follows `get_scale_factor()`.
+
+## Screen of another device
+
+`Window_configuration::emulated_screen` (`Emulated_screen`: a size in pixels and a
+scale) gives the window the pixels of another device and makes `get_scale_factor()`
+its scale, on every display, so an interface that is laid out by the scale looks as
+it does there. It takes the place of `size` and `display_fraction`, and scale events
+of the display are dropped. When the usable part of the display has no room for the
+window, both the size and the scale get smaller by the same factor
+(`fit_emulated_screen()`), which keeps the layout, and the log has a warning with
+both sizes. A headless window always has the full size. A full screen window ignores
+it, and so does GLFW.
 
 ## Text
 
