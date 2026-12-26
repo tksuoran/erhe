@@ -524,7 +524,7 @@ A unit that is done leaves its table. Done: P1, P2, P3 (`doc/android.md` "The ap
 (`doc/erhe/vulkan_backend.md` "Version and requirements", "Texture heap", "Without
 synchronization2", "Without push descriptors", `doc/erhe/imgui.md` "Clipping",
 `doc/erhe/graphics.md` "Storage blocks in vertex shaders"), T1 - T5
-(`doc/erhe/window.md` "Fingers", "Gestures", `doc/erhe/imgui.md` "Fingers", `doc/hextiles.md` for `--touch` and `--tablet` and "The map under fingers", "Touch style", "Icons of the map"), U1 (`doc/hextiles.md` "Touch interface"), U6 (`doc/hextiles.md` "Pages"), U2 and U3 with the rulings U7 - U9 (`doc/hextiles.md` "Orders by touch", "Commands of a unit"), U5 (`doc/hextiles.md` "Reports, messages and the end of a game"), U4 (`doc/hextiles.md` "The City tab"), U7 (`doc/hextiles.md` "Pages").
+(`doc/erhe/window.md` "Fingers", "Gestures", `doc/erhe/imgui.md` "Fingers", `doc/hextiles.md` for `--touch` and `--tablet` and "The map under fingers", "Touch style", "Icons of the map"), U1 (`doc/hextiles.md` "Touch interface"), U6 (`doc/hextiles.md` "Pages"), U2 and U3 with the rulings U7 - U9 (`doc/hextiles.md` "Orders by touch", "Commands of a unit"), U5 (`doc/hextiles.md` "Reports, messages and the end of a game"), U4 (`doc/hextiles.md` "The City tab"), U7 (`doc/hextiles.md` "Pages"), U9 with the ruling U10.
 
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
 them out of the build would need `Map_editor` split first, since `Host_window` takes the
@@ -564,7 +564,6 @@ Lane U: interface (after D1; the list is cut again by the chosen alternative)
 
 | Unit | Work | Check | Needs |
 |---|---|---|---|
-| U9 | The changes of ruling U10 in the panel, the bar and the City tab | `--only-touch`; pictures for the user | U4 |
 | U8 | Final pass: the four hextiles test programs, the whole `verify`, `ctest -L "gpu|editor"` for the backend changes, `check_doc_links.py`; the documents: `doc/hextiles.md` "Future work" and touch sections, `doc/hextiles_manual.md`, `doc/erhe/graphics.md`, `doc/erhe/vulkan_backend.md`, `doc/erhe/window.md`, `doc/android.md`, `CHANGELOG.md`; then the user plays on the tablet | all pass | all |
 
 A unit that changes the public interface of an `erhe::*` library adds its `CHANGELOG.md`
