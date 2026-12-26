@@ -237,8 +237,8 @@ Each step ends with its own checks only; the whole suites run in step 8.
    - left for step 8: the traced package test on Linux, and macOS.
 7. Written, not run: `release.yml` makes both manuals (E17), `nightly.yml` has the job "Editor manual" (E18), and the texts point to
    the manual ([../editor/editor.md](../editor/editor.md) "The manual" states E1 - E14 as they are built). The review by Fable
-   is done and its findings are fixed. Left: the manual script on the Box3D editor of `configure_ninja_linux_vulkan.sh`, which the
-   nightly job uses (the packages have Jolt), before that job runs; a run of the release workflow by hand and one of the nightly workflow, which the user starts or allows.
+   is done and its findings are fixed. The nightly job uses a Box3D editor (the packages have Jolt):
+   the manual script passes on one on Linux, a Debug build. Left: a run of the release workflow by hand and one of the nightly workflow, which the user starts or allows.
 8. Final pass: `ctest`, the whole verify scripts and `mcp_server_tests` on the last commit; the package test on
    Windows and macOS from the archives of step 7's run, with a click on Help > Manual in a window on each of the
    three systems.
