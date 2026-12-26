@@ -503,7 +503,7 @@ alone (`AGENTS.md` "When to run the slow test suites"); `verify` is
 and 2. Lanes K, P and T do not share files and can run two at a time in worktrees; E
 follows K and D2; U follows T and D1.
 
-A unit that is done leaves its table. Done: P1 and P2 (`doc/android.md` "The application",
+A unit that is done leaves its table. Done: P1, P2, P3 (`doc/android.md` "The application",
 "Hextiles package"), K1 (`doc/erhe/vulkan_backend.md` "Version and requirements").
 
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
@@ -516,9 +516,8 @@ Lane P: package (the first device contact, so first)
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| P3 | `scripts/hextiles_android.py` (build, install, start with arguments, wait for a log line, pull a screenshot), `doc/android.md` "Hextiles", a CI job that builds the debug APK. `args` of the activity splits at spaces; the CI job needs `platforms;android-37.0`; a program that ended can leave its process, so the script waits for a log line and starts with `am start -S` | `scripts/build_android.bat`, `.github/workflows/build.yml:531-606` | the script's start-and-wait ends on the log line of P2 | P2 |
 | P4 | Life cycle, sound pause, drawing on demand, rejoin on resume, a message on Android when the device is refused (`show_start_failure()` does nothing there) | `hextiles.cpp:95-122,594-682`, `sdl_window.cpp:360-376`, `sound_player.cpp` | on the tablet: Home and back ten times in a hosted game against bots, the game goes on; `verify --only-rejoin` on desktop | P3, K7 |
-| P5 | Size report of the APK by part; release build without the validation layer, `ERHE_PACKAGE_BUILD` (the release library has paths of the build machine) | `android-hextiles/` | the numbers are in `doc/android.md` "Hextiles" | P4 |
+| P5 | Size report of the APK by part; release build without the validation layer, `ERHE_PACKAGE_BUILD` (the release library has paths of the build machine); measure a clean build, since a repeated packaging leaves the space of the old library in the APK | `android-hextiles/` | the numbers are in `doc/android.md` "Hextiles" | P4 |
 
 Lane K: Vulkan at the floor
 
