@@ -59,8 +59,8 @@ reasons. D3 waits for the E steps. D7, D10, D11 and the rest of D8 were not put 
 one: the work uses the recommendations, and the user may change them.
 
 - D1. Which touch interface alternative ("Touch interface drafts", E - I; A - D predate U4) and which way to
-  give orders (O1 - O5, which can be combined with any layout). Gates the U steps. No
-  recommendation of the plan; the user asked for I, a variant of F, and has not chosen yet.
+  give orders (O1 - O5, which can be combined with any layout). Gates the U steps. Settled:
+  I with O5 (U5).
 - D2. Whether the first version ships both graphics APIs. The tablet runs both.
   Recommendation: Vulkan alone first, ES 3.2 as the second phase (the E steps), because
   the Vulkan path already has the Android surface, rotation and life cycle code, runs
