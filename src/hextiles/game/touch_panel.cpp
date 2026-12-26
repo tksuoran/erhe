@@ -438,6 +438,7 @@ void Touch_panel::imgui()
             break;
         }
     }
+    end_turn_imgui(layout.end_turn);
     if (m_ends_turn) {
         m_ends_turn = false;
         m_game_window.end_turn();
@@ -802,6 +803,45 @@ void Touch_panel::game_imgui(const Dp_rectangle& region)
     end_region();
 }
 
+// The state of the turn is the text of the button
+void Touch_panel::end_turn_imgui(const Dp_rectangle& region)
+{
+    const Player_control&    control     = m_game.get_control();
+    const Player_view* const view        = control.get_view();
+    const bool               is_own_turn = control.is_own_turn();
+    const Touch_place        place       {region};
+    if (is_own_turn) {
+        ImFont* const       icon_font = m_imgui_renderer.material_design_font();
+        const Button_colors colors    = get_button_colors(Button_look::go);
+        const float         room      = (icon_font != nullptr) ? dp(22.0f) : 0.0f;
+        if (hexagon_button("End Turn", place, colors, get_button_colors(Button_look::selected), nullptr)) {
+            end_turn();
+        }
+        const ImVec4& color = ImGui::IsItemActive() ? get_text_color() : colors.text;
+        Touch_place   text  = get_hexagon_text_place(place);
+        if (icon_font != nullptr) {
+            draw_icon(icon_font, ImVec2{text.min.x + (0.5f * room), place.get_center().y}, dp(20.0f), color, touch_icons::c_check);
+        }
+        text.min.x += room;
+        fitted_text(text, 16.0f, ImVec2{0.5f, 0.5f}, color, "End Turn");
+        return;
+    }
+    const bool is_over = (view == nullptr) || !control.is_connected() || (view->winner != no_player);
+    ImGui::BeginDisabled();
+    static_cast<void>(hexagon_button("End Turn", place, Button_look::normal, is_over ? "Game over" : nullptr));
+    if (!is_over) {
+        Touch_place upper = get_hexagon_text_place(place);
+        Touch_place lower = upper;
+        upper.max.y = place.get_center().y;
+        upper.min.y += dp(3.0f);
+        lower.min.y = place.get_center().y;
+        lower.max.y -= dp(3.0f);
+        fitted_text(upper, 14.0f, ImVec2{0.5f, 0.5f}, get_text_color(), "Waiting for");
+        fitted_text(lower, 14.0f, ImVec2{0.5f, 0.5f}, get_text_color(), view->players[static_cast<std::size_t>(view->current_player)].name.c_str());
+    }
+    ImGui::EndDisabled();
+}
+
 Touch_bar::Touch_bar(
     erhe::imgui::Imgui_renderer& imgui_renderer,
     erhe::imgui::Imgui_windows&  imgui_windows,
@@ -851,46 +891,6 @@ void Touch_bar::imgui()
     if (view != nullptr) {
         turn_imgui(layout, *view);
     }
-    end_turn_imgui(layout.end_turn);
-}
-
-// The state of the turn is the text of the button
-void Touch_bar::end_turn_imgui(const Dp_rectangle& region)
-{
-    const Player_control&    control     = m_game.get_control();
-    const Player_view* const view        = control.get_view();
-    const bool               is_own_turn = control.is_own_turn();
-    const Touch_place        place       {region};
-    if (is_own_turn) {
-        ImFont* const       icon_font = m_imgui_renderer.material_design_font();
-        const Button_colors colors    = get_button_colors(Button_look::go);
-        const float         room      = (icon_font != nullptr) ? dp(22.0f) : 0.0f;
-        if (hexagon_button("End Turn", place, colors, get_button_colors(Button_look::selected), nullptr)) {
-            m_panel.end_turn();
-        }
-        const ImVec4& color = ImGui::IsItemActive() ? get_text_color() : colors.text;
-        Touch_place   text  = get_hexagon_text_place(place);
-        if (icon_font != nullptr) {
-            draw_icon(icon_font, ImVec2{text.min.x + (0.5f * room), place.get_center().y}, dp(20.0f), color, touch_icons::c_check);
-        }
-        text.min.x += room;
-        fitted_text(text, 16.0f, ImVec2{0.5f, 0.5f}, color, "End Turn");
-        return;
-    }
-    const bool is_over = (view == nullptr) || !control.is_connected() || (view->winner != no_player);
-    ImGui::BeginDisabled();
-    static_cast<void>(hexagon_button("End Turn", place, Button_look::normal, is_over ? "Game over" : nullptr));
-    if (!is_over) {
-        Touch_place upper = get_hexagon_text_place(place);
-        Touch_place lower = upper;
-        upper.max.y = place.get_center().y;
-        upper.min.y += dp(3.0f);
-        lower.min.y = place.get_center().y;
-        lower.max.y -= dp(3.0f);
-        fitted_text(upper, 14.0f, ImVec2{0.5f, 0.5f}, get_text_color(), "Waiting for");
-        fitted_text(lower, 14.0f, ImVec2{0.5f, 0.5f}, get_text_color(), view->players[static_cast<std::size_t>(view->current_player)].name.c_str());
-    }
-    ImGui::EndDisabled();
 }
 
 void Touch_bar::menu_imgui(const Dp_rectangle& region)

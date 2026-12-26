@@ -36,13 +36,13 @@ public:
     Dp_rectangle map;
     Dp_rectangle bar_window;
     Dp_rectangle menu_button;
-    Dp_rectangle end_turn;
     Dp_rectangle turn;
     Dp_rectangle news;         // the newest report; empty on a bar without room for it
     Dp_rectangle news_button;  // how many reports are new
     Dp_rectangle panel_window;
     Dp_rectangle panel;
     std::array<Dp_rectangle, touch_tab_count> tabs;
+    Dp_rectangle end_turn;     // in the lower left corner of every tab
     Dp_rectangle info;         // of the unit
     Dp_rectangle previous;
     Dp_rectangle skip;         // half a hexagon higher than the two beside it
@@ -68,7 +68,7 @@ public:
 
 constexpr float touch_panel_width        = 360.0f;
 constexpr float touch_least_panel_height = 546.0f; // below it the info region gets lower than touch_least_info_height
-constexpr float touch_least_info_height  = 120.0f;
+constexpr float touch_least_info_height  = 96.0f;
 
 // safe_area: the part of the screen that nothing of the system covers
 // Of the product with the index, before any scrolling: the first one between Prev and Next, the others from left to right below them

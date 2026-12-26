@@ -2844,10 +2844,10 @@ def check_touch_pages(player):
     check(view["touch"]["page"] == "Menu", "a pinch is played")
 
 
-# At 1280 x 800 dp: x, y, width and height. The panel is the side panel of the draft with the changes of the rulings U7 to U10.
+# At 1280 x 800 dp: x, y, width and height. The panel is the side panel of the draft with the changes of the rulings U7 to U11.
 DRAFT_REGIONS = {
-    "map": [0, 56, 920, 744], "bar": [0, 0, 920, 56], "menu": [0, 0, 56, 56], "end_turn": [72, 4, 130, 48], "new_reports": [828, 4, 84, 48],
-    "panel": [920, 0, 360, 800], "list": [928, 56, 344, 736], "back": [8, 8, 56, 56],
+    "map": [0, 56, 920, 744], "bar": [0, 0, 920, 56], "menu": [0, 0, 56, 56], "end_turn": [928, 744, 121.6, 48], "new_reports": [828, 4, 84, 48],
+    "panel": [920, 0, 360, 800], "list": [928, 56, 344, 680], "back": [8, 8, 56, 56],
 }
 DIRECTIONS = ("North", "North East", "South East", "South", "South West", "North West")
 # Of the Engineers, who have one at each place, clockwise from the north
@@ -2879,7 +2879,7 @@ def check_honeycomb(view, name):
     inner, outer = regions["direction_buttons"], regions["commands"]
     inside = min(hexagon_gap(ring[i], ring[(i + 1) % len(ring)]) for ring in (inner, outer) for i in range(len(ring)))
     between = min(hexagon_gap(a, b) for a in inner for b in outer)
-    everything = [*inner, *outer, regions["center"], *(regions[key] for key in ("previous", "skip", "next"))]
+    everything = [*inner, *outer, regions["center"], *(regions[key] for key in ("previous", "skip", "next", "end_turn"))]
     least = min(hexagon_gap(a, b) for i, a in enumerate(everything) for b in everything[i + 1:])
     height = min(region[3] for region in everything)
     check(least > 0 and height >= TOUCH_SIZE_DP - 0.01, f"{name}: no two buttons overlap, and the smallest is {height:.1f} dp from side to side")
@@ -2925,7 +2925,7 @@ def check_touch_game(player):
     check(unit is not None and view["touch"]["tab"] == "unit", "Next selects a unit")
     check_draft_regions(view)
     check_honeycomb(view, "1280 x 800 dp")
-    check_item_sizes(view, "Panel", [label for label in DRAFT_ITEMS if label not in ("Menu", "End Turn")], "Unit tab")
+    check_item_sizes(view, "Panel", [label for label in DRAFT_ITEMS if label != "Menu"], "Unit tab")
     for direction in DIRECTIONS:
         view = player.play(tap(direction, window="Panel"), {"wait": {"animating": False}})
         moved = own_unit(view, unit["id"])
@@ -2970,10 +2970,10 @@ def check_touch_game(player):
     view = player.play({"key": "back"})
     check(view["touch"]["page"] is None and view["is_own_turn"] and player.process.poll() is None, "with nothing on top it neither leaves the game nor ends the program")
 
-    check_item_sizes(view, "Bar", ["Menu", "End Turn"], "bar")
+    check_item_sizes(view, "Bar", ["Menu"], "bar")
     for tab in ("Unit", "City", "Reports", "Game"):
         turn = show_tab(tab)["turn"]
-        view = player.play(tap("End Turn", window="Bar"))
+        view = player.play(tap("End Turn", window="Panel"))
         if any(item["label"] == "End Anyway" for item in view["item_rects"]):
             check_item_sizes(view, "Panel", [], "question about the cities")
             view = player.play(tap("End Anyway"))
@@ -3185,7 +3185,7 @@ def check_touch_lists(player, setting):
 
     by_hex = {f"Engineers at {u['location'][0]}, {u['location'][1]}": u for u in units}
     idle = {city["name"]: city for city in owned}
-    view = player.play(tap("Game", window="Panel"), tap("End Turn", window="Bar"))
+    view = player.play(tap("Game", window="Panel"), tap("End Turn", window="Panel"))
     rows = [item for item in view["item_rects"] if item["label"] in idle]
     scale = view["touch"]["scale"]
     check(len(rows) == 3 and all(item["size_dp"][1] >= 51.9 and item["position"][1] + item["size_dp"][1] * scale <= view["map_window"]["position"][1] + view["map_window"]["size"][1] for item in rows),
@@ -3379,8 +3379,8 @@ def check_touch(executable, base_directory):
                     {"drag_finger": {"x": 500, "y": 500, "by": [0, -3000]}}, tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
         view = tap_panel(player, "Next", "Go To")
         check_honeycomb(view, "1024 x 600 dp")
-        check_item_sizes(view, "Panel", ["Skip", "Cancel", *COMMANDS], "Unit tab of a screen of 1024 x 600 dp")
-        check_item_sizes(view, "Bar", ["Menu", "End Turn"], "bar of a screen of 1024 x 600 dp")
+        check_item_sizes(view, "Panel", ["Skip", "Cancel", "End Turn", *COMMANDS], "Unit tab of a screen of 1024 x 600 dp")
+        check_item_sizes(view, "Bar", ["Menu"], "bar of a screen of 1024 x 600 dp")
         player.screenshot("84_touch_low_screen")
         view = tap_panel(player, "City", "Next")
         check_item_sizes(view, "Panel", ["Rename", "Prev", "Next", "None", "Infantry"], "City tab of a screen of 1024 x 600 dp")
@@ -3644,7 +3644,7 @@ def tap_unit(player, unit_id):
 
 
 def tap_end_turn(player):
-    view = player.play(tap("End Turn", window="Bar"))
+    view = player.play(tap("End Turn", window="Panel"))
     return player.play(tap("End Anyway")) if any(item["label"] == "End Anyway" for item in view["item_rects"]) else view
 
 
@@ -3945,7 +3945,10 @@ def check_touch_enemy_stack(player, enemy):
     view = player.play(map_view(6.0, center=target), tap({"hex": {"x": target[0], "y": target[1]}}))
     names = list(dict.fromkeys(other["type"] for other in view["enemy_units"] if other["location"] == target and not other["type"].startswith("City")))
     check_item_sizes(view, "Panel", names, "Unit tab with a stack of the enemy")
-    for name in names:
+    x, y, width, height = (value * view["touch"]["scale"] for value in view["touch"]["regions"]["info"])
+    for index, name in enumerate(names):
+        if index > 0:  # its row is below the two that are in sight
+            player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.8 * height, "by": [0, -0.35 * height]}})
         view = tap_panel(player, name)
         check("of Bob" in view["touch"]["card"]["state"] and view["touch"]["card"]["bars"]["HP"]["value"] > 0 and view["selected_unit"] == 0, f"a tap on the row of the enemy's {name} shows it: {view['touch']['card']}")
     player.screenshot("83_touch_enemy_stack")
@@ -4130,7 +4133,7 @@ def check_touch_cargo(player):
     view = tap_panel(player, "Load")
     check("Load:" in view["touch"]["notice"], f"Load without a unit beside the ship tells why: {view['touch']['notice']}")
     view = tap_unit(player, ship)
-    check_card(view, "Transport", ["HP", "Moves", "Fuel"], 2)
+    check_card(view, "Transport", ["HP", "Moves", "Fuel"], 1)
     player.screenshot("82_touch_ship")
     turn = player.view["turn"]
     tap_end_turn(player)
@@ -4303,7 +4306,7 @@ def check_background_game(player):
     player.play(tap({"x": beside[0], "y": beside[1]}))
     for turn in range(10):
         before = player.view
-        view = player.play(tap("End Turn", window="Bar"))
+        view = player.play(tap("End Turn", window="Panel"))
         question = [tap("End Anyway")] if any(item["label"] == "End Anyway" for item in view["item_rects"]) else []
         player.play(*question, {"background": True}, {"wait": {"own_turn": True, "min_turn": before["turn"] + 1}})
         drawn = player.view["frames"]["drawn"]

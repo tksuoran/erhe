@@ -54,6 +54,9 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   is offset upwards, so that both follow a hex pattern.
   Added the same day: "direction buttons should also show the units the target has, if
   enemy the button shall have red coloring", also when the enemy can not be attacked now.
+- U11 (user, 2026-12-26): "Move the command buttons up so the move buttons are closer to
+  center of the side panel"; End Turn stands in the bottom left corner of the side panel
+  (this replaces its place in U8 and U10).
 
 ## Floor
 

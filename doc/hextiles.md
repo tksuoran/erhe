@@ -1509,8 +1509,8 @@ A game has three windows with fixed places:
 
 | Window | Class | Regions |
 | --- | --- | --- |
-| Bar, 56 dp high over the map | `Touch_bar` | the menu button, beside it End Turn, which says whose turn it is while the others play, the turn with the player and the technology, the newest report and at the right end the count of new ones, which both open the Reports tab |
-| Panel, 360 dp wide at the right | `Touch_panel` | the tabs Unit, City, Reports and Game at the top and below them the regions of the tab |
+| Bar, 56 dp high over the map | `Touch_bar` | the menu button, the turn with the player and the technology, the newest report and at the right end the count of new ones, which both open the Reports tab |
+| Panel, 360 dp wide at the right | `Touch_panel` | the tabs Unit, City, Reports and Game at the top, below them the regions of the tab, and End Turn in the lower left corner, which says whose turn it is while the others play |
 | Map | `Map_window` | all the rest; it is not covered and keeps its size when the tab changes |
 
 | Tab | Regions from top to bottom | Content |
@@ -1521,12 +1521,12 @@ A game has three windows with fixed places:
 | Game | `list` | the state of the turn, the players, Units, Cities, Messages, Resign, Leave Game |
 
 The Unit and the City tab follow the selection; Reports and Game stay until a tab or a hex of the map is tapped.
-End Turn is in the bar for every tab; its question about idle cities is a popup of the panel (`Touch_panel::end_turn()`).
+End Turn is there on every tab, and `products` and `list` end 8 dp above it; its question about idle cities is a popup of the panel (`Touch_panel::end_turn()`).
 
 `honeycomb` has the image of the selected unit in the middle, the six `direction_buttons` around it as the neighbors of a hex, and around these the twelve `commands`, clockwise from the north. The
 outer ring is 14 dp farther out than in a map and its hexagons are larger by half of that: the gap between the rings is 12.6 dp or more and the one inside a ring 4 dp.
 
-The buttons are hexagons with a flat top (`hexagon_button()`, `hexagon_item()`); wide ones (Prev, Skip, Next, End Turn, the count of the reports, Cancel, the answers of a question) have the same points at their ends.
+The buttons are hexagons with a flat top (`hexagon_button()`, `hexagon_item()`); wide ones (Prev, Skip, Next, End Turn, which is as large as Prev, the count of the reports, Cancel, the answers of a question) have the same points at their ends.
 Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. Prev, Skip and Next are three columns of a
 honeycomb: Skip is half a hexagon higher (26 dp), the points reach between each other, and the gap is 4 dp on all sides. So Skip stands on the northern hexagon of `honeycomb`, and Prev and Next go down beside it, which costs `info` no height.
 The products of the City tab go on in the same pattern (`get_product_place()`). The tabs and the rows of units and lists are rectangles.
@@ -1535,8 +1535,9 @@ The buttons of the pages, the Game tab, the recap, the notices and the questions
 hexagon 48 dp high or higher, as wide as its text and the two points need unless a width is given. Its look is neutral, or gold for the step that goes on (Connect, Continue, Open Lobby, Start).
 A stepper has a hexagon for minus and plus and its value between them. Switches, fields, lists that open, table rows and headers and tabs are no buttons and keep their shape.
 
-The honeycomb is as wide as the panel, 370 dp high, and at the lower end; `info` takes what a higher panel has more and gives what a lower one has less, down to 160 dp. Then the honeycomb gets smaller, down to
-48 dp from side to side of a direction button; on a panel that is lower still `info` gets lower, 120 dp at the least supported height of 546 dp. When the bar has no room the news goes first, then the technology, and then
+The honeycomb is as wide as the panel and 370 dp high. The directions are as close to the middle of the panel as `info` allows, which keeps 216 dp for the card and two units. End Turn stands below the command at place 7 and beside
+the lowest one, 8 dp away or more. On a lower panel `info` gives height for that, down to 160 dp. Then the honeycomb gets smaller, down to
+48 dp from side to side of a direction button; on a panel that is lower still `info` gets lower, 96 dp or more at the least supported height of 546 dp. When the bar has no room the news goes first, then the technology, and then
 the text of the turn gets smaller. A region does not grow with the font: the text of
 a button gets smaller until it fits (`fitted_text()`), and `info`, `products` and `list` wrap their text and scroll.
 
@@ -1554,7 +1555,7 @@ the count of units that can still act, and a line with the state (building, on i
 For an enemy it has what the player knows: hit points only with Enemy_health::shown, and whose it is; for a hex without a unit the terrain or the city.
 
 Below it are the units of the hex, when there are several, in rows of 52 dp: a tap selects the unit, the cargo is indented under its carrier, and a row of an enemy stack shows that unit in the card. Then come the other values.
-The bars and two rows are in sight without scrolling on a screen of 1280 x 800 dp.
+The bars and two rows are in sight without scrolling on a screen of 1280 x 800 dp, one row for a type with fuel or ammunition; a drag reaches the others.
 
 #### The City tab
 
@@ -1570,7 +1571,7 @@ Prev and Next go through the own cities in the order of their ids, also in the t
 `products` has one button for None and for each type that a city can make, in three columns: None, then the types that the city can make now in the order of the types, then the others, grey. A button
 has the name, the image and the turns from now (`get_product_state()`, which the desktop list of products uses too), or why it can not be made: the technology that is needed, or no way out of the
 city. The product of the city is filled; a tap on a grey one tells the reason in the notice. None stands between Prev and Next, in the place that Skip has on the Unit tab, and does not
-scroll. The others are read below them from left to right, with the middle column half a hexagon higher (`get_product_place()`): 22 buttons are in sight on 1280 x 800 dp and 19 on 1024 x 600 dp, and a drag reaches the others. The three buttons on top are up to 20 dp
+scroll. The others are read below them from left to right, with the middle column half a hexagon higher (`get_product_place()`): 22 buttons are in sight on 1280 x 800 dp and 16 on 1024 x 600 dp, and a drag reaches the others. The three buttons on top are up to 20 dp
 higher than on the Unit tab when that shows one more whole row. `Touch_panel::products_imgui()` is one child window for all of it; Prev and Next get the finger first and are drawn last, since a product that scrolls goes under their points.
 
 A tap changes the product. When the change loses progress (rule R6), the first tap only says in the notice what is lost (`Product_question`) and the second tap on the same product makes it. Cancel,

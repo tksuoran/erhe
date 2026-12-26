@@ -158,6 +158,7 @@ private:
     void rename_imgui     ();
     void reports_imgui   (const Dp_rectangle& region);
     void game_imgui      (const Dp_rectangle& region);
+    void end_turn_imgui  (const Dp_rectangle& region);
 
     // Above Prev and Next: what waits, or why something did not happen. Returns its height in dp, 0 without one.
     [[nodiscard]] auto notice_imgui(const Dp_rectangle& region, const Notice& notice, Notice_press& out_press) -> float;
@@ -194,7 +195,7 @@ private:
     std::array<Direction_hex, direction_count> m_direction_hexes;
 };
 
-// The bar over the map: the way to the menu, the turn, the newest report and End Turn
+// The bar over the map: the way to the menu, the turn and the newest report
 class Touch_bar : public erhe::imgui::Imgui_window
 {
 public:
@@ -219,7 +220,6 @@ private:
     void menu_imgui(const Dp_rectangle& region);
     void turn_imgui(const Touch_layout& layout, const Player_view& view); // and the news, when there is room
     void news_imgui(const Touch_layout& layout, Dp_rectangle region);
-    void end_turn_imgui(const Dp_rectangle& region);
 
     Game&                      m_game;
     Tile_renderer&             m_tile_renderer;
