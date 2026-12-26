@@ -49,10 +49,9 @@ works; the desktop checks of G5 give the faster loop and catch use of anything a
 
 Each is the user's; the steps that depend on one name it. Recommendations are the plan's.
 
-- D1. Which touch interface alternative ("Touch interface drafts", second round E - H; A - D
-  predate U4) and which way to
+- D1. Which touch interface alternative ("Touch interface drafts", E - I; A - D predate U4) and which way to
   give orders (O1 - O5, which can be combined with any layout). Gates the U steps. No
-  recommendation of the plan; the orchestrator recommends E.
+  recommendation of the plan; the user asked for I, a variant of F, and has not chosen yet.
 - D2. Whether the first version ships both graphics APIs. The tablet runs both.
   Recommendation: Vulkan alone first, ES 3.2 as the second phase (the E steps), because
   the Vulkan path already has the Android surface, rotation and life cycle code, runs
@@ -457,6 +456,22 @@ corners. F: all of the unit in one column; the map loses 28 %. G: fixed places a
 largest targets; the bar takes 22 % of the height and End Turn is beside the directions.
 H: direction and place coincide; the buttons move with the unit and cover hexes two steps
 away.
+
+### Third round: I, the side panel in the user's order
+
+The user asked (2026-12-26) for F with this order from the top: unit info, previous and
+next unit in the vertical middle of the panel, the direction buttons right below, the
+other commands below those. The panel is 920,0 360 x 800 with the tabs of F:
+
+- 56 - 364: unit card, then the units of the stack (rows of 52), or win and lose of an
+  attack that waits for its second tap.
+- 372 - 428: Previous, Next, 168 x 56 each.
+- 435 - 653: direction buttons, center 1100,544, each 82 x 70, 74 dp from center to center.
+- 662 - 720: Sentry, Go To, Load, More, 83 x 58 each.
+- 732 - 792: End Turn, 344 x 60.
+- City tab: the city and its product above, Previous and Next at the same place, the
+  products below them three in a row (109 x 88), scrolling. Reports tab: the list down to
+  End Turn.
 
 ## iOS
 
