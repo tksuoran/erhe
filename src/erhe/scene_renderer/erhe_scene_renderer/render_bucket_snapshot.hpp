@@ -69,6 +69,8 @@ public:
     // The forced shader-key bits of the pass: the render phase applies
     // USE_DDGI only where the pass did not force it off.
     Shader_bool_mask                                             force_disable_mask{0};
+    // The pass's force enable mask, for its light block's Environment_axis_words.
+    Shader_bool_mask                                             force_enable_mask{0};
     std::vector<std::byte>                                       primitive_records;
     std::vector<erhe::graphics::Draw_indexed_primitives_indirect_command> draw_commands;
 

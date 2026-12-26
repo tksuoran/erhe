@@ -78,7 +78,6 @@ auto Draw_list_renderer::render(const Render_parameters& parameters) -> Draw_sta
     }
 
     erhe::graphics::Render_command_encoder& render_encoder = base.render_encoder;
-    Scene_pass_resources::Pass_state pass_state = m_pass_resources.begin_pass(base, parameters.debug_joint_indices, parameters.debug_joint_colors, parameters.debug_target_joint);
 
     // Environment (R18): recomputed per pass, compared inside draw_color.
     Color_pass_environment environment{};
@@ -93,6 +92,15 @@ auto Draw_list_renderer::render(const Render_parameters& parameters) -> Draw_sta
     environment.lightmap_enabled  = has_lightmap(base.indirect_light);
     environment.flat_draw_color   = parameters.flat_draw_color;
     environment.shadow_tint_enabled = (base.light_projections != nullptr) && base.light_projections->has_shadow_tint();
+
+    // The draw-list keys take no force mask (resolve_color_stages()).
+    Scene_pass_resources::Pass_state pass_state = m_pass_resources.begin_pass(
+        base,
+        parameters.debug_joint_indices,
+        parameters.debug_joint_colors,
+        parameters.debug_target_joint,
+        make_environment_axis_words(make_environment_key(environment), Shader_bool_mask{0}, Shader_bool_mask{0})
+    );
     // Same convention as the bucket path: 0 for single view, N for multiview.
     const uint16_t multiview_count = (base.views.size() >= 2) ? static_cast<uint16_t>(base.views.size()) : uint16_t{0};
 

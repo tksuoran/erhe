@@ -745,8 +745,8 @@ geometric normal (`get_receiver_geometric_normal()`). 1.0 = lit.
   bound (`snap_bias`) and the minimum bias, the sum of the derived error bounds
   ("Minimum bias"). No term is a tuned constant. The reference is clamped to
   [0, 1] afterwards ("Receivers outside the fitted depth range").
-- **Filter.** A compile-time variant (`ERHE_SHADOW_FILTER`, from the graphics
-  preset's `Shadow_filter_mode`): `hard` is one comparison-sampler fetch;
+- **Filter.** A compile-time variant axis (`SHADOW_FILTER`, from the graphics
+  preset's `Shadow_filter_mode`; doc/erhe/shader_variants.md "Axis classes"): `hard` is one comparison-sampler fetch;
   `pcf_2x2` one `textureGather` with bilinear weights; `pcf_4x4` / `pcf_6x6`
   `(K/2)^2` gathers, averaged, with the `ERHE_SHADOW_BIAS` axis
   (`receiver_plane` or `slope_scaled`) choosing signed or one-sided tap
@@ -802,9 +802,10 @@ What this mode gives up: the offsets are tuned constants, so a contact
 shadow detaches by up to the normal offset, a wall thinner than it at its
 distance leaks, and a receiver at a steeper angle than the offset covers
 shows acne. The `ERHE_SHADOW_FILTER` and `ERHE_SHADOW_TECHNIQUE` axes do not
-apply to it. On this mode the receiver carries no `v_position_rounding`
-varying and `standard.frag` builds no receiver plane
-(`ERHE_SHADOW_NORMAL_OFFSET`, `erhe_standard_variant.glsl`).
+apply to it. A variant of this mode carries no
+`v_position_rounding` varying and builds no receiver plane
+(`ERHE_HAS_SHADOW_NORMAL_OFFSET`, `ERHE_USE_VARYING_POSITION_ROUNDING`,
+`erhe_standard_variant.glsl`).
 
 ### Shadow visibility debug view
 

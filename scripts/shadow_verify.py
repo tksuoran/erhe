@@ -20,6 +20,7 @@ Usage:
                                    [--runs N] [--rerun-failing N] [--enforce] [--no-g6]
                                    [--save-images none|failing|all] [--workers N]
                                    [--list-configs] [--reuse] [--port N] [--editor PATH]
+                                   [--shader-variant-path specialized_only|generic_then_specialized|generic_only]
     py -3 scripts/shadow_verify.py --g7 RUNS [--editor PATH] [--editor-root DIR] [--port N]
 
 Renders (all `output: "linear"`, `msaa_samples: 0`, so pixels of the two
@@ -1494,9 +1495,10 @@ def run_job(job):
 class Session:
     """One editor: station loading, config application and renders."""
 
-    def __init__(self, c, run_dir, forward_z):
+    def __init__(self, c, run_dir, forward_z, shader_variant_path=None):
         self.c = c
         self.forward_z = forward_z
+        self.shader_variant_path = shader_variant_path
         self.tmp_dir = os.path.join(run_dir, "tmp")
         self.world_dir = os.path.join(run_dir, "world")
         self.cache_dir = os.path.join(run_dir, "cache")
@@ -1511,6 +1513,13 @@ class Session:
     def environment(self):
         self.c.call("set_graphics_settings", {"headlight_when_unlit": False, "sky_enabled": False,
                                               "grid_visible": False})
+        if self.shader_variant_path is not None:
+            # The renders then draw with the generic shaders (generic_only) or the specialized variants.
+            self.c.call("set_graphics_settings", {"shader_variant_path": self.shader_variant_path})
+            deadline = time.monotonic() + 120.0
+            while self.c.call("get_shader_variants", {"limit": 0}).get("shader_variant_path") != self.shader_variant_path:
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f"shader_variant_path {self.shader_variant_path} was not applied")
         try:
             self.c.call("set_indirect_diffuse", {"source": "ambient"})
         except RuntimeError:
@@ -2188,6 +2197,9 @@ def main():
     parser.add_argument("--reuse", action="store_true", help="drive the editor already running on --port")
     parser.add_argument("--port", type=int, default=3771, help="MCP port (preferred port of a launched editor)")
     parser.add_argument("--editor", default=DEFAULT_EDITOR)
+    parser.add_argument("--shader-variant-path", default=None,
+                        choices=("specialized_only", "generic_then_specialized", "generic_only"),
+                        help="the editor's shader_variant_path for the renders (default: the config's)")
     parser.add_argument("--g7", type=int, default=0, metavar="RUNS",
                         help="measure the G7 forward pass GPU time (RUNS renders per view and light) instead of the gates")
     parser.add_argument("--editor-root", default=None, metavar="DIR",
@@ -2252,7 +2264,7 @@ def main():
                     server_info.append(info)
                     if process is not None and info.get("pid") != process.pid:
                         raise RuntimeError(f"port {port} is served by pid {info.get('pid')}, not {process.pid}")
-                    session = Session(c, run_dir, forward_z)
+                    session = Session(c, run_dir, forward_z, args.shader_variant_path)
                     configs = [cfg for cfg in all_configs if cfg["forward_z"] == forward_z]
                     configs_used += [cfg for cfg in configs]
                     if not configs:

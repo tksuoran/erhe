@@ -34,7 +34,7 @@
 #include "erhe_math.glsl"   // to_render_target_range()
 #include "erhe_srgb.glsl"
 #include "erhe_texture.glsl"
-#if defined(ERHE_USE_DDGI)
+#if ERHE_HAS_USE_DDGI
 #include "erhe_ddgi.glsl"
 #endif
 #if defined(ERHE_USE_LAYER_HEIGHT_BLEND) || defined(ERHE_USE_MACRO_VARIATION) || (defined(ERHE_USE_DETAIL_BLEND) && (ERHE_SHADER_DEBUG == 38))
@@ -180,7 +180,7 @@ layout(location = 0) in vec4      v_position;
 // bound on its vertices' fp32 rounding (erhe_position_rounding.glsl), which
 // the shadow receiver's minimum bias reads.
 layout(location = 17) in vec3     v_view_relative_position;
-#if !defined(ERHE_SHADOW_NORMAL_OFFSET)
+#if defined(ERHE_USE_VARYING_POSITION_ROUNDING)
 layout(location = 18) in float    v_position_rounding;
 #endif
 #endif
@@ -204,7 +204,7 @@ layout(location = 21) in vec2      v_texcoord_2;            // lightmap UVs
 #elif !defined(ERHE_VARIANT_POSITION_PASS)
 const  vec2 v_texcoord_2            = vec2(0.5, 0.5);
 #endif
-#if defined(ERHE_USE_LIGHTMAP_SAMPLING)
+#if defined(ERHE_HAS_USE_LIGHTMAP_SAMPLING)
 layout(location = 22) flat in vec4 v_lightmap_scale_offset; // atlas region; xy 0 = no lightmap
 #endif
 
@@ -454,7 +454,7 @@ const float v_weight = -2.0;
 
 // Solid-wireframe varyings (expanded fill mesh): per-vertex barycentric basis,
 // per-triangle real-edge mask, and wireframe color / width. See standard.vert.
-#if defined(ERHE_SOLID_WIREFRAME) && defined(ERHE_ATTRIBUTE_a_custom_4) && !defined(ERHE_VARIANT_POSITION_PASS)
+#if defined(ERHE_HAS_SOLID_WIREFRAME_VARYINGS)
 layout(location = 13)      in vec3  v_bary;
 layout(location = 14) flat in uint  v_edge_mask;
 layout(location = 15) flat in vec4  v_wire_color;
@@ -544,7 +544,7 @@ vec3 terrain_checker_color(vec2 p, vec3 N, vec3 V, vec3 base_color)
 }
 #endif
 
-#if defined(ERHE_USE_LIGHTMAP_SAMPLING)
+#if defined(ERHE_HAS_USE_LIGHTMAP_SAMPLING)
 // Bicubic lightmap sampling (doc/lightmap_baking_plan.md article
 // alignment): cubic B-spline reconstruction via 4 bilinear taps - hides
 // the bilinear diamond pattern texel-magnified lightmaps show. The 4x4
@@ -976,29 +976,42 @@ void main()
 #  else
 #    define ERHE_SHADOW_POSITION(TO_LIGHT) v_view_relative_position
 #  endif
-#  if defined(ERHE_SHADOW_NORMAL_OFFSET)
+    // A draw whose bias may be normal_offset or a derived-bound one has both
+    // inputs, taken here; ERHE_SELECT_SHADOW_LOOKUP picks the lookup.
+#  if defined(ERHE_HAS_SHADOW_NORMAL_OFFSET)
     vec3 shadow_normal = N;
-#    define ERHE_SAMPLE_LIGHT_VISIBILITY(LIGHT_INDEX, SHADOW_RECORD) sample_light_visibility_normal_offset(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), shadow_normal, (SHADOW_RECORD))
-#    define ERHE_SAMPLE_POINT_LIGHT_VISIBILITY(SHADOW_RECORD, LIGHT) sample_point_light_visibility_normal_offset(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), shadow_normal, (SHADOW_RECORD))
-#  else
-    vec4 shadow_receiver_plane = get_receiver_geometric_normal(v_view_relative_position, v_position_rounding);
-#    define ERHE_SAMPLE_LIGHT_VISIBILITY(LIGHT_INDEX, SHADOW_RECORD) sample_light_visibility(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), v_position_rounding, (LIGHT_INDEX), (SHADOW_RECORD), shadow_receiver_plane)
-#    define ERHE_SAMPLE_POINT_LIGHT_VISIBILITY(SHADOW_RECORD, LIGHT) sample_point_light_visibility(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), v_position_rounding, (LIGHT).view_origin.xyz, (LIGHT).shadow_params.z, (LIGHT).shadow_params.x, shadow_receiver_plane)
 #  endif
+#  if defined(ERHE_USE_VARYING_POSITION_ROUNDING)
+    vec4 shadow_receiver_plane = get_receiver_geometric_normal(v_view_relative_position, v_position_rounding);
+#  endif
+#  if defined(ERHE_HAS_SHADOW_NORMAL_OFFSET) && defined(ERHE_USE_VARYING_POSITION_ROUNDING)
+#    define ERHE_SELECT_SHADOW_LOOKUP(NORMAL_OFFSET_LOOKUP, DERIVED_LOOKUP) (ERHE_IS_SHADOW_NORMAL_OFFSET ? (NORMAL_OFFSET_LOOKUP) : (DERIVED_LOOKUP))
+#  elif defined(ERHE_HAS_SHADOW_NORMAL_OFFSET)
+#    define ERHE_SELECT_SHADOW_LOOKUP(NORMAL_OFFSET_LOOKUP, DERIVED_LOOKUP) (NORMAL_OFFSET_LOOKUP)
+#  else
+#    define ERHE_SELECT_SHADOW_LOOKUP(NORMAL_OFFSET_LOOKUP, DERIVED_LOOKUP) (DERIVED_LOOKUP)
+#  endif
+#  define ERHE_SAMPLE_LIGHT_VISIBILITY(LIGHT_INDEX, SHADOW_RECORD) ERHE_SELECT_SHADOW_LOOKUP( \
+        sample_light_visibility_normal_offset(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), shadow_normal, (SHADOW_RECORD)), \
+        sample_light_visibility(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), v_position_rounding, (LIGHT_INDEX), (SHADOW_RECORD), shadow_receiver_plane))
+#  define ERHE_SAMPLE_POINT_LIGHT_VISIBILITY(SHADOW_RECORD, LIGHT) ERHE_SELECT_SHADOW_LOOKUP( \
+        sample_point_light_visibility_normal_offset(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), shadow_normal, (SHADOW_RECORD)), \
+        sample_point_light_visibility(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), v_position_rounding, (LIGHT).view_origin.xyz, (LIGHT).shadow_params.z, (LIGHT).shadow_params.x, shadow_receiver_plane))
 
     // What the light loops multiply a shadow-mapped light by: its
     // visibility, or with the shadow tint maps the visibility times the
     // transmittance of the tint casters in front of the fragment, a color
     // (doc/erhe/shadows.md "Transparent shadows").
-#  if defined(ERHE_USE_SHADOW_TINT)
-#    if defined(ERHE_SHADOW_NORMAL_OFFSET)
-#      define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) sample_light_transmission_normal_offset(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), shadow_normal, (SHADOW_RECORD), shadow_receiver_transmittance)
-#      define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) sample_point_light_transmission_normal_offset(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), shadow_normal, (SHADOW_RECORD), shadow_receiver_transmittance)
-#    else
-#      define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) sample_light_transmission(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), v_position_rounding, (LIGHT_INDEX), (SHADOW_RECORD), shadow_receiver_plane, shadow_receiver_transmittance)
-#      define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) sample_point_light_transmission(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), v_position_rounding, (LIGHT).view_origin.xyz, (LIGHT).shadow_params.z, (LIGHT).shadow_params.x, shadow_receiver_plane, shadow_receiver_transmittance)
-#    endif
-#    define ERHE_TRANSMISSION_TYPE vec3
+    // ERHE_LIGHT_TRANSMISSION_ACC / ERHE_POINT_LIGHT_TRANSMISSION_ACC: that
+    // factor as an acc_vec3, the visibility through vis_float and acc_float
+    // as the loops have always formed it.
+#  if ERHE_HAS_USE_SHADOW_TINT
+#    define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) ERHE_SELECT_SHADOW_LOOKUP( \
+        sample_light_transmission_normal_offset(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), shadow_normal, (SHADOW_RECORD), shadow_receiver_transmittance), \
+        sample_light_transmission(ERHE_SHADOW_POSITION(erhe_leaf_shadow_record_to_light(SHADOW_RECORD)), v_position_rounding, (LIGHT_INDEX), (SHADOW_RECORD), shadow_receiver_plane, shadow_receiver_transmittance))
+#    define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) ERHE_SELECT_SHADOW_LOOKUP( \
+        sample_point_light_transmission_normal_offset(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), shadow_normal, (SHADOW_RECORD), shadow_receiver_transmittance), \
+        sample_point_light_transmission(ERHE_SHADOW_POSITION((LIGHT).position_and_inner_spot_cos.xyz - v_position.xyz), v_position_rounding, (LIGHT).view_origin.xyz, (LIGHT).shadow_params.z, (LIGHT).shadow_params.x, shadow_receiver_plane, shadow_receiver_transmittance))
     // What this surface wrote into the tint maps as a tint caster
     // (erhe_shadow_tint_transmittance() of an opaque or alpha-tested leaf),
     // which the lookups divide out of the tint they read.
@@ -1008,38 +1021,53 @@ void main()
 #    else
     vec3 shadow_receiver_transmittance = vec3(1.0);
 #    endif
-#    define ERHE_TRANSMISSION_TO_ACC(X) acc_vec3(X)
 #  else
-#    define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) ERHE_SAMPLE_LIGHT_VISIBILITY((LIGHT_INDEX), (SHADOW_RECORD))
-#    define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) ERHE_SAMPLE_POINT_LIGHT_VISIBILITY((SHADOW_RECORD), LIGHT)
-#    define ERHE_TRANSMISSION_TYPE vis_float
-#    define ERHE_TRANSMISSION_TO_ACC(X) acc_float(X)
+#    define ERHE_SAMPLE_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) vec3(ERHE_SAMPLE_LIGHT_VISIBILITY((LIGHT_INDEX), (SHADOW_RECORD)))
+#    define ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) vec3(ERHE_SAMPLE_POINT_LIGHT_VISIBILITY((SHADOW_RECORD), LIGHT))
 #  endif
+#  define ERHE_VISIBILITY_TO_ACC(X) acc_vec3(acc_float(vis_float(X)))
+#  define ERHE_TRANSMISSION_TO_ACC(X) acc_vec3(vec3(X))
+    // A color in the debug views: the transmission, or the visibility.
+#  define ERHE_DEBUG_LIGHT_TRANSMISSION(LIGHT_INDEX, SHADOW_RECORD) \
+        (ERHE_IS_USE_SHADOW_TINT ? ERHE_SAMPLE_LIGHT_TRANSMISSION((LIGHT_INDEX), (SHADOW_RECORD)) : vec3(ERHE_SAMPLE_LIGHT_VISIBILITY((LIGHT_INDEX), (SHADOW_RECORD))))
+#  define ERHE_DEBUG_POINT_LIGHT_TRANSMISSION(SHADOW_RECORD, LIGHT) \
+        (ERHE_IS_USE_SHADOW_TINT ? ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION((SHADOW_RECORD), LIGHT) : vec3(ERHE_SAMPLE_POINT_LIGHT_VISIBILITY((SHADOW_RECORD), LIGHT)))
 
-    // Visibility phase (doc/plans/shader_fp16.md R1): the loop path looks up
-    // every shadow-mapped light here, before the material and BRDF state is live.
+    // Visibility phase (doc/plans/shader_fp16.md R1): a loop path with
+    // literal light counts looks up every shadow-mapped light here, before
+    // the material and BRDF state is live. Elsewhere (the clustered path,
+    // the generic shader's run-time counts) the light loops look it up.
     // The terrain checker reads no light.
-#  if !defined(ERHE_LIGHT_SHADING_CLUSTERED)
+#  if defined(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED) && defined(ERHE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED) && defined(ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED) && defined(ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED)
 #    define ERHE_SHADOW_RECORD_COUNT (ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED + ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED)
 #    if ERHE_SHADOW_RECORD_COUNT > 0
-#      if defined(ERHE_USE_SHADOW_TINT)
+#      define ERHE_SHADOW_VISIBILITY_PHASE 1
+#      if ERHE_HAS_USE_SHADOW_TINT
     vec3 shadow_visibility[ERHE_SHADOW_RECORD_COUNT];
+#        define ERHE_SAMPLE_PHASE_LIGHT(LIGHT_INDEX, SHADOW_RECORD) ERHE_SAMPLE_LIGHT_TRANSMISSION((LIGHT_INDEX), (SHADOW_RECORD))
+#        define ERHE_SAMPLE_PHASE_POINT_LIGHT(SHADOW_RECORD, LIGHT) ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION((SHADOW_RECORD), LIGHT)
+#        define ERHE_PHASE_TO_ACC(X) ERHE_TRANSMISSION_TO_ACC(X)
 #      else
     float shadow_visibility[ERHE_SHADOW_RECORD_COUNT];
+#        define ERHE_SAMPLE_PHASE_LIGHT(LIGHT_INDEX, SHADOW_RECORD) ERHE_SAMPLE_LIGHT_VISIBILITY((LIGHT_INDEX), (SHADOW_RECORD))
+#        define ERHE_SAMPLE_PHASE_POINT_LIGHT(SHADOW_RECORD, LIGHT) ERHE_SAMPLE_POINT_LIGHT_VISIBILITY((SHADOW_RECORD), LIGHT)
+#        define ERHE_PHASE_TO_ACC(X) ERHE_VISIBILITY_TO_ACC(X)
 #      endif
     for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED); ++i) {
-        shadow_visibility[i] = ERHE_SAMPLE_LIGHT_TRANSMISSION(i, i);
+        shadow_visibility[i] = ERHE_SAMPLE_PHASE_LIGHT(i, i);
     }
     for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED); ++i) {
         uint light_index   = uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED) + i;
         uint shadow_record = uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED) + i;
-        shadow_visibility[shadow_record] = ERHE_SAMPLE_LIGHT_TRANSMISSION(light_index, shadow_record);
+        shadow_visibility[shadow_record] = ERHE_SAMPLE_PHASE_LIGHT(light_index, shadow_record);
     }
     for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED); ++i) {
         uint           shadow_record = uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED) + i;
         Light_shadowed light         = light_shadowed_array.lights[shadow_record];
-        shadow_visibility[shadow_record] = ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(shadow_record, light);
+        shadow_visibility[shadow_record] = ERHE_SAMPLE_PHASE_POINT_LIGHT(shadow_record, light);
     }
+#      undef ERHE_SAMPLE_PHASE_LIGHT
+#      undef ERHE_SAMPLE_PHASE_POINT_LIGHT
 #    endif
 #  endif
 
@@ -1380,33 +1408,35 @@ void main()
         // off for lightmapped draws - they would double the direct terms.
         vec3 ambient_term   = light_block.ambient_light.rgb;
         bool lightmap_valid = false;
-#if defined(ERHE_USE_LIGHTMAP_SAMPLING)
-        if (v_lightmap_scale_offset.x > 0.0) {
-            vec2 lightmap_uv = v_texcoord_2 * v_lightmap_scale_offset.xy + v_lightmap_scale_offset.zw;
-            // lightmap_flags bit 0: bicubic B-spline reconstruction (Lightmap
-            // window checkbox); off = plain bilinear.
-            ambient_term = ((light_block.lightmap_flags & 1u) != 0u)
-                ? sample_lightmap_bicubic(lightmap_uv)
-                : textureLod(s_lightmap, lightmap_uv, 0.0).rgb;
-            lightmap_valid = true;
-        } else if (v_lightmap_scale_offset.x < 0.0) {
-            // Sentinel for a lightmapped world-space tile piece whose tile is
-            // not resident: flat white fallback instead of the no-lightmap
-            // gate (Lightmap_baker::Atlas_layout::display_uv_scale_offset,
-            // partitioned mode). Still lightmap_valid, so analytic lights
-            // stay gated off - the piece renders flat until its tile loads.
-            ambient_term   = vec3(1.0);
-            lightmap_valid = true;
+#if defined(ERHE_HAS_USE_LIGHTMAP_SAMPLING)
+        if (ERHE_IS_USE_LIGHTMAP_SAMPLING) {
+            if (v_lightmap_scale_offset.x > 0.0) {
+                vec2 lightmap_uv = v_texcoord_2 * v_lightmap_scale_offset.xy + v_lightmap_scale_offset.zw;
+                // lightmap_flags bit 0: bicubic B-spline reconstruction (Lightmap
+                // window checkbox); off = plain bilinear.
+                ambient_term = ((light_block.lightmap_flags & 1u) != 0u)
+                    ? sample_lightmap_bicubic(lightmap_uv)
+                    : textureLod(s_lightmap, lightmap_uv, 0.0).rgb;
+                lightmap_valid = true;
+            } else if (v_lightmap_scale_offset.x < 0.0) {
+                // Sentinel for a lightmapped world-space tile piece whose tile is
+                // not resident: flat white fallback instead of the no-lightmap
+                // gate (Lightmap_baker::Atlas_layout::display_uv_scale_offset,
+                // partitioned mode). Still lightmap_valid, so analytic lights
+                // stay gated off - the piece renders flat until its tile loads.
+                ambient_term   = vec3(1.0);
+                lightmap_valid = true;
+            }
         }
 #endif
-#if defined(ERHE_USE_DDGI)
+#if ERHE_HAS_USE_DDGI
         // Dynamic diffuse global illumination (doc/ddgi-plan.md phase 6).
         // Mutually exclusive with the baked lightmap: a lightmapped
         // primitive keeps its bake (which already holds full lighting and
         // gates the analytic loops off), everything else replaces the flat
         // ambient term with the probe volume's indirect irradiance. The
         // analytic light loops still run here - DDGI is indirect only.
-        if (!lightmap_valid) {
+        if (ERHE_IS_USE_DDGI && !lightmap_valid) {
             ambient_term = ddgi_sample_irradiance(v_position.xyz, N, V);
         }
 #endif
@@ -1415,8 +1445,8 @@ void main()
         // Ambient light reaches both faces: the viewer's face reflects its
         // side, the far face's side is transmitted.
         vec3 ambient_back_term = ambient_term;
-#  if defined(ERHE_USE_DDGI)
-        if (!lightmap_valid) {
+#  if ERHE_HAS_USE_DDGI
+        if (ERHE_IS_USE_DDGI && !lightmap_valid) {
             ambient_back_term = ddgi_sample_irradiance(v_position.xyz, -N, V);
         }
 #  endif
@@ -1451,18 +1481,18 @@ void main()
         // (exposure folded in on the fp16 accumulation path). With every
         // path off this is the original fp32 expression in the original
         // order: ((attenuation * radiance) * visibility) * brdf.
-        // The shadow-mapped light's visibility: the loop path's visibility
-        // phase computed it (R1); the clustered path looks it up here.
-#  if defined(ERHE_LIGHT_SHADING_CLUSTERED)
-#    define ERHE_LIGHT_VISIBILITY(LIGHT_INDEX, SHADOW_RECORD) ERHE_SAMPLE_LIGHT_TRANSMISSION((LIGHT_INDEX), (SHADOW_RECORD))
-#    define ERHE_POINT_LIGHT_VISIBILITY(SHADOW_RECORD, LIGHT) ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION((SHADOW_RECORD), LIGHT)
-#  elif ERHE_SHADOW_RECORD_COUNT > 0
-#    define ERHE_LIGHT_VISIBILITY(LIGHT_INDEX, SHADOW_RECORD) shadow_visibility[(SHADOW_RECORD)]
-#    define ERHE_POINT_LIGHT_VISIBILITY(SHADOW_RECORD, LIGHT) shadow_visibility[(SHADOW_RECORD)]
+        // The shadow-mapped light's visibility: the visibility phase
+        // computed it (R1); without one the light loops look it up here.
+#  if defined(ERHE_SHADOW_VISIBILITY_PHASE)
+#    define ERHE_LIGHT_TRANSMISSION_ACC(LIGHT_INDEX, SHADOW_RECORD) ERHE_PHASE_TO_ACC(shadow_visibility[(SHADOW_RECORD)])
+#    define ERHE_POINT_LIGHT_TRANSMISSION_ACC(SHADOW_RECORD, LIGHT) ERHE_PHASE_TO_ACC(shadow_visibility[(SHADOW_RECORD)])
 #  else
-        // No shadow-mapped light: the loops that would read it run zero times.
-#    define ERHE_LIGHT_VISIBILITY(LIGHT_INDEX, SHADOW_RECORD) 1.0
-#    define ERHE_POINT_LIGHT_VISIBILITY(SHADOW_RECORD, LIGHT) 1.0
+#    define ERHE_LIGHT_TRANSMISSION_ACC(LIGHT_INDEX, SHADOW_RECORD) (ERHE_IS_USE_SHADOW_TINT \
+        ? ERHE_TRANSMISSION_TO_ACC(ERHE_SAMPLE_LIGHT_TRANSMISSION((LIGHT_INDEX), (SHADOW_RECORD))) \
+        : ERHE_VISIBILITY_TO_ACC(ERHE_SAMPLE_LIGHT_VISIBILITY((LIGHT_INDEX), (SHADOW_RECORD))))
+#    define ERHE_POINT_LIGHT_TRANSMISSION_ACC(SHADOW_RECORD, LIGHT) (ERHE_IS_USE_SHADOW_TINT \
+        ? ERHE_TRANSMISSION_TO_ACC(ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION((SHADOW_RECORD), LIGHT)) \
+        : ERHE_VISIBILITY_TO_ACC(ERHE_SAMPLE_POINT_LIGHT_VISIBILITY((SHADOW_RECORD), LIGHT)))
 #  endif
         // The leaf model also shades lights behind the surface (transmission).
 #  if ERHE_BXDF_MODEL == ERHE_BXDF_MODEL_LEAF
@@ -1478,8 +1508,7 @@ void main()
             vec3  L              = normalize(point_to_light); \
             float N_dot_L        = dot(N, L); \
             if (ERHE_LIGHT_REACHES(N_dot_L)) { \
-                ERHE_TRANSMISSION_TYPE light_visibility = ERHE_TRANSMISSION_TYPE(ERHE_LIGHT_VISIBILITY(light_index, shadow_record)); \
-                acc_vec3  intensity        = acc_vec3(ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_TRANSMISSION_TO_ACC(light_visibility); \
+                acc_vec3  intensity        = acc_vec3(ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_LIGHT_TRANSMISSION_ACC(light_index, shadow_record); \
                 ERHE_DIRECT_LIGHT += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 0.0)); \
             } \
         }
@@ -1504,8 +1533,7 @@ void main()
             att_float range_attenuation = get_range_attenuation(light.radiance_and_range.w, length(point_to_light)); \
             if (ERHE_LIGHT_REACHES(N_dot_L) && (range_attenuation > att_float(0.0))) { \
                 att_float spot_attenuation = get_spot_attenuation(-point_to_light, light.direction_and_outer_spot_cos.xyz, light.direction_and_outer_spot_cos.w, light.position_and_inner_spot_cos.w); \
-                ERHE_TRANSMISSION_TYPE light_visibility = ERHE_TRANSMISSION_TYPE(ERHE_LIGHT_VISIBILITY(light_index, shadow_record)); \
-                acc_vec3  intensity        = acc_vec3(float(range_attenuation * spot_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_TRANSMISSION_TO_ACC(light_visibility); \
+                acc_vec3  intensity        = acc_vec3(float(range_attenuation * spot_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_LIGHT_TRANSMISSION_ACC(light_index, shadow_record); \
                 ERHE_DIRECT_LIGHT += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
             } \
         }
@@ -1533,8 +1561,7 @@ void main()
             float N_dot_L        = dot(N, L); \
             att_float range_attenuation = get_range_attenuation(light.radiance_and_range.w, length(point_to_light)); \
             if (ERHE_LIGHT_REACHES(N_dot_L) && (range_attenuation > att_float(0.0))) { \
-                ERHE_TRANSMISSION_TYPE light_visibility = ERHE_TRANSMISSION_TYPE(ERHE_POINT_LIGHT_VISIBILITY(shadow_record, light)); \
-                acc_vec3  intensity        = acc_vec3(float(range_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_TRANSMISSION_TO_ACC(light_visibility); \
+                acc_vec3  intensity        = acc_vec3(float(range_attenuation) * ERHE_ACCUMULATE_TERM(light.radiance_and_range.rgb)) * ERHE_POINT_LIGHT_TRANSMISSION_ACC(shadow_record, light); \
                 ERHE_DIRECT_LIGHT += intensity * acc_vec3(BXDF_CALL(L, point_to_light, 1.0)); \
             } \
         }
@@ -1551,85 +1578,101 @@ void main()
             } \
         }
 
-#  if defined(ERHE_LIGHT_SHADING_CLUSTERED)
-        // Directional lights reach every fragment: the light block's runtime
-        // counts (shadow-mapped prefix, then the rest of the type).
-        for (uint i = 0u; i < light_block.directional_shadow_count; ++i) {
-            ERHE_SHADE_DIRECTIONAL_SHADOWMAPPED(i, i)
-        }
-        for (uint i = light_block.directional_shadow_count; i < light_block.directional_light_count; ++i) {
-            ERHE_SHADE_DIRECTIONAL_NOT_SHADOWMAPPED(i)
-        }
+#  if ERHE_HAS_LIGHT_SHADING_CLUSTERED
+        if (ERHE_IS_LIGHT_SHADING_CLUSTERED) {
+            // Directional lights reach every fragment: the light block's runtime
+            // counts (shadow-mapped prefix, then the rest of the type).
+            for (uint i = 0u; i < light_block.directional_shadow_count; ++i) {
+                ERHE_SHADE_DIRECTIONAL_SHADOWMAPPED(i, i)
+            }
+            for (uint i = light_block.directional_shadow_count; i < light_block.directional_light_count; ++i) {
+                ERHE_SHADE_DIRECTIONAL_NOT_SHADOWMAPPED(i)
+            }
 
-        // Spot and point lights: the fragment's cluster list, ascending
-        // slots in four category runs (light_cluster.hpp).
-        {
-            uint cluster       = erhe_light_cluster_index(v_view_relative_position);
-            uint header        = erhe_light_cluster_header(cluster);
-            uint list_offset   = light_cluster.data[header];
-            uint counts_spot   = light_cluster.data[header + 1u];
-            uint counts_point  = light_cluster.data[header + 2u];
-            uint list_index    = 0u;
-            uint list_end      = counts_spot & 0xffffu;
-            // Shadow record index = slot less the unshadowed slots before it
-            // (erhe_light_shadow_record()), per category.
-            uint spot_record_base  = light_block.directional_light_count - light_block.directional_shadow_count;
-            uint point_record_base = spot_record_base + (light_block.spot_light_count - light_block.spot_shadow_count);
-            for (; list_index < list_end; ++list_index) {
-                uint slot = erhe_light_cluster_slot(list_offset, list_index);
-                ERHE_SHADE_SPOT_SHADOWMAPPED(slot, slot - spot_record_base)
+            // Spot and point lights: the fragment's cluster list, ascending
+            // slots in four category runs (light_cluster.hpp).
+            {
+                uint cluster       = erhe_light_cluster_index(v_view_relative_position);
+                uint header        = erhe_light_cluster_header(cluster);
+                uint list_offset   = light_cluster.data[header];
+                uint counts_spot   = light_cluster.data[header + 1u];
+                uint counts_point  = light_cluster.data[header + 2u];
+                uint list_index    = 0u;
+                uint list_end      = counts_spot & 0xffffu;
+                // Shadow record index = slot less the unshadowed slots before it
+                // (erhe_light_shadow_record()), per category.
+                uint spot_record_base  = light_block.directional_light_count - light_block.directional_shadow_count;
+                uint point_record_base = spot_record_base + (light_block.spot_light_count - light_block.spot_shadow_count);
+                for (; list_index < list_end; ++list_index) {
+                    uint slot = erhe_light_cluster_slot(list_offset, list_index);
+                    ERHE_SHADE_SPOT_SHADOWMAPPED(slot, slot - spot_record_base)
+                }
+                list_end += counts_spot >> 16u;
+                for (; list_index < list_end; ++list_index) {
+                    ERHE_SHADE_SPOT_NOT_SHADOWMAPPED(erhe_light_cluster_slot(list_offset, list_index))
+                }
+                list_end += counts_point & 0xffffu;
+                for (; list_index < list_end; ++list_index) {
+                    uint slot = erhe_light_cluster_slot(list_offset, list_index);
+                    ERHE_SHADE_POINT_SHADOWMAPPED(slot, slot - point_record_base)
+                }
+                list_end += counts_point >> 16u;
+                for (; list_index < list_end; ++list_index) {
+                    ERHE_SHADE_POINT_NOT_SHADOWMAPPED(erhe_light_cluster_slot(list_offset, list_index))
+                }
             }
-            list_end += counts_spot >> 16u;
-            for (; list_index < list_end; ++list_index) {
-                ERHE_SHADE_SPOT_NOT_SHADOWMAPPED(erhe_light_cluster_slot(list_offset, list_index))
-            }
-            list_end += counts_point & 0xffffu;
-            for (; list_index < list_end; ++list_index) {
-                uint slot = erhe_light_cluster_slot(list_offset, list_index);
-                ERHE_SHADE_POINT_SHADOWMAPPED(slot, slot - point_record_base)
-            }
-            list_end += counts_point >> 16u;
-            for (; list_index < list_end; ++list_index) {
-                ERHE_SHADE_POINT_NOT_SHADOWMAPPED(erhe_light_cluster_slot(list_offset, list_index))
-            }
-        }
-#  else
-        // Loop path: per category loops bounded by the light count axes,
-        // over consecutive slots (doc/erhe/shader_variants.md "Light array
-        // layout invariant").
-        uint light_offset = 0u;
-        for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED); ++i) {
-            ERHE_SHADE_DIRECTIONAL_SHADOWMAPPED(light_offset + i, i)
-        }
-        light_offset += uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED);
-        for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED); ++i) {
-            ERHE_SHADE_DIRECTIONAL_NOT_SHADOWMAPPED(light_offset + i)
-        }
-        light_offset += uint(ERHE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED);
-        for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED); ++i) {
-            ERHE_SHADE_SPOT_SHADOWMAPPED(light_offset + i, uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED) + i)
-        }
-        light_offset += uint(ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED);
-        for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED); ++i) {
-            ERHE_SHADE_SPOT_NOT_SHADOWMAPPED(light_offset + i)
-        }
-        light_offset += uint(ERHE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED);
-        for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED); ++i) {
-            ERHE_SHADE_POINT_SHADOWMAPPED(light_offset + i, uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED) + i)
-        }
-        light_offset += uint(ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED);
-        for (uint i = 0u; i < uint(ERHE_LIGHT_COUNT_POINT_NOT_SHADOWMAPPED); ++i) {
-            ERHE_SHADE_POINT_NOT_SHADOWMAPPED(light_offset + i)
         }
 #  endif
+        // Loop path: per category loops bounded by the light count axes,
+        // over consecutive slots (doc/erhe/shader_variants.md "Light array
+        // layout invariant"); a clustered variant's counts are 0, so it has
+        // none of them.
+        if (!ERHE_IS_LIGHT_SHADING_CLUSTERED) {
+            uint light_offset = 0u;
+#  if ERHE_HAS_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED
+            for (uint i = 0u; i < uint(ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED); ++i) {
+                ERHE_SHADE_DIRECTIONAL_SHADOWMAPPED(light_offset + i, i)
+            }
+            light_offset += uint(ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED);
+#  endif
+#  if ERHE_HAS_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED
+            for (uint i = 0u; i < uint(ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED); ++i) {
+                ERHE_SHADE_DIRECTIONAL_NOT_SHADOWMAPPED(light_offset + i)
+            }
+            light_offset += uint(ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED);
+#  endif
+#  if ERHE_HAS_LIGHT_COUNT_SPOT_SHADOWMAPPED
+            for (uint i = 0u; i < uint(ERHE_VALUE_LIGHT_COUNT_SPOT_SHADOWMAPPED); ++i) {
+                ERHE_SHADE_SPOT_SHADOWMAPPED(light_offset + i, uint(ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED) + i)
+            }
+            light_offset += uint(ERHE_VALUE_LIGHT_COUNT_SPOT_SHADOWMAPPED);
+#  endif
+#  if ERHE_HAS_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED
+            for (uint i = 0u; i < uint(ERHE_VALUE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED); ++i) {
+                ERHE_SHADE_SPOT_NOT_SHADOWMAPPED(light_offset + i)
+            }
+            light_offset += uint(ERHE_VALUE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED);
+#  endif
+#  if ERHE_HAS_LIGHT_COUNT_POINT_SHADOWMAPPED
+            for (uint i = 0u; i < uint(ERHE_VALUE_LIGHT_COUNT_POINT_SHADOWMAPPED); ++i) {
+                ERHE_SHADE_POINT_SHADOWMAPPED(light_offset + i, uint(ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_VALUE_LIGHT_COUNT_SPOT_SHADOWMAPPED) + i)
+            }
+            light_offset += uint(ERHE_VALUE_LIGHT_COUNT_POINT_SHADOWMAPPED);
+#  endif
+#  if ERHE_HAS_LIGHT_COUNT_POINT_NOT_SHADOWMAPPED
+            for (uint i = 0u; i < uint(ERHE_VALUE_LIGHT_COUNT_POINT_NOT_SHADOWMAPPED); ++i) {
+                ERHE_SHADE_POINT_NOT_SHADOWMAPPED(light_offset + i)
+            }
+#  endif
+        }
 #  undef ERHE_SHADE_DIRECTIONAL_SHADOWMAPPED
 #  undef ERHE_SHADE_DIRECTIONAL_NOT_SHADOWMAPPED
 #  undef ERHE_SHADE_SPOT_SHADOWMAPPED
 #  undef ERHE_SHADE_SPOT_NOT_SHADOWMAPPED
 #  undef ERHE_SHADE_POINT_SHADOWMAPPED
 #  undef ERHE_SHADE_POINT_NOT_SHADOWMAPPED
-#  undef ERHE_LIGHT_VISIBILITY
-#  undef ERHE_POINT_LIGHT_VISIBILITY
+#  undef ERHE_LIGHT_TRANSMISSION_ACC
+#  undef ERHE_POINT_LIGHT_TRANSMISSION_ACC
 #  undef ERHE_SHADOW_RECORD_COUNT
 #  undef ERHE_LIGHT_REACHES
 #  if defined(ERHE_USE_OCCLUSION_TEXTURE)
@@ -1711,30 +1754,30 @@ void main()
         // First light is used as the L direction for V/L/H dot-product
         // visualizations and for the shadow-map texel pattern. Skipped
         // when no light is configured.
-#  if defined(ERHE_LIGHT_SHADING_CLUSTERED)
         vec3 L_dbg = vec3(0.0, 1.0, 0.0);
-        if ((light_block.directional_light_count + light_block.spot_light_count + light_block.point_light_count) > 0u) {
+#  if ERHE_HAS_LIGHT_SHADING_CLUSTERED
+        if (ERHE_IS_LIGHT_SHADING_CLUSTERED && ((light_block.directional_light_count + light_block.spot_light_count + light_block.point_light_count) > 0u)) {
             Light light_0 = light_array.lights[0];
             vec3  point_to_light_0 = (light_block.directional_light_count > 0u)
                 ? light_0.direction_and_outer_spot_cos.xyz
                 : (light_0.position_and_inner_spot_cos.xyz - v_position.xyz);
             L_dbg = normalize(point_to_light_0);
         }
-#  elif ((ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + \
-        ERHE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED + \
-        ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED + \
-        ERHE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED + \
-        ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED + \
-        ERHE_LIGHT_COUNT_POINT_NOT_SHADOWMAPPED) > 0)
-        Light light_0 = light_array.lights[0];
-#    if ((ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED) > 0)
-        vec3  point_to_light_0 = light_0.direction_and_outer_spot_cos.xyz;
-#    else
-        vec3  point_to_light_0 = light_0.position_and_inner_spot_cos.xyz - v_position.xyz;
-#    endif
-        vec3  L_dbg = normalize(point_to_light_0);
-#  else
-        vec3  L_dbg = vec3(0.0, 1.0, 0.0);
+#  endif
+#  if ERHE_HAS_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED || ERHE_HAS_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED || \
+      ERHE_HAS_LIGHT_COUNT_SPOT_SHADOWMAPPED        || ERHE_HAS_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED        || \
+      ERHE_HAS_LIGHT_COUNT_POINT_SHADOWMAPPED       || ERHE_HAS_LIGHT_COUNT_POINT_NOT_SHADOWMAPPED
+        const int dbg_directional_count = ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED;
+        const int dbg_light_count       = dbg_directional_count +
+            ERHE_VALUE_LIGHT_COUNT_SPOT_SHADOWMAPPED  + ERHE_VALUE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED +
+            ERHE_VALUE_LIGHT_COUNT_POINT_SHADOWMAPPED + ERHE_VALUE_LIGHT_COUNT_POINT_NOT_SHADOWMAPPED;
+        if (!ERHE_IS_LIGHT_SHADING_CLUSTERED && (dbg_light_count > 0)) {
+            Light light_0 = light_array.lights[0];
+            vec3  point_to_light_0 = (dbg_directional_count > 0)
+                ? light_0.direction_and_outer_spot_cos.xyz
+                : (light_0.position_and_inner_spot_cos.xyz - v_position.xyz);
+            L_dbg = normalize(point_to_light_0);
+        }
 #  endif
 
         mat3 TBN   = mat3(T, B, N);
@@ -1797,10 +1840,11 @@ void main()
         // The DDGI term on its own, so leaks / seams / probe artifacts are
         // visible without the direct light on top. Falls back to the flat
         // ambient (i.e. a constant) when no probe volume is active.
-#    if defined(ERHE_USE_DDGI)
-        out_color.rgb = ddgi_sample_irradiance(v_position.xyz, N, V);
-#    else
         out_color.rgb = light_block.ambient_light.rgb;
+#    if ERHE_HAS_USE_DDGI
+        if (ERHE_IS_USE_DDGI) {
+            out_color.rgb = ddgi_sample_irradiance(v_position.xyz, N, V);
+        }
 #    endif
 #  elif ERHE_SHADER_DEBUG == 9 // base_color_texture
 #    ifdef ERHE_USE_BASE_COLOR_TEXTURE
@@ -1891,45 +1935,44 @@ void main()
             uint  dbg_light_index = light_block.shadow_debug_light_index;
             // With the shadow tint maps: times the transmittance of the tint
             // casters in front of the receiver, a color.
-#    if defined(ERHE_USE_SHADOW_TINT)
             vec3  dbg_visibility  = vec3(1.0);
-#    else
-            float dbg_visibility  = 1.0;
-#    endif
-#    if defined(ERHE_LIGHT_SHADING_CLUSTERED)
-            // The light block's runtime counts give the same category ranges.
-            const uint dbg_spot_shadowed_begin  = light_block.directional_light_count;
-            const uint dbg_point_shadowed_begin = dbg_spot_shadowed_begin + light_block.spot_light_count;
-            if (dbg_light_index < light_block.directional_shadow_count) {
-                dbg_visibility = ERHE_SAMPLE_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
-            }
-            if ((dbg_light_index >= dbg_spot_shadowed_begin) && (dbg_light_index < (dbg_spot_shadowed_begin + light_block.spot_shadow_count))) {
-                dbg_visibility = ERHE_SAMPLE_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
-            }
-            if ((dbg_light_index >= dbg_point_shadowed_begin) && (dbg_light_index < (dbg_point_shadowed_begin + light_block.point_shadow_count))) {
-                Light_shadowed dbg_light = light_shadowed_array.lights[erhe_light_shadow_record(dbg_light_index)];
-                dbg_visibility = ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(erhe_light_shadow_record(dbg_light_index), dbg_light);
-            }
-#    else
-            const uint dbg_spot_shadowed_begin  = uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED);
-            const uint dbg_point_shadowed_begin = dbg_spot_shadowed_begin + uint(ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED + ERHE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED);
-#    if ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED > 0
-            if (dbg_light_index < uint(ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED)) {
-                dbg_visibility = ERHE_SAMPLE_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
+#    if ERHE_HAS_LIGHT_SHADING_CLUSTERED
+            if (ERHE_IS_LIGHT_SHADING_CLUSTERED) {
+                // The light block's runtime counts give the same category ranges.
+                const uint dbg_spot_shadowed_begin  = light_block.directional_light_count;
+                const uint dbg_point_shadowed_begin = dbg_spot_shadowed_begin + light_block.spot_light_count;
+                if (dbg_light_index < light_block.directional_shadow_count) {
+                    dbg_visibility = ERHE_DEBUG_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
+                }
+                if ((dbg_light_index >= dbg_spot_shadowed_begin) && (dbg_light_index < (dbg_spot_shadowed_begin + light_block.spot_shadow_count))) {
+                    dbg_visibility = ERHE_DEBUG_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
+                }
+                if ((dbg_light_index >= dbg_point_shadowed_begin) && (dbg_light_index < (dbg_point_shadowed_begin + light_block.point_shadow_count))) {
+                    Light_shadowed dbg_light = light_shadowed_array.lights[erhe_light_shadow_record(dbg_light_index)];
+                    dbg_visibility = ERHE_DEBUG_POINT_LIGHT_TRANSMISSION(erhe_light_shadow_record(dbg_light_index), dbg_light);
+                }
             }
 #    endif
-#    if ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED > 0
-            if ((dbg_light_index >= dbg_spot_shadowed_begin) && (dbg_light_index < (dbg_spot_shadowed_begin + uint(ERHE_LIGHT_COUNT_SPOT_SHADOWMAPPED)))) {
-                dbg_visibility = ERHE_SAMPLE_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
+            if (!ERHE_IS_LIGHT_SHADING_CLUSTERED) {
+                const uint dbg_spot_shadowed_begin  = uint(ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED + ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED);
+                const uint dbg_point_shadowed_begin = dbg_spot_shadowed_begin + uint(ERHE_VALUE_LIGHT_COUNT_SPOT_SHADOWMAPPED + ERHE_VALUE_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED);
+#    if ERHE_HAS_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED
+                if (dbg_light_index < uint(ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED)) {
+                    dbg_visibility = ERHE_DEBUG_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
+                }
+#    endif
+#    if ERHE_HAS_LIGHT_COUNT_SPOT_SHADOWMAPPED
+                if ((dbg_light_index >= dbg_spot_shadowed_begin) && (dbg_light_index < (dbg_spot_shadowed_begin + uint(ERHE_VALUE_LIGHT_COUNT_SPOT_SHADOWMAPPED)))) {
+                    dbg_visibility = ERHE_DEBUG_LIGHT_TRANSMISSION(dbg_light_index, erhe_light_shadow_record(dbg_light_index));
+                }
+#    endif
+#    if ERHE_HAS_LIGHT_COUNT_POINT_SHADOWMAPPED
+                if ((dbg_light_index >= dbg_point_shadowed_begin) && (dbg_light_index < (dbg_point_shadowed_begin + uint(ERHE_VALUE_LIGHT_COUNT_POINT_SHADOWMAPPED)))) {
+                    Light_shadowed dbg_light = light_shadowed_array.lights[erhe_light_shadow_record(dbg_light_index)];
+                    dbg_visibility = ERHE_DEBUG_POINT_LIGHT_TRANSMISSION(erhe_light_shadow_record(dbg_light_index), dbg_light);
+                }
+#    endif
             }
-#    endif
-#    if ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED > 0
-            if ((dbg_light_index >= dbg_point_shadowed_begin) && (dbg_light_index < (dbg_point_shadowed_begin + uint(ERHE_LIGHT_COUNT_POINT_SHADOWMAPPED)))) {
-                Light_shadowed dbg_light = light_shadowed_array.lights[erhe_light_shadow_record(dbg_light_index)];
-                dbg_visibility = ERHE_SAMPLE_POINT_LIGHT_TRANSMISSION(erhe_light_shadow_record(dbg_light_index), dbg_light);
-            }
-#    endif
-#    endif
             out_color.rgb = vec3(dbg_visibility);
         }
 #  elif ERHE_SHADER_DEBUG == 31 // vdotn_dim
@@ -2094,25 +2137,28 @@ void main()
     }
 #endif
 
-#if defined(ERHE_SOLID_WIREFRAME) && defined(ERHE_ATTRIBUTE_a_custom_4)
+#if defined(ERHE_HAS_SOLID_WIREFRAME_VARYINGS)
     {
         // Solid wireframe overlaid on the (lit or debug) fill color. Because
         // this fragment IS the fill fragment, the wireframe shares the fill's
         // exact depth and cannot z-fight. The distance in pixels to each triangle
         // edge comes from the barycentric coords; the line is solid with a one
         // pixel ramp at its border, and fades below a width of one pixel. Fan
-        // diagonals (cleared mask bits) draw none.
+        // diagonals (cleared mask bits) draw none. The derivatives are taken
+        // ahead of the axis branch (design D6.2).
         vec3  bary_dx    = dFdx(v_bary);
         vec3  bary_dy    = dFdy(v_bary);
-        vec3  gradient   = sqrt((bary_dx * bary_dx) + (bary_dy * bary_dy));
-        vec3  distances  = v_bary / max(gradient, vec3(1e-9));
-        vec3  coverage   = clamp(vec3((0.5 * max(v_wire_width, 1.0)) + 0.5) - distances, vec3(0.0), vec3(1.0));
-        if ((v_edge_mask & 0x1u) == 0u) { coverage.x = 0.0; }
-        if ((v_edge_mask & 0x2u) == 0u) { coverage.y = 0.0; }
-        if ((v_edge_mask & 0x4u) == 0u) { coverage.z = 0.0; }
-        float wire       = max(max(coverage.x, coverage.y), coverage.z);
-        float wire_alpha = wire * clamp(v_wire_width, 0.0, 1.0) * v_wire_color.a;
-        out_color.rgb    = mix(out_color.rgb, srgb_to_linear(v_wire_color.rgb), wire_alpha);
+        if (ERHE_IS_SOLID_WIREFRAME) {
+            vec3  gradient   = sqrt((bary_dx * bary_dx) + (bary_dy * bary_dy));
+            vec3  distances  = v_bary / max(gradient, vec3(1e-9));
+            vec3  coverage   = clamp(vec3((0.5 * max(v_wire_width, 1.0)) + 0.5) - distances, vec3(0.0), vec3(1.0));
+            if ((v_edge_mask & 0x1u) == 0u) { coverage.x = 0.0; }
+            if ((v_edge_mask & 0x2u) == 0u) { coverage.y = 0.0; }
+            if ((v_edge_mask & 0x4u) == 0u) { coverage.z = 0.0; }
+            float wire       = max(max(coverage.x, coverage.y), coverage.z);
+            float wire_alpha = wire * clamp(v_wire_width, 0.0, 1.0) * v_wire_color.a;
+            out_color.rgb    = mix(out_color.rgb, srgb_to_linear(v_wire_color.rgb), wire_alpha);
+        }
     }
 #endif
 

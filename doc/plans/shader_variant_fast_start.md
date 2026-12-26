@@ -292,11 +292,9 @@ compiles synchronously on the frame that needs it and stalls that frame.
   shader object creation, pipeline creation and the rest of init, per S1
   backend; the breakdown is recorded here and repeated after each change
   this work makes (M4).
-- R30. The first R22 breakdown sets a numeric cold start target per S1
-  backend, recorded here; the work is done when R21 meets it.
-  Provisional target until the user rules on it (implementation step 4):
-  cold start on `generic_then_specialized` within 1.5 times the warm
-  start on `specialized_only`, per backend and scene.
+- R30. No numeric cold start target (user ruling 2026-12-26): the final
+  pass reports the R21 table against the step 3 baseline, and the user
+  judges the gains.
 - R23. The startup builds run in parallel on the foreground executor
   during init, on every path of R15: the SPIR-V compiles of the prewarm
   and of the startup programs (S4), the shader objects and the pipelines.
@@ -514,16 +512,16 @@ the format (R2's varying rule).
 
 | axis | group | class | reason |
 |---|---|---|---|
-| light counts (6) | environment | run-time | loop bounds from the light block counts (D4.7); the clustered path is their run-time form |
-| `LIGHT_SHADING_CLUSTERED` | environment | run-time | the cluster buffers are declared in every variant |
-| `SHADOW_FILTER` | environment | run-time | tap pattern code over samplers of the layout |
-| `SHADOW_BIAS` | environment | run-time | normal offset drops `v_position_rounding`; the generic shader keeps it |
-| `SHADOW_TECHNIQUE` | environment | run-time | receiver side reads samplers of the layout; the caster side is the pass kind |
+| light counts (6) | environment | run-time | loop bounds from the light block counts (D4.7) |
+| `LIGHT_SHADING_CLUSTERED` | environment | compile-time | the cluster buffers are declared in every variant; step 14 keeps it in the key with the three shadow axes below: their run-time forms multiply the generic shader's light and shadow code, and its pipeline builds took seconds ("M1 part two, environment group") |
+| `SHADOW_FILTER` | environment | compile-time | tap pattern code over samplers of the layout; kept in the key by step 14 (see `LIGHT_SHADING_CLUSTERED`) |
+| `SHADOW_BIAS` | environment | compile-time | normal offset drops `v_position_rounding`; kept in the key by step 14 (see `LIGHT_SHADING_CLUSTERED`) |
+| `SHADOW_TECHNIQUE` | environment | compile-time | receiver side reads samplers of the layout; the caster side is the pass kind; kept in the key by step 14 (see `LIGHT_SHADING_CLUSTERED`) |
 | `SHADOW_DEPTH_BITS` | environment | run-time | a constant of the bias math |
 | `USE_SHADOW_TINT` | environment | run-time | the tint samplers are in the layout |
 | `USE_DDGI` | environment | run-time | the DDGI samplers are in the layout |
 | `USE_LIGHTMAP` | environment | run-time | atlas sampler in the layout; its varyings follow the `texcoord_2` attribute |
-| `SOLID_WIREFRAME` | environment | run-time | its varyings follow the `a_custom_4` attribute |
+| `SOLID_WIREFRAME` | environment | compile-time | its varyings read `a_custom_4`, which no key axis named: run-time, its generic key shared one shader between the fill and the expanded fill formats and the wireframe draws lost their edges (step 14: 3221 pixels above 4/256, largest 222). The new compile-time `USE_WIREFRAME_STREAM` names the attribute; only the solid wireframe passes draw that format, so the axis removes no generic key |
 | `BXDF_MODEL` | material model | run-time | a dispatch among functions; `FP16_PATHS` (compile-time, lit keys only) still splits unlit from lit where fp16 paths are on |
 | `MATERIAL_BLENDING_MODE` | material model | run-time in the color pass | output policy and discard are code; it selects the `*_ALPHA_TEST` pass gates (ID, PVS, depth-only: the varying set) and `early_fragment_tests` of the overdraw variants, so the alpha-tested class stays compile-time there |
 | `USE_CIRCULAR_BRUSHED_METAL`, its texgen mode | material model | run-time | reads the tangent frame varyings, which the varying axes carry |
@@ -549,3 +547,58 @@ material model (164), mesh (74), material textures (2), material surface
 (0); implementation steps 14 - 18 in that order. No group is struck:
 material surface removes no key in either scene, but material edits
 (detail blend, layer materials, macro variation) change its axes (R10).
+
+### M1 part two, environment group (implementation step 14)
+
+The setup and command lines of step 3, adding `--path` and, for the generic
+key counts, `--key-census --path generic_only`. Run-time: the six light
+counts, `SHADOW_DEPTH_BITS`, `USE_SHADOW_TINT`, `USE_DDGI` and
+`USE_LIGHTMAP`. Kept compile-time by the measurements below:
+`LIGHT_SHADING_CLUSTERED`, `SHADOW_FILTER`, `SHADOW_TECHNIQUE`,
+`SHADOW_BIAS` and `SOLID_WIREFRAME` (M1 classification above,
+doc/erhe/shader_variants.md "Axis classes"). The new compile-time axis
+`USE_WIREFRAME_STREAM`, and `bucket_primitives()` deriving a key against
+the format it draws with, split 4 default scene keys that had shared a
+variant across the fill and the expanded fill formats: 281 specialized keys
+where step 3 counted 277.
+
+| scene | specialized keys | generic keys (startup) |
+|---|---|---|
+| default | 281 | 135 |
+| Bistro | 20 | 19 |
+
+| scene | case | path | start s | drain s | render pipelines ms (count) | GPU ms viewport / shadows at rest |
+|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 2.26 (2.25-2.33) | 2.30 (2.30-2.40) | 412 (25) | 0.885 / 0.355 |
+| default | cold | generic_then_specialized | 2.07 (2.04-2.09) | 5.05 (4.91-5.17) | 428 (26) | 0.872 / 0.337 |
+| default | warm | specialized_only | 0.94 (0.93-0.96) | 1.00 (0.99-1.00) | 16 (25) | 0.721 / 0.258 |
+| default | warm | generic_then_specialized | 0.94 (0.93-0.95) | 1.12 (1.11-1.13) | 21 (30) | 0.723 / 0.234 |
+| default | warm | generic_only | 0.95 (0.93-0.95) | 1.00 (1.00-1.00) | 20 (25) | 0.749 / 0.282 |
+| Bistro | cold | specialized_only | 4.32 (4.29-4.47) | 4.31 (4.27-4.46) | 1026 (29) | 0.697 / 2.019 |
+| Bistro | cold | generic_then_specialized | 5.05 (4.94-5.09) | 5.79 (5.70-5.84) | 2846 (40) | 0.726 / 1.802 |
+| Bistro | warm | specialized_only | 2.47 (2.44-2.52) | 2.46 (2.43-2.51) | 38 (29) | 0.686 / 1.482 |
+| Bistro | warm | generic_then_specialized | 2.49 (2.45-2.51) | 2.51 (2.47-2.54) | 81 (40) | 0.680 / 1.483 |
+| Bistro | warm | generic_only | 2.49 (2.46-2.62) | 2.48 (2.45-2.61) | 40 (29) | 0.760 / 1.486 |
+
+- Images (`shader_variant_verify.py --only-images`, Debug, validation on):
+  147 of 147 checks; every render identical but `ddgi` (largest
+  difference 1); every value of the 10 run-time axes drawn.
+- R18: on `generic_then_specialized` the longest main loop tick between the
+  start and the drain is 3.2 - 4.0 ms cold and 1.5 - 2.2 ms warm (default),
+  3.0 - 3.3 ms cold (Bistro), against a rest median of 1.3 - 1.5 ms (the
+  bench JSON's `after_start`).
+- R19: `generic_only` at rest, the viewport's GPU time is 4 % (default) and
+  11 % (Bistro) above `specialized_only`, the shadow passes' within the
+  spread; the longest tick at rest is within 1 ms of `specialized_only`.
+- The generic shader's pipeline builds decided the four axes kept in the
+  key: with every environment axis run-time, Bistro's cold start was 16.4 s
+  (one run), its first draw 13 s, its pipelines 14.0 s. One run each with
+  one axis literal in the generic shader: `LIGHT_SHADING_CLUSTERED` 6.4 s of
+  pipelines, `SHADOW_TECHNIQUE` 6.9 s, `SHADOW_FILTER` 7.6 s,
+  `USE_SHADOW_TINT` 8.8 s, `SHADOW_BIAS` 11.1 s; the first four but the
+  tint 2.6 s (start 4.74 s), all five 2.4 s (start 4.61 s). The four kept
+  in the key remove no startup key in either scene; the tint removes 96
+  default scene keys.
+- With the shadow filter, technique and bias run-time, the terrain render
+  differed in one pixel by 5/256 (12 pixels by 1 - 2) on shadow tie pixels
+  along terrain creases; with them literal it was identical.

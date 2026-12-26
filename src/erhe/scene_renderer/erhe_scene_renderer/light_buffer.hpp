@@ -156,6 +156,12 @@ public:
     std::size_t  cluster_slices;                     // vec4 (scale, bias, near, 0)
     std::size_t  cluster_counts;                     // uvec4 (tiles x, tiles y, slices, 0)
 
+    // The pass's Environment_axis_words (doc/erhe/shader_variants.md "Environment words").
+    std::size_t  variant_axes_0;                     // uint
+    std::size_t  variant_axes_1;                     // uint
+    std::size_t  variant_force_enable;               // uint
+    std::size_t  variant_force_disable;              // uint
+
     Light_struct              light;
     Light_shadowed_struct     shadowed;
     Light_shadow_world_struct shadow_world;
@@ -659,7 +665,8 @@ public:
         uint32_t                 lightmap_flags = 0u, // bit 0: bicubic lightmap sampling
         const Ddgi_parameters*   ddgi            = nullptr,
         uint32_t                 shadow_debug_light_index = 0u, // light slot Shader_debug::shadow_visibility shows
-        float                    shader_debug_range = 1.0f    // Base_render_parameters::shader_debug_range
+        float                    shader_debug_range = 1.0f,   // Base_render_parameters::shader_debug_range
+        const Environment_axis_words& environment_axis_words = Environment_axis_words{} // zero: the pass draws no run-time environment axis
     ) -> Light_buffer_ranges;
 
     // Bind the DDGI probe atlases (or the 1x1 black fallbacks when null) to

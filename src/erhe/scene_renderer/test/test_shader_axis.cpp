@@ -1,5 +1,5 @@
 // The axis table, the generic key and the packing of run-time axes (doc/erhe/shader_variants.md "Axis classes").
-// Every axis of the lists is compile_time; the run-time forms are tested with a classification made here.
+// The lists' classification is tested as declared; the general forms are tested with classifications made here.
 
 #include "erhe_scene_renderer/shader_key.hpp"
 
@@ -25,6 +25,7 @@ using erhe::dataformat::Vertex_stream;
 using erhe::primitive::Bxdf_model;
 using erhe::primitive::Material;
 using erhe::primitive::Material_blending_mode;
+using erhe::scene_renderer::Environment_axis_words;
 using erhe::scene_renderer::Shader_axis_class;
 using erhe::scene_renderer::Shader_axis_info;
 using erhe::scene_renderer::Shader_axis_table;
@@ -40,7 +41,10 @@ using erhe::scene_renderer::Vertex_space;
 using erhe::scene_renderer::c_shader_axis_table;
 using erhe::scene_renderer::c_shader_bool_axis_declarations;
 using erhe::scene_renderer::c_shader_int_axis_declarations;
+using erhe::scene_renderer::Shader_bool_mask;
+using erhe::scene_renderer::make_environment_axis_words;
 using erhe::scene_renderer::make_generic_key;
+using erhe::scene_renderer::make_shader_bool_mask;
 using erhe::scene_renderer::make_shader_axis_table;
 using erhe::scene_renderer::pack_environment_axes;
 using erhe::scene_renderer::pack_primitive_axes;
@@ -50,10 +54,30 @@ using erhe::scene_renderer::shader_int_axis_count;
 using erhe::scene_renderer::unpack_environment_axes;
 using erhe::scene_renderer::unpack_primitive_axes;
 
+// The lists with every axis compile_time.
+[[nodiscard]] auto make_compile_time_declarations() -> std::pair<Shader_bool_axis_declarations, Shader_int_axis_declarations>
+{
+    std::pair<Shader_bool_axis_declarations, Shader_int_axis_declarations> declarations{c_shader_bool_axis_declarations, c_shader_int_axis_declarations};
+    for (erhe::scene_renderer::Shader_axis_declaration& declaration : declarations.first) {
+        declaration.axis_class = Shader_axis_class::compile_time;
+    }
+    for (erhe::scene_renderer::Shader_axis_declaration& declaration : declarations.second) {
+        declaration.axis_class = Shader_axis_class::compile_time;
+    }
+    return declarations;
+}
+
+[[nodiscard]] auto make_compile_time_table() -> Shader_axis_table
+{
+    const std::pair<Shader_bool_axis_declarations, Shader_int_axis_declarations> declarations = make_compile_time_declarations();
+    return make_shader_axis_table(declarations.first, declarations.second);
+}
+
 [[nodiscard]] auto make_test_table() -> Shader_axis_table
 {
-    Shader_bool_axis_declarations bools = c_shader_bool_axis_declarations;
-    Shader_int_axis_declarations  ints  = c_shader_int_axis_declarations;
+    std::pair<Shader_bool_axis_declarations, Shader_int_axis_declarations> declarations = make_compile_time_declarations();
+    Shader_bool_axis_declarations& bools = declarations.first;
+    Shader_int_axis_declarations&  ints  = declarations.second;
     const auto primitive_bool = [&bools](const Shader_bool axis) { bools[static_cast<std::size_t>(axis)].axis_class = Shader_axis_class::primitive; };
     const auto primitive_int  = [&ints] (const Shader_int  axis) { ints [static_cast<std::size_t>(axis)].axis_class = Shader_axis_class::primitive; };
     primitive_bool(Shader_bool::USE_BASE_COLOR_TEXTURE);
@@ -164,11 +188,12 @@ TEST(Shader_axis, run_time_axes_get_disjoint_bits)
 
 TEST(Shader_axis, generic_key_of_compile_time_axes_differs_in_generic_alone)
 {
-    const Vertex_format format = make_format();
+    const Vertex_format     format = make_format();
+    const Shader_axis_table table  = make_compile_time_table();
     for (const Shader_key& key : make_keys(format)) {
         Shader_key expected = key;
         expected.set(Shader_bool::GENERIC, true);
-        const Shader_key generic = make_generic_key(key, &format);
+        const Shader_key generic = make_generic_key(key, &format, table);
         EXPECT_EQ(generic, expected) << key.describe();
         EXPECT_NE(generic.get_hash(), key.get_hash());
     }
@@ -221,7 +246,7 @@ TEST(Shader_axis, run_time_blending_mode_keeps_the_alpha_tested_class_of_gated_p
     key.set(Shader_int::MATERIAL_BLENDING_MODE, static_cast<uint32_t>(Material_blending_mode::screen_door));
     key.blending_mode = Material_blending_mode::screen_door;
     EXPECT_FALSE(make_generic_key(key, &format, table).blending_mode.has_value());
-    EXPECT_EQ(make_generic_key(key, &format).blending_mode, key.blending_mode); // compile-time: kept
+    EXPECT_EQ(make_generic_key(key, &format, make_compile_time_table()).blending_mode, key.blending_mode); // compile-time: kept
     for (const Shader_bool pass : {Shader_bool::VARIANT_ID_RENDER, Shader_bool::VARIANT_PVS_DEPTH, Shader_bool::VARIANT_PVS_ID, Shader_bool::VARIANT_DEPTH_ONLY}) {
         Shader_key pass_key = key;
         pass_key.set(pass, true);
@@ -233,13 +258,14 @@ TEST(Shader_axis, run_time_blending_mode_keeps_the_alpha_tested_class_of_gated_p
 
 TEST(Shader_axis, packing_the_empty_run_time_set_gives_zero_words)
 {
-    const Vertex_format format = make_format();
+    const Vertex_format     format = make_format();
+    const Shader_axis_table table  = make_compile_time_table();
     for (const Shader_key& key : make_keys(format)) {
-        EXPECT_EQ(pack_primitive_axes(key),   Shader_axis_words{});
-        EXPECT_EQ(pack_environment_axes(key), Shader_axis_words{});
+        EXPECT_EQ(pack_primitive_axes(key, table),   Shader_axis_words{});
+        EXPECT_EQ(pack_environment_axes(key, table), Shader_axis_words{});
         Shader_key unpacked = key;
-        unpack_primitive_axes(Shader_axis_words{}, unpacked);
-        unpack_environment_axes(Shader_axis_words{}, unpacked);
+        unpack_primitive_axes(Shader_axis_words{}, unpacked, table);
+        unpack_environment_axes(Shader_axis_words{}, unpacked, table);
         EXPECT_EQ(unpacked, key);
     }
 }
@@ -301,4 +327,90 @@ TEST(Shader_axis, generic_forms_read_the_packed_words)
     EXPECT_EQ(find_define(defines, "ERHE_VALUE_LIGHT_COUNT_SPOT_SHADOWMAPPED"), "ERHE_RUNTIME_LIGHT_COUNT_SPOT_SHADOWMAPPED");
     // A compile-time axis of the generic shader is a literal.
     EXPECT_EQ(find_define(defines, "ERHE_IS_USE_SKINNING"),            "false");
+}
+
+TEST(Shader_axis, environment_axes_are_run_time)
+{
+    for (const Shader_bool axis : {Shader_bool::USE_DDGI, Shader_bool::USE_LIGHTMAP, Shader_bool::USE_SHADOW_TINT}) {
+        EXPECT_EQ(c_shader_axis_table.get(axis).axis_class, Shader_axis_class::environment) << static_cast<uint32_t>(axis);
+        EXPECT_EQ(c_shader_axis_table.get(axis).word, 0u);
+    }
+    for (const Shader_int axis : {
+        Shader_int::LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED, Shader_int::LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED,
+        Shader_int::LIGHT_COUNT_SPOT_SHADOWMAPPED,        Shader_int::LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED,
+        Shader_int::LIGHT_COUNT_POINT_SHADOWMAPPED,       Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED,
+        Shader_int::SHADOW_DEPTH_BITS
+    }) {
+        EXPECT_EQ(c_shader_axis_table.get(axis).axis_class, Shader_axis_class::environment) << static_cast<uint32_t>(axis);
+        EXPECT_EQ(c_shader_axis_table.get(axis).word, 0u);
+    }
+    // Kept compile_time by step 14's measurements (doc/erhe/shader_variants.md "Axis classes").
+    EXPECT_EQ(c_shader_axis_table.get(Shader_bool::SOLID_WIREFRAME).axis_class,         Shader_axis_class::compile_time);
+    EXPECT_EQ(c_shader_axis_table.get(Shader_bool::LIGHT_SHADING_CLUSTERED).axis_class, Shader_axis_class::compile_time);
+    EXPECT_EQ(c_shader_axis_table.get(Shader_int::SHADOW_FILTER).axis_class,            Shader_axis_class::compile_time);
+    EXPECT_EQ(c_shader_axis_table.get(Shader_int::SHADOW_BIAS).axis_class,              Shader_axis_class::compile_time);
+    EXPECT_EQ(c_shader_axis_table.get(Shader_int::SHADOW_TECHNIQUE).axis_class,         Shader_axis_class::compile_time);
+    // A key of every environment value round trips through the words of the real table.
+    Shader_key key{};
+    key.set(Shader_bool::USE_LIGHTMAP,    true);
+    key.set(Shader_bool::USE_SHADOW_TINT, true);
+    key.set(Shader_int::SHADOW_DEPTH_BITS, 24u);
+    key.set(Shader_int::LIGHT_COUNT_SPOT_SHADOWMAPPED, 2u); // a count: no packed bits
+    Shader_key unpacked{};
+    unpack_environment_axes(pack_environment_axes(key), unpacked);
+    Shader_key expected = key;
+    expected.set(Shader_int::LIGHT_COUNT_SPOT_SHADOWMAPPED, 0u);
+    EXPECT_EQ(unpacked, expected);
+    EXPECT_EQ(pack_primitive_axes(key), Shader_axis_words{});
+}
+
+TEST(Shader_axis, generic_key_of_a_color_key_clears_the_environment)
+{
+    const Vertex_format format = make_format();
+    Shader_key key{};
+    key.set(Shader_bool::USE_DDGI, true);
+    key.set(Shader_int::SHADOW_DEPTH_BITS, 16u);
+    key.set(Shader_int::LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED, 1u);
+    Shader_key other{};
+    other.set(Shader_bool::USE_SHADOW_TINT, true);
+    other.set(Shader_int::SHADOW_DEPTH_BITS, 32u);
+    other.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 3u);
+    EXPECT_EQ(make_generic_key(key, &format), make_generic_key(other, &format));
+    const std::vector<std::pair<std::string, std::string>> defines = make_generic_key(key, &format).get_defines();
+    EXPECT_EQ(find_define(defines, "ERHE_SHADOW_DEPTH_BITS"),         std::nullopt);
+    EXPECT_EQ(find_define(defines, "ERHE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED"), std::nullopt);
+    EXPECT_EQ(find_define(defines, "ERHE_HAS_SHADOW_DEPTH_BITS(value)"), "1");
+    EXPECT_EQ(find_define(defines, "ERHE_VALUE_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED"), "ERHE_RUNTIME_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED");
+    EXPECT_EQ(find_define(defines, "ERHE_IS_USE_DDGI"),               "((ERHE_ENVIRONMENT_AXES_0 & 1u) != 0u)");
+    EXPECT_EQ(find_define(defines, "ERHE_IS_SOLID_WIREFRAME"),        "false");
+}
+
+TEST(Shader_axis, environment_words_apply_the_force_masks)
+{
+    Shader_key environment{};
+    environment.set(Shader_bool::USE_DDGI, true);
+    environment.set(Shader_int::SHADOW_DEPTH_BITS, 16u);
+    const Shader_bool_mask force_enable  = make_shader_bool_mask(Shader_bool::USE_LIGHTMAP) | make_shader_bool_mask(Shader_bool::VARIANT_DEPTH_ONLY);
+    const Shader_bool_mask force_disable = make_shader_bool_mask(Shader_bool::USE_DDGI);
+    const Environment_axis_words words = make_environment_axis_words(environment, force_enable, force_disable);
+
+    Shader_key expected{};
+    expected.set(Shader_bool::USE_LIGHTMAP, true);
+    expected.set(Shader_int::SHADOW_DEPTH_BITS, 16u);
+    EXPECT_EQ(words.environment, pack_environment_axes(expected));
+    // No bool axis is primitive yet: the masks have no primitive bits.
+    EXPECT_EQ(words.force_enable,  0u);
+    EXPECT_EQ(words.force_disable, 0u);
+
+    // With a primitive classification the masks keep the primitive axes alone, at their bits.
+    const Shader_axis_table      table       = make_test_table();
+    const Environment_axis_words test_words  = make_environment_axis_words(
+        Shader_key{},
+        make_shader_bool_mask(Shader_bool::USE_NORMAL_TEXTURE) | make_shader_bool_mask(Shader_bool::USE_DDGI),
+        make_shader_bool_mask(Shader_bool::USE_BASE_COLOR_TEXTURE),
+        table
+    );
+    EXPECT_EQ(test_words.force_enable,  1u << table.get(Shader_bool::USE_NORMAL_TEXTURE).shift);
+    EXPECT_EQ(test_words.force_disable, 1u << table.get(Shader_bool::USE_BASE_COLOR_TEXTURE).shift);
+    EXPECT_EQ(test_words.environment[0], 1u << table.get(Shader_bool::USE_DDGI).shift);
 }

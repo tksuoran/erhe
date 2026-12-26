@@ -1467,7 +1467,8 @@ void bucket_primitives(
                 continue;
             }
 
-            const Vertex_input_entry& vertex_input_entry = mesh_memory.get_vertex_input(buffer_mesh->vertex_input_key);
+            // The format the bucket draws with: the cache builds the key's variant against it.
+            const Vertex_input_entry& vertex_input_entry = mesh_memory.get_vertex_input(bucket_vertex_input_key(*buffer_mesh, primitive_mode));
 
             Shader_key shader_key = environment_shader_key.derive(
                 material,

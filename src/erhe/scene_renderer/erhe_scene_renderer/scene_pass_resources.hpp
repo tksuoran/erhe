@@ -178,16 +178,18 @@ public:
         Material_set*                                    material_source{nullptr};
     };
 
+    // environment_axis_words: of the environment the pass's draws are keyed with (make_environment_axis_words()).
     auto begin_pass(
         const Base_render_parameters&     base,
         const glm::uvec4&                 debug_joint_indices,
         const std::span<const glm::vec4>& debug_joint_colors,
-        const erhe::scene::Node*          debug_target_joint
+        const erhe::scene::Node*          debug_target_joint,
+        const Environment_axis_words&     environment_axis_words
     ) -> Pass_state;
     void end_pass(Pass_state& state, erhe::graphics::Render_command_encoder& render_encoder);
 
     // The light buffer of a pass with its shadow, lightmap and probe volume textures (fallbacks for what it lacks).
-    [[nodiscard]] auto update_and_bind_lights(const Base_render_parameters& base) -> Light_buffer_ranges;
+    [[nodiscard]] auto update_and_bind_lights(const Base_render_parameters& base, const Environment_axis_words& environment_axis_words) -> Light_buffer_ranges;
 
     // The buffers, for the parts of a pass that are not the prologue: filling
     // per-primitive ranges, binding the per-light control buffer, and the

@@ -378,6 +378,8 @@ public:
     float                                navigation_mesh_depth_bias{Debug_visualizations_settings{}.navigation_mesh_depth_bias};
     // The kept span tops (Debug_visualizations_settings::navigation_span_tops).
     bool                                 navigation_span_tops{false};
+    // The solid wireframe style over the polygon fill, as the viewports' Visual Style "Solid Wireframe".
+    bool                                 solid_wireframe{false};
     // Draw-list objects whose LOD levels in the rendered frame are captured (empty: none).
     std::vector<erhe::scene_renderer::Draw_list_object_id> lod_capture_objects;
 };

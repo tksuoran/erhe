@@ -10,8 +10,8 @@
 //   - ERHE_USE_SKINNING => the joint attributes are present,
 //   - ERHE_WORLD_SPACE_VERTICES => not ERHE_USE_SKINNING (the primitive's
 //     world_from_node is the identity),
-//   - ERHE_LIGHT_COUNT_*_* being a compile-time integer literal so the
-//     light loops unroll or vanish,
+//   - ERHE_VALUE_LIGHT_COUNT_*_* being a compile-time integer literal in a
+//     specialized variant so the light loops unroll or vanish,
 //   - ERHE_BXDF_MODEL being a compile-time integer literal mapped from
 //     erhe::primitive::Bxdf_model.
 //
@@ -19,6 +19,20 @@
 // error in standard.frag / standard.vert, it means a code path is
 // compiling them without going through Shader_variant_cache -- fix the
 // call site, do not reintroduce fallback macros.
+
+// The words a generic shader reads its run-time environment axes from
+// (doc/erhe/shader_variants.md "Environment words"); a light count reads the
+// light block's own counts (design D5.4).
+#if defined(ERHE_GENERIC)
+#  define ERHE_ENVIRONMENT_AXES_0 light_block.variant_axes_0
+#  define ERHE_ENVIRONMENT_AXES_1 light_block.variant_axes_1
+#  define ERHE_RUNTIME_LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED     int(light_block.directional_shadow_count)
+#  define ERHE_RUNTIME_LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED int(light_block.directional_light_count - light_block.directional_shadow_count)
+#  define ERHE_RUNTIME_LIGHT_COUNT_SPOT_SHADOWMAPPED            int(light_block.spot_shadow_count)
+#  define ERHE_RUNTIME_LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED        int(light_block.spot_light_count - light_block.spot_shadow_count)
+#  define ERHE_RUNTIME_LIGHT_COUNT_POINT_SHADOWMAPPED           int(light_block.point_shadow_count)
+#  define ERHE_RUNTIME_LIGHT_COUNT_POINT_NOT_SHADOWMAPPED       int(light_block.point_light_count - light_block.point_shadow_count)
+#endif
 
 // Material_blending_mode enum values. Keep in sync with
 // erhe::primitive::Material_blending_mode. The fragment shader branches
@@ -137,27 +151,42 @@
 // position-pass gate above, which they read.
 #include "erhe_fp16_paths.glsl"
 
-// ERHE_SHADOW_NORMAL_OFFSET is a derived gate: the ERHE_SHADOW_BIAS axis at
-// its normal_offset value (erhe_light.glsl). The receiver then carries no
-// position rounding varying and builds no receiver plane: the lookup is
+// ERHE_HAS_SHADOW_NORMAL_OFFSET / ERHE_IS_SHADOW_NORMAL_OFFSET are the two
+// forms of a derived gate: the ERHE_SHADOW_BIAS axis at its normal_offset
+// value 2 (ERHE_SHADOW_BIAS_NORMAL_OFFSET of erhe_light.glsl), whose lookup is
 // sample_light_visibility_normal_offset() on the geometric normal.
-#if defined(ERHE_SHADOW_BIAS) && (ERHE_SHADOW_BIAS == 2)
-#  define ERHE_SHADOW_NORMAL_OFFSET 1
+// ERHE_USE_VARYING_POSITION_ROUNDING: a draw may take a derived-bound lookup,
+// which reads the position rounding varying and the receiver plane; absent
+// only where the bias is the literal normal_offset.
+#if ERHE_HAS_SHADOW_BIAS(2)
+#  define ERHE_HAS_SHADOW_NORMAL_OFFSET 1
+#endif
+#define ERHE_IS_SHADOW_NORMAL_OFFSET (ERHE_VALUE_SHADOW_BIAS == 2)
+#if !defined(ERHE_SHADOW_BIAS) || (ERHE_SHADOW_BIAS != 2)
+#  define ERHE_USE_VARYING_POSITION_ROUNDING 1
 #endif
 
-// ERHE_USE_LIGHTMAP_SAMPLING is a derived gate: the scene-level
-// ERHE_USE_LIGHTMAP axis (a lightmap atlas is bound) on a lit variant whose
-// vertex format carries the lightmap UVs (channel 2). Only then are the
-// lightmap varyings and the atlas sampling compiled in; per-primitive
-// lightmap_scale_offset still decides which draws sample.
+// ERHE_HAS_USE_LIGHTMAP_SAMPLING / ERHE_IS_USE_LIGHTMAP_SAMPLING are the two
+// forms of a derived gate: the scene-level USE_LIGHTMAP axis (a lightmap
+// atlas is bound) on a lit variant whose vertex format carries the lightmap
+// UVs (channel 2). The lightmap varyings and the atlas sampling are compiled
+// in where the first holds; per-primitive lightmap_scale_offset still decides
+// which draws sample.
 // ERHE_USE_VARYING_TEXCOORD2 is set when v_texcoord_2 exists: for the
 // lightmap, or for the material / debug uses keyed by
 // ERHE_USE_VERTEX_VARYING_TEXCOORD2.
-#if defined(ERHE_USE_LIGHTMAP) && defined(ERHE_ATTRIBUTE_a_texcoord_2) && !defined(ERHE_VARIANT_POSITION_PASS)
-#  define ERHE_USE_LIGHTMAP_SAMPLING 1
+#if ERHE_HAS_USE_LIGHTMAP && defined(ERHE_ATTRIBUTE_a_texcoord_2) && !defined(ERHE_VARIANT_POSITION_PASS)
+#  define ERHE_HAS_USE_LIGHTMAP_SAMPLING 1
 #endif
-#if (defined(ERHE_USE_VERTEX_VARYING_TEXCOORD2) || defined(ERHE_USE_LIGHTMAP_SAMPLING)) && !defined(ERHE_VARIANT_POSITION_PASS)
+#define ERHE_IS_USE_LIGHTMAP_SAMPLING ERHE_IS_USE_LIGHTMAP
+#if (defined(ERHE_USE_VERTEX_VARYING_TEXCOORD2) || defined(ERHE_HAS_USE_LIGHTMAP_SAMPLING)) && !defined(ERHE_VARIANT_POSITION_PASS)
 #  define ERHE_USE_VARYING_TEXCOORD2 1
+#endif
+
+// ERHE_HAS_SOLID_WIREFRAME_VARYINGS: the solid wireframe varyings exist (the
+// SOLID_WIREFRAME axis may be on and the vertex format carries a_custom_4).
+#if ERHE_HAS_SOLID_WIREFRAME && defined(ERHE_ATTRIBUTE_a_custom_4) && !defined(ERHE_VARIANT_POSITION_PASS)
+#  define ERHE_HAS_SOLID_WIREFRAME_VARYINGS 1
 #endif
 
 // Texgen_mode enum values. Keep in sync with erhe::primitive::Texgen_mode

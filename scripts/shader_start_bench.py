@@ -20,7 +20,8 @@ idle scene), the drain time (first get_async_status reply that reads idle with n
 DRAIN_IGNORED_OWNERS, three frames in a row; the JSON holds, per background work owner, the first reply that
 shows it busy and its drain, DRAIN_IGNORED_OWNERS included), the "Startup builds:" line (with --scene the
 "Session builds:" line the editor logs at exit, which holds the scene's builds), main_ms / render_ms
-over the ticks up to the drain and over --rest-frames ticks at rest, which start once every owner is idle,
+over the ticks up to the drain (the JSON also over the ticks from the start to the drain, "after_start")
+and over --rest-frames ticks at rest, which start once every owner is idle,
 the GPU timers over those ticks and, with --edit, main_ms / render_ms over --edit-frames ticks after a
 material edit, a graphics preset change and a shader file edit (--edit turns the shader monitor on for the run).
 --path sets shader_variant_path (specialized_only, generic_then_specialized, generic_only) in the run's
@@ -455,6 +456,8 @@ def measure_run(args, case):
             "owner_drain_s": dict(editor.owner_drain_s),
             "owner_busy_s":  dict(editor.owner_busy_s),
             "startup":       editor.frame_times(1, drain_tick),
+            # R18: the frames between the start and the drain.
+            "after_start":   editor.frame_times(start_tick + 1, drain_tick) if drain_tick > start_tick else None,
             "rest":          editor.frame_times(rest_first, editor.latest_tick),
             "gpu_median_ms": {label: statistics.median(values) for label, values in samples.items()},
         }

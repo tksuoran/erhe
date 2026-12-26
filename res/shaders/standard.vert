@@ -106,7 +106,7 @@ layout(location = 0) out vec4      v_position;
 // (get_vertex_position_rounding(), erhe_position_rounding.glsl), interpolated
 // to the fragment for the shadow receiver's minimum bias.
 layout(location = 17) out vec3     v_view_relative_position;
-#if !defined(ERHE_SHADOW_NORMAL_OFFSET)
+#if defined(ERHE_USE_VARYING_POSITION_ROUNDING)
 layout(location = 18) out float    v_position_rounding;
 #endif
 #endif
@@ -124,7 +124,7 @@ layout(location = 12) out vec2     v_texcoord_1;
 #if defined(ERHE_USE_VARYING_TEXCOORD2)
 layout(location = 21) out vec2      v_texcoord_2;             // lightmap UVs
 #endif
-#if defined(ERHE_USE_LIGHTMAP_SAMPLING)
+#if defined(ERHE_HAS_USE_LIGHTMAP_SAMPLING)
 layout(location = 22) flat out vec4 v_lightmap_scale_offset;  // atlas region; xy 0 = no lightmap
 #endif
 
@@ -215,7 +215,7 @@ layout(location = 24) out vec3 v_node_position;
 // the packed corner index in a_custom_4) plus the per-triangle real-edge mask
 // and the wireframe color / width. Only emitted for the expanded fill mesh
 // (which carries a_custom_4) under the solid-wireframe variant.
-#if defined(ERHE_SOLID_WIREFRAME) && defined(ERHE_ATTRIBUTE_a_custom_4) && !defined(ERHE_VARIANT_POSITION_PASS)
+#if defined(ERHE_HAS_SOLID_WIREFRAME_VARYINGS)
 layout(location = 13)      out vec3  v_bary;
 layout(location = 14) flat out uint  v_edge_mask;
 layout(location = 15) flat out vec4  v_wire_color;
@@ -433,7 +433,7 @@ void main()
     // Shadow_renderer point-cube pass.
     v_position               = position;
     v_view_relative_position = view_relative_position.xyz;
-#   if !defined(ERHE_SHADOW_NORMAL_OFFSET)
+#   if defined(ERHE_USE_VARYING_POSITION_ROUNDING)
     v_position_rounding      = position_rounding;
 #   endif
 #endif
@@ -596,7 +596,7 @@ void main()
 #   endif
     v_position               = position;
     v_view_relative_position = view_relative_position.xyz;
-#   if !defined(ERHE_SHADOW_NORMAL_OFFSET)
+#   if defined(ERHE_USE_VARYING_POSITION_ROUNDING)
     v_position_rounding      = position_rounding;
 #   endif
 
@@ -620,7 +620,7 @@ void main()
 #   if defined(ERHE_USE_VARYING_TEXCOORD2)
     v_texcoord_2            = a_texcoord_2;
 #   endif
-#   if defined(ERHE_USE_LIGHTMAP_SAMPLING)
+#   if defined(ERHE_HAS_USE_LIGHTMAP_SAMPLING)
     v_lightmap_scale_offset = primitive.primitives[ERHE_PRIMITIVE_INDEX].lightmap_scale_offset;
 #   endif
 #   if defined(ERHE_USE_VERTEX_VARYING_TEXCOORD1)
@@ -656,7 +656,7 @@ void main()
 #       endif
 #   endif
 
-#   if defined(ERHE_SOLID_WIREFRAME) && defined(ERHE_ATTRIBUTE_a_custom_4)
+#   if defined(ERHE_HAS_SOLID_WIREFRAME_VARYINGS)
     // a_custom_4: bits 0..1 = triangle corner index (barycentric basis),
     // bits 2..4 = real-edge mask (bit b gates barycentric component b).
     uint wireframe_corner = a_custom_4 & 3u;

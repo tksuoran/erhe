@@ -130,6 +130,7 @@ void Forward_renderer::prepare(const Prepare_parameters& parameters, Render_buck
 
     out.clear();
     out.force_disable_mask = parameters.shader_key_boolean_mask_force_disable;
+    out.force_enable_mask  = parameters.shader_key_boolean_mask_force_enable;
     for (const std::span<const std::shared_ptr<erhe::scene::Mesh>>& meshes : parameters.mesh_spans) {
         if (!meshes.empty()) {
             out.has_meshes = true;
@@ -246,7 +247,6 @@ void Forward_renderer::render(const Draw_parameters& parameters, const Render_bu
     const Base_render_parameters& base = parameters.base;
 
     erhe::graphics::Render_command_encoder& render_encoder = base.render_encoder;
-    Scene_pass_resources::Pass_state pass_state = m_pass_resources.begin_pass(base, parameters.debug_joint_indices, parameters.debug_joint_colors, parameters.debug_target_joint);
 
     using Ring_buffer_range = erhe::graphics::Ring_buffer_range;
 
@@ -272,6 +272,15 @@ void Forward_renderer::render(const Draw_parameters& parameters, const Render_bu
             .flat_draw_color        = parameters.flat_draw_color,
             .shadow_tint_enabled    = (base.light_projections != nullptr) && base.light_projections->has_shadow_tint()
         }
+    );
+
+    // The bucket keys took the pass's force masks in prepare() (bucket_primitives()).
+    Scene_pass_resources::Pass_state pass_state = m_pass_resources.begin_pass(
+        base,
+        parameters.debug_joint_indices,
+        parameters.debug_joint_colors,
+        parameters.debug_target_joint,
+        make_environment_axis_words(environment_key, snapshot.force_enable_mask, snapshot.force_disable_mask)
     );
 
     const std::size_t                           record_size = m_program_interface.primitive_interface.primitive_struct.get_size_bytes();
@@ -475,7 +484,8 @@ void Forward_renderer::draw_primitives(
         }
     }
 
-    Light_buffer_ranges light_range = m_pass_resources.update_and_bind_lights(base);
+    // A fullscreen pass draws no key of the standard shader.
+    Light_buffer_ranges light_range = m_pass_resources.update_and_bind_lights(base, Environment_axis_words{});
 
     material_set.bind(render_encoder);
 

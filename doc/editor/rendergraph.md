@@ -110,8 +110,9 @@ the editor UI.
   `Composition_pass_kind::editor_aid` (grid, selection outline, ghost edge
   lines, brush preview, solid bones). Its viewport config is the default one
   a new viewport starts from (`Scene_views::get_viewport_config_data()`)
-  with edge lines, solid wireframe, centroids and corner points off and the
-  selected style equal to the unselected one. Nothing about the view persists
+  with edge lines, centroids and corner points off, solid wireframe as the
+  request's `solid_wireframe` (default off), and the selected style equal to
+  the unselected one. Nothing about the view persists
   (no settings store). The shadow fit gets its aspect ratio from
   `Scene_view::get_camera_viewport()`, which it overrides. Its Debug
   Visualization settings are the defaults with `navigation_mesh`,

@@ -42,7 +42,7 @@ auto has_lightmap(const Indirect_light_binding* const binding) -> bool
     return (binding != nullptr) && binding->lightmap_texture;
 }
 
-auto Scene_pass_resources::update_and_bind_lights(const Base_render_parameters& base) -> Light_buffer_ranges
+auto Scene_pass_resources::update_and_bind_lights(const Base_render_parameters& base, const Environment_axis_words& environment_axis_words) -> Light_buffer_ranges
 {
     erhe::graphics::Render_command_encoder& render_encoder = base.render_encoder;
     const Indirect_light_binding* const     indirect_light = base.indirect_light;
@@ -55,7 +55,8 @@ auto Scene_pass_resources::update_and_bind_lights(const Base_render_parameters& 
         ((indirect_light != nullptr) && indirect_light->lightmap_bicubic) ? 1u : 0u,
         (indirect_light != nullptr) ? &indirect_light->ddgi : nullptr,
         base.shadow_debug_light_index,
-        base.shader_debug_range
+        base.shader_debug_range,
+        environment_axis_words
     );
     m_light_buffer.bind_light_buffer(render_encoder, light_range);
     m_light_buffer.bind_shadow_samplers(render_encoder, base.light_projections);
@@ -78,7 +79,8 @@ auto Scene_pass_resources::begin_pass(
     const Base_render_parameters&     base,
     const glm::uvec4&                 debug_joint_indices,
     const std::span<const glm::vec4>& debug_joint_colors,
-    const erhe::scene::Node*          debug_target_joint
+    const erhe::scene::Node*          debug_target_joint,
+    const Environment_axis_words&     environment_axis_words
 ) -> Pass_state
 {
     Pass_state state{};
@@ -135,7 +137,7 @@ auto Scene_pass_resources::begin_pass(
     state.joint_range = m_joint_buffer.update(debug_joint_indices, debug_joint_colors, base.joint_poses, debug_target_joint);
     m_joint_buffer.bind(render_encoder, state.joint_range);
 
-    state.light_range = update_and_bind_lights(base);
+    state.light_range = update_and_bind_lights(base, environment_axis_words);
 
     // After the light buffer's set_sampled_image() calls, as the heap bind
     // has always been.

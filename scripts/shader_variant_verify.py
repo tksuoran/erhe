@@ -210,12 +210,14 @@ class Session:
         # Applied by the frame boundary step of a later frame.
         self.wait_until(lambda: self.variants()["shader_variant_path"] == path, f"path {path}")
 
-    def render(self, scene, camera, label, shader_debug=0, mesh_form=None):
+    def render(self, scene, camera, label, shader_debug=0, mesh_form=None, solid_wireframe=False):
         path = os.path.join(self.work, "logs", "images", f"{label}.png")
         arguments = {"scene": scene, "camera": camera, "width": IMAGE_SIZE[0], "height": IMAGE_SIZE[1], "output": "png",
                      "msaa_samples": 0, "path": path, "shader_debug": shader_debug}
         if mesh_form is not None:
             arguments["mesh_form"] = mesh_form
+        if solid_wireframe:
+            arguments["solid_wireframe"] = True
         self.call("render_scene_image", arguments)
         return Image.open(path).convert("RGB")
 
@@ -537,6 +539,8 @@ def group_images(args):
 
         materials = build_materials_scene(s)
         checks.compare(materials, MATERIALS_CAMERA, "materials")
+        # SOLID_WIREFRAME: the solid wireframe style over the fill of the shapes.
+        checks.compare(materials, MATERIALS_CAMERA, "solid_wireframe", solid_wireframe=True)
 
         current = s.call("set_graphics_preset", {})
         for label, fields in preset_variants():

@@ -777,7 +777,7 @@ protected:
             keep_alive.push_back(data_buffer);
         }
 
-        Scene_pass_resources::Pass_state pass_state = m_pass_resources->begin_pass(base, glm::uvec4{0xffffffffu, 0u, 0u, 0u}, {}, nullptr);
+        Scene_pass_resources::Pass_state pass_state = m_pass_resources->begin_pass(base, glm::uvec4{0xffffffffu, 0u, 0u, 0u}, {}, nullptr, Environment_axis_words{});
         encoder.set_buffer(sdf_interface.sdf_draw_block.get_binding_target(),       draw_buffer.get(),      0, draw_bytes,      sdf_draw_buffer_binding_point);
         encoder.set_buffer(sdf_interface.sdf_parameters_block.get_binding_target(), parameter_buffer.get(), 0, parameter_bytes, sdf_parameters_buffer_binding_point);
         if (data_buffer) {

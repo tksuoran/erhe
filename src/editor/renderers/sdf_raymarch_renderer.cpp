@@ -1083,7 +1083,13 @@ void Sdf_raymarch_renderer::render_viewport(
 
         // The pass prologue once, at the first draw; the SDF blocks then take the glyph, primitive and cube instance points.
         if (!pass_state.has_value()) {
-            pass_state = m_pass_resources.begin_pass(base, glm::uvec4{0xffffffffu, 0u, 0u, 0u}, {}, nullptr);
+            pass_state = m_pass_resources.begin_pass(
+                base,
+                glm::uvec4{0xffffffffu, 0u, 0u, 0u},
+                {},
+                nullptr,
+                erhe::scene_renderer::make_environment_axis_words(environment_key, erhe::scene_renderer::Shader_bool_mask{0}, erhe::scene_renderer::Shader_bool_mask{0})
+            );
         }
 
         erhe::graphics::Ring_buffer_range parameters_range = m_lit_parameters_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, parameter_bytes);

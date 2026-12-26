@@ -177,36 +177,37 @@ inline constexpr const char* c_shader_debug_strings[] = {
     X(VARIANT_SHADOW_CUBE,              compile_time) \
     X(VARIANT_POINTS,                   compile_time) \
     X(SOLID_WIREFRAME,                  compile_time) \
-    X(USE_DDGI,                         compile_time) \
+    X(USE_DDGI,                         environment)  \
     X(LIGHT_SHADING_CLUSTERED,          compile_time) \
-    X(USE_LIGHTMAP,                     compile_time) \
+    X(USE_LIGHTMAP,                     environment)  \
     X(VARIANT_PVS_DEPTH,                compile_time) \
     X(VARIANT_PVS_ID,                   compile_time) \
     X(FLAT_DRAW_COLOR,                  compile_time) \
     X(VARIANT_SHADOW_TINT,              compile_time) \
-    X(USE_SHADOW_TINT,                  compile_time) \
+    X(USE_SHADOW_TINT,                  environment)  \
     X(USE_LAYER_MATERIALS,              compile_time) \
     X(USE_LAYER_HEIGHT_BLEND,           compile_time) \
     X(USE_LAYER_WEIGHT_STREAM,          compile_time) \
+    X(USE_WIREFRAME_STREAM,             compile_time) \
     X(USE_LAYER_WETNESS,                compile_time) \
     X(USE_MACRO_VARIATION,              compile_time) \
     X(VARIANT_SDF_RAYMARCH,             compile_time) \
     X(GENERIC,                          compile_time)
 
 #define ERHE_SHADER_INT(X) \
-    X(LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED,     compile_time, 0)   \
-    X(LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED, compile_time, 0)   \
-    X(LIGHT_COUNT_SPOT_SHADOWMAPPED,            compile_time, 0)   \
-    X(LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED,        compile_time, 0)   \
-    X(LIGHT_COUNT_POINT_SHADOWMAPPED,           compile_time, 0)   \
-    X(LIGHT_COUNT_POINT_NOT_SHADOWMAPPED,       compile_time, 0)   \
+    X(LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED,     environment,  0)   \
+    X(LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED, environment,  0)   \
+    X(LIGHT_COUNT_SPOT_SHADOWMAPPED,            environment,  0)   \
+    X(LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED,        environment,  0)   \
+    X(LIGHT_COUNT_POINT_SHADOWMAPPED,           environment,  0)   \
+    X(LIGHT_COUNT_POINT_NOT_SHADOWMAPPED,       environment,  0)   \
     X(BXDF_MODEL,                               compile_time, 6)   \
     X(MATERIAL_BLENDING_MODE,                   compile_time, 7)   \
     X(SHADER_DEBUG,                             compile_time, 45)  \
     X(SHADOW_FILTER,                            compile_time, 7)   \
     X(SHADOW_BIAS,                              compile_time, 3)   \
     X(SHADOW_TECHNIQUE,                         compile_time, 2)   \
-    X(SHADOW_DEPTH_BITS,                        compile_time, 33)  \
+    X(SHADOW_DEPTH_BITS,                        environment,  33)  \
     X(SHADER_MULTIVIEW_COUNT,                   compile_time, 0)   \
     X(BASE_COLOR_TEXGEN_MODE,                   compile_time, 11)  \
     X(METALLIC_ROUGHNESS_TEXGEN_MODE,           compile_time, 11)  \
@@ -724,6 +725,25 @@ public:
 // Inverses: set the run-time axes of the class in key, leaving every other axis.
 void unpack_primitive_axes  (const Shader_axis_words& words, Shader_key& key, const Shader_axis_table& table = c_shader_axis_table);
 void unpack_environment_axes(const Shader_axis_words& words, Shader_key& key, const Shader_axis_table& table = c_shader_axis_table);
+
+// The run-time axis words of a pass's light block (doc/erhe/shader_variants.md "Environment words").
+class Environment_axis_words
+{
+public:
+    [[nodiscard]] auto operator==(const Environment_axis_words& other) const -> bool = default;
+
+    Shader_axis_words environment  {}; // the environment axes the pass's draws are keyed with
+    uint32_t          force_enable {0}; // the pass's force masks as bits of primitive word 0
+    uint32_t          force_disable{0};
+};
+
+// The words of a pass whose draws derive their keys over environment_key with the force masks applied.
+[[nodiscard]] auto make_environment_axis_words(
+    const Shader_key&        environment_key,
+    Shader_bool_mask         force_enable,
+    Shader_bool_mask         force_disable,
+    const Shader_axis_table& table = c_shader_axis_table
+) -> Environment_axis_words;
 
 // The key of a lit raymarched SDF draw (doc/erhe/shader_variants.md "SDF raymarch"):
 // materials[0] over the environment key, VARIANT_SDF_RAYMARCH, the texture axes

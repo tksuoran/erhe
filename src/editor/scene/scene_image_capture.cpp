@@ -630,10 +630,11 @@ Scene_image_capture::Scene_image_capture(App_context& context, const Scene_image
 
     // The viewport config a new viewport window starts from
     // (default_viewport_config.json), with the editor-only primitive modes off:
-    // polygon fill only, and selected items styled like unselected ones.
+    // polygon fill only (and the solid wireframe when asked for), and selected
+    // items styled like unselected ones.
     Viewport_config viewport_config = make_viewport_config(m_context.scene_views->get_viewport_config_data());
     viewport_config.render_style_not_selected.edge_lines        = false;
-    viewport_config.render_style_not_selected.solid_wireframe   = false;
+    viewport_config.render_style_not_selected.solid_wireframe   = create_info.solid_wireframe;
     viewport_config.render_style_not_selected.polygon_centroids = false;
     viewport_config.render_style_not_selected.corner_points     = false;
     viewport_config.render_style_selected = viewport_config.render_style_not_selected;

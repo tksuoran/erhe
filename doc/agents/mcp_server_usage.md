@@ -2038,7 +2038,8 @@ Two tools write images; choose by what is being verified.
   default, `reachable`, `all`: the navigation mesh fills and borders,
   `doc/editor/navigation.md` "Visualization"), `navigation_span_tops`
   (default false: the kept span tops), `navigation_depth_bias`
-  (meters, default 0.5). `shader_debug` 36
+  (meters, default 0.5), `solid_wireframe` (default false: the solid
+  wireframe over the fill, the `SOLID_WIREFRAME` variant). `shader_debug` 36
   world_position with `output: "linear"` reads back the per-pixel world
   position (use `rgba32f`: fp16 rounds by about 1 mm at 1 m). Linear
   debug renders mark uncovered pixels with NaN RGB (`background` in the

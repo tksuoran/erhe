@@ -489,6 +489,7 @@ auto Shader_key::derive(
         (vertex_format != nullptr) &&
         vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_layer_weights_low) &&
         vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_layer_weights_high);
+    const bool has_wireframe_stream = (vertex_format != nullptr) && vertex_format_has_attribute(*vertex_format, usage::custom, erhe::dataformat::custom_attribute_wireframe);
 
     // Skinning: needs both joint attributes AND the mesh actually has a Skin.
     if (has_joint_indices && has_joint_weights && (vertex_space == Vertex_space::skinned)) {
@@ -509,6 +510,10 @@ auto Shader_key::derive(
     if (has_layer_weights) {
         key.set(Shader_bool::USE_LAYER_WEIGHT_STREAM, true);
     }
+    // The solid wireframe varyings read the expanded fill format's a_custom_4.
+    if (has_wireframe_stream) {
+        key.set(Shader_bool::USE_WIREFRAME_STREAM, true);
+    }
 
     // Color is always passed through if present
     if (has_color_0) {
@@ -518,7 +523,7 @@ auto Shader_key::derive(
     // Lightmap UVs (channel 2) are not a varying of the primitive key: the
     // scene-level USE_LIGHTMAP environment axis (a lightmap atlas is bound)
     // brings them in on every format that carries them
-    // (ERHE_USE_LIGHTMAP_SAMPLING, erhe_standard_variant.glsl), and the
+    // (ERHE_HAS_USE_LIGHTMAP_SAMPLING, erhe_standard_variant.glsl), and the
     // per-primitive lightmap_scale_offset decides which draws sample.
 
     // A primitive without a material draws with the reserved default
@@ -1083,6 +1088,7 @@ auto make_sdf_raymarch_key(
         Shader_bool::USE_LAYER_MATERIALS,
         Shader_bool::USE_LAYER_HEIGHT_BLEND,
         Shader_bool::USE_LAYER_WEIGHT_STREAM,
+        Shader_bool::USE_WIREFRAME_STREAM,
         Shader_bool::USE_LAYER_WETNESS,
         Shader_bool::USE_MACRO_VARIATION,
         Shader_bool::SOLID_WIREFRAME
@@ -1221,6 +1227,31 @@ void unpack_primitive_axes(const Shader_axis_words& words, Shader_key& key, cons
 void unpack_environment_axes(const Shader_axis_words& words, Shader_key& key, const Shader_axis_table& table)
 {
     unpack_axes(words, key, table, Shader_axis_class::environment);
+}
+
+auto make_environment_axis_words(
+    const Shader_key&        environment_key,
+    const Shader_bool_mask   force_enable,
+    const Shader_bool_mask   force_disable,
+    const Shader_axis_table& table
+) -> Environment_axis_words
+{
+    Shader_key effective = environment_key;
+    apply_shader_bool_force_masks(effective, force_enable, force_disable);
+
+    Shader_key enable_key{};
+    enable_key.bool_mask = force_enable;
+    Shader_key disable_key{};
+    disable_key.bool_mask = force_disable;
+    const Shader_axis_words enable_words  = pack_primitive_axes(enable_key,  table);
+    const Shader_axis_words disable_words = pack_primitive_axes(disable_key, table);
+    // The shader applies the masks to primitive word 0 alone.
+    ERHE_VERIFY((enable_words[1] == 0u) && (disable_words[1] == 0u));
+    return Environment_axis_words{
+        .environment   = pack_environment_axes(effective, table),
+        .force_enable  = enable_words[0],
+        .force_disable = disable_words[0]
+    };
 }
 
 auto make_generic_key(

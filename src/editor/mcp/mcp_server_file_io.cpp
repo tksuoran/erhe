@@ -2298,6 +2298,14 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         }
         navigation_span_tops = args["navigation_span_tops"].get<bool>();
     }
+    // The solid wireframe style over the polygon fill (the SOLID_WIREFRAME variant axis): off unless asked for.
+    bool solid_wireframe = false;
+    if (args.contains("solid_wireframe")) {
+        if (!args["solid_wireframe"].is_boolean()) {
+            return make_error_content("render_scene_image: solid_wireframe must be true or false");
+        }
+        solid_wireframe = args["solid_wireframe"].get<bool>();
+    }
     if (has_camera_node) {
         const json& selector = args["camera_node"];
         for (const std::shared_ptr<erhe::scene::Camera>& candidate : scene_root->get_scene().get_cameras()) {
@@ -2437,6 +2445,7 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
             .navigation_mesh    = navigation_mesh,
             .navigation_mesh_depth_bias = navigation_depth_bias,
             .navigation_span_tops = navigation_span_tops,
+            .solid_wireframe     = solid_wireframe,
             .lod_capture_objects = std::move(lod_objects)
         }
     );
@@ -2454,7 +2463,8 @@ auto Mcp_server::action_render_scene_image(const json& args) -> std::string
         {"shader_debug", shader_debug_value},
         {"navigation_mesh", std::string{to_string(navigation_mesh)}},
         {"navigation_depth_bias", navigation_depth_bias},
-        {"navigation_span_tops", navigation_span_tops}
+        {"navigation_span_tops", navigation_span_tops},
+        {"solid_wireframe", solid_wireframe}
     };
     if (erhe::scene_renderer::uses_shader_debug_range(static_cast<erhe::scene_renderer::Shader_debug>(shader_debug_value))) {
         m_scene_image_header["shader_debug_range"] = shader_debug_range;

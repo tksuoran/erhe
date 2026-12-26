@@ -459,7 +459,7 @@ void Pvs_bake_node::execute_rendergraph_node(erhe::graphics::Command_buffer& com
                 .conventions     = device.get_info().coordinate_conventions,
                 .debug_label     = erhe::scene_renderer::c_str(sub_variant)
             };
-            erhe::scene_renderer::Scene_pass_resources::Pass_state pass_state = pass_resources.begin_pass(base, glm::uvec4{0u}, std::span<const glm::vec4>{}, nullptr);
+            erhe::scene_renderer::Scene_pass_resources::Pass_state pass_state = pass_resources.begin_pass(base, glm::uvec4{0u}, std::span<const glm::vec4>{}, nullptr, erhe::scene_renderer::Environment_axis_words{});
             encoder.set_buffer(Buffer_target::storage, m_layered_buffer.get(), 0, byte_count, pvs_layered_buffer_binding_point);
             const erhe::scene_renderer::Draw_statistics statistics = draw_list_scene->draw_pvs_face(
                 erhe::scene_renderer::Draw_pvs_face_parameters{

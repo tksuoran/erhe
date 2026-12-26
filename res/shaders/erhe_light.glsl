@@ -16,15 +16,16 @@
 #   define ERHE_DFDY dFdy
 #endif
 
-// Shadow map filtering selected by the ERHE_SHADOW_FILTER compile-time variant
-// axis (Shader_int::SHADOW_FILTER, set from the graphics preset's
-// Shadow_filter_mode enum). The value IS the PCF kernel width in texels:
+// Shadow map filtering selected by the SHADOW_FILTER environment variant axis
+// (Shader_int::SHADOW_FILTER, set from the graphics preset's
+// Shadow_filter_mode enum; ERHE_VALUE_SHADOW_FILTER, a literal in a
+// specialized variant). The value IS the PCF kernel width in texels:
 // 0 = hard (single hardware compare), 2 = 2x2, 4 = 4x4, 6 = 6x6, ... A kernel
 // of width K is fetched with (K/2)^2 textureGather() calls.
 #define ERHE_SHADOW_FILTER_HARD 0
 
-// Depth-bias method, selected by the ERHE_SHADOW_BIAS compile-time variant
-// axis (set from the graphics preset's Shadow_bias_mode enum). slope_scaled
+// Depth-bias method, selected by the SHADOW_BIAS environment variant axis
+// (set from the graphics preset's Shadow_bias_mode enum). slope_scaled
 // and receiver_plane differ only on the wide-kernel (>= 4) PCF path; the
 // hard and 2x2 paths use their own fixed bias. normal_offset replaces the
 // whole derived-bound lookup with the normal-offset lookup below
@@ -34,7 +35,7 @@
 #define ERHE_SHADOW_BIAS_RECEIVER_PLANE 1
 #define ERHE_SHADOW_BIAS_NORMAL_OFFSET  2
 
-// Shadow technique (ERHE_SHADOW_TECHNIQUE compile-time axis, from the graphics
+// Shadow technique (SHADOW_TECHNIQUE environment axis, from the graphics
 // preset's Shadow_technique_mode), for directional and spot lights (point
 // lights always use their distance cube). depth = sample the depth map and
 // compare the receiver plane's depth at each texel centre; distance = sample
@@ -170,7 +171,8 @@ vec4 get_receiver_geometric_normal(vec3 view_relative_position, float vertex_rou
 }
 #endif
 
-#if defined(ERHE_SHADOW_MAPS) && (ERHE_SHADOW_TECHNIQUE == ERHE_SHADOW_TECHNIQUE_DISTANCE)
+#if defined(ERHE_SHADOW_MAPS)
+#if ERHE_HAS_SHADOW_TECHNIQUE(ERHE_SHADOW_TECHNIQUE_DISTANCE)
 // One tap of the distance technique (doc/erhe/shadows.md "The distance
 // technique"): the texel with integer-valued index `texel`, its centre ray
 // (get_shadow_distance_ray(), the same ray the caster stored on), and the
@@ -263,6 +265,7 @@ vec3 get_shadow_distance_tap(
     return vec3(plane_distance, current, bias);
 }
 #endif
+#endif
 
 #if defined(ERHE_SHADOW_MAPS)
 // The stored values a lookup compares against: the shadow map's, or with
@@ -270,7 +273,7 @@ vec3 get_shadow_distance_tap(
 // quantity for the tint caster nearest the light.
 vec4 erhe_gather_shadow_depth(bool tint_map, vec3 uv_layer)
 {
-#   if defined(ERHE_USE_SHADOW_TINT)
+#   if ERHE_HAS_USE_SHADOW_TINT
     if (tint_map) {
         return textureGather(s_shadow_tint_depth, uv_layer, 0);
     }
@@ -279,7 +282,7 @@ vec4 erhe_gather_shadow_depth(bool tint_map, vec3 uv_layer)
 }
 vec4 erhe_gather_shadow_distance(bool tint_map, vec3 uv_layer)
 {
-#   if defined(ERHE_USE_SHADOW_TINT)
+#   if ERHE_HAS_USE_SHADOW_TINT
     if (tint_map) {
         return textureGather(s_shadow_tint_depth, uv_layer, 0);
     }
@@ -288,7 +291,7 @@ vec4 erhe_gather_shadow_distance(bool tint_map, vec3 uv_layer)
 }
 float erhe_fetch_shadow_distance(bool tint_map, vec3 uv_layer)
 {
-#   if defined(ERHE_USE_SHADOW_TINT)
+#   if ERHE_HAS_USE_SHADOW_TINT
     if (tint_map) {
         return textureLod(s_shadow_tint_depth, uv_layer, 0.0).r;
     }
@@ -297,7 +300,7 @@ float erhe_fetch_shadow_distance(bool tint_map, vec3 uv_layer)
 }
 float erhe_fetch_shadow_cube(bool tint_map, vec4 direction_cube)
 {
-#   if defined(ERHE_USE_SHADOW_TINT)
+#   if ERHE_HAS_USE_SHADOW_TINT
     if (tint_map) {
         return textureLod(s_shadow_cube_tint_depth, direction_cube, 0.0).r;
     }
@@ -435,7 +438,7 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
         plane_normal = (side * grazing_cos) * depth_axis_in_world + sqrt(1.0 - (grazing_cos * grazing_cos)) * tangent_direction;
     }
 
-#if ERHE_SHADOW_TECHNIQUE == ERHE_SHADOW_TECHNIQUE_DISTANCE
+#if ERHE_HAS_SHADOW_TECHNIQUE(ERHE_SHADOW_TECHNIQUE_DISTANCE)
     // Distance technique (doc/erhe/shadows.md "The distance technique"). Each
     // texel of the R32F distance map holds the light distance of its caster's
     // plane on the texel's centre ray (standard.frag, VARIANT_SHADOW_DISTANCE;
@@ -451,7 +454,7 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
     // error, doc/erhe/shadows.md "The distance technique", validity); that
     // light is sampled with the depth technique below, from the depth map
     // the same caster pass writes.
-    if (light.shadow_params.w != 0.0) {
+    if ((ERHE_VALUE_SHADOW_TECHNIQUE == ERHE_SHADOW_TECHNIQUE_DISTANCE) && (light.shadow_params.w != 0.0)) {
         const float caster_snap_texels = 1.0 / 256.0;
         bool  is_directional  = (light_index < light_block.directional_light_count);
         float resolution      = float(textureSize(s_shadow_distance, 0).x);
@@ -498,62 +501,66 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
 
         vec3 light_direction = light.direction_and_outer_spot_cos.xyz;
 
-#   if ERHE_SHADOW_FILTER == ERHE_SHADOW_FILTER_HARD
-        // One nearest fetch at the centre of nearest_texel. One-sided: a
-        // centre whose plane point is farther from the light than the
-        // receiver point compares the receiver point's own distance.
-        vec3  tap    = get_shadow_distance_tap(nearest_texel, resolution, world_from_texture, light_direction, is_directional, receiver_point, plane_normal, plane_determined, normal_error, bias_terms);
-        float stored = erhe_fetch_shadow_distance(tint_map, vec3(get_shadow_distance_texel_centre(nearest_texel, resolution), array_layer));
-        return ((min(tap.x, tap.y) - tap.z) > stored) ? 0.0 : 1.0;
-#   elif ERHE_SHADOW_FILTER == 2
-        // One textureGather() at the corner the gather_base set shares,
-        // one-sided per tap, bilinearly weighted by gather_fraction.
-        const vec2 corners[4] = vec2[4](vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 0.0), vec2(0.0, 0.0));
-        vec4 stored4      = erhe_gather_shadow_distance(tint_map, vec3((gather_base + 1.0) / resolution, array_layer));
-        vec4 attenuation4 = vec4(0.0);
-        for (int t = 0; t < 4; ++t) {
-            vec3 tap = get_shadow_distance_tap(gather_base + corners[t], resolution, world_from_texture, light_direction, is_directional, receiver_point, plane_normal, plane_determined, normal_error, bias_terms);
-            attenuation4[t] = ((min(tap.x, tap.y) - tap.z) > stored4[t]) ? 0.0 : 1.0;
+#   if ERHE_HAS_SHADOW_FILTER(ERHE_SHADOW_FILTER_HARD)
+        if (ERHE_VALUE_SHADOW_FILTER == ERHE_SHADOW_FILTER_HARD) {
+            // One nearest fetch at the centre of nearest_texel. One-sided: a
+            // centre whose plane point is farther from the light than the
+            // receiver point compares the receiver point's own distance.
+            vec3  tap    = get_shadow_distance_tap(nearest_texel, resolution, world_from_texture, light_direction, is_directional, receiver_point, plane_normal, plane_determined, normal_error, bias_terms);
+            float stored = erhe_fetch_shadow_distance(tint_map, vec3(get_shadow_distance_texel_centre(nearest_texel, resolution), array_layer));
+            return ((min(tap.x, tap.y) - tap.z) > stored) ? 0.0 : 1.0;
         }
-        vec2 fracCoords = clamp(gather_fraction, 0.0, 1.0);
-        return mix(
-            mix(attenuation4[3], attenuation4[2], fracCoords.x),
-            mix(attenuation4[0], attenuation4[1], fracCoords.x),
-            fracCoords.y
-        );
-#   else
-        // KxK box PCF from (K/2)^2 gathers at the shared corners of their
-        // sets, as in the depth technique's wide path. receiver_plane: the
-        // reference is the receiver plane's distance on each tap's ray
-        // (signed); slope_scaled: one-sided per tap.
-        const int  K          = ERHE_SHADOW_FILTER;
-        const int  gathers    = K / 2;
-        const vec2 corners[4] = vec2[4](vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 0.0), vec2(0.0, 0.0));
-        float visibility = 0.0;
-        for (int gj = 0; gj < gathers; ++gj) {
-            for (int gi = 0; gi < gathers; ++gi) {
-                vec2 gather_texel = (vec2(float(gi), float(gj)) - float(gathers - 1) * 0.5) * 2.0;
-                vec4 stored4      = erhe_gather_shadow_distance(tint_map, vec3((gather_base + gather_texel + 1.0) / resolution, array_layer));
-                for (int t = 0; t < 4; ++t) {
-                    vec3 tap = get_shadow_distance_tap(gather_base + gather_texel + corners[t], resolution, world_from_texture, light_direction, is_directional, receiver_point, plane_normal, plane_determined, normal_error, bias_terms);
-#       if ERHE_SHADOW_BIAS == ERHE_SHADOW_BIAS_RECEIVER_PLANE
-                    float reference = tap.x;
-#       else
-                    float reference = min(tap.x, tap.y);
-#       endif
-                    visibility += ((reference - tap.z) > stored4[t]) ? 0.0 : 1.0;
+#   endif
+#   if ERHE_HAS_SHADOW_FILTER(2)
+        if (ERHE_VALUE_SHADOW_FILTER == 2) {
+            // One textureGather() at the corner the gather_base set shares,
+            // one-sided per tap, bilinearly weighted by gather_fraction.
+            const vec2 corners[4] = vec2[4](vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 0.0), vec2(0.0, 0.0));
+            vec4 stored4      = erhe_gather_shadow_distance(tint_map, vec3((gather_base + 1.0) / resolution, array_layer));
+            vec4 attenuation4 = vec4(0.0);
+            for (int t = 0; t < 4; ++t) {
+                vec3 tap = get_shadow_distance_tap(gather_base + corners[t], resolution, world_from_texture, light_direction, is_directional, receiver_point, plane_normal, plane_determined, normal_error, bias_terms);
+                attenuation4[t] = ((min(tap.x, tap.y) - tap.z) > stored4[t]) ? 0.0 : 1.0;
+            }
+            vec2 fracCoords = clamp(gather_fraction, 0.0, 1.0);
+            return mix(
+                mix(attenuation4[3], attenuation4[2], fracCoords.x),
+                mix(attenuation4[0], attenuation4[1], fracCoords.x),
+                fracCoords.y
+            );
+        }
+#   endif
+#   if ERHE_HAS_SHADOW_FILTER(4) || ERHE_HAS_SHADOW_FILTER(6)
+        if (ERHE_VALUE_SHADOW_FILTER >= 4) {
+            // KxK box PCF from (K/2)^2 gathers at the shared corners of their
+            // sets, as in the depth technique's wide path. receiver_plane: the
+            // reference is the receiver plane's distance on each tap's ray
+            // (signed); slope_scaled: one-sided per tap.
+            const int  K          = ERHE_VALUE_SHADOW_FILTER;
+            const int  gathers    = K / 2;
+            const vec2 corners[4] = vec2[4](vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 0.0), vec2(0.0, 0.0));
+            float visibility = 0.0;
+            for (int gj = 0; gj < gathers; ++gj) {
+                for (int gi = 0; gi < gathers; ++gi) {
+                    vec2 gather_texel = (vec2(float(gi), float(gj)) - float(gathers - 1) * 0.5) * 2.0;
+                    vec4 stored4      = erhe_gather_shadow_distance(tint_map, vec3((gather_base + gather_texel + 1.0) / resolution, array_layer));
+                    for (int t = 0; t < 4; ++t) {
+                        vec3  tap       = get_shadow_distance_tap(gather_base + gather_texel + corners[t], resolution, world_from_texture, light_direction, is_directional, receiver_point, plane_normal, plane_determined, normal_error, bias_terms);
+                        float reference = (ERHE_VALUE_SHADOW_BIAS == ERHE_SHADOW_BIAS_RECEIVER_PLANE) ? tap.x : min(tap.x, tap.y);
+                        visibility += ((reference - tap.z) > stored4[t]) ? 0.0 : 1.0;
+                    }
                 }
             }
+            return visibility / float(K * K);
         }
-        return visibility / float(K * K);
 #   endif
     }
     // A light sampled with the depth technique below has distances in its
     // tint depth layer: every receiver takes the tint.
-    if (tint_map) {
+    if ((ERHE_VALUE_SHADOW_TECHNIQUE == ERHE_SHADOW_TECHNIQUE_DISTANCE) && tint_map) {
         return 0.0;
     }
-#endif // ERHE_SHADOW_TECHNIQUE == ERHE_SHADOW_TECHNIQUE_DISTANCE
+#endif // ERHE_HAS_SHADOW_TECHNIQUE(ERHE_SHADOW_TECHNIQUE_DISTANCE)
 
     vec4 plane_in_texture = transpose(world_from_texture) * vec4(plane_normal, -dot(plane_normal, receiver_point));
     vec2 dz_dUV           = -plane_in_texture.xy / plane_in_texture.z;
@@ -634,13 +641,11 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
     // (shadow_bias_texel_scale), y the projection + position + raster terms
     // (shadow_bias_origin_scale); 1 is the derived bound.
     const float u = erhe_fp32_unit_roundoff;
-#   if ERHE_SHADOW_FILTER == ERHE_SHADOW_FILTER_HARD
-    const float tap_reach_texels = 0.5;
-#   elif ERHE_SHADOW_FILTER == 2
-    const float tap_reach_texels = 1.0;
-#   else
-    const float tap_reach_texels = 0.5 * float(ERHE_SHADOW_FILTER);
-#   endif
+    const int   shadow_filter    = ERHE_VALUE_SHADOW_FILTER;
+    const float tap_reach_texels =
+        (shadow_filter == ERHE_SHADOW_FILTER_HARD) ? 0.5 :
+        (shadow_filter == 2)                       ? 1.0 :
+                                                     (0.5 * float(shadow_filter));
     mat4  texture_from_world = light.texture_from_view_relative;
     vec4  abs_receiver_point = vec4(abs(receiver_point), 1.0);
     float row_z_magnitude    = dot(abs(vec4(texture_from_world[0].z, texture_from_world[1].z, texture_from_world[2].z, texture_from_world[3].z)), abs_receiver_point);
@@ -657,15 +662,12 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
     float gradient_error     = plane_determined
         ? ((normal_error * (tap_reach_lateral + (dot(abs(dz_dUV), tap_reach_uv) * D_length))) / (abs(plane_in_texture.z) - (normal_error * D_length)))
         : ((grazing_tan * tap_reach_lateral) / D_length);
-#   if (ERHE_SHADOW_DEPTH_BITS >= 16) && (ERHE_SHADOW_DEPTH_BITS < 32)
-#       if ERHE_SHADOW_FILTER == ERHE_SHADOW_FILTER_HARD
-    const float format_error = 0.0;
-#       else
-    const float format_error = 1.0 / (exp2(float(ERHE_SHADOW_DEPTH_BITS)) - 1.0);
-#       endif
-#   else
-    float format_error = (2.0 * u) * abs_z;
-#   endif
+    // A UNORM map (16 or 24 bits); 32 is float and 0 no map (get_shadow_depth_bits_axis()).
+    const int   shadow_depth_bits = ERHE_VALUE_SHADOW_DEPTH_BITS;
+    const bool  unorm_depth       = (shadow_depth_bits >= 16) && (shadow_depth_bits < 32);
+    const float format_error      = unorm_depth
+        ? ((shadow_filter == ERHE_SHADOW_FILTER_HARD) ? 0.0 : (1.0 / (exp2(float(shadow_depth_bits)) - 1.0)))
+        : ((2.0 * u) * abs_z);
     vec2  bias_scales  = light_block.shadow_bias_scales;
     // The tint depth map is R32F: a float ulp, whatever the shadow map's format.
     float map_format_error = tint_map ? ((2.0 * u) * abs_z) : format_error;
@@ -673,12 +675,12 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
     // Added to every tap reference, like snap_bias.
     float tap_bias     = snap_bias + ((-cdd) * minimum_bias);
 
-    // Shadow filtering method selected at compile time via the
-    // ERHE_SHADOW_FILTER variant axis (set from the graphics preset's
-    // Shadow_filter_mode; see shader_key.hpp / forward_renderer.cpp). The
-    // value is the PCF kernel width in texels (0 = hard).
-#   if ERHE_SHADOW_FILTER == ERHE_SHADOW_FILTER_HARD
-    {
+    // Shadow filtering method selected by the SHADOW_FILTER variant axis
+    // (set from the graphics preset's Shadow_filter_mode; see shader_key.hpp /
+    // forward_renderer.cpp). The value is the PCF kernel width in texels
+    // (0 = hard).
+#   if ERHE_HAS_SHADOW_FILTER(ERHE_SHADOW_FILTER_HARD)
+    if (shadow_filter == ERHE_SHADOW_FILTER_HARD) {
         // Single hardware depth comparison with nearest filter -- hard 0/1 edges.
         // One-sided slope bias to the fetched texel's centre (toward the
         // light only: a texel centre farther from the light already compares
@@ -696,12 +698,11 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
         // would only add bias -- skip it there.
         // Clamp into the shadow map depth range so receivers outside the
         // fitted range compare correctly (see comment above).
-#       if (ERHE_SHADOW_DEPTH_BITS >= 16) && (ERHE_SHADOW_DEPTH_BITS < 32)
-        const float shadow_depth_levels = exp2(float(ERHE_SHADOW_DEPTH_BITS)) - 1.0; // 65535 for 16-bit
-        float D_ref        = clamp((-cdd) * ceil((-cdd) * D_ref_ * shadow_depth_levels) / shadow_depth_levels, 0.0, 1.0);
-#       else
-        float D_ref        = clamp(D_ref_, 0.0, 1.0);
-#       endif
+        float D_ref = clamp(D_ref_, 0.0, 1.0);
+        if (unorm_depth) {
+            const float shadow_depth_levels = exp2(float(shadow_depth_bits)) - 1.0; // 65535 for 16-bit
+            D_ref = clamp((-cdd) * ceil((-cdd) * D_ref_ * shadow_depth_levels) / shadow_depth_levels, 0.0, 1.0);
+        }
         // Fetched at the centre of nearest_texel, so the hardware selects
         // exactly the texel texel_offset_nearest measures to.
         // Zero gradients select level 0 (the map has one level) without
@@ -709,7 +710,7 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
         // (per light, after the alpha-test discard). GLSL has no core
         // textureLod for sampler2DArrayShadow.
         vec4  uv_ref_layer = vec4((nearest_texel + 0.5) / shadowmap_resolution, array_layer, D_ref);
-#       if defined(ERHE_USE_SHADOW_TINT)
+#       if ERHE_HAS_USE_SHADOW_TINT
         if (tint_map) {
             // The float map has no grid to snap the reference to.
             float tint_reference = clamp(D_ref_, 0.0, 1.0);
@@ -719,8 +720,9 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
 #       endif
         return textureGrad(s_shadow_compare, uv_ref_layer, vec2(0.0), vec2(0.0));
     }
-#   elif ERHE_SHADOW_FILTER == 2
-    {
+#   endif
+#   if ERHE_HAS_SHADOW_FILTER(2)
+    if (shadow_filter == 2) {
         // 2x2 PCF: a single textureGather() with bilinear weighting of the
         // four comparison results, for a smooth sub-texel-accurate edge.
         // Gathered at the corner the four texels of the gather_base set share,
@@ -760,14 +762,15 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
 
         return attenuation;
     }
-#   else
+#   endif
+#   if ERHE_HAS_SHADOW_FILTER(4) || ERHE_HAS_SHADOW_FILTER(6)
     {
-        // KxK box PCF (K = ERHE_SHADOW_FILTER, even) built from (K/2)^2
+        // KxK box PCF (K = the SHADOW_FILTER axis, even) built from (K/2)^2
         // textureGather() calls on the non-comparison shadow sampler. Each of
         // the K*K texels is compared against a slope-following reference depth
         // and the binary results are averaged. K and the loop bounds are
-        // compile-time constants so the loops unroll.
-        const int  K       = ERHE_SHADOW_FILTER;
+        // compile-time constants in a specialized variant, so the loops unroll.
+        const int  K       = shadow_filter;
         const int  gathers = K / 2;
         // Texel positions of the four components textureGather() returns,
         // relative to the lower-left texel of its 2x2 set, in the GL order
@@ -788,22 +791,24 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
                 for (int t = 0; t < 4; ++t) {
                     // Sample point -> centre of this tap's texel.
                     vec2 texel_uv_offset = (gather_texel + corners[t] - gather_fraction) / shadowmap_resolution;
-#       if ERHE_SHADOW_BIAS == ERHE_SHADOW_BIAS_RECEIVER_PLANE
                     // Receiver-plane depth bias: follow the receiver's depth
                     // gradient (signed, in depth space) to this texel's centre,
                     // so the reference is the receiver plane's depth there.
                     // Unlike an offset-scaled one-sided bias it adds no net
                     // bias, so the contact shadow stays attached no matter how
                     // wide the kernel is.
-                    float ref = clamp(position_in_light_texture.z + dot(texel_uv_offset, dz_dUV) + tap_bias, 0.0, 1.0);
-#       else // ERHE_SHADOW_BIAS_SLOPE_SCALED
-                    // Previous method: a one-sided slope bias scaled by the
-                    // tap's offset from the sample. The bias grows with the
-                    // kernel radius, which detaches the contact shadow
-                    // (peter-panning) on wide kernels.
-                    float bias = (-cdd) * max(0.0, (-cdd) * dot(texel_uv_offset, dz_dUV));
-                    float ref  = clamp(position_in_light_texture.z + bias + tap_bias, 0.0, 1.0);
-#       endif
+                    // slope_scaled, the previous method: a one-sided slope
+                    // bias scaled by the tap's offset from the sample. The
+                    // bias grows with the kernel radius, which detaches the
+                    // contact shadow (peter-panning) on wide kernels.
+                    // Each branch keeps its expression whole, so both forms round alike.
+                    float ref;
+                    if (ERHE_VALUE_SHADOW_BIAS == ERHE_SHADOW_BIAS_RECEIVER_PLANE) {
+                        ref = clamp(position_in_light_texture.z + dot(texel_uv_offset, dz_dUV) + tap_bias, 0.0, 1.0);
+                    } else {
+                        float bias = (-cdd) * max(0.0, (-cdd) * dot(texel_uv_offset, dz_dUV));
+                        ref = clamp(position_in_light_texture.z + bias + tap_bias, 0.0, 1.0);
+                    }
                     // Non-strict, direction-aware comparison to match the
                     // gequal / lequal hardware sampler.
                     visibility += ((-cdd) * ref >= (-cdd) * depths[t]) ? 1.0 : 0.0;
@@ -812,7 +817,7 @@ float sample_light_map(vec3 view_relative_position, float vertex_rounding, uint 
         }
         return visibility / float(K * K);
     }
-#   endif // ERHE_SHADOW_FILTER
+#   endif
 #else // defined(ERHE_SHADOW_MAPS)
     return 1.0;
 #endif
@@ -822,7 +827,7 @@ float sample_light_visibility(vec3 view_relative_position, float vertex_rounding
     return sample_light_map(view_relative_position, vertex_rounding, light_index, shadow_record, receiver_plane, false);
 }
 
-#if defined(ERHE_USE_SHADOW_TINT) && defined(ERHE_SHADOW_MAPS)
+#if defined(ERHE_SHADOW_MAPS) && ERHE_HAS_USE_SHADOW_TINT
 // The tint of a receiver behind the tint caster nearest the light. The tint
 // map's product holds every tint caster in front of the nearest occluder, a
 // receiver that is itself one included: receiver_transmittance is what the
@@ -834,7 +839,7 @@ vec3 erhe_shadow_tint_behind(vec3 tint, vec3 receiver_transmittance)
 }
 #endif
 
-#if defined(ERHE_USE_SHADOW_TINT) && defined(ERHE_SHADOW_MAPS)
+#if defined(ERHE_SHADOW_MAPS) && ERHE_HAS_USE_SHADOW_TINT
 // The light's visibility times the transmittance of the tint casters between
 // the light and the receiver (doc/erhe/shadows.md "Transparent shadows"): the
 // tint map's product, taken where the receiver is behind the tint caster
@@ -1014,7 +1019,7 @@ float sample_point_light_visibility(vec3 view_relative_position, float vertex_ro
     return sample_point_light_map(view_relative_position, vertex_rounding, light_view_origin, cube_index, caster_vertex_rounding, receiver_plane, false);
 }
 
-#if defined(ERHE_USE_SHADOW_TINT) && defined(ERHE_SHADOW_MAPS)
+#if defined(ERHE_SHADOW_MAPS) && ERHE_HAS_USE_SHADOW_TINT
 // As sample_light_transmission(), for a point light's cube.
 vec3 sample_point_light_transmission(vec3 view_relative_position, float vertex_rounding, vec3 light_view_origin, float cube_index, float caster_vertex_rounding, vec4 receiver_plane, vec3 receiver_transmittance)
 {
@@ -1062,8 +1067,10 @@ float sample_light_visibility_normal_offset(vec3 view_relative_position, vec3 ge
     vec3  p              = h.xyz / h.w;
     // The linear compare sampler: the hardware's 2x2 percentage-closer filter
     // in one fetch. The reference clamps as the derived lookups do (receivers
-    // past the fitted far plane compare against the far clear value).
-    return texture(s_shadow_compare_linear, vec4(p.xy, light.shadow_params.y, clamp(p.z, 0.0, 1.0)));
+    // past the fitted far plane compare against the far clear value). Zero
+    // gradients select the one level without implicit derivatives (callers
+    // look up per light); the sampler's min and mag filters are both linear.
+    return textureGrad(s_shadow_compare_linear, vec4(p.xy, light.shadow_params.y, clamp(p.z, 0.0, 1.0)), vec2(0.0), vec2(0.0));
 #else
     return 1.0;
 #endif
@@ -1091,7 +1098,7 @@ float sample_point_light_visibility_normal_offset(vec3 view_relative_position, v
 #endif
 }
 
-#if defined(ERHE_USE_SHADOW_TINT) && defined(ERHE_SHADOW_MAPS)
+#if defined(ERHE_SHADOW_MAPS) && ERHE_HAS_USE_SHADOW_TINT
 // The normal-offset lookups with the tint maps: one nearest fetch of the
 // tint depth at the offset receiver decides whether it is behind the tint
 // caster nearest the light.
@@ -1114,12 +1121,9 @@ vec3 sample_light_transmission_normal_offset(vec3 view_relative_position, vec3 g
     vec4  h              = light.texture_from_view_relative * vec4(receiver_point, 1.0);
     vec3  p              = h.xyz / h.w;
     vec3  uv_layer       = vec3(p.xy, light.shadow_params.y);
-#   if ERHE_SHADOW_TECHNIQUE == ERHE_SHADOW_TECHNIQUE_DISTANCE
-    bool  in_front       = false; // the tint depth holds distances: every receiver takes the tint
-#   else
+    // The distance technique's tint depth holds distances: every receiver takes the tint.
     float cdd            = camera.cameras[c_view_index].clip_depth_direction;
-    bool  in_front       = ((-cdd) * clamp(p.z, 0.0, 1.0)) >= ((-cdd) * textureLod(s_shadow_tint_depth, uv_layer, 0.0).r);
-#   endif
+    bool  in_front       = (ERHE_VALUE_SHADOW_TECHNIQUE != ERHE_SHADOW_TECHNIQUE_DISTANCE) && (((-cdd) * clamp(p.z, 0.0, 1.0)) >= ((-cdd) * textureLod(s_shadow_tint_depth, uv_layer, 0.0).r));
     return in_front ? vec3(visibility) : (visibility * erhe_shadow_tint_behind(textureLod(s_shadow_tint, uv_layer, 0.0).rgb, receiver_transmittance));
 }
 

@@ -39,7 +39,7 @@
 #   error "VARIANT_SDF_RAYMARCH: specular anti-aliasing takes screen derivatives"
 #endif
 #if defined(ERHE_USE_LAYER_MATERIALS) || defined(ERHE_USE_DETAIL_BLEND) || defined(ERHE_USE_MACRO_VARIATION) || \
-    defined(ERHE_SOLID_WIREFRAME) || defined(ERHE_USE_LIGHTMAP_SAMPLING) || defined(ERHE_USE_TANGENT_TEXGEN) || \
+    defined(ERHE_SOLID_WIREFRAME) || defined(ERHE_HAS_USE_LIGHTMAP_SAMPLING) || defined(ERHE_USE_TANGENT_TEXGEN) || \
     defined(ERHE_USE_TERRAIN_UV_TEXGEN)
 #   error "VARIANT_SDF_RAYMARCH: an axis make_sdf_raymarch_key() forces off is set"
 #endif
@@ -52,7 +52,7 @@ layout(location = 0) in vec3 erhe_sdf_v_local;
 // erhe_sdf_raymarch_surface() writes them.
 vec4  v_position;
 vec3  v_view_relative_position;
-#if !defined(ERHE_SHADOW_NORMAL_OFFSET)
+#if defined(ERHE_USE_VARYING_POSITION_ROUNDING)
 float v_position_rounding;
 #endif
 vec2  v_texcoord_0;
@@ -298,7 +298,7 @@ void erhe_sdf_raymarch_surface()
         v_view_relative_position = (world_from_local * p) + (sdf_draw.world_from_local[3].xyz - camera.cameras[c_view_index].view_origin.xyz);
     }
     v_position = sdf_draw.world_from_local * vec4(p, 1.0);
-#if !defined(ERHE_SHADOW_NORMAL_OFFSET)
+#if defined(ERHE_USE_VARYING_POSITION_ROUNDING)
     // This hit's march tolerance plus the caster forms' at their longest march, the box diagonal; the caster hit may
     // lie that much nearer the light (doc/erhe/shader_variants.md "SDF raymarch").
     v_position_rounding = hit.epsilon * ((1.0 + t) + (1.0 + extent)) * sdf_draw.depth_mode.w;

@@ -329,11 +329,12 @@ mesh lacks tangents, the normal-mapping path drops out.
 | `ERHE_USE_WIND` | the mesh has an `erhe::scene::Wind_response` (`get_vertex_motion()`, `Vertex_motion::wind`) and no `Skin` (such a mesh has node-space vertices also under the identity path): `standard.vert` bends the node-space position by the wind (`doc/erhe/scene_renderer.md` "Wind response"). The shadow, depth-only, ID and tint keys keep it |
 | `ERHE_USE_WIND_VERTEX_STREAM` | `ERHE_USE_WIND` and the vertex format has the three wind attributes (`custom_attribute_wind_*`, the wind vertex format): `standard.vert` reads the stream and bends each branch before level 0 (`doc/erhe/scene_renderer.md` "Branch level"). An axis of its own because a variant compiles against the first vertex format of its key. The shadow, depth-only, ID and tint keys keep it |
 | `ERHE_USE_LAYER_WEIGHT_STREAM` | the vertex format has both layer weight attributes (`custom_attribute_layer_weights_*`, the layer weight vertex format, which also holds the terrain walkability attribute), with or without a layered material; only the layer mix and the Terrain Walkability debug mode read it. An axis of its own because a variant compiles against the first vertex format of its key: without it a position pass variant of a terrain chunk is the plain format's and leaves the weight attributes unconsumed (`WARNING-Shader-OutputNotConsumed`). The shadow keys keep it |
+| `ERHE_USE_WIREFRAME_STREAM` | the vertex format has the solid wireframe attribute (`custom_attribute_wireframe`, `a_custom_4`, the expanded fill vertex formats that the `solid_wireframe` primitive mode draws; `bucket_primitives()` derives a bucket's key against the format it draws with, `bucket_vertex_input_key()`). An axis of its own because a variant compiles against the first vertex format of its key: without it a `SOLID_WIREFRAME` key keyed against a format without the attribute (the prewarm's fallback formats) and the same key of an expanded fill draw would share a variant without the wireframe varyings |
 | `ERHE_USE_VERTEX_VARYING_NORMAL` | vertex format has `normal` AND the BxDF is not `unlit` |
 | `ERHE_USE_VERTEX_VARYING_TANGENT` | vertex format has `tangent` AND `normal` AND (any texgen source is `tangent` OR (BxDF not `unlit` AND (material has a `normal` sampler OR the BxDF is anisotropic OR `material.use_circular_brushed_metal`))) |
 | `ERHE_USE_VERTEX_VARYING_BITANGENT` | same condition as tangent |
 | `ERHE_USE_VERTEX_VARYING_TEXCOORD0` | vertex format has `tex_coord,0` AND (any bound material sampler's `texgen_mode` is `uv0` or `terrain_uv` OR the circular-brushed-metal block sources one of them OR a layered material's base color slot does under `ERHE_USE_LAYER_MATERIALS`); `TEXCOORD1` / `TEXCOORD2` likewise for `uv1` / `uv2`. The `detail_blend` sampler counts under `ERHE_USE_DETAIL_BLEND_TEXTURE` only. The Terrain Checker brings it in through `apply_shader_debug_varyings()` |
-| `ERHE_USE_LIGHTMAP` | scene-level environment axis: a lightmap atlas is bound (`Base_render_parameters::indirect_light` with a `lightmap_texture`). With the vertex format carrying `tex_coord,2` it derives `ERHE_USE_LIGHTMAP_SAMPLING` (`erhe_standard_variant.glsl`), which compiles in `v_texcoord_2`, `v_lightmap_scale_offset` and the atlas sampling; per-primitive `lightmap_scale_offset` then decides which draws sample. Without a bound atlas no variant carries the lightmap path, and binding the first atlas compiles the lightmap variants |
+| `ERHE_USE_LIGHTMAP` | scene-level environment axis: a lightmap atlas is bound (`Base_render_parameters::indirect_light` with a `lightmap_texture`). With the vertex format carrying `tex_coord,2` it derives the gate `ERHE_HAS_USE_LIGHTMAP_SAMPLING` / `ERHE_IS_USE_LIGHTMAP_SAMPLING` (`erhe_standard_variant.glsl`), which compiles in `v_texcoord_2`, `v_lightmap_scale_offset` and the atlas sampling; per-primitive `lightmap_scale_offset` then decides which draws sample. Without a bound atlas no specialized variant carries the lightmap path; a generic shader carries it wherever the format has `tex_coord,2` |
 | `ERHE_FLAT_DRAW_COLOR` | environment axis of the color passes, a fragment cost measurement mode (`Color_pass_environment::flat_draw_color`, `Forward_renderer::Draw_parameters::flat_draw_color`; the editor's graphics preset `flat_draw_color`): `standard.vert` passes the draw's primitive record index (`ERHE_PRIMITIVE_INDEX`, location 19) and `standard.frag` writes one of 16 palette colors picked by it and returns before any material, texture, light or shadow map read (an alpha-tested material draws solid). On a color variant it derives `ERHE_VARIANT_FLAT_DRAW_COLOR`, a position pass (`erhe_standard_variant.glsl`): no lit or debug varying is declared or written, the draw index is the only one. Unlike `ERHE_SHADER_DEBUG` it keeps the draw-list path (reads no pass-dependent record field), so GPU culling and occlusion stay on |
 | `ERHE_USE_SHADOW_TINT` | environment axis of the color passes: the pass's `Light_projections` carry shadow tint maps (`Light_projections::has_shadow_tint()`, `Color_pass_environment::shadow_tint_enabled`). The receivers then multiply each shadow-mapped light by `sample_light_transmission()`, a color (doc/erhe/shadows.md "Transparent shadows") |
 | `ERHE_VARIANT_SHADOW_TINT` | the tint caster of the shadow passes, forced by `Shadow_sub_variant::tint_*` (alone, or with `ERHE_VARIANT_SHADOW_DISTANCE` / `ERHE_VARIANT_SHADOW_CUBE` for that technique's depth-like value). Not a position pass: the material inputs run up to the color pass's discard, then the fragment writes its transmittance and depth-like value (`out_tint_color`, `out_tint_depth`) |
@@ -502,7 +503,8 @@ the light axes of an environment key from the partition's `light_shading`
   partition of the scene's lights is its own variant set, so adding,
   removing or retyping a light compiles new variants.
 - Clustered (`Light_shading::clustered`, the axis set): the six
-  `ERHE_LIGHT_COUNT_*` axes stay 0. The directional loops take the light
+  `ERHE_LIGHT_COUNT_*` axes stay 0, so a specialized clustered variant
+  compiles none of the loops. The directional loops take the light
   block's runtime counts (`directional_shadow_count`,
   `directional_light_count`); the spot and point loops walk the fragment's
   light cluster list (`erhe_light_cluster.glsl`, doc/erhe/scene_renderer.md
@@ -755,6 +757,25 @@ Each entry of `ERHE_SHADER_BOOL` is `X(NAME, CLASS)` and each entry of
 `SHADOW_FILTER`, whose values are 0, 2, 4 and 6) and 0 for a count axis (the
 six light counts, `SHADER_MULTIVIEW_COUNT`, `OVERDRAW_WEIGHT`).
 
+The run-time axes, all of class `environment`, are the six light counts,
+`SHADOW_DEPTH_BITS`, `USE_SHADOW_TINT`, `USE_DDGI` and `USE_LIGHTMAP`
+("Environment words"). Every other axis is `compile_time`, among them five
+environment axes whose uses have the two forms all the same, so that each
+is the edit of its class token (design D2.3):
+
+- `LIGHT_SHADING_CLUSTERED`, `SHADOW_FILTER`, `SHADOW_TECHNIQUE` and
+  `SHADOW_BIAS`: a generic shader that branches on them compiles every
+  light path and every shadow lookup, and the driver's pipeline build of a
+  textured generic key took seconds (Bistro, NVIDIA: 14.0 s for the
+  scene's pipelines against 1.0 s for its specialized variants; 2.6 s with
+  these four literal). At startup every pass of a scene has one value of
+  each, so keeping them in the key removes no generic key; a graphics
+  preset edit of one of them, or the automatic light shading crossing its
+  light count, keys new generic shaders.
+- `SOLID_WIREFRAME`: only the solid wireframe passes draw the expanded fill
+  vertex formats, whose keys `USE_WIREFRAME_STREAM` keeps apart, so a
+  run-time `SOLID_WIREFRAME` would remove no generic key.
+
 `c_shader_axis_table` (a `Shader_axis_table`, built at compile time by
 `make_shader_axis_table()`) holds per axis its class, its value count and, for
 a run-time axis with a value count, its word, shift and width
@@ -762,8 +783,8 @@ a run-time axis with a value count, its word, shift and width
 axis straddles two words, and a table that does not fit them fails to
 compile. `pack_primitive_axes()` and `pack_environment_axes()` pack the
 run-time axes of a key into those words, and `unpack_primitive_axes()` /
-`unpack_environment_axes()` are their inverses. With every axis
-`compile_time` the words are zero.
+`unpack_environment_axes()` are their inverses. A class with no run-time axis
+packs to zero words.
 
 ## Axis forms
 
@@ -781,14 +802,85 @@ specialized variant and a generic shader
 
 A compile-time axis of a generic shader has the specialized forms. A run-time
 axis of a generic shader has no `ERHE_<AXIS>` define, so a use that is not
-written with the forms fails to compile. The `ERHE_*_AXES_<word>` and
-`ERHE_RUNTIME_<AXIS>` names are for the shader sources to define.
+written with the forms fails to compile. `erhe_standard_variant.glsl` defines
+`ERHE_ENVIRONMENT_AXES_<word>` and the `ERHE_RUNTIME_LIGHT_COUNT_*` names of a
+generic shader over the light block ("Environment words").
 `ERHE_OVERDRAW_WEIGHT` and its forms exist on cost counting variants only.
 
 The prefixes `ERHE_HAS_`, `ERHE_IS_` and `ERHE_VALUE_` belong to these forms
 in a program's defines: the key columns of the shader variant browser and of
 the Shader Variants window leave them out. The full define list of a program
 contains them.
+
+A converted use keeps the pass kind and the attribute conditions in its
+preprocessor line and branches on the axis value in the code:
+
+```glsl
+#if ERHE_HAS_USE_DDGI
+    if (ERHE_IS_USE_DDGI && !lightmap_valid) {
+        ...
+    }
+#endif
+```
+
+A derived gate whose inputs include a run-time axis has the same two forms,
+defined in `erhe_standard_variant.glsl`:
+`ERHE_HAS_SHADOW_NORMAL_OFFSET` / `ERHE_IS_SHADOW_NORMAL_OFFSET` (the bias at
+`normal_offset`), `ERHE_HAS_USE_LIGHTMAP_SAMPLING` /
+`ERHE_IS_USE_LIGHTMAP_SAMPLING` and `ERHE_HAS_SOLID_WIREFRAME_VARYINGS`. The
+presence of the plain `ERHE_<AXIS>` define tells a compile-time axis from a
+run-time one where only a literal will do: the visibility phase's array of
+`standard.frag` exists where the light counts are defined, and the position
+rounding varying (`ERHE_USE_VARYING_POSITION_ROUNDING`) everywhere but where
+`ERHE_SHADOW_BIAS` is the literal 2.
+
+## Environment words
+
+A generic shader reads its run-time environment axes from the light block,
+which every pass that draws the standard shader binds. The block's last
+four members are the pass's `Environment_axis_words`:
+
+| Member | Holds |
+|---|---|
+| `variant_axes_0`, `variant_axes_1` | `pack_environment_axes()` of the environment the pass's draws are keyed with, its force masks applied |
+| `variant_force_enable`, `variant_force_disable` | the pass's force masks as bits of primitive word 0 (zero while no bool axis is `primitive`) |
+
+`make_environment_axis_words(environment_key, force_enable, force_disable)`
+builds them, and `Light_buffer::update()` writes them with the rest of the
+header; `Scene_pass_resources::begin_pass()` and `update_and_bind_lights()`
+take them from the pass:
+
+- `Forward_renderer::render()`: the pass's `make_environment_key()` with the
+  force masks its snapshot was prepared with (`Render_bucket_snapshot`);
+- `Draw_list_renderer::render()`: the pass's environment key, no force mask
+  (a draw-list key takes none);
+- the editor's SDF raymarch pass: its environment key (its keys resolve
+  specialized on every path, so the words are never read);
+- `Forward_renderer::draw_primitives()`, the PVS bake and the shadow, texel,
+  DDGI, radiance cascade and ray trace passes: zero words, as their keys
+  carry no environment axis.
+
+The environment bits fit word 0: `USE_DDGI` bit 0, `USE_LIGHTMAP` 1,
+`USE_SHADOW_TINT` 2, `SHADOW_DEPTH_BITS` bits 3 - 8. A light count has no packed bits: its
+`ERHE_RUNTIME_LIGHT_COUNT_*` reads the light block's counts
+(`directional_shadow_count`, `directional_light_count` less it, and the spot
+and point pairs), which `Light_buffer::update()` writes from the same
+resolution as the partition.
+
+On the generic shader of a color key:
+
+- the loop path's bounds are the light block's counts, and the light loops
+  look up each shadow-mapped light's visibility in the loop (the visibility
+  phase needs literal counts);
+- the shadow lookup selects the depth-format terms by `SHADOW_DEPTH_BITS`;
+  with a run-time `SHADOW_FILTER`, `SHADOW_TECHNIQUE` or `SHADOW_BIAS` it
+  would select those too, the bias taking both the receiver plane and the
+  normal in uniform control flow;
+- the tint, DDGI and lightmap paths are compiled where their inputs exist
+  and branch on their bits. Every fetch of these paths and of the shadow
+  lookups takes an explicit level (`textureLod()`, `textureGrad()` with zero
+  gradients, `textureGather()`, `texelFetch()`), and the solid wireframe's
+  barycentric derivatives are taken ahead of its axis branch (design D6).
 
 ## Generic key
 
@@ -826,21 +918,23 @@ type's range, shadow-mapped lights occupy the prefix (indices
 
 ```glsl
 for (uint i = light_offset;
-     i < light_offset + ERHE_LIGHT_COUNT_<TYPE>_SHADOWMAPPED;
+     i < light_offset + ERHE_VALUE_LIGHT_COUNT_<TYPE>_SHADOWMAPPED;
      ++i) {
     // shadow-sampling branch
 }
-light_offset += ERHE_LIGHT_COUNT_<TYPE>_SHADOWMAPPED;
+light_offset += ERHE_VALUE_LIGHT_COUNT_<TYPE>_SHADOWMAPPED;
 for (uint i = light_offset;
-     i < light_offset + ERHE_LIGHT_COUNT_<TYPE>_NOT_SHADOWMAPPED;
+     i < light_offset + ERHE_VALUE_LIGHT_COUNT_<TYPE>_NOT_SHADOWMAPPED;
      ++i) {
     // direct branch
 }
-light_offset += ERHE_LIGHT_COUNT_<TYPE>_NOT_SHADOWMAPPED;
+light_offset += ERHE_VALUE_LIGHT_COUNT_<TYPE>_NOT_SHADOWMAPPED;
 ```
 
-Both bounds are literal `#define` integers, so each loop unrolls or
-disappears at compile time.
+The bounds are `ERHE_VALUE_LIGHT_COUNT_*` (design D4.7): literal integers in
+a specialized variant, so each loop unrolls or disappears at compile time,
+and the light block's counts in a generic shader, over the same slots in the
+same order.
 
 ## Macro coexistence
 

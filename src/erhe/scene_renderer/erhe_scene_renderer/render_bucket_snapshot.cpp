@@ -9,6 +9,7 @@ void Render_bucket_snapshot::clear()
     m_count            = 0;
     has_meshes         = false;
     force_disable_mask = 0;
+    force_enable_mask  = 0;
     primitive_records.clear();
     draw_commands.clear();
 }

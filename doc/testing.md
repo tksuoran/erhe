@@ -319,12 +319,12 @@ group (the failure group: one per half), each in its own scratch directory
 `logs/shader_variant_verify/<name>/` with `config/` from HEAD, no caches and, but
 for `--no-validation`, the Vulkan validation layer (a message fails the group):
 `--only-images` renders the default scene and test scenes (material axes, graphics
-preset values, light limits, every `Shader_debug` mode, World-space meshes,
-terrain, wind, DDGI, lightmap) with `generic_only` and with `specialized_only`
-through `render_scene_image`, compares them within 4/256 per channel, and fails
-for a value of a run-time axis of `get_shader_variants` that no render drew (it
-also lists the candidate axes drawn with fewer than two values;
-`SOLID_WIREFRAME` is one, since `render_scene_image` draws no wireframe styles);
+preset values, light limits, every `Shader_debug` mode, the solid wireframe
+style, World-space meshes, terrain, wind, DDGI, lightmap) with `generic_only` and
+with `specialized_only` through `render_scene_image`, compares them within 4/256
+per channel, and fails for a value of a run-time axis of `get_shader_variants`
+that no render drew (it also lists the candidate axes drawn with fewer than two
+values);
 `--only-switch` drains a cold `generic_then_specialized` start and checks the
 counts and one image on each path; `--only-edit` checks that a material edit
 which changes a key builds nothing synchronously; `--only-reload` edits
@@ -844,7 +844,8 @@ verification"; the commands:
   (about 11 min); `--list-configs` prints a matrix, `--station` / `--light` /
   `--config` narrow it, `--root-offset` and `--extra-light` run the placement
   variants, `--save-images failing` keeps the worst image of each failing
-  cell, `--enforce` exits non-zero on a FAIL. Results go to
+  cell, `--shader-variant-path generic_only` measures the generic shaders'
+  run-time shadow lookups, `--enforce` exits non-zero on a FAIL. Results go to
   `logs/shadow_verify/<timestamp>.json`.
 - **Cost (G7)**: `py -3 scripts/shadow_verify.py --g7 9` times the
   `render_scene_image` forward pass (MCP `get_gpu_timers`) on the `cornell`

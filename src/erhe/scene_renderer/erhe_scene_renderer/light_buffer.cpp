@@ -105,6 +105,11 @@ Light_interface::Light_interface(erhe::graphics::Device& graphics_device, const 
         .cluster_slices                     = light_block.add_vec4 ("cluster_slices"                    )->get_offset_in_parent(),
         .cluster_counts                     = light_block.add_uvec4("cluster_counts"                    )->get_offset_in_parent(),
 
+        .variant_axes_0                     = light_block.add_uint ("variant_axes_0"                    )->get_offset_in_parent(),
+        .variant_axes_1                     = light_block.add_uint ("variant_axes_1"                    )->get_offset_in_parent(),
+        .variant_force_enable               = light_block.add_uint ("variant_force_enable"              )->get_offset_in_parent(),
+        .variant_force_disable              = light_block.add_uint ("variant_force_disable"             )->get_offset_in_parent(),
+
         .light = {
             .position_and_inner_spot_cos  = light_struct.add_vec4("position_and_inner_spot_cos" )->get_offset_in_parent(),
             .direction_and_outer_spot_cos = light_struct.add_vec4("direction_and_outer_spot_cos")->get_offset_in_parent(),
@@ -1163,7 +1168,8 @@ auto Light_buffer::update(
     const uint32_t           lightmap_flags,
     const Ddgi_parameters*   ddgi,
     const uint32_t           shadow_debug_light_index,
-    const float              shader_debug_range
+    const float              shader_debug_range,
+    const Environment_axis_words& environment_axis_words
 ) -> Light_buffer_ranges
 {
     ERHE_PROFILE_FUNCTION();
@@ -1308,6 +1314,12 @@ auto Light_buffer::update(
     write(header_gpu_data, common_offset + offsets.cluster_view_axis,                  as_span(grid.view_axis));
     write(header_gpu_data, common_offset + offsets.cluster_slices,                     as_span(grid.slices));
     write(header_gpu_data, common_offset + offsets.cluster_counts,                     as_span(grid.counts));
+
+    // The run-time axes of the pass's generic shaders (doc/erhe/shader_variants.md "Environment words").
+    write(header_gpu_data, common_offset + offsets.variant_axes_0,        as_span(environment_axis_words.environment[0]));
+    write(header_gpu_data, common_offset + offsets.variant_axes_1,        as_span(environment_axis_words.environment[1]));
+    write(header_gpu_data, common_offset + offsets.variant_force_enable,  as_span(environment_axis_words.force_enable));
+    write(header_gpu_data, common_offset + offsets.variant_force_disable, as_span(environment_axis_words.force_disable));
 
     ranges.header.bytes_written(header_byte_count);
     ranges.header.close();
