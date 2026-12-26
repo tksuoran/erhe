@@ -130,7 +130,8 @@ def check_markers(text, pictures, tables, errors):
 def make_figure(name, caption, pictures):
     data, (width, height) = pictures[name]
     shown = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(caption))
-    plain = html.escape(caption.replace("**", ""), quote=True)
+    shown = re.sub(r"&lt;(/?kbd)&gt;", r"<\1>", shown)
+    plain = html.escape(re.sub(r"\*\*|</?kbd>", "", caption), quote=True)
     size  = "wide" if width > 1000 else ("narrow" if width < 500 else "")
     return (f'<figure class="{size}"><img width="{width}" height="{height}" alt="{plain}" src="data:{get_media_type(data)};base64,{base64.b64encode(data).decode("ascii")}">'
             f"<figcaption>{shown}</figcaption></figure>")
