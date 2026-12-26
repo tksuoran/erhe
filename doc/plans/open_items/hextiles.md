@@ -30,6 +30,9 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 
 ## Needs the user
 
+- Choose the touch interface for Android tablets from the drafts and rule on the open decisions of `doc/plans/hextiles_android.md`
+  (D1 - D11); its lanes P, K and T do not wait for the choice of the interface.
+
 - Play against the bot and say what to change (user, 2026-12-19: "I test after 1-5 is implemented"), after the steps F6, B1, B2, F8 and F9.
 
 - Rule on the open decisions of `hextiles_agents.md` (MCP over HTTP, a second person who watches from another

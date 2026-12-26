@@ -521,6 +521,7 @@ flowchart TD
 - [plans/graphics_tests.md](plans/graphics_tests.md) (proposed): Graphics tests: outstanding work
 - [plans/graphics_tests_agfx_port.md](plans/graphics_tests_agfx_port.md) (proposed): Port agfx GPU tests to erhe_graphics_gpu_tests: remaining work
 - [plans/hdr_output.md](plans/hdr_output.md) (in progress): HDR and wide-gamut window output: requirements, steps (all built except the OpenXR mirror; Metal EDR run on macOS), verification on an HDR display and on macOS
+- [plans/hextiles_android.md](plans/hextiles_android.md) (proposed): Hextiles on Android tablets: the floor device, Vulkan 1.1 and OpenGL ES 3.2 as capability paths of the existing backends, the package, touch input, four touch interface drafts, steps with models, open decisions
 - [plans/hextiles_agents.md](plans/hextiles_agents.md) (in progress): Hextiles: LLM agents as players through MCP (`hextiles_agent`), a scripted bot, the observer on the host, recordings and the replay timeline; design, steps with models, one review before the final pass
 - [plans/hextiles_balance.md](plans/hextiles_balance.md) (proposed): Hextiles: measurable targets for an interesting game, matchup matrix, mass bot games and LLM games as sources, definition variants, the analysis script and the change loop
 - [plans/hextiles_bot_styles.md](plans/hextiles_bot_styles.md) (in progress): Hextiles bot: what was measured to make it smarter, what was kept and dropped, and styles that make the bots of a game differ
