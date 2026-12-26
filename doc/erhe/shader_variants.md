@@ -883,6 +883,8 @@ which made material edits appear to do nothing.
 
 ## Future work
 
+- [plans/shader_variant_fast_start.md](../plans/shader_variant_fast_start.md):
+  generic shaders for a fast start, specialized variants built in the background.
 - [plans/shader_fp16.md](../plans/shader_fp16.md): switchable fp16 paths
   through the standard shader, each with a boundary statement and a gate.
 - [plans/quest_fragment_shader.md](../plans/quest_fragment_shader.md): the

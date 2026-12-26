@@ -115,6 +115,8 @@ budget.
 
 ## Future work
 
+- [Shader variant fast start](../plans/shader_variant_fast_start.md) - generic
+  shaders before the first frame, specialized variants built in the background.
 - [XR](../plans/xr.md) - pipeline-count reporting, foveated / quad-view view
   counts, disabled composition passes, and the startup cost of the prewarm
   itself.
