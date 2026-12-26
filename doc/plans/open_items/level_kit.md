@@ -140,9 +140,16 @@ one support carrying 1,000 items.
   tool as it was, a non-chosen row carries the shape's defaults, a kit slot's
   values are used as stored (not resolved against the scene's lengths again),
   and a kit slot in the Inventory grid activates on a click.
+- Loading a scene builds the collision mesh of every kit piece on the main thread
+  (`Gltf_load_task::tick()`, `import_gltf_physics()`, Jolt `MeshShape::Create`): in a
+  Metal Debug build the one big scene of `scripts/kit_shape_files_verify.py` gives no
+  MCP reply within the server's limit. Build them on a worker or take them from the prepared data.
 
 ## Needs another platform or hardware
 
+- `scripts/kit_shape_files_verify.py` on an ARM Mac: three collision hulls differ between
+  the C++ shape and its shape file (43 and 42 points, 53 and 52 points, a reach of 0.00830
+  and 0.00898), while the meshes are the same; equal on x86. The cause is not known.
 - `editor_level_tests` `Kit_texcoords.*` on macOS arm64 and on Linux with Jolt:
   the scallop shell no longer sits on the K6 limit; run on Linux with Box3D
   only.
