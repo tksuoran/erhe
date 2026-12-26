@@ -179,6 +179,9 @@ the press, since from API level 33 on the release comes half a second later. Whi
 `Context_window::get_safe_area()` is the part of the window, in pixels, that no camera cutout, rounded corner or bar of the system covers; without SDL and without a window it is the whole
 window. `register_safe_area_changed_callback()` gives a function that `poll_events()` calls after a change.
 
+On Android SDL also leaves out the strips along the edges where the swipes of the system start, with hidden bars too. A program that uses them gives SDL other insets
+(`doc/android.md` "The whole screen").
+
 ## Screen of another device
 
 `Window_configuration::emulated_screen` (`Emulated_screen`: a size in pixels and a

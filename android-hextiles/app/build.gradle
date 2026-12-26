@@ -69,7 +69,7 @@ android {
     }
 
     sourceSets {
-        main.java.srcDirs = [new File(erheRoot, 'android-project/app/src/main/java')] // ErheActivity and the classes of SDL
+        main.java.srcDirs = ['src/main/java', new File(erheRoot, 'android-project/app/src/main/java')] // the second: ErheActivity and the classes of SDL
         debug.assets.srcDirs   = [assetDirectory('debug')]
         release.assets.srcDirs = [assetDirectory('release')]
     }

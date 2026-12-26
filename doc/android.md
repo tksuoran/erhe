@@ -182,6 +182,16 @@ python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
   its size. Hextiles handles the scale event that would follow.
 - `scripts/hextiles_android_icon.py` makes the icon from the art of the game.
 
+#### The whole screen
+
+The bars of the system are hidden and hextiles draws and takes taps up to the edges of the
+screen. SDL reports as unsafe also the strips along the edges where the swipes of the system
+start (about 30 dp on each side), although a tap there reaches the program.
+`HextilesActivity` makes a `HextilesSurface` (`android-hextiles/app/src/main/java/`), which
+gives SDL only the bars in sight and the cutout of a camera (from API level 30 on; SDL gives
+no insets below it). They are subclasses in the project of hextiles, since `android-project/`
+is a mirror of the SDL fork.
+
 #### Program files
 
 Hextiles reads plain files, so its files are copied out of the APK.

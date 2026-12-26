@@ -25,7 +25,7 @@
         <meta-data android:name="android.app.lib_name" android:value="main" />
 
         <activity
-            android:name="org.libsdl.app.ErheActivity"
+            android:name="org.erhe.hextiles.HextilesActivity"
             android:alwaysRetainTaskState="true"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:exported="true"

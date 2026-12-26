@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT     = Path(__file__).resolve().parent.parent
 PROJECT  = ROOT / "android-hextiles"
 PACKAGE  = "org.erhe.hextiles"
-ACTIVITY = f"{PACKAGE}/org.libsdl.app.ErheActivity"
+ACTIVITY = f"{PACKAGE}/.HextilesActivity"
 LOG_FILE = "files/logs/log.txt" # in the internal storage
 
 LOGCAT_LINE   = re.compile(r"^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+(\d+)\s+\d+\s+([VDIWEF])\s+(.*?)\s*: (.*)$")
