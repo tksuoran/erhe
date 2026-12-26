@@ -2,6 +2,7 @@
 
 #include "erhe_window/clipboard.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
+#include "erhe_imgui/clip_scissor.hpp"
 #include "erhe_imgui/imgui_log.hpp"
 #include "erhe_imgui/imgui_host.hpp"
 
@@ -39,6 +40,7 @@
 #include <imgui/imgui_internal.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <span>
 
@@ -1391,36 +1393,27 @@ void Imgui_renderer::render_draw_data(
          1.0f - draw_data.display_pos.y * scale[1]
     };
 
-    // Presentation pre-rotation (Android). clip_rotation is a column-major mat2
-    // packed as (c0.x, c0.y, c1.x, c1.y), applied to the NDC position in the
-    // vertex shader; identity unless the swapchain was created with a rotated
-    // surface transform. For 90/270 the swapchain framebuffer is in the
-    // surface's native (portrait) orientation, so the full-frame viewport and
-    // scissor below must use the swapped extent.
-    float clip_rotation[4] = {1.0f, 0.0f, 0.0f, 1.0f};
-    bool  transform_swaps_wh = false;
-    switch (transform) {
-        case erhe::graphics::Surface_transform::identity: {
-            break;
-        }
-        case erhe::graphics::Surface_transform::rotate_90: {
-            clip_rotation[0] =  0.0f; clip_rotation[1] = -1.0f;
-            clip_rotation[2] =  1.0f; clip_rotation[3] =  0.0f;
-            transform_swaps_wh = true;
-            break;
-        }
-        case erhe::graphics::Surface_transform::rotate_180: {
-            clip_rotation[0] = -1.0f; clip_rotation[1] =  0.0f;
-            clip_rotation[2] =  0.0f; clip_rotation[3] = -1.0f;
-            break;
-        }
-        case erhe::graphics::Surface_transform::rotate_270: {
-            clip_rotation[0] =  0.0f; clip_rotation[1] =  1.0f;
-            clip_rotation[2] = -1.0f; clip_rotation[3] =  0.0f;
-            transform_swaps_wh = true;
-            break;
-        }
-    }
+    // Presentation pre-rotation (Android): the framebuffer of a turned surface is in the native orientation of the panel.
+    const Layout_size          layout_size  {.width = fb_width, .height = fb_height};
+    const Scissor_rectangle    frame        {get_frame_rectangle(layout_size, transform)};
+    const std::array<float, 4> clip_rotation{get_clip_rotation(transform)};
+
+    // Without gl_ClipDistance each change of the clip rectangle sets a scissor (doc/erhe/imgui.md "Clipping").
+    const bool uses_scissor = !m_graphics_device.get_info().use_clip_distance;
+    // draw_position counts from 0 in each multi-draw, so there the records of a batch have one scissor.
+    const bool has_batch_one_scissor = uses_scissor && (record_indexing == erhe::graphics::Record_indexing::draw_position);
+
+    // In pixels of the layout: left, top, right, bottom
+    const auto get_clip_rectangle = [&draw_data](const ImDrawCmd& command) -> std::array<float, 4> {
+        const ImVec2 clip_off   = draw_data.display_pos;
+        const ImVec2 clip_scale = draw_data.framebuffer_scale;
+        return {
+            (command.ClipRect.x - clip_off.x) * clip_scale.x,
+            (command.ClipRect.y - clip_off.y) * clip_scale.y,
+            (command.ClipRect.z - clip_off.x) * clip_scale.x,
+            (command.ClipRect.w - clip_off.y) * clip_scale.y
+        };
+    };
 
     using Ring_buffer_range = erhe::graphics::Ring_buffer_range;
     using erhe::graphics::write;
@@ -1447,12 +1440,8 @@ void Imgui_renderer::render_draw_data(
         return;
     }
     render_encoder.set_render_pipeline(*pipeline);
-    // For a 90/270 transform the swapchain framebuffer is in native (portrait)
-    // orientation, so the full-frame viewport/scissor use the swapped extent.
-    const int vp_width  = transform_swaps_wh ? fb_height : fb_width;
-    const int vp_height = transform_swaps_wh ? fb_width  : fb_height;
-    render_encoder.set_viewport_rect(0, 0, vp_width, vp_height);
-    render_encoder.set_scissor_rect(0, 0, vp_width, vp_height);
+    render_encoder.set_viewport_rect(frame.x, frame.y, frame.width, frame.height);
+    render_encoder.set_scissor_rect (frame.x, frame.y, frame.width, frame.height);
 
     m_texture_heap->reset_heap(render_encoder.get_command_buffer());
 
@@ -1479,11 +1468,22 @@ void Imgui_renderer::render_draw_data(
             int cmd_batch_start = cmd_batch_end;
             const erhe::graphics::Texture* batch_array_texture = nullptr;
             const erhe::graphics::Sampler* batch_array_sampler = nullptr;
+            Scissor_rectangle batch_scissor{}; // of the first command that draws; has_batch_one_scissor only
+            bool              is_heap_full {false};
             m_batch_textures.clear();
+            m_clip_runs.clear();
             {
                 int cmd_i;
                 for (cmd_i = cmd_batch_start; cmd_i < command_count; cmd_i++) {
                     const ImDrawCmd* pcmd = &cmd_list_commands[cmd_i];
+                    if (has_batch_one_scissor) {
+                        const Scissor_rectangle scissor = get_clip_scissor(get_clip_rectangle(*pcmd), layout_size, transform);
+                        if (batch_scissor.is_empty()) {
+                            batch_scissor = scissor;
+                        } else if (!scissor.is_empty() && (scissor != batch_scissor)) {
+                            break;
+                        }
+                    }
                     { // the copy carries no callbacks (copy_draw_data)
                         // Check texture heap
                         const ImTextureID                        texture_id        = pcmd->TexRef.GetTexID();
@@ -1498,7 +1498,8 @@ void Imgui_renderer::render_draw_data(
                         if (texture_id.array_layer >= 0) {
                             // Array texture: uses reserved slot 0, one per batch
                             if (batch_array_texture != nullptr && (batch_array_texture != texture || batch_array_sampler != &sampler)) {
-                                break; // different array texture -- need new batch
+                                is_heap_full = true; // different array texture -- need new batch
+                                break;
                             }
                             batch_array_texture = texture;
                             batch_array_sampler = &sampler;
@@ -1506,6 +1507,7 @@ void Imgui_renderer::render_draw_data(
                             // Regular 2D texture: allocate from heap
                             const uint64_t shader_handle = m_texture_heap->allocate(texture, &sampler);
                             if (shader_handle == erhe::graphics::invalid_texture_handle) {
+                                is_heap_full = true;
                                 break;
                             }
                         }
@@ -1560,7 +1562,7 @@ void Imgui_renderer::render_draw_data(
             // Write scale, translate and clip-space rotation
             const std::span<const float> scale_cpu_data        {&scale        [0], 2};
             const std::span<const float> translate_cpu_data    {&translate    [0], 2};
-            const std::span<const float> clip_rotation_cpu_data{&clip_rotation[0], 4};
+            const std::span<const float> clip_rotation_cpu_data{clip_rotation};
             // y: 0 no encode, 1 sRGB encode, 2 PQ encode (the fragment shader above)
             const float encode =
                 (output.transfer == erhe::graphics::Output_transfer::shader_srgb) ? 1.0f :
@@ -1573,9 +1575,6 @@ void Imgui_renderer::render_draw_data(
             write(draw_parameter_gpu_data, draw_parameter_write_offset + m_imgui_program_interface.block_offsets.clip_rotation, clip_rotation_cpu_data);
             write(draw_parameter_gpu_data, draw_parameter_write_offset + m_imgui_program_interface.block_offsets.output_transfer, output_transfer_cpu_data);
             draw_parameter_write_offset += m_imgui_program_interface.block_offsets.draw_parameter_struct_array;
-
-            const ImVec2 clip_off   = draw_data.display_pos;
-            const ImVec2 clip_scale = draw_data.framebuffer_scale;
 
             // Upload vertex buffer
             const std::span<const uint8_t> vertex_cpu_data{
@@ -1596,22 +1595,19 @@ void Imgui_renderer::render_draw_data(
             for (int cmd_i = cmd_batch_start; cmd_i < cmd_batch_end; cmd_i++) {
                 const ImDrawCmd* pcmd = &cmd_list_commands[cmd_i];
                 { // the copy carries no callbacks (copy_draw_data)
-                    // Project scissor/clipping rectangles into framebuffer space
-                    const ImVec4 clip_rect{
-                        (pcmd->ClipRect.x - clip_off.x) * clip_scale.x,
-                        (pcmd->ClipRect.y - clip_off.y) * clip_scale.y,
-                        (pcmd->ClipRect.z - clip_off.x) * clip_scale.x,
-                        (pcmd->ClipRect.w - clip_off.y) * clip_scale.y
-                    };
-
-                    if (
-                        (clip_rect.x <  fb_width)  &&
-                        (clip_rect.y <  fb_height) &&
-                        (clip_rect.z >= 0.0f)      &&
-                        (clip_rect.w >= 0.0f)
-                    ) {
+                    const std::array<float, 4> clip_rect = get_clip_rectangle(*pcmd);
+                    const Scissor_rectangle    scissor   = uses_scissor ? get_clip_scissor(clip_rect, layout_size, transform) : frame;
+                    const bool                 is_drawn  = uses_scissor
+                        ? !scissor.is_empty()
+                        : (
+                            (clip_rect[0] <  static_cast<float>(fb_width))  &&
+                            (clip_rect[1] <  static_cast<float>(fb_height)) &&
+                            (clip_rect[2] >= 0.0f)                          &&
+                            (clip_rect[3] >= 0.0f)
+                        );
+                    if (is_drawn) {
                         // Write clip rectangle
-                        const std::span<const float> clip_rect_cpu_data{&clip_rect.x, 4};
+                        const std::span<const float> clip_rect_cpu_data{clip_rect};
                         write(
                             draw_parameter_gpu_data,
                             draw_parameter_write_offset + draw_parameter_struct_offsets.clip_rect,
@@ -1680,6 +1676,10 @@ void Imgui_renderer::render_draw_data(
                         );
                         draw_indirect_write_offset += sizeof(erhe::graphics::Draw_indexed_primitives_indirect_command);
                         ++draw_indirect_count;
+                        if (m_clip_runs.empty() || (scissor != m_clip_runs.back().scissor)) {
+                            m_clip_runs.push_back(Clip_run{.scissor = scissor, .draw_count = 0});
+                        }
+                        ++m_clip_runs.back().draw_count;
                     }
                 }
             }
@@ -1711,13 +1711,20 @@ void Imgui_renderer::render_draw_data(
                 m_draw_parameter_buffer.bind(render_encoder, draw_parameter_buffer_range);
                 m_draw_indirect_buffer.bind(render_encoder, draw_indirect_buffer_range);
 
-                render_encoder.multi_draw_indexed_primitives_indirect(
-                    m_pipeline.data.input_assembly.primitive_topology,
-                    erhe::dataformat::Format::format_16_scalar_uint,
-                    draw_indirect_buffer_range.get_byte_start_offset_in_buffer(),
-                    draw_indirect_count,
-                    sizeof(erhe::graphics::Draw_indexed_primitives_indirect_command)
-                );
+                std::size_t indirect_offset = draw_indirect_buffer_range.get_byte_start_offset_in_buffer();
+                for (const Clip_run& run : m_clip_runs) { // one with clip distances
+                    if (uses_scissor) {
+                        render_encoder.set_scissor_rect(run.scissor.x, run.scissor.y, run.scissor.width, run.scissor.height);
+                    }
+                    render_encoder.multi_draw_indexed_primitives_indirect(
+                        m_pipeline.data.input_assembly.primitive_topology,
+                        erhe::dataformat::Format::format_16_scalar_uint,
+                        indirect_offset,
+                        run.draw_count,
+                        sizeof(erhe::graphics::Draw_indexed_primitives_indirect_command)
+                    );
+                    indirect_offset += run.draw_count * sizeof(erhe::graphics::Draw_indexed_primitives_indirect_command);
+                }
             }
 
             // Release, also when nothing was drawn: the ranges are closed with
@@ -1731,7 +1738,8 @@ void Imgui_renderer::render_draw_data(
 
             if (cmd_batch_end == command_count) {
                 break;
-            } else {
+            }
+            if (is_heap_full) {
                 m_texture_heap->reset_heap(render_encoder.get_command_buffer());
             }
         } // outer loop going throught batches of commands
@@ -1744,6 +1752,9 @@ void Imgui_renderer::render_draw_data(
     gl::disable(gl::Enable_cap::clip_distance3);
 #endif // TODO
 
+    if (uses_scissor) {
+        render_encoder.set_scissor_rect(frame.x, frame.y, frame.width, frame.height); // for what draws next in the pass
+    }
     m_texture_heap->unbind(render_encoder.get_command_buffer());
 
     SPDLOG_LOGGER_TRACE(log_frame, "end Imgui_renderer::render_draw_data()");

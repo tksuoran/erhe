@@ -59,7 +59,6 @@ auto make_full_support() -> Vulkan_device_support
         .descriptor_binding_variable_count           = true,
         .sampled_image_update_after_bind             = true,
         .push_descriptor                             = true,
-        .shader_clip_distance                        = true,
         .vertex_pipeline_stores_and_atomics          = true
     };
 }
@@ -143,10 +142,10 @@ TEST(Vulkan_requirements, every_missing_requirement_is_named)
 {
     const Vulkan_device_support      nothing{ .api_version = vulkan_version_1_3 };
     const Vulkan_requirements_result result = check_vulkan_requirements(nothing, {}, Vertex_feature_policy::require);
-    EXPECT_EQ(result.missing.size(), 5u);
+    EXPECT_EQ(result.missing.size(), 4u);
     for (const std::string_view name : {
         "timelineSemaphore", "VK_KHR_create_renderpass2", "shaderSampledImageArrayDynamicIndexing",
-        "shaderClipDistance", "vertexPipelineStoresAndAtomics"
+        "vertexPipelineStoresAndAtomics"
     }) {
         EXPECT_EQ(count_starting_with(result.missing, name), 1u) << name;
     }
@@ -170,23 +169,17 @@ TEST(Vulkan_requirements, tablet)
     };
     const Vulkan_requirements_result result = check_vulkan_requirements(tablet, {}, Vertex_feature_policy::warn);
     EXPECT_TRUE(result.missing.empty());
-    EXPECT_EQ(
-        result.warnings,
-        (std::vector<std::string>{
-            "shaderClipDistance is not supported by the device",
-            "vertexPipelineStoresAndAtomics is not supported by the device"
-        })
-    );
+    EXPECT_EQ(result.warnings, std::vector<std::string>{"vertexPipelineStoresAndAtomics is not supported by the device"});
 }
 
 TEST(Vulkan_requirements, disabled_feature_names_the_variable)
 {
     Vulkan_device_support support = make_full_support();
-    support.shader_clip_distance = false;
+    support.vertex_pipeline_stores_and_atomics = false;
     Vulkan_optional_feature_set disabled;
-    disabled.insert(Vulkan_optional_feature::shader_clip_distance);
+    disabled.insert(Vulkan_optional_feature::vertex_pipeline_stores_and_atomics);
     const Vulkan_requirements_result result = check_vulkan_requirements(support, disabled, Vertex_feature_policy::require);
-    EXPECT_EQ(result.missing, std::vector<std::string>{"shaderClipDistance is turned off by ERHE_VULKAN_DISABLE"});
+    EXPECT_EQ(result.missing, std::vector<std::string>{"vertexPipelineStoresAndAtomics is turned off by ERHE_VULKAN_DISABLE"});
 }
 
 TEST(Vulkan_texture_heap, path_needs_every_descriptor_indexing_feature)

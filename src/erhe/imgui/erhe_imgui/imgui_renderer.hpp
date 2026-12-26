@@ -12,6 +12,7 @@
 #include "erhe_graphics/sampler.hpp"
 #include "erhe_graphics/state/vertex_input_state.hpp"
 #include "erhe_graphics/texture_reference.hpp"
+#include "erhe_imgui/clip_scissor.hpp"
 #include "erhe_utility/debug_label.hpp"
 
 #include <imgui/imgui.h>
@@ -397,6 +398,15 @@ private:
     // Render thread, scratch of render_draw_data(): the texture of each command of the batch. A reference is asked
     // once, because its answer can change in between (the main thread releases the node it names).
     std::vector<const erhe::graphics::Texture*> m_batch_textures;
+
+    // Consecutive draws of a batch with one scissor
+    class Clip_run
+    {
+    public:
+        Scissor_rectangle scissor;
+        std::size_t       draw_count{0};
+    };
+    std::vector<Clip_run> m_clip_runs; // render thread, scratch of render_draw_data()
 
     Imgui_host* m_ime_host{nullptr};
 };

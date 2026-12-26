@@ -1,6 +1,7 @@
 set(_target "erhe_imgui_tests")
 add_executable(${_target}
     main.cpp
+    test_clip_scissor.cpp
     test_finger_mouse.cpp
 )
 

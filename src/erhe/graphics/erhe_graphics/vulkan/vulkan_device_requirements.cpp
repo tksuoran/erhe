@@ -53,11 +53,10 @@ public:
 };
 
 // A fallback for a feature removes its row (doc/erhe/vulkan_backend.md "Required features").
-constexpr std::array<Requirement, 5> c_requirements{{
+constexpr std::array<Requirement, 4> c_requirements{{
     { "timelineSemaphore",                        &Vulkan_device_support::timeline_semaphore,                          {},                                                          Requirement_kind::always         },
     { "VK_KHR_create_renderpass2",                &Vulkan_device_support::create_renderpass2,                          {},                                                          Requirement_kind::always         },
     { "shaderSampledImageArrayDynamicIndexing",   &Vulkan_device_support::shader_sampled_image_array_dynamic_indexing, {},                                                          Requirement_kind::always         },
-    { "shaderClipDistance",                       &Vulkan_device_support::shader_clip_distance,                        Vulkan_optional_feature::shader_clip_distance,               Requirement_kind::vertex_feature },
     { "vertexPipelineStoresAndAtomics",           &Vulkan_device_support::vertex_pipeline_stores_and_atomics,          Vulkan_optional_feature::vertex_pipeline_stores_and_atomics, Requirement_kind::vertex_feature }
 }};
 

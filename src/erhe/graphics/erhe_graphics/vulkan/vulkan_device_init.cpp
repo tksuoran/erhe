@@ -1661,7 +1661,6 @@ Device_impl::Device_impl(
             .descriptor_binding_variable_count           = (di.descriptorBindingVariableDescriptorCount == VK_TRUE),
             .sampled_image_update_after_bind             = (di.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE),
             .push_descriptor                             = m_device_extensions.m_VK_KHR_push_descriptor,
-            .shader_clip_distance                        = (qf.shaderClipDistance == VK_TRUE),
             .vertex_pipeline_stores_and_atomics          = (qf.vertexPipelineStoresAndAtomics == VK_TRUE)
         };
         const Vulkan_requirements_result requirements = check_vulkan_requirements(support, m_version_settings.disabled, c_vertex_feature_policy);

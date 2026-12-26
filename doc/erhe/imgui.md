@@ -51,6 +51,35 @@ management system that tracks, registers, and dispatches input events to ImGui w
   viewport), because each host sets `io.DeltaTime` and renders every frame, so
   nothing has to force a redraw for the animation.
 
+## Clipping
+
+Each ImGui command has a clip rectangle. With `Device_info::use_clip_distance` the vertex
+shader clips with `gl_ClipDistance` (`ERHE_HAS_CLIP_DISTANCE`), the scissor is the whole
+frame and a batch is one multi-draw. It is the only user of clip distances in the
+repository. Metal and desktop OpenGL always have them.
+
+Without it, `render_draw_data()` sets a scissor (`clip_scissor.hpp`), and only a change
+of it splits a batch: consecutive commands with the same scissor stay one multi-draw,
+and the buffers and the texture heap stay bound. A command whose scissor has no pixel
+is left out. The whole frame is the scissor again at the end.
+
+- **Rounding.** The clip distance keeps the pixels whose centers are in the rectangle.
+  The scissor has the same pixels: an edge at `e` becomes `ceil(e - 0.5)`, so an edge
+  exactly on a center belongs to the pixel after it, as the fill rule of the rasterizer
+  has it. The two differ only in the interpolated values of a triangle that the clip
+  distance cuts, by the rounding of the driver, and on a turned surface for an edge
+  exactly on a center.
+- **Turned surface.** The scissor is in pixels of the framebuffer, which is in the
+  native orientation of the panel, so `get_clip_scissor()` turns the rectangle as
+  `get_clip_rotation()` turns the positions. `erhe_imgui_tests` (`Clip_scissor`)
+  compares them for each of the four transforms.
+- **`Record_indexing::draw_position`.** The record of a draw is its position in the
+  multi-draw, so a changed scissor begins a new batch there, with its own upload of the
+  draw list. No device that erhe knows has neither feature.
+
+The origin of the scissor is the top left corner. A framebuffer whose origin is the
+lower left one (OpenGL) needs it mirrored before it can take this path.
+
 ## Blending
 
 `Imgui_renderer` draws with `Color_blend_state::color_blend_alpha_over`, the

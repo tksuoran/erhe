@@ -3,6 +3,8 @@ add_library(${_target})
 add_library(erhe::imgui ALIAS ${_target})
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    erhe_imgui/clip_scissor.cpp
+    erhe_imgui/clip_scissor.hpp
     erhe_imgui/finger_mouse.cpp
     erhe_imgui/finger_mouse.hpp
     erhe_imgui/flow_toolbar.cpp

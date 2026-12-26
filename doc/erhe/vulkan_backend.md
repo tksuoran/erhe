@@ -169,8 +169,7 @@ row here and in `c_requirements` (`vulkan_device_requirements.cpp`).
 | `timelineSemaphore` | Frame-end timeline semaphore + `vkWaitSemaphores` frame pacing |
 | `VK_KHR_create_renderpass2` (core in 1.2) | Every render pass |
 | `shaderSampledImageArrayDynamicIndexing` | The texture heap is indexed by a record field |
-| `shaderClipDistance` | ImGui's clipping. Required on desktop; a warning on Android (`Vertex_feature_policy`), where ImGui then does not clip |
-| `vertexPipelineStoresAndAtomics` | Storage blocks in vertex shaders. Required on desktop; a warning on Android |
+| `vertexPipelineStoresAndAtomics` | Storage blocks in vertex shaders. Required on desktop; a warning on Android (`Vertex_feature_policy`) |
 
 ### Optional features the backend uses
 
@@ -183,6 +182,7 @@ concrete `erhe_graphics` code path.
 | `runtimeDescriptorArray`, `descriptorBindingPartiallyBound`, `descriptorBindingVariableDescriptorCount`, `descriptorBindingSampledImageUpdateAfterBind` | All four together select the descriptor indexing path of the texture heap; without one of them it is a sampler array ([Texture heap](#texture-heap-bindless)) |
 | `synchronization2` (Vulkan 1.3) | Barriers and submits are recorded as they are described; without it they are lowered ([Without synchronization2](#without-synchronization2)) |
 | `VK_KHR_push_descriptor` | The encoders push each binding of set 0; without it they make descriptor sets ([Without push descriptors](#without-push-descriptors)) |
+| `shaderClipDistance` | `ERHE_HAS_CLIP_DISTANCE` and `Device_info::use_clip_distance`: the ImGui vertex shader clips; without it the ImGui renderer sets scissors ([imgui.md](imgui.md) "Clipping") |
 | `samplerAnisotropy` | `VkSampler` `anisotropyEnable` when `Sampler_create_info::max_anisotropy > 1` (`vulkan_sampler.cpp`) |
 | `depthClamp` | Pipeline `depthClampEnable` from `Rasterization_state::depth_clamp_enable` |
 | `multiview` (Vulkan 1.1) | Non-zero `viewMask` on off-screen render passes and matching pipelines (see [OpenXR and multiview](#openxr-and-multiview)) |

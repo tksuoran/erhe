@@ -85,11 +85,10 @@ public:
     bool     descriptor_binding_variable_count          {false};
     bool     sampled_image_update_after_bind            {false};
     bool     push_descriptor                            {false};
-    bool     shader_clip_distance                       {false};
     bool     vertex_pipeline_stores_and_atomics         {false};
 };
 
-// Whether a device without shaderClipDistance or vertexPipelineStoresAndAtomics starts.
+// Whether a device without vertexPipelineStoresAndAtomics starts.
 enum class Vertex_feature_policy : unsigned int {
     require = 0,
     warn    = 1 // Android
