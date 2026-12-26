@@ -9,6 +9,7 @@ namespace erhe::imgui { class Imgui_windows; }
 
 namespace hextiles {
 
+class Dp_rectangle;
 class Game;
 class Host_session;
 class Menu_window;
@@ -37,6 +38,7 @@ public:
     // For the touch interface, which has its own places for them (doc/hextiles.md "Touch interface")
     void game_tab_imgui  (); // all but the commands of the turn
     void questions_imgui (); // the popups, in the window that also calls end_turn()
+    void map_notices_imgui(const Dp_rectangle& map); // windows over the map: a recap that is shown, and unread messages
     void leave_game_imgui(float width = 0.0f);
     void end_turn        (); // asks first when a city produces nothing
 
@@ -67,6 +69,8 @@ private:
     void resign_away_player_imgui(const std::string& name);
     void outcome_imgui (const Player_view* view);
     void outcome_counts_imgui(const Player_view& view);
+    void touch_outcome_counts_imgui (const Player_view& view); // a table with the winner marked
+    void touch_outcome_buttons_imgui();
     void rejoin_button ();
 
     Game&          m_game;

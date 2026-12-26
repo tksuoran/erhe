@@ -1,6 +1,7 @@
 #pragma once
 
 #include "coordinate.hpp"
+#include "game_event.hpp"
 #include "player_view.hpp"
 
 #include <cstddef>
@@ -36,6 +37,7 @@ public:
     std::string                    text;
     std::optional<Tile_coordinate> location;
     std::optional<std::size_t>     position; // of a replay: the command it came from has passed
+    std::optional<Event_type>      event;         // that it tells of; empty for a note
 };
 
 // The view is the one that came with the event

@@ -6,7 +6,9 @@
 #include "game_rules.hpp"
 #include "game_state.hpp"
 #include "menu_window.hpp"
+#include "page_parts.hpp"
 #include "tile_renderer.hpp"
+#include "touch_layout.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_windows.hpp"
@@ -15,6 +17,7 @@
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -164,6 +167,48 @@ void Game_window::questions_imgui()
         idle_cities_imgui(*view);
     }
     outcome_question_imgui(view);
+}
+
+void Game_window::map_notices_imgui(const Dp_rectangle& map)
+{
+    const Turn_recap& recap        = m_game.get_recap();
+    const bool        is_recap     = recap.is_open() && !recap.is_holding();
+    const int         unread_count = m_game.get_control().get_unread_message_count();
+    constexpr ImGuiWindowFlags flags =
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNavInputs;
+    const float top    = dp(map.position.y + 8.0f);
+    const float height = std::max(dp(52.0f), ImGui::GetFrameHeight());
+
+    if (is_recap) {
+        ImGui::SetNextWindowPos(ImVec2{dp(map.position.x + (0.5f * map.size.x)), top}, ImGuiCond_Always, ImVec2{0.5f, 0.0f});
+        if (ImGui::Begin("Recap Notice", nullptr, flags)) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(new_color, "Looking back at what the others did");
+            if (ImGui::Button("Skip Recap", ImVec2{-1.0f, height})) {
+                m_game.show_now();
+                Player_control&   control = m_game.get_control();
+                const Unit* const unit    = control.get_selected_unit();
+                if ((unit != nullptr) && control.is_own_turn()) {
+                    control.pick_unit(unit->id); // the map goes to it, as at the start of a turn
+                }
+            }
+        }
+        ImGui::End();
+    }
+
+    if ((unread_count > 0) && (get_own_view() != nullptr)) {
+        std::array<char, 32> label;
+        *fmt::format_to_n(label.data(), label.size() - 1, "{} new message{}###unread", unread_count, (unread_count == 1) ? "" : "s").out = '\0';
+        ImGui::SetNextWindowPos(ImVec2{dp(map.right() - 8.0f), top}, ImGuiCond_Always, ImVec2{1.0f, 0.0f});
+        // Narrower than what is left of the notice of the recap
+        if (ImGui::Begin("Unread Messages", nullptr, flags)) {
+            if (ImGui::Button(label.data(), ImVec2{0.0f, height})) {
+                m_game.get_messages_window().open();
+            }
+        }
+        ImGui::End();
+    }
 }
 
 void Game_window::end_turn()
@@ -670,6 +715,57 @@ void Game_window::outcome_counts_imgui(const Player_view& view)
     }
 }
 
+void Game_window::touch_outcome_counts_imgui(const Player_view& view)
+{
+    if (view.player_counts.empty() || !ImGui::BeginTable("outcome", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_NoSavedSettings)) {
+        return;
+    }
+    ImGui::TableSetupColumn("Player", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("Cities", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Cities ").x);
+    ImGui::TableSetupColumn("Units",  ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Units ").x);
+    ImGui::TableNextRow(); // texts, not headers that a finger could take for buttons
+    for (const char* const heading : {"Player", "Cities", "Units"}) {
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("%s", heading);
+    }
+    for (int player = 0; player < static_cast<int>(view.player_counts.size()); ++player) {
+        const Player_count& count     = view.player_counts[static_cast<std::size_t>(player)];
+        const bool          is_winner = player == view.winner;
+        const glm::vec4     rgba      = m_tile_renderer.get_player_color(player);
+        ImGui::TableNextRow();
+        if (is_winner) {
+            ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(ImVec4{new_color.x, new_color.y, new_color.z, 0.16f}));
+        }
+        ImGui::TableNextColumn();
+        ImGui::TextColored(
+            ImVec4{rgba.x, rgba.y, rgba.z, 1.0f}, "%s%s", view.players[static_cast<std::size_t>(player)].name.c_str(), (player == view.player) ? " (you)" : ""
+        );
+        if (is_winner) {
+            ImGui::SameLine();
+            ImGui::TextColored(new_color, "Winner");
+        }
+        ImGui::TableNextColumn();
+        ImGui::Text("%d", count.cities);
+        ImGui::TableNextColumn();
+        ImGui::Text("%d", count.units);
+    }
+    ImGui::EndTable();
+}
+
+void Game_window::touch_outcome_buttons_imgui()
+{
+    const float  gap = ImGui::GetStyle().ItemSpacing.x;
+    const ImVec2 size{std::floor(0.5f * (ImGui::GetContentRegionAvail().x - gap)), std::max(dp(56.0f), ImGui::GetFrameHeight())};
+    if (primary_button("Back to Menu", size)) {
+        ImGui::CloseCurrentPopup();
+        m_menu_window.show_menu();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Look at the Map", size)) {
+        ImGui::CloseCurrentPopup();
+    }
+}
+
 void Game_window::outcome_imgui(const Player_view* const view)
 {
     if (!m_has_shown_outcome) {
@@ -677,6 +773,7 @@ void Game_window::outcome_imgui(const Player_view* const view)
         ImGui::OpenPopup(outcome_popup);
     }
     const bool can_rejoin = m_game.get_rejoin_ticket() != nullptr;
+    const bool is_touch   = get_ui_mode() == Ui_mode::touch;
     if (!begin_question(can_rejoin ? disconnected_popup : outcome_popup)) {
         return;
     }
@@ -690,12 +787,20 @@ void Game_window::outcome_imgui(const Player_view* const view)
     } else if (view->winner == view->player) {
         big_text("Victory!", good_color);
         ImGui::Text("You have won %s.", describe_win_reason(get_win_reason(*view)));
-        outcome_counts_imgui(*view);
+        if (is_touch) {
+            touch_outcome_counts_imgui(*view);
+        } else {
+            outcome_counts_imgui(*view);
+        }
     } else {
         big_text("Defeat", bad_color);
         if (view->winner != no_player) {
             ImGui::Text("%s has won the game %s.", view->players[view->winner].name.c_str(), describe_win_reason(get_win_reason(*view)));
-            outcome_counts_imgui(*view);
+            if (is_touch) {
+                touch_outcome_counts_imgui(*view);
+            } else {
+                outcome_counts_imgui(*view);
+            }
         } else {
             ImGui::TextUnformatted("You have lost your last unit and city. The others play on.");
             if (m_game.get_host_session() != nullptr) {
@@ -705,13 +810,17 @@ void Game_window::outcome_imgui(const Player_view* const view)
     }
     ImGui::Spacing();
     rejoin_button();
-    if (question_button("Back to Menu")) {
-        ImGui::CloseCurrentPopup();
-        m_menu_window.show_menu();
-    }
-    same_line_for_question_button("Look at the Map");
-    if (question_button("Look at the Map")) {
-        ImGui::CloseCurrentPopup();
+    if (is_touch) {
+        touch_outcome_buttons_imgui();
+    } else {
+        if (question_button("Back to Menu")) {
+            ImGui::CloseCurrentPopup();
+            m_menu_window.show_menu();
+        }
+        same_line_for_question_button("Look at the Map");
+        if (question_button("Look at the Map")) {
+            ImGui::CloseCurrentPopup();
+        }
     }
     end_question();
 }

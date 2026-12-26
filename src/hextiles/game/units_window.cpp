@@ -10,12 +10,15 @@
 #include "touch_layout.hpp"
 #include "ui_scale.hpp"
 
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 
+#include <fmt/format.h>
 #include <imgui/imgui.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <string_view>
 
@@ -63,6 +66,24 @@ constexpr std::array<Column_info, 13> c_columns{{
     {Column::range,      "Range",      "Of ranged attacks, in hexes"},
     {Column::vision,     "Vision",     "How far it sees, in hexes"},
     {Column::state,      "State",      "Its order, or that it is carried"}
+}};
+
+constexpr int touch_image_scale = 3;
+
+// The most useful ones first; those that do not fit are left out
+constexpr std::array<Touch_column, 12> c_touch_columns{{
+    {static_cast<int>(Column::unit),       "Unit",    ""},
+    {static_cast<int>(Column::hit_points), "HP",      "88 / 88"},
+    {static_cast<int>(Column::moves),      "Moves",   "88 / 88"},
+    {static_cast<int>(Column::state),      "State",   "building"},
+    {static_cast<int>(Column::place),      "Hex",     "188, 88"},
+    {static_cast<int>(Column::fuel),       "Fuel",    "88 / 88"},
+    {static_cast<int>(Column::ammunition), "Ammo",    "88 / 88"},
+    {static_cast<int>(Column::experience), "Exp",     "188"},
+    {static_cast<int>(Column::attack),     "Attack",  "88 / 88 / 88 / 88"},
+    {static_cast<int>(Column::defense),    "Defense", "88 / 88 / 88 / 88"},
+    {static_cast<int>(Column::range),      "Range",   "88"},
+    {static_cast<int>(Column::vision),     "Vision",  "88"}
 }};
 
 // Sorted by the share that is left, so that the worst ones are together
@@ -203,9 +224,6 @@ void Units_window::unit_row(const Player_view& view, const Unit& unit)
     end_row_image();
     if (row_selectable(type.name.c_str(), (selected_unit != nullptr) && (selected_unit->id == unit.id), ImGuiSelectableFlags_SpanAllColumns)) {
         m_source->pick_unit(unit.id);
-        if (is_page()) { // it covers the map
-            hide_window();
-        }
     }
     if (ImGui::TableNextColumn()) {
         align_text_to_row();
@@ -234,9 +252,93 @@ void Units_window::unit_row(const Player_view& view, const Unit& unit)
     ImGui::PopID();
 }
 
+void Units_window::touch_unit_row(const Unit& unit, const int column_count)
+{
+    const Tiles&      tiles         = *m_source->get_tiles();
+    const Unit_type&  type          = tiles.get_unit_type(unit.type);
+    const Mode_values mode          = get_mode_values(tiles, unit);
+    const Unit* const selected_unit = m_source->get_selected_unit();
+    const ImVec4&     text_color    = ImGui::GetStyle().Colors[ImGuiCol_Text];
+    const auto share_text = [&text_color](const int value, const int full) -> void {
+        if (full > 0) {
+            touch_list_text(((4 * value) < full) ? bad_color : text_color, "%d / %d", value, full);
+        } else {
+            touch_list_text(text_color, "%s", "");
+        }
+    };
+    std::array<char, 80> label{};
+    if (erhe::imgui::is_item_recording()) { // units of one type differ by their places
+        static_cast<void>(fmt::format_to_n(label.data(), label.size() - 1, "{} at {}, {}", type.name, unit.location.x, unit.location.y));
+    }
+    ImGui::PushID(static_cast<int>(unit.id));
+    const bool   is_pressed = touch_list_row(label.data(), (selected_unit != nullptr) && (selected_unit->id == unit.id));
+    const ImVec2 image_size = Tile_renderer::get_image_size(touch_image_scale);
+    const ImVec2 start      = ImGui::GetCursorPos();
+    ImGui::SetCursorPosY(start.y + std::floor(0.5f * (get_touch_row_height() - image_size.y)));
+    m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(tiles, unit.player, unit.type, unit.mode), touch_image_scale);
+    ImGui::SameLine(0.0f, dp(8.0f));
+    ImGui::SetCursorPosY(start.y + std::floor(0.5f * (get_touch_row_height() - ImGui::GetTextLineHeight())));
+    ImGui::TextUnformatted(type.name.c_str());
+    for (int i = 1; i < column_count; ++i) {
+        switch (static_cast<Column>(c_touch_columns[static_cast<std::size_t>(i)].id)) {
+            case Column::hit_points: share_text(unit.hit_points, type.hit_points); break;
+            case Column::moves:      touch_list_text(text_color, "%d / %d", unit.move_points, mode.move_points); break;
+            case Column::state:      touch_list_text(text_color, "%s", get_state(unit)); break;
+            case Column::place:      touch_list_text(text_color, "%d, %d", unit.location.x, unit.location.y); break;
+            case Column::fuel:       share_text(unit.fuel, type.fuel); break;
+            case Column::ammunition: share_text(unit.ammunition, type.ranged_attack_ammo); break;
+            case Column::experience: touch_list_text(text_color, "%d", unit.experience); break;
+            case Column::attack:     touch_list_text(text_color, "%d / %d / %d / %d", type.attack[0], type.attack[1], type.attack[2], type.attack[3]); break;
+            case Column::defense:    touch_list_text(text_color, "%d / %d / %d / %d", type.defense[0], type.defense[1], type.defense[2], type.defense[3]); break;
+            case Column::vision:     touch_list_text(text_color, "%d", mode.vision_range); break;
+            case Column::range: {
+                if (type.ranged_attack_ammo > 0) {
+                    touch_list_text(text_color, "%d", mode.range);
+                } else {
+                    touch_list_text(text_color, "%s", "");
+                }
+                break;
+            }
+            default: break;
+        }
+    }
+    ImGui::PopID();
+    if (is_pressed) {
+        m_source->pick_unit(unit.id);
+        hide_window(); // it covers the map
+    }
+}
+
+void Units_window::touch_content_imgui(const Player_view& view)
+{
+    const Tiles& tiles      = *m_source->get_tiles();
+    float        name_width = 0.0f;
+    for (const Unit& unit : view.own_units) {
+        if (!is_city(tiles, unit)) {
+            name_width = std::max(name_width, ImGui::CalcTextSize(tiles.get_unit_type(unit.type).name.c_str()).x);
+        }
+    }
+    const int column_count = begin_touch_list("units", c_touch_columns, Tile_renderer::get_image_size(touch_image_scale).x + dp(8.0f) + name_width);
+    if (column_count == 0) {
+        return;
+    }
+    m_list.update(view);
+    for (const unit_id_t id : m_list.get_ids()) {
+        const Unit* const unit = view.find_own_unit(id);
+        if (unit != nullptr) {
+            touch_unit_row(*unit, column_count);
+        }
+    }
+    end_touch_list();
+}
+
 void Units_window::content_imgui()
 {
     const Player_view& view = *m_source->get_view();
+    if (is_page()) {
+        touch_content_imgui(view);
+        return;
+    }
     const ImGuiTableFlags table_flags = get_table_flags(
         ImGuiTableFlags_Sortable | ImGuiTableFlags_Resizable | ImGuiTableFlags_Reorderable | ImGuiTableFlags_Hideable | ImGuiTableFlags_RowBg |
         ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit

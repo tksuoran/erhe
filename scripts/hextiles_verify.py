@@ -38,10 +38,11 @@ Groups; without an --only-* option all of them run:
                  the setting is kept for the next start; a saved image is drawn without a restart and a broken one is refused;
                  the sets are written into the working directories of the run and
                  removed after it
-  --only-touch   the touch interface, in four processes with --touch and --tablet: the size of the window, items of at least 48 dp
+  --only-touch   the touch interface, in processes side by side with --touch and --tablet: the size of the window, items of at least 48 dp
                  and nothing cut off on every page and tab, taps, long presses, drags that scroll or move a slider, Back and the
                  back key; a game by taps alone, with the regions of the draft; on the map the first zoom, pan, pinch, double tap,
-                 for which no icon is drawn, taps on a stack and the long press card
+                 for which no icon is drawn, taps on a stack and the long press card; the Units and Cities pages, messages, reports, the recap
+                 and the end of a game
   --only-background  drawing on demand and the way to the background of Android and back, with --draw-on-demand: how many
                  frames an idle page and a selected unit get, taps and long presses after a long rest, a tap that comes while
                  nothing can be drawn, a game against a bot that goes on, and a client whose connection breaks meanwhile
@@ -829,11 +830,15 @@ def use_transport(player, other):
     check(unloaded["carrier"] == 0 and unloaded["location"] == target, "a right click unloads it on a neighbor hex")
 
 
-def finish_turn(player, other):
+def finish_turn(player, other, end_turn=None):
+    """end_turn: how a player with fingers ends its turn; None for one with a mouse."""
     player.play({"wait": {"own_turn": True}})
     while player.view["is_own_turn"]:
         before = player.view
-        player.play(*press_end_round(player.view))
+        if (end_turn is not None) and ("Panel" in before["windows"]):
+            end_turn(player)
+        else:
+            player.play(*press_end_round(player.view))
         if not is_turn_over(before, player.view):
             raise RuntimeError("the turn does not end")
     return other.play({"wait": {"own_turn": True}})
@@ -2554,15 +2559,15 @@ def check_ranged_oracle(player):
     player.play(click("Close", "Battle Oracle"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
 
 
-def bring_gun(host, client):
+def bring_gun(host, client, end_turn=None):
     """The host gets an Artillery in its city, and an Infantry that sees the city of the other one, 5 hexes away. Returns the gun."""
     target = cities(client.view)[0]["location"]
     home = cities(host.view)[0]
     for type_name in ("Artillery", "Infantry"):
         set_production(host, home, type_name)
         while not units_of_type(host.view, type_name):
-            finish_turn(host, client)
-            finish_turn(client, host)
+            finish_turn(host, client, end_turn)
+            finish_turn(client, host, end_turn)
     set_production(host, home, "None")
     spotter = units_of_type(host.view, "Infantry")[0]["id"]
     while distance(host.view, own_unit(host.view, spotter)["location"], target) > 2:
@@ -2573,10 +2578,10 @@ def bring_gun(host, client):
         if nearer:
             host.play(click_hex(nearer[0], "right"), {"wait": {"animating": False}})
         else:
-            finish_turn(host, client)
-            finish_turn(client, host)
-    finish_turn(host, client)
-    finish_turn(client, host)
+            finish_turn(host, client, end_turn)
+            finish_turn(client, host, end_turn)
+    finish_turn(host, client, end_turn)
+    finish_turn(client, host, end_turn)
     return units_of_type(host.view, "Artillery")[0]
 
 
@@ -2675,7 +2680,8 @@ def png_size(path):
 
 TOUCH_SIZE_DP = 48
 # Items with an id that no finger presses, by (page, label), with the reason
-NOT_PRESSED = {("Panel", "Your turn"), ("Panel", "No city selected")}  # texts
+NOT_PRESSED = {("Panel", "Your turn"), ("Panel", "You have won!"), ("Panel", "You have lost"), ("Panel", "No city selected"),
+               ("Game Over", "Victory!"), ("Game Over", "Defeat")}  # texts
 
 
 def small_items(view, page):
@@ -3093,6 +3099,195 @@ def check_touch_sizes(player):
     host_bot_game(player)
 
 
+def tap_end_turn(player):
+    """End Turn of the touch interface, wherever its button is, and the question about cities that produce nothing."""
+    view = player.play(tap("End Turn"))
+    return player.play(tap("End Anyway")) if any(item["label"] == "End Anyway" for item in view["item_rects"]) else view
+
+
+def rows_from_top(view, window, labels):
+    """The labels in the order of their rows on the page."""
+    tops = {item["label"]: item["position"][1] for item in view["item_rects"] if item["window"] == window and item["label"] in labels}
+    return sorted(tops, key=tops.get)
+
+
+def item_labels(view, window):
+    return [item["label"] for item in view["item_rects"] if item["window"] == window]
+
+
+def check_picked(view, unit, tab):
+    check(view["touch"]["page"] is None and view["selected_unit"] == unit["id"] and view["touch"]["tab"] == tab,
+          f"a tap on its row selects it, closes the page and shows the {tab} tab: {view['selected_unit']}, {view['touch']['tab']}")
+    check(view["map_window"]["center_tile"] == unit["location"], f"and the map goes to it: {view['map_window']['center_tile']}")
+
+
+def check_touch_lists(player, setting):
+    """The Units and Cities pages with three cities against a bot, and the end of a game that the player gives up."""
+    parameters = dict(SHORT_GAME_PARAMETERS, land_city_count=8, starting_city_count=3, seed=4369238)
+    player.play(tap("Host Game", window="Menu"))
+    player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": parameters}}, {"wait": {"state": "lobby"}},
+                tap("Add Bot", window="Host Game"), {"wait": {"lobby_players": 2}})
+    view = player.play({"drag_finger": {"x": 700, "y": 400, "by": [0, -100]}}, tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
+    owned = cities(view)
+    units = [unit for unit in view["own_units"] if unit not in owned]
+    check(len(owned) == 3 and len(units) == 3, f"three cities with a unit each at {setting}: {len(owned)}, {len(units)}")
+
+    by_hex = {f"Engineers at {u['location'][0]}, {u['location'][1]}": u for u in units}
+    view = player.play(tap("Game", window="Panel"), tap("Units", window="Panel"))
+    check_item_sizes(view, "Units", ["Back", "Unit", "HP", "Moves", *by_hex], f"Units page at {setting}")
+    print(f"     columns of Units at {setting}: {[label for label in item_labels(view, 'Units') if label and '/' not in label and label not in ('Back', 'Units') and label not in by_hex]}", flush=True)
+    player.screenshot("80_touch_units")
+    ordered = sorted(by_hex, key=lambda label: by_hex[label]["location"])
+    if "Hex" in item_labels(view, "Units"):
+        view = player.play(tap("Hex", window="Units"))
+        check(rows_from_top(view, "Units", by_hex) == ordered, f"a tap on the header Hex sorts by the place: {rows_from_top(view, 'Units', by_hex)}")
+        view = player.play(tap("Hex", window="Units"))
+        check(rows_from_top(view, "Units", by_hex) == ordered[::-1], "and a second one the other way")
+    target = next(label for label, unit in by_hex.items() if unit["id"] != view["selected_unit"])
+    view = player.play(tap(target, window="Units"))
+    check_picked(view, by_hex[target], "unit")
+
+    by_name = {city["name"]: city for city in owned}
+    view = player.play(tap("Game", window="Panel"), tap("Cities", window="Panel"))
+    check_item_sizes(view, "Cities", ["Back", "City", "Makes", "Ready in", *by_name], f"Cities page at {setting}")
+    print(f"     columns of Cities at {setting}: {[label for label in item_labels(view, 'Cities') if label and '/' not in label and label not in ('Back', 'Cities') and label not in by_name]}", flush=True)
+    player.screenshot("81_touch_cities_idle")
+    check(rows_from_top(view, "Cities", by_name) == sorted(by_name), "the cities are sorted by their names at first")
+    view = player.play(tap("City", window="Cities"))
+    check(rows_from_top(view, "Cities", by_name) == sorted(by_name, reverse=True), "a tap on the header City sorts the other way")
+    name = next(name for name, city in by_name.items() if city["id"] != view["selected_unit"])
+    view = player.play(tap(name, window="Cities"))
+    check_picked(view, by_name[name], "city")
+    view = player.play(tap("Infantry", window="Panel"), tap("Game", window="Panel"), tap("Cities", window="Panel"))
+    check(own_unit(view, by_name[name]["id"])["production"] == "Infantry", "its products are on the City tab")
+    check_item_sizes(view, "Cities", ["Makes", name], f"Cities page with a product at {setting}")
+    player.screenshot("82_touch_cities")
+    go_back(player, "Cities")
+
+    view = player.play(tap("Reports", window="Panel"))
+    player.screenshot("83_touch_reports_empty")
+    view = player.play(tap("Game", window="Panel"), tap("Resign", window="Panel"))
+    view = player.play(tap("Give Up"), {"wait": {"item": "Look at the Map"}})
+    check(view["winner"] == 1, "a game that the player gives up is over")
+    check_item_sizes(view, "Game Over", ["Back to Menu", "Look at the Map"], f"question at the end of a game at {setting}")
+    player.screenshot("84_touch_defeat")
+    view = player.play(tap("Look at the Map"))
+    check("Game Over" not in view["windows"] and view["touch"]["page"] is None and "Panel" in view["windows"], "Look at the Map closes it and keeps the game on the screen")
+
+
+def message_texts(view):
+    return [message["text"] for message in view["messages"]]
+
+
+def send_by_touch(player, text):
+    path = player._path("message.txt")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
+    return player.play({"load_clipboard": path}, {"paste": {"item": "Message", "window": "Messages"}}, tap("Send", window="Messages"), {"wait": {"updates": 10}})
+
+
+def check_touch_play(host, player, setting):
+    """Messages, the reports and the recap of three shots, and the end of the game, between Bob with a mouse and Ann with a finger."""
+    port = find_free_port()
+    host.play({"host": {"name": "Bob", "port": port, "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+    player.play({"join": {"name": "Ann", "address": LOOPBACK, "port": port}}, {"wait": {"state": "lobby"}})
+    host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    player.play({"wait": {"state": "playing", "min_own_units": 1}})
+
+    view = player.play(tap("Game", window="Panel"), tap("Messages", window="Panel"))
+    check_item_sizes(view, "Messages", ["Back", "To", "Message", "Send"], f"Messages page at {setting}")
+    check(["Messages", "Send"] in view["disabled_items"], "without a text Send is off")
+    player.screenshot("85_touch_messages_empty")
+    view = player.play(tap("To", window="Messages"))
+    check_item_sizes(view, "Messages", [], f"list of the receivers at {setting}")
+    player.play(tap("Bob"))
+    view = send_by_touch(player, "To you alone")
+    check(view["text_input"], "after Send the text field keeps the keyboard")
+    check([(m["sender"], m["receiver"], m["text"]) for m in view["messages"]] == [(1, 0, "To you alone")], f"a message to one player is sent by taps: {view['messages']}")
+    player.play(tap("To", window="Messages"), tap("All"))
+    view = send_by_touch(player, "To all of you")
+    check(view["messages"][-1]["receiver"] == -1 and message_texts(host.play({"wait": {"min_messages": 2}})) == ["To you alone", "To all of you"], "and one to all, which the other player has")
+    for number in range(9):
+        view = send_by_touch(player, f"more {number}")
+    check(len(view["messages"]) == 10 and view["message_error"].endswith("Not sent: more 8"), f"the eleventh message of a turn is refused with its reason: {view['message_error']}")
+    player.screenshot("86_touch_messages_refused")
+    go_back(player, "Messages")
+
+    write_message(host, "Read this", "Ann")
+    view = player.play({"wait": {"min_messages": 11}}, {"wait": {"item": {"window": "Unread Messages", "item": "1 new message"}}})
+    check_item_sizes(view, "Unread Messages", ["1 new message"], f"count of unread messages over the map at {setting}")
+    player.screenshot("87_touch_unread")
+    view = player.play(tap("1 new message", window="Unread Messages"))
+    check(view["touch"]["page"] == "Messages" and view["unread_message_count"] == 0, "one tap on it opens the messages, which are read then")
+    player.screenshot("88_touch_messages")
+    view = go_back(player, "Messages")
+    check("Unread Messages" not in view["windows"], "and the count is gone")
+
+    finish_turn(host, player, end_turn=tap_end_turn)
+    target = cities(player.view)[0]["location"]
+    finish_turn(player, host, end_turn=tap_end_turn)
+    gun = bring_gun(host, player, end_turn=tap_end_turn)
+    select_unit(host, gun)
+    for _ in range(3):
+        host.play(click_hex(target, "right"), {"wait": {"animating": False}})
+    view = finish_turn(host, player, end_turn=tap_end_turn)
+    check(view["recap"]["is_available"] and view["new_report_count"] > 0, f"the shots bring {view['new_report_count']} new reports and a recap")
+    view = player.play(tap("Reports", window="Panel"), {"wait": {"animating": False}})
+    texts = [report["text"] for report in view["reports"]]
+    controls = ["|<", "<", "Play", ">", "Now", "Recap Speed", "Recap Position"]
+    shown = rows_from_top(view, "Panel", texts)
+    check(shown, f"the reports are rows below the controls of the recap: {len(shown)} in sight")
+    check_item_sizes(view, "Panel", [*controls, shown[0]], f"Reports tab at {setting}")
+    player.screenshot("89_touch_reports")
+
+    def places(seen):
+        return {item["label"]: item["position"] for item in seen["item_rects"] if item["window"] == "Panel" and item["label"] in ("|<", "<", "Play", "Pause", ">", "Now")}
+
+    before = places(view)
+    player.play(map_view(6.0, center=cities(view)[0]["location"]), {"drag_finger": {"x": 300, "y": 300, "by": [250, 0]}})
+    away = player.view["map_window"]["center_tile"]
+    view = player.play(tap(shown[0], window="Panel"))
+    check(view["map_window"]["center_tile"] == target and view["selected_hex"] == target and view["touch"]["tab"] == "reports",
+          f"a tap on a report goes to its place: {away} -> {view['map_window']['center_tile']}")
+    end = view["recap"]["end"]
+    view = player.play(tap("<", window="Panel"))
+    check(view["recap"]["is_shown"] and view["recap"]["position"] == end - 1, "a tap on < steps back")
+    view = player.play(tap("|<", window="Panel"), tap("Play", window="Panel"), {"wait": {"recap_playing": True}})
+    moved = places(view)
+    check(moved["Pause"] == before["Play"] and all(moved[label] == before[label] for label in moved if label != "Pause"), "Play is Pause now, and the buttons keep their places")
+    check_item_sizes(view, "Recap Notice", ["Skip Recap"], f"notice of the recap at {setting}")
+    player.screenshot("90_touch_recap")
+    view = player.play(tap("Pause", window="Panel"))
+    position = view["recap"]["position"]
+    view = player.play({"wait": {"updates": 200}})
+    check(not view["recap"]["is_playing"] and view["recap"]["position"] == position, f"Pause stops it at step {position}")
+    view = player.play(tap("Now", window="Panel"))
+    check(not view["recap"]["is_shown"] and "Recap Notice" not in view["windows"], "Now ends it, and the notice is gone")
+
+    player.play(tap("Menu", window="Bar"), tap("Settings", window="Menu"))
+    player.play(tap("Play Recap When My Turn Starts", window="Settings"), {"key": "back"}, {"key": "back"})
+    check(player.view["recap"]["is_at_turn_start"], "the recap at the start of a turn is on")
+    player.play(tap("Unit", window="Panel"))
+    finish_turn(player, host, end_turn=tap_end_turn)
+    select_unit(host, own_unit(host.view, gun["id"]))
+    host.play(click_hex(target, "right"), {"wait": {"animating": False}})
+    # Sent before the turn ends, since the recap is soon over; the tap finds its button only while it is shown
+    player.send({"wait": {"item": {"window": "Recap Notice", "item": "Skip Recap"}}}, tap("Skip Recap", window="Recap Notice"))
+    host.play(*press_end_round(host.view))
+    view = player.receive()
+    check(not view["recap"]["is_shown"] and view["is_own_turn"] and "Recap Notice" not in view["windows"], "the recap plays when the turn starts, over whatever tab is shown, and one tap skips it")
+    unit = own_unit(view, view["selected_unit"])
+    check(unit is not None and view["map_window"]["center_tile"] == unit["location"], "and the map is at the unit that can act")
+
+    host.play(click("Resign", "Game"), {"wait": {"item": "Give Up"}}, click("Give Up"))
+    view = player.play({"wait": {"item": "Look at the Map"}})
+    check(view["winner"] == 1, "the other player gives up, and the player has won")
+    check_item_sizes(view, "Game Over", ["Back to Menu", "Look at the Map"], f"question of a victory at {setting}")
+    player.screenshot("91_touch_victory")
+    view = player.play(tap("Back to Menu"))
+    check(view["touch"]["page"] == "Menu" and "Panel" not in view["windows"], "Back to Menu returns to the Menu")
+
+
 def check_touch(executable, base_directory):
     """Independent programs side by side, each with its own list of checks."""
     def run(name, tablet, play):
@@ -3120,6 +3315,27 @@ def check_touch(executable, base_directory):
         check_item_sizes(view, "Bar", ["Menu", "End Turn"], "bar of a screen of 1024 x 600 dp")
         player.screenshot("84_touch_low_screen")
 
+    def run_lists(name, tablet, font_size):
+        player = start_touch_player(executable, base_directory, name, tablet, font_size=font_size)
+        try:
+            check_touch_lists(player, f"{tablet} with a font of {font_size or 16:.0f}")
+            check(player.quit() == 0, f"the script of {name} ends without a failure")
+        finally:
+            player.stop()
+
+    def run_play(name, tablet, font_size):
+        player = start_touch_player(executable, base_directory, name, tablet, font_size=font_size)
+        directory = f"{base_directory}_{name}_host"
+        make_working_directory(directory)
+        shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
+        host = Player("Bob", executable, directory, f"hextiles_verify_{name}_host", environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+        try:
+            check_touch_play(host, player, f"{tablet} with a font of {font_size or 16:.0f}")
+            check(player.quit() == 0 and host.quit() == 0, f"the scripts of {name} end without a failure")
+        finally:
+            player.stop()
+            host.stop()
+
     parts = [
         ("touch",        "1280x800@1.5", check_touch_pages),
         ("touch_scroll", "1024x600@1",   scroll),
@@ -3132,8 +3348,13 @@ def check_touch(executable, base_directory):
         ("touch_orders", "1280x800@1.5", lambda player: check_touch_orders(player, executable, base_directory)),
         ("touch_cargo",  "1280x800@1.5", check_touch_cargo),
     ]
-    with concurrent.futures.ThreadPoolExecutor(len(parts)) as executor:
-        for (name, _, _), future in [(part, executor.submit(run, *part)) for part in parts]:
+    jobs = [(part[0], (run, *part)) for part in parts]
+    for name, tablet, font_size in (("touch_lists", "1280x800@1.5", None), ("touch_lists_small", "1024x600@1", None), ("touch_lists_large", "1024x600@1", 24.0)):
+        jobs.append((name, (run_lists, name, tablet, font_size)))
+    for name, tablet, font_size in (("touch_play", "1280x800@1.5", None), ("touch_play_large", "1024x600@1", 24.0)):
+        jobs.append((name, (run_play, name, tablet, font_size)))
+    with concurrent.futures.ThreadPoolExecutor(len(jobs)) as executor:
+        for name, future in [(name, executor.submit(*job)) for name, job in jobs]:
             try:
                 future.result()
             except (RuntimeError, subprocess.TimeoutExpired) as error:

@@ -37,6 +37,8 @@ private:
     [[nodiscard]] auto get_time        (const Unit& city) const -> int; // turns for the whole product
     [[nodiscard]] auto get_production_turns_left (const Unit& city) const -> int; // until it is ready; after all others when nothing is produced
     void city_row(const Player_view& view, const Unit& city);
+    void touch_content_imgui(const Player_view& view);
+    void touch_city_row     (const Unit& city, int column_count);
     void product_imgui(const Player_view& view, const Unit& city); // a combo with a control, otherwise the name
 
     Map_view_source* m_source;

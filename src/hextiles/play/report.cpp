@@ -181,7 +181,8 @@ auto make_report(const Tiles& tiles, const Player_view& view, const Known_event&
     Report               report{
         .turn     = view.turn,
         .player   = view.current_player,
-        .location = event.location.has_value() ? event.location : event.other_location
+        .location = event.location.has_value() ? event.location : event.other_location,
+        .event    = event.type
     };
     switch (event.type) {
         case Event_type::attack:

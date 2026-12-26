@@ -13,6 +13,7 @@
 
 #include <fmt/format.h>
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
 #include <cstddef>
@@ -51,6 +52,7 @@ void Messages_window::start()
     m_text     .clear();
     m_sent_text.clear();
     m_error    .clear();
+    m_wants_keyboard = false;
     set_show_in_menu(true);
 }
 
@@ -63,6 +65,11 @@ void Messages_window::stop()
 void Messages_window::open()
 {
     request_window_focus();
+}
+
+auto Messages_window::get_error() const -> const std::string&
+{
+    return m_error;
 }
 
 void Messages_window::send()
@@ -119,6 +126,10 @@ void Messages_window::write_imgui()
     ImGui::SameLine();
     const float send_width = ImGui::CalcTextSize("Send").x + (2.0f * ImGui::GetStyle().FramePadding.x);
     ImGui::SetNextItemWidth(-(send_width + ImGui::GetStyle().ItemSpacing.x));
+    const bool is_touch = get_ui_mode() == Ui_mode::touch;
+    if (m_wants_keyboard) {
+        ImGui::SetKeyboardFocusHere();
+    }
     const bool is_entered = ImGui::InputTextWithHint("##text", "Write a message", &m_text, ImGuiInputTextFlags_EnterReturnsTrue);
     erhe::imgui::set_item_debug_label("Message");
     if (is_entered) {
@@ -127,10 +138,25 @@ void Messages_window::write_imgui()
     ImGui::SameLine();
     ImGui::BeginDisabled(!can_send);
     const bool is_pressed = ImGui::Button("Send");
+    const bool is_send_held = ImGui::IsItemActive();
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     if ((is_entered || is_pressed) && can_send) {
         send();
+    }
+    if (is_touch) {
+        // A finger on Send takes the focus of the field; the on-screen keyboard stays while it does, and after
+        if (is_pressed || is_entered) {
+            m_wants_keyboard = true;
+        } else if (ImGui::GetCurrentContext()->InputTextState.ID == ImGui::GetActiveID()) {
+            m_wants_keyboard = false;
+        }
+        if (is_send_held || m_wants_keyboard) {
+            ImGui::GetCurrentContext()->PlatformImeData = ImGui::GetCurrentContext()->PlatformImeDataPrev;
+        }
+        m_wants_keyboard = m_wants_keyboard && m_control.is_connected();
+        touch_reason();
+        return;
     }
     if (!is_valid && !m_text.empty()) {
         ImGui::TextColored(warning_color, "A message has 1 to %d characters, this has %d", max_message_characters, static_cast<int>(count_characters(m_text)));
@@ -139,6 +165,29 @@ void Messages_window::write_imgui()
         ImGui::TextWrapped("%s", m_error.c_str());
         ImGui::PopStyleColor();
     }
+}
+
+void Messages_window::touch_reason()
+{
+    ImGui::PushTextWrapPos(0.0f);
+    if (!m_control.is_connected()) {
+        ImGui::TextColored(warning_color, "Send is off: the connection to the game is lost");
+    } else if (m_control.is_message_pending()) {
+        ImGui::TextDisabled("Sending...");
+    } else if (m_text.empty()) {
+        if (m_error.empty()) {
+            ImGui::TextDisabled("Send is off until there is a text");
+        } else {
+            ImGui::TextColored(warning_color, "%s", m_error.c_str()); // the host refused the last one
+        }
+    } else if (count_characters(m_text) > static_cast<std::size_t>(max_message_characters)) {
+        ImGui::TextColored(warning_color, "A message has at most %d characters, this has %d", max_message_characters, static_cast<int>(count_characters(m_text)));
+    } else if (!is_valid_player_message(m_text)) {
+        ImGui::TextColored(warning_color, "Send is off: a message can not be only spaces");
+    } else if (!m_error.empty()) {
+        ImGui::TextColored(warning_color, "%s", m_error.c_str());
+    }
+    ImGui::PopTextWrapPos();
 }
 
 void Messages_window::content_imgui()

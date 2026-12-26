@@ -561,6 +561,7 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     summary["disabled_items"] = list_items(Item_filter::disabled);
     summary["item_rects"]     = list_item_rects(m_context.context_window.get_scale_factor());
     summary["windows"]    = list_windows(*m_context.imgui_host.get_imgui_context());
+    summary["text_input"] = m_context.imgui_host.get_imgui_context()->PlatformImeData.WantVisible; // the on-screen keyboard
     summary["keys"]       = make_key_summary(m_context.commands);
     summary["manual"]     = make_manual_summary(m_context.menu_window.get_manual());
     summary["touch"]      = make_touch_summary(m_context.touch_ui, m_context.menu_window.get_game(), *m_context.imgui_host.get_imgui_context());

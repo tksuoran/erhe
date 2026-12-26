@@ -36,6 +36,8 @@ private:
     [[nodiscard]] auto compare  (const Unit& a, const Unit& b, int column) const -> int;
     [[nodiscard]] auto get_state(const Unit& unit) const -> const char*;
     void unit_row(const Player_view& view, const Unit& unit);
+    void touch_content_imgui(const Player_view& view);
+    void touch_unit_row     (const Unit& unit, int column_count);
 
     Map_view_source*      m_source;
     const Player_control* m_control;

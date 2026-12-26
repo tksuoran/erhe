@@ -461,6 +461,7 @@ auto make_view_summary(Game& game) -> nlohmann::json
     summary["odds_on_map"] = control.get_pointed_odds() != nullptr;
     summary["messages"]             = nlohmann::json::array();
     summary["unread_message_count"] = control.get_unread_message_count();
+    summary["message_error"]        = game.get_messages_window().get_error();
     for (const Player_message& message : control.get_messages()) {
         summary["messages"].push_back(
             nlohmann::json{{"number", message.number}, {"sender", message.sender}, {"receiver", message.receiver}, {"turn", message.turn}, {"text", message.text}}

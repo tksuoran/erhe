@@ -1514,7 +1514,7 @@ A game has three windows with fixed places:
 | --- | --- | --- |
 | Unit | `info`, Prev, Skip and Next, `honeycomb` | the card of the unit, the units of the hex and the other values ("The unit card"), at the lower end of `info` the notice of "Orders by touch"; the directions and the commands of the unit |
 | City | `info`, Prev, Skip and Next, `products` | the city and its production; the products as a list |
-| Reports | `list` | the recap and the reports |
+| Reports | `list` | the recap and the reports ("Reports, messages and the end of a game") |
 | Game | `list` | the state of the turn, the players, Units, Cities, Messages, Resign, Leave Game |
 
 The Unit and the City tab follow the selection; Reports and Game stay until a tab or a hex of the map is tapped.
@@ -1592,13 +1592,24 @@ The notice at the lower end of `info` has the waiting order with a Cancel button
 
 While the recap is shown every button of an order only goes back to now, as a key does. While the map is held in the turn of a computer they do nothing.
 
+#### Reports, messages and the end of a game
+
+The Reports tab of an own turn has the recap on top ("The turn recap"): `|<`, `<`, Play or Pause, `>` and Now as buttons of one size in fixed places, the speed and the slider under them, and a line that says
+whether the map shows the past. Each report is a row of 56 dp or more, in the order of the desktop: the turns of the other players from the newest to the oldest, the events of a turn in the order they
+happened. A row has a mark for the kind of the event (`Report::event`), the text, and the turn, the player and the place; a new one is tinted and has a dot. A tap goes to the place on the map.
+
+While the recap is shown, also when it plays by itself at the start of a turn, a notice at the top of the map says so, with Skip Recap. With messages that are not read, a button at the top right of the map tells
+how many and opens the Messages page. Both are `Game_window::map_notices_imgui()`, small windows over the map.
+
+The question at the end of a game shows who has won, a table of the cities and units of each player, Back to Menu and Look at the Map.
+
 #### Pages
 
 Menu, Host Game, Join Game, Continue Game and Replays, Settings, Messages, Units and Cities are pages: classes that derive from `Page_window`, which is an ordinary window on the desktop.
 A page fills the screen, with Back (56 dp) at the top left, its title and a body in the middle (`get_page_body()`), which scrolls: 800 dp wide, or as wide as the screen for tables and for pages of two columns. `show_window()` puts a page on top and `hide_window()` takes it away (`Imgui_window::on_visibility_change()`); only the top one is drawn, and while there is
 one, neither the map nor the panel. `Menu_window` registers them with `Touch_ui::add_page()`.
 
-Messages, Units and Cities draw the content of their desktop window. The others have a `page_imgui()` of their own, which changes things by the same functions as the desktop window does. `page_parts.hpp` has what they share:
+Messages draws the content of its desktop window; Units and Cities draw a table of their own for fingers. The others have a `page_imgui()` of their own, which changes things by the same functions as the desktop window does. `page_parts.hpp` has what they share:
 
 - Two columns that scroll by themselves and a row under them that stays in its place (`get_page_columns()`).
 - A row with its label at the left and the field, list or button at the right.
@@ -1609,6 +1620,8 @@ Messages, Units and Cities draw the content of their desktop window. The others 
 | Page | What it has |
 | --- | --- |
 | Menu | "Hextiles" and Continue Game, Host Game, Join Game, Replays, Settings, Manual, Quit; over a game Settings, Manual and Leave Game |
+| Messages | The receiver, the text field and Send in one row at the top, above where the on-screen keyboard is; under them why Send is off or why a message was not sent, and the messages, the newest first. The keyboard stays open after Send |
+| Units, Cities | Rows of 52 dp under headers of 48 dp that sort. A tap on a row selects the unit or city, goes to it on the map, closes the page and shows its tab. A table has the columns that fit without scrolling sideways, the most useful first (`begin_touch_list()`, `unit_list.hpp`): Units has Unit, HP, Moves, State, Hex, Fuel, Ammo, Exp, Attack, Defense, Range and Vision, Cities has City, Makes, Ready in, Progress, HP, Size, Fields and Hex. All fit at `1280x800@1.5` and `1024x600@1`; with a font size of 24 on the smaller one Range and Vision are left out. A city that makes nothing is tinted; its product is set on the City tab |
 | Host Game | At the left the name, the number of players, map, size, water, New Seed and the cities that are placed; More Settings opens port, seconds per turn, reach, invitation, the parameters, the seed and Show Enemy Health. At the right the players with their Remove buttons, Add Bot with its style, the addresses in large text and the warning about the background. Under the columns Close Lobby and Open Lobby or Start, which are always in sight. Add Bot also opens the lobby, so that Host Game, Add Bot, Start begin a game against a bot |
 | Join Game | At the left the fields, Paste for an invitation, and Connect with the reason of a refusal beside it; at the right the lobby, or the games to come back to |
 | Continue Game, Replays | One row for each game, the newest first: date, turn or result, players, and Continue where the game can go on |
@@ -1880,11 +1893,11 @@ checks that the file of a game with a human is refused while it runs. With a Vul
 zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, the drag, the wheel, and the file of "Icons of the map": a second start, a cut and a damaged file, one of another key and a directory that can not be made. `--only-animation` looks at the
 centering on units, the triangles, the marks, the fuel range and the View menu, then at a slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
-`--only-touch` runs ten programs with `--touch` side by side. Those of the screen `1280x800@1.5`: one opens every page of the Menu (taps, a canceled tap, a finger that rests on a button, a stepper, Back and the back key);
+`--only-touch` runs its parts with `--touch` side by side. Those of the screen `1280x800@1.5`: one opens every page of the Menu (taps, a canceled tap, a finger that rests on a button, a stepper, Back and the back key);
 one hosts, plays and leaves a game by taps, with the regions against the sizes of the draft, a unit moved by a direction button, the orders, the city, the pages of a game and the end of a turn; one looks at the map: the first zoom, a drag, a canceled drag, pinches and double taps, for which no icon is drawn or uploaded,
 taps on the stack of the city and the long press card; one plays against a second program with a mouse and gives every order of a battle: Demolish, Go To, each way to drop an armed order, a blocked step, Fire At, a slow press on an arrow, the reasons of the grey commands, taps near the corners of the hexagons, an attack that is dropped and one that is made, and a stack of the enemy;
 one loads units into a Transport and unloads them, by the arrows and by the commands;
-one hosts a game with a bot from the pages with a held and a typed stepper, a typed seed and More Settings, leaves it and continues it; one changes every switch of Settings during a game, and looks at them again after a new start; one pastes an invitation that leads nowhere into Join Game. Two have `1024x600@1`: one checks the honeycomb again and scrolls the Host Game page by drags over a stepper and a button, the other looks at every page with a font size of 24. On every tab and page `check_item_sizes()` checks that each item is at least 48 x 48 dp and that nothing is cut off at the right.
+one hosts a game with a bot from the pages with a held and a typed stepper, a typed seed and More Settings, leaves it and continues it; one changes every switch of Settings during a game, and looks at them again after a new start; one pastes an invitation that leads nowhere into Join Game. Two have `1024x600@1`: one checks the honeycomb again and scrolls the Host Game page by drags over a stepper and a button, the other looks at every page with a font size of 24. Three play against a bot with three cities (`1280x800@1.5`, `1024x600@1`, and that with a font size of 24): the Units and Cities pages, sorted by their headers, a unit and a city picked from them, and a defeat by resigning. Two are a player with fingers in a game that a player with a mouse hosts (`1280x800@1.5`, and `1024x600@1` with a font size of 24): messages to one and to all, a refused one, the count of unread ones over the map, a report that is tapped, the recap played, paused, ended and skipped, a victory and Back to Menu. On every tab and page `check_item_sizes()` checks that each item is at least 48 x 48 dp and that nothing is cut off at the right.
 `--only-background` runs a process with `--draw-on-demand`: an idle menu is not drawn, a tap and a long press after a rest act as always, a selected unit gets a part of the frames, a tap
 that comes while nothing is drawn is dropped, and a game against a bot goes ten times to the background and back; then a client loses its connection in the background and after it, and rejoins by itself. With `--draw-on-demand` the programs of `--only-touch` draw on demand too.
 `--only-recap` plays against an AI agent and a bot: the map holds still in its turns, and the recap plays them at the next own turn; the other groups start with the recap off. `--only-tileset` makes a set from `classic` with `enlarge.py` in the working directory of the run, which has a `res/hextiles/tilesets` of its own, and compares the map that it draws with

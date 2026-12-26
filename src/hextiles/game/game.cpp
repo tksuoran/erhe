@@ -1208,6 +1208,9 @@ void Game::on_change(const Control_change change)
         if (selected_hex.has_value()) {
             m_map_window.scroll_to(selected_hex.value());
         }
+        if ((change == Control_change::unit_picked) && m_touch_panel) {
+            m_touch_panel->show_selection(); // of a unit picked from a list, also from a tab that stays else
+        }
         return; // the map and the windows have the selection since the change before
     }
     if (change == Control_change::view) {

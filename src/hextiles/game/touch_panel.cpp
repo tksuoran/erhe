@@ -380,6 +380,7 @@ void Touch_panel::imgui()
     }
     m_selection_window.questions_imgui();
     m_game_window     .questions_imgui();
+    m_game_window     .map_notices_imgui(layout.map);
 }
 
 void Touch_panel::tabs_imgui(const Touch_layout& layout)

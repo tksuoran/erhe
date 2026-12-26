@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 
@@ -40,6 +41,20 @@ enum class Column : int {
     ready
 };
 constexpr int column_count = 9;
+
+constexpr int touch_image_scale = 3;
+
+// What each makes and how far it is first; those that do not fit are left out
+constexpr std::array<Touch_column, 8> c_touch_columns{{
+    {static_cast<int>(Column::city),       "City",     ""},
+    {static_cast<int>(Column::product),    "Makes",    "Air Transport Wm"},
+    {static_cast<int>(Column::ready),      "Ready in", "waits for room"},
+    {static_cast<int>(Column::progress),   "Progress", "888 / 888 mmm"},
+    {static_cast<int>(Column::hit_points), "HP",       "88 / 88"},
+    {static_cast<int>(Column::size),       "Size",     "88"},
+    {static_cast<int>(Column::fields),     "Fields",   "8 / 8"},
+    {static_cast<int>(Column::place),      "Hex",      "188, 88"}
+}};
 
 }
 
@@ -140,9 +155,6 @@ void Cities_window::city_row(const Player_view& view, const Unit& city)
     const bool is_selected = (selected_unit != nullptr) && (selected_unit->id == city.id);
     if (row_selectable(city.name.empty() ? "City" : city.name.c_str(), is_selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap)) {
         m_source->pick_unit(city.id);
-        if (is_page()) { // it covers the map
-            hide_window();
-        }
     }
     if (ImGui::TableNextColumn()) {
         align_text_to_row();
@@ -199,9 +211,104 @@ void Cities_window::product_imgui(const Player_view& view, const Unit& city)
     }
 }
 
+void Cities_window::touch_city_row(const Unit& city, const int shown_count)
+{
+    const Tiles&      tiles         = *m_source->get_tiles();
+    const Unit_type&  type          = tiles.get_unit_type(city.type);
+    const Unit* const selected_unit = m_source->get_selected_unit();
+    const ImVec4&     text_color    = ImGui::GetStyle().Colors[ImGuiCol_Text];
+    const bool        is_idle       = city.production == Unit_none;
+    const int         time          = is_idle ? 0 : get_time(city);
+    const char* const name          = city.name.empty() ? "City" : city.name.c_str();
+    ImGui::PushID(static_cast<int>(city.id));
+    const bool is_pressed = touch_list_row(name, (selected_unit != nullptr) && (selected_unit->id == city.id));
+    if (is_idle) { // it stands out
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(ImVec4{warning_color.x, warning_color.y, warning_color.z, 0.18f}));
+    }
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::floor(0.5f * (get_touch_row_height() - ImGui::GetTextLineHeight())));
+    ImGui::TextUnformatted(name);
+    for (int i = 1; i < shown_count; ++i) {
+        switch (static_cast<Column>(c_touch_columns[static_cast<std::size_t>(i)].id)) {
+            case Column::product: {
+                if (is_idle) {
+                    touch_list_text(warning_color, "Nothing");
+                    break;
+                }
+                touch_list_cell(Tile_renderer::get_image_size(touch_image_scale).y);
+                const ImVec2 start = ImGui::GetCursorPos();
+                m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, city.production), touch_image_scale);
+                ImGui::SameLine(0.0f, dp(8.0f));
+                ImGui::SetCursorPosY(start.y + std::floor(0.5f * (Tile_renderer::get_image_size(touch_image_scale).y - ImGui::GetTextLineHeight())));
+                ImGui::TextUnformatted(tiles.get_unit_type(city.production).name.c_str());
+                break;
+            }
+            case Column::ready: {
+                if (is_idle) {
+                    touch_list_text(text_color, "%s", "-");
+                } else if (city.production_progress >= time) {
+                    touch_list_text(warning_color, "waits for room");
+                } else {
+                    const int turns_left = get_production_turns_left(city);
+                    touch_list_text(text_color, "%d turn%s", turns_left, (turns_left == 1) ? "" : "s");
+                }
+                break;
+            }
+            case Column::progress: {
+                const float height = ImGui::GetFrameHeight() * 0.6f;
+                touch_list_cell(height);
+                if (!is_idle) {
+                    std::array<char, 32> overlay;
+                    *fmt::format_to_n(overlay.data(), overlay.size() - 1, "{} / {}", city.production_progress, time).out = '\0';
+                    ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, 0.0f); // else the texts after it in the row move down to its baseline
+                    ImGui::ProgressBar(static_cast<float>(city.production_progress) / static_cast<float>(time), ImVec2{-1.0f, height}, overlay.data());
+                    ImGui::PopStyleVar();
+                }
+                break;
+            }
+            case Column::hit_points: touch_list_text(text_color, "%d / %d", city.hit_points, type.hit_points); break;
+            case Column::size:       touch_list_text(text_color, "%d", type.city_size); break;
+            case Column::fields:     touch_list_text(text_color, "%d / %d", get_field_count(city), max_city_field_count); break;
+            case Column::place:      touch_list_text(text_color, "%d, %d", city.location.x, city.location.y); break;
+            default: break;
+        }
+    }
+    ImGui::PopID();
+    if (is_pressed) {
+        m_source->pick_unit(city.id);
+        hide_window(); // it covers the map
+    }
+}
+
+void Cities_window::touch_content_imgui(const Player_view& view)
+{
+    const Tiles& tiles      = *m_source->get_tiles();
+    float        name_width = 0.0f;
+    for (const Unit& unit : view.own_units) {
+        if (is_city(tiles, unit)) {
+            name_width = std::max(name_width, ImGui::CalcTextSize(unit.name.empty() ? "City" : unit.name.c_str()).x);
+        }
+    }
+    const int count = begin_touch_list("cities", c_touch_columns, name_width);
+    if (count == 0) {
+        return;
+    }
+    m_list.update(view);
+    for (const unit_id_t id : m_list.get_ids()) {
+        const Unit* const city = view.find_own_unit(id);
+        if (city != nullptr) {
+            touch_city_row(*city, count);
+        }
+    }
+    end_touch_list();
+}
+
 void Cities_window::content_imgui()
 {
     const Player_view& view = *m_source->get_view();
+    if (is_page()) {
+        touch_content_imgui(view);
+        return;
+    }
     const ImGuiTableFlags table_flags = get_table_flags(
         ImGuiTableFlags_Sortable | ImGuiTableFlags_Resizable | ImGuiTableFlags_Reorderable | ImGuiTableFlags_Hideable | ImGuiTableFlags_RowBg |
         ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollX | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit
