@@ -291,6 +291,9 @@ Done: the viewport toolbar has the steps of Move and Rotate ([../editor/transfor
 Attach To Surface, the group "Move tool" has Bone IK and its options only, the group "Rotate Tool" is gone. The toolbar takes two rows
 in the default layout and three in the four-view layout.
 
+F3. The text in the pictures is blurry (2026-12-26): the browser shrank them. Done: the page shows them pixel by pixel
+([../editor/editor.md](../editor/editor.md) "The manual").
+
 ## Harness
 
 [../agents/orchestration_harness.md](../agents/orchestration_harness.md). The orchestrator reads each diff, re-runs

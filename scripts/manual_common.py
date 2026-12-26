@@ -157,6 +157,12 @@ nav li li { color: var(--soft); }
 figure { margin: 1.75rem auto; text-align: center; }
 figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; border-radius: .25rem; }
 figure.wide { width: min(100vw - 2rem, 76rem); margin-left: 50%; transform: translateX(-50%); }
+figure.exact, figure.full { width: auto; margin-left: 0; margin-right: 0; transform: none; }
+figure.exact img, figure.full img { max-width: none; image-rendering: pixelated; }
+figure.full { overflow-x: auto; }
+figure.shrunk img { cursor: zoom-in; }
+figure.full img { cursor: zoom-out; }
+@media print { figure { width: auto !important; margin-left: 0 !important; transform: none !important; } figure img { width: auto !important; height: auto !important; max-width: 100% !important; margin: 0 auto !important; } }
 figcaption { max-width: 44rem; margin: .5rem auto 0; color: var(--soft); font-size: .9rem; }
 kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: .25rem; background: var(--shade); padding: .05em .4em; font: .85em system-ui, sans-serif; white-space: nowrap; }
 code { background: var(--shade); border-radius: .2rem; padding: .1em .3em; font-size: .9em; }
@@ -170,6 +176,57 @@ thead th { vertical-align: bottom; }
 .table.words td { white-space: normal; }
 .table tbody th { position: sticky; left: 0; background: var(--back); white-space: nowrap; font-weight: 500; }
 img.icon { width: 1.75rem; height: 1.5rem; vertical-align: middle; }
+"""
+
+# Shows a pixel of a picture as one pixel of the screen, or as a square of them on a dense screen, so that the browser does
+# not resample it. A picture that does not fit is shrunk by the style, and a click shows it in full ("The manual" of doc/editor/editor.md).
+SCRIPT = """
+"use strict";
+const MIN_SCALE = 0.6; // CSS pixels per picture pixel: text gets too small below
+const figures = Array.from(document.querySelectorAll("figure"), figure => ({figure, image: figure.querySelector("img"), full: false}));
+
+function fit(entry) {
+  const {figure, image} = entry;
+  const ratio  = window.devicePixelRatio;
+  const page   = document.documentElement.clientWidth;
+  const margin = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const width  = image.getAttribute("width");
+  const height = image.getAttribute("height");
+  const most   = Math.max(1, Math.round(ratio));
+  let scale = most;
+  while (scale > 0 && (width * scale / ratio > page - 2 * margin || scale / ratio < MIN_SCALE)) {
+    --scale;
+  }
+  figure.classList.remove("exact", "full", "shrunk");
+  figure.removeAttribute("style");
+  image.removeAttribute("style");
+  if (scale === 0 && !entry.full) {
+    figure.classList.add("shrunk");
+    return;
+  }
+  entry.full = scale === 0;
+  figure.classList.add(entry.full ? "full" : "exact");
+  scale = scale || most;
+  image.style.width  = `${width * scale / ratio}px`;
+  image.style.height = `${height * scale / ratio}px`;
+  // The left edge is on a pixel of the screen
+  const left  = figure.getBoundingClientRect().left + window.scrollX;
+  const place = entry.full ? margin : (page - width * scale / ratio) / 2;
+  const shift = Math.round(place * ratio) / ratio - left;
+  if (entry.full) {
+    figure.style.marginLeft = `${shift}px`;
+    figure.style.width      = `${page - 2 * margin}px`;
+    image.style.margin      = "0";
+  } else {
+    image.style.marginLeft = `${shift}px`;
+  }
+}
+
+for (const entry of figures) {
+  fit(entry);
+  entry.image.addEventListener("click", () => { entry.full = !entry.full; fit(entry); });
+}
+window.addEventListener("resize", () => figures.forEach(fit)); // also at a change of the zoom
 """
 
 TEMPLATE = """<!DOCTYPE html>
@@ -186,6 +243,7 @@ $toc$
 <main>
 $body$
 </main>
+<script>%SCRIPT%</script>
 </body>
 </html>
 """
@@ -217,7 +275,7 @@ def convert(text, version_line, pictures, tables, work):
     text = re.sub(r"<!-- .*?-->\n?", "", text, flags=re.DOTALL) # for who edits the text
 
     template = work / "template.html"
-    template.write_text(TEMPLATE.replace("%VERSION_LINE%", version_line).replace("%STYLE%", STYLE.replace("$", "$$")), encoding="utf-8")
+    template.write_text(TEMPLATE.replace("%VERSION_LINE%", version_line).replace("%STYLE%", STYLE.replace("$", "$$")).replace("%SCRIPT%", SCRIPT.replace("$", "$$")), encoding="utf-8")
     command = ["pandoc", "--from=gfm", "--to=html5", "--standalone", "--toc", "--toc-depth=3", "--wrap=none", "--metadata", f"pagetitle={title}", f"--template={template}"]
     result  = subprocess.run(command, input=text.encode("utf-8"), capture_output=True)
     if result.returncode != 0:

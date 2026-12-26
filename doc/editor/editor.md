@@ -1455,6 +1455,11 @@ each with a directory of its own that has the resources of a package and the com
   `list_input_bindings`. `LISTED_COMMANDS` names the commands that need a row; the Input Bindings window has them all;
 - the page is larger than 8 MiB.
 
+The browser does not resample the pictures: a script in the page (`SCRIPT` of `scripts/manual_common.py`, for the manual of
+hextiles too) shows a pixel of a picture as one pixel of the screen, or as a square of them on a dense screen, whatever
+the scaling of the display and the zoom are. A picture that is wider than the page is shrunk, and a click shows it in full
+with a scroll bar. Without JavaScript and in print the style alone sizes them.
+
 The pictures show the graphics driver of the machine; those of a release come from lavapipe. No check compares pixels.
 The release workflow makes the manual for all packages (`doc/building.md` "Releases"), and the nightly workflow makes it
 once on Linux (`doc/testing.md` "What runs when").
