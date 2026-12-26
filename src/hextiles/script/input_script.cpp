@@ -9,6 +9,7 @@
 #include "settings_window.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "ui_scale.hpp"
 
 #include "erhe_file/file.hpp"
 #include "erhe_imgui/imgui_host.hpp"
@@ -559,7 +560,7 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     nlohmann::json       summary       = make_view_summary(m_context.menu_window.get_game());
     summary["items"]          = list_items(Item_filter::all);
     summary["disabled_items"] = list_items(Item_filter::disabled);
-    summary["item_rects"]     = list_item_rects(m_context.context_window.get_scale_factor());
+    summary["item_rects"]     = list_item_rects(get_pixels_per_dp());
     summary["windows"]    = list_windows(*m_context.imgui_host.get_imgui_context());
     summary["text_input"] = m_context.imgui_host.get_imgui_context()->PlatformImeData.WantVisible; // the on-screen keyboard
     summary["keys"]       = make_key_summary(m_context.commands);

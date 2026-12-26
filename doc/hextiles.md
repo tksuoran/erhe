@@ -1486,7 +1486,7 @@ With touch input the program is in `Ui_mode::touch` (`ui_scale.hpp`), else in `U
 Two functions give lengths in pixels. `scaled()` is a length of the desktop layout and follows the font size, and with it the display scale. `dp()` is a length in dp and follows the
 display scale only; what a finger needs is given in it.
 
-A screen lower than 546 dp, such as a phone in landscape, has a smaller scale for the touch interface, so that the side panel fits (`get_touch_scale()`): everything, the font too, shrinks together, to
+A screen lower than 546 dp, such as a phone in landscape, or narrower than 640 dp, such as a part of a split screen, has a smaller scale for the touch interface, so that the side panel fits (`get_touch_scale()`): everything, the font too, shrinks together, to
 60 % at most. A button is then smaller than 48 dp of the display. Gestures and the zoom of the map keep the scale of the display.
 
 `Hextiles_settings::apply_ui_font()` also sets the style of ImGui, at the start and after each change of the font size or of the display scale: a frame is 48 dp high and higher for a font
@@ -1748,7 +1748,8 @@ Android takes the window away from a program that is not in front. `Context_wind
   a recording has each command when it is given, and the connection, the rejoin files and the settings are written when they change.
 - **When it comes back** (`Game::resume()`): a new surface is made, with the size and rotation of the new window, for which the touch interface is laid out again; when that fails each update tries again. The sound device starts, with the loop of the
   selected unit. The time of the animation and of the gestures stood still, so nothing jumps and no tap or long press spans the pause. The page that was open is still open, and a press of the back key from before the pause does nothing.
-- **A client that has lost its connection** rejoins by itself (`Resume_rejoin`): at once, then every 2 s, when the loss is noticed within 60 s after the return. A choice of the player ends that.
+- **A client that has lost its connection** rejoins by itself (`Resume_rejoin`): at once, then every 2 s, when the loss is noticed within 60 s after the return. A choice of the player ends that
+  for good, also for later returns, until the player is in a game again.
 - **A host that Android had stopped** (no update for more than 1 s) does not count that time as time of the turn (`Host_session::add_standstill()`). After 30 s of silence the clients have lost it; they
   rejoin when it is back. The lobby says so in the touch interface.
 - **A program that Android has ended** starts anew at the menu. A host, also one alone with bots, goes on with Continue Game; a client finds its game under Rejoin in Join Game. Skipped units, sentries,

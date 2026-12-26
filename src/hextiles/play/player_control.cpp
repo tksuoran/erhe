@@ -1237,6 +1237,8 @@ void Player_control::update_preview(const Unit& unit)
                 describe_shot(*m_tiles, m_step_odds, m_preview);
             } else if (calculate_terrain_odds(*m_tiles, state, unit, target, now, terrain_odds)) {
                 describe_shot(terrain_odds, m_preview);
+            } else {
+                drop_aim(); // nothing tells what the shot would do
             }
             break;
         }

@@ -69,6 +69,7 @@ public:
 constexpr float touch_panel_width        = 360.0f;
 constexpr float touch_least_panel_height = 546.0f; // below it the info region gets lower than touch_least_info_height
 constexpr float touch_least_info_height  = 96.0f;
+constexpr float touch_least_width        = 640.0f; // the panel and a map and a bar beside it
 constexpr float touch_least_scale        = 0.6f; // of the scale of the display
 
 // safe_area: the part of the screen that nothing of the system covers
@@ -76,8 +77,8 @@ constexpr float touch_least_scale        = 0.6f; // of the scale of the display
 [[nodiscard]] auto get_product_place (const Touch_layout& layout, int index) -> Dp_rectangle;
 [[nodiscard]] auto get_product_height(int count) -> float; // of the content of products
 
-// Pixels for each dp: the scale of the display, and less on a screen (height in pixels) that is lower than touch_least_panel_height
-[[nodiscard]] auto get_touch_scale(float display_scale, float safe_height) -> float;
+// Pixels for each dp: the scale of the display, and less on a screen (safe_size in pixels) that is too low for the panel or too narrow
+[[nodiscard]] auto get_touch_scale(float display_scale, glm::vec2 safe_size) -> float;
 
 [[nodiscard]] auto get_touch_layout(glm::vec2 screen_size, const Dp_rectangle& safe_area) -> Touch_layout;
 

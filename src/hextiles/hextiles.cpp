@@ -326,7 +326,7 @@ public:
     [[nodiscard]] auto get_ui_scale() const -> float
     {
         const float display_scale = m_window.get_scale_factor();
-        return (get_ui_mode() == Ui_mode::touch) ? get_touch_scale(display_scale, static_cast<float>(m_window.get_safe_area().size.y)) : display_scale;
+        return (get_ui_mode() == Ui_mode::touch) ? get_touch_scale(display_scale, glm::vec2{m_window.get_safe_area().size}) : display_scale;
     }
 
     // Between two frames of ImGui, since the font can change

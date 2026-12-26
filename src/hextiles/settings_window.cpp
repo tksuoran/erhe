@@ -238,7 +238,7 @@ void Settings_window::content_imgui()
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::TextDisabled("Display scale %.2f", m_settings.imgui.scale_factor);
+    ImGui::TextDisabled("Scale %.2f", m_settings.imgui.scale_factor);
 
     ImGui::SeparatorText("Map");
     tile_set_combo();

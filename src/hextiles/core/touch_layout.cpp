@@ -207,9 +207,10 @@ auto get_product_height(const int count) -> float
     return std::max(0.0f, (static_cast<float>(row_count) * column_hexagon_pitch) - hexagon_gap);
 }
 
-auto get_touch_scale(const float display_scale, const float safe_height) -> float
+auto get_touch_scale(const float display_scale, const glm::vec2 safe_size) -> float
 {
-    return display_scale * std::clamp(safe_height / (display_scale * touch_least_panel_height), touch_least_scale, 1.0f);
+    const float share = std::min(safe_size.x / touch_least_width, safe_size.y / touch_least_panel_height) / display_scale;
+    return display_scale * std::clamp(share, touch_least_scale, 1.0f);
 }
 
 auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area) -> Touch_layout

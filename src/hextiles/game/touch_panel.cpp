@@ -602,16 +602,18 @@ auto Touch_panel::choose_button(const char* const label, const Dp_rectangle& reg
     return is_pressed;
 }
 
-void Touch_panel::next_city_imgui(const Touch_layout& layout)
+auto Touch_panel::next_city_imgui(const Touch_layout& layout) -> std::optional<Search_direction>
 {
+    std::optional<Search_direction> pressed;
     ImGui::BeginDisabled(m_game.get_recap().is_holding() || !get_city_view().has_own_cities);
     if (choose_button("Prev", layout.city_previous, Symbol_side::left, true, nullptr)) {
-        select_city(Search_direction::previous);
+        pressed = Search_direction::previous;
     }
     if (choose_button("Next", layout.city_next, Symbol_side::right, true, nullptr)) {
-        select_city(Search_direction::next);
+        pressed = Search_direction::next;
     }
     ImGui::EndDisabled();
+    return pressed;
 }
 
 // The same as Previous Unit and Next Unit of the Game window, and Skip

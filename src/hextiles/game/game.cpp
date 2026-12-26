@@ -869,7 +869,7 @@ auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_ses
     set_session(std::move(session));
     m_client_session = client;
     m_client_session->set_lobby_handler([this](const Lobby_state&) -> void { update_definitions(); });
-    m_client_session->set_start_handler([this]() -> void { save_ticket(); });
+    m_client_session->set_start_handler([this]() -> void { save_ticket(); m_resume_rejoin.on_start(); });
     m_client_session->set_end_handler(
         [this](const Session_end end) -> void {
             const Refusal_reason refusal = m_client_session->get_refusal();

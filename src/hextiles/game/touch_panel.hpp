@@ -141,7 +141,7 @@ private:
     void tabs_imgui      (const Touch_layout& layout);
     void unit_info_imgui (const Dp_rectangle& whole_region);
     void next_unit_imgui (const Touch_layout& layout);
-    void next_city_imgui (const Touch_layout& layout);
+    [[nodiscard]] auto next_city_imgui(const Touch_layout& layout) -> std::optional<Search_direction>; // the pressed one
     [[nodiscard]] auto choose_button(const char* label, const Dp_rectangle& region, Symbol_side side, bool is_possible, const char* icon) -> bool;
     void directions_imgui(const Touch_layout& layout);
     void unit_image_imgui(const Dp_rectangle& region);
@@ -151,7 +151,7 @@ private:
     void city_content_imgui(const City_view& city);
     void production_imgui (const City_view& city);
     void products_imgui   (const Touch_layout& layout); // and Prev and Next
-    void product_button   (const Touch_place& place, const Product_state& state);
+    [[nodiscard]] auto product_button(const Touch_place& place, const Product_state& state) -> bool; // pressed
     void tap_product      (const Product_state& state);
     void select_city      (Search_direction direction);
     void open_rename      ();

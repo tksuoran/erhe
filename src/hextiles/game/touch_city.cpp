@@ -181,6 +181,9 @@ void Touch_panel::products_imgui(const Touch_layout& layout)
     const int         count = static_cast<int>(city.products.size());
     float             scroll    {0.0f};
     float             max_scroll{0.0f};
+    // Carried out at the end, since both make the list of products anew
+    std::optional<Search_direction> pressed_direction;
+    std::optional<Product_state>    pressed_product;
     ImGui::SetCursorScreenPos(ImVec2{rest.min.x, first.min.y});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
     const bool is_shown = ImGui::BeginChild(
@@ -196,20 +199,24 @@ void Touch_panel::products_imgui(const Touch_layout& layout)
         max_scroll = ImGui::GetScrollMaxY();
         draw_list->ChannelsSplit(2);
         draw_list->ChannelsSetCurrent(1);
-        next_city_imgui(layout);
+        pressed_direction = next_city_imgui(layout);
         draw_list->ChannelsSetCurrent(0);
         ImGui::BeginDisabled(m_game.get_recap().is_holding());
         for (int i = 0; i < count; ++i) {
             Touch_place cell{get_product_place(layout, i)};
             if (i == 0) {
-                product_button(cell, city.products.front());
+                if (product_button(cell, city.products.front())) {
+                    pressed_product = city.products.front();
+                }
                 continue;
             }
             const float top = Touch_place{get_product_place(layout, 1 + ((i - 1) % product_column_count))}.min.y; // of its column
             cell.min.y -= scroll;
             cell.max.y -= scroll;
             ImGui::PushClipRect(ImVec2{rest.min.x, top}, rest.max, true);
-            product_button(cell, city.products[static_cast<std::size_t>(i)]);
+            if (product_button(cell, city.products[static_cast<std::size_t>(i)])) {
+                pressed_product = city.products[static_cast<std::size_t>(i)];
+            }
             ImGui::PopClipRect();
         }
         ImGui::EndDisabled();
@@ -225,10 +232,15 @@ void Touch_panel::products_imgui(const Touch_layout& layout)
         const float y      = rest.min.y + ((height - length) * scroll / max_scroll);
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2{x, y}, ImVec2{x + dp(4.0f), y + length}, ImGui::GetColorU32(ImGuiCol_ScrollbarGrab), dp(2.0f));
     }
+    if (pressed_direction.has_value()) {
+        select_city(pressed_direction.value());
+    } else if (pressed_product.has_value()) {
+        tap_product(pressed_product.value());
+    }
 }
 
 // One that can not be made now looks disabled, and a press tells the reason
-void Touch_panel::product_button(const Touch_place& place, const Product_state& state)
+auto Touch_panel::product_button(const Touch_place& place, const Product_state& state) -> bool
 {
     constexpr float image_height = 20.0f;
 
@@ -236,7 +248,7 @@ void Touch_panel::product_button(const Touch_place& place, const Product_state& 
     const Player_view* const view    = control.get_view();
     const Unit* const        city    = (view != nullptr) ? view->find_own_unit(get_city_view().city) : nullptr;
     if (city == nullptr) {
-        return;
+        return false;
     }
     const bool        is_none    = state.type == Unit_none;
     const bool        is_current = state.type == city->production;
@@ -295,9 +307,7 @@ void Touch_panel::product_button(const Touch_place& place, const Product_state& 
             );
         }
     }
-    if (item.is_pressed) {
-        tap_product(state);
-    }
+    return item.is_pressed;
 }
 
 // A change that loses progress is asked for with a first tap and made with a second one

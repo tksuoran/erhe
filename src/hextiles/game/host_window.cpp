@@ -823,8 +823,12 @@ void Host_window::page_footer_imgui(const Dp_rectangle& footer)
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(1.0f, place.get_size().x - (2.0f * (button_size.x + dp(16.0f)))));
     if (!m_is_name_valid) {
         ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
+    } else if (!is_open && !is_reach_ok()) {
+        ImGui::TextColored(warning_color, "Enter the public address, or choose Own Network");
     } else if (!m_definition_error.empty()) {
         ImGui::TextColored(bad_color, "These definitions cannot be hosted: %s", m_definition_error.c_str());
+    } else if (m_host_result == Host_result::setup_failed) {
+        ImGui::TextColored(bad_color, "%s", c_str(m_game.get_host_session()->get_setup_result()));
     } else if (m_host_result != Host_result::ok) {
         ImGui::TextColored(bad_color, "%s", c_str(m_host_result));
     } else if (is_open && is_continued() && (open_count > 0)) {
