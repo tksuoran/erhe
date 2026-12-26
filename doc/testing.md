@@ -654,7 +654,8 @@ lacks skip, as on any device (`doc/erhe/graphics_test_coverage.md`).
   editor on Linux and makes its manual on lavapipe, which fails when the text
   names what the editor no longer shows (`doc/editor/editor.md` "The manual").
 - By hand (`gh workflow run nightly.yml`, or `gh workflow run build.yml -f
-  jobs=all|fast|slow`): before a release, and after a change that only the
+  jobs=all|fast|slow`; `gh workflow run nightly.yml -f slow=false` runs the job
+  "Editor manual" alone): before a release, and after a change that only the
   slow jobs can check, such as one for Metal, macOS or Windows.
 
 ### CI caches

@@ -63,12 +63,12 @@ jobs:
     name: Manual
     needs: [ version ]
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 350
     env:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
-      CCACHE_MAXSIZE: 600M
+      CCACHE_MAXSIZE: 2G
       CCACHE_COMPILERCHECK: content
     steps:
       # All history: the version of the program is git describe
@@ -104,6 +104,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 pandoc python3-pil python3-numpy ccache
 
+      # That of an earlier attempt of this run, whose manual failed
+      - name: Download the compiler cache
+        if: github.run_attempt != '1'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: compiler-cache-linux
+          path: ${{ runner.temp }}/ccache
+
       - name: Build the editor and hextiles
         run: |
           bash scripts/configure_release_linux.sh
@@ -120,11 +129,14 @@ jobs:
           include-hidden-files: true
           retention-days: 1
           compression-level: 0
+          overwrite: true
 
       - name: Make the manual of hextiles
         run: python3 scripts/hextiles_manual.py --hextiles build_release_linux/bin/hextiles --output "$RUNNER_TEMP/manual/hextiles/manual.html"
 
+      # The limit makes a hung run a failed step, which leaves its pictures and logs
       - name: Make the manual of the editor
+        timeout-minutes: 120
         run: python3 scripts/editor_manual.py --editor build_release_linux/bin/editor --output "$RUNNER_TEMP/manual/editor/manual.html" --work "$RUNNER_TEMP/editor_manual"
 
       # What the editor showed when a step failed, and its logs
@@ -160,7 +172,7 @@ jobs:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
-      CCACHE_MAXSIZE: 600M
+      CCACHE_MAXSIZE: 2G
       CCACHE_COMPILERCHECK: content
     steps:
       # All history: the version of the programs is git describe

@@ -39,6 +39,7 @@ RESOURCES = ["editor/kit_shape_templates", "editor/kit_shapes", "editor/polyhedr
 
 WINDOW_SIZE   = [1728, 1080] # small enough that the text of a picture of the whole window is readable in the page
 WAIT_S        = 120
+CALL_S        = 900 # of one call, which waits for up to 150 frames: a runner that draws in software makes a few in a second
 IMPORTED_FILE = "SM_Deccer_Cubes_Textured.glb"
 SAVED_NAME    = "First Scene" # as the text tells
 
@@ -109,7 +110,7 @@ class Editor:
         deadline = time.monotonic() + WAIT_S
         while True:
             try:
-                return self.client.call(tool, arguments)
+                return self.client.call(tool, arguments, CALL_S)
             except (RuntimeError, OSError) as error:
                 if "a scene save is in progress" not in str(error) or time.monotonic() > deadline:
                     self.fail(error)
@@ -980,11 +981,11 @@ def build(arguments, work):
     if not executable.is_file():
         raise Manual_error(f"there is no {executable}: build the editor, or name it with --editor")
     check_pandoc()
-    version = subprocess.run([str(executable), "--version"], capture_output=True, text=True, check=True).stdout.split()[1]
+    version = subprocess.run([str(executable), "--version"], capture_output=True, text=True, check=True).stdout.strip()
     text    = SOURCE.read_text(encoding="utf-8")
     seen    = take_pictures(executable, work)
     keys    = {command: names for command, names in seen.keys.items() if names}
-    write_manual(text, SOURCE, arguments.output, "editor", version, seen.pictures, {}, seen.names, keys, work, MODIFIERS, set(keys) - LISTED_COMMANDS, MAX_PAGE_SIZE)
+    write_manual(text, SOURCE, arguments.output, version, seen.pictures, {}, seen.names, keys, work, MODIFIERS, set(keys) - LISTED_COMMANDS, MAX_PAGE_SIZE)
 
 
 def main():

@@ -630,12 +630,11 @@ def build(arguments, work):
     if not executable.is_file():
         raise Manual_error(f"there is no {executable}: build hextiles, or name it with --hextiles")
     check_pandoc()
-    version_line = subprocess.run([str(executable), "--version"], capture_output=True, text=True, check=True).stdout
-    version      = version_line.split()[1]
+    version_line = subprocess.run([str(executable), "--version"], capture_output=True, text=True, check=True).stdout.strip()
     text         = SOURCE.read_text(encoding="utf-8")
     seen         = take_pictures(executable, work)
     keys         = {command: [get_key_name(key) for key in command_keys] for command, command_keys in seen.keys.items()}
-    write_manual(text, SOURCE, arguments.output, "hextiles", version, seen.pictures, TABLES, seen.names, keys, work, MODIFIERS, UNLISTED_COMMANDS)
+    write_manual(text, SOURCE, arguments.output, version_line, seen.pictures, TABLES, seen.names, keys, work, MODIFIERS, UNLISTED_COMMANDS)
 
 
 def main():

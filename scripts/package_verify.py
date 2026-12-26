@@ -594,7 +594,7 @@ def check_files_and_start(package):
         report.check(False, "erhe_package.txt is there")
     check_readme(package, report)
     if package.program in MANUAL_PROGRAMS:
-        check_manual(package, report)
+        check_manual(package, report, text.strip())
     commit = re.search(r"\((.+)\)", text)
     check_licenses(package, report, commit.group(1) if commit else "")
     return report
@@ -617,16 +617,13 @@ def check_bundle(package, report):
 
 
 def check_readme(package, report):
-    path = os.path.join(package.directory, "README.txt")
-    if not os.path.isfile(path):
-        report.check(False, "README.txt is in the top directory")
-        return
-    with open(path, encoding="utf-8") as file:
-        first_line = file.readline().strip()
-    report.check(re.match(rf"(erhe )?{package.program}\b", first_line) is not None, f"README.txt names {package.program}: {first_line!r}")
+    path   = third_party_licenses.Path(package.directory, "README.txt")
+    source = third_party_licenses.ROOT / "src" / package.program / "README.txt"
+    report.check(path.is_file() and third_party_licenses.read_text(path) == third_party_licenses.read_text(source),
+                 f"README.txt is in the top directory and is src/{package.program}/README.txt of the repository")
 
 
-def check_manual(package, report):
+def check_manual(package, report, version_line):
     path = os.path.join(package.resources, "doc", "manual.html")
     if package.is_manual_left_out:
         report.check(not os.path.exists(path), f"there is no doc/manual.html (--no-manual {package.program})")
@@ -635,9 +632,10 @@ def check_manual(package, report):
         report.check(False, "doc/manual.html is there")
         return
     with open(path, encoding="utf-8") as file:
-        made_with = re.search(r'<meta name="generator" content="([^" ]+) ([^"]+)">', file.read())
-    report.check(made_with is not None and made_with[1] == package.program and made_with[2] == package.version,
-                 f"manual.html is that of {f'{made_with[1]} {made_with[2]}' if made_with else 'no program'}")
+        page = file.read()
+    made_with = re.search(r'<meta name="generator" content="([^"]+)">', page)
+    report.check(made_with is not None and made_with[1] == version_line, f"manual.html is that of {made_with[1] if made_with else 'no program'}")
+    report.check(page.rstrip().endswith("</html>"), "and is whole")
 
 
 def check_licenses(package, report, commit):
@@ -1023,7 +1021,8 @@ def check_after_the_runs(package, optional, unopened):
     executable = os.path.relpath(package.executable, package.directory).replace(os.sep, "/")
     report.check(executable in trace.opened, f"the trace of {len(package.traces)} runs sees the package")
     report.check(not trace.written, "nothing tries to write into the package" + (f": {', '.join(sorted(trace.written))}" if trace.written else ""))
-    missing = sorted(path for path in trace.missing - trace.opened if not is_listed(optional, package.program, path))
+    missing = sorted(path for path in trace.missing - trace.opened if not is_listed(optional, package.program, path)
+                     and not (package.is_manual_left_out and path == "doc/manual.html"))
     report.check(not missing, f"every file that is looked for is there or in {os.path.basename(OPTIONAL_LIST)}")
     for path in missing:
         report.check(False, f"looked for and not there: {path}")

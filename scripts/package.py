@@ -79,8 +79,12 @@ def read_cache(build):
 
 def make_package_source(directory):
     """The files of the commit: a working tree has more files, and the user's edits."""
-    shutil.rmtree(directory, ignore_errors=True)
-    directory.mkdir(parents=True)
+    try:
+        if directory.exists():
+            shutil.rmtree(directory)
+        directory.mkdir(parents=True)
+    except OSError as error:
+        raise Package_error(f"{directory} can not be made anew, a program or another run may use it: {error}") from error
     # git archive writes the line ends that a checkout would have
     archive = subprocess.run(["git", "-C", str(ROOT), "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive", "--format=tar", "HEAD", "--", *PACKAGE_SOURCES], stdout=subprocess.PIPE, check=True)
     with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:

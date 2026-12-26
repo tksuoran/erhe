@@ -420,7 +420,8 @@ fails. The variables that choose a driver (`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`
 | `LICENSE.txt` and the licence files that the table names for the assets of the program are those of the repository; `res/NOTICES.md` names every file of `res/` for the program; `THIRD_PARTY_NOTICES.txt` names the program and its source, holds what the table lists for the program, and is that of `build_release_<platform>/` when there is one | all |
 | The package is as it was after the runs, and the working directory is empty | all |
 | `README.txt` is in the top directory and names the program | all |
-| `doc/manual.html` is there and of the program and version of the package; with `--no-manual` there is none | editor, hextiles |
+| `README.txt` is that of the repository | all |
+| `doc/manual.html` is there, whole, and of the program, version and commit of the package; with `--no-manual` there is none | editor, hextiles |
 | Ten headless frames draw a picture | hextiles, bfxr |
 | `bfxr_verify.py --packaged --only-shell`; a sound of Footsteppr is refused, and a collection keeps its Footsteppr sounds | bfxr |
 | `hextiles_verify.py --packaged`, the groups `game` and `invitation`; a sound on the silent device; the unit icons; each tile set; the map editor | hextiles |

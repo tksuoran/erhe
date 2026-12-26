@@ -135,7 +135,7 @@ for a way through a menu, `<kbd>` for a key, comments for pictures, tables and k
 without its pictures.
 E2. `scripts/editor_manual.py --editor <program> --output <file>` makes `manual.html`, one HTML file with the pictures
 inside, from the source and a running editor of the same commit. The page's generator line is
-`<meta name="generator" content="editor <version>">`.
+`<meta name="generator" content="...">` with the line that `--version` prints.
 E3. A package has it as `doc/manual.html` beside `res/` and `config/` (the place of the hextiles manual), so it can be
 read before the program is started.
 E4. Each archive of the three programs also has `README.txt` in its top directory: plain text of at most 40 lines, one
@@ -198,8 +198,7 @@ E15. `scripts/package.py` stages one manual per program, `<build>/package_source
 finished file, once per program; without it the script makes the manual with the program it has built. `README.txt` is
 installed by the same function for every program.
 E16. `scripts/package_verify.py`: `check_manual()` runs for the editor too and compares the generator line with the
-program and version of the package; a new check finds `README.txt` in the top directory of each archive and the
-version or program name in it. The files nothing opens during the traced runs are named in
+version line of the package; a new check compares `README.txt` in the top directory of each archive with the repository. The files nothing opens during the traced runs are named in
 `scripts/package_unopened.txt` with their reason, as far as the trace reports them.
 E17. `.github/workflows/release.yml`: the job "Manual" builds the editor as well as hextiles on Linux, makes both
 manuals on lavapipe and uploads both; the three package jobs pass both to `package.py`. The release text names the
@@ -230,15 +229,16 @@ Each step ends with its own checks only; the whole suites run in step 8.
 6. Done: the packages hold `README.txt` and the manuals (E15, E16): `--manual <program>=<file>` and `--no-manual <program>` of
    `scripts/package.py`, `--no-manual` of `package_verify.py`, the install rules, [../building.md](../building.md). Checked on
    Windows: a whole run of `package.py`, and `package_verify.py` on its three archives (no trace there). To know:
-   - `add_manual()` failed once on Linux with "File exists" on `package_source/doc/editor`. Only `add_manual()` makes that
-     directory, in a tree that the same run has just emptied, so a second `package.py` in the same build tree is the likely
-     cause (inferred, not seen). It is an error on purpose: two runs in one tree spoil each other's packages;
+   - `add_manual()` failed once on Linux with "File exists" on `package_source/doc/editor`: that directory was left from before, or a
+     second `package.py` ran in the same build tree (not known which). `package.py` now stops with that reason when it cannot
+     empty `package_source/`;
    - two editors run at once, with 1.2 - 1.5 GB of GPU memory each: beside other GPU work a run ends with
      `VK_ERROR_OUT_OF_DEVICE_MEMORY` in the log of an editor, which is no fault of the text;
    - left for step 8: the traced package test on Linux, and macOS.
 7. Written, not run: `release.yml` makes both manuals (E17), `nightly.yml` has the job "Editor manual" (E18), and the texts point to
-   the manual ([../editor/editor.md](../editor/editor.md) "The manual" states E1 - E14 as they are built). Left: the review by
-   Fable; a run of the release workflow by hand and one of the nightly workflow, which the user starts or allows.
+   the manual ([../editor/editor.md](../editor/editor.md) "The manual" states E1 - E14 as they are built). The review by Fable
+   is done and its findings are fixed. Left: the manual script on the Box3D editor of `configure_ninja_linux_vulkan.sh`, which the
+   nightly job uses (the packages have Jolt), before that job runs; a run of the release workflow by hand and one of the nightly workflow, which the user starts or allows.
 8. Final pass: `ctest`, the whole verify scripts and `mcp_server_tests` on the last commit; the package test on
    Windows and macOS from the archives of step 7's run, with a click on Help > Manual in a window on each of the
    three systems.
