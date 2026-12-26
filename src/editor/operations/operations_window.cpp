@@ -1338,7 +1338,7 @@ void Operations::imgui()
         if (erhe::imgui::make_button("Add Default Scene", erhe::imgui::Item_mode::normal, add_default_scene_size)) {
             static_cast<void>(m_context.scene_commands->get_add_default_scene_command().try_call());
         }
-        ImGui::SetItemTooltip("Adds the floor and the platonic solids of the default scene to the active scene, and its lights when the scene has none");
+        ImGui::SetItemTooltip("Adds the floor and the platonic solids of the default scene to the active scene, and its lights when the scene has none or only the light that the editor starts with");
     }
 
     Property_editor& p = m_property_editor;

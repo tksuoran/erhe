@@ -17,8 +17,9 @@ Two files come with the editor:
 - `commands_default_scene.json` builds the default scene: lights, a floor and
   the platonic solids. "Add Default Scene" at the top of the Operations window
   (`scene.add_default_scene`) runs it on the active scene, which keeps its
-  cameras and viewports and, when it has any, its lights: `scene.create`,
-  `scene.add_cameras` and then `scene.add_lights` are left out. With no scene
+  cameras and viewports: `scene.create` and `scene.add_cameras` are left out,
+  and so is `scene.add_lights` when the scene has a light other than the one
+  that the start script made. With no scene
   open it makes an empty one first. Each command of the file is one undo step.
   `--commands config/editor/commands_default_scene.json` starts with it, which
   is what `scripts/editor_build.py` does. With OpenXR

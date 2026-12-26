@@ -5759,10 +5759,26 @@ public:
         }
 
         m_resolved_startup_commands_path = run_commands_script(m_startup_commands_path, Commands_script_target::new_scene);
+        const std::vector<std::weak_ptr<erhe::scene::Node>>& lights = m_scene_builder->get_added_lights();
+        const bool is_default_scene = erhe::file::from_string(m_startup_commands_path).filename() == std::filesystem::path{c_default_scene_commands_path}.filename();
+        if (!is_default_scene && (lights.size() == 1)) {
+            m_start_light = lights.front();
+        }
+    }
+
+    // The light of the start script alone is there to see what is added; it does not light the default scene well.
+    [[nodiscard]] auto has_lights_of_its_own(const Scene_root& scene_root) const -> bool
+    {
+        const std::shared_ptr<erhe::scene::Node>                start_light = m_start_light.lock();
+        const std::vector<std::shared_ptr<erhe::scene::Light>>& lights      = scene_root.layers().light()->lights;
+        return std::any_of(
+            lights.begin(), lights.end(),
+            [&start_light](const std::shared_ptr<erhe::scene::Light>& light) { return light != start_light; }
+        );
     }
 
     // new_scene: the script makes its scene. active_scene: it adds to the active scene, which keeps its cameras,
-    // viewports and, when it has any, its lights.
+    // viewports and, when it has any besides the start light, its lights.
     enum class Commands_script_target : unsigned int { new_scene = 0, active_scene };
 
     // Between frames (the message bus pump): the commands create GPU resources.
@@ -5824,7 +5840,7 @@ public:
 
         Scene_commands& sc = *m_app_context.scene_commands;
         const std::shared_ptr<Scene_root> active_scene_root = m_selection->get_active_scene_root();
-        const bool has_lights = active_scene_root && !active_scene_root->layers().light()->lights.empty();
+        const bool has_lights = active_scene_root && has_lights_of_its_own(*active_scene_root);
 
         log_startup->info("commands.json: running '{}'", commands_path);
 
@@ -6195,6 +6211,8 @@ public:
         m_app_settings.flush();
         m_run_stopped = true;
     }
+
+    std::weak_ptr<erhe::scene::Node> m_start_light; // when the start script made one light
 
     bool m_close_requested{false};
     // Main thread: run() queued input events that the next prepare phase

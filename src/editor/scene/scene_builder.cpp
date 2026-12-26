@@ -1573,6 +1573,8 @@ auto Scene_builder::add_lights(const Add_lights_args& args) -> bool
         light_nodes.push_back(make_point_light(name, position, color, intensity, cast_shadow));
     }
 
+    m_added_lights.assign(light_nodes.begin(), light_nodes.end());
+
     erhe::scene::Scene& scene = m_scene_root->get_scene();
     if (light_nodes.empty() && (scene.get_ambient_light() == target_ambient)) {
         return true;
@@ -1609,6 +1611,11 @@ auto Scene_builder::add_lights(const Add_lights_args& args) -> bool
         )
     );
     return true;
+}
+
+auto Scene_builder::get_added_lights() const -> const std::vector<std::weak_ptr<erhe::scene::Node>>&
+{
+    return m_added_lights;
 }
 
 auto Scene_builder::get_scene_root() const -> std::shared_ptr<Scene_root>

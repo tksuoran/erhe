@@ -109,6 +109,8 @@ public:
     auto add_cameras        (const Add_cameras_args& args) -> bool;
     auto add_room           (const Add_room_args&    args) -> bool;
     auto add_lights         (const Add_lights_args&  args) -> bool;
+    // Of the last add_lights().
+    [[nodiscard]] auto get_added_lights() const -> const std::vector<std::weak_ptr<erhe::scene::Node>>&;
     auto add_platonic_solids(const Make_mesh_config& config) -> bool;
     auto add_johnson_solids (const Make_mesh_config& config) -> bool;
     auto add_curved_shapes  (const Make_mesh_config& config) -> bool;
@@ -274,6 +276,7 @@ private:
 
     // Output
     std::shared_ptr<Scene_root>          m_scene_root;
+    std::vector<std::weak_ptr<erhe::scene::Node>> m_added_lights;
 };
 
 }
