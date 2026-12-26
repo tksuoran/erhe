@@ -523,11 +523,17 @@ alone (`AGENTS.md` "When to run the slow test suites"); `verify` is
 and 2. Lanes K, P and T do not share files and can run two at a time in worktrees; E
 follows K and D2; U follows T and D1.
 
+A unit that is done leaves its table. Done: P1 (`doc/android.md` "The application").
+
+The editors stay in the program and the touch interface does not show them (U1, U6): leaving
+them out of the build would need `Map_editor` split first, since `Host_window` takes the
+host's map from it. Hextiles draws nothing with `Text_renderer` (only `Map_editor::render()`
+prints, and nothing calls it), so K6 matters for ImGui.
+
 Lane P: package (the first device contact, so first)
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| P1 | Hextiles builds for Android: `ERHE_ANDROID_APP`, `libmain.so` from hextiles, `SDL_main.h`, the text renderer in a target without `erhe::scene`, a port mapper that reports "not available", miniaudio, `get_local_addresses()` | `CMakeLists.txt:168-193`, `src/CMakeLists.txt`, `src/hextiles/CMakeLists.txt`, `main.cpp`, `src/erhe/renderer/CMakeLists.txt`, `src/erhe/net/CMakeLists.txt` | the NDK builds the library for arm64 at the API of D4; the desktop targets of `AGENTS.md` "Building" still build; `hextiles_core_tests`, `hextiles_net_tests` | D4, D5 |
 | P2 | `android-hextiles/`: Gradle project, manifest, staged assets, the copy with a stamp, working directory | `android-project/app/build.gradle`, `src/editor/main.cpp:139-168`, `erhe_file/file.cpp:926` | the APK installs on the tablet; logcat tag `erhe` shows the start up to the refusal of the Vulkan device with its reasons | P1, D10 |
 | P3 | `scripts/hextiles_android.py` (build, install, start with arguments, wait for a log line, pull a screenshot), `doc/android.md` "Hextiles", a CI job that builds the debug APK | `scripts/build_android.bat`, `.github/workflows/build.yml:531-606` | the script's start-and-wait ends on the log line of P2 | P2 |
 | P4 | Life cycle, sound pause, drawing on demand, rejoin on resume | `hextiles.cpp:95-122,594-682`, `sdl_window.cpp:360-376`, `sound_player.cpp` | on the tablet: Home and back ten times in a hosted game against bots, the game goes on; `verify --only-rejoin` on desktop | P3, K7 |
