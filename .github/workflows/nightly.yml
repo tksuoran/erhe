@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: '17 0 * * *'
   workflow_dispatch:
+    inputs:
+      slow:
+        description: Run the slow jobs, not only the manual of the editor
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -16,6 +21,7 @@ permissions:
 jobs:
   slow:
     name: Slow
+    if: github.event_name == 'schedule' || inputs.slow
     uses: ./.github/workflows/build.yml
     with:
       jobs: slow
@@ -75,7 +81,9 @@ jobs:
           cmake --build build_ninja_linux_vulkan --target editor --parallel
           ccache --show-stats
 
+      # The limit makes a hung run a failed step, which leaves its pictures and logs
       - name: Make the manual
+        timeout-minutes: 120
         run: python3 scripts/editor_manual.py --editor build_ninja_linux_vulkan/bin/editor --output "$RUNNER_TEMP/manual.html" --work "$RUNNER_TEMP/editor_manual"
 
       # What the editor showed when a step failed, and its logs
@@ -89,12 +97,13 @@ jobs:
             ${{ runner.temp }}/editor_manual/runs/*/stderr.txt
             ${{ runner.temp }}/editor_manual/runs/*/user/logs
           if-no-files-found: ignore
+          overwrite: true
 
   tests:
     name: Test results
     needs: slow
     # Also when a build failed: the results of the others count
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.slow.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

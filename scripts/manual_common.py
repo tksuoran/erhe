@@ -177,7 +177,7 @@ TEMPLATE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="%PROGRAM% %VERSION%">
+<meta name="generator" content="%VERSION_LINE%">
 <title>$pagetitle$</title>
 <style>%STYLE%</style>
 </head>
@@ -200,8 +200,9 @@ def move_contents(page):
     return page.replace("<h2", f'<nav aria-label="Contents"><p>Contents</p>\n{toc[1]}\n</nav>\n<h2', 1)
 
 
-def convert(text, program, version, pictures, tables, work):
-    """The Markdown as one HTML file, titled by its first heading."""
+def convert(text, version_line, pictures, tables, work):
+    """The Markdown as one HTML file, titled by its first heading. version_line is what the program prints with --version."""
+    version = version_line.split()[1]
     text  = re.sub(r"^Stability: .*\n", "", text, flags=re.MULTILINE)
     title = re.search(r"^# (.*)$", text, re.MULTILINE)[1]
     text  = text.replace("<!-- version -->", f" {version}")
@@ -216,7 +217,7 @@ def convert(text, program, version, pictures, tables, work):
     text = re.sub(r"<!-- .*?-->\n?", "", text, flags=re.DOTALL) # for who edits the text
 
     template = work / "template.html"
-    template.write_text(TEMPLATE.replace("%PROGRAM%", program).replace("%VERSION%", version).replace("%STYLE%", STYLE.replace("$", "$$")), encoding="utf-8")
+    template.write_text(TEMPLATE.replace("%VERSION_LINE%", version_line).replace("%STYLE%", STYLE.replace("$", "$$")), encoding="utf-8")
     command = ["pandoc", "--from=gfm", "--to=html5", "--standalone", "--toc", "--toc-depth=3", "--wrap=none", "--metadata", f"pagetitle={title}", f"--template={template}"]
     result  = subprocess.run(command, input=text.encode("utf-8"), capture_output=True)
     if result.returncode != 0:
@@ -239,7 +240,7 @@ def check_pandoc():
         raise Manual_error("pandoc is missing: install it (https://pandoc.org), on Ubuntu with 'apt install pandoc'")
 
 
-def write_manual(text, source, output, program, version, pictures, tables, names, keys, work, modifiers=frozenset(), unlisted=frozenset(), max_size=None):
+def write_manual(text, source, output, version_line, pictures, tables, names, keys, work, modifiers=frozenset(), unlisted=frozenset(), max_size=None):
     """Checks the text of the file source against what the program has shown and writes the HTML file, of at most max_size bytes."""
     errors = []
     check_markers(text, pictures, tables, errors)
@@ -247,7 +248,7 @@ def write_manual(text, source, output, program, version, pictures, tables, names
     check_keys(text, keys, errors, modifiers, unlisted)
     if errors:
         raise Manual_error(f"{source.relative_to(ROOT).as_posix()} does not fit the program:\n  " + "\n  ".join(errors))
-    page   = convert(text, program, version, pictures, tables, work)
+    page   = convert(text, version_line, pictures, tables, work)
     data   = page.encode("utf-8")
     if max_size and len(data) > max_size:
         raise Manual_error(f"the manual has {len(data) / (1024 * 1024):.1f} MiB, more than the {max_size / (1024 * 1024):g} MiB that it may have")
