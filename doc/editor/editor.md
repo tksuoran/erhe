@@ -1456,9 +1456,10 @@ each with a directory of its own that has the resources of a package and the com
 - the page is larger than 8 MiB.
 
 The browser does not resample the pictures: a script in the page (`SCRIPT` of `scripts/manual_common.py`, for the manual of
-hextiles too) shows a pixel of a picture as one pixel of the screen, or as a square of them on a dense screen, whatever
-the scaling of the display and the zoom are. A picture that is wider than the page is shrunk, and a click shows it in full
-with a scroll bar. Without JavaScript and in print the style alone sizes them.
+hextiles too) gives all of them one scale, a whole number of screen pixels per picture pixel: `devicePixelRatio` rounded
+down, so 1 below a ratio of 2. The ratio is not the scaling of the display alone: the zoom of the page counts, and Firefox
+adds the text size of Windows. A picture that is wider than the window is shrunk and its caption says so; a click shows it
+in full with a scroll bar. Without JavaScript and in print the style alone sizes them.
 
 The pictures show the graphics driver of the machine; those of a release come from lavapipe. No check compares pixels.
 The release workflow makes the manual for all packages (`doc/building.md` "Releases"), and the nightly workflow makes it
