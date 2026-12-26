@@ -33,6 +33,11 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   Android 10, API 29, or newer (D4), arm64 only (D5), an APK for sideloading first (D6), no
   map editor and no type editors (D8), landscape only (D9). "We can keep type editors out
   of scope."
+- U7 (user, 2026-12-26, after playing draft I on the tablet): no More button and no command
+  behind one. The commands of a unit stand around the direction buttons, with a wider gap
+  between the two groups than inside them. Skip stands between Previous and Next, and
+  these two get smaller. This replaces the commands row of "Third round" and the Skip in
+  the center of O5.
 
 ## Floor
 
@@ -451,6 +456,8 @@ other commands below those. The panel is 920,0 360 x 800 with the tabs of F:
 - 435 - 653: direction buttons, center 1100,544, each 82 x 70, 74 dp from center to center.
 - 662 - 720: Sentry, Go To, Load, More, 83 x 58 each.
 - 732 - 792: End Turn, 344 x 60.
+- Changed by U7: Previous, Skip and Next share one lower row, and the commands stand
+  around the direction buttons, all in sight.
 - City tab: the city and its product above, Previous and Next at the same place, the
   products below them three in a row (109 x 88), scrolling. Reports tab: the list down to
   End Turn.
