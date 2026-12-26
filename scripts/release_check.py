@@ -34,7 +34,9 @@ The programs are not signed with a certificate of a vendor.
 
 - Windows: when SmartScreen says "Windows protected your PC", choose "More info" and "Run anyway". The editor needs a processor
   with AVX2.
-- macOS: after the first refused start, choose "Open Anyway" in System Settings, "Privacy & Security".
+- macOS: the first start is refused. Choose "Done" in that message (not "Move to Trash"), then open System Settings,
+  "Privacy & Security", scroll down to "Security" and choose "Open Anyway". The button is there for about an hour after the
+  refused start.
 - Linux: x86-64 with AVX2, glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40).
 
 `SHA256SUMS` has the checksum of each archive.
