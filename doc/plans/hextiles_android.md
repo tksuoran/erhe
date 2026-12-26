@@ -40,6 +40,12 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   the center of O5.
 - U8 (user, 2026-12-26): End Turn stands in the top bar, at its right end, and the panel
   gets its height.
+- U9 (user, 2026-12-26): "Use hexagonal shape for all buttons, add color coding as
+  keyboard / help manual used". The directions are the inner ring of a honeycomb and the
+  commands its outer ring of twelve places, further out (U7); buttons that are wider than
+  high are hexagons stretched in width. The colors are those of the groups in the Help
+  window, so a possible move is yellow and not green as in O5; an attack stays red and a
+  blocked direction grey.
 
 ## Floor
 
@@ -458,7 +464,7 @@ other commands below those. The panel is 920,0 360 x 800 with the tabs of F:
 - 435 - 653: direction buttons, center 1100,544, each 82 x 70, 74 dp from center to center.
 - 662 - 720: Sentry, Go To, Load, More, 83 x 58 each.
 - 732 - 792: End Turn, 344 x 60.
-- Changed by U7 and U8: Previous, Skip and Next share one lower row, the commands stand
+- Changed by U7, U8 and U9: Previous, Skip and Next share one lower row, the commands stand
   around the direction buttons, all in sight, and End Turn is in the top bar.
 - City tab: the city and its product above, Previous and Next at the same place, the
   products below them three in a row (109 x 88), scrolling. Reports tab: the list down to
@@ -554,7 +560,7 @@ Lane U: interface (after D1; the list is cut again by the chosen alternative)
 | U3 | Unit view: stack, orders, the reasons of disabled orders as text; the info region shows the text of the Selection window today: the unit card of the draft with bars for hit points and move points above the stack, and icons on the commands | 48 dp check; script presses every order | U1 |
 | U4 | City view and the product grid, rename; today the products are a list and the name is a field | script changes a product and a name | U1 |
 | U5 | Reports, recap, messages | script opens a report and sends a message | U1 |
-| U6 | Menu, Host Game with steppers, Join Game, Continue Game, Settings (with the view options). Not reachable in touch mode today and to be offered here: the marks on the map, animation, sound, the recap at the start of a turn, the fuel warning and the grid; the name of a bot is not level with its Remove button; the header rows of Units, Cities, Replays and Continue Game stand at the top of their row | script hosts a game with a bot from the pages | U1 |
+| U6 | Menu, Host Game with steppers, Join Game, Continue Game, Settings (with the view options). Not reachable in touch mode today and to be offered here: the marks on the map, animation, sound, the recap at the start of a turn, the fuel warning and the grid; the name of a bot is not level with its Remove button; the header rows of Units, Cities, Replays and Continue Game stand at the top of their row. The buttons of the pages get the outline of U9 after U3, which makes the drawing and the hit test | script hosts a game with a bot from the pages | U1 |
 | U7 | Units and Cities lists, End Turn question, end of game, the gestures page | 48 dp check | U3, U4 |
 | U8 | Final pass: the four hextiles test programs, the whole `verify`, `ctest -L "gpu|editor"` for the backend changes, `check_doc_links.py`; the documents: `doc/hextiles.md` "Future work" and touch sections, `doc/hextiles_manual.md`, `doc/erhe/graphics.md`, `doc/erhe/vulkan_backend.md`, `doc/erhe/window.md`, `doc/android.md`, `CHANGELOG.md`; then the user plays on the tablet | all pass | all |
 
