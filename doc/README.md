@@ -498,7 +498,7 @@ flowchart TD
 - [plans/scene_roundtrip_failures.md](plans/scene_roundtrip_failures.md) (in progress): The three failing checks of `scripts/scene_roundtrip_verify.py` (physics drift, device loss on the draw-list path, two USD diffs): facts established, repro, next steps
 - [plans/editor.md](plans/editor.md) (proposed): Editor: outstanding feature work
 - [plans/editor_improvements.md](plans/editor_improvements.md) (proposed): Prioritized backlog of editor architecture improvements
-- [plans/editor_manual.md](plans/editor_manual.md) (proposed): Editor manual: a user manual of the editor and a readme in each archive, for the release after v0.1.0
+- [plans/editor_manual.md](plans/editor_manual.md) (in progress): Editor manual: a user manual of the editor and a readme in each archive, for the release after v0.1.0
 - [plans/frame_pacing.md](plans/frame_pacing.md) (proposed): Frame pacing: outstanding work
 - [plans/frame_pacing_adaptive_sync.md](plans/frame_pacing_adaptive_sync.md) (in progress): Frame pacing on Adaptive-Sync displays (Metal tier M)
 - [plans/frame_pacing_metal.md](plans/frame_pacing_metal.md) (in progress): Frame pacing on Metal: tier M to a reliable default

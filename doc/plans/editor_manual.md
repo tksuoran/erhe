@@ -1,6 +1,6 @@
 # Editor manual
 
-Status: proposed
+Status: in progress
 
 A user manual for the erhe editor and a short readme in each downloaded archive. The plan extends
 [../editor/editor.md](../editor/editor.md) (the program) and [releases.md](releases.md) (packages, package test,
@@ -11,6 +11,8 @@ workflow). The precedent is the manual of hextiles: [../hextiles.md](../hextiles
 
 U1. The user on 2026-12-26: "The manual will be added into next release". Release v0.1.0 stays as it is: its packages,
 tag and draft are not changed for this work. Everything below is for the release after v0.1.0.
+U2. The user on 2026-12-26, on D1 - D7: "proceed as recommended". Each recommendation under "Decisions for the user" is
+the decision.
 
 ## Present state
 
@@ -70,8 +72,6 @@ P9. Packaging of the hextiles manual: `scripts/package.py` `add_manual()` writes
 `doc/manual.html` of the program that asks; `scripts/package_verify.py` `check_manual()` reads the version from
 `<meta name="generator" content="hextiles <version>">`; the job "Manual" of `.github/workflows/release.yml` builds
 hextiles on Linux, makes the manual once and gives it to the three package jobs (`package.py --manual <file>`).
-P10. Found while reading, outside this plan's scope: the menu path of the Duplicate command is `Edit.Paster`
-(`src/editor/tools/selection_tool.cpp`), so Commands > Edit shows "Paster" for it.
 
 ## Reader and scope
 
@@ -161,8 +161,8 @@ file URL); both programs' manual items call it. This is a public API change of a
 `CHANGELOG.md`. Unverified: that `erhe::window` is the right owner with the `glfw` and `none` window libraries, where
 the function reports that it cannot open.
 E9. An automated editor run (headless, `ERHE_AI_DRIVER`, `ERHE_AUTOMATED_TEST`) counts the request and logs the URL
-and starts no browser; an MCP reply carries whether the file is there, the URL and the count, as the `manual` entry of
-the hextiles view does.
+and starts no browser; the reply of `get_server_info` carries `manual`: whether the file is there, the URL and the
+count, as the `manual` entry of the hextiles view does.
 
 ### Kept true to the program
 
@@ -173,15 +173,18 @@ where the picture shows one window. Every wait is on a reply. A step that fails 
 call) fails the script.
 E11. Names. Every bold name of the text is a window title of `get_imgui_windows` or an item label of
 `get_imgui_items` that was recorded during the script's runs; the script opens each menu and window whose names the
-text uses. A name that was never shown fails the script with the nearest known name. Unverified: whether items of an
-open menu, and the entries of the Commands menu, are in the recorded items; where they are missing, step 2 adds the
-menu path of each command to a reply.
+text uses. A name that was never shown fails the script with the nearest known name. The entries of an
+open menu and of the Commands menu are among the items (windows `<menu>###Menu_<depth>`). The script compares
+`display_label`, takes the `.x` and `.<role>` endings off property labels, asks for the hotbar's own host, and asks with
+`visible_only` and `limit` set for what it needs. Not recorded: plain text, headings, tooltips, the row names of a
+property whose value is not a widget, and the names of the hotbar's slots, which are icons; the text writes those
+without bold.
 E12. Keys. A row of the key table names its commands in a comment (`<!-- keys: Fly_camera.move_forward -->`); the
 script compares the `<kbd>` names of the row with the default bindings of `list_input_bindings`, and every `<kbd>` in
 the text with the set of bound inputs. The script runs with the default bindings (`ERHE_AI_DRIVER=1` reads no user
 file). The table lists the commands the chapters use; the Input Bindings window is the complete list, and the text
-says so. Unverified: whether the reply has the display label of a binding (`Ctrl+X`, `Alt+Right Drag`) or only its
-text form; step 2 adds the label where it is missing, so that the script holds no key name table of its own.
+says so. The reply carries the display labels of the bindings (`Ctrl+X`), so that the
+script holds no key name table of its own.
 E13. Sizes. The editor's pictures are rendered scenes, which 256 colors show with bands. The script reduces each
 picture to the smallest of the forms that shows no bands at reading size, and fails when `manual.html` is over 8 MiB.
 Unverified: the size of the hextiles manual, for comparison, and which image form the step chooses.
@@ -214,13 +217,15 @@ Each step ends with its own checks only; the whole suites run in step 8.
 
 1. Shared machinery (E7). Check: `hextiles_manual.py` makes the same bytes before and after
    (`cmp` of two outputs), and `python3 scripts/hextiles_manual.py --help` runs.
-2. What the editor tells a script (E9, E11, E12). First a scout answers the three unverified points of E11 and E12
-   from the source; then only the missing fields are added to the MCP replies, with their rows in
-   `config/editor/mcp_tools.json` and [../agents/mcp_server_usage.md](../agents/mcp_server_usage.md). Check: one
-   `Mcp_test` case per added field, run with `--gtest_filter`.
+2. What the editor tells a script (E12): `list_input_bindings` gets `binding_labels` and `default_labels`, beside
+   `bindings` and `defaults`, from `Binding_desc::to_display_string()`, with the texts of
+   `config/editor/mcp_tools.json` and [../agents/mcp_server_usage.md](../agents/mcp_server_usage.md). Check: an
+   `Mcp_test` case for the labels, and one that opens Commands > Create and finds an entry in `get_imgui_items` (E11),
+   run with `--gtest_filter`.
 3. Help > Manual and Help > Input Bindings (E5, E8, E9); hextiles calls the shared function. Check: an `Mcp_test`
-   case that clicks the item in a working directory with a `doc/manual.html` and reads the count; the hextiles verify
-   group that covers its Manual item (unverified: the group's name); `CHANGELOG.md` has the line.
+   case that reads `manual` of `get_server_info` without the file, and one that clicks the item in a working directory
+   with a `doc/manual.html` and reads the count (the editor launcher of the tests gets a working directory for it);
+   `scripts/hextiles_verify.py --only-game`; `CHANGELOG.md` has the line. Steps 2 and 3 are one coder.
 4. The text and `scripts/editor_manual.py` (M1 - M3, the outline, E1, E2, E10 - E13). Check: the script exits 0 on an
    editor of the same commit and writes a file under the size limit; with one bold name and one key of the text
    changed by hand it fails and names the line; every step of the first session has a picture. Then the user reads
@@ -270,8 +275,8 @@ D4. A copy on the web. Recommended for the next release: links to the Markdown s
 GitHub Pages site with the built manuals of each release is its own later step. The other choice is to attach the two
 `manual.html` files to the release as files of their own, which GitHub offers as downloads, not as pages.
 D5. The nightly run of the manual script (E18). Recommended: yes, on Linux only.
-D6. The menu label of P10 ("Paster" for Duplicate) and the place of the file commands (P1). Recommended: fix the label
-in a commit of its own before step 4; leave the menu structure as it is for this plan and describe it as it is.
+D6. The place of the file commands (P1). Recommended: leave the menu structure as it is for this plan and describe it as
+it is.
 D7. Help > Manual opens the browser (E5). Recommended, for the reasons of [releases.md](releases.md) D13; the other
 choice, a reader window inside the editor, needs a Markdown renderer and is not planned.
 
@@ -285,7 +290,7 @@ directory; `config/editor/` stays untouched except `mcp_tools.json`.
 | Step | Coder | Why |
 | --- | --- | --- |
 | 1 | `sonnet` | a move of code with a byte-equal output as its check |
-| 2 | scout on `sonnet`, then `sonnet` | fields of existing replies, specified by E11 and E12 |
+| 2 | `sonnet` | fields of one reply, specified by E12 |
 | 3 | `sonnet` | specified by E5, E8, E9 and the hextiles class |
 | 4 | `opus` | a text for users and a script that plays a session; what to show is a judgment |
 | 5 | `sonnet` | three short texts, specified by E4 |
@@ -295,12 +300,11 @@ directory; `config/editor/` stays untouched except `mcp_tools.json`.
 
 Reviews by Fable at medium effort: after step 4 (the text against the program: every instruction of the first session
 tried against the pictures, the scope against M1 - M3, the reader of "Reader and scope"), and after step 7 (package,
-test and workflow, before the run by hand). The user reads the manual after step 4 and answers D1 - D7 before step 1,
-D6 before step 4 at the latest.
+test and workflow, before the run by hand). The user reads the manual after step 4 and answered D1 - D7 (U2).
 
 ## Unverified
 
-- The points marked unverified in E4, E8, E11, E12, E13, E17 and step 3.
+- The points marked unverified in E4, E8, E13 and E17.
 - Every step of the first session (outline, chapter 3) is read from the source: the names of the hotbar slots, how a
   brush is placed from the Asset Browser, which entry saves a scene a user can open again, and whether the physics
   revert returns the default scene to its start.

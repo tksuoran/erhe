@@ -16,4 +16,4 @@ and `doc/cmake_conventions.md`.
 
 - When Andy Farnell gives permission for the footstep patches, ship Footsteppr
   (`ERHE_BFXR_FOOTSTEPPR` in the release wrappers; D12 in `doc/plans/releases.md`).
-- Editor manual for the release after v0.1.0: answer D1 - D7 of `doc/plans/editor_manual.md`; then its steps start.
+- Editor manual for the release after v0.1.0: the steps of `doc/plans/editor_manual.md`; the user reads the text after step 4.
