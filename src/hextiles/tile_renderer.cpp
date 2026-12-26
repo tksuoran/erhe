@@ -32,6 +32,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cstdarg>
 #include <system_error>
 
@@ -49,8 +50,7 @@ static const std::string c_default_terrain_set{"classic"};
 constexpr size_t uint32_primitive_restart{0xffffffffu};
 constexpr size_t per_quad_vertex_count   {4}; // corner count
 constexpr size_t per_quad_index_count    {per_quad_vertex_count + 1}; // Plus one for primitive restart
-constexpr size_t max_quad_count          {1'000'000}; // each quad consumes 4 indices
-constexpr size_t index_count             {max_quad_count * per_quad_index_count};
+constexpr size_t min_index_quad_count    {4096}; // the first size of the index buffer
 constexpr size_t index_stride            {4};
 
 auto Tile_renderer::make_prototype(erhe::graphics::Device& graphics_device) const -> erhe::graphics::Shader_stages_prototype
@@ -117,18 +117,6 @@ Tile_renderer::Tile_renderer(
             }
         }
     }
-    // TODO Use staging buffer index buffer uploads
-    , m_index_buffer{
-        graphics_device,
-        erhe::graphics::Buffer_create_info{
-            .capacity_byte_count                    = index_stride * index_count,
-            .memory_allocation_create_flag_bit_mask = 0,
-            .usage                                  = erhe::graphics::Buffer_usage::index,
-            .required_memory_property_bit_mask      = erhe::graphics::Memory_property_flag_bit_mask::none,  // CPU to GPU
-            .preferred_memory_property_bit_mask     = erhe::graphics::Memory_property_flag_bit_mask::device_local,
-            .debug_label                            = "Tile_renderer index buffer"
-        }
-    }
     , m_nearest_sampler{
         graphics_device,
         erhe::graphics::Sampler_create_info{
@@ -188,25 +176,6 @@ Tile_renderer::Tile_renderer(
     }
     , m_window_icons{graphics_device, m_svg_icons}
 {
-    {
-        std::vector<uint32_t> index_buffer_data(index_count);
-
-        size_t   offset      {0};
-        uint32_t vertex_index{0};
-        for (unsigned int i = 0; i < max_quad_count; ++i) {
-            // This used to be triangle fan but is now triangle strip
-            index_buffer_data[offset + 0] = vertex_index;
-            index_buffer_data[offset + 1] = vertex_index + 1;
-            index_buffer_data[offset + 2] = vertex_index + 3;
-            index_buffer_data[offset + 3] = vertex_index + 2;
-            index_buffer_data[offset + 4] = uint32_primitive_restart;
-            vertex_index += 4;
-            offset += 5;
-        }
-
-        init_command_buffer.upload_to_buffer(m_index_buffer, 0, index_buffer_data.data(), index_count * sizeof(uint32_t));
-    }
-
     compose_tileset_texture(init_command_buffer);
     m_texture_heap = std::make_unique<erhe::graphics::Texture_heap>(m_graphics_device, *m_tileset_texture, m_nearest_sampler, &m_bind_group_layout, 2);
     load_terrain_set(init_command_buffer, c_default_terrain_set);
@@ -216,6 +185,44 @@ Tile_renderer::Tile_renderer(
 Tile_renderer::~Tile_renderer() noexcept = default;
 
 static constexpr std::string_view c_text_renderer_initialize_component{"Tile_renderer::initialize_component()"};
+
+// Grows to a power of two, so that panning and zooming make few buffers; the old one is freed when its frames are done
+void Tile_renderer::reserve_index_buffer(erhe::graphics::Command_buffer& command_buffer, const std::size_t quad_count)
+{
+    if (quad_count <= m_index_quad_capacity) {
+        return;
+    }
+    m_index_quad_capacity = std::bit_ceil(std::max(quad_count, min_index_quad_count));
+
+    std::vector<uint32_t> index_buffer_data(m_index_quad_capacity * per_quad_index_count);
+    std::size_t offset      {0};
+    uint32_t    vertex_index{0};
+    for (std::size_t i = 0; i < m_index_quad_capacity; ++i) {
+        // This used to be triangle fan but is now triangle strip
+        index_buffer_data[offset + 0] = vertex_index;
+        index_buffer_data[offset + 1] = vertex_index + 1;
+        index_buffer_data[offset + 2] = vertex_index + 3;
+        index_buffer_data[offset + 3] = vertex_index + 2;
+        index_buffer_data[offset + 4] = uint32_primitive_restart;
+        vertex_index += 4;
+        offset += per_quad_index_count;
+    }
+
+    const std::size_t byte_count = index_buffer_data.size() * index_stride;
+    m_index_buffer = std::make_unique<erhe::graphics::Buffer>(
+        m_graphics_device,
+        erhe::graphics::Buffer_create_info{
+            .capacity_byte_count                    = byte_count,
+            .memory_allocation_create_flag_bit_mask = 0,
+            .usage                                  = erhe::graphics::Buffer_usage::index,
+            .required_memory_property_bit_mask      = erhe::graphics::Memory_property_flag_bit_mask::none,  // CPU to GPU
+            .preferred_memory_property_bit_mask     = erhe::graphics::Memory_property_flag_bit_mask::device_local,
+            .debug_label                            = "Tile_renderer index buffer"
+        }
+    );
+    command_buffer.upload_to_buffer(*m_index_buffer, 0, index_buffer_data.data(), byte_count);
+    log_tile_renderer->info("Index buffer for {} quads", m_index_quad_capacity);
+}
 
 auto Tile_renderer::get_player_color(const int player) const -> glm::vec4
 {
@@ -631,13 +638,14 @@ auto Tile_renderer::get_extra_shape(int extra) const -> Pixel_coordinate
     return m_extra_shapes.at(extra);
 }
 
-void Tile_renderer::begin(std::size_t tile_count, const int terrain_scale)
+void Tile_renderer::begin(erhe::graphics::Command_buffer& command_buffer, const std::size_t tile_count, const int terrain_scale)
 {
     ERHE_VERIFY(m_can_blit == false);
     ERHE_VERIFY(!m_vertex_buffer_range.has_value());
     ERHE_VERIFY(terrain_texture(terrain_scale));
     m_drawn_terrain_scale = terrain_scale;
 
+    reserve_index_buffer(command_buffer, tile_count);
     const std::size_t byte_count = tile_count * 5 * 4 * sizeof(uint32_t); // 20 words per tile
     m_vertex_buffer_range = m_vertex_buffer.acquire(erhe::graphics::Ring_buffer_usage::CPU_write, byte_count);
     m_index_count = 0;
@@ -1028,7 +1036,7 @@ void Tile_renderer::render(erhe::graphics::Render_command_encoder& render_encode
     render_encoder.set_render_pipeline(*pipeline_ptr);
     render_encoder.set_viewport_rect(viewport.x, viewport.y, viewport.width, viewport.height);
     render_encoder.set_scissor_rect(viewport.x, viewport.y, viewport.width, viewport.height);
-    render_encoder.set_index_buffer(&m_index_buffer);
+    render_encoder.set_index_buffer(m_index_buffer.get());
     render_encoder.set_vertex_buffer(vertex_buffer, vertex_buffer_range.get_byte_start_offset_in_buffer(), 0);
 
     m_texture_heap->bind(render_encoder);

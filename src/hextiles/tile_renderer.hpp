@@ -152,7 +152,8 @@ public:
         uint32_t color
     );
 
-    void begin    (std::size_t tile_count, int terrain_scale); // blit_terrain() samples the terrain of this scale
+    // Outside of a render pass; blit_terrain() samples the terrain of this scale
+    void begin    (erhe::graphics::Command_buffer& command_buffer, std::size_t tile_count, int terrain_scale);
     void end      ();
 
     void render   (erhe::graphics::Render_command_encoder& render_encoder, const erhe::graphics::Render_pass& render_pass, erhe::math::Viewport viewport);
@@ -179,6 +180,7 @@ private:
         uint32_t                                        color
     );
     auto icon_image(const Tile_unit& unit, int image_scale) -> bool;
+    void reserve_index_buffer(erhe::graphics::Command_buffer& command_buffer, std::size_t quad_count);
     void release_vertex_buffer_range(); // the frame's quads, drawn or not; the next begin() needs it released
 
     [[nodiscard]] auto make_prototype(erhe::graphics::Device& graphics_device) const -> erhe::graphics::Shader_stages_prototype;
@@ -212,7 +214,8 @@ private:
 
     erhe::graphics::Fragment_outputs          m_fragment_outputs;
     erhe::dataformat::Vertex_format           m_vertex_format;
-    erhe::graphics::Buffer                    m_index_buffer;
+    std::unique_ptr<erhe::graphics::Buffer>   m_index_buffer; // for m_index_quad_capacity quads
+    std::size_t                               m_index_quad_capacity{0};
     erhe::graphics::Sampler                   m_nearest_sampler;
     erhe::graphics::Shader_resource           m_projection_block;
     erhe::graphics::Shader_resource*          m_clip_from_window;

@@ -908,7 +908,7 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
     const glm::ivec2                     texel_pixels   = texels.size * m_terrain_scale;
     ERHE_VERIFY((texel_pixels.x <= m_texel_texture->get_width()) && (texel_pixels.y <= m_texel_texture->get_height()));
 
-    m_tile_renderer.begin((layer_count * tile_count) + ((m_tinted_hexes.size() + m_markers.size() + 1) * get_max_copy_count()), m_terrain_scale); // and the hover marker
+    m_tile_renderer.begin(command_buffer, (layer_count * tile_count) + ((m_tinted_hexes.size() + m_markers.size() + 1) * get_max_copy_count()), m_terrain_scale); // and the hover marker
     // The terrain comes from its own texture, so it is drawn first, apart from the rest
     for (int x = tiles.first.x; x <= tiles.last.x; ++x) {
         for (int y = tiles.first.y; y <= tiles.last.y; ++y) {

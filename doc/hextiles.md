@@ -1390,6 +1390,10 @@ scale 1 of the source enlarged S times with the nearest texel; with `--mark` eac
 every other image of the tileset (units, extras, explosions, fog, markers) from the texture of the sheet. `Tile_renderer` records the quads of a frame
 as runs of one texture and draws a run with one call, so `render_texels()` draws all the terrain first.
 
+The quads of the first pass share one index buffer, which `Tile_renderer::begin()` sizes by the quads of the view: the next
+power of two, at least 4096. It grows when the view holds more, up to 65536 quads (1.3 MB) for 1920 x 1200 pixels at zoom 1
+and 262144 (5 MB) for 3840 x 2160, and stays while the view holds less.
+
 `Map_window` draws the map in two passes, at any zoom from 1 and any offset, both fractional:
 
 1. `render_texels()` draws what is in view (terrain, units, fog, grid, markers) at the level L, the largest scale of the set
@@ -1714,7 +1718,7 @@ with the units of the others (`--only-players`). It
 compares the battle oracle window with the matrix of `hextiles_sim` (`--only-oracle`), and watches a game of two bots to its end
 (`--only-observe`). `--only-replay` plays a game of bots into a file, kills the host in the middle of another, opens its file in a
 new process (the timeline, scrub, drag, jumps, a click on a report), opens the complete game from the menu without a host, and
-checks that the file of a game with a human is refused while it runs. `--only-zoom` compares the pixels of the map at whole and fractional
+checks that the file of a game with a human is refused while it runs. With a Vulkan build each group also runs under the Vulkan floor of the Android tablet (`--vulkan-floor`, `--tablet-profile`; [testing.md](testing.md) "The Vulkan floor"). `--only-zoom` compares the pixels of the map at whole and fractional
 zooms, also those that the wheel and the keys reach, with zoom 1, enlarged by the script, and checks the sprites, the hex under the pointer near the edges of a hex, the drag, the wheel, and the file of "Icons of the map": a second start, a cut and a damaged file, one of another key and a directory that can not be made. `--only-animation` looks at the
 centering on units, the triangles, the marks, the fuel range and the View menu, then at a slide, an explosion and the pulse at times that it sets, in a game and in a replay, on a map that the window shows more than once
 too, at the options, and at the sounds that belong to them; of its processes one has `--sound silent` and one `--sound missing`.
