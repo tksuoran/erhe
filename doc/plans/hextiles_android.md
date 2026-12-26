@@ -23,6 +23,9 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   version 1, fences in place of timeline semaphores and SPIR-V 1.0.
 - U3 (user, 2026-12-26): the graphics work is a subset of `erhe::graphics` that is
   sufficient for hextiles; its form is worked out in "Graphics".
+- U4 (user, 2026-12-26, after the drafts A - D): the interface has a button for a move in
+  each of the six directions and buttons for the previous and the next unit, and it shows
+  unit information such as hit points and move points.
 
 ## Floor
 
@@ -46,9 +49,10 @@ works; the desktop checks of G5 give the faster loop and catch use of anything a
 
 Each is the user's; the steps that depend on one name it. Recommendations are the plan's.
 
-- D1. Which touch interface alternative ("Touch interface drafts" A - D) and which way to
-  give orders (O1 - O4, which can be combined with any layout). Gates the U steps. No
-  recommendation before the pictures; the plan's expectation is B or C.
+- D1. Which touch interface alternative ("Touch interface drafts", second round E - H; A - D
+  predate U4) and which way to
+  give orders (O1 - O5, which can be combined with any layout). Gates the U steps. No
+  recommendation of the plan; the orchestrator recommends E.
 - D2. Whether the first version ships both graphics APIs. The tablet runs both.
   Recommendation: Vulkan alone first, ES 3.2 as the second phase (the E steps), because
   the Vulkan path already has the Android surface, rotation and life cycle code, runs
@@ -291,7 +295,7 @@ Common to all alternatives; what differs is O (orders), named per alternative be
 | Attack odds | hover an enemy | part of the order (O) before it is sent |
 | Move, attack, fire, unload, go-to, cancel | right click by target | O |
 | Fire at any hex, demolish | Shift + right click | an order "Fire At" / "Demolish" that arms a target mode, as Demolish does today (`game.cpp:120-124`) |
-| Move by direction | U I O J K L and others | none; O covers it |
+| Move by direction | U I O J K L and others | six direction buttons (U4, O5) |
 | Skip, Sentry, Hide, Dive, Build, Disband, Capture, Load | buttons, keys | buttons of at least 48 dp |
 | Next, previous unit | arrow keys, buttons | buttons |
 | City product | combo | a grid of products, each with image, name, turns, kept progress |
@@ -426,6 +430,33 @@ are enough for a first choice.
 - Strong: the whole screen is map, the choices appear where the eyes are, nothing to
   learn. Weak: popovers cover the neighbors of the hex they belong to, two taps for each
   move, cards near the edges need placing rules, the most new code.
+
+### Second round: E - H (U4)
+
+All four have the same parts, placed differently:
+
+- Unit card: image, name, bars with numbers for HP and Moves, place; fuel and ammunition
+  for the types that have them. The units of a stack are rows of the card.
+- Previous and Next unit buttons.
+- Orders O5, "direction buttons": six buttons in the arrangement of the neighbor hexes.
+  Green: the unit can enter, a tap moves (or unloads) at once. Red: an enemy, the button
+  carries the chance to win; the first tap shows win and lose and marks the hex, a second
+  tap on the same button attacks. Grey: blocked. The center is Skip. A pad button is
+  88 x 76 dp with 81 dp from center to center. Far targets use Go To, then a tap on the map.
+- City, reports and unloading as in the first round (sheet of B, tabs of A, panel of C).
+
+| | Unit card | Directions | Previous, Next | End Turn |
+|---|---|---|---|---|
+| E. Two thumbs, full map | bottom left 408 x 188, orders in it | bottom right, center 1150,660 | 76 x 76 at 864,712 | top right 176 x 56 |
+| F. Side panel 360 wide | top of the panel | panel, center 1100,300, orders below | 168 x 64 at the bottom | 344 x 60 below them |
+| G. Console, bar 176 high | bar, 304 x 160 | bar, center 988,680, rises over the map | 72 x 160 on both sides of the card | bar, right, 144 x 160 |
+| H. Arrows on the map, full map | bottom 400 x 116 | round 68 dp, 122 dp from the unit, only possible directions | 76 x 116 on both sides of the card | top right 176 x 56 |
+
+E: nearly all map, a move is one tap without moving the hand; the hands hide the lower
+corners. F: all of the unit in one column; the map loses 28 %. G: fixed places and the
+largest targets; the bar takes 22 % of the height and End Turn is beside the directions.
+H: direction and place coincide; the buttons move with the unit and cover hexes two steps
+away.
 
 ## iOS
 
