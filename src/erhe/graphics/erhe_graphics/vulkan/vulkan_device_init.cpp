@@ -11,6 +11,7 @@
 #include "erhe_graphics/vulkan/vulkan_helpers.hpp"
 #include "erhe_graphics/vulkan/vulkan_scoped_debug_group.hpp"
 #include "erhe_graphics/vulkan/vulkan_surface.hpp"
+#include "erhe_graphics/vulkan/vulkan_synchronization2_lowering.hpp"
 #include "erhe_graphics/vulkan/vulkan_texture_heap.hpp"   // max_texture_heap_size
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/display_refresh_resolver.hpp"
@@ -1674,6 +1675,10 @@ Device_impl::Device_impl(
             refuse(std::move(surface_impl), requirements.missing);
         }
         m_info.texture_heap_path = choose_texture_heap_path(support);
+        if (!support.synchronization2) {
+            use_lowered_synchronization2((qf.geometryShader == VK_TRUE) ? Geometry_shader_stage::enabled : Geometry_shader_stage::disabled);
+        }
+        log_startup->info("Vulkan barriers and submits: {}", support.synchronization2 ? "synchronization2" : "Vulkan 1.0 commands (no synchronization2)");
     }
 
     // Log optional feature availability

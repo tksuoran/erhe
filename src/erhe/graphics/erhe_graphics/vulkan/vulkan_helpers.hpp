@@ -2,6 +2,7 @@
 
 #include "erhe_graphics/enums.hpp"
 #include "erhe_graphics/state/depth_stencil_state.hpp"
+#include "erhe_graphics/vulkan/vulkan_barrier_side.hpp"
 #include "erhe_dataformat/dataformat.hpp"
 
 #include "volk.h"
@@ -103,10 +104,6 @@ public:
 // indirect, acceleration_structure_read) take the stages their side's
 // vertex_shader / fragment_shader / compute_shader qualifiers name, every
 // shader stage without one.
-enum class Barrier_side : unsigned int {
-    source,
-    destination
-};
 // present as the source side is the swapchain image's acquire: its stage is
 // COLOR_ATTACHMENT_OUTPUT, the stage the acquire semaphore wait is submitted
 // with, so the barrier chains after that wait; as the destination side, the

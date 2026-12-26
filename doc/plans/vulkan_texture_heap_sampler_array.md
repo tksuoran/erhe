@@ -14,7 +14,8 @@ Build order steps 1 - 5 are built once, as units K1 - K6 of
 What those units do not have stays here: `imageCubeArray`, `demote`, the editor's device run
 (step 6), non-uniform indices ("Open") and the paging. Built: the version choice, the feature
 queries and the refusal of a device (K1, `doc/erhe/vulkan_backend.md` "Version and
-requirements"), and the heap path with its selection (K2).
+requirements"), the heap path with its selection (K2), and barriers and submits without
+`synchronization2` (K3).
 
 ## Goals
 
@@ -49,9 +50,8 @@ requirements"), and the heap path with its selection (K2).
   true.
 - **What the Vulkan device is refused for**
   (`doc/erhe/vulkan_backend.md` "Required features"):
-  `synchronization2` (Vulkan 1.3 feature); `VK_KHR_push_descriptor`; on
-  desktop also `shaderClipDistance` and `vertexPipelineStoresAndAtomics`
-  (warnings on Android, where Mali-G715 lacks them too).
+  `VK_KHR_push_descriptor`; on desktop also `shaderClipDistance` and
+  `vertexPipelineStoresAndAtomics` (warnings on Android, where Mali-G715 lacks them too).
 - **Push descriptors have no working fallback**: without
   `VK_KHR_push_descriptor`, `set_sampled_image()` asserts, and
   `set_buffer()` binds a new set with one binding per call, so a second
@@ -101,13 +101,7 @@ Each is its own commit, smallest first:
 - **API version** (built): `doc/erhe/vulkan_backend.md` "Version and requirements".
 - **Push descriptors**: one descriptor set per draw state, allocated from the
   pipeline's `Bind_group_layout` and written once before the draw.
-- **`synchronization2`**: the backend records `vkCmdPipelineBarrier2` (8
-  sites) and submits with `vkQueueSubmit2` (2 sites). Without the feature
-  or `VK_KHR_synchronization2`, a barrier helper lowers the
-  `VkDependencyInfo` to `vkCmdPipelineBarrier` (stage and access masks
-  mapped from their 64-bit forms) and the submit to `vkQueueSubmit` with
-  `VkTimelineSemaphoreSubmitInfo`. `Device_info::use_synchronization2`
-  names the path; the requirement row goes.
+- **`synchronization2`** (built): `doc/erhe/vulkan_backend.md` "Without synchronization2".
 - **`shaderClipDistance`**: the ImGui vertex shader clips with
   `gl_ClipDistance` alone: the scissor the renderer sets is the whole frame.
   Without the feature it clips with a scissor per ImGui command, rotated
@@ -138,9 +132,7 @@ list renderer and `Material_set`, so they are a separate plan.
 2. **Path selection**: built.
 3. **API version and feature queries**: built. The checks without a device are
    `ERHE_VULKAN_MAX_API_VERSION=1.1` and `ERHE_VULKAN_DISABLE=floor`.
-4. **`synchronization2` lowering**. Verify: forced off on desktop
-   (`ERHE_VULKAN_DISABLE=synchronization2`), gates identical, validation clean
-   with synchronization validation on.
+4. **`synchronization2` lowering**: built.
 5. **Clip distance, vertex stores, cube array, demote**. Verify each under
    the profiles layer with the feature off.
 6. **Device run**: a Mali-G52 board or phone; the editor starts, the

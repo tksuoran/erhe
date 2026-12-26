@@ -134,9 +134,9 @@ TEST(Vulkan_requirements, every_missing_requirement_is_named)
 {
     const Vulkan_device_support      nothing{ .api_version = vulkan_version_1_3 };
     const Vulkan_requirements_result result = check_vulkan_requirements(nothing, {}, Vertex_feature_policy::require);
-    EXPECT_EQ(result.missing.size(), 7u);
+    EXPECT_EQ(result.missing.size(), 6u);
     for (const std::string_view name : {
-        "timelineSemaphore", "VK_KHR_create_renderpass2", "shaderSampledImageArrayDynamicIndexing", "synchronization2",
+        "timelineSemaphore", "VK_KHR_create_renderpass2", "shaderSampledImageArrayDynamicIndexing",
         "VK_KHR_push_descriptor", "shaderClipDistance", "vertexPipelineStoresAndAtomics"
     }) {
         EXPECT_EQ(count_starting_with(result.missing, name), 1u) << name;
@@ -162,10 +162,7 @@ TEST(Vulkan_requirements, tablet)
     const Vulkan_requirements_result result = check_vulkan_requirements(tablet, {}, Vertex_feature_policy::warn);
     EXPECT_EQ(
         result.missing,
-        (std::vector<std::string>{
-            "synchronization2 is used from Vulkan 1.3 on, and the version in use is 1.1",
-            "VK_KHR_push_descriptor is not supported by the device"
-        })
+        std::vector<std::string>{"VK_KHR_push_descriptor is not supported by the device"}
     );
     EXPECT_EQ(
         result.warnings,

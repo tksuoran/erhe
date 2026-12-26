@@ -118,7 +118,8 @@ use = 1.3 (maximum setting 1.3, loader 1.4, device 1.4)". It decides:
   `VK_EXT_host_query_reset`. The core names of their commands are then set to
   the extension's (`use_extension_commands_as_core()`), so the backend calls
   `vkCreateRenderPass2` and `vkWaitSemaphores` on every version.
-- **The optional features.** `synchronization2` is used from Vulkan 1.3 on, and
+- **The optional features.** `synchronization2` is used from Vulkan 1.3 on
+  ([Without synchronization2](#without-synchronization2) otherwise), and
   descriptor indexing and ray queries from 1.2 on. A device of a lower version
   that has them as an extension is treated as one without them, so each version
   has one path.
@@ -137,8 +138,7 @@ mistake would otherwise test the normal path.
 `vulkan_device_requirements.cpp` holds the choice of the version, the names and
 the table of requirements, without a device, so `erhe_graphics_tests` covers
 them. `check_vulkan_requirements()` returns every missing requirement, each with
-its cause: the device lacks it, the version in use is too low, or
-`ERHE_VULKAN_DISABLE` turned it off. When there is one, `Device_impl::refuse()`
+its cause: the device lacks it, or `ERHE_VULKAN_DISABLE` turned it off. When there is one, `Device_impl::refuse()`
 logs the list, destroys what the constructor made (surface, debug messenger,
 instance) and throws `Device_refused` (`doc/erhe/graphics.md` "Device refusal").
 A missing driver, a failed `vkCreateInstance` or `vkCreateDevice` and a surface
@@ -159,7 +159,6 @@ row here and in `c_requirements` (`vulkan_device_requirements.cpp`).
 | `VK_KHR_create_renderpass2` (core in 1.2) | Every render pass |
 | `shaderSampledImageArrayDynamicIndexing` | The texture heap is indexed by a record field |
 | `VK_KHR_push_descriptor` | `set_sampled_image()`, and more than one buffer per draw |
-| `synchronization2` (Vulkan 1.3) | The sync2 barrier API (`VkMemoryBarrier2` / `vkCmdPipelineBarrier2`) used throughout render passes, uploads, and blits |
 | `shaderClipDistance` | ImGui's clipping. Required on desktop; a warning on Android (`Vertex_feature_policy`), where ImGui then does not clip |
 | `vertexPipelineStoresAndAtomics` | Storage blocks in vertex shaders. Required on desktop; a warning on Android |
 
@@ -172,6 +171,7 @@ concrete `erhe_graphics` code path.
 |---------|------------------|
 | `multiDrawIndirect` + `shaderDrawParameters` | Selects native `vkCmdDrawIndexedIndirect` (drawcount > 1, `gl_DrawID`) vs. the per-draw push-constant emulation; emulation is forced on MoltenVK |
 | `runtimeDescriptorArray`, `descriptorBindingPartiallyBound`, `descriptorBindingVariableDescriptorCount`, `descriptorBindingSampledImageUpdateAfterBind` | All four together select the descriptor indexing path of the texture heap; without one of them it is a sampler array ([Texture heap](#texture-heap-bindless)) |
+| `synchronization2` (Vulkan 1.3) | Barriers and submits are recorded as they are described; without it they are lowered ([Without synchronization2](#without-synchronization2)) |
 | `samplerAnisotropy` | `VkSampler` `anisotropyEnable` when `Sampler_create_info::max_anisotropy > 1` (`vulkan_sampler.cpp`) |
 | `depthClamp` | Pipeline `depthClampEnable` from `Rasterization_state::depth_clamp_enable` |
 | `multiview` (Vulkan 1.1) | Non-zero `viewMask` on off-screen render passes and matching pipelines (see [OpenXR and multiview](#openxr-and-multiview)) |
@@ -568,6 +568,59 @@ combined with explicit barriers provides correctness:
 Ring-buffer host-coherent writes are made visible to the device by
 `vkQueueSubmit`. Compute dispatches and immediate-command uploads use separate
 synchronous submit+wait paths, so they are not covered by the inter-pass barrier.
+
+### Without synchronization2
+
+The backend describes every barrier and submit in the synchronization2 form
+(`VkDependencyInfo`, `VkSubmitInfo2`) and calls `vkCmdPipelineBarrier2` and
+`vkQueueSubmit2`. On a device without the feature (below Vulkan 1.3, or with
+`ERHE_VULKAN_DISABLE=synchronization2`) the device constructor calls
+`use_lowered_synchronization2()`, which points these two commands of volk at the
+lowering in `vulkan_synchronization2_lowering.cpp`; that is the one place
+that decides, and the startup log names the form in use ("Vulkan barriers and
+submits: ..."). The other synchronization2 commands (events, timestamps) are not
+used; they are null on such a device. The code that writes timestamps, the frame
+capture, the calibrations and `mango-vulkan-codec` use the Vulkan 1.0 commands on
+every device.
+
+| synchronization2 | Lowered to |
+|---|---|
+| stages `COPY`, `RESOLVE`, `BLIT`, `CLEAR` | `TRANSFER` |
+| stages `INDEX_INPUT`, `VERTEX_ATTRIBUTE_INPUT` | `VERTEX_INPUT` |
+| stage `PRE_RASTERIZATION_SHADERS` | `VERTEX_SHADER`, and `GEOMETRY_SHADER` when that feature is on (the stage of a feature that is off is invalid; the device enables no tessellation or mesh shaders) |
+| stage `NONE` | `TOP_OF_PIPE` as a source, `BOTTOM_OF_PIPE` as a destination and as the stage of a wait |
+| access `SHADER_SAMPLED_READ`, `SHADER_STORAGE_READ` | `SHADER_READ` |
+| access `SHADER_STORAGE_WRITE` | `SHADER_WRITE` |
+| the stage of a semaphore signal | dropped: `vkQueueSubmit` signals after all stages |
+| `VkSemaphoreSubmitInfo::value` | `VkTimelineSemaphoreSubmitInfo`, for every submit; the value of a binary semaphore is ignored |
+
+Stages and accesses that both forms have keep their value. A bit with no other form
+(video, micromaps, ...), the layouts `ATTACHMENT_OPTIMAL` and `READ_ONLY_OPTIMAL`, a
+`pNext` chain and a device mask end the program: new code that needs one adds its
+lowering.
+
+`vkCmdPipelineBarrier` has one pair of stage masks for all of its barriers, so a
+dependency becomes one command per different pair of (lowered) stage masks. The
+barriers of a dependency are not ordered among each other, so separate commands
+are correct in any order; they add only the order between two of them that share a
+stage. One command with the union of the masks would also be correct, and it
+would make every destination wait for every source: "color output before
+fragment" beside "copy before vertex" becomes "color output before vertex". A tile
+based GPU (Mali) runs the vertex work of a pass while the fragment work of the
+pass before it is running, and such a barrier ends that overlap. The cost of
+the split is one more command per further pair. Every dependency of the backend has
+one pair, except a layout transition of a texture whose levels are in different
+layouts.
+
+What stays wider than synchronization2 on such a device is within one stage: a
+copy also waits for a clear, and an index fetch for a vertex fetch. The lowering
+never joins vertex and fragment work that the caller kept apart.
+
+The lowering uses fixed arrays: a list with more than 16 barriers of a kind becomes
+more commands, and a submit has at most 64 command buffers and 16 waits and 16
+signals.
+
+### Render pass order checks
 
 `Scoped_render_pass` (and `Render_pass::start_render_pass` / `end_render_pass`)
 accept optional `render_pass_before` / `render_pass_after` arguments. In the

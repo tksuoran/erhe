@@ -594,9 +594,12 @@ if (ERHE_GRAPHICS_API_VULKAN)
         erhe_graphics/vulkan/vulkan_device_display_refresh_calibration.cpp
         erhe_graphics/vulkan/vulkan_device_present_calibration.cpp
         erhe_graphics/vulkan/vulkan_device_debug.cpp
+        erhe_graphics/vulkan/vulkan_barrier_side.hpp
         erhe_graphics/vulkan/vulkan_device_init.cpp
         erhe_graphics/vulkan/vulkan_device_requirements.cpp
         erhe_graphics/vulkan/vulkan_device_requirements.hpp
+        erhe_graphics/vulkan/vulkan_synchronization2_lowering.cpp
+        erhe_graphics/vulkan/vulkan_synchronization2_lowering.hpp
         erhe_graphics/vulkan/vulkan_device.hpp
         erhe_graphics/vulkan/vulkan_pipeline_cache_file.cpp
         erhe_graphics/vulkan/vulkan_pipeline_cache_file.hpp

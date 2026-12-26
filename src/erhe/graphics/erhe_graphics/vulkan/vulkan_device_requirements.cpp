@@ -48,20 +48,18 @@ class Requirement
 public:
     std::string_view                       name;
     bool Vulkan_device_support::*          is_supported;
-    uint32_t                               min_api_version; // below it the backend does not use the feature
     std::optional<Vulkan_optional_feature> optional_feature;
     Requirement_kind                       kind;
 };
 
 // A fallback for a feature removes its row (doc/erhe/vulkan_backend.md "Required features").
-constexpr std::array<Requirement, 7> c_requirements{{
-    { "timelineSemaphore",                        &Vulkan_device_support::timeline_semaphore,                          vulkan_version_1_1, {},                                                          Requirement_kind::always         },
-    { "VK_KHR_create_renderpass2",                &Vulkan_device_support::create_renderpass2,                          vulkan_version_1_1, {},                                                          Requirement_kind::always         },
-    { "shaderSampledImageArrayDynamicIndexing",   &Vulkan_device_support::shader_sampled_image_array_dynamic_indexing, vulkan_version_1_1, {},                                                          Requirement_kind::always         },
-    { "synchronization2",                         &Vulkan_device_support::synchronization2,                            vulkan_version_1_3, Vulkan_optional_feature::synchronization2,                   Requirement_kind::always         },
-    { "VK_KHR_push_descriptor",                   &Vulkan_device_support::push_descriptor,                             vulkan_version_1_1, Vulkan_optional_feature::push_descriptor,                    Requirement_kind::always         },
-    { "shaderClipDistance",                       &Vulkan_device_support::shader_clip_distance,                        vulkan_version_1_1, Vulkan_optional_feature::shader_clip_distance,               Requirement_kind::vertex_feature },
-    { "vertexPipelineStoresAndAtomics",           &Vulkan_device_support::vertex_pipeline_stores_and_atomics,          vulkan_version_1_1, Vulkan_optional_feature::vertex_pipeline_stores_and_atomics, Requirement_kind::vertex_feature }
+constexpr std::array<Requirement, 6> c_requirements{{
+    { "timelineSemaphore",                        &Vulkan_device_support::timeline_semaphore,                          {},                                                          Requirement_kind::always         },
+    { "VK_KHR_create_renderpass2",                &Vulkan_device_support::create_renderpass2,                          {},                                                          Requirement_kind::always         },
+    { "shaderSampledImageArrayDynamicIndexing",   &Vulkan_device_support::shader_sampled_image_array_dynamic_indexing, {},                                                          Requirement_kind::always         },
+    { "VK_KHR_push_descriptor",                   &Vulkan_device_support::push_descriptor,                             Vulkan_optional_feature::push_descriptor,                    Requirement_kind::always         },
+    { "shaderClipDistance",                       &Vulkan_device_support::shader_clip_distance,                        Vulkan_optional_feature::shader_clip_distance,               Requirement_kind::vertex_feature },
+    { "vertexPipelineStoresAndAtomics",           &Vulkan_device_support::vertex_pipeline_stores_and_atomics,          Vulkan_optional_feature::vertex_pipeline_stores_and_atomics, Requirement_kind::vertex_feature }
 }};
 
 [[nodiscard]] auto trim(std::string_view text) -> std::string_view
@@ -185,9 +183,8 @@ auto check_vulkan_requirements(
         }
         const bool is_disabled = requirement.optional_feature.has_value() && disabled.contains(requirement.optional_feature.value());
         const std::string reason =
-            is_disabled                                         ? fmt::format("{} is turned off by ERHE_VULKAN_DISABLE", requirement.name) :
-            (support.api_version < requirement.min_api_version) ? fmt::format("{} is used from Vulkan {} on, and the version in use is {}", requirement.name, get_vulkan_version_name(requirement.min_api_version), get_vulkan_version_name(support.api_version)) :
-                                                                  fmt::format("{} is not supported by the device", requirement.name);
+            is_disabled ? fmt::format("{} is turned off by ERHE_VULKAN_DISABLE", requirement.name) :
+                          fmt::format("{} is not supported by the device", requirement.name);
         const bool is_warning = (requirement.kind == Requirement_kind::vertex_feature) && (vertex_feature_policy == Vertex_feature_policy::warn);
         (is_warning ? result.warnings : result.missing).push_back(reason);
     }
