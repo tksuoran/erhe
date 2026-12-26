@@ -297,6 +297,12 @@ F3. The text in the pictures is blurry (2026-12-26): the browser shrank them. Do
 F4. Larger text in the pictures (the user on 2026-12-26, tried in the editor: "font sizes 20, icon size 20, large icon 40"). Done:
 25 pixels in the pictures, which is 20 on the display of the user with its scale of 125 %, and a window of 1840 x 1040.
 
+The user on the result of F1 - F4 (2026-12-26): "Looks good now". Open:
+- a restart of an editor in a window keeps Move Snap Absolute and Rotate Snap Absolute (headless runs write no settings);
+- Small Icon Size and Large Icon Size of the Settings window have no reader in the source: remove them or use them (not decided);
+- a manual run on GitHub with F2 - F4 (`gh workflow run nightly.yml --ref editor-manual -f slow=false`); the run of 2026-12-26 on
+  the commit before F2 passed.
+
 ## Harness
 
 [../agents/orchestration_harness.md](../agents/orchestration_harness.md). The orchestrator reads each diff, re-runs
