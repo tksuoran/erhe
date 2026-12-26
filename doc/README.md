@@ -606,7 +606,7 @@ flowchart TD
 - [plans/property_system.md](plans/property_system.md) (proposed): Property system: remaining work
 - [plans/radiance_cascades.md](plans/radiance_cascades.md) (in progress): Radiance cascades: design, gates and measurements, remaining work (failing gates, per-child segments, cascade 0 relocation, change-driven refit)
 - [plans/raytrace.md](plans/raytrace.md) (proposed): Ray tracing follow-ups
-- [plans/releases.md](plans/releases.md) (proposed): Releases: packages of the editor, hextiles and bfxr on GitHub for Windows, macOS and Linux; where a packaged program reads and writes, the resource set and its check, licences, the hextiles manual, the workflow; decisions for the user, steps, harness
+- [plans/releases.md](plans/releases.md) (in progress): Releases: packages of the editor, hextiles and bfxr on GitHub for Windows, macOS and Linux; where a packaged program reads and writes, the resource set and its check, licences, the hextiles manual, the workflow; decisions for the user, steps, harness
 - [plans/resource_barriers.md](plans/resource_barriers.md) (in progress): Resource barriers: every backend honours the application's declarations (Metal 4 done), then narrowing with the per-resource barriers
 - [plans/rigging/fabrik_ik.md](plans/rigging/fabrik_ik.md) (in progress): FABRIK inverse kinematics requirements
 - [plans/rigging/rigging_tools.md](plans/rigging/rigging_tools.md) (in progress): Rigging tools roadmap (IK, constraints, skinning, drivers)
