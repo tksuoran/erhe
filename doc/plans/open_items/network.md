@@ -16,6 +16,10 @@ Read first: `doc/erhe/net.md`; for the dependency `doc/cmake_conventions.md`
 - Run an asset fetch on Quest: it checks the certificate directory of Android
   with OpenSSL (`doc/editor/asset_fetch.md` "Dependencies"). The APK builds.
 
+- `Rejoin.only_so_many_results_wait` (`hextiles_net_tests`) failed once on the hosted Windows runner (nightly of
+  2026-12-26, 13bd28e54), after good runs. Unproven: `fill_the_queue_of_raw()` sends a fixed 8.5 MiB, and a system that
+  buffers more leaves room in the queue. Repeat it on Windows with the queue's fill level logged; fill until it is full.
+
 ## Needs the user
 
 - Look at the Network window: create a certificate, start the server with it,
