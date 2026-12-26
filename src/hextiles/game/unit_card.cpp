@@ -1,0 +1,156 @@
+#include "game/unit_card.hpp"
+
+#include "game/ui_style.hpp"
+#include "tile_renderer.hpp"
+#include "touch_ui.hpp"
+#include "ui_scale.hpp"
+
+#include <fmt/format.h>
+
+#include <algorithm>
+
+namespace hextiles {
+
+namespace {
+
+constexpr float image_width  = 84.0f;
+constexpr float image_height = 60.0f;
+constexpr float text_x       = 92.0f;
+constexpr float title_size   = 20.0f; // of the font, with the usual one of 16
+constexpr float line_size    = 16.0f;
+constexpr float place_size   = 14.0f;
+constexpr float bar_height   = 8.0f;
+
+// Of a text of this size, as the font grows
+[[nodiscard]] auto get_line_height(const float font_size_dp) -> float
+{
+    return std::ceil(1.3f * ImGui::GetFontSize() * font_size_dp / line_size);
+}
+
+[[nodiscard]] auto make_place(const float x, const float y, const float width, const float height) -> Touch_place
+{
+    Touch_place place{Dp_rectangle{}};
+    place.min = ImVec2{x, y};
+    place.max = ImVec2{x + std::max(1.0f, width), y + height};
+    return place;
+}
+
+void draw_bar(const Card_bar& bar, const Touch_place& line)
+{
+    const float  gap         = dp(8.0f);
+    const float  width       = line.get_size().x;
+    const float  height      = line.get_size().y;
+    const float  label_width = 0.24f * width;
+    const float  text_width  = 0.33f * width;
+    const float  bar_width   = width - label_width - text_width - gap;
+    const float  share       = std::clamp(static_cast<float>(bar.value) / static_cast<float>(std::max(1, bar.max_value)), 0.0f, 1.0f);
+    const float  y           = std::round(line.get_center().y - (0.5f * dp(bar_height)));
+    const ImVec2 min         {line.min.x + label_width, y};
+    const ImVec2 max         {min.x + bar_width, y + dp(bar_height)};
+    const float  rounding    = 0.5f * dp(bar_height);
+
+    fitted_text(make_place(line.min.x, line.min.y, label_width - dp(4.0f), height), line_size, ImVec2{0.0f, 0.5f}, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled], bar.label);
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    draw_list->AddRectFilled(min, max, IM_COL32_BLACK, rounding);
+    if (share > 0.0f) {
+        draw_list->PushClipRect(min, ImVec2{min.x + std::max(dp(2.0f), std::round(share * bar_width)), max.y}, true);
+        draw_list->AddRectFilled(min, max, ImGui::GetColorU32(bar.color), rounding);
+        draw_list->PopClipRect();
+    }
+    std::array<char, 32> text;
+    *fmt::format_to_n(text.data(), text.size() - 1, "{} of {}", bar.value, bar.max_value).out = '\0';
+    fitted_text(make_place(max.x + gap, line.min.y, text_width, height), line_size, ImVec2{0.0f, 0.5f}, bar.is_low ? warning_color : ImGui::GetStyle().Colors[ImGuiCol_Text], text.data());
+}
+
+}
+
+void Unit_card::clear()
+{
+    has_image  = false;
+    title[0]   = '\0';
+    place[0]   = '\0';
+    state[0]   = '\0';
+    is_warning = false;
+    bar_count  = 0;
+}
+
+void Unit_card::add_bar(const Card_bar& bar)
+{
+    bars[bar_count] = bar;
+    ++bar_count;
+}
+
+auto get_health_text_color(const int value, const int max_value) -> ImVec4
+{
+    const float share = std::clamp(static_cast<float>(value) / static_cast<float>(std::max(1, max_value)), 0.0f, 1.0f);
+    return ImVec4{0.37f + (0.63f * std::min(1.0f, 2.0f - (2.0f * share))), 0.30f + (0.58f * std::min(1.0f, 2.0f * share)), 0.35f, 1.0f};
+}
+
+void unit_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card)
+{
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    const float  width  = ImGui::GetContentRegionAvail().x;
+    const float  left   = card.has_image ? dp(text_x) : 0.0f;
+    float        y      = corner.y;
+    const auto next_line = [&](const float height) -> Touch_place {
+        const Touch_place line = make_place(corner.x + left, y, width - left, height);
+        y += height;
+        return line;
+    };
+    const ImVec4* const colors = ImGui::GetStyle().Colors;
+    fitted_text(next_line(get_line_height(title_size)), title_size, ImVec2{0.0f, 0.5f}, colors[ImGuiCol_Text], card.title.data());
+    for (std::size_t i = 0; i < card.bar_count; ++i) {
+        draw_bar(card.bars[i], next_line(get_line_height(line_size)));
+    }
+    if (card.has_image) {
+        const float middle = corner.y + (0.5f * std::max(dp(image_height), y - corner.y));
+        tile_renderer.draw_unit_tile(card.image, glm::vec2{corner.x + (0.5f * dp(image_width)), middle}, dp(image_height));
+        y = std::max(y, corner.y + dp(image_height));
+    }
+    if (card.place[0] != '\0') {
+        fitted_text(next_line(get_line_height(place_size)), place_size, ImVec2{0.0f, 0.5f}, colors[ImGuiCol_TextDisabled], card.place.data());
+    }
+    if (card.state[0] != '\0') {
+        fitted_text(next_line(get_line_height(place_size)), place_size, ImVec2{0.0f, 0.5f}, card.is_warning ? warning_color : waiting_color, card.state.data());
+    }
+    ImGui::SetCursorScreenPos(corner);
+    ImGui::Dummy(ImVec2{width, y - corner.y});
+}
+
+auto unit_row_imgui(
+    Tile_renderer&    tile_renderer,
+    const unit_tile_t image,
+    const char* const name,
+    const char* const detail,
+    const bool        is_selected,
+    const float       indent_dp
+) -> bool
+{
+    constexpr float row_height       = 52.0f;
+    constexpr float row_image_width  = 48.0f;
+    constexpr float row_image_height = 34.0f;
+
+    const ImVec4* const colors  = ImGui::GetStyle().Colors;
+    const ImVec2        corner  {ImGui::GetCursorScreenPos().x + dp(indent_dp), ImGui::GetCursorScreenPos().y};
+    const float         height  = std::max(dp(row_height), get_line_height(line_size) + get_line_height(place_size) + dp(6.0f));
+    const Touch_place   row     = make_place(corner.x, corner.y, ImGui::GetContentRegionAvail().x - dp(indent_dp), height);
+    ImGui::SetCursorScreenPos(corner);
+    const bool        is_pressed = ImGui::InvisibleButton(name, row.get_size());
+    const bool        is_lit     = is_selected || ImGui::IsItemActive();
+    ImDrawList* const draw_list  = ImGui::GetWindowDrawList();
+    draw_list->AddRectFilled(row.min, row.max, ImGui::GetColorU32(colors[is_lit ? ImGuiCol_ButtonActive : ImGuiCol_FrameBg]), ImGui::GetStyle().FrameRounding);
+    draw_list->AddRect      (row.min, row.max, ImGui::GetColorU32(colors[ImGuiCol_Border]), ImGui::GetStyle().FrameRounding, dp(1.0f));
+
+    const float left        = row.min.x + dp(row_image_width + 16.0f);
+    const float text_width  = row.max.x - left - dp(8.0f);
+    const float name_height = get_line_height(line_size);
+    const float top         = std::round(row.get_center().y - (0.5f * (name_height + get_line_height(place_size))));
+    fitted_text(make_place(left, top,               text_width, name_height),                 line_size,  ImVec2{0.0f, 0.5f}, colors[ImGuiCol_Text], name);
+    fitted_text(make_place(left, top + name_height, text_width, get_line_height(place_size)), place_size, ImVec2{0.0f, 0.5f}, colors[is_lit ? ImGuiCol_Text : ImGuiCol_TextDisabled], detail);
+    tile_renderer.draw_unit_tile(image, glm::vec2{row.min.x + dp(8.0f + (0.5f * row_image_width)), row.get_center().y}, dp(row_image_height));
+    ImGui::SetCursorScreenPos(corner); // the image has moved it
+    ImGui::Dummy(row.get_size());
+    return is_pressed;
+}
+
+} // namespace hextiles

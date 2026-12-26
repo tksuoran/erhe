@@ -18,6 +18,7 @@
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
 #include "touch_ui.hpp"
+#include "game/unit_card.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_commands/command.hpp"
@@ -672,7 +673,8 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
         {"info",        to_array(layout.info)},
         {"previous",    to_array(layout.previous)},
         {"next",        to_array(layout.next)},
-        {"directions",  to_array(layout.directions)},
+        {"honeycomb",   to_array(layout.honeycomb)},
+        {"center",      to_array(layout.center)},
         {"skip",        to_array(layout.skip)},
         {"products",    to_array(layout.products)},
         {"list",        to_array(layout.list)},
@@ -702,14 +704,24 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
     const Player_control&      control    = game.get_control();
     const Order_aim&           aim        = control.get_aim();
     const Order_preview* const preview    = control.get_preview();
+    const Unit_card&           card       = panel->get_card();
+    nlohmann::json             bars       = nlohmann::json::object();
+    for (std::size_t i = 0; i < card.bar_count; ++i) {
+        bars[card.bars[i].label] = nlohmann::json{{"value", card.bars[i].value}, {"max", card.bars[i].max_value}, {"is_low", card.bars[i].is_low}};
+    }
     nlohmann::json             directions = nlohmann::json::array();
     for (const Direction_state& state : panel->get_directions()) {
         directions.push_back(nlohmann::json{
             {"position", to_json(state.position)}, {"use", c_str(state.use)}, {"reason", state.reason}, {"risk", c_str(state.risk)}, {"win", state.win}, {"lose", state.lose}
         });
     }
+    nlohmann::json commands = nlohmann::json::array();
+    for (const Command_state& state : panel->get_commands()) {
+        commands.push_back(nlohmann::json{{"command", c_str(state.command)}, {"reason", (state.reason != nullptr) ? state.reason : ""}, {"turns", state.turns}});
+    }
     return nlohmann::json{
         {"directions", directions}, // by direction_t
+        {"commands",   commands},   // by place
         {"aim", nlohmann::json{
             {"mode",        c_str(aim.mode)},
             {"target",      aim.target.has_value() ? to_json(aim.target.value()) : nlohmann::json{}},
@@ -717,6 +729,7 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
             {"detail",      (preview != nullptr) ? preview->detail : std::string{}}
         }},
         {"notice",  panel->get_notice()},
+        {"card",    nlohmann::json{{"title", card.title.data()}, {"place", card.place.data()}, {"state", card.state.data()}, {"bars", bars}}},
         {"scale",   dp(1000.0f) / 1000.0f}, // pixels per dp; dp() gives whole ones
         {"cut_off", cut_off},
         {"regions", regions},

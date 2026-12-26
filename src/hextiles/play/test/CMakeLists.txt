@@ -57,6 +57,7 @@ add_executable(${_target}
     test_transport.cpp
     test_transport_planner.cpp
     test_turn_recap.cpp
+    test_unit_commands.cpp
     test_unit_orders.cpp
     test_view_settings_store.cpp
 )

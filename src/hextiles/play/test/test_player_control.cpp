@@ -772,6 +772,22 @@ TEST_F(Order_aim_test, a_direction_loads_into_a_carrier_on_water_and_unloads_fro
     EXPECT_EQ(control.check_order(Order_mode::unload), Command_result::unit_not_carried);
 }
 
+TEST_F(Order_aim_test, load_waits_for_a_unit_and_not_for_a_hex)
+{
+    constexpr unit_t      transport_type = 21;
+    const Tile_coordinate sea{15, 5};
+    set_terrain(sea, deep_water);
+    EXPECT_EQ(control.check_order(Order_mode::load), Command_result::not_cargo_of_carrier); // the gun carries nothing
+    static_cast<void>(select_new_unit(transport_type, sea));
+    control.arm_order(Order_mode::load);
+    EXPECT_EQ(control.get_aim().mode, Order_mode::load);
+    control.aim_at(state.map.neighbor(sea, direction_south));
+    EXPECT_FALSE(control.get_aim().target.has_value());
+    EXPECT_EQ(control.get_preview(), nullptr);
+    control.select_unit(gun);
+    EXPECT_EQ(control.get_aim().mode, Order_mode::none);
+}
+
 TEST_F(Order_aim_test, an_armed_order_is_dropped_by_everything_else)
 {
     const std::size_t command_count = session->commands.size();

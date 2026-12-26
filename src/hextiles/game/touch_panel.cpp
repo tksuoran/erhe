@@ -6,9 +6,10 @@
 #include "game/selection_window.hpp"
 #include "game/ui_style.hpp"
 #include "building.hpp"
-#include "combat.hpp"
+#include "key_group.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "touch_icons.hpp"
 #include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <span>
 #include <string>
@@ -33,20 +35,69 @@ namespace {
 constexpr std::array<const char*, touch_tab_count>  c_tab_labels{"Unit", "City", "Reports", "Game"}; // in the order of Touch_tab
 constexpr std::array<const char*, direction_count>  c_direction_labels{"North", "North East", "South East", "South", "South West", "North West"};
 
-class Hex_colors
+constexpr ImVec4        white         {1.000f, 1.000f, 1.000f, 1.0f};
+constexpr Button_colors attack_colors {{0.710f, 0.169f, 0.149f, 1.0f}, {0.965f, 0.561f, 0.529f, 1.0f}, white, white};
+constexpr Button_colors waiting_colors{{1.000f, 0.290f, 0.251f, 1.0f}, white, white, white};
+constexpr ImVec4        notice_color  {0.059f, 0.075f, 0.098f, 1.0f};
+
+// The label of the item, which never changes, and the icon
+class Command_look
 {
 public:
-    ImVec4 fill;
-    ImVec4 border;
+    const char* label;
+    const char* icon;
 };
 
-constexpr Hex_colors skip_colors   {{0.196f, 0.243f, 0.314f, 1.0f}, {0.455f, 0.529f, 0.627f, 1.0f}};
-constexpr Hex_colors blocked_colors{{0.118f, 0.145f, 0.184f, 1.0f}, {0.263f, 0.314f, 0.384f, 1.0f}};
-constexpr Hex_colors move_colors   {{0.184f, 0.490f, 0.235f, 1.0f}, {0.557f, 0.988f, 0.620f, 1.0f}};
-constexpr Hex_colors attack_colors {{0.710f, 0.169f, 0.149f, 1.0f}, {0.965f, 0.561f, 0.529f, 1.0f}};
-constexpr Hex_colors waiting_colors{{1.000f, 0.290f, 0.251f, 1.0f}, {1.000f, 1.000f, 1.000f, 1.0f}};
-constexpr ImVec4     arrow_disabled_color{0.400f, 0.459f, 0.541f, 1.0f};
-constexpr ImVec4     notice_color        {0.059f, 0.075f, 0.098f, 1.0f};
+[[nodiscard]] auto get_look(const Unit_command command) -> Command_look
+{
+    switch (command) {
+        case Unit_command::sentry:      return {"Sentry",   touch_icons::c_bed};
+        case Unit_command::go_to:       return {"Go To",    touch_icons::c_map_marker};
+        case Unit_command::disband:     return {"Disband",  touch_icons::c_trash_can};
+        case Unit_command::capture:     return {"Capture",  touch_icons::c_flag_variant};
+        case Unit_command::load:        return {"Load",     touch_icons::c_tray_arrow_down};
+        case Unit_command::unload:      return {"Unload",   touch_icons::c_tray_arrow_up};
+        case Unit_command::fire:        return {"Fire At",  touch_icons::c_crosshairs};
+        case Unit_command::change_mode: return {"Hide",     touch_icons::c_eye_off};
+        case Unit_command::plain:       return {"Plain",    touch_icons::c_grass};
+        case Unit_command::road:        return {"Road",     touch_icons::c_road_variant};
+        case Unit_command::field:       return {"Field",    touch_icons::c_barley};
+        case Unit_command::fortress:    return {"Fortress", touch_icons::c_castle};
+        case Unit_command::bridge:      return {"Bridge",   touch_icons::c_bridge};
+        case Unit_command::demolish:    return {"Demolish", touch_icons::c_hammer};
+        default:                        return {"",         ""};
+    }
+}
+
+[[nodiscard]] auto get_order_mode(const Unit_command command) -> Order_mode
+{
+    switch (command) {
+        case Unit_command::go_to:    return Order_mode::go_to;
+        case Unit_command::fire:     return Order_mode::fire;
+        case Unit_command::unload:   return Order_mode::unload;
+        case Unit_command::load:     return Order_mode::load;
+        case Unit_command::demolish: return Order_mode::demolish;
+        default:                     return Order_mode::none;
+    }
+}
+
+[[nodiscard]] auto get_group(const Unit_command command) -> Key_group
+{
+    return (get_building(command) != Building::none) ? Key_group::engineers : Key_group::orders;
+}
+
+// A line of text around the height, with the width that the hexagon has there
+[[nodiscard]] auto get_text_line(const Touch_place& hexagon, const float center_share, const float height_share) -> Touch_place
+{
+    const ImVec2 size     = hexagon.get_size();
+    const float  offset   = std::abs(center_share - 0.5f) + (0.35f * height_share);
+    const float  inset    = (2.0f * offset * get_hexagon_point_width(glm::vec2{size.x, size.y})) + dp(3.0f);
+    const float  center_y = hexagon.min.y + (center_share * size.y);
+    Touch_place  line     = hexagon;
+    line.min = ImVec2{hexagon.min.x + inset, center_y - (0.5f * height_share * size.y)};
+    line.max = ImVec2{hexagon.max.x - inset, center_y + (0.5f * height_share * size.y)};
+    return line;
+}
 
 // What an armed order waits for
 [[nodiscard]] auto get_target_text(const Order_mode mode) -> const char*
@@ -56,6 +107,7 @@ constexpr ImVec4     notice_color        {0.059f, 0.075f, 0.098f, 1.0f};
         case Order_mode::fire:     return "Fire At: tap a hex with a violet dot";
         case Order_mode::demolish: return "Demolish: tap a hex with a violet dot";
         case Order_mode::unload:   return "Unload: tap a green hex, or its arrow";
+        case Order_mode::load:     return "Load: tap a unit above";
         default:                   return "";
     }
 }
@@ -75,25 +127,6 @@ constexpr ImVec4     notice_color        {0.059f, 0.075f, 0.098f, 1.0f};
 [[nodiscard]] auto get_text_color() -> const ImVec4&
 {
     return ImGui::GetStyle().Colors[ImGuiCol_Text];
-}
-
-// Flat above and below, as the hexes of the map
-void draw_hex(const Touch_place& place, const Hex_colors& colors)
-{
-    const float  quarter = 0.25f * place.get_size().x;
-    const float  middle  = place.get_center().y;
-    const ImVec2 corners[6] = {
-        {place.min.x + quarter, place.min.y}, {place.max.x - quarter, place.min.y}, {place.max.x, middle},
-        {place.max.x - quarter, place.max.y}, {place.min.x + quarter, place.max.y}, {place.min.x, middle}
-    };
-    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
-    draw_list->AddConvexPolyFilled(corners, 6, ImGui::GetColorU32(colors.fill));
-    draw_list->AddPolyline(corners, 6, ImGui::GetColorU32(colors.border), dp(2.5f), ImDrawFlags_Closed);
-}
-
-[[nodiscard]] auto get_distance_squared(const ImVec2 a, const ImVec2 b) -> float
-{
-    return ((a.x - b.x) * (a.x - b.x)) + ((a.y - b.y) * (a.y - b.y));
 }
 
 }
@@ -152,7 +185,6 @@ auto Touch_panel::is_available() const -> bool
 void Touch_panel::start()
 {
     m_tab        = Touch_tab::unit;
-    m_unit_info  = Unit_info::condition;
     m_shown_unit = no_unit_id;
     update_orders();
     show_window();
@@ -174,17 +206,12 @@ void Touch_panel::show_selection()
 void Touch_panel::on_change()
 {
     update_orders();
-    const Order_mode mode = m_game.get_control().get_aim().mode;
-    if ((mode != Order_mode::none) && (mode != Order_mode::attack)) {
-        m_unit_info = Unit_info::condition; // More has armed it
-    }
     const Unit* const unit    = m_game.get_view_source().get_selected_unit();
     const unit_id_t   unit_id = (unit != nullptr) ? unit->id : no_unit_id;
     if (unit_id == m_shown_unit) {
         return;
     }
     m_shown_unit = unit_id;
-    m_unit_info  = Unit_info::condition;
     if ((m_tab == Touch_tab::unit) || (m_tab == Touch_tab::city)) {
         show_selection();
     }
@@ -193,9 +220,7 @@ void Touch_panel::on_change()
 void Touch_panel::update_orders()
 {
     m_directions.fill(Direction_state{});
-    m_third_order  = Order_mode::none;
-    m_go_to_result = Command_result::not_current_player;
-    m_third_result = Command_result::not_current_player;
+    m_commands  .fill(Command_state{});
     Player_control&   control = m_game.get_control();
     const Unit* const unit    = control.get_selected_unit();
     if (!m_game.is_commanding() || (unit == nullptr)) {
@@ -203,18 +228,75 @@ void Touch_panel::update_orders()
     }
     const Tiles&     tiles     = *control.get_tiles();
     const Unit_type& unit_type = tiles.get_unit_type(unit->type);
-    m_third_order =
-        (unit->carrier != no_unit_id)                ? Order_mode::unload   :
-        (unit_type.cargo_space > 0)                  ? Order_mode::none     :
-        has_ranged_attack(unit_type, unit->mode)     ? Order_mode::fire     :
-        can_build(unit_type, Building::demolition)   ? Order_mode::demolish : Order_mode::none;
-    m_go_to_result = control.check_order(Order_mode::go_to);
-    m_third_result = control.check_order(m_third_order);
+    const Terrain_type&       terrain = get_terrain_type_at(tiles, control.get_view()->known_terrain.terrain, unit->location);
+    const Unit_command_places places  = get_command_places(tiles, unit_type);
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        const Building building = get_building(places[i]);
+        m_commands[i] = Command_state{
+            .command = places[i],
+            .reason  = find_reason(places[i]),
+            .turns   = (building != Building::none) ? get_build_turns(unit_type, building, terrain) : 0
+        };
+    }
     if (control.is_own_turn()) {
         for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
             m_directions[static_cast<std::size_t>(direction)] = control.find_direction_state(direction);
         }
     }
+}
+
+auto Touch_panel::find_reason(const Unit_command command) -> const char*
+{
+    Command_result result = Command_result::ok;
+    switch (command) {
+        case Unit_command::none:
+        case Unit_command::sentry:
+        case Unit_command::disband: {
+            break;
+        }
+        case Unit_command::capture: {
+            result = m_selection_window.get_capture_result();
+            break;
+        }
+        case Unit_command::change_mode: {
+            result = m_selection_window.get_mode_result();
+            break;
+        }
+        case Unit_command::load: {
+            const Load_choice choice = m_selection_window.get_load_choice();
+            result = m_game.get_control().check_order(Order_mode::load);
+            if ((result == Command_result::ok) && !choice.has_options) {
+                return "Load: no unit that it carries is beside it";
+            }
+            if ((result == Command_result::ok) && (choice.possible_count == 0)) {
+                result = choice.refusal;
+            }
+            break;
+        }
+        case Unit_command::go_to:
+        case Unit_command::unload:
+        case Unit_command::fire:
+        case Unit_command::demolish: {
+            result = m_game.get_control().check_order(get_order_mode(command));
+            break;
+        }
+        default: {
+            result = m_selection_window.get_build_result(get_building(command));
+            break;
+        }
+    }
+    return (result != Command_result::ok) ? c_str(result) : nullptr;
+}
+
+auto Touch_panel::get_commands() const -> const std::array<Command_state, touch_command_count>&
+{
+    return m_commands;
+}
+
+void Touch_panel::end_turn()
+{
+    m_game.get_control().cancel_aim();
+    m_ends_turn = true;
 }
 
 auto Touch_panel::get_tab() const -> Touch_tab
@@ -225,6 +307,11 @@ auto Touch_panel::get_tab() const -> Touch_tab
 auto Touch_panel::get_directions() const -> const std::array<Direction_state, direction_count>&
 {
     return m_directions;
+}
+
+auto Touch_panel::get_card() const -> const Unit_card&
+{
+    return m_selection_window.get_card();
 }
 
 auto Touch_panel::get_notice() const -> const char*
@@ -283,7 +370,10 @@ void Touch_panel::imgui()
             break;
         }
     }
-    end_turn_imgui(layout.end_turn);
+    if (m_ends_turn) {
+        m_ends_turn = false;
+        m_game_window.end_turn();
+    }
     // An attack is dropped by a press beside its arrow, a target on the map by what does something else
     if ((m_game.get_control().get_aim().mode == Order_mode::attack) && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_is_direction_hovered) {
         m_game.get_control().cancel_aim();
@@ -302,18 +392,9 @@ void Touch_panel::tabs_imgui(const Touch_layout& layout)
     }
 }
 
-void Touch_panel::state_imgui()
-{
-    const Player_control& control       = m_game.get_control();
-    const int             waiting_count = control.get_waiting_count();
-    if (control.is_own_turn() && (waiting_count > 0)) {
-        ImGui::TextDisabled("%d unit%s can still act", waiting_count, (waiting_count == 1) ? "" : "s");
-    }
-}
-
 auto Touch_panel::notice_imgui(const Dp_rectangle& region) -> float
 {
-    constexpr float cancel_width = 88.0f;
+    constexpr float cancel_width = 100.0f;
 
     Player_control&            control   = m_game.get_control();
     const Order_aim&           aim       = control.get_aim();
@@ -359,8 +440,11 @@ auto Touch_panel::notice_imgui(const Dp_rectangle& region) -> float
     if (is_shown) {
         const ImVec2 corner = ImGui::GetCursorPos();
         if (is_armed) {
-            ImGui::SetCursorPosX(corner.x + text_width + gap);
-            is_canceled = ImGui::Button("Cancel", ImVec2{dp(cancel_width), 0.0f});
+            Touch_place  cancel_place = place;
+            const ImVec2 screen       = ImGui::GetCursorScreenPos();
+            cancel_place.min = ImVec2{screen.x + text_width + gap, screen.y};
+            cancel_place.max = ImVec2{cancel_place.min.x + dp(cancel_width), screen.y + get_touch_item_size()};
+            is_canceled = hexagon_button("Cancel", cancel_place, Button_look::normal, "Cancel");
             ImGui::SetCursorPos(corner);
         }
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{gap, gap});
@@ -396,66 +480,91 @@ void Touch_panel::unit_info_imgui(const Dp_rectangle& whole_region)
         }
     }
     if (begin_region("##unit_info", region)) {
-        state_imgui();
-        switch (m_unit_info) {
-            case Unit_info::load: m_selection_window.load_orders_imgui(); break;
-            case Unit_info::more: m_selection_window.more_orders_imgui(); break;
-            default:              m_selection_window.unit_info_imgui();   break;
+        if (m_game.get_control().get_aim().mode == Order_mode::load) {
+            m_selection_window.load_choice_imgui();
+        } else {
+            m_selection_window.unit_info_imgui();
         }
     }
     end_region();
 }
 
-// The same as Previous Unit and Next Unit of the Game window
+// The same as Previous Unit and Next Unit of the Game window, and Skip
 void Touch_panel::next_unit_imgui(const Touch_layout& layout)
 {
-    const auto button = [this](const char* const label, const Dp_rectangle& region, const float arrow_degrees, const Search_direction direction) -> void {
-        if (region_button(label, region, Button_look::normal, nullptr)) {
-            m_game.show_now();
-            m_game.get_control().cancel_aim(); // also when no other unit can act
-            m_game.get_control().select_next(direction);
-        }
-        Dp_rectangle upper = region;
-        Dp_rectangle lower = region;
-        upper.size.y     = 0.6f * region.size.y;
-        lower.position.y = region.position.y + upper.size.y;
-        lower.size.y     = (0.4f * region.size.y) - 4.0f;
-        draw_arrow(Touch_place{upper}.get_center(), dp(20.0f), arrow_degrees, get_text_color());
-        fitted_text(Touch_place{lower}, 14.0f, ImVec2{0.5f, 0.5f}, get_text_color(), label);
+    constexpr float     symbol_size = 20.0f;
+    const Button_colors normal      = get_group_colors(Key_group::choose, Button_look::normal);
+    const Button_colors held        = get_group_colors(Key_group::choose, Button_look::selected);
+    const Button_colors disabled    = get_group_colors(Key_group::choose, Button_look::disabled);
+    ImFont* const       icon_font   = m_imgui_renderer.material_design_font();
+
+    // The symbol is at the side of the text that the button leads to
+    enum class Side : unsigned int { left = 0, right };
+    const auto button = [&](const char* const label, const Dp_rectangle& region, const Side side, const bool is_possible, const auto& draw_symbol) -> bool {
+        const Touch_place    place     {region};
+        const Button_colors& colors    {is_possible ? normal : disabled};
+        const bool           is_pressed{hexagon_button(label, place, colors, held, nullptr)};
+        const Button_colors& shown     {ImGui::IsItemActive() ? held : colors};
+        const float          room      {dp(symbol_size) + dp(4.0f)};
+        Touch_place          text      {get_hexagon_text_place(place)};
+        const float          width     {std::min(ImGui::CalcTextSize(label).x, std::max(1.0f, text.get_size().x - room))};
+        const float          x         {std::round(place.get_center().x - (0.5f * (width + room)))};
+        text.min.x = (side == Side::left) ? (x + room) : x;
+        text.max.x = text.min.x + width + 1.0f;
+        fitted_text(text, 16.0f, ImVec2{0.5f, 0.5f}, shown.text, label);
+        draw_symbol(ImVec2{(side == Side::left) ? (x + (0.5f * dp(symbol_size))) : (text.max.x + room - (0.5f * dp(symbol_size))), place.get_center().y}, shown.symbol);
+        return is_pressed;
     };
-    ImGui::BeginDisabled(!m_game.get_control().is_own_turn());
-    button("Prev", layout.previous, -90.0f, Search_direction::previous);
-    button("Next", layout.next,      90.0f, Search_direction::next);
+    const auto select = [this](const Search_direction direction) -> void {
+        m_game.show_now();
+        m_game.get_control().cancel_aim(); // also when no other unit can act
+        m_game.get_control().select_next(direction);
+    };
+    const bool is_own_turn = m_game.get_control().is_own_turn();
+    ImGui::BeginDisabled(!is_own_turn);
+    if (button("Prev", layout.previous, Side::left,  true, [](const ImVec2 center, const ImVec4& color) -> void { draw_arrow(center, dp(symbol_size), -90.0f, color); })) {
+        select(Search_direction::previous);
+    }
+    if (button("Next", layout.next,     Side::right, true, [](const ImVec2 center, const ImVec4& color) -> void { draw_arrow(center, dp(symbol_size),  90.0f, color); })) {
+        select(Search_direction::next);
+    }
+    ImGui::EndDisabled();
+    const char* const refusal   = get_refusal();
+    const auto        draw_skip = [icon_font](const ImVec2 center, const ImVec4& color) -> void {
+        if (icon_font != nullptr) {
+            draw_icon(icon_font, center, dp(symbol_size + 4.0f), color, touch_icons::c_skip_next);
+        }
+    };
+    ImGui::BeginDisabled(m_game.get_recap().is_holding());
+    if (button("Skip", layout.skip, Side::left, refusal == nullptr, draw_skip)) {
+        if (!m_game.is_commanding() || (refusal == nullptr)) {
+            m_game.order_by_player([this]() -> void { m_game.get_control().skip_selected(); }); // or goes back to now
+        } else {
+            m_game.get_control().cancel_aim();
+            m_game.get_control().show_message(refusal);
+        }
+    }
     ImGui::EndDisabled();
 }
 
-// The rectangles of the hexes overlap, and ImGui gives the pointer to the first item under it: that is the hex with the nearest center
 void Touch_panel::directions_imgui(const Touch_layout& layout)
 {
-    constexpr int count   = direction_count + 1; // the last one is Skip
-    const ImVec2  pointer = ImGui::GetIO().MousePos;
-    const auto get_region = [&layout](const int i) -> const Dp_rectangle& {
-        return (i == direction_count) ? layout.skip : layout.direction_buttons[static_cast<std::size_t>(i)];
-    };
-    int   nearest          = 0;
-    float nearest_distance = get_distance_squared(pointer, Touch_place{get_region(0)}.get_center());
-    for (int i = 1; i < count; ++i) {
-        const float distance = get_distance_squared(pointer, Touch_place{get_region(i)}.get_center());
-        if (distance < nearest_distance) {
-            nearest          = i;
-            nearest_distance = distance;
-        }
-    }
+    unit_image_imgui(layout.center);
     ImGui::BeginDisabled(m_game.get_recap().is_holding());
-    for (int i = 0; i < count; ++i) {
-        const int button = (nearest + i) % count;
-        if (button == direction_count) {
-            skip_button(get_region(button));
-        } else {
-            direction_button(get_region(button), static_cast<direction_t>(button));
-        }
+    for (direction_t direction = direction_first; direction <= direction_last; ++direction) {
+        direction_button(layout.direction_buttons[static_cast<std::size_t>(direction)], direction);
     }
     ImGui::EndDisabled();
+}
+
+void Touch_panel::unit_image_imgui(const Dp_rectangle& region)
+{
+    const Unit* const        unit  = m_game.get_view_source().get_selected_unit();
+    const Player_view* const view  = m_game.get_view_source().get_view();
+    if ((unit != nullptr) && (view != nullptr)) {
+        const Touch_place place{region};
+        m_selection_window.draw_unit(*unit, place.get_center(), 0.68f * place.get_size().y);
+    }
 }
 
 void Touch_panel::direction_button(const Dp_rectangle& region, const direction_t direction)
@@ -465,15 +574,12 @@ void Touch_panel::direction_button(const Dp_rectangle& region, const direction_t
     const Order_aim&       aim       {m_game.get_control().get_aim()};
     const Direction_use    use       {can_command_unit() ? state.use : Direction_use::blocked};
     const bool             is_waiting{(use == Direction_use::attack) && (aim.mode == Order_mode::attack) && (aim.target == state.position)};
-    ImGui::SetCursorScreenPos(place.min);
-    const bool is_pressed = ImGui::InvisibleButton(c_direction_labels[static_cast<std::size_t>(direction)], place.get_size());
-    m_is_direction_hovered = m_is_direction_hovered || ImGui::IsItemHovered();
+    const Hexagon_state    item      {hexagon_item(c_direction_labels[static_cast<std::size_t>(direction)], place)};
+    m_is_direction_hovered = m_is_direction_hovered || item.is_hovered;
 
-    Hex_colors colors = (use == Direction_use::blocked) ? blocked_colors : ((use != Direction_use::attack) ? move_colors : (is_waiting ? waiting_colors : attack_colors));
-    if (ImGui::IsItemActive()) {
-        colors.fill = ImGui::GetStyle().Colors[ImGuiCol_ButtonActive];
-    }
-    draw_hex(place, colors);
+    const Button_look   look   = (use == Direction_use::blocked) ? Button_look::disabled : (item.is_held ? Button_look::selected : Button_look::normal);
+    const Button_colors colors = (use == Direction_use::attack) ? ((is_waiting || item.is_held) ? waiting_colors : attack_colors) : get_group_colors(Key_group::move, look);
+    draw_hexagon(place, colors.fill, colors.border, (use == Direction_use::blocked) ? 1.0f : 2.0f);
 
     // What the color says is said by a word or a number too
     std::array<char, 16> chance;
@@ -490,100 +596,129 @@ void Touch_panel::direction_button(const Dp_rectangle& region, const direction_t
     } else if (use == Direction_use::move) {
         caption = (state.risk == Step_risk::fuel) ? "Fuel?" : ((state.risk == Step_risk::terrain_damage) ? "Risk" : "");
     }
-    const ImVec4& color   = (use == Direction_use::blocked) ? arrow_disabled_color : get_text_color();
-    const float   degrees = 60.0f * static_cast<float>(direction);
-    const ImVec2  size    = place.get_size();
-    const ImVec2  center  = place.get_center();
+    const float  degrees = 60.0f * static_cast<float>(direction);
+    const ImVec2 size    = place.get_size();
+    const ImVec2 center  = place.get_center();
     if (caption[0] == '\0') {
-        draw_arrow(center, 0.36f * size.y, degrees, color);
+        draw_arrow(center, ((use == Direction_use::blocked) ? 0.28f : 0.42f) * size.y, degrees, colors.symbol);
     } else {
-        Touch_place lower = place;
-        lower.min = ImVec2{place.min.x + (0.16f * size.x), center.y};
-        lower.max = ImVec2{place.max.x - (0.16f * size.x), place.max.y - (0.12f * size.y)};
-        draw_arrow(ImVec2{center.x, center.y - (0.20f * size.y)}, 0.27f * size.y, degrees, color);
-        fitted_text(lower, 15.0f, ImVec2{0.5f, 0.5f}, color, caption);
+        ImFont* const icon_font   = (use == Direction_use::attack) ? m_imgui_renderer.material_design_font() : nullptr;
+        const float   symbol_y    = center.y - (0.18f * size.y);
+        const float   symbol_size = 0.30f * size.y;
+        if (icon_font != nullptr) { // crossed swords, for who does not tell red from yellow
+            draw_arrow(ImVec2{center.x - (0.6f * symbol_size), symbol_y}, symbol_size, degrees, colors.symbol);
+            draw_icon(icon_font, ImVec2{center.x + (0.7f * symbol_size), symbol_y}, 1.1f * symbol_size, colors.symbol, touch_icons::c_sword_cross);
+        } else {
+            draw_arrow(ImVec2{center.x, symbol_y}, symbol_size, degrees, colors.symbol);
+        }
+        fitted_text(get_text_line(place, 0.70f, 0.30f), 15.0f, ImVec2{0.5f, 0.5f}, colors.text, caption);
     }
-    if (is_pressed) {
+    if (item.is_pressed) {
         m_game.tap_direction(direction);
-    }
-}
-
-void Touch_panel::skip_button(const Dp_rectangle& region)
-{
-    const Touch_place place     {region};
-    const bool        can_skip  {can_command_unit()};
-    ImGui::SetCursorScreenPos(place.min);
-    if (ImGui::InvisibleButton("Skip", place.get_size())) {
-        m_game.order_by_player([this]() -> void { m_game.get_control().skip_selected(); });
-    }
-    if (!can_skip) {
-        return; // as in the draft: nothing is drawn in the middle
-    }
-    Hex_colors colors = skip_colors;
-    if (ImGui::IsItemActive()) {
-        colors.fill = ImGui::GetStyle().Colors[ImGuiCol_ButtonActive];
-    }
-    draw_hex(place, colors);
-    fitted_text(place, 16.0f, ImVec2{0.5f, 0.5f}, get_text_color(), "Skip");
-}
-
-void Touch_panel::toggle_info(const Unit_info info)
-{
-    m_unit_info = (m_unit_info == info) ? Unit_info::condition : info;
-}
-
-auto Touch_panel::order_button(const char* const label, const Dp_rectangle& region, const Button_look look, const char* const text, const char* const reason) -> bool
-{
-    const char* const refusal = get_refusal();
-    const char* const why_not = (refusal != nullptr) ? refusal : reason;
-    if (!region_button(label, region, (why_not != nullptr) ? Button_look::disabled : look, text)) {
-        return false;
-    }
-    if (!m_game.is_commanding() || (why_not == nullptr)) {
-        return true; // Game::run_order() goes back to now
-    }
-    m_game.get_control().cancel_aim();
-    m_game.get_control().show_message(why_not);
-    return false;
-}
-
-void Touch_panel::order_mode_button(const char* const label, const Dp_rectangle& region, const Order_mode mode, const char* const text)
-{
-    const Command_result result = (mode == Order_mode::go_to) ? m_go_to_result : m_third_result;
-    const bool           is_on  = m_game.get_control().get_aim().mode == mode;
-    if (order_button(label, region, is_on ? Button_look::selected : Button_look::normal, text, (result != Command_result::ok) ? c_str(result) : nullptr)) {
-        m_game.tap_order_mode(mode);
     }
 }
 
 void Touch_panel::commands_imgui(const Touch_layout& layout)
 {
-    Player_control&   control      = m_game.get_control();
-    const Unit* const unit         = control.get_selected_unit();
-    const bool        is_on_sentry = (unit != nullptr) && control.get_orders().is_on_sentry(unit->id);
-    const auto get_look = [this](const Unit_info info) -> Button_look { return (m_unit_info == info) ? Button_look::selected : Button_look::normal; };
-
     ImGui::BeginDisabled(m_game.get_recap().is_holding());
-    if (order_button("Sentry", layout.commands[0], Button_look::normal, is_on_sentry ? "Wake Up" : "Sentry", nullptr)) {
-        m_game.order_by_player([&control]() -> void { control.toggle_sentry_selected(); });
-    }
-    order_mode_button("Go To", layout.commands[1], Order_mode::go_to, "Go To");
-    switch (m_third_order) {
-        case Order_mode::unload:   order_mode_button("Unload",   layout.commands[2], m_third_order, "Unload");   break;
-        case Order_mode::fire:     order_mode_button("Fire At",  layout.commands[2], m_third_order, "Fire At");  break;
-        case Order_mode::demolish: order_mode_button("Demolish", layout.commands[2], m_third_order, "Demolish"); break;
-        default: {
-            const bool can_load = m_selection_window.has_load_options() || (m_unit_info == Unit_info::load);
-            if (order_button("Load", layout.commands[2], get_look(Unit_info::load), "Load", can_load ? nullptr : "Load: no unit that it carries is beside it")) {
-                m_game.order_by_player([this]() -> void { toggle_info(Unit_info::load); });
-            }
-            break;
+    for (std::size_t i = 0; i < m_commands.size(); ++i) {
+        if (m_commands[i].command != Unit_command::none) {
+            command_button(layout.commands[i], m_commands[i]);
         }
     }
-    if (order_button("More", layout.commands[3], get_look(Unit_info::more), "More", nullptr)) {
-        m_game.order_by_player([this]() -> void { toggle_info(Unit_info::more); });
-    }
     ImGui::EndDisabled();
+}
+
+// One that is not possible looks disabled, and a press tells the reason
+void Touch_panel::command_button(const Dp_rectangle& region, const Command_state& state)
+{
+    const Player_control& control   = m_game.get_control();
+    const Unit* const     unit      = control.get_selected_unit();
+    const char* const     refusal   = get_refusal();
+    const char* const     reason    = (refusal != nullptr) ? refusal : state.reason;
+    const Order_mode      mode      = get_order_mode(state.command);
+    const bool            is_armed  = (mode != Order_mode::none) && (control.get_aim().mode == mode);
+    const Command_look    look      = get_look(state.command);
+    const Touch_place     place     {region};
+    const Hexagon_state   item      = hexagon_item(look.label, place);
+    const Button_colors   colors    = get_group_colors(
+        get_group(state.command), (is_armed || item.is_held) ? Button_look::selected : ((reason != nullptr) ? Button_look::disabled : Button_look::normal)
+    );
+    draw_hexagon(place, colors.fill, colors.border, 1.5f);
+
+    const char* icon = look.icon;
+    const char* text = look.label;
+    if ((unit != nullptr) && (state.command == Unit_command::sentry) && control.get_orders().is_on_sentry(unit->id)) {
+        icon = touch_icons::c_eye;
+        text = "Wake Up";
+    } else if ((unit != nullptr) && (state.command == Unit_command::change_mode)) {
+        const bool is_diver = control.get_tiles()->get_unit_type(unit->type).battle_type == Battle_type::bit_underwater;
+        if (unit->mode == Unit_mode::low) {
+            icon = is_diver ? touch_icons::c_arrow_up_bold : touch_icons::c_eye;
+            text = "Come Up";
+        } else if (is_diver) {
+            icon = touch_icons::c_arrow_down_bold;
+            text = "Dive";
+        }
+    }
+    const float         height     = place.get_size().y;
+    ImFont* const       icon_font  = m_imgui_renderer.material_design_font();
+    const bool          has_turns  = state.turns > 0;
+    if (icon_font != nullptr) {
+        draw_icon(icon_font, ImVec2{place.get_center().x, place.min.y + ((has_turns ? 0.24f : 0.32f) * height)}, (has_turns ? 0.32f : 0.38f) * height, colors.symbol, icon);
+    }
+    fitted_text(get_text_line(place, has_turns ? 0.53f : 0.67f, 0.26f), 14.0f, ImVec2{0.5f, 0.5f}, colors.text, text);
+    if (has_turns) {
+        std::array<char, 16> turns;
+        *fmt::format_to_n(turns.data(), turns.size() - 1, "{} turn{}", state.turns, (state.turns == 1) ? "" : "s").out = '\0';
+        fitted_text(get_text_line(place, 0.78f, 0.22f), 12.0f, ImVec2{0.5f, 0.5f}, colors.text, turns.data());
+    }
+    if (!item.is_pressed) {
+        return;
+    }
+    if (!m_game.is_commanding() || (reason == nullptr)) {
+        give_command(state.command); // Game::run_order() goes back to now
+    } else {
+        m_game.get_control().cancel_aim();
+        m_game.get_control().show_message(reason);
+    }
+}
+
+void Touch_panel::give_command(const Unit_command command)
+{
+    Player_control& control = m_game.get_control();
+    switch (command) {
+        case Unit_command::none:        break;
+        case Unit_command::sentry:      m_game.order_by_player([&control]() -> void { control.toggle_sentry_selected(); }); break;
+        case Unit_command::disband:     m_game.order_by_player([this]() -> void { m_selection_window.ask_disband(); }); break;
+        case Unit_command::capture:     m_game.order_by_player([&control]() -> void { control.capture_with_selected(std::string{}); }); break; // keeps its name
+        case Unit_command::change_mode: m_game.order_by_player([&control]() -> void { control.toggle_mode_selected(); }); break;
+        case Unit_command::load:        load_command(); break;
+        case Unit_command::go_to:
+        case Unit_command::unload:
+        case Unit_command::fire:
+        case Unit_command::demolish:    m_game.tap_order_mode(get_order_mode(command)); break;
+        default:                        m_game.order_by_player([&control, command]() -> void { control.build_with_selected(get_building(command)); }); break;
+    }
+}
+
+// With one unit to load there is nothing to choose
+void Touch_panel::load_command()
+{
+    const Load_choice choice = m_selection_window.get_load_choice();
+    if (choice.possible_count != 1) {
+        m_game.tap_order_mode(Order_mode::load);
+        return;
+    }
+    m_game.order_by_player(
+        [this, unit = choice.unit]() -> void {
+            Player_control&   control = m_game.get_control();
+            const Unit* const carrier = control.get_selected_unit();
+            if (carrier != nullptr) {
+                control.load(carrier->id, unit);
+            }
+        }
+    );
 }
 
 void Touch_panel::city_info_imgui(const Dp_rectangle& region)
@@ -620,27 +755,6 @@ void Touch_panel::game_imgui(const Dp_rectangle& region)
         m_game_window.game_tab_imgui();
     }
     end_region();
-}
-
-// The state of the turn is the text of the button
-void Touch_panel::end_turn_imgui(const Dp_rectangle& region)
-{
-    const Player_control&    control = m_game.get_control();
-    const Player_view* const view    = control.get_view();
-    std::array<char, 96>     text;
-    if (control.is_own_turn()) {
-        *fmt::format_to_n(text.data(), text.size() - 1, "End Turn").out = '\0';
-    } else if ((view == nullptr) || !control.is_connected() || (view->winner != no_player)) {
-        *fmt::format_to_n(text.data(), text.size() - 1, "The game is over").out = '\0';
-    } else {
-        *fmt::format_to_n(text.data(), text.size() - 1, "Waiting for {}", view->players[static_cast<std::size_t>(view->current_player)].name).out = '\0';
-    }
-    ImGui::BeginDisabled(!control.is_own_turn());
-    if (region_button("End Turn", region, control.is_own_turn() ? Button_look::go : Button_look::normal, text.data())) {
-        m_game.get_control().cancel_aim();
-        m_game_window.end_turn();
-    }
-    ImGui::EndDisabled();
 }
 
 Touch_bar::Touch_bar(
@@ -690,9 +804,48 @@ void Touch_bar::imgui()
     const Player_view* const view   = m_game.get_view_source().get_view();
     menu_imgui(layout.menu_button);
     if (view != nullptr) {
-        turn_imgui(layout.turn, *view);
-        news_imgui(layout);
+        turn_imgui(layout, *view);
     }
+    end_turn_imgui(layout.end_turn);
+}
+
+// The state of the turn is the text of the button
+void Touch_bar::end_turn_imgui(const Dp_rectangle& region)
+{
+    const Player_control&    control     = m_game.get_control();
+    const Player_view* const view        = control.get_view();
+    const bool               is_own_turn = control.is_own_turn();
+    const Touch_place        place       {region};
+    if (is_own_turn) {
+        ImFont* const       icon_font = m_imgui_renderer.material_design_font();
+        const Button_colors colors    = get_button_colors(Button_look::go);
+        const float         room      = (icon_font != nullptr) ? dp(22.0f) : 0.0f;
+        if (hexagon_button("End Turn", place, colors, get_button_colors(Button_look::selected), nullptr)) {
+            m_panel.end_turn();
+        }
+        const ImVec4& color = ImGui::IsItemActive() ? get_text_color() : colors.text;
+        Touch_place   text  = get_hexagon_text_place(place);
+        if (icon_font != nullptr) {
+            draw_icon(icon_font, ImVec2{text.min.x + (0.5f * room), place.get_center().y}, dp(20.0f), color, touch_icons::c_check);
+        }
+        text.min.x += room;
+        fitted_text(text, 16.0f, ImVec2{0.5f, 0.5f}, color, "End Turn");
+        return;
+    }
+    const bool is_over = (view == nullptr) || !control.is_connected() || (view->winner != no_player);
+    ImGui::BeginDisabled();
+    static_cast<void>(hexagon_button("End Turn", place, Button_look::normal, is_over ? "Game over" : nullptr));
+    if (!is_over) {
+        Touch_place upper = get_hexagon_text_place(place);
+        Touch_place lower = upper;
+        upper.max.y = place.get_center().y;
+        upper.min.y += dp(3.0f);
+        lower.min.y = place.get_center().y;
+        lower.max.y -= dp(3.0f);
+        fitted_text(upper, 14.0f, ImVec2{0.5f, 0.5f}, get_text_color(), "Waiting for");
+        fitted_text(lower, 14.0f, ImVec2{0.5f, 0.5f}, get_text_color(), view->players[static_cast<std::size_t>(view->current_player)].name.c_str());
+    }
+    ImGui::EndDisabled();
 }
 
 void Touch_bar::menu_imgui(const Dp_rectangle& region)
@@ -710,7 +863,7 @@ void Touch_bar::menu_imgui(const Dp_rectangle& region)
     }
 }
 
-void Touch_bar::turn_imgui(const Dp_rectangle& region, const Player_view& view)
+void Touch_bar::turn_imgui(const Touch_layout& layout, const Player_view& view)
 {
     std::array<char, 48> turn;
     std::array<char, 96> name;
@@ -725,15 +878,24 @@ void Touch_bar::turn_imgui(const Dp_rectangle& region, const Player_view& view)
     *fmt::format_to_n(name.data(), name.size() - 1, "{}", (player != no_player) ? view.players[static_cast<std::size_t>(player)].name.c_str() : "").out = '\0';
     *fmt::format_to_n(technology.data(), technology.size() - 1, "Technology {}", view.technology).out = '\0';
 
-    // Three texts and the square of the player, smaller together when they do not fit
-    const Touch_place place {region};
+    // Three texts and the square of the player. Without room for them the news goes first, then the technology, and then they get smaller.
     ImFont* const     font        = ImGui::GetFont();
     const float       wanted_size = ImGui::GetFontSize();
     const float       square      = 0.8f * wanted_size;
-    const float       gap         = dp(8.0f);
+    constexpr float   gap_dp      = 8.0f;
+    const float       gap         = dp(gap_dp);
     const auto get_width = [font](const float font_size, const char* const text) -> float { return font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, text).x; };
-    const float  text_width = square + get_width(wanted_size, turn.data()) + get_width(wanted_size, name.data()) + get_width(wanted_size, technology.data());
-    const float  scale      = std::min({1.0f, std::max(1.0f, place.get_size().x - (3.0f * gap)) / text_width, place.get_size().y / wanted_size});
+    const float  name_width = get_width(wanted_size, turn.data()) + square + get_width(wanted_size, name.data()) + (3.0f * gap);
+    const float  text_width = name_width + get_width(wanted_size, technology.data());
+    Dp_rectangle region     = layout.turn;
+    Dp_rectangle news       = layout.news;
+    if ((news.size.x <= 0.0f) || (text_width > dp(region.size.x))) {
+        news          = Dp_rectangle{};
+        region.size.x = layout.news_button.position.x - gap_dp - region.position.x;
+    }
+    const Touch_place place         {region};
+    const bool        has_technology{text_width <= place.get_size().x};
+    const float  scale      = std::min({1.0f, place.get_size().x / (has_technology ? text_width : name_width), place.get_size().y / wanted_size});
     const float  font_size  = std::max(1.0f, std::floor(scale * wanted_size));
     const glm::vec4 rgba    = m_tile_renderer.get_player_color(player);
     const ImVec4 color      {rgba.x, rgba.y, rgba.z, 1.0f};
@@ -747,10 +909,13 @@ void Touch_bar::turn_imgui(const Dp_rectangle& region, const Player_view& view)
     x += (2.0f * half_square) + gap;
     draw_list->AddText(font, font_size, ImVec2{x, y}, ImGui::GetColorU32(color), name.data());
     x += get_width(font_size, name.data()) + gap;
-    draw_list->AddText(font, font_size, ImVec2{x, y}, ImGui::GetColorU32(ImGuiCol_TextDisabled), technology.data());
+    if (has_technology) {
+        draw_list->AddText(font, font_size, ImVec2{x, y}, ImGui::GetColorU32(ImGuiCol_TextDisabled), technology.data());
+    }
+    news_imgui(layout, news);
 }
 
-void Touch_bar::news_imgui(const Touch_layout& layout)
+void Touch_bar::news_imgui(const Touch_layout& layout, const Dp_rectangle region)
 {
     const Report_log&             log       = m_game.get_view_source().get_reports();
     const std::span<const Report> reports   = log.get_reports();
@@ -769,9 +934,9 @@ void Touch_bar::news_imgui(const Touch_layout& layout)
             }
         }
     }
-    if ((text != nullptr) && (layout.news.size.x > 0.0f)) {
-        const Touch_place place{layout.news};
-        if (region_button("News", layout.news, Button_look::flat, nullptr)) {
+    if ((text != nullptr) && (region.size.x > 0.0f)) {
+        const Touch_place place{region};
+        if (region_button("News", region, Button_look::flat, nullptr)) {
             m_panel.show_tab(Touch_tab::reports);
         }
         const ImVec2 size = ImGui::CalcTextSize(text);
@@ -781,11 +946,11 @@ void Touch_bar::news_imgui(const Touch_layout& layout)
     if (new_count > 0) {
         std::array<char, 16> count;
         *fmt::format_to_n(count.data(), count.size() - 1, "{} new", new_count).out = '\0';
-        ImGui::PushStyleColor(ImGuiCol_Text, new_color);
-        if (region_button("New Reports", layout.news_button, Button_look::flat, count.data())) {
+        Button_colors colors = get_button_colors(Button_look::normal);
+        colors.text = new_color;
+        if (hexagon_button("New Reports", Touch_place{layout.news_button}, colors, get_button_colors(Button_look::selected), count.data())) {
             m_panel.show_tab(Touch_tab::reports);
         }
-        ImGui::PopStyleColor();
     }
 }
 

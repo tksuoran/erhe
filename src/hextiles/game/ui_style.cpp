@@ -1,10 +1,12 @@
 #include "game/ui_style.hpp"
 
+#include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <string_view>
 
@@ -22,6 +24,33 @@ constexpr float question_button_width = 150.0f;
 [[nodiscard]] auto get_sized_button_width(const char* const label, const float width) -> float
 {
     return is_touch() ? std::max({scaled(width), dp(104.0f), get_button_width(label)}) : scaled(width);
+}
+
+enum class Button_shape : unsigned int {
+    rectangle = 0,
+    hexagon
+};
+
+[[nodiscard]] auto get_touch_button_width(const char* const label, const float width, const Button_shape shape) -> float
+{
+    return get_sized_button_width(label, width) + ((shape == Button_shape::hexagon) ? dp(16.0f) : 0.0f);
+}
+
+// Never wider than the window: a longer text gets smaller
+[[nodiscard]] auto touch_button(const char* const label, const float width, const Button_shape shape) -> bool
+{
+    std::array<char, 128>  text;
+    const std::string_view shown = std::string_view{label}.substr(0, std::string_view{label}.find("##"));
+    text[shown.copy(text.data(), text.size() - 1)] = '\0';
+
+    Touch_place  place{Dp_rectangle{}};
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    place.min = corner;
+    place.max = ImVec2{
+        corner.x + std::min(get_touch_button_width(label, width, shape), std::max(1.0f, ImGui::GetContentRegionAvail().x)),
+        corner.y + std::max(ImGui::GetFrameHeight(), get_touch_item_size())
+    };
+    return (shape == Button_shape::hexagon) ? hexagon_button(label, place, Button_look::normal, text.data()) : region_button(label, place, Button_look::normal, text.data());
 }
 
 }
@@ -83,7 +112,12 @@ void same_line_for(const float width, const float spacing)
 
 auto sized_button(const char* const label, const float width) -> bool
 {
-    return ImGui::Button(label, ImVec2{get_sized_button_width(label, width), 0.0f});
+    return is_touch() ? touch_button(label, width, Button_shape::rectangle) : ImGui::Button(label, ImVec2{get_sized_button_width(label, width), 0.0f});
+}
+
+auto hexagon_text_button(const char* const label, const float width) -> bool
+{
+    return touch_button(label, width, Button_shape::hexagon);
 }
 
 void same_line_for_sized_button(const char* const label, const float width)
@@ -207,12 +241,12 @@ void end_question()
 
 auto question_button(const char* const label) -> bool
 {
-    return sized_button(label, question_button_width);
+    return is_touch() ? hexagon_text_button(label, question_button_width) : sized_button(label, question_button_width);
 }
 
 void same_line_for_question_button(const char* const label)
 {
-    same_line_for_sized_button(label, question_button_width);
+    same_line_for(is_touch() ? get_touch_button_width(label, question_button_width, Button_shape::hexagon) : get_sized_button_width(label, question_button_width));
 }
 
 } // namespace hextiles

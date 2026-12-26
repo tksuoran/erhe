@@ -1,7 +1,10 @@
 #include "touch_ui.hpp"
 
+#include "key_group.hpp"
 #include "page_window.hpp"
 #include "ui_scale.hpp"
+
+#include <imgui/imgui_internal.h>
 
 #include <algorithm>
 #include <array>
@@ -20,26 +23,46 @@ constexpr float usual_font_size = 16.0f;
     return ImVec2{value.x, value.y};
 }
 
-class Button_colors
+[[nodiscard]] auto mix(const ImVec4& a, const ImVec4& b, const float share) -> ImVec4
 {
-public:
-    ImVec4 fill;
-    ImVec4 border;
-    ImVec4 text;
-};
+    return ImVec4{a.x + (share * (b.x - a.x)), a.y + (share * (b.y - a.y)), a.z + (share * (b.z - a.z)), 1.0f};
+}
 
-[[nodiscard]] auto get_colors(const Button_look look) -> Button_colors
+[[nodiscard]] auto to_vec2(const ImVec2 value) -> glm::vec2
 {
-    const ImVec4* const colors = ImGui::GetStyle().Colors;
+    return glm::vec2{value.x, value.y};
+}
+
+constexpr ImVec4 disabled_fill  {0.118f, 0.145f, 0.184f, 1.0f};
+constexpr ImVec4 disabled_border{0.227f, 0.271f, 0.333f, 1.0f};
+constexpr ImVec4 disabled_text  {0.455f, 0.514f, 0.596f, 1.0f};
+constexpr ImVec4 dark_text      {0.090f, 0.070f, 0.040f, 1.0f};
+
+}
+
+auto get_button_colors(const Button_look look) -> Button_colors
+{
+    constexpr ImVec4    none  {0.0f, 0.0f, 0.0f, 0.0f};
+    const ImVec4* const colors{ImGui::GetStyle().Colors};
+    const ImVec4&       text  {colors[ImGuiCol_Text]};
     switch (look) {
-        case Button_look::disabled: return Button_colors{ImVec4{0.118f, 0.145f, 0.184f, 1.0f}, ImVec4{0.227f, 0.271f, 0.333f, 1.0f}, ImVec4{0.455f, 0.514f, 0.596f, 1.0f}};
-        case Button_look::selected: return Button_colors{colors[ImGuiCol_ButtonActive], ImVec4{0.56f, 0.76f, 1.00f, 1.0f}, colors[ImGuiCol_Text]};
-        case Button_look::go:       return Button_colors{ImVec4{0.91f, 0.72f, 0.20f, 1.0f}, ImVec4{1.00f, 0.87f, 0.49f, 1.0f}, ImVec4{0.09f, 0.07f, 0.04f, 1.0f}};
-        case Button_look::flat:     return Button_colors{ImVec4{0.0f, 0.0f, 0.0f, 0.0f}, ImVec4{0.0f, 0.0f, 0.0f, 0.0f}, colors[ImGuiCol_Text]};
-        default:                    return Button_colors{colors[ImGuiCol_Button], colors[ImGuiCol_Border], colors[ImGuiCol_Text]};
+        case Button_look::disabled: return Button_colors{disabled_fill, disabled_border, disabled_text, disabled_text};
+        case Button_look::selected: return Button_colors{colors[ImGuiCol_ButtonActive], ImVec4{0.56f, 0.76f, 1.00f, 1.0f}, text, text};
+        case Button_look::go:       return Button_colors{ImVec4{0.91f, 0.72f, 0.20f, 1.0f}, ImVec4{1.00f, 0.87f, 0.49f, 1.0f}, dark_text, dark_text};
+        case Button_look::flat:     return Button_colors{none, none, text, text};
+        default:                    return Button_colors{colors[ImGuiCol_Button], colors[ImGuiCol_Border], text, text};
     }
 }
 
+auto get_group_colors(const Key_group group, const Button_look look) -> Button_colors
+{
+    const Group_style& style = get_style(group);
+    const ImVec4       color = ImGui::ColorConvertU32ToFloat4(style.color);
+    switch (look) {
+        case Button_look::disabled: return Button_colors{disabled_fill, mix(disabled_fill, color, 0.35f), disabled_text, disabled_text};
+        case Button_look::selected: return Button_colors{color, color, dark_text, dark_text};
+        default:                    return Button_colors{ImGui::ColorConvertU32ToFloat4(style.fill), color, color, ImGui::GetStyle().Colors[ImGuiCol_Text]};
+    }
 }
 
 void Touch_ui::update_layout(const glm::vec2 window_size, const glm::vec2 safe_position, const glm::vec2 safe_size, const float pixels_per_dp)
@@ -135,8 +158,12 @@ void fitted_text(const Touch_place& place, const float font_size_dp, const ImVec
 
 auto region_button(const char* const label, const Dp_rectangle& region, const Button_look look, const char* const text) -> bool
 {
-    const Touch_place   place{region};
-    const Button_colors colors   = get_colors(look);
+    return region_button(label, Touch_place{region}, look, text);
+}
+
+auto region_button(const char* const label, const Touch_place& place, const Button_look look, const char* const text) -> bool
+{
+    const Button_colors colors   = get_button_colors(look);
     const float         rounding = (look == Button_look::flat) ? 0.0f : ImGui::GetStyle().FrameRounding;
     ImGui::SetCursorScreenPos(place.min);
     const bool        is_pressed = ImGui::InvisibleButton(label, place.get_size());
@@ -152,6 +179,72 @@ auto region_button(const char* const label, const Dp_rectangle& region, const Bu
         fitted_text(inner, usual_font_size, ImVec2{0.5f, 0.5f}, colors.text, text);
     }
     return is_pressed;
+}
+
+auto hexagon_item(const char* const label, const Touch_place& place) -> Hexagon_state
+{
+    ImGui::SetCursorScreenPos(place.min);
+    ImGuiWindow* const window = ImGui::GetCurrentWindow();
+    const ImGuiID      id     = window->GetID(label);
+    const ImRect       box    {place.min, place.max};
+    Hexagon_state      state;
+    ImGui::ItemSize(box);
+    if (window->SkipItems || !ImGui::ItemAdd(box, id, nullptr, ImGuiItemFlags_NoNav)) {
+        return state;
+    }
+    const bool is_inside = is_in_hexagon(to_vec2(place.min), to_vec2(place.get_size()), to_vec2(ImGui::GetIO().MousePos));
+    if (is_inside || (ImGui::GetActiveID() == id)) { // else the pointer stays free for a neighbor
+        state.is_pressed = ImGui::ButtonBehavior(box, id, &state.is_hovered, &state.is_held) && is_inside;
+    }
+    ImGuiContext& g = *ImGui::GetCurrentContext(); // the name that the macro needs
+    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags);
+    return state;
+}
+
+void draw_hexagon(const Touch_place& place, const ImVec4& fill, const ImVec4& border, const float border_dp)
+{
+    const float  point  = get_hexagon_point_width(to_vec2(place.get_size()));
+    const float  middle = place.get_center().y;
+    const std::array<ImVec2, 6> corners{{
+        {place.min.x + point, place.min.y}, {place.max.x - point, place.min.y}, {place.max.x, middle},
+        {place.max.x - point, place.max.y}, {place.min.x + point, place.max.y}, {place.min.x, middle}
+    }};
+    ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+    draw_list->AddConvexPolyFilled(corners.data(), 6, ImGui::GetColorU32(fill));
+    draw_list->AddPolyline(corners.data(), 6, ImGui::GetColorU32(border), dp(border_dp), ImDrawFlags_Closed);
+}
+
+auto get_hexagon_text_place(const Touch_place& place) -> Touch_place
+{
+    const float inset = (0.6f * get_hexagon_point_width(to_vec2(place.get_size()))) + dp(3.0f);
+    Touch_place inner = place;
+    inner.min.x += inset;
+    inner.max.x -= inset;
+    return inner;
+}
+
+auto hexagon_button(const char* const label, const Touch_place& place, const Button_colors& colors, const Button_colors& held_colors, const char* const text) -> bool
+{
+    const Hexagon_state  state = hexagon_item(label, place);
+    const Button_colors& shown = state.is_held ? held_colors : colors;
+    draw_hexagon(place, shown.fill, shown.border, 1.5f);
+    if (text != nullptr) {
+        fitted_text(get_hexagon_text_place(place), usual_font_size, ImVec2{0.5f, 0.5f}, shown.text, text);
+    }
+    return state.is_pressed;
+}
+
+auto hexagon_button(const char* const label, const Touch_place& place, const Button_look look, const char* const text) -> bool
+{
+    return hexagon_button(label, place, get_button_colors(look), get_button_colors(Button_look::selected), text);
+}
+
+void draw_icon(ImFont* const icon_font, const ImVec2 center, const float size, const ImVec4& color, const char* const icon)
+{
+    const ImVec2 extent = icon_font->CalcTextSizeA(size, FLT_MAX, 0.0f, icon);
+    ImGui::GetWindowDrawList()->AddText(
+        icon_font, size, ImVec2{std::round(center.x - (0.5f * extent.x)), std::round(center.y - (0.5f * extent.y))}, ImGui::GetColorU32(color), icon
+    );
 }
 
 void draw_arrow(const ImVec2 center, const float length, const float turn_degrees, const ImVec4& color)

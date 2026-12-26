@@ -114,6 +114,8 @@ erhe_target_sources_grouped(
     turn_recap.hpp
     turn_recording.cpp
     turn_recording.hpp
+    unit_commands.cpp
+    unit_commands.hpp
     unit_orders.cpp
     unit_orders.hpp
     unit_purpose.cpp

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/unit_card.hpp"
 #include "building.hpp"
 #include "coordinate.hpp"
 #include "game_rules.hpp"
@@ -14,6 +15,7 @@ namespace erhe::imgui { class Imgui_windows; }
 
 namespace hextiles {
 
+class Enemy_unit;
 class Fuel_range;
 class Map_view_source;
 class Menu_window;
@@ -22,6 +24,16 @@ class Player_view;
 class Tile_renderer;
 class Tiles;
 class Unit;
+
+// What the selected carrier can load now
+class Load_choice
+{
+public:
+    int            possible_count{0};
+    unit_id_t      unit          {no_unit_id}; // one of the possible ones
+    bool           has_options   {false};      // a unit that it carries is in reach
+    Command_result refusal       {Command_result::ok}; // of the first one that is not possible
+};
 
 // The selected hex with its units, and the selected unit or city. Without a control it only shows.
 class Selection_window : public erhe::imgui::Imgui_window
@@ -45,13 +57,18 @@ public:
     void on_change(); // of the view or the selection
 
     // For the touch interface, which has its own places for them (doc/hextiles.md "Touch interface")
-    void unit_info_imgui  (); // the hex, its units and the selected one
-    void load_orders_imgui(); // what the selected unit can load
-    void more_orders_imgui(); // the orders without a place of their own
+    void unit_info_imgui  (); // the card of the selected unit, the units of its hex and the rest of its values
+    void load_choice_imgui(); // the units that the selected carrier can load
     void city_info_imgui  ();
     void products_imgui   ();
     void questions_imgui  (); // the popups
-    [[nodiscard]] auto has_load_options () const -> bool;
+    void ask_disband      ();
+    void draw_unit        (const Unit& unit, ImVec2 center, float height);
+    [[nodiscard]] auto get_load_choice   () const -> Load_choice;
+    [[nodiscard]] auto get_capture_result() const -> Command_result; // of the selected unit, as the other two
+    [[nodiscard]] auto get_mode_result   () const -> Command_result;
+    [[nodiscard]] auto get_build_result  (Building building) const -> Command_result;
+    [[nodiscard]] auto get_card         () const -> const Unit_card&;
     [[nodiscard]] auto get_selected_city() const -> const Unit*; // nullptr when something else is selected
 
 private:
@@ -75,10 +92,21 @@ private:
     void besieged_imgui  ();
     void unit_imgui      (const Player_view& view, const Unit& unit);
     void condition_imgui (const Unit& unit);
-    void strength_imgui  (const Unit& unit);
+    void strength_imgui  (unit_t type);
     void fuel_imgui      (const Unit& unit);
     void cargo_imgui     (const Player_view& view, const Unit& unit);
     void cargo_space_imgui(const Player_view& view, const Unit& unit);
+
+    // Of the unit card
+    void update_card      ();
+    void set_hex_card     (const Player_view& view, Tile_coordinate position);
+    void set_own_card     (const Player_view& view, const Unit& unit);
+    void set_enemy_card   (const Player_view& view, const Enemy_unit& enemy);
+    void set_card_place   (const Player_view& view, Tile_coordinate position);
+    void card_rows_imgui  (const Player_view& view, Tile_coordinate position);
+    void own_card_row     (const Unit& unit);
+    void unit_values_imgui(const Unit& unit); // those that the card does not have
+    [[nodiscard]] auto find_shown_enemy(const Player_view& view, Tile_coordinate position) const -> const Enemy_unit*;
 
     // Only with a control
     void city_name_imgui (Player_control& control, const Unit& city);
@@ -87,7 +115,6 @@ private:
     void disband_imgui   (const Unit& unit);
     void odds_imgui      (const Player_control& control, const Unit& unit);
     void mode_imgui      (Player_control& control, const Unit& unit);
-    void fire_imgui      (Player_control& control, const Unit& unit); // only in touch mode
     void building_imgui  (Player_control& control, const Unit& unit);
     void disband_popup_imgui(Player_control& control, const Player_view& view);
     void capture_imgui   (Player_control& control, const Unit& unit);
@@ -105,8 +132,9 @@ private:
     const Fuel_range& m_fuel_range;
 
     // Made by on_change()
+    Unit_card                m_card;
+    unit_id_t                m_shown_enemy{no_unit_id}; // of several in the selected hex
     Command_result           m_capture_result{Command_result::not_on_city_terrain};
-    Command_result           m_fire_result   {Command_result::no_ranged_attack}; // of an armed shot
     Command_result           m_mode_result   {Command_result::no_low_mode}; // of the change to the other mode
     bool                     m_is_besieged   {false}; // rule R23, of the selected city or of the city of the selected unit
     std::vector<Load_option> m_load_options;

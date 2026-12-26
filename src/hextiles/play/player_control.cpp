@@ -1150,6 +1150,11 @@ auto Player_control::check_order(const Order_mode mode) -> Command_result
             }
             return reason;
         }
+        case Order_mode::load: {
+            return
+                (unit->carrier != no_unit_id)                       ? Command_result::unit_is_carried      :
+                (m_tiles->get_unit_type(unit->type).cargo_space == 0) ? Command_result::not_cargo_of_carrier : Command_result::ok;
+        }
         default: {
             return Command_result::no_such_unit;
         }
@@ -1173,7 +1178,7 @@ void Player_control::arm_order(const Order_mode mode)
 
 void Player_control::aim_at(const Tile_coordinate target)
 {
-    if ((m_aim.mode == Order_mode::none) || (m_aim.confirmation != Aim_confirmation::second_tap)) {
+    if ((m_aim.mode == Order_mode::none) || (m_aim.mode == Order_mode::load) || (m_aim.confirmation != Aim_confirmation::second_tap)) {
         return;
     }
     m_aim.target = target;

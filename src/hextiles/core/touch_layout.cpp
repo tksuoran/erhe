@@ -13,20 +13,21 @@ constexpr float turn_width       = 330.0f;
 constexpr float news_x           = 410.0f;
 constexpr float least_news_width = 120.0f;
 
-constexpr float previous_height  = 56.0f;
-constexpr float info_gap         = 8.0f; // to Previous and Next below it
-constexpr float directions_gap   = 7.0f; // above
-constexpr float commands_gap     = 9.0f; // above
-constexpr float command_height   = 58.0f;
-constexpr float command_spacing  = 4.0f;
-constexpr float end_turn_gap     = 12.0f; // above
-constexpr float end_turn_height  = 60.0f;
-constexpr float products_gap     = 10.0f; // above
+constexpr float end_turn_width   = 130.0f; // in the bar
+constexpr float news_button_width = 84.0f;
+constexpr float bar_button_height = 48.0f;
+constexpr float end_turn_gap     = 16.0f; // to the new reports
 
-constexpr glm::vec2 direction_size    {82.0f, 70.0f};
-constexpr float     direction_distance{74.0f}; // from center to center
-constexpr float     directions_height = (2.0f * direction_distance) + direction_size.y;
-constexpr float     least_direction_scale = 48.0f / direction_size.y; // 56 x 48 dp
+constexpr float previous_height   = 48.0f;
+constexpr float info_gap          = 8.0f;   // to Previous, Skip and Next below it
+constexpr float previous_gap      = 10.0f;  // to the honeycomb below them
+constexpr float usual_info_height = 160.0f; // the honeycomb gets smaller for it, down to its least size
+
+// The honeycomb: the hexagons of the outer ring are a bit larger, which closes the gaps that its distance opens in it
+constexpr float sine_60             = 0.8660254f;
+constexpr float hexagon_gap         = 4.0f;  // inside a ring
+constexpr float ring_distance       = 14.0f; // how much farther out the outer ring is than in a map
+constexpr float least_hexagon_pitch = 52.0f; // from center to center of the inner ring: 48 dp and the gap
 
 constexpr float page_title_x     = 76.0f;
 constexpr float page_top         = 72.0f; // of the body
@@ -37,13 +38,50 @@ constexpr float page_width       = 800.0f;
     return Dp_rectangle{.position = glm::vec2{x, y}, .size = glm::max(glm::vec2{width, height}, glm::vec2{0.0f})};
 }
 
-[[nodiscard]] auto get_direction_offset(const int direction) -> glm::vec2
+[[nodiscard]] auto make_hexagon(const glm::vec2 center, const float height) -> Dp_rectangle
 {
-    constexpr float sine_60 = 0.8660254f;
-    constexpr std::array<glm::vec2, direction_count> offsets{{
-        {0.0f, -1.0f}, {sine_60, -0.5f}, {sine_60, 0.5f}, {0.0f, 1.0f}, {-sine_60, 0.5f}, {-sine_60, -0.5f}
+    const glm::vec2 size{height / sine_60, height};
+    return Dp_rectangle{.position = center - (0.5f * size), .size = size};
+}
+
+// Of twelve, clockwise from the north; the even ones are the directions of a map
+[[nodiscard]] auto get_ring_offset(const std::size_t place) -> glm::vec2
+{
+    constexpr std::array<glm::vec2, 12> offsets{{
+        { 0.0f, -1.0f}, { 0.5f, -sine_60}, { sine_60, -0.5f}, { 1.0f, 0.0f}, { sine_60,  0.5f}, { 0.5f,  sine_60},
+        { 0.0f,  1.0f}, {-0.5f,  sine_60}, {-sine_60,  0.5f}, {-1.0f, 0.0f}, {-sine_60, -0.5f}, {-0.5f, -sine_60}
     }};
-    return offsets[static_cast<std::size_t>(direction)];
+    return offsets[place];
+}
+
+[[nodiscard]] auto get_outer_hexagon_height(const float pitch) -> float
+{
+    return pitch + (0.5f * ring_distance) - hexagon_gap;
+}
+
+// Up from its lower end; returns its height
+[[nodiscard]] auto place_honeycomb(Touch_layout& layout, const float x, const float width, const float bottom, const float room) -> float
+{
+    // width  = 2 (2 sine_60 pitch + ring_distance) + the width of an outer hexagon
+    // height = 2 (2 pitch + ring_distance) + the height of one
+    constexpr float outer_height_rest = (0.5f * ring_distance) - hexagon_gap;
+    const float     widest            = (width - (2.0f * ring_distance) - (outer_height_rest / sine_60)) / ((4.0f * sine_60) + (1.0f / sine_60));
+    const float     highest           = (room  - (2.0f * ring_distance) - outer_height_rest) / 5.0f;
+    const float     pitch             = std::max(std::min(widest, highest), least_hexagon_pitch);
+    const float     outer_height      = get_outer_hexagon_height(pitch);
+    const float     height            = (2.0f * ((2.0f * pitch) + ring_distance)) + outer_height;
+    const glm::vec2 center            {x + (0.5f * width), bottom - (0.5f * height)};
+    const float     comb_width        = (2.0f * ((2.0f * sine_60 * pitch) + ring_distance)) + (outer_height / sine_60);
+    layout.honeycomb = make_rectangle(center.x - (0.5f * comb_width), bottom - height, comb_width, height);
+    layout.center    = make_hexagon(center, pitch - hexagon_gap);
+    for (std::size_t i = 0; i < layout.direction_buttons.size(); ++i) {
+        layout.direction_buttons[i] = make_hexagon(center + (pitch * get_ring_offset(2 * i)), pitch - hexagon_gap);
+    }
+    for (std::size_t i = 0; i < layout.commands.size(); ++i) {
+        const float distance = (((i % 2) == 0) ? (2.0f * pitch) : (2.0f * sine_60 * pitch)) + ring_distance;
+        layout.commands[i] = make_hexagon(center + (distance * get_ring_offset(i)), outer_height);
+    }
+    return height;
 }
 
 // From the bottom up: what the thumbs press keeps its place at the lower end, and the info region has the rest
@@ -52,46 +90,24 @@ void place_panel(Touch_layout& layout)
     const float x      = layout.panel.position.x + margin;
     const float width  = layout.panel.size.x - (2.0f * margin);
     const float top    = layout.panel.position.y + bar_height;
-    const float bottom = layout.panel.bottom();
+    const float bottom = layout.panel.bottom() - margin;
 
     const float tab_width = layout.panel.size.x / static_cast<float>(touch_tab_count);
     for (std::size_t i = 0; i < touch_tab_count; ++i) {
         layout.tabs[i] = make_rectangle(layout.panel.position.x + (static_cast<float>(i) * tab_width), layout.panel.position.y, tab_width, bar_height);
     }
 
-    layout.end_turn = make_rectangle(x, bottom - margin - end_turn_height, width, end_turn_height);
-
-    const float command_y     = layout.end_turn.position.y - end_turn_gap - command_height;
-    const float command_width = (width - (static_cast<float>(touch_command_count - 1) * command_spacing)) / static_cast<float>(touch_command_count);
-    for (std::size_t i = 0; i < touch_command_count; ++i) {
-        layout.commands[i] = make_rectangle(x + (static_cast<float>(i) * (command_width + command_spacing)), command_y, command_width, command_height);
-    }
-
-    // The directions get smaller when the info region would be lower than its least height
-    const float for_both         = command_y - commands_gap - directions_gap - previous_height - info_gap - top;
-    const float direction_scale  = std::clamp((for_both - touch_least_info_height) / directions_height, least_direction_scale, 1.0f);
-    const float scaled_height    = direction_scale * directions_height;
-    const float directions_y     = command_y - commands_gap - scaled_height;
-    const glm::vec2 center{x + (0.5f * width), directions_y + (0.5f * scaled_height)};
-    const glm::vec2 button_size = direction_scale * direction_size;
-    const auto place_button = [&center, &button_size](const glm::vec2 offset) -> Dp_rectangle {
-        return Dp_rectangle{.position = center + offset - (0.5f * button_size), .size = button_size};
-    };
-    layout.directions = make_rectangle(x, directions_y, width, scaled_height);
-    for (int direction = 0; direction < direction_count; ++direction) {
-        layout.direction_buttons[static_cast<std::size_t>(direction)] = place_button(direction_scale * direction_distance * get_direction_offset(direction));
-    }
-    layout.skip = place_button(glm::vec2{0.0f, 0.0f});
-
-    const float previous_y = directions_y - directions_gap - previous_height;
-    const float half_width = 0.5f * (width - margin);
-    layout.previous = make_rectangle(x,                       previous_y, half_width, previous_height);
-    layout.next     = make_rectangle(x + half_width + margin, previous_y, half_width, previous_height);
+    const float room             = bottom - top - usual_info_height - info_gap - previous_height - previous_gap;
+    const float honeycomb_height = place_honeycomb(layout, x, width, bottom, room);
+    const float honeycomb_y      = bottom - honeycomb_height;
+    const float previous_y       = honeycomb_y - previous_gap - previous_height;
+    const float third_width      = (width - (2.0f * hexagon_gap)) / 3.0f;
+    layout.previous = make_rectangle(x,                                        previous_y, third_width, previous_height);
+    layout.skip     = make_rectangle(x + third_width + hexagon_gap,            previous_y, third_width, previous_height);
+    layout.next     = make_rectangle(x + (2.0f * (third_width + hexagon_gap)), previous_y, third_width, previous_height);
     layout.info     = make_rectangle(x, top, width, previous_y - info_gap - top);
-
-    const float products_y = layout.previous.bottom() + products_gap;
-    layout.products = make_rectangle(x, products_y, width, layout.end_turn.position.y - end_turn_gap - products_y);
-    layout.list     = make_rectangle(x, top, width, layout.end_turn.position.y - margin - top);
+    layout.products = make_rectangle(x, honeycomb_y, width, honeycomb_height);
+    layout.list     = make_rectangle(x, top, width, bottom - top);
 }
 
 void place_bar(Touch_layout& layout, const Dp_rectangle& safe_area, const float right)
@@ -100,7 +116,9 @@ void place_bar(Touch_layout& layout, const Dp_rectangle& safe_area, const float 
     const float y = safe_area.position.y;
     layout.bar_window  = make_rectangle(0.0f, 0.0f, right, y + bar_height);
     layout.menu_button = make_rectangle(x, y, bar_height, bar_height);
-    layout.news_button = make_rectangle(right - 60.0f, y, bar_height, bar_height);
+    const float button_y = y + (0.5f * (bar_height - bar_button_height));
+    layout.end_turn    = make_rectangle(right - margin - end_turn_width, button_y, end_turn_width, bar_button_height);
+    layout.news_button = make_rectangle(layout.end_turn.position.x - end_turn_gap - news_button_width, button_y, news_button_width, bar_button_height);
     const float free_right = layout.news_button.position.x - margin;
     const float news_width = free_right - 2.0f - (x + news_x);
     layout.turn = make_rectangle(x + turn_x, y, std::min(turn_width, free_right - (x + turn_x)), bar_height);
@@ -123,6 +141,19 @@ void place_page(Touch_layout& layout, const glm::vec2 screen_size, const Dp_rect
     layout.wide_page_body = make_rectangle(x + margin, y + page_top, wide_width, body_height);
 }
 
+}
+
+auto get_hexagon_point_width(const glm::vec2 size) -> float
+{
+    constexpr float tangent_30 = 0.57735027f;
+    return std::min(0.5f * size.x, 0.5f * size.y * tangent_30);
+}
+
+auto is_in_hexagon(const glm::vec2 position, const glm::vec2 size, const glm::vec2 point) -> bool
+{
+    const glm::vec2 half    = 0.5f * size;
+    const glm::vec2 offset  = glm::abs(point - (position + half));
+    return (offset.y <= half.y) && (offset.x <= (half.x - (get_hexagon_point_width(size) * offset.y / half.y)));
 }
 
 auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area) -> Touch_layout

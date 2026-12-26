@@ -90,6 +90,8 @@ erhe_target_sources_grouped(
     game/touch_panel.hpp
     game/ui_style.cpp
     game/ui_style.hpp
+    game/unit_card.cpp
+    game/unit_card.hpp
     game/unit_list.cpp
     game/unit_list.hpp
     game/unit_marks.cpp
@@ -98,6 +100,8 @@ erhe_target_sources_grouped(
     game/units_window.hpp
     help_window.cpp
     help_window.hpp
+    key_group.cpp
+    key_group.hpp
     main.cpp
     manual.cpp
     manual.hpp
@@ -121,6 +125,7 @@ erhe_target_sources_grouped(
     texture_util.hpp
     tile_renderer.cpp
     tile_renderer.hpp
+    touch_icons.hpp
     touch_ui.cpp
     touch_ui.hpp
     ui_scale.cpp
@@ -239,9 +244,11 @@ erhe_install_program(${_target}
         window_imgui_host_imgui.ini # the default layout; without it the windows lie on each other
         windows.json
     RESOURCES
+        res/fonts/MaterialDesignIcons-LICENSE.txt
         res/fonts/OFL.txt
         res/fonts/SourceCodePro-Semibold.otf
         res/fonts/SourceSansPro-Regular.otf
+        res/fonts/materialdesignicons-webfont.ttf # of the touch interface
         res/hextiles
         res/shaders/text.frag
         res/shaders/text.vert

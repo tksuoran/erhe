@@ -232,6 +232,9 @@ auto Game::tap_hex(const Tile_coordinate position, const int tap_count) -> Tap_u
         return Tap_use::none;
     }
     const Order_aim& aim = m_control.get_aim();
+    if (aim.mode == Order_mode::load) {
+        m_control.cancel_aim();
+    }
     if (is_commanding() && (aim.mode != Order_mode::none) && (aim.mode != Order_mode::attack)) {
         m_map_presenter.get_animation().finish();
         const Order_preview* const preview = m_control.get_preview();
@@ -266,6 +269,7 @@ void Game::give_aimed_order()
         case Order_mode::go_to:    order_selected(target, Order_mode::go_to); break;
         case Order_mode::fire:     m_control.fire_selected(target); break;
         case Order_mode::demolish: m_control.demolish_with_selected(target); break;
+        case Order_mode::load: // has no target
         case Order_mode::none:     break;
     }
 }

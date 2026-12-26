@@ -1082,7 +1082,9 @@ void Tile_renderer::set_unit_images(const Unit_images unit_images)
 void Tile_renderer::prepare_unit_icons(erhe::graphics::Command_buffer& command_buffer)
 {
     if (m_unit_images == Unit_images::icons) {
-        m_window_icons.prepare(command_buffer, static_cast<float>(get_image_texel_size(usual_image_scale))); // does nothing for the same size
+        // The unit card is the largest image of the touch interface; its rows have the half size
+        const float zoom = (get_ui_mode() == Ui_mode::touch) ? std::ceil(dp(60.0f) / static_cast<float>(Tile_shape::height)) : static_cast<float>(get_image_texel_size(usual_image_scale));
+        m_window_icons.prepare(command_buffer, zoom); // does nothing for the same size
     }
 }
 
@@ -1149,11 +1151,29 @@ auto Tile_renderer::icon_image(const Tile_unit& unit, const int image_scale) -> 
 
 void Tile_renderer::draw_unit_image(const int place, const glm::vec2 center, const float height)
 {
+    draw_unit_place(place, center, height, glm::vec4{1.0f, 1.0f, 1.0f, 1.0f}, get_unit_shape(static_cast<unit_tile_t>(s_single_unit_tile_offset + place)));
+}
+
+void Tile_renderer::draw_unit_tile(const unit_tile_t unit_tile, const glm::vec2 center, const float height)
+{
+    const std::optional<Tile_unit> unit = get_tile_unit(unit_tile);
+    draw_unit_place(
+        unit.has_value() ? unit.value().place : -1,
+        center,
+        height,
+        unit.has_value() ? get_player_color(unit.value().player) : glm::vec4{1.0f, 1.0f, 1.0f, 1.0f},
+        get_unit_shape(unit_tile)
+    );
+}
+
+// The icon of the place in the color, or when there is none the texels of the tileset, which have their color
+void Tile_renderer::draw_unit_place(const int place, const glm::vec2 center, const float height, const glm::vec4& color, const Pixel_coordinate texel)
+{
     const std::shared_ptr<erhe::graphics::Texture>& icons   = m_window_icons.get_texture();
-    const bool                                      is_icon = (m_unit_images == Unit_images::icons) && icons && m_svg_icons.has_unit(place);
+    const bool                                      is_icon = (place >= 0) && (m_unit_images == Unit_images::icons) && icons && m_svg_icons.has_unit(place);
     const std::shared_ptr<erhe::graphics::Texture>& texture = is_icon ? icons : m_tileset_texture;
-    const Window_icon      icon  = is_icon ? m_window_icons.get_icon(place, Icon_size::full) : Window_icon{};
-    const Pixel_coordinate texel = get_unit_shape(static_cast<unit_tile_t>(s_single_unit_tile_offset + place));
+    const bool             is_half = is_icon && (get_ui_mode() == Ui_mode::touch) && (height <= static_cast<float>(m_window_icons.get_icon(place, Icon_size::half).size.y));
+    const Window_icon      icon    = is_icon ? m_window_icons.get_icon(place, is_half ? Icon_size::half : Icon_size::full) : Window_icon{};
     const glm::vec2        position    {is_icon ? icon.position : glm::ivec2{texel.x, texel.y}};
     const glm::vec2        source_size {is_icon ? icon.size     : glm::ivec2{Tile_shape::full_width, Tile_shape::height}};
     const glm::vec2        texture_size{texture->get_width(), texture->get_height()};
@@ -1168,6 +1188,7 @@ void Tile_renderer::draw_unit_image(const int place, const glm::vec2 center, con
             .height            = static_cast<int>(size.y),
             .uv0               = position / texture_size,
             .uv1               = (position + source_size) / texture_size,
+            .tint_color        = is_icon ? color : glm::vec4{1.0f, 1.0f, 1.0f, 1.0f},
             .filter            = is_icon ? erhe::graphics::Filter::linear : erhe::graphics::Filter::nearest,
             .debug_label       = "Tile_renderer::draw_unit_image()"
         }

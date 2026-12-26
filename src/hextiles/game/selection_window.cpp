@@ -20,8 +20,10 @@
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <cstring>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace hextiles {
@@ -107,6 +109,9 @@ void Selection_window::on_change()
 {
     const Player_view* const view = m_source->get_view();
     const Unit* const        unit = m_source->get_selected_unit();
+    if (is_touch()) {
+        update_card();
+    }
     if ((view == nullptr) || (m_control == nullptr)) {
         m_load_options.clear();
         m_capture_result = Command_result::not_on_city_terrain;
@@ -123,7 +128,6 @@ void Selection_window::on_change()
     m_mode_result = (unit != nullptr)
         ? m_control->check(Set_mode_command{.unit = unit->id, .mode = (unit->mode == Unit_mode::low) ? Unit_mode::normal : Unit_mode::low})
         : Command_result::no_low_mode;
-    m_fire_result = m_control->check_order(Order_mode::fire);
     const Game_state& state = m_control->get_known_state();
     m_is_besieged = (unit != nullptr) && has_own_city(get_tiles(), state, unit->player, unit->location) && is_besieged(get_tiles(), state, unit->player, unit->location);
     for (std::size_t i = 0; i < m_build_results.size(); ++i) {
@@ -202,58 +206,368 @@ void Selection_window::imgui()
     }
 }
 
+namespace {
+
+template <typename... Arguments>
+void print(Unit_card::Text& out_text, fmt::format_string<Arguments...> format, Arguments&&... arguments)
+{
+    *fmt::format_to_n(out_text.data(), out_text.size() - 1, format, std::forward<Arguments>(arguments)...).out = '\0';
+}
+
+// After what is there, with a comma
+template <typename... Arguments>
+void append(Unit_card::Text& out_text, fmt::format_string<Arguments...> format, Arguments&&... arguments)
+{
+    std::size_t       length    = std::strlen(out_text.data());
+    const std::size_t last      = out_text.size() - 1;
+    if ((length > 0) && ((length + 2) < last)) {
+        out_text[length]     = ',';
+        out_text[length + 1] = ' ';
+        length += 2;
+    }
+    *fmt::format_to_n(out_text.data() + length, last - length, format, std::forward<Arguments>(arguments)...).out = '\0';
+}
+
+constexpr ImVec4 moves_color     {0.357f, 0.690f, 1.000f, 1.0f};
+constexpr ImVec4 fuel_color      {0.780f, 0.620f, 0.920f, 1.0f};
+constexpr ImVec4 ammunition_color{0.700f, 0.740f, 0.800f, 1.0f};
+
+// A quarter or less is left
+[[nodiscard]] auto is_low_value(const int value, const int max_value) -> bool
+{
+    return (4 * value) <= max_value;
+}
+
+}
+
 void Selection_window::unit_info_imgui()
 {
     const Player_view* const             view     = m_source->get_view();
     const std::optional<Tile_coordinate> position = m_source->get_selected_hex();
+    unit_card_imgui(m_tile_renderer, m_card);
     if ((view == nullptr) || !position.has_value()) {
-        big_text("Nothing selected", ImGui::GetStyle().Colors[ImGuiCol_Text]);
         ImGui::TextDisabled("Tap a unit or a city, or Next for the first unit that can still move.");
         return;
     }
-    hex_imgui(*view, position.value());
-    stack_imgui(*view, position.value());
-    const Unit* const unit = m_source->get_selected_unit();
-    if ((unit == nullptr) || is_city(get_tiles(), *unit)) {
+    card_rows_imgui(*view, position.value());
+    const Unit* const       unit  = m_source->get_selected_unit();
+    const Enemy_unit* const enemy = (unit == nullptr) ? find_shown_enemy(*view, position.value()) : nullptr;
+    if (enemy != nullptr) {
+        strength_imgui(enemy->type);
+    }
+    if (unit == nullptr) {
         return;
     }
-    if (m_control != nullptr) {
-        move_to_imgui(*m_control, *unit);
+    if (is_city(get_tiles(), *unit)) {
+        ImGui::TextDisabled("Its production is on the City tab.");
+        return;
     }
-    cargo_space_imgui(*view, *unit);
+    if ((m_control != nullptr) && m_control->get_orders().get_move_to(unit->id).has_value()) {
+        ImGui::BeginDisabled(!m_control->is_connected());
+        if (hexagon_text_button("Cancel Move", button_width)) {
+            m_control->cancel_selected_orders();
+        }
+        ImGui::EndDisabled();
+    }
+    unit_values_imgui(*unit);
     fuel_imgui(*unit);
-    condition_imgui(*unit);
-    besieged_imgui();
-    strength_imgui(*unit);
+    strength_imgui(unit->type);
 }
 
-void Selection_window::load_orders_imgui()
+auto Selection_window::get_card() const -> const Unit_card&
 {
-    const Player_view* const view = m_source->get_view();
-    const Unit* const        unit = m_source->get_selected_unit();
-    ImGui::SeparatorText("Load");
-    if ((view == nullptr) || (unit == nullptr) || (m_control == nullptr) || m_load_options.empty()) {
-        ImGui::TextDisabled("Nothing to load beside the unit");
-        return;
-    }
-    load_imgui(*m_control, *view, *unit);
+    return m_card;
 }
 
-void Selection_window::more_orders_imgui()
+void Selection_window::update_card()
 {
-    const Unit* const unit = m_source->get_selected_unit();
-    ImGui::SeparatorText("Orders");
-    if ((unit == nullptr) || (m_control == nullptr) || is_city(get_tiles(), *unit)) {
-        ImGui::TextDisabled("No unit is selected");
+    m_card.clear();
+    const Player_view* const             view     = m_source->get_view();
+    const std::optional<Tile_coordinate> position = m_source->get_selected_hex();
+    if ((view == nullptr) || !position.has_value()) {
+        print(m_card.title, "Nothing selected");
+        const int waiting_count = (m_control != nullptr) && m_control->is_own_turn() ? m_control->get_waiting_count() : 0;
+        if (waiting_count > 0) {
+            print(m_card.place, "{} unit{} can still act", waiting_count, (waiting_count == 1) ? "" : "s");
+        }
         return;
     }
-    mode_imgui(*m_control, *unit);
-    fire_imgui(*m_control, *unit);
-    building_imgui(*m_control, *unit);
-    ImGui::BeginDisabled(!m_control->is_own_turn());
-    disband_imgui(*unit);
-    ImGui::EndDisabled();
-    capture_imgui(*m_control, *unit);
+    const Unit* const       unit  = m_source->get_selected_unit();
+    const Enemy_unit* const enemy = (unit == nullptr) ? find_shown_enemy(*view, position.value()) : nullptr;
+    if (unit != nullptr) {
+        set_own_card(*view, *unit);
+    } else if (enemy != nullptr) {
+        set_enemy_card(*view, *enemy);
+    } else {
+        set_hex_card(*view, position.value());
+    }
+}
+
+auto Selection_window::find_shown_enemy(const Player_view& view, const Tile_coordinate position) const -> const Enemy_unit*
+{
+    const Enemy_unit* first = nullptr;
+    for (const Enemy_unit& enemy : view.enemy_units) {
+        if (enemy.location != position) {
+            continue;
+        }
+        if (enemy.id == m_shown_enemy) {
+            return &enemy;
+        }
+        first = (first == nullptr) ? &enemy : first;
+    }
+    return first;
+}
+
+void Selection_window::set_hex_card(const Player_view& view, const Tile_coordinate position)
+{
+    if (!view.known_terrain.is_known(position)) {
+        print(m_card.title, "Not explored");
+        print(m_card.place, "({}, {})", position.x, position.y);
+        return;
+    }
+    const Terrain_type& terrain   = get_terrain_type_at(get_tiles(), view.known_terrain.terrain, position);
+    const std::string&  city_name = view.get_city_name(position);
+    print(m_card.title, "{}", city_name.empty() ? terrain.name : city_name);
+    if (city_name.empty()) {
+        print(m_card.place, "({}, {})", position.x, position.y);
+    } else {
+        print(m_card.place, "{} ({}, {})", terrain.name, position.x, position.y);
+    }
+    if (!view.is_visible(position)) {
+        print(m_card.state, "Out of sight, as it was last seen");
+    } else if ((terrain.city_size > 0) && !has_city_unit(get_tiles(), view, position)) {
+        print(m_card.state, "A free city of size {}", terrain.city_size);
+    }
+}
+
+void Selection_window::set_card_place(const Player_view& view, const Tile_coordinate position)
+{
+    const std::string& city_name = view.get_city_name(position);
+    if (!city_name.empty()) {
+        print(m_card.place, "in {}", city_name);
+    } else {
+        print(m_card.place, "on {} ({}, {})", get_terrain_type_at(get_tiles(), view.known_terrain.terrain, position).name, position.x, position.y);
+    }
+}
+
+void Selection_window::set_own_card(const Player_view& view, const Unit& unit)
+{
+    const Unit_type& type    = get_tiles().get_unit_type(unit.type);
+    const bool       is_town = type.city_size > 0;
+    m_card.has_image = true;
+    m_card.image     = m_tile_renderer.get_single_unit_tile(get_tiles(), unit.player, unit.type, unit.mode);
+    print(m_card.title, "{}", (is_town && !unit.name.empty()) ? unit.name : type.name);
+    m_card.add_bar({.label = "HP", .value = unit.hit_points, .max_value = type.hit_points, .color = get_health_text_color(unit.hit_points, type.hit_points), .is_low = is_low_value(unit.hit_points, type.hit_points)});
+    if (is_town) {
+        print(m_card.place, "City of size {} ({}, {})", type.city_size, unit.location.x, unit.location.y);
+    } else {
+        m_card.add_bar({.label = "Moves", .value = unit.move_points, .max_value = get_mode_values(type, unit.mode).move_points, .color = moves_color});
+        if (type.fuel > 0) {
+            m_card.add_bar({.label = "Fuel", .value = unit.fuel, .max_value = type.fuel, .color = is_low_value(unit.fuel, type.fuel) ? warning_color : fuel_color, .is_low = is_low_value(unit.fuel, type.fuel)});
+        }
+        if (type.ranged_attack_ammo > 0) {
+            const bool is_low = is_low_value(unit.ammunition, type.ranged_attack_ammo);
+            m_card.add_bar({.label = "Ammo", .value = unit.ammunition, .max_value = type.ranged_attack_ammo, .color = is_low ? warning_color : ammunition_color, .is_low = is_low});
+        }
+        const Unit* const carrier = view.find_own_unit(unit.carrier);
+        if (carrier != nullptr) {
+            print(m_card.place, "aboard the {}", get_tiles().get_unit_type(carrier->type).name);
+        } else {
+            set_card_place(view, unit.location);
+        }
+    }
+    if (m_control == nullptr) {
+        return;
+    }
+    const int waiting_count = m_control->is_own_turn() ? m_control->get_waiting_count() : 0;
+    if (waiting_count > 0) {
+        append(m_card.place, "{} unit{} can act", waiting_count, (waiting_count == 1) ? "" : "s");
+    }
+    const Unit_orders&                   orders = m_control->get_orders();
+    const std::optional<Tile_coordinate> target = orders.get_move_to(unit.id);
+    if (unit.building != Building::none) {
+        append(m_card.state, "Builds a {}, {} turn{} left", get_building_info(unit.building).name, unit.build_turns_left, (unit.build_turns_left == 1) ? "" : "s");
+    }
+    if (target.has_value()) {
+        append(m_card.state, "On its way to ({}, {})", target.value().x, target.value().y);
+    }
+    if (orders.is_on_sentry(unit.id)) {
+        append(m_card.state, "On sentry");
+    } else if (orders.is_skipped(unit.id)) {
+        append(m_card.state, "Skipped in this turn");
+    }
+    if (unit.mode == Unit_mode::low) {
+        append(m_card.state, "Hidden, seen from {}", get_mode_values(type, Unit_mode::low).visible_from_range);
+    }
+    const Game_state& state = m_control->get_known_state();
+    if (has_own_city(get_tiles(), state, unit.player, unit.location) && is_besieged(get_tiles(), state, unit.player, unit.location)) { // rule R23
+        append(m_card.state, "Besieged: no repair");
+        m_card.is_warning = true;
+    }
+}
+
+void Selection_window::set_enemy_card(const Player_view& view, const Enemy_unit& enemy)
+{
+    const Unit_type&   type      = get_tiles().get_unit_type(enemy.type);
+    const std::string& city_name = view.get_city_name(enemy.location);
+    const bool         is_town   = type.city_size > 0;
+    m_card.has_image = true;
+    m_card.image     = m_tile_renderer.get_single_unit_tile(get_tiles(), enemy.player, enemy.type, enemy.mode);
+    print(m_card.title, "{}", (is_town && !city_name.empty()) ? city_name : type.name);
+    if (enemy.hit_points.has_value()) {
+        const int hit_points = enemy.hit_points.value();
+        m_card.add_bar({.label = "HP", .value = hit_points, .max_value = type.hit_points, .color = get_health_text_color(hit_points, type.hit_points), .is_low = is_low_value(hit_points, type.hit_points)});
+    }
+    if (is_town) {
+        print(m_card.place, "City of size {} ({}, {})", type.city_size, enemy.location.x, enemy.location.y);
+    } else {
+        set_card_place(view, enemy.location);
+    }
+    print(m_card.state, "Enemy, of {}", view.players[static_cast<std::size_t>(enemy.player)].name);
+    m_card.is_warning = true;
+    if (enemy.mode == Unit_mode::low) {
+        append(m_card.state, "hidden");
+    }
+    if (!enemy.hit_points.has_value()) {
+        append(m_card.state, "hit points not known");
+    }
+}
+
+void Selection_window::own_card_row(const Unit& unit)
+{
+    const Unit_type&         type   = get_tiles().get_unit_type(unit.type);
+    const bool               city   = type.city_size > 0;
+    const Unit* const        picked = m_source->get_selected_unit();
+    const Unit_orders* const orders = (m_control != nullptr) ? &m_control->get_orders() : nullptr;
+    const char* const        state  =
+        (orders == nullptr)                      ? ""          :
+        orders->is_on_sentry(unit.id)            ? ", sentry"  :
+        orders->get_move_to(unit.id).has_value() ? ", on its way" :
+        orders->is_skipped(unit.id)              ? ", skipped" : "";
+    Unit_card::Text detail;
+    if (city) {
+        print(detail, "{} of {} hp", unit.hit_points, type.hit_points);
+    } else if (unit.carrier != no_unit_id) {
+        print(detail, "{} of {} hp, aboard{}", unit.hit_points, type.hit_points, state);
+    } else {
+        print(detail, "{} of {} hp, {} of {} moves{}", unit.hit_points, type.hit_points, unit.move_points, get_mode_values(type, unit.mode).move_points, state);
+    }
+    constexpr float   cargo_indent = 16.0f;
+    const unit_tile_t image        = m_tile_renderer.get_single_unit_tile(get_tiles(), unit.player, unit.type, unit.mode);
+    const char* const name         = (city && !unit.name.empty()) ? unit.name.c_str() : type.name.c_str();
+    ImGui::PushID(static_cast<int>(unit.id));
+    if (unit_row_imgui(m_tile_renderer, image, name, detail.data(), (picked != nullptr) && (picked->id == unit.id), (unit.carrier != no_unit_id) ? cargo_indent : 0.0f)) {
+        m_source->select_unit(unit.id);
+    }
+    ImGui::PopID();
+}
+
+// Only for a stack: a unit that is alone is in the card
+void Selection_window::card_rows_imgui(const Player_view& view, const Tile_coordinate position)
+{
+    const auto is_here = [position](const auto& unit) -> bool { return unit.location == position; }; // cargo too
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{dp(8.0f), dp(4.0f)});
+    if (std::count_if(view.own_units.begin(), view.own_units.end(), is_here) > 1) {
+        for (const Unit& unit : view.own_units) {
+            if (!is_here(unit) || (unit.carrier != no_unit_id)) {
+                continue;
+            }
+            own_card_row(unit);
+            for (const Unit& cargo : view.own_units) {
+                if (cargo.carrier == unit.id) {
+                    own_card_row(cargo);
+                }
+            }
+        }
+    }
+    if (std::count_if(view.enemy_units.begin(), view.enemy_units.end(), is_here) > 1) {
+        const Enemy_unit* const shown  = find_shown_enemy(view, position);
+        unit_id_t               tapped = no_unit_id;
+        for (const Enemy_unit& enemy : view.enemy_units) {
+            if (!is_here(enemy)) {
+                continue;
+            }
+            const Unit_type& type = get_tiles().get_unit_type(enemy.type);
+            Unit_card::Text  detail;
+            if (enemy.hit_points.has_value()) {
+                print(detail, "{} of {} hp{}", enemy.hit_points.value(), type.hit_points, (enemy.mode == Unit_mode::low) ? ", hidden" : "");
+            } else {
+                print(detail, "{}", (enemy.mode == Unit_mode::low) ? "hidden" : "enemy");
+            }
+            const unit_tile_t image = m_tile_renderer.get_single_unit_tile(get_tiles(), enemy.player, enemy.type, enemy.mode);
+            ImGui::PushID(static_cast<int>(enemy.id));
+            const std::string& city_name = view.get_city_name(position);
+            const char* const  name      = ((type.city_size > 0) && !city_name.empty()) ? city_name.c_str() : type.name.c_str();
+            if (unit_row_imgui(m_tile_renderer, image, name, detail.data(), &enemy == shown, 0.0f)) {
+                tapped = enemy.id;
+            }
+            ImGui::PopID();
+        }
+        if (tapped != no_unit_id) {
+            m_shown_enemy = tapped;
+            update_card();
+        }
+    }
+    ImGui::PopStyleVar();
+}
+
+void Selection_window::unit_values_imgui(const Unit& unit)
+{
+    const Unit_type& type = get_tiles().get_unit_type(unit.type);
+    if (!ImGui::BeginTable("values", 2, ImGuiTableFlags_SizingFixedFit)) {
+        return;
+    }
+    {
+        const Unwrapped_text unwrapped_text;
+        value_row("Terrain defense", unit.terrain_defense, type.terrain_defense);
+        if (type.ranged_attack_count_per_turn > 0) {
+            value_row("Shots", type.ranged_attack_count_per_turn - unit.shots_fired, type.ranged_attack_count_per_turn);
+        }
+        if (type.cargo_space > 0) {
+            value_row("Cargo space used", unit.cargo_used, type.cargo_space);
+            value_row("Loads in this turn", unit.loading_count, type.cargo_load_count_per_turn);
+        }
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("Experience");
+        ImGui::TableNextColumn();
+        ImGui::Text("%d", unit.experience);
+    }
+    ImGui::EndTable();
+}
+
+void Selection_window::load_choice_imgui()
+{
+    const Player_view* const view    = m_source->get_view();
+    const Unit* const        carrier = m_source->get_selected_unit();
+    if ((view == nullptr) || (carrier == nullptr) || (m_control == nullptr)) {
+        return;
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{dp(8.0f), dp(4.0f)});
+    unit_id_t loaded = no_unit_id; // the command changes the options
+    for (const Load_option& option : m_load_options) {
+        const Unit* const unit = view->find_own_unit(option.unit);
+        if (unit == nullptr) {
+            continue;
+        }
+        const Unit_type& type = get_tiles().get_unit_type(unit->type);
+        Unit_card::Text  detail;
+        if (option.result == Command_result::ok) {
+            print(detail, "{} of {} hp, {}", unit->hit_points, type.hit_points, (unit->location == carrier->location) ? "in this hex" : "beside it");
+        } else {
+            print(detail, "{}", c_str(option.result));
+        }
+        ImGui::PushID(static_cast<int>(unit->id));
+        ImGui::BeginDisabled(option.result != Command_result::ok); // its second line tells why
+        if (unit_row_imgui(m_tile_renderer, m_tile_renderer.get_single_unit_tile(get_tiles(), unit->player, unit->type, unit->mode), type.name.c_str(), detail.data(), false, 0.0f)) {
+            loaded = unit->id;
+        }
+        ImGui::EndDisabled();
+        ImGui::PopID();
+    }
+    ImGui::PopStyleVar();
+    if (loaded != no_unit_id) {
+        m_control->load(carrier->id, loaded);
+    }
 }
 
 void Selection_window::questions_imgui()
@@ -264,9 +578,48 @@ void Selection_window::questions_imgui()
     }
 }
 
-auto Selection_window::has_load_options() const -> bool
+auto Selection_window::get_load_choice() const -> Load_choice
 {
-    return !m_load_options.empty();
+    Load_choice choice{.refusal = Command_result::not_cargo_of_carrier};
+    for (const Load_option& option : m_load_options) {
+        if (option.result == Command_result::ok) {
+            choice.unit = option.unit;
+            ++choice.possible_count;
+        } else if (choice.refusal == Command_result::not_cargo_of_carrier) {
+            choice.refusal = option.result;
+        }
+    }
+    choice.has_options = !m_load_options.empty();
+    return choice;
+}
+
+auto Selection_window::get_capture_result() const -> Command_result
+{
+    return m_capture_result;
+}
+
+auto Selection_window::get_mode_result() const -> Command_result
+{
+    return m_mode_result;
+}
+
+auto Selection_window::get_build_result(const Building building) const -> Command_result
+{
+    return m_build_results[static_cast<std::size_t>(building) - 1]; // in the order of Building, without none
+}
+
+void Selection_window::draw_unit(const Unit& unit, const ImVec2 center, const float height)
+{
+    m_tile_renderer.draw_unit_tile(m_tile_renderer.get_single_unit_tile(get_tiles(), unit.player, unit.type, unit.mode), glm::vec2{center.x, center.y}, height);
+}
+
+void Selection_window::ask_disband()
+{
+    const Unit* const unit = m_source->get_selected_unit();
+    if (unit != nullptr) {
+        m_disbanding_unit     = unit->id;
+        m_opens_disband_popup = true;
+    }
 }
 
 auto Selection_window::get_selected_city() const -> const Unit*
@@ -538,7 +891,7 @@ void Selection_window::unit_imgui(const Player_view& view, const Unit& unit)
     fuel_imgui(unit);
     condition_imgui(unit);
     besieged_imgui();
-    strength_imgui(unit);
+    strength_imgui(unit.type);
 }
 
 void Selection_window::condition_imgui(const Unit& unit)
@@ -615,11 +968,11 @@ void Selection_window::odds_imgui(const Player_control& control, const Unit& uni
     ImGui::PopStyleColor();
 }
 
-void Selection_window::strength_imgui(const Unit& unit)
+void Selection_window::strength_imgui(const unit_t type)
 {
     constexpr std::array<const char*, 4> targets{"Air", "Ground", "Sea", "Sub"}; // in the order of Battle_type
 
-    const Unit_type& unit_type = get_tiles().get_unit_type(unit.type);
+    const Unit_type& unit_type = get_tiles().get_unit_type(type);
     if (!ImGui::BeginTable("strength", 5, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchProp)) {
         return;
     }
@@ -723,19 +1076,6 @@ void Selection_window::mode_imgui(Player_control& control, const Unit& unit)
     }
 }
 
-// Also for a carrier that fires, which has Load in the row of commands
-void Selection_window::fire_imgui(Player_control& control, const Unit& unit)
-{
-    if (!has_ranged_attack(get_tiles().get_unit_type(unit.type), unit.mode)) {
-        return;
-    }
-    ImGui::BeginDisabled(m_fire_result != Command_result::ok);
-    if (sized_button("Fire At", button_width)) {
-        control.arm_order(Order_mode::fire);
-    }
-    ImGui::EndDisabled();
-}
-
 // Rule R17, for a type that can build
 void Selection_window::building_imgui(Player_control& control, const Unit& unit)
 {
@@ -776,9 +1116,7 @@ void Selection_window::building_imgui(Player_control& control, const Unit& unit)
                 ImGui::SetTooltip("Builds a %s in this hex at once (%c)", get_buildings()[i].name, keys[i]);
             }
         }
-        if (is_pressed && is_touch() && (building == Building::demolition)) {
-            control.arm_order(Order_mode::demolish);
-        } else if (is_pressed && (building == Building::demolition)) {
+        if (is_pressed && (building == Building::demolition)) {
             control.begin_demolition_selected();
         } else if (is_pressed) {
             control.build_with_selected(building);
@@ -858,7 +1196,7 @@ void Selection_window::cargo_space_imgui(const Player_view& view, const Unit& un
         const Unit* const carrier = view.find_own_unit(unit.carrier);
         ImGui::SeparatorText("Carried");
         if (carrier != nullptr) {
-            const char* const hint = (m_control == nullptr) ? "" : (is_touch() ? " An arrow unloads it." : " Right click a marked hex to unload.");
+            const char* const hint = (m_control == nullptr) ? "" : " Right click a marked hex to unload.";
             ImGui::TextWrapped("In %s.%s", get_tiles().get_unit_type(carrier->type).name.c_str(), hint);
             if (ImGui::Button("Select Carrier")) {
                 m_source->pick_unit(carrier->id);

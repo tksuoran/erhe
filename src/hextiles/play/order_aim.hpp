@@ -24,7 +24,8 @@ enum class Order_mode : unsigned int {
     go_to,
     fire,
     demolish,
-    unload
+    unload,
+    load      // waits for one of the units that the carrier can take, not for a hex
 };
 
 [[nodiscard]] auto c_str(Order_mode mode) -> const char*;

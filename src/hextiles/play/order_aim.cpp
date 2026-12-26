@@ -42,6 +42,7 @@ auto c_str(const Order_mode mode) -> const char*
         case Order_mode::fire:     return "fire";
         case Order_mode::demolish: return "demolish";
         case Order_mode::unload:   return "unload";
+        case Order_mode::load:     return "load";
         default:                   return "?";
     }
 }

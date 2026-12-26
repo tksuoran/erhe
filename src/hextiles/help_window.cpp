@@ -1,5 +1,6 @@
 #include "help_window.hpp"
 
+#include "key_group.hpp"
 #include "manual.hpp"
 #include "tile_renderer.hpp"
 
@@ -47,42 +48,7 @@ constexpr ImU32 panel_fill    = IM_COL32( 42,  42,  42, 255);
 constexpr ImU32 panel_border  = IM_COL32( 56,  56,  56, 255);
 constexpr ImU32 chip_fill     = IM_COL32( 56,  56,  56, 255);
 constexpr ImU32 chip_border   = IM_COL32(106, 106, 106, 255);
-constexpr ImU32 unit_fill     = IM_COL32( 58,  58,  58, 255);
 constexpr ImU32 unit_border   = IM_COL32(200, 200, 200, 255);
-
-enum class Key_group : unsigned int {
-    move = 0,
-    choose,
-    orders,
-    engineers,
-    map,
-    help,
-    mouse
-};
-
-class Group_style
-{
-public:
-    const char* name;
-    ImU32       color;
-    ImU32       fill; // 15 % of the color over quiet_fill
-};
-
-// By Key_group. The colors stay apart for red-green blindness; each group also has a mark of its own.
-constexpr std::array<Group_style, 7> c_groups{{
-    {"Move the unit",   IM_COL32(255, 220,  79, 255), IM_COL32(76, 70, 49, 255)},
-    {"Choose the unit", IM_COL32(105, 225, 173, 255), IM_COL32(53, 71, 63, 255)},
-    {"Unit orders",     IM_COL32( 88, 175, 254, 255), IM_COL32(51, 64, 76, 255)},
-    {"Engineers",       IM_COL32(255, 146,  94, 255), IM_COL32(76, 59, 52, 255)},
-    {"Map",             IM_COL32(247, 193, 239, 255), IM_COL32(74, 66, 73, 255)},
-    {"Help",            IM_COL32(230, 230, 230, 255), unit_fill},
-    {"Mouse",           IM_COL32(230, 230, 230, 255), unit_fill}
-}};
-
-[[nodiscard]] auto get_style(const Key_group group) -> const Group_style&
-{
-    return c_groups[static_cast<std::size_t>(group)];
-}
 
 enum class Symbol : unsigned int {
     none = 0,
@@ -553,7 +519,7 @@ private:
             line(equal_x - 0.13f, y, equal_x + 0.13f, y, 0.055f, style.color);
         }
         centered_text(center_x, 1.14f, "Hexes around the unit", small_text, style.color);
-        hexagon(center_x, center_y, radius - inset, unit_fill, unit_border, 0.03f);
+        hexagon(center_x, center_y, radius - inset, get_style(Key_group::help).fill, unit_border, 0.03f);
         const ImVec2 icon_center = to_screen(center_x, center_y);
         m_tile_renderer.draw_unit_image(infantry_place, glm::vec2{icon_center.x, icon_center.y}, 0.8f * m_pitch);
         for (const Command_label& label : c_command_labels) {

@@ -34,6 +34,7 @@ void same_line_for(float width, float spacing = -1.0f);
 
 // A button of this width, that of scaled(), and in touch mode as wide as its label needs
 [[nodiscard]] auto sized_button(const char* label, float width) -> bool;
+[[nodiscard]] auto hexagon_text_button(const char* label, float width) -> bool; // the same with the shape of the touch interface, and only there
 void same_line_for_sized_button(const char* label, float width);
 
 [[nodiscard]] auto small_button  (const char* label) -> bool; // in a line of text

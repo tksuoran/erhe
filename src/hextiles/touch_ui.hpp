@@ -46,6 +46,8 @@ public:
     ImVec2 max;
 };
 
+enum class Key_group : unsigned int;
+
 enum class Button_look : unsigned int {
     normal = 0,
     disabled, // and yet it can be pressed, to tell why
@@ -60,6 +62,40 @@ void place_next_window(const Dp_rectangle& rectangle);
 
 // A button that fills the region. The text gets smaller when the region has no room for it; without a text the caller draws an image.
 [[nodiscard]] auto region_button(const char* label, const Dp_rectangle& region, Button_look look, const char* text) -> bool;
+[[nodiscard]] auto region_button(const char* label, const Touch_place& place, Button_look look, const char* text) -> bool;
+
+class Button_colors
+{
+public:
+    ImVec4 fill;
+    ImVec4 border;
+    ImVec4 symbol;
+    ImVec4 text;
+};
+
+[[nodiscard]] auto get_button_colors(Button_look look) -> Button_colors;
+[[nodiscard]] auto get_group_colors (Key_group group, Button_look look) -> Button_colors; // normal, disabled or selected
+
+class Hexagon_state
+{
+public:
+    bool is_pressed{false};
+    bool is_held   {false};
+    bool is_hovered{false};
+};
+
+// An item that takes the pointer only inside the hexagon in the place (is_in_hexagon()), so that the rectangles of neighbors can overlap
+[[nodiscard]] auto hexagon_item(const char* label, const Touch_place& place) -> Hexagon_state;
+void draw_hexagon(const Touch_place& place, const ImVec4& fill, const ImVec4& border, float border_dp);
+
+// As region_button(), with this shape
+[[nodiscard]] auto hexagon_button(const char* label, const Touch_place& place, Button_look look, const char* text) -> bool;
+[[nodiscard]] auto hexagon_button(const char* label, const Touch_place& place, const Button_colors& colors, const Button_colors& held_colors, const char* text) -> bool;
+
+[[nodiscard]] auto get_hexagon_text_place(const Touch_place& place) -> Touch_place; // clear of the points, for a line of text in the middle
+
+// One character of an icon font, with its middle at the center
+void draw_icon(ImFont* icon_font, ImVec2 center, float size, const ImVec4& color, const char* icon);
 
 // In one line, smaller when it does not fit; font_size_dp is that with the usual font of 16
 void fitted_text(const Touch_place& place, float font_size_dp, ImVec2 align, const ImVec4& color, const char* text);

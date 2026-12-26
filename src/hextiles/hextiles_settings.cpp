@@ -5,6 +5,7 @@
 #include <imgui/imgui.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 
 namespace hextiles {
@@ -28,6 +29,7 @@ void apply_touch_style(ImGuiStyle& style, const float font_pixels)
     style.FrameRounding       = dp(8.0f);
     style.FrameBorderSize     = dp(1.0f);
     style.PopupRounding       = dp(8.0f);
+    style.HoverDelayShort     = FLT_MAX; // a finger has no tooltips
     style.WindowRounding      = 0.0f;
     style.WindowBorderSize    = 0.0f;
     style.PopupBorderSize     = dp(1.0f);
@@ -62,6 +64,13 @@ void apply_touch_colors(ImGuiStyle& style)
     style.Colors[ImGuiCol_HeaderActive]   = selected;
 }
 
+}
+
+Hextiles_settings::Hextiles_settings()
+{
+    if (get_ui_mode() == Ui_mode::touch) {
+        imgui.material_design_font_size = imgui.font_size; // loads the icons of the buttons (touch_icons.hpp)
+    }
 }
 
 void Hextiles_settings::apply_ui_font(erhe::imgui::Imgui_renderer& imgui_renderer)
