@@ -19,6 +19,15 @@ Read first: `doc/erhe/scene_renderer.md`; shadows: `doc/erhe/shadows.md` and
   without shadows because of this stall. Restore shadows in those cases with
   the fix. Start with the size of the point light cube or 2D shadow maps
   across scenes (`shadow_render_node.cpp`, `shadow_renderer.cpp`).
+- GPU memory of terrain scenes: `scripts/terrain_verify.py` in one editor goes
+  up to 9 GB, and on a 12 GB card the editor ends with
+  `VK_ERROR_OUT_OF_DEVICE_MEMORY` before the last groups (`--only-uv`,
+  `--only-macro`, `--only-wetness` pass alone). One editor with one such scene
+  takes over 4 GB at times. Find what holds it (the shadow maps and the vertex
+  pools of closed scenes first), and let a failed image allocation not end the
+  editor.
+- Metal: `scripts/rc_texel_verify.py` fails (779, 184, 7695 and 2491 texels
+  differ) where Vulkan passes: radiance cascades or their readback.
 - OpenGL, NVIDIA on Linux: `erhe_scene_renderer_gpu_tests` ends in SIGSEGV in
   about one of eight runs, on the main thread in code that the driver
   generated, in the first case of `Lights/Shadow_light_gpu_test`. Run the whole

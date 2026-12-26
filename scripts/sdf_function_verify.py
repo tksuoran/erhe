@@ -2162,6 +2162,9 @@ def run_responsive(editor, image_dir, cold_problems):
         return
     scene = new_scene(editor)
     editor.call("create_graph_mesh", {"name": GRAPH_NAME, "scene_name": scene})
+    # Only a shown graph has previews (doc/editor/geometry_nodes.md "Residency").
+    editor.call("set_window_layout", {"placements": [{"window": "$primary_viewport"}, {"window": "Geometry Graph", "target": "$primary_viewport", "direction": "left", "fraction": 0.5}]})
+    editor.wait_idle()
     marker = log_offset()
 
     # The non-barrier tools only: none of them waits for the evaluation run.

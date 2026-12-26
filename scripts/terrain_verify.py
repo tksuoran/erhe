@@ -6219,6 +6219,16 @@ def uv_job(state):
     return state.get("texture_coordinates_job") or {}
 
 
+def uv_wait_background_idle(editor, timeout=60.0):
+    """get_async_status once no background work runs: a job's state is finished a moment before its task ends."""
+    deadline = time.monotonic() + timeout
+    status = editor.call("get_async_status")
+    while (status.get("background_idle") is not True) and (time.monotonic() < deadline):
+        editor.wait_frames(1)
+        status = editor.call("get_async_status")
+    return status
+
+
 def uv_wait_job(editor, scene, name=UV_NAME, predicate=None, timeout=300.0):
     """The terrain's state once its texture coordinate job reports finished (or `predicate` of the job holds), read
     from terrain_get frame by frame; a finished job's queued apply has settled."""
@@ -6662,7 +6672,7 @@ def run_uv_jobs(editor, scene):
     editor.call("terrain_cancel_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME})
     cancelled = uv_wait_job(editor, scene)
     cancelled_job = uv_job(cancelled)
-    status = editor.call("get_async_status")
+    status = uv_wait_background_idle(editor)
     no_job = editor.refusal("terrain_cancel_texture_coordinates", {"scene_name": scene, "terrain_name": UV_NAME})
     check("uv: a cancelled job finishes cancelled with the reason, applies nothing and records nothing; a cancel without a job is refused",
           (cancelled_job.get("outcome") == "cancelled") and (cancelled_job.get("reason") == "cancelled over MCP") and (uv_texture(cancelled) is None)
@@ -7513,12 +7523,12 @@ def run_walkability_overlay_close(editor, scene):
     editor.wait_idle()
     other_popped = wt_overlay_state(editor, other)
     pop_lines = overlay_log_lines(log_start)[len(close_lines):]
-    check("walkability overlay: closing a scene whose viewport shows the mode ends its count with no chunk rebuilt; the viewport left empty "
-          "leaving the mode counts nowhere, and a second scene's terrain stays at no view on the plain format",
+    check("walkability overlay: closing a scene whose viewport shows the mode ends its count with no chunk rebuilt; its viewport closes with "
+          "it, so leaving the mode has no viewport to restore, and a second scene's terrain stays at no view on the plain format",
           (pushed.get("viewports") == 1) and (on[0] == 1) and (other_off[0] == 0) and (other_off[1] == 0)
           and (other_on == other_off) and (other_closed == other_off) and (other_popped == other_off)
           and (len(close_lines) == 1) and (" off in closing scene" in close_lines[0]) and ("no chunk rebuilt" in close_lines[0])
-          and (popped.get("restored") == 1) and (pop_lines == []),
+          and (popped.get("restored") == 0) and (popped.get("skipped") == 1) and (pop_lines == []),
           f"on {on}, other {other_off} / {other_on} / {other_closed} / {other_popped}, close lines {[line[-90:] for line in close_lines]}, "
           f"popped {popped}, pop lines {pop_lines[:2]}")
     editor.close(other)

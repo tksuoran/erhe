@@ -1378,7 +1378,8 @@ def run_lines(s, pieces):
     ground = next(n for n in (nodes.get("nodes") or nodes.get("items") or []) if n.get("name") == "Ground")
     s.e.call("set_item_property", {"scene_name": s.scene, "item_id": ground["id"], "property": "visible", "value": False})
     s.e.wait_idle()
-    # No gizmo beside the selection outline.
+    # No gizmo and no size handles of the kit piece beside the selection outline.
+    s.e.call("level_set_piece_handle_visualization", {"show": False})
     gizmo = s.e.call("set_gizmo_visibility", {})
     s.e.call("set_gizmo_visibility", {"translate": False, "rotate": False, "scale": False})
     height = 0.55 * pieces_by_name(s)[name]["world_aabb"]["max"][1]
@@ -1455,6 +1456,7 @@ def run_lines(s, pieces):
     s.set_wind(False)
     style(True, False)
     s.e.call("set_gizmo_visibility", {key: gizmo[key] for key in ("translate", "rotate", "scale") if key in gizmo})
+    s.e.call("level_set_piece_handle_visualization", {"show": True})
     s.e.call("set_item_property", {"scene_name": s.scene, "item_id": ground["id"], "property": "visible", "value": True})
     s.e.wait_idle()
     for png in pngs:

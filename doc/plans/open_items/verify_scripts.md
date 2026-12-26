@@ -19,6 +19,13 @@ Read first: `doc/testing.md`, `doc/plans/test_process_launches.md`.
   with an edited `config/editor`, and passes from a scratch directory;
   `Level_kits::find_layout_parent_refusal` still refuses. Which setting does it is
   not traced. The check prints the entry it found.
+- `foliage_wind_verify.py --only-picking` waits two frames for the ID readback,
+  too few on a loaded machine (up to 7 of 57 samples missed, 4 allowed; Metal).
+  Wait for the readback of the position instead.
+- `terrain_verify.py` on macOS: the uv captures after a save and a reopen differ
+  in 101 to 139 of 262144 pixels by at most 0.0036 (the saved hash is the same):
+  give the comparison a limit. The hot journal check makes no journal with the
+  SQLite 3.54.0 of Apple's Python, so it tests nothing there.
 - Injected clicks in a windowed editor: a click at the last injected position
   sends no pointer move (`mcp_server_ui.cpp`, the `m_pointer_known` test), so it
   misses its item after the real cursor moved or left the window.
