@@ -21,15 +21,16 @@ that ties them together live in `erhe::scene_renderer`.
   the mesh's vertex space and wind state. Asymmetric: callers seed the key with the
   scene-level axes (light counts, multiview view count, shader debug
   mode) and `derive` overlays the material + mesh axes on top.
-- **`Shader_variant_cache`** (`shader_variant_cache.{hpp,cpp}`):
-  `get(key, vertex_format)` returns a cached
-  `Reloadable_shader_stages*` or compiles, links, and inserts on
-  miss. Compile is synchronous; on link failure `get` returns
-  `nullptr` and the renderer falls back to its error shader. The render
-  phase and the previews of the prepare phase both call it: a mutex guards
-  the maps, a compile runs outside it, and of two compiles of one key the
-  first one stored is kept. Each
-  entry is registered with the `Shader_monitor` so edits to
+- **`Shader_variant_cache`** (`shader_variant_cache.{hpp,cpp}`,
+  `shader_variant_build.cpp`): `get(key, vertex_format)` returns the
+  `Reloadable_shader_stages*` a key draws with now ("Resolution paths").
+  On the default path, `specialized_only`, a miss compiles and links the
+  key's variant synchronously; on link failure `get` returns `nullptr`
+  and the renderer falls back to its error shader. The render phase and
+  the previews of the prepare phase both call it: a mutex guards the
+  maps, a compile runs outside it, and of two compiles of one key the
+  first one stored is kept. Each synchronously built variant is
+  registered with the `Shader_monitor` so edits to
   `standard.{vert,frag}` reload every active variant.
 - **`res/shaders/erhe_standard_variant.glsl`**: the GLSL contract that
   the variant cache emits as `#define`s. Declares
@@ -804,8 +805,8 @@ that draws `key`:
   the vertex format can supply it.
 
 With every axis compile-time the generic key differs from `key` in `GENERIC`
-alone. The renderers draw with specialized variants; `make_generic_key()` has
-no caller among them.
+alone. `Shader_variant_cache` builds the generic shaders on its generic paths
+("Resolution paths").
 
 ## Light array layout invariant
 
@@ -946,6 +947,122 @@ need `none` (`get_dropped()`), and chooses the start list, the first
 head of the start list; an entry queued after the choice waits for the
 next boundary. The containers keep their capacity, so a frame boundary
 allocates nothing.
+
+## Resolution paths
+
+`Shader_variant_path` selects how `Shader_variant_cache` resolves a key:
+
+| Path | A key draws with |
+|---|---|
+| `specialized_only` (the default) | its specialized variant, built synchronously at the first resolution |
+| `generic_then_specialized` | its generic shader (the stand-in) until its specialized variant, built in the background, is published |
+| `generic_only` | its generic shader |
+
+`set_path()` stores the path; the next `frame_boundary()` applies it. On
+every path, keys with `OVERDRAW` not off, with `FLAT_DRAW_COLOR` or with
+`VARIANT_SDF_RAYMARCH` resolve as under `specialized_only`: the first two
+measure the specialized variants, and the SDF raymarch renderer builds its
+own programs.
+
+The cache holds one entry per full key (`Shader_variant`) and one generic
+entry per generic key (`Shader_variant_generic`); neither is freed while the
+cache lives. An entry's state (`Shader_variant_state`) is `unbuilt`,
+`queued`, `building`, `built` (ready, waiting for a frame boundary),
+`published` (its draws use the specialized variant) or `failed`. The first
+resolution of a key on a generic path creates its entry, builds its generic
+shader synchronously when the generic entry is new, and on
+`generic_then_specialized` queues the entry ("Build queue"). A generic
+shader that fails to build stays a failed generic entry: its resolutions
+return null stages (the error shader) and one error line names the generic
+key.
+
+The entry points, each callable from any thread:
+
+- `get(key, vertex_format)`: for callers that resolve every frame. One map
+  lookup under the cache mutex; on a generic path it stamps the entry as
+  drawn in the current frame and queues an `unbuilt` entry again.
+- `acquire(key, vertex_format)` returns a `Shader_variant_resolution`
+  (`stages`, `variant`, `stand_in`) for a caller that caches it and counts a
+  holder; `release(variant)` gives the holder back.
+- `request(key, vertex_format, need)`: the need walk; resolves as `get()`
+  without the draw stamp and tags the entry `scene` or `library`.
+- `note_drawn(variant, frame_index)`: a draw of a cached stand-in in the
+  render phase; a store into the entry, without the lock.
+
+`frame_boundary(frame_index, pace)` runs on the main thread where no thread
+resolves or draws. With no pending path, nothing built, nothing queued and
+no drain to report it takes the mutex once and returns. Otherwise, in
+order: it applies a pending path; publishes `built` entries, at most
+`set_switch_limit()` per frame on `generic_then_specialized`, lowest need
+first and then in queueing order; chooses the start list and starts builds
+("Background builds"); and logs `Shader variants: queue drained, <n> built,
+<f> failed, <t> ms since the queue was last empty` when the queued,
+building and (on `generic_then_specialized`) built counts reach 0 after
+work was queued. After the mutex is released it calls each
+`IShader_variant_listener` (`add_listener()` / `remove_listener()`) with
+one `Shader_variant_change` per entry whose draw shader changed.
+
+Applying a path:
+
+- `generic_only`: the queued entries return to `unbuilt` and every
+  published entry returns to its stand-in (state `built`, the specialized
+  object kept); running builds end into `built`.
+- `generic_then_specialized`: kept `built` entries publish by the switch
+  limit, and `unbuilt` entries that have need are queued.
+- `specialized_only`: the queue empties, the running builds are awaited and
+  every `built` entry publishes. A remaining stand-in builds its
+  specialized variant synchronously at its next resolution.
+
+`get_counts()` returns `queued`, `building`, `built`, `published`,
+`failed`, the generic shader count and the count of entries drawing a
+stand-in; `get_state(variant)` the state of one entry.
+
+## Background builds
+
+The owner gives the cache an executor and a concurrency with
+`set_build_executor()`; without one, or on a device without worker
+contexts, nothing is queued and every entry of a generic path keeps its
+stand-in. At most `concurrency` build tasks run, spawned on the executor by
+`frame_boundary()` while the start list is not empty. A task takes the head
+of the start list under the mutex, builds outside it, and takes the next
+until the start list is empty, so a free slot does not wait for a frame
+boundary. With `set_pace_rule(Shader_variant_pace_rule::enabled)` (the
+default) a frame whose `pace` is `over_budget` chooses an empty start list:
+no build starts, running builds finish.
+
+A build of an entry, on a worker holding a `Scoped_worker_context`:
+
+1. reads the entry's source generation;
+2. builds the specialized shader stages (SPIR-V through `Spirv_cache`, then
+   the shader object) and logs `Shader_variant_cache miss: compiling new
+   specialized variant (key <hash>)`;
+3. creates, with `Base_render_pipeline::create_pipeline_like()`, the
+   pipeline of every pipeline use of its generic entry whose blending class
+   is its key's, so the first draw after the switch finds that object;
+4. under the mutex: with the generation unchanged it stores the stages and
+   sets `built`; with a changed generation it discards them (kept on the
+   retired list, since pipelines were made from their address) and queues
+   the entry again; a failed build sets `failed` and logs one warning with
+   `Shader_key::describe()`.
+
+The cache is an `IRender_pipeline_observer` of the device from the first
+frame boundary that applies a generic path. A pipeline created with the
+stages of a generic shader, or of a built specialized variant, records a
+pipeline use (`Shader_variant_pipeline_use`: the `Base_render_pipeline`,
+the create info without its stages, the blending class of the entry's key)
+on the generic entry, unique by the hash of those. A state first used after
+an entry was built creates its pipeline at the first draw, as under
+`specialized_only`. A destroyed `Base_render_pipeline` removes its uses,
+after a build that is creating a pipeline on it has finished. The create
+info's state pointers (color blend, vertex input, vertex format) refer to
+objects that outlive the pipeline, as for the pipeline's own variants.
+
+`stop_builds()` empties the queue, waits for the running tasks and starts
+no build after; the destructor calls it. `wait_for_builds()` waits for the
+running tasks and keeps the queue.
+
+A specialized variant built in the background is not registered with the
+`Shader_monitor`; generic shaders are, like synchronously built variants.
 
 ## Hot reload + invalidation
 

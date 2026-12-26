@@ -83,11 +83,13 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe_scene_renderer`: `add_shader_stages_build()` / `add_compute_pipeline_build()` add the build of one program (and its compute pipeline) to a `Parallel_batch` (`erhe_scene_renderer/startup_builds.hpp`).
 
 - `erhe_scene_renderer`: the shader axis table (`Shader_axis_class`, `Shader_axis_table`, `c_shader_axis_table`, `make_shader_axis_table()`), `make_generic_key()`, `pack_primitive_axes()` / `pack_environment_axes()` and their `unpack_*` inverses (`erhe_scene_renderer/shader_key.hpp`); the bool axis `Shader_bool::GENERIC`.
+- `erhe_scene_renderer`: `Shader_variant_cache` resolves on three paths (`Shader_variant_path`, `set_path()`, `get_path()`): `specialized_only` (the default), `generic_then_specialized` and `generic_only`; `acquire()` / `release()`, `request()` and `note_drawn()` beside `get()`; `frame_boundary()` publishes built variants and starts background builds on the executor of `set_build_executor()` (`set_switch_limit()`, `set_pace_rule()`, `Shader_variant_pace`); `stop_builds()`, `wait_for_builds()`; `IShader_variant_listener` with `add_listener()` / `remove_listener()`; `get_counts()` (`Shader_variant_counts`) and `get_state()` (`Shader_variant_state`).
 
 ### Changed
 
 - `erhe_scene_renderer`: the `ERHE_SHADER_BOOL` / `ERHE_SHADER_INT` entries are `X(NAME, CLASS)` / `X(NAME, CLASS, VALUE_COUNT)`, and `Shader_key::get_defines()` also emits the `ERHE_HAS_` / `ERHE_IS_` / `ERHE_VALUE_` forms of every axis.
 - `erhe_scene_renderer`: the constructors of `Gpu_cull_classifier`, `Overdraw_counter` and `Light_cluster_gpu_binner` take an `erhe::task::Parallel_batch&`; their programs and compute pipelines build in it, and the object is usable after the batch's run. `erhe_scene_renderer` links `erhe::task` publicly.
+- `erhe_scene_renderer`: `Shader_variant_cache` is an `erhe::graphics::IRender_pipeline_observer`, and its miss line reads `Shader_variant_cache miss: compiling new specialized variant` or `... new generic variant`.
 
 ### Changed
 

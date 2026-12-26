@@ -1,0 +1,196 @@
+// The builds of Shader_variant_cache: shader stages and the pipelines of a specialized variant
+// (doc/erhe/shader_variants.md "Background builds").
+
+#include "erhe_scene_renderer/shader_variant_cache.hpp"
+
+#include "erhe_scene_renderer/program_interface.hpp"
+#include "erhe_scene_renderer/scene_renderer_log.hpp"
+
+#include "erhe_graphics/device.hpp"
+#include "erhe_graphics/scoped_worker_context.hpp"
+#include "erhe_graphics/shader_stages.hpp"
+#include "erhe_profile/profile.hpp"
+#include "erhe_task/task.hpp"
+#include "erhe_verify/verify.hpp"
+
+#include <algorithm>
+#include <chrono>
+
+namespace erhe::scene_renderer {
+
+auto Shader_variant_cache::make_create_info(
+    const Shader_key&                      key,
+    const erhe::dataformat::Vertex_format* vertex_format
+) const -> erhe::graphics::Shader_stages_create_info
+{
+    erhe::graphics::Shader_stages_create_info create_info{
+        .name             = "standard",
+        .defines          = key.get_defines(),
+        .define_constants = key.get_define_constants(),
+        .vertex_format    = vertex_format,
+        .view_count       = key.get(Shader_int::SHADER_MULTIVIEW_COUNT)
+    };
+    if (key.get(Shader_bool::VARIANT_SHADOW_TINT)) {
+        const bool after_map = key.get(Shader_bool::VARIANT_SHADOW_DISTANCE) || key.get(Shader_bool::VARIANT_SHADOW_CUBE);
+        create_info.fragment_outputs = after_map
+            ? &m_program_interface.shadow_tint_after_map_fragment_outputs
+            : &m_program_interface.shadow_tint_fragment_outputs;
+    }
+    return create_info;
+}
+
+auto Shader_variant_cache::build_stages(
+    const Shader_key&                      key,
+    const erhe::dataformat::Vertex_format* vertex_format
+) -> Built_stages
+{
+    erhe::graphics::Shader_stages_prototype prototype = m_program_interface.make_prototype(make_create_info(key, vertex_format));
+    {
+        ERHE_PROFILE_SCOPE("compile_shaders");
+        prototype.compile_shaders();
+    }
+    bool linked = false;
+    {
+        ERHE_PROFILE_SCOPE("link_program");
+        linked = prototype.link_program();
+    }
+    if (!linked) {
+        return {};
+    }
+
+    // Taken before the prototype is consumed: the shader monitor watches these files, and would otherwise read every
+    // source again to find them. Each stage lists the includes it shares with the other stages.
+    Built_stages built;
+    built.dependency_paths = prototype.get_dependency_paths();
+    std::sort(built.dependency_paths.begin(), built.dependency_paths.end());
+    built.dependency_paths.erase(std::unique(built.dependency_paths.begin(), built.dependency_paths.end()), built.dependency_paths.end());
+    {
+        ERHE_PROFILE_SCOPE("make Reloadable_shader_stages");
+        built.stages = std::make_unique<erhe::graphics::Reloadable_shader_stages>(m_graphics_device, std::move(prototype));
+    }
+    if (!built.stages->shader_stages.is_valid()) {
+        built.stages.reset();
+    }
+    return built;
+}
+
+// Background worker: builds the entries of the start list until it is empty.
+void Shader_variant_cache::run_build_task()
+{
+    ERHE_PROFILE_FUNCTION();
+    std::vector<Shader_variant_pipeline_use> uses;
+    for (;;) {
+        Shader_variant* variant    = nullptr;
+        uint64_t        generation = 0;
+        uses.clear();
+        {
+            const std::lock_guard<std::mutex> lock{m_mutex};
+            Shader_variant_queue_entry* const entry = m_stopped ? nullptr : m_queue.take();
+            if (entry == nullptr) {
+                break;
+            }
+            variant = static_cast<Shader_variant*>(entry);
+            set_state_locked(*variant, Shader_variant_state::building);
+            generation = variant->source_generation;
+            const erhe::primitive::Blending_class blending_class = variant->key.get_blending_class();
+            for (const Shader_variant_pipeline_use& use : variant->generic->uses) {
+                if (use.blending_class == blending_class) {
+                    uses.push_back(use);
+                    m_bases_in_build.push_back(use.base);
+                }
+            }
+        }
+        build_variant(*variant, generation, uses);
+    }
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        ERHE_VERIFY(m_running_task_count > 0);
+        --m_running_task_count;
+    }
+    m_tasks_changed.notify_all();
+}
+
+// Background worker, outside the mutex; the entry's key, vertex format and generic entry do not change.
+void Shader_variant_cache::build_variant(
+    Shader_variant&                           variant,
+    const uint64_t                            source_generation,
+    std::vector<Shader_variant_pipeline_use>& uses
+)
+{
+    ERHE_PROFILE_FUNCTION();
+    const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
+    log_startup->info("Shader_variant_cache miss: compiling new specialized variant (key {:016x})", variant.key.get_hash());
+    if (log_startup->should_log(spdlog::level::trace)) {
+        log_startup->trace("Shader_variant_cache miss key:\n{}", variant.key.describe());
+    }
+
+    const auto release_base = [this](erhe::graphics::Base_render_pipeline* const base) {
+        {
+            const std::lock_guard<std::mutex> lock{m_mutex};
+            const auto it = std::find(m_bases_in_build.begin(), m_bases_in_build.end(), base);
+            ERHE_VERIFY(it != m_bases_in_build.end());
+            m_bases_in_build.erase(it);
+        }
+        m_tasks_changed.notify_all();
+    };
+
+    Built_stages built;
+    std::size_t  released_count = 0;
+    const std::optional<std::string> exception = erhe::task::run_caught(
+        [this, &variant, &uses, &built, &released_count, &release_base]() {
+            const erhe::graphics::Scoped_worker_context worker_context{m_graphics_device};
+            built = build_stages(variant.key, variant.vertex_format);
+            // The pipelines the first draw after the switch finds (doc/erhe/shader_variants.md "Background builds").
+            for (const Shader_variant_pipeline_use& use : uses) {
+                if (built.stages) {
+                    static_cast<void>(use.base->create_pipeline_like(use.create_info, &built.stages->shader_stages));
+                }
+                release_base(use.base);
+                ++released_count;
+            }
+        }
+    );
+    for (std::size_t i = released_count, end = uses.size(); i < end; ++i) {
+        release_base(uses[i].base);
+    }
+    const std::chrono::steady_clock::duration elapsed = std::chrono::steady_clock::now() - start_time;
+
+    bool failed = false;
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        if (variant.source_generation != source_generation) {
+            // A source changed during the build: discarded, queued again.
+            if (built.stages) {
+                m_retired.push_back(std::move(built.stages));
+            }
+            set_state_locked(variant, Shader_variant_state::unbuilt);
+            queue_locked(variant);
+        } else if (!built.stages || exception.has_value()) {
+            if (built.stages) {
+                m_retired.push_back(std::move(built.stages)); // its pipelines may exist
+            }
+            set_state_locked(variant, Shader_variant_state::failed);
+            ++m_drain_failed;
+            failed = true;
+        } else {
+            if (variant.specialized) {
+                m_stages_owners.erase(&variant.specialized->shader_stages);
+                m_retired.push_back(std::move(variant.specialized));
+            }
+            variant.specialized = std::move(built.stages);
+            variant.build_ms    = std::chrono::duration<float, std::milli>(elapsed).count();
+            m_stages_owners.insert_or_assign(
+                &variant.specialized->shader_stages,
+                Stages_owner{.generic = variant.generic, .blending_class = variant.key.get_blending_class()}
+            );
+            set_state_locked(variant, Shader_variant_state::built);
+            m_built.push_back(&variant);
+            ++m_drain_built;
+        }
+    }
+    if (failed) {
+        log_startup->warn("Shader_variant_cache: specialized variant failed to build; its draws keep the generic shader:\n{}", variant.key.describe());
+    }
+}
+
+} // namespace erhe::scene_renderer
