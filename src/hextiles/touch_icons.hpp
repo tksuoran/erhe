@@ -24,4 +24,7 @@ constexpr const char* c_barley          = "\xf3\xb0\x81\xb3";
 constexpr const char* c_castle          = "\xf3\xb0\x84\x9a";
 constexpr const char* c_bridge          = "\xf3\xb0\x98\x98";
 
+constexpr const char* c_pencil          = "\xf3\xb0\x8f\xab";
+constexpr const char* c_close           = "\xf3\xb0\x85\x96";
+
 } // namespace hextiles::touch_icons

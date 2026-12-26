@@ -20,11 +20,26 @@ constexpr int image_scale = 2;
 
 }
 
+auto get_product_state(const Player_view& view, const Tiles& tiles, const Unit& city, const unit_t type) -> Product_state
+{
+    Product_state state{.type = type, .kept = get_kept_progress(tiles, city, type)};
+    if (type == Unit_none) {
+        return state;
+    }
+    const Unit_type& unit_type = tiles.get_unit_type(type);
+    state.tech_level = unit_type.tech_level;
+    state.time       = get_production_time(tiles, view.known_terrain.terrain, city, type, view.parameters.production_factor);
+    if (!can_be_produced_at(tiles, view.known_terrain.terrain, unit_type, city.location)) {
+        state.block = Product_block::no_way_out;
+    } else if (unit_type.tech_level > get_usable_technology(view.technology, view.parameters.technology_factor)) {
+        state.block = Product_block::technology;
+    }
+    return state;
+}
+
 void product_list(Player_control& control, const Player_view& view, const Tiles& tiles, Tile_renderer& tile_renderer, const Unit& city)
 {
-    const int  factor     = view.parameters.production_factor;
-    const int  technology = get_usable_technology(view.technology, view.parameters.technology_factor);
-    const bool is_idle    = city.production == Unit_none;
+    const bool is_idle = city.production == Unit_none;
     if (row_selectable("None", is_idle)) {
         control.set_production(city.id, Unit_none);
     }
@@ -39,8 +54,8 @@ void product_list(Player_control& control, const Player_view& view, const Tiles&
         if (!can_be_produced(unit_type)) {
             continue;
         }
-        const bool has_way_out  = can_be_produced_at(tiles, view.known_terrain.terrain, unit_type, city.location);
-        const bool is_available = has_way_out && (unit_type.tech_level <= technology);
+        const Product_state state        = get_product_state(view, tiles, city, type);
+        const bool          is_available = state.block == Product_block::none;
         ImGui::PushID(type);
         begin_row_image(Tile_renderer::get_image_size(image_scale).y);
         tile_renderer.unit_image(tile_renderer.get_single_unit_tile(city.player, type), image_scale);
@@ -52,14 +67,14 @@ void product_list(Player_control& control, const Player_view& view, const Tiles&
         ImGui::EndDisabled();
         same_line_at(scaled(180.0f));
         if (is_available) {
-            const int kept = get_kept_progress(tiles, city, type);
-            const int time = get_production_time(tiles, view.known_terrain.terrain, city, type, factor);
+            const int kept = state.kept;
+            const int time = state.time;
             if (kept == city.production_progress) {
                 ImGui::TextDisabled("%d turn%s", time, (time == 1) ? "" : "s");
             } else {
                 ImGui::TextDisabled("%d turn%s, keeps %d of %d", time, (time == 1) ? "" : "s", kept, city.production_progress);
             }
-        } else if (!has_way_out) {
+        } else if (state.block == Product_block::no_way_out) {
             ImGui::TextDisabled("no way out of the city");
         } else {
             ImGui::TextDisabled("technology %d", unit_type.tech_level);

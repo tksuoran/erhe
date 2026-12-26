@@ -1,5 +1,7 @@
 #pragma once
 
+#include "types.hpp"
+
 namespace hextiles {
 
 class Player_control;
@@ -7,6 +9,26 @@ class Player_view;
 class Tile_renderer;
 class Tiles;
 class Unit;
+
+// Why a city can not make a type now
+enum class Product_block : unsigned int {
+    none = 0,
+    no_way_out,
+    technology
+};
+
+// Of one type in one city; Unit_none is to make nothing
+class Product_state
+{
+public:
+    unit_t        type      {0};
+    Product_block block     {Product_block::none};
+    int           tech_level{0};
+    int           time      {0}; // turns of the whole production
+    int           kept      {0}; // progress that stays when the city changes to it
+};
+
+[[nodiscard]] auto get_product_state(const Player_view& view, const Tiles& tiles, const Unit& city, unit_t type) -> Product_state;
 
 // The products as rows, for the list of the combo and the touch interface; the caller disables them outside of the own turn
 void product_list(Player_control& control, const Player_view& view, const Tiles& tiles, Tile_renderer& tile_renderer, const Unit& city);

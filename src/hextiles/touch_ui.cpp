@@ -223,6 +223,18 @@ auto get_hexagon_text_place(const Touch_place& place) -> Touch_place
     return inner;
 }
 
+auto get_hexagon_line_place(const Touch_place& place, const float center_share, const float height_share) -> Touch_place
+{
+    const ImVec2 size     = place.get_size();
+    const float  offset   = std::abs(center_share - 0.5f) + (0.35f * height_share);
+    const float  inset    = (2.0f * offset * get_hexagon_point_width(to_vec2(size))) + dp(3.0f);
+    const float  center_y = place.min.y + (center_share * size.y);
+    Touch_place  line     = place;
+    line.min = ImVec2{place.min.x + inset, center_y - (0.5f * height_share * size.y)};
+    line.max = ImVec2{place.max.x - inset, center_y + (0.5f * height_share * size.y)};
+    return line;
+}
+
 auto hexagon_button(const char* const label, const Touch_place& place, const Button_colors& colors, const Button_colors& held_colors, const char* const text) -> bool
 {
     const Hexagon_state  state = hexagon_item(label, place);

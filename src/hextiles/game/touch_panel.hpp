@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/unit_card.hpp"
 #include "coordinate.hpp"
 #include "order_aim.hpp"
 #include "types.hpp"
@@ -14,16 +15,19 @@ namespace erhe::imgui { class Imgui_windows; }
 
 namespace hextiles {
 
+class City_view;
 class Dp_rectangle;
 class Game;
 class Game_window;
 class Player_view;
+enum class Search_direction : unsigned int;
+class Touch_place;
+class Product_state;
 class Reports_window;
 class Selection_window;
 class Tile_renderer;
 class Touch_layout;
 class Touch_ui;
-class Unit_card;
 
 enum class Button_look : unsigned int;
 
@@ -43,6 +47,38 @@ public:
     Unit_command command        {Unit_command::none};
     const char*  reason         {nullptr}; // why it is not possible now; nullptr when it is
     int          turns          {0};       // of a building; 0 is at once
+};
+
+// A change of the product of a city that loses progress and waits for its second tap
+class Product_question
+{
+public:
+    unit_id_t       city    {no_unit_id}; // no_unit_id: none waits
+    unit_t          type    {0};
+    unit_t          from    {0};
+    int             progress{0};
+    int             turn    {0};
+    Unit_card::Text title   {};
+    Unit_card::Text detail  {};
+    Unit_card::Text hint    {};
+};
+
+// What stands in the notice over Prev and Next
+class Notice
+{
+public:
+    const char*   title     {""}; // empty: no notice
+    const char*   detail    {""};
+    const char*   hint      {""};
+    const char*   extra     {""};
+    const ImVec4* title_color{nullptr};
+    const ImVec4* border    {nullptr};
+    bool          has_cancel{false};
+};
+
+enum class Notice_press : unsigned int {
+    none = 0,
+    cancel
 };
 
 // The side panel of a game in touch mode. Each region has a function of its own (doc/hextiles.md "Touch interface").
@@ -71,12 +107,15 @@ public:
     void show_selection (); // the player has pointed at a hex
     void end_turn       (); // as the Game window does: the question about idle cities belongs to this window
     void on_change      (); // of the view or the selection: the Unit and the City tab follow it, the others stay
+    void cancel_waiting (); // the change of a product that waits for its second tap
 
     [[nodiscard]] auto get_tab       () const -> Touch_tab;
     [[nodiscard]] auto get_directions() const -> const std::array<Direction_state, direction_count>&; // of the last change
     [[nodiscard]] auto get_commands  () const -> const std::array<Command_state, touch_command_count>&;
     [[nodiscard]] auto get_card      () const -> const Unit_card&;
-    [[nodiscard]] auto get_notice    () const -> const char*; // the first line of the notice of the Unit tab, or empty
+    [[nodiscard]] auto get_notice    () const -> const char*; // the first line of the notice of the Unit or the City tab, or empty
+    [[nodiscard]] auto get_city_view () const -> const City_view&;
+    [[nodiscard]] auto get_product_question() const -> const Product_question&;
 
 private:
     void tabs_imgui      (const Touch_layout& layout);
@@ -85,13 +124,23 @@ private:
     void directions_imgui(const Touch_layout& layout);
     void unit_image_imgui(const Dp_rectangle& region);
     void commands_imgui  (const Touch_layout& layout);
-    void city_info_imgui (const Dp_rectangle& region);
-    void products_imgui  (const Dp_rectangle& region);
+    // In touch_city.cpp
+    void city_info_imgui  (const Dp_rectangle& region);
+    void city_content_imgui(const City_view& city);
+    void production_imgui (const City_view& city);
+    void products_imgui   (const Dp_rectangle& region);
+    void product_button   (const Touch_place& place, const Product_state& state);
+    void tap_product      (const Product_state& state);
+    void select_city      (Search_direction direction);
+    void open_rename      ();
+    void rename_imgui     ();
     void reports_imgui   (const Dp_rectangle& region);
     void game_imgui      (const Dp_rectangle& region);
 
-    // Above Prev and Next: the order that waits, or why something did not happen. Returns its height in dp, 0 without one.
-    [[nodiscard]] auto notice_imgui(const Dp_rectangle& region) -> float;
+    // Above Prev and Next: what waits, or why something did not happen. Returns its height in dp, 0 without one.
+    [[nodiscard]] auto notice_imgui(const Dp_rectangle& region, const Notice& notice, Notice_press& out_press) -> float;
+    [[nodiscard]] auto unit_notice_imgui(const Dp_rectangle& region) -> float;
+    [[nodiscard]] auto city_notice_imgui(const Dp_rectangle& region) -> float;
     void direction_button(const Dp_rectangle& region, direction_t direction);
     void command_button  (const Dp_rectangle& region, const Command_state& state);
     void give_command    (Unit_command command);
@@ -110,6 +159,10 @@ private:
     unit_id_t         m_shown_unit{no_unit_id};
     bool              m_is_direction_hovered{false}; // in this frame
     bool              m_ends_turn{false}; // in the next frame of this window
+    Product_question  m_product_question;
+    std::array<char, max_name_length + 1> m_city_name{}; // of the city that is renamed
+    unit_id_t         m_renamed_city {no_unit_id};
+    bool              m_opens_rename {false};
 
     // Made by on_change()
     std::array<Direction_state, direction_count> m_directions;

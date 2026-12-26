@@ -57,6 +57,7 @@ erhe_target_sources_grouped(
     hextiles_settings.cpp
     hextiles_settings.hpp
     game/cities_window.cpp
+    game/city_view.hpp
     game/cities_window.hpp
     game/game.cpp
     game/game.hpp
@@ -86,6 +87,7 @@ erhe_target_sources_grouped(
     game/selection_window.hpp
     game/sound_player.cpp
     game/sound_player.hpp
+    game/touch_city.cpp
     game/touch_panel.cpp
     game/touch_panel.hpp
     game/ui_style.cpp

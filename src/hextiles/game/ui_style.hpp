@@ -49,7 +49,11 @@ void table_headers_row();
 [[nodiscard]] auto get_table_flags(ImGuiTableFlags desktop_flags) -> ImGuiTableFlags; // no finger moves or resizes a column
 
 // A question in the middle of the screen, a modal popup. Call end_question() only when it is true.
-[[nodiscard]] auto begin_question(const char* title) -> bool;
+enum class Question_place : unsigned int {
+    middle = 0,
+    upper // in touch mode at the top, clear of an on-screen keyboard
+};
+[[nodiscard]] auto begin_question(const char* title, Question_place place = Question_place::middle) -> bool;
 void end_question();
 [[nodiscard]] auto question_button(const char* label) -> bool;
 void same_line_for_question_button(const char* label);

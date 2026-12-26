@@ -2,6 +2,7 @@
 
 #include "game/game.hpp"
 #include "game/game_window.hpp"
+#include "game/city_view.hpp"
 #include "game/reports_window.hpp"
 #include "game/selection_window.hpp"
 #include "game/ui_style.hpp"
@@ -84,19 +85,6 @@ public:
 [[nodiscard]] auto get_group(const Unit_command command) -> Key_group
 {
     return (get_building(command) != Building::none) ? Key_group::engineers : Key_group::orders;
-}
-
-// A line of text around the height, with the width that the hexagon has there
-[[nodiscard]] auto get_text_line(const Touch_place& hexagon, const float center_share, const float height_share) -> Touch_place
-{
-    const ImVec2 size     = hexagon.get_size();
-    const float  offset   = std::abs(center_share - 0.5f) + (0.35f * height_share);
-    const float  inset    = (2.0f * offset * get_hexagon_point_width(glm::vec2{size.x, size.y})) + dp(3.0f);
-    const float  center_y = hexagon.min.y + (center_share * size.y);
-    Touch_place  line     = hexagon;
-    line.min = ImVec2{hexagon.min.x + inset, center_y - (0.5f * height_share * size.y)};
-    line.max = ImVec2{hexagon.max.x - inset, center_y + (0.5f * height_share * size.y)};
-    return line;
 }
 
 // What an armed order waits for
@@ -186,6 +174,9 @@ void Touch_panel::start()
 {
     m_tab        = Touch_tab::unit;
     m_shown_unit = no_unit_id;
+    m_renamed_city = no_unit_id;
+    m_opens_rename = false;
+    cancel_waiting();
     update_orders();
     show_window();
 }
@@ -195,6 +186,7 @@ void Touch_panel::show_tab(const Touch_tab tab)
     if (tab != m_tab) {
         m_tab = tab;
         m_game.get_control().cancel_aim();
+        cancel_waiting();
     }
 }
 
@@ -206,6 +198,17 @@ void Touch_panel::show_selection()
 void Touch_panel::on_change()
 {
     update_orders();
+    // A question stays while what it says stays
+    const Player_view* const view = m_game.get_view_source().get_view();
+    if (m_product_question.city != no_unit_id) {
+        const Unit* const city = (view != nullptr) ? view->find_own_unit(m_product_question.city) : nullptr;
+        if (
+            (city == nullptr) || (get_city_view().city != city->id) || (city->production != m_product_question.from) ||
+            (city->production_progress != m_product_question.progress) || (view->turn != m_product_question.turn)
+        ) {
+            cancel_waiting();
+        }
+    }
     const Unit* const unit    = m_game.get_view_source().get_selected_unit();
     const unit_id_t   unit_id = (unit != nullptr) ? unit->id : no_unit_id;
     if (unit_id == m_shown_unit) {
@@ -318,6 +321,9 @@ auto Touch_panel::get_notice() const -> const char*
 {
     const Player_control&      control = m_game.get_control();
     const Order_preview* const preview = control.get_preview();
+    if (m_tab == Touch_tab::city) {
+        return (m_product_question.city != no_unit_id) ? m_product_question.title.data() : control.get_message().c_str();
+    }
     if (m_tab != Touch_tab::unit) {
         return "";
     }
@@ -381,6 +387,7 @@ void Touch_panel::imgui()
     m_selection_window.questions_imgui();
     m_game_window     .questions_imgui();
     m_game_window     .map_notices_imgui(layout.map);
+    rename_imgui();
 }
 
 void Touch_panel::tabs_imgui(const Touch_layout& layout)
@@ -393,43 +400,59 @@ void Touch_panel::tabs_imgui(const Touch_layout& layout)
     }
 }
 
-auto Touch_panel::notice_imgui(const Dp_rectangle& region) -> float
+auto Touch_panel::unit_notice_imgui(const Dp_rectangle& region) -> float
 {
-    constexpr float cancel_width = 100.0f;
-
     Player_control&            control   = m_game.get_control();
     const Order_aim&           aim       = control.get_aim();
     const Order_preview* const preview   = control.get_preview();
     const bool                 is_armed  = (aim.mode != Order_mode::none) && (aim.mode != Order_mode::attack);
     const bool                 is_good   = (preview == nullptr) || preview->is_possible;
     const std::string&         message   = control.get_message();
-    const char* const          title     = (aim.mode == Order_mode::none) ? message.c_str() : ((preview != nullptr) ? preview->title.c_str() : get_target_text(aim.mode));
-    const char* const          detail    = (preview != nullptr) ? preview->detail.c_str() : "";
-    const char* const          hint      = (preview == nullptr) ? "" : (is_good ? get_second_tap_text(aim.mode) : "Tap another hex");
-    const char* const          extra     = (aim.mode == Order_mode::none) ? "" : message.c_str(); // of another unit on its way
+    const Notice notice{
+        .title       = (aim.mode == Order_mode::none) ? message.c_str() : ((preview != nullptr) ? preview->title.c_str() : get_target_text(aim.mode)),
+        .detail      = (preview != nullptr) ? preview->detail.c_str() : "",
+        .hint        = (preview == nullptr) ? "" : (is_good ? get_second_tap_text(aim.mode) : "Tap another hex"),
+        .extra       = (aim.mode == Order_mode::none) ? "" : message.c_str(), // of another unit on its way
+        .title_color = ((aim.mode == Order_mode::none) || !is_good) ? &warning_color : &get_text_color(),
+        .border      = (aim.mode == Order_mode::attack) ? &attack_colors.border : (is_armed ? &waiting_color : nullptr),
+        .has_cancel  = is_armed
+    };
+    Notice_press press  = Notice_press::none;
+    const float  height = notice_imgui(region, notice, press);
+    if (press == Notice_press::cancel) {
+        control.cancel_aim();
+    }
+    return height;
+}
+
+auto Touch_panel::notice_imgui(const Dp_rectangle& region, const Notice& notice, Notice_press& out_press) -> float
+{
+    constexpr float cancel_width = 100.0f;
+
+    const bool        has_cancel = notice.has_cancel;
+    const char* const title      = notice.title;
     if (title[0] == '\0') {
         return 0.0f;
     }
-    const ImVec4& title_color = ((aim.mode == Order_mode::none) || !is_good) ? warning_color : get_text_color();
     const ImVec4& dim_color   = ImGui::GetStyle().Colors[ImGuiCol_TextDisabled];
-    const std::array<std::pair<const char*, const ImVec4*>, 4> lines{{{title, &title_color}, {detail, &dim_color}, {hint, &get_text_color()}, {extra, &warning_color}}};
+    const std::array<std::pair<const char*, const ImVec4*>, 4> lines{{{title, notice.title_color}, {notice.detail, &dim_color}, {notice.hint, &get_text_color()}, {notice.extra, &warning_color}}};
 
     // As high as its texts, up to the region, where it scrolls
     const float padding    = dp(10.0f);
     const float gap        = dp(4.0f);
     const float width      = dp(region.size.x);
-    const float text_width = width - (2.0f * padding) - ImGui::GetStyle().ScrollbarSize - (is_armed ? (dp(cancel_width) + gap) : 0.0f);
+    const float text_width = width - (2.0f * padding) - ImGui::GetStyle().ScrollbarSize - (has_cancel ? (dp(cancel_width) + gap) : 0.0f);
     float       height     = -gap;
     for (const std::pair<const char*, const ImVec4*>& line : lines) {
         height += (line.first[0] != '\0') ? (ImGui::CalcTextSize(line.first, nullptr, false, text_width).y + gap) : 0.0f;
     }
-    height = std::max(height + (2.0f * padding), get_touch_item_size() + (is_armed ? (2.0f * padding) : 0.0f));
+    height = std::max(height + (2.0f * padding), get_touch_item_size() + (has_cancel ? (2.0f * padding) : 0.0f));
     const float height_dp = std::min(std::ceil(height / get_pixels_per_dp()) + 1.0f, region.size.y);
 
     const Touch_place place{Dp_rectangle{.position = {region.position.x, region.bottom() - height_dp}, .size = {region.size.x, height_dp}}};
     ImGui::SetCursorScreenPos(place.min);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, notice_color);
-    ImGui::PushStyleColor(ImGuiCol_Border, (aim.mode == Order_mode::attack) ? attack_colors.border : (is_armed ? waiting_color : ImGui::GetStyle().Colors[ImGuiCol_Border]));
+    ImGui::PushStyleColor(ImGuiCol_Border, (notice.border != nullptr) ? *notice.border : ImGui::GetStyle().Colors[ImGuiCol_Border]);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{padding, padding});
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, dp(8.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, dp(1.5f));
@@ -440,7 +463,7 @@ auto Touch_panel::notice_imgui(const Dp_rectangle& region) -> float
     bool is_canceled = false;
     if (is_shown) {
         const ImVec2 corner = ImGui::GetCursorPos();
-        if (is_armed) {
+        if (has_cancel) {
             Touch_place  cancel_place = place;
             const ImVec2 screen       = ImGui::GetCursorScreenPos();
             cancel_place.min = ImVec2{screen.x + text_width + gap, screen.y};
@@ -462,7 +485,7 @@ auto Touch_panel::notice_imgui(const Dp_rectangle& region) -> float
     }
     ImGui::EndChild();
     if (is_canceled) {
-        control.cancel_aim();
+        out_press = Notice_press::cancel;
     }
     return height_dp;
 }
@@ -473,7 +496,7 @@ void Touch_panel::unit_info_imgui(const Dp_rectangle& whole_region)
     constexpr float least_info_height = 48.0f;
 
     Dp_rectangle region        = whole_region;
-    const float  notice_height = notice_imgui(whole_region);
+    const float  notice_height = unit_notice_imgui(whole_region);
     if (notice_height > 0.0f) {
         region.size.y -= notice_height + notice_gap;
         if (region.size.y < least_info_height) {
@@ -521,6 +544,18 @@ void Touch_panel::next_unit_imgui(const Touch_layout& layout)
         m_game.get_control().cancel_aim(); // also when no other unit can act
         m_game.get_control().select_next(direction);
     };
+    if (m_tab == Touch_tab::city) {
+        const City_view& city = get_city_view();
+        ImGui::BeginDisabled(m_game.get_recap().is_holding() || !city.has_own_cities);
+        if (button("Prev", layout.previous, Side::left,  true, [](const ImVec2 center, const ImVec4& color) -> void { draw_arrow(center, dp(symbol_size), -90.0f, color); })) {
+            select_city(Search_direction::previous);
+        }
+        if (button("Next", layout.next,     Side::right, true, [](const ImVec2 center, const ImVec4& color) -> void { draw_arrow(center, dp(symbol_size),  90.0f, color); })) {
+            select_city(Search_direction::next);
+        }
+        ImGui::EndDisabled();
+        return;
+    }
     const bool is_own_turn = m_game.get_control().is_own_turn();
     ImGui::BeginDisabled(!is_own_turn);
     if (button("Prev", layout.previous, Side::left,  true, [](const ImVec2 center, const ImVec4& color) -> void { draw_arrow(center, dp(symbol_size), -90.0f, color); })) {
@@ -612,7 +647,7 @@ void Touch_panel::direction_button(const Dp_rectangle& region, const direction_t
         } else {
             draw_arrow(ImVec2{center.x, symbol_y}, symbol_size, degrees, colors.symbol);
         }
-        fitted_text(get_text_line(place, 0.70f, 0.30f), 15.0f, ImVec2{0.5f, 0.5f}, colors.text, caption);
+        fitted_text(get_hexagon_line_place(place, 0.70f, 0.30f), 15.0f, ImVec2{0.5f, 0.5f}, colors.text, caption);
     }
     if (item.is_pressed) {
         m_game.tap_direction(direction);
@@ -668,11 +703,11 @@ void Touch_panel::command_button(const Dp_rectangle& region, const Command_state
     if (icon_font != nullptr) {
         draw_icon(icon_font, ImVec2{place.get_center().x, place.min.y + ((has_turns ? 0.24f : 0.32f) * height)}, (has_turns ? 0.32f : 0.38f) * height, colors.symbol, icon);
     }
-    fitted_text(get_text_line(place, has_turns ? 0.53f : 0.67f, 0.26f), 14.0f, ImVec2{0.5f, 0.5f}, colors.text, text);
+    fitted_text(get_hexagon_line_place(place, has_turns ? 0.53f : 0.67f, 0.26f), 14.0f, ImVec2{0.5f, 0.5f}, colors.text, text);
     if (has_turns) {
         std::array<char, 16> turns;
         *fmt::format_to_n(turns.data(), turns.size() - 1, "{} turn{}", state.turns, (state.turns == 1) ? "" : "s").out = '\0';
-        fitted_text(get_text_line(place, 0.78f, 0.22f), 12.0f, ImVec2{0.5f, 0.5f}, colors.text, turns.data());
+        fitted_text(get_hexagon_line_place(place, 0.78f, 0.22f), 12.0f, ImVec2{0.5f, 0.5f}, colors.text, turns.data());
     }
     if (!item.is_pressed) {
         return;
@@ -720,26 +755,6 @@ void Touch_panel::load_command()
             }
         }
     );
-}
-
-void Touch_panel::city_info_imgui(const Dp_rectangle& region)
-{
-    if (begin_region("##city_info", region)) {
-        const Player_control& control = m_game.get_control();
-        if (!control.get_message().empty()) {
-            ImGui::TextColored(warning_color, "%s", control.get_message().c_str());
-        }
-        m_selection_window.city_info_imgui();
-    }
-    end_region();
-}
-
-void Touch_panel::products_imgui(const Dp_rectangle& region)
-{
-    if (begin_region("##products", region)) {
-        m_selection_window.products_imgui();
-    }
-    end_region();
 }
 
 void Touch_panel::reports_imgui(const Dp_rectangle& region)

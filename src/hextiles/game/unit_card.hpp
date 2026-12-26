@@ -44,7 +44,7 @@ public:
 [[nodiscard]] auto get_health_text_color(int value, int max_value) -> ImVec4; // from red over yellow to green, as the bars on the map
 
 // Over the whole width; a text that is too long for its line gets smaller
-void unit_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card);
+void unit_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card, float room_dp = 0.0f); // free at the right end
 
 // 52 dp high, with an image, the name and a second line. True when it is tapped.
 [[nodiscard]] auto unit_row_imgui(Tile_renderer& tile_renderer, unit_tile_t image, const char* name, const char* detail, bool is_selected, float indent_dp) -> bool;

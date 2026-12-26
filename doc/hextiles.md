@@ -1513,7 +1513,7 @@ A game has three windows with fixed places:
 | Tab | Regions from top to bottom | Content |
 | --- | --- | --- |
 | Unit | `info`, Prev, Skip and Next, `honeycomb` | the card of the unit, the units of the hex and the other values ("The unit card"), at the lower end of `info` the notice of "Orders by touch"; the directions and the commands of the unit |
-| City | `info`, Prev, Skip and Next, `products` | the city and its production; the products as a list |
+| City | `info`, Prev and Next, `products` | the card of the city, its production and the products ("The City tab") |
 | Reports | `list` | the recap and the reports ("Reports, messages and the end of a game") |
 | Game | `list` | the state of the turn, the players, Units, Cities, Messages, Resign, Leave Game |
 
@@ -1524,7 +1524,7 @@ End Turn is in the bar for every tab; its question about idle cities is a popup 
 outer ring is 14 dp farther out than in a map and its hexagons are larger by half of that: the gap between the rings is 12.6 dp or more and the one inside a ring 4 dp.
 
 The buttons are hexagons with a flat top (`hexagon_button()`, `hexagon_item()`); wide ones (Prev, Skip, Next, End Turn, the count of the reports, Cancel, the answers of a question) have the same points at their ends.
-Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. The tabs, the menu button, and the rows of units and products are rectangles.
+Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. The products of the City tab are wide ones too, in straight columns, which fits as many rows as rectangles would. The tabs, the menu button, and the rows of units are rectangles.
 
 The honeycomb is as wide as the panel, 370 dp high, and at the lower end; `info` takes what a higher panel has more and gives what a lower one has less, down to 160 dp. Then the honeycomb gets smaller, down to
 48 dp from side to side of a direction button; on a panel that is lower still `info` gets lower, 120 dp at the least supported height of 546 dp. When the bar has no room the news goes first, then the technology, and then
@@ -1546,6 +1546,30 @@ For an enemy it has what the player knows: hit points only with Enemy_health::sh
 
 Below it are the units of the hex, when there are several, in rows of 52 dp: a tap selects the unit, the cargo is indented under its carrier, and a row of an enemy stack shows that unit in the card. Then come the other values.
 The bars and two rows are in sight without scrolling on a screen of 1280 x 800 dp.
+
+#### The City tab
+
+The tab shows the own city of the selected hex, also while another unit of the hex is selected. `City_view` (`game/city_view.hpp`) is what it shows;
+`Selection_window::on_change()` makes it, and `game/touch_city.cpp` draws it. From the top:
+
+- The card ("The unit card") with the hit points, the size and the place, and the siege of rule R23. The button with a pencil at its right end renames the city.
+- The image of the product beside what the city makes, the progress as a bar and the turns left; a city that makes nothing says so in the warning color.
+- The fields (rule R24) and the terrain defense.
+
+Prev and Next go through the own cities in the order of their ids, also in the turn of another player; the place of Skip, which is an order of a unit, is empty.
+
+`products` has one button for None and for each type that a city can make, in three columns: None, then the types that the city can make now in the order of the types, then the others, grey. A button
+has the name, the image and the turns from now (`get_product_state()`, which the desktop list of products uses too), or why it can not be made: the technology that is needed, or no way out of the
+city. The product of the city is filled; a tap on a grey one tells the reason in the notice. The rows are 48 dp or more and fill the region (7 rows, 21 buttons, on 1280 x 800 dp); a drag reaches the others.
+
+A tap changes the product. When the change loses progress (rule R6), the first tap only says in the notice what is lost (`Product_question`) and the second tap on the same product makes it. Cancel,
+the current product, another city, another tab, a page, the back key and a change of the progress or of the turn drop the question.
+
+Rename opens a question in the upper half of the screen, clear of the on-screen keyboard, with the name in a field, OK and Cancel; Enter is OK. The limits and the order are those of the Name field of
+the desktop, and an empty name changes nothing.
+
+Without an own city in the selected hex the tab has the card of the city there as far as the player knows it (an enemy city, or a free one), without products, or "No city selected". In both cases a
+button goes to the first own city that makes nothing, when there is one.
 
 #### Commands of a unit
 

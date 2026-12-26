@@ -3097,6 +3097,11 @@ def check_touch_sizes(player):
     player.play(column, tap("More Settings", window="Host Game"), {"drag_finger": {"x": 250, "y": 350, "by": [0, -100]}})
     look("Host Game", "Host Game page under More Settings")
     host_bot_game(player)
+    view = tap_panel(player, "City", "Next")
+    check_item_sizes(view, "Panel", ["Rename", "Prev", "Next", "None", "Infantry"], "City tab at 1024 x 600 dp with a font of 24")
+    player.screenshot("98_touch_city_large_font")
+    view = tap_panel(player, "Rename")
+    check_item_sizes(view, "Rename City", ["Name", "OK", "Cancel"], "Rename City question with a font of 24")
 
 
 def tap_end_turn(player):
@@ -3314,6 +3319,11 @@ def check_touch(executable, base_directory):
         check_item_sizes(view, "Panel", ["Skip", "Cancel", *COMMANDS], "Unit tab of a screen of 1024 x 600 dp")
         check_item_sizes(view, "Bar", ["Menu", "End Turn"], "bar of a screen of 1024 x 600 dp")
         player.screenshot("84_touch_low_screen")
+        view = tap_panel(player, "City", "Next")
+        check_item_sizes(view, "Panel", ["Rename", "Prev", "Next", "None", "Infantry"], "City tab of a screen of 1024 x 600 dp")
+        player.screenshot("97_touch_city_low_screen")
+        view = tap_panel(player, "Rename")
+        check_item_sizes(view, "Rename City", ["Name", "OK", "Cancel"], "Rename City question of a screen of 1024 x 600 dp")
 
     def run_lists(name, tablet, font_size):
         player = start_touch_player(executable, base_directory, name, tablet, font_size=font_size)
@@ -3347,6 +3357,7 @@ def check_touch(executable, base_directory):
         ("touch_sizes",    "1024x600@1",   check_touch_sizes),
         ("touch_orders", "1280x800@1.5", lambda player: check_touch_orders(player, executable, base_directory)),
         ("touch_cargo",  "1280x800@1.5", check_touch_cargo),
+        ("touch_city",   "1280x800@1.5", check_touch_city),
     ]
     jobs = [(part[0], (run, *part)) for part in parts]
     for name, tablet, font_size in (("touch_lists", "1280x800@1.5", None), ("touch_lists_small", "1024x600@1", None), ("touch_lists_large", "1024x600@1", 24.0)):
@@ -3376,15 +3387,144 @@ def tap_production(player, type_name):
         if player.view["selected_unit"] == home["id"]:
             break
         tap_hex(player, home["location"])
+    view = tap_product(player, type_name)
+    if view["touch"]["city"]["asked"] is not None:  # progress would be lost
+        view = tap_product(player, type_name)
+    check(cities(view)[0]["production"] == type_name, f"taps make the city produce {type_name}")
+
+
+def tap_product(player, type_name):
+    """On the City tab, whose products scroll when a screen has no room for all."""
     scale = player.view["touch"]["scale"]
     x, y, width, height = (value * scale for value in player.view["touch"]["regions"]["products"])
     for _ in range(20):
         item = next(item for item in player.view["item_rects"] if item["window"] == "Panel" and item["label"] == type_name)
-        if y <= item["position"][1] and item["position"][1] + item["size_dp"][1] * scale <= y + height:
+        top, bottom = item["position"][1], item["position"][1] + item["size_dp"][1] * scale
+        if y - 1 <= top and bottom <= y + height + 1:
             break
-        player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.8 * height, "by": [0, -0.6 * height]}})
-    view = tap_panel(player, type_name)
-    check(cities(view)[0]["production"] == type_name, f"taps make the city produce {type_name}")
+        by = 0.5 * height * (1 if top < y else -1)
+        player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.5 * height, "by": [0, by]}})
+    return tap_panel(player, type_name)
+
+
+def city_of(view):
+    """The own city that the City tab shows."""
+    return own_unit(view, view["touch"]["city"]["city"])
+
+
+def product_of(view, type_name):
+    return next(product for product in view["touch"]["city"]["products"] if product["type"] == type_name)
+
+
+def check_city_sizes(view, name, expected):
+    check_item_sizes(view, "Panel", expected, name)
+
+
+# Several cities each, a technology that does not have every type, and productions of several turns
+CITY_PARAMETERS = dict(SHORT_GAME_PARAMETERS, seed=14, coastal_city_count=4, land_city_count=4, starting_city_count=3,
+                       starting_technology=20, production_factor=10, protection_turn_count=20)
+
+
+def check_touch_city(player):
+    """The City tab by taps alone: the products and their changes, the name, and the way through the cities."""
+    player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": CITY_PARAMETERS}}, {"wait": {"state": "lobby"}},
+                {"drag_finger": {"x": 960, "y": 900, "by": [0, -2000]}}, tap("Add Bot", window="Host Game"), {"wait": {"lobby_players": 2}},
+                tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
+    home = cities(player.view)[0]["location"]
+    player.play(map_view(6.0, center=home))
+    tap_hex(player, [home[0], home[1] + 1])  # no city there
+    view = tap_panel(player, "City")
+    own = [city["id"] for city in cities(view)]
+    city = view["touch"]["city"]
+    check(len(own) == 3 and city["city"] == 0 and city["card"] is None and city["products"] == [] and city["idle_city"] == own[0],
+          f"without a city the tab offers the first one that makes nothing: {city}")
+    label = f"Idle City: {cities(view)[0]['name']}"
+    check_city_sizes(view, "City tab without a city", [label, "Prev", "Next"])
+    player.screenshot("90_touch_city_none")
+    view = tap_panel(player, label)
+    city = view["touch"]["city"]
+    check(view["selected_unit"] == own[0] == city["city"] and view["touch"]["tab"] == "city", "a tap on it shows that city")
+    check(city["card"]["title"] == cities(view)[0]["name"] and city["card"]["place"].startswith("City of size "), f"with its card: {city['card']}")
+    check(city["makes"] == "The city makes nothing" and city["ready"] == "" and product_of(view, "None")["is_current"], f"which says that it makes nothing: {city['makes']}")
+    check(city["products"][0]["type"] == "None" and len(city["products"]) == 27, f"and all {len(city['products'])} products, None first")
+    states = [product["state"] == "open" for product in city["products"]]
+    check(states == sorted(states, reverse=True), "those that can be made before the others")
+    check_city_sizes(view, "City tab", ["Rename", "Prev", "Next", "None", "Infantry", "Parachute"])
+    check("Skip" not in {item["label"] for item in view["item_rects"] if item["window"] == "Panel"}, "Skip is of a unit and is not there")
+    player.screenshot("91_touch_city_idle")
+
+    visited = [tap_panel(player, "Next")["touch"]["city"]["city"] for _ in own]
+    check(visited == own[1:] + own[:1] and player.view["touch"]["tab"] == "city", f"Next goes through the own cities: {visited}")
+    visited = [tap_panel(player, "Prev")["touch"]["city"]["city"] for _ in own]
+    check(visited == own[::-1], f"and Prev the other way: {visited}")
+
+    for state, text in (("technology", "needs technology"), ("no_way_out", "no way out of the city")):
+        product = next((product for product in player.view["touch"]["city"]["products"] if product["state"] == state), None)
+        if product is None:
+            continue
+        view = tap_product(player, product["type"])
+        check(text in view["touch"]["notice"] and product["type"] in view["touch"]["notice"] and city_of(view)["production"] == "",
+              f"a grey product tells why: {view['touch']['notice']}")
+        player.screenshot(f"92_touch_city_grey_{state}")
+        check_city_sizes(view, "City tab with a reason", [])
+
+    view = tap_product(player, "Panzer" if product_of(player.view, "Panzer")["state"] == "open" else "Mech Inf")
+    check(city_of(view)["production"] != "" and view["touch"]["city"]["asked"] is None, f"without progress one tap changes: {city_of(view)['production']}")
+    view = tap_product(player, "Infantry")
+    check(city_of(view)["production"] == "Infantry" and view["touch"]["city"]["asked"] is None, "and again")
+    city_id = city_of(view)["id"]
+    turn = view["turn"]
+    tap_end_turn(player)
+    view = player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60}, tap("City", window="Panel"))
+    for _ in own:
+        if view["touch"]["city"]["city"] == city_id:
+            break
+        view = tap_panel(player, "Next")
+    city = view["touch"]["city"]
+    check(city["makes"] == "Makes Infantry" and ", 1 of " in city["ready"], f"a turn later it has progress: {city['makes']}, {city['ready']}")
+    player.screenshot("93_touch_city_makes")
+    check_city_sizes(view, "City tab of a city that makes", ["Rename"])
+
+    view = tap_product(player, "None")
+    asked = view["touch"]["city"]["asked"]
+    check(asked is not None and asked["type"] == "None" and asked["title"] == "Make nothing?" and "lost" in asked["detail"] and city_of(view)["production"] == "Infantry",
+          f"the first tap on a change that loses progress only says what is lost: {asked}")
+    check(view["touch"]["notice"] == asked["title"], "in the notice")
+    check_city_sizes(view, "City tab with a question", ["Cancel"])
+    player.screenshot("94_touch_city_asked")
+    for text, steps in (("Cancel", [tap("Cancel", window="Panel")]), ("the back key", [{"key": "back"}]),
+                        ("another tab", [tap("Unit", window="Panel"), tap("City", window="Panel")]), ("the current product", [tap("Infantry", window="Panel")])):
+        view = player.play(*steps)
+        check(view["touch"]["city"]["asked"] is None and city_of(view)["production"] == "Infantry", f"{text} drops the question")
+        view = tap_product(player, "None")
+    other = next(product["type"] for product in view["touch"]["city"]["products"] if product["state"] == "open" and product["type"] not in ("None", "Infantry"))
+    view = tap_product(player, other)
+    check(view["touch"]["city"]["asked"]["type"] == other and city_of(view)["production"] == "Infantry", f"a tap on another product asks about that one: {other}")
+    view = tap_product(player, other)
+    check(view["touch"]["city"]["asked"] is None and city_of(view)["production"] == other, f"the second tap changes to {other}")
+
+    name = city_of(view)["name"]
+    clipboard = player._path("city_name.txt")
+    with open(clipboard, "w", encoding="utf-8") as file:
+        file.write("Newtown")
+    paste = [{"load_clipboard": clipboard}, {"paste": {"item": "Name", "window": "Rename City"}}]
+    view = tap_panel(player, "Rename")
+    check_item_sizes(view, "Rename City", ["Name", "OK", "Cancel"], "Rename City question")
+    scale = view["touch"]["scale"]
+    bottom = max(item["position"][1] / scale + item["size_dp"][1] for item in view["item_rects"] if item["window"] == "Rename City")
+    check(bottom <= 400, f"which is in the upper half of the screen: down to {bottom:.0f} dp")
+    player.screenshot("95_touch_city_rename")
+    view = player.play(*paste, tap("Cancel", window="Rename City"))
+    check(city_of(view)["name"] == name and not any(item["window"] == "Rename City" for item in view["item_rects"]), "Cancel keeps the name")
+    view = player.play(tap("Rename", window="Panel"), {"key": "back"})
+    check(city_of(view)["name"] == name and not any(item["window"] == "Rename City" for item in view["item_rects"]), "the back key too")
+    player.play(tap("Rename", window="Panel"), {"key": "backspace"}, {"wait": {"updates": 5}})  # the name is selected when the question opens
+    player.screenshot("95_touch_city_rename_empty")
+    view = player.play(tap("OK", window="Rename City"), {"wait": {"updates": 5}})
+    check(city_of(view)["name"] == name and not any(item["window"] == "Rename City" for item in view["item_rects"]), "an empty name changes nothing")
+    view = player.play(tap("Rename", window="Panel"), *paste, tap("OK", window="Rename City"), {"wait": {"updates": 5}})
+    check(city_of(view)["name"] == "Newtown" and view["touch"]["city"]["card"]["title"] == "Newtown", f"OK renames the city: {city_of(view)['name']}")
+    player.screenshot("96_touch_city_renamed")
 
 
 def tap_unit(player, unit_id):
@@ -3451,6 +3591,7 @@ def check_touch_orders(player, executable, base_directory):
         check_touch_engineers(player)
         check_touch_battle(player, enemy)
         check_touch_enemy_stack(player, enemy)
+        check_touch_enemy_city(player, enemy)
     finally:
         enemy.stop()
 
@@ -3652,6 +3793,19 @@ def check_touch_battle(player, enemy):
     report_count = len(view["reports"])
     view = tap_panel(player, DIRECTIONS[red], DIRECTIONS[red])
     check(not (view["enemy_units"] and own_unit(view, panzer["id"]) and is_unhurt(view)) and len(view["reports"]) > report_count and view["touch"]["aim"]["mode"] == "none", "the second tap on the same button attacks")
+
+
+def check_touch_enemy_city(player, enemy):
+    """The City tab of a city of the enemy, which one of the own units stands beside."""
+    target = cities(enemy.view)[0]
+    tap_hex(player, target["location"])
+    view = tap_panel(player, "City")
+    city = view["touch"]["city"]
+    check(city["city"] == 0 and city["card"] is not None and city["card"]["title"] == target["name"] and city["card"]["state"].startswith("Enemy, of Bob"),
+          f"the City tab of an enemy city says what is known: {city['card']}")
+    check(city["products"] == [] and city["makes"] == "" and "Rename" not in {item["label"] for item in view["item_rects"]}, "without its production or a way to change it")
+    check_item_sizes(view, "Panel", [], "City tab of an enemy city")
+    player.screenshot("99_touch_city_enemy")
 
 
 def check_touch_cargo(player):

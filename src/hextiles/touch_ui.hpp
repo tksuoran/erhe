@@ -94,6 +94,9 @@ void draw_hexagon(const Touch_place& place, const ImVec4& fill, const ImVec4& bo
 
 [[nodiscard]] auto get_hexagon_text_place(const Touch_place& place) -> Touch_place; // clear of the points, for a line of text in the middle
 
+// A line of text around the height (shares of the hexagon), with the width that the hexagon has there
+[[nodiscard]] auto get_hexagon_line_place(const Touch_place& place, float center_share, float height_share) -> Touch_place;
+
 // One character of an icon font, with its middle at the center
 void draw_icon(ImFont* icon_font, ImVec2 center, float size, const ImVec4& color, const char* icon);
 

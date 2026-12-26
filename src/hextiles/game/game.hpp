@@ -217,6 +217,7 @@ public:
 
     [[nodiscard]] auto is_shown       () const -> bool; // the map shows a game
     [[nodiscard]] auto get_touch_panel() const -> const Touch_panel*; // nullptr on the desktop
+    void cancel_waiting_order(); // what waits for a target or for a second tap
     void leave_game_imgui(float width); // the button with its question
 
     void hide_windows();

@@ -51,6 +51,8 @@ public:
     auto operator=(const Unwrapped_text&) -> Unwrapped_text& = delete;
 };
 
+enum class Product_block_filter : unsigned int { open = 0, blocked };
+
 void copy_name(const std::string& name, std::array<char, max_name_length + 1>& out_buffer)
 {
     const std::size_t length = std::min(name.size(), static_cast<std::size_t>(max_name_length));
@@ -111,6 +113,7 @@ void Selection_window::on_change()
     const Unit* const        unit = m_source->get_selected_unit();
     if (is_touch()) {
         update_card();
+        update_city_view();
     }
     if ((view == nullptr) || (m_control == nullptr)) {
         m_load_options.clear();
@@ -295,11 +298,11 @@ void Selection_window::update_card()
     const Unit* const       unit  = m_source->get_selected_unit();
     const Enemy_unit* const enemy = (unit == nullptr) ? find_shown_enemy(*view, position.value()) : nullptr;
     if (unit != nullptr) {
-        set_own_card(*view, *unit);
+        set_own_card(*view, *unit, Waiting_count::shown, m_card);
     } else if (enemy != nullptr) {
-        set_enemy_card(*view, *enemy);
+        set_enemy_card(*view, *enemy, m_card);
     } else {
-        set_hex_card(*view, position.value());
+        set_hex_card(*view, position.value(), m_card);
     }
 }
 
@@ -318,118 +321,118 @@ auto Selection_window::find_shown_enemy(const Player_view& view, const Tile_coor
     return first;
 }
 
-void Selection_window::set_hex_card(const Player_view& view, const Tile_coordinate position)
+void Selection_window::set_hex_card(const Player_view& view, const Tile_coordinate position, Unit_card& card) const
 {
     if (!view.known_terrain.is_known(position)) {
-        print(m_card.title, "Not explored");
-        print(m_card.place, "({}, {})", position.x, position.y);
+        print(card.title, "Not explored");
+        print(card.place, "({}, {})", position.x, position.y);
         return;
     }
     const Terrain_type& terrain   = get_terrain_type_at(get_tiles(), view.known_terrain.terrain, position);
     const std::string&  city_name = view.get_city_name(position);
-    print(m_card.title, "{}", city_name.empty() ? terrain.name : city_name);
+    print(card.title, "{}", city_name.empty() ? terrain.name : city_name);
     if (city_name.empty()) {
-        print(m_card.place, "({}, {})", position.x, position.y);
+        print(card.place, "({}, {})", position.x, position.y);
     } else {
-        print(m_card.place, "{} ({}, {})", terrain.name, position.x, position.y);
+        print(card.place, "{} ({}, {})", terrain.name, position.x, position.y);
     }
     if (!view.is_visible(position)) {
-        print(m_card.state, "Out of sight, as it was last seen");
+        print(card.state, "Out of sight, as it was last seen");
     } else if ((terrain.city_size > 0) && !has_city_unit(get_tiles(), view, position)) {
-        print(m_card.state, "A free city of size {}", terrain.city_size);
+        print(card.state, "A free city of size {}", terrain.city_size);
     }
 }
 
-void Selection_window::set_card_place(const Player_view& view, const Tile_coordinate position)
+void Selection_window::set_card_place(const Player_view& view, const Tile_coordinate position, Unit_card& card) const
 {
     const std::string& city_name = view.get_city_name(position);
     if (!city_name.empty()) {
-        print(m_card.place, "in {}", city_name);
+        print(card.place, "in {}", city_name);
     } else {
-        print(m_card.place, "on {} ({}, {})", get_terrain_type_at(get_tiles(), view.known_terrain.terrain, position).name, position.x, position.y);
+        print(card.place, "on {} ({}, {})", get_terrain_type_at(get_tiles(), view.known_terrain.terrain, position).name, position.x, position.y);
     }
 }
 
-void Selection_window::set_own_card(const Player_view& view, const Unit& unit)
+void Selection_window::set_own_card(const Player_view& view, const Unit& unit, const Waiting_count count, Unit_card& card) const
 {
     const Unit_type& type    = get_tiles().get_unit_type(unit.type);
     const bool       is_town = type.city_size > 0;
-    m_card.has_image = true;
-    m_card.image     = m_tile_renderer.get_single_unit_tile(get_tiles(), unit.player, unit.type, unit.mode);
-    print(m_card.title, "{}", (is_town && !unit.name.empty()) ? unit.name : type.name);
-    m_card.add_bar({.label = "HP", .value = unit.hit_points, .max_value = type.hit_points, .color = get_health_text_color(unit.hit_points, type.hit_points), .is_low = is_low_value(unit.hit_points, type.hit_points)});
+    card.has_image = true;
+    card.image     = m_tile_renderer.get_single_unit_tile(get_tiles(), unit.player, unit.type, unit.mode);
+    print(card.title, "{}", (is_town && !unit.name.empty()) ? unit.name : type.name);
+    card.add_bar({.label = "HP", .value = unit.hit_points, .max_value = type.hit_points, .color = get_health_text_color(unit.hit_points, type.hit_points), .is_low = is_low_value(unit.hit_points, type.hit_points)});
     if (is_town) {
-        print(m_card.place, "City of size {} ({}, {})", type.city_size, unit.location.x, unit.location.y);
+        print(card.place, "City of size {} ({}, {})", type.city_size, unit.location.x, unit.location.y);
     } else {
-        m_card.add_bar({.label = "Moves", .value = unit.move_points, .max_value = get_mode_values(type, unit.mode).move_points, .color = moves_color});
+        card.add_bar({.label = "Moves", .value = unit.move_points, .max_value = get_mode_values(type, unit.mode).move_points, .color = moves_color});
         if (type.fuel > 0) {
-            m_card.add_bar({.label = "Fuel", .value = unit.fuel, .max_value = type.fuel, .color = is_low_value(unit.fuel, type.fuel) ? warning_color : fuel_color, .is_low = is_low_value(unit.fuel, type.fuel)});
+            card.add_bar({.label = "Fuel", .value = unit.fuel, .max_value = type.fuel, .color = is_low_value(unit.fuel, type.fuel) ? warning_color : fuel_color, .is_low = is_low_value(unit.fuel, type.fuel)});
         }
         if (type.ranged_attack_ammo > 0) {
             const bool is_low = is_low_value(unit.ammunition, type.ranged_attack_ammo);
-            m_card.add_bar({.label = "Ammo", .value = unit.ammunition, .max_value = type.ranged_attack_ammo, .color = is_low ? warning_color : ammunition_color, .is_low = is_low});
+            card.add_bar({.label = "Ammo", .value = unit.ammunition, .max_value = type.ranged_attack_ammo, .color = is_low ? warning_color : ammunition_color, .is_low = is_low});
         }
         const Unit* const carrier = view.find_own_unit(unit.carrier);
         if (carrier != nullptr) {
-            print(m_card.place, "aboard the {}", get_tiles().get_unit_type(carrier->type).name);
+            print(card.place, "aboard the {}", get_tiles().get_unit_type(carrier->type).name);
         } else {
-            set_card_place(view, unit.location);
+            set_card_place(view, unit.location, card);
         }
     }
     if (m_control == nullptr) {
         return;
     }
-    const int waiting_count = m_control->is_own_turn() ? m_control->get_waiting_count() : 0;
+    const int waiting_count = ((count == Waiting_count::shown) && m_control->is_own_turn()) ? m_control->get_waiting_count() : 0;
     if (waiting_count > 0) {
-        append(m_card.place, "{} unit{} can act", waiting_count, (waiting_count == 1) ? "" : "s");
+        append(card.place, "{} unit{} can act", waiting_count, (waiting_count == 1) ? "" : "s");
     }
     const Unit_orders&                   orders = m_control->get_orders();
     const std::optional<Tile_coordinate> target = orders.get_move_to(unit.id);
     if (unit.building != Building::none) {
-        append(m_card.state, "Builds a {}, {} turn{} left", get_building_info(unit.building).name, unit.build_turns_left, (unit.build_turns_left == 1) ? "" : "s");
+        append(card.state, "Builds a {}, {} turn{} left", get_building_info(unit.building).name, unit.build_turns_left, (unit.build_turns_left == 1) ? "" : "s");
     }
     if (target.has_value()) {
-        append(m_card.state, "On its way to ({}, {})", target.value().x, target.value().y);
+        append(card.state, "On its way to ({}, {})", target.value().x, target.value().y);
     }
     if (orders.is_on_sentry(unit.id)) {
-        append(m_card.state, "On sentry");
+        append(card.state, "On sentry");
     } else if (orders.is_skipped(unit.id)) {
-        append(m_card.state, "Skipped in this turn");
+        append(card.state, "Skipped in this turn");
     }
     if (unit.mode == Unit_mode::low) {
-        append(m_card.state, "Hidden, seen from {}", get_mode_values(type, Unit_mode::low).visible_from_range);
+        append(card.state, "Hidden, seen from {}", get_mode_values(type, Unit_mode::low).visible_from_range);
     }
     const Game_state& state = m_control->get_known_state();
     if (has_own_city(get_tiles(), state, unit.player, unit.location) && is_besieged(get_tiles(), state, unit.player, unit.location)) { // rule R23
-        append(m_card.state, "Besieged: no repair");
-        m_card.is_warning = true;
+        append(card.state, "Besieged: no repair");
+        card.is_warning = true;
     }
 }
 
-void Selection_window::set_enemy_card(const Player_view& view, const Enemy_unit& enemy)
+void Selection_window::set_enemy_card(const Player_view& view, const Enemy_unit& enemy, Unit_card& card) const
 {
     const Unit_type&   type      = get_tiles().get_unit_type(enemy.type);
     const std::string& city_name = view.get_city_name(enemy.location);
     const bool         is_town   = type.city_size > 0;
-    m_card.has_image = true;
-    m_card.image     = m_tile_renderer.get_single_unit_tile(get_tiles(), enemy.player, enemy.type, enemy.mode);
-    print(m_card.title, "{}", (is_town && !city_name.empty()) ? city_name : type.name);
+    card.has_image = true;
+    card.image     = m_tile_renderer.get_single_unit_tile(get_tiles(), enemy.player, enemy.type, enemy.mode);
+    print(card.title, "{}", (is_town && !city_name.empty()) ? city_name : type.name);
     if (enemy.hit_points.has_value()) {
         const int hit_points = enemy.hit_points.value();
-        m_card.add_bar({.label = "HP", .value = hit_points, .max_value = type.hit_points, .color = get_health_text_color(hit_points, type.hit_points), .is_low = is_low_value(hit_points, type.hit_points)});
+        card.add_bar({.label = "HP", .value = hit_points, .max_value = type.hit_points, .color = get_health_text_color(hit_points, type.hit_points), .is_low = is_low_value(hit_points, type.hit_points)});
     }
     if (is_town) {
-        print(m_card.place, "City of size {} ({}, {})", type.city_size, enemy.location.x, enemy.location.y);
+        print(card.place, "City of size {} ({}, {})", type.city_size, enemy.location.x, enemy.location.y);
     } else {
-        set_card_place(view, enemy.location);
+        set_card_place(view, enemy.location, card);
     }
-    print(m_card.state, "Enemy, of {}", view.players[static_cast<std::size_t>(enemy.player)].name);
-    m_card.is_warning = true;
+    print(card.state, "Enemy, of {}", view.players[static_cast<std::size_t>(enemy.player)].name);
+    card.is_warning = true;
     if (enemy.mode == Unit_mode::low) {
-        append(m_card.state, "hidden");
+        append(card.state, "hidden");
     }
     if (!enemy.hit_points.has_value()) {
-        append(m_card.state, "hit points not known");
+        append(card.state, "hit points not known");
     }
 }
 
@@ -628,41 +631,107 @@ auto Selection_window::get_selected_city() const -> const Unit*
     return ((unit != nullptr) && (m_source->get_view() != nullptr) && is_city(get_tiles(), *unit)) ? unit : nullptr;
 }
 
-void Selection_window::city_info_imgui()
+auto Selection_window::get_tile_renderer() -> Tile_renderer&
 {
-    const Unit* const city = get_selected_city();
-    if (city == nullptr) {
-        big_text("No city selected", ImGui::GetStyle().Colors[ImGuiCol_Text]);
-        ImGui::TextDisabled("Tap a city on the map.");
-        return;
-    }
-    const Player_view& view = *m_source->get_view();
-    if (m_control != nullptr) {
-        city_name_imgui(*m_control, *city);
-    } else {
-        ImGui::TextUnformatted(city->name.c_str());
-    }
-    if (city->production != Unit_none) {
-        m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city->player, city->production), image_scale);
-        ImGui::SameLine();
-        ImGui::Text("Makes %s", get_tiles().get_unit_type(city->production).name.c_str());
-    }
-    progress_imgui(view, *city);
-    ImGui::Text("Size %d", get_tiles().get_unit_type(city->type).city_size);
-    city_fields_imgui(view, *city);
-    city_condition_imgui(*city);
-    besieged_imgui();
+    return m_tile_renderer;
 }
 
-void Selection_window::products_imgui()
+auto Selection_window::get_city_view() const -> const City_view&
 {
-    const Unit* const city = get_selected_city();
-    if ((city == nullptr) || (m_control == nullptr)) {
+    return m_city_view;
+}
+
+// The own city of the selected hex, else what the player knows of a city there
+void Selection_window::update_city_view()
+{
+    City_view& out = m_city_view;
+    out.clear();
+    const Player_view* const             view     = m_source->get_view();
+    const std::optional<Tile_coordinate> position = m_source->get_selected_hex();
+    if (view == nullptr) {
         return;
     }
-    ImGui::BeginDisabled(!m_control->is_own_turn());
-    product_list(*m_control, *m_source->get_view(), get_tiles(), m_tile_renderer, *city);
-    ImGui::EndDisabled();
+    for (const Unit& unit : view->own_units) {
+        if (!is_city(get_tiles(), unit)) {
+            continue;
+        }
+        out.has_own_cities = true;
+        if ((out.idle_city == no_unit_id) && (unit.production == Unit_none)) {
+            out.idle_city = unit.id;
+            print(out.idle_label, "Idle City: {}", unit.name.empty() ? get_tiles().get_unit_type(unit.type).name : unit.name);
+        }
+        if (position.has_value() && (unit.location == position.value())) {
+            set_own_city_view(*view, unit);
+        }
+    }
+    if (out.has_card || !position.has_value() || !view->known_terrain.is_known(position.value())) {
+        return;
+    }
+    for (const Enemy_unit& enemy : view->enemy_units) {
+        if ((enemy.location == position.value()) && (get_tiles().get_unit_type(enemy.type).city_size > 0)) {
+            set_enemy_card(*view, enemy, out.card);
+            out.has_card = true;
+            return;
+        }
+    }
+    if (get_terrain_type_at(get_tiles(), view->known_terrain.terrain, position.value()).city_size > 0) {
+        set_hex_card(*view, position.value(), out.card);
+        out.has_card = true;
+    }
+}
+
+void Selection_window::set_own_city_view(const Player_view& view, const Unit& city)
+{
+    City_view& out = m_city_view;
+    out.city     = city.id;
+    out.has_card = true;
+    set_own_card(view, city, Waiting_count::left_out, out.card);
+    format_fields(view, city, out.fields);
+    print(out.defense, "Terrain defense {} of {}", city.terrain_defense, get_tiles().get_unit_type(city.type).terrain_defense);
+
+    if (city.production == Unit_none) {
+        print(out.makes, "The city makes nothing");
+    } else {
+        const int time      = get_production_time(get_tiles(), view.known_terrain.terrain, city, city.production, view.parameters.production_factor);
+        const int remaining = std::max(1, time - city.production_progress);
+        out.has_product_image = true;
+        out.product_image     = m_tile_renderer.get_single_unit_tile(city.player, city.production);
+        out.progress          = city.production_progress;
+        out.time              = time;
+        print(out.makes, "Makes {}", get_tiles().get_unit_type(city.production).name);
+        print(out.ready, "Ready in {} turn{}, {} of {} done", remaining, (remaining == 1) ? "" : "s", city.production_progress, time);
+    }
+
+    // None, what can be made now in the order of the types, then the rest
+    const unit_t end = static_cast<unit_t>(get_tiles().get_unit_type_count());
+    const auto add = [this, &view, &city, &out, end](const Product_block_filter filter) -> void {
+        for (unit_t type = Unit_none + 1; type < end; ++type) {
+            if (!can_be_produced(get_tiles().get_unit_type(type))) {
+                continue;
+            }
+            const Product_state state = get_product_state(view, get_tiles(), city, type);
+            if ((state.block == Product_block::none) == (filter == Product_block_filter::open)) {
+                out.products.push_back(state);
+            }
+        }
+    };
+    out.products.push_back(get_product_state(view, get_tiles(), city, Unit_none));
+    add(Product_block_filter::open);
+    add(Product_block_filter::blocked);
+}
+
+void Selection_window::format_fields(const Player_view& view, const Unit& city, Unit_card::Text& out_text) const
+{
+    const Map& map         = view.known_terrain.terrain;
+    const int  field_count = count_city_fields(get_tiles(), map, city.location);
+    if (city.production == Unit_none) {
+        print(out_text, "Fields {} of {}", field_count, max_city_field_count);
+    } else {
+        const int factor         = view.parameters.production_factor;
+        const int time           = get_production_time(get_tiles(), map, city, city.production, factor);
+        const int without_fields = get_production_time(get_tiles(), city.type, city.production, factor, 0);
+        print(out_text, "Fields {} of {}: {} turn{} instead of {}", field_count, max_city_field_count, time, (time == 1) ? "" : "s", without_fields);
+    }
 }
 
 void Selection_window::hex_imgui(const Player_view& view, const Tile_coordinate position)
@@ -831,16 +900,9 @@ void Selection_window::besieged_imgui()
 // Rule R24
 void Selection_window::city_fields_imgui(const Player_view& view, const Unit& city)
 {
-    const Map& map         = view.known_terrain.terrain;
-    const int  field_count = count_city_fields(get_tiles(), map, city.location);
-    if (city.production == Unit_none) {
-        ImGui::Text("Fields %d of %d", field_count, max_city_field_count);
-    } else {
-        const int factor         = view.parameters.production_factor;
-        const int time           = get_production_time(get_tiles(), map, city, city.production, factor);
-        const int without_fields = get_production_time(get_tiles(), city.type, city.production, factor, 0);
-        ImGui::Text("Fields %d of %d: %d turn%s instead of %d", field_count, max_city_field_count, time, (time == 1) ? "" : "s", without_fields);
-    }
+    Unit_card::Text text;
+    format_fields(view, city, text);
+    ImGui::TextUnformatted(text.data());
     ImGui::SetItemTooltip(
         "Each field at most %d hexes from the city, up to %d of them, makes it produce as if it were half a size bigger. Engineers build fields.",
         city_field_distance, max_city_field_count

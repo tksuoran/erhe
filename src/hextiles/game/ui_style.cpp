@@ -206,7 +206,7 @@ auto get_table_flags(const ImGuiTableFlags desktop_flags) -> ImGuiTableFlags
     return is_touch() ? ((desktop_flags & ~for_a_mouse) | ImGuiTableFlags_NoSavedSettings) : desktop_flags;
 }
 
-auto begin_question(const char* const title) -> bool
+auto begin_question(const char* const title, const Question_place place) -> bool
 {
     const ImGuiViewport* const viewport = ImGui::GetMainViewport();
     if (!is_touch()) {
@@ -214,7 +214,11 @@ auto begin_question(const char* const title) -> bool
         return ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     }
     const float width = std::min(dp(600.0f), viewport->Size.x - dp(32.0f));
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2{0.5f, 0.5f});
+    if (place == Question_place::upper) {
+        ImGui::SetNextWindowPos(ImVec2{viewport->GetCenter().x, viewport->Pos.y + dp(16.0f)}, ImGuiCond_Always, ImVec2{0.5f, 0.0f});
+    } else {
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2{0.5f, 0.5f});
+    }
     ImGui::SetNextWindowSizeConstraints(ImVec2{width, 0.0f}, ImVec2{width, viewport->Size.y - dp(32.0f)});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{dp(24.0f), dp(24.0f)});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, dp(1.0f));

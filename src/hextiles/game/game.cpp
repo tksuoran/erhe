@@ -154,7 +154,7 @@ Game::Game(
     );
 
     m_map_window.set_tap_handler([this](const Tile_coordinate position, const int tap_count) -> Tap_use { return tap_hex(position, tap_count); });
-    touch_ui.set_page_handler([this]() -> void { m_control.cancel_aim(); });
+    touch_ui.set_page_handler([this]() -> void { cancel_waiting_order(); });
     m_map_window.set_hover_handler(
         [this](const std::optional<Tile_coordinate> position) -> void { m_control.set_pointed_hex(is_commanding() ? position : std::nullopt); }
     );
@@ -1132,6 +1132,14 @@ void Game::hide_windows()
     m_selection_window.hide_window();
     m_hex_info_window .hide_window();
     hide_touch_windows();
+}
+
+void Game::cancel_waiting_order()
+{
+    m_control.cancel_aim();
+    if (m_touch_panel) {
+        m_touch_panel->cancel_waiting();
+    }
 }
 
 void Game::hide_touch_windows()

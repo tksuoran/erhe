@@ -86,10 +86,10 @@ auto get_health_text_color(const int value, const int max_value) -> ImVec4
     return ImVec4{0.37f + (0.63f * std::min(1.0f, 2.0f - (2.0f * share))), 0.30f + (0.58f * std::min(1.0f, 2.0f * share)), 0.35f, 1.0f};
 }
 
-void unit_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card)
+void unit_card_imgui(Tile_renderer& tile_renderer, const Unit_card& card, const float room_dp)
 {
     const ImVec2 corner = ImGui::GetCursorScreenPos();
-    const float  width  = ImGui::GetContentRegionAvail().x;
+    const float  width  = ImGui::GetContentRegionAvail().x - dp(room_dp);
     const float  left   = card.has_image ? dp(text_x) : 0.0f;
     float        y      = corner.y;
     const auto next_line = [&](const float height) -> Touch_place {

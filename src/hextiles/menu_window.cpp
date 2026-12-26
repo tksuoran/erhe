@@ -92,7 +92,7 @@ void Menu_window::go_back()
         m_map_window.close_card();
         return;
     }
-    m_game.get_control().cancel_aim();
+    m_game.cancel_waiting_order();
 }
 
 void Menu_window::show_menu()

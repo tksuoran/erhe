@@ -1,5 +1,6 @@
 #include "script/view_summary.hpp"
 
+#include "game/city_view.hpp"
 #include "game/game.hpp"
 #include "game/host_window.hpp"
 #include "building.hpp"
@@ -720,7 +721,38 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
     for (const Command_state& state : panel->get_commands()) {
         commands.push_back(nlohmann::json{{"command", c_str(state.command)}, {"reason", (state.reason != nullptr) ? state.reason : ""}, {"turns", state.turns}});
     }
+    const City_view&        city     = panel->get_city_view();
+    const Product_question& question = panel->get_product_question();
+    nlohmann::json          products = nlohmann::json::array();
+    for (const Product_state& state : city.products) {
+        const Unit* const unit = (control.get_view() != nullptr) ? control.get_view()->find_own_unit(city.city) : nullptr;
+        products.push_back(nlohmann::json{
+            {"type",       (state.type == Unit_none) ? std::string{"None"} : control.get_tiles()->get_unit_type(state.type).name},
+            {"state",      (state.block == Product_block::no_way_out) ? "no_way_out" : ((state.block == Product_block::technology) ? "technology" : "open")},
+            {"turns",      std::max(1, state.time - state.kept)},
+            {"kept",       state.kept},
+            {"is_current", (unit != nullptr) && (unit->production == state.type)}
+        });
+    }
+    nlohmann::json city_summary{
+        {"city",     city.city},
+        {"card",     city.has_card ? nlohmann::json{{"title", city.card.title.data()}, {"place", city.card.place.data()}, {"state", city.card.state.data()}} : nlohmann::json{}},
+        {"makes",    city.makes.data()},
+        {"ready",    city.ready.data()},
+        {"fields",   city.fields.data()},
+        {"products", products},
+        {"asked",    nlohmann::json{}},
+        {"idle_city", city.idle_city}
+    };
+    if (question.city != no_unit_id) {
+        city_summary["asked"] = nlohmann::json{
+            {"type",   (question.type == Unit_none) ? std::string{"None"} : control.get_tiles()->get_unit_type(question.type).name},
+            {"title",  question.title.data()},
+            {"detail", question.detail.data()}
+        };
+    }
     return nlohmann::json{
+        {"city",       city_summary},
         {"directions", directions}, // by direction_t
         {"commands",   commands},   // by place
         {"aim", nlohmann::json{

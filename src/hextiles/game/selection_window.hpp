@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/city_view.hpp"
 #include "game/unit_card.hpp"
 #include "building.hpp"
 #include "coordinate.hpp"
@@ -59,8 +60,6 @@ public:
     // For the touch interface, which has its own places for them (doc/hextiles.md "Touch interface")
     void unit_info_imgui  (); // the card of the selected unit, the units of its hex and the rest of its values
     void load_choice_imgui(); // the units that the selected carrier can load
-    void city_info_imgui  ();
-    void products_imgui   ();
     void questions_imgui  (); // the popups
     void ask_disband      ();
     void draw_unit        (const Unit& unit, ImVec2 center, float height);
@@ -70,6 +69,8 @@ public:
     [[nodiscard]] auto get_build_result  (Building building) const -> Command_result;
     [[nodiscard]] auto get_card         () const -> const Unit_card&;
     [[nodiscard]] auto get_selected_city() const -> const Unit*; // nullptr when something else is selected
+    [[nodiscard]] auto get_city_view    () const -> const City_view&; // of the City tab
+    [[nodiscard]] auto get_tile_renderer() -> Tile_renderer&;
 
 private:
     using Name_buffer = std::array<char, max_name_length + 1>;
@@ -98,11 +99,17 @@ private:
     void cargo_space_imgui(const Player_view& view, const Unit& unit);
 
     // Of the unit card
+    // Whether the card counts the units that can still act
+    enum class Waiting_count : unsigned int { left_out = 0, shown };
+
     void update_card      ();
-    void set_hex_card     (const Player_view& view, Tile_coordinate position);
-    void set_own_card     (const Player_view& view, const Unit& unit);
-    void set_enemy_card   (const Player_view& view, const Enemy_unit& enemy);
-    void set_card_place   (const Player_view& view, Tile_coordinate position);
+    void set_hex_card     (const Player_view& view, Tile_coordinate position, Unit_card& card) const;
+    void set_own_card     (const Player_view& view, const Unit& unit, Waiting_count count, Unit_card& card) const;
+    void set_enemy_card   (const Player_view& view, const Enemy_unit& enemy, Unit_card& card) const;
+    void set_card_place   (const Player_view& view, Tile_coordinate position, Unit_card& card) const;
+    void update_city_view ();
+    void set_own_city_view(const Player_view& view, const Unit& city);
+    void format_fields    (const Player_view& view, const Unit& city, Unit_card::Text& out_text) const; // rule R24
     void card_rows_imgui  (const Player_view& view, Tile_coordinate position);
     void own_card_row     (const Unit& unit);
     void unit_values_imgui(const Unit& unit); // those that the card does not have
@@ -133,6 +140,7 @@ private:
 
     // Made by on_change()
     Unit_card                m_card;
+    City_view                m_city_view;
     unit_id_t                m_shown_enemy{no_unit_id}; // of several in the selected hex
     Command_result           m_capture_result{Command_result::not_on_city_terrain};
     Command_result           m_mode_result   {Command_result::no_low_mode}; // of the change to the other mode
