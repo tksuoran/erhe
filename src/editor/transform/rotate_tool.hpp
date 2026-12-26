@@ -29,7 +29,6 @@ public:
     void handle_priority_update(int old_priority, int new_priority) override;
 
     // Implemennts Subtool
-    void imgui (Property_editor& property_editor)                       override;
     auto begin (unsigned int axis_mask, Scene_view* scene_view) -> bool override;
     auto update(Scene_view* scene_view) -> bool                         override;
 
@@ -50,7 +49,6 @@ private:
     [[nodiscard]] auto snap          (float angle_radians) const -> float;
     [[nodiscard]] auto initial_twist () const -> float;
 
-    int                      m_rotate_snap_index{2};
     glm::vec3                m_normal              {0.0f}; // also rotation axis
     glm::vec3                m_reference_direction {0.0f};
     glm::vec3                m_axis_side           {0.0f}; // active-space plane side at drag start (axis-absolute protractor frame)

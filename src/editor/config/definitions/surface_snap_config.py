@@ -1,8 +1,8 @@
 from erhe_codegen import *
 
 # The shared surface pair, the rest rule, the drag search direction, the connector snap distance, its axis mode and its orientation (doc/editor/level_tools.md
-# "Surface settings"): kit placement, the Level Kit window, the viewport toolbar and
-# the Transform tool's Move settings read and write it. v8: connector_snap_orientation off | rotate | full (keep and align read as off and full).
+# "Surface settings"): kit placement and the Transform tool's drags read it,
+# the Level Kit window and the viewport toolbar show and write it. v8: connector_snap_orientation off | rotate | full (keep and align read as off and full).
 # v9: the connection settings of doc/plans/level_kit_connections.md: auto-connect, the flow mask and the step limit.
 # v10: attach_to_surface (doc/plans/level_kit_surface_attachment.md S2.7).
 struct("Surface_snap_config",

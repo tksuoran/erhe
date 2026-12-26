@@ -40,6 +40,7 @@
 #include "tools/tools.hpp"
 #include "transform/handle_enums.hpp"
 #include "transform/subtool.hpp"
+#include "transform/transform_snap_toolbar.hpp"
 #include "windows/item_reference.hpp"
 
 #include "erhe_commands/commands.hpp"
@@ -519,13 +520,13 @@ void Transform_tool::viewport_toolbar()
         return;
     }
     visualizations->viewport_toolbar();
+    ImFont* const icon_font = m_context.imgui_renderer->material_design_font();
+    const float   font_size = m_context.imgui_renderer->get_imgui_settings().scale_factor * m_context.imgui_renderer->get_imgui_settings().material_design_font_size;
+    ImGui::SameLine();
+    transform_snap_toolbar(m_context, shared.settings, icon_font, font_size);
     if (m_context.level_kits != nullptr) {
         ImGui::SameLine();
-        surface_settings_toolbar_buttons(
-            *m_context.level_kits,
-            m_context.imgui_renderer->material_design_font(),
-            m_context.imgui_renderer->get_imgui_settings().scale_factor * m_context.imgui_renderer->get_imgui_settings().material_design_font_size
-        );
+        surface_settings_toolbar_buttons(*m_context.level_kits, icon_font, font_size);
     }
 }
 
@@ -661,11 +662,9 @@ void Transform_tool::window_imgui()
 
     // Every subtool's parameter group is shown from startup, so its
     // settings (Move tool: Bone IK, Effector Orientation) can be set
-    // before the first drag.
+    // before the first drag. Rotate and scale have no group.
     ImGui::Separator();
-    m_context.move_tool  ->imgui(m_property_editor);
-    m_context.rotate_tool->imgui(m_property_editor);
-    m_context.scale_tool ->imgui(m_property_editor);
+    m_context.move_tool->imgui(m_property_editor);
 
     ImGui::Separator();
 

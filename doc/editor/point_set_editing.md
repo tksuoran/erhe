@@ -173,7 +173,7 @@ hand `updated_world_from_anchor * inverse(initial)` to the provider. Without a
 hovered or selected point the gizmo returns to the node selection.
 
 What the point path honors: the Move tool's axis and plane constraints and
-its translate snap (Snap Enable or Ctrl held, relative or absolute); the
+its translate snap (Move Snap or Ctrl held, relative or absolute); the
 Rotate and Scale tools turn and scale the selected points about the anchor.
 The surface settings (Snap To Surface, Orient To Surface) rest moved
 meshes and do not act on points (`Transform_tool::snap_to_surface()` refuses

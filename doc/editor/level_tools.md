@@ -1325,7 +1325,7 @@ outline in the viewport, and a drag of one sets the values it stands for
   rows' ranges. A gap mode line of length 0, or a count mode line at the
   least step, has its handle on or beside the node's origin, under the
   node's gizmo: the Length or Step row brings it out again. The gizmo path's constraints and the Move
-  tool's translate snap (Snap Enable or Ctrl) act on the handle's position;
+  tool's translate snap (Move Snap or Ctrl) act on the handle's position;
   the XZ plane handle in Local mode keeps it on the node's plane. A rotate or
   scale drag moves nothing (it turns and scales the handle about itself).
 - Steps: a step whose values differ from the previous step's goes through
@@ -1963,8 +1963,8 @@ The form of a handle in a view, its pick and its drawing are in
   jump to the parameter's limit), the last step stays. That limit is below the 10
   degrees that show a handle, so one only just shown drags both ways: pushed away
   from the eye it still moves over twice its distance to the eye. A press without motion changes and records nothing, snap or not.
-- Snap: with the Move tool's Snap Enable on or Ctrl held, by its Snap Value,
-  absolute or relative as its Snap Absolute says. Anchor: Alt held grows both
+- Snap: with Move Snap (Rotate Snap for a turn) on or Ctrl held, by its value,
+  absolute or relative (`doc/editor/transform.md` "Snap settings"). Anchor: Alt held grows both
   sides about the origin, otherwise the opposite side is held.
 - End: the release records the last step; it goes on outside the viewport's
   rectangle. Escape, with any modifiers, cancels, as does whatever ends the
@@ -4200,17 +4200,17 @@ change (`level/surface_settings_ui.hpp`), so all of them show the same state:
   Ray) and "Surface Drag Direction" drag after Orient To Surface (with the "Attach To Surface" checkbox
   between them), its "Connector Snap" drag, its "Connector Snap On Axis" checkbox and
   its "Connector Snap Orientation" combo (Off, Rotate, Full);
-- two toggle buttons with a narrow Surface Max Distance drag between them
+- in every viewport's toolbar, after the Rotate Snap group (`doc/editor/transform.md` "Snap settings"), two toggle buttons with a narrow Surface Max Distance drag between them
   (named "Surface Max Distance") and a narrow Connector Snap drag, labelled with the
-  magnet icon ("Connect" without the icon font), in every viewport's
-  toolbar, after the Move / Rotate / Scale buttons (icons arrow-collapse-down
+  magnet icon ("Connect" without the icon font) (icons arrow-collapse-down
   and slope-uphill, tooltips "Snap To Surface" and "Orient To Surface"; they
   report a checked state to the item recorder, so `get_imgui_items` lists
   them as checkable items named "Snap To Surface" and "Orient To Surface";
   the drag is named "Connector Snap"); right after the Snap To Surface
   button a toggle button for the Surface Rest anchor rule (icon anchor,
   "Anchor" without the icon font, named "Surface Rest Anchor"; off is the
-  leading face); after Orient To Surface a toggle button for the camera ray
+  leading face); after Orient To Surface a toggle button named "Attach To
+  Surface" (icon paperclip, "Attach" without the icon font) and one for the camera ray
   mode (icon camera-outline, "Ray" without the icon font, named "Surface Camera
   Ray"; off is the explicit vector), then the Connector Snap label and drag, followed by a toggle button for
   Connector Snap On Axis (icon axis-arrow-lock, "Axis" without the icon font,
@@ -4218,10 +4218,7 @@ change (`level/surface_settings_ui.hpp`), so all of them show the same state:
   that cycles Off, Rotate, Full (checked unless Off; icon rotate-3d-variant for
   Off and Full, axis-y-rotate-counterclockwise for Rotate, "Turn", "Rotate" and
   "Full" without the icon font; named "Connector Snap Orientation", its id the
-  same in every mode);
-- the rows "Snap To Surface", "Surface Rest", "Surface Max Distance", "Orient To Surface", "Attach To Surface",
-  "Surface Drag Direction Mode", "Surface Drag Direction", "Connector Snap", "Connector Snap On Axis" and "Connector Snap Orientation" of the Transform
-  window's Move tool group, after "Snap Enable".
+  same in every mode). The Surface Drag Direction vector has no widget there.
 
 Kit placement in the viewport reads the pair through
 `get_placement_settings()`. MCP `get_surface_snap_settings {}` reads the
@@ -6506,7 +6503,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   Connector snap (`--only-connector-snap` runs it alone),
   with walls whose expected poses come from the catalog's local connectors:
   `set_surface_snap_settings` round trip of `connector_snap_distance` and its
-  refusals; Connector Snap shown in the Level Kit window, the Move rows and
+  refusals; Connector Snap shown in the Level Kit window and
   the toolbar, each typed into setting the shared distance; a pointer X drag
   leaving the wall's start 0.3 m past the other wall's end snapping mid-drag
   (start on end, rotation unchanged, `get_connector_snap` naming the pair),
@@ -6552,7 +6549,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   mouse button binding refused, Shift held through a drag and released over
   the Level Kit window leaving the next drag snapping (the count of key edges
   that reached the command printed), and rebound to left Alt, Alt suspending
-  while Shift no longer does; Connector Snap On Axis (U27) shown in the three sites, each
+  while Shift no longer does; Connector Snap On Axis (U27) shown in both sites, each
   click setting the shared mode, an unknown mode refused, an X axis drag and
   an XZ plane drag of a wall raised 0.2 m keeping its height (`constraint`
   `axis` / `plane`, the y part of `full_offset` dropped) and with
@@ -6575,9 +6572,9 @@ Kit window and the MCP tools both call; their scene-free parts are in
   own with a slab, a wedge and blocks, driving the gizmo with
   `get_transform_handles` and held `mouse_drag`s that press on a whole pixel
   the probe confirms (its neighbours pick the same handle) and release on a
-  whole pixel: the pair shows in the Level
-  Kit window, the Move rows and the viewport toolbar, and a click on any of
-  the six widgets shows in all three and in `get_surface_snap_settings`; with
+  whole pixel: the pair and Attach To Surface show in the Level
+  Kit window and the viewport toolbar, and a click on any of
+  the six widgets shows in both and in `get_surface_snap_settings`; with
   both off an X drag gives the tool's own result; with snap a raised block
   dragged along X rests on the slab as one undo entry, the anchor following;
   with Surface Rest leading face (the default) mid-drag over the slab's
@@ -6592,7 +6589,7 @@ Kit window and the MCP tools both call; their scene-free parts are in
   refuses the options on a rotate drag; a `drag_selection` of 50 blocks
   moves all of them by the one displacement that rests the lead on a slab,
   also with orient, and times the leading face and the oriented steps. A
-  `capture_screenshot` of the toolbar buttons and the Move rows goes to
+  `capture_screenshot` of the toolbar buttons goes to
   `logs/level_tools_surface_settings.png` (`--transform-image`).
   Anchor snap (`--only-anchor-snap`, U51, U60), in a scene of its own with a
   ground slab, a wall and blocks, Surface Rest anchor unless named:

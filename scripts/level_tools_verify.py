@@ -11498,21 +11498,45 @@ def open_window(editor, name):
     if not shown():
         return False
     if name == TRANSFORM_WINDOW:
-        open_tree_rows(editor.call, TRANSFORM_WINDOW, ["Move tool", "Rotate Tool"])  # closed at the start; the checks use their rows
+        open_tree_rows(editor.call, TRANSFORM_WINDOW, ["Move tool"])  # closed at the start; the checks see that it has none of the snap settings
     return True
 
 
+def ui_site(window):
+    """The place of an item by its window's title: the two places of the surface settings, and the Transform window, which has none of them."""
+    return "kit" if window.startswith(WINDOW) else "transform" if window.startswith(TRANSFORM_WINDOW) else "toolbar"
+
+
+def toolbar_item(editor, label):
+    """The item named label of a viewport's toolbar, None when no toolbar shows it."""
+    items = editor.call("get_imgui_items", {"label_contains": label, "limit": 50, "visible_only": False}).get("items", [])
+    return next((i for i in items if (i.get("display_label") == label) and (ui_site(i.get("window", "")) == "toolbar")), None)
+
+
+def is_toolbar_checked(editor, label):
+    item = toolbar_item(editor, label)
+    return (item is not None) and bool(item.get("status", {}).get("checked"))
+
+
+def click_toolbar(editor, label):
+    item = toolbar_item(editor, label)
+    if item is None:
+        raise RuntimeError(f"no viewport toolbar shows {label!r}")
+    editor.call("imgui_click", {"window": item["window"], "id": item["id"]})
+    editor.wait_idle()
+
+
 def surface_sites(editor):
-    """Per setting the state the three UI sites show: {'Snap To Surface': {'kit': .., 'move': .., 'toolbar': ..}, ...}."""
+    """Per setting the state the two UI sites show: {'Snap To Surface': {'kit': .., 'toolbar': ..}, ...}."""
     sites = {}
-    for label in ("Snap To Surface", "Orient To Surface"):
+    for label in ("Snap To Surface", "Orient To Surface", "Attach To Surface"):
         items = editor.call("get_imgui_items", {"label_contains": label, "limit": 50, "visible_only": False}).get("items", [])
         found = {}
         for item in items:
             if item.get("display_label") != label:
                 continue
             window = item.get("window", "")
-            site = "kit" if window.startswith(WINDOW) else "move" if window.startswith(TRANSFORM_WINDOW) else "toolbar"
+            site = ui_site(window)
             found[site] = {"checked": bool(item.get("status", {}).get("checked")), "id": item.get("id"), "window": window}
         sites[label] = found
     return sites
@@ -11520,7 +11544,7 @@ def surface_sites(editor):
 
 def sites_agree(sites, label, value):
     found = sites.get(label, {})
-    return (set(found.keys()) == {"kit", "move", "toolbar"}) and all(entry["checked"] == value for entry in found.values())
+    return (set(found.keys()) == {"kit", "toolbar"}) and all(entry["checked"] == value for entry in found.values())
 
 
 def click_site(editor, label, site):
@@ -11621,7 +11645,7 @@ def surface_step_times(log_text, entries):
 
 
 def check_transform_surface(editor, image_path):
-    """D4.6: the shared surface pair in three UI sites, and the Transform tool's drags resting the lead's leading face (U60 default)."""
+    """D4.6: the shared surface settings in two UI sites, and the Transform tool's drags resting the lead's leading face (U60 default)."""
     saved = Saved_tool_settings(editor)
     windows = shown_windows(editor, editor.scene_names())
     # Attach off: the drags here check the rest; place_at() writes local translations of pieces under the scene root.
@@ -11648,19 +11672,22 @@ def check_transform_surface(editor, image_path):
     transform_open = open_window(editor, TRANSFORM_WINDOW)
     check("the Level Kit and Transform windows are shown", kit_open and transform_open, "")
 
-    # Every site shows the pair; toggling any one of them shows in all three and in get_surface_snap_settings.
+    # Every site shows the settings; toggling any one of them shows in both and in get_surface_snap_settings.
     sites = surface_sites(editor)
-    check("Snap To Surface and Orient To Surface show in the Level Kit window, the Transform window's Move rows and the viewport toolbar, all off",
-          sites_agree(sites, "Snap To Surface", False) and sites_agree(sites, "Orient To Surface", False), json.dumps(sites))
-    for label, site, key in (("Snap To Surface", "toolbar", "snap"), ("Snap To Surface", "move", "snap"), ("Snap To Surface", "kit", "snap"),
-                             ("Orient To Surface", "toolbar", "orient"), ("Orient To Surface", "kit", "orient"), ("Orient To Surface", "move", "orient")):
+    attach_before = editor.call("get_surface_snap_settings", {})["attach"]
+    check("Snap To Surface, Orient To Surface and Attach To Surface show in the Level Kit window and the viewport toolbar alone, the pair off",
+          sites_agree(sites, "Snap To Surface", False) and sites_agree(sites, "Orient To Surface", False) and
+          sites_agree(sites, "Attach To Surface", attach_before), json.dumps(sites))
+    for label, site, key in (("Snap To Surface", "toolbar", "snap"), ("Snap To Surface", "kit", "snap"), ("Snap To Surface", "toolbar", "snap"),
+                             ("Orient To Surface", "kit", "orient"), ("Orient To Surface", "toolbar", "orient"), ("Orient To Surface", "kit", "orient"),
+                             ("Attach To Surface", "toolbar", "attach"), ("Attach To Surface", "kit", "attach")):
         before = editor.call("get_surface_snap_settings", {})[key]
         click_site(editor, label, site)
         after = editor.call("get_surface_snap_settings", {})[key]
         check(f"a click on the {site} {label} toggles the shared setting and every site shows it",
               (after == (not before)) and sites_agree(surface_sites(editor), label, after), f"{before} -> {after}: {json.dumps(surface_sites(editor)[label])}")
     final = editor.call("get_surface_snap_settings", {})
-    check("after three toggles of each setting the pair is on", final["snap"] and final["orient"], json.dumps(final))
+    check("after three toggles of each the pair is on, after two toggles attach is as before", final["snap"] and final["orient"] and (final["attach"] == attach_before), json.dumps(final))
     editor.call("set_surface_snap_settings", {"snap": False, "orient": False})
     # The raised blocks start up to 1.8 m over the surfaces they rest on: the maximum distance is raised past that.
     saved_max_distance = editor.call("get_surface_snap_settings", {})["max_distance"]
@@ -11713,8 +11740,8 @@ def check_transform_surface(editor, image_path):
     editor.call("undo")
     editor.wait_idle()
 
-    # Orient on (Transform window row): the drag onto the wedge tilts the block; undo gives position and rotation back.
-    click_site(editor, "Orient To Surface", "move")
+    # Orient on (Level Kit window): the drag onto the wedge tilts the block; undo gives position and rotation back.
+    click_site(editor, "Orient To Surface", "kit")
     depth = undo_depth(editor)
     gizmo_drag(editor, viewport, TRANSLATE_X, [2.7, 0.0, 0.0])
     tilted = piece_by_id(editor, scene, mover["id"])
@@ -11831,11 +11858,11 @@ def check_transform_surface(editor, image_path):
           f"{len(times)} steps, {same} moved by the anchor's displacement, {upright} upright, reply {json.dumps({k: v for k, v in reply.items() if k != 'nodes'})[:300]}")
     print(f"oriented surface step, 50 pieces: median {median:.3f} ms, max {max(times) if times else -1.0:.3f} ms over {len(times)} steps", flush=True)
 
-    # Screenshot of the toolbar buttons and the Move rows with both settings on.
+    # Screenshot of the toolbar buttons with both settings on.
     select(editor, scene, [mover["id"]])
     os.makedirs(os.path.dirname(image_path), exist_ok=True)
     editor.call("capture_screenshot", {"path": image_path})
-    check("capture_screenshot of the toolbar buttons and the Move rows is written", os.path.isfile(image_path), image_path)
+    check("capture_screenshot of the toolbar buttons is written", os.path.isfile(image_path), image_path)
     print(f"surface settings screenshot: {image_path}", flush=True)
     editor.call("set_surface_snap_settings", {"snap": False, "orient": False, "max_distance": saved_max_distance})
     saved.restore()
@@ -12647,10 +12674,8 @@ def check_transform_record_rule(editor):
     editor.call("set_surface_snap_settings", {"snap": True, "orient": False})
 
     # Move grid snap on: a drag shorter than half a grid step is a zero step, which rests the hovering block; back under it, still rested.
-    open_window(editor, TRANSFORM_WINDOW)
-    editor.call("imgui_click", {"window": TRANSFORM_WINDOW, "label": "Snap Enable", "index": 0})
-    editor.wait_idle()
-    snap_on = is_checked_in(editor, TRANSFORM_WINDOW, "Snap Enable")
+    click_toolbar(editor, "Move Snap")
+    snap_on = is_toolbar_checked(editor, "Move Snap")
     selected = [hoverer["id"]]
     select(editor, scene, selected)
     editor.call("undo")
@@ -12672,8 +12697,7 @@ def check_transform_record_rule(editor):
     y_back = world_y(hoverer["id"])
     editor.call("mouse_release", {})
     editor.wait_idle()
-    editor.call("imgui_click", {"window": TRANSFORM_WINDOW, "label": "Snap Enable", "index": 0})
-    editor.wait_idle()
+    click_toolbar(editor, "Move Snap")
     editor.call("set_surface_snap_settings", {"snap": False, "orient": False})
     check("move grid snap and surface snap on: a sub-step drag of a hovering block rests it in place (x unchanged), a drag on and back under half a step "
           "keeps it rested",
@@ -12681,6 +12705,7 @@ def check_transform_record_rule(editor):
           f"snap {snap_on}, y {y_small:.6f} / {y_back:.6f}, x {x_small} vs {json.loads(hover_before)[1]['translation'][0]}")
 
     # Transform window edits: a value dragged out and back, and the same value typed, record nothing.
+    open_window(editor, TRANSFORM_WINDOW)
     selected = [windowed["id"]]
     select(editor, scene, selected)
     for row in ("Translation.x", "ZYX.y", "Scale.z"):
@@ -14515,13 +14540,13 @@ def check_window_connector_switches(editor, scene, target, moved):
 
 
 def connector_snap_sites(editor, label="Connector Snap"):
-    """Where the widget labelled label shows: {'kit': {...}, 'move': {...}, 'toolbar': {...}}."""
+    """Where the widget labelled label shows: {'kit': {...}, 'toolbar': {...}}."""
     found = {}
     for item in editor.call("get_imgui_items", {"label_contains": label, "limit": 50, "visible_only": False}).get("items", []):
         if item.get("display_label") != label:
             continue
         window = item.get("window", "")
-        site = "kit" if window.startswith(WINDOW) else "move" if window.startswith(TRANSFORM_WINDOW) else "toolbar"
+        site = ui_site(window)
         found[site] = {"id": item.get("id"), "window": window}
     return found
 
@@ -14627,7 +14652,7 @@ def check_connector_snap(editor):
     check("the fixture: A's end connector is at the catalog's local end, B's start 1.5 m past it",
           close(a_end_world, a_end, 1.0e-5) and close(b_start_world(), [a_end[0] + 1.5, 0.0, 0.0], 1.0e-5), f"{fmt3(a_end_world)} {fmt3(b_start_world())}")
 
-    # Settings: MCP round trip, refusals, the three UI sites and the saved file.
+    # Settings: MCP round trip, refusals, the two UI sites and the saved file.
     reply = editor.call("set_surface_snap_settings", {"connector_snap_distance": 0.75})
     got = editor.call("get_surface_snap_settings", {})
     check("set_surface_snap_settings connector_snap_distance 0.75 is read back by get_surface_snap_settings, snap and orient kept",
@@ -14649,9 +14674,9 @@ def check_connector_snap(editor):
     editor.call("set_gizmo_visibility", {"translate": True, "rotate": False, "scale": False})
     editor.wait_idle()
     sites = connector_snap_sites(editor)
-    check("Connector Snap shows in the Level Kit window, the Transform window's Move rows and the viewport toolbar",
-          kit_open and transform_open and (set(sites.keys()) == {"kit", "move", "toolbar"}), json.dumps(sites))
-    for site, text, value in (("kit", "0.4", 0.4), ("move", "0.6", 0.6), ("toolbar", "0.5", 0.5)):
+    check("Connector Snap shows in the Level Kit window and the viewport toolbar alone",
+          kit_open and transform_open and (set(sites.keys()) == {"kit", "toolbar"}), json.dumps(sites))
+    for site, text, value in (("kit", "0.4", 0.4), ("toolbar", "0.6", 0.6), ("kit", "0.3", 0.3), ("toolbar", "0.5", 0.5)):
         if site in sites:
             type_into_site(editor, site, text)
         got = editor.call("get_surface_snap_settings", {})["connector_snap_distance"]
@@ -14841,9 +14866,9 @@ def check_connector_snap(editor):
 
     # U27: Connector Snap On Axis.
     axis_sites = connector_snap_sites(editor, "Connector Snap On Axis")
-    check("Connector Snap On Axis shows in the Level Kit window, the Transform window's Move rows and the viewport toolbar",
-          set(axis_sites.keys()) == {"kit", "move", "toolbar"}, json.dumps(axis_sites))
-    for site, expected in (("toolbar", "stay_on_axis"), ("move", "full_offset"), ("kit", "stay_on_axis")):
+    check("Connector Snap On Axis shows in the Level Kit window and the viewport toolbar alone",
+          set(axis_sites.keys()) == {"kit", "toolbar"}, json.dumps(axis_sites))
+    for site, expected in (("toolbar", "stay_on_axis"), ("kit", "full_offset"), ("kit", "stay_on_axis"), ("toolbar", "full_offset"), ("toolbar", "stay_on_axis")):
         if site in axis_sites:
             editor.call("imgui_scroll_to_item", {"window": axis_sites[site]["window"], "id": axis_sites[site]["id"], "align": "nearest"})
             editor.call("imgui_click", {"window": axis_sites[site]["window"], "id": axis_sites[site]["id"]})
@@ -14914,9 +14939,8 @@ def check_connector_snap(editor):
     place_at(editor, scene, b["id"], raised)
     combined_before = transforms(b["id"])
     editor.call("set_surface_snap_settings", {"snap": True})
-    editor.call("imgui_click", {"window": TRANSFORM_WINDOW, "label": "Snap Enable", "index": 0})
-    editor.wait_idle()
-    grid_on = is_checked_in(editor, TRANSFORM_WINDOW, "Snap Enable")
+    click_toolbar(editor, "Move Snap")
+    grid_on = is_toolbar_checked(editor, "Move Snap")
     gizmo_drag(editor, viewport, TRANSLATE_X, [-1.2, 0.0, 0.0], hold=True)
     held = editor.call("get_connector_snap", {})
     position, _ = world(b["id"])
@@ -14924,8 +14948,7 @@ def check_connector_snap(editor):
     editor.call("key_press", {"key": escape})
     editor.call("mouse_release", {})
     editor.wait_idle()
-    editor.call("imgui_click", {"window": TRANSFORM_WINDOW, "label": "Snap Enable", "index": 0})
-    editor.wait_idle()
+    click_toolbar(editor, "Move Snap")
     editor.call("set_surface_snap_settings", {"snap": False})
     editor.call("delete_nodes", {"scene_name": scene, "ids": [slab["id"]]})
     editor.wait_idle()
@@ -15206,24 +15229,17 @@ def check_connector_snap(editor):
 
 
 def transform_snaps_off(editor):
-    """Unchecks every "Snap Enable" row the Transform window shows (move grid, rotate angle); returns the indices it unchecked."""
-    open_window(editor, TRANSFORM_WINDOW)
-    editor.wait_idle()
-    items = editor.call("get_imgui_items", {"window": TRANSFORM_WINDOW, "label_contains": "Snap Enable", "limit": 50, "visible_only": False}).get("items", [])
-    matching = [i for i in items if i.get("display_label") == "Snap Enable"]
-    unchecked = []
-    for index, item in enumerate(matching):
-        if item.get("status", {}).get("checked"):
-            editor.call("imgui_click", {"window": TRANSFORM_WINDOW, "label": "Snap Enable", "index": index})
-            editor.wait_idle()
-            unchecked.append(index)
-    return len(matching), unchecked
+    """Turns the toolbar's Move Snap and Rotate Snap off; returns those the toolbar shows and those it turned off."""
+    shown_snaps = [label for label in ("Move Snap", "Rotate Snap") if toolbar_item(editor, label) is not None]
+    turned_off = [label for label in shown_snaps if is_toolbar_checked(editor, label)]
+    for label in turned_off:
+        click_toolbar(editor, label)
+    return shown_snaps, turned_off
 
 
-def transform_snaps_restore(editor, unchecked):
-    for index in unchecked:
-        editor.call("imgui_click", {"window": TRANSFORM_WINDOW, "label": "Snap Enable", "index": index})
-        editor.wait_idle()
+def transform_snaps_restore(editor, turned_off):
+    for label in turned_off:
+        click_toolbar(editor, label)
 
 
 def check_connector_snap_rotate_scale(editor):
@@ -15370,11 +15386,11 @@ def check_connector_snap_rotate_scale(editor):
     saved_space = editor.call("get_transform_state", {}).get("reference_mode", "global")
     editor.call("set_transform_reference_mode", {"mode": "global"})
     editor.wait_idle()
-    snap_rows, unchecked_snaps = transform_snaps_off(editor)
-    check("the pointer rotate and scale fixture: global transform space, every Transform window Snap Enable row off",
-          (editor.call("get_transform_state", {}).get("reference_mode") == "global") and (snap_rows >= 1) and
-          not any(is_checked_in(editor, TRANSFORM_WINDOW, "Snap Enable", k) for k in range(snap_rows)),
-          f"rows {snap_rows}, unchecked {unchecked_snaps}, saved space {saved_space}")
+    snap_buttons, unchecked_snaps = transform_snaps_off(editor)
+    check("the pointer rotate and scale fixture: global transform space, the toolbar's Move Snap and Rotate Snap off",
+          (editor.call("get_transform_state", {}).get("reference_mode") == "global") and (snap_buttons == ["Move Snap", "Rotate Snap"]) and
+          not any(is_toolbar_checked(editor, label) for label in snap_buttons),
+          f"buttons {snap_buttons}, unchecked {unchecked_snaps}, saved space {saved_space}")
 
     def ring_pixel(start_grab, angle):
         """The window pixel of the ring point turned by angle degrees about B's origin (the rotation pivot)."""
@@ -15785,7 +15801,7 @@ def check_connector_snap_orientation(editor):
         w = world(node_id)
         return same_xyzw(w["rotation_xyzw"], [0.0, 0.0, 0.0, 1.0]) and close(w["scale"], [1.0, 1.0, 1.0], 1.0e-5)
 
-    # Settings: MCP round trip and refusal, the three UI sites.
+    # Settings: MCP round trip and refusal, the two UI sites.
     reply = editor.call("set_surface_snap_settings", {"connector_snap_orientation": "full"})
     got = editor.call("get_surface_snap_settings", {})
     refused = call_error(editor, "set_surface_snap_settings", {"connector_snap_orientation": "sideways"})
@@ -15810,13 +15826,13 @@ def check_connector_snap_orientation(editor):
     editor.call("set_gizmo_visibility", {"translate": True, "rotate": False, "scale": False})
     editor.call("set_transform_reference_mode", {"mode": "global"})
     editor.wait_idle()
-    snap_rows, unchecked_snaps = transform_snaps_off(editor)
+    snap_buttons, unchecked_snaps = transform_snaps_off(editor)
     sites = connector_snap_sites(editor, "Connector Snap Orientation")
-    check("Connector Snap Orientation shows in the Level Kit window, the Transform window's Move rows and the viewport toolbar",
-          kit_open and transform_open and (set(sites.keys()) == {"kit", "move", "toolbar"}), json.dumps(sites))
-    # The toolbar button cycles off, rotate, full; the Move row and the Level Kit window are combos (U50).
-    for site, choice, expected in (("toolbar", None, "rotate"), ("toolbar", None, "full"), ("toolbar", None, "off"), ("move", "Full", "full"),
-                                   ("kit", "Rotate", "rotate"), ("move", "Off", "off")):
+    check("Connector Snap Orientation shows in the Level Kit window and the viewport toolbar alone",
+          kit_open and transform_open and (set(sites.keys()) == {"kit", "toolbar"}), json.dumps(sites))
+    # The toolbar button cycles off, rotate, full; the Level Kit window has a combo (U50).
+    for site, choice, expected in (("toolbar", None, "rotate"), ("toolbar", None, "full"), ("toolbar", None, "off"), ("kit", "Full", "full"),
+                                   ("kit", "Rotate", "rotate"), ("kit", "Off", "off")):
         if site in sites:
             editor.call("imgui_scroll_to_item", {"window": sites[site]["window"], "id": sites[site]["id"], "align": "nearest"})
             editor.call("imgui_click", {"window": sites[site]["window"], "id": sites[site]["id"]})

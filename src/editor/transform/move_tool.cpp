@@ -6,7 +6,6 @@
 #include "config/generated/editor_settings_config.hpp"
 #include "config/generated/mesh_transform_mode.hpp"
 #include "input_state.hpp"
-#include "level/surface_settings_ui.hpp"
 #include "graphics/icon_set.hpp"
 #include "scene/scene_view.hpp"
 #include "scene/viewport_scene_view.hpp"
@@ -49,19 +48,6 @@ void Move_tool::imgui(Property_editor& property_editor)
     Property_editor& p = property_editor;
     p.reset();
     p.push_group(Property_row_id::move_move_tool, "Move tool");
-    p.add_entry(Property_row_id::move_snap_enable, "Snap Enable", [this]() { ImGui::Checkbox("##", &get_shared().settings.translate_snap_enable); });
-    if (m_context.level_kits != nullptr) {
-        p.add_entry(Property_row_id::move_snap_to_surface, "Snap To Surface",   [this]() { surface_snap_checkbox  (*m_context.level_kits, Surface_widget_label::hidden); });
-        p.add_entry(Property_row_id::move_surface_rest, "Surface Rest", [this]() { surface_rest_combo(*m_context.level_kits, Surface_widget_label::hidden); });
-        p.add_entry(Property_row_id::move_surface_max_distance, "Surface Max Distance", [this]() { surface_max_distance_input(*m_context.level_kits, Surface_widget_label::hidden); });
-        p.add_entry(Property_row_id::move_orient_to_surface, "Orient To Surface", [this]() { surface_orient_checkbox(*m_context.level_kits, Surface_widget_label::hidden); });
-        p.add_entry(Property_row_id::move_attach_to_surface, "Attach To Surface", [this]() { surface_attach_checkbox(*m_context.level_kits, Surface_widget_label::hidden); });
-        p.add_entry(Property_row_id::move_surface_drag_direction_mode, "Surface Drag Direction Mode", [this]() { surface_drag_direction_mode_combo(*m_context.level_kits, Surface_widget_label::hidden); });
-        p.add_entry(Property_row_id::move_surface_drag_direction, "Surface Drag Direction", [this]() { surface_drag_direction_input(*m_context.level_kits, Surface_widget_label::hidden); });
-        p.add_entry(Property_row_id::move_connector_snap, "Connector Snap", [this]() { connector_snap_distance_input(*m_context.level_kits, Surface_widget_label::hidden); });
-        p.add_entry(Property_row_id::move_connector_snap_axis, "Connector Snap On Axis", [this]() { connector_snap_axis_checkbox(*m_context.level_kits, Surface_widget_label::hidden); });
-        p.add_entry(Property_row_id::move_connector_snap_orientation, "Connector Snap Orientation", [this]() { connector_snap_orientation_combo(*m_context.level_kits, Surface_widget_label::hidden); });
-    }
     p.add_entry(Property_row_id::move_bone_ik, "Bone IK", [this]() {
         ImGui::Checkbox("##", &get_shared().settings.translate_ik_enable);
         if (ImGui::IsItemHovered()) {
@@ -167,37 +153,6 @@ void Move_tool::imgui(Property_editor& property_editor)
             }
         });
     }
-    // Persistent preference (Transform_tool_config); touch() schedules the autosave.
-    p.add_entry(Property_row_id::move_snap_absolute, "Snap Absolute", [this]() {
-        if (ImGui::Checkbox("##", &m_context.editor_settings->transform_tool.translate_snap_absolute)) {
-            m_context.app_settings->settings_store().touch();
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Snap the anchor's resulting position coordinates to snap multiples; when off, snap the drag delta instead");
-        }
-    });
-    p.add_entry(Property_row_id::move_snap_value, "Snap Value", [this]() {
-        const float snap_values[] = {  0.001f,  0.01f,  0.1f,  0.2f,  0.25f,  0.5f,  1.0f,  2.0f,  5.0f,  10.0f,  100.0f };
-        const char* snap_items [] = { "0.001", "0.01", "0.1", "0.2", "0.25", "0.5", "1.0", "2.0", "5.0", "10.0", "100.0" };
-        if (ImGui::BeginCombo("##", snap_items[m_translate_snap_index])) {
-            ImGui::TextUnformatted("Translate Snap Value:");
-            for (int i = 0, end = IM_ARRAYSIZE(snap_items); i < end; ++i) {
-                bool selected = (i == m_translate_snap_index);
-                bool clicked = ImGui::Selectable(snap_items[i], &selected, ImGuiSelectableFlags_None);
-                if (clicked) {
-                    m_translate_snap_index = i;
-                }
-            }
-            ImGui::EndCombo();
-        }
-
-        if (
-            (m_translate_snap_index >= 0) &&
-            (m_translate_snap_index < IM_ARRAYSIZE(snap_values))
-        ) {
-            get_shared().settings.translate_snap = snap_values[m_translate_snap_index];
-        }
-    });
     p.pop_group();
     p.show_entries();
 }

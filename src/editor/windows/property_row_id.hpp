@@ -475,31 +475,12 @@ enum class Property_row_id : uint32_t
 
     // move
     move_move_tool,
-    move_snap_enable,
-    move_snap_to_surface,
-    move_orient_to_surface,
-    move_attach_to_surface,
-    move_connector_snap,
-    move_connector_snap_axis,
-    move_connector_snap_orientation,
-    move_surface_max_distance,
-    move_surface_drag_direction_mode,
-    move_surface_rest,
-    move_surface_drag_direction,
     move_bone_ik,
     move_effector_orientation,
     move_mid_chain_drag,
     move_solve_from,
     move_pole_alignment,
     move_pole_ease_distance,
-    move_snap_absolute,
-    move_snap_value,
-
-    // rotate
-    rotate_rotate_tool,
-    rotate_snap_enable,
-    rotate_snap_absolute,
-    rotate_snap_value,
 
     // rotation
     rotation_euler_angles,

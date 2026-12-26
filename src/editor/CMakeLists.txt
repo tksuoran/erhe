@@ -1435,6 +1435,8 @@ erhe_target_sources_grouped(
     transform/scale_tool.hpp
     transform/subtool.cpp
     transform/subtool.hpp
+    transform/transform_snap_toolbar.cpp
+    transform/transform_snap_toolbar.hpp
     transform/transform_tool.cpp
     transform/transform_tool.hpp
     transform/transform_tool_settings.hpp
@@ -1504,6 +1506,8 @@ erhe_target_sources_grouped(
     windows/settings_window.hpp
     windows/status_line.cpp
     windows/status_line.hpp
+    windows/toolbar_button.cpp
+    windows/toolbar_button.hpp
     windows/transform_update_stats.cpp
     windows/transform_update_stats.hpp
     windows/viewport_context_menu.cpp

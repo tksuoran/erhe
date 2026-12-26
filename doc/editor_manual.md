@@ -321,8 +321,11 @@ By default, the handles follow the axes of the scene. To let them follow the axe
 
 ### Snapping
 
-In the **Transform** window, open the group **Move tool** below the numbers, and turn on **Snap Enable** to move in steps.
-**Snap Value** is the size of a step. The group **Rotate Tool** has the same two settings for angles in degrees.
+To move or turn in steps, hold <kbd>Ctrl</kbd> while you drag a handle.
+
+To do so without the key, turn on **Move Snap** or **Rotate Snap** above the viewport: the buttons with a ruler and with
+an angle. The list beside each button has the size of a step, in meters for moving and in degrees for turning. <kbd>Ctrl</kbd>
+uses the same sizes.
 
 ## Making content
 
