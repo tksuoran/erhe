@@ -132,8 +132,7 @@ def make_figure(name, caption, pictures):
     shown = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(caption))
     shown = re.sub(r"&lt;(/?kbd)&gt;", r"<\1>", shown)
     plain = html.escape(re.sub(r"\*\*|</?kbd>", "", caption), quote=True)
-    size  = "wide" if width > 1000 else ("narrow" if width < 500 else "")
-    return (f'<figure class="{size}"><img width="{width}" height="{height}" alt="{plain}" src="data:{get_media_type(data)};base64,{base64.b64encode(data).decode("ascii")}">'
+    return (f'<figure><img width="{width}" height="{height}" alt="{plain}" src="data:{get_media_type(data)};base64,{base64.b64encode(data).decode("ascii")}">'
             f"<figcaption>{shown}</figcaption></figure>")
 
 
@@ -154,15 +153,14 @@ nav ul { margin: 0; padding-left: 1.1rem; }
 nav > ul { columns: 19rem; column-gap: 2rem; padding-left: 0; list-style: none; }
 nav > ul > li { break-inside: avoid; margin-bottom: .5rem; }
 nav li li { color: var(--soft); }
-figure { margin: 1.75rem auto; text-align: center; }
+figure { margin: 1.75rem calc(50% - 50vw + 1rem); text-align: center; }
 figure img { display: block; margin: 0 auto; max-width: 100%; height: auto; border-radius: .25rem; }
-figure.wide { width: min(100vw - 2rem, 76rem); margin-left: 50%; transform: translateX(-50%); }
-figure.exact, figure.full { width: auto; margin-left: 0; margin-right: 0; transform: none; }
-figure.exact img, figure.full img { max-width: none; image-rendering: pixelated; }
+figure.exact img, figure.full img { image-rendering: pixelated; }
 figure.full { overflow-x: auto; }
-figure.shrunk img { cursor: zoom-in; }
-figure.full img { cursor: zoom-out; }
-@media print { figure { width: auto !important; margin-left: 0 !important; transform: none !important; } figure img { width: auto !important; height: auto !important; max-width: 100% !important; margin: 0 auto !important; } }
+figure.full img { max-width: none; cursor: zoom-out; }
+figure.reduced img { cursor: zoom-in; }
+figure.reduced figcaption::after { content: " (Reduced to fit the window: click the picture for its full size.)"; }
+@media print { figure { margin-left: 0 !important; margin-right: 0 !important; } figure img { width: auto !important; height: auto !important; max-width: 100% !important; image-rendering: auto !important; } figure figcaption::after { content: none !important; } }
 figcaption { max-width: 44rem; margin: .5rem auto 0; color: var(--soft); font-size: .9rem; }
 kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: .25rem; background: var(--shade); padding: .05em .4em; font: .85em system-ui, sans-serif; white-space: nowrap; }
 code { background: var(--shade); border-radius: .2rem; padding: .1em .3em; font-size: .9em; }
@@ -178,55 +176,40 @@ thead th { vertical-align: bottom; }
 img.icon { width: 1.75rem; height: 1.5rem; vertical-align: middle; }
 """
 
-# Shows a pixel of a picture as one pixel of the screen, or as a square of them on a dense screen, so that the browser does
-# not resample it. A picture that does not fit is shrunk by the style, and a click shows it in full ("The manual" of doc/editor/editor.md).
+# Every picture of the page has the same whole number of screen pixels per picture pixel ("The manual" of doc/editor/editor.md).
 SCRIPT = """
 "use strict";
-const MIN_SCALE = 0.6; // CSS pixels per picture pixel: text gets too small below
+const SLACK = 0.004; // of a screen pixel: the browser cuts a length to 1/64 or 1/60 pixel, and the size stays whole
 const figures = Array.from(document.querySelectorAll("figure"), figure => ({figure, image: figure.querySelector("img"), full: false}));
 
-function fit(entry) {
-  const {figure, image} = entry;
+function fit() {
   const ratio  = window.devicePixelRatio;
-  const page   = document.documentElement.clientWidth;
-  const margin = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const width  = image.getAttribute("width");
-  const height = image.getAttribute("height");
-  const most   = Math.max(1, Math.round(ratio));
-  let scale = most;
-  while (scale > 0 && (width * scale / ratio > page - 2 * margin || scale / ratio < MIN_SCALE)) {
-    --scale;
-  }
-  figure.classList.remove("exact", "full", "shrunk");
-  figure.removeAttribute("style");
-  image.removeAttribute("style");
-  if (scale === 0 && !entry.full) {
-    figure.classList.add("shrunk");
-    return;
-  }
-  entry.full = scale === 0;
-  figure.classList.add(entry.full ? "full" : "exact");
-  scale = scale || most;
-  image.style.width  = `${width * scale / ratio}px`;
-  image.style.height = `${height * scale / ratio}px`;
-  // The left edge is on a pixel of the screen
-  const left  = figure.getBoundingClientRect().left + window.scrollX;
-  const place = entry.full ? margin : (page - width * scale / ratio) / 2;
-  const shift = Math.round(place * ratio) / ratio - left;
-  if (entry.full) {
-    figure.style.marginLeft = `${shift}px`;
-    figure.style.width      = `${page - 2 * margin}px`;
-    image.style.margin      = "0";
-  } else {
-    image.style.marginLeft = `${shift}px`;
-  }
+  const blocks = Math.max(1, Math.floor(ratio)); // screen pixels per picture pixel, the same for every picture
+  const rooms  = figures.map(entry => entry.figure.clientWidth);
+  figures.forEach((entry, index) => {
+    const {figure, image} = entry;
+    const width  = (image.getAttribute("width")  * blocks + SLACK) / ratio;
+    const height = (image.getAttribute("height") * blocks + SLACK) / ratio;
+    const fits   = width <= rooms[index];
+    const whole  = fits || entry.full;
+    figure.classList.toggle("exact", fits);
+    figure.classList.toggle("full", !fits && entry.full);
+    figure.classList.toggle("reduced", !whole);
+    image.style.width  = whole ? `${width}px`  : "";
+    image.style.height = whole ? `${height}px` : "";
+  });
+}
+
+function watch() { // the ratio changes with the zoom, the text size of the system and the monitor
+  window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener("change", () => { fit(); watch(); }, {once: true});
 }
 
 for (const entry of figures) {
-  fit(entry);
-  entry.image.addEventListener("click", () => { entry.full = !entry.full; fit(entry); });
+  entry.image.addEventListener("click", () => { entry.full = !entry.full; fit(); });
 }
-window.addEventListener("resize", () => figures.forEach(fit)); // also at a change of the zoom
+window.addEventListener("resize", fit);
+fit();
+watch();
 """
 
 TEMPLATE = """<!DOCTYPE html>
