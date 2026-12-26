@@ -504,8 +504,8 @@ follows K and D2; U follows T and D1.
 A unit that is done leaves its table. Done: P1, P2, P3 (`doc/android.md` "The application",
 "Hextiles package"), K1 - K4
 (`doc/erhe/vulkan_backend.md` "Version and requirements", "Texture heap", "Without
-synchronization2", "Without push descriptors"), T1 - T3
-(`doc/erhe/window.md` "Fingers", "Gestures", `doc/erhe/imgui.md` "Fingers", `doc/hextiles.md` for `--touch` and `--tablet` and "The map under fingers").
+synchronization2", "Without push descriptors"), T1 - T4
+(`doc/erhe/window.md` "Fingers", "Gestures", `doc/erhe/imgui.md` "Fingers", `doc/hextiles.md` for `--touch` and `--tablet` and "The map under fingers", "Touch style").
 
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
 them out of the build would need `Map_editor` split first, since `Host_window` takes the
@@ -517,7 +517,7 @@ Lane P: package (the first device contact, so first)
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| P4 | Life cycle, sound pause, drawing on demand, rejoin on resume, a message on Android when the device is refused (`show_start_failure()` does nothing there); drawing on demand goes on while a finger has steps left for ImGui, which takes one per frame, and while any finger is down, or a long press comes late | `hextiles.cpp:95-122,594-682`, `sdl_window.cpp:360-376`, `sound_player.cpp` | on the tablet: Home and back ten times in a hosted game against bots, the game goes on; `verify --only-rejoin` on desktop | P3, K7 |
+| P4 | Life cycle, sound pause, drawing on demand, rejoin on resume, a message on Android when the device is refused (`show_start_failure()` does nothing there); drawing on demand goes on while a finger has steps left for ImGui, which takes one per frame, and while any finger is down, or a long press comes late; that the text field is in sight above the keyboard (`adjustPan`, never tried on a device) | `hextiles.cpp:95-122,594-682`, `sdl_window.cpp:360-376`, `sound_player.cpp` | on the tablet: Home and back ten times in a hosted game against bots, the game goes on; `verify --only-rejoin` on desktop | P3, K7 |
 | P5 | Size report of the APK by part; release build without the validation layer, `ERHE_PACKAGE_BUILD` (the release library has paths of the build machine); measure a clean build, since a repeated packaging leaves the space of the old library in the APK | `android-hextiles/` | the numbers are in `doc/android.md` "Hextiles" | P4 |
 
 Lane K: Vulkan at the floor
@@ -533,7 +533,6 @@ Lane T: touch input (independent of D1)
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| T4 | `dp()`, the touch style, scrolling by drag, text fields above the keyboard, item rectangles in `view`, the 48 dp check. Scrolling by drag belongs in `Finger_mouse`, since fingers of ImGui never reach the gesture recognizer; `get_scale_factor()` is the pixels per dp, also with `--tablet`; a long press on a button does not click it; the card of a long press has its width in dp; the status line without mouse and key hints, and no docked Hex Info window, in touch mode | `ui_scale.cpp`, `imgui_renderer.cpp:802-806`, `script/view_summary.cpp` | `verify --only-touch` reports no item under 48 dp on the Menu and Settings pages | T2 |
 | T5 | The icons of the units and the markers as one 2D array texture with mip levels, made once (user, 2026-12-26): a layer for each icon and marker layer, the levels 224 x 192, 112 x 96, 56 x 48, 28 x 24 and 14 x 12 (zoom 16, 8, 4, 2, 1), each drawn from the SVG and not filtered from the one above, premultiplied in linear light. The map samples it with linear filtering between texels and levels, so a zoom draws and uploads nothing. Today `Unit_icons::prepare()` draws every icon by the CPU for each new zoom and uploads 4 to 18 MB. The images are kept in the cache directory of the app under a hash of the SVG files, the sizes and the version of the format; a missing, damaged or old file is made again. The array needs a sampler binding of its own beside the texture heap, whose slots are `sampler2D`. The windows keep their own icons of one size (`Tile_renderer`), from the same cache if that is simple. Decide by pictures whether a level bias is needed, since a zoom between two levels is a little softer than an icon drawn for it | `unit_icons.cpp`, `map_window.cpp:894,964-1051`, `zoom_renderer.cpp`, `res/hextiles/shaders/zoom.*` | a script pinches and the count of drawn icons and uploads stays; at the whole zooms 1, 2, 4, 8 and 16 the icons equal those of today but for rounding; the second start reads the cache; a cut file is made again; `verify --only-zoom` with its icon checks moved to the new rule; the frame time of a pinch in the debug build on the tablet | T4 |
 
 Lane E: ES 3.2 (with D2 = both; else after the first version)
@@ -551,7 +550,7 @@ Lane U: interface (after D1; the list is cut again by the chosen alternative)
 
 | Unit | Work | Check | Needs |
 |---|---|---|---|
-| U1 | `Ui_mode`, the fixed regions of the chosen layout, pages in place of windows, no docking and no menu bar in touch mode | `verify --only-touch`: the regions have the sizes of the draft at `--tablet 1280x800@1.5` | D1, T4 |
+| U1 | `Ui_mode`, the fixed regions of the chosen layout, pages in place of windows, no docking and no menu bar in touch mode. `dp()` follows the display only and `scaled()` the font size of the user; `check_item_sizes()` of `hextiles_verify.py` checks a page. Today the right panel clips its buttons, the scroll bars of 48 dp take width, docked tabs keep a close button of 16 dp, and the menu bar and an empty status bar are left | `verify --only-touch`: the regions have the sizes of the draft at `--tablet 1280x800@1.5` | D1, T4 |
 | U2 | Orders by O5, with the odds before sending and the armed modes Fire At and Demolish; `Map_window::set_tap_handler()` is the place of the armed modes; until then a finger can not demolish | script: move, attack, fire, unload and go-to without a key or the right button | U1, T3 |
 | U3 | Unit view: stack, orders, the reasons of disabled orders as text | 48 dp check; script presses every order | U1 |
 | U4 | City view and the product grid, rename | script changes a product and a name | U1 |
