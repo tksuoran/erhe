@@ -12,6 +12,7 @@
 #include "erhe_file/file.hpp"
 #include "erhe_imgui/imgui_host.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
+#include "erhe_window/window.hpp"
 
 #include <fmt/format.h>
 #include <imgui/imgui.h>
@@ -539,6 +540,7 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     nlohmann::json       summary       = make_view_summary(m_context.menu_window.get_game());
     summary["items"]          = list_items(Item_filter::all);
     summary["disabled_items"] = list_items(Item_filter::disabled);
+    summary["item_rects"]     = list_item_rects(m_context.context_window.get_scale_factor());
     summary["windows"]    = list_windows(*m_context.imgui_host.get_imgui_context());
     summary["keys"]       = make_key_summary(m_context.commands);
     summary["manual"]     = make_manual_summary(m_context.menu_window.get_manual());

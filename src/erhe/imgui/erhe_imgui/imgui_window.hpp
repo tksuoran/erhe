@@ -95,6 +95,8 @@ public:
     virtual void on_begin            ();
     virtual void on_end              ();
     virtual auto flags               () -> ImGuiWindowFlags;
+    // False: no close button in the title bar, for a window that the program closes in its own way
+    [[nodiscard]] virtual auto has_close_button() const -> bool;
     virtual void toolbar             (bool& hovered);
     [[nodiscard]] virtual auto want_keyboard_events     () const -> bool;
     [[nodiscard]] virtual auto want_mouse_events        () const -> bool;

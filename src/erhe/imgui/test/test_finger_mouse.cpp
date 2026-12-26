@@ -1,6 +1,7 @@
 // The fingers that ImGui takes (doc/erhe/imgui.md "Fingers") and presses within one frame, in an
 // ImGui context without a renderer.
 #include "erhe_imgui/finger_mouse.hpp"
+#include "erhe_imgui/imgui_item_recorder.hpp"
 
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
@@ -28,8 +29,9 @@ class Finger_mouse_test : public testing::Test
 protected:
     Finger_mouse_test()
         : m_context     {ImGui::CreateContext()}
-        , m_finger_mouse{*m_context}
+        , m_finger_mouse{*m_context, m_item_recorder}
     {
+        m_item_recorder.set_context(m_context);
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename   = nullptr;
         io.DisplaySize   = ImVec2{800.0f, 600.0f};
@@ -44,6 +46,7 @@ protected:
         for (ImTextureData* const texture : ImGui::GetPlatformIO().Textures) {
             texture->SetStatus(ImTextureStatus_Destroyed);
         }
+        m_item_recorder.set_context(nullptr);
         ImGui::DestroyContext(m_context);
     }
 
@@ -51,7 +54,7 @@ protected:
     {
         ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
         erhe::imgui::update_input_trickling(*m_context);
-        m_finger_mouse.update();
+        m_finger_mouse.update(1.0f); // one pixel for each dp
         ImGui::NewFrame();
 
         constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings;
@@ -80,8 +83,11 @@ protected:
             ImGui::EndPopup();
         }
         ImGui::End();
+        draw_more();
         ImGui::Render();
     }
+
+    virtual void draw_more() {}
 
     void frames(const int count)
     {
@@ -107,8 +113,9 @@ protected:
         EXPECT_EQ(m_context->ActiveId, 0u);
     }
 
-    ImGuiContext*          m_context;
-    Finger_mouse           m_finger_mouse;
+    ImGuiContext*                    m_context;
+    erhe::imgui::Imgui_item_recorder m_item_recorder;
+    Finger_mouse                     m_finger_mouse;
     std::array<ImGuiID, 1> m_map_window_ids{};
     int                    m_click_count {0};
     int                    m_delete_count{0};
@@ -221,6 +228,205 @@ TEST_F(Finger_mouse_test, open_popup_takes_the_finger)
     frames(4);
     EXPECT_TRUE(m_context->OpenPopupStack.empty());
     EXPECT_EQ(send(1, Finger_phase::down, map_position), Finger_owner::application);
+}
+
+constexpr glm::vec2 list_button_position{ 60.0f, 340.0f};
+constexpr glm::vec2 list_slider_position{ 60.0f, 400.0f};
+constexpr glm::vec2 inner_position      {350.0f, 400.0f};
+constexpr glm::vec2 graph_position      { 60.0f, 480.0f};
+constexpr glm::vec2 wide_slider_position{600.0f, 340.0f};
+
+// A window that scrolls down, with a child that scrolls down too, and a window that scrolls sideways
+class Finger_scroll_test : public Finger_mouse_test
+{
+protected:
+    void draw_more() override
+    {
+        constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings;
+        ImGui::SetNextWindowPos (ImVec2{0.0f, 320.0f});
+        ImGui::SetNextWindowSize(ImVec2{500.0f, 250.0f});
+        ImGui::Begin("List", nullptr, flags);
+        m_list = ImGui::GetCurrentWindow();
+        ImGui::SetCursorPos(ImVec2{20.0f, 10.0f});
+        m_list_click_count += ImGui::Button("List button", ImVec2{100.0f, 40.0f}) ? 1 : 0;
+        ImGui::SetCursorPos(ImVec2{20.0f, 70.0f});
+        ImGui::SetNextItemWidth(100.0f);
+        ImGui::SliderFloat("##list_slider", &m_list_slider_value, 0.0f, 1.0f);
+        ImGui::SetCursorPos(ImVec2{300.0f, 40.0f});
+        ImGui::BeginChild("inner", ImVec2{150.0f, 150.0f}, ImGuiChildFlags_Borders);
+        m_inner = ImGui::GetCurrentWindow();
+        ImGui::Dummy(ImVec2{100.0f, 400.0f});
+        ImGui::EndChild();
+        ImGui::SetCursorPos(ImVec2{20.0f, 130.0f});
+        ImGui::InvisibleButton("##graph", ImVec2{100.0f, 60.0f});
+        erhe::imgui::set_item_takes_drag();
+        m_graph_is_active = ImGui::IsItemActive();
+        ImGui::SetCursorPos(ImVec2{20.0f, 600.0f});
+        ImGui::Dummy(ImVec2{100.0f, 100.0f});
+        ImGui::End();
+
+        ImGui::SetNextWindowPos (ImVec2{550.0f, 320.0f});
+        ImGui::SetNextWindowSize(ImVec2{200.0f, 200.0f});
+        ImGui::Begin("Wide", nullptr, flags | ImGuiWindowFlags_HorizontalScrollbar);
+        m_wide = ImGui::GetCurrentWindow();
+        ImGui::SetCursorPos(ImVec2{20.0f, 10.0f});
+        ImGui::SetNextItemWidth(100.0f);
+        ImGui::SliderFloat("##wide_slider", &m_wide_slider_value, 0.0f, 1.0f);
+        ImGui::SetCursorPos(ImVec2{20.0f, 60.0f});
+        m_wide_click_count += ImGui::Button("Wide button", ImVec2{100.0f, 40.0f}) ? 1 : 0;
+        ImGui::Dummy(ImVec2{600.0f, 10.0f});
+        ImGui::End();
+    }
+
+    // A finger that goes down, moves in steps of one frame and is lifted
+    void swipe(const glm::vec2 from, const glm::vec2 by)
+    {
+        send(1, Finger_phase::down, from);
+        frames(3);
+        for (int i = 1; i <= 8; ++i) {
+            send(1, Finger_phase::move, from + ((static_cast<float>(i) / 8.0f) * by));
+            frame();
+        }
+        send(1, Finger_phase::up, from + by);
+        frames(4);
+    }
+
+    ImGuiWindow* m_list             {nullptr};
+    ImGuiWindow* m_inner            {nullptr};
+    ImGuiWindow* m_wide             {nullptr};
+    int          m_list_click_count {0};
+    int          m_wide_click_count {0};
+    float        m_list_slider_value{0.0f};
+    float        m_wide_slider_value{0.0f};
+    bool         m_graph_is_active  {false};
+};
+
+TEST_F(Finger_scroll_test, item_that_takes_the_drag_keeps_a_finger_that_moves_up)
+{
+    frames(2);
+    send(1, Finger_phase::down, graph_position);
+    frames(3);
+    send(1, Finger_phase::move, graph_position - glm::vec2{0.0f, 30.0f});
+    frames(3);
+    EXPECT_TRUE(m_graph_is_active);
+    EXPECT_EQ(m_list->Scroll.y, 0.0f);
+    send(1, Finger_phase::up, graph_position - glm::vec2{0.0f, 30.0f});
+    frames(3);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_scroll_test, drag_over_a_button_scrolls_and_does_not_click)
+{
+    frames(2);
+    swipe(list_button_position, glm::vec2{0.0f, -15.0f});
+    EXPECT_EQ(m_list->Scroll.y, 15.0f); // the whole way of the finger
+    swipe(list_button_position, glm::vec2{0.0f, 10.0f});
+    EXPECT_EQ(m_list->Scroll.y, 5.0f);
+    EXPECT_EQ(m_list_click_count, 0);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_scroll_test, tap_clicks_and_a_small_motion_does_not_scroll)
+{
+    frames(2);
+    send(1, Finger_phase::down, list_button_position);
+    send(1, Finger_phase::up,   list_button_position); // within one frame
+    frames(5);
+    EXPECT_EQ(m_list_click_count, 1);
+    swipe(list_button_position, glm::vec2{0.0f, -6.0f});
+    EXPECT_EQ(m_list_click_count, 2);
+    EXPECT_EQ(m_list->Scroll.y, 0.0f);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_scroll_test, flick_within_one_frame_scrolls)
+{
+    frames(2);
+    send(1, Finger_phase::down, list_button_position);
+    send(1, Finger_phase::move, list_button_position - glm::vec2{0.0f, 40.0f});
+    send(1, Finger_phase::up,   list_button_position - glm::vec2{0.0f, 40.0f});
+    frames(5);
+    EXPECT_EQ(m_list->Scroll.y, 40.0f);
+    EXPECT_EQ(m_list_click_count, 0);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_scroll_test, sideways_finger_drags_a_slider_and_downward_finger_scrolls_over_it)
+{
+    frames(2);
+    swipe(list_slider_position, glm::vec2{40.0f, 0.0f});
+    const float value = m_list_slider_value;
+    EXPECT_GT(value, 0.6f);
+    EXPECT_EQ(m_list->Scroll.y, 0.0f);
+    swipe(list_slider_position, glm::vec2{0.0f, -30.0f});
+    EXPECT_EQ(m_list_slider_value, value);
+    EXPECT_EQ(m_list->Scroll.y, 30.0f);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_scroll_test, slider_keeps_the_finger_in_a_window_that_scrolls_sideways)
+{
+    frames(2);
+    swipe(wide_slider_position, glm::vec2{40.0f, 0.0f});
+    EXPECT_GT(m_wide_slider_value, 0.6f);
+    EXPECT_EQ(m_wide->Scroll.x, 0.0f);
+    swipe(wide_slider_position + glm::vec2{0.0f, 50.0f}, glm::vec2{-40.0f, 0.0f});
+    EXPECT_EQ(m_wide->Scroll.x, 40.0f);
+    EXPECT_EQ(m_wide_click_count, 0);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_scroll_test, nested_window_scrolls_first_and_passes_on_at_its_end)
+{
+    frames(2);
+    swipe(inner_position, glm::vec2{0.0f, -30.0f});
+    EXPECT_EQ(m_inner->Scroll.y, 30.0f);
+    EXPECT_EQ(m_list->Scroll.y, 0.0f);
+    swipe(inner_position, glm::vec2{0.0f, -30.0f});
+    EXPECT_EQ(m_inner->Scroll.y, 60.0f);
+    ImGui::SetScrollY(m_inner, m_inner->ScrollMax.y);
+    frames(2);
+    swipe(inner_position, glm::vec2{0.0f, -30.0f});
+    EXPECT_EQ(m_list->Scroll.y, 30.0f);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_scroll_test, rested_finger_is_the_items_and_does_not_click)
+{
+    frames(2);
+    send(1, Finger_phase::down, list_slider_position);
+    frames(40); // past the time of a long press
+    EXPECT_NE(m_context->ActiveId, 0u);
+    send(1, Finger_phase::move, list_slider_position + glm::vec2{40.0f, 0.0f});
+    frames(2);
+    EXPECT_GT(m_list_slider_value, 0.6f);
+    send(1, Finger_phase::up, list_slider_position + glm::vec2{40.0f, 0.0f});
+    frames(3);
+    send(1, Finger_phase::down, list_button_position);
+    frames(40);
+    send(1, Finger_phase::up, list_button_position);
+    frames(4);
+    EXPECT_EQ(m_list_click_count, 0);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_mouse_test, long_press_does_not_click_and_leaves_a_slider)
+{
+    send(1, Finger_phase::down, button_position);
+    frames(40);
+    send(1, Finger_phase::up, button_position);
+    frames(4);
+    EXPECT_EQ(m_click_count, 0);
+    expect_nothing_is_left();
+
+    send(1, Finger_phase::down, slider_position);
+    frames(40);
+    const float value = m_slider_value;
+    EXPECT_GT(value, 0.0f);
+    send(1, Finger_phase::up, slider_position);
+    frames(4);
+    EXPECT_EQ(m_slider_value, value);
+    expect_nothing_is_left();
 }
 
 TEST_F(Finger_mouse_test, mouse_click_within_one_frame_is_not_lost)

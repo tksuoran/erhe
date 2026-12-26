@@ -54,6 +54,7 @@
 #include "erhe_version/version.hpp"
 
 #include <fmt/format.h>
+#include <imgui/imgui_internal.h>
 
 #include <algorithm>
 #include <chrono>
@@ -206,6 +207,8 @@ public:
         , m_map_window          {m_commands, m_graphics_device, m_imgui_renderer, m_imgui_windows, m_text_renderer, m_tile_renderer, m_window, (options.touch_input == erhe::window::Touch_input::mouse) ? Map_pointer::mouse : Map_pointer::fingers}
         , m_menu_window         {m_commands, m_imgui_renderer, m_imgui_windows, *this, m_map_window, tiles, m_tile_renderer, m_settings, options.sound_device, make_router_settings(get_run_kind(options)), get_run_kind(options)}
     {
+        set_ui_mode((options.touch_input == erhe::window::Touch_input::mouse) ? Ui_mode::desktop : Ui_mode::touch);
+        m_settings.style              = &m_imgui_windows.get_window_imgui_host()->get_imgui_context()->Style;
         m_settings.imgui.font_size    = m_menu_window.get_game().get_view_settings().ui_font_size;
         m_settings.imgui.scale_factor = m_window.get_scale_factor();
         m_settings.apply_ui_font(m_imgui_renderer);

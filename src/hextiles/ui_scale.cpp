@@ -9,8 +9,37 @@ namespace {
 
 constexpr float design_font_size = 24.0f;
 
-float s_scale{1.0f};
+constexpr float touch_item_size_dp = 48.0f;
 
+float   s_scale        {1.0f};
+float   s_pixels_per_dp{1.0f};
+Ui_mode s_ui_mode      {Ui_mode::desktop};
+
+}
+
+void set_ui_mode(const Ui_mode mode)
+{
+    s_ui_mode = mode;
+}
+
+auto get_ui_mode() -> Ui_mode
+{
+    return s_ui_mode;
+}
+
+void set_pixels_per_dp(const float pixels_per_dp)
+{
+    s_pixels_per_dp = pixels_per_dp;
+}
+
+auto dp(const float size) -> float
+{
+    return std::round(s_pixels_per_dp * size);
+}
+
+auto get_touch_item_size() -> float
+{
+    return (s_ui_mode == Ui_mode::touch) ? dp(touch_item_size_dp) : 0.0f;
 }
 
 void set_ui_font_size(const float pixels)

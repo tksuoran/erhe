@@ -9,7 +9,11 @@
 #include <span>
 #include <vector>
 
+struct ImGuiWindow;
+
 namespace erhe::imgui {
+
+class Imgui_item_recorder;
 
 enum class Finger_owner : unsigned int {
     application = 0,
@@ -23,13 +27,14 @@ void update_input_trickling(ImGuiContext& imgui_context);
 class Finger_mouse
 {
 public:
-    explicit Finger_mouse(ImGuiContext& imgui_context);
+    // item_recorder: of this context; it tells whether the item under a finger takes a horizontal drag itself
+    Finger_mouse(ImGuiContext& imgui_context, Imgui_item_recorder& item_recorder);
 
     // The owner is chosen by the down event and is the same until the finger is gone. finger_window_ids: the ImGui windows whose fingers are the application's.
     auto on_finger_event(const erhe::window::Finger_event& event, std::span<const ImGuiID> finger_window_ids) -> Finger_owner;
 
     // Right before ImGui::NewFrame(), after update_input_trickling(): gives ImGui what one frame can take.
-    void update();
+    void update(float pixels_per_dp);
 
 private:
     enum class Step_type : unsigned int {
@@ -40,20 +45,58 @@ private:
         cancel // clear and release in one frame: no item sees a release over it, no slider a drag to nowhere
     };
 
+    // Whose the mouse finger is, decided once (doc/erhe/imgui.md "Scrolling by drag")
+    enum class Drag_use : unsigned int {
+        undecided = 0, // not pressed yet: a window under the finger can scroll
+        item,          // pressed: ImGui has the finger
+        scroll         // never pressed
+    };
+
+    enum class Press_probe : unsigned int {
+        none = 0,
+        watch // the frame of this step tells what the item under the finger is
+    };
+
     class Step
     {
     public:
-        Step_type type;
-        glm::vec2 position;
+        Step_type   type;
+        glm::vec2   position;
+        Press_probe probe{Press_probe::none};
+    };
+
+    class Drag
+    {
+    public:
+        Drag_use  use          {Drag_use::item};
+        glm::vec2 down_position{0.0f, 0.0f};
+        glm::vec2 position     {0.0f, 0.0f};
+        double    down_time    {0.0};  // of ImGui
+        bool      has_moved    {false}; // further than the drag threshold, at any time
+        bool      is_probed    {false}; // the frame with the pointer at down_position has been given to ImGui
+        ImGuiID   down_window  {0};
+        ImGuiID   scroll_window{0};
+        glm::vec2 anchor       {0.0f, 0.0f}; // finger position that goes with anchor_scroll
+        glm::vec2 anchor_scroll{0.0f, 0.0f};
     };
 
     [[nodiscard]] auto choose_owner(glm::vec2 position, std::span<const ImGuiID> finger_window_ids) const -> Finger_owner;
+    [[nodiscard]] auto find_window_at(glm::vec2 position) const -> ImGuiWindow*;
     void add_mouse_steps(const erhe::window::Finger_event& event);
+    void add_move_step  (glm::vec2 position);
+    void start_drag     (glm::vec2 position);
+    void press_drag     ();                   // the item has the finger
+    void decide_drag    ();                   // item or scroll, for a finger that has moved
+    void apply_scroll   ();
+    void end_drag       (glm::vec2 position);
 
     ImGuiContext&                          m_imgui_context;
+    Imgui_item_recorder&                   m_item_recorder;
     std::vector<erhe::window::Finger_id>   m_fingers; // that are down and ImGui's
     std::optional<erhe::window::Finger_id> m_mouse_finger;
     std::vector<Step>                      m_steps;   // one for each coming frame
+    Drag                                   m_drag;    // of the mouse finger
+    float                                  m_pixels_per_dp{1.0f};
 };
 
 } // namespace erhe::imgui

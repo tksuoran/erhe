@@ -10,6 +10,8 @@
 
 #include <imgui/imgui.h>
 
+#include <algorithm>
+
 namespace hextiles {
 
 Settings_window::Settings_window(
@@ -59,7 +61,7 @@ void Settings_window::tile_set_combo()
     if (ImGui::BeginCombo("Tile Set", preview)) {
         for (const Terrain_set_entry& set : sets) {
             const bool is_selected = (set.directory == current);
-            if (ImGui::Selectable(set.name.c_str(), is_selected) && !is_selected) {
+            if (ImGui::Selectable(set.name.c_str(), is_selected, ImGuiSelectableFlags_None, ImVec2{0.0f, get_touch_item_size()}) && !is_selected) {
                 set_tile_set(set.directory);
             }
             if (is_selected) {
@@ -96,6 +98,24 @@ void Settings_window::imgui()
 
     ImGui::SeparatorText("Map");
     tile_set_combo();
+
+    if (get_ui_mode() == Ui_mode::touch) { // in place of the close button, which is too small for a finger
+        ImGui::Separator();
+        if (ImGui::Button("Close", ImVec2{std::max(scaled(130.0f), get_touch_item_size()), 0.0f})) {
+            hide_window();
+        }
+    }
+}
+
+auto Settings_window::flags() -> ImGuiWindowFlags
+{
+    // In touch mode as large as its content, without a resize grip
+    return (get_ui_mode() == Ui_mode::touch) ? ImGuiWindowFlags_AlwaysAutoResize : ImGuiWindowFlags_None;
+}
+
+auto Settings_window::has_close_button() const -> bool
+{
+    return get_ui_mode() != Ui_mode::touch;
 }
 
 } // namespace hextiles

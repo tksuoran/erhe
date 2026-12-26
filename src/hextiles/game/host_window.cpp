@@ -378,6 +378,11 @@ auto Host_window::get_map_choice() const -> Map_choice
     return m_map_choice;
 }
 
+auto Host_window::get_player_limit() const -> int
+{
+    return m_settings.player_limit;
+}
+
 auto Host_window::get_water_share() const -> float
 {
     if (m_map_choice != Map_choice::free_form) {

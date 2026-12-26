@@ -11,6 +11,8 @@
 
 #include <imgui/imgui.h>
 
+#include <algorithm>
+
 namespace hextiles {
 
 Menu_window::Menu_window(
@@ -46,6 +48,19 @@ Menu_window::Menu_window(
 auto Menu_window::flags() -> ImGuiWindowFlags
 {
     return ImGuiWindowFlags_AlwaysAutoResize; // all buttons are seen, whatever size a layout file has
+}
+
+// In touch mode in the middle of the screen, where it has room for all its buttons; a finger does not move it
+void Menu_window::on_begin()
+{
+    if (get_ui_mode() == Ui_mode::touch) {
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2{0.5f, 0.5f});
+    }
+}
+
+auto Menu_window::has_close_button() const -> bool
+{
+    return get_ui_mode() != Ui_mode::touch;
 }
 
 void Menu_window::show_menu()
@@ -141,7 +156,7 @@ void Menu_window::file_notice_imgui()
         ImGui::PushTextWrapPos(scaled(400.0f));
         ImGui::TextUnformatted(m_file_notice.c_str());
         ImGui::PopTextWrapPos();
-        if (ImGui::Button("Dismiss", ImVec2{scaled(130.0f), 0.0f})) {
+        if (ImGui::Button("Dismiss", ImVec2{std::max(scaled(130.0f), get_touch_item_size()), 0.0f})) {
             erhe::file::dismiss_file_notice();
         }
         ImGui::Separator();
@@ -150,7 +165,9 @@ void Menu_window::file_notice_imgui()
 
 void Menu_window::imgui()
 {
-    const ImVec2 button_size{scaled(130.0f), 0.0f};
+    // The labels have the wider padding of the touch style
+    const float  width = (get_ui_mode() == Ui_mode::touch) ? std::max(scaled(200.0f), dp(200.0f)) : scaled(130.0f);
+    const ImVec2 button_size{width, 0.0f};
 
     file_notice_imgui();
 

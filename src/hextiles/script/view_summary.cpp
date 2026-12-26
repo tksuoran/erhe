@@ -308,6 +308,7 @@ auto make_view_summary(Game& game) -> nlohmann::json
             {"choice", c_str(host_window.get_map_choice())}, {"width", map.width()}, {"height", map.height()},
             {"seed", host_window.get_parameters().seed}, {"terrain_hash", hash},
             {"water_share", host_window.get_water_share()}, // of the generated maps
+            {"player_limit", host_window.get_player_limit()},
             {"placed_cities", {host_window.get_layout().coastal_city_count, host_window.get_layout().land_city_count}}
         };
         summary["host_map"]["cities"]       = nlohmann::json::array();

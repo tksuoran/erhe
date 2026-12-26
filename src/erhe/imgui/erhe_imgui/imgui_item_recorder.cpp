@@ -1,5 +1,7 @@
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
+#include "erhe_verify/verify.hpp"
+
 #include <imgui/imgui_internal.h>
 
 #include <algorithm>
@@ -66,12 +68,56 @@ void Imgui_item_recorder::begin_frame()
 {
     m_records.clear(); // capacity kept
     m_labels .clear(); // capacity kept
-    m_has_records = false;
+    m_has_records  = false;
+    m_is_recording = true;
 }
 
 void Imgui_item_recorder::end_frame()
 {
-    m_has_records = true;
+    m_has_records  = true;
+    m_is_recording = false;
+}
+
+void Imgui_item_recorder::watch_hovered_item()
+{
+    ERHE_VERIFY(m_context != nullptr);
+    m_is_watching               = true;
+    m_is_hovered_item_inputable = false;
+    m_is_hovered_item_dragging  = false;
+    m_context->TestEngineHookItems = true;
+}
+
+void Imgui_item_recorder::end_hovered_item_watch()
+{
+    if (!m_is_watching) {
+        return;
+    }
+    m_is_watching = false;
+    if (!m_is_recording) {
+        m_context->TestEngineHookItems = false;
+    }
+}
+
+auto Imgui_item_recorder::is_hovered_item_inputable() const -> bool
+{
+    return m_is_hovered_item_inputable;
+}
+
+auto Imgui_item_recorder::is_hovered_item_dragging() const -> bool
+{
+    return m_is_hovered_item_dragging;
+}
+
+void Imgui_item_recorder::take_drag(const ImGuiID id)
+{
+    if (m_is_watching && (id != 0) && (id == m_context->HoveredId)) {
+        m_is_hovered_item_dragging = true;
+    }
+}
+
+auto Imgui_item_recorder::is_recording() const -> bool
+{
+    return m_is_recording;
 }
 
 auto Imgui_item_recorder::get_records() const -> const std::vector<Item_record>&
@@ -111,6 +157,9 @@ void Imgui_item_recorder::on_item_add(
 )
 {
     ++m_hook_call_count;
+    if (!m_is_recording) {
+        return;
+    }
     Item_record record;
     record.id            = id;
     record.window_id     = window_id;
@@ -145,6 +194,12 @@ void Imgui_item_recorder::on_text_add(const ImGuiID id, const ImGuiID window_id,
 void Imgui_item_recorder::on_item_info(const ImGuiID id, const char* label, const int status_flags)
 {
     ++m_hook_call_count;
+    if (m_is_watching && (id != 0) && (id == m_context->HoveredId)) {
+        m_is_hovered_item_inputable = (status_flags & ImGuiItemStatusFlags_Inputable) != 0;
+    }
+    if (!m_is_recording) {
+        return;
+    }
     // ItemInfo follows the ItemAdd of the same item, so the record to fill is
     // the last one carrying that id.
     for (std::size_t i = m_records.size(); i > 0; --i) {
@@ -279,7 +334,8 @@ namespace {
     if ((context == nullptr) || !context->TestEngineHookItems) {
         return nullptr;
     }
-    return Imgui_item_recorder::find_for_context(context);
+    Imgui_item_recorder* const recorder = Imgui_item_recorder::find_for_context(context);
+    return ((recorder != nullptr) && recorder->is_recording()) ? recorder : nullptr;
 }
 
 } // anonymous namespace
@@ -300,6 +356,18 @@ void set_item_debug_role(const std::string_view role)
         return;
     }
     recorder->set_item_role(ImGui::GetCurrentContext()->LastItemData.ID, role);
+}
+
+void set_item_takes_drag()
+{
+    ImGuiContext* const context = ImGui::GetCurrentContext();
+    if ((context == nullptr) || !context->TestEngineHookItems) {
+        return;
+    }
+    Imgui_item_recorder* const recorder = Imgui_item_recorder::find_for_context(context);
+    if (recorder != nullptr) {
+        recorder->take_drag(context->LastItemData.ID);
+    }
 }
 
 auto is_item_recording() -> bool
@@ -412,7 +480,9 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb
             ? ImGuiItemStatusFlags_Visible
             : 0;
     recorder->on_item_add(id, window_id, bb, item_data, clip_status_flags);
-    recorder->scroll_to_item_if_requested(id);
+    if (recorder->is_recording()) {
+        recorder->scroll_to_item_if_requested(id);
+    }
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext* ctx, ImGuiID id, const char* label, ImGuiItemStatusFlags flags)

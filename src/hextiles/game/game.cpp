@@ -896,6 +896,14 @@ void Game::status_imgui()
     if (!m_is_playing) {
         return;
     }
+    if (get_ui_mode() == Ui_mode::touch) { // no hints of a mouse and of keys
+        if (m_recap.is_holding()) {
+            ImGui::TextDisabled("The computer plays: you see its moves when your turn starts");
+        } else if (m_recap.is_open()) {
+            ImGui::TextDisabled("Looking back");
+        }
+        return;
+    }
     // The hex under the pointer is in the Hex Info window
     if (m_recap.is_holding()) {
         ImGui::TextDisabled("The computer plays: you see its moves when your turn starts    Left click: select    Right drag: scroll    Wheel: zoom    G: grid");
@@ -946,7 +954,9 @@ void Game::start_play()
     m_game_window     .start();
     m_reports_window  .show_window();
     m_selection_window.show_window();
-    m_hex_info_window .show_window();
+    if (get_ui_mode() == Ui_mode::desktop) { // a long press shows the hex in touch mode
+        m_hex_info_window.show_window();
+    }
     if (is_commanding()) {
         m_messages_window.start();
     } else {

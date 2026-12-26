@@ -215,6 +215,39 @@ hovered afterwards. A tap is therefore never lost, however short, and its press
 comes one frame after the finger. A canceled finger takes the position away and
 releases in the same frame, so no button acts and a slider keeps its value.
 
+A finger that stays within 8 dp of where it went down for 0.5 s (the values of
+the recognizer, [window.md](window.md) "Gestures") is a long press: its lift is
+a canceled release, so no button, check box or combo acts. A slider, a drag
+field and a text field have acted on the press and keep what they have, and a
+button with `ImGuiItemFlags_ButtonRepeat` repeats while the finger is down.
+
+### Scrolling by drag
+
+A finger that goes down in the scrolled part of a window that can scroll (not on
+its title or scroll bar), or of a child of one, is not pressed at once. What
+happens first decides, once, whose it is:
+
+- **It is lifted**: press and release, a click.
+- **It rests for 0.5 s**: it is pressed, and the item has it (a long press).
+- **It moves further than 8 dp**, mostly sideways over an item that takes typed
+  input (a slider, a drag field, a text field, which drag sideways): it is
+  pressed where it went down, and the item has it.
+- **It moves further than 8 dp over an item that said so**: a widget that
+  drags up and down as well calls `set_item_takes_drag()` after its item (the
+  envelope graph of bfxr), and has the finger in every direction.
+- **It moves further than 8 dp otherwise**: it scrolls, by the whole way of the
+  finger, and is never pressed, so no item is clicked, dragged or left active.
+  The window is the innermost one under the finger that can scroll along the
+  larger direction of the motion and has room left in it, else the innermost one
+  that can scroll along it. A popup does not pass the finger on to the window
+  that opened it. When none can scroll that way, the item has the finger.
+
+A window that can not scroll leaves the finger to its item: it is pressed one
+frame after it went down. Which items take typed input `Finger_mouse` learns
+from `Imgui_item_recorder::watch_hovered_item()` in the frame that first shows
+ImGui the pointer (`ImGuiItemStatusFlags_Inputable`; `VSliderScalar()` does not
+set it). There is no coasting after the lift.
+
 ## Presses within one frame
 
 ImGui processes its input queue at `ImGui::NewFrame()`. Without
@@ -276,7 +309,8 @@ Steps find items in a frame recorded on request ("Item recorder").
 in place for a frame. `list_items()` gives the window and the label of every
 item of the recorded frame, also of the clipped and, with
 `Item_filter::disabled`, only of the disabled ones, so it tells whether an item
-exists. `hextiles` is the example (`src/hextiles/script/input_script.cpp`).
+exists. `list_item_rects()` gives for every item of the recorded frame its
+window, label, id, place in pixels and size in dp. `hextiles` is the example (`src/hextiles/script/input_script.cpp`).
 
 ## Item recorder
 
@@ -297,6 +331,8 @@ what Dear ImGui submitted in one frame, which is what the editor's
   the hook functions and the `ImGuiItemStatusFlags_Openable` / `Opened` /
   `Checkable` / `Checked` / `Inputable` enumerators, so every translation unit
   that includes the headers must agree on it.
+- **A watched frame** (`watch_hovered_item()`, "Scrolling by drag") records
+  nothing and tells only about the item under the pointer.
 - **Recording is on request.** `Imgui_host::request_item_recording()` sets
   `TestEngineHookItems` for exactly the next `NewFrame` .. `Render` and clears
   it after, and the recorder keeps that frame's records until the next

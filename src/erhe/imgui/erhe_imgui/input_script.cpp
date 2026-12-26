@@ -286,6 +286,38 @@ auto Input_script::list_items(const Item_filter filter) const -> nlohmann::json
     return items;
 }
 
+auto Input_script::list_item_rects(const float pixels_per_dp) const -> nlohmann::json
+{
+    const erhe::imgui::Imgui_item_recorder& recorder = m_imgui_host.get_item_recorder();
+    nlohmann::json                          items    = nlohmann::json::array();
+    for (const erhe::imgui::Item_record& record : recorder.get_records()) {
+        const ImGuiWindow* window = find_window(*m_imgui_host.get_imgui_context(), record.window_id);
+        // A child window belongs to the window that it is in; a docked window is one of its own
+        while ((window != nullptr) && ((window->Flags & ImGuiWindowFlags_ChildWindow) != 0) && !window->DockIsActive) {
+            window = window->ParentWindow;
+        }
+        if (window == nullptr) {
+            continue;
+        }
+        const bool             is_popup = (window->Flags & ImGuiWindowFlags_Popup) != 0; // the list of a combo has no title
+        const std::string_view name     = get_shown_label(window->Name);
+        const float            width    = record.x1 - record.x0;
+        const float            height   = record.y1 - record.y0;
+        items.push_back(
+            nlohmann::json{
+                {"window",      (name.empty() && is_popup) ? std::string_view{"popup"} : name},
+                {"label",       get_shown_label(recorder.get_label(record))},
+                {"id",          record.id},
+                {"position",    nlohmann::json::array({record.x0, record.y0})},
+                {"size_dp",     nlohmann::json::array({width / pixels_per_dp, height / pixels_per_dp})},
+                {"is_disabled", (record.item_flags & ImGuiItemFlags_Disabled) != 0},
+                {"is_visible",  (record.status_flags & ImGuiItemStatusFlags_Visible) != 0}
+            }
+        );
+    }
+    return items;
+}
+
 auto Input_script::find_item(const nlohmann::json& arguments) -> std::optional<glm::vec2>
 {
     if (m_item_phase == Item_phase::record) {

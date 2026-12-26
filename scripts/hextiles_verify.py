@@ -35,8 +35,9 @@ Groups; without an --only-* option all of them run:
                  the setting is kept for the next start; a saved image is drawn without a restart and a broken one is refused;
                  the sets are written into the working directories of the run and
                  removed after it
-  --only-touch   the touch interface, in a process with --touch and --tablet: taps, a canceled tap, a finger that drags, and the
-                 size of the window; in a game the first zoom, pan, pinch, double tap, taps on a stack and the long press card
+  --only-touch   the touch interface, in a process with --touch and --tablet: the size of the window, items of at least 48 dp on
+                 the Menu and Settings pages, taps, long presses, drags that scroll or move a slider; in a game the first zoom,
+                 pan, pinch, double tap, taps on a stack and the long press card
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
                  script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
@@ -2557,6 +2558,64 @@ def png_size(path):
     return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
 
 
+TOUCH_SIZE_DP = 48
+# Items with an id that no finger presses, by (page, label), with the reason
+NOT_PRESSED = {}
+
+
+def small_items(view, page):
+    """The items of the page, and of a popup over it, that a finger presses and that are narrower or lower than 48 dp.
+
+    An item with the id 0 (a text, a separator) can not be pressed. The label is that of the item, or the place of one without."""
+    small = []
+    for item in view["item_rects"]:
+        if item["window"] not in (page, "popup") or item["id"] == 0 or (page, item["label"]) in NOT_PRESSED:
+            continue
+        width, height = item["size_dp"]
+        if width < TOUCH_SIZE_DP - 0.01 or height < TOUCH_SIZE_DP - 0.01:
+            small.append(f"{item['window']}: {item['label'] or item['position']} ({width:.0f} x {height:.0f} dp)")
+    return small
+
+
+def check_item_sizes(view, page, expected):
+    """Every item of the page is at least 48 x 48 dp; expected: labels that have to be there, so that the check has items."""
+    labels = {item["label"] for item in view["item_rects"] if item["window"] == page}
+    missing = [label for label in expected if label not in labels]
+    check(not missing, f"the {page} page has its items {expected}" + (f", missing {missing}" if missing else ""))
+    small = small_items(view, page)
+    check(not small, f"every item of the {page} page is at least {TOUCH_SIZE_DP} x {TOUCH_SIZE_DP} dp" + (f": {'; '.join(small)}" if small else ""))
+
+
+def item_top(view, window, label):
+    return next(item["position"][1] for item in view["item_rects"] if item["window"] == window and item["label"] == label)
+
+
+def check_touch_scrolling(player):
+    """On the Host Game page, which is higher than the screen of the tablet."""
+    def drag(label, by):
+        return player.play({"drag_finger": {"item": label, "window": "Host Game", "by": by}})
+
+    seed = player.view["host_map"]["seed"]
+    limit = player.view["host_map"]["player_limit"]
+    view = drag("Player Limit", [-60, 0])
+    dragged = view["host_map"]["player_limit"]
+    check(dragged < limit, f"a finger drags a slider of a page that scrolls: {limit} -> {dragged}")
+    top = item_top(view, "Host Game", "New Seed")
+    view = drag("Player Limit", [0, -60])
+    moved_by = top - item_top(view, "Host Game", "New Seed")
+    check(view["host_map"]["player_limit"] == dragged and abs(moved_by - 60) <= 1,
+          f"a finger that moves up from the slider scrolls the page by its way ({moved_by:.0f}) and leaves the slider")
+    top = item_top(view, "Host Game", "New Seed")
+    view = drag("New Seed", [0, -100])
+    moved_by = top - item_top(view, "Host Game", "New Seed")
+    check(view["host_map"]["seed"] == seed and abs(moved_by - 100) <= 1, f"a drag over a button scrolls ({moved_by:.0f}) and does not click it")
+    view = player.play({"long_press": {"item": "New Seed", "window": "Host Game"}})
+    check(view["host_map"]["seed"] == seed, "a long press on a button of a page that scrolls does not click it")
+    view = player.play(tap("New Seed", window="Host Game"))
+    check(view["host_map"]["seed"] != seed, "a tap on it clicks")
+    drag("New Seed", [0, -2000])
+
+
 def check_touch(executable, base_directory):
     """The program with --touch on the screen of the tablet; every step is a finger."""
     directory = base_directory + "_touch"
@@ -2575,17 +2634,35 @@ def check_touch(executable, base_directory):
         check(size == (1920, 1200), f"--tablet 1280x800@1.5 makes a window of 1920 x 1200 pixels: {size}")
         view = player.play(tap("Host Game", window="Menu", cancel=True))
         check("Host Game" not in view["windows"] and "Menu" in view["windows"], "a canceled tap on Host Game does nothing")
-        view = player.play(tap("Host Game", window="Menu"), {"wait": {"item": {"item": "Open Lobby"}}})
+        check_item_sizes(view, "Menu", ["Host Game", "Join Game", "Settings", "Quit"])
+        view = player.play({"long_press": {"item": "Host Game", "window": "Menu"}})
+        check("Host Game" not in view["windows"] and "Menu" in view["windows"], "a long press on a button does not click it")
+
+        view = player.play(tap("Settings", window="Menu"), {"wait": {"item": {"item": "Close", "window": "Settings"}}})
+        check_item_sizes(view, "Settings", ["UI Font Size", "Reset", "Tile Set", "Close"])
+        view = player.play(tap("Tile Set", window="Settings"))
+        check_item_sizes(view, "Settings", ["Reset", "Close"])
+        check(any(item["window"] == "popup" and item["label"] == "Classic" for item in view["item_rects"]), "the list of Tile Set is open and measured")
+        player.play(tap("Classic"), {"drag_finger": {"item": "UI Font Size", "window": "Settings", "by": [60, 0]}})
+        check(font_size() > 16.0, f"a finger drags a number: {font_size():.1f}")
+        changed = font_size()
+        player.play({"long_press": {"item": "Reset", "window": "Settings"}})
+        check(font_size() == changed, "a long press on Reset does not press it")
+        view = player.play({"wait": {"item": {"item": "Close", "window": "Settings"}}})
+        check_item_sizes(view, "Settings", ["UI Font Size", "Reset", "Tile Set", "Close"])
+        player.play(tap("Reset", window="Settings"))
+        check(font_size() == 16.0, "a tap on it does")
+        view = player.play(tap("Close", window="Settings"))
+        check("Settings" not in view["windows"], "Close closes the Settings page")
+
+        view = player.play(tap("Host Game", window="Menu"), {"wait": {"item": {"item": "New Seed", "window": "Host Game"}}})
         check("Host Game" in view["windows"] and "Menu" not in view["windows"], "a tap on Host Game opens its window")
+        check_touch_scrolling(player)
         view = player.play(tap("Back to Menu", window="Host Game"), {"wait": {"item": {"item": "Host Game", "window": "Menu"}}})
         check("Host Game" not in view["windows"] and "Menu" in view["windows"], "a tap on Back to Menu returns")
 
-        player.play(tap("Settings", window="Menu"), {"drag_finger": {"item": "UI Font Size", "window": "Settings", "by": [60, 0]}})
-        check(font_size() > 16.0, f"a finger drags a number: {font_size():.1f}")
-        player.play({"long_press": {"item": "Reset", "window": "Settings"}})
-        check(font_size() == 16.0, "a long press on a button presses it")
-        view = player.play({"pinch": {"x": 960, "y": 600, "scale": 2.0, "by": [20, 0]}})
-        check("Settings" in view["windows"], "a pinch is played")
+        view = player.play({"pinch": {"x": 400, "y": 600, "scale": 2.0, "by": [20, 0]}})  # beside the Menu
+        check("Menu" in view["windows"], "a pinch is played")
         check(player.quit() == 0, "the script ends without a failure")
     finally:
         player.stop()
@@ -2609,6 +2686,7 @@ def check_touch_map(executable, base_directory):
                     environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
     try:
         view = player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}},
+                           {"drag_finger": {"x": 960, "y": 900, "by": [0, -2000]}},  # Add Bot and Start are below the screen
                            click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
         player.play({"point_window": {"x": -1, "y": -1}})  # the clicks of the lobby left a mouse pointer, which a finger screen has none of
         map_window = view["map_window"]

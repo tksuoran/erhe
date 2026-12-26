@@ -30,7 +30,7 @@ Window_imgui_host::Window_imgui_host(
     : Imgui_host       {rendergraph, imgui_renderer, debug_label, true, imgui_renderer.get_font_atlas()}
     , m_context_window {context_window}
     , m_graphics_device{graphics_device}
-    , m_finger_mouse   {*m_imgui_context}
+    , m_finger_mouse   {*m_imgui_context, m_item_recorder}
 {
     // Viewport rendering nodes connect their viewport_texture output to this
     // input to ensure they execute before ImGui compositing samples their textures
@@ -174,7 +174,7 @@ void Window_imgui_host::begin_imgui_frame()
 
     update_imgui_ini();
     update_input_trickling(*m_imgui_context);
-    m_finger_mouse.update();
+    m_finger_mouse.update(m_context_window.get_scale_factor());
     begin_item_recording();
 
     SPDLOG_LOGGER_TRACE(log_frame, "ImGui::NewFrame()");

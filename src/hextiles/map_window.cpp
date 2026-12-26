@@ -471,10 +471,9 @@ void Map_window::draw_card()
         card.size = glm::vec2{0.0f, 0.0f};
         return;
     }
-    const float     pixels_per_dp = m_context_window.get_scale_factor();
     const glm::vec2 half_hex      = 0.5f * m_projection.get_zoom() * glm::vec2{Tile_shape::full_width, Tile_shape::height};
-    const float     beside        = std::max(half_hex.x, 32.0f * pixels_per_dp) + (8.0f * pixels_per_dp);
-    const float     width         = std::min(scaled(400.0f), content.x);
+    const float     beside        = std::max(half_hex.x, dp(32.0f)) + dp(8.0f);
+    const float     width         = std::min(dp(280.0f), content.x);
     const float     x             = (center.x < (0.5f * content.x)) ? (center.x + beside) : (center.x - beside - width);
     const float     y             = (center.y < (0.5f * content.y)) ? (center.y - half_hex.y) : (center.y + half_hex.y - m_card_height);
     const glm::vec2 corner        = get_content_position() + glm::round(glm::vec2{

@@ -45,6 +45,8 @@ public:
     // Implements Imgui_window
     void imgui() override;
     auto flags() -> ImGuiWindowFlags override;
+    auto has_close_button() const -> bool override; // none in touch mode: nothing would be left on the screen
+    void on_begin() override;
 
     void file_notice_imgui(); // the oldest notice about a file, with a button; in the window that calls it
     void show_menu(); // leaves the game, if there is one

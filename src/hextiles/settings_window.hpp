@@ -26,6 +26,8 @@ public:
 
     // Implements Imgui_window
     void imgui() override;
+    auto flags           () -> ImGuiWindowFlags override;
+    auto has_close_button() const -> bool       override;
 
     void set_tile_set(const std::string& name); // stores it and requests the switch, as the widget does
 

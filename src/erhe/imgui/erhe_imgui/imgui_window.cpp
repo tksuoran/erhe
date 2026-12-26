@@ -235,7 +235,7 @@ auto Imgui_window::begin() -> bool
         ImVec2{m_min_size[0], m_min_size[1]},
         ImVec2{m_max_size[0], m_max_size[1]}
     );
-    const bool not_collapsed = ImGui::Begin(m_title.c_str(), &keep_visible, flags());
+    const bool not_collapsed = ImGui::Begin(m_title.c_str(), has_close_button() ? &keep_visible : nullptr, flags());
     if (!keep_visible) {
         hide_window();
     }
@@ -257,6 +257,11 @@ void Imgui_window::end()
 auto Imgui_window::is_input_owned_elsewhere() const -> bool
 {
     return m_input_owned_elsewhere;
+}
+
+auto Imgui_window::has_close_button() const -> bool
+{
+    return true;
 }
 
 auto Imgui_window::flags() -> ImGuiWindowFlags

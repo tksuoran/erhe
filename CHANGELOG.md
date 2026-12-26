@@ -34,9 +34,15 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   finger"), and `Window_configuration::emulated_screen`, the size and the scale of another device ("Screen of another device").
 - `erhe::imgui`: the steps `tap`, `long_press`, `drag_finger` and `pinch` of `Input_script`, `Input_script::find_place()`, and the
   gestures of `Script_input` that they play (`doc/erhe/imgui.md` "Input script").
+- `erhe::imgui`: a finger scrolls a window by dragging its content (`doc/erhe/imgui.md` "Scrolling by drag"), with
+  `Imgui_item_recorder::watch_hovered_item()` and
+  `set_item_takes_drag()` for a widget of its own that drags up and down.
+- `erhe::imgui`: `Imgui_window::has_close_button()`, and `Input_script::list_item_rects()`.
 
 ### Changed
 
+- `erhe::imgui`: a long press of a finger on an item does not click it. `Finger_mouse` takes an `Imgui_item_recorder` of its
+  context, and `Finger_mouse::update()` the pixels for each dp (`doc/erhe/imgui.md` "Fingers").
 - `erhe::window`: text of 32 bytes or more in one system event arrives as several `Text_event`s; it ended the program before.
 - `erhe::imgui`: a click or a key press that begins and ends within one frame is no longer lost (`doc/erhe/imgui.md` "Presses
   within one frame"). A host of your own calls `update_input_trickling()` right before `ImGui::NewFrame()`.

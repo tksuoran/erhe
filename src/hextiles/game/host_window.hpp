@@ -93,6 +93,7 @@ public:
     [[nodiscard]] auto get_map       () const -> const Map&; // of the next game
     [[nodiscard]] auto get_map_choice() const -> Map_choice;
     [[nodiscard]] auto get_water_share() const -> float; // of the generated map, 0..1
+    [[nodiscard]] auto get_player_limit() const -> int;
     [[nodiscard]] auto get_layout    () const -> const City_layout&;
 
 private:

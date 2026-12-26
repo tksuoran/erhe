@@ -11,6 +11,7 @@
     <!-- A game against bots listens on a socket too -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- adjustPan: the on-screen keyboard moves the window so that the text field stays in sight (doc/hextiles.md "Touch style") -->
     <!-- appCategory game: Android 16 keeps the orientation of a game on a large screen, and of no other application -->
     <application
         android:label="@string/app_name"
@@ -30,7 +31,8 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:preferMinimalPostProcessing="true"
-            android:screenOrientation="userLandscape">
+            android:screenOrientation="userLandscape"
+            android:windowSoftInputMode="adjustPan">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

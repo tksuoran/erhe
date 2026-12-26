@@ -73,6 +73,16 @@ public:
 
     [[nodiscard]] auto get_context() const -> ImGuiContext*;
 
+    // Watches the next frame, recorded or not, for what the item under the pointer is (Finger_mouse). Allocates nothing.
+    void watch_hovered_item    ();
+    void end_hovered_item_watch();
+    // Whether the item under the pointer of the watched frame takes typed input: a slider, a drag field, a text field
+    [[nodiscard]] auto is_hovered_item_inputable() const -> bool;
+    // Whether that item said set_item_takes_drag()
+    [[nodiscard]] auto is_hovered_item_dragging () const -> bool;
+    void take_drag(ImGuiID id);
+    [[nodiscard]] auto is_recording             () const -> bool;
+
     // Frame boundaries of a recorded frame. begin_frame() clears the records
     // keeping their capacity; end_frame() marks them readable.
     void begin_frame();
@@ -83,7 +93,7 @@ public:
     [[nodiscard]] auto get_value          (const Item_record& record) const -> std::string_view;
     [[nodiscard]] auto has_records        () const -> bool;
     // Number of hook calls this recorder has received since it was created.
-    // A frame without a recording request must not move it.
+    // A frame without a recording request or a finger to watch for must not move it.
     [[nodiscard]] auto get_hook_call_count() const -> uint64_t;
 
     // Called by the four extern hook functions.
@@ -141,6 +151,10 @@ private:
     std::vector<Item_record> m_records;
     std::vector<char>        m_labels;
     bool                     m_has_records    {false};
+    bool                     m_is_recording   {false};
+    bool                     m_is_watching    {false};
+    bool                     m_is_hovered_item_inputable{false};
+    bool                     m_is_hovered_item_dragging {false};
     uint64_t                 m_hook_call_count{0};
     ImGuiID                  m_scroll_to_item_id   {0};
     int                      m_scroll_to_item_flags{0};
@@ -160,6 +174,10 @@ void set_item_debug_label(std::string_view label);
 // '<label>.<role>' instead of by its position. Costs one branch when no
 // frame is being recorded.
 void set_item_debug_role(std::string_view role);
+
+// For a widget that drags in every direction: a finger on the item submitted last does not scroll the window
+// (doc/erhe/imgui.md "Scrolling by drag"). Costs one branch when no finger is watched.
+void set_item_takes_drag();
 
 // True while the current ImGui context is recording its items. Code that
 // names items builds its label text only while this holds, so a frame nobody

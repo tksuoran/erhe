@@ -172,6 +172,7 @@ void Transition_editor::draw_graph(Sound_tab& tab, const Parameter_definition& p
     const double x          = (static_cast<double>(context.IO.MousePos.x) - static_cast<double>(frame.Min.x)) / static_cast<double>(width)  * Transition_graph::width;
     const double y          = (static_cast<double>(context.IO.MousePos.y) - static_cast<double>(frame.Min.y)) / static_cast<double>(height) * Transition_graph::height;
     const bool   is_hovered = ImGui::ItemHoverable(frame, graph_id, graph_item.ItemFlags);
+    erhe::imgui::set_item_takes_drag(); // up and down too, on a finger screen
     if (is_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left, ImGuiInputFlags_None, graph_id)) {
         m_drag = Drag{.tab = &tab, .id = graph_id, .part = Transition_graph::pick(before, x, y), .y = y, .initial = before, .is_changed = false};
         ImGui::SetKeyOwner(ImGuiKey_MouseLeft, graph_id);

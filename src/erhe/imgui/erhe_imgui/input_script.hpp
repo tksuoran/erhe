@@ -77,6 +77,7 @@ protected:
     [[nodiscard]] auto find_item      (const nlohmann::json& arguments) -> std::optional<glm::vec2>;
     [[nodiscard]] auto find_record_now(const nlohmann::json& arguments) const -> const Item_record*;
     [[nodiscard]] auto list_items     (Item_filter filter) const -> nlohmann::json; // the window and the label of each item of the recorded frame, clipped ones too
+    [[nodiscard]] auto list_item_rects(float pixels_per_dp) const -> nlohmann::json; // of the same items, and those without a label
 
     Script_input m_input;
 
