@@ -1028,6 +1028,8 @@ erhe_target_sources_grouped(
     rendergraph/shadow_render_node.hpp
     rendergraph/viewport_overlay_node.cpp
     rendergraph/viewport_overlay_node.hpp
+    manual.cpp
+    manual.hpp
     mesh_rendertarget_view.cpp
     mesh_rendertarget_view.hpp
     rendertarget_imgui_host.cpp

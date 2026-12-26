@@ -3,6 +3,8 @@ add_library(${_target})
 add_library(erhe::window ALIAS ${_target})
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    erhe_window/browser.cpp
+    erhe_window/browser.hpp
     erhe_window/clipboard.cpp
     erhe_window/clipboard.hpp
     erhe_window/renderdoc_capture.cpp

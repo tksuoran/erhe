@@ -87,7 +87,9 @@ Caveats:
   second editor). Set `ERHE_MCP_PORT` to give an instance a deterministic
   port, and verify identity with `get_server_info` (it reports pid + build
   timestamp). Its `tracy_connected` field reports whether the editor has an
-  active Tracy capture connection.
+  active Tracy capture connection, and `manual` what Help > Manual opens:
+  `is_there`, the file `url` and `open_count` (an unattended run counts the
+  request and starts no browser, `doc/editor/windows.md` "Help menu").
 - **Bearer auth**: if `~/.agents/erhe_mcp_token` exists the server requires
   the token; add it to the registration:
   `claude mcp add --transport http erhe http://127.0.0.1:3743/mcp --header "Authorization: Bearer <token>"`.
@@ -1948,7 +1950,7 @@ use.
 | `inject_input_events` | `events` | Raw `erhe::window::Input_event` values with per-event `frame` offsets |
 | `get_input_state` | - | Injected pointer position, held buttons, modifiers, the stepping gesture, `active_tool`, `active_mouse_command`, `last_hovered_scene`, `hovered_scene` (`doc/agents/mcp_ui_driving.md`) |
 | `set_active_tool` | `tool` | Makes the named tool (as `active_tool` names it) the active tool, or none with null |
-| `list_input_bindings` | `filter` | Per user-bindable command: input kind, default and effective bindings, `modified`, conflicts (`doc/editor/input_bindings.md`) |
+| `list_input_bindings` | `filter` | Per user-bindable command: input kind, `defaults` and `bindings` (effective), their display labels `default_labels` and `binding_labels` (parallel arrays, such as `Ctrl+X`), `modified`, conflicts (`doc/editor/input_bindings.md`) |
 | `set_command_bindings` | `command`, `bindings` | Replaces the command's bindings (`Binding_desc` text form, e.g. `key:ctrl+x`) |
 | `reset_command_bindings` | `command` or `all` | Back to the default bindings |
 | `get_transform_handles` | `viewport` | Per gizmo handle, a window point that picks it, its `handle_value`, the gizmo anchor and radius |

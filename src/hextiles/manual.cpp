@@ -1,16 +1,10 @@
 #include "manual.hpp"
 
-#include "file_util.hpp"
 #include "hextiles_log.hpp"
 
 #include "erhe_file/program_directories.hpp"
+#include "erhe_window/browser.hpp"
 
-#if defined(ERHE_WINDOW_LIBRARY_SDL)
-#   include <SDL3/SDL_error.h>
-#   include <SDL3/SDL_misc.h>
-#endif
-
-#include <filesystem>
 #include <system_error>
 
 namespace hextiles {
@@ -18,12 +12,10 @@ namespace hextiles {
 Manual::Manual(const Run_kind run_kind)
     : m_is_automated{is_automated_run(run_kind)}
 {
-#if defined(ERHE_WINDOW_LIBRARY_SDL)
-    std::error_code             error;
-    const std::filesystem::path path = std::filesystem::absolute(erhe::file::get_resource_path("doc/manual.html"), error);
-    m_is_there = !error && std::filesystem::is_regular_file(path, error);
-    m_url      = make_file_url(path);
-#endif
+    std::error_code error;
+    m_path     = std::filesystem::absolute(erhe::file::get_resource_path("doc/manual.html"), error);
+    m_is_there = !error && std::filesystem::is_regular_file(m_path, error);
+    m_url      = erhe::window::make_file_url(m_path);
 }
 
 void Manual::open()
@@ -36,11 +28,7 @@ void Manual::open()
         log_startup->info("An automated run does not open {}", m_url);
         return;
     }
-#if defined(ERHE_WINDOW_LIBRARY_SDL)
-    if (!SDL_OpenURL(m_url.c_str())) {
-        log_startup->error("The browser does not open {}: {}", m_url, SDL_GetError());
-    }
-#endif
+    static_cast<void>(erhe::window::open_file_in_browser(m_path)); // logs a failure
 }
 
 auto Manual::is_there() const -> bool

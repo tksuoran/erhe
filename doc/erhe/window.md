@@ -24,7 +24,15 @@ Platform windowing abstraction over SDL and GLFW. Provides window creation, Open
 - `get_device_pointer()` / `get_window_handle()` for native handle access.
 - `initialize_frame_capture()` / `start_frame_capture()` / `end_frame_capture()` for RenderDoc.
 - `get_display_refresh_rate()` / `get_display_refresh_period_seconds()` / `get_display_name()` -- the current mode of the display the window is on (SDL: `SDL_GetDisplayForWindow`; the period uses the mode's refresh rate numerator / denominator when reported), and `register_display_changed_callback(callback)` -- called from `poll_events()` on `SDL_EVENT_WINDOW_DISPLAY_CHANGED` and the display mode change events. The frame pacer's window-side refresh period source (`erhe::graphics::Display_refresh_resolver`). `enumerate_displays()` (`display_info.hpp`) lists every display with its current mode, the primary flag and which one hosts the window; the SDL window logs the list when it opens. GLFW and the null window report 0 / empty / no displays and never call the callback.
+- `open_file_in_browser(path)` / `make_file_url(path)` (`browser.hpp`, "Opening a file in the browser").
 - `copy_to_clipboard(string_view)` (`clipboard.hpp`) -- clipboard helper for diagnostic dumps. Calls `SDL_SetClipboardText` with the SDL backend; on Android emits the message to logcat under tag `erhe.clipboard` (Android app processes have no SDL-accessible system clipboard, and the dumps callers pass here can exceed the binder parcel limit); a no-op with GLFW or no window library.
+
+## Opening a file in the browser
+
+`open_file_in_browser(path)` (`browser.hpp`) gives the `file:` address of an absolute path to the browser of the system with
+`SDL_OpenURL()`; `make_file_url(path)` makes that address. It returns `not_opened`, with the reason in the log, when SDL
+refuses and with the other window libraries, which can not open anything. Main thread. A program that runs unattended does
+not call it: nobody would close the browser.
 
 ## Window transparency
 `Window_configuration::framebuffer_transparency` (the editor's `config/editor/window.json` `use_transparency`) creates the SDL window with `SDL_WINDOW_TRANSPARENT`. Where the compositor supports it, the desktop then shows through wherever the rendered frame's alpha is below 1.

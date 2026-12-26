@@ -1539,11 +1539,12 @@ a key needs a row there. The six groups have colors that stay apart for red-gree
 ## The manual
 
 [hextiles_manual.md](hextiles_manual.md) is the source of `doc/manual.html`, one file with its pictures inside, which a package has beside
-`res/` and `config/`. Manual in the menu, Help > Manual and the button of the Help window give it to the browser of the system (`Manual`, `manual.hpp`). It is
+`res/` and `config/`. Manual in the menu, Help > Manual and the button of the Help window give it to the browser of the system (`Manual`, `manual.hpp`, `erhe::window::open_file_in_browser()`). It is
 looked for once, at the start. Without the file, as in a build tree, the three are disabled and a text says why: an item that is
 missing would leave a player who reads "Manual" somewhere without an answer. An automated run counts the openings and logs the URL, and starts no browser.
 
-`python3 scripts/hextiles_manual.py [--hextiles <program>] [--output <file>] [--work <directory>]` makes it in about half a minute, by default as
+`python3 scripts/hextiles_manual.py [--hextiles <program>] [--output <file>] [--work <directory>]` (with `scripts/manual_common.py`, which
+checks and converts the text of any program's manual) makes it in about half a minute, by default as
 `build/hextiles_manual/manual.html`. It needs pandoc and Pillow. It plays five short games with the script steps below and takes the
 pictures from them, with `ERHE_DETERMINISTIC_CLOCK=1`, a held animation, and fixed seeds, start times and addresses: the same program and text make the same bytes on the
 same machine. Pandoc converts the text, since it knows the Markdown of GitHub with its tables and heading links, makes the

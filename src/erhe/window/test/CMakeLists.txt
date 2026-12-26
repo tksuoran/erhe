@@ -1,6 +1,7 @@
 set(_target "erhe_window_tests")
 add_executable(${_target}
     main.cpp
+    test_browser.cpp
     test_device_input.cpp
     test_file_drop.cpp
 )

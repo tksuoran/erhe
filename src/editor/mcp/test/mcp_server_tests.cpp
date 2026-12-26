@@ -226,7 +226,7 @@ public:
         // coming up: give it the configured wait. Only then launch one.
         if (!m_client->wait_for_ready(timeout_s)) {
             const int launch_timeout_s = env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 180);
-            if (!mcp_test::launch_editor(host, port, launch_timeout_s, {}, {})) {
+            if (!mcp_test::launch_editor(host, port, launch_timeout_s, {}, {}, {})) {
                 GTEST_LOG_(ERROR) << "MCP server not reachable at " << host << ":" << port
                                   << " and no editor could be launched.";
                 return;
@@ -2970,7 +2970,7 @@ protected:
         if (!mcp_test::wait_for_editor(m_host, m_port, timeout_s) && !s_launch_attempted) {
             s_launch_attempted = true;
             const int launch_timeout_s = env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 180);
-            ASSERT_TRUE(mcp_test::launch_editor(m_host, m_port, launch_timeout_s, m_token_file, m_token))
+            ASSERT_TRUE(mcp_test::launch_editor(m_host, m_port, launch_timeout_s, m_token_file, m_token, {}))
                 << "no auth-enabled editor at " << m_host << ":" << m_port << " and none could be launched";
         }
         ASSERT_TRUE(mcp_test::wait_for_editor(m_host, m_port, 1))
@@ -6779,6 +6779,120 @@ TEST_F(Mcp_test, imgui_click_opens_a_menu_item_by_label)
 
     client.call_tool("set_window_visibility", json{{"title", "Animation"}, {"visible", false}});
     advance_frames(client, 2);
+}
+
+TEST_F(Mcp_test, list_input_bindings_reports_display_labels)
+{
+    Mcp_client& client = Mcp_env::get().client();
+    Mcp_client::Tool_result r = client.call_tool("list_input_bindings", json::object());
+    ASSERT_FALSE(r.is_error) << r.text;
+
+    const auto contains = [](const json& array, const char* text) -> bool {
+        return std::find(array.begin(), array.end(), json(text)) != array.end();
+    };
+    bool undo_seen = false;
+    for (const json& command : r.payload["commands"]) {
+        ASSERT_TRUE(command.contains("binding_labels")) << command.dump();
+        ASSERT_TRUE(command.contains("default_labels")) << command.dump();
+        EXPECT_EQ(command["binding_labels"].size(), command["bindings"].size()) << command.dump();
+        EXPECT_EQ(command["default_labels"].size(), command["defaults"].size()) << command.dump();
+        if (command.value("command", "") == "undo") {
+            undo_seen = true;
+            EXPECT_TRUE(contains(command["binding_labels"], "Ctrl+Z")) << command.dump();
+            EXPECT_TRUE(contains(command["default_labels"], "Ctrl+Z")) << command.dump();
+        }
+    }
+    EXPECT_TRUE(undo_seen);
+}
+
+// The entries of the Commands menu are recorded items: popup windows are named "<label>###Menu_<depth>".
+TEST_F(Mcp_test, get_imgui_items_lists_the_entries_of_a_commands_submenu)
+{
+    Mcp_client& client = Mcp_env::get().client();
+
+    const auto camera_entries = [&]() -> json {
+        Mcp_client::Tool_result items = client.call_tool("get_imgui_items", json{{"window", "Create"}, {"label_contains", "Camera"}});
+        EXPECT_FALSE(items.is_error) << items.text;
+        return items.is_error ? json::array() : items.payload["items"];
+    };
+
+    Mcp_client::Tool_result menu = client.call_tool("imgui_click", json{{"label", "Commands"}});
+    ASSERT_FALSE(menu.is_error) << menu.text;
+    // "Create" alone is ambiguous, so the popup is named.
+    Mcp_client::Tool_result submenu = client.call_tool("imgui_click", json{{"window", "Commands"}, {"label", "Create"}});
+    ASSERT_FALSE(submenu.is_error) << submenu.text;
+    advance_frames(client, 3);
+
+    const json entries = camera_entries();
+    ASSERT_EQ(entries.size(), 1u) << entries.dump();
+    EXPECT_EQ(entries[0].value("display_label", ""), "Camera") << entries.dump();
+    EXPECT_EQ(entries[0].value("window", "").rfind("Create###Menu_", 0), 0u) << entries.dump();
+
+    Mcp_client::Tool_result close = client.call_tool("imgui_click", json{{"window", "##MainMenuBar"}, {"label", "Commands"}});
+    ASSERT_FALSE(close.is_error) << close.text;
+    advance_frames(client, 3);
+    EXPECT_TRUE(camera_entries().empty()) << "the menu stayed open";
+}
+
+// A clone has no doc/manual.html.
+TEST_F(Mcp_test, get_server_info_reports_no_manual_in_the_clone)
+{
+    Mcp_client::Tool_result info = Mcp_env::get().client().call_tool("get_server_info", json::object());
+    ASSERT_FALSE(info.is_error) << info.text;
+    ASSERT_TRUE(info.payload.contains("manual")) << info.text;
+    EXPECT_FALSE(info.payload["manual"].value("is_there", true)) << info.text;
+    EXPECT_EQ(info.payload["manual"].value("open_count", -1), 0) << info.text;
+}
+
+// An editor of its own, in a scratch working directory that has a manual.
+// The directory links res and src (on Windows that needs the right to make links).
+TEST_F(Mcp_test, help_manual_counts_the_request_of_an_unattended_run)
+{
+    const std::string host = env_or("ERHE_MCP_TEST_HOST", "127.0.0.1");
+    const int         port = env_or_int("ERHE_MCP_TEST_PORT", 3743) + 2; // +1 is the auth editor
+    const std::filesystem::path repository = ERHE_MCP_TEST_REPO_ROOT;
+    const std::string           name       = "erhe_mcp_manual_" + std::to_string(port);
+    const std::filesystem::path directory  = std::filesystem::temp_directory_path() / name;
+
+    std::filesystem::remove_all(directory); // does not follow the links
+    std::filesystem::create_directories(directory / "config");
+    std::filesystem::create_directories(directory / "doc");
+    std::filesystem::create_directories(directory / "logs");
+    std::filesystem::copy(repository / "config" / "editor", directory / "config" / "editor", std::filesystem::copy_options::recursive);
+    std::filesystem::create_directory_symlink(repository / "res", directory / "res");
+    std::filesystem::create_directory_symlink(repository / "src", directory / "src");
+    std::ofstream{directory / "doc" / "manual.html"} << "<!DOCTYPE html>\n<title>manual</title>\n";
+
+    {
+        Mcp_client client{host, port};
+        ASSERT_FALSE(client.wait_for_ready(1)) << "something already answers on port " << port;
+        const int launch_timeout_s = env_or_int("ERHE_MCP_TEST_LAUNCH_TIMEOUT_S", 180);
+        ASSERT_TRUE(mcp_test::launch_editor(host, port, launch_timeout_s, {}, {}, directory.string()));
+
+        const auto manual = [&]() -> json {
+            Mcp_client::Tool_result info = client.call_tool("get_server_info", json::object());
+            EXPECT_FALSE(info.is_error) << info.text;
+            return info.payload.value("manual", json::object());
+        };
+        const json before = manual();
+        EXPECT_TRUE(before.value("is_there", false)) << before.dump();
+        EXPECT_NE(before.value("url", "").find(name + "/doc/manual.html"), std::string::npos) << before.dump();
+        EXPECT_EQ(before.value("open_count", -1), 0) << before.dump();
+
+        Mcp_client::Tool_result menu = client.call_tool("imgui_click", json{{"label", "Help"}});
+        EXPECT_FALSE(menu.is_error) << menu.text;
+        Mcp_client::Tool_result item = client.call_tool("imgui_click", json{{"window", "Help"}, {"label", "Manual"}});
+        EXPECT_FALSE(item.is_error) << item.text;
+        advance_frames(client, 3);
+        EXPECT_EQ(manual().value("open_count", -1), 1);
+
+        mcp_test::stop_launched_editor(host, port); // flushes the log
+    }
+
+    EXPECT_NE(read_log_from(directory / "logs" / "log.txt", 0).find("An unattended run does not open file:"), std::string::npos);
+    if (!HasFailure()) {
+        std::filesystem::remove_all(directory);
+    }
 }
 
 // imgui_click focuses a text field and type_text edits it: the Operations

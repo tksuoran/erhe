@@ -16,7 +16,6 @@ add_executable(${_target}
     test_disband.cpp
     test_edge_triangles.cpp
     test_elimination.cpp
-    test_file_util.cpp
     test_full_view.cpp
     test_game_setup.cpp
     test_low_mode.cpp

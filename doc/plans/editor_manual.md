@@ -65,8 +65,7 @@ P8. The machinery of the hextiles manual, by how much of it is of hextiles alone
   and of `<kbd>` keys (`check_keys()`).
 - Of hextiles: how the facts are collected (`Program` on `hextiles --script` and its `view` step), the picture
   functions, the tables from `res/hextiles/*.json`.
-- In C++: `hextiles::Manual` (`src/hextiles/manual.{hpp,cpp}`), 60 lines around `SDL_OpenURL()`, with hextiles' own
-  `Run_kind` and `make_file_url()`.
+- In C++: `hextiles::Manual` and `editor::Manual`, each around `erhe::window::open_file_in_browser()`.
 P9. Packaging of the hextiles manual: `scripts/package.py` `add_manual()` writes one file,
 `<build>/package_source/doc/manual.html`; `erhe_install_program(... MANUAL)` (`cmake/package.cmake`) installs it as
 `doc/manual.html` of the program that asks; `scripts/package_verify.py` `check_manual()` reads the version from
@@ -158,8 +157,7 @@ collection of facts, the pictures and the tables of their program. The hextiles 
 move is the same file, byte for byte.
 E8. `erhe::window` gets one function that opens a file in the browser of the system (the `SDL_OpenURL()` call and the
 file URL); both programs' manual items call it. This is a public API change of a library and has its line in
-`CHANGELOG.md`. Unverified: that `erhe::window` is the right owner with the `glfw` and `none` window libraries, where
-the function reports that it cannot open.
+`CHANGELOG.md`. With the `glfw` and `none` window libraries it reports that it cannot open.
 E9. An automated editor run (headless, `ERHE_AI_DRIVER`, `ERHE_AUTOMATED_TEST`) counts the request and logs the URL
 and starts no browser; the reply of `get_server_info` carries `manual`: whether the file is there, the URL and the
 count, as the `manual` entry of the hextiles view does.
@@ -218,15 +216,9 @@ Each step ends with its own checks only; the whole suites run in step 8.
 1. Done: `scripts/manual_common.py` (E7). The hextiles manual is the same file before and after; one run of several
    differs in a few hundred pixels of the Help window's picture, which no eye sees: no check may ask for equal bytes.
    `check_keys()` wants a row for every command outside `unlisted`; step 4 passes what the editor's table leaves out.
-2. What the editor tells a script (E12): `list_input_bindings` gets `binding_labels` and `default_labels`, beside
-   `bindings` and `defaults`, from `Binding_desc::to_display_string()`, with the texts of
-   `config/editor/mcp_tools.json` and [../agents/mcp_server_usage.md](../agents/mcp_server_usage.md). Check: an
-   `Mcp_test` case for the labels, and one that opens Commands > Create and finds an entry in `get_imgui_items` (E11),
-   run with `--gtest_filter`.
-3. Help > Manual and Help > Input Bindings (E5, E8, E9); hextiles calls the shared function. Check: an `Mcp_test`
-   case that reads `manual` of `get_server_info` without the file, and one that clicks the item in a working directory
-   with a `doc/manual.html` and reads the count (the editor launcher of the tests gets a working directory for it);
-   `scripts/hextiles_verify.py --only-game`; `CHANGELOG.md` has the line. Steps 2 and 3 are one coder.
+2. Done: `binding_labels` and `default_labels` of `list_input_bindings` (E12); menu entries are recorded items (E11).
+3. Done: Help > Manual and Help > Input Bindings (E5, E9), `erhe::window::open_file_in_browser()` (E8), which hextiles
+   uses too; `manual` of `get_server_info`. Not tried: a real browser start from the editor (step 8).
 4. The text and `scripts/editor_manual.py` (M1 - M3, the outline, E1, E2, E10 - E13). Check: the script exits 0 on an
    editor of the same commit and writes a file under the size limit; with one bold name and one key of the text
    changed by hand it fails and names the line; every step of the first session has a picture. Then the user reads
@@ -305,7 +297,7 @@ test and workflow, before the run by hand). The user reads the manual after step
 
 ## Unverified
 
-- The points marked unverified in E8, E13 and E17.
+- The points marked unverified in E13 and E17.
 - Every step of the first session (outline, chapter 3) is read from the source: the names of the hotbar slots, how a
   brush is placed from the Asset Browser, which entry saves a scene a user can open again, and whether the physics
   revert returns the default scene to its start.

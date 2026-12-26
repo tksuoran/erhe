@@ -61,8 +61,8 @@ PATH_FILES = (
     "doc/erhe/gltf.md",
     "src/erhe/gltf/erhe_gltf/gltf_uri.cpp",
     "src/erhe/gltf/test/test_gltf_parse.cpp",
-    "src/hextiles/core/file_util.cpp",
-    "src/hextiles/core/test/test_file_util.cpp",
+    "src/erhe/window/erhe_window/browser.cpp",
+    "src/erhe/window/test/test_browser.cpp",
 )
 
 TOKEN = re.compile(

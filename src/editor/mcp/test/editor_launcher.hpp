@@ -32,14 +32,14 @@ auto read_token_file(const std::string& path) -> std::string;
 // probe would launch a second editor beside one that is still starting.
 auto wait_for_editor(const std::string& host, int port, int timeout_seconds) -> bool;
 
-// Spawns the editor detached (working directory = repo root, ERHE_MCP_PORT =
-// port, ERHE_AI_DRIVER=1, and ERHE_MCP_TOKEN_FILE = token_file when that is
+// Spawns the editor detached (in working_directory, which is the repo root
+// when empty; ERHE_MCP_PORT = port, ERHE_AI_DRIVER=1, and ERHE_MCP_TOKEN_FILE = token_file when that is
 // not empty) and waits up to timeout_seconds for GET /health. Returns
 // false, with the reason on stderr, when the editor path is not compiled
 // in, the spawn fails or the server does not come up in time (the spawned
 // process is terminated in that case). token is the token to present when
 // stopping that editor later (the file contents; empty for no auth).
-auto launch_editor(const std::string& host, int port, int timeout_seconds, const std::string& token_file, const std::string& token) -> bool;
+auto launch_editor(const std::string& host, int port, int timeout_seconds, const std::string& token_file, const std::string& token, const std::string& working_directory) -> bool;
 
 // The FIXTURES_SETUP step: spawns the editor exactly as launch_editor does
 // and returns once GET /health answers 200, leaving the editor running
@@ -58,6 +58,9 @@ auto start_editor_and_wait(const std::string& host, int port, int timeout_second
 // gone (or none was there), 1 otherwise. Only the editor on that port is
 // touched - never another editor instance.
 auto request_exit_and_wait(const std::string& host, int port, const std::string& token) -> int;
+
+// The same as stop_launched_editors() for the one editor on host:port.
+void stop_launched_editor(const std::string& host, int port);
 
 // Stops every editor started by launch_editor(): request_exit_and_wait,
 // then a hard terminate for one still alive. No-op when none was launched.

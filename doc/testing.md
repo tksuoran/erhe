@@ -133,6 +133,9 @@ test the HTTP side and the token file of the server without an editor.
   fixtures): there the binary launches the editors from their compiled-in path
   when nothing answers on the port and stops them at exit
   (`src/editor/mcp/test/editor_launcher.hpp`).
+- `Mcp_test.help_manual_counts_the_request_of_an_unattended_run` also launches an editor of its own, on the
+  test port + 2, in a scratch working directory under the temporary directory that holds a copy of `config/editor/`,
+  a `doc/manual.html` and links to `res/` and `src/` (on Windows making a link needs Developer Mode or elevation).
 - Running the binary by hand against an editor you started yourself: point it
   at that editor with `ERHE_MCP_TEST_PORT` (default 3743); each case waits
   `ERHE_MCP_TEST_TIMEOUT_S` seconds (default 30) before launching one.

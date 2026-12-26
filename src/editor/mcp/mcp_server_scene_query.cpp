@@ -10,6 +10,7 @@
 #include "editor_default_layout.hpp"
 #include "app_rendering.hpp"
 #include "app_settings.hpp"
+#include "app_windows.hpp"
 #include "app_scenes.hpp"
 #include "renderers/composer.hpp"
 #include "assets/asset_manager.hpp"
@@ -2965,13 +2966,19 @@ auto Mcp_server::query_server_info(const json& args) -> std::string
 #else
     const bool tracy_connected = false;
 #endif
+    const Manual& manual = m_context.app_windows->get_manual();
     return make_json_content({
         {"name",            "erhe-editor"},
         {"version",         "0.2.0"},
         {"pid",             get_process_id()},
         {"build",           c_mcp_build_timestamp},
         {"port",            m_port},
-        {"tracy_connected", tracy_connected}
+        {"tracy_connected", tracy_connected},
+        {"manual",          {
+            {"is_there",   manual.is_there()},
+            {"url",        manual.get_url()},
+            {"open_count", manual.get_open_count()}
+        }}
     }).dump();
 }
 

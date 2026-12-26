@@ -8,6 +8,7 @@
 #include "scene/scene_root.hpp"
 #include "scene/viewport_scene_views.hpp"
 #include "tools/selection_tool.hpp"
+#include "windows/input_bindings_window.hpp"
 #include "windows/licenses_window.hpp"
 #if defined(ERHE_XR_LIBRARY_OPENXR)
 #   include "xr/headset_view.hpp"
@@ -43,6 +44,38 @@ void App_windows::renderdoc_capture()
     if (m_context.renderdoc) {
         m_context.app_rendering->trigger_capture();
     }
+}
+
+auto App_windows::get_manual() const -> const Manual&
+{
+    return m_manual;
+}
+
+void App_windows::open_tool_window(erhe::imgui::Imgui_host& imgui_host, erhe::imgui::Imgui_window& window)
+{
+    window.set_imgui_host(&imgui_host);
+    window.show_window();
+    window.request_window_focus();
+}
+
+void App_windows::help_menu(erhe::imgui::Imgui_host& imgui_host)
+{
+    if (!ImGui::BeginMenu("Help")) {
+        return;
+    }
+    if (ImGui::MenuItem("Manual", nullptr, false, m_manual.is_there())) {
+        m_manual.open(*m_context.context_window);
+    }
+    ImGui::SetItemTooltip("%s", m_manual.get_tooltip());
+    Input_bindings_window* input_bindings_window = m_context.input_bindings_window;
+    if ((input_bindings_window != nullptr) && ImGui::MenuItem("Input Bindings")) {
+        open_tool_window(imgui_host, *input_bindings_window);
+    }
+    Licenses_window* licenses_window = m_context.licenses_window;
+    if ((licenses_window != nullptr) && ImGui::MenuItem("Open Source Licenses")) {
+        open_tool_window(imgui_host, *licenses_window);
+    }
+    ImGui::EndMenu();
 }
 
 void App_windows::builtin_imgui_window_menu()
@@ -213,15 +246,7 @@ void App_windows::viewport_menu(erhe::imgui::Imgui_host& imgui_host)
             }
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Help")) {
-            Licenses_window* licenses_window = m_context.licenses_window;
-            if ((licenses_window != nullptr) && ImGui::MenuItem("Open Source Licenses")) {
-                licenses_window->set_imgui_host(&imgui_host);
-                licenses_window->show_window();
-                licenses_window->request_window_focus();
-            }
-            ImGui::EndMenu();
-        }
+        help_menu(imgui_host);
         ImGui::EndMainMenuBar();
     }
 

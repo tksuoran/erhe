@@ -2,6 +2,7 @@
 
 #include "internet_port.hpp"
 
+#include <filesystem>
 #include <string>
 
 namespace hextiles {
@@ -20,10 +21,11 @@ public:
     [[nodiscard]] auto get_open_count() const -> int;
 
 private:
-    bool        m_is_automated;
-    bool        m_is_there{false};
-    std::string m_url;
-    int         m_open_count{0};
+    bool                  m_is_automated;
+    bool                  m_is_there{false};
+    std::filesystem::path m_path;
+    std::string           m_url;
+    int                   m_open_count{0};
 };
 
 } // namespace hextiles

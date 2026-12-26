@@ -8,6 +8,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ## [Unreleased]
 
+### Added
+
+- `erhe::window`: `open_file_in_browser()` opens a file in the browser of the system (SDL; other window libraries report that
+  they can not) and `make_file_url()` makes its `file:` address (`erhe_window/browser.hpp`).
+
 ## [0.1.0] - 2026-12-26
 
 ### Programs
