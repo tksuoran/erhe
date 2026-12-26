@@ -103,6 +103,18 @@ using Trs_transform = erhe::scene::Trs_transform;
 
 namespace {
 
+// The next radio button goes to the next line when the cell ends before it
+void same_line_if_radio_button_fits(const char* const label)
+{
+    const ImGuiStyle& style      = ImGui::GetStyle();
+    const float       width      = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(label, nullptr, true).x;
+    const float       line_start = ImGui::GetCursorScreenPos().x;
+    const float       line_end   = line_start + ImGui::GetContentRegionAvail().x;
+    if ((ImGui::GetItemRectMax().x + style.ItemSpacing.x + width) <= line_end) {
+        ImGui::SameLine();
+    }
+}
+
 // U50: Rotate turns about the surface normal only with Orient To Surface; without it Rotate and Full act alike.
 [[nodiscard]] auto get_effective_orientation(const Connector_snap_orientation orientation, const Surface_orient orient) -> Connector_snap_orientation
 {
@@ -545,7 +557,7 @@ void Transform_tool::window_imgui()
             bool changed = false;
             for (int i = 0, end = IM_ARRAYSIZE(c_transform_reference_mode_strings); i < end; ++i) {
                 if (i > 0) {
-                    ImGui::SameLine();
+                    same_line_if_radio_button_fits(c_transform_reference_mode_strings[i]);
                 }
                 changed = ImGui::RadioButton(c_transform_reference_mode_strings[i], &mode, i) || changed;
             }
@@ -609,7 +621,7 @@ void Transform_tool::window_imgui()
             bool changed = false;
             for (int i = 0, end = IM_ARRAYSIZE(c_scale_gizmo_mode_strings); i < end; ++i) {
                 if (i > 0) {
-                    ImGui::SameLine();
+                    same_line_if_radio_button_fits(c_scale_gizmo_mode_strings[i]);
                 }
                 changed = ImGui::RadioButton(c_scale_gizmo_mode_strings[i], &mode, i) || changed;
             }

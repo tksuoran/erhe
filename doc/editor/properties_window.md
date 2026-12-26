@@ -178,6 +178,11 @@ Select an animation and open its Animation group to edit Start Time and End
 Time in seconds. The Animation window's strip edits the same bounds. First
 Key Time and Last Key Time show the read-only extent of the stored keys.
 
+- R6 The label column of a `Property_editor` table starts at 40 % of the
+  table's width, in every window that has one, so it follows the window
+  and the text size; a split the user drags is kept in the ImGui settings.
+  A label that is wider than its cell goes on over more lines.
+
 ## 4. Verification
 
 Headless over MCP: `get_item_properties` lists the migrated rows with the
