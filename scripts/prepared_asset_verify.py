@@ -214,7 +214,7 @@ class Editor:
     """One headless editor launched by this script in workdir (where it reads config/ and res/ and writes
     logs/verify_log.txt); stopped by its own pid. Other verify scripts launch theirs through it too."""
 
-    def __init__(self, exe, workdir=None):
+    def __init__(self, exe, workdir=None, graphics_preset=None):
         if workdir is None:
             workdir = REPO_ROOT  # read here: a script's --cwd replaces it
         self.exe      = exe
@@ -225,7 +225,11 @@ class Editor:
         self.client = McpClient(port)
         # The image checks compare forms and runs at full detail: the LOD chains of a
         # World-space mesh item are simplified from baked vertices, so coarse levels differ.
-        self.call("set_graphics_preset", {"lod_enabled": False})
+        # graphics_preset {} leaves the preset in effect as the editor started it.
+        if graphics_preset is None:
+            graphics_preset = {"lod_enabled": False}
+        if graphics_preset:
+            self.call("set_graphics_preset", graphics_preset)
 
     def read_log(self):
         return read_log(self.log_path)

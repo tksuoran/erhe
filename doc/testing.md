@@ -313,6 +313,26 @@ scratch directory under `logs/shader_start_bench/`, which also receives one
 JSON and one editor log per run. A timing run is made with a Release editor and
 nothing else running on the machine.
 
+`scripts/shader_variant_verify.py` checks the shader variant paths
+(`doc/plans/shader_variant_fast_start_design.md` D22.2), one headless editor per
+group (the failure group: one per half), each in its own scratch directory
+`logs/shader_variant_verify/<name>/` with `config/` from HEAD, no caches and, but
+for `--no-validation`, the Vulkan validation layer (a message fails the group):
+`--only-images` renders the default scene and test scenes (material axes, graphics
+preset values, light limits, every `Shader_debug` mode, World-space meshes,
+terrain, wind, DDGI, lightmap) with `generic_only` and with `specialized_only`
+through `render_scene_image`, compares them within 4/256 per channel, and fails
+for a value of a run-time axis of `get_shader_variants` that no render drew (it
+also lists the candidate axes drawn with fewer than two values;
+`SOLID_WIREFRAME` is one, since `render_scene_image` draws no wireframe styles);
+`--only-switch` drains a cold `generic_then_specialized` start and checks the
+counts and one image on each path; `--only-edit` checks that a material edit
+which changes a key builds nothing synchronously; `--only-reload` edits
+`standard.frag` in a scratch copy and checks the reload and the rebuild;
+`--only-failure` injects an `#error` under one specialized axis value and under
+`ERHE_GENERIC`. It waits for the `shader_variants` owner of `get_async_status`,
+not for `background_idle`.
+
 `scripts/physics_play_verify.py` checks stopped scenes, the controls,
 body poses and both ways to end a play (`doc/editor/physics.md` "Controls").
 Use `--only-gate` for operations and background work held during play,

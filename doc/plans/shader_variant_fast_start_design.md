@@ -363,6 +363,12 @@ reviews them later.
 - D13.2 A specialized entry whose build fails becomes `failed`, keeps its
   stand-in, and logs one warning with `Shader_key::describe()`. Only a
   stale mark (D14) queues it again.
+- D13.3 The cache builds every entry, generic and specialized, under an
+  `erhe::graphics::Shader_error_capture`, so the editor's shader error
+  callback (which ends the editor) does not run for them; the captured
+  compile log goes into the D13.1 / D13.2 line. Programs outside the cache
+  keep the callback. (Orchestrator ruling 2026-12-26, for user review:
+  R11 and R27 require the editor to keep running.)
 
 ## D14 Hot reload (R14)
 
