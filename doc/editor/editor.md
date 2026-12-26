@@ -1461,8 +1461,10 @@ down, so 1 below a ratio of 2. The ratio is not the scaling of the display alone
 adds the text size of Windows. A picture that is wider than the window is shrunk and its caption says so; a click shows it
 in full with a scroll bar. Without JavaScript and in print the style alone sizes them.
 
-The pictures are taken in a window of 1840 x 1200 pixels, which fits 1:1 into a browser on a screen of 1920 pixels, with a UI
-Font Size of 20 and icons to match (`WINDOW_SIZE`, `UI_SETTINGS`); the defaults of the editor are smaller.
+The pictures are taken in a window of 1840 x 1040 pixels, which fits 1:1 into a browser on a screen of 1920 pixels, with a UI
+Font Size of 25 (`WINDOW_SIZE`, `UI_SETTINGS`). That is what an editor with a size of 20 shows on a display with a scale of
+125 %: a window multiplies its interface by the scale of the display, and a headless editor has none. The side windows are
+wider than in the default layout where a picture has them (`WIDE_LAYOUT`).
 
 The pictures show the graphics driver of the machine; those of a release come from lavapipe. No check compares pixels.
 The release workflow makes the manual for all packages (`doc/building.md` "Releases"), and the nightly workflow makes it

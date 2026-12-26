@@ -294,8 +294,8 @@ in the default layout and three in the four-view layout.
 F3. The text in the pictures is blurry (2026-12-26): the browser shrank them. Done: the page shows all of them pixel by pixel, at one scale
 ([../editor/editor.md](../editor/editor.md) "The manual").
 
-F4. Larger text in the pictures (the user on 2026-12-26, tried in the editor: "font sizes 20, icon size 20, large icon 40"). Done,
-with a window of 1840 x 1200.
+F4. Larger text in the pictures (the user on 2026-12-26, tried in the editor: "font sizes 20, icon size 20, large icon 40"). Done:
+25 pixels in the pictures, which is 20 on the display of the user with its scale of 125 %, and a window of 1840 x 1040.
 
 ## Harness
 

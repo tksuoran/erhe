@@ -37,8 +37,9 @@ MAX_PAGE_SIZE  = 8 * 1024 * 1024
 # What a package has, so that the Asset Browser lists no file of the clone (RESOURCES of src/editor/CMakeLists.txt)
 RESOURCES = ["editor/kit_shape_templates", "editor/kit_shapes", "editor/polyhedra", "editor/shaders", "editor/texture_graph", "fonts", "shaders"]
 
-WINDOW_SIZE   = [1840, 1200] # a picture of the whole window fits 1:1 into a browser on a screen of 1920 pixels
-FONT_SIZE     = 20 # 16 by default: the text of the pictures is easier to read
+WINDOW_SIZE   = [1840, 1040] # a picture of the whole window fits 1:1 into a browser on a screen of 1920 pixels
+FONT_SIZE     = 25 # as a UI Font Size of 20 on a display with a scale of 125 %, which a headless editor does not have
+DISPLAY_SCALE = 1.25
 UI_SCALE      = FONT_SIZE / 16
 UI_SETTINGS   = {
     "imgui": {"font_size": FONT_SIZE, "material_design_font_size": FONT_SIZE, "icon_font_size": FONT_SIZE},
@@ -46,6 +47,8 @@ UI_SETTINGS   = {
 }
 WAIT_S        = 120
 CALL_S        = 900 # of one call, which waits for up to 150 frames: a runner that draws in software makes a few in a second
+PLAY_LAYOUT   = {"Physics": 0.085} # shares of the window: Play is in view
+WIDE_LAYOUT   = dict(PLAY_LAYOUT, **{"Scene Hierarchy [1]": 0.165, "Operations": 0.158, "Properties": 0.25}) # the text of the side windows fits, for pictures that have them
 IMPORTED_FILE = "SM_Deccer_Cubes_Textured.glb"
 SAVED_NAME    = "First Scene" # as the text tells
 
@@ -85,7 +88,7 @@ class Editor:
         self.step = "start"
         run       = directory / "run"
         self.user = directory / "user"
-        make_resource_root(run)
+        make_resource_root(run, WIDE_LAYOUT if name == "first session" else PLAY_LAYOUT)
         self.user.mkdir(parents=True)
         environment = dict(editor_build.check_environment(), ERHE_AUTOMATED_TEST="0") # its banner would be in the pictures; --headless has no input anyway
         self.log    = Path(editor_build.log_path(str(self.user), environment))
@@ -188,6 +191,14 @@ class Editor:
         v = self.viewport()
         return v["x"], v["y"], v["x"] + v["width"], v["y"] + v["height"]
 
+    def around(self, point, half_width, half_height=None):
+        """A place around a point, moved into the viewport."""
+        x0, y0, x1, y1 = self.viewport_place()
+        half_height    = half_height or half_width
+        x = min(max(point[0], math.ceil(x0) + half_width), math.floor(x1) - half_width)
+        y = min(max(point[1], math.ceil(y0) + half_height), math.floor(y1) - half_height)
+        return x - half_width, y - half_height, x + half_width, y + half_height
+
     # The mouse and the keys
 
     def click(self, name, window=None, prefix=False, **arguments):
@@ -260,9 +271,15 @@ class Editor:
     # The scene
 
     def row(self, name, window=HIERARCHY):
-        """A row of a tree: a point on its name."""
+        """A row of a tree: a point on its name. The wheel looks for one that the window does not show, first down and then up."""
         def find():
             return next((item for item in reversed(self.items(window, visible_only=True)) if item["name"] == name), None)
+        x0, y0, x1, y1 = self.place(window)
+        for turn in [-3] * 10 + [3] * 20:
+            if find():
+                break
+            self.call("mouse_wheel", x=(x0 + x1) // 2, y=(y0 + y1) // 2, dy=turn)
+            self.frames(10)
         item = self.wait(find, f"the row '{name}' in {window}")
         return round(item["x"] + min(70 * UI_SCALE, item["width"] / 2)), round(item["center_y"])
 
@@ -355,7 +372,7 @@ class Editor:
             self.seen.pictures[name] = data
 
 
-def make_resource_root(directory):
+def make_resource_root(directory, shares):
     """A directory that the editor takes for its package: the shipped resources and a configuration of its own."""
     (directory / "res" / "editor").mkdir(parents=True)
     for path in RESOURCES:
@@ -367,6 +384,15 @@ def make_resource_root(directory):
     path   = directory / "config" / "editor" / "window.json"
     window = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps(dict(window, size=WINDOW_SIZE)), encoding="utf-8")
+    path   = directory / "config" / "editor" / "default_layout.json"
+    layout = json.loads(path.read_text(encoding="utf-8"))
+    for placement in layout["placements"]:
+        if placement["window"] in shares:
+            placement["fraction"] = shares[placement["window"]]
+    path.write_text(json.dumps(layout), encoding="utf-8")
+    path = directory / "config" / "editor" / "text_renderer.json" # the text in the scene
+    text = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps(dict(text, font_size=round(text["font_size"] * DISPLAY_SCALE))), encoding="utf-8")
     path     = directory / "config" / "editor" / "editor_settings.json"
     settings = json.loads(path.read_text(encoding="utf-8"))
     for group, values in UI_SETTINGS.items():
@@ -389,11 +415,6 @@ def make_strip(images, labels=None, columns=None, gap=6):
             draw.rectangle((x, y, box[2] + 10, box[3] + 8), fill=(20, 22, 24))
             draw.text((x + 10, y + 6), labels[index], font=font, fill=(235, 235, 235))
     return strip
-
-
-def around(point, half_width, half_height=None):
-    half_height = half_height or half_width
-    return point[0] - half_width, point[1] - half_height, point[0] + half_width, point[1] + half_height
 
 
 # ------------------------------------------------------------------------------------------------------------------------
@@ -474,7 +495,7 @@ def pictures_of_first_session(new_editor):
         e.key(key, "ctrl")
         e.settle()
         e.check(e.moved("octahedron", wanted) < 0.001, f"Ctrl+{key.upper()} gives another place")
-        images.append(e.take(around(((x0 + x1) // 2, (y0 + y1) // 2), 420, 330)))
+        images.append(e.take(e.around(((x0 + x1) // 2, (y0 + y1) // 2), 380, 330)))
     e.picture("undo-redo", make_strip(images, ["After Ctrl+Z", "After Ctrl+Y"]))
 
     e.step = "7 subdivide"
@@ -597,7 +618,7 @@ def pictures_of_the_screen(new_editor):
 
     e.step = "hotbar"
     e.rest()
-    place = (x0 + 180, y1 - 60, x1 - 180, y1)
+    place = (x0 + 235, y1 - 48, x1 - 235, y1)
     shown = e.take(place)
     e.picture("hotbar", shown)
     e.leave()
@@ -677,7 +698,7 @@ def pictures_of_the_screen(new_editor):
         e.tool(key, tool)
         shown = {handle["handle"].split()[0] for handle in e.call("get_transform_handles")["handles"]}
         e.check(shown == {group}, f"the tool {tool} shows the handles {', '.join(shown)}")
-        images.append(e.take(around(e.project(e.position("dodecahedron")), 196, 215)))
+        images.append(e.take(e.around(e.project(e.position("dodecahedron")), 196, 215)))
     e.picture("handles", make_strip(images, ["Move", "Rotate", "Scale"]))
 
     e.step = "transform values"
@@ -791,9 +812,12 @@ def pictures_of_the_screen(new_editor):
     left, top, _, _ = e.place("Create")
     e.drag((left + 20, top + 9), (x0 + 30, y0 + 30)) # floats over the viewport
     _, _, right, bottom = e.place("Create")
-    e.drag((right - 5, bottom - 5), (x0 + 360, y0 + 720))
+    e.drag((right - 5, bottom - 5), (x0 + 415, y0 + 720))
     e.clear_selection()
     e.click("Torus", "Create")
+    last = next(item for item in e.items("Create") if item["name"] == "Minor Steps")
+    e.call("imgui_scroll_to_item", window=last["window"], id=last["id"], align="nearest")
+    e.frames()
     for size, value in (("Major Radius", "0.25"), ("Minor Radius", "0.08")):
         item = next(item for item in e.items("Create") if item["name"] == size)
         e.press((round(item["x"] + 40), round(item["center_y"])), "left", "ctrl")
@@ -840,7 +864,7 @@ def pictures_of_operations(new_editor):
             e.settle()
         e.clear_selection()
         e.leave()
-        images.append(e.take(around(e.project([0.0, 0.125, 0.7]), 270)))
+        images.append(e.take(e.around(e.project([0.0, 0.125, 0.7]), 230)))
         if name != "Cube":
             e.check(images[-1].tobytes() != images[0].tobytes(), f"{name} changes nothing")
             e.rest()
@@ -869,7 +893,7 @@ def pictures_of_operations(new_editor):
             e.check(e.node_names().count("cube") == 1 and "octahedron" not in e.node_names(), f"{name} leaves {', '.join(e.node_names())}")
         e.clear_selection()
         e.leave()
-        images.append(e.take(around(e.project([0.0, 0.2, 0.7]), 330)))
+        images.append(e.take(e.around(e.project([0.0, 0.2, 0.7]), 295)))
         if name != "Two shapes":
             e.rest()
             e.key("z", "ctrl")
@@ -881,9 +905,12 @@ def pictures_of_operations(new_editor):
     e.click("User Interface", "Settings")
     e.leave()
     x0, y0, x1, y1 = e.place("Settings")
+    e.drag((x1 - 5, y1 - 5), (x1 + 80, min(y1 + 250, WINDOW_SIZE[1] - 40)))
+    e.leave()
+    x0, y0, x1, y1 = e.place("Settings")
     e.picture("settings", e.take((x0, y0, x1, round(max(item["y"] + item["height"] for item in e.items("Settings") if item["name"] == "Editor Settings")) + 8)))
     width = e.place("Operations")[2] - e.place("Operations")[0]
-    for size, factor in (("24", 24 / FONT_SIZE), (str(FONT_SIZE), 1.0)):
+    for size, factor in ((str(FONT_SIZE + 5), (FONT_SIZE + 5) / FONT_SIZE), (str(FONT_SIZE), 1.0)):
         e.click("UI Font Size", "Settings", double=True)
         e.enter_text(size)
         e.frames(60)
@@ -900,7 +927,7 @@ def pictures_of_operations(new_editor):
     e.menu("Window", "Settings")
     e.menu("Help", "Input Bindings")
     x0, y0, x1, y1 = e.place("Input Bindings")
-    e.drag((x1 - 5, y1 - 5), (x1 + 160, y1 - 5)) # wide enough for the names
+    e.drag((x1 - 5, y1 - 5), (x1 + 290, y1 - 5)) # wide enough for the names
     e.leave()
     e.picture("input-bindings", e.take(e.place("Input Bindings")))
     e.click("+", "Input Bindings", index=2)
