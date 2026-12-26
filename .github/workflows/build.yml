@@ -604,3 +604,73 @@ jobs:
           name: erhe-quest-debug-apk
           path: android-project/app/build/outputs/apk/quest/debug/app-quest-debug.apk
           if-no-files-found: error
+
+  # The Android package of hextiles (doc/android.md "Hextiles package"), built
+  # the way build-quest builds its APK.
+  build-hextiles-android:
+    name: Android (hextiles)
+    if: inputs.jobs != 'slow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # packages: as in build-quest
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+
+      # The versions of android-hextiles/app/build.gradle.
+      - name: Install NDK, CMake and platform
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37.0" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+
+      # The sources of the Linux entries, read only; vcpkg has built other packages here.
+      - name: Restore dependency sources
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cpm_cache/*
+            !${{ github.workspace }}/.cpm_cache/vcpkg
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
+          key: vcpkg-android-hextiles-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
+
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-hextiles-${{ hashFiles('android-hextiles/**/*.gradle', 'android-project/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-hextiles-
+
+      - name: Build hextiles APK (assembleDebug)
+        run: |
+          chmod +x android-project/gradlew
+          python3 scripts/hextiles_android.py build --verbose
+
+      - name: Upload hextiles APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: hextiles-android-debug-apk
+          path: android-hextiles/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

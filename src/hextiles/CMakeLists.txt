@@ -12,6 +12,13 @@ if (NOT ERHE_TARGET_OS_ANDROID)
     add_subdirectory(sim)
 endif ()
 
+if (${ERHE_BUILD_TESTS} STREQUAL "ON")
+    add_test(
+        NAME    test_hextiles_android
+        COMMAND ${ERHE_PYTHON3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/scripts/test_hextiles_android.py"
+    )
+endif ()
+
 set(_target "hextiles")
 if (ERHE_TARGET_OS_ANDROID)
     # The Java part of SDL loads libmain.so (doc/android.md "The application is a shared library")

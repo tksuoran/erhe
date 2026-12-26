@@ -122,21 +122,43 @@ $ANDROID_HOME/cmake/3.22.1/bin/cmake --build build_android_hextiles --target hex
 native build tree (`android-hextiles/app/.cxx/`). It has the application id
 `org.erhe.hextiles` and needs API 29, Vulkan 1.1, a touch screen and arm64.
 Its Java sources are those of `android-project/app/src/main/java/`, and it is
-built with the Gradle wrapper of `android-project/`:
+built with the Gradle wrapper of `android-project/`.
+`scripts/hextiles_android.py` builds it and drives a device over adb:
 
 ```sh
-android-project/gradlew -p android-hextiles assembleDebug
-adb install -r android-hextiles/app/build/outputs/apk/debug/app-debug.apk
-adb shell "am start -S -n org.erhe.hextiles/org.libsdl.app.ErheActivity --es args '--frames 10 --screenshot logs/frame.png'"
-adb logcat -s erhe
-adb shell run-as org.erhe.hextiles cat files/logs/log.txt
+python3 scripts/hextiles_android.py build            # --release, --jobs <n>, --verbose
+python3 scripts/hextiles_android.py install          # --release
+python3 scripts/hextiles_android.py run --wait refused --screenshot frame.png --pull-log log.txt
+python3 scripts/hextiles_android.py run -- --frames 10 --screenshot logs/frame.png
+python3 scripts/hextiles_android.py stop
+python3 scripts/hextiles_android.py log              # logs/log.txt of the device, or log <file>
+python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
 ```
 
-- `args` is the command line (`ErheActivity.getArguments()`), split at spaces.
-  A relative path starts at the internal storage. `run-as` reaches the files of
-  a debug build only.
+- The SDK and JDK are those of "Toolchain": `ANDROID_HOME` and `JAVA_HOME`, or
+  else the usual places.
+- With more than one device, the commands that use one need `--device <serial>`
+  or `ANDROID_SERIAL`.
+- `run` starts hextiles again (`am start -S`) and succeeds when a line that this
+  start logs under the tag `erhe` matches `--wait`, or with the first such line
+  without `--wait`. It fails when the Vulkan device is refused, the process
+  crashes, `main()` returns or the process ends before that, or `--timeout`
+  seconds (60) pass. A refusal is printed with its reasons. The log of the
+  device is not cleared.
+- `--screenshot` of `run` is what the screen shows after the wait; the one after
+  `--` is made by hextiles.
+- The arguments after `--` are the command line (`ErheActivity.getArguments()`),
+  split at white space without quoting, so none of them holds white space. A
+  relative path starts at the internal storage. What hextiles prints to stderr
+  about its arguments is dropped by Android.
+- A process can stay alive after `main()` returned.
+- `log`, `--pull-log` and `run-as` reach the files of a debug build only.
 - The log is in logcat, under the tag `erhe`, and in `logs/log.txt` of the
   internal storage (`erhe::log::Log_file::always`).
+- `scripts/test_hextiles_android.py` tests what needs no device (ctest
+  `test_hextiles_android`).
+- The CI job `build-hextiles-android` builds the debug APK and keeps it as an
+  artifact.
 - `targetSdk` is 36. `compileSdk` has to be that or newer, and is the platform
   `platforms;android-37.0`, which a fresh Android Studio installs.
 - The version name is the `VERSION` of `project()` in the root
