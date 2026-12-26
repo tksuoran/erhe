@@ -39,8 +39,10 @@ protected:
     [[nodiscard]] virtual auto can_go_back   () const -> bool;
     [[nodiscard]] virtual auto get_page_body (const Touch_layout& layout) const -> const Dp_rectangle&;
     virtual void on_back(); // hides the window
+    virtual void on_page_opened();
 
     [[nodiscard]] auto is_page() const -> bool;
+    [[nodiscard]] auto get_page_layout() const -> const Touch_layout&; // only of a page
 
 private:
     Touch_ui* m_touch_ui{nullptr}; // nullptr on the desktop

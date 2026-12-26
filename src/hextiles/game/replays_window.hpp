@@ -58,6 +58,7 @@ private:
         bool        can_continue{false};
     };
 
+    void page_imgui            (); // the rows of both lists on a page of the touch interface
     void table_imgui           ();
     void unfinished_imgui      ();
     void date_and_players_imgui(const Row& row);

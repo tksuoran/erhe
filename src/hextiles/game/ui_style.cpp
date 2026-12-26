@@ -138,13 +138,25 @@ void same_line_at(const float offset)
     align_text_to_row();
 }
 
+void next_header_row(const float height)
+{
+    if (!is_touch()) {
+        ImGui::TableNextRow(ImGuiTableRowFlags_Headers, height);
+        return;
+    }
+    // The cell padding of this row puts the text in its middle
+    ImGui::PushStyleVarY(ImGuiStyleVar_CellPadding, 0.5f * (height - ImGui::GetTextLineHeight()));
+    ImGui::TableNextRow(ImGuiTableRowFlags_Headers, height);
+    ImGui::PopStyleVar();
+}
+
 void table_headers_row()
 {
     if (!is_touch()) {
         ImGui::TableHeadersRow();
         return;
     }
-    ImGui::TableNextRow(ImGuiTableRowFlags_Headers, get_touch_item_size() + (2.0f * ImGui::GetStyle().CellPadding.y));
+    next_header_row(get_touch_item_size() + (2.0f * ImGui::GetStyle().CellPadding.y));
     for (int column = 0, end = ImGui::TableGetColumnCount(); column < end; ++column) {
         if (ImGui::TableSetColumnIndex(column)) {
             ImGui::PushID(column);

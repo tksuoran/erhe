@@ -2724,24 +2724,21 @@ def item_top(view, window, label):
 
 
 def check_touch_scrolling(player):
-    """On the Host Game page, which is higher than a screen of 600 dp."""
+    """On the settings column of the Host Game page, which is higher than a screen of 600 dp."""
     def drag(label, by):
         return player.play({"drag_finger": {"item": label, "window": "Host Game", "by": by}})
 
     seed = player.view["host_map"]["seed"]
     limit = player.view["host_map"]["player_limit"]
-    view = drag("Player Limit", [-60, 0])
-    dragged = view["host_map"]["player_limit"]
-    check(dragged < limit, f"a finger drags a slider of a page that scrolls: {limit} -> {dragged}")
-    top = item_top(view, "Host Game", "New Seed")
-    view = drag("Player Limit", [0, -60])
+    top = item_top(player.view, "Host Game", "New Seed")
+    view = drag("Players -", [0, -20])
     moved_by = top - item_top(view, "Host Game", "New Seed")
-    check(view["host_map"]["player_limit"] == dragged and abs(moved_by - 60) <= 1,
-          f"a finger that moves up from the slider scrolls the page by its way ({moved_by:.0f}) and leaves the slider")
+    check(view["host_map"]["player_limit"] == limit and abs(moved_by - 20) <= 1,
+          f"a finger that moves up from a stepper scrolls the page by its way ({moved_by:.0f}) and steps nothing")
     top = item_top(view, "Host Game", "New Seed")
-    view = drag("New Seed", [0, -60])
+    view = drag("New Seed", [0, -20])
     moved_by = top - item_top(view, "Host Game", "New Seed")
-    check(view["host_map"]["seed"] == seed and abs(moved_by - 60) <= 1, f"a drag over a button scrolls ({moved_by:.0f}) and does not click it")
+    check(view["host_map"]["seed"] == seed and abs(moved_by - 20) <= 1, f"a drag over a button scrolls ({moved_by:.0f}) and does not click it")
     view = player.play({"long_press": {"item": "New Seed", "window": "Host Game"}})
     check(view["host_map"]["seed"] == seed, "a long press on a button of a page that scrolls does not click it")
     view = player.play(tap("New Seed", window="Host Game"))
@@ -2749,11 +2746,18 @@ def check_touch_scrolling(player):
     drag("New Seed", [0, -2000])
 
 
-def start_touch_player(executable, base_directory, name, tablet):
+def start_touch_player(executable, base_directory, name, tablet, font_size=None):
     """The program with --touch on the screen of the tablet, with a working directory of its own; every step is a finger."""
     directory = f"{base_directory}_{name}"
     make_working_directory(directory)
     shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
+    state = os.path.join(directory, "state", "hextiles")
+    os.makedirs(state)
+    with open(os.path.join(state, "connection.json"), "w", encoding="utf-8") as file:
+        json.dump({"version": 1, "host_port": find_free_port()}, file)  # Host Game offers a port that nobody has
+    if font_size is not None:
+        with open(os.path.join(state, "view.json"), "w", encoding="utf-8") as file:
+            json.dump({"ui_font_size": font_size, "play_recap_at_turn_start": False}, file)
     return Player("Ann", executable, directory, f"hextiles_verify_{name}", arguments=("--touch", "--tablet", tablet, *(("--draw-on-demand",) if draws_on_demand else ())), environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
 
 
@@ -2782,18 +2786,18 @@ def check_touch_pages(player):
 
     view = player.play(tap("Settings", window="Menu"))
     check(view["touch"]["page"] == "Settings", "a tap on Settings opens its page")
-    check_item_sizes(view, "Settings", ["Back", "UI Font Size", "Reset", "Tile Set"])
+    check_item_sizes(view, "Settings", ["Back", "UI Font Size +", "Reset", "Tile Set", "Mute Sound"])
     view = player.play(tap("Tile Set", window="Settings"))
     check_item_sizes(view, "Settings", ["Reset", "Back"], "Settings page under the list of Tile Set")
     check(any(item["window"] == "popup" and item["label"] == "Classic" for item in view["item_rects"]), "the list of Tile Set is open and measured")
     view = player.play({"key": "back"})
     check(view["touch"]["page"] == "Settings" and not any(item["window"] == "popup" for item in view["item_rects"]), "the back key closes the list and leaves the page")
-    player.play({"drag_finger": {"item": "UI Font Size", "window": "Settings", "by": [60, 0]}})
+    player.play(tap("UI Font Size +", window="Settings"))
     changed = font_size()
-    check(changed > 16.0, f"a finger drags a number: {changed:.1f}")
+    check(changed == 17.0, f"a tap on plus steps a number: {changed:.1f}")
     player.play({"long_press": {"item": "Reset", "window": "Settings"}})
     check(font_size() == changed, "a long press on Reset does not press it")
-    check_item_sizes(player.view, "Settings", ["Back", "UI Font Size", "Reset", "Tile Set"], f"Settings page at the font size {changed:.1f}")
+    check_item_sizes(player.view, "Settings", ["Back", "UI Font Size +", "Reset", "Tile Set"], f"Settings page at the font size {changed:.1f}")
     player.play(tap("Reset", window="Settings"))
     check(font_size() == 16.0, "a tap on it does")
     check(go_back(player, "Settings")["touch"]["page"] == "Menu", "Back closes the Settings page")
@@ -2802,7 +2806,7 @@ def check_touch_pages(player):
     view = player.play({"key": "back"})
     check(view["touch"]["page"] == "Menu" and player.process.poll() is None, "which does nothing on the Menu")
 
-    for button, page, expected in (("Host Game", "Host Game", ["Your Name", "Player Limit", "New Seed", "Open Lobby"]), ("Join Game", "Join Game", ["Your Name", "Connect"]),
+    for button, page, expected in (("Host Game", "Host Game", ["Your Name", "Players +", "New Seed", "More Settings", "Add Bot", "Open Lobby"]), ("Join Game", "Join Game", ["Your Name", "Paste", "Connect"]),
                                    ("Continue Game", "Replays", ["Refresh"]), ("Replays", "Replays", ["Refresh"])):
         view = player.play(tap(button, window="Menu"))
         check(view["touch"]["page"] == page, f"a tap on {button} opens its page")
@@ -2851,17 +2855,10 @@ def check_touch_game(player):
     def show_tab(tab):
         return player.play(tap(tab, window="Panel"))
 
-    def host_page_tap(label):
-        """The rows under the screen come up by a drag."""
-        player.play({"drag_finger": {"x": 600, "y": 900, "by": [0, -1500]}}, tap(label, window="Host Game"))
-
-    player.play(tap("Host Game", window="Menu"), {"enter": {"item": "Port", "text": str(find_free_port())}})
-    host_page_tap("Open Lobby")
-    player.play({"wait": {"state": "lobby"}})
-    host_page_tap("Add Bot")
+    player.play(tap("Host Game", window="Menu"), tap("Add Bot", window="Host Game"))
     view = player.play({"wait": {"lobby_players": 2}})
-    check_item_sizes(view, "Host Game", ["Back", "Remove", "Style"], "lobby")
-    host_page_tap("Start")
+    check_item_sizes(view, "Host Game", ["Back", "Remove", "Style", "Close Lobby", "Start"], "lobby")
+    player.play(tap("Start", window="Host Game"))
     view = player.play({"wait": {"own_turn": True}})
     touch = view["touch"]
     check(touch["page"] is None and touch["tab"] == "unit" and set(view["windows"]) >= {"Panel", "Bar"}, f"taps host a game, which starts on the Unit tab: {touch['page']}, {touch['tab']}")
@@ -2931,17 +2928,152 @@ def check_touch_game(player):
     view = player.play(tap("Leave"))
     check(view["touch"]["page"] == "Menu" and "Panel" not in view["windows"], "Leave Game returns to the Menu")
     view = player.play(tap("Continue Game", window="Menu"))
-    check_item_sizes(view, "Replays", ["Back", "Continue"], "Continue Game page with a game")
+    check_item_sizes(view, "Replays", ["Back", "Refresh", "Continue"], "Continue Game page with a game")
     go_back(player, "Replays")
+
+
+def touch_setting(player, name):
+    """What the view says of one setting of the Settings page."""
+    view = player.view
+    return {
+        "Move Point Marks":               lambda: view["marks"]["has_move_marks"],
+        "Health Bars":                    lambda: view["marks"]["has_health_bars"],
+        "City Production":                lambda: view["marks"]["has_production"],
+        "City Names":                     lambda: view["marks"]["has_city_names"],
+        "Use SVG Icons":                  lambda: view["map_window"]["marker_icons"],
+        "Fuel Range":                     lambda: view["marks"]["has_fuel_range"],
+        "Animate Moves and Battles":      lambda: view["animation"]["is_on"],
+        "Pulse Selected Unit":            lambda: view["animation"]["is_pulse"],
+        "Play Recap When My Turn Starts": lambda: view["recap"]["is_at_turn_start"],
+        "Warn Before Fuel Runs Out":      lambda: view["fuel_warning"],
+        "Mute Sound":                     lambda: view["sounds"]["is_muted"],
+    }[name]()
+
+
+TOUCH_SWITCHES = ("Move Point Marks", "Health Bars", "City Production", "City Names", "Use SVG Icons", "Fuel Range",
+                  "Animate Moves and Battles", "Pulse Selected Unit", "Play Recap When My Turn Starts", "Warn Before Fuel Runs Out", "Mute Sound")
+
+
+def host_bot_game(player):
+    player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}},
+                tap("Add Bot", window="Host Game"), {"wait": {"lobby_players": 2}}, tap("Start", window="Host Game"))
+    return player.play({"wait": {"own_turn": True}})
+
+
+def check_touch_settings(player):
+    """Every switch of Settings, during a game, and after a new start of the program."""
+    player.play(tap("Host Game", window="Menu"))
+    host_bot_game(player)
+    view = player.play(tap("Menu", window="Bar"), tap("Settings", window="Menu"))
+    check_item_sizes(view, "Settings", ["Back", "UI Font Size +", "Reset", "Tile Set", "Grid", "Recap Speed", "Volume -", *TOUCH_SWITCHES], "Settings page in a game")
+    before = {name: touch_setting(player, name) for name in TOUCH_SWITCHES}
+    for name in TOUCH_SWITCHES:
+        player.play(tap(name, window="Settings"))
+        check(touch_setting(player, name) != before[name], f"the switch {name} acts: {before[name]} -> {touch_setting(player, name)}")
+    volume = player.view["sounds"]["volume"]
+    view = player.play(tap("Volume -", window="Settings"))
+    check(view["sounds"]["volume"] == volume - 10, f"Volume steps: {volume} -> {view['sounds']['volume']}")
+    view = player.play(tap("Grid", window="Settings"), tap("Kind 1"))
+    check(view["map_window"]["grid"] == 1, "the list of Grid turns the grid on")
+    view = player.play(tap("Recap Speed", window="Settings"), tap("1/2 speed"))
+    check(view["recap"]["speed"] == "1/2 speed", "Recap Speed acts")
+    player.play(tap("UI Font Size +", window="Settings"))
+    wanted = {name: touch_setting(player, name) for name in TOUCH_SWITCHES}
+    check(player.quit() == 0, "the program ends")
+
+    again = Player("Ann", player.executable, player.working_directory, "hextiles_verify_touch_settings_again",
+                   arguments=("--touch", "--tablet", "1280x800@1.5"), environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+    try:
+        again.play(tap("Host Game", window="Menu"))
+        view = host_bot_game(again)
+        got = {name: touch_setting(again, name) for name in TOUCH_SWITCHES}
+        check(got == wanted, "every switch keeps its value over a new start" + ("" if got == wanted else f": {got}"))
+        check(view["sounds"]["volume"] == volume - 10 and view["map_window"]["grid"] == 1 and view["recap"]["speed"] == "1/2 speed",
+              f"and so do Volume, Grid and Recap Speed: {view['sounds']['volume']}, {view['map_window']['grid']}, {view['recap']['speed']}")
+        with open(os.path.join(again.working_directory, "state", "hextiles", "view.json"), encoding="utf-8") as file:
+            font_size = json.load(file)["ui_font_size"]
+        check(font_size == 17.0, f"and the font size: {font_size}")
+        check(again.quit() == 0, "the second program ends without a failure")
+    finally:
+        again.stop()
+
+
+def check_touch_host(player):
+    """A game against a bot with chosen settings from the pages, left and continued."""
+    view = player.play(tap("Host Game", window="Menu"))
+    seed = view["host_map"]["seed"]
+    view = player.play({"long_press": {"item": "Players -", "window": "Host Game"}})
+    check(view["host_map"]["player_limit"] == 2, f"a held stepper repeats down to its limit: 4 -> {view['host_map']['player_limit']}")
+    view = player.play(tap("Players +", window="Host Game"))
+    check(view["host_map"]["player_limit"] == 3, "and a tap steps once")
+    view = player.play(tap("Players value", window="Host Game"), {"enter": {"item": "Players typed", "window": "Host Game", "text": "2"}})
+    check(view["host_map"]["player_limit"] == 2, "a value is typed after a tap on it")
+    view = player.play(tap("New Seed", window="Host Game"))
+    check(view["host_map"]["seed"] != seed, "New Seed rolls another one")
+    view = player.play(tap("More Settings", window="Host Game"), {"drag_finger": {"x": 460, "y": 900, "by": [0, -2000]}},
+                       {"enter": {"item": "Seed", "window": "Host Game", "text": "323"}})
+    check(view["host_map"]["seed"] == 323, f"the seed is typed: {view['host_map']['seed']}")
+    check_item_sizes(view, "Host Game", ["Back", "Seed", "Show Enemy Health", "Turn Limit +"], "Host Game page under More Settings")
+    view = player.play(tap("Turn Limit +", window="Host Game"))
+    check(any(item["label"] == "Turn Limit value" for item in view["item_rects"]), "the steppers of the rules act")
+    view = player.play(tap("Add Bot", window="Host Game"), {"wait": {"lobby_players": 2}})
+    check(view["state"] == "lobby", "Add Bot opens the lobby and adds the bot")
+    check_item_sizes(view, "Host Game", ["Back", "Remove", "Close Lobby", "Start"], "lobby of chosen settings")
+    player.screenshot("74_touch_lobby")
+    view = player.play(tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
+    check(view["touch"]["page"] is None and view["is_own_turn"], "Host Game, Add Bot and Start begin a game")
+    player.play(tap("Menu", window="Bar"), tap("Leave Game", window="Menu"), tap("Leave"))
+    view = player.play(tap("Continue Game", window="Menu"))
+    check_item_sizes(view, "Replays", ["Back", "Continue"], "Continue Game page")
+    view = player.play(tap("Continue", window="Replays"), {"wait": {"state": "lobby"}})
+    check_item_sizes(view, "Host Game", ["Back", "Close Lobby", "Start"], "lobby of a game that goes on")
+    view = player.play(tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
+    check(view["is_own_turn"], "Continue Game continues the game")
+
+
+def check_touch_join(player):
+    """Join Game with an invitation that leads nowhere."""
+    port = find_free_port()
+    path = player._path("invitation.txt")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(f"hextiles {LOOPBACK}:{port} 0123-4567-89AB-CDEF-GHJK-MNPQ-RR")
+    view = player.play(tap("Join Game", window="Menu"), {"load_clipboard": path}, tap("Paste", window="Join Game"))
+    check_item_sizes(view, "Join Game", ["Back", "Your Name", "Invitation", "Paste", "Address of the Host", "Port", "Key", "Connect"])
+    view = player.play(tap("Connect", window="Join Game"), {"wait": {"state": "closed"}})
+    with open(os.path.join(player.working_directory, "state", "hextiles", "connection.json"), encoding="utf-8") as file:
+        remembered = json.dumps(json.load(file))
+    check(str(port) in remembered, "Paste fills in the address and the port of an invitation")
+    check(view["end"] != "none" and view["end_text"] != "" and view["touch"]["page"] == "Join Game", f"a refusal is told on the page: {view['end_text']}")
+    check_item_sizes(view, "Join Game", ["Connect"], "Join Game page after a refusal")
+    player.screenshot("75_touch_join_refused")
+
+
+def check_touch_sizes(player):
+    """Every page on a small screen with a large font."""
+    def look(page, name):
+        check_item_sizes(player.view, page, [], f"{name} at 1024 x 600 dp with a font of 24")
+
+    player.play()
+    look("Menu", "Menu page")
+    for button, page in (("Settings", "Settings"), ("Join Game", "Join Game"), ("Continue Game", "Replays"), ("Replays", "Replays"), ("Host Game", "Host Game")):
+        player.play(tap(button, window="Menu"))
+        look(page, f"{button} page")
+        if page != "Host Game":
+            go_back(player, page)
+    column = {"drag_finger": {"x": 250, "y": 350, "by": [0, -1000]}}
+    player.play(column, tap("More Settings", window="Host Game"), {"drag_finger": {"x": 250, "y": 350, "by": [0, -100]}})
+    look("Host Game", "Host Game page under More Settings")
+    host_bot_game(player)
 
 
 def check_touch(executable, base_directory):
     """Independent programs side by side, each with its own list of checks."""
     def run(name, tablet, play):
-        player = start_touch_player(executable, base_directory, name, tablet)
+        player = start_touch_player(executable, base_directory, name, tablet, font_size=24.0 if name == "touch_sizes" else None)
         try:
             play(player)
-            check(player.quit() == 0, f"the script of {name} ends without a failure")
+            if player.process.poll() is None:
+                check(player.quit() == 0, f"the script of {name} ends without a failure")
         finally:
             player.stop()
 
@@ -2958,6 +3090,10 @@ def check_touch(executable, base_directory):
         ("touch_scroll", "1024x600@1",   scroll),
         ("touch_game",   "1280x800@1.5", check_touch_game),
         ("touch_map",    "1280x800@1.5", check_touch_map),
+        ("touch_host",     "1280x800@1.5", check_touch_host),
+        ("touch_settings", "1280x800@1.5", check_touch_settings),
+        ("touch_join",     "1280x800@1.5", check_touch_join),
+        ("touch_sizes",    "1024x600@1",   check_touch_sizes),
     ]
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as executor:
         for (name, _, _), future in [(part, executor.submit(run, *part)) for part in parts]:

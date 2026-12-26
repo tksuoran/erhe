@@ -7,6 +7,8 @@
 #include "map.hpp"
 #include "map_editor/map_editor.hpp"
 #include "menu_window.hpp"
+#include "page_parts.hpp"
+#include "touch_ui.hpp"
 #include "protocol.hpp"
 #include "random.hpp"
 #include "tile_renderer.hpp"
@@ -118,6 +120,22 @@ void local_address_warning(const Public_address& public_address)
     }
 }
 
+// What another player enters in Join Game
+void address_text(const float scale, const std::string& address, const int port)
+{
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+    ImGui::Text("Address %s   Port %d", address.c_str(), port);
+    ImGui::PopFont();
+}
+
+// Of Map_water::from_seed, which tells the share that the seed gives
+[[nodiscard]] auto make_seed_water_label(const uint64_t seed) -> std::array<char, 32>
+{
+    std::array<char, 32> label{};
+    fmt::format_to_n(label.data(), label.size() - 1, "From Seed ({:.0f} %)", get_water_share_of_seed(seed) * 100.0f);
+    return label;
+}
+
 // The lobby listens to IPv4 only (Host_settings::address); at one address it is reached there alone
 void find_addresses(const std::string& listen_address, std::vector<std::string>& out_addresses)
 {
@@ -209,6 +227,7 @@ void Host_window::open()
     check_name();
 
     roll_seed();
+    m_is_bot_wanted   = false;
     m_host_result     = Host_result::ok;
     m_definition_error.clear();
     update_layout();
@@ -462,10 +481,7 @@ void Host_window::continued_imgui()
     ImGui::Spacing();
     ImGui::BeginDisabled(open_count > 0);
     if (sized_button("Start", button_width)) {
-        m_host_result = host.start_game();
-        if (m_host_result == Host_result::ok) {
-            m_game.on_hosted_game_started();
-        }
+        start_game();
     }
     ImGui::EndDisabled();
     same_line_for_sized_button("Close Lobby", button_width);
@@ -481,6 +497,7 @@ void Host_window::continued_imgui()
 
 void Host_window::on_definitions_refused(const std::string& reason)
 {
+    m_is_bot_wanted = false;
     m_definition_error = reason;
 }
 
@@ -492,7 +509,11 @@ void Host_window::on_lobby_opened(const Host_result result)
         m_invited_place.clear();
         m_internet_place.clear();
         update_addresses();
+        if (m_is_bot_wanted) {
+            m_game.request_add_bot(m_bot_style);
+        }
     }
+    m_is_bot_wanted = false;
     update_game();
 }
 
@@ -528,8 +549,296 @@ void Host_window::on_back()
     m_menu_window.show_menu();
 }
 
+void Host_window::on_page_opened()
+{
+    m_entry.reset();
+}
+
+auto Host_window::get_page_body(const Touch_layout& layout) const -> const Dp_rectangle&
+{
+    return layout.wide_page_body;
+}
+
+auto Host_window::can_start() const -> bool
+{
+    const int player_count = static_cast<int>(m_game.get_host_session()->get_lobby().player_names.size());
+    return (player_count >= minimum_player_count) && (m_layout_result == Setup_result::ok);
+}
+
+// Manual Port Forwarding needs the address that the others use
+auto Host_window::is_reach_ok() const -> bool
+{
+    return (m_settings.reach != Host_reach::forwarded_by_hand) || m_public_address.has_value();
+}
+
+void Host_window::start_game()
+{
+    m_host_result = m_game.get_host_session()->start_game();
+    if (m_host_result == Host_result::ok) {
+        m_game.on_hosted_game_started();
+    }
+}
+
+void Host_window::page_imgui()
+{
+    const Page_columns columns = get_page_columns(get_page_layout().wide_page_body, 64.0f);
+    if (begin_region("##left", columns.left)) {
+        if (is_lobby_open() && is_continued()) {
+            ImGui::SeparatorText("Continue a Game");
+            ImGui::TextWrapped("%s", m_continued_file.c_str());
+            ImGui::Text("It goes on in turn %d, and is recorded in a new file", m_game.get_host_session()->get_lobby().turn);
+            ImGui::TextWrapped("Each player comes back with Join Game and the old name; bots are there by themselves.");
+        } else {
+            page_settings_imgui();
+        }
+    }
+    end_region();
+    if (begin_region("##right", columns.right)) {
+        page_players_imgui();
+    }
+    end_region();
+    page_footer_imgui(columns.footer);
+}
+
+void Host_window::page_settings_imgui()
+{
+    ImGui::SeparatorText("Map and Rules");
+    if (is_lobby_open()) {
+        fixed_settings_imgui();
+    } else {
+        const float width = get_row_field_width();
+        begin_row("Your Name", ImVec2{width, ImGui::GetFrameHeight()});
+        ImGui::SetNextItemWidth(width);
+        if (ImGui::InputText("##name", &m_settings.player_name)) {
+            check_name();
+        }
+        erhe::imgui::set_item_debug_label("Your Name");
+        end_row();
+        static_cast<void>(stepper_row(m_entry, "Players", m_settings.player_limit, minimum_player_count, max_player_count));
+    }
+    page_map_imgui();
+    if (ImGui::Button(m_is_more_shown ? "Fewer Settings" : "More Settings", ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
+        m_is_more_shown = !m_is_more_shown;
+    }
+    if (m_is_more_shown) {
+        page_more_imgui();
+    }
+}
+
+void Host_window::page_map_imgui()
+{
+    const float  width = get_row_field_width();
+    const ImVec2 size{width, ImGui::GetFrameHeight()};
+    begin_row("Map", size);
+    ImGui::SetNextItemWidth(width);
+    if (ImGui::BeginCombo("##map", c_map_choices[static_cast<std::size_t>(m_map_choice)])) {
+        map_items_imgui();
+        ImGui::EndCombo();
+    } else {
+        erhe::imgui::set_item_debug_label("Map");
+    }
+    end_row();
+    if (is_generated()) { // a page starts with a generated map, and only a script chooses that of the editor
+        begin_row("Map Size", size);
+        ImGui::SetNextItemWidth(width);
+        if (ImGui::BeginCombo("##map_size", c_land_map_sizes[static_cast<std::size_t>(m_land_map_size)].name)) {
+            map_size_items_imgui();
+            ImGui::EndCombo();
+        } else {
+            erhe::imgui::set_item_debug_label("Map Size");
+        }
+        end_row();
+    }
+    if (m_map_choice == Map_choice::free_form) {
+        const std::array<char, 32> seed_label = make_seed_water_label(m_parameters.seed);
+        begin_row("Water", size);
+        ImGui::SetNextItemWidth(width);
+        if (ImGui::BeginCombo("##water", (m_map_water == Map_water::from_seed) ? seed_label.data() : c_map_waters[static_cast<std::size_t>(m_map_water)].label)) {
+            map_water_items_imgui();
+            ImGui::EndCombo();
+        } else {
+            erhe::imgui::set_item_debug_label("Water");
+        }
+        end_row();
+    }
+    if (ImGui::Button("New Seed", ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
+        roll_seed();
+        update_game();
+    }
+    explanation(is_generated() ? "Another map, other cities and other chances" : "Other cities and other chances; the map stays as it is");
+    placed_cities_imgui();
+}
+
+void Host_window::page_more_imgui()
+{
+    if (!is_lobby_open()) {
+        static_cast<void>(stepper_row(m_entry, "Port", m_settings.port, 1, 65535));
+        int turn_limit = static_cast<int>(m_settings.turn_limit.count());
+        if (stepper_row(m_entry, "Seconds per Turn", turn_limit, 0, max_turn_limit_seconds, 10)) {
+            set_turn_limit(turn_limit);
+        }
+        explanation("For AI agents and bots; a human has no limit. 0 is no limit.");
+        reach_imgui();
+        ImGui::BeginDisabled(m_settings.reach != Host_reach::local_network);
+        const bool is_invitation_required = m_settings.access == Host_access::by_invitation;
+        if (switch_row("Require Invitation", is_invitation_required)) {
+            set_access(is_invitation_required ? Host_access::open : Host_access::by_invitation);
+        }
+        ImGui::EndDisabled();
+        explanation("Only players with the invitation can join, and the connection is encrypted.");
+        if (m_settings.reach == Host_reach::forwarded_by_hand) {
+            public_address_imgui();
+        }
+    }
+
+    constexpr int    city_limit = max_city_count / 2;
+    Game_parameters& p          = m_parameters;
+    bool             changed    = false;
+    const auto step = [this, &changed](const char* const label, int& value, const int min_value, const int max_value) -> void {
+        changed |= stepper_row(m_entry, label, value, min_value, max_value);
+    };
+    step("Coastal Cities",        p.coastal_city_count,    0, city_limit);
+    step("Land Cities",           p.land_city_count,       0, city_limit);
+    step("Starting Cities",       p.starting_city_count,   1, 10);
+    step("Minimum City Distance", p.minimum_city_distance, 1, 15);
+    step("Protected Turns",       p.protection_turn_count, 0, 20);
+    step("Starting Technology",   p.starting_technology,   0, 66);
+    step("Technology Factor",     p.technology_factor,     5, 20);
+    step("Production Factor",     p.production_factor,     5, 20);
+    const int old_max_turn_count = p.max_turn_count;
+    step("Turn Limit",            p.max_turn_count,        0, highest_max_turn_count);
+    limit_max_turn_count(old_max_turn_count);
+    explanation("After this turn the player with the most cities wins. 0 is no limit.");
+
+    const float width = get_row_field_width();
+    begin_row("Seed", ImVec2{width, ImGui::GetFrameHeight()});
+    ImGui::SetNextItemWidth(width);
+    if (ImGui::InputScalar("##seed", ImGuiDataType_U64, &p.seed)) {
+        if (is_generated()) {
+            make_land_map();
+        }
+        changed = true;
+    }
+    erhe::imgui::set_item_debug_label("Seed");
+    end_row();
+    const bool is_health_shown = p.enemy_health == Enemy_health::shown;
+    if (switch_row("Show Enemy Health", is_health_shown)) {
+        p.enemy_health = is_health_shown ? Enemy_health::hidden : Enemy_health::shown;
+        changed        = true;
+    }
+    if (changed) {
+        update_game();
+    }
+}
+
+void Host_window::page_players_imgui()
+{
+    ImGui::SeparatorText("Players");
+    const bool is_open = is_lobby_open();
+    if (is_open) {
+        Host_session& host = *m_game.get_host_session();
+        lobby_players_imgui(m_tile_renderer, host.get_lobby(), host.get_player(), &m_game);
+    } else {
+        ImGui::TextWrapped("%s (host) (you)", m_settings.player_name.c_str());
+    }
+    if (is_open && is_continued()) {
+        Host_session&      host  = *m_game.get_host_session();
+        const Lobby_state& lobby = host.get_lobby();
+        for (int player = 0; player < static_cast<int>(lobby.seat_states.size()); ++player) {
+            if (lobby.seat_states[static_cast<std::size_t>(player)] != Seat_state::open) {
+                continue;
+            }
+            ImGui::PushID(player);
+            std::array<char, 64> label{};
+            fmt::format_to_n(label.data(), label.size() - 1, "Drop {}", lobby.player_names[static_cast<std::size_t>(player)]);
+            if (ImGui::Button(label.data(), ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
+                m_host_result = host.drop_seat(player);
+            }
+            explanation("Do not wait: the player starts away, and can still come back with the name");
+            ImGui::PopID();
+        }
+    } else {
+        const float width = get_row_field_width();
+        ImGui::BeginDisabled(is_open ? !m_game.can_add_bot() : (!m_is_name_valid || !is_reach_ok() || m_is_bot_wanted));
+        if (ImGui::Button("Add Bot", ImVec2{ImGui::GetContentRegionAvail().x, std::max(dp(56.0f), ImGui::GetFrameHeight())})) {
+            if (is_open) {
+                m_game.request_add_bot(m_bot_style);
+            } else {
+                m_is_bot_wanted = true;
+                open_lobby();
+            }
+        }
+        begin_row("Style", ImVec2{width, ImGui::GetFrameHeight()});
+        bot_style_imgui("##style", width);
+        end_row();
+        ImGui::EndDisabled();
+        if (!is_open) {
+            explanation("Add Bot opens the lobby with these settings");
+        }
+    }
+    own_definitions_imgui(m_game);
+    if (is_open) {
+        addresses_imgui();
+    }
+    background_imgui();
+}
+
+// Close Lobby at the left and what goes on at the right, with the reason between them when it does not work
+void Host_window::page_footer_imgui(const Dp_rectangle& footer)
+{
+    const Touch_place  place{footer};
+    const ImVec2       button_size{dp(240.0f), place.get_size().y};
+    const bool         is_open    = is_lobby_open();
+
+    if (is_open) {
+        ImGui::SetCursorScreenPos(place.min);
+        if (ImGui::Button("Close Lobby", button_size)) {
+            m_menu_window.show_menu();
+        }
+    }
+
+    int open_count = 0; // of a game that goes on: who it waits for
+    ImGui::SetCursorScreenPos(ImVec2{place.max.x - button_size.x, place.min.y});
+    if (is_open) {
+        for (const Seat_state seat_state : m_game.get_host_session()->get_lobby().seat_states) {
+            open_count += (seat_state == Seat_state::open) ? 1 : 0;
+        }
+        ImGui::BeginDisabled(is_continued() ? (open_count > 0) : !can_start());
+        if (primary_button("Start", button_size)) {
+            start_game();
+        }
+        ImGui::EndDisabled();
+    } else {
+        ImGui::BeginDisabled(!m_is_name_valid || !is_reach_ok());
+        if (primary_button("Open Lobby", button_size)) {
+            m_is_bot_wanted = false;
+            open_lobby();
+        }
+        ImGui::EndDisabled();
+    }
+
+    ImGui::SetCursorScreenPos(ImVec2{place.min.x + button_size.x + dp(16.0f), place.min.y});
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(1.0f, place.get_size().x - (2.0f * (button_size.x + dp(16.0f)))));
+    if (!m_is_name_valid) {
+        ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
+    } else if (!m_definition_error.empty()) {
+        ImGui::TextColored(bad_color, "These definitions cannot be hosted: %s", m_definition_error.c_str());
+    } else if (m_host_result != Host_result::ok) {
+        ImGui::TextColored(bad_color, "%s", c_str(m_host_result));
+    } else if (is_open && is_continued() && (open_count > 0)) {
+        ImGui::TextColored(waiting_color, "Waiting for %d player%s", open_count, (open_count == 1) ? "" : "s");
+    } else if (is_open && (m_layout_result != Setup_result::ok)) {
+        ImGui::TextColored(bad_color, "%s", c_str(m_layout_result));
+    }
+    ImGui::PopTextWrapPos();
+}
+
 void Host_window::content_imgui()
 {
+    if (is_page()) {
+        page_imgui();
+        return;
+    }
     if (is_lobby_open() && is_continued()) {
         continued_imgui();
         return;
@@ -538,9 +847,7 @@ void Host_window::content_imgui()
     if (is_lobby_open()) {
         fixed_settings_imgui();
     } else {
-        if (!is_page()) { // a page has no observing (D8 of doc/plans/hextiles_android.md)
-            role_imgui();
-        }
+        role_imgui();
         settings_imgui();
     }
     parameters_imgui();
@@ -607,15 +914,15 @@ void Host_window::players_imgui()
     }
     ImGui::SetItemTooltip("A computer player that runs in this program");
     same_line_for(get_combo_width(120.0f) + get_button_width("Style"));
-    bot_style_imgui();
+    bot_style_imgui("Style", get_combo_width(120.0f));
     ImGui::EndDisabled();
 }
 
-void Host_window::bot_style_imgui()
+void Host_window::bot_style_imgui(const char* const label, const float width)
 {
     constexpr const char* by_seed = "By Seed";
-    ImGui::SetNextItemWidth(get_combo_width(120.0f));
-    if (ImGui::BeginCombo("Style", m_bot_style.has_value() ? get_label(m_bot_style.value()) : by_seed)) {
+    ImGui::SetNextItemWidth(width);
+    if (ImGui::BeginCombo(label, m_bot_style.has_value() ? get_label(m_bot_style.value()) : by_seed)) {
         if (row_selectable(by_seed, !m_bot_style.has_value())) {
             m_bot_style.reset();
         }
@@ -642,7 +949,7 @@ void Host_window::addresses_imgui()
         if (key.has_value()) {
             static_cast<void>(invitation_imgui(address, get_shown_port(), key.value()));
         } else {
-            ImGui::Text("Address %s   Port %d", address.c_str(), get_shown_port());
+            address_text(is_page() ? 1.375f : 1.0f, address, get_shown_port());
         }
     }
     if (m_addresses.empty()) {
@@ -660,7 +967,7 @@ auto Host_window::invitation_imgui(const std::string& address, const int port, c
 {
     const std::string place = make_place_text(address, port);
     ImGui::PushID(address.c_str());
-    ImGui::Text("Address %s   Port %d", address.c_str(), port);
+    address_text(is_page() ? 1.375f : 1.0f, address, port);
     same_line_for(get_button_width("Copy Invitation"));
     const bool is_pressed = ImGui::Button("Copy Invitation");
     if (is_pressed) {
@@ -807,7 +1114,7 @@ void Host_window::reach_imgui()
         {Host_reach::forwarded_by_hand, "Manual Port Forwarding", "For players elsewhere, when you have forwarded the port in the settings of your router. The router is not asked. They need an invitation."}
     }};
     for (const Choice& choice : c_choices) {
-        if (is_page() && (choice.reach == Host_reach::opened_by_router)) { // D8
+        if (is_page() && (choice.reach == Host_reach::opened_by_router)) { // D8 of doc/plans/hextiles_android.md
             continue;
         }
         if (choice.reach != c_choices.front().reach) {
@@ -831,6 +1138,15 @@ void Host_window::public_address_imgui()
         local_address_warning(m_public_address.value());
     } else if (!m_settings.public_address.empty()) {
         ImGui::TextColored(warning_color, "Not a host name or an IPv4 address, alone or with :port");
+    }
+}
+
+// A limit has at least one turn with attacks; below that a drag or a stepper goes on to 0 or comes from it
+void Host_window::limit_max_turn_count(const int old_max_turn_count)
+{
+    Game_parameters& p = m_parameters;
+    if ((p.max_turn_count > 0) && (p.max_turn_count <= p.protection_turn_count)) {
+        p.max_turn_count = (p.max_turn_count < old_max_turn_count) ? 0 : (p.protection_turn_count + 1);
     }
 }
 
@@ -861,10 +1177,7 @@ void Host_window::parameters_imgui()
         const int old_max_turn_count = p.max_turn_count;
         drag("Turn Limit",               p.max_turn_count,        0, highest_max_turn_count);
         ImGui::SetItemTooltip("After this turn the player with the most cities wins, with equal cities the one with the most units. 0 is no limit.");
-        // A limit has at least one turn with attacks; below that a drag goes on to 0 or comes from it
-        if ((p.max_turn_count > 0) && (p.max_turn_count <= p.protection_turn_count)) {
-            p.max_turn_count = (p.max_turn_count < old_max_turn_count) ? 0 : (p.protection_turn_count + 1);
-        }
+        limit_max_turn_count(old_max_turn_count);
         ImGui::EndTable();
     }
     ImGui::SetNextItemWidth(get_field_width(220.0f));
@@ -897,12 +1210,7 @@ void Host_window::land_map_size_imgui()
 {
     ImGui::SetNextItemWidth(get_combo_width(90.0f));
     if (ImGui::BeginCombo("##map_size", c_land_map_sizes[static_cast<std::size_t>(m_land_map_size)].name)) {
-        for (std::size_t i = 0; i < c_land_map_sizes.size(); ++i) {
-            const Land_map_size size = static_cast<Land_map_size>(i);
-            if (row_selectable(c_land_map_sizes[i].name, size == m_land_map_size)) {
-                set_land_map_size(size);
-            }
-        }
+        map_size_items_imgui();
         ImGui::EndCombo();
     } else {
         erhe::imgui::set_item_debug_label("Map Size");
@@ -911,22 +1219,49 @@ void Host_window::land_map_size_imgui()
 
 void Host_window::map_water_imgui()
 {
-    const std::string seed_label = fmt::format("From Seed ({:.0f} %)", get_water_share_of_seed(m_parameters.seed) * 100.0f);
-    const auto get_label = [&seed_label](const Map_water water) -> const char* {
-        return (water == Map_water::from_seed) ? seed_label.c_str() : c_map_waters[static_cast<std::size_t>(water)].label;
-    };
+    const std::array<char, 32> seed_label = make_seed_water_label(m_parameters.seed);
+    const char* const          preview    = (m_map_water == Map_water::from_seed) ? seed_label.data() : c_map_waters[static_cast<std::size_t>(m_map_water)].label;
     ImGui::SetNextItemWidth(get_combo_width(190.0f));
-    if (ImGui::BeginCombo("Water", get_label(m_map_water))) {
-        for (std::size_t i = 0; i < c_map_waters.size(); ++i) {
-            const Map_water water = static_cast<Map_water>(i);
-            if (row_selectable(get_label(water), water == m_map_water)) {
-                set_map_water(water);
-            }
-        }
+    if (ImGui::BeginCombo("Water", preview)) {
+        map_water_items_imgui();
         ImGui::EndCombo();
     } else {
         erhe::imgui::set_item_debug_label("Water");
         ImGui::SetItemTooltip("How much of the map is water, about. Little water gives large lands, much water gives islands.");
+    }
+}
+
+void Host_window::map_size_items_imgui()
+{
+    for (std::size_t i = 0; i < c_land_map_sizes.size(); ++i) {
+        const Land_map_size size = static_cast<Land_map_size>(i);
+        if (row_selectable(c_land_map_sizes[i].name, size == m_land_map_size)) {
+            set_land_map_size(size);
+        }
+    }
+}
+
+void Host_window::map_water_items_imgui()
+{
+    const std::array<char, 32> seed_label = make_seed_water_label(m_parameters.seed);
+    for (std::size_t i = 0; i < c_map_waters.size(); ++i) {
+        const Map_water water = static_cast<Map_water>(i);
+        if (row_selectable((water == Map_water::from_seed) ? seed_label.data() : c_map_waters[i].label, water == m_map_water)) {
+            set_map_water(water);
+        }
+    }
+}
+
+void Host_window::map_items_imgui()
+{
+    for (std::size_t i = 0; i < c_map_choices.size(); ++i) {
+        const Map_choice choice = static_cast<Map_choice>(i);
+        if (is_page() && (choice == Map_choice::map_editor)) { // D8
+            continue;
+        }
+        if (row_selectable(c_map_choices[i], choice == m_map_choice) && (choice != m_map_choice)) {
+            set_map_choice(choice);
+        }
     }
 }
 
@@ -935,15 +1270,7 @@ void Host_window::layout_imgui()
     ImGui::SeparatorText("Map");
     ImGui::SetNextItemWidth(get_combo_width(220.0f));
     if (ImGui::BeginCombo("##map", c_map_choices[static_cast<std::size_t>(m_map_choice)])) {
-        for (std::size_t i = 0; i < c_map_choices.size(); ++i) {
-            const Map_choice choice = static_cast<Map_choice>(i);
-            if (is_page() && (choice == Map_choice::map_editor)) { // D8
-                continue;
-            }
-            if (row_selectable(c_map_choices[i], choice == m_map_choice) && (choice != m_map_choice)) {
-                set_map_choice(choice);
-            }
-        }
+        map_items_imgui();
         ImGui::EndCombo();
     } else {
         erhe::imgui::set_item_debug_label("Map"); // ImGui tells the recorder no label of a combo
@@ -968,6 +1295,11 @@ void Host_window::layout_imgui()
     if (is_observer() && (m_map_choice != Map_choice::one_land_mass)) {
         ImGui::TextColored(warning_color, "Bots are slow to cross water: a game on islands can last long");
     }
+    placed_cities_imgui();
+}
+
+void Host_window::placed_cities_imgui()
+{
     const bool has_all_cities =
         (m_layout.coastal_city_count == m_parameters.coastal_city_count) &&
         (m_layout.land_city_count    == m_parameters.land_city_count);
@@ -985,16 +1317,10 @@ void Host_window::start_imgui()
 {
     const bool is_open    = is_lobby_open();
     const bool is_name_ok = m_is_name_valid || is_observer();
-    const bool is_reach_ok = (m_settings.reach != Host_reach::forwarded_by_hand) || m_public_address.has_value();
     if (is_open) {
-        const int  player_count = static_cast<int>(m_game.get_host_session()->get_lobby().player_names.size());
-        const bool can_start    = (player_count >= minimum_player_count) && (m_layout_result == Setup_result::ok);
-        ImGui::BeginDisabled(!can_start);
+        ImGui::BeginDisabled(!can_start());
         if (sized_button("Start", button_width)) {
-            m_host_result = m_game.get_host_session()->start_game();
-            if (m_host_result == Host_result::ok) {
-                m_game.on_hosted_game_started();
-            }
+            start_game();
         }
         ImGui::EndDisabled();
         same_line_for_sized_button("Close Lobby", button_width);
@@ -1002,7 +1328,7 @@ void Host_window::start_imgui()
             m_game.request_leave();
         }
     } else {
-        ImGui::BeginDisabled(!is_name_ok || !is_reach_ok);
+        ImGui::BeginDisabled(!is_name_ok || !is_reach_ok());
         if (sized_button("Open Lobby", button_width)) {
             open_lobby();
         }
@@ -1016,7 +1342,7 @@ void Host_window::start_imgui()
 
     if (!is_name_ok) {
         ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
-    } else if (!is_open && !is_reach_ok) {
+    } else if (!is_open && !is_reach_ok()) {
         ImGui::TextColored(warning_color, "Enter the public address, or choose Own Network");
     } else if (m_layout_result != Setup_result::ok) {
         ImGui::TextColored(bad_color, "%s", c_str(m_layout_result));

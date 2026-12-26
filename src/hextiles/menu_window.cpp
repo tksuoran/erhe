@@ -1,6 +1,7 @@
 #include "menu_window.hpp"
 
 #include "map_window.hpp"
+#include "page_parts.hpp"
 #include "tiles.hpp"
 #include "game/game.hpp"
 #include "map_editor/map_editor.hpp"
@@ -42,10 +43,11 @@ Menu_window::Menu_window(
     , m_game               {commands, imgui_renderer, imgui_windows, m_map_editor, m_map_window, *this, m_tile_renderer, m_tiles, touch_ui, sound_device, router_settings, is_automated_run(run_kind) ? Settings_repair::none : Settings_repair::write_anew}
     , m_type_editor        {imgui_renderer, imgui_windows, *this, m_tile_renderer, m_tiles}
     , m_oracle_window      {imgui_renderer, imgui_windows, m_game, *this, m_tile_renderer, m_tiles}
-    , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings, m_tile_renderer}
+    , m_settings_window    {imgui_renderer, imgui_windows, m_game, settings, m_tile_renderer, map_window}
     , m_manual             {run_kind}
     , m_help_window        {commands, imgui_renderer, imgui_windows, m_manual, m_tile_renderer}
 {
+    m_map_window.set_grid(m_game.get_view_settings().grid);
     m_game.set_definitions_handler([this]() -> void { m_oracle_window.on_game_changed(); });
     if (get_ui_mode() == Ui_mode::touch) {
         for (Page_window* const page : std::initializer_list<Page_window*>{
@@ -66,6 +68,11 @@ auto Menu_window::window_flags() const -> ImGuiWindowFlags
 auto Menu_window::can_go_back() const -> bool
 {
     return m_game.is_shown();
+}
+
+auto Menu_window::get_page_title() const -> const char*
+{
+    return m_game.is_shown() ? "Menu" : "Hextiles";
 }
 
 void Menu_window::go_back()
@@ -232,23 +239,70 @@ void Menu_window::editor_buttons(const ImVec2& button_size)
     }
 }
 
+namespace {
+
+// Of the buttons of the Menu page: narrower than the body and in its middle
+[[nodiscard]] auto begin_menu_column() -> ImVec2
+{
+    const float available = ImGui::GetContentRegionAvail().x;
+    const float width     = std::min(available, dp(440.0f));
+    ImGui::Indent(std::max(1.0f, 0.5f * (available - width)));
+    return ImVec2{width, std::max(dp(56.0f), ImGui::GetFrameHeight())};
+}
+
+void end_menu_column(const float width)
+{
+    ImGui::Unindent(std::max(1.0f, 0.5f * (ImGui::GetContentRegionAvail().x - width)));
+}
+
+}
+
+void Menu_window::menu_page_imgui()
+{
+    file_notice_imgui();
+    const ImVec2 button_size = begin_menu_column();
+    if (primary_button("Continue Game", button_size)) {
+        show_replays_window(Recording_filter::unfinished);
+    }
+    if (ImGui::Button("Host Game", button_size)) {
+        show_host_window();
+    }
+    if (ImGui::Button("Join Game", button_size)) {
+        show_join_window();
+    }
+    if (ImGui::Button("Replays", button_size)) {
+        show_replays_window(Recording_filter::all);
+    }
+    if (ImGui::Button("Settings", button_size)) {
+        m_settings_window.show_window();
+    }
+    manual_button(button_size);
+    quit_button(button_size);
+    end_menu_column(button_size.x);
+}
+
 void Menu_window::game_page_imgui()
 {
-    const ImVec2 button_size{ImGui::GetContentRegionAvail().x, 0.0f};
+    const ImVec2 button_size = begin_menu_column();
     if (ImGui::Button("Settings", button_size)) {
         m_settings_window.show_window();
     }
     manual_button(button_size);
     m_game.leave_game_imgui(button_size.x);
+    end_menu_column(button_size.x);
 }
 
 void Menu_window::content_imgui()
 {
-    if (is_page() && m_game.is_shown()) {
-        game_page_imgui();
+    if (is_page()) { // D8 of doc/plans/hextiles_android.md: no editors and no oracle
+        if (m_game.is_shown()) {
+            game_page_imgui();
+        } else {
+            menu_page_imgui();
+        }
         return;
     }
-    const ImVec2 button_size{is_page() ? ImGui::GetContentRegionAvail().x : scaled(130.0f), 0.0f};
+    const ImVec2 button_size{scaled(130.0f), 0.0f};
 
     file_notice_imgui();
 
@@ -266,9 +320,7 @@ void Menu_window::content_imgui()
         show_replays_window(Recording_filter::all);
     }
     ImGui::SetItemTooltip("Watch a game that was recorded");
-    if (!is_page()) { // D8 of doc/plans/hextiles_android.md
-        editor_buttons(button_size);
-    }
+    editor_buttons(button_size);
     if (ImGui::Button("Settings", button_size)) {
         m_settings_window.toggle_window_visibility();
     }

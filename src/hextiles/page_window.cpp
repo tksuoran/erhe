@@ -17,6 +17,11 @@ auto Page_window::is_page() const -> bool
     return m_touch_ui != nullptr;
 }
 
+auto Page_window::get_page_layout() const -> const Touch_layout&
+{
+    return m_touch_ui->get_layout();
+}
+
 auto Page_window::window_flags() const -> ImGuiWindowFlags
 {
     return ImGuiWindowFlags_None;
@@ -45,6 +50,10 @@ auto Page_window::get_page_body(const Touch_layout& layout) const -> const Dp_re
 void Page_window::on_back()
 {
     hide_window();
+}
+
+void Page_window::on_page_opened()
+{
 }
 
 void Page_window::go_back()
@@ -76,6 +85,7 @@ void Page_window::on_visibility_change(const erhe::imgui::Window_visibility visi
     }
     if (visibility == erhe::imgui::Window_visibility::visible) {
         m_touch_ui->open_page(*this);
+        on_page_opened();
     } else {
         m_touch_ui->close_page(*this);
     }

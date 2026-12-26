@@ -107,6 +107,8 @@ erhe_target_sources_grouped(
     map_window.hpp
     menu_window.cpp
     menu_window.hpp
+    page_parts.cpp
+    page_parts.hpp
     page_window.cpp
     page_window.hpp
     settings_window.cpp

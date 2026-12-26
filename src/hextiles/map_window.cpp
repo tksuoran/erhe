@@ -552,6 +552,16 @@ void Map_window::scroll_tiles(glm::vec2 delta)
     scroll(m_projection.get_zoom() * delta * glm::vec2{Tile_shape::interleave_width, Tile_shape::height});
 }
 
+void Map_window::set_grid(const Grid_display grid)
+{
+    m_grid = static_cast<int>(grid);
+}
+
+auto Map_window::get_grid() const -> Grid_display
+{
+    return static_cast<Grid_display>(m_grid);
+}
+
 void Map_window::grid_cycle()
 {
     m_grid = m_grid + 1;

@@ -40,6 +40,13 @@ enum class Recap_start : unsigned int {
     at_once
 };
 
+// The lines between the hexes of the map, of one of two kinds
+enum class Grid_display : unsigned int {
+    off = 0,
+    first,
+    second
+};
+
 enum class Recap_speed : unsigned int {
     quarter = 0,
     half,
@@ -71,6 +78,7 @@ public:
     Mark_display    fuel_range {Mark_display::on}; // of the selected unit
     Mark_display    production {Mark_display::on}; // of cities
     Mark_display    city_names {Mark_display::on};
+    Grid_display    grid{Grid_display::off};
     Mark_display    svg_icons  {Mark_display::on};  // for the units, in place of the images of the tileset
     Fuel_warning    fuel_warning{Fuel_warning::on};
     Recap_start     recap_start{Recap_start::at_once};

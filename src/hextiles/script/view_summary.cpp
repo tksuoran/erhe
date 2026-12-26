@@ -633,6 +633,7 @@ auto make_map_window_summary(const Map_window& map_window, const Tile_renderer& 
         {"position",      nlohmann::json::array({position.x, position.y})},
         {"size",          nlohmann::json::array({size.x, size.y})},
         {"zoom",          map_window.get_zoom()},
+        {"grid",          static_cast<int>(map_window.get_grid())},
         {"icons",         icon_summary},
         {"marker_icons",  map_window.uses_marker_icons()},
         {"terrain_scale", map_window.get_terrain_scale()},

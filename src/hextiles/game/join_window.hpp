@@ -43,6 +43,7 @@ public:
     // Implements Page_window
     void content_imgui() override;
     void on_back() override; // to the menu
+    [[nodiscard]] auto get_page_body(const Touch_layout& layout) const -> const Dp_rectangle& override;
 
     void open       (); // shows the window with the games the player can come back to
     void set_address(const std::string& address, int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key);
@@ -54,6 +55,11 @@ private:
     void rejoin_imgui();
     void check_name  (); // after a change of the name
     void invitation_imgui();
+    void take_invitation ();
+    void key_imgui       (const char* label);
+    void page_imgui      ();
+    void form_imgui      (bool is_open); // the fields of the page
+    [[nodiscard]] auto can_connect() const -> bool;
     void set_key     (const std::optional<erhe::net::Shared_key>& key);
 
     Game&          m_game;

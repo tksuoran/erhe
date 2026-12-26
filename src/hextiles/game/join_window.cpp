@@ -7,17 +7,23 @@
 #include "game/ui_style.hpp"
 #include "invitation.hpp"
 #include "menu_window.hpp"
+#include "page_parts.hpp"
+#include "touch_ui.hpp"
 #include "protocol.hpp"
 #include "rejoin_store.hpp"
 #include "tile_renderer.hpp"
 #include "ui_scale.hpp"
 
+#include "erhe_imgui/imgui_item_recorder.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
+
+#include <fmt/format.h>
 
 #include <imgui/imgui.h>
 #include <imgui/misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
+#include <array>
 #include <span>
 
 namespace hextiles {
@@ -26,6 +32,49 @@ namespace {
 
 constexpr int         player_icon_unit_type = 7; // Panzer
 constexpr const char* c_own_definitions     = "This game has its own unit and terrain definitions, which are not those of this program.";
+
+// A player of a lobby on a page: one row, with the text and the Remove button in the middle of its height
+void lobby_player_row(Tile_renderer& tile_renderer, const Lobby_state& lobby, const int player, const int own_player, Game* const host_game)
+{
+    const std::size_t i          = static_cast<std::size_t>(player);
+    const bool        is_host    = (lobby.host_role != Host_role::observer) && (player == 0);
+    const bool        has_style  = !lobby.player_styles.empty() && !lobby.player_styles[i].empty();
+    const std::optional<Bot_style> style = has_style ? parse_bot_style(lobby.player_styles[i]) : std::nullopt;
+    const char* const style_text = !has_style ? "" : style.has_value() ? get_label(style.value()) : (lobby.player_styles[i] == c_style_by_seed) ? "By Seed" : lobby.player_styles[i].c_str();
+    const Seat_state  seat_state = lobby.seat_states.empty() ? Seat_state::taken : lobby.seat_states[i];
+    const char* const seat_text  = (seat_state == Seat_state::taken) ? "" : (seat_state == Seat_state::open) ? " - not here yet" : " - starts away";
+    const bool        has_remove = (host_game != nullptr) && host_game->can_remove_bot(lobby.player_names[i]);
+
+    std::array<char, 160> text{};
+    fmt::format_to_n(
+        text.data(), text.size() - 1, "{}{}{}{}{}{}{}",
+        lobby.player_names[i], is_host ? " (host)" : "", (player == own_player) ? " (you)" : "", get_note(lobby.player_kinds[i]), has_style ? ", " : "", style_text, seat_text
+    );
+
+    const ImVec2 start        = ImGui::GetCursorScreenPos();
+    const float  width        = ImGui::GetContentRegionAvail().x;
+    const ImVec2 image        = Tile_renderer::get_image_size(2);
+    const float  remove_width = has_remove ? std::max(dp(104.0f), get_button_width("Remove")) : 0.0f;
+    const float  text_width   = std::max(1.0f, width - image.x - remove_width - (2.0f * ImGui::GetStyle().ItemSpacing.x));
+    const float  text_height  = ImGui::CalcTextSize(text.data(), nullptr, false, text_width).y;
+    const float  height       = std::max({get_touch_item_size(), ImGui::GetFrameHeight(), text_height});
+    ImGui::PushID(player);
+    ImGui::BeginGroup();
+    ImGui::SetCursorScreenPos(ImVec2{start.x, start.y + (0.5f * (height - image.y))});
+    tile_renderer.unit_image(tile_renderer.get_single_unit_tile(player, player_icon_unit_type), 2);
+    ImGui::SetCursorScreenPos(ImVec2{start.x + image.x + ImGui::GetStyle().ItemSpacing.x, start.y + (0.5f * (height - text_height))});
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + text_width);
+    ImGui::TextUnformatted(text.data());
+    ImGui::PopTextWrapPos();
+    if (has_remove) {
+        ImGui::SetCursorScreenPos(ImVec2{start.x + width - remove_width, start.y});
+        if (ImGui::Button("Remove", ImVec2{remove_width, height})) {
+            host_game->request_remove_bot(lobby.player_names[i]);
+        }
+    }
+    ImGui::EndGroup();
+    ImGui::PopID();
+}
 
 }
 
@@ -49,6 +98,10 @@ void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby,
         ImGui::PopStyleColor();
     }
     for (int player = 0; player < static_cast<int>(lobby.player_names.size()); ++player) {
+        if (get_ui_mode() == Ui_mode::touch) {
+            lobby_player_row(tile_renderer, lobby, player, own_player, host_game);
+            continue;
+        }
         tile_renderer.unit_image(tile_renderer.get_single_unit_tile(player, player_icon_unit_type), 2);
         ImGui::SameLine();
         const bool is_host = !is_observed && (player == 0);
@@ -152,17 +205,20 @@ void Join_window::invitation_imgui()
     const bool is_edited = ImGui::InputTextWithHint("Invitation", "Paste it here", &m_invitation_text);
     ImGui::PopID();
     if (is_edited) {
-        const std::optional<Invitation> invitation = parse_invitation(m_invitation_text);
-        if (invitation.has_value()) {
-            m_address = invitation.value().address;
-            m_port    = invitation.value().port;
-            set_key(invitation.value().key);
-            m_invitation_text.clear();
-            ++m_invitation_number;
-        }
+        take_invitation();
     }
-    if (!m_invitation_text.empty()) {
-        ImGui::TextColored(warning_color, "This is not a complete invitation");
+}
+
+// Fills in the fields when m_invitation_text is a whole invitation
+void Join_window::take_invitation()
+{
+    const std::optional<Invitation> invitation = parse_invitation(m_invitation_text);
+    if (invitation.has_value()) {
+        m_address = invitation.value().address;
+        m_port    = invitation.value().port;
+        set_key(invitation.value().key);
+        m_invitation_text.clear();
+        ++m_invitation_number;
     }
 }
 
@@ -181,8 +237,131 @@ void Join_window::on_back()
     m_menu_window.show_menu();
 }
 
+void Join_window::key_imgui(const char* const label)
+{
+    if (ImGui::InputTextWithHint(label, "None", &m_key_text, ImGuiInputTextFlags_Password)) {
+        m_key          = parse_key_text(m_key_text);
+        m_is_key_valid = m_key_text.empty() || m_key.has_value();
+    }
+}
+
+auto Join_window::can_connect() const -> bool
+{
+    return m_is_name_valid && m_is_key_valid && m_invitation_text.empty() && !m_address.empty();
+}
+
+auto Join_window::get_page_body(const Touch_layout& layout) const -> const Dp_rectangle&
+{
+    return layout.wide_page_body;
+}
+
+void Join_window::form_imgui(const bool is_open)
+{
+    // Of the fields of a row; each one's label is that of the desktop
+    const auto field = [](const char* const label, const float button_width) -> void {
+        const float width = get_row_field_width();
+        begin_row(label, ImVec2{width, ImGui::GetFrameHeight()});
+        ImGui::SetNextItemWidth(width - button_width);
+    };
+    ImGui::BeginDisabled(is_open);
+    field("Your Name", 0.0f);
+    if (ImGui::InputText("##name", &m_player_name)) {
+        check_name();
+    }
+    erhe::imgui::set_item_debug_label("Your Name");
+    end_row();
+    const float paste_width = std::max(dp(80.0f), get_button_width("Paste")) + ImGui::GetStyle().ItemInnerSpacing.x;
+    field("Invitation", paste_width);
+    ImGui::PushID(m_invitation_number);
+    if (ImGui::InputTextWithHint("##invitation", "Paste it here", &m_invitation_text)) {
+        take_invitation();
+    }
+    erhe::imgui::set_item_debug_label("Invitation");
+    ImGui::PopID();
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    if (ImGui::Button("Paste", ImVec2{paste_width - ImGui::GetStyle().ItemInnerSpacing.x, 0.0f})) {
+        const char* const clipboard = ImGui::GetClipboardText();
+        m_invitation_text = (clipboard != nullptr) ? clipboard : "";
+        take_invitation();
+        ++m_invitation_number; // the field forgets the text that it was edited with
+    }
+    end_row();
+    if (!m_invitation_text.empty()) {
+        ImGui::TextColored(warning_color, "This is not a complete invitation");
+    }
+    field("Address of the Host", 0.0f);
+    ImGui::InputText("##address", &m_address);
+    erhe::imgui::set_item_debug_label("Address of the Host");
+    end_row();
+    field("Port", 0.0f);
+    ImGui::InputInt("##port", &m_port, 0, 0);
+    erhe::imgui::set_item_debug_label("Port");
+    end_row();
+    field("Key", 0.0f);
+    key_imgui("##key");
+    erhe::imgui::set_item_debug_label("Key");
+    end_row();
+    ImGui::EndDisabled();
+}
+
+// The fields and Connect with the reason beside it at the left, the lobby or the games to come back to at the right
+void Join_window::page_imgui()
+{
+    const Client_session* const client  = m_game.get_client_session();
+    const Session_state         state   = (client != nullptr) ? client->get_session_state() : Session_state::closed;
+    const bool                  is_open = state != Session_state::closed;
+    const Page_columns          columns = get_page_columns(get_page_layout().wide_page_body, 0.0f);
+
+    if (begin_region("##left", columns.left)) {
+        form_imgui(is_open);
+        const ImVec2 button_size{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())};
+        if (is_open) {
+            if (ImGui::Button("Cancel", button_size)) {
+                m_game.request_leave();
+            }
+        } else {
+            ImGui::BeginDisabled(!can_connect());
+            if (primary_button("Connect", button_size)) {
+                connect();
+            }
+            ImGui::EndDisabled();
+        }
+        ImGui::SameLine();
+        ImGui::BeginGroup();
+        if (!m_is_name_valid) {
+            ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
+        }
+        if (!m_is_key_valid) {
+            ImGui::TextColored(warning_color, "This is not a complete key");
+        }
+        if (state == Session_state::connecting) {
+            ImGui::TextColored(waiting_color, "Connecting...");
+        } else if (!is_open && (client != nullptr)) {
+            end_imgui(*client);
+        }
+        ImGui::EndGroup();
+    }
+    end_region();
+
+    if (begin_region("##right", columns.right)) {
+        if (state == Session_state::lobby) {
+            lobby_imgui(client->get_lobby(), client->get_player());
+        } else if (!is_open) {
+            rejoin_imgui();
+            if (m_game.get_rejoin_store().get_tickets().empty()) {
+                ImGui::TextWrapped("Ask the host for the address and the port, or for the invitation. A game that you were in and can come back to is listed here.");
+            }
+        }
+    }
+    end_region();
+}
+
 void Join_window::content_imgui()
 {
+    if (is_page()) {
+        page_imgui();
+        return;
+    }
     constexpr float button_width = 130.0f;
 
     const Client_session* const client  = m_game.get_client_session();
@@ -195,12 +374,12 @@ void Join_window::content_imgui()
         check_name();
     }
     invitation_imgui();
+    if (!m_invitation_text.empty()) {
+        ImGui::TextColored(warning_color, "This is not a complete invitation");
+    }
     ImGui::InputText("Address of the Host", &m_address);
     ImGui::InputInt("Port", &m_port, 0, 0);
-    if (ImGui::InputTextWithHint("Key", "None", &m_key_text, ImGuiInputTextFlags_Password)) {
-        m_key          = parse_key_text(m_key_text);
-        m_is_key_valid = m_key_text.empty() || m_key.has_value();
-    }
+    key_imgui("Key");
     ImGui::SetItemTooltip("Comes with the invitation; only a game that requires one has a key");
     ImGui::EndDisabled();
     ImGui::PopItemWidth();
@@ -217,17 +396,15 @@ void Join_window::content_imgui()
             m_game.request_leave();
         }
     } else {
-        ImGui::BeginDisabled(!m_is_name_valid || !m_is_key_valid || !m_invitation_text.empty() || m_address.empty());
+        ImGui::BeginDisabled(!can_connect());
         if (sized_button("Connect", button_width)) {
             connect();
         }
         ImGui::EndDisabled();
     }
-    if (!is_page()) { // which has its Back button
-        ImGui::SameLine();
-        if (sized_button("Back to Menu", button_width)) {
-            m_menu_window.show_menu();
-        }
+    ImGui::SameLine();
+    if (sized_button("Back to Menu", button_width)) {
+        m_menu_window.show_menu();
     }
 
     ImGui::Spacing();
@@ -252,7 +429,7 @@ void Join_window::rejoin_imgui()
     ImGui::SeparatorText("Games You Can Come Back To");
     for (const Rejoin_ticket& ticket : tickets) {
         ImGui::PushID(&ticket);
-        if (ImGui::Button("Rejoin")) {
+        if (ImGui::Button("Rejoin", is_page() ? ImVec2{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())} : ImVec2{0.0f, 0.0f})) {
             m_game.request_rejoin(ticket);
         }
         ImGui::PopID();

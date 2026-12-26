@@ -47,6 +47,7 @@ public:
     void content_imgui() override;
     [[nodiscard]] auto window_flags() const -> ImGuiWindowFlags override;
     [[nodiscard]] auto can_go_back () const -> bool override; // to the game, when there is one
+    [[nodiscard]] auto get_page_title() const -> const char* override;
 
     void file_notice_imgui(); // the oldest notice about a file, with a button; in the window that calls it
     void show_menu(); // leaves the game, if there is one
@@ -67,6 +68,7 @@ public:
 
 private:
     void game_page_imgui(); // the page during a game
+    void menu_page_imgui(); // the page without a game
     void editor_buttons (const ImVec2& button_size); // and the oracle
     void quit_button    (const ImVec2& button_size);
     void manual_button  (const ImVec2& button_size);

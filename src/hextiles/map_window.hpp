@@ -9,6 +9,7 @@
 #include "svg_icons.hpp"
 #include "tile_shape.hpp"
 #include "types.hpp"
+#include "view_settings_store.hpp"
 #include "zoom_renderer.hpp"
 
 #include "erhe_commands/command.hpp"
@@ -251,6 +252,8 @@ public:
     void scroll                (glm::vec2 delta);
     void scroll_tiles          (glm::vec2 delta);
     void grid_cycle            ();
+    void set_grid              (Grid_display grid); // as stored in the view settings
+    [[nodiscard]] auto get_grid() const -> Grid_display;
 
     void scroll_to    (Tile_coordinate center_tile);
     void show_tile    (Tile_coordinate tile); // scrolls only when the hex is not in view

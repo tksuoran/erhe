@@ -43,6 +43,7 @@ void end_row_image  ();
 void push_child_text_wrap(); // a child window does not take over the wrapping of its parent; ImGui::PopTextWrapPos() ends it
 void align_text_to_row(); // for a text behind a row_selectable()
 void same_line_at(float offset); // for such a text in a column; in touch mode it goes to the next line when the column is outside
+void next_header_row(float height); // for a header row with tooltips of its own
 void table_headers_row();
 [[nodiscard]] auto get_table_flags(ImGuiTableFlags desktop_flags) -> ImGuiTableFlags; // no finger moves or resizes a column
 

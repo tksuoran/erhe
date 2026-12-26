@@ -251,7 +251,7 @@ void Units_window::content_imgui()
         ImGui::TableSetupColumn(info.name, ImGuiTableColumnFlags_None, 0.0f, static_cast<ImGuiID>(info.column));
     }
     ImGui::TableSetColumnEnabled(static_cast<int>(Column::owner), view.player == no_player); // a player sees only its own here
-    ImGui::TableNextRow(ImGuiTableRowFlags_Headers, get_touch_item_size());
+    next_header_row(get_touch_item_size());
     for (const Column_info& info : c_columns) {
         if (ImGui::TableSetColumnIndex(static_cast<int>(info.column))) {
             ImGui::TableHeader(info.name);

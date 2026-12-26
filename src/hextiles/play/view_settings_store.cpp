@@ -72,6 +72,9 @@ View_settings_store::View_settings_store(const std::filesystem::path& path, cons
     read_display("city_production",  m_settings.production);
     read_display("city_names",       m_settings.city_names);
     read_display("svg_icons",        m_settings.svg_icons);
+    if (const std::optional<int64_t> grid = reader.get_integer("grid"); grid.has_value()) {
+        m_settings.grid = static_cast<Grid_display>(std::clamp<int64_t>(grid.value(), 0, static_cast<int64_t>(Grid_display::second)));
+    }
     read_choice(reader, "fuel_warning",             Fuel_warning::on,     Fuel_warning::off,    m_settings.fuel_warning);
     read_choice(reader, "play_recap_at_turn_start", Recap_start::at_once, Recap_start::by_hand, m_settings.recap_start);
     if (const std::optional<std::string> recap_speed = reader.get_string("recap_speed"); recap_speed.has_value()) {
@@ -121,6 +124,7 @@ void View_settings_store::write()
         {"city_production",  m_settings.production  == Mark_display::on},
         {"city_names",       m_settings.city_names  == Mark_display::on},
         {"svg_icons",        m_settings.svg_icons   == Mark_display::on},
+        {"grid",             static_cast<int>(m_settings.grid)},
         {"fuel_warning",        m_settings.fuel_warning == Fuel_warning::on},
         {"play_recap_at_turn_start", m_settings.recap_start == Recap_start::at_once},
         {"recap_speed",         c_str(m_settings.recap_speed)},

@@ -16,6 +16,7 @@
 #include "session_log.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "settings_window.hpp"
 #include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
@@ -585,31 +586,31 @@ public:
     {
         Game&         game     = m_menu_window.get_game();
         View_settings settings = game.get_view_settings();
-        if (ImGui::MenuItem("Animate Moves and Battles", nullptr, settings.animation == Animation_mode::on)) {
+        if (ImGui::MenuItem(c_animation_label, nullptr, settings.animation == Animation_mode::on)) {
             settings.animation = (settings.animation == Animation_mode::on) ? Animation_mode::off : Animation_mode::on;
             game.set_view_settings(settings);
             game.save_view_settings();
         }
-        if (ImGui::MenuItem("Pulse Selected Unit", nullptr, settings.selection == Selection_style::pulse)) {
+        if (ImGui::MenuItem(c_pulse_label, nullptr, settings.selection == Selection_style::pulse)) {
             settings.selection = (settings.selection == Selection_style::pulse) ? Selection_style::blink : Selection_style::pulse;
             game.set_view_settings(settings);
             game.save_view_settings();
         }
-        ImGui::SetItemTooltip("Off: the selected unit blinks");
-        if (ImGui::MenuItem("Play Recap When My Turn Starts", nullptr, settings.recap_start == Recap_start::at_once)) {
+        ImGui::SetItemTooltip("%s", c_pulse_tooltip);
+        if (ImGui::MenuItem(c_recap_label, nullptr, settings.recap_start == Recap_start::at_once)) {
             settings.recap_start = (settings.recap_start == Recap_start::at_once) ? Recap_start::by_hand : Recap_start::at_once;
             game.set_view_settings(settings);
             game.save_view_settings();
         }
-        ImGui::SetItemTooltip("What you saw of the others since your last turn; the Reports window has the controls and the speed");
-        if (ImGui::MenuItem("Warn Before Fuel Runs Out", nullptr, settings.fuel_warning == Fuel_warning::on)) {
+        ImGui::SetItemTooltip("%s", c_recap_tooltip);
+        if (ImGui::MenuItem(c_fuel_warning_label, nullptr, settings.fuel_warning == Fuel_warning::on)) {
             settings.fuel_warning = (settings.fuel_warning == Fuel_warning::on) ? Fuel_warning::off : Fuel_warning::on;
             game.set_view_settings(settings);
             game.save_view_settings();
         }
-        ImGui::SetItemTooltip("Asks before a move takes a unit with a fuel tank where its fuel no longer brings it back to an own city or carrier");
+        ImGui::SetItemTooltip("%s", c_fuel_warning_tooltip);
         ImGui::Separator();
-        if (ImGui::MenuItem("Mute Sound", nullptr, settings.sound == Sound_mode::off)) {
+        if (ImGui::MenuItem(c_mute_label, nullptr, settings.sound == Sound_mode::off)) {
             settings.sound = (settings.sound == Sound_mode::off) ? Sound_mode::on : Sound_mode::off;
             game.set_view_settings(settings);
             game.save_view_settings();
@@ -637,12 +638,9 @@ public:
 
     void view_menu()
     {
-        mark_menu_item("Move Point Marks", "A light blue dot on own units that can still move in this turn",                               &View_settings::move_marks);
-        mark_menu_item("Health Bars",      "The hit points that units have left; those of enemies when the game shows them",            &View_settings::health_bars);
-        mark_menu_item("City Production",  "What a city makes, and how much of it is done",                                             &View_settings::production);
-        mark_menu_item("City Names",       "The names of the known cities; not at the smallest zoom",                                     &View_settings::city_names);
-        mark_menu_item("Use SVG Icons",    "Smooth images of the units, drawn for each zoom, in place of the pixels",                   &View_settings::svg_icons);
-        mark_menu_item("Fuel Range",       "Orange: as far as the fuel of the selected unit goes. Blue: from where it also comes back", &View_settings::fuel_range);
+        for (const Mark_option& option : c_mark_options) {
+            mark_menu_item(option.label, option.tooltip, option.display);
+        }
     }
 
     void viewport_menu()

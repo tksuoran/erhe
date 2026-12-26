@@ -3,6 +3,8 @@
 #include "game/game.hpp"
 #include "game/ui_style.hpp"
 #include "hextiles_settings.hpp"
+#include "map_window.hpp"
+#include "touch_ui.hpp"
 #include "tile_renderer.hpp"
 #include "ui_scale.hpp"
 
@@ -11,6 +13,9 @@
 
 #include <imgui/imgui.h>
 
+#include <algorithm>
+#include <cmath>
+
 namespace hextiles {
 
 Settings_window::Settings_window(
@@ -18,12 +23,14 @@ Settings_window::Settings_window(
     erhe::imgui::Imgui_windows&  imgui_windows,
     Game&                        game,
     Hextiles_settings&           settings,
-    Tile_renderer&               tile_renderer
+    Tile_renderer&               tile_renderer,
+    Map_window&                  map_window
 )
     : Page_window   {imgui_renderer, imgui_windows, "Settings", "settings"}
     , m_game         {game}
     , m_settings     {settings}
     , m_tile_renderer{tile_renderer}
+    , m_map_window   {map_window}
 {
     hide_window();
 }
@@ -56,8 +63,8 @@ void Settings_window::tile_set_combo()
             preview = set.name.c_str();
         }
     }
-    ImGui::SetNextItemWidth(get_combo_width(200.0f));
-    if (ImGui::BeginCombo("Tile Set", preview)) {
+    ImGui::SetNextItemWidth(is_page() ? get_row_field_width() : get_combo_width(200.0f));
+    if (ImGui::BeginCombo(is_page() ? "##Tile Set" : "Tile Set", preview)) {
         for (const Terrain_set_entry& set : sets) {
             const bool is_selected = (set.directory == current);
             if (row_selectable(set.name.c_str(), is_selected) && !is_selected) {
@@ -74,8 +81,146 @@ void Settings_window::tile_set_combo()
     ImGui::SetItemTooltip("The images of the terrain on the map and in the windows; the sets are in res/hextiles/tilesets");
 }
 
+void Settings_window::store(const View_settings& settings)
+{
+    m_game.set_view_settings(settings);
+    m_game.save_view_settings();
+}
+
+void Settings_window::on_page_opened()
+{
+    m_entry.reset();
+}
+
+auto Settings_window::get_page_body(const Touch_layout& layout) const -> const Dp_rectangle&
+{
+    return layout.wide_page_body;
+}
+
+void Settings_window::display_imgui()
+{
+    ImGui::SeparatorText("Display");
+    int font_size = static_cast<int>(std::lround(m_settings.imgui.font_size));
+    if (stepper_row(m_entry, "UI Font Size", font_size, static_cast<int>(smallest_ui_font_size), static_cast<int>(largest_ui_font_size))) {
+        set_font_size(static_cast<float>(font_size));
+        m_game.save_view_settings();
+    }
+    ImGui::TextUnformatted("Sample: Turn 12, Red player");
+    ImGui::BeginDisabled(m_settings.imgui.font_size == default_ui_font_size);
+    if (ImGui::Button("Reset", ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
+        set_font_size(default_ui_font_size);
+        m_game.save_view_settings();
+    }
+    ImGui::EndDisabled();
+    begin_row("Tile Set", ImVec2{get_row_field_width(), ImGui::GetFrameHeight()});
+    tile_set_combo();
+    end_row();
+}
+
+void Settings_window::map_imgui()
+{
+    ImGui::SeparatorText("Map");
+    View_settings settings = m_game.get_view_settings();
+    for (const Mark_option& option : c_mark_options) {
+        const bool is_on = (settings.*option.display) == Mark_display::on;
+        if (switch_row(option.label, is_on)) {
+            settings.*option.display = is_on ? Mark_display::off : Mark_display::on;
+            store(settings);
+        }
+    }
+    constexpr std::array<const char*, 3> c_grids{"Off", "Kind 1", "Kind 2"}; // in the order of Grid_display
+    begin_row("Grid", ImVec2{get_row_field_width(), ImGui::GetFrameHeight()});
+    ImGui::SetNextItemWidth(get_row_field_width());
+    if (ImGui::BeginCombo("##grid", c_grids[static_cast<std::size_t>(settings.grid)])) {
+        for (std::size_t i = 0; i < c_grids.size(); ++i) {
+            const Grid_display grid = static_cast<Grid_display>(i);
+            if (row_selectable(c_grids[i], grid == settings.grid)) {
+                settings.grid = grid;
+                store(settings);
+                m_map_window.set_grid(grid);
+            }
+        }
+        ImGui::EndCombo();
+    } else {
+        erhe::imgui::set_item_debug_label("Grid");
+    }
+    end_row();
+}
+
+void Settings_window::play_imgui()
+{
+    ImGui::SeparatorText("Play");
+    View_settings settings = m_game.get_view_settings();
+    if (switch_row(c_animation_label, settings.animation == Animation_mode::on)) {
+        settings.animation = (settings.animation == Animation_mode::on) ? Animation_mode::off : Animation_mode::on;
+        store(settings);
+    }
+    if (switch_row(c_pulse_label, settings.selection == Selection_style::pulse)) {
+        settings.selection = (settings.selection == Selection_style::pulse) ? Selection_style::blink : Selection_style::pulse;
+        store(settings);
+    }
+    explanation(c_pulse_tooltip);
+    if (switch_row(c_recap_label, settings.recap_start == Recap_start::at_once)) {
+        settings.recap_start = (settings.recap_start == Recap_start::at_once) ? Recap_start::by_hand : Recap_start::at_once;
+        store(settings);
+    }
+    explanation("What you saw of the others since your last turn");
+    begin_row("Recap Speed", ImVec2{get_row_field_width(), ImGui::GetFrameHeight()});
+    ImGui::SetNextItemWidth(get_row_field_width());
+    if (ImGui::BeginCombo("##recap_speed", c_str(settings.recap_speed))) {
+        for (int i = 0; i < recap_speed_count; ++i) {
+            const Recap_speed speed = static_cast<Recap_speed>(i);
+            if (row_selectable(c_str(speed), speed == settings.recap_speed)) {
+                settings.recap_speed = speed;
+                store(settings);
+            }
+        }
+        ImGui::EndCombo();
+    } else {
+        erhe::imgui::set_item_debug_label("Recap Speed");
+    }
+    end_row();
+    if (switch_row(c_fuel_warning_label, settings.fuel_warning == Fuel_warning::on)) {
+        settings.fuel_warning = (settings.fuel_warning == Fuel_warning::on) ? Fuel_warning::off : Fuel_warning::on;
+        store(settings);
+    }
+    explanation("Asks before a unit flies where its fuel does not bring it back");
+}
+
+void Settings_window::sound_imgui()
+{
+    ImGui::SeparatorText("Sound");
+    View_settings settings = m_game.get_view_settings();
+    if (switch_row(c_mute_label, settings.sound == Sound_mode::off)) {
+        settings.sound = (settings.sound == Sound_mode::off) ? Sound_mode::on : Sound_mode::off;
+        store(settings);
+    }
+    if (stepper_row(m_entry, "Volume", settings.volume, 0, 100, 10)) {
+        store(settings);
+    }
+}
+
+void Settings_window::page_imgui()
+{
+    const Page_columns columns = get_page_columns(get_page_layout().wide_page_body, 0.0f);
+    if (begin_region("##left", columns.left)) {
+        display_imgui();
+        map_imgui();
+    }
+    end_region();
+    if (begin_region("##right", columns.right)) {
+        play_imgui();
+        sound_imgui();
+    }
+    end_region();
+}
+
 void Settings_window::content_imgui()
 {
+    if (is_page()) {
+        page_imgui();
+        return;
+    }
     ImGui::SeparatorText("User Interface");
     float font_size = m_settings.imgui.font_size;
     ImGui::SetNextItemWidth(get_field_width(140.0f));

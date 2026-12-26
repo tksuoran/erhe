@@ -5,6 +5,7 @@
 #include "game_state.hpp"
 #include "host_session.hpp"
 #include "map.hpp"
+#include "page_parts.hpp"
 #include "page_window.hpp"
 
 #include <chrono>
@@ -69,6 +70,8 @@ public:
     // Implements Page_window
     void content_imgui() override;
     void on_back() override; // to the menu
+    void on_page_opened() override;
+    [[nodiscard]] auto get_page_body(const Touch_layout& layout) const -> const Dp_rectangle& override;
 
     void open            (); // shows the window with a new seed
     void on_lobby_changed();
@@ -103,8 +106,24 @@ private:
     void fixed_settings_imgui(); // in place of the role and the settings while the lobby is open
     void lobby_imgui     (); // the players, and the addresses beside them
     void players_imgui   ();
-    void bot_style_imgui ();
+    void bot_style_imgui (const char* label, float width);
     void parameters_imgui();
+    void map_items_imgui      (); // of the open list
+    void map_size_items_imgui ();
+    void map_water_items_imgui();
+    void placed_cities_imgui  ();
+    void limit_max_turn_count (int old_max_turn_count);
+    void start_game           ();
+    [[nodiscard]] auto can_start() const -> bool;
+    [[nodiscard]] auto is_reach_ok() const -> bool;
+
+    // The page of the touch interface: the map and the rules at the left, the players at the right, the buttons under them
+    void page_imgui          ();
+    void page_settings_imgui ();
+    void page_map_imgui      ();
+    void page_more_imgui     (); // what is seldom changed
+    void page_players_imgui  ();
+    void page_footer_imgui   (const Dp_rectangle& footer);
     void layout_imgui    ();
     void land_map_size_imgui();
     void map_water_imgui ();
@@ -146,6 +165,9 @@ private:
     Map_water       m_map_water    {Map_water::from_seed};
     Game_parameters m_parameters;
     std::optional<Bot_style> m_bot_style; // of the next bot; empty: that of the seed
+    Number_entry    m_entry;                  // of the steppers of the page
+    bool            m_is_more_shown{false};
+    bool            m_is_bot_wanted{false};   // Add Bot has opened the lobby, and the bot joins when it is there
     Host_result     m_host_result{Host_result::ok}; // of the last attempt to open the lobby or start the game
 
     std::string     m_definition_error; // of the last attempt to open the lobby
