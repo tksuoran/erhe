@@ -54,6 +54,12 @@ enum class Shader_variant_request_kind : uint8_t {
     generic     = 1  // the generic shader of the key (a generic path)
 };
 
+// What a collect records on generic_then_specialized (doc/erhe/shader_variants.md "Singleton generic keys").
+enum class Shader_variant_collect_mode : uint8_t {
+    generic_keys     = 0, // each generic key once; a generic key of one specialized key is requested specialized
+    specialized_keys = 1  // every key specialized, except a key whose generic shader is built
+};
+
 // A key a resolution would build, with the vertex format it was asked with.
 class Shader_variant_request
 {
@@ -255,8 +261,8 @@ public:
     void note_drawn(Shader_variant* variant, uint64_t frame_index);
 
     // Until end_collect(), a resolution on the calling thread that would build records its key and returns null
-    // (doc/editor/prewarm.md); on a generic path each generic key is recorded once.
-    void begin_collect();
+    // (doc/editor/prewarm.md); on a generic path each generic key is recorded once, unless mode says otherwise.
+    void begin_collect(Shader_variant_collect_mode mode = Shader_variant_collect_mode::generic_keys);
     // The distinct requests recorded since begin_collect(), in the order first asked; on generic_then_specialized a
     // generic key of one specialized key is requested specialized (doc/erhe/shader_variants.md "Resolution paths").
     [[nodiscard]] auto end_collect() -> std::vector<Shader_variant_request>;
@@ -423,6 +429,7 @@ private:
     };
 
     std::thread::id                                       m_collect_thread{}; // default id: not collecting
+    Shader_variant_collect_mode                           m_collect_mode{Shader_variant_collect_mode::generic_keys};
     std::vector<Shader_variant_request>                   m_collected;
     std::unordered_set<Shader_key, Shader_key_hash>       m_collected_keys;
     std::unordered_map<Shader_key, Collected_generic, Shader_key_hash> m_collected_generics; // by generic key

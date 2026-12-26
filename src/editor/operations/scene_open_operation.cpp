@@ -99,7 +99,6 @@ void Scene_open_operation::execute(App_context& context)
         // not re-import at all - see the class comment).
         m_prepared_parse.reset();
         import_operation->execute(context);
-
     }
 
     // Show the opened scene in a viewport window, like "Create Scene" does:
@@ -117,6 +116,10 @@ void Scene_open_operation::execute(App_context& context)
 
     // Homes the global tools here when they have no scene.
     context.app_message_bus->scene_created.send_message(Scene_created_message{m_scene_root});
+    // After the tools are homed: their meshes are content of the scene too.
+    if (first_time) {
+        context.app_message_bus->scene_content_ready.send_message(Scene_content_ready_message{m_scene_root});
+    }
 }
 
 void Scene_open_operation::undo(App_context& context)

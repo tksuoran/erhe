@@ -1197,6 +1197,79 @@ TEST_F(Shader_variant_paths, shared_generic_key_builds_generic)
     EXPECT_EQ(requests[0].kind, Shader_variant_request_kind::generic);
 }
 
+// A later walk (a scene walk) records no key whose generic shader is built: the key resolves on it while collecting.
+TEST_F(Shader_variant_paths, collect_resolves_key_under_built_generic)
+{
+    m_cache->set_path(Shader_variant_path::generic_then_specialized);
+    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    Shader_key other_key = make_key();
+    other_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 1u);
+
+    m_cache->begin_collect();
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    EXPECT_EQ(m_cache->get(other_key,  &vertex_input().vertex_format), nullptr);
+    const std::vector<Shader_variant_request> requests = m_cache->end_collect();
+    ASSERT_EQ(requests.size(), 1u);
+    m_cache->build_request(requests[0]);
+    ASSERT_EQ(m_cache->get_counts().generic, 1u);
+
+    Shader_key third_key = make_key();
+    third_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 2u);
+    ASSERT_TRUE(make_generic_key(make_key(), &vertex_input().vertex_format) == make_generic_key(third_key, &vertex_input().vertex_format));
+    m_cache->begin_collect();
+    const Shader_variant_resolution resolution = m_cache->request(third_key, &vertex_input().vertex_format, Shader_variant_need::scene);
+    const std::vector<Shader_variant_request> later_requests = m_cache->end_collect();
+    EXPECT_TRUE(later_requests.empty()) << "a singleton under a built generic is not built specialized";
+    ASSERT_NE(resolution.stages, nullptr);
+    EXPECT_TRUE(resolution.stand_in);
+    EXPECT_EQ(m_cache->get_counts().generic, 1u);
+}
+
+// A collect of specialized_keys requests every key specialized on generic_then_specialized, shared generic keys too.
+TEST_F(Shader_variant_paths, specialized_keys_collect_builds_no_generic)
+{
+    m_cache->set_path(Shader_variant_path::generic_then_specialized);
+    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    Shader_key other_key = make_key();
+    other_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 1u);
+
+    m_cache->begin_collect(Shader_variant_collect_mode::specialized_keys);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    EXPECT_EQ(m_cache->get(other_key,  &vertex_input().vertex_format), nullptr);
+    EXPECT_EQ(m_cache->get(other_key,  &vertex_input().vertex_format), nullptr);
+    const std::vector<Shader_variant_request> requests = m_cache->end_collect();
+    ASSERT_EQ(requests.size(), 2u);
+    for (const Shader_variant_request& request : requests) {
+        EXPECT_EQ(request.kind, Shader_variant_request_kind::specialized);
+        m_cache->build_request(request);
+    }
+    const Shader_variant_resolution resolution = m_cache->request(other_key, &vertex_input().vertex_format, Shader_variant_need::scene);
+    ASSERT_NE(resolution.stages, nullptr);
+    EXPECT_FALSE(resolution.stand_in);
+    const Shader_variant_counts counts = m_cache->get_counts();
+    EXPECT_EQ(counts.generic, 0u);
+    EXPECT_EQ(counts.published, 2u);
+}
+
+// The collect gate is the collecting thread's: a resolution on another thread meanwhile builds as usual.
+TEST_F(Shader_variant_paths, collect_leaves_other_threads_alone)
+{
+    m_cache->set_path(Shader_variant_path::specialized_only);
+    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    m_cache->begin_collect();
+    const erhe::graphics::Reloadable_shader_stages* other_thread_stages = nullptr;
+    std::thread other_thread{
+        [this, &other_thread_stages]() {
+            other_thread_stages = m_cache->get(make_key(), &vertex_input().vertex_format);
+        }
+    };
+    other_thread.join();
+    const std::vector<Shader_variant_request> requests = m_cache->end_collect();
+    EXPECT_NE(other_thread_stages, nullptr);
+    EXPECT_TRUE(requests.empty());
+    EXPECT_EQ(m_cache->get_counts().published, 1u);
+}
+
 // generic_only measures generic shaders: a singleton generic key stays generic there.
 TEST_F(Shader_variant_paths, singleton_generic_key_stays_generic_on_generic_only)
 {

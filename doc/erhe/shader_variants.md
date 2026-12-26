@@ -1095,7 +1095,12 @@ specialized key into a `specialized` request of that key. Its build
 the path: the entry has no generic entry, is published at the build and
 is never queued. Its later resolutions find that entry, so no generic
 shader is made for it; a key first needed after the walk resolves on the
-path as usual, also one under the same generic key. A singleton key whose
+path as usual, also one under the same generic key. A key under a
+generic shader that is already built is never collected: it resolves on
+that shader during the collect pass. A collect begun with
+`Shader_variant_collect_mode::specialized_keys` (the scene walk of
+`doc/editor/prewarm.md`) requests every other key `specialized` on
+`generic_then_specialized`, whatever the count under its generic key. A singleton key whose
 specialized variant fails has no stand-in and fails as under
 `specialized_only` ("Build failures"). Path switches treat such an entry
 as one made under `specialized_only`: it keeps its specialized variant on
@@ -1291,6 +1296,10 @@ cache. The constructor, on the main thread:
    resolves are queued as they are made;
 3. calls `frame_boundary()` once, which applies the path before
    `prewarm_all()` walks, so the walk builds for that path.
+
+A scene whose content becomes ready after init gets its own walk,
+`prewarm_scene()`, on the path in effect then (`doc/editor/prewarm.md`
+"Scene walk").
 
 It calls `reset_walk_needs()` at a `close_scene` message and at a
 `graphics_settings` message of a preset edit (`Graphics_preset_change::edit`)

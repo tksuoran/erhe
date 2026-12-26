@@ -286,6 +286,8 @@ public:
         bool                                                        flat_draw_color{false};
         // The need walk's tag of the bucket keys (scene or library); extra_materials keys are tagged library.
         Shader_variant_need                                         need{Shader_variant_need::scene};
+        // The meshes bucketed, as the pass's draw filters them; the default takes every mesh.
+        erhe::Item_filter                                           filter{};
     };
 
     // Returns the number of Device::warmup_render_pipeline calls issued

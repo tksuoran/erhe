@@ -637,3 +637,47 @@ specialized key (doc/erhe/shader_variants.md "Singleton generic keys").
   `specialized_only`. The step's target (Bistro cold on
   `generic_then_specialized` no slower than `specialized_only`) is not
   met by a rule of the need walk alone.
+
+### Need walk at scene open (implementation step 14b)
+
+The setup and command lines of step 14. A scene opened after init gets a
+walk of its own before its first draw (`doc/editor/prewarm.md` "Scene
+walk"): the collect pass over the scene's enabled passes and filtered
+meshes, and the parallel build, with every key specialized on
+`generic_then_specialized`; no resolve pass, no pipeline warmup. The
+default scene opens before the init walk and has no scene walk.
+
+| scene | case | path | start s | drain s | render pipelines ms (count) | SPIR-V compiles |
+|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 2.29 (2.25-2.44) | 2.30 (2.30-2.50) | 417 (25) | 657 |
+| default | cold | generic_then_specialized | 2.10 (2.06-2.17) | 5.09 (4.85-5.44) | 415 (25) | 381 |
+| default | warm | specialized_only | 0.96 (0.96-0.98) | 1.00 (0.99-1.00) | 17 (25) | 0 |
+| default | warm | generic_then_specialized | 0.96 (0.95-0.97) | 1.12 (1.11-1.13) | 17 (25) | 0 |
+| Bistro | cold | specialized_only | 4.26 (4.25-4.31) | 4.25 (4.23-4.30) | 1105 (29) | 223 |
+| Bistro | cold | generic_then_specialized | 4.53 (4.32-4.59) | 4.52 (4.31-4.58) | 1252 (29) | 225 |
+| Bistro | warm | specialized_only | 2.50 (2.43-2.54) | 2.49 (2.42-2.53) | 35 (29) | 0 |
+| Bistro | warm | generic_then_specialized | 2.50 (2.46-2.55) | 2.49 (2.45-2.54) | 40 (29) | 0 |
+
+- Bistro's walk collects 55 keys (its first draw compiled 11 in step 3)
+  in about 25 ms and builds them in about 75 ms cold, 7 ms warm. The
+  walk's frame has a main thread tick of about 190 ms cold and 170 ms
+  warm, the load frame of R18; the longest render phase is the first
+  draw, 1.0 - 1.2 s, mostly its 29 pipelines, made serially as before.
+- Both paths now make the same 29 pipelines and no generic shader for
+  Bistro's draws. Bistro cold varies more between bench invocations than
+  within one, on both paths alike: three invocations of five cold runs
+  each gave medians of 4.26, 4.56 and 4.51 s on `specialized_only` and
+  4.53, 4.31 and 4.52 s on `generic_then_specialized`, the pipeline term
+  moving with them (1.10 against 1.25 s). Bistro cold on
+  `generic_then_specialized` is no slower than on `specialized_only`
+  and 0.4 - 0.6 s faster than in step 14a (4.95 s); on
+  `specialized_only` it stays within the spread of step 14a (4.43 s),
+  since the walk costs about what the serial first-draw compiles of its
+  11 keys did. Warm Bistro is 0.04 s above step 14a on `specialized_only`.
+- Measured before the final rules, the walk with a resolve pass and the
+  shadow pipeline warmups made 47 pipelines (18 that no draw used) and
+  cost about 390 ms cold; generic shaders for the five generic keys of
+  more than one key added 1.4 s of pipeline builds and 0.45 s to
+  `generic_then_specialized`; the content library materials raised the
+  walk to 205 keys; without the pass filters the collect pass took
+  about 65 ms.

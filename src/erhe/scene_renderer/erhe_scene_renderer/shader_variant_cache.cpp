@@ -105,11 +105,12 @@ void Shader_variant_cache::set_overdraw_weight_provider(Overdraw_weight_provider
     ++m_overdraw_weight_serial;
 }
 
-void Shader_variant_cache::begin_collect()
+void Shader_variant_cache::begin_collect(const Shader_variant_collect_mode mode)
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
     ERHE_VERIFY(m_collect_thread == std::thread::id{});
     m_collect_thread = std::this_thread::get_id();
+    m_collect_mode   = mode;
     m_collected.clear();
     m_collected_keys.clear();
     m_collected_generics.clear();
@@ -295,10 +296,17 @@ auto Shader_variant_cache::resolve(
         } else {
             generic = uses_generic_locked(key);
         }
-        if (m_collect_thread == std::this_thread::get_id()) {
+        // A key whose generic shader an earlier walk built needs no build: resolved below, as outside a collect.
+        const Shader_key collect_key = generic ? make_generic_key(key, vertex_format) : key;
+        if ((m_collect_thread == std::this_thread::get_id()) && !(generic && m_generics.contains(collect_key))) {
+            if ((m_collect_mode == Shader_variant_collect_mode::specialized_keys) && (m_path == Shader_variant_path::generic_then_specialized)) {
+                if (m_collected_keys.insert(key).second) {
+                    m_collected.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format, .kind = Shader_variant_request_kind::specialized});
+                }
+                return {};
+            }
             // A generic path builds one generic shader per generic key; its entries are made by the resolve walk.
             const Shader_variant_request_kind kind = generic ? Shader_variant_request_kind::generic : Shader_variant_request_kind::specialized;
-            const Shader_key collect_key = generic ? make_generic_key(key, vertex_format) : key;
             if (m_collected_keys.insert(collect_key).second) {
                 if (generic) {
                     m_collected_generics.emplace(collect_key, Collected_generic{.request_index = m_collected.size(), .key_count = 0});

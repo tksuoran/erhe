@@ -782,6 +782,8 @@ void Operations::on_scene_opened(const std::shared_ptr<Scene_root>& scene_root)
     m_context.app_message_bus->scene_created.send_message(
         Scene_created_message{ scene_root }
     );
+    // After the tools are homed: their meshes are content of the scene too.
+    m_context.app_message_bus->scene_content_ready.send_message(Scene_content_ready_message{scene_root});
 }
 
 void Operations::async_for_selected_nodes_with_mesh(std::function<void(Mesh_operation_parameters&&)> op, const bool selection_aware)

@@ -1,6 +1,7 @@
 #include "operations/import_gltf_operation.hpp"
 
 #include "app_context.hpp"
+#include "app_message_bus.hpp"
 #include "editor_log.hpp"
 #include "scene/scene_root.hpp"
 
@@ -128,6 +129,8 @@ void Import_gltf_operation::execute(App_context& context)
     m_compound->execute(context);
     if (m_compound->is_refused()) {
         set_refused(m_compound->get_error());
+    } else if (const std::shared_ptr<Scene_root> scene_root = m_recipe.scene_root.lock(); scene_root) {
+        context.app_message_bus->scene_content_ready.send_message(Scene_content_ready_message{scene_root});
     }
     update_description();
 }

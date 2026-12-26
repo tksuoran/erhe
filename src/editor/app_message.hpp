@@ -270,6 +270,14 @@ struct Scene_created_message
     std::shared_ptr<Scene_root> scene_root{};
 };
 
+// Sent on the main thread when a scene's content became ready (a scene opened or loaded, a glTF imported into it),
+// before its first draw; the editor runs the need walk over it (doc/editor/prewarm.md "Scene walk").
+class Scene_content_ready_message
+{
+public:
+    std::shared_ptr<Scene_root> scene_root{};
+};
+
 struct Load_scene_file_message
 {
     std::filesystem::path          path{};

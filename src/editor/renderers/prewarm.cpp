@@ -57,70 +57,73 @@ using milliseconds_d  = std::chrono::duration<double, std::milli>;
     return std::chrono::duration_cast<milliseconds_d>(clock_type::now() - start).count();
 }
 
-} // anonymous namespace
+enum class Walk_pass : unsigned int { collect = 0, resolve = 1 };
+// init: every scene root, its content library materials and the previews, with the pipeline warmups and the
+// resolve pass. scene: one scene's draws only; its first draw makes the entries and pipelines (doc/editor/prewarm.md).
+enum class Walk_scope : unsigned int { init = 0, scene = 1 };
 
-void prewarm_all(
-    App_context&                                 context,
-    const std::function<void(std::string_view)>& init_message
-)
+// The preset values and view counts every key of the walk is made with.
+class Walk_settings
 {
-    ERHE_PROFILE_FUNCTION();
+public:
+    uint32_t                                         shadow_filter{0};
+    uint32_t                                         shadow_bias{1};
+    uint32_t                                         shadow_technique{0};
+    bool                                             shadow_tint{false};
+    erhe::scene_renderer::Specular_anti_aliasing     specular_anti_aliasing{erhe::scene_renderer::Specular_anti_aliasing::normal_kernel};
+    uint32_t                                         fp16_paths{0};
+    bool                                             flat_draw_color{false};
+    bool                                             ddgi{false};
+    bool                                             lightmap{false};
+    uint32_t                                         shadow_depth_bits{0};
+    erhe::scene_renderer::Light_count_limits         light_count_limits{};
+    erhe::scene_renderer::Shadow_cull_mode           shadow_cull_mode{erhe::scene_renderer::Shadow_cull_mode::cull_back};
+    std::vector<uint32_t>                            multiview_view_counts{0u};
+};
 
-    if (
-        (context.app_scenes       == nullptr) ||
-        (context.app_rendering    == nullptr) ||
-        (context.forward_renderer == nullptr) ||
-        (context.shadow_renderer  == nullptr) ||
-        (context.mesh_memory      == nullptr)
-    ) {
-        return;
+class Walk_stats
+{
+public:
+    std::size_t forward_pipeline_warmups{0};
+    std::size_t scenes_walked           {0};
+    std::size_t shadow_calls            {0};
+    std::size_t collected_keys          {0};
+    double      forward_ms              {0.0};
+    double      preview_ms              {0.0};
+    double      collect_ms              {0.0};
+    double      build_ms                {0.0};
+    double      resolve_ms              {0.0};
+    double      total_ms                {0.0};
+};
+
+[[nodiscard]] auto make_walk_settings(App_context& context) -> Walk_settings
+{
+    Walk_settings settings{};
+    if (context.app_settings != nullptr) {
+        const Graphics_preset_entry& preset = context.app_settings->graphics.current_graphics_preset;
+        // The runtime forward path's default shadow filter; switching modes compiles the other variant once, on demand.
+        settings.shadow_filter          = static_cast<uint32_t>(preset.shadow_filter);
+        settings.shadow_bias            = static_cast<uint32_t>(preset.shadow_bias);
+        settings.shadow_technique       = static_cast<uint32_t>(preset.shadow_technique);
+        settings.specular_anti_aliasing = static_cast<erhe::scene_renderer::Specular_anti_aliasing>(preset.specular_anti_aliasing);
+        settings.fp16_paths             = static_cast<uint32_t>(preset.shader_fp16_paths);
+        settings.flat_draw_color        = preset.flat_draw_color;
+        // The runtime partitions lights with the preset's per light type limits (Shadow_render_node).
+        settings.light_count_limits     = get_light_count_limits(preset, context.app_settings->graphics.max_light_count);
+        // Only the active cull mode's caster pipelines; the other modes compile once, on demand.
+        settings.shadow_cull_mode       = static_cast<erhe::scene_renderer::Shadow_cull_mode>(preset.shadow_cull_mode);
+        if (context.graphics_device != nullptr) {
+            settings.shadow_tint = get_shadow_tint(preset, *context.graphics_device);
+            // The shadow map's actual format (choose_shadow_depth_format), not the requested bit count.
+            settings.shadow_depth_bits = erhe::scene_renderer::get_shadow_depth_bits_axis(
+                choose_shadow_depth_format(*context.graphics_device, preset.shadow_depth_bits)
+            );
+        }
     }
+    settings.ddgi     = is_indirect_diffuse_field_selected(context);
+    settings.lightmap = (context.app_rendering->get_lightmap_texture() != nullptr);
 
-    // Prewarm the shadow filtering variant the runtime forward path will use
-    // by default (the active graphics preset's Shadow_filter_mode); switching
-    // modes at runtime compiles the other variant once, on demand.
-    const uint32_t shadow_filter = (context.app_settings != nullptr)
-        ? static_cast<uint32_t>(context.app_settings->graphics.current_graphics_preset.shadow_filter)
-        : 0u;
-    const uint32_t shadow_bias = (context.app_settings != nullptr)
-        ? static_cast<uint32_t>(context.app_settings->graphics.current_graphics_preset.shadow_bias)
-        : 1u;
-    const uint32_t shadow_technique = (context.app_settings != nullptr)
-        ? static_cast<uint32_t>(context.app_settings->graphics.current_graphics_preset.shadow_technique)
-        : 0u;
-    const bool shadow_tint =
-        (context.app_settings != nullptr) && (context.graphics_device != nullptr) &&
-        get_shadow_tint(context.app_settings->graphics.current_graphics_preset, *context.graphics_device);
-    const erhe::scene_renderer::Specular_anti_aliasing specular_anti_aliasing = (context.app_settings != nullptr)
-        ? static_cast<erhe::scene_renderer::Specular_anti_aliasing>(context.app_settings->graphics.current_graphics_preset.specular_anti_aliasing)
-        : erhe::scene_renderer::Specular_anti_aliasing::normal_kernel;
-    const uint32_t fp16_paths = (context.app_settings != nullptr)
-        ? static_cast<uint32_t>(context.app_settings->graphics.current_graphics_preset.shader_fp16_paths)
-        : 0u;
-    const bool flat_draw_color = (context.app_settings != nullptr) && context.app_settings->graphics.current_graphics_preset.flat_draw_color;
-    const bool ddgi            = is_indirect_diffuse_field_selected(context);
-    const bool lightmap        = (context.app_rendering->get_lightmap_texture() != nullptr);
-    // ERHE_SHADOW_DEPTH_BITS follows the shadow map's actual format, which
-    // is the format Shadow_render_node::reconfigure() creates for the preset's
-    // requested bit count (choose_shadow_depth_format) - not the request.
-    const uint32_t shadow_depth_bits = ((context.app_settings != nullptr) && (context.graphics_device != nullptr))
-        ? erhe::scene_renderer::get_shadow_depth_bits_axis(
-            choose_shadow_depth_format(*context.graphics_device, context.app_settings->graphics.current_graphics_preset.shadow_depth_bits)
-        )
-        : 0u;
-    // Light count limits: the runtime partitions lights with the preset's per
-    // light type limits (Shadow_render_node); use the same limits here so the
-    // prewarmed light-count variants match when a scene has more lights than
-    // the preset shades / shadow-maps.
-    const erhe::scene_renderer::Light_count_limits light_count_limits = (context.app_settings != nullptr)
-        ? get_light_count_limits(context.app_settings->graphics.current_graphics_preset, context.app_settings->graphics.max_light_count)
-        : erhe::scene_renderer::Light_count_limits{};
-
-    // Collect the view counts the runtime forward path will encounter.
-    // Single-view (view_count = 0, matches base.views.size() == 1 at runtime) is
-    // always present. OpenXR builds with multiview also walk
-    // Xr_session::get_view_count() (typically 2 for stereo).
-    std::vector<uint32_t> multiview_view_counts{ 0u };
+    // Single view (view_count 0) always; OpenXR multiview also walks the session's view count.
 #if defined(ERHE_XR_LIBRARY_OPENXR)
     if (context.headset_view != nullptr) {
         erhe::xr::Headset* headset = context.headset_view->get_headset();
@@ -129,192 +132,191 @@ void prewarm_all(
             if ((xr_session != nullptr) && xr_session->is_multiview_enabled()) {
                 const uint32_t xr_view_count = xr_session->get_view_count();
                 if (xr_view_count > 1u) {
-                    multiview_view_counts.push_back(xr_view_count);
+                    settings.multiview_view_counts.push_back(xr_view_count);
                 }
             }
         }
     }
 #endif
+    return settings;
+}
 
-    const clock_type::time_point t_total_start = clock_type::now();
-
+// Forward buckets, shadow casters and content library extras of one scene root.
+void walk_scene_root(
+    App_context&         context,
+    const Walk_settings& settings,
+    const Walk_pass      walk_pass,
+    const Walk_scope     walk_scope,
+    Scene_root&          scene_root,
+    Walk_stats&          stats
+)
+{
     const std::vector<std::shared_ptr<Composition_pass>>&   passes       = context.app_rendering->composition_passes();
     const std::vector<std::shared_ptr<Shadow_render_node>>& shadow_nodes = context.app_rendering->get_all_shadow_nodes();
-    const std::span<const uint32_t> view_counts_span{multiview_view_counts.data(), multiview_view_counts.size()};
+    const std::span<const uint32_t> view_counts_span{settings.multiview_view_counts.data(), settings.multiview_view_counts.size()};
 
-    std::size_t forward_pipeline_warmups = 0;
-    std::size_t scenes_walked            = 0;
-    std::size_t shadow_calls             = 0;
-    double      forward_ms               = 0.0;
-    double      preview_ms               = 0.0;
+    erhe::scene::Scene&             scene       = scene_root.get_scene();
+    const erhe::scene::Light_layer* light_layer = scene_root.layers().light();
 
-    // The walk runs twice: the collect pass records the keys it misses, the
-    // resolve pass finds them built and warms the pipelines.
-    enum class Walk_pass : unsigned int { collect = 0, resolve = 1 };
+    std::span<const std::shared_ptr<erhe::scene::Light>> lights_span{};
+    if (light_layer != nullptr) {
+        lights_span = light_layer->lights;
+    }
+    const erhe::scene_renderer::Light_layer_partition partition = erhe::scene_renderer::compute_light_layer_partition(lights_span, settings.light_count_limits, context.program_interface->light_interface.max_light_count);
+
+    std::span<const std::shared_ptr<erhe::primitive::Material>> extra_materials{};
+    const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
+    if (content_library && (walk_scope == Walk_scope::init)) {
+        extra_materials = content_library->get_all<erhe::primitive::Material>();
+    }
+
+    for (const std::shared_ptr<Composition_pass>& pass : passes) {
+        if (!pass) {
+            continue;
+        }
+        Composition_pass_data& data = pass->data;
+        // Fullscreen passes (no mesh layers) draw with their own fixed stages, not the variant cache.
+        if (data.mesh_layers.empty()) {
+            continue;
+        }
+        if (data.base_render_pipelines.empty()) {
+            continue;
+        }
+        // A scene walk takes the passes and meshes its first draw takes; the init walk takes all.
+        if ((walk_scope == Walk_scope::scene) && !data.enabled) {
+            continue;
+        }
+
+        std::vector<std::span<const std::shared_ptr<erhe::scene::Mesh>>> mesh_spans;
+        mesh_spans.reserve(data.mesh_layers.size());
+        for (const erhe::scene::Layer_id layer_id : data.mesh_layers) {
+            const std::shared_ptr<erhe::scene::Mesh_layer> mesh_layer = scene.get_mesh_layer_by_id(layer_id);
+            if (mesh_layer) {
+                mesh_spans.push_back(mesh_layer->meshes);
+            }
+        }
+
+        erhe::scene_renderer::Forward_renderer::Prewarm_parameters params{
+            .blending_mode_policy          = data.blending_mode_policy,
+            .render_pipeline_states        = data.base_render_pipelines,
+            .mesh_spans                    = mesh_spans,
+            .extra_materials               = extra_materials,
+            .multiview_view_counts         = view_counts_span,
+            .mesh_memory                   = *context.mesh_memory,
+            .primitive_mode                = data.primitive_mode,
+            .warmup_targets                = {},
+            .light_partition               = partition,
+            .shader_key_force_enable_mask  = data.shader_key_force_enable_mask,
+            .shader_key_force_disable_mask = data.shader_key_force_disable_mask,
+            .shader_debug                  = erhe::scene_renderer::Shader_debug::none,
+            .shadow_filter                 = settings.shadow_filter,
+            .shadow_bias                   = settings.shadow_bias,
+            .shadow_technique              = settings.shadow_technique,
+            .shadow_depth_bits             = settings.shadow_depth_bits,
+            .specular_anti_aliasing        = settings.specular_anti_aliasing,
+            .fp16_paths                    = settings.fp16_paths,
+            .ddgi                          = settings.ddgi,
+            .lightmap                      = settings.lightmap,
+            .flat_draw_color               = settings.flat_draw_color,
+            .need                          = erhe::scene_renderer::Shader_variant_need::scene,
+            .filter                        = (walk_scope == Walk_scope::scene) ? data.filter : erhe::Item_filter{}
+        };
+        stats.forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
+        // With the shadow tint maps a pass also runs the USE_SHADOW_TINT receivers.
+        if (settings.shadow_tint) {
+            params.shadow_tint = true;
+            stats.forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
+        }
+    }
+
+    // The layers Shadow_renderer::render walks; with no shadow node yet the depth-only modules are still built.
+    std::vector<std::span<const std::shared_ptr<erhe::scene::Mesh>>> shadow_mesh_spans;
+    if (const erhe::scene::Mesh_layer* content_layer = scene_root.layers().content(); content_layer != nullptr) {
+        shadow_mesh_spans.push_back(content_layer->meshes);
+    }
+    if (const erhe::scene::Mesh_layer* controller_layer = scene_root.layers().controller(); controller_layer != nullptr) {
+        shadow_mesh_spans.push_back(controller_layer->meshes);
+    }
+
+    const erhe::scene_renderer::Shadow_tint shadow_tint_casters = settings.shadow_tint
+        ? erhe::scene_renderer::Shadow_tint::enabled
+        : erhe::scene_renderer::Shadow_tint::disabled;
+    if (shadow_nodes.empty() || (walk_scope == Walk_scope::scene)) {
+        context.shadow_renderer->prewarm_pipelines({}, shadow_mesh_spans, settings.shadow_cull_mode, shadow_tint_casters);
+        if (walk_pass == Walk_pass::collect) {
+            ++stats.shadow_calls;
+        }
+    } else {
+        for (const std::shared_ptr<Shadow_render_node>& shadow_node : shadow_nodes) {
+            if (!shadow_node) {
+                continue;
+            }
+            context.shadow_renderer->prewarm_pipelines(shadow_node->get_render_passes(), shadow_mesh_spans, settings.shadow_cull_mode, shadow_tint_casters);
+            if (walk_pass == Walk_pass::collect) {
+                ++stats.shadow_calls;
+            }
+        }
+    }
+}
+
+// Collect, parallel build, resolve (doc/editor/prewarm.md "Two passes") over the given scene roots.
+[[nodiscard]] auto run_need_walk(
+    App_context&                                       context,
+    const std::span<const std::shared_ptr<Scene_root>> scene_roots,
+    const Walk_scope                                   walk_scope,
+    const std::function<void(std::string_view)>&       init_message
+) -> Walk_stats
+{
+    const Walk_settings settings = make_walk_settings(context);
+    const clock_type::time_point t_total_start = clock_type::now();
+    Walk_stats stats{};
+
     auto walk = [&](const Walk_pass walk_pass) -> void {
-        // ---------------------------------------------------------------------
-        // Per-Scene_root walk: forward (Phase 1) + shadow (Phase 1 always,
-        // Phase 2 when shadow nodes exist) + content-library extras.
-        // ---------------------------------------------------------------------
         const clock_type::time_point t_forward_start = clock_type::now();
-
-        for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
+        for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
             if (!scene_root) {
                 continue;
             }
             if (walk_pass == Walk_pass::collect) {
-                ++scenes_walked;
-            }
-
-            if ((walk_pass == Walk_pass::collect) && init_message) {
-                init_message(scene_root->get_name());
-            }
-
-            erhe::scene::Scene&             scene       = scene_root->get_scene();
-            const erhe::scene::Light_layer* light_layer = scene_root->layers().light();
-
-            std::span<const std::shared_ptr<erhe::scene::Light>> lights_span{};
-            if (light_layer != nullptr) {
-                lights_span = light_layer->lights;
-            }
-            const erhe::scene_renderer::Light_layer_partition partition = erhe::scene_renderer::compute_light_layer_partition(lights_span, light_count_limits, context.program_interface->light_interface.max_light_count);
-
-            std::span<const std::shared_ptr<erhe::primitive::Material>> extra_materials{};
-            const std::shared_ptr<Content_library> content_library = scene_root->get_content_library();
-            if (content_library) {
-                extra_materials = content_library->get_all<erhe::primitive::Material>();
-            }
-
-            for (const std::shared_ptr<Composition_pass>& pass : passes) {
-                if (!pass) {
-                    continue;
-                }
-                Composition_pass_data& data = pass->data;
-                // Fullscreen passes (empty mesh_layers) take the
-                // Forward_renderer::draw_primitives path with their own
-                // fixed shader_stages; they do not consult the variant cache,
-                // so prewarming them via prewarm_standard_variants would just
-                // compile unrelated variants.
-                if (data.mesh_layers.empty()) {
-                    continue;
-                }
-                if (data.base_render_pipelines.empty()) {
-                    continue;
-                }
-
-                std::vector<std::span<const std::shared_ptr<erhe::scene::Mesh>>> mesh_spans;
-                mesh_spans.reserve(data.mesh_layers.size());
-                for (const erhe::scene::Layer_id layer_id : data.mesh_layers) {
-                    const std::shared_ptr<erhe::scene::Mesh_layer> mesh_layer = scene.get_mesh_layer_by_id(layer_id);
-                    if (mesh_layer) {
-                        mesh_spans.push_back(mesh_layer->meshes);
-                    }
-                }
-
-                erhe::scene_renderer::Forward_renderer::Prewarm_parameters params{
-                    .blending_mode_policy          = data.blending_mode_policy,
-                    .render_pipeline_states        = data.base_render_pipelines,
-                    .mesh_spans                    = mesh_spans,
-                    .extra_materials               = extra_materials,
-                    .multiview_view_counts         = view_counts_span,
-                    .mesh_memory                   = *context.mesh_memory,
-                    .primitive_mode                = data.primitive_mode,
-                    .warmup_targets                = {},
-                    .light_partition               = partition,
-                    .shader_key_force_enable_mask  = data.shader_key_force_enable_mask,
-                    .shader_key_force_disable_mask = data.shader_key_force_disable_mask,
-                    .shader_debug                  = erhe::scene_renderer::Shader_debug::none,
-                    .shadow_filter                 = shadow_filter,
-                    .shadow_bias                   = shadow_bias,
-                    .shadow_technique              = shadow_technique,
-                    .shadow_depth_bits             = shadow_depth_bits,
-                    .specular_anti_aliasing        = specular_anti_aliasing,
-                    .fp16_paths                    = fp16_paths,
-                    .ddgi                          = ddgi,
-                    .lightmap                      = lightmap,
-                    .flat_draw_color               = flat_draw_color
-                };
-                forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
-                // With the shadow tint maps a pass also runs the USE_SHADOW_TINT
-                // receivers, in the frames whose shadow lists hold a tint caster.
-                if (shadow_tint) {
-                    params.shadow_tint = true;
-                    forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
+                ++stats.scenes_walked;
+                if (init_message) {
+                    init_message(scene_root->get_name());
                 }
             }
-
-            // Shadow variants the runtime would request for this scene's
-            // content + controller meshes (the layers shadow_renderer::render
-            // walks). Done per-scene_root so the depth-only shader modules
-            // exist before first frame even when no Shadow_render_node has
-            // been constructed yet (it's typically built lazily after init,
-            // via a viewport-config message). When shadow nodes do exist,
-            // each one's render_passes also drives Phase 2 pipeline cache
-            // population; the redundant Phase 1 calls on the second+ pass
-            // hit the variant cache.
-            std::vector<std::span<const std::shared_ptr<erhe::scene::Mesh>>> shadow_mesh_spans;
-            if (const erhe::scene::Mesh_layer* content_layer = scene_root->layers().content(); content_layer != nullptr) {
-                shadow_mesh_spans.push_back(content_layer->meshes);
-            }
-            if (const erhe::scene::Mesh_layer* controller_layer = scene_root->layers().controller(); controller_layer != nullptr) {
-                shadow_mesh_spans.push_back(controller_layer->meshes);
-            }
-
-            // Warm only the shadow caster pipelines for the active cull mode (the
-            // active graphics preset's Shadow_cull_mode); switching modes at
-            // runtime compiles the other modes' pipelines once, on demand.
-            const erhe::scene_renderer::Shadow_cull_mode shadow_cull_mode = (context.app_settings != nullptr)
-                ? static_cast<erhe::scene_renderer::Shadow_cull_mode>(context.app_settings->graphics.current_graphics_preset.shadow_cull_mode)
-                : erhe::scene_renderer::Shadow_cull_mode::cull_back;
-
-            const erhe::scene_renderer::Shadow_tint shadow_tint_casters = shadow_tint
-                ? erhe::scene_renderer::Shadow_tint::enabled
-                : erhe::scene_renderer::Shadow_tint::disabled;
-            if (shadow_nodes.empty()) {
-                context.shadow_renderer->prewarm_pipelines({}, shadow_mesh_spans, shadow_cull_mode, shadow_tint_casters);
-                if (walk_pass == Walk_pass::collect) {
-                    ++shadow_calls;
-                }
-            } else {
-                for (const std::shared_ptr<Shadow_render_node>& shadow_node : shadow_nodes) {
-                    if (!shadow_node) {
-                        continue;
-                    }
-                    context.shadow_renderer->prewarm_pipelines(shadow_node->get_render_passes(), shadow_mesh_spans, shadow_cull_mode, shadow_tint_casters);
-                    if (walk_pass == Walk_pass::collect) {
-                        ++shadow_calls;
-                    }
-                }
-            }
+            walk_scene_root(context, settings, walk_pass, walk_scope, *scene_root, stats);
         }
-        forward_ms += ms_since(t_forward_start);
+        stats.forward_ms += ms_since(t_forward_start);
 
-        // ---------------------------------------------------------------------
-        // Previews
-        // ---------------------------------------------------------------------
-        const clock_type::time_point t_preview_start = clock_type::now();
-        if (context.material_preview != nullptr) {
-            context.material_preview->prewarm_variants(*context.forward_renderer);
+        if (walk_scope == Walk_scope::init) {
+            const clock_type::time_point t_preview_start = clock_type::now();
+            if (context.material_preview != nullptr) {
+                context.material_preview->prewarm_variants(*context.forward_renderer);
+            }
+            if (context.brush_preview != nullptr) {
+                context.brush_preview->prewarm_variants(*context.forward_renderer);
+            }
+            stats.preview_ms += ms_since(t_preview_start);
         }
-        if (context.brush_preview != nullptr) {
-            context.brush_preview->prewarm_variants(*context.forward_renderer);
-        }
-        preview_ms += ms_since(t_preview_start);
     };
 
-    // Pass 1: collect the distinct keys the walk would build: specialized keys under
-    // specialized_only, generic keys on a generic path (doc/editor/prewarm.md "Two passes").
+    // Pass 1: collect the distinct keys the walk would build.
     const clock_type::time_point t_collect_start = clock_type::now();
     erhe::scene_renderer::Shader_variant_cache* const shader_variant_cache = context.shader_variant_cache;
     std::vector<erhe::scene_renderer::Shader_variant_request> requests;
     if (shader_variant_cache != nullptr) {
-        shader_variant_cache->begin_collect();
+        // A scene's batch is short beside the pipelines of its generic stand-ins: every key is built specialized.
+        shader_variant_cache->begin_collect(
+            (walk_scope == Walk_scope::scene)
+                ? erhe::scene_renderer::Shader_variant_collect_mode::specialized_keys
+                : erhe::scene_renderer::Shader_variant_collect_mode::generic_keys
+        );
         walk(Walk_pass::collect);
         requests = shader_variant_cache->end_collect();
     }
-    const double collect_ms = ms_since(t_collect_start);
+    stats.collected_keys = requests.size();
+    stats.collect_ms     = ms_since(t_collect_start);
 
-    // Pass 2: build them in parallel (doc/editor/prewarm.md "Two passes").
+    // Pass 2: build them in parallel.
     const clock_type::time_point t_build_start = clock_type::now();
     if (!requests.empty()) {
         if (init_message) {
@@ -332,35 +334,90 @@ void prewarm_all(
             }
         }
     }
-    const double build_ms = ms_since(t_build_start);
+    stats.build_ms = ms_since(t_build_start);
 
-    // Pass 3: the walk again; every key is built, the pipelines are warmed, and on a
-    // generic path each entry is made, tagged with its need and queued.
-    forward_ms = 0.0;
-    preview_ms = 0.0;
-    const clock_type::time_point t_resolve_start = clock_type::now();
-    walk(Walk_pass::resolve);
-    const double resolve_ms = ms_since(t_resolve_start);
+    // Pass 3: the walk again on the built keys. With nothing collected the collect pass resolved every key already.
+    if ((walk_scope == Walk_scope::init) && (!requests.empty() || (shader_variant_cache == nullptr))) {
+        stats.forward_ms = 0.0;
+        stats.preview_ms = 0.0;
+        const clock_type::time_point t_resolve_start = clock_type::now();
+        walk(Walk_pass::resolve);
+        stats.resolve_ms = ms_since(t_resolve_start);
+    }
 
-    const double total_ms = ms_since(t_total_start);
+    stats.total_ms = ms_since(t_total_start);
+    return stats;
+}
+
+[[nodiscard]] auto has_walk_parts(const App_context& context) -> bool
+{
+    return
+        (context.app_scenes       != nullptr) &&
+        (context.app_rendering    != nullptr) &&
+        (context.forward_renderer != nullptr) &&
+        (context.shadow_renderer  != nullptr) &&
+        (context.mesh_memory      != nullptr);
+}
+
+[[nodiscard]] auto path_name(const App_context& context) -> const char*
+{
+    return (context.shader_variant_cache != nullptr) ? erhe::scene_renderer::c_str(context.shader_variant_cache->get_path()) : "no cache";
+}
+
+} // anonymous namespace
+
+void prewarm_all(
+    App_context&                                 context,
+    const std::function<void(std::string_view)>& init_message
+)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    if (!has_walk_parts(context)) {
+        return;
+    }
+
+    const std::vector<std::shared_ptr<Scene_root>>& scene_roots = context.app_scenes->get_scene_roots();
+    const Walk_stats stats = run_need_walk(context, scene_roots, Walk_scope::init, init_message);
 
     log_startup->info(
         "prewarm ({}): walked {} scene root(s); forward warmed {} pipeline(s); "
         "shadow prewarm: {} call(s) over {} node(s); "
         "collected {} key(s) in {:.1f} ms; built them in {:.1f} ms; resolve walk {:.1f} ms "
         "(scene phase {:.1f} ms; previews {:.1f} ms); total {:.1f} ms",
-        (shader_variant_cache != nullptr) ? erhe::scene_renderer::c_str(shader_variant_cache->get_path()) : "no cache",
-        scenes_walked,
-        forward_pipeline_warmups,
-        shadow_calls,
-        shadow_nodes.size(),
-        requests.size(),
-        collect_ms,
-        build_ms,
-        resolve_ms,
-        forward_ms,
-        preview_ms,
-        total_ms
+        path_name(context),
+        stats.scenes_walked,
+        stats.forward_pipeline_warmups,
+        stats.shadow_calls,
+        context.app_rendering->get_all_shadow_nodes().size(),
+        stats.collected_keys,
+        stats.collect_ms,
+        stats.build_ms,
+        stats.resolve_ms,
+        stats.forward_ms,
+        stats.preview_ms,
+        stats.total_ms
+    );
+}
+
+void prewarm_scene(App_context& context, const std::shared_ptr<Scene_root>& scene_root)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    if (!has_walk_parts(context) || !scene_root) {
+        return;
+    }
+
+    const Walk_stats stats = run_need_walk(context, std::span<const std::shared_ptr<Scene_root>>{&scene_root, 1}, Walk_scope::scene, {});
+
+    log_startup->info(
+        "prewarm scene '{}' ({}): collected {} key(s) in {:.1f} ms; built them in {:.1f} ms; total {:.1f} ms",
+        scene_root->get_name(),
+        path_name(context),
+        stats.collected_keys,
+        stats.collect_ms,
+        stats.build_ms,
+        stats.total_ms
     );
 }
 

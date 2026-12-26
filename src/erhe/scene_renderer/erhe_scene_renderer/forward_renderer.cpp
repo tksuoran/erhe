@@ -574,7 +574,7 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
                     parameters.mesh_memory,
                     environment_key,
                     meshes,
-                    {}, // TODO
+                    parameters.filter,
                     parameters.primitive_mode,
                     parameters.blending_mode_policy,
                     erhe::primitive::Mesh_variant::optimized

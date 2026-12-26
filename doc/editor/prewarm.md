@@ -78,6 +78,8 @@ of that scene - or once with an empty render-pass list when there is none, so
 the depth-only shader modules exist before the first frame even though shadow
 nodes are typically built lazily after init. Finally it calls
 `prewarm_variants` on `material_preview` and `brush_preview`.
+`prewarm_scene(App_context&, scene_root)` runs a shorter walk over one
+scene root ("Scene walk").
 
 ### Two passes
 
@@ -92,9 +94,13 @@ nodes are typically built lazily after init. Finally it calls
    paths"). On `generic_then_specialized`, `end_collect()` turns the
    request of a generic key the pass asked for one specialized key into a
    specialized request of that key ("Singleton generic keys" there); on
-   `generic_only` every generic key stays generic. The walk's callers already skip a null result, so this pass
-   builds nothing: no shader, no pipeline. Keys asked from other threads
-   meanwhile are built as usual.
+   `generic_only` every generic key stays generic. A key whose generic
+   shader an earlier walk built is not recorded: it resolves as outside a
+   collect, which makes its entry and builds nothing. The walk's callers
+   already skip a null result, so this pass builds nothing: no shader, no
+   pipeline. The walk runs on the main thread and calls nothing that
+   resolves for another purpose; keys asked from other threads meanwhile
+   (the render thread, the workers) are built as usual.
 2. Build: `erhe::task::for_each_index()` on the foreground executor calls
    `Shader_variant_cache::build_request()` once per request; the main
    thread takes indices beside the workers. A specialized request builds
@@ -110,7 +116,9 @@ nodes are typically built lazily after init. Finally it calls
    shaders, whose pipelines the background builds then make for the
    specialized variants. On a generic path this pass makes each key's
    entry, tags it and, on `generic_then_specialized`, queues it; a
-   singleton key's entry is already published and is only tagged.
+   singleton key's entry is already published and is only tagged. When
+   the collect pass recorded nothing it has resolved every key already,
+   and this pass is skipped.
 
 The path is the one `Shader_variant_service` applied at its construction
 (`doc/erhe/shader_variants.md` "Editor wiring"); the summary line names it.
@@ -146,6 +154,57 @@ uniquely named temporary files; `vkCreateShaderModule` and
 `Build_statistics_accumulator` guard their state with mutexes; the erhe
 loggers use the thread-safe spdlog sinks; a `Shader_error_capture` is per
 thread.
+
+### Scene walk
+
+A scene whose content becomes ready after init gets a walk before its
+first draw. The code that makes the content ready sends
+`Scene_content_ready_message` (sync) with the scene root:
+`Scene_open_operation` at its first execution (a foreign glTF opened as a
+scene, MCP `open_scene`, the `scene.load_scene` of a foreign glTF),
+`Operations::on_scene_opened()` (an erhe scene or a USD stage loaded) and
+`Import_gltf_operation` (a glTF imported into a scene, at each execution).
+Each sends it after the scene's global tools are homed, so their meshes
+are walked too. The editor subscribes right after the init walk, which
+covers every scene made before it, and calls `prewarm_scene()` from the
+handler.
+
+The scene walk is the collect pass and the parallel build of "Two passes"
+over the scene's draws alone:
+
+- It takes what the scene's first draw takes: the enabled composition
+  passes, each bucketing the meshes its filter passes
+  (`Prewarm_parameters::filter`; the init walk takes every pass and every
+  mesh). It leaves out the content library materials against the
+  fallback formats (`extra_materials`) and the previews: those are the
+  keys of a later assignment, not of the first draw, and an opened
+  scene's library holds every material of the file (Bistro: a walk with
+  them collected 205 keys, without them 55). The pass filters cut
+  Bistro's collect pass from about 65 ms to about 25 ms.
+- It collects with `Shader_variant_collect_mode::specialized_keys`: on
+  `generic_then_specialized` every key is built specialized, a key under
+  a generic shader that an earlier walk built excepted
+  (`doc/erhe/shader_variants.md` "Singleton generic keys"). A scene's batch
+  is short (Bistro: 55 keys in about 80 ms on 24 threads), while each
+  generic stand-in costs its own pipelines at the first draw (Bistro: 5
+  generic shaders added about 1.4 s of pipeline builds and 0.45 s to the
+  cold start).
+- It has no resolve pass and warms no pipeline: the shadow casters are
+  resolved with no render pass. The first draw makes the entries it draws
+  and their pipelines, as before. A resolve pass and the shadow warmups
+  cost Bistro about 200 ms on the main thread and 18 pipelines its draws
+  never use.
+
+The walk runs inside the operation or load step, on the main thread in the
+prepare phase, and blocks until its keys are built: like the load that
+precedes it, that frame is a load frame outside the frame budget (Bistro
+cold: the walk takes about 100 ms of a 190 ms main thread tick, against a
+first-draw render phase of about 1.0 - 1.2 s that is mostly pipeline
+builds; warm: about 30 ms of a 170 ms tick). A background batch that the first draw waited on would
+save nothing: the first draw needs every key of the batch. A scene whose
+keys are all built (a second open of one file, a redo, an empty new scene)
+collects nothing, and the walk costs its collect pass alone. Each walk
+logs one `prewarm scene '<name>'` line with its key count and times.
 
 ### Startup programs
 

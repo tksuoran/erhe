@@ -4638,6 +4638,12 @@ public:
             }
         );
         m_prewarm_ms = std::chrono::duration<double, std::milli>{std::chrono::steady_clock::now() - prewarm_begin}.count();
+        // Subscribed after the init walk, which covers the scenes made before it.
+        m_scene_content_ready_subscription = m_app_message_bus->scene_content_ready.subscribe(
+            [this](Scene_content_ready_message& message) {
+                prewarm_scene(m_app_context, message.scene_root);
+            }
+        );
         if (init_status_display_ptr) {
             init_status_display_ptr->set_line(1, "");
             init_status_display_ptr->set_line(2, "");
@@ -6402,6 +6408,7 @@ public:
     // scene exists at init; this subscription attaches them to the first scene that
     // is created or loaded. m_tools_attached_to_scene makes that happen exactly once.
     erhe::message_bus::Subscription<Scene_created_message> m_scene_created_subscription;
+    erhe::message_bus::Subscription<Scene_content_ready_message> m_scene_content_ready_subscription;
     erhe::message_bus::Subscription<Close_scene_message>   m_close_scene_subscription;
     erhe::message_bus::Subscription<Sdf_raymarch_draw_failed_message> m_sdf_raymarch_draw_failed_subscription;
     erhe::message_bus::Subscription<Items_removed_message>   m_items_removed_subscription;
