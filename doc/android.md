@@ -174,7 +174,13 @@ python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
 - `android:appCategory="game"` keeps the landscape orientation on Android 16,
   which ignores it for other applications on large screens.
 - The debug build has unoptimized native code; the release build is
-  `RelWithDebInfo`, signed with the debug key.
+  `RelWithDebInfo` with `ERHE_PACKAGE_BUILD`, signed with the debug key.
+  Neither holds a Vulkan validation layer.
+- The library of the release build names source files from the root of the
+  repository and below `cpm/`. OpenSSL, which vcpkg builds, holds paths of the
+  build machine all the same: its engine and module directories, below the build
+  tree that first built it (vcpkg keeps built packages for later trees), and its
+  compiler line, which names the NDK.
 - `density` is not in `configChanges`, so a change of the display size in the
   settings of the system ends the program. SDL reads the scale of the display
   only at the start: it would have to call `SDL_SetDisplayContentScale()` for
@@ -219,6 +225,61 @@ and the working directory (`doc/erhe/file.md` "Program directories"). So what
 the user has survives an update: `state/hextiles/`, and the copies in
 `config/hextiles/` and `res/hextiles/` of the files that the program saved,
 which are read in place of the shipped ones.
+
+#### Package size
+
+The release APK is 22.5 MB (1 MB is 10^6 bytes):
+
+| Part | In the APK | Unpacked |
+|---|---|---|
+| `lib/arm64-v8a/libmain.so`, stored as is (9.7 MB when deflated) | 21.33 | 21.33 |
+| `assets/program/res/fonts/` (Material Design Icons 0.59, the two text fonts 0.22) | 0.82 | 1.69 |
+| `assets/program/res/hextiles/` (the two images 0.09) | 0.15 | 0.25 |
+| `classes.dex` | 0.10 | 0.10 |
+| Third party notices, licence, file list | 0.08 | 0.38 |
+| Configuration, shaders, manifest, resources, icon | 0.01 | 0.02 |
+| Zip headers, alignment, signature | 0.03 | - |
+
+The release build exports from the library only what Java calls
+(`src/hextiles/android_exports.map`) and packs its relocations, which takes 11 MB
+off it. So a stack trace that the program itself logs has addresses without names;
+the library with debug information gives them (`llvm-symbolizer`).
+
+In the library:
+
+| Sections | MB |
+|---|---|
+| `.text` | 14.22 |
+| `.rodata` | 3.68 |
+| Unwind tables: `.eh_frame`, `.eh_frame_hdr`, `.gcc_except_table` | 2.34 |
+| `.data.rel.ro` | 0.77 |
+| Relocations: `.rela.dyn`, `.rela.plt` | 0.20 |
+| Exported symbols: `.dynsym`, `.dynstr`, `.gnu.hash` | 0.02 |
+
+The shares of the code, measured with every symbol exported (18.14 MB of `.text`):
+
+| Code (`.text`) by source | MB | Code (`.text`) by source | MB |
+|---|---|---|---|
+| OpenSSL | 2.76 | HarfBuzz | 0.97 |
+| SPIRV-Tools | 2.74 | Dear ImGui | 0.81 |
+| `src/hextiles` | 2.10 | libc++, libc++abi | 0.54 |
+| glslang | 1.57 | FreeType | 0.48 |
+| `erhe::graphics` | 1.20 | cpptrace, libdwarf | 0.44 |
+| Basis Universal | 1.00 | miniaudio | 0.38 |
+| SDL | 0.97 | mango | 0.36 |
+
+The largest data are tables of OpenSSL's elliptic curves (0.68 MB) and of the
+Basis transcoder (0.49 MB).
+
+To measure again, delete `android-hextiles/app/.cxx/` and
+`android-hextiles/app/build/` (packaging an APK again leaves the space of the old
+library in it), build with `--release`, and read:
+
+- the parts: `unzip -lv` of `app/build/outputs/apk/release/app-release.apk`;
+- the sections: `llvm-size -A` (of the NDK) of the `libmain.so` in the APK;
+- the code by source: `llvm-dwarfdump --debug-info --recurse-depth=0` of
+  `app/build/intermediates/cmake/release/obj/arm64-v8a/libmain.so`, adding up
+  the `DW_AT_ranges` of each `DW_AT_name`, without the ranges at address 0.
 
 ### The application is a shared library
 

@@ -253,9 +253,13 @@ The Gradle project, the program files and the application option are built
   against bots listens on a socket, on the loopback address.
 - Sound: miniaudio is added to the Android build (`src/CMakeLists.txt:52`); never
   compiled there.
-- Size: unknown, measured in P5. Known parts: the validation layer (10 MB, debug builds
-  only), glslang and SPIRV-Tools (dropped by SPIR-V compiled at build time for the four
-  programs, a later step if the measurement asks for it), two libraries with D2 = both.
+- Size (`doc/android.md` "Package size"): 22.5 MB. Can take more off, not decided: a compressed
+  library (the APK about 11 MB, more space when installed), a subset of the icon font (0.6 MB),
+  SPIR-V compiled at build time in place of glslang and SPIRV-Tools, no Basis transcoder.
+  Two libraries with D2 = both add to it.
+- Paths of the build machine that OpenSSL holds (`doc/android.md` "Hextiles package"):
+  a package to publish is built where they may be read, or vcpkg gets a port of OpenSSL
+  that leaves them out.
 - 16 KB pages: NDK r28 aligns by default, which the project uses.
 
 ## Touch
@@ -522,8 +526,8 @@ alone (`AGENTS.md` "When to run the slow test suites"); `verify` is
 and 2. Lanes K, P and T do not share files and can run two at a time in worktrees; E
 follows K and D2; U follows T and D1.
 
-A unit that is done leaves its table. Done: P1, P2, P3 (`doc/android.md` "The application",
-"Hextiles package"), K1 - K6, R1, K7 but for the tablet
+A unit that is done leaves its table. Done: P1, P2, P3, P5 (`doc/android.md` "The application",
+"Hextiles package", "Package size"), K1 - K6, R1, K7 but for the tablet
 (`doc/erhe/vulkan_backend.md` "Version and requirements", "Texture heap", "Without
 synchronization2", "Without push descriptors", `doc/erhe/imgui.md` "Clipping",
 `doc/erhe/graphics.md` "Storage blocks in vertex shaders"), T1 - T5
@@ -539,7 +543,6 @@ Lane P: package (the first device contact, so first)
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
 | P4 | What is left on the tablet; the rest passed there on 2026-12-26 (Home and back ten times, the screen off and on, the notification shade, Back, the on-screen keyboard, 40 s away, ended by the system and continued, turned by 180 degrees, the refusal box, sound, another display size ends the program as expected, 40 frames in 15 s on an idle page). Left: split screen, and a client on another device that is away for 15 min and rejoins | - | the list | a second device |
-| P5 | Size report of the APK by part; release build without the validation layer, `ERHE_PACKAGE_BUILD` (the release library has paths of the build machine); measure a clean build, since a repeated packaging leaves the space of the old library in the APK | `android-hextiles/` | the numbers are in `doc/android.md` "Hextiles" | P4 |
 
 Lane K: Vulkan at the floor
 

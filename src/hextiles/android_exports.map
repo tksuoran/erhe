@@ -1,0 +1,9 @@
+/* What Java calls in libmain.so (doc/android.md "Package size") */
+{
+    global:
+        SDL_main;
+        JNI_OnLoad;
+        Java_*;
+    local:
+        *;
+};

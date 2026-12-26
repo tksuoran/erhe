@@ -58,6 +58,11 @@ android {
         release {
             minifyEnabled = false
             signingConfig = signingConfigs.debug // for tests on a device; a published package needs its own key
+            externalNativeBuild {
+                cmake {
+                    arguments '-DERHE_PACKAGE_BUILD=ON' // no paths of the build machine in the library
+                }
+            }
         }
         configureEach { buildType ->
             externalNativeBuild {
