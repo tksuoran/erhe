@@ -2503,6 +2503,7 @@ void finish_scene_save_gltf(App_context& context, Gltf_scene_save& save, Gltf_sc
         if (context.asset_manager != nullptr) {
             context.asset_manager->on_scene_saved(scene_root);
         }
+        scene_root.get_saved_point().mark(context.operation_stack->get_position());
     }
     // Rescan the asset browser so the freshly saved scene appears without a
     // manual Scan (#256).

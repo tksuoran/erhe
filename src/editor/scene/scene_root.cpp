@@ -40,6 +40,7 @@
 #include "operations/item_set_flag_bits_operation.hpp"
 #include "operations/property_set_operation.hpp"
 #include "operations/operation_stack.hpp"
+#include "operations/operations_window.hpp"
 #include "operations/variant_select_operation.hpp"
 #include "level/kit_layout.hpp"
 #include "config/generated/editor_settings_config.hpp"
@@ -1429,6 +1430,8 @@ auto Scene_root::make_browser_window(
                                     std::string error;
                                     if (!make_material_external(*context_ptr, *this, leaf_material, path, error)) {
                                         log_scene->warn("Make External failed: {}", error);
+                                    } else {
+                                        m_saved_point.note_change_beyond_history();
                                     }
                                 }
                             );
@@ -1442,6 +1445,8 @@ auto Scene_root::make_browser_window(
                                     std::string error;
                                     if (!make_material_internal(*context_ptr, *this, leaf_material, error)) {
                                         log_scene->warn("Make Internal failed: {}", error);
+                                    } else {
+                                        m_saved_point.note_change_beyond_history();
                                     }
                                 }
                             );
@@ -1515,6 +1520,8 @@ auto Scene_root::make_browser_window(
                                     const std::shared_ptr<erhe::Item_base> copy = copy_library_item_to_library(library_item, *target_library.get());
                                     if (!copy) {
                                         log_scene->warn("Copy to Scene: {} '{}' is not copyable", library_item->get_type_name(), library_item->get_name());
+                                    } else {
+                                        other->get_saved_point().note_change_beyond_history();
                                     }
                                 }
                             );
@@ -1539,7 +1546,7 @@ auto Scene_root::make_browser_window(
                 return;
             }
             if (ImGui::MenuItem("Close")) {
-                static_cast<void>(request_close(*context.app_message_bus));
+                context.operations->close_scene(shared_from_this());
                 close = true;
             }
         },

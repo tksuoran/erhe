@@ -7,6 +7,7 @@
 #include "operations/live_edit.hpp"
 #include "operations/operation_group.hpp"
 #include "operations/operation_record.hpp"
+#include "operations/saved_point.hpp"
 
 #include <gtest/gtest.h>
 
@@ -444,6 +445,26 @@ TEST(live_edit, a_play_refuses_the_main_thread_and_holds_worker_completions)
     static_cast<void>(live_edit.begin("a stroke", {}));
     EXPECT_EQ(editor::get_operation_admission(Operation_request::queue_from_thread, Save_hold::none, Play_hold::none, live_edit), Operation_admission::hold);
     static_cast<void>(live_edit.end());
+}
+
+TEST(saved_point, an_undo_back_to_the_save_is_unchanged_and_a_cleared_history_keeps_the_change)
+{
+    editor::Saved_point point;
+    EXPECT_FALSE(point.is_changed(5)) << "a scene that still opens";
+    point.mark(5);
+    EXPECT_FALSE(point.is_changed(5));
+    EXPECT_TRUE (point.is_changed(6)) << "an edit";
+    EXPECT_TRUE (point.is_changed(4)) << "an undo of what was saved";
+
+    point.on_history_cleared(5);
+    EXPECT_FALSE(point.is_changed(editor::Saved_point::empty_history));
+    EXPECT_TRUE (point.is_changed(7));
+    point.on_history_cleared(7);
+    EXPECT_TRUE (point.is_changed(editor::Saved_point::empty_history));
+    point.mark(editor::Saved_point::empty_history);
+    EXPECT_FALSE(point.is_changed(editor::Saved_point::empty_history));
+    point.note_change_beyond_history();
+    EXPECT_TRUE (point.is_changed(editor::Saved_point::empty_history));
 }
 
 } // anonymous namespace

@@ -7019,6 +7019,76 @@ TEST_F(Mcp_test, add_default_scene_button_fills_the_active_scene)
     EXPECT_EQ(counts["Camera"], 1);
 }
 
+// Close in the scene's context menu asks about unsaved changes: Cancel keeps the scene, Don't Save closes it, and an undo
+// back to the unchanged scene brings no question.
+TEST_F(Mcp_test, close_of_a_changed_scene_asks_first)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    const std::string title  = "Save changes before closing?";
+
+    const auto has_unsaved_changes = [&client]() -> bool {
+        const json scenes = client.call_tool("list_scenes", json::object()).payload["scenes"];
+        return (scenes.size() == 1) && scenes[0].value("unsaved_changes", false);
+    };
+    const auto is_asked = [&client, &title]() -> bool {
+        const json windows = client.call_tool("get_imgui_windows", json::object()).payload["windows"];
+        for (const json& window : windows) {
+            if ((window.value("name", std::string{}) == title) && window.value("active", false)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto click_close = [&client](const std::string& scene) {
+        std::string hierarchy;
+        ASSERT_TRUE(find_hierarchy_window(client, hierarchy));
+        ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", hierarchy}, {"label", scene}, {"button", "right"}}).is_error);
+        const json  items = client.call_tool("get_imgui_items", json::object()).payload["items"];
+        std::string popup;
+        for (const json& item : items) {
+            if ((item.value("label", std::string{}) == "Close") && item.value("window", std::string{}).starts_with("##Popup")) {
+                popup = item.value("window", std::string{});
+            }
+        }
+        ASSERT_FALSE(popup.empty());
+        ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", popup}, {"label", "Close"}}).is_error);
+        advance_frames(client, 6);
+    };
+
+    client.call_tool("reset_editor_state", json::object());
+    std::string scene = create_new_scene(client);
+    ASSERT_FALSE(scene.empty());
+    advance_frames(client, 6);
+    EXPECT_FALSE(has_unsaved_changes()) << "a new scene";
+
+    ASSERT_FALSE(client.call_tool("create_shape", json{{"shape", "box"}, {"scene_name", scene}}).is_error);
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    EXPECT_TRUE(has_unsaved_changes());
+
+    ASSERT_NO_FATAL_FAILURE(click_close(scene));
+    ASSERT_TRUE(is_asked());
+    ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", title}, {"label", "Cancel"}}).is_error);
+    advance_frames(client, 6);
+    EXPECT_FALSE(is_asked());
+    ASSERT_EQ(scene_names(client).size(), 1u);
+
+    ASSERT_NO_FATAL_FAILURE(click_close(scene));
+    ASSERT_TRUE(is_asked());
+    ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", title}, {"label", "Don't Save"}}).is_error);
+    advance_frames(client, 6);
+    EXPECT_TRUE(scene_names(client).empty());
+
+    scene = create_new_scene(client);
+    ASSERT_FALSE(client.call_tool("create_shape", json{{"shape", "box"}, {"scene_name", scene}}).is_error);
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    ASSERT_FALSE(client.call_tool("undo", json::object()).is_error);
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+    EXPECT_FALSE(has_unsaved_changes()) << "after the undo";
+    ASSERT_NO_FATAL_FAILURE(click_close(scene));
+    EXPECT_FALSE(is_asked());
+    EXPECT_TRUE(scene_names(client).empty());
+}
+
 // The two press/release pairs a double click is built of register as one.
 // The probe is a tree node carrying ImGuiTreeNodeFlags_OpenOnDoubleClick (the
 // Operation Stack window's stacks): Dear ImGui itself opens it on a double

@@ -163,7 +163,8 @@ curl -X POST http://127.0.0.1:3743/mcp \
   -d '{"jsonrpc":"2.0","id":"1","method":"tools/call","params":{"name":"list_scenes","arguments":{}}}'
 ```
 
-Returns: `{scenes: [{name, node_count, camera_count, light_count, material_count}]}`
+Returns: `{scenes: [{name, node_count, camera_count, light_count, material_count, unsaved_changes}]}`
+(`unsaved_changes`: `doc/editor/operations.md` "Unsaved changes")
 
 ### get_scene_nodes
 

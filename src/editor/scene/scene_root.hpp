@@ -2,6 +2,7 @@
 
 #include "app_message.hpp"
 #include "editor_item_bits.hpp"
+#include "operations/saved_point.hpp"
 #include "scene/mesh_form.hpp"
 #include "scene/generated/scene_settings.hpp"
 #include "renderers/render_settings.hpp"
@@ -305,6 +306,9 @@ public:
     // Set by Scene_save_service while a save reads this scene; a close is refused meanwhile.
     void set_save_in_progress(const bool value) { m_save_in_progress = value; }
     [[nodiscard]] auto is_save_in_progress() const -> bool { return m_save_in_progress; }
+    // Read through Operation_stack::has_unsaved_changes(). Main thread.
+    [[nodiscard]] auto get_saved_point()       -> Saved_point&       { return m_saved_point; }
+    [[nodiscard]] auto get_saved_point() const -> const Saved_point& { return m_saved_point; }
     // Clears this scene_root's registration state without touching the
     // App_scenes registry. Called by ~App_scenes while it tears down its
     // own list, so that the later ~Scene_root does not try to unregister
@@ -865,6 +869,7 @@ private:
     bool                                            m_close_requested{false};
     bool                                            m_closed{false}; // guarded by item_host_mutex
     bool                                            m_save_in_progress{false};
+    Saved_point                                     m_saved_point;
 
     // Applies wind forces to wind-receptive dynamic bodies; called once per
     // fixed step from update_physics_simulation_fixed_step() before the world

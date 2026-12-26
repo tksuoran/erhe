@@ -10,7 +10,7 @@ physics: `doc/editor/physics.md`.
 ## Needs another platform or hardware
 
 - Found while the editor manual was written (2026-12-26, played with mouse and keys in a headless editor):
-  - Closing a scene with unsaved changes asks nothing. A renamed scene keeps its old file name, and there is no Save As.
+  - Exit with unsaved changes asks nothing (closing a scene does). A renamed scene keeps its old file name, and there is no Save As.
   - Add Default Scene is two undo steps; after one undo, adding again makes a second floor.
   - Ctrl+D leaves the original selected on top of the copy; Ctrl+V pastes below the last selected item even after Escape.
   - Box3D (not the releases, which use Jolt): a solid with too many hull points (octahedron after two Catmull-Clark) gets

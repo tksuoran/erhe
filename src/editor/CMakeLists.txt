@@ -870,6 +870,8 @@ erhe_target_sources_grouped(
     operations/operation_group.hpp
     operations/operation_record.cpp
     operations/operation_record.hpp
+    operations/saved_point.cpp
+    operations/saved_point.hpp
     operations/operation_stack_selection.cpp
     operations/operation_stack_selection.hpp
     operations/operation_stack.cpp
