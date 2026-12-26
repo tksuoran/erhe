@@ -395,9 +395,16 @@ Draw_list_scene::Draw_list_scene(const Draw_list_scene_create_info& create_info)
         const std::lock_guard<std::mutex> lock{s_instance_mutex};
         m_scene_instance = ++s_last_instance;
     }
+    m_shader_variant_cache.add_listener(*this);
 }
 
-Draw_list_scene::~Draw_list_scene() noexcept = default;
+Draw_list_scene::~Draw_list_scene() noexcept
+{
+    m_shader_variant_cache.remove_listener(*this);
+    for (Draw_list_resolutions& resolutions : m_resolutions) {
+        release_resolutions(resolutions);
+    }
+}
 
 void Draw_list_scene::assert_render_phase()
 {
@@ -2443,12 +2450,132 @@ auto Draw_list_scene::get_resolutions(const std::size_t draw_list_index, const D
     Draw_list_resolutions& resolutions = m_resolutions[draw_list_index];
     if (resolutions.identity != draw_list.identity) {
         resolutions.identity      = draw_list.identity;
-        resolutions.color.clear();
-        resolutions.shadow        = {nullptr, nullptr, nullptr};
+        release_resolutions(resolutions);
         resolutions.color_failed  = false;
         resolutions.shadow_failed = false;
+        resolutions.pvs_failed    = false;
     }
     return resolutions;
+}
+
+void Draw_list_scene::release_resolution(Shader_variant_resolution& resolution)
+{
+    m_shader_variant_cache.release(resolution.variant);
+    resolution = Shader_variant_resolution{};
+}
+
+void Draw_list_scene::release_color(Draw_list_resolutions& resolutions)
+{
+    for (Draw_list_color_resolution& color : resolutions.color) {
+        m_shader_variant_cache.release(color.resolution.variant);
+    }
+    resolutions.color.clear();
+}
+
+void Draw_list_scene::release_resolutions(Draw_list_resolutions& resolutions)
+{
+    release_color(resolutions);
+    for (Shader_variant_resolution& resolution : resolutions.shadow) {
+        release_resolution(resolution);
+    }
+    for (Shader_variant_resolution& resolution : resolutions.pvs) {
+        release_resolution(resolution);
+    }
+}
+
+void Draw_list_scene::note_drawn(const Shader_variant_resolution& resolution, const uint64_t frame_index)
+{
+    if (resolution.stand_in) {
+        m_shader_variant_cache.note_drawn(resolution.variant, frame_index);
+    }
+}
+
+auto Draw_list_scene::get_resolution_counts() const -> Draw_list_resolution_counts
+{
+    Draw_list_resolution_counts counts{};
+    const auto count = [&counts](const Shader_variant_resolution& resolution) {
+        if (resolution.variant != nullptr) {
+            ++counts.held;
+            if (resolution.stand_in) {
+                ++counts.stand_in;
+            }
+        }
+    };
+    for (const Draw_list_resolutions& resolutions : m_resolutions) {
+        for (const Draw_list_color_resolution& color : resolutions.color) {
+            count(color.resolution);
+        }
+        for (const Shader_variant_resolution& resolution : resolutions.shadow) {
+            count(resolution);
+        }
+        for (const Shader_variant_resolution& resolution : resolutions.pvs) {
+            count(resolution);
+        }
+    }
+    return counts;
+}
+
+void Draw_list_scene::on_variants_changed(const std::span<const Shader_variant_change> changes)
+{
+    if (m_resolutions.empty()) {
+        return;
+    }
+    m_variant_changes.clear();
+    for (const Shader_variant_change& change : changes) {
+        m_variant_changes.push_back(&change);
+    }
+    const auto by_variant = [](const Shader_variant_change* const lhs, const Shader_variant_change* const rhs) -> bool {
+        return std::less<const Shader_variant*>{}(lhs->variant, rhs->variant);
+    };
+    std::sort(m_variant_changes.begin(), m_variant_changes.end(), by_variant);
+    const auto find_change = [this](const Shader_variant* const variant) -> const Shader_variant_change* {
+        if (variant == nullptr) {
+            return nullptr;
+        }
+        const auto it = std::lower_bound(
+            m_variant_changes.begin(),
+            m_variant_changes.end(),
+            variant,
+            [](const Shader_variant_change* const change, const Shader_variant* const value) -> bool {
+                return std::less<const Shader_variant*>{}(change->variant, value);
+            }
+        );
+        return ((it != m_variant_changes.end()) && ((*it)->variant == variant)) ? *it : nullptr;
+    };
+    // Re-resolves the changed keys alone: a switch replaces the stages, a drop empties the slot for the next draw.
+    const auto apply = [this, &find_change](Shader_variant_resolution& resolution) {
+        const Shader_variant_change* const change = find_change(resolution.variant);
+        if (change == nullptr) {
+            return;
+        }
+        if (change->kind == Shader_variant_change_kind::dropped) {
+            release_resolution(resolution);
+            return;
+        }
+        resolution.stages   = change->stages;
+        resolution.stand_in = change->stand_in;
+    };
+    for (Draw_list_resolutions& resolutions : m_resolutions) {
+        // A dropped color resolution leaves the vector: one without a variant reads as a cached failure.
+        std::vector<Draw_list_color_resolution>& colors = resolutions.color;
+        for (std::size_t i = 0; i < colors.size();) {
+            Shader_variant_resolution& resolution = colors[i].resolution;
+            const bool held = (resolution.variant != nullptr);
+            apply(resolution);
+            if (held && (resolution.variant == nullptr)) {
+                colors[i] = colors.back();
+                colors.pop_back();
+            } else {
+                ++i;
+            }
+        }
+        for (Shader_variant_resolution& resolution : resolutions.shadow) {
+            apply(resolution);
+        }
+        for (Shader_variant_resolution& resolution : resolutions.pvs) {
+            apply(resolution);
+        }
+    }
 }
 
 auto Draw_list_scene::get_color_environment_change_count() const -> std::size_t
@@ -2486,7 +2613,7 @@ void Draw_list_scene::set_color_environment(const Color_pass_environment& enviro
     }
     // R18/R21: only cached resolutions change - never list contents.
     for (Draw_list_resolutions& resolutions : m_resolutions) {
-        resolutions.color.clear();
+        release_color(resolutions);
         resolutions.color_failed = false;
     }
 }
@@ -2518,7 +2645,7 @@ auto Draw_list_scene::resolve_color_stages(
     const Overdraw_count    overdraw,
     const Shader_debug      shader_debug,
     const Color_sub_variant sub_variant
-) -> const erhe::graphics::Reloadable_shader_stages*
+) -> Shader_variant_resolution
 {
     // A cost counting variant is current while the overdraw weights are (doc/plans/shader_cost.md B2).
     const uint64_t weight_serial = (overdraw == Overdraw_count::cost) ? m_shader_variant_cache.get_overdraw_weight_serial() : 0;
@@ -2531,13 +2658,13 @@ auto Draw_list_scene::resolve_color_stages(
             (resolution.sub_variant     == sub_variant)
         ) {
             if (resolution.weight_serial == weight_serial) {
-                return resolution.stages;
+                return resolution.resolution;
             }
             stale = &resolution;
         }
     }
     if (!m_color_environment_set) {
-        return nullptr; // nothing to resolve against yet (before the first color draw)
+        return {}; // nothing to resolve against yet (before the first color draw)
     }
 
     // Combine (plan section 0.2): primitive-derived key from registration OR
@@ -2582,20 +2709,21 @@ auto Draw_list_scene::resolve_color_stages(
     // upload): exact only while the variant reads no pass-dependent field.
     ERHE_VERIFY(!reads_record_pass_fields(key));
 
-    const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache.get(key, &vertex_input.vertex_format);
-    if (stages == nullptr) {
+    const Shader_variant_resolution variant_resolution = m_shader_variant_cache.acquire(key, &vertex_input.vertex_format);
+    if (variant_resolution.stages == nullptr) {
         if (!resolutions.color_failed) {
             log_draw_list->warn("No color shader variant for draw list: {}", draw_list.key.describe());
             resolutions.color_failed = true;
         }
     }
-    const Draw_list_color_resolution resolution{.multiview_count = multiview_count, .overdraw = overdraw, .shader_debug = shader_debug, .sub_variant = sub_variant, .weight_serial = weight_serial, .stages = stages};
+    const Draw_list_color_resolution resolution{.multiview_count = multiview_count, .overdraw = overdraw, .shader_debug = shader_debug, .sub_variant = sub_variant, .weight_serial = weight_serial, .resolution = variant_resolution};
     if (stale != nullptr) {
+        m_shader_variant_cache.release(stale->resolution.variant);
         *stale = resolution;
     } else {
         resolutions.color.push_back(resolution);
     }
-    return stages;
+    return variant_resolution;
 }
 
 void Draw_list_scene::resolve_color_list(Draw_list_resolutions& resolutions, const Draw_list& draw_list)
@@ -2609,11 +2737,11 @@ auto Draw_list_scene::resolve_shadow_stages(
     Draw_list_resolutions&   resolutions,
     const Draw_list&         draw_list,
     const Shadow_sub_variant sub_variant
-) -> const erhe::graphics::Reloadable_shader_stages*
+) -> Shader_variant_resolution
 {
     const std::size_t slot = static_cast<std::size_t>(sub_variant);
     ERHE_VERIFY(slot < resolutions.shadow.size());
-    if (resolutions.shadow[slot] != nullptr) {
+    if (resolutions.shadow[slot].variant != nullptr) {
         return resolutions.shadow[slot];
     }
     // Shadow key: USE_SKINNING (from registration) plus the sub-variant's forced
@@ -2656,28 +2784,30 @@ auto Draw_list_scene::resolve_shadow_stages(
     // upload): exact only while the variant reads no pass-dependent field.
     ERHE_VERIFY(!reads_record_pass_fields(key));
     const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(draw_list.key.buffer_set.vertex_input_key);
-    const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache.get(key, &vertex_input.vertex_format);
-    if (stages == nullptr) {
+    const Shader_variant_resolution resolution = m_shader_variant_cache.acquire(key, &vertex_input.vertex_format);
+    if (resolution.stages == nullptr) {
         if (!resolutions.shadow_failed) {
             log_draw_list->warn("No shadow shader variant ({}) for draw list: {}", c_str(sub_variant), draw_list.key.describe());
             resolutions.shadow_failed = true;
         }
-        return nullptr;
     }
-    count_lazy_resolution();
-    resolutions.shadow[slot] = stages;
-    return stages;
+    // Held while it has an entry: a failed generic shader stays resolved until its specialized variant publishes.
+    if (resolution.variant != nullptr) {
+        count_lazy_resolution();
+        resolutions.shadow[slot] = resolution;
+    }
+    return resolution;
 }
 
 auto Draw_list_scene::resolve_pvs_stages(
     Draw_list_resolutions& resolutions,
     const Draw_list&       draw_list,
     const Pvs_sub_variant  sub_variant
-) -> const erhe::graphics::Reloadable_shader_stages*
+) -> Shader_variant_resolution
 {
     const std::size_t slot = static_cast<std::size_t>(sub_variant);
     ERHE_VERIFY(slot < resolutions.pvs.size());
-    if (resolutions.pvs[slot] != nullptr) {
+    if (resolutions.pvs[slot].variant != nullptr) {
         return resolutions.pvs[slot];
     }
     // PVS key: the color list's primitive key (its material axes: the
@@ -2699,17 +2829,18 @@ auto Draw_list_scene::resolve_pvs_stages(
         }
     }
     const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(draw_list.key.buffer_set.vertex_input_key);
-    const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache.get(key, &vertex_input.vertex_format);
-    if (stages == nullptr) {
+    const Shader_variant_resolution resolution = m_shader_variant_cache.acquire(key, &vertex_input.vertex_format);
+    if (resolution.stages == nullptr) {
         if (!resolutions.pvs_failed) {
             log_draw_list->warn("No PVS shader variant ({}) for draw list: {}", c_str(sub_variant), draw_list.key.describe());
             resolutions.pvs_failed = true;
         }
-        return nullptr;
     }
-    count_lazy_resolution();
-    resolutions.pvs[slot] = stages;
-    return stages;
+    if (resolution.variant != nullptr) {
+        count_lazy_resolution();
+        resolutions.pvs[slot] = resolution;
+    }
+    return resolution;
 }
 
 // --- Drawing -------------------------------------------------------------------
@@ -4449,7 +4580,7 @@ auto Draw_list_scene::draw_color(const Draw_color_parameters& parameters) -> Dra
                 resolve_color_list(resolutions, draw_list);
             }
             const std::size_t resolution_count_before = resolutions.color.size();
-            const erhe::graphics::Reloadable_shader_stages* stages = resolve_color_stages(
+            const Shader_variant_resolution resolution = resolve_color_stages(
                 resolutions,
                 draw_list,
                 parameters.multiview_count,
@@ -4460,9 +4591,11 @@ auto Draw_list_scene::draw_color(const Draw_color_parameters& parameters) -> Dra
             if (resolutions.color.size() != resolution_count_before) {
                 count_lazy_resolution();
             }
+            const erhe::graphics::Reloadable_shader_stages* const stages = resolution.stages;
             if (stages == nullptr) {
                 continue;
             }
+            note_drawn(resolution, parameters.frame_index);
             const erhe::graphics::Color_blend_state* color_blend = (blending == erhe::primitive::Blending_class::translucent)
                 ? &erhe::graphics::Color_blend_state::color_blend_premultiplied
                 : &erhe::graphics::Color_blend_state::color_blend_disabled;
@@ -4553,10 +4686,12 @@ auto Draw_list_scene::draw_shadow(const Draw_shadow_parameters& parameters) -> D
             continue;
         }
         Draw_list_resolutions& resolutions = get_resolutions(list_index, draw_list);
-        const erhe::graphics::Reloadable_shader_stages* stages = resolve_shadow_stages(resolutions, draw_list, parameters.sub_variant);
+        const Shader_variant_resolution resolution = resolve_shadow_stages(resolutions, draw_list, parameters.sub_variant);
+        const erhe::graphics::Reloadable_shader_stages* const stages = resolution.stages;
         if (stages == nullptr) {
             continue;
         }
+        note_drawn(resolution, parameters.frame_index);
         const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(key.buffer_set.vertex_input_key);
         erhe::graphics::Render_pipeline* render_pipeline = parameters.base_render_pipeline.get_pipeline_for(
             parameters.render_pass->get_descriptor(),
@@ -4691,10 +4826,12 @@ auto Draw_list_scene::draw_pvs_face(const Draw_pvs_face_parameters& parameters) 
             }
 
             Draw_list_resolutions& resolutions = get_resolutions(list_index, draw_list);
-            const erhe::graphics::Reloadable_shader_stages* stages = resolve_pvs_stages(resolutions, draw_list, parameters.sub_variant);
+            const Shader_variant_resolution resolution = resolve_pvs_stages(resolutions, draw_list, parameters.sub_variant);
+            const erhe::graphics::Reloadable_shader_stages* const stages = resolution.stages;
             if (stages == nullptr) {
                 continue;
             }
+            note_drawn(resolution, parameters.frame_index);
             const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(key.buffer_set.vertex_input_key);
             erhe::graphics::Render_pipeline* render_pipeline = parameters.base_render_pipeline.get_pipeline_for(
                 parameters.render_pass->get_descriptor(),

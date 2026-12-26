@@ -4,22 +4,48 @@
 #include "gpu_test_fixture.hpp"
 #include "scene_renderer_test_logging.hpp"
 
+#include "erhe_scene_renderer/camera_buffer.hpp"
+#include "erhe_scene_renderer/cull_frame_registry.hpp"
+#include "erhe_scene_renderer/draw_list_renderer.hpp"
+#include "erhe_scene_renderer/draw_list_scene.hpp"
+#include "erhe_scene_renderer/material_set.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
+#include "erhe_scene_renderer/scene_pass_resources.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
 #include "erhe_scene_renderer/shader_variant_cache.hpp"
 #include "erhe_scene_renderer/generated/mesh_memory_config.hpp"
 
+#include "erhe_graphics/command_buffer.hpp"
+#include "erhe_graphics/device.hpp"
+#include "erhe_graphics/render_command_encoder.hpp"
+#include "erhe_graphics/render_pass.hpp"
 #include "erhe_graphics/render_pipeline.hpp"
+#include "erhe_graphics/sampler.hpp"
+#include "erhe_graphics/texture.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/state/color_blend_state.hpp"
+#include "erhe_graphics/state/depth_stencil_state.hpp"
+#include "erhe_graphics/state/input_assembly_state.hpp"
+#include "erhe_graphics/state/rasterization_state.hpp"
+#include "erhe_math/viewport.hpp"
 #include "erhe_primitive/material.hpp"
+#include "erhe_primitive/primitive.hpp"
+#include "erhe_primitive/triangle_soup.hpp"
+#include "erhe_scene/camera.hpp"
+#include "erhe_scene/mesh.hpp"
+#include "erhe_scene/projection.hpp"
+#include "erhe_scene/scene.hpp"
+#include "erhe_scene/scene_host.hpp"
 #include "erhe_task/executor.hpp"
 #include "erhe_task/task_log.hpp"
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
 #include <taskflow/taskflow.hpp>
 
+#include <array>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -40,6 +66,42 @@ public:
 
     std::vector<Shader_variant_change> changes_seen;
 };
+
+// Hosts the scene, so the registered mesh is in one (Draw_list_scene::register_object()).
+class Test_scene_host : public erhe::scene::Scene_host
+{
+public:
+    Test_scene_host() : scene{"variant paths", this} {}
+
+    auto get_host_name   () const -> const char*         override { return "Test_scene_host"; }
+    auto get_hosted_scene()       -> erhe::scene::Scene* override { return &scene; }
+
+    void register_node    (const std::shared_ptr<erhe::scene::Node>&   node) override { scene.register_node  (node); }
+    void unregister_node  (const std::shared_ptr<erhe::scene::Node>&   node) override { scene.unregister_node(node); }
+    void register_camera  (const std::shared_ptr<erhe::scene::Camera>&)      override {}
+    void unregister_camera(const std::shared_ptr<erhe::scene::Camera>&)      override {}
+    void register_mesh    (const std::shared_ptr<erhe::scene::Mesh>&   mesh) override { scene.register_mesh  (mesh); }
+    void unregister_mesh  (const std::shared_ptr<erhe::scene::Mesh>&   mesh) override { scene.unregister_mesh(mesh); }
+    void register_skin    (const std::shared_ptr<erhe::scene::Skin>&)        override {}
+    void unregister_skin  (const std::shared_ptr<erhe::scene::Skin>&)        override {}
+    void register_light   (const std::shared_ptr<erhe::scene::Light>&)       override {}
+    void unregister_light (const std::shared_ptr<erhe::scene::Light>&)       override {}
+
+    void on_mesh_primitives_changed    (const std::shared_ptr<erhe::scene::Mesh>&) override {}
+    void on_mesh_material_changed      (const std::shared_ptr<erhe::scene::Mesh>&) override {}
+    void on_mesh_flags_changed         (const std::shared_ptr<erhe::scene::Mesh>&, uint64_t, uint64_t) override {}
+    void on_mesh_transform_changed     (const std::shared_ptr<erhe::scene::Mesh>&) override {}
+    void on_mesh_primitive_data_changed(const std::shared_ptr<erhe::scene::Mesh>&) override {}
+    void on_mesh_display_color_changed (const std::shared_ptr<erhe::scene::Mesh>&) override {}
+    void on_mesh_lod_changed           (const std::shared_ptr<erhe::scene::Mesh>&, const erhe::scene::Lod_data&) override {}
+    void on_mesh_bounds_changed        (const std::shared_ptr<erhe::scene::Mesh>&) override {}
+    void on_light_changed              (const std::shared_ptr<erhe::scene::Light>&) override {}
+
+    erhe::scene::Scene scene;
+};
+
+constexpr int                    c_target_size = 32;
+constexpr std::array<uint8_t, 4> c_clear_rgba8{255, 0, 255, 255};
 
 }
 
@@ -76,6 +138,19 @@ protected:
 
     void TearDown() override
     {
+        device().wait_idle();
+        // Before the cache: the scene releases its resolutions into it.
+        m_draw_list_scene.reset();
+        m_draw_list_renderer.reset();
+        m_pass_resources.reset();
+        m_empty_material_set.reset();
+        m_cull_frame_registry.reset();
+        m_draw_pipeline.reset();
+        m_mesh.reset();
+        m_scene_host.reset();
+        m_mesh_material.reset();
+        m_fallback_sampler.reset();
+        m_fallback_texture.reset();
         m_pipeline.reset();
         m_cache.reset();
         m_executor.reset();
@@ -115,6 +190,192 @@ protected:
         ASSERT_EQ(m_cache->get_path(), Shader_variant_path::generic_then_specialized);
     }
 
+    // A Draw_list_scene with one registered box in front of an orthographic camera.
+    void make_draw_list_scene()
+    {
+        erhe::graphics::Device& graphics_device = device();
+        m_fallback_sampler = std::make_unique<erhe::graphics::Sampler>(graphics_device, erhe::graphics::Sampler_create_info{.debug_label = "variant paths fallback sampler"});
+        const auto material_set_create_info = [this](const char* label) -> Material_set_create_info {
+            return Material_set_create_info{
+                .graphics_device        = &device(),
+                .material_interface     = &m_program_interface->material_interface,
+                .bind_group_layout      = m_program_interface->bind_group_layout.get(),
+                .fallback_texture       = m_fallback_texture.get(),
+                .fallback_sampler       = m_fallback_sampler.get(),
+                .max_textures           = 16,
+                .initial_material_count = 4,
+                .debug_label            = erhe::utility::Debug_label{label}
+            };
+        };
+        m_cull_frame_registry = std::make_unique<Cull_frame_registry>();
+        submit_and_wait(
+            [&](erhe::graphics::Command_buffer& command_buffer) {
+                m_fallback_texture   = graphics_device.create_dummy_texture(command_buffer, erhe::dataformat::Format::format_8_vec4_srgb);
+                m_empty_material_set = std::make_unique<Material_set>(material_set_create_info("variant paths empty material set"));
+                m_pass_resources     = std::make_unique<Scene_pass_resources>(graphics_device, command_buffer, *m_program_interface, nullptr, *m_empty_material_set);
+            }
+        );
+        m_draw_list_renderer = std::make_unique<Draw_list_renderer>(graphics_device, *m_program_interface, *m_pass_resources);
+        const uint32_t multiview_view_counts[] = { 0u };
+        m_draw_list_scene = std::make_unique<Draw_list_scene>(
+            Draw_list_scene_create_info{
+                .mesh_memory              = m_mesh_memory.get(),
+                .shader_variant_cache     = m_cache.get(),
+                .primitive_interface      = &m_program_interface->primitive_interface,
+                .multiview_view_counts    = multiview_view_counts,
+                .material_set_create_info = material_set_create_info("variant paths draw list material set"),
+                .cull_frame_registry      = m_cull_frame_registry.get()
+            }
+        );
+        m_draw_pipeline = std::make_unique<erhe::graphics::Base_render_pipeline>(
+            graphics_device,
+            erhe::graphics::Base_render_pipeline_create_info{
+                .debug_label       = erhe::utility::Debug_label{"variant paths draw list"},
+                .input_assembly    = erhe::graphics::Input_assembly_state::triangle,
+                .rasterization     = erhe::graphics::Rasterization_state::cull_mode_none,
+                .depth_stencil     = erhe::graphics::Depth_stencil_state::depth_test_enabled_stencil_test_disabled(graphics_device.get_reverse_depth()),
+                .bind_group_layout = m_program_interface->bind_group_layout.get()
+            }
+        );
+
+        m_mesh_material = std::make_shared<erhe::primitive::Material>(std::string_view{"box"});
+        erhe::primitive::Triangle_soup soup{};
+        soup.vertex_format = erhe::dataformat::Vertex_format{
+            erhe::dataformat::Vertex_stream{
+                0,
+                {
+                    {erhe::dataformat::Format::format_32_vec3_float, erhe::dataformat::Vertex_attribute_usage::position, 0},
+                    {erhe::dataformat::Format::format_32_vec3_float, erhe::dataformat::Vertex_attribute_usage::normal,   0}
+                }
+            }
+        };
+        // One quad facing +Z, in front of the camera.
+        const float vertices[4][6] = {
+            {-1.0f, -1.0f, 0.0f, 0.0f, 0.0f, 1.0f},
+            { 1.0f, -1.0f, 0.0f, 0.0f, 0.0f, 1.0f},
+            { 1.0f,  1.0f, 0.0f, 0.0f, 0.0f, 1.0f},
+            {-1.0f,  1.0f, 0.0f, 0.0f, 0.0f, 1.0f}
+        };
+        soup.vertex_data.resize(sizeof(vertices));
+        std::memcpy(soup.vertex_data.data(), vertices, sizeof(vertices));
+        soup.index_data = {0u, 1u, 2u, 0u, 2u, 3u};
+        std::optional<erhe::primitive::Buffer_mesh> buffer_mesh = erhe::primitive::build_buffer_mesh_from_triangle_soup(soup, m_mesh_memory->make_primitive_buffer_info());
+        ASSERT_TRUE(buffer_mesh.has_value());
+        submit_and_wait([&](erhe::graphics::Command_buffer& command_buffer) { m_mesh_memory->flush(command_buffer); });
+
+        m_scene_host = std::make_unique<Test_scene_host>();
+        m_mesh  = std::make_shared<erhe::scene::Mesh>("quad");
+        m_mesh->add_primitive(std::make_shared<erhe::primitive::Primitive>(std::move(buffer_mesh.value())), m_mesh_material);
+        m_mesh->set_parent(m_scene_host->scene.get_root_node());
+        m_draw_list_scene->enqueue_register(Draw_list_object_create_info{.mesh = m_mesh});
+        m_draw_list_scene->flush_pending();
+        ASSERT_EQ(m_draw_list_scene->get_object_count(), 1u);
+
+        m_camera = std::make_shared<erhe::scene::Camera>("variant paths camera");
+        m_camera->set_projection(
+            erhe::scene::Projection{
+                .projection_type     = erhe::scene::Projection::Type::orthographic,
+                .orthographic_z_near = 1.0f,
+                .orthographic_z_far  = 5.0f,
+                .ortho_width         = 4.0f,
+                .ortho_height        = 4.0f
+            }
+        );
+        m_camera->set_parent_from_node(glm::translate(glm::mat4{1.0f}, glm::vec3{0.0f, 0.0f, 3.0f}));
+    }
+
+    // One frame: publishes the lists and draws them; returns the center texel.
+    [[nodiscard]] auto draw_frame() -> std::array<uint8_t, 4>
+    {
+        erhe::graphics::Device& graphics_device = device();
+        const bool reverse_depth = graphics_device.get_reverse_depth();
+        const erhe::math::Coordinate_conventions conventions = graphics_device.get_info().coordinate_conventions;
+        const std::shared_ptr<erhe::graphics::Texture> color_target = make_color_target(c_target_size, c_target_size, erhe::dataformat::Format::format_8_vec4_srgb);
+        const std::shared_ptr<erhe::graphics::Texture> depth_target = std::make_shared<erhe::graphics::Texture>(
+            graphics_device,
+            erhe::graphics::Texture_create_info{
+                .device      = graphics_device,
+                .usage_mask  = erhe::graphics::Image_usage_flag_bit_mask::depth_stencil_attachment,
+                .type        = erhe::graphics::Texture_type::texture_2d,
+                .pixelformat = erhe::dataformat::Format::format_d32_sfloat,
+                .width       = c_target_size,
+                .height      = c_target_size,
+                .debug_label = erhe::utility::Debug_label{"variant paths depth"}
+            }
+        );
+        erhe::graphics::Render_pass_descriptor descriptor{};
+        descriptor.color_attachments[0].texture       = color_target.get();
+        descriptor.color_attachments[0].clear_value   = std::array<double, 4>{1.0, 0.0, 1.0, 1.0};
+        descriptor.color_attachments[0].load_action   = erhe::graphics::Load_action::Clear;
+        descriptor.color_attachments[0].store_action  = erhe::graphics::Store_action::Store;
+        descriptor.color_attachments[0].usage_before  = erhe::graphics::Image_usage_flag_bit_mask::transfer_src;
+        descriptor.color_attachments[0].layout_before = erhe::graphics::Image_layout::transfer_src_optimal;
+        descriptor.color_attachments[0].usage_after   = erhe::graphics::Image_usage_flag_bit_mask::transfer_src;
+        descriptor.color_attachments[0].layout_after  = erhe::graphics::Image_layout::transfer_src_optimal;
+        descriptor.depth_attachment.texture           = depth_target.get();
+        descriptor.depth_attachment.clear_value[0]    = reverse_depth ? 0.0 : 1.0;
+        descriptor.depth_attachment.load_action       = erhe::graphics::Load_action::Clear;
+        descriptor.depth_attachment.store_action      = erhe::graphics::Store_action::Dont_care;
+        descriptor.depth_attachment.usage_before      = erhe::graphics::Image_usage_flag_bit_mask::depth_stencil_attachment;
+        descriptor.depth_attachment.layout_before     = erhe::graphics::Image_layout::undefined;
+        descriptor.depth_attachment.usage_after       = erhe::graphics::Image_usage_flag_bit_mask::depth_stencil_attachment;
+        descriptor.depth_attachment.layout_after      = erhe::graphics::Image_layout::depth_stencil_attachment_optimal;
+        descriptor.render_target_width                = c_target_size;
+        descriptor.render_target_height               = c_target_size;
+        descriptor.debug_label                        = erhe::utility::Debug_label{"variant paths draw list"};
+
+        const erhe::math::Viewport         viewport{0, 0, c_target_size, c_target_size};
+        const erhe::scene::Camera_snapshot camera_snapshot{*m_camera};
+        const Camera_view_input            view_input{.camera = &camera_snapshot, .viewport = viewport};
+        erhe::graphics::Base_render_pipeline* pipelines[] = { m_draw_pipeline.get() };
+        Material_set& material_set = m_draw_list_scene->get_material_set();
+
+        submit_and_wait(
+            [&](erhe::graphics::Command_buffer& command_buffer) {
+                const uint64_t frame_index = graphics_device.get_frame_index();
+                m_draw_list_scene->flush_pending();
+                m_draw_list_scene->publish(frame_index, graphics_device.get_number_of_frames_in_flight(), Cull_classification::cpu, Occlusion_culling::off, Pvs_culling::off, Lod_frame_settings{}, {});
+                material_set.update(command_buffer);
+                {
+                    erhe::graphics::Render_pass              render_pass{graphics_device, descriptor};
+                    erhe::graphics::Render_command_encoder   encoder = graphics_device.make_render_command_encoder(command_buffer);
+                    const erhe::graphics::Scoped_render_pass scoped{render_pass, command_buffer};
+                    encoder.set_viewport_rect(0, 0, c_target_size, c_target_size);
+                    encoder.set_scissor_rect (0, 0, c_target_size, c_target_size);
+                    const Draw_statistics statistics = m_draw_list_renderer->render(
+                        Draw_list_renderer::Render_parameters{
+                            .base = Base_render_parameters{
+                                .render_encoder  = encoder,
+                                .render_pass     = &render_pass,
+                                .viewport        = viewport,
+                                .views           = std::span<const Camera_view_input>{&view_input, 1},
+                                .material_source = &material_set,
+                                .reverse_depth   = reverse_depth,
+                                .depth_range     = conventions.native_depth_range,
+                                .conventions     = conventions,
+                                .debug_label     = "variant paths draw list"
+                            },
+                            .draw_list_scene       = *m_draw_list_scene,
+                            .base_render_pipelines = std::span<erhe::graphics::Base_render_pipeline*>{pipelines},
+                            .blending              = Draw_blending_selection::opaque_only
+                        }
+                    );
+                    EXPECT_EQ(statistics.entry_count, 1u);
+                }
+                m_cull_frame_registry->release_frame_records();
+            }
+        );
+        const std::vector<uint8_t> rgba = read_texture_rgba8(*color_target);
+        const std::size_t center = ((static_cast<std::size_t>(c_target_size / 2) * c_target_size) + (c_target_size / 2)) * 4;
+        return std::array<uint8_t, 4>{rgba[center], rgba[center + 1], rgba[center + 2], rgba[center + 3]};
+    }
+
+    // The frame boundary of the frame just drawn, numbered as the draws stamp.
+    void frame_boundary()
+    {
+        m_cache->frame_boundary(device().get_frame_index(), Shader_variant_pace::within_budget);
+    }
+
     Mesh_memory_config                                    m_mesh_memory_config{};
     Program_interface_config                              m_program_interface_config{};
     std::unique_ptr<Mesh_memory>                          m_mesh_memory;
@@ -124,6 +385,19 @@ protected:
     std::unique_ptr<erhe::graphics::Base_render_pipeline> m_pipeline;
     erhe::graphics::Render_pass_format                    m_format{};
     const erhe::primitive::Material                       m_material{std::string_view{"plain"}};
+
+    std::shared_ptr<erhe::graphics::Texture>              m_fallback_texture;
+    std::unique_ptr<erhe::graphics::Sampler>              m_fallback_sampler;
+    std::unique_ptr<Material_set>                         m_empty_material_set;
+    std::unique_ptr<Scene_pass_resources>                 m_pass_resources;
+    std::unique_ptr<Draw_list_renderer>                   m_draw_list_renderer;
+    std::unique_ptr<Cull_frame_registry>                  m_cull_frame_registry;
+    std::unique_ptr<Draw_list_scene>                      m_draw_list_scene;
+    std::unique_ptr<erhe::graphics::Base_render_pipeline> m_draw_pipeline;
+    std::shared_ptr<erhe::primitive::Material>            m_mesh_material;
+    std::unique_ptr<Test_scene_host>                      m_scene_host;
+    std::shared_ptr<erhe::scene::Mesh>                    m_mesh;
+    std::shared_ptr<erhe::scene::Camera>                  m_camera;
 };
 
 TEST_F(Shader_variant_paths, specialized_only_builds_before_use)
@@ -249,6 +523,79 @@ TEST_F(Shader_variant_paths, unheld_entry_of_need_none_returns_to_unbuilt)
     // A resolution by get() stamps the entry and queues it again.
     static_cast<void>(m_cache->get(make_key(), &vertex_input().vertex_format));
     EXPECT_EQ(m_cache->get_state(*variant), Shader_variant_state::queued);
+}
+
+// The draw list holds a stand-in, draws it, and switches to the specialized variant at the frame boundary that
+// publishes it; generic_only switches it back; destroying the scene releases its holder.
+TEST_F(Shader_variant_paths, draw_list_draws_across_a_switch)
+{
+    use_generic_then_specialized();
+    Recording_listener listener;
+    m_cache->add_listener(listener);
+    make_draw_list_scene();
+
+    const std::array<uint8_t, 4> stand_in_texel = draw_frame();
+    EXPECT_NE(stand_in_texel, c_clear_rgba8) << "the stand-in draws";
+    Draw_list_resolution_counts counts = m_draw_list_scene->get_resolution_counts();
+    EXPECT_EQ(counts.held,     1u);
+    EXPECT_EQ(counts.stand_in, 1u);
+
+    frame_boundary(); // starts the build
+    m_cache->wait_for_builds();
+    EXPECT_TRUE(listener.changes_seen.empty());
+    EXPECT_EQ(m_draw_list_scene->get_resolution_counts().stand_in, 1u) << "built, not yet published";
+    frame_boundary(); // publishes
+    ASSERT_EQ(listener.changes_seen.size(), 1u);
+    const Shader_variant_change change = listener.changes_seen.front();
+    EXPECT_FALSE(change.stand_in);
+    EXPECT_EQ(change.kind, Shader_variant_change_kind::switched);
+    counts = m_draw_list_scene->get_resolution_counts();
+    EXPECT_EQ(counts.held,     1u);
+    EXPECT_EQ(counts.stand_in, 0u);
+    EXPECT_EQ(change.variant->get_holder_count(), 1u);
+
+    // Part B: the generic shader equals its specialized variant, so the image is the same.
+    EXPECT_EQ(draw_frame(), stand_in_texel);
+    EXPECT_EQ(m_cache->get_counts().stand_in, 0u);
+
+    listener.changes_seen.clear();
+    m_cache->set_path(Shader_variant_path::generic_only);
+    frame_boundary();
+    ASSERT_EQ(listener.changes_seen.size(), 1u);
+    EXPECT_TRUE(listener.changes_seen.front().stand_in);
+    EXPECT_EQ(m_draw_list_scene->get_resolution_counts().stand_in, 1u);
+    EXPECT_EQ(draw_frame(), stand_in_texel);
+
+    m_draw_list_scene.reset();
+    EXPECT_EQ(change.variant->get_holder_count(), 0u) << "destruction releases the resolutions";
+    m_cache->remove_listener(listener);
+}
+
+// Going to specialized_only drops the resolutions of stand-ins with no built variant; the next draw resolves them
+// again, building the specialized variant synchronously.
+TEST_F(Shader_variant_paths, draw_list_resolves_again_on_specialized_only)
+{
+    m_cache->set_build_executor(*m_executor, 1);
+    m_cache->set_path(Shader_variant_path::generic_only);
+    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    make_draw_list_scene();
+
+    const std::array<uint8_t, 4> stand_in_texel = draw_frame();
+    EXPECT_NE(stand_in_texel, c_clear_rgba8);
+    EXPECT_EQ(m_draw_list_scene->get_resolution_counts().stand_in, 1u);
+
+    m_cache->set_path(Shader_variant_path::specialized_only);
+    frame_boundary();
+    Draw_list_resolution_counts counts = m_draw_list_scene->get_resolution_counts();
+    EXPECT_EQ(counts.held, 0u) << "the stand-in's resolution is dropped";
+
+    EXPECT_EQ(draw_frame(), stand_in_texel);
+    counts = m_draw_list_scene->get_resolution_counts();
+    EXPECT_EQ(counts.held,     1u);
+    EXPECT_EQ(counts.stand_in, 0u);
+    const Shader_variant_counts cache_counts = m_cache->get_counts();
+    EXPECT_EQ(cache_counts.published, 1u);
+    EXPECT_EQ(cache_counts.stand_in,  0u);
 }
 
 } // namespace erhe::scene_renderer::test

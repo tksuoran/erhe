@@ -1604,9 +1604,9 @@ a hit and G3 hold.
   per list creation) and its change `serial`. The same type is the prepare
   phase's working copy and a frame slot's published copy (section 9.3).
 - `Draw_list_resolutions` (R17): the resolved-stages cache of one list (per
-  view config for color, per sub-variant for shadow), owned by the render
-  phase, one per list index, reset when the list at that index has another
-  `identity` (after a rebuild).
+  view config for color, per sub-variant for shadow and PVS), owned by the
+  render phase, one per list index, released and reset when the list at that
+  index has another `identity` (after a rebuild); "Shader resolutions" below.
 - `Draw_list_object` (R10 / R11): the create-info-level inputs kept verbatim for
   rebuild (R1a), the (draw list, entry) locations of its entries, the last
   mirrored flag word, the sampled `negative_determinant`, and its
@@ -1896,6 +1896,42 @@ Rules:
 This satisfies R17 / R20 / R22: resolution is off the per-frame draw hot path;
 inside `draw()` it happens only at a list's first draw and after a
 configuration change.
+
+### Shader resolutions
+
+Each color, shadow and PVS resolution of `Draw_list_resolutions` holds the
+`Shader_variant_resolution` (`stages`, `variant`, `stand_in`) that
+`Shader_variant_cache::acquire()` returned for its key, so the cache counts
+the list as a holder of that entry (doc/erhe/shader_variants.md "Resolution
+paths"). Every site that drops a resolution gives the holder back with
+`release()`: `get_resolutions()` when the list at an index has another
+identity (color, shadow and PVS), `set_color_environment()` on an
+environment change (color), a cost-counting resolution replaced after an
+overdraw weight change, and the destructor (all).
+
+`Draw_list_scene` is an `IShader_variant_listener`, registered by its
+constructor and removed first by its destructor. At the frame boundary
+(main thread, no render phase running) `on_variants_changed()` sorts the
+change pointers into a member scratch vector and, for every held resolution
+whose `variant` has a change, re-resolves that key alone:
+
+- `switched`: `stages` and `stand_in` take the change's values - the
+  specialized variant when it published, the generic shader when the path
+  went to `generic_only`.
+- `dropped` (the path went to `specialized_only` and the entry has no built
+  variant): the resolution is released and emptied (a color one leaves the
+  vector), so the next draw acquires it again and the cache builds the
+  specialized variant synchronously, as for any first resolution on that path.
+
+A draw whose resolution is a stand-in calls `note_drawn(variant,
+frame_index)` with the draw's frame index, the draw stamp that gives the
+entry the `visible` need; a resolution that is not a stand-in costs the test
+of its flag. On `specialized_only` every resolution is a published variant,
+so the draws and the listener do what they did before the paths existed.
+
+`get_resolution_counts()` returns how many resolutions hold an entry and how
+many of them draw a stand-in; it reads the render phase's state, so it is
+called where no render phase runs.
 
 ### 9.4 Editor routing
 

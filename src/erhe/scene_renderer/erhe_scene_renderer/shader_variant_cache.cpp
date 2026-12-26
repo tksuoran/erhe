@@ -506,6 +506,16 @@ void Shader_variant_cache::apply_path_locked(std::unique_lock<std::mutex>& lock,
             }
             m_queue.clear();
             wait_for_builds_locked(lock);
+            // Built entries publish below; holders of the other stand-ins resolve them again.
+            for (auto& [key, variant] : m_variants) {
+                if (
+                    (variant->generic != nullptr) &&
+                    (variant->state != Shader_variant_state::published) &&
+                    (variant->state != Shader_variant_state::built)
+                ) {
+                    m_changes.push_back(Shader_variant_change{.variant = variant.get(), .kind = Shader_variant_change_kind::dropped});
+                }
+            }
             break;
         }
         default: {

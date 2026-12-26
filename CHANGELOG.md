@@ -84,11 +84,14 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe_scene_renderer`: the shader axis table (`Shader_axis_class`, `Shader_axis_table`, `c_shader_axis_table`, `make_shader_axis_table()`), `make_generic_key()`, `pack_primitive_axes()` / `pack_environment_axes()` and their `unpack_*` inverses (`erhe_scene_renderer/shader_key.hpp`); the bool axis `Shader_bool::GENERIC`.
 - `erhe_scene_renderer`: `Shader_variant_cache` resolves on three paths (`Shader_variant_path`, `set_path()`, `get_path()`): `specialized_only` (the default), `generic_then_specialized` and `generic_only`; `acquire()` / `release()`, `request()` and `note_drawn()` beside `get()`; `frame_boundary()` publishes built variants and starts background builds on the executor of `set_build_executor()` (`set_switch_limit()`, `set_pace_rule()`, `Shader_variant_pace`); `stop_builds()`, `wait_for_builds()`; `IShader_variant_listener` with `add_listener()` / `remove_listener()`; `get_counts()` (`Shader_variant_counts`) and `get_state()` (`Shader_variant_state`).
+- `erhe_scene_renderer`: `Shader_variant_change::kind` (`Shader_variant_change_kind`: `switched`, or `dropped` when going to `specialized_only` leaves an entry without a draw shader); `Shader_variant_resolution`, `Shader_variant_change` and `IShader_variant_listener` are declared in `erhe_scene_renderer/shader_variant_resolution.hpp`.
+- `erhe_scene_renderer`: `Draw_list_scene::get_resolution_counts()` (`Draw_list_resolution_counts`) and `on_variants_changed()`: the scene is an `IShader_variant_listener` of its `Shader_variant_cache`.
 
 ### Changed
 
 - `erhe_scene_renderer`: the `ERHE_SHADER_BOOL` / `ERHE_SHADER_INT` entries are `X(NAME, CLASS)` / `X(NAME, CLASS, VALUE_COUNT)`, and `Shader_key::get_defines()` also emits the `ERHE_HAS_` / `ERHE_IS_` / `ERHE_VALUE_` forms of every axis.
 - `erhe_scene_renderer`: the constructors of `Gpu_cull_classifier`, `Overdraw_counter` and `Light_cluster_gpu_binner` take an `erhe::task::Parallel_batch&`; their programs and compute pipelines build in it, and the object is usable after the batch's run. `erhe_scene_renderer` links `erhe::task` publicly.
+- `erhe_scene_renderer`: `Draw_list_color_resolution::resolution` and the `shadow` / `pvs` slots of `Draw_list_resolutions` hold a `Shader_variant_resolution` acquired from the cache in place of a stages pointer.
 - `erhe_scene_renderer`: `Shader_variant_cache` is an `erhe::graphics::IRender_pipeline_observer`, and its miss line reads `Shader_variant_cache miss: compiling new specialized variant` or `... new generic variant`.
 
 ### Changed

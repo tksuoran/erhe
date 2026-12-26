@@ -869,6 +869,14 @@ bucket and binds the resolved `Shader_stages` for the draw.
   variant bits (depth-only, distance, cube) into every prepared key, which
   does not change the partition.
 
+The bucket path, the shadow renderer's bucket path and the ID renderer
+resolve with `get()` at every draw and keep no stages across frames, so on
+a generic path each draw stamps its entry and binds what is published at
+that call. `Draw_list_scene` resolves once per list and configuration and
+caches the result: it holds each resolution with `acquire()`, gives it back
+with `release()` where it drops it, and follows switches as a listener
+(doc/erhe/draw_list_renderer.md "Shader resolutions").
+
 ## Adoption status
 
 The variant cache covers every lit / debug path the editor ships.
@@ -987,7 +995,13 @@ The entry points, each callable from any thread:
 - `request(key, vertex_format, need)`: the need walk; resolves as `get()`
   without the draw stamp and tags the entry `scene` or `library`.
 - `note_drawn(variant, frame_index)`: a draw of a cached stand-in in the
-  render phase; a store into the entry, without the lock.
+  render phase; a store into the entry, without the lock. Its `frame_index`
+  and the one `frame_boundary()` is given count the same frames (the device
+  frame index the draws use).
+
+`Shader_variant_resolution`, `Shader_variant_change` and
+`IShader_variant_listener` are in `shader_variant_resolution.hpp`, which
+names no device type, so `draw_list.hpp` holds resolutions by value.
 
 `frame_boundary(frame_index, pace)` runs on the main thread where no thread
 resolves or draws. With no pending path, nothing built, nothing queued and
@@ -1000,7 +1014,10 @@ first and then in queueing order; chooses the start list and starts builds
 building and (on `generic_then_specialized`) built counts reach 0 after
 work was queued. After the mutex is released it calls each
 `IShader_variant_listener` (`add_listener()` / `remove_listener()`) with
-one `Shader_variant_change` per entry whose draw shader changed.
+one `Shader_variant_change` per entry whose draw shader changed. Its `kind`
+is `switched` (`stages` and `stand_in` name the draw shader now) or
+`dropped` (the entry has no draw shader until its next resolution: a holder
+releases it and resolves the key again).
 
 Applying a path:
 
@@ -1010,8 +1027,9 @@ Applying a path:
 - `generic_then_specialized`: kept `built` entries publish by the switch
   limit, and `unbuilt` entries that have need are queued.
 - `specialized_only`: the queue empties, the running builds are awaited and
-  every `built` entry publishes. A remaining stand-in builds its
-  specialized variant synchronously at its next resolution.
+  every `built` entry publishes. Every other entry of a generic key that is
+  not published gets a `dropped` change; it builds its specialized variant
+  synchronously at its next resolution.
 
 `get_counts()` returns `queued`, `building`, `built`, `published`,
 `failed`, the generic shader count and the count of entries drawing a

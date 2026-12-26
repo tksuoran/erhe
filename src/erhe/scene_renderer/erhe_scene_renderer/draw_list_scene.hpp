@@ -13,6 +13,7 @@
 #include "erhe_scene_renderer/pvs_page_streamer.hpp"
 #include "erhe_scene_renderer/pvs_residency.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
+#include "erhe_scene_renderer/shader_variant_resolution.hpp"
 
 #include "erhe_graphics/indirect_count_draws.hpp"
 #include "erhe_item/item.hpp"
@@ -709,11 +710,18 @@ public:
 // in place with zero entries and is reused when a matching primitive
 // registers again); draw skips them. This keeps unregister O(entries of the
 // object) and draw list indices stable (R11, P2).
-class Draw_list_scene
+class Draw_list_resolution_counts
+{
+public:
+    std::size_t held    {0}; // resolutions holding a cache entry
+    std::size_t stand_in{0}; // of them, drawing their generic shader
+};
+
+class Draw_list_scene final : public IShader_variant_listener
 {
 public:
     explicit Draw_list_scene(const Draw_list_scene_create_info& create_info);
-    ~Draw_list_scene() noexcept;
+    ~Draw_list_scene() noexcept override;
 
     Draw_list_scene(const Draw_list_scene&)            = delete;
     Draw_list_scene& operator=(const Draw_list_scene&) = delete;
@@ -1305,6 +1313,11 @@ public:
     // re-resolves every color list) and how many lazy resolutions happened.
     [[nodiscard]] auto get_color_environment_change_count() const -> std::size_t;
     [[nodiscard]] auto get_lazy_resolution_count         () const -> std::size_t;
+    // Where no render phase runs (the render phase owns the resolutions).
+    [[nodiscard]] auto get_resolution_counts             () const -> Draw_list_resolution_counts;
+
+    // Implements IShader_variant_listener; main thread at the frame boundary, where no render phase runs.
+    void on_variants_changed(std::span<const Shader_variant_change> changes) override;
     [[nodiscard]] auto get_material_change_count         () const -> std::size_t { return m_material_change_count; }
     // Record maintenance counters: objects whose records were rewritten by
     // the transform hook / refresh hook / joint slot sync (publish).
@@ -1426,9 +1439,14 @@ private:
     // list at that index is a different list (identity) than last time.
     [[nodiscard]] auto get_resolutions(std::size_t draw_list_index, const Draw_list& draw_list) -> Draw_list_resolutions&;
     void resolve_color_list   (Draw_list_resolutions& resolutions, const Draw_list& draw_list); // all enumerated view configs
-    auto resolve_color_stages (Draw_list_resolutions& resolutions, const Draw_list& draw_list, uint16_t multiview_count, Overdraw_count overdraw, Shader_debug shader_debug, Color_sub_variant sub_variant) -> const erhe::graphics::Reloadable_shader_stages*;
-    auto resolve_shadow_stages(Draw_list_resolutions& resolutions, const Draw_list& draw_list, Shadow_sub_variant sub_variant) -> const erhe::graphics::Reloadable_shader_stages*;
-    auto resolve_pvs_stages   (Draw_list_resolutions& resolutions, const Draw_list& draw_list, Pvs_sub_variant sub_variant) -> const erhe::graphics::Reloadable_shader_stages*;
+    auto resolve_color_stages (Draw_list_resolutions& resolutions, const Draw_list& draw_list, uint16_t multiview_count, Overdraw_count overdraw, Shader_debug shader_debug, Color_sub_variant sub_variant) -> Shader_variant_resolution;
+    auto resolve_shadow_stages(Draw_list_resolutions& resolutions, const Draw_list& draw_list, Shadow_sub_variant sub_variant) -> Shader_variant_resolution;
+    auto resolve_pvs_stages   (Draw_list_resolutions& resolutions, const Draw_list& draw_list, Pvs_sub_variant sub_variant) -> Shader_variant_resolution;
+    // A draw of a stand-in stamps its entry (doc/erhe/shader_variants.md "Build queue").
+    void note_drawn           (const Shader_variant_resolution& resolution, uint64_t frame_index);
+    void release_resolution   (Shader_variant_resolution& resolution);
+    void release_color        (Draw_list_resolutions& resolutions);
+    void release_resolutions  (Draw_list_resolutions& resolutions);
     void set_color_environment(const Color_pass_environment& environment);
     // Where a pass's draw commands come from (draw_list_chunks()).
     enum class Draw_command_source : uint8_t
@@ -1876,6 +1894,7 @@ private:
     // Render phase (render thread) state: the resolution cache, one per list
     // index, and the color environment it was resolved against.
     std::vector<Draw_list_resolutions>                               m_resolutions;
+    std::vector<const Shader_variant_change*>                        m_variant_changes; // on_variants_changed() scratch, by variant
     Shader_key                                                       m_color_environment_key{};
     bool                                                             m_color_environment_set{false};
 

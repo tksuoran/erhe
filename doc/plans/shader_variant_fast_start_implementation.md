@@ -58,10 +58,6 @@ generic shader equals its specialized variant and the image checks pass
 by construction. The editor's default path stays `specialized_only` until
 step 19.
 
-9. **Draw paths.** D8.6, D9.3, D10.1: `Draw_list_scene` resolutions,
-   release sites, listener, draw stamps; the bucket path, the shadow and
-   ID renderers checked against D8.4. Verify: the `Shader_variant_paths`
-   case that draws a draw list across a switch. Model: opus.
 10. **Hot reload.** D14. Verify: `Shader_variant_paths.stale_*` (a watch
     callback discards a build in flight and re-queues a published entry;
     the retired object stays allocated). Model: opus.
@@ -78,7 +74,13 @@ per-frame paths (D8.7), lifetime of uses and retired objects.
     the settings, its UI row and `set_graphics_settings`; the bench
     script's `--path`. Verify: a headless run on each path reaches frame
     12 and, on `generic_then_specialized`, logs the drain line with
-    `failed` 0; `get_async_status` shows the owner. Model: opus.
+    `failed` 0; `get_async_status` shows the owner. Model: opus. Notes from step 9: `frame_boundary()` takes the device frame index
+    (`device.get_frame_index()`, which draw stamps use) and runs where no
+    render phase runs; the prewarm-style `get()` calls of the forward
+    renderer warmup and of `Shadow_renderer::prewarm_pipelines` become
+    `request()` in the need walk, since `get()` stamps entries as drawn;
+    the editor check also runs once with `use_draw_list_renderer` on in
+    the scratch config, so the draw-list path is exercised.
 12. **Observation.** D19.2, D19.4, `get_shader_variants`, the window
     columns. Verify: `mcp_server_tests
     --gtest_filter=*Shader_variants*` (D22.4). Model: sonnet.

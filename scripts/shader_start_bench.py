@@ -3,7 +3,7 @@
 (doc/plans/shader_variant_fast_start_design.md D21.1, D21.3).
 
     python3 scripts/shader_start_bench.py --editor <tree>/bin/editor [--runs 5] [--case both|cold|warm]
-        [--scene <file>] [--edit] [--vk-driver-files <icd.json>] [--vk-layers-disable <filter>]
+        [--scene <file>] [--edit] [--validation] [--vk-driver-files <icd.json>] [--vk-layers-disable <filter>]
     python3 scripts/shader_start_bench.py --editor <tree>/bin/editor --key-census [--scene <file>]
 
 The editor runs --headless from logs/shader_start_bench/work/ (its own config/ copy, logs/, spirv_cache/
@@ -22,6 +22,8 @@ shows it busy and its drain, DRAIN_IGNORED_OWNERS included), the "Startup builds
 over the ticks up to the drain and over --rest-frames ticks at rest, which start once every owner is idle,
 the GPU timers over those ticks and, with --edit, main_ms / render_ms over --edit-frames ticks after a
 material edit, a graphics preset change and a shader file edit (--edit turns the shader monitor on for the run).
+--validation sets vulkan_validation_layers in the run's config/ copy (the layer must be installed and found by
+the loader); its messages land in the editor log, and its cost is in every time measured.
 Writes one JSON and the editor log per run to logs/shader_start_bench/ and prints one table line per case
 (median and min-max over the runs).
 
@@ -150,6 +152,8 @@ def edit_json(relative_path, edit):
 def configure(args, *, trace_keys):
     if args.edit:
         edit_json(os.path.join("config", "editor", "erhe_graphics.json"), lambda d: d.update(shader_monitor_enabled=True))
+    if args.validation:
+        edit_json(os.path.join("config", "editor", "erhe_graphics.json"), lambda d: d["vulkan"].update(vulkan_validation_layers=True))
     if trace_keys:
         edit_json(os.path.join("config", "editor", "logging.json"), lambda d: d["loggers"].update({TRACE_LOGGER: "trace"}))
     if args.scene:
@@ -624,6 +628,7 @@ def main():
     parser.add_argument("--key-census", action="store_true", help="print the shader key census of one cold run")
     parser.add_argument("--rest-frames", type=int, default=300, help="frames at rest after the drain")
     parser.add_argument("--edit-frames", type=int, default=60, help="frames measured after each edit")
+    parser.add_argument("--validation", action="store_true", help="enable the Vulkan validation layer in the run's config")
     parser.add_argument("--vk-driver-files", default=None, help="VK_DRIVER_FILES of the editor")
     parser.add_argument("--vk-layers-disable", default=None, help="VK_LOADER_LAYERS_DISABLE of the editor")
     parser.add_argument("--timeout", type=float, default=900.0, help="seconds to wait for startup and for the drain")

@@ -3,6 +3,7 @@
 #include "erhe_scene_renderer/shadow_caster_class.hpp"
 #include "erhe_scene_renderer/draw_list_entry.hpp"
 #include "erhe_scene_renderer/draw_list_key.hpp"
+#include "erhe_scene_renderer/shader_variant_resolution.hpp"
 
 #include "erhe_item/item_flags.hpp"
 #include "erhe_math/aabb.hpp"
@@ -13,10 +14,6 @@
 #include <optional>
 #include <span>
 #include <vector>
-
-namespace erhe::graphics {
-    class Reloadable_shader_stages;
-}
 
 namespace erhe::scene_renderer {
 
@@ -342,16 +339,18 @@ public:
     Shader_debug                                    shader_debug   {Shader_debug::none};
     Color_sub_variant                               sub_variant    {Color_sub_variant::standard};
     uint64_t                                        weight_serial  {0}; // Overdraw_count::cost: Shader_variant_cache::get_overdraw_weight_serial()
-    const erhe::graphics::Reloadable_shader_stages* stages         {nullptr};
+    Shader_variant_resolution                       resolution     {}; // acquired; released where the resolution is dropped
 };
 
 // Resolved shader stages of one draw list (R17): color per view
 // configuration (invalidated wholesale by an environment configuration
-// change, R18), shadow per sub-variant (never invalidated - the shadow key
-// has no environment), and for a color list the PVS bake's sub-variants
-// (never invalidated either: the PVS key has no environment). Owned by the render phase (Draw_list_scene keeps one
-// per list index, render thread only) and filled lazily on the first draw of
-// each (view configuration, sub-variant).
+// change, R18), shadow per sub-variant and for a color list the PVS bake's
+// sub-variants (neither has environment axes). Each holds the
+// Shader_variant_cache::acquire() result of its key. Owned by the render
+// phase (Draw_list_scene keeps one per list index) and filled lazily on the
+// first draw of each (view configuration, sub-variant); the variant listener
+// updates them where no render phase runs (doc/erhe/draw_list_renderer.md
+// "Shader resolutions").
 class Draw_list_resolutions
 {
 public:
@@ -359,14 +358,15 @@ public:
     // identity at the same list index (after a rebuild) clears them.
     uint64_t                                          identity{0};
     std::vector<Draw_list_color_resolution>           color;
+    // A slot is resolved when its variant is not null.
     std::array<
-        const erhe::graphics::Reloadable_shader_stages*,
+        Shader_variant_resolution,
         static_cast<std::size_t>(Shadow_sub_variant::count)
     >                                                 shadow{};
     std::array<
-        const erhe::graphics::Reloadable_shader_stages*,
+        Shader_variant_resolution,
         static_cast<std::size_t>(Pvs_sub_variant::count)
-    >                                                 pvs{nullptr, nullptr};
+    >                                                 pvs{};
     // Set when a resolution attempt failed (no variant); avoids re-logging
     // and re-trying every frame.
     bool                                              color_failed {false};
