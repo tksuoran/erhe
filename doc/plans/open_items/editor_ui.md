@@ -9,6 +9,14 @@ physics: `doc/editor/physics.md`.
 
 ## Needs another platform or hardware
 
+- Found while the editor manual was written (2026-12-26, played with mouse and keys in a headless editor):
+  - Space hides the hotbar and a second Space does not show it (`Hotbar::m_mesh_visible` is never written).
+  - Closing a scene with unsaved changes asks nothing. A renamed scene keeps its old file name, and there is no Save As.
+  - Add Default Scene is two undo steps; after one undo, adding again makes a second floor.
+  - Ctrl+D leaves the original selected on top of the copy; Ctrl+V pastes below the last selected item even after Escape.
+  - Box3D (not the releases, which use Jolt): a solid with too many hull points (octahedron after two Catmull-Clark) gets
+    no hull ("b3CreateHull failed") and hangs in the air.
+  - No command brings back the default window layout. Input Bindings: Reset All does not ask, commands have internal names.
 - UI Font Size as a zoom (`doc/erhe/imgui.md` "UI scale"), what keeps its pixels: the navigation gizmo and the zoom / pan
   buttons of the viewport, Hotbar Icon Size, table columns that are not resizable (Log, Light Mixer, geometry sheet), pixel
   widths in about 25 editor files (most in `lightmap_window`, `debug_visualizations`, `texture_graph_widgets`, `paint_tool`):
