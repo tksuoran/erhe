@@ -13,6 +13,7 @@ import org.libsdl.app.SDLSurface;
 public class HextilesSurface extends SDLSurface {
     protected HextilesSurface(Context context) {
         super(context);
+        setDefaultFocusHighlightEnabled(false); // a key press would frame the whole screen
     }
 
     @Override

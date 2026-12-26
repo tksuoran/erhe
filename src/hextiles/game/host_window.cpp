@@ -829,7 +829,7 @@ void Host_window::page_footer_imgui(const Dp_rectangle& footer)
         ImGui::TextColored(bad_color, "%s", c_str(m_host_result));
     } else if (is_open && is_continued() && (open_count > 0)) {
         ImGui::TextColored(waiting_color, "Waiting for %d player%s", open_count, (open_count == 1) ? "" : "s");
-    } else if (is_open && (m_layout_result != Setup_result::ok)) {
+    } else if (is_open && !is_continued() && (m_layout_result != Setup_result::ok)) { // a game that goes on has its map
         ImGui::TextColored(bad_color, "%s", c_str(m_layout_result));
     }
     ImGui::PopTextWrapPos();
