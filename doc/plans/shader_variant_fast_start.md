@@ -280,6 +280,8 @@ compiles synchronously on the frame that needs it and stalls that frame.
   shader object creation, pipeline creation and the rest of init, per S1
   backend; the breakdown is recorded here and repeated after each change
   this work makes (M4).
+- R30. The first R22 breakdown sets a numeric cold start target per S1
+  backend, recorded here; the work is done when R21 meets it.
 - R23. The startup builds (R1) run in parallel on the foreground executor
   during init: both S1 backends create shader objects and pipelines
   concurrently, on Metal 4 outside the mutex of `Pipeline_state_cache`.
