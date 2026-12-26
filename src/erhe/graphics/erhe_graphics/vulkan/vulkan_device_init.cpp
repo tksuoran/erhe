@@ -67,12 +67,6 @@ void use_extension_commands_as_core()
     vkResetQueryPool           = vkResetQueryPoolEXT;
 }
 
-#if defined(ERHE_OS_ANDROID)
-constexpr Vertex_feature_policy c_vertex_feature_policy = Vertex_feature_policy::warn;
-#else
-constexpr Vertex_feature_policy c_vertex_feature_policy = Vertex_feature_policy::require;
-#endif
-
 [[nodiscard]] auto get_vendor(const uint32_t vendor_id) -> Vendor
 {
     switch (vendor_id) {
@@ -272,7 +266,7 @@ void Device_impl::refuse(std::unique_ptr<Surface_impl> surface_impl, std::vector
     Device_refused refused{std::move(reasons)};
     if (m_context_window != nullptr) {
         // A new driver does not help against a setting of the user.
-        const bool is_by_setting = !m_version_settings.errors.empty() || !m_version_settings.disabled.is_empty();
+        const bool is_by_setting = !m_version_settings.errors.empty();
         erhe::window::show_start_failure(
             m_context_window->get_window_configuration(),
             fmt::format("- {}", fmt::join(refused.get_reasons(), "\n- ")),
@@ -893,7 +887,7 @@ Device_impl::Device_impl(
     if (m_vulkan_api_version < vulkan_version_1_1) {
         refuse(
             std::move(surface_impl),
-            check_vulkan_requirements(Vulkan_device_support{ .api_version = m_vulkan_api_version }, m_version_settings.disabled, c_vertex_feature_policy).missing
+            check_vulkan_requirements(Vulkan_device_support{ .api_version = m_vulkan_api_version })
         );
     }
     const bool is_vulkan_1_2 = (m_vulkan_api_version >= vulkan_version_1_2);
@@ -1660,15 +1654,11 @@ Device_impl::Device_impl(
             .descriptor_binding_partially_bound          = (di.descriptorBindingPartiallyBound == VK_TRUE),
             .descriptor_binding_variable_count           = (di.descriptorBindingVariableDescriptorCount == VK_TRUE),
             .sampled_image_update_after_bind             = (di.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE),
-            .push_descriptor                             = m_device_extensions.m_VK_KHR_push_descriptor,
-            .vertex_pipeline_stores_and_atomics          = (qf.vertexPipelineStoresAndAtomics == VK_TRUE)
+            .push_descriptor                             = m_device_extensions.m_VK_KHR_push_descriptor
         };
-        const Vulkan_requirements_result requirements = check_vulkan_requirements(support, m_version_settings.disabled, c_vertex_feature_policy);
-        for (const std::string& warning : requirements.warnings) {
-            log_startup->warn("Vulkan: {}", warning);
-        }
-        if (!requirements.missing.empty()) {
-            refuse(std::move(surface_impl), requirements.missing);
+        std::vector<std::string> missing = check_vulkan_requirements(support);
+        if (!missing.empty()) {
+            refuse(std::move(surface_impl), std::move(missing));
         }
         m_info.texture_heap_path = choose_texture_heap_path(support);
         if (!support.synchronization2) {

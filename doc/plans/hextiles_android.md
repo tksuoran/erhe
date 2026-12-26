@@ -510,8 +510,7 @@ synchronization2", "Without push descriptors"), T1 - T5
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
 them out of the build would need `Map_editor` split first, since `Host_window` takes the
 host's map from it. Hextiles draws nothing with `Text_renderer` (only `Map_editor::render()`
-prints, and nothing calls it), so K6 matters for ImGui. On Android a
-device without `shaderClipDistance` or `vertexPipelineStoresAndAtomics` starts with a warning.
+prints, and nothing calls it), so K6 matters for ImGui.
 
 Lane P: package (the first device contact, so first)
 
@@ -543,7 +542,7 @@ Lane E: ES 3.2 (with D2 = both; else after the first version)
 | E3 | The backend's ES branches (G2 "ES" rows 3 - 9), `ERHE_GL_DISABLE` | `gl_device.cpp`, `gl_render_command_encoder.cpp`, `gl_texture_heap.cpp`, `shader_stages_create_info.cpp` | hextiles shows the menu and a map on Mesa ES 3.2, the debug callback silent | E2, K5 |
 | E4 | Headless on a hidden window; `verify` on ES | `sdl_window.cpp:718-722`, `gl_device.cpp:836` | `verify --only-zoom --only-tileset --only-game` on Mesa ES 3.2, with and without the optional extensions | E3 |
 | E5 | Android: ES build of the package, surface and context loss | `android-hextiles/`, `gl_device.cpp:1465`, `hextiles.cpp:693-714` | on the tablet: a game against a bot; Home and back ten times | E4, P4 |
-| E6 | Two libraries, the choice in the activity, the fallback, the setting | `ErheActivity.java` (through the SDL fork), `android-hextiles/` | on the tablet: each forced API starts; a refusal injected with `ERHE_VULKAN_DISABLE` ends in ES with the reason shown | E5, D3 |
+| E6 | Two libraries, the choice in the activity, the fallback, the setting | `ErheActivity.java` (through the SDL fork), `android-hextiles/` | on the tablet: each forced API starts; a refusal injected with a name that `ERHE_VULKAN_DISABLE` does not have (no feature of the list refuses a device) ends in ES with the reason shown | E5, D3 |
 
 Lane U: interface (after D1; the list is cut again by the chosen alternative)
 

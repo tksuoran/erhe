@@ -74,14 +74,20 @@ public:
     std::vector<unsigned int> spirv;
 };
 
+// Which interface blocks a stage declares (doc/erhe/graphics.md "Storage blocks in vertex shaders")
+enum class Interface_block_selection : unsigned int {
+    all                             = 0, // fragment and compute shaders
+    without_writable_storage_blocks = 1  // the other stages
+};
+
 class Shader_stages_create_info
 {
 public:
     // Adds #version, #extensions, #defines, fragment outputs, uniform blocks, samplers,
     // and source (possibly read from file).
     // struct_and_block_source is struct_and_block_source() of this create
-    // info, for a caller that builds several stages from it: the text is the
-    // same for every stage. nullptr: generated here.
+    // info, for a caller that builds several stages from it: the text of the
+    // stages that declare all blocks. nullptr: generated here.
     [[nodiscard]] auto final_source(
         Device&                             graphics_device,
         const Shader_stage&                 shader,
@@ -91,7 +97,7 @@ public:
     ) const -> std::string;
 
     // struct_types_source() followed by interface_blocks_source().
-    [[nodiscard]] auto struct_and_block_source() const -> std::string;
+    [[nodiscard]] auto struct_and_block_source(Interface_block_selection selection = Interface_block_selection::all) const -> std::string;
 
     [[nodiscard]] auto attributes_source       () const -> std::string;
     [[nodiscard]] auto attribute_defines_source() const -> std::string;
@@ -102,7 +108,7 @@ public:
     [[nodiscard]] auto get_variant_defines     () const -> std::vector<std::pair<std::string, std::string>>;
     [[nodiscard]] auto fragment_outputs_source () const -> std::string;
     [[nodiscard]] auto struct_types_source     () const -> std::string;
-    [[nodiscard]] auto interface_blocks_source () const -> std::string;
+    [[nodiscard]] auto interface_blocks_source (Interface_block_selection selection = Interface_block_selection::all) const -> std::string;
     [[nodiscard]] auto interface_source        () const -> std::string;
 
     void add_interface_block(const Shader_resource* uniform_block);

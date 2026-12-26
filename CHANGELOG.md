@@ -41,6 +41,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::imgui`: a device without `shaderClipDistance` works: `Imgui_renderer` clips with scissors there, also on a turned surface
   (`doc/erhe/imgui.md` "Clipping"). The Vulkan device no longer needs the feature.
+- `erhe::graphics`: a Vulkan device without `vertexPipelineStoresAndAtomics` works. A vertex shader sees only the storage blocks that
+  are created with `Block_create_info::readonly`, so one that uses another no longer compiles; `Interface_block_selection`,
+  `Shader_resource::is_writable_storage_block()` (`doc/erhe/graphics.md` "Storage blocks in vertex shaders").
 
 ### Changed
 

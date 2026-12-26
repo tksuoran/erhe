@@ -15,8 +15,8 @@ What those units do not have stays here: `imageCubeArray`, `demote`, the editor'
 (step 7), non-uniform indices ("Open") and the paging. Built: the version choice, the feature
 queries and the refusal of a device (K1, `doc/erhe/vulkan_backend.md` "Version and
 requirements"), the heap path with its selection (K2), barriers and submits without
-`synchronization2` (K3), descriptor sets without push descriptors (K4), and clipping
-without clip distances (K5).
+`synchronization2` (K3), descriptor sets without push descriptors (K4), clipping
+without clip distances (K5), and vertex shaders without writable storage blocks (K6).
 
 ## Goals
 
@@ -49,10 +49,8 @@ without clip distances (K5).
   `shaderClipDistance`, `vertexPipelineStoresAndAtomics`,
   `multiDrawIndirect`, `drawIndirectCount`; `fragmentStoresAndAtomics`
   true.
-- **What the Vulkan device is refused for**
-  (`doc/erhe/vulkan_backend.md` "Required features"):
-  `vertexPipelineStoresAndAtomics`, on desktop alone (a warning on Android, where Mali-G715
-  lacks it too).
+- **What the Vulkan device is refused for** (`doc/erhe/vulkan_backend.md`
+  "Required features"): nothing that Mali-G52 lacks.
 - **What already has a fallback**: multi-draw indirect (a
   per-draw loop with the draw id in a push constant), draw indirect count
   (`Device_info::use_draw_indirect_count` false keeps the CPU command path),
@@ -99,10 +97,7 @@ Each is its own commit, smallest first:
 - **Push descriptors** (built): `doc/erhe/vulkan_backend.md` "Without push descriptors".
 - **`synchronization2`** (built): `doc/erhe/vulkan_backend.md` "Without synchronization2".
 - **`shaderClipDistance`** (built): `doc/erhe/imgui.md` "Clipping".
-- **`vertexPipelineStoresAndAtomics`**: find the vertex-stage buffer
-  stores (an audit of `res/shaders/*.vert` and the generated preambles);
-  each either moves to a compute or fragment stage or is gated off. The
-  requirement row goes once no vertex stage stores.
+- **`vertexPipelineStoresAndAtomics`** (built): `doc/erhe/graphics.md` "Storage blocks in vertex shaders".
 - **`imageCubeArray`** and **`shaderDemoteToHelperInvocation`**: query and
   gate as the other `ERHE_HAS_*` features are (`shader_stages_create_info.cpp`):
   the cube array sampler declarations compile only when the feature is on,
@@ -125,7 +120,7 @@ list renderer and `Material_set`, so they are a separate plan.
 3. **API version and feature queries**: built. The checks without a device are
    `ERHE_VULKAN_MAX_API_VERSION=1.1` and `ERHE_VULKAN_DISABLE=floor`.
 4. **`synchronization2` lowering**: built.
-5. **Vertex stores, cube array, demote** (clip distance is built). Verify each under
+5. **Cube array, demote** (clip distance and vertex stores are built). Verify each under
    the profiles layer with the feature off.
 6. **Editor on the sampler array**: the editor under
    `ERHE_VULKAN_DISABLE=descriptorIndexing` with the validation layer. A set of the

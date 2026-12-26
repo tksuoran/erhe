@@ -197,6 +197,8 @@ public:
     [[nodiscard]] auto get_type_string       () const -> std::string;
     [[nodiscard]] auto get_layout_string     (uint32_t sampler_binding_offset = 0) const -> std::string;
 
+    [[nodiscard]] auto is_writable_storage_block() const -> bool; // created without readonly
+
     [[nodiscard]] auto get_source(int indent_level = 0, uint32_t sampler_binding_offset = 0) const -> std::string;
 
     static constexpr const std::size_t unsized_array = 0;

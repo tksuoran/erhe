@@ -12,11 +12,9 @@
 namespace {
 
 using erhe::graphics::Texture_heap_path;
-using erhe::graphics::Vertex_feature_policy;
 using erhe::graphics::Vulkan_device_support;
 using erhe::graphics::Vulkan_optional_feature;
 using erhe::graphics::Vulkan_optional_feature_set;
-using erhe::graphics::Vulkan_requirements_result;
 using erhe::graphics::Vulkan_sampler_array_budget;
 using erhe::graphics::Vulkan_sampler_limits;
 using erhe::graphics::Vulkan_version_settings;
@@ -58,8 +56,7 @@ auto make_full_support() -> Vulkan_device_support
         .descriptor_binding_partially_bound          = true,
         .descriptor_binding_variable_count           = true,
         .sampled_image_update_after_bind             = true,
-        .push_descriptor                             = true,
-        .vertex_pipeline_stores_and_atomics          = true
+        .push_descriptor                             = true
     };
 }
 
@@ -133,32 +130,27 @@ TEST(Vulkan_disable_list, every_unknown_name_is_an_error)
 
 TEST(Vulkan_requirements, full_device_has_no_reason)
 {
-    const Vulkan_requirements_result result = check_vulkan_requirements(make_full_support(), {}, Vertex_feature_policy::require);
-    EXPECT_TRUE(result.missing.empty());
-    EXPECT_TRUE(result.warnings.empty());
+    EXPECT_TRUE(check_vulkan_requirements(make_full_support()).empty());
 }
 
 TEST(Vulkan_requirements, every_missing_requirement_is_named)
 {
-    const Vulkan_device_support      nothing{ .api_version = vulkan_version_1_3 };
-    const Vulkan_requirements_result result = check_vulkan_requirements(nothing, {}, Vertex_feature_policy::require);
-    EXPECT_EQ(result.missing.size(), 4u);
-    for (const std::string_view name : {
-        "timelineSemaphore", "VK_KHR_create_renderpass2", "shaderSampledImageArrayDynamicIndexing",
-        "vertexPipelineStoresAndAtomics"
-    }) {
-        EXPECT_EQ(count_starting_with(result.missing, name), 1u) << name;
+    const std::vector<std::string> missing = check_vulkan_requirements(Vulkan_device_support{ .api_version = vulkan_version_1_3 });
+    EXPECT_EQ(missing.size(), 3u);
+    for (const std::string_view name : { "timelineSemaphore", "VK_KHR_create_renderpass2", "shaderSampledImageArrayDynamicIndexing" }) {
+        EXPECT_EQ(count_starting_with(missing, name), 1u) << name;
     }
 }
 
 TEST(Vulkan_requirements, version_below_1_1_is_the_only_reason)
 {
-    const Vulkan_device_support      old{ .api_version = vulkan_version_1_0 };
-    const Vulkan_requirements_result result = check_vulkan_requirements(old, {}, Vertex_feature_policy::require);
-    EXPECT_EQ(result.missing, std::vector<std::string>{"Vulkan 1.1 is needed, and 1.0 is available"});
+    EXPECT_EQ(
+        check_vulkan_requirements(Vulkan_device_support{ .api_version = vulkan_version_1_0 }),
+        std::vector<std::string>{"Vulkan 1.1 is needed, and 1.0 is available"}
+    );
 }
 
-// doc/reference/tb328xu_vulkan_profile.json
+// doc/reference/tb328xu_vulkan_profile.json; no feature that ERHE_VULKAN_DISABLE can turn off is needed
 TEST(Vulkan_requirements, tablet)
 {
     const Vulkan_device_support tablet{
@@ -167,19 +159,7 @@ TEST(Vulkan_requirements, tablet)
         .create_renderpass2                          = true,
         .shader_sampled_image_array_dynamic_indexing = true
     };
-    const Vulkan_requirements_result result = check_vulkan_requirements(tablet, {}, Vertex_feature_policy::warn);
-    EXPECT_TRUE(result.missing.empty());
-    EXPECT_EQ(result.warnings, std::vector<std::string>{"vertexPipelineStoresAndAtomics is not supported by the device"});
-}
-
-TEST(Vulkan_requirements, disabled_feature_names_the_variable)
-{
-    Vulkan_device_support support = make_full_support();
-    support.vertex_pipeline_stores_and_atomics = false;
-    Vulkan_optional_feature_set disabled;
-    disabled.insert(Vulkan_optional_feature::vertex_pipeline_stores_and_atomics);
-    const Vulkan_requirements_result result = check_vulkan_requirements(support, disabled, Vertex_feature_policy::require);
-    EXPECT_EQ(result.missing, std::vector<std::string>{"vertexPipelineStoresAndAtomics is turned off by ERHE_VULKAN_DISABLE"});
+    EXPECT_TRUE(check_vulkan_requirements(tablet).empty());
 }
 
 TEST(Vulkan_texture_heap, path_needs_every_descriptor_indexing_feature)
@@ -194,7 +174,7 @@ TEST(Vulkan_texture_heap, path_needs_every_descriptor_indexing_feature)
         Vulkan_device_support support = make_full_support();
         support.*feature = false;
         EXPECT_EQ(choose_texture_heap_path(support), Texture_heap_path::vulkan_sampler_array);
-        EXPECT_TRUE(check_vulkan_requirements(support, {}, Vertex_feature_policy::require).missing.empty());
+        EXPECT_TRUE(check_vulkan_requirements(support).empty());
     }
 }
 

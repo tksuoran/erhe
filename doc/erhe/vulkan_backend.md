@@ -148,8 +148,8 @@ mistake would otherwise test the normal path.
 
 `vulkan_device_requirements.cpp` holds the choice of the version, the names and
 the table of requirements, without a device, so `erhe_graphics_tests` covers
-them. `check_vulkan_requirements()` returns every missing requirement, each with
-its cause: the device lacks it, or `ERHE_VULKAN_DISABLE` turned it off. When there is one, `Device_impl::refuse()`
+them. `check_vulkan_requirements()` returns every missing requirement. No feature
+of `ERHE_VULKAN_DISABLE` is one, so `floor` starts every program. When there is one, `Device_impl::refuse()`
 logs the list, destroys what the constructor made (surface, debug messenger,
 instance) and throws `Device_refused` (`doc/erhe/graphics.md` "Device refusal").
 A missing driver, a failed `vkCreateInstance` or `vkCreateDevice` and a surface
@@ -169,7 +169,6 @@ row here and in `c_requirements` (`vulkan_device_requirements.cpp`).
 | `timelineSemaphore` | Frame-end timeline semaphore + `vkWaitSemaphores` frame pacing |
 | `VK_KHR_create_renderpass2` (core in 1.2) | Every render pass |
 | `shaderSampledImageArrayDynamicIndexing` | The texture heap is indexed by a record field |
-| `vertexPipelineStoresAndAtomics` | Storage blocks in vertex shaders. Required on desktop; a warning on Android (`Vertex_feature_policy`) |
 
 ### Optional features the backend uses
 
@@ -222,6 +221,10 @@ accidentally relies on a capability run on hardware where it happens to be
 available while failing `vkCreateShaderModule` elsewhere. The intended direction
 is to enable only strictly-required features and fail explicitly when one is
 missing. See `doc/plans/vulkan_backend.md`, "Enable only the device features the backend uses".
+
+`vertexPipelineStoresAndAtomics` is enabled when present, and nothing needs it:
+vertex shaders declare only `readonly` storage blocks
+([graphics.md](graphics.md) "Storage blocks in vertex shaders").
 
 ### Device_info
 

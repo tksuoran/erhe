@@ -520,7 +520,7 @@ and slows them down.
 
 A Vulkan tree has `erhe_graphics_gpu_tests` twice. The second entry,
 `erhe_graphics_gpu_tests.fallbacks`, runs the same binary with
-`ERHE_VULKAN_DISABLE=descriptorIndexing,synchronization2,pushDescriptor`, so a
+`ERHE_VULKAN_DISABLE=descriptorIndexing,synchronization2,pushDescriptor,vertexPipelineStoresAndAtomics`, so a
 regression of what the backend does without these features fails a test on a
 driver that has them ([erhe/vulkan_backend.md](erhe/vulkan_backend.md) "Version and
 requirements"). It writes its artifacts to `gpu_test_results_fallbacks/`.

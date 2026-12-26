@@ -233,7 +233,7 @@ if (_gpu_tests_supported)
         # What the backend does without these features (doc/testing.md "Labels")
         erhe_add_gpu_test(${_gpu_target}
             VARIANT     fallbacks
-            ENVIRONMENT "ERHE_VULKAN_DISABLE=descriptorIndexing,synchronization2,pushDescriptor" "ERHE_GPU_TEST_RESULTS_DIR=gpu_test_results_fallbacks"
+            ENVIRONMENT "ERHE_VULKAN_DISABLE=descriptorIndexing,synchronization2,pushDescriptor,vertexPipelineStoresAndAtomics" "ERHE_GPU_TEST_RESULTS_DIR=gpu_test_results_fallbacks"
         )
     endif ()
     add_dependencies(erhe_tests ${_gpu_target})

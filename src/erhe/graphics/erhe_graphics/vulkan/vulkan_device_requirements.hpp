@@ -85,27 +85,10 @@ public:
     bool     descriptor_binding_variable_count          {false};
     bool     sampled_image_update_after_bind            {false};
     bool     push_descriptor                            {false};
-    bool     vertex_pipeline_stores_and_atomics         {false};
 };
 
-// Whether a device without vertexPipelineStoresAndAtomics starts.
-enum class Vertex_feature_policy : unsigned int {
-    require = 0,
-    warn    = 1 // Android
-};
-
-class Vulkan_requirements_result
-{
-public:
-    std::vector<std::string> missing;  // each one refuses the device
-    std::vector<std::string> warnings; // missing, and the device starts
-};
-
-[[nodiscard]] auto check_vulkan_requirements(
-    const Vulkan_device_support&       support,
-    const Vulkan_optional_feature_set& disabled,
-    Vertex_feature_policy              vertex_feature_policy
-) -> Vulkan_requirements_result;
+// What the device lacks, one text for each; empty: it can be used
+[[nodiscard]] auto check_vulkan_requirements(const Vulkan_device_support& support) -> std::vector<std::string>;
 
 // Descriptor indexing needs all of its four features; without one of them the heap is a sampler array.
 [[nodiscard]] auto choose_texture_heap_path(const Vulkan_device_support& support) -> Texture_heap_path;

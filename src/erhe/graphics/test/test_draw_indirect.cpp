@@ -411,7 +411,8 @@ protected:
             erhe::graphics::Shader_resource::Block_create_info{
                 .name          = "Vertices",
                 .binding_point = 0,
-                .type          = erhe::graphics::Shader_resource::Type::shader_storage_block
+                .type          = erhe::graphics::Shader_resource::Type::shader_storage_block,
+                .readonly      = true
             }
         };
         vertices_block.add_vec4("data", erhe::graphics::Shader_resource::unsized_array);

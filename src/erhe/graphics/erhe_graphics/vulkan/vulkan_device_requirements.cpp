@@ -41,23 +41,18 @@ constexpr uint32_t dedicated_sampler_reserve = 16; // more than any layout with 
 
 constexpr std::string_view c_floor_name = "floor"; // every optional feature
 
-enum class Requirement_kind : unsigned int { always, vertex_feature };
-
 class Requirement
 {
 public:
-    std::string_view                       name;
-    bool Vulkan_device_support::*          is_supported;
-    std::optional<Vulkan_optional_feature> optional_feature;
-    Requirement_kind                       kind;
+    std::string_view              name;
+    bool Vulkan_device_support::* is_supported;
 };
 
-// A fallback for a feature removes its row (doc/erhe/vulkan_backend.md "Required features").
-constexpr std::array<Requirement, 4> c_requirements{{
-    { "timelineSemaphore",                        &Vulkan_device_support::timeline_semaphore,                          {},                                                          Requirement_kind::always         },
-    { "VK_KHR_create_renderpass2",                &Vulkan_device_support::create_renderpass2,                          {},                                                          Requirement_kind::always         },
-    { "shaderSampledImageArrayDynamicIndexing",   &Vulkan_device_support::shader_sampled_image_array_dynamic_indexing, {},                                                          Requirement_kind::always         },
-    { "vertexPipelineStoresAndAtomics",           &Vulkan_device_support::vertex_pipeline_stores_and_atomics,          Vulkan_optional_feature::vertex_pipeline_stores_and_atomics, Requirement_kind::vertex_feature }
+// doc/erhe/vulkan_backend.md "Required features"
+constexpr std::array<Requirement, 3> c_requirements{{
+    { "timelineSemaphore",                      &Vulkan_device_support::timeline_semaphore                          },
+    { "VK_KHR_create_renderpass2",              &Vulkan_device_support::create_renderpass2                          },
+    { "shaderSampledImageArrayDynamicIndexing", &Vulkan_device_support::shader_sampled_image_array_dynamic_indexing }
 }};
 
 [[nodiscard]] auto trim(std::string_view text) -> std::string_view
@@ -171,30 +166,19 @@ auto check_vulkan_loader(const uint32_t loader_api_version) -> std::vector<std::
     return { fmt::format("A Vulkan loader of version 1.1 is needed, and it has {}", get_vulkan_version_name(loader_api_version)) };
 }
 
-auto check_vulkan_requirements(
-    const Vulkan_device_support&       support,
-    const Vulkan_optional_feature_set& disabled,
-    const Vertex_feature_policy        vertex_feature_policy
-) -> Vulkan_requirements_result
+auto check_vulkan_requirements(const Vulkan_device_support& support) -> std::vector<std::string>
 {
-    Vulkan_requirements_result result{};
     if (support.api_version < vulkan_version_1_1) {
         // The feature queries are Vulkan 1.1, so nothing else is known.
-        result.missing.push_back(fmt::format("Vulkan 1.1 is needed, and {} is available", get_vulkan_version_name(support.api_version)));
-        return result;
+        return { fmt::format("Vulkan 1.1 is needed, and {} is available", get_vulkan_version_name(support.api_version)) };
     }
+    std::vector<std::string> missing;
     for (const Requirement& requirement : c_requirements) {
-        if (support.*requirement.is_supported) {
-            continue;
+        if (!(support.*requirement.is_supported)) {
+            missing.push_back(fmt::format("{} is not supported by the device", requirement.name));
         }
-        const bool is_disabled = requirement.optional_feature.has_value() && disabled.contains(requirement.optional_feature.value());
-        const std::string reason =
-            is_disabled ? fmt::format("{} is turned off by ERHE_VULKAN_DISABLE", requirement.name) :
-                          fmt::format("{} is not supported by the device", requirement.name);
-        const bool is_warning = (requirement.kind == Requirement_kind::vertex_feature) && (vertex_feature_policy == Vertex_feature_policy::warn);
-        (is_warning ? result.warnings : result.missing).push_back(reason);
     }
-    return result;
+    return missing;
 }
 
 auto choose_texture_heap_path(const Vulkan_device_support& support) -> Texture_heap_path

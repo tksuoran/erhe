@@ -769,6 +769,11 @@ auto Shader_resource::get_type_string() const -> std::string
     }
 }
 
+auto Shader_resource::is_writable_storage_block() const -> bool
+{
+    return (m_type == Type::shader_storage_block) && !m_readonly;
+}
+
 auto Shader_resource::get_layout_string(const uint32_t sampler_binding_offset) const -> std::string
 {
     if ((m_location == -1) && (m_binding_point == -1)) {

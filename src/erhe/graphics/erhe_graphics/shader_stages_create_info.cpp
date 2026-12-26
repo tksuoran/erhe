@@ -208,13 +208,16 @@ auto Shader_stages_create_info::struct_types_source() const -> std::string
     return sb.str();
 }
 
-auto Shader_stages_create_info::interface_blocks_source() const -> std::string
+auto Shader_stages_create_info::interface_blocks_source(const Interface_block_selection selection) const -> std::string
 {
     std::stringstream sb;
 
     if (interface_blocks.size() > 0) {
         sb << "// Blocks\n";
         for (const auto* block : interface_blocks) {
+            if ((selection == Interface_block_selection::without_writable_storage_blocks) && block->is_writable_storage_block()) {
+                continue;
+            }
             sb << block->get_source();
             sb << "\n";
         }
@@ -224,12 +227,12 @@ auto Shader_stages_create_info::interface_blocks_source() const -> std::string
     return sb.str();
 }
 
-auto Shader_stages_create_info::struct_and_block_source() const -> std::string
+auto Shader_stages_create_info::struct_and_block_source(const Interface_block_selection selection) const -> std::string
 {
     ERHE_PROFILE_FUNCTION();
 
     std::string source = struct_types_source();
-    source += interface_blocks_source();
+    source += interface_blocks_source(selection);
     return source;
 }
 
@@ -242,6 +245,26 @@ auto Shader_stages_create_info::interface_source() const -> std::string
     sb << interface_blocks_source();
     return sb.str();
 }
+
+namespace {
+
+[[nodiscard]] auto get_interface_block_selection(
+    const Shader_type                          shader_type,
+    const std::vector<const Shader_resource*>& interface_blocks
+) -> Interface_block_selection
+{
+    if ((shader_type == Shader_type::fragment_shader) || (shader_type == Shader_type::compute_shader)) {
+        return Interface_block_selection::all;
+    }
+    const bool has_writable_block = std::any_of(
+        interface_blocks.begin(),
+        interface_blocks.end(),
+        [](const Shader_resource* block) { return block->is_writable_storage_block(); }
+    );
+    return has_writable_block ? Interface_block_selection::without_writable_storage_blocks : Interface_block_selection::all;
+}
+
+} // anonymous namespace
 
 auto Shader_stages_create_info::final_source(
     Device&                             graphics_device,
@@ -510,10 +533,11 @@ auto Shader_stages_create_info::final_source(
         sb << "\n";
     }
 
-    if (struct_and_block_source_in != nullptr) {
+    const Interface_block_selection selection = get_interface_block_selection(shader.type, interface_blocks);
+    if ((struct_and_block_source_in != nullptr) && (selection == Interface_block_selection::all)) {
         sb << *struct_and_block_source_in;
     } else {
-        sb << struct_and_block_source();
+        sb << struct_and_block_source(selection);
     }
 
     // Default uniform block: the sampler declarations are owned by the
@@ -580,7 +604,6 @@ auto make_portable_program_source(const Shader_stages_create_info& create_info) 
     ERHE_VERIFY(create_info.pragmas.empty() && create_info.defines.empty() && create_info.extensions.empty());
     ERHE_VERIFY((create_info.vertex_format == nullptr) && (create_info.view_count <= 1));
     Portable_program_source program{.name = create_info.name, .stages = {}};
-    const std::string struct_and_block_source = create_info.struct_and_block_source();
     for (const Shader_stage& shader : create_info.shaders) {
         ERHE_VERIFY(shader.paths.empty());
         std::stringstream sb;
@@ -591,7 +614,7 @@ auto make_portable_program_source(const Shader_stages_create_info& create_info) 
         if (shader.type == Shader_type::fragment_shader) {
             sb << create_info.fragment_outputs_source();
         }
-        sb << struct_and_block_source;
+        sb << create_info.struct_and_block_source(get_interface_block_selection(shader.type, create_info.interface_blocks));
         if (create_info.bind_group_layout != nullptr) {
             const Shader_resource& default_uniform_block = create_info.bind_group_layout->get_default_uniform_block();
             if (!default_uniform_block.get_members().empty()) {

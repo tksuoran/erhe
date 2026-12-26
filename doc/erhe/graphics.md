@@ -627,6 +627,24 @@ different subsets of the same records can share one upload
 (`doc/erhe/draw_list_renderer.md` "Record upload"). The device logs its choice
 at startup (`Record indexing (ERHE_PRIMITIVE_INDEX): ...`).
 
+## Storage blocks in vertex shaders
+
+A vertex shader reads storage blocks and writes none. A Vulkan device without
+`vertexPipelineStoresAndAtomics` (Mali-G52, Mali-G715) takes a vertex shader only when
+each storage block that it declares is `readonly`, also a block that `main()` does not
+use (`VUID-RuntimeSpirv-NonWritable-06341`; the validation layer reports a used block
+only). So a block that a vertex shader reads is created with
+`Block_create_info::readonly`, and `final_source()` and `make_portable_program_source()`
+leave the other storage blocks of `interface_blocks` out of every stage but the fragment
+and the compute shader (`Interface_block_selection`), on every backend. A vertex shader
+that uses a block created without `readonly` does not compile. The declaration cannot
+be `readonly` in one stage alone: glslang refuses to link a program whose stages declare
+a block with different memory qualifiers.
+
+The blocks that a fragment shader writes, `overdraw_count`, `pvs_layered` and
+`occlusion_result`, are the ones left out; they need
+`Device_info::fragment_stores_and_atomics`.
+
 ## Shader half and 8-bit types
 
 `Device_info::shader_float16`, `shader_int8` and the 16-bit storage flags
