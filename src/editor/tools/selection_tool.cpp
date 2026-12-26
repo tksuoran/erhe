@@ -538,7 +538,6 @@ Selection::Selection(erhe::commands::Commands& commands, App_context& context, A
     commands.bind_command_to_menu(&m_cut_command,       "Edit.Cut");
     commands.bind_command_to_menu(&m_copy_command,      "Edit.Copy");
     commands.bind_command_to_menu(&m_duplicate_command, "Edit.Duplicate");
-    commands.bind_command_to_menu(&m_duplicate_command, "Edit.Paster");
 
     m_hover_scene_view_subscription = app_message_bus.hover_scene_view.subscribe(
         [&](Hover_scene_view_message& message) {
