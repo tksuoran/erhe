@@ -107,7 +107,7 @@ void Settings_window::display_imgui()
     }
     ImGui::TextUnformatted("Sample: Turn 12, Red player");
     ImGui::BeginDisabled(m_settings.imgui.font_size == default_ui_font_size);
-    if (ImGui::Button("Reset", ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
+    if (push_button("Reset", ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
         set_font_size(default_ui_font_size);
         m_game.save_view_settings();
     }

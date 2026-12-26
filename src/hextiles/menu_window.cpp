@@ -1,9 +1,11 @@
 #include "menu_window.hpp"
 
+#include "how_to_play_window.hpp"
 #include "map_window.hpp"
 #include "page_parts.hpp"
 #include "tiles.hpp"
 #include "game/game.hpp"
+#include "game/ui_style.hpp"
 #include "map_editor/map_editor.hpp"
 #include "touch_ui.hpp"
 #include "ui_scale.hpp"
@@ -50,6 +52,8 @@ Menu_window::Menu_window(
     m_map_window.set_grid(m_game.get_view_settings().grid);
     m_game.set_definitions_handler([this]() -> void { m_oracle_window.on_game_changed(); });
     if (get_ui_mode() == Ui_mode::touch) {
+        m_how_to_play_window = std::make_unique<How_to_play_window>(imgui_renderer, imgui_windows);
+        touch_ui.add_page(*m_how_to_play_window);
         for (Page_window* const page : std::initializer_list<Page_window*>{
             this, &m_settings_window, &m_game.get_host_window(), &m_game.get_join_window(), &m_game.get_replays_window(),
             &m_game.get_messages_window(), &m_game.get_units_window(), &m_game.get_cities_window()
@@ -59,6 +63,8 @@ Menu_window::Menu_window(
     }
     show_window();
 }
+
+Menu_window::~Menu_window() noexcept = default;
 
 auto Menu_window::window_flags() const -> ImGuiWindowFlags
 {
@@ -105,6 +111,7 @@ void Menu_window::show_menu()
     m_oracle_window.hide_window();
     if (is_page()) { // each page that is open would be shown before this one
         m_settings_window.hide_window();
+        m_how_to_play_window->hide_window();
     }
     show_window();
 }
@@ -191,7 +198,7 @@ void Menu_window::file_notice_imgui()
         ImGui::PushTextWrapPos(scaled(400.0f));
         ImGui::TextUnformatted(m_file_notice.c_str());
         ImGui::PopTextWrapPos();
-        if (ImGui::Button("Dismiss", ImVec2{std::max(scaled(130.0f), get_touch_item_size()), 0.0f})) {
+        if (push_button("Dismiss", ImVec2{std::max(scaled(130.0f), get_touch_item_size()), 0.0f})) {
             erhe::file::dismiss_file_notice();
         }
         ImGui::Separator();
@@ -200,7 +207,7 @@ void Menu_window::file_notice_imgui()
 
 void Menu_window::quit_button(const ImVec2& button_size)
 {
-    if (ImGui::Button("Quit", button_size)) {
+    if (push_button("Quit", button_size)) {
         m_input_event_handler.on_window_close_event(
             erhe::window::Input_event{
                 .type         = erhe::window::Input_event_type::window_close_event,
@@ -214,11 +221,22 @@ void Menu_window::quit_button(const ImVec2& button_size)
 void Menu_window::manual_button(const ImVec2& button_size)
 {
     ImGui::BeginDisabled(!m_manual.is_there());
-    if (ImGui::Button("Manual", button_size)) {
+    if (push_button("Manual", button_size)) {
         m_manual.open();
     }
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("%s", m_manual.get_tooltip());
+}
+
+// The manual only where it can be opened: a button that can not be pressed tells a finger nothing
+void Menu_window::help_buttons(const ImVec2& button_size)
+{
+    if (push_button("How to Play", button_size)) {
+        m_how_to_play_window->show_window();
+    }
+    if (m_manual.is_there()) {
+        manual_button(button_size);
+    }
 }
 
 void Menu_window::editor_buttons(const ImVec2& button_size)
@@ -268,19 +286,19 @@ void Menu_window::menu_page_imgui()
     if (primary_button("Continue Game", button_size)) {
         show_replays_window(Recording_filter::unfinished);
     }
-    if (ImGui::Button("Host Game", button_size)) {
+    if (push_button("Host Game", button_size)) {
         show_host_window();
     }
-    if (ImGui::Button("Join Game", button_size)) {
+    if (push_button("Join Game", button_size)) {
         show_join_window();
     }
-    if (ImGui::Button("Replays", button_size)) {
+    if (push_button("Replays", button_size)) {
         show_replays_window(Recording_filter::all);
     }
-    if (ImGui::Button("Settings", button_size)) {
+    if (push_button("Settings", button_size)) {
         m_settings_window.show_window();
     }
-    manual_button(button_size);
+    help_buttons(button_size);
     quit_button(button_size);
     end_menu_column(button_size.x);
 }
@@ -288,11 +306,11 @@ void Menu_window::menu_page_imgui()
 void Menu_window::game_page_imgui()
 {
     const ImVec2 button_size = begin_menu_column();
-    if (ImGui::Button("Settings", button_size)) {
+    if (push_button("Settings", button_size)) {
         m_settings_window.show_window();
     }
-    manual_button(button_size);
-    m_game.leave_game_imgui(button_size.x);
+    help_buttons(button_size);
+    m_game.leave_game_imgui(button_size);
     end_menu_column(button_size.x);
 }
 

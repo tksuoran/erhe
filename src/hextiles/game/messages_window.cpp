@@ -124,7 +124,7 @@ void Messages_window::write_imgui()
     ImGui::BeginDisabled(!m_control.is_connected());
     receiver_imgui();
     ImGui::SameLine();
-    const float send_width = ImGui::CalcTextSize("Send").x + (2.0f * ImGui::GetStyle().FramePadding.x);
+    const float send_width = get_push_button_width("Send");
     ImGui::SetNextItemWidth(-(send_width + ImGui::GetStyle().ItemSpacing.x));
     const bool is_touch = get_ui_mode() == Ui_mode::touch;
     if (m_wants_keyboard) {
@@ -137,7 +137,7 @@ void Messages_window::write_imgui()
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(!can_send);
-    const bool is_pressed = ImGui::Button("Send");
+    const bool is_pressed = push_button("Send");
     const bool is_send_held = ImGui::IsItemActive();
     ImGui::EndDisabled();
     ImGui::EndDisabled();

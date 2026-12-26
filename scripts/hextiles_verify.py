@@ -2772,6 +2772,19 @@ def go_back(player, page):
     return player.play(tap("Back", window=page))
 
 
+def tap_item_corner(player, window, label):
+    """A tap just inside the corner of the rectangle of an item, which is outside of its hexagon."""
+    item = next(item for item in player.view["item_rects"] if item["window"] == window and item["label"] == label)
+    return player.play({"tap": {"x": item["position"][0] + 3, "y": item["position"][1] + 3}})
+
+
+def check_how_to_play(player, name):
+    view = player.play(tap("How to Play", window="Menu"))
+    check(view["touch"]["page"] == "How to Play", f"a tap on How to Play opens its page {name}")
+    check_item_sizes(view, "How to Play", ["Back"], f"How to Play page {name}")
+    return view
+
+
 def check_touch_pages(player):
     """The pages that the Menu opens: one at a time, with a Back button that returns to it."""
     settings_path = os.path.join(player.working_directory, "state", "hextiles", "view.json")
@@ -2785,7 +2798,14 @@ def check_touch_pages(player):
     check(size == (1920, 1200), f"--tablet 1280x800@1.5 makes a window of 1920 x 1200 pixels: {size}")
     view = player.play(tap("Host Game", window="Menu", cancel=True))
     check(view["touch"]["page"] == "Menu", "a canceled tap on Host Game does nothing")
-    check_item_sizes(view, "Menu", ["Host Game", "Join Game", "Continue Game", "Replays", "Settings", "Manual", "Quit"])
+    view = tap_item_corner(player, "Menu", "Host Game")
+    check(view["touch"]["page"] == "Menu", "a tap in the corner beside the hexagon of Host Game presses nothing")
+    view = check_how_to_play(player, "from the Menu")
+    check(view["touch"]["scrolls_down"] == [], f"all of it is in sight at 1280 x 800 dp: {view['touch']['scrolls_down']}")
+    player.screenshot("71_touch_how_to_play")
+    view = go_back(player, "How to Play")
+    check(view["touch"]["page"] == "Menu", "and Back returns to the Menu")
+    check_item_sizes(view, "Menu", ["Host Game", "Join Game", "Continue Game", "Replays", "Settings", "How to Play", "Quit"])
     labels = {item["label"] for item in view["item_rects"]}
     check(not labels & {"Back", "Map Editor", "Terrain Editor", "Unit Editor", "Battle Oracle"}, "the Menu page has no Back, no editors and no oracle")
     view = player.play({"long_press": {"item": "Host Game", "window": "Menu"}})
@@ -2941,7 +2961,10 @@ def check_touch_game(player):
         check(view["touch"]["page"] is None and view["touch"]["tab"] == "game", "and Back returns to the tab")
     view = player.play(tap("Menu", window="Bar"))
     check(view["touch"]["page"] == "Menu", "the menu button opens the Menu")
-    check_item_sizes(view, "Menu", ["Back", "Settings", "Leave Game"], "Menu page in a game")
+    check_item_sizes(view, "Menu", ["Back", "Settings", "How to Play", "Leave Game"], "Menu page in a game")
+    check_how_to_play(player, "over a game")
+    view = player.play({"key": "back"})
+    check(view["touch"]["page"] == "Menu", "and the back key returns to the Menu over the game")
     view = player.play(tap("Settings", window="Menu"), {"key": "back"}, {"key": "back"})
     check(view["touch"]["page"] is None and view["is_own_turn"], "the back key closes one page after the other, and the game goes on")
     view = player.play({"key": "back"})
@@ -3064,6 +3087,27 @@ def check_touch_host(player):
     check(view["is_own_turn"], "Continue Game continues the game")
 
 
+def check_touch_huge_font(player):
+    """The Host Game page with the largest font: what goes on stays in reach."""
+    view = player.play(tap("Host Game", window="Menu"))
+    scale = view["touch"]["scale"]
+    height = view["touch"]["regions"]["panel"][3]
+
+    def footer_is_in(label):
+        item = next(item for item in player.view["item_rects"] if item["window"] == "Host Game" and item["label"] == label)
+        check(item["position"][1] / scale + item["size_dp"][1] <= height + 0.5 and item["size_dp"][1] >= TOUCH_SIZE_DP,
+              f"{label} is whole at the foot of the page at a font of 100: {item['position'][1] / scale:.0f} + {item['size_dp'][1]:.0f} of {height:.0f} dp")
+
+    footer_is_in("Open Lobby")
+    check(view["touch"]["cut_off"] == [], f"no column is cut off at the side: {view['touch']['cut_off']}")
+    view = player.play(tap("Add Bot", window="Host Game"), {"wait": {"lobby_players": 2}})
+    footer_is_in("Start")
+    footer_is_in("Close Lobby")
+    check(view["touch"]["cut_off"] == [], f"and none of the lobby: {view['touch']['cut_off']}")
+    view = player.play(tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
+    check(view["is_own_turn"], "Add Bot and Start are reached at a font of 100")
+
+
 def check_touch_join(player):
     """Join Game with an invitation that leads nowhere."""
     port = find_free_port()
@@ -3088,6 +3132,8 @@ def check_touch_sizes(player):
 
     player.play()
     look("Menu", "Menu page")
+    check_how_to_play(player, "at 1024 x 600 dp with a font of 24")
+    go_back(player, "How to Play")
     for button, page in (("Settings", "Settings"), ("Join Game", "Join Game"), ("Continue Game", "Replays"), ("Replays", "Replays"), ("Host Game", "Host Game")):
         player.play(tap(button, window="Menu"))
         look(page, f"{button} page")
@@ -3138,6 +3184,21 @@ def check_touch_lists(player, setting):
     check(len(owned) == 3 and len(units) == 3, f"three cities with a unit each at {setting}: {len(owned)}, {len(units)}")
 
     by_hex = {f"Engineers at {u['location'][0]}, {u['location'][1]}": u for u in units}
+    idle = {city["name"]: city for city in owned}
+    view = player.play(tap("Game", window="Panel"), tap("End Turn", window="Bar"))
+    rows = [item for item in view["item_rects"] if item["label"] in idle]
+    scale = view["touch"]["scale"]
+    check(len(rows) == 3 and all(item["size_dp"][1] >= 51.9 and item["position"][1] + item["size_dp"][1] * scale <= view["map_window"]["position"][1] + view["map_window"]["size"][1] for item in rows),
+          f"End Turn asks about the cities that make nothing, one row of 52 dp for each, at {setting}: {[(item['label'], item['size_dp']) for item in rows]}")
+    for label in ("End Anyway", "Go Back"):
+        item = next((item for item in view["item_rects"] if item["label"] == label), None)
+        check(item is not None and min(item["size_dp"]) >= TOUCH_SIZE_DP - 0.01, f"with {label} below them at {setting}")
+    player.screenshot("79_touch_end_turn_question")
+    turn = view["turn"]
+    name = next(name for name, city in idle.items() if city["id"] != view["selected_unit"])
+    view = player.play(tap(name))
+    check(view["selected_unit"] == idle[name]["id"] and view["touch"]["tab"] == "city" and view["turn"] == turn and not any(item["label"] == "End Anyway" for item in view["item_rects"]),
+          f"a tap on a row goes to that city and its City tab, and the turn goes on: {view['selected_unit']}, {view['touch']['tab']}")
     view = player.play(tap("Game", window="Panel"), tap("Units", window="Panel"))
     check_item_sizes(view, "Units", ["Back", "Unit", "HP", "Moves", *by_hex], f"Units page at {setting}")
     print(f"     columns of Units at {setting}: {[label for label in item_labels(view, 'Units') if label and '/' not in label and label not in ('Back', 'Units') and label not in by_hex]}", flush=True)
@@ -3296,7 +3357,7 @@ def check_touch_play(host, player, setting):
 def check_touch(executable, base_directory):
     """Independent programs side by side, each with its own list of checks."""
     def run(name, tablet, play):
-        player = start_touch_player(executable, base_directory, name, tablet, font_size=24.0 if name == "touch_sizes" else None)
+        player = start_touch_player(executable, base_directory, name, tablet, font_size={"touch_sizes": 24.0, "touch_huge": 100.0}.get(name))
         try:
             play(player)
             if player.process.poll() is None:
@@ -3358,6 +3419,7 @@ def check_touch(executable, base_directory):
         ("touch_orders", "1280x800@1.5", lambda player: check_touch_orders(player, executable, base_directory)),
         ("touch_cargo",  "1280x800@1.5", check_touch_cargo),
         ("touch_city",   "1280x800@1.5", check_touch_city),
+        ("touch_huge",   "1280x800@1.5", check_touch_huge_font),
     ]
     jobs = [(part[0], (run, *part)) for part in parts]
     for name, tablet, font_size in (("touch_lists", "1280x800@1.5", None), ("touch_lists_small", "1024x600@1", None), ("touch_lists_large", "1024x600@1", 24.0)):

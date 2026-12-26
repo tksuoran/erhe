@@ -39,7 +39,7 @@ constexpr float       column_spacing = 16.0f; // between two texts in one line
 // Keeps the next text or button in the line when it fits into the window
 void same_line_if_fits(const char* const label)
 {
-    const float width = ImGui::CalcTextSize(label).x + (2.0f * ImGui::GetStyle().FramePadding.x);
+    const float width = get_push_button_width(label);
     const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     if ((ImGui::GetItemRectMax().x + column_spacing + width) <= right) {
         ImGui::SameLine(0.0f, scaled(column_spacing));
@@ -185,7 +185,7 @@ void Game_window::map_notices_imgui(const Dp_rectangle& map)
         if (ImGui::Begin("Recap Notice", nullptr, flags)) {
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(new_color, "Looking back at what the others did");
-            if (ImGui::Button("Skip Recap", ImVec2{-1.0f, height})) {
+            if (push_button("Skip Recap", ImVec2{-1.0f, height})) {
                 m_game.show_now();
                 Player_control&   control = m_game.get_control();
                 const Unit* const unit    = control.get_selected_unit();
@@ -203,7 +203,7 @@ void Game_window::map_notices_imgui(const Dp_rectangle& map)
         ImGui::SetNextWindowPos(ImVec2{dp(map.right() - 8.0f), top}, ImGuiCond_Always, ImVec2{1.0f, 0.0f});
         // Narrower than what is left of the notice of the recap
         if (ImGui::Begin("Unread Messages", nullptr, flags)) {
-            if (ImGui::Button(label.data(), ImVec2{0.0f, height})) {
+            if (push_button(label.data(), ImVec2{0.0f, height})) {
                 m_game.get_messages_window().open();
             }
         }
@@ -442,10 +442,14 @@ void Game_window::idle_cities_imgui(const Player_view& view)
     }
     const int idle_count = get_idle_city_count(view);
     ImGui::TextColored(warning_color, "%d cit%s nothing. End the turn anyway?", idle_count, (idle_count == 1) ? "y produces" : "ies produce");
-    ImGui::TextDisabled((get_ui_mode() == Ui_mode::touch) ? "Tap a city to go to it:" : "Click a city to go to it:");
+    const bool is_touch = get_ui_mode() == Ui_mode::touch;
+    ImGui::TextDisabled(is_touch ? "Tap a city to go to it:" : "Click a city to go to it:");
+    if (is_touch) {
+        touch_idle_cities_imgui(view);
+    }
     int shown_count = 0;
     for (const Unit& unit : view.own_units) {
-        if (!is_city(*control.get_tiles(), unit) || (unit.production != Unit_none)) {
+        if (is_touch || !is_city(*control.get_tiles(), unit) || (unit.production != Unit_none)) {
             continue;
         }
         if (shown_count == max_shown_idle_cities) {
@@ -470,6 +474,46 @@ void Game_window::idle_cities_imgui(const Player_view& view)
         ImGui::CloseCurrentPopup();
     }
     end_question();
+}
+
+// All of them, as rows that scroll, so that the buttons below stay in sight; a tap goes to the city and its City tab
+void Game_window::touch_idle_cities_imgui(const Player_view& view)
+{
+    Player_control& control      = m_game.get_control();
+    const float     row_height   = std::max(dp(52.0f), ImGui::GetFrameHeight());
+    const float     below        = std::max(get_touch_item_size(), ImGui::GetFrameHeight()) + dp(48.0f); // the buttons and the padding
+    const float     room         = ImGui::GetMainViewport()->Size.y - dp(32.0f) - ImGui::GetCursorPosY() - below;
+    const float     rows_height  = row_height * static_cast<float>(get_idle_city_count(view));
+    const float     list_height  = std::min(rows_height, std::max(row_height, room));
+    unit_id_t       picked       = no_unit_id;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,         ImVec2{ImGui::GetStyle().ItemSpacing.x, 0.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2{0.0f, 0.5f});
+    if (ImGui::BeginChild("##idle_cities", ImVec2{0.0f, list_height}, ImGuiChildFlags_None, ImGuiWindowFlags_NoSavedSettings)) {
+        for (const Unit& unit : view.own_units) {
+            if (!is_city(*control.get_tiles(), unit) || (unit.production != Unit_none)) {
+                continue;
+            }
+            std::array<char, 32> place;
+            *fmt::format_to_n(place.data(), place.size() - 1, "at {}, {}", unit.location.x, unit.location.y).out = '\0';
+            ImGui::PushID(static_cast<int>(unit.id));
+            if (ImGui::Selectable(unit.name.empty() ? "City" : unit.name.c_str(), false, ImGuiSelectableFlags_None, ImVec2{0.0f, row_height})) {
+                picked = unit.id;
+            }
+            const ImVec2 min  = ImGui::GetItemRectMin();
+            const ImVec2 max  = ImGui::GetItemRectMax();
+            const ImVec2 size = ImGui::CalcTextSize(place.data());
+            ImDrawList* const draw_list = ImGui::GetWindowDrawList();
+            draw_list->AddText(ImVec2{max.x - size.x - dp(8.0f), min.y + (0.5f * (max.y - min.y - size.y))}, ImGui::GetColorU32(ImGuiCol_TextDisabled), place.data());
+            draw_list->AddLine(ImVec2{min.x, max.y}, max, ImGui::GetColorU32(ImGuiCol_Separator), dp(1.0f));
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+    if (picked != no_unit_id) {
+        control.pick_unit(picked);
+        ImGui::CloseCurrentPopup();
+    }
 }
 
 void Game_window::commands_imgui(const Player_view& view)
@@ -514,21 +558,21 @@ void Game_window::commands_imgui(const Player_view& view)
 
 void Game_window::lists_imgui()
 {
-    if (ImGui::Button("Units")) {
+    if (push_button("Units")) {
         m_game.get_units_window().toggle_window_visibility();
     }
     ImGui::SetItemTooltip("All units with their condition and their values");
-    same_line_for(get_button_width("Cities"));
-    if (ImGui::Button("Cities")) {
+    same_line_for(get_push_button_width("Cities"));
+    if (push_button("Cities")) {
         m_game.get_cities_window().toggle_window_visibility();
     }
     ImGui::SetItemTooltip("All cities with what they produce");
-    same_line_for(get_button_width("Messages"));
+    same_line_for(get_push_button_width("Messages"));
 }
 
 void Game_window::messages_imgui()
 {
-    if (ImGui::Button("Messages")) {
+    if (push_button("Messages")) {
         m_game.get_messages_window().open();
     }
     ImGui::SetItemTooltip("Write to the other players, and read what they wrote");
@@ -560,7 +604,7 @@ void Game_window::away_imgui(const std::string& name, const int player)
     const std::string label = fmt::format("Resign {}", name);
     same_line_if_fits(label.c_str());
     ImGui::PushID(player);
-    if (ImGui::Button(label.c_str())) {
+    if (push_button(label.c_str())) {
         m_resigning_player   = player;
         m_opens_resign_popup = true; // the popup belongs to the window, not to this ID
     }
@@ -594,10 +638,10 @@ void Game_window::resign_imgui()
 {
     ImGui::Spacing();
     if (m_game.get_control().is_playing()) {
-        if (ImGui::Button("Resign")) {
+        if (push_button("Resign")) {
             ImGui::OpenPopup(resign_popup);
         }
-        same_line_for(get_button_width("Leave Game"));
+        same_line_for(get_push_button_width("Leave Game"));
     }
     if (begin_question(resign_popup)) {
         ImGui::TextUnformatted("This ends the game for you: your units and cities are removed. You can watch the others play on.");
@@ -645,9 +689,9 @@ void Game_window::leave_imgui()
     leave_game_imgui();
 }
 
-void Game_window::leave_game_imgui(const float width)
+void Game_window::leave_game_imgui(const ImVec2& button_size)
 {
-    if (ImGui::Button("Leave Game", ImVec2{width, 0.0f})) {
+    if (push_button("Leave Game", button_size)) {
         ImGui::OpenPopup("Leave the game?");
     }
     if (begin_question("Leave the game?")) {
@@ -761,7 +805,7 @@ void Game_window::touch_outcome_buttons_imgui()
         m_menu_window.show_menu();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Look at the Map", size)) {
+    if (push_button("Look at the Map", size)) {
         ImGui::CloseCurrentPopup();
     }
 }

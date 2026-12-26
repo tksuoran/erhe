@@ -38,6 +38,13 @@ void same_line_for(float width, float spacing = -1.0f);
 void same_line_for_sized_button(const char* label, float width);
 
 [[nodiscard]] auto small_button  (const char* label) -> bool; // in a line of text
+
+enum class Button_look : unsigned int;
+
+// ImGui::Button() on the desktop, without a look; in touch mode a hexagon of at least 48 dp, wide enough for its label
+[[nodiscard]] auto push_button(const char* label, ImVec2 size = ImVec2{0.0f, 0.0f}) -> bool;
+[[nodiscard]] auto push_button(const char* label, ImVec2 size, Button_look look) -> bool;
+[[nodiscard]] auto get_push_button_width(const char* label) -> float;
 [[nodiscard]] auto row_selectable(const char* label, bool is_selected, ImGuiSelectableFlags flags = ImGuiSelectableFlags_None) -> bool; // of a list
 void begin_row_image(float height); // of an image before a row_selectable() of the same line, in the middle of its height
 void end_row_image  ();

@@ -1488,7 +1488,7 @@ that needs it, its text has the same padding sideways, and items have 8 dp betwe
 ([erhe/imgui.md](erhe/imgui.md) "Scrolling by drag"). `apply_touch_colors()` has the colors of the drafts.
 
 `game/ui_style.hpp` has the parts that a window and the touch interface share, so that one content function serves both: `row_selectable()` for a row of a list, `begin_question()` for a
-modal question, `same_line_for()` for a row that wraps where the next item does not fit, `sized_button()`, `get_field_width()` and others. In desktop mode each does what the plain ImGui
+modal question, `same_line_for()` for a row that wraps where the next item does not fit, `push_button()`, `sized_button()`, `get_field_width()` and others. In desktop mode each does what the plain ImGui
 call does.
 
 On Android the on-screen keyboard covers the lower part of the screen. SDL places a view at the text input area of the field (`Imgui_renderer::set_ime_data()`,
@@ -1524,7 +1524,11 @@ End Turn is in the bar for every tab; its question about idle cities is a popup 
 outer ring is 14 dp farther out than in a map and its hexagons are larger by half of that: the gap between the rings is 12.6 dp or more and the one inside a ring 4 dp.
 
 The buttons are hexagons with a flat top (`hexagon_button()`, `hexagon_item()`); wide ones (Prev, Skip, Next, End Turn, the count of the reports, Cancel, the answers of a question) have the same points at their ends.
-Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. The products of the City tab are wide ones too, in straight columns, which fits as many rows as rectangles would. The tabs, the menu button, and the rows of units are rectangles.
+Their rectangles overlap, and `is_in_hexagon()` decides who gets the finger. The products of the City tab are wide ones too, in straight columns, which fits as many rows as rectangles would. The tabs and the rows of units and lists are rectangles.
+
+The buttons of the pages, the Game tab, the recap, the notices and the questions are hexagons too: `push_button()` (`game/ui_style.hpp`) is `ImGui::Button()` in desktop mode and in touch mode a
+hexagon 48 dp high or higher, as wide as its text and the two points need unless a width is given. Its look is neutral, or gold for the step that goes on (Connect, Continue, Open Lobby, Start).
+A stepper has a hexagon for minus and plus and its value between them. Switches, fields, lists that open, table rows and headers and tabs are no buttons and keep their shape.
 
 The honeycomb is as wide as the panel, 370 dp high, and at the lower end; `info` takes what a higher panel has more and gives what a lower one has less, down to 160 dp. Then the honeycomb gets smaller, down to
 48 dp from side to side of a direction button; on a panel that is lower still `info` gets lower, 120 dp at the least supported height of 546 dp. When the bar has no room the news goes first, then the technology, and then
@@ -1643,13 +1647,16 @@ Messages draws the content of its desktop window; Units and Cities draw a table 
 
 | Page | What it has |
 | --- | --- |
-| Menu | "Hextiles" and Continue Game, Host Game, Join Game, Replays, Settings, Manual, Quit; over a game Settings, Manual and Leave Game |
+| Menu | "Hextiles" and Continue Game, Host Game, Join Game, Replays, Settings, How to Play, Quit; over a game Settings, How to Play and Leave Game. Manual stands beside How to Play where the program has the file ("The manual") |
+| How to Play | In two columns: what a finger does on the map and which orders take a second tap; the looks of the direction buttons, drawn by `draw_direction_button()` as the panel draws them, and the colors of the groups (`How_to_play_window`) |
 | Messages | The receiver, the text field and Send in one row at the top, above where the on-screen keyboard is; under them why Send is off or why a message was not sent, and the messages, the newest first. The keyboard stays open after Send |
 | Units, Cities | Rows of 52 dp under headers of 48 dp that sort. A tap on a row selects the unit or city, goes to it on the map, closes the page and shows its tab. A table has the columns that fit without scrolling sideways, the most useful first (`begin_touch_list()`, `unit_list.hpp`): Units has Unit, HP, Moves, State, Hex, Fuel, Ammo, Exp, Attack, Defense, Range and Vision, Cities has City, Makes, Ready in, Progress, HP, Size, Fields and Hex. All fit at `1280x800@1.5` and `1024x600@1`; with a font size of 24 on the smaller one Range and Vision are left out. A city that makes nothing is tinted; its product is set on the City tab |
 | Host Game | At the left the name, the number of players, map, size, water, New Seed and the cities that are placed; More Settings opens port, seconds per turn, reach, invitation, the parameters, the seed and Show Enemy Health. At the right the players with their Remove buttons, Add Bot with its style, the addresses in large text and the warning about the background. Under the columns Close Lobby and Open Lobby or Start, which are always in sight. Add Bot also opens the lobby, so that Host Game, Add Bot, Start begin a game against a bot |
 | Join Game | At the left the fields, Paste for an invitation, and Connect with the reason of a refusal beside it; at the right the lobby, or the games to come back to |
 | Continue Game, Replays | One row for each game, the newest first: date, turn or result, players, and Continue where the game can go on |
 | Settings | In groups: UI Font Size with a sample, Tile Set, the items of the View and Options menus as switches, the grid, Recap Speed and Volume (`c_mark_options` and the labels in `settings_window.hpp` are those of the menus). It is reached during a game too, and each change acts at once |
+
+The question of End Turn about cities that make nothing lists them in rows of 52 dp; a tap on a row goes to the city and its City tab, and End Anyway and Go Back are below the list.
 
 The menu button of the bar opens the Menu page over the game. The Menu offers no editors and no oracle, Host Game no role of an observer, no map of the editor and no
 router, and Replays continues games but does not open them. A question is a popup in the middle of the screen.

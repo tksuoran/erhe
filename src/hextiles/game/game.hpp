@@ -33,6 +33,7 @@
 #include "erhe_net/shared_key.hpp"
 #include "erhe_window/window_event_handler.hpp"
 
+#include <imgui/imgui.h>
 #include <cstddef>
 #include <filesystem>
 #include <functional>
@@ -218,7 +219,7 @@ public:
     [[nodiscard]] auto is_shown       () const -> bool; // the map shows a game
     [[nodiscard]] auto get_touch_panel() const -> const Touch_panel*; // nullptr on the desktop
     void cancel_waiting_order(); // what waits for a target or for a second tap
-    void leave_game_imgui(float width); // the button with its question
+    void leave_game_imgui(const ImVec2& button_size); // the button with its question
 
     void hide_windows();
     void status_imgui(); // the line at the bottom of the application window

@@ -54,8 +54,10 @@ void lobby_player_row(Tile_renderer& tile_renderer, const Lobby_state& lobby, co
     const ImVec2 start        = ImGui::GetCursorScreenPos();
     const float  width        = ImGui::GetContentRegionAvail().x;
     const ImVec2 image        = Tile_renderer::get_image_size(2);
-    const float  remove_width = has_remove ? std::max(dp(104.0f), get_button_width("Remove")) : 0.0f;
-    const float  text_width   = std::max(1.0f, width - image.x - remove_width - (2.0f * ImGui::GetStyle().ItemSpacing.x));
+    const float  remove_width = has_remove ? std::max(dp(104.0f), get_push_button_width("Remove")) : 0.0f;
+    const float  beside_width = width - image.x - remove_width - (2.0f * ImGui::GetStyle().ItemSpacing.x);
+    const bool   is_below     = has_remove && (beside_width < (6.0f * ImGui::GetFontSize())); // a large font
+    const float  text_width   = std::max(1.0f, is_below ? (width - image.x - ImGui::GetStyle().ItemSpacing.x) : beside_width);
     const float  text_height  = ImGui::CalcTextSize(text.data(), nullptr, false, text_width).y;
     const float  height       = std::max({get_touch_item_size(), ImGui::GetFrameHeight(), text_height});
     ImGui::PushID(player);
@@ -67,8 +69,10 @@ void lobby_player_row(Tile_renderer& tile_renderer, const Lobby_state& lobby, co
     ImGui::TextUnformatted(text.data());
     ImGui::PopTextWrapPos();
     if (has_remove) {
-        ImGui::SetCursorScreenPos(ImVec2{start.x + width - remove_width, start.y});
-        if (ImGui::Button("Remove", ImVec2{remove_width, height})) {
+        const float button_height = std::max(get_touch_item_size(), ImGui::GetFrameHeight());
+        const float button_y      = start.y + (is_below ? height : (0.5f * (height - button_height)));
+        ImGui::SetCursorScreenPos(ImVec2{start.x + width - remove_width, button_y});
+        if (push_button("Remove", ImVec2{remove_width, button_height})) {
             host_game->request_remove_bot(lobby.player_names[i]);
         }
     }
@@ -270,7 +274,7 @@ void Join_window::form_imgui(const bool is_open)
     }
     erhe::imgui::set_item_debug_label("Your Name");
     end_row();
-    const float paste_width = std::max(dp(80.0f), get_button_width("Paste")) + ImGui::GetStyle().ItemInnerSpacing.x;
+    const float paste_width = std::max(dp(80.0f), get_push_button_width("Paste")) + ImGui::GetStyle().ItemInnerSpacing.x;
     field("Invitation", paste_width);
     ImGui::PushID(m_invitation_number);
     if (ImGui::InputTextWithHint("##invitation", "Paste it here", &m_invitation_text)) {
@@ -279,7 +283,7 @@ void Join_window::form_imgui(const bool is_open)
     erhe::imgui::set_item_debug_label("Invitation");
     ImGui::PopID();
     ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-    if (ImGui::Button("Paste", ImVec2{paste_width - ImGui::GetStyle().ItemInnerSpacing.x, 0.0f})) {
+    if (push_button("Paste", ImVec2{paste_width - ImGui::GetStyle().ItemInnerSpacing.x, 0.0f})) {
         const char* const clipboard = ImGui::GetClipboardText();
         m_invitation_text = (clipboard != nullptr) ? clipboard : "";
         take_invitation();
@@ -316,7 +320,7 @@ void Join_window::page_imgui()
         form_imgui(is_open);
         const ImVec2 button_size{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())};
         if (is_open) {
-            if (ImGui::Button("Cancel", button_size)) {
+            if (push_button("Cancel", button_size)) {
                 m_game.request_leave();
             }
         } else {
@@ -429,7 +433,7 @@ void Join_window::rejoin_imgui()
     ImGui::SeparatorText("Games You Can Come Back To");
     for (const Rejoin_ticket& ticket : tickets) {
         ImGui::PushID(&ticket);
-        if (ImGui::Button("Rejoin", is_page() ? ImVec2{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())} : ImVec2{0.0f, 0.0f})) {
+        if (push_button("Rejoin", is_page() ? ImVec2{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())} : ImVec2{0.0f, 0.0f})) {
             m_game.request_rejoin(ticket);
         }
         ImGui::PopID();

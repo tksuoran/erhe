@@ -1,5 +1,7 @@
 #include "page_parts.hpp"
 
+#include "game/ui_style.hpp"
+#include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
@@ -10,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 namespace hextiles {
@@ -89,14 +92,15 @@ auto stepper_row(Number_entry& entry, const char* const label, int& value, const
     const ImGuiID id          = ImGui::GetID(label);
     const float   button      = get_control_height();
     const float   value_width = std::max(dp(96.0f), ImGui::CalcTextSize("000000").x + (2.0f * ImGui::GetStyle().FramePadding.x));
+    const float   step_width  = std::ceil(button * 2.0f / std::sqrt(3.0f)); // of a regular hexagon
     const float   gap         = dp(4.0f);
     const int     old_value   = value;
-    begin_row(label, ImVec2{(2.0f * button) + value_width + (2.0f * gap), button});
+    begin_row(label, ImVec2{(2.0f * step_width) + value_width + (2.0f * gap), button});
     ImGui::PushID(label);
 
     ImGui::BeginDisabled(value <= minimum);
     ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-    if (ImGui::Button("-##minus", ImVec2{button, button})) {
+    if (push_button("-##minus", ImVec2{step_width, button})) {
         value = std::max(minimum, value - step);
     }
     ImGui::PopItemFlag();
@@ -133,7 +137,7 @@ auto stepper_row(Number_entry& entry, const char* const label, int& value, const
 
     ImGui::BeginDisabled(value >= maximum);
     ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-    if (ImGui::Button("+##plus", ImVec2{button, button})) {
+    if (push_button("+##plus", ImVec2{step_width, button})) {
         value = std::min(maximum, value + step);
     }
     ImGui::PopItemFlag();
@@ -178,13 +182,7 @@ auto switch_row(const char* const label, const bool is_on) -> bool
 
 auto primary_button(const char* const label, const ImVec2 size) -> bool
 {
-    ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4{0.91f, 0.72f, 0.20f, 1.0f});
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4{0.91f, 0.72f, 0.20f, 1.0f});
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4{1.00f, 0.87f, 0.49f, 1.0f});
-    ImGui::PushStyleColor(ImGuiCol_Text,          ImVec4{0.09f, 0.07f, 0.04f, 1.0f});
-    const bool is_pressed = ImGui::Button(label, size);
-    ImGui::PopStyleColor(4);
-    return is_pressed;
+    return push_button(label, size, Button_look::go);
 }
 
 void explanation(const char* const text)

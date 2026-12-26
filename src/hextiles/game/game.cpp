@@ -1160,9 +1160,9 @@ auto Game::get_touch_panel() const -> const Touch_panel*
     return m_touch_panel.get();
 }
 
-void Game::leave_game_imgui(const float width)
+void Game::leave_game_imgui(const ImVec2& button_size)
 {
-    m_game_window.leave_game_imgui(width);
+    m_game_window.leave_game_imgui(button_size);
 }
 
 void Game::start_play()

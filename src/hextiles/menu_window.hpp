@@ -9,6 +9,7 @@
 #include "settings_window.hpp"
 #include "type_editors/type_editor.hpp"
 
+#include <memory>
 #include <string>
 
 namespace erhe::commands { class Commands; }
@@ -20,6 +21,7 @@ namespace erhe::window   { class Input_event_handler; }
 namespace hextiles {
 
 class Hextiles_settings;
+class How_to_play_window;
 class Tiles;
 class Tile_renderer;
 class Map_window;
@@ -42,6 +44,7 @@ public:
         Touch_ui&                          touch_ui,
         Run_kind                           run_kind
     );
+    ~Menu_window() noexcept override;
 
     // Implements Page_window
     void content_imgui() override;
@@ -72,6 +75,7 @@ private:
     void editor_buttons (const ImVec2& button_size); // and the oracle
     void quit_button    (const ImVec2& button_size);
     void manual_button  (const ImVec2& button_size);
+    void help_buttons   (const ImVec2& button_size); // of a page
 
     erhe::window::Input_event_handler& m_input_event_handler;
     Touch_ui&                          m_touch_ui;
@@ -85,6 +89,7 @@ private:
     Settings_window                    m_settings_window;
     Manual                             m_manual;
     Help_window                        m_help_window;
+    std::unique_ptr<How_to_play_window> m_how_to_play_window; // of the touch interface
     std::string                        m_file_notice;
 };
 

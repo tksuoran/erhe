@@ -113,7 +113,7 @@ void Page_window::imgui()
         return;
     }
     const Touch_layout layout  = m_touch_ui->get_layout();
-    const bool         is_back = can_go_back() && region_button("Back", layout.page_back, Button_look::normal, nullptr);
+    const bool         is_back = can_go_back() && hexagon_button("Back", Touch_place{layout.page_back}, Button_look::normal, nullptr);
     if (can_go_back()) {
         const Touch_place place{layout.page_back};
         draw_arrow(place.get_center(), 0.45f * place.get_size().y, -90.0f, ImGui::GetStyle().Colors[ImGuiCol_Text]);

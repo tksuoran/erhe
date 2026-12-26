@@ -702,6 +702,12 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
             cut_off.push_back(window->Name);
         }
     }
+    nlohmann::json scrolls_down = nlohmann::json::array();
+    for (const ImGuiWindow* const window : imgui_context.Windows) {
+        if (window->WasActive && ((window->Flags & ImGuiWindowFlags_ChildWindow) != 0) && (window->ScrollMax.y > 0.0f)) {
+            scrolls_down.push_back(window->Name);
+        }
+    }
     const Page_window* const   page       = touch_ui.get_page();
     const Player_control&      control    = game.get_control();
     const Order_aim&           aim        = control.get_aim();
@@ -765,6 +771,7 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
         {"card",    nlohmann::json{{"title", card.title.data()}, {"place", card.place.data()}, {"state", card.state.data()}, {"bars", bars}}},
         {"scale",   dp(1000.0f) / 1000.0f}, // pixels per dp; dp() gives whole ones
         {"cut_off", cut_off},
+        {"scrolls_down", scrolls_down},
         {"regions", regions},
         {"page",    (page != nullptr) ? nlohmann::json(page->get_title()) : nlohmann::json{}},
         {"tab",     ((page == nullptr) && game.is_shown()) ? nlohmann::json(c_str(panel->get_tab())) : nlohmann::json{}}

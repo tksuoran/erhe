@@ -1,5 +1,6 @@
 #include "game/touch_panel.hpp"
 
+#include "game/direction_button.hpp"
 #include "game/game.hpp"
 #include "game/game_window.hpp"
 #include "game/city_view.hpp"
@@ -36,10 +37,7 @@ namespace {
 constexpr std::array<const char*, touch_tab_count>  c_tab_labels{"Unit", "City", "Reports", "Game"}; // in the order of Touch_tab
 constexpr std::array<const char*, direction_count>  c_direction_labels{"North", "North East", "South East", "South", "South West", "North West"};
 
-constexpr ImVec4        white         {1.000f, 1.000f, 1.000f, 1.0f};
-constexpr Button_colors attack_colors {{0.710f, 0.169f, 0.149f, 1.0f}, {0.965f, 0.561f, 0.529f, 1.0f}, white, white};
-constexpr Button_colors waiting_colors{{1.000f, 0.290f, 0.251f, 1.0f}, white, white, white};
-constexpr ImVec4        notice_color  {0.059f, 0.075f, 0.098f, 1.0f};
+constexpr ImVec4 notice_color{0.059f, 0.075f, 0.098f, 1.0f};
 
 // The label of the item, which never changes, and the icon
 class Command_look
@@ -613,42 +611,9 @@ void Touch_panel::direction_button(const Dp_rectangle& region, const direction_t
     const Hexagon_state    item      {hexagon_item(c_direction_labels[static_cast<std::size_t>(direction)], place)};
     m_is_direction_hovered = m_is_direction_hovered || item.is_hovered;
 
-    const Button_look   look   = (use == Direction_use::blocked) ? Button_look::disabled : (item.is_held ? Button_look::selected : Button_look::normal);
-    const Button_colors colors = (use == Direction_use::attack) ? ((is_waiting || item.is_held) ? waiting_colors : attack_colors) : get_group_colors(Key_group::move, look);
-    draw_hexagon(place, colors.fill, colors.border, (use == Direction_use::blocked) ? 1.0f : 2.0f);
-
-    // What the color says is said by a word or a number too
-    std::array<char, 16> chance;
-    const char*          caption = "";
-    if (is_waiting) {
-        caption = "Attack";
-    } else if (use == Direction_use::attack) {
-        *fmt::format_to_n(chance.data(), chance.size() - 1, "{:.0f} %", 100.0 * state.win).out = '\0';
-        caption = chance.data();
-    } else if (use == Direction_use::load) {
-        caption = "Load";
-    } else if (use == Direction_use::unload) {
-        caption = "Unload";
-    } else if (use == Direction_use::move) {
-        caption = (state.risk == Step_risk::fuel) ? "Fuel?" : ((state.risk == Step_risk::terrain_damage) ? "Risk" : "");
-    }
-    const float  degrees = 60.0f * static_cast<float>(direction);
-    const ImVec2 size    = place.get_size();
-    const ImVec2 center  = place.get_center();
-    if (caption[0] == '\0') {
-        draw_arrow(center, ((use == Direction_use::blocked) ? 0.28f : 0.42f) * size.y, degrees, colors.symbol);
-    } else {
-        ImFont* const icon_font   = (use == Direction_use::attack) ? m_imgui_renderer.material_design_font() : nullptr;
-        const float   symbol_y    = center.y - (0.18f * size.y);
-        const float   symbol_size = 0.30f * size.y;
-        if (icon_font != nullptr) { // crossed swords, for who does not tell red from yellow
-            draw_arrow(ImVec2{center.x - (0.6f * symbol_size), symbol_y}, symbol_size, degrees, colors.symbol);
-            draw_icon(icon_font, ImVec2{center.x + (0.7f * symbol_size), symbol_y}, 1.1f * symbol_size, colors.symbol, touch_icons::c_sword_cross);
-        } else {
-            draw_arrow(ImVec2{center.x, symbol_y}, symbol_size, degrees, colors.symbol);
-        }
-        fitted_text(get_hexagon_line_place(place, 0.70f, 0.30f), 15.0f, ImVec2{0.5f, 0.5f}, colors.text, caption);
-    }
+    const Direction_emphasis emphasis = is_waiting ? Direction_emphasis::waiting : (item.is_held ? Direction_emphasis::held : Direction_emphasis::none);
+    const Direction_drawing  drawing  {.use = use, .risk = state.risk, .win = state.win, .emphasis = emphasis};
+    draw_direction_button(place, direction, drawing, m_imgui_renderer.material_design_font());
     if (item.is_pressed) {
         m_game.tap_direction(direction);
     }
@@ -866,10 +831,10 @@ void Touch_bar::end_turn_imgui(const Dp_rectangle& region)
 
 void Touch_bar::menu_imgui(const Dp_rectangle& region)
 {
-    if (region_button("Menu", region, Button_look::flat, nullptr)) {
+    const Touch_place place {region};
+    if (hexagon_button("Menu", place, Button_look::normal, nullptr)) {
         m_menu.show_window();
     }
-    const Touch_place place {region};
     const ImVec2      center = place.get_center();
     const float       half_width  = dp(11.0f);
     const float       half_height = dp(1.5f);

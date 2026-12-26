@@ -159,7 +159,7 @@ auto Replays_window::get_page_body(const Touch_layout& layout) const -> const Dp
 
 void Replays_window::page_imgui()
 {
-    if (ImGui::Button("Refresh", ImVec2{dp(160.0f), 0.0f})) {
+    if (push_button("Refresh", ImVec2{dp(160.0f), 0.0f})) {
         refresh();
     }
     ImGui::SameLine();
@@ -202,10 +202,11 @@ void Replays_window::page_imgui()
         }
         ImGui::PopTextWrapPos();
         ImGui::EndGroup();
-        const float height = std::max({ImGui::GetItemRectSize().y, get_touch_item_size(), ImGui::GetFrameHeight()});
+        const float height = std::max({ImGui::GetItemRectSize().y, dp(56.0f), ImGui::GetFrameHeight()});
         if (row.can_continue) {
-            ImGui::SetCursorScreenPos(ImVec2{start.x + width - button_width, start.y});
-            if (primary_button("Continue", ImVec2{button_width, height})) {
+            const float button_height = std::max(dp(56.0f), ImGui::GetFrameHeight()); // a higher one has long points
+            ImGui::SetCursorScreenPos(ImVec2{start.x + width - button_width, start.y + std::max(0.0f, 0.5f * (height - button_height))});
+            if (primary_button("Continue", ImVec2{button_width, button_height})) {
                 m_game.request_continue(m_summaries[i].path, std::nullopt, std::nullopt, std::nullopt, Start_policy::by_hand);
             }
         }

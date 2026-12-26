@@ -581,7 +581,9 @@ void Host_window::start_game()
 
 void Host_window::page_imgui()
 {
-    const Page_columns columns = get_page_columns(get_page_layout().wide_page_body, 64.0f);
+    // As high as its buttons need, which a large font makes higher than a finger does
+    const float        footer_height = std::max(64.0f, std::ceil(ImGui::GetFrameHeight() / get_pixels_per_dp()));
+    const Page_columns columns       = get_page_columns(get_page_layout().wide_page_body, footer_height);
     if (begin_region("##left", columns.left)) {
         if (is_lobby_open() && is_continued()) {
             ImGui::SeparatorText("Continue a Game");
@@ -617,7 +619,7 @@ void Host_window::page_settings_imgui()
         static_cast<void>(stepper_row(m_entry, "Players", m_settings.player_limit, minimum_player_count, max_player_count));
     }
     page_map_imgui();
-    if (ImGui::Button(m_is_more_shown ? "Fewer Settings" : "More Settings", ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
+    if (push_button(m_is_more_shown ? "Fewer Settings" : "More Settings", ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
         m_is_more_shown = !m_is_more_shown;
     }
     if (m_is_more_shown) {
@@ -661,7 +663,7 @@ void Host_window::page_map_imgui()
         }
         end_row();
     }
-    if (ImGui::Button("New Seed", ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
+    if (push_button("New Seed", ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
         roll_seed();
         update_game();
     }
@@ -751,7 +753,7 @@ void Host_window::page_players_imgui()
             ImGui::PushID(player);
             std::array<char, 64> label{};
             fmt::format_to_n(label.data(), label.size() - 1, "Drop {}", lobby.player_names[static_cast<std::size_t>(player)]);
-            if (ImGui::Button(label.data(), ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
+            if (push_button(label.data(), ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
                 m_host_result = host.drop_seat(player);
             }
             explanation("Do not wait: the player starts away, and can still come back with the name");
@@ -760,7 +762,7 @@ void Host_window::page_players_imgui()
     } else {
         const float width = get_row_field_width();
         ImGui::BeginDisabled(is_open ? !m_game.can_add_bot() : (!m_is_name_valid || !is_reach_ok() || m_is_bot_wanted));
-        if (ImGui::Button("Add Bot", ImVec2{ImGui::GetContentRegionAvail().x, std::max(dp(56.0f), ImGui::GetFrameHeight())})) {
+        if (push_button("Add Bot", ImVec2{ImGui::GetContentRegionAvail().x, std::max(dp(56.0f), ImGui::GetFrameHeight())})) {
             if (is_open) {
                 m_game.request_add_bot(m_bot_style);
             } else {
@@ -792,7 +794,7 @@ void Host_window::page_footer_imgui(const Dp_rectangle& footer)
 
     if (is_open) {
         ImGui::SetCursorScreenPos(place.min);
-        if (ImGui::Button("Close Lobby", button_size)) {
+        if (push_button("Close Lobby", button_size)) {
             m_menu_window.show_menu();
         }
     }
@@ -944,7 +946,8 @@ void Host_window::bot_style_imgui(const char* const label, const float width)
 void Host_window::addresses_imgui()
 {
     const std::optional<erhe::net::Shared_key>& key = m_game.get_host_session()->get_key();
-    ImGui::SeparatorText(key.has_value() ? "Invitations for the Others" : "What the Others Enter in Join Game");
+    const char* const heading = key.has_value() ? "Invitations for the Others" : "What the Others Enter in Join Game";
+    ImGui::SeparatorText(!is_page() ? heading : (key.has_value() ? "Invitations" : "Addresses")); // a column is narrow with a large font
     for (const std::string& address : m_addresses) {
         if (key.has_value()) {
             static_cast<void>(invitation_imgui(address, get_shown_port(), key.value()));
@@ -968,8 +971,8 @@ auto Host_window::invitation_imgui(const std::string& address, const int port, c
     const std::string place = make_place_text(address, port);
     ImGui::PushID(address.c_str());
     address_text(is_page() ? 1.375f : 1.0f, address, port);
-    same_line_for(get_button_width("Copy Invitation"));
-    const bool is_pressed = ImGui::Button("Copy Invitation");
+    same_line_for(get_push_button_width("Copy Invitation"));
+    const bool is_pressed = push_button("Copy Invitation");
     if (is_pressed) {
         ImGui::SetClipboardText(make_invitation_text(Invitation{.address = address, .port = port, .key = key}).c_str());
         m_invited_place = place;
@@ -1045,7 +1048,7 @@ void Host_window::router_imgui(const erhe::net::Shared_key& key)
             const bool is_lost = status.state == Port_mapping_state::lost;
             ImGui::TextColored(bad_color, is_lost ? "Not open to the Internet any more; the router is asked again" : "Not open to the Internet");
             ImGui::SameLine();
-            if (ImGui::Button("Try Again")) {
+            if (push_button("Try Again")) {
                 m_game.open_to_internet();
             }
             ImGui::SetItemTooltip("Players in the same network can join all the same");

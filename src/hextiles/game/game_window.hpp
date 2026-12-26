@@ -2,6 +2,8 @@
 
 #include "erhe_imgui/imgui_window.hpp"
 
+#include <imgui/imgui.h>
+
 #include <span>
 #include <string>
 
@@ -39,7 +41,7 @@ public:
     void game_tab_imgui  (); // all but the commands of the turn
     void questions_imgui (); // the popups, in the window that also calls end_turn()
     void map_notices_imgui(const Dp_rectangle& map); // windows over the map: a recap that is shown, and unread messages
-    void leave_game_imgui(float width = 0.0f);
+    void leave_game_imgui(const ImVec2& button_size = ImVec2{0.0f, 0.0f});
     void end_turn        (); // asks first when a city produces nothing
 
 private:
@@ -47,6 +49,7 @@ private:
     void closed_imgui      ();
     void outcome_question_imgui(const Player_view* view); // once, when the game is over for this player
     void idle_cities_imgui (const Player_view& view); // the question of end_turn()
+    void touch_idle_cities_imgui(const Player_view& view); // its rows in touch mode
     void players_imgui     (const Player_view& view);
     void observer_imgui(Host_session& host); // for a host without a seat
     void observer_players_imgui(Host_session& host);

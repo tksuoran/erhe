@@ -262,18 +262,18 @@ void Reports_window::touch_recap_imgui()
     const ImVec2      size{width, std::max(dp(52.0f), ImGui::GetFrameHeight())};
 
     ImGui::BeginDisabled(position == 0);
-    if (ImGui::Button("|<", size)) {
+    if (push_button("|<", size)) {
         m_game.show_recap();
         recap.go_to(0);
     }
     ImGui::SameLine(0.0f, gap);
-    if (ImGui::Button("<", size)) {
+    if (push_button("<", size)) {
         m_game.show_recap();
         recap.step(Search_direction::previous);
     }
     ImGui::EndDisabled();
     ImGui::SameLine(0.0f, gap);
-    if (ImGui::Button(is_playing ? "Pause###play" : "Play###play", size)) {
+    if (push_button(is_playing ? "Pause###play" : "Play###play", size)) {
         if (is_playing) {
             recap.pause();
         } else {
@@ -283,13 +283,13 @@ void Reports_window::touch_recap_imgui()
     }
     ImGui::SameLine(0.0f, gap);
     ImGui::BeginDisabled(position == end);
-    if (ImGui::Button(">", size)) {
+    if (push_button(">", size)) {
         recap.step(Search_direction::next);
     }
     ImGui::EndDisabled();
     ImGui::SameLine(0.0f, gap);
     ImGui::BeginDisabled(!is_shown);
-    if (ImGui::Button("Now", size)) {
+    if (push_button("Now", size)) {
         m_game.show_now();
     }
     ImGui::EndDisabled();

@@ -5,8 +5,11 @@
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
+#include <imgui/imgui_internal.h>
+
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <string_view>
 
@@ -96,6 +99,51 @@ auto get_field_width(const float width) -> float
 auto get_combo_width(const float width) -> float
 {
     return is_touch() ? (get_field_width(width) + ImGui::GetFrameHeight()) : scaled(width);
+}
+
+auto get_push_button_width(const char* const label) -> float
+{
+    if (!is_touch()) {
+        return get_button_width(label);
+    }
+    const float height = std::max(ImGui::GetFrameHeight(), get_touch_item_size());
+    const float regular = height * 2.0f / std::sqrt(3.0f);
+    Touch_place place{Dp_rectangle{}};
+    place.max = ImVec2{regular, height};
+    const float inset = 2.0f * (get_hexagon_text_place(place).min.x - place.min.x);
+    return std::ceil(std::max(regular, ImGui::CalcTextSize(label, nullptr, true).x + inset + dp(8.0f)));
+}
+
+auto push_button(const char* const label, const ImVec2 size) -> bool
+{
+    return push_button(label, size, Button_look::normal);
+}
+
+auto push_button(const char* const label, const ImVec2 size, const Button_look look) -> bool
+{
+    if (!is_touch()) {
+        return ImGui::Button(label, size);
+    }
+    const float  height = std::max(ImGui::GetFrameHeight(), get_touch_item_size());
+    float        width  = (size.x == 0.0f) ? get_push_button_width(label) : ImGui::CalcItemSize(size, 0.0f, 0.0f).x;
+    // Never wider than the window, unless that takes its width from the button
+    if ((ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_AlwaysAutoResize) == 0) {
+        width = std::min(width, std::max(1.0f, ImGui::GetContentRegionAvail().x));
+    }
+    Touch_place  place{Dp_rectangle{}};
+    place.min = ImGui::GetCursorScreenPos();
+    place.max = ImVec2{place.min.x + width, place.min.y + std::max(size.y, height)};
+
+    std::array<char, 128> text;
+    const std::string_view shown{label, static_cast<std::size_t>(ImGui::FindRenderedTextEnd(label) - label)};
+    text[shown.copy(text.data(), text.size() - 1)] = '\0';
+
+    const bool          is_go = look == Button_look::go;
+    Button_colors       held  = get_button_colors(is_go ? Button_look::go : Button_look::selected);
+    if (is_go) {
+        held.fill = held.border;
+    }
+    return hexagon_button(label, place, get_button_colors(look), held, text.data());
 }
 
 void same_line_for(const float width, const float spacing)

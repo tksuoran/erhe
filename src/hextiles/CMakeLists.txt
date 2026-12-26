@@ -56,9 +56,13 @@ erhe_target_sources_grouped(
     hextiles_log.hpp
     hextiles_settings.cpp
     hextiles_settings.hpp
+    how_to_play_window.cpp
+    how_to_play_window.hpp
     game/cities_window.cpp
     game/city_view.hpp
     game/cities_window.hpp
+    game/direction_button.cpp
+    game/direction_button.hpp
     game/game.cpp
     game/game.hpp
     game/game_window.cpp
