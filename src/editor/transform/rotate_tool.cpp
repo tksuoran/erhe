@@ -1,8 +1,6 @@
 #include "transform/rotate_tool.hpp"
-#include "windows/property_editor.hpp"
 
 #include "app_context.hpp"
-#include "app_settings.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "editor_log.hpp"
 #include "input_state.hpp"
@@ -20,7 +18,6 @@
 #include "erhe_scene/camera.hpp"
 
 #include <glm/gtx/quaternion.hpp>
-#include <imgui/imgui.h>
 
 #include <algorithm>
 #include <cmath>
@@ -53,46 +50,6 @@ void Rotate_tool::handle_priority_update(const int old_priority, const int new_p
 {
     auto& shared = get_shared();
     shared.settings.show_rotate = new_priority > old_priority;
-}
-
-void Rotate_tool::imgui(Property_editor& property_editor)
-{
-    Property_editor& p = property_editor;
-    p.reset();
-    p.push_group(Property_row_id::rotate_rotate_tool, "Rotate Tool");
-    p.add_entry(Property_row_id::rotate_snap_enable, "Snap Enable", [this]() { ImGui::Checkbox("##", &get_shared().settings.rotate_snap_enable); });
-    // Persistent preference (Transform_tool_config); touch() schedules the autosave.
-    p.add_entry(Property_row_id::rotate_snap_absolute, "Snap Absolute", [this]() {
-        if (ImGui::Checkbox("##", &m_context.editor_settings->transform_tool.rotate_snap_absolute)) {
-            m_context.app_settings->settings_store().touch();
-        }
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Snap the resulting absolute angle around the rotation axis to snap multiples; when off, snap the drag delta instead");
-        }
-    });
-    p.add_entry(Property_row_id::rotate_snap_value, "Snap Value", [this]() {
-        const float snap_values[] = {  5.0f, 10.0f, 15.0f, 20.0f, 30.0f, 45.0f, 60.0f, 90.0f };
-        const char* snap_items [] = { "5",  "10",  "15",  "20",  "30",  "45",  "60",  "90" };
-        if (ImGui::BeginCombo("##", snap_items[m_rotate_snap_index])) {
-            ImGui::TextUnformatted("Rotation Snap Value:");
-            for (int i = 0, end = IM_ARRAYSIZE(snap_items); i < end; ++i) {
-                bool selected = (i == m_rotate_snap_index);
-                bool clicked = ImGui::Selectable(snap_items[i], &selected, ImGuiSelectableFlags_None);
-                if (clicked) {
-                    m_rotate_snap_index = i;
-                }
-            }
-            ImGui::EndCombo();
-        }
-        if (
-            (m_rotate_snap_index >= 0) &&
-            (m_rotate_snap_index < IM_ARRAYSIZE(snap_values))
-        ) {
-            get_shared().settings.rotate_snap = snap_values[m_rotate_snap_index];
-        }
-    });
-    p.pop_group();
-    p.show_entries();
 }
 
 auto Rotate_tool::begin(unsigned int axis_mask, Scene_view* scene_view) -> bool

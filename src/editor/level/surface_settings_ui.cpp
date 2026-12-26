@@ -2,13 +2,14 @@
 
 #include "level/level_kits.hpp"
 #include "level/level_queries.hpp"
+#include "windows/toolbar_button.hpp"
 
 #include "erhe_imgui/flow_toolbar.hpp"
-#include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
 #include <imgui/imgui.h>
-#include <imgui/imgui_internal.h>
+
+#include <algorithm>
 
 // From windows/IconsMaterialDesignIcons.h, as scene_view.cpp takes its icons.
 #define ICON_MDI_ARROW_COLLAPSE_DOWN "\xf3\xb0\x9e\x92" // U+F0792
@@ -19,6 +20,7 @@
 #define ICON_MDI_AXIS_Y_ROTATE_COUNTERCLOCKWISE "\xf3\xb0\xb5\x94" // U+F0D54
 #define ICON_MDI_CAMERA_OUTLINE      "\xf3\xb0\xb5\x9d" // U+F0D5D
 #define ICON_MDI_ANCHOR              "\xf3\xb0\x80\xb1" // U+F0031
+#define ICON_MDI_PAPERCLIP           "\xf3\xb0\x8f\xa2" // U+F03E2
 
 namespace editor {
 
@@ -49,76 +51,43 @@ constexpr const char* c_orient_tooltip = "Orient To Surface: the moved mesh's up
 constexpr const char* c_attach_label   = "Attach To Surface";
 constexpr const char* c_attach_tooltip = "Attach To Surface: placements and drags snap to the surface, and a kit piece snapped onto another kit piece becomes its child and remembers its place there; off, a snap changes no parent.";
 
-void tooltip(const char* text)
-{
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        ImGui::SetTooltip("%s", text);
-    }
-}
+enum class Surface_widget_label : unsigned int {
+    shown = 0, // the Level Kit window
+    hidden     // the viewport toolbar
+};
 
-[[nodiscard]] auto checkbox(const char* label, const char* hidden_label, const Surface_widget_label label_mode, const bool value) -> bool
+[[nodiscard]] auto checkbox(const char* label, const bool value) -> bool
 {
     bool edited_value = value;
-    const bool changed = ImGui::Checkbox((label_mode == Surface_widget_label::shown) ? label : hidden_label, &edited_value);
+    const bool changed = ImGui::Checkbox(label, &edited_value);
     return changed && (edited_value != value);
 }
 
-// A toggle button reports its state to the item recorder the way a checkbox does.
-[[nodiscard]] auto toggle_button(
-    ImFont* const    icon_font,
-    const float      font_size,
-    const char*      icon_label,
-    const char*      text_label,
-    const char*      name,
-    const bool       value
-) -> bool
-{
-    const erhe::imgui::Item_mode mode = value ? erhe::imgui::Item_mode::active : erhe::imgui::Item_mode::normal;
-    erhe::imgui::begin_button_style(mode);
-    bool pressed = false;
-    if (icon_font != nullptr) {
-        ImGui::PushFont(icon_font, font_size);
-        pressed = ImGui::Button(icon_label);
-        ImGui::PopFont();
-    } else {
-        pressed = ImGui::Button(text_label);
-    }
-    erhe::imgui::end_button_style(mode);
-    ImGuiContext& g = *ImGui::GetCurrentContext();
-    IMGUI_TEST_ENGINE_ITEM_INFO(
-        g.LastItemData.ID, name, g.LastItemData.StatusFlags | ImGuiItemStatusFlags_Checkable | (value ? ImGuiItemStatusFlags_Checked : 0)
-    );
-    erhe::imgui::set_item_debug_label(name);
-    return pressed;
-}
-
-} // anonymous namespace
-
-void surface_snap_checkbox(Level_kits& level_kits, const Surface_widget_label label)
+void surface_snap_checkbox(Level_kits& level_kits)
 {
     const bool value = (level_kits.get_surface_snap() == Surface_snap::on);
-    if (checkbox(c_snap_label, "##snap_to_surface", label, value)) {
+    if (checkbox(c_snap_label, value)) {
         level_kits.set_surface_snap(value ? Surface_snap::off : Surface_snap::on);
     }
-    tooltip(c_snap_tooltip);
+    item_tooltip(c_snap_tooltip);
 }
 
-void surface_orient_checkbox(Level_kits& level_kits, const Surface_widget_label label)
+void surface_orient_checkbox(Level_kits& level_kits)
 {
     const bool value = (level_kits.get_surface_settings().orient == Surface_orient::on);
-    if (checkbox(c_orient_label, "##orient_to_surface", label, value)) {
+    if (checkbox(c_orient_label, value)) {
         level_kits.set_surface_orient(value ? Surface_orient::off : Surface_orient::on);
     }
-    tooltip(c_orient_tooltip);
+    item_tooltip(c_orient_tooltip);
 }
 
-void surface_attach_checkbox(Level_kits& level_kits, const Surface_widget_label label)
+void surface_attach_checkbox(Level_kits& level_kits)
 {
     const bool value = (level_kits.get_surface_settings().attach == Surface_attach::on);
-    if (checkbox(c_attach_label, "##attach_to_surface", label, value)) {
+    if (checkbox(c_attach_label, value)) {
         level_kits.set_surface_attach(value ? Surface_attach::off : Surface_attach::on);
     }
-    tooltip(c_attach_tooltip);
+    item_tooltip(c_attach_tooltip);
 }
 
 void surface_max_distance_input(Level_kits& level_kits, const Surface_widget_label label)
@@ -132,52 +101,52 @@ void surface_max_distance_input(Level_kits& level_kits, const Surface_widget_lab
     if (changed) {
         level_kits.set_surface_max_distance(value);
     }
-    tooltip(c_max_distance_tooltip);
+    item_tooltip(c_max_distance_tooltip);
 }
 
-void surface_rest_combo(Level_kits& level_kits, const Surface_widget_label label)
+void surface_rest_combo(Level_kits& level_kits)
 {
     const char* const items[] = {"Leading Face", "Anchor"};
     int index = (level_kits.get_surface_rest() == Surface_snap_rest::anchor) ? 1 : 0;
     const bool changed = ImGui::Combo(
-        (label == Surface_widget_label::shown) ? "Surface Rest##surface_rest" : "##surface_rest",
+        "Surface Rest##surface_rest",
         &index, items, IM_ARRAYSIZE(items)
     );
     erhe::imgui::set_item_debug_label(c_rest_label);
     if (changed) {
         level_kits.set_surface_rest((index == 1) ? Surface_snap_rest::anchor : Surface_snap_rest::leading_face);
     }
-    tooltip(c_rest_tooltip);
+    item_tooltip(c_rest_tooltip);
 }
 
-void surface_drag_direction_mode_combo(Level_kits& level_kits, const Surface_widget_label label)
+void surface_drag_direction_mode_combo(Level_kits& level_kits)
 {
     const Surface_drag_direction mode = level_kits.get_surface_drag_direction_mode();
     const char* const items[] = {"Explicit", "Camera Ray"};
     int index = (mode == Surface_drag_direction::camera_ray) ? 1 : 0;
     const bool changed = ImGui::Combo(
-        (label == Surface_widget_label::shown) ? "Surface Drag Direction Mode##surface_drag_direction_mode" : "##surface_drag_direction_mode",
+        "Surface Drag Direction Mode##surface_drag_direction_mode",
         &index, items, IM_ARRAYSIZE(items)
     );
     erhe::imgui::set_item_debug_label(c_drag_mode_label);
     if (changed) {
         level_kits.set_surface_drag_direction_mode((index == 1) ? Surface_drag_direction::camera_ray : Surface_drag_direction::explicit_vector);
     }
-    tooltip(c_drag_mode_tooltip);
+    item_tooltip(c_drag_mode_tooltip);
 }
 
-void surface_drag_direction_input(Level_kits& level_kits, const Surface_widget_label label)
+void surface_drag_direction_input(Level_kits& level_kits)
 {
     glm::vec3 value = level_kits.get_surface_drag_direction();
     const bool changed = ImGui::DragFloat3(
-        (label == Surface_widget_label::shown) ? "Surface Drag Direction##surface_drag_direction" : "##surface_drag_direction",
+        "Surface Drag Direction##surface_drag_direction",
         &value.x, 0.01f, -1.0f, 1.0f, "%.2f"
     );
     erhe::imgui::set_item_debug_label(c_drag_vector_label);
     if (changed && check_surface_direction(value).empty()) {
         level_kits.set_surface_drag_direction(value);
     }
-    tooltip(c_drag_vector_tooltip);
+    item_tooltip(c_drag_vector_tooltip);
 }
 
 void connector_snap_distance_input(Level_kits& level_kits, const Surface_widget_label label)
@@ -191,20 +160,20 @@ void connector_snap_distance_input(Level_kits& level_kits, const Surface_widget_
     if (changed) {
         level_kits.set_connector_snap_distance(value);
     }
-    tooltip(c_connector_tooltip);
+    item_tooltip(c_connector_tooltip);
 }
 
-void connector_snap_axis_checkbox(Level_kits& level_kits, const Surface_widget_label label)
+void connector_snap_axis_checkbox(Level_kits& level_kits)
 {
     const bool value = (level_kits.get_connector_snap_axis_mode() == Connector_snap_axis_mode::stay_on_axis);
-    if (checkbox(c_connector_axis_label, "##connector_snap_axis_mode", label, value)) {
+    if (checkbox(c_connector_axis_label, value)) {
         level_kits.set_connector_snap_axis_mode(value ? Connector_snap_axis_mode::full_offset : Connector_snap_axis_mode::stay_on_axis);
     }
     erhe::imgui::set_item_debug_label(c_connector_axis_label);
-    tooltip(c_connector_axis_tooltip);
+    item_tooltip(c_connector_axis_tooltip);
 }
 
-void connector_snap_orientation_combo(Level_kits& level_kits, const Surface_widget_label label)
+void connector_snap_orientation_combo(Level_kits& level_kits)
 {
     // The item names carry the widget's id, so a click on one in the open popup names it uniquely.
     const char* const items[] = {"Off##connector_snap_orientation", "Rotate##connector_snap_orientation", "Full##connector_snap_orientation"};
@@ -214,7 +183,7 @@ void connector_snap_orientation_combo(Level_kits& level_kits, const Surface_widg
         (orientation == Connector_snap_orientation::full)   ? 2 :
                                                               0;
     const bool changed = ImGui::Combo(
-        (label == Surface_widget_label::shown) ? "Connector Snap Orientation##connector_snap_orientation" : "##connector_snap_orientation",
+        "Connector Snap Orientation##connector_snap_orientation",
         &index, items, IM_ARRAYSIZE(items)
     );
     erhe::imgui::set_item_debug_label(c_connector_orientation_label);
@@ -225,31 +194,17 @@ void connector_snap_orientation_combo(Level_kits& level_kits, const Surface_widg
                            Connector_snap_orientation::off
         );
     }
-    tooltip(c_connector_orientation_tooltip);
+    item_tooltip(c_connector_orientation_tooltip);
 }
 
-void surface_settings_checkboxes(Level_kits& level_kits)
-{
-    surface_snap_checkbox        (level_kits, Surface_widget_label::shown);
-    surface_rest_combo           (level_kits, Surface_widget_label::shown);
-    surface_max_distance_input   (level_kits, Surface_widget_label::shown);
-    surface_orient_checkbox      (level_kits, Surface_widget_label::shown);
-    surface_attach_checkbox      (level_kits, Surface_widget_label::shown);
-    surface_drag_direction_mode_combo(level_kits, Surface_widget_label::shown);
-    surface_drag_direction_input (level_kits, Surface_widget_label::shown);
-    connector_snap_distance_input(level_kits, Surface_widget_label::shown);
-    connector_snap_axis_checkbox (level_kits, Surface_widget_label::shown);
-    connector_snap_orientation_combo(level_kits, Surface_widget_label::shown);
-    connection_settings_rows(level_kits);
-}
-
+// Auto-connect, the flow mask per connector type and the step limit.
 void connection_settings_rows(Level_kits& level_kits)
 {
     bool auto_connect = level_kits.get_connector_auto_connect();
     if (ImGui::Checkbox("Auto-connect##connector_auto_connect", &auto_connect)) {
         level_kits.set_connector_auto_connect(auto_connect ? Connector_auto_connect::on : Connector_auto_connect::off);
     }
-    tooltip("After a change, a connector of a changed kit piece that sits on a free compatible connector of another piece is connected.");
+    item_tooltip("After a change, a connector of a changed kit piece that sits on a free compatible connector of another piece is connected.");
     Kit_connector_types mask = level_kits.get_connector_flow_mask();
     ImGui::TextUnformatted("Flow over");
     for (unsigned int i = 0; i < c_connector_type_count; ++i) {
@@ -267,7 +222,24 @@ void connection_settings_rows(Level_kits& level_kits)
     if (ImGui::DragInt("Connection Step Limit##connection_step_limit", &limit, 1.0f, 1, 100000)) {
         level_kits.set_connection_step_limit(static_cast<std::size_t>(std::max(limit, 1)));
     }
-    tooltip("The most rounds a change's property flow runs (Auto-connect runs once per change).");
+    item_tooltip("The most rounds a change's property flow runs (Auto-connect runs once per change).");
+}
+
+} // anonymous namespace
+
+void surface_settings_checkboxes(Level_kits& level_kits)
+{
+    surface_snap_checkbox        (level_kits);
+    surface_rest_combo           (level_kits);
+    surface_max_distance_input   (level_kits, Surface_widget_label::shown);
+    surface_orient_checkbox      (level_kits);
+    surface_attach_checkbox      (level_kits);
+    surface_drag_direction_mode_combo(level_kits);
+    surface_drag_direction_input (level_kits);
+    connector_snap_distance_input(level_kits, Surface_widget_label::shown);
+    connector_snap_axis_checkbox (level_kits);
+    connector_snap_orientation_combo(level_kits);
+    connection_settings_rows(level_kits);
 }
 
 void surface_settings_toolbar_buttons(Level_kits& level_kits, ImFont* const icon_font, const float font_size)
@@ -278,16 +250,16 @@ void surface_settings_toolbar_buttons(Level_kits& level_kits, ImFont* const icon
     const bool orient = (options.orient == Surface_orient::on);
     {
         const erhe::imgui::Flow_item flow_item{"surface_snap"};
-        if (toggle_button(icon_font, font_size, ICON_MDI_ARROW_COLLAPSE_DOWN "##snap_to_surface", "Snap##snap_to_surface", c_snap_label, snap)) {
+        if (toolbar_toggle_button(icon_font, font_size, ICON_MDI_ARROW_COLLAPSE_DOWN "##snap_to_surface", "Snap##snap_to_surface", c_snap_label, snap)) {
             level_kits.set_surface_snap(snap ? Surface_snap::off : Surface_snap::on);
         }
-        tooltip(c_snap_tooltip);
+        item_tooltip(c_snap_tooltip);
         ImGui::SameLine(0.0f, 2.0f);
         const bool rest_anchor = (level_kits.get_surface_rest() == Surface_snap_rest::anchor);
-        if (toggle_button(icon_font, font_size, ICON_MDI_ANCHOR "##surface_rest", "Anchor##surface_rest", c_rest_anchor_label, rest_anchor)) {
+        if (toolbar_toggle_button(icon_font, font_size, ICON_MDI_ANCHOR "##surface_rest", "Anchor##surface_rest", c_rest_anchor_label, rest_anchor)) {
             level_kits.set_surface_rest(rest_anchor ? Surface_snap_rest::leading_face : Surface_snap_rest::anchor);
         }
-        tooltip(c_rest_anchor_tooltip);
+        item_tooltip(c_rest_anchor_tooltip);
         ImGui::SameLine(0.0f, 2.0f);
         ImGui::SetNextItemWidth(4.0f * font_size);
         surface_max_distance_input(level_kits, Surface_widget_label::hidden);
@@ -295,16 +267,22 @@ void surface_settings_toolbar_buttons(Level_kits& level_kits, ImFont* const icon
     ImGui::SameLine();
     {
         const erhe::imgui::Flow_item flow_item{"surface_orient"};
-        if (toggle_button(icon_font, font_size, ICON_MDI_SLOPE_UPHILL "##orient_to_surface", "Orient##orient_to_surface", c_orient_label, orient)) {
+        if (toolbar_toggle_button(icon_font, font_size, ICON_MDI_SLOPE_UPHILL "##orient_to_surface", "Orient##orient_to_surface", c_orient_label, orient)) {
             level_kits.set_surface_orient(orient ? Surface_orient::off : Surface_orient::on);
         }
-        tooltip(c_orient_tooltip);
+        item_tooltip(c_orient_tooltip);
+        ImGui::SameLine(0.0f, 2.0f);
+        const bool attach = (options.attach == Surface_attach::on);
+        if (toolbar_toggle_button(icon_font, font_size, ICON_MDI_PAPERCLIP "##attach_to_surface", "Attach##attach_to_surface", c_attach_label, attach)) {
+            level_kits.set_surface_attach(attach ? Surface_attach::off : Surface_attach::on);
+        }
+        item_tooltip(c_attach_tooltip);
         ImGui::SameLine(0.0f, 2.0f);
         const bool camera_ray = (level_kits.get_surface_drag_direction_mode() == Surface_drag_direction::camera_ray);
-        if (toggle_button(icon_font, font_size, ICON_MDI_CAMERA_OUTLINE "##surface_camera_ray", "Ray##surface_camera_ray", c_camera_ray_label, camera_ray)) {
+        if (toolbar_toggle_button(icon_font, font_size, ICON_MDI_CAMERA_OUTLINE "##surface_camera_ray", "Ray##surface_camera_ray", c_camera_ray_label, camera_ray)) {
             level_kits.set_surface_drag_direction_mode(camera_ray ? Surface_drag_direction::explicit_vector : Surface_drag_direction::camera_ray);
         }
-        tooltip(c_camera_ray_tooltip);
+        item_tooltip(c_camera_ray_tooltip);
     }
     ImGui::SameLine();
     {
@@ -318,22 +296,22 @@ void surface_settings_toolbar_buttons(Level_kits& level_kits, ImFont* const icon
         } else {
             ImGui::TextUnformatted("Connect");
         }
-        tooltip(c_connector_tooltip);
+        item_tooltip(c_connector_tooltip);
         ImGui::SameLine(0.0f, 2.0f);
         ImGui::SetNextItemWidth(4.0f * font_size);
         connector_snap_distance_input(level_kits, Surface_widget_label::hidden);
         ImGui::SameLine(0.0f, 2.0f);
         const bool on_axis = (level_kits.get_connector_snap_axis_mode() == Connector_snap_axis_mode::stay_on_axis);
-        if (toggle_button(icon_font, font_size, ICON_MDI_AXIS_ARROW_LOCK "##connector_snap_axis_mode", "Axis##connector_snap_axis_mode", c_connector_axis_label, on_axis)) {
+        if (toolbar_toggle_button(icon_font, font_size, ICON_MDI_AXIS_ARROW_LOCK "##connector_snap_axis_mode", "Axis##connector_snap_axis_mode", c_connector_axis_label, on_axis)) {
             level_kits.set_connector_snap_axis_mode(on_axis ? Connector_snap_axis_mode::full_offset : Connector_snap_axis_mode::stay_on_axis);
         }
-        tooltip(c_connector_axis_tooltip);
+        item_tooltip(c_connector_axis_tooltip);
         ImGui::SameLine(0.0f, 2.0f);
         // U50: one button cycles Off, Rotate, Full; its icon and text name the mode, the ### id stays the same.
         const Connector_snap_orientation orientation = level_kits.get_connector_snap_orientation();
         const bool rotate = (orientation == Connector_snap_orientation::rotate);
         if (
-            toggle_button(
+            toolbar_toggle_button(
                 icon_font, font_size,
                 rotate ? (ICON_MDI_AXIS_Y_ROTATE_COUNTERCLOCKWISE "###connector_snap_orientation") : (ICON_MDI_ROTATE_3D_VARIANT "###connector_snap_orientation"),
                 rotate ? "Rotate###connector_snap_orientation" : (orientation == Connector_snap_orientation::full) ? "Full###connector_snap_orientation" : "Turn###connector_snap_orientation",
@@ -347,7 +325,7 @@ void surface_settings_toolbar_buttons(Level_kits& level_kits, ImFont* const icon
                                                                    Connector_snap_orientation::off
             );
         }
-        tooltip(c_connector_orientation_tooltip);
+        item_tooltip(c_connector_orientation_tooltip);
     }
     ImGui::PopID();
 }

@@ -48,7 +48,6 @@ private:
 
     // project() at the press: an unmoved pointer gives a translation of exactly zero.
     glm::vec3                 m_drag_origin{0.0f};
-    int                       m_translate_snap_index{2};
     Screen_snap               m_screen_snap{};
     std::vector<std::uint8_t> m_snap_excluded_vertices{}; // per vertex of the hovered geometry (cleared at use, capacity kept)
 };
