@@ -97,7 +97,6 @@ void Shader_variant_cache::run_build_task()
             for (const Shader_variant_pipeline_use& use : variant->generic->uses) {
                 if (use.blending_class == blending_class) {
                     uses.push_back(use);
-                    m_bases_in_build.push_back(use.base);
                 }
             }
         }
@@ -107,6 +106,32 @@ void Shader_variant_cache::run_build_task()
         const std::lock_guard<std::mutex> lock{m_mutex};
         ERHE_VERIFY(m_running_task_count > 0);
         --m_running_task_count;
+    }
+    m_tasks_changed.notify_all();
+}
+
+auto Shader_variant_cache::begin_pipeline_use(const Shader_variant& variant, const Shader_variant_pipeline_use& use) -> bool
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    // on_base_render_pipeline_destroyed() removes the uses of a base before it is freed.
+    const std::vector<Shader_variant_pipeline_use>& uses = variant.generic->uses;
+    const bool recorded = std::any_of(
+        uses.begin(), uses.end(),
+        [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
+    );
+    if (recorded) {
+        m_bases_in_build.push_back(use.base);
+    }
+    return recorded;
+}
+
+void Shader_variant_cache::end_pipeline_use(erhe::graphics::Base_render_pipeline* const base)
+{
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        const auto it = std::find(m_bases_in_build.begin(), m_bases_in_build.end(), base);
+        ERHE_VERIFY(it != m_bases_in_build.end());
+        m_bases_in_build.erase(it);
     }
     m_tasks_changed.notify_all();
 }
@@ -125,34 +150,29 @@ void Shader_variant_cache::build_variant(
         log_startup->trace("Shader_variant_cache miss key:\n{}", variant.key.describe());
     }
 
-    const auto release_base = [this](erhe::graphics::Base_render_pipeline* const base) {
-        {
-            const std::lock_guard<std::mutex> lock{m_mutex};
-            const auto it = std::find(m_bases_in_build.begin(), m_bases_in_build.end(), base);
-            ERHE_VERIFY(it != m_bases_in_build.end());
-            m_bases_in_build.erase(it);
-        }
-        m_tasks_changed.notify_all();
-    };
-
-    Built_stages built;
-    std::size_t  released_count = 0;
+    Built_stages                          built;
+    erhe::graphics::Base_render_pipeline* base_in_build = nullptr;
     const std::optional<std::string> exception = erhe::task::run_caught(
-        [this, &variant, &uses, &built, &released_count, &release_base]() {
+        [this, &variant, &uses, &built, &base_in_build]() {
             const erhe::graphics::Scoped_worker_context worker_context{m_graphics_device};
             built = build_stages(variant.key, variant.vertex_format);
+            if (!built.stages) {
+                return;
+            }
             // The pipelines the first draw after the switch finds (doc/erhe/shader_variants.md "Background builds").
             for (const Shader_variant_pipeline_use& use : uses) {
-                if (built.stages) {
-                    static_cast<void>(use.base->create_pipeline_like(use.create_info, &built.stages->shader_stages));
+                if (!begin_pipeline_use(variant, use)) {
+                    continue;
                 }
-                release_base(use.base);
-                ++released_count;
+                base_in_build = use.base;
+                static_cast<void>(use.base->create_pipeline_like(use.create_info, &built.stages->shader_stages));
+                base_in_build = nullptr;
+                end_pipeline_use(use.base);
             }
         }
     );
-    for (std::size_t i = released_count, end = uses.size(); i < end; ++i) {
-        release_base(uses[i].base);
+    if (base_in_build != nullptr) { // create_pipeline_like() threw
+        end_pipeline_use(base_in_build);
     }
     const std::chrono::steady_clock::duration elapsed = std::chrono::steady_clock::now() - start_time;
 
@@ -162,8 +182,7 @@ void Shader_variant_cache::build_variant(
         const std::lock_guard<std::mutex> lock{m_mutex};
         // The watch of the paths this build read, unless its generic's watch covers them.
         if (!built.dependency_paths.empty()) {
-            bool created = false;
-            Shader_variant_watch* const watch = get_watch_locked(built.dependency_paths, created);
+            const auto [watch, created] = get_watch_locked(built.dependency_paths);
             if (created) {
                 new_watch = watch;
             }

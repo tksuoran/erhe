@@ -50,8 +50,11 @@
 #include <condition_variable>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -172,10 +175,15 @@ protected:
         m_program_interface_config.shader_paths = {shader_path};
         m_program_interface = std::make_unique<Program_interface>(device(), *m_mesh_memory, m_program_interface_config);
         m_cache    = std::make_unique<Shader_variant_cache>(device(), *m_program_interface);
-        m_pipeline = std::make_unique<erhe::graphics::Base_render_pipeline>(
+        m_pipeline = make_base_pipeline("shader variant paths");
+    }
+
+    [[nodiscard]] auto make_base_pipeline(const char* label) -> std::unique_ptr<erhe::graphics::Base_render_pipeline>
+    {
+        return std::make_unique<erhe::graphics::Base_render_pipeline>(
             device(),
             erhe::graphics::Base_render_pipeline_create_info{
-                .debug_label       = erhe::utility::Debug_label{"shader variant paths"},
+                .debug_label       = erhe::utility::Debug_label{label},
                 .input_assembly    = erhe::graphics::Input_assembly_state::triangle,
                 .rasterization     = erhe::graphics::Rasterization_state::cull_mode_back_ccw,
                 .depth_stencil     = erhe::graphics::Depth_stencil_state::depth_test_enabled_stencil_test_disabled(device().get_reverse_depth()),
@@ -202,6 +210,23 @@ protected:
     {
         const std::filesystem::path path = m_shader_copy / "standard.frag";
         std::filesystem::last_write_time(path, std::filesystem::last_write_time(path) + std::chrono::seconds{2});
+    }
+
+    void write_standard_frag(const std::string& text) const
+    {
+        const std::filesystem::path path = m_shader_copy / "standard.frag";
+        const std::filesystem::file_time_type old_time = std::filesystem::last_write_time(path);
+        {
+            std::ofstream file{path, std::ios::binary | std::ios::trunc};
+            file << text;
+        }
+        std::filesystem::last_write_time(path, old_time + std::chrono::seconds{2});
+    }
+
+    [[nodiscard]] auto read_standard_frag() const -> std::string
+    {
+        std::ifstream file{m_shader_copy / "standard.frag", std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
     }
 
     // Runs the shader monitor until it has reloaded the generic shader, which it does before calling the watches.
@@ -259,8 +284,13 @@ protected:
     // The pipeline a draw of stages makes; the cache records it as a use of the generic shader.
     [[nodiscard]] auto draw_pipeline(const erhe::graphics::Reloadable_shader_stages* stages) -> erhe::graphics::Render_pipeline*
     {
+        return draw_pipeline_on(*m_pipeline, stages);
+    }
+
+    [[nodiscard]] auto draw_pipeline_on(erhe::graphics::Base_render_pipeline& base, const erhe::graphics::Reloadable_shader_stages* stages) -> erhe::graphics::Render_pipeline*
+    {
         const Vertex_input_entry& entry = vertex_input();
-        return m_pipeline->get_pipeline_for(m_format, &stages->shader_stages, entry.vertex_input.get(), &entry.vertex_format, erhe::graphics::Front_face_flip::disabled);
+        return base.get_pipeline_for(m_format, &stages->shader_stages, entry.vertex_input.get(), &entry.vertex_format, erhe::graphics::Front_face_flip::disabled);
     }
 
     [[nodiscard]] auto find_pipeline(const erhe::graphics::Reloadable_shader_stages* stages) -> erhe::graphics::Render_pipeline*
@@ -781,6 +811,156 @@ TEST_F(Shader_variant_paths, stale_build_in_flight_is_discarded)
 
     m_cache->release(resolution.variant);
     m_cache->remove_listener(listener);
+}
+
+// A stale mark on a built entry at the frame boundary that applies specialized_only: its holders are on the stand-in,
+// which that path does not draw, so they get a dropped change.
+TEST_F(Shader_variant_paths, stale_built_entry_dropped_on_specialized_only)
+{
+    use_shader_copy();
+    use_generic_then_specialized();
+    Recording_listener listener;
+    m_cache->add_listener(listener);
+
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(resolution.stages, nullptr);
+    ASSERT_TRUE(resolution.stand_in);
+    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->wait_for_builds();
+    ASSERT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::built);
+
+    const uint64_t generic_serial = resolution.stages->shader_stages.get_reload_serial();
+    touch_standard_frag();
+    ASSERT_TRUE(update_until_reloaded(resolution.stages, generic_serial));
+    m_cache->set_path(Shader_variant_path::specialized_only);
+    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+
+    ASSERT_EQ(listener.changes_seen.size(), 1u);
+    EXPECT_EQ(listener.changes_seen.front().variant, resolution.variant);
+    EXPECT_EQ(listener.changes_seen.front().kind, Shader_variant_change_kind::dropped);
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::unbuilt);
+
+    m_cache->release(resolution.variant);
+    m_cache->remove_listener(listener);
+}
+
+// Destroying a Base_render_pipeline with a recorded use does not wait for a build that is creating a pipeline on
+// another base; the build then skips the destroyed base's use.
+TEST_F(Shader_variant_paths, destroyed_base_does_not_wait_for_a_build)
+{
+    use_generic_then_specialized();
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(resolution.stages, nullptr);
+    std::unique_ptr<erhe::graphics::Base_render_pipeline> other_pipeline = make_base_pipeline("shader variant paths other");
+    ASSERT_NE(draw_pipeline(resolution.stages), nullptr); // the first use: the build blocks in its pipeline
+    ASSERT_NE(draw_pipeline_on(*other_pipeline, resolution.stages), nullptr);
+
+    Blocking_observer observer{&resolution.stages->shader_stages};
+    device().add_render_pipeline_observer(observer);
+    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    const bool blocked = observer.wait_blocked();
+
+    std::mutex              mutex;
+    std::condition_variable destroyed_changed;
+    bool                    destroyed = false;
+    std::thread destroyer{
+        [&]() {
+            other_pipeline.reset();
+            const std::lock_guard<std::mutex> lock{mutex};
+            destroyed = true;
+            destroyed_changed.notify_all();
+        }
+    };
+    bool destroyed_while_blocked = false;
+    {
+        std::unique_lock<std::mutex> lock{mutex};
+        destroyed_while_blocked = destroyed_changed.wait_for(lock, std::chrono::seconds{10}, [&]() { return destroyed; });
+    }
+    observer.release();
+    destroyer.join();
+    m_cache->wait_for_builds();
+    device().remove_render_pipeline_observer(observer);
+    ASSERT_TRUE(blocked);
+    EXPECT_TRUE(destroyed_while_blocked) << "the destroy waited for the build";
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::built);
+    m_cache->release(resolution.variant);
+}
+
+// A generic shader whose first build fails is built again when its sources change; its holders switch to it.
+TEST_F(Shader_variant_paths, failed_generic_rebuilds_after_a_fix)
+{
+    use_shader_copy();
+    const std::string good_source = read_standard_frag();
+    ASSERT_FALSE(good_source.empty());
+    write_standard_frag(good_source + "\nthis line does not compile;\n");
+    use_generic_then_specialized();
+    Recording_listener listener;
+    m_cache->add_listener(listener);
+
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(resolution.variant, nullptr);
+    EXPECT_EQ(resolution.stages, nullptr) << "the generic shader failed";
+
+    write_standard_frag(good_source);
+    erhe::graphics::Shader_monitor& monitor = device().get_shader_monitor();
+    erhe::graphics::Reloadable_shader_stages* rebuilt = nullptr;
+    uint64_t frame = 1;
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    while ((rebuilt == nullptr) && (std::chrono::steady_clock::now() < deadline)) {
+        monitor.update_once_per_frame();
+        m_cache->frame_boundary(frame++, Shader_variant_pace::within_budget);
+        for (const Shader_variant_change& change : listener.changes_seen) {
+            if ((change.variant == resolution.variant) && change.stand_in && (change.stages != nullptr)) {
+                rebuilt = change.stages;
+            }
+        }
+        std::this_thread::yield();
+    }
+    ASSERT_NE(rebuilt, nullptr) << "the holder switches to the rebuilt generic shader";
+    EXPECT_TRUE(rebuilt->shader_stages.is_valid());
+    m_cache->wait_for_builds();
+    m_cache->release(resolution.variant);
+    m_cache->remove_listener(listener);
+
+    make_draw_list_scene();
+    EXPECT_NE(draw_frame(), c_clear_rgba8) << "the key draws";
+}
+
+// Entries held before the executor is set are queued by set_build_executor().
+TEST_F(Shader_variant_paths, executor_set_later_queues_held_entries)
+{
+    m_cache->set_path(Shader_variant_path::generic_then_specialized);
+    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(resolution.stages, nullptr);
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::unbuilt) << "no executor";
+
+    m_cache->set_build_executor(*m_executor, 1);
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::queued);
+    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->wait_for_builds();
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::built);
+    m_cache->release(resolution.variant);
+}
+
+// Under collect, an existing entry that specialized_only would build is recorded, not built.
+TEST_F(Shader_variant_paths, collect_records_unbuilt_entry_on_specialized_only)
+{
+    m_cache->set_build_executor(*m_executor, 1);
+    m_cache->set_path(Shader_variant_path::generic_only);
+    m_cache->frame_boundary(0, Shader_variant_pace::within_budget);
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(resolution.variant, nullptr);
+    m_cache->release(resolution.variant);
+    m_cache->set_path(Shader_variant_path::specialized_only);
+    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+
+    m_cache->begin_collect();
+    const erhe::graphics::Reloadable_shader_stages* const stages = m_cache->get(make_key(), &vertex_input().vertex_format);
+    const std::vector<Shader_variant_request> requests = m_cache->end_collect();
+    EXPECT_EQ(stages, nullptr);
+    EXPECT_EQ(requests.size(), 1u);
+    EXPECT_EQ(m_cache->get_counts().published, 0u) << "nothing compiled while collecting";
 }
 
 } // namespace erhe::scene_renderer::test

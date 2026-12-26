@@ -94,6 +94,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe_scene_renderer`: `Draw_list_color_resolution::resolution` and the `shadow` / `pvs` slots of `Draw_list_resolutions` hold a `Shader_variant_resolution` acquired from the cache in place of a stages pointer.
 - `erhe_scene_renderer`: `Shader_variant_cache` watches the sources of its generic shaders and background-built specialized variants (`Shader_variant_watch`, a `Shader_monitor` watch per dependency path set): a saved edit turns their entries back to their stand-ins and queues them again, discards builds in flight, and retires the replaced specialized objects.
 - `erhe_scene_renderer`: `Shader_variant_cache` is an `erhe::graphics::IRender_pipeline_observer`, and its miss line reads `Shader_variant_cache miss: compiling new specialized variant` or `... new generic variant`.
+- `erhe_scene_renderer`: `Shader_variant_queue_entry::stamp_resolved()` is the resolution stamp, separate from the render thread's `stamp_drawn()`; `Shader_variant_cache::set_build_executor()` requires a concurrency of at least 1 and queues the needed entries resolved before it; a failed generic shader is built again when its sources change.
 
 ### Changed
 

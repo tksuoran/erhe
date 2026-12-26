@@ -228,15 +228,15 @@ auto Shader_variant_cache::resolve(
             if (generic_mode || (variant.state == Shader_variant_state::published)) {
                 return resolution_locked(variant, use, need);
             }
-            // An entry of a generic path that specialized_only has not built yet
+            // An entry of a generic path that specialized_only has not built yet: built below.
         } else {
-            if (m_collect_thread == std::this_thread::get_id()) {
-                if (m_collected_keys.insert(key).second) {
-                    m_collected.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format});
-                }
-                return {};
-            }
             generic = uses_generic_locked(key);
+        }
+        if (m_collect_thread == std::this_thread::get_id()) {
+            if (m_collected_keys.insert(key).second) {
+                m_collected.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format});
+            }
+            return {};
         }
     }
     return generic
@@ -253,7 +253,7 @@ auto Shader_variant_cache::resolution_locked(
     const bool generic_mode = (variant.generic != nullptr) && (m_path != Shader_variant_path::specialized_only);
     if (generic_mode) {
         if (use == Resolve_use::get) {
-            variant.stamp_drawn(m_frame_index);
+            variant.stamp_resolved(m_frame_index);
         }
         queue_locked(variant);
     }
@@ -263,6 +263,7 @@ auto Shader_variant_cache::resolution_locked(
         m_queue.tag_walk_need(variant, need);
     }
     if (variant.state == Shader_variant_state::published) {
+        ERHE_VERIFY(variant.specialized && variant.specialized->shader_stages.is_valid());
         return Shader_variant_resolution{.stages = variant.specialized.get(), .variant = &variant, .stand_in = false};
     }
     return Shader_variant_resolution{
@@ -362,27 +363,11 @@ auto Shader_variant_cache::resolve_generic(
             const auto [it, inserted] = m_generics.try_emplace(generic_key);
             if (inserted) {
                 it->second = std::make_unique<Shader_variant_generic>(generic_key, vertex_format);
-                it->second->stages = std::move(built.stages);
-                erhe::graphics::Reloadable_shader_stages* const stages = it->second->stages.get();
-                if (stages != nullptr) {
-                    m_stages_owners.insert_or_assign(
-                        &stages->shader_stages,
-                        Stages_owner{.generic = it->second.get(), .blending_class = generic_key.get_blending_class()}
-                    );
-                    m_monitored.push_back(stages);
-                    monitor_stages = stages;
-                } else {
-                    failed_here = true;
-                }
+                monitor_stages = built.stages.get();
+                failed_here    = (monitor_stages == nullptr);
+                store_generic_stages_locked(*it->second, std::move(built.stages));
                 // Covers the builds of its entries from their start, before they know their own paths.
-                if (!built.dependency_paths.empty()) {
-                    bool created = false;
-                    Shader_variant_watch* const watch = get_watch_locked(built.dependency_paths, created);
-                    watch->generics.push_back(it->second.get());
-                    if (created) {
-                        new_watch = watch;
-                    }
-                }
+                new_watch = add_generic_watch_locked(*it->second, built.dependency_paths);
             }
             generic = it->second.get();
         }
@@ -407,6 +392,37 @@ auto Shader_variant_cache::resolve_generic(
         register_watch(*new_watch);
     }
     return resolution;
+}
+
+void Shader_variant_cache::store_generic_stages_locked(
+    Shader_variant_generic&                                   generic,
+    std::unique_ptr<erhe::graphics::Reloadable_shader_stages> stages
+)
+{
+    if (!stages) {
+        return;
+    }
+    generic.stages = std::move(stages);
+    m_stages_owners.insert_or_assign(
+        &generic.stages->shader_stages,
+        Stages_owner{.generic = &generic, .blending_class = generic.key.get_blending_class()}
+    );
+    m_monitored.push_back(generic.stages.get());
+}
+
+auto Shader_variant_cache::add_generic_watch_locked(
+    Shader_variant_generic&                   generic,
+    const std::vector<std::filesystem::path>& paths
+) -> Shader_variant_watch*
+{
+    if (paths.empty()) {
+        return nullptr;
+    }
+    const auto [watch, created] = get_watch_locked(paths);
+    if (std::find(watch->generics.begin(), watch->generics.end(), &generic) == watch->generics.end()) {
+        watch->generics.push_back(&generic);
+    }
+    return created ? watch : nullptr;
 }
 
 void Shader_variant_cache::set_state_locked(Shader_variant& variant, const Shader_variant_state state)
@@ -459,9 +475,24 @@ void Shader_variant_cache::set_build_executor(tf::Executor& executor, const std:
         log_startup->info("Shader_variant_cache: no worker contexts, specialized variants are not built in the background");
         return;
     }
+    // A concurrency of 0 would start no build while the queue is evaluated at every frame boundary.
+    ERHE_VERIFY(concurrency > 0);
     const std::lock_guard<std::mutex> lock{m_mutex};
     m_executor    = &executor;
     m_concurrency = concurrency;
+    queue_needed_locked();
+}
+
+void Shader_variant_cache::queue_needed_locked()
+{
+    if (m_path != Shader_variant_path::generic_then_specialized) {
+        return;
+    }
+    for (auto& [key, variant] : m_variants) {
+        if ((variant->state == Shader_variant_state::unbuilt) && (m_queue.evaluate_need(*variant, m_frame_index) != Shader_variant_need::none)) {
+            queue_locked(*variant);
+        }
+    }
 }
 
 void Shader_variant_cache::set_switch_limit(const std::size_t switch_limit)
@@ -512,11 +543,7 @@ void Shader_variant_cache::apply_path_locked(std::unique_lock<std::mutex>& lock,
             break;
         }
         case Shader_variant_path::generic_then_specialized: {
-            for (auto& [key, variant] : m_variants) {
-                if ((variant->state == Shader_variant_state::unbuilt) && (m_queue.evaluate_need(*variant, m_frame_index) != Shader_variant_need::none)) {
-                    queue_locked(*variant);
-                }
-            }
+            queue_needed_locked();
             break;
         }
         case Shader_variant_path::specialized_only: {
@@ -629,30 +656,30 @@ void Shader_variant_cache::frame_boundary(const uint64_t frame_index, const Shad
 {
     ERHE_PROFILE_FUNCTION();
     m_changes.clear();
+    rebuild_failed_generics();
     bool observe = false;
     {
         std::unique_lock<std::mutex> lock{m_mutex};
         m_frame_index = frame_index;
         const bool publish_pending = !m_built.empty() && (m_path != Shader_variant_path::generic_only);
-        if (
+        const bool idle =
             !m_pending_path.has_value() &&
             m_stale.empty() &&
             !publish_pending &&
             (m_state_counts[static_cast<std::size_t>(Shader_variant_state::queued)] == 0) &&
-            !m_drain_active
-        ) {
-            return;
+            !m_drain_active;
+        if (!idle) {
+            if (m_pending_path.has_value()) {
+                const Shader_variant_path path = m_pending_path.value();
+                m_pending_path.reset();
+                apply_path_locked(lock, path);
+                observe = (m_path != Shader_variant_path::specialized_only);
+            }
+            apply_stale_locked();
+            publish_built_locked();
+            start_builds_locked(frame_index, pace);
+            check_drain_locked();
         }
-        if (m_pending_path.has_value()) {
-            const Shader_variant_path path = m_pending_path.value();
-            m_pending_path.reset();
-            apply_path_locked(lock, path);
-            observe = (m_path != Shader_variant_path::specialized_only);
-        }
-        apply_stale_locked();
-        publish_built_locked();
-        start_builds_locked(frame_index, pace);
-        check_drain_locked();
     }
     // Before the next render phase, so the pipelines of the generic shaders are recorded.
     if (observe) {
@@ -667,14 +694,13 @@ void Shader_variant_cache::frame_boundary(const uint64_t frame_index, const Shad
     }
 }
 
-auto Shader_variant_cache::get_watch_locked(const std::vector<std::filesystem::path>& paths, bool& created) -> Shader_variant_watch*
+auto Shader_variant_cache::get_watch_locked(const std::vector<std::filesystem::path>& paths) -> std::pair<Shader_variant_watch*, bool>
 {
     const auto [it, inserted] = m_watches.try_emplace(paths);
     if (inserted) {
         it->second.paths = &it->first;
     }
-    created = inserted;
-    return &it->second;
+    return {&it->second, inserted};
 }
 
 void Shader_variant_cache::register_watch(Shader_variant_watch& watch)
@@ -694,6 +720,10 @@ void Shader_variant_cache::on_sources_changed(Shader_variant_watch& watch)
     const std::lock_guard<std::mutex> lock{m_mutex};
     const std::size_t old_stale_count = m_stale.size();
     for (Shader_variant_generic* const generic : watch.generics) {
+        if (!generic->stages && !generic->rebuild) {
+            generic->rebuild = true; // not monitored: the next frame_boundary() builds it again
+            m_generic_rebuilds.push_back(generic);
+        }
         for (Shader_variant* const variant : generic->variants) {
             mark_stale_locked(*variant);
         }
@@ -702,6 +732,47 @@ void Shader_variant_cache::on_sources_changed(Shader_variant_watch& watch)
         mark_stale_locked(*variant);
     }
     log_startup->info("Shader_variant_cache: sources changed, {} specialized variants stale", m_stale.size() - old_stale_count);
+}
+
+void Shader_variant_cache::rebuild_failed_generics()
+{
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        if (m_generic_rebuilds.empty()) {
+            return;
+        }
+        std::swap(m_generic_rebuilds, m_generic_rebuild_scratch);
+    }
+    for (Shader_variant_generic* const generic : m_generic_rebuild_scratch) {
+        log_startup->info("Shader_variant_cache: sources changed, building failed generic variant again");
+        Built_stages built = build_stages(generic->key, generic->vertex_format);
+        erhe::graphics::Reloadable_shader_stages* const stages    = built.stages.get();
+        Shader_variant_watch*                           new_watch = nullptr;
+        {
+            const std::lock_guard<std::mutex> lock{m_mutex};
+            generic->rebuild = false;
+            new_watch = add_generic_watch_locked(*generic, built.dependency_paths);
+            store_generic_stages_locked(*generic, std::move(built.stages));
+            if ((stages != nullptr) && (m_path != Shader_variant_path::specialized_only)) {
+                // Their holders drew the error shader.
+                for (Shader_variant* const variant : generic->variants) {
+                    if (variant->state != Shader_variant_state::published) {
+                        m_changes.push_back(Shader_variant_change{.variant = variant, .stages = stages, .stand_in = true});
+                    }
+                }
+            }
+        }
+        if (stages == nullptr) {
+            log_startup->error("Shader_variant_cache: generic variant failed to build; its draws use the error shader:\n{}", generic->key.describe());
+        } else {
+            ERHE_PROFILE_SCOPE("Shader_monitor::add");
+            m_graphics_device.get_shader_monitor().add(*stages, built.dependency_paths);
+        }
+        if (new_watch != nullptr) {
+            register_watch(*new_watch);
+        }
+    }
+    m_generic_rebuild_scratch.clear();
 }
 
 void Shader_variant_cache::mark_stale_locked(Shader_variant& variant)
@@ -735,6 +806,10 @@ void Shader_variant_cache::apply_stale_locked()
                 std::erase(m_built, variant);
                 retire_specialized_locked(*variant);
                 set_state_locked(*variant, Shader_variant_state::unbuilt);
+                if (m_path == Shader_variant_path::specialized_only) {
+                    // Its holders are on the stand-in, which this path does not draw.
+                    m_changes.push_back(Shader_variant_change{.variant = variant, .kind = Shader_variant_change_kind::dropped});
+                }
                 queue_locked(*variant);
                 break;
             }

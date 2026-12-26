@@ -84,7 +84,8 @@ nodes are typically built lazily after init. Finally it calls
 `prewarm_all()` runs its walk twice around a parallel build:
 
 1. Collect: between `Shader_variant_cache::begin_collect()` and
-   `end_collect()`, a `get()` on the calling thread that misses records its
+   `end_collect()`, a `get()` on the calling thread that would build (a
+   miss, or an entry `specialized_only` has not built yet) records its
    key and vertex format (each distinct key once, as a
    `Shader_variant_request`) and returns null instead of compiling. The
    walk's callers already skip a null result, so this pass builds nothing:

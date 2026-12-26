@@ -29,8 +29,10 @@ public:
     Shader_variant_queue_entry& operator=(const Shader_variant_queue_entry&) = delete;
     Shader_variant_queue_entry& operator=(Shader_variant_queue_entry&&)      = delete;
 
-    // No lock: written in the render phase (or under the cache mutex), read at the frame boundary after the join.
-    void stamp_drawn(const uint64_t frame_index) { m_drawn_frame = frame_index; }
+    // No lock: written by the one render thread in the render phase, read at the frame boundary after the join.
+    void stamp_drawn   (const uint64_t frame_index) { m_drawn_frame = frame_index; }
+    // Under the cache mutex: a resolution by a per-frame caller, from any thread.
+    void stamp_resolved(const uint64_t frame_index) { m_resolved_frame = frame_index; }
 
     // Under the cache mutex.
     void add_holder    () { ++m_holder_count; }
@@ -45,7 +47,8 @@ private:
 
     static constexpr uint64_t never_drawn = std::numeric_limits<uint64_t>::max();
 
-    uint64_t            m_drawn_frame    {never_drawn};
+    uint64_t            m_drawn_frame    {never_drawn}; // stamp_drawn() alone
+    uint64_t            m_resolved_frame {never_drawn}; // stamp_resolved() alone
     uint64_t            m_queue_order    {0};
     uint64_t            m_walk_generation{0};
     uint32_t            m_holder_count   {0};

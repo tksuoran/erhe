@@ -39,9 +39,13 @@ void Shader_variant_queue::reset_walk_needs()
 
 auto Shader_variant_queue::evaluate_need(const Shader_variant_queue_entry& entry, const uint64_t frame_index) const -> Shader_variant_need
 {
-    const uint64_t drawn_frame = entry.m_drawn_frame;
+    const uint64_t never_drawn = Shader_variant_queue_entry::never_drawn;
+    const uint64_t drawn_frame =
+        (entry.m_drawn_frame    == never_drawn) ? entry.m_resolved_frame :
+        (entry.m_resolved_frame == never_drawn) ? entry.m_drawn_frame    :
+        std::max(entry.m_drawn_frame, entry.m_resolved_frame);
     if (
-        (drawn_frame != Shader_variant_queue_entry::never_drawn) &&
+        (drawn_frame != never_drawn) &&
         ((drawn_frame + visible_frame_count) > frame_index)
     ) {
         return Shader_variant_need::visible;

@@ -936,13 +936,16 @@ The legacy stand-alone shaders are folded in as variant axes:
 `Shader_variant_queue` (`shader_variant_queue.{hpp,cpp}`) holds the
 pending builds of specialized variants and their order. It uses no device
 and has no lock: its owner calls it under its own mutex. A cache entry
-carries its need data as a `Shader_variant_queue_entry`.
+carries its need data as a `Shader_variant_queue_entry`. Its two frame
+stamps are separate fields, each with one writer: `stamp_drawn()` by the
+one render thread in the render phase, without a lock, and
+`stamp_resolved()` under the owner's mutex.
 
 The need of an entry is the first of these that applies:
 
 | Need | Applies when |
 |---|---|
-| `visible` | `stamp_drawn()` within the last 8 frames |
+| `visible` | the newer of `stamp_drawn()` and `stamp_resolved()` within the last 8 frames |
 | `scene` | the holder count is above 0 |
 | `scene` or `library` | the need walk's tag (`tag_walk_need()`), current until `reset_walk_needs()` |
 | `none` | otherwise |
@@ -982,20 +985,23 @@ shader synchronously when the generic entry is new, and on
 `generic_then_specialized` queues the entry ("Build queue"). A generic
 shader that fails to build stays a failed generic entry: its resolutions
 return null stages (the error shader) and one error line names the generic
-key.
+key. A change of its sources builds it again ("Hot reload +
+invalidation").
 
 The entry points, each callable from any thread:
 
 - `get(key, vertex_format)`: for callers that resolve every frame. One map
   lookup under the cache mutex; on a generic path it stamps the entry as
-  drawn in the current frame and queues an `unbuilt` entry again.
+  resolved in the current frame (`stamp_resolved()`) and queues an
+  `unbuilt` entry again.
 - `acquire(key, vertex_format)` returns a `Shader_variant_resolution`
   (`stages`, `variant`, `stand_in`) for a caller that caches it and counts a
   holder; `release(variant)` gives the holder back.
 - `request(key, vertex_format, need)`: the need walk; resolves as `get()`
   without the draw stamp and tags the entry `scene` or `library`.
 - `note_drawn(variant, frame_index)`: a draw of a cached stand-in in the
-  render phase; a store into the entry, without the lock. Its `frame_index`
+  render phase, on the one render thread; a store into the entry
+  (`stamp_drawn()`), without the lock. Its `frame_index`
   and the one `frame_boundary()` is given count the same frames (the device
   frame index the draws use).
 
@@ -1006,7 +1012,9 @@ names no device type, so `draw_list.hpp` holds resolutions by value.
 `frame_boundary(frame_index, pace)` runs on the main thread where no thread
 resolves or draws. With no pending path, nothing built, nothing queued and
 no drain to report it takes the mutex once and returns. Otherwise, in
-order: it applies a pending path; publishes `built` entries, at most
+order: it builds again the failed generic shaders whose sources changed;
+applies a pending path; applies the stale list ("Hot reload +
+invalidation"); publishes `built` entries, at most
 `set_switch_limit()` per frame on `generic_then_specialized`, lowest need
 first and then in queueing order; chooses the start list and starts builds
 ("Background builds"); and logs `Shader variants: queue drained, <n> built,
@@ -1037,10 +1045,12 @@ stand-in; `get_state(variant)` the state of one entry.
 
 ## Background builds
 
-The owner gives the cache an executor and a concurrency with
+The owner gives the cache an executor and a concurrency, at least 1, with
 `set_build_executor()`; without one, or on a device without worker
 contexts, nothing is queued and every entry of a generic path keeps its
-stand-in. At most `concurrency` build tasks run, spawned on the executor by
+stand-in. Setting the executor on `generic_then_specialized` queues the
+`unbuilt` entries that have need, as applying that path does, so entries
+resolved before it build too. At most `concurrency` build tasks run, spawned on the executor by
 `frame_boundary()` while the start list is not empty. A task takes the head
 of the start list under the mutex, builds outside it, and takes the next
 until the start list is empty, so a free slot does not wait for a frame
@@ -1056,7 +1066,10 @@ A build of an entry, on a worker holding a `Scoped_worker_context`:
    specialized variant (key <hash>)`;
 3. creates, with `Base_render_pipeline::create_pipeline_like()`, the
    pipeline of every pipeline use of its generic entry whose blending class
-   is its key's, so the first draw after the switch finds that object;
+   is its key's, so the first draw after the switch finds that object. Just
+   before each creation it checks under the mutex that the use is still
+   recorded and marks its `Base_render_pipeline` in build; a use removed by
+   a destroyed base is skipped;
 4. under the mutex: with the generation unchanged it stores the stages and
    sets `built`; with a changed generation it discards them (kept on the
    retired list, since pipelines were made from their address) and queues
@@ -1071,7 +1084,8 @@ the create info without its stages, the blending class of the entry's key)
 on the generic entry, unique by the hash of those. A state first used after
 an entry was built creates its pipeline at the first draw, as under
 `specialized_only`. A destroyed `Base_render_pipeline` removes its uses,
-after a build that is creating a pipeline on it has finished. The create
+after a pipeline creation on it in progress has finished; it does not wait
+for a shader compile. The create
 info's state pointers (color blend, vertex input, vertex format) refer to
 objects that outlive the pipeline, as for the pipeline's own variants.
 
@@ -1114,13 +1128,20 @@ A specialized variant built in the background is rebuilt, not reloaded:
   `update_once_per_frame()`, after the generic shaders of the changed files
   have reloaded. Under the cache mutex it raises the source generation of
   each covered entry that is not reloaded in place, and lists it as stale.
+  A covered generic shader whose build failed (not registered with the
+  monitor) is listed for a rebuild: the next `frame_boundary()` builds it
+  synchronously, registers it as a first build does, and on a generic path
+  gives each entry of it that is not published a `switched` change naming
+  the new generic shader. A failed rebuild logs the error line again and
+  waits for the next change.
 - The next `frame_boundary()` (`kick_frame()` runs it after the monitor's
   update) applies the stale list after a pending path and before
   publishing: a `published` entry returns to its stand-in (a `switched`
   change naming the generic shader; on `specialized_only` a `dropped`
   change, and the next resolution builds it synchronously), a `built`
-  entry leaves the publish list, a `failed` entry returns to `unbuilt`; each
-  is then queued again. A `queued` entry stays queued and its build reads
+  entry leaves the publish list (on `specialized_only` with a `dropped`
+  change, since its holders are on the stand-in), a `failed` entry returns
+  to `unbuilt`; each is then queued again. A `queued` entry stays queued and its build reads
   the new sources. A `building` entry ends by "Background builds" step 4:
   its raised generation discards the result and queues it again.
 - The replaced specialized object is invalidated (its shader modules are

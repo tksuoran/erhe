@@ -46,6 +46,25 @@ TEST(Shader_variant_queue, need_classes)
     EXPECT_EQ(queue.evaluate_need(entry, 108), Shader_variant_need::library);
 }
 
+// The render thread's draw stamp and the resolution stamp are separate fields; the newer one counts.
+TEST(Shader_variant_queue, newer_of_drawn_and_resolved_stamps)
+{
+    Shader_variant_queue       queue;
+    Shader_variant_queue_entry entry;
+    entry.stamp_resolved(100);
+    entry.stamp_drawn(2);
+    EXPECT_EQ(queue.evaluate_need(entry, 107), Shader_variant_need::visible);
+    EXPECT_EQ(queue.evaluate_need(entry, 108), Shader_variant_need::none);
+    entry.stamp_drawn(200);
+    EXPECT_EQ(queue.evaluate_need(entry, 207), Shader_variant_need::visible);
+    EXPECT_EQ(queue.evaluate_need(entry, 208), Shader_variant_need::none);
+
+    Shader_variant_queue_entry resolved_only;
+    resolved_only.stamp_resolved(5);
+    EXPECT_EQ(queue.evaluate_need(resolved_only, 12), Shader_variant_need::visible);
+    EXPECT_EQ(queue.evaluate_need(resolved_only, 13), Shader_variant_need::none);
+}
+
 TEST(Shader_variant_queue, order_is_need_rank_then_queueing)
 {
     Shader_variant_queue                      queue;

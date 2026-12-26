@@ -126,6 +126,7 @@ private:
     std::unique_ptr<erhe::graphics::Reloadable_shader_stages> stages; // null: the build failed
     std::vector<Shader_variant_pipeline_use>                  uses;
     std::vector<Shader_variant*>                              variants; // the entries standing in on this
+    bool                                                      rebuild{false}; // failed, in the cache's generic rebuild list
 };
 
 // The entry of one full key; never freed while the cache lives. Members are guarded by the cache mutex.
@@ -192,7 +193,7 @@ public:
     // The need walk (doc/editor/prewarm.md): resolves as get() and tags the entry with need (scene or library).
     [[nodiscard]] auto request(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format, Shader_variant_need need) -> Shader_variant_resolution;
 
-    // Render phase: a draw whose resolution is a stand-in. No lock (read only by frame_boundary() after the join).
+    // Render phase, on the one render thread: a draw of a stand-in. No lock (read by frame_boundary() after the join).
     void note_drawn(Shader_variant* variant, uint64_t frame_index);
 
     // Until end_collect(), a miss of get() on the calling thread records its key and returns null (doc/editor/prewarm.md).
@@ -205,7 +206,8 @@ public:
     // Resolutions of OVERDRAW cost variants are current while this is unchanged.
     [[nodiscard]] auto get_overdraw_weight_serial() const -> uint64_t;
 
-    // Main thread. Without an executor nothing is queued. A device without worker contexts keeps no executor.
+    // Main thread; concurrency > 0. Queues the needed entries resolved before. A device without worker contexts
+    // keeps no executor, and without an executor nothing is queued.
     void set_build_executor(tf::Executor& executor, std::size_t concurrency);
     void set_switch_limit  (std::size_t switch_limit);
     void set_pace_rule     (Shader_variant_pace_rule pace_rule);
@@ -260,6 +262,7 @@ private:
     [[nodiscard]] auto resolution_locked  (Shader_variant& variant, Resolve_use use, Shader_variant_need need) -> Shader_variant_resolution;
     void set_state_locked      (Shader_variant& variant, Shader_variant_state state);
     void queue_locked          (Shader_variant& variant);
+    void queue_needed_locked   ();
     void publish_locked        (Shader_variant& variant);
     void apply_path_locked     (std::unique_lock<std::mutex>& lock, Shader_variant_path path);
     void publish_built_locked  ();
@@ -270,18 +273,25 @@ private:
     void apply_stale_locked    ();
     void retire_specialized_locked(Shader_variant& variant);
     void mark_stale_locked     (Shader_variant& variant);
-    // Returns the watch of paths; created is set when this call inserted it, and the caller then registers it.
-    [[nodiscard]] auto get_watch_locked(const std::vector<std::filesystem::path>& paths, bool& created) -> Shader_variant_watch*;
+    // Returns the watch of paths and whether this call inserted it; the caller then registers it.
+    [[nodiscard]] auto get_watch_locked(const std::vector<std::filesystem::path>& paths) -> std::pair<Shader_variant_watch*, bool>;
+    // Adds generic to the watch of paths; returns that watch when it is new, for the caller to register.
+    [[nodiscard]] auto add_generic_watch_locked(Shader_variant_generic& generic, const std::vector<std::filesystem::path>& paths) -> Shader_variant_watch*;
+    void store_generic_stages_locked(Shader_variant_generic& generic, std::unique_ptr<erhe::graphics::Reloadable_shader_stages> stages);
 
     // Outside m_mutex
     void register_watch    (Shader_variant_watch& watch);
     void on_sources_changed(Shader_variant_watch& watch); // a Shader_monitor watch callback (update_once_per_frame())
+    void rebuild_failed_generics(); // frame_boundary()
 
     // shader_variant_build.cpp
     [[nodiscard]] auto make_create_info(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) const -> erhe::graphics::Shader_stages_create_info;
     [[nodiscard]] auto build_stages    (const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) -> Built_stages;
     void run_build_task();
     void build_variant (Shader_variant& variant, uint64_t source_generation, std::vector<Shader_variant_pipeline_use>& uses);
+    // Marks use.base in build when the use is still recorded, so its destruction waits; false: the base is gone.
+    [[nodiscard]] auto begin_pipeline_use(const Shader_variant& variant, const Shader_variant_pipeline_use& use) -> bool;
+    void end_pipeline_use(erhe::graphics::Base_render_pipeline* base);
 
     erhe::graphics::Device& m_graphics_device;
     Program_interface&      m_program_interface;
@@ -296,6 +306,7 @@ private:
     std::vector<std::unique_ptr<erhe::graphics::Reloadable_shader_stages>>                   m_retired; // addresses stay unused
     std::map<std::vector<std::filesystem::path>, Shader_variant_watch>                       m_watches; // by sorted path set
     std::vector<Shader_variant*>                                                             m_stale;   // until the next frame_boundary()
+    std::vector<Shader_variant_generic*>                                                     m_generic_rebuilds; // failed, sources changed
 
     Shader_variant_queue                                m_queue;
     std::vector<Shader_variant*>                        m_built;
@@ -328,7 +339,8 @@ private:
     std::unordered_map<Shader_key, uint32_t, Shader_key_hash> m_overdraw_weights; // by cost key, weight 0
 
     // Main thread only (frame_boundary()).
-    std::vector<Shader_variant_change> m_changes;
+    std::vector<Shader_variant_change>   m_changes;
+    std::vector<Shader_variant_generic*> m_generic_rebuild_scratch;
     bool                               m_observer_registered{false};
 
     std::mutex                             m_listener_mutex; // held while listeners are called

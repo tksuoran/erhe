@@ -58,11 +58,6 @@ generic shader equals its specialized variant and the image checks pass
 by construction. The editor's default path stays `specialized_only` until
 step 19.
 
-**Review 1** (Fable, medium) on steps 5 - 10 as one diff: thread and
-phase of every access to an entry, the frame boundary step against R9
-and `AGENTS.md` "No update each frame patterns", allocation in the
-per-frame paths (D8.7), lifetime of uses and retired objects.
-
 11. **Editor service and the path setting.** D15, D16.1 (the collect pass
     of step 3a gathers generic keys), D16.2, D16.4,
     D20; `prewarm.cpp` as the need walk with the parallel build pass
