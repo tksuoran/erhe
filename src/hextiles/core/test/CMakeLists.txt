@@ -19,6 +19,8 @@ add_executable(${_target}
     test_file_util.cpp
     test_full_view.cpp
     test_game_setup.cpp
+    test_icon_cache.cpp
+    test_icon_levels.cpp
     test_low_mode.cpp
     test_map.cpp
     test_map_projection.cpp

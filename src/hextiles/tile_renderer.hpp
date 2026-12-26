@@ -5,8 +5,9 @@
 #include "texture_util.hpp"
 #include "types.hpp"
 #include "tile_shape.hpp"
-#include "unit_icons.hpp"
+#include "svg_icons.hpp"
 #include "unit_type.hpp"
+#include "window_icons.hpp"
 
 #include "erhe_dataformat/vertex_format.hpp"
 #include "erhe_graphics/bind_group_layout.hpp"
@@ -117,6 +118,8 @@ public:
     void set_unit_images   (Unit_images unit_images);
     void draw_unit_image   (int place, glm::vec2 center, float height); // of the first player, in the current ImGui window, at screen pixels
     void prepare_unit_icons(erhe::graphics::Command_buffer& command_buffer); // outside of a render pass, before the windows are drawn
+    [[nodiscard]] auto get_svg_icons   () const -> const Svg_icons&;
+    [[nodiscard]] auto get_window_icons() const -> const Window_icons&;
     [[nodiscard]] static auto get_image_size(int image_scale) -> ImVec2;
     auto terrain_image(terrain_tile_t terrain_tile, int image_scale) -> bool;
     auto unit_image   (unit_tile_t    unit_tile,    int image_scale) -> bool;
@@ -251,7 +254,8 @@ private:
     erhe::graphics::Base_render_pipeline      m_pipeline;
 
     static constexpr int usual_image_scale = 2; // the one that most windows use
-    Unit_icons                                m_unit_icons; // for the windows; the map has its own for its zoom
+    Svg_icons                                 m_svg_icons;
+    Window_icons                              m_window_icons; // the map has its own, Map_icons
     Unit_images                               m_unit_images{Unit_images::tileset};
 
     std::optional<erhe::graphics::Ring_buffer_range> m_vertex_buffer_range;

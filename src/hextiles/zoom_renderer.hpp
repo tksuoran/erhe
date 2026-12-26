@@ -27,32 +27,27 @@ namespace erhe::graphics {
 
 namespace hextiles {
 
-enum class Zoom_texture : unsigned int {
-    tileset = 0,
-    icons
-};
-
-// A part of a texture in the window, enlarged
+// A part of the tileset or a layer of the icons in the window, enlarged
 class Zoom_quad
 {
 public:
     glm::vec2  window_position{0.0f, 0.0f}; // of the top left corner
-    glm::ivec2 source_position{0, 0};       // in texels
-    glm::ivec2 source_size    {0, 0};
+    glm::ivec2 source_position{0, 0};       // in texels; not used by an icon
+    glm::ivec2 source_size    {0, 0};       // of an icon the texels of a tile
     float      opacity        {1.0f};
     uint32_t   fill           {0}; // linear 0xAABBGGRR in place of the image; 0 is the image
     float      scale          {1.0f}; // of the image, besides the zoom
-    uint32_t     tint         {0xffffffffu}; // linear 0xAABBGGRR, multiplies the image
-    Zoom_texture texture      {Zoom_texture::tileset};
+    uint32_t   tint           {0xffffffffu}; // linear 0xAABBGGRR, multiplies the image
+    int        icon_layer     {-1};   // of the texture of the icons; -1 is an image of the tileset
 };
 
-// Enlarges texels to pixels, each pixel the average of the texels it covers (doc/hextiles.md "Drawing the map")
+// Enlarges texels to pixels, each pixel the average of the texels it covers; icons have mip levels in place of that (doc/hextiles.md "Drawing the map")
 class Zoom_renderer
 {
 public:
     Zoom_renderer(erhe::graphics::Device& graphics_device, const erhe::graphics::Texture& tileset_texture);
 
-    // The map from a texture that was rendered to, and over it the quads in their order. Without a texture of icons no quad may use it.
+    // The map from a texture that was rendered to, and over it the quads in their order
     void render(
         erhe::graphics::Render_command_encoder& render_encoder,
         const erhe::graphics::Render_pass&      render_pass,
@@ -61,7 +56,7 @@ public:
         const erhe::graphics::Texture&          map_texture,
         const Zoom_quad&                        map_quad,
         std::span<const Zoom_quad>              quads,
-        const erhe::graphics::Texture*          icon_texture
+        const erhe::graphics::Texture&          icon_texture // array with the levels of core/icon_levels.hpp
     );
 
 private:
@@ -75,6 +70,7 @@ private:
         uint32_t  fill;
         float     scale;
         uint32_t  tint;
+        glm::vec2 icon; // layer, or -1, and level
     };
 
     enum class Texture_rows : unsigned int {
@@ -101,6 +97,7 @@ private:
     erhe::graphics::Fragment_outputs     m_fragment_outputs;
     erhe::dataformat::Vertex_format      m_vertex_format;
     erhe::graphics::Sampler              m_fetch_sampler;
+    erhe::graphics::Sampler              m_icon_sampler;
     erhe::graphics::Shader_resource      m_projection_block;
     std::size_t                          m_clip_from_window_offset;
     std::size_t                          m_fetch_from_texel_offset;

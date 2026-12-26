@@ -5,6 +5,7 @@ layout(location = 3) flat out float v_opacity;
 layout(location = 5) flat out vec4  v_fill;
 layout(location = 6) flat out float v_scale;
 layout(location = 7) flat out vec4  v_tint;
+layout(location = 8) flat out vec2  v_icon;
 
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
 layout(location = 4) flat out uvec2 v_texture;
@@ -37,4 +38,5 @@ void main()
     v_fill    = a_color_0;
     v_scale   = a_custom_1;
     v_tint    = a_color_1;
+    v_icon    = a_custom_2;
 }

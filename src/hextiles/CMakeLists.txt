@@ -99,12 +99,16 @@ erhe_target_sources_grouped(
     main.cpp
     manual.cpp
     manual.hpp
+    map_icons.cpp
+    map_icons.hpp
     map_window.cpp
     map_window.hpp
     menu_window.cpp
     menu_window.hpp
     settings_window.cpp
     settings_window.hpp
+    svg_icons.cpp
+    svg_icons.hpp
     terrain_set_watcher.cpp
     terrain_set_watcher.hpp
     texture_util.cpp
@@ -113,10 +117,10 @@ erhe_target_sources_grouped(
     tile_renderer.hpp
     ui_scale.cpp
     ui_scale.hpp
-    unit_icons.cpp
-    unit_icons.hpp
     unit_tile_layer.cpp
     unit_tile_layer.hpp
+    window_icons.cpp
+    window_icons.hpp
     zoom_renderer.cpp
     zoom_renderer.hpp
     map_editor/map_editor.cpp
@@ -187,6 +191,7 @@ target_link_libraries(
         erhe::commands
         erhe::file
         erhe::graphics
+        erhe::hash
         erhe::imgui
         erhe::log
         erhe::rendergraph

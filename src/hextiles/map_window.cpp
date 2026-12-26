@@ -37,7 +37,8 @@ namespace hextiles {
 
 namespace {
 
-constexpr uint32_t hover_marker_color = 0xffffffffu;
+constexpr uint32_t   hover_marker_color = 0xffffffffu;
+constexpr glm::ivec2 tile_size{Tile_shape::full_width, Tile_shape::height};
 
 [[nodiscard]] auto get_marker_icon(const Map_marker& marker) -> Marker_icon
 {
@@ -152,14 +153,15 @@ auto Map_grid_cycle_command::try_call() -> bool
 #pragma endregion commands
 
 Map_window::Map_window(
-    erhe::commands::Commands&      commands,
-    erhe::graphics::Device&        graphics_device,
-    erhe::imgui::Imgui_renderer&   imgui_renderer,
-    erhe::imgui::Imgui_windows&    imgui_windows,
-    erhe::renderer::Text_renderer& text_renderer,
-    Tile_renderer&                 tile_renderer,
-    erhe::window::Context_window&  context_window,
-    const Map_pointer              pointer
+    erhe::commands::Commands&       commands,
+    erhe::graphics::Device&         graphics_device,
+    erhe::imgui::Imgui_renderer&    imgui_renderer,
+    erhe::imgui::Imgui_windows&     imgui_windows,
+    erhe::renderer::Text_renderer&  text_renderer,
+    Tile_renderer&                  tile_renderer,
+    erhe::window::Context_window&   context_window,
+    const Map_pointer               pointer,
+    erhe::graphics::Command_buffer& init_command_buffer
 )
     : Framebuffer_window    {graphics_device, imgui_renderer, imgui_windows, "Map", erhe::utility::Debug_label{"map"}, "map"}
     , m_text_renderer       {text_renderer}
@@ -177,7 +179,7 @@ Map_window::Map_window(
     , m_grid_cycle_command  {commands, *this}
     , m_pixel_lookup        {load_tile_mask()}
     , m_zoom_renderer       {graphics_device, *tile_renderer.tileset_texture()}
-    , m_unit_icons          {graphics_device, Icon_alpha::premultiplied}
+    , m_icons               {graphics_device, init_command_buffer, tile_renderer.get_svg_icons()}
 {
     commands.register_command(&m_free_zoom_command);
     commands.register_command(&m_mouse_scroll_command);
@@ -609,14 +611,9 @@ void Map_window::set_unit_images(const Unit_images unit_images)
     m_unit_images = unit_images;
 }
 
-auto Map_window::get_icon_zoom() const -> float
-{
-    return (m_unit_images == Unit_images::icons) ? m_unit_icons.get_render_zoom() : 0.0f;
-}
-
 auto Map_window::uses_marker_icons() const -> bool
 {
-    return (m_unit_images == Unit_images::icons) && m_unit_icons.has_markers();
+    return (m_unit_images == Unit_images::icons) && m_icons.has_markers();
 }
 
 auto Map_window::find_icon(const unit_tile_t unit_tile) const -> std::optional<Tile_unit>
@@ -625,7 +622,7 @@ auto Map_window::find_icon(const unit_tile_t unit_tile) const -> std::optional<T
         return std::nullopt;
     }
     const std::optional<Tile_unit> unit = m_tile_renderer.get_tile_unit(unit_tile);
-    return (unit.has_value() && m_unit_icons.has_icon(unit.value().place)) ? unit : std::nullopt;
+    return (unit.has_value() && m_icons.has_unit(unit.value().place)) ? unit : std::nullopt;
 }
 
 void Map_window::set_labels(const std::span<const Map_label> labels)
@@ -889,9 +886,6 @@ void Map_window::render(erhe::graphics::Command_buffer& command_buffer)
     }
     m_terrain_scale = get_terrain_level(m_tile_renderer.get_terrain_scales(), m_projection.get_zoom());
     if (m_map != nullptr) {
-        if (m_unit_images == Unit_images::icons) {
-            m_unit_icons.prepare(command_buffer, m_projection.get_zoom());
-        }
         render_texels(command_buffer);
     }
     render_zoomed(command_buffer);
@@ -960,17 +954,15 @@ void Map_window::render_texels(erhe::graphics::Command_buffer& command_buffer)
 // The pixels of an icon are those of the window, so its place is rounded to them
 void Map_window::add_icon(const Tile_unit& unit, const glm::vec2 texel_position, const float scale, const float opacity)
 {
-    const Unit_icon icon         = m_unit_icons.get_icon(unit.place, (scale < 1.0f) ? Icon_size::half : Icon_size::full);
     const glm::vec4 player_color = m_tile_renderer.get_player_color(unit.player);
     m_sprite_quads.push_back(
         Zoom_quad{
             .window_position = glm::round(m_projection.texel_to_window(texel_position)),
-            .source_position = icon.position,
-            .source_size     = icon.size,
+            .source_size     = tile_size,
             .opacity         = opacity,
-            .scale           = 1.0f / m_unit_icons.get_render_zoom(),
+            .scale           = scale,
             .tint            = glm::packUnorm4x8(glm::vec4{erhe::math::srgb_to_linear_rgb(glm::vec3{player_color}), 1.0f}),
-            .texture         = Zoom_texture::icons
+            .icon_layer      = m_icons.get_unit_layer(unit.place)
         }
     );
 }
@@ -1012,18 +1004,16 @@ void Map_window::add_marker_icons()
 
 void Map_window::add_marker_icon(const Tile_coordinate position, const Marker_icon marker, const Marker_layer layer, const uint32_t color)
 {
-    const Unit_icon icon = m_unit_icons.get_marker(marker, layer);
+    const int icon_layer = m_icons.get_marker_layer(marker, layer);
     for_each_copy(
         position, 0,
         [&](const glm::ivec2 corner) -> void {
             m_sprite_quads.push_back(
                 Zoom_quad{
                     .window_position = glm::round(m_projection.texel_to_window(glm::vec2{corner})),
-                    .source_position = icon.position,
-                    .source_size     = icon.size,
-                    .scale           = 1.0f / m_unit_icons.get_render_zoom(),
+                    .source_size     = tile_size,
                     .tint            = color,
-                    .texture         = Zoom_texture::icons
+                    .icon_layer      = icon_layer
                 }
             );
         }
@@ -1040,16 +1030,13 @@ void Map_window::add_sprite_marker(const Map_sprite& sprite)
         sprite.position, 2,
         [this, &sprite](const glm::ivec2 corner) -> void {
             for (const Marker_layer layer : {Marker_layer::outline, Marker_layer::line}) {
-                const Unit_icon icon = m_unit_icons.get_marker(sprite.marker.value(), layer);
                 m_sprite_quads.push_back(
                     Zoom_quad{
                         .window_position = glm::round(m_projection.texel_to_window(glm::vec2{corner} + sprite.texel_offset)),
-                        .source_position = icon.position,
-                        .source_size     = icon.size,
+                        .source_size     = tile_size,
                         .opacity         = sprite.opacity,
-                        .scale           = 1.0f / m_unit_icons.get_render_zoom(),
                         .tint            = sprite.fill,
-                        .texture         = Zoom_texture::icons
+                        .icon_layer      = m_icons.get_marker_layer(sprite.marker.value(), layer)
                     }
                 );
             }
@@ -1120,7 +1107,7 @@ void Map_window::render_zoomed(erhe::graphics::Command_buffer& command_buffer)
             .scale           = 1.0f / static_cast<float>(m_terrain_scale)
         },
         m_sprite_quads,
-        (m_unit_images == Unit_images::icons) ? m_unit_icons.get_texture().get() : nullptr
+        m_icons.get_texture()
     );
     m_text_renderer.render(encoder, *m_render_pass.get(), viewport, false, 0, 1.0f);
 }

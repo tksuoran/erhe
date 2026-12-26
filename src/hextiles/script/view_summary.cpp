@@ -14,6 +14,7 @@
 #include "replay_control.hpp"
 #include "report.hpp"
 #include "rule_helpers.hpp"
+#include "tile_renderer.hpp"
 #include "tiles.hpp"
 
 #include "erhe_commands/command.hpp"
@@ -587,7 +588,7 @@ auto make_view_summary(Game& game) -> nlohmann::json
     return summary;
 }
 
-auto make_map_window_summary(const Map_window& map_window) -> nlohmann::json
+auto make_map_window_summary(const Map_window& map_window, const Tile_renderer& tile_renderer) -> nlohmann::json
 {
     if (!map_window.is_window_visible()) {
         return nlohmann::json{};
@@ -598,6 +599,13 @@ auto make_map_window_summary(const Map_window& map_window) -> nlohmann::json
     const std::optional<terrain_tile_t>  hover_terrain = map_window.get_hover_terrain_tile();
     const std::optional<Edge_triangles>  triangles     = map_window.get_edge_triangles();
     const std::optional<Map_card>        card          = map_window.get_card();
+    const Map_icons&                     icons         = map_window.get_icons();
+    const nlohmann::json                 icon_summary{ // the counts are since the start
+        {"source",       c_str(icons.get_source())},
+        {"drawn",        icons.get_drawn_count()},
+        {"uploads",      icons.get_upload_count()},
+        {"window_drawn", tile_renderer.get_window_icons().get_drawn_count()}
+    };
     nlohmann::json                       card_summary;
     if (card.has_value()) {
         card_summary = nlohmann::json{
@@ -619,7 +627,7 @@ auto make_map_window_summary(const Map_window& map_window) -> nlohmann::json
         {"position",      nlohmann::json::array({position.x, position.y})},
         {"size",          nlohmann::json::array({size.x, size.y})},
         {"zoom",          map_window.get_zoom()},
-        {"icon_zoom",     map_window.get_icon_zoom()},
+        {"icons",         icon_summary},
         {"marker_icons",  map_window.uses_marker_icons()},
         {"terrain_scale", map_window.get_terrain_scale()},
         {"hover_tile",    hover_tile.has_value()    ? to_json(hover_tile.value())           : nlohmann::json{}},

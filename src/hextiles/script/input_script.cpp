@@ -361,12 +361,18 @@ auto Input_script::run_map_sprites(const nlohmann::json& arguments) -> Step_stat
 {
     std::vector<Map_sprite> sprites;
     for (const nlohmann::json& sprite : arguments) {
+        const unit_tile_t      unit_tile = sprite.value("unit_tile", unit_tile_t{0}); // in place of a shape; an icon when the units are icons
+        const Pixel_coordinate shape     = (unit_tile != 0)
+            ? m_context.tile_renderer.get_unit_shape(unit_tile)
+            : Pixel_coordinate{sprite.at("shape").at(0).get<pixel_t>(), sprite.at("shape").at(1).get<pixel_t>()};
         sprites.push_back(
             Map_sprite{
                 .position     = Tile_coordinate{sprite.at("x").get<coordinate_t>(), sprite.at("y").get<coordinate_t>()},
                 .texel_offset = glm::vec2{sprite.at("offset").at(0).get<float>(), sprite.at("offset").at(1).get<float>()},
-                .shape        = Pixel_coordinate{sprite.at("shape").at(0).get<pixel_t>(), sprite.at("shape").at(1).get<pixel_t>()},
-                .opacity      = sprite.value("opacity", 1.0f)
+                .shape        = shape,
+                .opacity      = sprite.value("opacity", 1.0f),
+                .scale        = sprite.value("scale", 1.0f),
+                .unit_tile    = unit_tile
             }
         );
     }
@@ -544,7 +550,7 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     summary["windows"]    = list_windows(*m_context.imgui_host.get_imgui_context());
     summary["keys"]       = make_key_summary(m_context.commands);
     summary["manual"]     = make_manual_summary(m_context.menu_window.get_manual());
-    summary["map_window"] = make_map_window_summary(m_context.map_window);
+    summary["map_window"] = make_map_window_summary(m_context.map_window, m_context.tile_renderer);
     summary["tile_set"]   = m_context.tile_renderer.terrain_set_name();
     summary["tile_set_reload_count"] = m_context.tile_renderer.get_terrain_reload_count();
     summary["tile_sets"]  = nlohmann::json::array();

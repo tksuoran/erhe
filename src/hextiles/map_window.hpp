@@ -3,11 +3,12 @@
 #include "hextiles.hpp"
 #include "coordinate.hpp"
 #include "edge_triangles.hpp"
+#include "map_icons.hpp"
 #include "map_projection.hpp"
 #include "pixel_lookup.hpp"
+#include "svg_icons.hpp"
 #include "tile_shape.hpp"
 #include "types.hpp"
-#include "unit_icons.hpp"
 #include "zoom_renderer.hpp"
 
 #include "erhe_commands/command.hpp"
@@ -198,14 +199,15 @@ public:
     using Card_handler    = std::function<void(Tile_coordinate position)>; // draws the ImGui content of the card of a hex
 
     Map_window(
-        erhe::commands::Commands&      commands,
-        erhe::graphics::Device&        graphics_device,
-        erhe::imgui::Imgui_renderer&   imgui_renderer,
-        erhe::imgui::Imgui_windows&    imgui_windows,
-        erhe::renderer::Text_renderer& text_renderer,
-        Tile_renderer&                 tile_renderer,
-        erhe::window::Context_window&  context_window,
-        Map_pointer                    pointer
+        erhe::commands::Commands&       commands,
+        erhe::graphics::Device&         graphics_device,
+        erhe::imgui::Imgui_renderer&    imgui_renderer,
+        erhe::imgui::Imgui_windows&     imgui_windows,
+        erhe::renderer::Text_renderer&  text_renderer,
+        Tile_renderer&                  tile_renderer,
+        erhe::window::Context_window&   context_window,
+        Map_pointer                     pointer,
+        erhe::graphics::Command_buffer& init_command_buffer
     );
 
     // Implements Framebuffer_window
@@ -276,7 +278,7 @@ public:
     [[nodiscard]] auto get_hover_window_position() const -> std::optional<glm::vec2>       { return m_hover_window_position; }
     [[nodiscard]] auto get_hover_tile_position  () const -> std::optional<Tile_coordinate> { return m_hover_tile_position; }
     [[nodiscard]] auto get_card     () const -> std::optional<Map_card>; // with a size of 0 while its hex is not in view
-    [[nodiscard]] auto get_icon_zoom() const -> float; // for which the icons were drawn; 0 without them
+    [[nodiscard]] auto get_icons() const -> const Map_icons& { return m_icons; }
     [[nodiscard]] auto uses_marker_icons() const -> bool; // the markers and the hover marker are vector images
     [[nodiscard]] auto get_terrain_scale() const -> int { return m_terrain_scale; } // of the last frame drawn
     [[nodiscard]] auto get_hover_terrain_tile   () const -> std::optional<terrain_tile_t>;
@@ -349,7 +351,7 @@ private:
     int                                          m_terrain_scale{1};
     std::unique_ptr<erhe::graphics::Render_pass> m_texel_render_pass;
     Zoom_renderer                 m_zoom_renderer;
-    Unit_icons                    m_unit_icons;
+    Map_icons                     m_icons;
     Unit_images                   m_unit_images{Unit_images::tileset};
     std::vector<Zoom_quad>        m_sprite_quads; // of one frame
 

@@ -36,6 +36,10 @@ erhe_target_sources_grouped(
     game_setup.hpp
     game_state.cpp
     game_state.hpp
+    icon_cache.cpp
+    icon_cache.hpp
+    icon_levels.cpp
+    icon_levels.hpp
     map.cpp
     map.hpp
     map_projection.cpp
@@ -76,6 +80,7 @@ target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(${_target}
     PUBLIC
+        erhe::hash
         erhe::log
         erhe::verify
         etl::etl

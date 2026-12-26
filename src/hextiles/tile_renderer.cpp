@@ -186,7 +186,7 @@ Tile_renderer::Tile_renderer(
             .depth_stencil  = erhe::graphics::Depth_stencil_state::depth_test_disabled_stencil_test_disabled,
         }
     }
-    , m_unit_icons{graphics_device, Icon_alpha::straight}
+    , m_window_icons{graphics_device, m_svg_icons}
 {
     {
         std::vector<uint32_t> index_buffer_data(index_count);
@@ -1074,8 +1074,18 @@ void Tile_renderer::set_unit_images(const Unit_images unit_images)
 void Tile_renderer::prepare_unit_icons(erhe::graphics::Command_buffer& command_buffer)
 {
     if (m_unit_images == Unit_images::icons) {
-        m_unit_icons.prepare(command_buffer, static_cast<float>(get_image_texel_size(usual_image_scale))); // does nothing for the same size
+        m_window_icons.prepare(command_buffer, static_cast<float>(get_image_texel_size(usual_image_scale))); // does nothing for the same size
     }
+}
+
+auto Tile_renderer::get_svg_icons() const -> const Svg_icons&
+{
+    return m_svg_icons;
+}
+
+auto Tile_renderer::get_window_icons() const -> const Window_icons&
+{
+    return m_window_icons;
 }
 
 auto Tile_renderer::get_image_size(const int image_scale) -> ImVec2
@@ -1110,11 +1120,11 @@ auto Tile_renderer::tile_image(
 
 auto Tile_renderer::icon_image(const Tile_unit& unit, const int image_scale) -> bool
 {
-    const std::shared_ptr<erhe::graphics::Texture>& texture = m_unit_icons.get_texture();
-    const ImVec2    size = get_image_size(image_scale);
-    const Unit_icon half = m_unit_icons.get_icon(unit.place, Icon_size::half);
-    const Unit_icon icon = (static_cast<int>(size.x) <= half.size.x) ? half : m_unit_icons.get_icon(unit.place, Icon_size::full);
-    const glm::vec2 texture_size{texture->get_width(), texture->get_height()};
+    const std::shared_ptr<erhe::graphics::Texture>& texture = m_window_icons.get_texture();
+    const ImVec2      size = get_image_size(image_scale);
+    const Window_icon half = m_window_icons.get_icon(unit.place, Icon_size::half);
+    const Window_icon icon = (static_cast<int>(size.x) <= half.size.x) ? half : m_window_icons.get_icon(unit.place, Icon_size::full);
+    const glm::vec2   texture_size{texture->get_width(), texture->get_height()};
     return m_imgui_renderer.image(
         erhe::imgui::Draw_texture_parameters{
             .texture_reference = texture,
@@ -1131,10 +1141,10 @@ auto Tile_renderer::icon_image(const Tile_unit& unit, const int image_scale) -> 
 
 void Tile_renderer::draw_unit_image(const int place, const glm::vec2 center, const float height)
 {
-    const std::shared_ptr<erhe::graphics::Texture>& icons   = m_unit_icons.get_texture();
-    const bool                                      is_icon = (m_unit_images == Unit_images::icons) && icons && m_unit_icons.has_icon(place);
+    const std::shared_ptr<erhe::graphics::Texture>& icons   = m_window_icons.get_texture();
+    const bool                                      is_icon = (m_unit_images == Unit_images::icons) && icons && m_svg_icons.has_unit(place);
     const std::shared_ptr<erhe::graphics::Texture>& texture = is_icon ? icons : m_tileset_texture;
-    const Unit_icon        icon  = is_icon ? m_unit_icons.get_icon(place, Icon_size::full) : Unit_icon{};
+    const Window_icon      icon  = is_icon ? m_window_icons.get_icon(place, Icon_size::full) : Window_icon{};
     const Pixel_coordinate texel = get_unit_shape(static_cast<unit_tile_t>(s_single_unit_tile_offset + place));
     const glm::vec2        position    {is_icon ? icon.position : glm::ivec2{texel.x, texel.y}};
     const glm::vec2        source_size {is_icon ? icon.size     : glm::ivec2{Tile_shape::full_width, Tile_shape::height}};
@@ -1172,9 +1182,9 @@ auto Tile_renderer::terrain_image(const terrain_tile_t terrain_tile, const int i
 
 auto Tile_renderer::unit_image(const unit_tile_t unit_tile, const int image_scale) -> bool
 {
-    if ((m_unit_images == Unit_images::icons) && m_unit_icons.get_texture()) {
+    if ((m_unit_images == Unit_images::icons) && m_window_icons.get_texture()) {
         const std::optional<Tile_unit> unit = get_tile_unit(unit_tile);
-        if (unit.has_value() && m_unit_icons.has_icon(unit.value().place)) {
+        if (unit.has_value() && m_svg_icons.has_unit(unit.value().place)) {
             return icon_image(unit.value(), image_scale);
         }
     }

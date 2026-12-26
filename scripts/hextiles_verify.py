@@ -26,7 +26,8 @@ Groups; without an --only-* option all of them run:
   --only-zoom    the map drawing: at whole zooms, also those that the wheel and the keys reach after a drag, every pixel is
                  that of zoom 1 enlarged, at fractional zooms the average of
                  the texels it covers, computed here; a tile drawn over the map at a fractional place; the hex under the
-                 pointer near its edges, in a game and in the map editor; the wheel (needs numpy and Pillow)
+                 pointer near its edges, in a game and in the map editor; the wheel; the file that keeps the icons
+                 (needs numpy and Pillow)
   --only-tileset the terrain sets: a set that scripts/hextiles_tileset/enlarge.py makes from classic, scale 1 enlarged 2, 4 and 8
                  times, draws the map as classic does, within 1 of 255, at zooms below, at and between its scales, and at the level
                  that the zoom chooses: terrain and grid, markers, sprites, and units at the start of a game; a set made with
@@ -37,7 +38,7 @@ Groups; without an --only-* option all of them run:
                  removed after it
   --only-touch   the touch interface, in a process with --touch and --tablet: the size of the window, items of at least 48 dp on
                  the Menu and Settings pages, taps, long presses, drags that scroll or move a slider; in a game the first zoom,
-                 pan, pinch, double tap, taps on a stack and the long press card
+                 pan, pinch, double tap, for which no icon is drawn, taps on a stack and the long press card
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
                  script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
@@ -2060,7 +2061,8 @@ def check_products(host):
 
 
 def check_svg_icons(host):
-    """Use SVG Icons of the View menu: the units and the markers of the hexes change, nothing else, and the icons are drawn again for each zoom."""
+    """Use SVG Icons of the View menu: the units and the markers of the hexes change, nothing else, and no zoom draws the icons again."""
+    icons = host.view["map_window"]["icons"]
     engineers = units_of_type(host.view, "Engineers")[0]
     select_unit(host, cities(host.view)[0])
     away = {"point_map": {"x": 5, "y": 5}}
@@ -2069,7 +2071,6 @@ def check_svg_icons(host):
     for zoom in (1.0, 3.0, 4.4, 8.0):
         before = map_image(host, f"43_pixels_{zoom}", map_view(zoom, center=engineers["location"]), away)
         view = toggle_marks(host, "Use SVG Icons")
-        check(view["map_window"]["icon_zoom"] == view["map_window"]["zoom"], f"the icons are drawn for the zoom {view['map_window']['icon_zoom']:.2f}")
         check(view["map_window"]["marker_icons"], "and the markers of the hexes are icons too")
         after = map_image(host, f"43_icons_{zoom}", away)
         changed = (before != after).any(axis=2)
@@ -2077,9 +2078,9 @@ def check_svg_icons(host):
         reach_x, reach_y = int(7 * zoom) + 1, int(6 * zoom) + 1
         check(changed[y - reach_y:y + reach_y, x - reach_x:x + reach_x].any(), "which changes the image of a unit")
         view = host.play({"key": "period"}, away) if zoom == 3.0 else view
-        check(view["map_window"]["icon_zoom"] == view["map_window"]["zoom"], f"and after a key for another zoom too: {view['map_window']['zoom']:.2f}")
+        check(view["map_window"]["icons"] == icons, f"no icon is drawn or uploaded for the zoom {view['map_window']['zoom']:.2f}: {view['map_window']['icons']}")
         view = toggle_marks(host, "Use SVG Icons")
-        check(view["map_window"]["icon_zoom"] == 0 and not view["map_window"]["marker_icons"], "and off again")
+        check(not view["map_window"]["marker_icons"], "and off again")
     select_unit(host, engineers)
     area = host.view["move_area"]
     moves = [n["location"] for n in host.view["neighbors"] if n["use"] == "move"]
@@ -2705,6 +2706,8 @@ def check_touch_map(executable, base_directory):
         player.play(map_view(6.0, center=home))
         check(hex_at(center) == home, "the hex in the middle of the map window is where the view put it")
 
+        icons = view["map_window"]["icons"]
+        check(icons["source"] in ("cache", "drawn") and icons["uploads"] == 1, f"the icons of the map are made one time: {icons}")
         way = (-260, 170)
         before = player.play(map_view(6.0, center=home))["map_window"]
         view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": list(way)}})
@@ -2727,6 +2730,9 @@ def check_touch_map(executable, base_directory):
         check(view["map_window"]["zoom"] == 7.0 and hex_at(place) == other, "a double tap zooms to the next whole zoom around the tap")
         view = player.play(map_view(12.0, center=home), tap({"x": center[0], "y": center[1]}, count=2))
         check(view["map_window"]["zoom"] == 6.0, "and from twice the first zoom back to the first one")
+        for scale in (0.4, 1.3, 2.9):
+            view = player.play({"pinch": {"x": center[0], "y": center[1], "scale": scale, "by": [0, 0]}})
+        check(view["map_window"]["icons"] == icons, f"no pinch and no double tap has drawn or uploaded an icon: {view['map_window']['icons']}")
 
         # The stack of the city: a tap selects, the next one the next unit, and a double tap goes one unit on only
         stack = sorted(unit["id"] for unit in player.view["own_units"] if unit["location"] == home)
@@ -3772,7 +3778,64 @@ def check_tileset(executable, base_directory, players):
             if not editor_build.is_link(target):
                 shutil.rmtree(target, ignore_errors=True)
 
+def check_icon_cache(executable, base_directory):
+    """The icons of the map are drawn at the first start and read at the next one, also after the file was damaged or can not be written."""
+    directory = base_directory + "_icons"
+    make_working_directory(directory)
+    cache = os.path.join(directory, "cache", "map_icons")
+
+    def remove(path):
+        shutil.rmtree(path) if os.path.isdir(path) else os.path.exists(path) and os.remove(path)
+
+    def start(name):
+        player = Player(name, executable, directory, "hextiles_verify_icons_" + name.replace(" ", "_"), environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+        try:
+            player.play(click("Map Editor", "Menu"), click("Elevation", "Map Generator"))  # the pointer leaves the map
+            # Two players of 56 places in the unit tiles, after 8 other tiles; the last two are in the half size of a unit in a stack
+            sprites = [{"x": 53 + place % 6, "y": 38 + place // 6, "offset": [0, 0], "unit_tile": 8 + 56 * (place % 2) + place, "scale": 0.5 if place > 21 else 1.0} for place in range(1, 24)]
+            image = map_image(player, "icons", map_view(6.0), {"map_sprites": sprites}, {"map_markers": [{"x": 56, "y": 40}, {"x": 57, "y": 40, "shape": "dot"}]})
+            check(player.quit() == 0, f"{name}: the script ends without a failure")
+            return image, player.view["map_window"]["icons"]
+        finally:
+            player.stop()
+
+    def get_files():
+        return [os.path.join(cache, name) for name in sorted(os.listdir(cache))]
+
+    remove(cache)
+    first, icons = start("first start")
+    check(icons["source"] == "drawn" and icons["drawn"] > 0 and icons["uploads"] == 1 and len(get_files()) == 1, f"the first start draws the icons and keeps them in one file: {icons}")
+    path = get_files()[0]
+    with open(path, "rb") as file:
+        content = file.read()
+    print(f"     {os.path.basename(path)}: {len(content)} bytes", flush=True)
+
+    def check_start(name, source):
+        image, icons = start(name)
+        is_right = icons["source"] == source and (icons["drawn"] == 0) == (source == "cache") and icons["uploads"] == 1
+        check(is_right and (image == first).all(), f"{name}: the icons come from {source} and look the same: {icons}")
+
+    check_start("second start", "cache")
+    damaged = bytes([*content[:len(content) // 2], content[len(content) // 2] ^ 1, *content[len(content) // 2 + 1:]])
+    for name, bad_content in (("cut file", content[:len(content) // 2]), ("damaged file", damaged)):
+        with open(path, "wb") as file:
+            file.write(bad_content)
+        check_start(name, "drawn")
+        with open(path, "rb") as file:
+            check(file.read() == content, f"{name}: it is whole again")
+    old_path = os.path.join(cache, "0" * 32 + ".hexicons")
+    os.rename(path, old_path)
+    check_start("file of another key", "drawn")
+    check(get_files() == [path], "which is replaced")
+    remove(cache)
+    with open(cache, "wb"):
+        pass  # no directory can be made here
+    check_start("no directory", "drawn")
+    remove(cache)
+
+
 def zoom_map(host, client, players):
+    check_icon_cache(host.executable, host.working_directory)
     check_drawing(host)
     check_wheel(host)
     check_editor(host)
