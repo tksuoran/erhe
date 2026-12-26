@@ -9,6 +9,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
                                        [--only-observe] [--only-replay] [--only-zoom] [--only-animation]
                                        [--only-ranged] [--only-agents] [--only-launcher] [--only-continue]
                                        [--only-invitation] [--only-internet] [--only-tileset] [--only-touch]
+                                       [--vulkan-floor] [--tablet-profile]
 
 Groups; without an --only-* option all of them run:
   --only-game    the windows, the beginning of a game, a host that leaves a game and a lobby, a whole short game
@@ -67,6 +68,14 @@ Groups; without an --only-* option all of them run:
 
 The processes need a working directory each, since all write logs/. A directory that does not exist is made, with
 config/ of the last commit and links to res/, src/ and the shader caches. ERHE_HEXTILES names another executable.
+
+For a Vulkan build, any group under the floor of doc/plans/hextiles_android.md (doc/testing.md "The Vulkan floor"):
+  --vulkan-floor   every program runs as Vulkan 1.1 without the optional features (ERHE_VULKAN_MAX_API_VERSION=1.1,
+                   ERHE_VULKAN_DISABLE=floor)
+  --tablet-profile every program sees the device of doc/reference/tb328xu_vulkan_profile.json through the layer
+                   VK_LAYER_KHRONOS_profiles of the Vulkan SDK
+Both turn the validation layer on in the working directories that the script makes, and fail when a log of a program has a
+validation error or a skipped draw, or does not show that the validation layer and what the option asks for were in use.
 For the program of a release package: --packaged leaves the directories empty, so it reads the files of its package.
 """
 
@@ -106,8 +115,25 @@ FOUR_PLAYERS_TURN_LIMIT = 150
 HOST_LEFT = "The host has closed the game"
 ATTACKER_COUNT = 4  # fewer do not take a city that heals
 
+# doc/erhe/vulkan_backend.md "Version and requirements"
+FLOOR_ENVIRONMENT = {"ERHE_VULKAN_MAX_API_VERSION": "1.1", "ERHE_VULKAN_DISABLE": "floor"}
+FLOOR_FEATURES = ("synchronization2", "descriptorIndexing", "pushDescriptor", "shaderClipDistance", "multiDrawIndirect",
+                  "vertexPipelineStoresAndAtomics", "hostQueryReset", "calibratedTimestamps")
+TABLET_PROFILE_PATH = os.path.join(REPO_ROOT, "doc", "reference", "tb328xu_vulkan_profile.json")
+TABLET_PROFILE_NAME = "VP_ERHE_tb328xu"
+# KosmicKrisp can not place a uniform buffer at the tablet's 16 (doc/reference/tb328xu_vulkan.md)
+TABLET_PROFILE_UNIFORM_ALIGNMENT = 64
+VALIDATION_ERROR = re.compile(r"VALIDATION(\|[A-Z_]+)* ERROR \[")
+SKIPPED_DRAW = "A draw or dispatch is skipped"
+
 failures = []
 check_count = 0
+vulkan_floor = False       # --vulkan-floor
+tablet_profile = False     # --tablet-profile
+working_directories = set()
+vulkan_log_problems = []   # (log file, problem); a log is looked at before the next run of its program removes it
+vulkan_logs_checked = {}   # log file -> the modification time at which it was looked at
+run_start_time = time.time()
 PACKAGED = False  # --packaged: the program brings its own config/ and res/
 
 
@@ -127,15 +153,90 @@ def default_hextiles():
     return os.path.join(os.path.dirname(editor), "hextiles" + os.path.splitext(editor)[1])
 
 
+def checks_vulkan():
+    return vulkan_floor or tablet_profile
+
+
+def find_vulkan_log_problems(text):
+    """What a log of a program that brought up a Vulkan device shows against --vulkan-floor and --tablet-profile."""
+    problems = []
+    version = re.search(r"Vulkan version in use = (\S+) \(maximum setting (\S+), device ([\d.]+),", text)
+    if version is None:
+        return ["no line \"Vulkan version in use\""]
+    if vulkan_floor:
+        if (version.group(1), version.group(2)) != ("1.1", "1.1"):
+            problems.append(f"the floor was not in use: {version.group(0)}")
+        turned_off = re.search(r"Turned off by ERHE_VULKAN_DISABLE: (.*)", text)
+        names = [] if turned_off is None else [name.strip() for name in turned_off.group(1).split(",")]
+        missing = [name for name in FLOOR_FEATURES if name not in names]
+        if missing:
+            problems.append(f"the floor was not in use: not turned off: {', '.join(missing)}")
+    if tablet_profile and ((version.group(1), version.group(3)) != ("1.1", "1.1")):
+        problems.append(f"the tablet profile was not in use: {version.group(0)}")
+    if "Enabling VK_LAYER_KHRONOS_validation" not in text:
+        problems.append("the validation layer was not enabled")
+    error = next((line for line in text.splitlines() if VALIDATION_ERROR.search(line)), None)
+    if error is not None:
+        problems.append(f"validation error: {error}")
+    skipped = next((line for line in text.splitlines() if SKIPPED_DRAW in line), None)
+    if skipped is not None:
+        problems.append(f"skipped draw: {skipped}")
+    return problems
+
+
+def check_vulkan_log(path, is_program_log=False):
+    """Looks at a log once for each time it is written; is_program_log: of a program that has a device."""
+    if not checks_vulkan() or not os.path.isfile(path):
+        return
+    modified = os.path.getmtime(path)
+    if (modified < run_start_time) or (vulkan_logs_checked.get(path) == modified):
+        return
+    with open(path, encoding="utf-8", errors="replace") as file:
+        text = file.read()
+    if not is_program_log and ("Vulkan version in use" not in text) and not VALIDATION_ERROR.search(text) and (SKIPPED_DRAW not in text):
+        return
+    vulkan_logs_checked[path] = modified
+    vulkan_log_problems.extend((path, problem) for problem in find_vulkan_log_problems(text))
+
+
+def check_vulkan_logs():
+    for directory in sorted(working_directories):
+        for parent, _, names in os.walk(os.path.join(directory, "logs")):
+            for name in names:
+                if name.endswith(".txt"):
+                    check_vulkan_log(os.path.join(parent, name))
+    for path, problem in vulkan_log_problems:
+        print(f"     {path}: {problem}")
+    check(bool(vulkan_logs_checked), f"{len(vulkan_logs_checked)} logs of programs with a Vulkan device were looked at")
+    check(not vulkan_log_problems, "no log has a validation error or a skipped draw, and each shows the requested Vulkan and the validation layer")
+
+
+def turn_vulkan_validation_on(working_directory):
+    path = os.path.join(working_directory, "config", "hextiles", "erhe_graphics.json")
+    with open(path, encoding="utf-8") as file:
+        settings = json.load(file)
+    settings["vulkan"]["vulkan_validation_layers"] = True
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(settings, file, indent=4)
+
+
+def extract_config(path):
+    """config/ of the last commit into a working directory."""
+    archive = subprocess.run(["git", "archive", "HEAD", "config"], cwd=REPO_ROOT, check=True, capture_output=True).stdout
+    subprocess.run(["tar", "x"], cwd=path, input=archive, check=True)
+    if checks_vulkan():
+        turn_vulkan_validation_on(path)
+
+
 def make_working_directory(path):
+    working_directories.add(path)
     if PACKAGED:
         os.makedirs(os.path.join(path, "logs"), exist_ok=True)
         return
     if os.path.isdir(os.path.join(path, "config")):
         return
     os.makedirs(path, exist_ok=True)
-    archive = subprocess.run(["git", "archive", "HEAD", "config"], cwd=REPO_ROOT, check=True, capture_output=True).stdout
-    subprocess.run(["tar", "x"], cwd=path, input=archive, check=True)
+    extract_config(path)
     os.makedirs(os.path.join(path, "logs"), exist_ok=True)
     for name in ("res", "src", "spirv_cache", "pipeline_cache"):
         if os.path.exists(os.path.join(REPO_ROOT, name)):
@@ -211,6 +312,7 @@ class Player:
         self.executable = executable
         self.working_directory = working_directory
         self.directory = os.path.join(working_directory, "logs", log_directory)
+        check_vulkan_log(os.path.join(self.directory, "log.txt"), is_program_log=True)
         shutil.rmtree(self.directory, ignore_errors=True)
         os.makedirs(self.directory)
         if not plays_recap:
@@ -287,6 +389,7 @@ class Player:
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait()
+        check_vulkan_log(self.log, is_program_log=True)
 
 
 AGENT_LINE_TIMEOUT_S = 30
@@ -3153,6 +3256,9 @@ ZOOM_SHOWN = (4.83, (0.0, 0.0))
 # WEIGHT_ERROR is a margin on the weights, times the contrast of the texels in linear light, from when a bilinear sample of
 # the device with weights in steps of 1/256 did it
 LEVEL_ERROR = 0.85
+# At the knee of the sRGB curve the Apple GPU stays on level 10 until the exact value is 11.2 (pairs of the texel levels 10 and 22)
+DARK_LEVEL_ERROR = 1.2
+DARK_LEVELS = 16  # the output levels that DARK_LEVEL_ERROR is for
 WEIGHT_ERROR = 1.25 / 256.0
 FLOAT_ERROR = 2.0e-5
 PAINT_CENTER = (40, 40)  # sea, the brush has plain
@@ -3216,12 +3322,13 @@ def check_average(image, expected, tolerance, text, inner):
     """A pixel is right when a value within the tolerance, in linear light, can become its level."""
     import numpy
     levels = image[inner].astype(numpy.float64)
-    low, high = to_linear(numpy.maximum(levels - LEVEL_ERROR, 0.0)), to_linear(numpy.minimum(levels + LEVEL_ERROR, 255.0))
+    level_error = numpy.where(levels <= DARK_LEVELS, DARK_LEVEL_ERROR, LEVEL_ERROR)
+    low, high = to_linear(numpy.maximum(levels - level_error, 0.0)), to_linear(numpy.minimum(levels + level_error, 255.0))
     outside = numpy.maximum(numpy.maximum(low - expected[inner], expected[inner] - high), 0.0)
     level_difference = abs(levels - to_levels(expected[inner]))
     check(bool((outside <= tolerance[inner]).all()),
           f"{text}: largest difference {level_difference.max():.2f} levels of 255, mean {level_difference.mean():.3f}; "
-          f"{outside.max():.5f} of linear light beyond {LEVEL_ERROR} levels, {(outside / tolerance[inner]).max():.2f} of the limit")
+          f"{outside.max():.5f} of linear light beyond {LEVEL_ERROR} levels ({DARK_LEVEL_ERROR} up to level {DARK_LEVELS}), {(outside / tolerance[inner]).max():.2f} of the limit")
 
 
 def compare_with_enlarged(image, reference, zoom):
@@ -3449,10 +3556,10 @@ TILESET_NAME = "verify_enlarged"
 
 def make_tileset_working_directory(path):
     """A working directory whose res/hextiles/tilesets is its own, so that a set written there stays out of the repository."""
+    working_directories.add(path)
     os.makedirs(path, exist_ok=True)
     if not os.path.isdir(os.path.join(path, "config")):
-        archive = subprocess.run(["git", "archive", "HEAD", "config"], cwd=REPO_ROOT, check=True, capture_output=True).stdout
-        subprocess.run(["tar", "x"], cwd=path, input=archive, check=True)
+        extract_config(path)
     os.makedirs(os.path.join(path, "logs"), exist_ok=True)
     for name in ("src", "spirv_cache", "pipeline_cache"):
         if os.path.exists(os.path.join(REPO_ROOT, name)) and not os.path.lexists(os.path.join(path, name)):
@@ -5445,6 +5552,57 @@ def play_launcher_games(host, players):
     check_launcher_turn_limit(host, base + "_turns")
 
 
+def use_tablet_profile():
+    """The environment in which the profiles layer answers as the tablet does, with the profile copied for this computer."""
+    with open(TABLET_PROFILE_PATH, encoding="utf-8") as file:
+        profile = json.load(file)
+    replaced = 0
+
+    def replace(node):
+        nonlocal replaced
+        if not isinstance(node, dict):
+            return
+        for name, value in node.items():
+            if name == "minUniformBufferOffsetAlignment":
+                node[name] = max(value, TABLET_PROFILE_UNIFORM_ALIGNMENT)
+                replaced += 1
+            else:
+                replace(value)
+
+    replace(profile)
+    if replaced == 0:
+        raise SystemExit(f"{TABLET_PROFILE_PATH} has no minUniformBufferOffsetAlignment")
+    directory = tempfile.mkdtemp(prefix="hextiles_verify_profile_")
+    with open(os.path.join(directory, TABLET_PROFILE_NAME + ".json"), "w", encoding="utf-8") as file:
+        json.dump(profile, file, indent=4)
+    os.environ.update({
+        "VK_INSTANCE_LAYERS": "VK_LAYER_KHRONOS_profiles",
+        "VK_KHRONOS_PROFILES_PROFILE_DIRS": directory,
+        "VK_KHRONOS_PROFILES_PROFILE_NAME": TABLET_PROFILE_NAME,
+        "VK_KHRONOS_PROFILES_SIMULATE_CAPABILITIES": "SIMULATE_API_VERSION_BIT,SIMULATE_FEATURES_BIT,SIMULATE_PROPERTIES_BIT,"
+                                                     "SIMULATE_EXTENSIONS_BIT,SIMULATE_FORMATS_BIT",
+        "VK_KHRONOS_PROFILES_DEBUG_REPORTS": "DEBUG_REPORT_ERROR_BIT",
+    })
+
+
+def check_tablet_profile_layer(executable, directory):
+    """The loader passes over a layer that it does not find, so one program says whether the device is the tablet's."""
+    make_working_directory(directory)
+    player = Player("profile", executable, directory, "hextiles_verify_profile")
+    try:
+        player.quit()
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        player.stop()
+    with open(player.log, encoding="utf-8", errors="replace") as file:
+        version = re.search(r"Vulkan version in use = .*", file.read())
+    if (version is None) or ("device 1.1," not in version.group(0)):
+        raise SystemExit("--tablet-profile: the layer VK_LAYER_KHRONOS_profiles is not in use, so this is not the tablet's device. "
+                         "It comes with the Vulkan SDK (source its setup-env.sh). "
+                         f"The program says: {'no Vulkan version' if version is None else version.group(0)}; its log is {player.log}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--hextiles", default=default_hextiles(), help="executable (repository-root relative or absolute)")
@@ -5467,10 +5625,20 @@ def main():
     parser.add_argument("--only-recap", action="store_true", help="run this group")
     parser.add_argument("--only-tileset", action="store_true", help="run this group")
     parser.add_argument("--only-touch", action="store_true", help="run this group")
+    parser.add_argument("--vulkan-floor", action="store_true", help="run the programs under the Vulkan floor, with validation")
+    parser.add_argument("--tablet-profile", action="store_true", help="run the programs on the tablet's Vulkan profile, with validation")
     parser.add_argument("--packaged", action="store_true", help="the executable is that of a release package")
     args = parser.parse_args()
-    global PACKAGED
+    global PACKAGED, vulkan_floor, tablet_profile
     PACKAGED = args.packaged
+    vulkan_floor = args.vulkan_floor
+    tablet_profile = args.tablet_profile
+    if PACKAGED and checks_vulkan():
+        parser.error("--vulkan-floor and --tablet-profile set config/, which a package brings itself")
+    if vulkan_floor:
+        os.environ.update(FLOOR_ENVIRONMENT)
+    if tablet_profile:
+        use_tablet_profile()
     runs_all = not (args.only_touch or args.only_recap or args.only_tileset or args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
@@ -5513,6 +5681,8 @@ def main():
     host_directory = os.path.abspath(args.cwd) if args.cwd else os.path.join(tempfile.mkdtemp(prefix="hextiles_verify_"), "host")
     client_directory = os.path.abspath(args.client_cwd) if args.client_cwd else host_directory + "_client"
     processes = [("host", host_directory), ("client", client_directory), *[(f"client {n}", f"{client_directory}_{n}") for n in (2, 3, 4)]]
+    if tablet_profile:
+        check_tablet_profile_layer(executable, host_directory)
     for log_directory, play_group, process_count in groups:
         print(f"== {log_directory}", flush=True)
         players = []
@@ -5526,6 +5696,8 @@ def main():
         finally:
             for player in players:
                 player.stop()
+    if checks_vulkan():
+        check_vulkan_logs()
     print(f"{check_count - len(failures)} of {check_count} checks passed")
     return 1 if failures else 0
 

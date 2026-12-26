@@ -375,7 +375,9 @@ jobs:
   # targets are built, not the editor; the tree is that of the entry
   # "Linux (Ninja / Vulkan)", whose compiler cache this job reads. Like the
   # matrix jobs, the ctest step does not fail the job; the uploaded JUnit
-  # file joins the others in the tests workflow.
+  # file joins the others in the tests workflow. The last steps build hextiles
+  # and check it under the Vulkan floor (doc/testing.md "The Vulkan floor");
+  # that check has no JUnit file, so its failure fails the job.
   gpu-tests:
     name: Linux (Vulkan headless / lavapipe GPU tests)
     if: inputs.jobs != 'slow'
@@ -425,7 +427,7 @@ jobs:
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers vulkan-tools ccache
+          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers vulkan-tools ccache python3-pil python3-numpy
 
       # The newest SDK release, by the version LunarG publishes as "latest";
       # cached per version, so a new SDK release is picked up on the next run.
@@ -503,6 +505,23 @@ jobs:
           path: |
             test-results/${{ env.RESULTS }}.xml
             test-results/${{ env.RESULTS }}.log
+          if-no-files-found: ignore
+
+      - name: Build hextiles
+        run: |
+          cmake --build "$BUILD_DIR" --target hextiles --parallel
+          ccache --show-stats
+
+      - name: Check hextiles under the Vulkan floor
+        timeout-minutes: 30
+        run: python3 scripts/hextiles_verify.py --hextiles "$BUILD_DIR/bin/hextiles" --cwd "$RUNNER_TEMP/hextiles_verify/host" --vulkan-floor --only-zoom --only-tileset
+
+      - name: Upload hextiles logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hextiles-floor-logs
+          path: ${{ runner.temp }}/hextiles_verify/*/logs
           if-no-files-found: ignore
 
   # Grep-level rule (proposal D of doc/erhe/gl_worker_context_enforcement.md):

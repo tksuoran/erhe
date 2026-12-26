@@ -166,6 +166,22 @@ takes the variable away; one check of `--only-game` does so and reads from the s
 not with `--packaged`. `find_free_port()` probes the port at `127.0.0.1`, and at all interfaces with `find_free_port("")`. `scripts/hextiles_host.py`
 keeps the value of its caller, so its host listens on all interfaces unless the variable is set.
 
+### The Vulkan floor
+
+With a Vulkan build, `scripts/hextiles_verify.py` runs any group on less than the driver has (`doc/plans/hextiles_android.md`
+"Floor"):
+
+| Option | What every program of the run sees |
+|---|---|
+| `--vulkan-floor` | `ERHE_VULKAN_MAX_API_VERSION=1.1` and `ERHE_VULKAN_DISABLE=floor`: Vulkan 1.1 without any optional feature ([erhe/vulkan_backend.md](erhe/vulkan_backend.md) "Version and requirements") |
+| `--tablet-profile` | the device of the profile of the tablet ([reference/tb328xu_vulkan.md](reference/tb328xu_vulkan.md)), through `VK_LAYER_KHRONOS_profiles` of the Vulkan SDK; the script makes the copy of the profile with a `minUniformBufferOffsetAlignment` of 64 |
+
+With either, the script turns the validation layer on in the `config/` of the working directories that it makes (a
+directory of `--cwd` that already has `config/` keeps it), and at the end it looks at the logs of the programs. The run fails when a
+log has a validation error or "A draw or dispatch is skipped", or does not show the validation layer and the requested
+version and features, and when no log of a program with a Vulkan device was found. `--tablet-profile` ends at its start with a
+message when the profiles layer is not found. Neither goes with `--packaged`.
+
 A script that launches an editor takes its environment from
 `scripts/editor_build.py`: `check_environment()` for a check (the variables
 above), `measurement_environment()` for what is timed (the wall clock, the
@@ -643,6 +659,10 @@ enables validation only when the layer loads. Every validation error fails
 the test it occurs in. Its JUnit file, `build_ninja_linux_vulkan_gpu`,
 joins the others in the tests workflow. Tests that need a capability lavapipe
 lacks skip, as on any device (`doc/erhe/graphics_test_coverage.md`).
+
+The same job then builds `hextiles` and runs `scripts/hextiles_verify.py --vulkan-floor --only-zoom --only-tileset`
+("The Vulkan floor"). That check has no JUnit file, so its failure fails the job, and the logs of its programs are
+uploaded as `hextiles-floor-logs`.
 
 ### What runs when
 

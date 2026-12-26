@@ -32,4 +32,5 @@ driver lacks (`VK_KHRONOS_PROFILES_DEBUG_REPORTS=DEBUG_REPORT_ERROR_BIT` hides t
 The simulated limits do not change what the driver below needs: the tablet's
 `minUniformBufferOffsetAlignment` of 16 is less than the 64 of KosmicKrisp, so a program that
 renders on it with the validation layer gets an error for a uniform buffer offset. A copy of the
-profile with 64 in that place renders clean.
+profile with 64 in that place renders clean. `scripts/hextiles_verify.py --tablet-profile` makes that copy and
+sets the variables above ([testing.md](../testing.md) "The Vulkan floor").
