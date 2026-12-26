@@ -76,7 +76,12 @@ per-frame paths (D8.7), lifetime of uses and retired objects.
     renderer warmup and of `Shadow_renderer::prewarm_pipelines` become
     `request()` in the need walk, since `get()` stamps entries as drawn;
     the editor check also runs once with `use_draw_list_renderer` on in
-    the scratch config, so the draw-list path is exercised.
+    the scratch config, so the draw-list path is exercised. From Review
+    1: `frame_boundary()` runs after the render join and after
+    `Shader_monitor::update_once_per_frame()`, on the thread that later
+    destroys the cache; the cache outlives every `Draw_list_scene`;
+    `stop_builds()` runs before `Mesh_memory`, `Program_interface` and the
+    executor are destroyed; the executor is set before the path.
 12. **Observation.** D19.2, D19.4, `get_shader_variants`, the window
     columns. Verify: `mcp_server_tests
     --gtest_filter=*Shader_variants*` (D22.4). Model: sonnet.
@@ -110,7 +115,10 @@ opus.
     mode within the color pass kind (it stays compile-time where it
     selects an `*_ALPHA_TEST` pass gate or the overdraw early fragment
     tests), circular brushed metal and its texgen mode, specular
-    anti-aliasing.
+    anti-aliasing. With the blending mode run-time, a pipeline use is
+    classified by the pipeline state it was created on, not by the
+    generic key's reduced blending class (Review 1 finding 3), with a
+    `Shader_variant_paths` case for a translucent key.
 
 **Review 2** (Fable, medium) on steps 11 - 15: the GLSL convention as
 applied (D4.4 - D4.6, D6), the record layouts (D5,
@@ -232,7 +240,11 @@ Release tree for the timings (`doc/agents/orchestration_harness.md`
   `src/example` renders its frame on `specialized_only`;
 - the OpenGL editor starts and draws on `specialized_only` (S3);
 - `py -3 scripts/check_doc_links.py` and `py -3
-  scripts/check_source_rules.py`.
+  scripts/check_source_rules.py`;
+- an ASAN tree run of the editor's startup and shutdown and of the sample
+  programs (`Base_render_pipeline` notifies its device on destruction;
+  Review 1 finding 5) and a TSan run of the pipelined editor on
+  `generic_then_specialized` with a material preview open.
 
 ## User test
 
