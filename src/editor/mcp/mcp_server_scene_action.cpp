@@ -22,6 +22,7 @@
 #include "config/generated/light_shading_mode.hpp"
 #include "config/generated/specular_anti_aliasing_mode.hpp"
 #include "config/generated/shadow_technique_mode.hpp"
+#include "config/generated/shader_variant_path_setting.hpp"
 #include "content_library/content_library.hpp"
 #include "create/create_box.hpp"
 #include "create/create_capsule.hpp"
@@ -55,6 +56,7 @@
 #include "renderers/lightmap_baker.hpp"
 #include "renderers/lightmap_partitioner.hpp"
 #include "renderers/lightmap_tile_io.hpp"
+#include "renderers/shader_variant_service.hpp"
 #include "rendergraph/shadow_render_node.hpp"
 #include "windows/lightmap_texture_window.hpp"
 #include "windows/lightmap_window.hpp"
@@ -163,11 +165,27 @@ auto Mcp_server::action_set_graphics_settings(const json& args) -> std::string
         }
         graphics.grid_visible = value.get<bool>();
     }
-    return make_json_content({
+    // Session-only, as the render suppressions: editor_settings.json keeps the stored path.
+    if (args.contains("shader_variant_path")) {
+        if (m_context.shader_variant_service == nullptr) {
+            return make_error_content("The shader variant service is not available");
+        }
+        const json&                 value = args["shader_variant_path"];
+        Shader_variant_path_setting path{};
+        if (!value.is_string() || !from_string(value.get<std::string>(), path)) {
+            return make_error_content("shader_variant_path must be one of: specialized_only, generic_then_specialized, generic_only");
+        }
+        m_context.shader_variant_service->set_path(static_cast<erhe::scene_renderer::Shader_variant_path>(path));
+    }
+    json result = {
         {"headlight_when_unlit", graphics.headlight_when_unlit},
         {"sky_enabled",          graphics.sky_enabled},
         {"grid_visible",         graphics.grid_visible}
-    }).dump();
+    };
+    if (m_context.shader_variant_service != nullptr) {
+        result["shader_variant_path"] = std::string{to_string(static_cast<Shader_variant_path_setting>(m_context.shader_variant_service->get_path()))};
+    }
+    return make_json_content(result).dump();
 }
 
 namespace {

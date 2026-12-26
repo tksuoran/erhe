@@ -932,6 +932,8 @@ erhe_target_sources_grouped(
     renderers/offline_compiler.hpp
     renderers/shader_analytics.cpp
     renderers/shader_analytics.hpp
+    renderers/shader_variant_service.cpp
+    renderers/shader_variant_service.hpp
     renderers/id_pass_prepared.hpp
     renderers/id_renderer.hpp
     renderers/material_set_factory.cpp
@@ -1938,6 +1940,8 @@ set(_config_sources
     ${_config_out}/xr_selection_mode.cpp
     ${_config_out}/shadow_mode.hpp
     ${_config_out}/shadow_mode.cpp
+    ${_config_out}/shader_variant_path_setting.hpp
+    ${_config_out}/shader_variant_path_setting.cpp
     ${_config_out}/graphics_preset_entry.hpp
     ${_config_out}/graphics_preset_entry_serialization.hpp
     ${_config_out}/graphics_preset_entry.cpp

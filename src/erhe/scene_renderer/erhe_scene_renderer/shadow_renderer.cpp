@@ -1982,7 +1982,7 @@ void Shadow_renderer::prewarm_pipelines(
             }
             for (const Render_bucket& bucket : tint_buckets.get_buckets()) {
                 const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(bucket.buffer_set.vertex_input_key);
-                const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache.get(bucket.shader_key, &vertex_input.vertex_format);
+                const erhe::graphics::Reloadable_shader_stages* stages = m_shader_variant_cache.request(bucket.shader_key, &vertex_input.vertex_format, Shader_variant_need::scene).stages;
                 if ((stages == nullptr) || (mask == cube_mask)) {
                     continue;
                 }
@@ -2078,7 +2078,8 @@ void Shadow_renderer::prewarm_pipelines(
                 Shader_int::VERTEX_POSITION_ENCODING,
                 static_cast<uint32_t>(erhe::dataformat::get_vertex_position_encoding(&vertex_format))
             );
-            static_cast<void>(m_shader_variant_cache.get(key, &vertex_format));
+            // Formats the scene may not hold yet: tagged library.
+            static_cast<void>(m_shader_variant_cache.request(key, &vertex_format, Shader_variant_need::library));
         };
         for (const Shader_bool_mask mask : sub_variant_masks) {
             Shader_key key{};
@@ -2111,10 +2112,11 @@ void Shadow_renderer::prewarm_pipelines(
         const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(bucket.buffer_set.vertex_input_key);
 
         // Phase 1: shader-module compile (no-op on cache hit).
-        const erhe::graphics::Reloadable_shader_stages* reloadable_shader_stages = m_shader_variant_cache.get(
+        const erhe::graphics::Reloadable_shader_stages* reloadable_shader_stages = m_shader_variant_cache.request(
             bucket.shader_key,
-            &vertex_input.vertex_format
-        );
+            &vertex_input.vertex_format,
+            Shader_variant_need::scene
+        ).stages;
         if (reloadable_shader_stages == nullptr) {
             continue;
         }

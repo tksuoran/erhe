@@ -111,6 +111,21 @@ auto Shader_variant_cache::end_collect() -> std::vector<Shader_variant_request>
     return std::move(m_collected);
 }
 
+void Shader_variant_cache::build_request(const Shader_variant_request& request)
+{
+    if (request.kind == Shader_variant_request_kind::generic) {
+        static_cast<void>(ensure_generic(make_generic_key(request.key, request.vertex_format), request.vertex_format));
+    } else {
+        static_cast<void>(get(request.key, request.vertex_format));
+    }
+}
+
+void Shader_variant_cache::reset_walk_needs()
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    m_queue.reset_walk_needs();
+}
+
 auto Shader_variant_cache::get_overdraw_weight_serial() const -> uint64_t
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
@@ -233,8 +248,11 @@ auto Shader_variant_cache::resolve(
             generic = uses_generic_locked(key);
         }
         if (m_collect_thread == std::this_thread::get_id()) {
-            if (m_collected_keys.insert(key).second) {
-                m_collected.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format});
+            // A generic path builds one generic shader per generic key; its entries are made by the resolve walk.
+            const Shader_variant_request_kind kind = generic ? Shader_variant_request_kind::generic : Shader_variant_request_kind::specialized;
+            const Shader_key collect_key = generic ? make_generic_key(key, vertex_format) : key;
+            if (m_collected_keys.insert(collect_key).second) {
+                m_collected.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format, .kind = kind});
             }
             return {};
         }
@@ -325,60 +343,43 @@ auto Shader_variant_cache::resolve_specialized(
     return resolution;
 }
 
-auto Shader_variant_cache::resolve_generic(
-    const Shader_key&                      key,
-    const erhe::dataformat::Vertex_format* vertex_format,
-    const Resolve_use                      use,
-    const Shader_variant_need              need
-) -> Shader_variant_resolution
+auto Shader_variant_cache::ensure_generic(
+    const Shader_key&                      generic_key,
+    const erhe::dataformat::Vertex_format* vertex_format
+) -> Shader_variant_generic*
 {
-    const Shader_key        generic_key = make_generic_key(key, vertex_format);
-    Shader_variant_generic* generic     = nullptr;
-    std::size_t             generic_count = 0;
+    std::size_t generic_count = 0;
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
         const auto it = m_generics.find(generic_key);
         if (it != m_generics.end()) {
-            generic = it->second.get();
+            return it->second.get();
         }
         generic_count = m_generics.size();
     }
 
-    Built_stages built;
-    if (generic == nullptr) {
-        log_startup->info("Shader_variant_cache miss: compiling new generic variant (generic shaders now {})", generic_count + 1);
-        if (log_startup->should_log(spdlog::level::trace)) {
-            log_startup->trace("Shader_variant_cache miss key:\n{}", generic_key.describe());
-        }
-        built = build_stages(generic_key, vertex_format);
+    log_startup->info("Shader_variant_cache miss: compiling new generic variant (generic shaders now {})", generic_count + 1);
+    if (log_startup->should_log(spdlog::level::trace)) {
+        log_startup->trace("Shader_variant_cache miss key:\n{}", generic_key.describe());
     }
+    Built_stages built = build_stages(generic_key, vertex_format);
 
     erhe::graphics::Reloadable_shader_stages* monitor_stages = nullptr;
     Shader_variant_watch*                     new_watch      = nullptr;
     bool                                      failed_here    = false;
-    Shader_variant_resolution                 resolution{};
+    Shader_variant_generic*                   generic        = nullptr;
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
-        if (generic == nullptr) {
-            const auto [it, inserted] = m_generics.try_emplace(generic_key);
-            if (inserted) {
-                it->second = std::make_unique<Shader_variant_generic>(generic_key, vertex_format);
-                monitor_stages = built.stages.get();
-                failed_here    = (monitor_stages == nullptr);
-                store_generic_stages_locked(*it->second, std::move(built.stages));
-                // Covers the builds of its entries from their start, before they know their own paths.
-                new_watch = add_generic_watch_locked(*it->second, built.dependency_paths);
-            }
-            generic = it->second.get();
-        }
-        const auto [it, inserted] = m_variants.try_emplace(key);
+        const auto [it, inserted] = m_generics.try_emplace(generic_key);
         if (inserted) {
-            it->second = std::make_unique<Shader_variant>(key, vertex_format, generic);
-            ++m_state_counts[static_cast<std::size_t>(Shader_variant_state::unbuilt)];
-            ++m_generic_variant_count;
-            generic->variants.push_back(it->second.get());
+            it->second = std::make_unique<Shader_variant_generic>(generic_key, vertex_format);
+            monitor_stages = built.stages.get();
+            failed_here    = (monitor_stages == nullptr);
+            store_generic_stages_locked(*it->second, std::move(built.stages));
+            // Covers the builds of its entries from their start, before they know their own paths.
+            new_watch = add_generic_watch_locked(*it->second, built.dependency_paths);
         }
-        resolution = resolution_locked(*it->second, use, need);
+        generic = it->second.get();
     }
 
     if (failed_here) {
@@ -391,7 +392,27 @@ auto Shader_variant_cache::resolve_generic(
     if (new_watch != nullptr) {
         register_watch(*new_watch);
     }
-    return resolution;
+    return generic;
+}
+
+auto Shader_variant_cache::resolve_generic(
+    const Shader_key&                      key,
+    const erhe::dataformat::Vertex_format* vertex_format,
+    const Resolve_use                      use,
+    const Shader_variant_need              need
+) -> Shader_variant_resolution
+{
+    Shader_variant_generic* const generic = ensure_generic(make_generic_key(key, vertex_format), vertex_format);
+
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    const auto [it, inserted] = m_variants.try_emplace(key);
+    if (inserted) {
+        it->second = std::make_unique<Shader_variant>(key, vertex_format, generic);
+        ++m_state_counts[static_cast<std::size_t>(Shader_variant_state::unbuilt)];
+        ++m_generic_variant_count;
+        generic->variants.push_back(it->second.get());
+    }
+    return resolution_locked(*it->second, use, need);
 }
 
 void Shader_variant_cache::store_generic_stages_locked(

@@ -25,7 +25,7 @@ enqueues. The cost shows up at init instead of at first frame.
 `forward_renderer.{hpp,cpp}`. It walks the same buckets
 `Forward_renderer::render` would build for each `(pipeline, mesh_span)` pair
 and, for every requested view count, resolves the bucket's `Shader_key`
-through `Shader_variant_cache::get(...)`, mirroring the runtime gate that
+through `Shader_variant_cache::request(...)` ("Need walk"), mirroring the runtime gate that
 picks pipelines with a non-null `vertex_format`. Buckets are built for both
 mesh variants, so the base and optimized vertex formats - which differ in
 position encoding - are warmed side by side.
@@ -35,7 +35,7 @@ not yet attached; each material is keyed against the fallback `Vertex_format`
 (from `Mesh_memory`) with both `mesh_has_skin = false` and `true`, so a later
 runtime assignment to a static or skinned mesh hits the cache. When the
 fallback format carries no joint attributes, the skinned variant collapses to
-the same key and the second `get` is a cache hit.
+the same key and the second request is a cache hit.
 
 `Scene_preview::prewarm_variants(...)` in `scene_preview.{hpp,cpp}` drives
 `prewarm_standard_variants` against the preview's own scene root and content
@@ -84,21 +84,48 @@ nodes are typically built lazily after init. Finally it calls
 `prewarm_all()` runs its walk twice around a parallel build:
 
 1. Collect: between `Shader_variant_cache::begin_collect()` and
-   `end_collect()`, a `get()` on the calling thread that would build (a
-   miss, or an entry `specialized_only` has not built yet) records its
-   key and vertex format (each distinct key once, as a
-   `Shader_variant_request`) and returns null instead of compiling. The
-   walk's callers already skip a null result, so this pass builds nothing:
-   no shader, no pipeline. Keys asked from other threads meanwhile are built
-   as usual.
+   `end_collect()`, a resolution on the calling thread that would build (a
+   miss, or an entry `specialized_only` has not built yet) records a
+   `Shader_variant_request` and returns null instead of compiling: under
+   `specialized_only` each distinct key once, on a generic path each
+   distinct generic key once (`doc/erhe/shader_variants.md` "Resolution
+   paths"). The walk's callers already skip a null result, so this pass
+   builds nothing: no shader, no pipeline. Keys asked from other threads
+   meanwhile are built as usual.
 2. Build: `erhe::task::for_each_index()` on the foreground executor calls
-   `get()` once per recorded key; the main thread takes indices beside the
-   workers. `get()` compiles outside its lock and keeps the first entry when
-   two threads build one key. On OpenGL the driver compiles on the thread
-   with the current context, so the loop runs on the calling thread there.
+   `Shader_variant_cache::build_request()` once per request; the main
+   thread takes indices beside the workers. Under `specialized_only` that
+   builds the key's specialized variant, on a generic path the generic
+   shader alone. A build runs outside the cache's lock and the first entry
+   stored is kept when two threads build one key. On OpenGL the driver
+   compiles on the thread with the current context, so the loop runs on the
+   calling thread there.
 3. Resolve: the walk again. Every key is a hit, and the pipeline warmups
    (`warmup_targets`, `Shadow_renderer::prewarm_pipelines` with shadow
-   nodes) run on the built stages.
+   nodes) run on the built stages: on a generic path on the generic
+   shaders, whose pipelines the background builds then make for the
+   specialized variants. On a generic path this pass makes each key's
+   entry, tags it and, on `generic_then_specialized`, queues it.
+
+The path is the one `Shader_variant_service` applied at its construction
+(`doc/erhe/shader_variants.md` "Editor wiring"); the summary line names it.
+
+### Need walk
+
+The walk resolves with `Shader_variant_cache::request()`, never `get()`:
+`get()` stamps an entry as drawn in the current frame, which would rank
+every prewarmed key as visible. `request()` tags the entry with the need
+the walk gives it (`doc/erhe/shader_variants.md` "Build queue"):
+
+| Keys | Need |
+|---|---|
+| the buckets of a scene root's meshes in each composition pass (`Prewarm_parameters::need`), and the shadow caster buckets of `Shadow_renderer::prewarm_pipelines` | `scene` |
+| the content library materials (`extra_materials`) against the fallback vertex formats, the previews (`Scene_preview::prewarm_variants`), and the fixed depth-only shadow set of `prewarm_pipelines` | `library` |
+
+Under `specialized_only` a tag changes nothing. The tags stay current
+until `Shader_variant_cache::reset_walk_needs()`, which
+`Shader_variant_service` calls at a closed scene and at a graphics preset
+edit; keys needed after that are queued by their draws.
 
 The init status display is driven from the main thread only: the collect
 pass reports each scene root's name, and the build reports

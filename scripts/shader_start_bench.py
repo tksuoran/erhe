@@ -3,7 +3,8 @@
 (doc/plans/shader_variant_fast_start_design.md D21.1, D21.3).
 
     python3 scripts/shader_start_bench.py --editor <tree>/bin/editor [--runs 5] [--case both|cold|warm]
-        [--scene <file>] [--edit] [--validation] [--vk-driver-files <icd.json>] [--vk-layers-disable <filter>]
+        [--scene <file>] [--edit] [--path <path>] [--draw-lists on|off] [--validation] [--vk-driver-files <icd.json>]
+        [--vk-layers-disable <filter>]
     python3 scripts/shader_start_bench.py --editor <tree>/bin/editor --key-census [--scene <file>]
 
 The editor runs --headless from logs/shader_start_bench/work/ (its own config/ copy, logs/, spirv_cache/
@@ -22,6 +23,10 @@ shows it busy and its drain, DRAIN_IGNORED_OWNERS included), the "Startup builds
 over the ticks up to the drain and over --rest-frames ticks at rest, which start once every owner is idle,
 the GPU timers over those ticks and, with --edit, main_ms / render_ms over --edit-frames ticks after a
 material edit, a graphics preset change and a shader file edit (--edit turns the shader monitor on for the run).
+--path sets shader_variant_path (specialized_only, generic_then_specialized, generic_only) in the run's
+editor_settings.json copy, and --draw-lists sets use_draw_lists there (on: the draw-list renderer, off: the bucket
+path); the copy's
+_version is raised to the editor's, which reads a field only from a file of the field's version or later.
 --validation sets vulkan_validation_layers in the run's config/ copy (the layer must be installed and found by
 the loader); its messages land in the editor log, and its cost is in every time measured.
 Writes one JSON and the editor log per run to logs/shader_start_bench/ and prints one table line per case
@@ -62,8 +67,7 @@ CACHES    = ("spirv_cache", "pipeline_cache")
 
 DRIVER_CACHE_SWITCHES = {"__GL_SHADER_DISK_CACHE": "0", "MESA_SHADER_CACHE_DISABLE": "true"}
 
-# The path of R15 the editor takes; step 11 of the implementation plan adds --path.
-EDITOR_PATH = "specialized_only"
+PATHS = ("specialized_only", "generic_then_specialized", "generic_only")
 
 TRACE_LOGGER = "erhe.scene_renderer.startup"
 
@@ -149,7 +153,22 @@ def edit_json(relative_path, edit):
         json.dump(data, handle, indent=4)
 
 
+def editor_settings_version():
+    """The struct version of Editor_settings_config: the editor reads a field only from a file of its version or later."""
+    path = os.path.join(REPO_ROOT, "src", "editor", "config", "definitions", "editor_settings_config.py")
+    match = re.search(r"version=(\d+)", read_text(path))
+    if match is None:
+        raise RuntimeError(f"no version in {path}")
+    return int(match.group(1))
+
+
 def configure(args, *, trace_keys):
+    def edit_settings(d):
+        d["_version"] = max(d.get("_version", 0), editor_settings_version())
+        d["shader_variant_path"] = args.path
+        if args.draw_lists is not None:
+            d["use_draw_lists"] = (args.draw_lists == "on")
+    edit_json(os.path.join("config", "editor", "editor_settings.json"), edit_settings)
     if args.edit:
         edit_json(os.path.join("config", "editor", "erhe_graphics.json"), lambda d: d.update(shader_monitor_enabled=True))
     if args.validation:
@@ -427,7 +446,8 @@ def measure_run(args, case):
         result = {
             "case":          case,
             "scene":         scene_name(args),
-            "path":          EDITOR_PATH,
+            "path":          args.path,
+            "draw_lists":    args.draw_lists,
             "start_s":       start_s,
             "start_tick":    start_tick,
             "drain_s":       drain_s,
@@ -611,7 +631,7 @@ def run_census(args):
     os.makedirs(OUT_DIR, exist_ok=True)
     stem = os.path.join(OUT_DIR, f"{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}_{scene_name(args)}_census")
     with open(stem + ".json", "w", encoding="utf-8") as handle:
-        json.dump({"scene": scene_name(args), "path": EDITOR_PATH, "keys": keys}, handle, indent=2)
+        json.dump({"scene": scene_name(args), "path": args.path, "keys": keys}, handle, indent=2)
     with open(stem + ".log", "w", encoding="utf-8") as handle:
         handle.write(log)
     print(f"written: {os.path.relpath(stem, REPO_ROOT)}.json")
@@ -628,6 +648,9 @@ def main():
     parser.add_argument("--key-census", action="store_true", help="print the shader key census of one cold run")
     parser.add_argument("--rest-frames", type=int, default=300, help="frames at rest after the drain")
     parser.add_argument("--edit-frames", type=int, default=60, help="frames measured after each edit")
+    parser.add_argument("--path", choices=PATHS, default="specialized_only", help="the editor's shader_variant_path")
+    parser.add_argument("--draw-lists", choices=("on", "off"), default=None,
+                        help="use_draw_lists: render through the draw lists or the bucket path (default: as config/ has it)")
     parser.add_argument("--validation", action="store_true", help="enable the Vulkan validation layer in the run's config")
     parser.add_argument("--vk-driver-files", default=None, help="VK_DRIVER_FILES of the editor")
     parser.add_argument("--vk-layers-disable", default=None, help="VK_LOADER_LAYERS_DISABLE of the editor")

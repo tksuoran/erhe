@@ -172,6 +172,7 @@ enum class Property_row_id : uint32_t
     settings_graphics,
     settings_currently_used_preset,
     settings_headlight_when_unlit,
+    settings_shader_variant_path,
     settings_present_calibration,
     settings_edit,
     settings_preset_name,

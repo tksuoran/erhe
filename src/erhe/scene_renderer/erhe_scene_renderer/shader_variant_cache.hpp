@@ -47,12 +47,19 @@ using Overdraw_weight_provider = std::function<uint32_t(
     const std::vector<std::pair<std::string, std::string>>& variant_defines
 )>;
 
-// A key get() would build, with the vertex format it was asked with.
+// What build_request() builds for a collected key.
+enum class Shader_variant_request_kind : uint8_t {
+    specialized = 0, // the key's specialized variant
+    generic     = 1  // the generic shader of the key (a generic path)
+};
+
+// A key a resolution would build, with the vertex format it was asked with.
 class Shader_variant_request
 {
 public:
     Shader_key                             key{};
     const erhe::dataformat::Vertex_format* vertex_format{nullptr};
+    Shader_variant_request_kind            kind{Shader_variant_request_kind::specialized};
 };
 
 // How keys resolve (doc/erhe/shader_variants.md "Resolution paths").
@@ -196,10 +203,16 @@ public:
     // Render phase, on the one render thread: a draw of a stand-in. No lock (read by frame_boundary() after the join).
     void note_drawn(Shader_variant* variant, uint64_t frame_index);
 
-    // Until end_collect(), a miss of get() on the calling thread records its key and returns null (doc/editor/prewarm.md).
+    // Until end_collect(), a resolution on the calling thread that would build records its key and returns null
+    // (doc/editor/prewarm.md); on a generic path each generic key is recorded once.
     void begin_collect();
-    // The distinct keys recorded since begin_collect(), in the order first asked.
+    // The distinct requests recorded since begin_collect(), in the order first asked.
     [[nodiscard]] auto end_collect() -> std::vector<Shader_variant_request>;
+    // Any thread: builds what the request names; a generic shader is built without an entry for its key.
+    void build_request(const Shader_variant_request& request);
+
+    // Any thread: ends the currency of the need walk's tags (doc/erhe/shader_variants.md "Build queue").
+    void reset_walk_needs();
 
     // Replaces the weights of the cost counting variants; bumps get_overdraw_weight_serial().
     void set_overdraw_weight_provider(Overdraw_weight_provider provider);
@@ -256,6 +269,8 @@ private:
     [[nodiscard]] auto resolve            (const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format, Resolve_use use, Shader_variant_need need) -> Shader_variant_resolution;
     [[nodiscard]] auto resolve_specialized(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format, Resolve_use use, Shader_variant_need need) -> Shader_variant_resolution;
     [[nodiscard]] auto resolve_generic    (const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format, Resolve_use use, Shader_variant_need need) -> Shader_variant_resolution;
+    // Returns the generic entry of generic_key, building its shader first when the entry is new.
+    [[nodiscard]] auto ensure_generic     (const Shader_key& generic_key, const erhe::dataformat::Vertex_format* vertex_format) -> Shader_variant_generic*;
 
     // m_mutex held
     [[nodiscard]] auto uses_generic_locked(const Shader_key& key) const -> bool;

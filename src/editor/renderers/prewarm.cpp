@@ -302,7 +302,8 @@ void prewarm_all(
         preview_ms += ms_since(t_preview_start);
     };
 
-    // Pass 1: collect the distinct keys the walk would build.
+    // Pass 1: collect the distinct keys the walk would build: specialized keys under
+    // specialized_only, generic keys on a generic path (doc/editor/prewarm.md "Two passes").
     const clock_type::time_point t_collect_start = clock_type::now();
     erhe::scene_renderer::Shader_variant_cache* const shader_variant_cache = context.shader_variant_cache;
     std::vector<erhe::scene_renderer::Shader_variant_request> requests;
@@ -321,7 +322,7 @@ void prewarm_all(
         }
         const auto build = [shader_variant_cache, &requests](const std::size_t index) -> void {
             const erhe::scene_renderer::Shader_variant_request& request = requests[index];
-            static_cast<void>(shader_variant_cache->get(request.key, request.vertex_format));
+            shader_variant_cache->build_request(request);
         };
         if (shader_builds_run_in_parallel() && (context.foreground_executor != nullptr)) {
             erhe::task::for_each_index(*context.foreground_executor, requests.size(), build);
@@ -333,7 +334,8 @@ void prewarm_all(
     }
     const double build_ms = ms_since(t_build_start);
 
-    // Pass 3: the walk again; every key is built, the pipelines are warmed.
+    // Pass 3: the walk again; every key is built, the pipelines are warmed, and on a
+    // generic path each entry is made, tagged with its need and queued.
     forward_ms = 0.0;
     preview_ms = 0.0;
     const clock_type::time_point t_resolve_start = clock_type::now();
@@ -343,10 +345,11 @@ void prewarm_all(
     const double total_ms = ms_since(t_total_start);
 
     log_startup->info(
-        "prewarm: walked {} scene root(s); forward warmed {} pipeline(s); "
+        "prewarm ({}): walked {} scene root(s); forward warmed {} pipeline(s); "
         "shadow prewarm: {} call(s) over {} node(s); "
         "collected {} key(s) in {:.1f} ms; built them in {:.1f} ms; resolve walk {:.1f} ms "
         "(scene phase {:.1f} ms; previews {:.1f} ms); total {:.1f} ms",
+        (shader_variant_cache != nullptr) ? erhe::scene_renderer::c_str(shader_variant_cache->get_path()) : "no cache",
         scenes_walked,
         forward_pipeline_warmups,
         shadow_calls,

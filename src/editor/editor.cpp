@@ -130,6 +130,7 @@
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "renderers/prewarm.hpp"
 #include "renderers/shader_analytics.hpp"
+#include "renderers/shader_variant_service.hpp"
 #if defined(ERHE_SPIRV)
 #include "renderers/shader_analytics_service.hpp"
 #include "renderers/shader_session_programs.hpp"
@@ -931,6 +932,8 @@ public:
         }
         // Reloads shader stages in place. No render phase runs here, and the previews of this frame are recorded.
         m_graphics_device->get_shader_monitor().update_once_per_frame();
+        // After the reloads above, while no render phase runs: publishes built variants, starts builds.
+        m_shader_variant_service->frame_boundary();
         erhe::log::set_breadcrumb("tick: kick");
         m_render_thread->kick(packet);
         m_frame_outstanding = true;
@@ -3343,6 +3346,18 @@ public:
                     *m_graphics_device.get(),
                     *m_program_interface.get()
                 );
+                // Before anything resolves a key: the prewarm walk builds for the path it applies.
+                static_assert(static_cast<unsigned int>(Shader_variant_path_setting::specialized_only)         == static_cast<unsigned int>(erhe::scene_renderer::Shader_variant_path::specialized_only));
+                static_assert(static_cast<unsigned int>(Shader_variant_path_setting::generic_then_specialized) == static_cast<unsigned int>(erhe::scene_renderer::Shader_variant_path::generic_then_specialized));
+                static_assert(static_cast<unsigned int>(Shader_variant_path_setting::generic_only)             == static_cast<unsigned int>(erhe::scene_renderer::Shader_variant_path::generic_only));
+                m_shader_variant_service = std::make_unique<Shader_variant_service>(
+                    *m_shader_variant_cache.get(),
+                    *m_graphics_device.get(),
+                    *m_background_executor.get(),
+                    *m_executor_status.get(),
+                    *m_app_message_bus.get(),
+                    static_cast<erhe::scene_renderer::Shader_variant_path>(m_editor_settings.shader_variant_path)
+                );
                 m_shader_analytics = std::make_unique<Shader_analytics>(*m_shader_variant_cache.get());
                 if (m_startup_shader_analytics.has_value()) {
                     m_shader_analytics->apply(std::move(m_startup_shader_analytics.value()));
@@ -4850,6 +4865,10 @@ public:
             m_shader_session_programs->stop();
         }
 #endif
+        // The builds read Mesh_memory and Program_interface and run on the background executor.
+        if (m_shader_variant_service) {
+            m_shader_variant_service->stop_builds();
+        }
         // Foreground first: its tasks may spawn background work, never the reverse.
         if (m_foreground_executor) {
             m_foreground_executor->wait_for_all();
@@ -4937,6 +4956,7 @@ public:
         m_app_context.cull_frame_registry      = m_cull_frame_registry   .get();
         m_app_context.texel_renderer           = m_texel_renderer        .get();
         m_app_context.shader_variant_cache     = m_shader_variant_cache  .get();
+        m_app_context.shader_variant_service   = m_shader_variant_service.get();
         m_app_context.shader_analytics         = m_shader_analytics      .get();
 #if defined(ERHE_SPIRV)
         m_app_context.shader_analytics_service = m_shader_analytics_service.get();
@@ -6461,6 +6481,7 @@ public:
     std::unique_ptr<erhe::rendergraph::Rendergraph         > m_rendergraph;
     std::unique_ptr<erhe::renderer::Text_renderer          > m_text_renderer;
     std::unique_ptr<erhe::scene_renderer::Shader_variant_cache>       m_shader_variant_cache;
+    std::unique_ptr<Shader_variant_service>                           m_shader_variant_service; // after the cache: destroyed before it
     std::unique_ptr<Shader_analytics>                                 m_shader_analytics;
     std::optional<Shader_analytics_data>                              m_startup_shader_analytics;
 #if defined(ERHE_SPIRV)

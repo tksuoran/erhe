@@ -1009,6 +1009,7 @@ run on the background executor, each given it by `Editor`:
 | `Brush_geometry_queue` | tier 2 brush geometry preparation (`doc/editor/brushes.md` G5) |
 | `Scene_payload_release` | freeing a closed scene's mesh payload (`doc/editor/scene.md`) |
 | `Shader_analytics_service`, `Shader_session_programs` | offline compiler analysis and SPIR-V module statistics (`doc/editor/shader_analytics.md`) |
+| `Shader_variant_service` | the background builds of specialized shader variants (`doc/erhe/shader_variants.md` "Editor wiring") |
 | `Asset_browser` | the directory walk and the glTF content peek (`doc/editor/asset_browser_scan.md`) |
 | `Kit_thumbnails` | the Level Kit window's shape thumbnail builds (`doc/editor/level_tools.md` "Shape thumbnails") |
 | `Bake_encode_jobs` | the block encodes of the texture graph bakes, one job per slot (`doc/editor/graph_texture.md` "Encode jobs"); not an owner of `get_async_status` `background`: `texture_encodes` counts them and `idle` waits for them |
@@ -1062,7 +1063,9 @@ the finished builds not yet rendered), `texture_file_loader`
 `lightmap_streamer` (the tile read queued or running, a finished read not
 yet uploaded), `terrain_texture_coordinates` (texture coordinate solves
 queued, running, or solved and not yet taken by the main thread,
-`doc/editor/terrain.md` "Texture coordinates") and `pvs_page_streamer` (registered by `App_scenes`: the page
+`doc/editor/terrain.md` "Texture coordinates"), `shader_variants`
+(`Shader_variant_service`: the queued and building specialized variants, and
+the built ones waiting for the frame boundary that publishes them) and `pvs_page_streamer` (registered by `App_scenes`: the page
 streamers of the open scenes summed, from
 `Draw_list_scene::get_pvs_page_streamer_counts()`). The queued and running
 counts of a task-spawning owner come from a shared
@@ -1078,7 +1081,8 @@ service, which waits for its running jobs; `Brush_geometry_queue`;
 texture graph baker's encode jobs (`Texture_graph_baker::stop_encode_jobs()`:
 the encodes that run finish, those no worker has started never run); the
 shader session programs; `Terrain_texture_map_jobs`, which cancels its
-solves), waits for the foreground executor and then the background
+solves; `Shader_variant_service`, which empties the shader variant build queue
+and waits for the running builds), waits for the foreground executor and then the background
 executor (a foreground task may spawn background work, never the reverse),
 waits for `Scene_payload_release`, clears `Item_async_task_guard` and
 `Scene_commit_queue` and destroys both executors.

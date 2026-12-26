@@ -257,7 +257,8 @@ void Graphics_settings::select_active_graphics_preset(App_message_bus& app_messa
             // Queue instead of instant send
             app_message_bus.graphics_settings.queue_message(
                 Graphics_settings_message{
-                    .graphics_preset = &current_graphics_preset
+                    .graphics_preset = &current_graphics_preset,
+                    .change          = Graphics_preset_change::startup_selection
                 }
             );
             matched = true;

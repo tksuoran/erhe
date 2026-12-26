@@ -92,9 +92,16 @@ public:
     std::weak_ptr<erhe::Item_base> new_item{};
 };
 
+// What made the preset in effect change.
+enum class Graphics_preset_change : int {
+    startup_selection, // select_active_graphics_preset() at init
+    edit               // apply_preset(): a Settings window or MCP edit or selection
+};
+
 struct Graphics_settings_message
 {
     Graphics_preset_entry* graphics_preset{nullptr};
+    Graphics_preset_change change{Graphics_preset_change::edit};
 };
 
 enum class Node_touch_source : int {

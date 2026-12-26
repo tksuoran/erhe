@@ -67,6 +67,7 @@ class Shader_analytics;
 class Shader_analytics_service;
 class Shader_session_programs;
 class Shader_variants_window;
+class Shader_variant_service;
 class Animation_window;
 class Asset_fetch;
 class Asset_manager;
@@ -380,6 +381,7 @@ public:
     erhe::scene_renderer::Cull_frame_registry*        cull_frame_registry       {nullptr};
     erhe::scene_renderer::Texel_renderer*             texel_renderer            {nullptr};
     erhe::scene_renderer::Shader_variant_cache*       shader_variant_cache      {nullptr};
+    Shader_variant_service*                           shader_variant_service    {nullptr};
     Shader_analytics*                                 shader_analytics          {nullptr};
     Shader_analytics_service*                         shader_analytics_service  {nullptr};
     Shader_session_programs*                          shader_session_programs   {nullptr};

@@ -234,7 +234,9 @@ constructed after the parts it drives:
   the previous `frame()` (`join()`) and accounts it (`on_frame_joined()`),
   so the join reads R's objects (the GPU timers the Performance window
   samples) while no R runs. Between the join and the kick the shader monitor
-  reloads edited shader stages, which both threads read. In inline mode
+  reloads edited shader stages, which both threads read, and then
+  `Shader_variant_service::frame_boundary()` publishes the built shader
+  variants (`doc/erhe/shader_variants.md` "Editor wiring"). In inline mode
   `kick()` runs R on the calling thread.
 - `publish_draw_data(frame_number)` / `wait_for_draw_data(frame_number)`:
   the ImGui handoff. M3 publishes once every host's draw data is copied

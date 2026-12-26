@@ -999,6 +999,15 @@ The entry points, each callable from any thread:
   holder; `release(variant)` gives the holder back.
 - `request(key, vertex_format, need)`: the need walk; resolves as `get()`
   without the draw stamp and tags the entry `scene` or `library`.
+- `begin_collect()` / `end_collect()` / `build_request(request)`: the
+  collect and build passes of the prewarm (`doc/editor/prewarm.md` "Two
+  passes"). While collecting, a resolution on the collecting thread that
+  would build records a `Shader_variant_request` and returns null: of kind
+  `generic` (one per generic key, the full key kept) where the key would
+  resolve on a generic path, of kind `specialized` otherwise.
+  `build_request()` builds a request's generic shader, without an entry for
+  its key, or resolves a specialized request as `get()` does.
+- `reset_walk_needs()`: ends the currency of the need walk's tags.
 - `note_drawn(variant, frame_index)`: a draw of a cached stand-in in the
   render phase, on the one render thread; a store into the entry
   (`stamp_drawn()`), without the lock. Its `frame_index`
@@ -1097,6 +1106,57 @@ A specialized variant built in the background is not registered with the
 `Shader_monitor` for reload in place; its sources are watched instead
 ("Hot reload + invalidation"). Generic shaders are registered, like
 synchronously built variants.
+
+## Editor wiring
+
+`Shader_variant_service` (`src/editor/renderers/shader_variant_service.{hpp,cpp}`,
+owned by `Editor`, published as `App_context::shader_variant_service`) drives
+the editor's cache. `Editor` constructs it right after the cache, before
+`Programs` and anything else that resolves a key, and destroys it before the
+cache. The constructor, on the main thread:
+
+1. gives the cache the background executor with `set_build_executor()`, at
+   a concurrency of half the executor's workers, at least 1. The setting
+   `threading.shader_variant_build_count` and its measured default are not
+   built yet ([plans/shader_variant_fast_start_design.md](../plans/shader_variant_fast_start_design.md)
+   D15.3); the switch limit stays the cache's default;
+2. sets the path of `Editor_settings_config::shader_variant_path` (default
+   `specialized_only`), after the executor, so the entries the prewarm
+   resolves are queued as they are made;
+3. calls `frame_boundary()` once, which applies the path before
+   `prewarm_all()` walks, so the walk builds for that path.
+
+It calls `reset_walk_needs()` at a `close_scene` message and at a
+`graphics_settings` message of a preset edit (`Graphics_preset_change::edit`,
+any field; the startup selection is the preset the walk ran with), since both
+change what the prewarm's need walk would find.
+
+`Editor::kick_frame()` calls `Shader_variant_service::frame_boundary()` on
+the main thread after the join of the previous frame and after
+`Shader_monitor::update_once_per_frame()`, before the kick, so no render
+phase runs, the watch callbacks of a reload are already applied, and the
+switched variants are in place for the frame kicked next. It passes the
+device frame index (`Device::get_frame_index()`, the index the draw stamps
+use) and `within_budget`: the frame pace measure of design D20.3 is not
+built, so the pace rule never holds a build back. A frame with nothing to
+do costs the cache's early-out.
+
+`set_path()` stores the path; the next frame boundary applies it. The
+Settings window's Graphics group row "Shader Variant Path" shows the path
+of the latest `set_path()` and, at an edit, writes
+`Editor_settings_config::shader_variant_path` and calls `set_path()`. MCP
+`set_graphics_settings` `shader_variant_path` calls `set_path()` for the
+session and leaves the stored value.
+
+The service owns the `Background_work_owner` `shader_variants`: `queued` and
+`running` are the cache's `queued` and `building` counts, and `ready` its
+`built` count except on `generic_only`, where built entries wait for no
+publish. `get_async_status` `background_idle` therefore covers the queue.
+
+At shutdown `~Editor` calls `Shader_variant_service::stop_builds()` with the
+other owners of pending background work, before it waits for the executors
+and before `Mesh_memory` and `Program_interface` are destroyed, since a
+build reads both.
 
 ## Hot reload + invalidation
 

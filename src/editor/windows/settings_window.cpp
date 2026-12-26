@@ -8,6 +8,7 @@
 #include "editor_settings_store.hpp"
 #include "scene/scene_root.hpp"
 #include "renderers/indirect_diffuse.hpp"
+#include "renderers/shader_variant_service.hpp"
 #include "tools/debug_visualizations.hpp"
 #include "tools/mesh_component_selection_tool.hpp"
 #include "windows/config_ui.hpp"
@@ -28,6 +29,7 @@
 #include "config/generated/indirect_diffuse_source.hpp"
 #include "config/generated/light_cluster_binning.hpp"
 #include "config/generated/mouse_wheel_direction_setting.hpp"
+#include "config/generated/shader_variant_path_setting.hpp"
 #include "erhe_window/window.hpp"
 #include "erhe_window/window_event_handler.hpp"
 #include "config/generated/graph_node_previews_config_serialization.hpp"
@@ -257,6 +259,18 @@ void Settings_window::imgui()
     add_entry(Property_row_id::settings_headlight_when_unlit, "Headlight When Unlit", [&graphics]() {
         ImGui::Checkbox("##", &graphics.headlight_when_unlit);
     });
+
+    // Shows the path in effect (MCP set_graphics_settings sets it for the session); an edit stores it and applies it.
+    add_entry(Property_row_id::settings_shader_variant_path, "Shader Variant Path", [this]() {
+        if ((m_context.shader_variant_service == nullptr) || (m_context.editor_settings == nullptr)) {
+            return;
+        }
+        Shader_variant_path_setting path = static_cast<Shader_variant_path_setting>(m_context.shader_variant_service->get_path());
+        if (imgui_enum_combo("##", path)) {
+            m_context.editor_settings->shader_variant_path = path;
+            m_context.shader_variant_service->set_path(static_cast<erhe::scene_renderer::Shader_variant_path>(path));
+        }
+    }, "How the standard shader's keys resolve: specialized variants built before their first draw, generic shaders first with the specialized variants built in the background, or generic shaders alone. Takes effect at the next frame.");
 
     // The present calibration (doc/erhe/graphics.md "Present calibration
     // cache"): where it came from, and an explicit re-measure - deleting the

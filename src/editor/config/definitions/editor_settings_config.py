@@ -1,7 +1,7 @@
 from erhe_codegen import *
 
 struct("Editor_settings_config",
-    version=28,
+    version=29,
     short_desc="Editor settings",
     long_desc="Runtime-editable settings saved to editor_settings.json.",
     developer=False,
@@ -123,6 +123,18 @@ struct("Editor_settings_config",
             default="false",
             short_desc="Draw Lists",
             long_desc="Render content fill and shadow maps through persistent per-scene draw lists (faster with many primitives). Off = classic per-pass bucketing.",
+            visible=True,
+            developer=False
+        ),
+        # doc/erhe/shader_variants.md "Resolution paths"; applied by
+        # Shader_variant_service at startup and at an edit.
+        field(
+            "shader_variant_path",
+            EnumRef("Shader_variant_path_setting"),
+            added_in=29,
+            default="Shader_variant_path_setting::specialized_only",
+            short_desc="Shader Variant Path",
+            long_desc="How the standard shader's keys resolve: each key's specialized variant built before its first draw, a generic shader first and the specialized variant built in the background, or the generic shaders alone. A change takes effect at the next frame.",
             visible=True,
             developer=False
         ),

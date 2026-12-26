@@ -71,6 +71,7 @@ editor.
 | `icons` | Icon_settings_config | UI icon sizes | Global |
 | `threading` | Threading_config | async worker thread count; render thread mode (`render_thread`: `inline_main_thread` / `dedicated_thread`); `imgui_overlap`; `frame_pipelining` (`doc/editor/editor.md` "Frame phases and the render thread") | Global |
 | `post_processing` | bool | enable post-processing | Scene |
+| `shader_variant_path` | Shader_variant_path_setting (enum) | how the standard shader's keys resolve: `specialized_only`, `generic_then_specialized`, `generic_only` (`doc/erhe/shader_variants.md` "Resolution paths") | Global |
 | `geometry_edit_mode` | Geometry_edit_mode (enum) | edit shared geometry vs fork-on-edit | Global |
 | `transform_mode` | Mesh_transform_mode (enum) | what the gizmo does in Point, Edge and Face mode | Global |
 | `corner_transform_mode` | Mesh_transform_mode (enum) | what it does in Corner mode: `rotate_normals` or `rotate_frames` | Global |

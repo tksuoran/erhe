@@ -58,25 +58,6 @@ generic shader equals its specialized variant and the image checks pass
 by construction. The editor's default path stays `specialized_only` until
 step 19.
 
-11. **Editor service and the path setting.** D15, D16.1 (the collect pass
-    of step 3a gathers generic keys), D16.2, D16.4,
-    D20; `prewarm.cpp` as the need walk with the parallel build pass
-    (R23); `kick_frame()` and shutdown wiring; `shader_variant_path` in
-    the settings, its UI row and `set_graphics_settings`; the bench
-    script's `--path`. Verify: a headless run on each path reaches frame
-    12 and, on `generic_then_specialized`, logs the drain line with
-    `failed` 0; `get_async_status` shows the owner. Model: opus. Notes from step 9: `frame_boundary()` takes the device frame index
-    (`device.get_frame_index()`, which draw stamps use) and runs where no
-    render phase runs; the prewarm-style `get()` calls of the forward
-    renderer warmup and of `Shadow_renderer::prewarm_pipelines` become
-    `request()` in the need walk, since `get()` stamps entries as drawn;
-    the editor check also runs once with `use_draw_list_renderer` on in
-    the scratch config, so the draw-list path is exercised. From Review
-    1: `frame_boundary()` runs after the render join and after
-    `Shader_monitor::update_once_per_frame()`, on the thread that later
-    destroys the cache; the cache outlives every `Draw_list_scene`;
-    `stop_builds()` runs before `Mesh_memory`, `Program_interface` and the
-    executor are destroyed; the executor is set before the path.
 12. **Observation.** D19.2, D19.4, `get_shader_variants`, the window
     columns. Verify: `mcp_server_tests
     --gtest_filter=*Shader_variants*` (D22.4). Model: sonnet.
@@ -131,7 +112,12 @@ verify script's coverage rule.
 19. **Concurrency, switch limit and the default path (measures M3).**
     The sweep of D21.5; sets `shader_variant_build_count`,
     `shader_variant_switch_limit`, keeps or removes the pace rule, and
-    makes `generic_then_specialized` the default on Vulkan. Verify:
+    makes `generic_then_specialized` the default on Vulkan. Step 11 left
+    the pace measure (D20.3) unbuilt (every frame passes `within_budget`)
+    and the build concurrency at half the background executor's workers;
+    this step builds the measure if the rule stays. The bench's
+    `--draw-lists on|off` selects the renderer (`use_draw_lists` in
+    `editor_settings.json`). Verify:
     `shader_variant_verify.py --only-switch --only-edit --only-reload`
     on the default configuration. Model: opus.
 

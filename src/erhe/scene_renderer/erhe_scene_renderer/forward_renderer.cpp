@@ -576,10 +576,12 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
 
                 // Phase 1: force shader-module compile (glslang -> SPIR-V ->
                 // vkCreateShaderModule) for this variant.
-                const erhe::graphics::Reloadable_shader_stages* reloadable_shader_stages = m_shader_variant_cache.get(
+                // request(), not get(): a get() would stamp the entry as drawn this frame.
+                const erhe::graphics::Reloadable_shader_stages* reloadable_shader_stages = m_shader_variant_cache.request(
                     bucket.shader_key,
-                    &vertex_input.vertex_format
-                );
+                    &vertex_input.vertex_format,
+                    parameters.need
+                ).stages;
                 if (reloadable_shader_stages == nullptr) {
                     continue;
                 }
@@ -632,7 +634,7 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
             // encoding (quantized optimized variant) and in the attribute
             // gates (no facet id), so a fill draw resolved to the optimized
             // variant derives its own key. When the formats collapse to the
-            // same key the extra get() is a cache hit.
+            // same key the extra request() is a cache hit.
             for (const std::shared_ptr<erhe::primitive::Material>& material : parameters.extra_materials) {
                 if (!material) {
                     continue;
@@ -655,7 +657,7 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
                         set_specular_anti_aliasing_axis(derived, get_specular_anti_aliasing(environment_key));
                         set_fp16_paths_axis(derived, get_fp16_paths(environment_key));
 
-                        static_cast<void>(m_shader_variant_cache.get(derived, vertex_format));
+                        static_cast<void>(m_shader_variant_cache.request(derived, vertex_format, Shader_variant_need::library));
                     }
                 }
                 // Swaying meshes of the wind vertex format (USE_WIND_VERTEX_STREAM).
@@ -668,7 +670,7 @@ auto Forward_renderer::prewarm_standard_variants(const Prewarm_parameters& param
                     apply_shader_bool_force_masks(derived, parameters.shader_key_force_enable_mask, parameters.shader_key_force_disable_mask);
                     set_specular_anti_aliasing_axis(derived, get_specular_anti_aliasing(environment_key));
                     set_fp16_paths_axis(derived, get_fp16_paths(environment_key));
-                    static_cast<void>(m_shader_variant_cache.get(derived, vertex_format));
+                    static_cast<void>(m_shader_variant_cache.request(derived, vertex_format, Shader_variant_need::library));
                 }
             }
         }

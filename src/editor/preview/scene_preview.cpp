@@ -419,7 +419,8 @@ void Scene_preview::prewarm_variants(erhe::scene_renderer::Forward_renderer& for
         // Preview passes have no Render_context::indirect_light.
         .ddgi                   = false,
         .lightmap               = false,
-        .flat_draw_color        = preset.flat_draw_color
+        .flat_draw_color        = preset.flat_draw_color,
+        .need                   = erhe::scene_renderer::Shader_variant_need::library
     };
     forward_renderer.prewarm_standard_variants(params);
 }

@@ -13,6 +13,7 @@
 #include "erhe_scene_renderer/render_bucket_snapshot.hpp"
 #include "erhe_scene_renderer/scene_pass_resources.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
+#include "erhe_scene_renderer/shader_variant_queue.hpp"
 
 #include <glm/glm.hpp>
 
@@ -283,6 +284,8 @@ public:
         bool                                                        lightmap{false};
         // The FLAT_DRAW_COLOR axis value to prewarm.
         bool                                                        flat_draw_color{false};
+        // The need walk's tag of the bucket keys (scene or library); extra_materials keys are tagged library.
+        Shader_variant_need                                         need{Shader_variant_need::scene};
     };
 
     // Returns the number of Device::warmup_render_pipeline calls issued

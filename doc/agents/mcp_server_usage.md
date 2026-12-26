@@ -1341,6 +1341,19 @@ Properties window and `set_node_transform` adopt the pose of what they set
 instead (`doc/editor/editor.md` "Adopting a pose"). A refusal is an error reply naming the item and the
 cause, and nothing changes.
 
+### set_graphics_settings
+
+Set app-wide graphics settings that no graphics preset holds:
+`headlight_when_unlit`, `sky_enabled`, `grid_visible` (booleans) and
+`shader_variant_path` (`specialized_only`, `generic_then_specialized`,
+`generic_only`; `doc/erhe/shader_variants.md` "Resolution paths"). They hold
+for the rest of the editor run and none is written to `editor_settings.json`,
+which keeps its stored `shader_variant_path`. A path takes effect at the next frame; a script that needs
+the specialized variants built waits for `get_async_status`
+`background_idle` (owner `shader_variants`), and one that compares images
+selects `generic_only` or `specialized_only`. Returns the values in effect,
+the path as requested, so `{}` queries them.
+
 ### set_graphics_preset
 
 Set shadow fields of the graphics preset in effect, and the draw-list gate,
@@ -1688,7 +1701,9 @@ Returns: `{pending, running, queued_operations, pending_scene_commits, asset_loa
 clears it. `background` reports each owner of background work
 (`brush_geometry`, `scene_payload_release`, `asset_browser`,
 `kit_thumbnails`, `texture_file_loader`, `lightmap_streamer`,
-`terrain_texture_coordinates`, `pvs_page_streamer`, and `shader_analytics` and `shader_session_programs` when
+`terrain_texture_coordinates`, `pvs_page_streamer`, `shader_variants` (the
+background builds of specialized shader variants, `doc/erhe/shader_variants.md`
+"Editor wiring"), and `shader_analytics` and `shader_session_programs` when
 the session analyzes shaders) as `{queued, running, ready}`, `ready`
 being results waiting to be applied on the main thread;
 `background_idle` is true when every owner reports 0 for all three.
