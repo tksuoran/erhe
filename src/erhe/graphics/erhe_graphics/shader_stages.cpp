@@ -16,6 +16,9 @@
 #endif
 
 #include "erhe_graphics/device.hpp"
+#if defined(ERHE_GRAPHICS_API_VULKAN)
+#   include "erhe_graphics/vulkan/vulkan_device_requirements.hpp"
+#endif
 #if defined(ERHE_SPIRV)
 # include "erhe_graphics/glsl_to_spirv.hpp"
 #endif
@@ -248,7 +251,9 @@ auto Portable_program_source::get_hash() const -> erhe::hash::Content_hash
 auto uses_stage_modules(Device& device) -> bool
 {
 #if defined(ERHE_GRAPHICS_API_VULKAN)
-    return device.get_shader_variant_report() == nullptr; // a recording needs the sources of every stage
+    return
+        (device.get_info().vulkan_api_version >= vulkan_version_1_3) && // portable modules are SPIR-V 1.6
+        (device.get_shader_variant_report() == nullptr);                // a recording needs the sources of every stage
 #else
     static_cast<void>(device); // Metal maps its bindings by the names the modules lack
     return false;

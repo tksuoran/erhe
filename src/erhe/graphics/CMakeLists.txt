@@ -494,6 +494,8 @@ if (ERHE_SPIRV)
         ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
         erhe_graphics/glsl_to_spirv.cpp
         erhe_graphics/shader_variant_report.cpp
+        erhe_graphics/spirv_target.cpp
+        erhe_graphics/spirv_target.hpp
     )
     # The SPIR-V optimizer and disassembler (Graphics_config::spirv_optimization,
     # shader_variant_browser_directory); nlohmann_json for the browser's
@@ -593,6 +595,8 @@ if (ERHE_GRAPHICS_API_VULKAN)
         erhe_graphics/vulkan/vulkan_device_present_calibration.cpp
         erhe_graphics/vulkan/vulkan_device_debug.cpp
         erhe_graphics/vulkan/vulkan_device_init.cpp
+        erhe_graphics/vulkan/vulkan_device_requirements.cpp
+        erhe_graphics/vulkan/vulkan_device_requirements.hpp
         erhe_graphics/vulkan/vulkan_device.hpp
         erhe_graphics/vulkan/vulkan_pipeline_cache_file.cpp
         erhe_graphics/vulkan/vulkan_pipeline_cache_file.hpp

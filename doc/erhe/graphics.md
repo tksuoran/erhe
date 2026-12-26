@@ -285,6 +285,20 @@ submit all run in R. It uses the thread slots this way:
 `src/example`, `src/hello_swap` and `src/hextiles` run the whole bracket on
 one thread.
 
+## Device refusal
+
+The constructor of `Device` throws `Device_refused` when the graphics device can
+not be used: no driver, no suitable graphics card, or a card without something
+that erhe needs. `get_reasons()` has every reason that was found, not the first
+one alone, and `what()` all of them in one line. The device has then logged the
+reasons at `critical` level, shown them in a message box where a person started
+the program (`doc/erhe/window.md` "Start failures"), and released what it had
+made, so the window is still usable and a program can go on with another graphics
+API. hextiles, bfxr, example and hello_swap end with exit code 1; the editor
+ends as for every exception of its initialization. The Vulkan backend throws it
+(`doc/erhe/vulkan_backend.md` "Version and requirements"); the other backends
+never do.
+
 ## Thread safety
 
 With frame pipelining (`doc/editor/render_thread.md` section 2.1) the main role
@@ -822,7 +836,8 @@ asset, `doc/editor/prepared_assets.md` "Graph programs").
   optimizer on, whatever the build and `spirv_optimization` say. The modules are
   kept in the `Spirv_cache`.
 - `Shader_stages_create_info::stage_modules` takes the modules; the stages are
-  then not compiled. Vulkan alone uses them (`uses_stage_modules()`): the Metal
+  then not compiled. Vulkan 1.3 alone uses them (`uses_stage_modules()`): the
+  modules are SPIR-V 1.6, which a lower version does not take, and the Metal
   backends find a module's resources by the names it lacks. A shader variant
   browser recording compiles too, since it shows the sources.
 

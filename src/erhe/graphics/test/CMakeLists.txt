@@ -20,10 +20,10 @@ add_executable(${_deviceless_target}
 # Spirv_cache exists only with glslang; the pipeline cache file is Vulkan's,
 # the pipeline archive file Metal 4's.
 if (ERHE_SPIRV)
-    target_sources(${_deviceless_target} PRIVATE test_spirv_cache.cpp)
+    target_sources(${_deviceless_target} PRIVATE test_spirv_cache.cpp test_spirv_target.cpp)
 endif ()
 if (ERHE_GRAPHICS_API STREQUAL "vulkan")
-    target_sources(${_deviceless_target} PRIVATE test_pipeline_cache_file.cpp test_pipeline_cache_writer.cpp)
+    target_sources(${_deviceless_target} PRIVATE test_pipeline_cache_file.cpp test_pipeline_cache_writer.cpp test_vulkan_device_requirements.cpp)
 endif ()
 if (ERHE_GRAPHICS_API STREQUAL "metal4")
     target_sources(${_deviceless_target} PRIVATE test_metal4_pipeline_archive_file.cpp)

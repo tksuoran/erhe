@@ -2,7 +2,7 @@ from erhe_codegen import *
 
 struct("Vulkan_config",
     reflect=True,
-    version=2,
+    version=3,
     short_desc="Vulkan-specific Graphics Settings",
     long_desc="Debug overrides for the Vulkan backend.",
     developer=False,
@@ -54,6 +54,16 @@ struct("Vulkan_config",
             default="false",
             short_desc="Use MoltenVK Vulkan driver (macOS)",
             long_desc="On macOS, point VK_DRIVER_FILES at MoltenVK_icd.json (preferring the Vulkan SDK, falling back to /usr/local/share/vulkan/icd.d) so the Vulkan loader uses the MoltenVK ICD. Useful when KosmicKrisp is also installed, since the loader would otherwise enumerate both and may pick KosmicKrisp. Takes precedence over use_kosmickrisp. No effect on other platforms.",
+            visible=True,
+            developer=False
+        ),
+        field(
+            "max_api_version",
+            String,
+            added_in=3,
+            default='"1.3"',
+            short_desc="Highest Vulkan version to use",
+            long_desc="1.1, 1.2 or 1.3. The version in use is the lowest of this, the loader's and the device's. A lower value shows on a new driver what the program does on an old one. The environment variable ERHE_VULKAN_MAX_API_VERSION overrides it. Change requires restart.",
             visible=True,
             developer=False
         ),

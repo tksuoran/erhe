@@ -708,8 +708,13 @@ auto run_example() -> int
     erhe::window::initialize_logging();
     erhe::ui::initialize_logging();
 
-    Example example{};
-    example.run();
+    std::unique_ptr<Example> example;
+    try {
+        example = std::make_unique<Example>();
+    } catch (const erhe::graphics::Device_refused&) {
+        return EXIT_FAILURE; // logged by the device
+    }
+    example->run();
     return EXIT_SUCCESS;
 }
 

@@ -13,6 +13,7 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -188,7 +189,7 @@ public:
     bool forward_compatible     {false};
 #endif
 #if defined(ERHE_GRAPHICS_API_VULKAN)
-    uint32_t vulkan_api_version {0};
+    uint32_t vulkan_api_version {0}; // the version in use: 1.1, 1.2 or 1.3 (doc/erhe/vulkan_backend.md "Version and requirements")
     uint32_t vulkan_driver_id   {0};
 
     // Reflect VkPhysicalDeviceMultiviewFeatures (VK_KHR_multiview, promoted
@@ -635,10 +636,24 @@ private:
     std::string           m_errors;
 };
 
+// Thrown by the constructor of Device when the graphics device can not be used; the reasons are also in the log
+// (doc/erhe/graphics.md "Device refusal").
+class Device_refused : public std::runtime_error
+{
+public:
+    explicit Device_refused(std::vector<std::string> reasons);
+
+    [[nodiscard]] auto get_reasons() const -> const std::vector<std::string>&;
+
+private:
+    std::vector<std::string> m_reasons;
+};
+
 class Device_impl;
 class Device final
 {
 public:
+    // Throws Device_refused.
     Device(
         const Surface_create_info&      surface_create_info,
         const Graphics_config&          graphics_config,

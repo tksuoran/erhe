@@ -28,6 +28,10 @@ Emulated_swapchain_impl::~Emulated_swapchain_impl() noexcept
 
 void Emulated_swapchain_impl::release_resources()
 {
+    if (m_images.empty()) {
+        return; // create_images() has not run, and a refused device has no VkDevice to wait for
+    }
+
     const VkDevice vulkan_device = m_device_impl.get_vulkan_device();
 
     // Drain the GPU before destroying any image / framebuffer that an

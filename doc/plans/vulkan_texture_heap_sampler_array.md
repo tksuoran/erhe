@@ -1,6 +1,6 @@
 # Vulkan texture heap without descriptor indexing (Bifrost: Mali-G52)
 
-Status: proposed
+Status: in progress
 
 This plan extends `doc/erhe/graphics.md` "Texture heap" and
 `doc/erhe/vulkan_backend.md` "Texture heap (bindless)" with a Vulkan heap
@@ -12,6 +12,12 @@ with the fallback each needs, so that "erhe runs on Mali-G52" is one piece
 of work with the heap as its largest part. The shader variant browser's
 Mali analytics (`doc/erhe/graphics.md` "Mali analytics") analyze the
 modules this path produces on Bifrost cores once it lands.
+
+Build order steps 1 - 5 are built once, as units K1 - K6 of
+[hextiles_android.md](hextiles_android.md) "Steps", lane K, with hextiles as the first program checked.
+What those units do not have stays here: `imageCubeArray`, `demote`, the editor's device run
+(step 6) and the paging. The version choice, the feature queries and the refusal of a device
+are built (K1, `doc/erhe/vulkan_backend.md` "Version and requirements").
 
 ## Goals
 
@@ -44,15 +50,18 @@ modules this path produces on Bifrost cores once it lands.
   `shaderClipDistance`, `vertexPipelineStoresAndAtomics`,
   `multiDrawIndirect`, `drawIndirectCount`; `fragmentStoresAndAtomics`
   true.
-- **What erhe's Vulkan device init aborts on** (`vulkan_device_init.cpp`):
+- **What the Vulkan device is refused for**
+  (`doc/erhe/vulkan_backend.md` "Required features"):
   `runtimeDescriptorArray`, `descriptorBindingPartiallyBound`,
   `descriptorBindingVariableDescriptorCount` (the texture heap);
-  `synchronization2` (Vulkan 1.3 feature); on desktop also
-  `shaderClipDistance` and `vertexPipelineStoresAndAtomics` (soft warnings
-  on Android, where Mali-G715 lacks them too). The instance requests
-  `VK_API_VERSION_1_3`.
-- **What already has a fallback**: push descriptors (per-frame descriptor
-  pools when `VK_KHR_push_descriptor` is absent), multi-draw indirect (a
+  `synchronization2` (Vulkan 1.3 feature); `VK_KHR_push_descriptor`; on
+  desktop also `shaderClipDistance` and `vertexPipelineStoresAndAtomics`
+  (warnings on Android, where Mali-G715 lacks them too).
+- **Push descriptors have no working fallback**: without
+  `VK_KHR_push_descriptor`, `set_sampled_image()` asserts, and
+  `set_buffer()` binds a new set with one binding per call, so a second
+  buffer replaces the first (`vulkan_render_command_encoder.cpp`).
+- **What already has a fallback**: multi-draw indirect (a
   per-draw loop with the draw id in a push constant), draw indirect count
   (`Device_info::use_draw_indirect_count` false keeps the CPU command path),
   ray query (`Device_info::use_ray_query`), clip distance in shader source
@@ -138,11 +147,9 @@ today):
 `vulkan_device_init.cpp` selects `vulkan_descriptor_indexing` when
 `runtimeDescriptorArray`, `descriptorBindingPartiallyBound` and
 `descriptorBindingVariableDescriptorCount` are all present, else
-`vulkan_sampler_array`; the three abort checks go. A graphics config entry
-`vulkan.texture_heap_path` (`auto` | `descriptor_indexing` |
-`sampler_array`, `added_in` the next config version; environment override
-`ERHE_VULKAN_TEXTURE_HEAP_PATH` for the scripts) forces a path, so the
-sampler array path is exercised on every desktop driver. Device init logs
+`vulkan_sampler_array`; the three requirement rows go.
+`ERHE_VULKAN_DISABLE=descriptorIndexing` forces the sampler array path, so it
+is exercised on every desktop driver. Device init logs
 the chosen path with the features and limits it was derived from, as it
 logs the heap size today.
 
@@ -150,26 +157,25 @@ logs the heap size today.
 
 Each is its own commit after the heap, smallest first:
 
-- **API version**: the instance requests the highest of 1.3 and what the
-  loader and device offer, and the 1.2 / 1.3 feature structs are queried
-  only when the device version has them (the extension structs
-  `VK_KHR_timeline_semaphore`, `VK_EXT_host_query_reset` otherwise).
+- **API version** (built): `doc/erhe/vulkan_backend.md` "Version and requirements".
+- **Push descriptors**: one descriptor set per draw state, allocated from the
+  pipeline's `Bind_group_layout` and written once before the draw.
 - **`synchronization2`**: the backend records `vkCmdPipelineBarrier2` (8
   sites) and submits with `vkQueueSubmit2` (2 sites). Without the feature
   or `VK_KHR_synchronization2`, a barrier helper lowers the
   `VkDependencyInfo` to `vkCmdPipelineBarrier` (stage and access masks
   mapped from their 64-bit forms) and the submit to `vkQueueSubmit` with
   `VkTimelineSemaphoreSubmitInfo`. `Device_info::use_synchronization2`
-  names the path; the abort goes.
+  names the path; the requirement row goes.
 - **`shaderClipDistance`**: the ImGui vertex shader clips with
-  `gl_ClipDistance`; without the feature it clips with a scissor per draw
-  list (the clip rectangle ImGui supplies), which the renderer already
-  sets. The desktop abort goes and the gate is the existing
+  `gl_ClipDistance` alone: the scissor the renderer sets is the whole frame.
+  Without the feature it clips with a scissor per ImGui command, rotated
+  with the surface transform. The refusal goes and the gate is the existing
   `ERHE_HAS_CLIP_DISTANCE`.
 - **`vertexPipelineStoresAndAtomics`**: find the vertex-stage buffer
   stores (an audit of `res/shaders/*.vert` and the generated preambles);
   each either moves to a compute or fragment stage or is gated off. The
-  desktop abort goes once no vertex stage stores.
+  requirement row goes once no vertex stage stores.
 - **`imageCubeArray`** and **`shaderDemoteToHelperInvocation`**: query and
   gate as the other `ERHE_HAS_*` features are (`shader_stages_create_info.cpp`):
   the cube array sampler declarations compile only when the feature is on,
@@ -190,22 +196,19 @@ list renderer and `Material_set`, so they are a separate plan.
 1. **Heap path** (`erhe::graphics`): the enum value, the layout and pool,
    `Texture_heap_impl` writing full sets, the preamble define and
    declaration, `erhe_texture.glsl`, `Bind_group_layout` budget check, the
-   config and environment override. Verify on desktop with the path
+   selection. Verify on desktop with the path
    forced: `render_scene_image` gates and the draw list gates identical to
    the descriptor indexing path (`memory-bank/local` gate scripts on this
    machine), `ctest` graphics GPU tests on both paths, validation clean,
    a scene with more textures than the heap renders with the fallback and
    logs the warning once.
 2. **Path selection**: device init chooses by features; the three heap
-   aborts go; the log names the path. Verify: a desktop run selects
+   requirement rows go; the log names the path. Verify: a desktop run selects
    descriptor indexing; the forced path still works.
-3. **API version and feature queries** (section 3, first item). Verify: a
-   run with the loader's `VK_LOADER_DEBUG` shows 1.3 on desktop; a device
-   simulation layer profile with `apiVersion` 1.2 and the Mali-G52 features
-   (the LunarG `VK_LAYER_KHRONOS_profiles` layer with a profile built from
-   report 15490) starts the device.
+3. **API version and feature queries**: built. The checks without a device are
+   `ERHE_VULKAN_MAX_API_VERSION=1.1` and `ERHE_VULKAN_DISABLE=floor`.
 4. **`synchronization2` lowering**. Verify: forced off on desktop
-   (`ERHE_VULKAN_SYNCHRONIZATION2=0`), gates identical, validation clean
+   (`ERHE_VULKAN_DISABLE=synchronization2`), gates identical, validation clean
    with synchronization validation on.
 5. **Clip distance, vertex stores, cube array, demote**. Verify each under
    the profiles layer with the feature off.
@@ -218,9 +221,8 @@ list renderer and `Material_set`, so they are a separate plan.
 
 ## Open
 
-- Whether the Android Mali-G52 drivers (1.1.131) match the Linux report's
-  extension list; step 3's profile covers the 1.1 case only if the report
-  it is built from is a 1.1 one.
+- How other Android Mali-G52 drivers differ from the one of
+  [tb328xu_vulkan.md](../reference/tb328xu_vulkan.md) (1.1.191).
 - Paging (section 4) is required for Bistro-class scenes on Mali-G52 and
   is left to its own plan.
 - `maxBoundDescriptorSets` is 4 on Mali-G52; the backend uses sets 0 and 1

@@ -310,8 +310,13 @@ auto run() -> int
     // Window_configuration.initialize_frame_capture, which is gated by
     // the graphics config's renderdoc_capture_support flag.
 
-    Hello_swap hello_swap{};
-    hello_swap.run();
+    std::unique_ptr<Hello_swap> hello_swap;
+    try {
+        hello_swap = std::make_unique<Hello_swap>();
+    } catch (const erhe::graphics::Device_refused&) {
+        return EXIT_FAILURE; // logged by the device
+    }
+    hello_swap->run();
     return EXIT_SUCCESS;
 }
 

@@ -359,10 +359,23 @@ Device_impl::~Device_impl() noexcept
     if (m_vulkan_device != VK_NULL_HANDLE) {
         vkDestroyDevice(m_vulkan_device, nullptr);
     }
+    destroy_instance();
+}
+
+void Device_impl::destroy_instance()
+{
     if (m_debug_utils_messenger != VK_NULL_HANDLE) {
         vkDestroyDebugUtilsMessengerEXT(m_vulkan_instance, m_debug_utils_messenger, nullptr);
+        m_debug_utils_messenger = VK_NULL_HANDLE;
     }
-    vkDestroyInstance(m_vulkan_instance, nullptr);
+    if (m_debug_report_callback != VK_NULL_HANDLE) {
+        vkDestroyDebugReportCallbackEXT(m_vulkan_instance, m_debug_report_callback, nullptr);
+        m_debug_report_callback = VK_NULL_HANDLE;
+    }
+    if (m_vulkan_instance != VK_NULL_HANDLE) {
+        vkDestroyInstance(m_vulkan_instance, nullptr);
+        m_vulkan_instance = VK_NULL_HANDLE;
+    }
     volkFinalize();
 }
 
@@ -862,7 +875,9 @@ auto Device_impl::choose_physical_device(
             const bool device_disable_ray_tracing =
                 m_graphics_config.vulkan.disable_ray_tracing ||
                 is_ray_tracing_blocked_by_capture_layer(physical_device, m_graphics_config.renderdoc_capture_support);
-            const float score = get_physical_device_score(physical_device, surface_impl, device_disable_ray_tracing, m_present_timing_use);
+            const float score = get_physical_device_score(
+                physical_device, surface_impl, device_disable_ray_tracing, m_present_timing_use, m_version_settings, m_loader_api_version
+            );
             if (score > best_score) {
                 best_score      = score;
                 selected_device = physical_device;
@@ -885,6 +900,16 @@ auto Device_impl::choose_physical_device(
     }
 
     m_vulkan_physical_device = selected_device;
+    VkPhysicalDeviceProperties selected_properties{};
+    vkGetPhysicalDeviceProperties(m_vulkan_physical_device, &selected_properties);
+    m_vulkan_api_version = choose_vulkan_version(m_version_settings.max_api_version, m_loader_api_version, selected_properties.apiVersion);
+    log_context->info(
+        "Vulkan version in use = {} (maximum setting {}, loader {}, device {})",
+        get_vulkan_version_name(m_vulkan_api_version),
+        get_vulkan_version_name(m_version_settings.max_api_version),
+        get_vulkan_version_name(m_loader_api_version),
+        get_vulkan_version_name(selected_properties.apiVersion)
+    );
     const bool queues_ok = query_device_queue_family_indices(
         m_vulkan_physical_device, surface_impl, &m_graphics_queue_family_index, &m_present_queue_family_index
     );
@@ -905,20 +930,31 @@ auto Device_impl::choose_physical_device(
             "in erhe_graphics.json to use ray tracing."
         );
     }
+    // bufferDeviceAddress and SPIR-V 1.4, which ray queries need, are core in 1.2.
+    const bool version_lacks_ray_tracing = (m_vulkan_api_version < vulkan_version_1_2);
+    if (version_lacks_ray_tracing) {
+        log_context->info("GPU ray tracing disabled: it is used from Vulkan 1.2 on");
+    }
     const bool disable_ray_tracing =
+        version_lacks_ray_tracing ||
         m_graphics_config.vulkan.disable_ray_tracing ||
         m_info.workaround_device_address_memory_faults_under_capture;
 
     const bool headless = (surface_impl == nullptr) || surface_impl->is_headless();
-    query_device_extensions(m_vulkan_physical_device, m_device_extensions, &device_extensions_c_str, headless, disable_ray_tracing, m_present_timing_use);
+    query_device_extensions(
+        m_vulkan_physical_device, m_device_extensions, &device_extensions_c_str, headless, disable_ray_tracing, m_present_timing_use,
+        m_vulkan_api_version, m_version_settings.disabled
+    );
     return true;
 }
 
 auto Device_impl::get_physical_device_score(
-    VkPhysicalDevice         vulkan_physical_device,
-    Surface_impl*            surface_impl,
-    const bool               disable_ray_tracing,
-    const Present_timing_use present_timing_use
+    VkPhysicalDevice               vulkan_physical_device,
+    Surface_impl*                  surface_impl,
+    const bool                     disable_ray_tracing,
+    const Present_timing_use       present_timing_use,
+    const Vulkan_version_settings& version_settings,
+    const uint32_t                 loader_api_version
 ) -> float
 {
     const bool queues_ok = query_device_queue_family_indices(vulkan_physical_device, surface_impl, nullptr, nullptr);
@@ -945,7 +981,10 @@ auto Device_impl::get_physical_device_score(
 
     Device_extensions device_extensions{};
     const bool headless = (surface_impl == nullptr) || surface_impl->is_headless();
-    const float extension_score = query_device_extensions(vulkan_physical_device, device_extensions, nullptr, headless, disable_ray_tracing, present_timing_use);
+    const uint32_t api_version = choose_vulkan_version(version_settings.max_api_version, loader_api_version, device_properties.apiVersion);
+    const float extension_score = query_device_extensions(
+        vulkan_physical_device, device_extensions, nullptr, headless, disable_ray_tracing, present_timing_use, api_version, version_settings.disabled
+    );
 
     return device_type_score + extension_score;
 }
@@ -1033,12 +1072,14 @@ auto Device_impl::query_device_queue_family_indices(
 
 // Gathers available recognized extensions and computes score
 auto Device_impl::query_device_extensions(
-    VkPhysicalDevice          vulkan_physical_device,
-    Device_extensions&        device_extensions_out,
-    std::vector<const char*>* device_extensions_c_str,
-    const bool                headless,
-    const bool                disable_ray_tracing,
-    const Present_timing_use  present_timing_use
+    VkPhysicalDevice                   vulkan_physical_device,
+    Device_extensions&                 device_extensions_out,
+    std::vector<const char*>*          device_extensions_c_str,
+    const bool                         headless,
+    const bool                         disable_ray_tracing,
+    const Present_timing_use           present_timing_use,
+    const uint32_t                     vulkan_api_version,
+    const Vulkan_optional_feature_set& disabled_features
 ) -> float
 {
     float total_score = 0.0f;
@@ -1086,7 +1127,9 @@ auto Device_impl::query_device_extensions(
         check_device_extension(VK_EXT_HDR_METADATA_EXTENSION_NAME,                   device_extensions_out.m_VK_EXT_hdr_metadata                  , 0.0f);
     }
     check_device_extension(VK_KHR_LOAD_STORE_OP_NONE_EXTENSION_NAME,             device_extensions_out.m_VK_KHR_load_store_op_none            , 2.0f);
-    check_device_extension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME,                device_extensions_out.m_VK_KHR_push_descriptor               , 1.0f);
+    if (!disabled_features.contains(Vulkan_optional_feature::push_descriptor)) {
+        check_device_extension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME,            device_extensions_out.m_VK_KHR_push_descriptor               , 1.0f);
+    }
     // GPU-generated draw commands (doc/plans/culling.md phase 6): enabling
     // the extension enables the drawIndirectCount feature it was promoted to
     // in Vulkan 1.2 (the 1.2 feature struct cannot be chained next to the
@@ -1176,9 +1219,24 @@ auto Device_impl::query_device_extensions(
         check_device_extension(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME, device_extensions_out.m_VK_EXT_full_screen_exclusive, 1.0f);
 #endif
     }
-    check_device_extension(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, device_extensions_out.m_VK_KHR_calibrated_timestamps, 1.0f);
-    if (!device_extensions_out.m_VK_KHR_calibrated_timestamps) {
-        check_device_extension(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, device_extensions_out.m_VK_EXT_calibrated_timestamps, 1.0f);
+    if (!disabled_features.contains(Vulkan_optional_feature::calibrated_timestamps)) {
+        check_device_extension(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, device_extensions_out.m_VK_KHR_calibrated_timestamps, 1.0f);
+        if (!device_extensions_out.m_VK_KHR_calibrated_timestamps) {
+            check_device_extension(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, device_extensions_out.m_VK_EXT_calibrated_timestamps, 1.0f);
+        }
+    }
+    if (vulkan_api_version < vulkan_version_1_2) {
+        check_device_extension(VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME,    device_extensions_out.m_VK_KHR_timeline_semaphore,    0.0f);
+        check_device_extension(VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME,   device_extensions_out.m_VK_KHR_create_renderpass2,    0.0f);
+        check_device_extension(VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME,     device_extensions_out.m_VK_KHR_driver_properties,     0.0f);
+        check_device_extension(VK_KHR_SHADER_FLOAT_CONTROLS_EXTENSION_NAME, device_extensions_out.m_VK_KHR_shader_float_controls, 0.0f);
+        check_device_extension(VK_KHR_SHADER_FLOAT16_INT8_EXTENSION_NAME,   device_extensions_out.m_VK_KHR_shader_float16_int8,   0.0f);
+        if (device_extensions_out.m_VK_KHR_create_renderpass2) { // which it depends on
+            check_device_extension(VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME, device_extensions_out.m_VK_KHR_depth_stencil_resolve, 0.0f);
+        }
+        if (!disabled_features.contains(Vulkan_optional_feature::host_query_reset)) {
+            check_device_extension(VK_EXT_HOST_QUERY_RESET_EXTENSION_NAME,  device_extensions_out.m_VK_EXT_host_query_reset,      0.0f);
+        }
     }
     // Non-semantic shader debug info (NonSemantic.Shader.DebugInfo.100, which
     // glslang emits for source-level shader debugging) can contain forward

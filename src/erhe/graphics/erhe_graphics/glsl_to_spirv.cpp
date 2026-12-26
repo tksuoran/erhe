@@ -6,6 +6,7 @@
 #include "erhe_graphics/generated/graphics_config.hpp"
 #include "erhe_graphics/shader_variant_report.hpp"
 #include "erhe_graphics/spirv_cache.hpp"
+#include "erhe_graphics/spirv_target.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_hash/hash.hpp"
 
@@ -13,6 +14,7 @@
 # include "erhe_graphics/gl/gl_shader_stages.hpp"
 #endif
 #if defined(ERHE_GRAPHICS_API_VULKAN)
+# include "erhe_graphics/vulkan/vulkan_device_requirements.hpp"
 # include "erhe_graphics/vulkan/vulkan_shader_stages.hpp"
 #endif
 #if defined(ERHE_GRAPHICS_API_METAL4)
@@ -38,6 +40,7 @@
 #include <spirv-tools/optimizer.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <mutex>
 #include <optional>
@@ -93,20 +96,41 @@ namespace {
 // can fold all of them into the Spirv_cache key: a change to any of them
 // changes the key, and no manual cache version tag has to be bumped.
 
+// What portable modules are compiled for, and every module of a backend whose device has no Vulkan version.
 #if defined(ERHE_GRAPHICS_API_METAL) || defined(ERHE_GRAPHICS_API_VULKAN)
-// Vulkan 1.3 client: the instance/device are created with
-// VK_API_VERSION_1_3, and GL_EXT_ray_query requires SPIR-V 1.4+ semantics
-// which glslang only emits for a Vulkan 1.2+ client (the SPIR-V target
-// below is already 1.6).
-constexpr glslang::EShClient              c_env_client         = glslang::EShClient::EShClientVulkan;
-constexpr glslang::EShTargetClientVersion c_env_client_version = glslang::EShTargetClientVersion::EShTargetVulkan_1_3;
+constexpr Spirv_target c_default_target{};
 #else
-constexpr glslang::EShClient              c_env_client         = glslang::EShClient::EShClientOpenGL;
-constexpr glslang::EShTargetClientVersion c_env_client_version = glslang::EShTargetClientVersion::EShTargetOpenGL_450;
+constexpr Spirv_target c_default_target{
+    .client         = glslang::EShClient::EShClientOpenGL,
+    .client_version = glslang::EShTargetClientVersion::EShTargetOpenGL_450,
+    .spirv_version  = glslang::EShTargetLanguageVersion::EShTargetSpv_1_6,
+    .tools_env      = SPV_ENV_OPENGL_4_5,
+    .name           = "opengl4.5"
+};
 #endif
+
+[[nodiscard]] auto get_target(const Device& device) -> Spirv_target
+{
+#if defined(ERHE_GRAPHICS_API_VULKAN)
+    return get_vulkan_spirv_target(device.get_info().vulkan_api_version);
+#else
+    static_cast<void>(device);
+    return c_default_target;
+#endif
+}
+
+[[nodiscard]] auto get_tools_env(const std::span<const unsigned int> spirv) -> spv_target_env
+{
+#if defined(ERHE_GRAPHICS_API_METAL) || defined(ERHE_GRAPHICS_API_VULKAN)
+    return get_vulkan_spirv_target_of_module(spirv).tools_env;
+#else
+    static_cast<void>(spirv);
+    return c_default_target.tools_env;
+#endif
+}
+
 constexpr int                                 c_env_input_version  = 100;
 constexpr glslang::EShTargetLanguage          c_env_target         = glslang::EShTargetLanguage::EShTargetSpv;
-constexpr glslang::EShTargetLanguageVersion   c_env_target_version = glslang::EShTargetLanguageVersion::EShTargetSpv_1_6;
 constexpr int                                 c_default_version    = 100;
 constexpr bool                                c_forward_compatible = true;
 
@@ -169,19 +193,19 @@ auto hash_spv_options(const glslang::SpvOptions& options, uint64_t seed) -> uint
 
 // The Spirv_cache key component for the settings above plus the linked
 // glslang version (the same source compiles to different SPIR-V across
-// glslang versions). Computed once per process.
-auto compute_compile_settings_hash(const glslang::SpvOptions& spirv_options) -> uint64_t
+// glslang versions).
+auto compute_compile_settings_hash(const glslang::SpvOptions& spirv_options, const Spirv_target& target) -> uint64_t
 {
     uint64_t seed = erhe::hash::c_seed;
     seed = erhe::hash::hash(static_cast<uint64_t>(GLSLANG_VERSION_MAJOR), seed);
     seed = erhe::hash::hash(static_cast<uint64_t>(GLSLANG_VERSION_MINOR), seed);
     seed = erhe::hash::hash(static_cast<uint64_t>(GLSLANG_VERSION_PATCH), seed);
     seed = erhe::hash::hash(GLSLANG_VERSION_FLAVOR, std::strlen(GLSLANG_VERSION_FLAVOR), seed);
-    seed = erhe::hash::hash(static_cast<uint64_t>(c_env_client),          seed);
-    seed = erhe::hash::hash(static_cast<uint64_t>(c_env_client_version),  seed);
+    seed = erhe::hash::hash(static_cast<uint64_t>(target.client),         seed);
+    seed = erhe::hash::hash(static_cast<uint64_t>(target.client_version), seed);
     seed = erhe::hash::hash(static_cast<uint64_t>(c_env_input_version),   seed);
     seed = erhe::hash::hash(static_cast<uint64_t>(c_env_target),          seed);
-    seed = erhe::hash::hash(static_cast<uint64_t>(c_env_target_version),  seed);
+    seed = erhe::hash::hash(static_cast<uint64_t>(target.spirv_version),  seed);
     seed = erhe::hash::hash(static_cast<uint64_t>(c_default_version),     seed);
     seed = erhe::hash::hash(static_cast<uint8_t>(c_forward_compatible),   seed);
     seed = erhe::hash::hash(static_cast<uint64_t>(c_parse_messages),      seed);
@@ -194,11 +218,6 @@ auto compute_compile_settings_hash(const glslang::SpvOptions& spirv_options) -> 
 // "SPIR-V optimization"): the optimized modules are cached under their own
 // key, which also folds in the SPIRV-Tools version (its performance pass
 // sequence changes between releases).
-#if defined(ERHE_GRAPHICS_API_METAL) || defined(ERHE_GRAPHICS_API_VULKAN)
-constexpr spv_target_env c_spirv_tools_target_env = SPV_ENV_VULKAN_1_3;
-#else
-constexpr spv_target_env c_spirv_tools_target_env = SPV_ENV_OPENGL_4_5;
-#endif
 auto compute_optimized_compile_settings_hash(const uint64_t compile_settings_hash) -> uint64_t
 {
     const char* const spirv_tools_version = spvSoftwareVersionString();
@@ -239,14 +258,32 @@ enum class Non_semantic_debug_info : unsigned int { off = 0, on = 1 };
     return get_spirv_options_for(get_non_semantic_debug_info(device));
 }
 
+// Indexed by Non_semantic_debug_info and by whether the optimizer runs
+using Compile_settings_hashes = std::array<std::array<uint64_t, 2>, 2>;
+
+[[nodiscard]] auto make_compile_settings_hashes(const Spirv_target& target) -> Compile_settings_hashes
+{
+    const uint64_t off_hash = compute_compile_settings_hash(get_spirv_options_for(Non_semantic_debug_info::off), target);
+    const uint64_t on_hash  = compute_compile_settings_hash(get_spirv_options_for(Non_semantic_debug_info::on),  target);
+    return Compile_settings_hashes{{
+        {{ off_hash, compute_optimized_compile_settings_hash(off_hash) }},
+        {{ on_hash,  compute_optimized_compile_settings_hash(on_hash)  }}
+    }};
+}
+
 [[nodiscard]] auto get_compile_settings_hash(const Device& device) -> uint64_t
 {
-    static const uint64_t off_hash = compute_compile_settings_hash(get_spirv_options_for(Non_semantic_debug_info::off));
-    static const uint64_t on_hash  = compute_compile_settings_hash(get_spirv_options_for(Non_semantic_debug_info::on));
-    static const uint64_t hashes[2][2] = {
-        { off_hash, compute_optimized_compile_settings_hash(off_hash) },
-        { on_hash,  compute_optimized_compile_settings_hash(on_hash)  }
+#if defined(ERHE_GRAPHICS_API_VULKAN)
+    static const std::array<Compile_settings_hashes, 3> hashes_by_version{
+        make_compile_settings_hashes(get_vulkan_spirv_target(vulkan_version_1_1)),
+        make_compile_settings_hashes(get_vulkan_spirv_target(vulkan_version_1_2)),
+        make_compile_settings_hashes(get_vulkan_spirv_target(vulkan_version_1_3))
     };
+    const uint32_t                 version = device.get_info().vulkan_api_version;
+    const Compile_settings_hashes& hashes  = hashes_by_version[(version >= vulkan_version_1_3) ? 2 : (version >= vulkan_version_1_2) ? 1 : 0];
+#else
+    static const Compile_settings_hashes hashes = make_compile_settings_hashes(c_default_target);
+#endif
     const unsigned int non_semantic = static_cast<unsigned int>(get_non_semantic_debug_info(device));
     const unsigned int optimized    = device.get_graphics_config().spirv_optimization ? 1u : 0u;
     return hashes[non_semantic][optimized];
@@ -293,7 +330,7 @@ enum class Non_semantic_debug_info : unsigned int { off = 0, on = 1 };
 #endif
         .glslang_version     = fmt::format("{}.{}.{}{}", GLSLANG_VERSION_MAJOR, GLSLANG_VERSION_MINOR, GLSLANG_VERSION_PATCH, GLSLANG_VERSION_FLAVOR),
         .spirv_tools_version = spvSoftwareVersionString(),
-        .spirv_target_env    = (c_spirv_tools_target_env == SPV_ENV_VULKAN_1_3) ? "vulkan1.3" : "opengl4.5",
+        .spirv_target_env    = get_target(device).name,
         .spirv_optimization  = device.get_graphics_config().spirv_optimization,
         .texture_heap_path   = texture_heap_path,
         .texture_heap_size   = info.texture_heap_size
@@ -322,7 +359,8 @@ enum class Debug_info : unsigned int { keep = 0, strip = 1 };
         }
     };
 
-    spvtools::Optimizer optimizer{c_spirv_tools_target_env};
+    const spv_target_env tools_env = get_tools_env(spirv);
+    spvtools::Optimizer optimizer{tools_env};
     optimizer.SetMessageConsumer(consumer);
     if (debug_info == Debug_info::strip) {
         optimizer.RegisterPass(spvtools::CreateStripDebugInfoPass());
@@ -337,7 +375,7 @@ enum class Debug_info : unsigned int { keep = 0, strip = 1 };
         return {};
     }
 
-    spvtools::SpirvTools tools{c_spirv_tools_target_env};
+    spvtools::SpirvTools tools{tools_env};
     tools.SetMessageConsumer(consumer);
     if (!tools.Validate(optimized)) {
         log_program->error("Optimized SPIR-V of {} does not validate; using the unoptimized module:\n{}", label, messages);
@@ -364,7 +402,7 @@ auto get_portable_compile_settings_hash() -> uint64_t
 {
     static const uint64_t hash = erhe::hash::hash(
         static_cast<uint8_t>(Debug_info::strip),
-        compute_optimized_compile_settings_hash(compute_compile_settings_hash(get_portable_spirv_options()))
+        compute_optimized_compile_settings_hash(compute_compile_settings_hash(get_portable_spirv_options(), c_default_target))
     );
     return hash;
 }
@@ -394,9 +432,9 @@ auto compile_portable_program(Device& device, const Portable_program_source& sou
         const char* const  string   = stage.source.data();
         const int          length   = static_cast<int>(stage.source.size());
         shader.setStringsWithLengths(&string, &length, 1);
-        shader.setEnvInput (glslang::EShSource::EShSourceGlsl, language, c_env_client, c_env_input_version);
-        shader.setEnvClient(c_env_client, c_env_client_version);
-        shader.setEnvTarget(c_env_target, c_env_target_version);
+        shader.setEnvInput (glslang::EShSource::EShSourceGlsl, language, c_default_target.client, c_env_input_version);
+        shader.setEnvClient(c_default_target.client, c_default_target.client_version);
+        shader.setEnvTarget(c_env_target, c_default_target.spirv_version);
         if (!shader.parse(::GetDefaultResources(), c_default_version, c_forward_compatible, static_cast<const EShMessages>(c_parse_messages))) {
             log_glsl->warn("Portable program '{}': the {} stage does not compile:\n{}", source.name, glslang_stage_name(language), shader.getInfoLog());
             return {};
@@ -584,9 +622,10 @@ auto Glslang_shader_stages::compile_shader(Device& device, const Shader_stage& s
     const char* const source_name   = main_name.c_str();
     glslang_shader.setStringsWithLengthsAndNames(&source_string, &source_length, &source_name, 1);
 
-    glslang_shader.setEnvInput (glslang::EShSource::EShSourceGlsl, language, c_env_client, c_env_input_version);
-    glslang_shader.setEnvClient(c_env_client, c_env_client_version);
-    glslang_shader.setEnvTarget(c_env_target, c_env_target_version);
+    const Spirv_target target = get_target(device);
+    glslang_shader.setEnvInput (glslang::EShSource::EShSourceGlsl, language, target.client, c_env_input_version);
+    glslang_shader.setEnvClient(target.client, target.client_version);
+    glslang_shader.setEnvTarget(c_env_target, target.spirv_version);
 
     if ((device.get_shader_variant_report() != nullptr) || use_cache_records(device)) {
         m_report_sources[language] = Report_source{

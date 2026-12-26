@@ -12,7 +12,9 @@
         "force_emulate_multi_draw_indirect": false
     },
     "vulkan": {
+        "_version": 3,
         "vulkan_validation_layers": false,
-        "use_kosmickrisp": false
+        "use_kosmickrisp": false,
+        "max_api_version": "1.3"
     }
 }

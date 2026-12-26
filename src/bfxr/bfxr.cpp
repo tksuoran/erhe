@@ -439,7 +439,12 @@ auto run_bfxr(const Run_options& given_options) -> int
     erhe::window::initialize_logging();
     initialize_logging();
 
-    const std::unique_ptr<Bfxr> bfxr = std::make_unique<Bfxr>(options);
+    std::unique_ptr<Bfxr> bfxr;
+    try {
+        bfxr = std::make_unique<Bfxr>(options);
+    } catch (const erhe::graphics::Device_refused&) {
+        return EXIT_FAILURE; // logged by the device
+    }
     return bfxr->run();
 }
 

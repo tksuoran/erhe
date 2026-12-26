@@ -12,6 +12,16 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::renderer`: the target `erhe::text_renderer` has `Text_renderer` without `erhe::scene`; `erhe::renderer` links it (`doc/erhe/renderer.md` "Dependencies").
 - `erhe::net`: `Port_mapping` is there on Android too, where it fails with the new `Port_mapping_failure::not_available` (`doc/erhe/net.md` "Port mapping").
+- `erhe::graphics`: `Device_refused`, with `get_reasons()`: the constructor of `Device` throws it when the Vulkan device can not be used.
+- `erhe::graphics`: the setting `Vulkan_config::max_api_version` (`1.1`, `1.2`, `1.3`) and the environment variables
+  `ERHE_VULKAN_MAX_API_VERSION` and `ERHE_VULKAN_DISABLE`.
+
+### Changed
+
+- `erhe::graphics`: `Device_info::vulkan_api_version` is the version in use, the lowest of the setting, the loader's and the
+  device's, and shaders are compiled to the SPIR-V version that belongs to it. A Vulkan device that can not be used ends the
+  constructor of `Device` with an exception and every reason in the log, in place of `abort()` at the first one.
+- `erhe::graphics`: a Vulkan device without `VK_KHR_push_descriptor` is refused.
 
 ## [0.1.0] - 2026-12-26
 

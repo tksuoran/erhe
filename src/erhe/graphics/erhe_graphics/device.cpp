@@ -49,6 +49,9 @@
 #include "erhe_graphics/texture.hpp"
 #include "erhe_profile/profile.hpp"
 
+#include <fmt/format.h>
+#include <fmt/ranges.h>
+
 #include <cstdlib>
 #include <filesystem>
 #include <string_view>
@@ -76,6 +79,17 @@ auto make_present_calibration_store(const Graphics_config& graphics_config) -> s
 }
 
 } // anonymous namespace
+
+Device_refused::Device_refused(std::vector<std::string> reasons)
+    : std::runtime_error{fmt::format("The graphics device cannot be used: {}", fmt::join(reasons, "; "))}
+    , m_reasons         {std::move(reasons)}
+{
+}
+
+auto Device_refused::get_reasons() const -> const std::vector<std::string>&
+{
+    return m_reasons;
+}
 
 #if defined(ERHE_SPIRV)
 Device::Glslang_process::Glslang_process()

@@ -24,6 +24,7 @@
 #include "erhe_window/window.hpp"
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 
 #include <cstring>
 #include <algorithm>
@@ -36,15 +37,39 @@
 
 namespace erhe::graphics {
 
-// The device can not be made: a headless device can be without a window
-[[noreturn]] void fail_start(const erhe::window::Context_window* const window, const std::string& reason)
+// ERHE_VULKAN_MAX_API_VERSION and ERHE_VULKAN_DISABLE (doc/erhe/vulkan_backend.md "Version and requirements")
+[[nodiscard]] auto read_vulkan_version_settings(const Graphics_config& graphics_config) -> Vulkan_version_settings
 {
-    log_context->critical("{}", reason);
-    if (window != nullptr) {
-        erhe::window::show_start_failure(window->get_window_configuration(), reason);
-    }
-    abort();
+    const char* const max_api_version = std::getenv("ERHE_VULKAN_MAX_API_VERSION");
+    const char* const disable_list    = std::getenv("ERHE_VULKAN_DISABLE");
+    const bool        is_overridden   = (max_api_version != nullptr) && (max_api_version[0] != '\0');
+    return parse_vulkan_version_settings(
+        Vulkan_version_setting_texts{
+            .max_api_version_source = is_overridden ? "ERHE_VULKAN_MAX_API_VERSION" : "The graphics setting vulkan.max_api_version",
+            .max_api_version        = is_overridden ? std::string_view{max_api_version} : std::string_view{graphics_config.vulkan.max_api_version},
+            .disable_list           = (disable_list != nullptr) ? std::string_view{disable_list} : std::string_view{}
+        }
+    );
 }
+
+// Below Vulkan 1.2 the backend's core names of promoted commands are the extension's commands.
+void use_extension_commands_as_core()
+{
+    vkCreateRenderPass2        = vkCreateRenderPass2KHR;
+    vkCmdBeginRenderPass2      = vkCmdBeginRenderPass2KHR;
+    vkCmdNextSubpass2          = vkCmdNextSubpass2KHR;
+    vkCmdEndRenderPass2        = vkCmdEndRenderPass2KHR;
+    vkWaitSemaphores           = vkWaitSemaphoresKHR;
+    vkSignalSemaphore          = vkSignalSemaphoreKHR;
+    vkGetSemaphoreCounterValue = vkGetSemaphoreCounterValueKHR;
+    vkResetQueryPool           = vkResetQueryPoolEXT;
+}
+
+#if defined(ERHE_OS_ANDROID)
+constexpr Vertex_feature_policy c_vertex_feature_policy = Vertex_feature_policy::warn;
+#else
+constexpr Vertex_feature_policy c_vertex_feature_policy = Vertex_feature_policy::require;
+#endif
 
 [[nodiscard]] auto get_vendor(const uint32_t vendor_id) -> Vendor
 {
@@ -224,6 +249,31 @@ private:
     std::vector<VkLayerSettingEXT> m_settings;
 };
 
+void Device_impl::refuse(std::unique_ptr<Surface_impl> surface_impl, std::vector<std::string> reasons)
+{
+    log_context->critical("The Vulkan device is refused, {} reason(s):", reasons.size());
+    for (const std::string& reason : reasons) {
+        log_context->critical("  - {}", reason);
+    }
+
+    if (m_context_window != nullptr) {
+        m_context_window->register_display_changed_callback({});
+    }
+    surface_impl.reset();
+    drain_completion_handlers(); // destroys the VkSurfaceKHR
+    if (m_vulkan_device != VK_NULL_HANDLE) {
+        vkDestroyDevice(m_vulkan_device, nullptr);
+        m_vulkan_device = VK_NULL_HANDLE;
+    }
+    destroy_instance();
+
+    Device_refused refused{std::move(reasons)};
+    if (m_context_window != nullptr) {
+        erhe::window::show_start_failure(m_context_window->get_window_configuration(), fmt::format("{}", fmt::join(refused.get_reasons(), "\n")));
+    }
+    throw refused;
+}
+
 Device_impl::Device_impl(
     Device&                         device,
     const Surface_create_info&      surface_create_info,
@@ -234,8 +284,16 @@ Device_impl::Device_impl(
     , m_device           {device}
     , m_graphics_config  {graphics_config}
     , m_shader_monitor   {device}
+    , m_version_settings {read_vulkan_version_settings(graphics_config)}
     , m_external_creators{vulkan_external_creators}
 {
+    if (!m_version_settings.errors.empty()) {
+        refuse({}, m_version_settings.errors);
+    }
+    if (!m_version_settings.disabled.is_empty()) {
+        log_context->warn("Turned off by ERHE_VULKAN_DISABLE: {}", to_string(m_version_settings.disabled));
+    }
+
     {
         // Disable nuisance implicit layers, but not when RenderDoc is attached
         // (RenderDoc uses an implicit layer for Vulkan capture)
@@ -339,7 +397,13 @@ Device_impl::Device_impl(
 
     result = volkInitialize();
     if (result != VK_SUCCESS) {
-        fail_start(m_context_window, fmt::format("volkInitialize() failed with {} {}", static_cast<int32_t>(result), c_str(result)));
+        refuse({}, { fmt::format("No Vulkan driver is installed: volkInitialize() failed with {} {}", static_cast<int32_t>(result), c_str(result)) });
+    }
+
+    m_loader_api_version = volkGetInstanceVersion();
+    const uint32_t instance_api_version = choose_vulkan_version(m_version_settings.max_api_version, m_loader_api_version, m_loader_api_version);
+    if (instance_api_version < vulkan_version_1_1) {
+        refuse({}, check_vulkan_requirements(Vulkan_device_support{ .api_version = instance_api_version }, m_version_settings.disabled, c_vertex_feature_policy).missing);
     }
 
     uint32_t instance_layer_count{0};
@@ -445,7 +509,7 @@ Device_impl::Device_impl(
         .applicationVersion = 0,
         .pEngineName        = "ERHE",
         .engineVersion      = 2025012,
-        .apiVersion         = VK_API_VERSION_1_3
+        .apiVersion         = instance_api_version
     };
 
     // Setup vulkan instance extensions
@@ -665,7 +729,7 @@ Device_impl::Device_impl(
         result = vkCreateInstance(&instance_create_info, nullptr, &m_vulkan_instance);
     }
     if (result != VK_SUCCESS) {
-        fail_start(m_context_window, fmt::format("vkCreateInstance() failed with {} {}", static_cast<int32_t>(result), c_str(result)));
+        refuse({}, { fmt::format("vkCreateInstance() failed with {} {}", static_cast<int32_t>(result), c_str(result)) });
     }
 
     volkLoadInstance(m_vulkan_instance);
@@ -725,7 +789,18 @@ Device_impl::Device_impl(
         } else {
             log_context->critical("choose_physical_device() failed: no suitable Vulkan physical device was found.");
         }
-        fail_start(m_context_window, "No graphics card with a suitable Vulkan driver was found.");
+        refuse(std::move(surface_impl), { "No graphics card with a suitable Vulkan driver was found." });
+    }
+    if (m_vulkan_api_version < vulkan_version_1_1) {
+        refuse(
+            std::move(surface_impl),
+            check_vulkan_requirements(Vulkan_device_support{ .api_version = m_vulkan_api_version }, m_version_settings.disabled, c_vertex_feature_policy).missing
+        );
+    }
+    const bool is_vulkan_1_2 = (m_vulkan_api_version >= vulkan_version_1_2);
+    const bool is_vulkan_1_3 = (m_vulkan_api_version >= vulkan_version_1_3);
+    if (!is_vulkan_1_2) {
+        use_extension_commands_as_core();
     }
 
     if (headless) {
@@ -758,12 +833,17 @@ Device_impl::Device_impl(
     };
     m_driver_properties = VkPhysicalDeviceDriverProperties{
         .sType              = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
-        .pNext              = &m_depth_stencil_resolve_properties,
+        .pNext              = nullptr,
         .driverID           = VK_DRIVER_ID_MAX_ENUM,
         .driverName         = {},
         .driverInfo         = {},
         .conformanceVersion = {},
     };
+    // Each query struct is chained when the version in use or an enabled extension has it.
+    void* properties_chain = nullptr;
+    if (is_vulkan_1_2 || m_device_extensions.m_VK_KHR_depth_stencil_resolve) {
+        properties_chain = &m_depth_stencil_resolve_properties;
+    }
     // When VK_KHR_portability_subset is supported we chain the properties
     // struct into the property2 query below. When it is NOT supported we
     // leave m_portability_subset_properties at "no constraints" defaults
@@ -774,8 +854,8 @@ Device_impl::Device_impl(
         .minVertexInputBindingStrideAlignment = 1u
     };
     if (m_device_extensions.m_VK_KHR_portability_subset) {
-        m_portability_subset_properties.pNext = m_driver_properties.pNext;
-        m_driver_properties.pNext             = &m_portability_subset_properties;
+        m_portability_subset_properties.pNext = properties_chain;
+        properties_chain                      = &m_portability_subset_properties;
     }
     // Acceleration structure limits (scratch buffer offset alignment, max
     // instance/primitive counts). Chained only when the extension is present;
@@ -793,8 +873,12 @@ Device_impl::Device_impl(
         .minAccelerationStructureScratchOffsetAlignment             = 256u
     };
     if (m_device_extensions.m_VK_KHR_acceleration_structure) {
-        m_acceleration_structure_properties.pNext = m_driver_properties.pNext;
-        m_driver_properties.pNext                 = &m_acceleration_structure_properties;
+        m_acceleration_structure_properties.pNext = properties_chain;
+        properties_chain                          = &m_acceleration_structure_properties;
+    }
+    if (is_vulkan_1_2 || m_device_extensions.m_VK_KHR_driver_properties) {
+        m_driver_properties.pNext = properties_chain;
+        properties_chain          = &m_driver_properties;
     }
     // VkPhysicalDeviceMultiviewProperties is core in Vulkan 1.1; chain
     // unconditionally on a 1.1+ device. Kept local: spliced into the local
@@ -802,21 +886,28 @@ Device_impl::Device_impl(
     // member, so its address does not outlive this function scope.
     // The descriptor limits that bound the texture heap layout (set 1); read
     // where that layout is sized below. Maintenance3 is core in Vulkan 1.1,
-    // descriptor indexing in 1.2 (and required by the texture heap).
+    // descriptor indexing in 1.2 (and used from that version on).
     VkPhysicalDeviceMaintenance3Properties query_maintenance3_properties{};
     query_maintenance3_properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_3_PROPERTIES;
-    query_maintenance3_properties.pNext = &m_driver_properties;
+    query_maintenance3_properties.pNext = properties_chain;
+    properties_chain                    = &query_maintenance3_properties;
     VkPhysicalDeviceDescriptorIndexingProperties query_descriptor_indexing_properties{};
     query_descriptor_indexing_properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_PROPERTIES;
-    query_descriptor_indexing_properties.pNext = &query_maintenance3_properties;
+    if (is_vulkan_1_2) {
+        query_descriptor_indexing_properties.pNext = properties_chain;
+        properties_chain                           = &query_descriptor_indexing_properties;
+    }
     // VK_KHR_shader_float_controls, core in Vulkan 1.2 (as descriptor
     // indexing above): the fp16 denormal and rounding behaviour.
     VkPhysicalDeviceFloatControlsProperties query_float_controls_properties{};
     query_float_controls_properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES;
-    query_float_controls_properties.pNext = &query_descriptor_indexing_properties;
+    if (is_vulkan_1_2 || m_device_extensions.m_VK_KHR_shader_float_controls) {
+        query_float_controls_properties.pNext = properties_chain;
+        properties_chain                      = &query_float_controls_properties;
+    }
     VkPhysicalDeviceMultiviewProperties query_multiview_properties{
         .sType                     = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTIVIEW_PROPERTIES,
-        .pNext                     = &query_float_controls_properties,
+        .pNext                     = properties_chain,
         .maxMultiviewViewCount     = 0,
         .maxMultiviewInstanceIndex = 0,
     };
@@ -875,7 +966,7 @@ Device_impl::Device_impl(
         .pNext             = nullptr,
         .timelineSemaphore = VK_FALSE
     };
-    {
+    if (is_vulkan_1_2 || m_device_extensions.m_VK_KHR_timeline_semaphore) {
         query_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&query_timeline_semaphore_features);
         query_features_chain_last        = query_features_chain_last->pNext;
     }
@@ -997,7 +1088,7 @@ Device_impl::Device_impl(
         .pNext          = nullptr,
         .hostQueryReset = VK_FALSE
     };
-    {
+    if (is_vulkan_1_2 || m_device_extensions.m_VK_EXT_host_query_reset) {
         query_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&query_host_query_reset_features);
         query_features_chain_last        = query_features_chain_last->pNext;
     }
@@ -1043,7 +1134,7 @@ Device_impl::Device_impl(
         .descriptorBindingVariableDescriptorCount           = VK_FALSE,
         .runtimeDescriptorArray                             = VK_FALSE,
     };
-    {
+    if (is_vulkan_1_2) {
         query_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&query_descriptor_indexing_features);
         query_features_chain_last        = query_features_chain_last->pNext;
     }
@@ -1064,8 +1155,17 @@ Device_impl::Device_impl(
         .samplerYcbcrConversion             = VK_FALSE,
         .shaderDrawParameters               = VK_FALSE,
     };
-    {
+    // VkPhysicalDeviceVulkan11Features is new in Vulkan 1.2; 1.1 has one struct per feature.
+    VkPhysicalDeviceShaderDrawParametersFeatures query_shader_draw_parameters_features{
+        .sType                = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES,
+        .pNext                = nullptr,
+        .shaderDrawParameters = VK_FALSE,
+    };
+    if (is_vulkan_1_2) {
         query_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&query_vulkan_11_features);
+        query_features_chain_last        = query_features_chain_last->pNext;
+    } else {
+        query_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&query_shader_draw_parameters_features);
         query_features_chain_last        = query_features_chain_last->pNext;
     }
 
@@ -1088,21 +1188,21 @@ Device_impl::Device_impl(
         .shaderIntegerDotProduct                            = VK_FALSE,
         .maintenance4                                       = VK_FALSE,
     };
-    {
+    if (is_vulkan_1_3) {
         query_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&query_vulkan_13_features);
         query_features_chain_last        = query_features_chain_last->pNext;
     }
 
     // Promoted to core in Vulkan 1.2; the extension struct is still a
     // valid alias of VkPhysicalDeviceVulkan12Features::shaderFloat16 /
-    // shaderInt8 on 1.2+ devices, so we can chain it unconditionally.
+    // shaderInt8 on 1.2+ devices.
     VkPhysicalDeviceShaderFloat16Int8Features query_shader_float16_int8_features{
         .sType         = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES,
         .pNext         = nullptr,
         .shaderFloat16 = VK_FALSE,
         .shaderInt8    = VK_FALSE,
     };
-    {
+    if (is_vulkan_1_2 || m_device_extensions.m_VK_KHR_shader_float16_int8) {
         query_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&query_shader_float16_int8_features);
         query_features_chain_last        = query_features_chain_last->pNext;
     }
@@ -1230,6 +1330,33 @@ Device_impl::Device_impl(
     }
 
     vkGetPhysicalDeviceFeatures2(m_vulkan_physical_device, &query_device_features);
+    if (!is_vulkan_1_2) {
+        query_vulkan_11_features.shaderDrawParameters = query_shader_draw_parameters_features.shaderDrawParameters;
+    }
+
+    // A disabled feature reads as one the device lacks from here on; the two disabled extensions are not enabled at all.
+    {
+        const Vulkan_optional_feature_set& disabled = m_version_settings.disabled;
+        if (disabled.contains(Vulkan_optional_feature::synchronization2)) {
+            query_vulkan_13_features.synchronization2 = VK_FALSE;
+        }
+        if (disabled.contains(Vulkan_optional_feature::descriptor_indexing)) {
+            query_descriptor_indexing_features       = VkPhysicalDeviceDescriptorIndexingFeatures{};
+            query_descriptor_indexing_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
+        }
+        if (disabled.contains(Vulkan_optional_feature::shader_clip_distance)) {
+            query_device_features.features.shaderClipDistance = VK_FALSE;
+        }
+        if (disabled.contains(Vulkan_optional_feature::multi_draw_indirect)) {
+            query_device_features.features.multiDrawIndirect = VK_FALSE;
+        }
+        if (disabled.contains(Vulkan_optional_feature::vertex_pipeline_stores_and_atomics)) {
+            query_device_features.features.vertexPipelineStoresAndAtomics = VK_FALSE;
+        }
+        if (disabled.contains(Vulkan_optional_feature::host_query_reset)) {
+            query_host_query_reset_features.hostQueryReset = VK_FALSE;
+        }
+    }
 
     // Frame pacing capability tier resolution
     // (doc/frame_pacing/capability_tiers.md section 2). Feature-confirmed:
@@ -1422,28 +1549,28 @@ Device_impl::Device_impl(
 
     // Validate required features
     const VkPhysicalDeviceFeatures& qf = query_device_features.features;
-#if defined(ERHE_OS_ANDROID)
-    // Mobile Vulkan drivers (e.g. Mali-G715) commonly lack
-    // shaderClipDistance and vertexPipelineStoresAndAtomics. Phase 2 of the
-    // Android port keeps these soft so device init completes; downstream
-    // pipelines that depend on them (the ImGui vertex shader uses
-    // gl_ClipDistance) will need their own fallback path.
-    if (qf.shaderClipDistance == VK_FALSE) {
-        log_startup->warn("Vulkan feature shaderClipDistance is not supported - ImGui clipping will be disabled");
-    }
-    if (qf.vertexPipelineStoresAndAtomics == VK_FALSE) {
-        log_startup->warn("Vulkan feature vertexPipelineStoresAndAtomics is not supported");
-    }
-#else
-    if (qf.shaderClipDistance == VK_FALSE) {
-        fail_start(m_context_window, "Required Vulkan feature shaderClipDistance is not supported");
-    }
-    if (qf.vertexPipelineStoresAndAtomics == VK_FALSE) {
-        fail_start(m_context_window, "Required Vulkan feature vertexPipelineStoresAndAtomics is not supported");
-    }
-#endif
-    if (query_vulkan_13_features.synchronization2 == VK_FALSE) {
-        fail_start(m_context_window, "Required Vulkan 1.3 feature synchronization2 is not supported");
+    {
+        const VkPhysicalDeviceDescriptorIndexingFeatures& di = query_descriptor_indexing_features;
+        const Vulkan_device_support support{
+            .api_version                                 = m_vulkan_api_version,
+            .timeline_semaphore                          = (query_timeline_semaphore_features.timelineSemaphore == VK_TRUE),
+            .create_renderpass2                          = is_vulkan_1_2 || m_device_extensions.m_VK_KHR_create_renderpass2,
+            .shader_sampled_image_array_dynamic_indexing = (qf.shaderSampledImageArrayDynamicIndexing == VK_TRUE),
+            .synchronization2                            = (query_vulkan_13_features.synchronization2 == VK_TRUE),
+            .runtime_descriptor_array                    = (di.runtimeDescriptorArray == VK_TRUE),
+            .descriptor_binding_partially_bound          = (di.descriptorBindingPartiallyBound == VK_TRUE),
+            .descriptor_binding_variable_count           = (di.descriptorBindingVariableDescriptorCount == VK_TRUE),
+            .push_descriptor                             = m_device_extensions.m_VK_KHR_push_descriptor,
+            .shader_clip_distance                        = (qf.shaderClipDistance == VK_TRUE),
+            .vertex_pipeline_stores_and_atomics          = (qf.vertexPipelineStoresAndAtomics == VK_TRUE)
+        };
+        const Vulkan_requirements_result requirements = check_vulkan_requirements(support, m_version_settings.disabled, c_vertex_feature_policy);
+        for (const std::string& warning : requirements.warnings) {
+            log_startup->warn("Vulkan: {}", warning);
+        }
+        if (!requirements.missing.empty()) {
+            refuse(std::move(surface_impl), requirements.missing);
+        }
     }
 
     // Log optional feature availability
@@ -1717,19 +1844,8 @@ Device_impl::Device_impl(
         .descriptorBindingVariableDescriptorCount           = query_descriptor_indexing_features.descriptorBindingVariableDescriptorCount,
         .runtimeDescriptorArray                             = query_descriptor_indexing_features.runtimeDescriptorArray,
     };
-    {
-        // Validate required descriptor indexing features for texture heap
+    if (is_vulkan_1_2) {
         const VkPhysicalDeviceDescriptorIndexingFeatures& di = query_descriptor_indexing_features;
-        if (di.runtimeDescriptorArray == VK_FALSE) {
-            fail_start(m_context_window, "Required Vulkan feature runtimeDescriptorArray is not supported");
-        }
-        if (di.descriptorBindingPartiallyBound == VK_FALSE) {
-            fail_start(m_context_window, "Required Vulkan feature descriptorBindingPartiallyBound is not supported");
-        }
-        if (di.descriptorBindingVariableDescriptorCount == VK_FALSE) {
-            fail_start(m_context_window, "Required Vulkan feature descriptorBindingVariableDescriptorCount is not supported");
-        }
-
         set_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&set_descriptor_indexing_features);
         set_features_chain_last        = set_features_chain_last->pNext ;
         log_startup->info("  runtimeDescriptorArray                       = {}", di.runtimeDescriptorArray == VK_TRUE);
@@ -1762,9 +1878,24 @@ Device_impl::Device_impl(
         .samplerYcbcrConversion             = VK_FALSE,
         .shaderDrawParameters               = query_vulkan_11_features.shaderDrawParameters,
     };
+    VkPhysicalDevice16BitStorageFeatures         set_16bit_storage_features         = query_16bit_storage_features;
+    VkPhysicalDeviceMultiviewFeatures            set_multiview_features             = query_multiview_features;
+    VkPhysicalDeviceShaderDrawParametersFeatures set_shader_draw_parameters_features = query_shader_draw_parameters_features;
+    set_16bit_storage_features         .pNext = nullptr;
+    set_multiview_features             .pNext = nullptr;
+    set_shader_draw_parameters_features.pNext = nullptr;
     {
-        set_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&set_vulkan_11_features);
-        set_features_chain_last        = set_features_chain_last->pNext;
+        if (is_vulkan_1_2) {
+            set_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&set_vulkan_11_features);
+            set_features_chain_last        = set_features_chain_last->pNext;
+        } else {
+            set_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&set_16bit_storage_features);
+            set_features_chain_last        = set_features_chain_last->pNext;
+            set_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&set_multiview_features);
+            set_features_chain_last        = set_features_chain_last->pNext;
+            set_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&set_shader_draw_parameters_features);
+            set_features_chain_last        = set_features_chain_last->pNext;
+        }
         if (set_vulkan_11_features.storageBuffer16BitAccess           == VK_TRUE) log_debug->debug("Enabled feature storageBuffer16BitAccess");
         if (set_vulkan_11_features.uniformAndStorageBuffer16BitAccess == VK_TRUE) log_debug->debug("Enabled feature uniformAndStorageBuffer16BitAccess");
         if (set_vulkan_11_features.storagePushConstant16              == VK_TRUE) log_debug->debug("Enabled feature storagePushConstant16");
@@ -1804,7 +1935,7 @@ Device_impl::Device_impl(
         .shaderIntegerDotProduct                            = VK_FALSE,
         .maintenance4                                       = VK_FALSE,
     };
-    {
+    if (is_vulkan_1_3) {
         set_features_chain_last->pNext = reinterpret_cast<VkBaseOutStructure*>(&set_vulkan_13_features);
         set_features_chain_last        = set_features_chain_last->pNext;
         if (set_vulkan_13_features.synchronization2 == VK_TRUE) {
@@ -1948,11 +2079,11 @@ Device_impl::Device_impl(
         result = vkCreateDevice(m_vulkan_physical_device, &device_create_info, nullptr, &m_vulkan_device);
     }
     if (result != VK_SUCCESS) {
-        fail_start(m_context_window, fmt::format("vkCreateDevice() failed with {} {}", static_cast<int32_t>(result), c_str(result)));
+        refuse(std::move(surface_impl), { fmt::format("vkCreateDevice() failed with {} {}", static_cast<int32_t>(result), c_str(result)) });
     }
 
     if (surface_impl && !surface_impl->use_physical_device(m_vulkan_physical_device)) {
-        fail_start(m_context_window, "Vulkan surface is not suitable");
+        refuse(std::move(surface_impl), { "Vulkan surface is not suitable" });
     }
     m_surface = std::make_unique<Surface>(std::move(surface_impl));
 
@@ -1980,7 +2111,7 @@ Device_impl::Device_impl(
         .pHeapSizeLimit                 = nullptr,
         .pVulkanFunctions               = nullptr,
         .instance                       = m_vulkan_instance,
-        .vulkanApiVersion               = application_info.apiVersion,
+        .vulkanApiVersion               = m_vulkan_api_version,
 #if VMA_EXTERNAL_MEMORY
         .pTypeExternalMemoryHandleTypes = nullptr
 #endif
@@ -2150,7 +2281,7 @@ Device_impl::Device_impl(
 
     m_info.vendor                  = get_vendor(properties.vendorID);
     m_info.glsl_version            = 460;
-    m_info.vulkan_api_version      = application_info.apiVersion;
+    m_info.vulkan_api_version      = m_vulkan_api_version;
     m_info.vulkan_driver_id        = static_cast<uint32_t>(m_driver_properties.driverID);
     {
         // driverName / driverInfo are fixed-size null-terminated char arrays;
@@ -2169,9 +2300,9 @@ Device_impl::Device_impl(
         }
         m_info.api_info = fmt::format(
             "Vulkan {}.{}.{}{}",
-            VK_API_VERSION_MAJOR(application_info.apiVersion),
-            VK_API_VERSION_MINOR(application_info.apiVersion),
-            VK_API_VERSION_PATCH(application_info.apiVersion),
+            VK_API_VERSION_MAJOR(m_vulkan_api_version),
+            VK_API_VERSION_MINOR(m_vulkan_api_version),
+            VK_API_VERSION_PATCH(m_vulkan_api_version),
             driver_suffix
         );
     }

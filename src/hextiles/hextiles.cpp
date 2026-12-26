@@ -777,7 +777,13 @@ auto run_hextiles(const Run_options& given_options) -> int
         return EXIT_FAILURE;
     }
 
-    std::unique_ptr<Hextiles> hextiles = std::make_unique<Hextiles>(options, tiles.value());
+    std::unique_ptr<Hextiles> hextiles;
+    try {
+        hextiles = std::make_unique<Hextiles>(options, tiles.value());
+    } catch (const erhe::graphics::Device_refused& e) {
+        log_startup->error("{}", e.what());
+        return EXIT_FAILURE;
+    }
     return hextiles->run();
 }
 

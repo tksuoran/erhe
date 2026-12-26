@@ -6,6 +6,7 @@
 #include "erhe_graphics/enums.hpp"
 #include "erhe_graphics/ring_buffer_pool.hpp"
 #include "erhe_graphics/shader_monitor.hpp"
+#include "erhe_graphics/vulkan/vulkan_device_requirements.hpp"
 #include "erhe_graphics/vulkan/vulkan_pipeline_cache_file.hpp"
 #include "erhe_graphics/vulkan/vulkan_pipeline_cache_writer.hpp"
 #include "erhe_dataformat/dataformat.hpp"
@@ -98,6 +99,15 @@ public:
     bool m_VK_EXT_hdr_metadata                  {false};
     bool m_VK_KHR_device_fault                  {false};
     bool m_VK_EXT_device_fault                  {false};
+
+    // Enabled below Vulkan 1.2 only, whose core has them
+    bool m_VK_KHR_timeline_semaphore            {false};
+    bool m_VK_KHR_create_renderpass2            {false};
+    bool m_VK_KHR_depth_stencil_resolve         {false};
+    bool m_VK_KHR_driver_properties             {false};
+    bool m_VK_KHR_shader_float_controls         {false};
+    bool m_VK_KHR_shader_float16_int8           {false};
+    bool m_VK_EXT_host_query_reset              {false};
 };
 class Capabilities
 {
@@ -692,10 +702,12 @@ private:
         blocked_by_capture_layer
     };
     [[nodiscard]] static auto get_physical_device_score(
-        VkPhysicalDevice   vulkan_physical_device,
-        Surface_impl*      surface_impl,
-        bool               disable_ray_tracing,
-        Present_timing_use present_timing_use
+        VkPhysicalDevice               vulkan_physical_device,
+        Surface_impl*                  surface_impl,
+        bool                           disable_ray_tracing,
+        Present_timing_use             present_timing_use,
+        const Vulkan_version_settings& version_settings,
+        uint32_t                       loader_api_version
     ) -> float;
     [[nodiscard]] static auto query_device_queue_family_indices(
         VkPhysicalDevice vulkan_physical_device,
@@ -704,14 +716,20 @@ private:
         uint32_t*        present_queue_family_index
     ) -> bool;
     static auto query_device_extensions(
-        VkPhysicalDevice          vulkan_physical_device,
-        Device_extensions&        device_extensions_out,
-        std::vector<const char*>* device_extensions_c_str,
-        bool                      headless,
-        bool                      disable_ray_tracing,
-        Present_timing_use        present_timing_use
+        VkPhysicalDevice                   vulkan_physical_device,
+        Device_extensions&                 device_extensions_out,
+        std::vector<const char*>*          device_extensions_c_str,
+        bool                               headless,
+        bool                               disable_ray_tracing,
+        Present_timing_use                 present_timing_use,
+        uint32_t                           vulkan_api_version,
+        const Vulkan_optional_feature_set& disabled_features
     ) -> float;
     [[nodiscard]] auto choose_physical_device(Surface_impl* surface_impl, std::vector<const char*>& device_extensions_c_str) -> bool;
+
+    // Ends the constructor: logs the reasons, releases what it made and throws Device_refused.
+    [[noreturn]] void refuse(std::unique_ptr<Surface_impl> surface_impl, std::vector<std::string> reasons);
+    void destroy_instance();
 
     // Retires one completed frame: the ring buffer ranges, then the
     // completion handlers of that frame (taken out of the list under
@@ -745,6 +763,9 @@ private:
     // and fence of every command buffer come from it on both roles.
     std::unique_ptr<Device_sync_pool>          m_sync_pool;
 
+    Vulkan_version_settings  m_version_settings;
+    uint32_t                 m_loader_api_version         {vulkan_version_1_0};
+    uint32_t                 m_vulkan_api_version         {vulkan_version_1_0}; // in use; set by choose_physical_device()
     VkInstance               m_vulkan_instance            {VK_NULL_HANDLE};
     VkPhysicalDevice         m_vulkan_physical_device     {VK_NULL_HANDLE};
     VkDevice                 m_vulkan_device              {VK_NULL_HANDLE};

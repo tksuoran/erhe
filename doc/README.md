@@ -636,7 +636,7 @@ flowchart TD
 - [plans/uv_editor.md](plans/uv_editor.md) (proposed): UV editor modeled on Blender's
 - [plans/virtualcity_vanishing_meshes.md](plans/virtualcity_vanishing_meshes.md) (proposed): Open defect: overlapping meshes vanish on first hover
 - [plans/vulkan_backend.md](plans/vulkan_backend.md) (proposed): Vulkan backend: known issues
-- [plans/vulkan_texture_heap_sampler_array.md](plans/vulkan_texture_heap_sampler_array.md) (proposed): Vulkan texture heap without descriptor indexing and the other Bifrost (Mali-G52) driver gaps
+- [plans/vulkan_texture_heap_sampler_array.md](plans/vulkan_texture_heap_sampler_array.md) (in progress): Vulkan texture heap without descriptor indexing and the other Bifrost (Mali-G52) driver gaps
 - [plans/wasm_webgpu_port.md](plans/wasm_webgpu_port.md) (proposed): WebAssembly + WebGPU port of the editor
 - [plans/weight_paint.md](plans/weight_paint.md) (proposed): Weight painting: outstanding work
 - [plans/xr.md](plans/xr.md) (proposed): XR: outstanding work
@@ -665,4 +665,5 @@ flowchart TD
 - [reference/render_thread_audit_2026_10_09.md](reference/render_thread_audit_2026_10_09.md): Render phase audit at commit c06738609 (2026-10-09): what R read and wrote outside its own state before the ImGui overlap and frame pipelining; every site since resolved
 - [reference/render_thread_measurements_2026_10.md](reference/render_thread_measurements_2026_10.md): Render thread frame-time measurements (2026-10): display-paced, unpaced serial and pipelined runs on an Intel iGPU, an NVIDIA dGPU and an Apple M4 Pro (Metal, MoltenVK, KosmicKrisp; CPU-bound Debug runs confirming R3), Tracy phase picture
 - [reference/shadow_robustness_review_2026_09_29.md](reference/shadow_robustness_review_2026_09_29.md): Shadow robustness series change summary, correctness analysis, potential issues and improvements (2026-09-29)
+- [reference/tb328xu_vulkan.md](reference/tb328xu_vulkan.md): Vulkan 1.1 report and layer profile of the Lenovo TB328XU tablet (Mali-G52), the reference device of hextiles on Android
 - [reference/worker_executors_bench.md](reference/worker_executors_bench.md): Kit thumbnail burst frame times on the main thread (2026-11-20), the baseline of the worker executors plan: rest, burst and after-burst tick medians, 99th percentiles and maxima, burst duration and startup time

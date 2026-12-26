@@ -79,16 +79,19 @@ and an optional `Vulkan_external_creators` (the OpenXR hook, see
 [OpenXR and multiview](#openxr-and-multiview)). Initialization
 (`vulkan_device_init.cpp`) proceeds:
 
-1. `volkInitialize()`, then instance layer + extension enumeration.
-2. `vkCreateInstance` with `apiVersion = VK_API_VERSION_1_3`. The validation
+1. The version settings are read ("Version and requirements" below), then
+   `volkInitialize()` and instance layer + extension enumeration.
+2. `vkCreateInstance` with the lower of the maximum setting and the loader's
+   version as `apiVersion`. The validation
    layer is enabled only when `Graphics_config::vulkan.vulkan_validation_layers`
    is set and RenderDoc capture is not active.
 3. Physical-device selection (`choose_physical_device`), scored by type and
-   queue-family suitability.
+   queue-family suitability; the version in use follows from the device.
 4. Property + feature queries via `vkGetPhysicalDeviceProperties2` /
    `vkGetPhysicalDeviceFeatures2` (driver properties, depth/stencil resolve
    properties, multiview properties, portability subset, descriptor indexing
-   properties, maintenance3 properties, 16-bit storage, float16/int8, timeline semaphore, Vulkan 1.1 / 1.3 features).
+   properties, maintenance3 properties, 16-bit storage, float16/int8, timeline semaphore, Vulkan 1.1 / 1.3 features),
+   then the requirement check, which can refuse the device.
 5. `vkCreateDevice` with a single graphics queue (plus a present queue when a
    surface exists).
 6. VMA allocator creation (`vmaImportVulkanFunctionsFromVolk`).
@@ -97,19 +100,71 @@ and an optional `Vulkan_external_creators` (the OpenXR hook, see
    file, "Pipeline cache persistence" below), descriptor set layouts, and
    the GPU timer query pool.
 
+### Version and requirements
+
+The version in use (`Device_info::vulkan_api_version`) is the lowest of three:
+the setting `vulkan.max_api_version` (`1.1`, `1.2` or `1.3`, the default), the
+loader's version and the device's. The setting is new in version 3 of the
+`vulkan` section, so a file that has it also has `"_version": 3` there. The log has all of them: "Vulkan version in
+use = 1.3 (maximum setting 1.3, loader 1.4, device 1.4)". It decides:
+
+- **The structs that are chained.** Vulkan 1.3 has its feature struct, 1.2 the
+  one of 1.1 and descriptor indexing. On 1.1 the 16-bit storage, multiview and
+  draw parameter features have a struct each, and what 1.2 made core comes from
+  extensions that are enabled when the device has them:
+  `VK_KHR_timeline_semaphore`, `VK_KHR_create_renderpass2`,
+  `VK_KHR_depth_stencil_resolve`, `VK_KHR_driver_properties`,
+  `VK_KHR_shader_float_controls`, `VK_KHR_shader_float16_int8` and
+  `VK_EXT_host_query_reset`. The core names of their commands are then set to
+  the extension's (`use_extension_commands_as_core()`), so the backend calls
+  `vkCreateRenderPass2` and `vkWaitSemaphores` on every version.
+- **The optional features.** `synchronization2` is used from Vulkan 1.3 on, and
+  descriptor indexing and ray queries from 1.2 on. A device of a lower version
+  that has them as an extension is treated as one without them, so each version
+  has one path.
+- **The SPIR-V target** ("Shaders" below).
+
+Two environment variables make a new driver behave like an old one:
+
+| Variable | Value |
+|---|---|
+| `ERHE_VULKAN_MAX_API_VERSION` | replaces the setting `vulkan.max_api_version` |
+| `ERHE_VULKAN_DISABLE` | a comma separated list of features that then read as missing: `synchronization2`, `descriptorIndexing`, `pushDescriptor`, `shaderClipDistance`, `multiDrawIndirect`, `vertexPipelineStoresAndAtomics`, `hostQueryReset`, `calibratedTimestamps`; the name of the extension works too where it is one (`VK_KHR_synchronization2`). `floor` is all of them |
+
+A value that neither variable has is an error that ends the start: a typing
+mistake would otherwise test the normal path.
+
+`vulkan_device_requirements.cpp` holds the choice of the version, the names and
+the table of requirements, without a device, so `erhe_graphics_tests` covers
+them. `check_vulkan_requirements()` returns every missing requirement, each with
+its cause: the device lacks it, the version in use is too low, or
+`ERHE_VULKAN_DISABLE` turned it off. When there is one, `Device_impl::refuse()`
+logs the list, destroys what the constructor made (surface, debug messenger,
+instance) and throws `Device_refused` (`doc/erhe/graphics.md` "Device refusal").
+A missing driver, a failed `vkCreateInstance` or `vkCreateDevice` and a surface
+without a present queue take the same way.
+
+[doc/reference/tb328xu_vulkan.md](../reference/tb328xu_vulkan.md) has the report
+and the profile of a Vulkan 1.1 tablet.
+
 ### Required features
 
-Device init (`vulkan_device_init.cpp`) aborts when one of these is missing.
-These are the only Vulkan device features `erhe_graphics` hard-depends on.
+A device without one of these is refused. A fallback for a feature removes its
+row here and in `c_requirements` (`vulkan_device_requirements.cpp`).
 
 | Feature | Where it is used |
 |---------|------------------|
+| Vulkan 1.1 | The feature and property queries (`vkGetPhysicalDeviceFeatures2`) |
+| `timelineSemaphore` | Frame-end timeline semaphore + `vkWaitSemaphores` frame pacing |
+| `VK_KHR_create_renderpass2` (core in 1.2) | Every render pass |
+| `shaderSampledImageArrayDynamicIndexing` | The texture heap is indexed by a record field |
+| `VK_KHR_push_descriptor` | `set_sampled_image()`, and more than one buffer per draw |
 | `synchronization2` (Vulkan 1.3) | The sync2 barrier API (`VkMemoryBarrier2` / `vkCmdPipelineBarrier2`) used throughout render passes, uploads, and blits |
 | `runtimeDescriptorArray` | Texture-heap descriptor-indexing array (`erhe_texture_heap[]`) |
 | `descriptorBindingPartiallyBound` | Texture-heap descriptor set layout |
 | `descriptorBindingVariableDescriptorCount` | Texture-heap descriptor set allocation |
-| `shaderClipDistance` | Required on desktop; soft-warn on Android (the init log notes ImGui clipping is affected) |
-| `vertexPipelineStoresAndAtomics` | Required on desktop; soft-warn on Android |
+| `shaderClipDistance` | ImGui's clipping. Required on desktop; a warning on Android (`Vertex_feature_policy`), where ImGui then does not clip |
+| `vertexPipelineStoresAndAtomics` | Storage blocks in vertex shaders. Required on desktop; a warning on Android |
 
 ### Optional features the backend uses
 
@@ -118,7 +173,6 @@ concrete `erhe_graphics` code path.
 
 | Feature | Where it is used |
 |---------|------------------|
-| `timelineSemaphore` | Frame-end timeline semaphore + `vkWaitSemaphores` frame pacing (core since Vulkan 1.2, so effectively always present) |
 | `multiDrawIndirect` + `shaderDrawParameters` | Selects native `vkCmdDrawIndexedIndirect` (drawcount > 1, `gl_DrawID`) vs. the per-draw push-constant emulation; emulation is forced on MoltenVK |
 | `samplerAnisotropy` | `VkSampler` `anisotropyEnable` when `Sampler_create_info::max_anisotropy > 1` (`vulkan_sampler.cpp`) |
 | `depthClamp` | Pipeline `depthClampEnable` from `Rasterization_state::depth_clamp_enable` |
@@ -145,8 +199,8 @@ evidence of use:
   renders exclusively through `VkRenderPass` / `vkCmdBeginRenderPass2` and never
   calls `vkCmdBeginRendering`.
 
-The Vulkan 1.1 features struct subsumes the granular 16-bit-storage and multiview
-structs, so only the 1.1 struct is chained at device creation (per
+The Vulkan 1.1 features struct (new in Vulkan 1.2) subsumes the granular 16-bit-storage and multiview
+structs, so from 1.2 on only that struct is chained at device creation (per
 `VUID-VkDeviceCreateInfo-pNext-02829`).
 
 Note: device init currently enables most features by copying the value the
@@ -600,8 +654,11 @@ Metal backends). Compiled binaries are cached on disk under
 the final GLSL source (after preamble injection and define expansion) and a
 hash of every glslang setting that changes the output for the same source:
 the `SpvOptions`, the parse and link message masks, the client / target
-environment and the linked glslang version. `glsl_to_spirv.cpp` keeps those
-settings at file scope and computes the hash once per process, so a settings
+environment and the linked glslang version. The client and target environment
+follow the Vulkan version in use (`spirv_target.cpp`): SPIR-V 1.6 on 1.3, 1.5 on
+1.2 and 1.3 on 1.1; the optimizer and the validator take theirs from the version
+in the module's header. `glsl_to_spirv.cpp` keeps the other
+settings at file scope and computes the hashes once per process, so a settings
 change or a glslang bump changes the key by itself; nothing is bumped by
 hand. `Spirv_cache::put` writes a temporary file and renames it over the
 entry, so a crash mid-write never leaves a partial `.spv` in the directory;
