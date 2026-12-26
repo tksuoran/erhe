@@ -3660,7 +3660,7 @@ def check_background_game(player):
     player.play(tap({"x": beside[0], "y": beside[1]}))
     for turn in range(10):
         before = player.view
-        view = player.play(tap("End Turn", window="Panel"))
+        view = player.play(tap("End Turn", window="Bar"))
         question = [tap("End Anyway")] if any(item["label"] == "End Anyway" for item in view["item_rects"]) else []
         player.play(*question, {"background": True}, {"wait": {"own_turn": True, "min_turn": before["turn"] + 1}})
         drawn = player.view["frames"]["drawn"]
