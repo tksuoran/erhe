@@ -38,6 +38,8 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   between the two groups than inside them. Skip stands between Previous and Next, and
   these two get smaller. This replaces the commands row of "Third round" and the Skip in
   the center of O5.
+- U8 (user, 2026-12-26): End Turn stands in the top bar, at its right end, and the panel
+  gets its height.
 
 ## Floor
 
@@ -456,8 +458,8 @@ other commands below those. The panel is 920,0 360 x 800 with the tabs of F:
 - 435 - 653: direction buttons, center 1100,544, each 82 x 70, 74 dp from center to center.
 - 662 - 720: Sentry, Go To, Load, More, 83 x 58 each.
 - 732 - 792: End Turn, 344 x 60.
-- Changed by U7: Previous, Skip and Next share one lower row, and the commands stand
-  around the direction buttons, all in sight.
+- Changed by U7 and U8: Previous, Skip and Next share one lower row, the commands stand
+  around the direction buttons, all in sight, and End Turn is in the top bar.
 - City tab: the city and its product above, Previous and Next at the same place, the
   products below them three in a row (109 x 88), scrolling. Reports tab: the list down to
   End Turn.
