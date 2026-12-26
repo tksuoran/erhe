@@ -501,7 +501,7 @@ A unit that is done leaves its table. Done: P1, P2, P3 (`doc/android.md` "The ap
 (`doc/erhe/vulkan_backend.md` "Version and requirements", "Texture heap", "Without
 synchronization2", "Without push descriptors", `doc/erhe/imgui.md` "Clipping",
 `doc/erhe/graphics.md` "Storage blocks in vertex shaders"), T1 - T5
-(`doc/erhe/window.md` "Fingers", "Gestures", `doc/erhe/imgui.md` "Fingers", `doc/hextiles.md` for `--touch` and `--tablet` and "The map under fingers", "Touch style", "Icons of the map").
+(`doc/erhe/window.md` "Fingers", "Gestures", `doc/erhe/imgui.md` "Fingers", `doc/hextiles.md` for `--touch` and `--tablet` and "The map under fingers", "Touch style", "Icons of the map"), U1 (`doc/hextiles.md` "Touch interface").
 
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
 them out of the build would need `Map_editor` split first, since `Host_window` takes the
@@ -541,12 +541,11 @@ Lane U: interface (after D1; the list is cut again by the chosen alternative)
 
 | Unit | Work | Check | Needs |
 |---|---|---|---|
-| U1 | `Ui_mode`, the fixed regions of the chosen layout, pages in place of windows, no docking and no menu bar in touch mode. `dp()` follows the display only and `scaled()` the font size of the user; `check_item_sizes()` of `hextiles_verify.py` checks a page. Today the right panel clips its buttons, the scroll bars of 48 dp take width, docked tabs keep a close button of 16 dp, and the menu bar and an empty status bar are left | `verify --only-touch`: the regions have the sizes of the draft at `--tablet 1280x800@1.5` | D1, T4 |
-| U2 | Orders by O5, with the odds before sending and the armed modes Fire At and Demolish; `Map_window::set_tap_handler()` is the place of the armed modes; until then a finger can not demolish. A button that a finger rests on for 0.5 s or longer clicks when the finger is lifted on it, as buttons of Android do (review 2: a slow press on a direction button loses the order without a sign); only an item with a meaning of its own for a long press takes it (`Finger_mouse::end_drag()`, `doc/erhe/imgui.md` "Fingers", the check of `--only-touch`) | script: move, attack, fire, unload and go-to without a key or the right button | U1, T3 |
-| U3 | Unit view: stack, orders, the reasons of disabled orders as text | 48 dp check; script presses every order | U1 |
-| U4 | City view and the product grid, rename | script changes a product and a name | U1 |
+| U2 | Orders by O5, with the odds before sending and the armed modes Fire At and Demolish; `Map_window::set_tap_handler()` is the place of the armed modes; until then a finger can not demolish. A button that a finger rests on for 0.5 s or longer clicks when the finger is lifted on it, as buttons of Android do (review 2: a slow press on a direction button loses the order without a sign); only an item with a meaning of its own for a long press takes it (`Finger_mouse::end_drag()`, `doc/erhe/imgui.md` "Fingers", the check of `--only-touch`). The direction buttons are there and move the unit by `Game::move_by_player()`; Go To is there and disabled | script: move, attack, fire, unload and go-to without a key or the right button | U1, T3 |
+| U3 | Unit view: stack, orders, the reasons of disabled orders as text; the info region shows the text of the Selection window today: the unit card of the draft with bars for hit points and move points above the stack, and icons on the commands | 48 dp check; script presses every order | U1 |
+| U4 | City view and the product grid, rename; today the products are a list and the name is a field | script changes a product and a name | U1 |
 | U5 | Reports, recap, messages | script opens a report and sends a message | U1 |
-| U6 | Menu, Host Game with steppers, Join Game, Continue Game, Settings (with the view options) | script hosts a game with a bot from the pages | U1 |
+| U6 | Menu, Host Game with steppers, Join Game, Continue Game, Settings (with the view options). Not reachable in touch mode today and to be offered here: the marks on the map, animation, sound, the recap at the start of a turn, the fuel warning and the grid; the name of a bot is not level with its Remove button; the header rows of Units, Cities, Replays and Continue Game stand at the top of their row | script hosts a game with a bot from the pages | U1 |
 | U7 | Units and Cities lists, End Turn question, end of game, the gestures page | 48 dp check | U3, U4 |
 | U8 | Final pass: the four hextiles test programs, the whole `verify`, `ctest -L "gpu|editor"` for the backend changes, `check_doc_links.py`; the documents: `doc/hextiles.md` "Future work" and touch sections, `doc/hextiles_manual.md`, `doc/erhe/graphics.md`, `doc/erhe/vulkan_backend.md`, `doc/erhe/window.md`, `doc/android.md`, `CHANGELOG.md`; then the user plays on the tablet | all pass | all |
 
