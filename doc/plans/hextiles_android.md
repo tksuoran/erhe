@@ -137,14 +137,12 @@ Vulkan (`src/erhe/graphics/erhe_graphics/vulkan/`):
 | Instance and VMA ask for 1.3; 1.2 and 1.3 feature structs are chained always; glslang targets Vulkan 1.3, SPIR-V 1.6 (`vulkan_device_init.cpp:448,1749,1788,1983`, `glsl_to_spirv.cpp:101-109`) | no version check | K1: version = min(config maximum, loader, device); structs by version, extension structs below 1.2; SPIR-V 1.3 for a 1.1 device; a refused device is a result with reasons, not an abort (G4 needs it) |
 | No descriptor indexing: three features abort (`vulkan_device_init.cpp:1723-1729`) | abort | K2: `Texture_heap_path::vulkan_sampler_array`, a bounded sampler array written in full, as designed in `vulkan_texture_heap_sampler_array.md` "Design" 1 - 2. Hextiles needs 2 (tiles), 3 (zoom), 1 (text) slots and ImGui already starts a new batch when the heap is full (`imgui_renderer.cpp:1476-1522`) |
 | No `synchronization2` (`vulkan_device_init.cpp:1445`; 8 `vkCmdPipelineBarrier2`, 2 `vkQueueSubmit2`) | abort | K3: lowering to `vkCmdPipelineBarrier` and `vkQueueSubmit` with `VkTimelineSemaphoreSubmitInfo` |
-| No push descriptors | `set_sampled_image()` asserts them (`vulkan_render_command_encoder.cpp:691`); the buffer fallback binds a new one-binding set per call from the device's global layout (`:634-671`), so a second buffer replaces the first | K4: one descriptor set per draw state, allocated from the pipeline's `Bind_group_layout`, written once before the draw |
 | No `shaderClipDistance` | ImGui clips only with `gl_ClipDistance`; the scissor is the whole frame (`imgui_renderer.cpp:1459`), so nothing is clipped | K5: a scissor per ImGui command, rotated with the surface transform, when `ERHE_HAS_CLIP_DISTANCE` is off |
 | No `vertexPipelineStoresAndAtomics` | warning on Android | K6: the two storage blocks read in vertex shaders (text vertices `text_renderer.cpp:111-126`, ImGui draw parameters `imgui_renderer.cpp:226-252`) are declared `readonly` |
 | No `multiDrawIndirect` | a loop of indirect draws with the draw id in a push constant (`vulkan_render_command_encoder.cpp:883-901`) | nothing; the check of K7 covers it |
 
-`vulkan_texture_heap_sampler_array.md` says that the push descriptor fallback exists and
-that the ImGui renderer already sets the clip scissor; the rows of K4 and K5 above are
-what the source shows.
+`vulkan_texture_heap_sampler_array.md` says that the ImGui renderer already sets the clip
+scissor; the row of K5 above is what the source shows.
 
 ES (`src/erhe/graphics/erhe_graphics/gl/`, `src/erhe/gl/`, `src/erhe/window/`):
 
@@ -504,9 +502,9 @@ and 2. Lanes K, P and T do not share files and can run two at a time in worktree
 follows K and D2; U follows T and D1.
 
 A unit that is done leaves its table. Done: P1, P2, P3 (`doc/android.md` "The application",
-"Hextiles package"), K1 - K3
+"Hextiles package"), K1 - K4
 (`doc/erhe/vulkan_backend.md` "Version and requirements", "Texture heap", "Without
-synchronization2"), T1 - T3
+synchronization2", "Without push descriptors"), T1 - T3
 (`doc/erhe/window.md` "Fingers", "Gestures", `doc/erhe/imgui.md` "Fingers", `doc/hextiles.md` for `--touch` and `--tablet` and "The map under fingers").
 
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
@@ -526,8 +524,7 @@ Lane K: Vulkan at the floor
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| K4 | Descriptor sets without push descriptors | `vulkan_render_command_encoder.cpp:634-691`, `vulkan_bind_group_layout.cpp` | `erhe_renderer_gpu_tests` and `verify --only-zoom` with push descriptors disabled | K1 |
-| R1 | Findings of review 1: the loader's version no longer caps the device version (it bounds instance commands only; the instance asks for the setting); a second ctest entry of `erhe_graphics_gpu_tests` with `ERHE_VULKAN_DISABLE` set for every fallback that exists; `run` of `hextiles_android.py` without `--wait` waits for the end of the device start, so a refusal fails it; a hextiles package without its file list fails with a message; `texture_heap.hpp` states that a sampler array set may hold no destroyed texture, and the heap plan checks `Material_set` for it under validation | `vulkan_device.cpp:910,989`, `vulkan_device_init.cpp:506`, `src/erhe/graphics/test/CMakeLists.txt`, `scripts/hextiles_android.py`, `program_directories.cpp` | unit tests of the version choice; both ctest entries; a refused start with `pushDescriptor` disabled as long as it is required, headless and windowed, ends with exit code 1; the script's tests | K4 |
+| R1 | Findings of review 1: the loader's version no longer caps the device version (it bounds instance commands only; the instance asks for the setting); a second ctest entry of `erhe_graphics_gpu_tests` with `ERHE_VULKAN_DISABLE` set for every fallback that exists; `run` of `hextiles_android.py` without `--wait` waits for the end of the device start, so a refusal fails it; a hextiles package without its file list fails with a message; `texture_heap.hpp` states that a sampler array set may hold no destroyed texture, and the heap plan checks `Material_set` for it under validation | `vulkan_device.cpp:910,989`, `vulkan_device_init.cpp:506`, `src/erhe/graphics/test/CMakeLists.txt`, `scripts/hextiles_android.py`, `program_directories.cpp` | unit tests of the version choice; both ctest entries; a refused start with `shaderClipDistance` disabled as long as it is required, headless and windowed, ends with exit code 1; the script's tests | K4 |
 | K5 | ImGui clips by scissor without clip distance, also on a rotated surface | `imgui_renderer.cpp:1404-1740` | a headless screenshot of a scrolled table and a partly hidden window equals the one with clip distance | K1 |
 | K6 | `readonly` storage blocks in vertex shaders where the feature is off | `text_renderer.cpp`, `imgui_renderer.cpp`, `shader_resource.cpp:826-851` | validation is clean with the feature disabled | K1 |
 | K7 | The floor gate: `floor` on KosmicKrisp and on lavapipe in CI; the index buffer sized by the view; the tablet profile with `minUniformBufferOffsetAlignment` 64, which KosmicKrisp needs (`doc/reference/tb328xu_vulkan.md`). The zoom group has four known failures (F10 of `hextiles_features.md`) with and without `floor`; validation in a verify group needs a prepared `--cwd` | `scripts/hextiles_verify.py`, `.github/workflows/build.yml:371-500`, `tile_renderer.cpp:49-54` | `verify --only-zoom --only-tileset --only-game` under `floor`, validation clean; then on the tablet: the menu, a game against a bot, a screenshot pulled by P3 | K2 - K6, P3 |
