@@ -380,7 +380,7 @@
     "name": "pick_at"
   },
   {
-    "description": "Get this editor MCP server's identity: name, version, process id (pid), build timestamp (compile time of the server), and bound port. Use it to detect a STALE editor: if the pid/build does not match the editor you just launched, another editor.exe is holding the port and your calls are hitting the wrong process.",
+    "description": "Get this editor MCP server's identity: name, version, process id (pid), build timestamp (compile time of the server), bound port, and manual (what Help > Manual opens: is_there, its file url, and open_count, which an unattended run counts without starting a browser). Use it to detect a STALE editor: if the pid/build does not match the editor you just launched, another editor.exe is holding the port and your calls are hitting the wrong process.",
     "inputSchema": {
       "properties": {},
       "type": "object"
@@ -16120,7 +16120,7 @@
     "name": "set_active_tool"
   },
   {
-    "description": "List every user-bindable editor command with its input kind (button, drag, wheel, motion, axis), its default bindings, its effective bindings, whether the user has overridden them, and the other commands its bindings overlap with. Bindings use the erhe::commands::Binding_desc text form, e.g. 'key:ctrl+x', 'key:any+w:any', 'mouse_drag:alt+right', 'mouse_wheel:any'.",
+    "description": "List every user-bindable editor command with its input kind (button, drag, wheel, motion, axis), its default bindings (defaults), its effective bindings (bindings), the display labels of both as the Input Bindings window shows them, such as 'Ctrl+X' (default_labels, binding_labels, parallel to those arrays), whether the user has overridden them, and the other commands its bindings overlap with. Bindings use the erhe::commands::Binding_desc text form, e.g. 'key:ctrl+x', 'key:any+w:any', 'mouse_drag:alt+right', 'mouse_wheel:any'.",
     "inputSchema": {
       "properties": {
         "filter": {

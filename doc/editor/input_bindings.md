@@ -13,8 +13,8 @@ and the MCP tools.
 ## Input Bindings window
 
 `Input_bindings_window` (`src/editor/windows/input_bindings_window.{hpp,cpp}`),
-opened from the Window menu or the Settings window's User Interface group
-("Edit Input Bindings..."):
+opened from the Help menu, the Window menu or the Settings window's User
+Interface group ("Edit Input Bindings..."):
 
 - One row per user-bindable command, grouped under a collapsing header per
   command name prefix (the part before the first `.`; names without one are

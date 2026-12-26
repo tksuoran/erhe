@@ -64,6 +64,12 @@ An open popup blocks both: the click that closes it stays in ImGui.
 `scripts/viewport_input_focus_verify.py` drives these cases through the MCP
 input gestures.
 
+## Help menu
+
+`App_windows::help_menu()` (`src/editor/app_windows.cpp`) has Manual, Input Bindings ([input_bindings.md](input_bindings.md)) and Open Source Licenses.
+
+Manual opens `doc/manual.html` of the resource root in the browser of the system (`Manual`, `manual.{hpp,cpp}`, `erhe::window::open_file_in_browser()`). The file is looked for once, at the start. Without it, as in a clone, the item is disabled and its tooltip says that a download has the manual. A headless, `ERHE_AI_DRIVER` or `ERHE_AUTOMATED_TEST` run counts the request, logs the URL and starts no browser; MCP `get_server_info` reports `manual` (`is_there`, `url`, `open_count`).
+
 ## Viewport context menu
 
 A right click in a viewport opens the Scene Hierarchy window's context menu

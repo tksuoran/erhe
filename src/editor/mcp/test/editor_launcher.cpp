@@ -281,7 +281,8 @@ auto launch_editor(
     const int          port,
     const int          timeout_seconds,
     const std::string& token_file,
-    const std::string& token
+    const std::string& token,
+    const std::string& working_directory
 ) -> bool
 {
 #if !defined(ERHE_MCP_TEST_EDITOR_PATH) || !defined(ERHE_MCP_TEST_REPO_ROOT)
@@ -290,6 +291,7 @@ auto launch_editor(
     static_cast<void>(timeout_seconds);
     static_cast<void>(token_file);
     static_cast<void>(token);
+    static_cast<void>(working_directory);
     std::cerr << "mcp_server_tests: no editor path compiled in; start the editor first\n";
     return false;
 #else
@@ -300,18 +302,18 @@ auto launch_editor(
         }
     }
     const std::string editor_path       = ERHE_MCP_TEST_EDITOR_PATH;
-    const std::string working_directory = ERHE_MCP_TEST_REPO_ROOT;
+    const std::string directory         = working_directory.empty() ? std::string{ERHE_MCP_TEST_REPO_ROOT} : working_directory;
     std::cout << "mcp_server_tests: no MCP server at " << host << ":" << port
-              << "; launching " << editor_path << " from " << working_directory
+              << "; launching " << editor_path << " from " << directory
               << (token_file.empty() ? "" : " with token file " + token_file) << "\n";
 
-    keep_log_of_ended_editor(working_directory, port);
+    keep_log_of_ended_editor(directory, port);
 
     Launched_editor editor;
     editor.host  = host;
     editor.port  = port;
     editor.token = token;
-    if (!spawn_editor(editor_path, working_directory, port, token_file, editor)) {
+    if (!spawn_editor(editor_path, directory, port, token_file, editor)) {
         return false;
     }
 
@@ -348,7 +350,7 @@ auto start_editor_and_wait(const std::string& host, const int port, const int ti
         }
     }
     const std::string token = read_token_file(token_file);
-    if (!launch_editor(host, port, timeout_seconds, token_file, token)) {
+    if (!launch_editor(host, port, timeout_seconds, token_file, token, {})) {
         return 1;
     }
     // Leave the editor running: forget it so nothing in this process can
@@ -394,6 +396,19 @@ auto request_exit_and_wait(const std::string& host, const int port, const std::s
     }
     std::cerr << "mcp_server_tests: editor at " << host << ":" << port << " still answering /health after 60 s\n";
     return 1;
+}
+
+void stop_launched_editor(const std::string& host, const int port)
+{
+    for (std::size_t i = 0; i < s_launched.size(); ++i) {
+        Launched_editor& editor = s_launched[i];
+        if ((editor.host == host) && (editor.port == port)) {
+            request_exit_and_wait(editor.host, editor.port, editor.token);
+            terminate_process(editor);
+            s_launched.erase(s_launched.begin() + static_cast<std::ptrdiff_t>(i));
+            return;
+        }
+    }
 }
 
 void stop_launched_editors()

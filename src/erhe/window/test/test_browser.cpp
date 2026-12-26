@@ -1,12 +1,12 @@
-#include "file_util.hpp"
+#include "erhe_window/browser.hpp"
 
 #include <gtest/gtest.h>
 
 #include <filesystem>
 
-namespace hextiles {
+using erhe::window::make_file_url;
 
-TEST(File_util, a_path_becomes_an_address_for_a_browser)
+TEST(Browser_test, file_url_encodes_what_an_address_can_not_hold)
 {
     EXPECT_EQ(make_file_url("/opt/hextiles-0.1/manual.html"),               "file:///opt/hextiles-0.1/manual.html");
     EXPECT_EQ(make_file_url("/a b/50%/#1?/manual.html"),                    "file:///a%20b/50%25/%231%3F/manual.html");
@@ -16,5 +16,3 @@ TEST(File_util, a_path_becomes_an_address_for_a_browser)
     EXPECT_EQ(make_file_url("//server/games/manual.html"),                  "file://server/games/manual.html");
 #endif
 }
-
-} // namespace hextiles

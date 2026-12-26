@@ -61,6 +61,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::window`: `show_start_failure()` shows its message on Android too.
 - `erhe::imgui`: `Window_imgui_host::get_time_to_next_frame()` for a program that draws on demand, `Finger_mouse::is_busy()`, `set_pending_time()`
   and `on_frame_missed()`, `get_time_to_cursor_blink()`, `Imgui_host::is_item_recording_requested()` (`doc/erhe/imgui.md` "Drawing on demand").
+- `erhe::window`: `open_file_in_browser()` opens a file in the browser of the system (SDL; other window libraries report that
+  they can not) and `make_file_url()` makes its `file:` address (`erhe_window/browser.hpp`).
 
 ### Changed
 

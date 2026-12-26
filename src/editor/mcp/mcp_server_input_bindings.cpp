@@ -32,6 +32,15 @@ namespace {
     return result;
 }
 
+[[nodiscard]] auto binding_labels_to_json(const std::vector<erhe::commands::Binding_desc>& bindings) -> nlohmann::json
+{
+    nlohmann::json result = nlohmann::json::array();
+    for (const erhe::commands::Binding_desc& desc : bindings) {
+        result.push_back(desc.to_display_string());
+    }
+    return result;
+}
+
 } // anonymous namespace
 
 auto Mcp_server::query_input_bindings(const nlohmann::json& args) -> std::string
@@ -63,12 +72,14 @@ auto Mcp_server::query_input_bindings(const nlohmann::json& args) -> std::string
             }
         }
         list.push_back({
-            {"command",    name},
-            {"input_kind", erhe::commands::c_str(input_kind)},
-            {"defaults",   bindings_to_json(defaults)},
-            {"bindings",   bindings_to_json(effective)},
-            {"modified",   commands.has_binding_override(*command)},
-            {"conflicts",  conflicts}
+            {"command",        name},
+            {"input_kind",     erhe::commands::c_str(input_kind)},
+            {"defaults",       bindings_to_json(defaults)},
+            {"default_labels", binding_labels_to_json(defaults)},
+            {"bindings",       bindings_to_json(effective)},
+            {"binding_labels", binding_labels_to_json(effective)},
+            {"modified",       commands.has_binding_override(*command)},
+            {"conflicts",      conflicts}
         });
     }
     return make_json_content({{"commands", list}}).dump();
