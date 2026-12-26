@@ -8,6 +8,7 @@ class Bind_group_layout;
 class Command_buffer;
 class Sampler;
 class Texture;
+class Vulkan_descriptor_bindings;
 
 class Compute_command_encoder_impl final
 {
@@ -37,6 +38,9 @@ private:
     // to an internal immediate-commands cb -- the caller must supply a
     // Command_buffer that is already in the recording state.
     auto get_active_vk_command_buffer() -> VkCommandBuffer;
+
+    // Only for a device without push descriptors
+    [[nodiscard]] auto get_descriptor_bindings() -> Vulkan_descriptor_bindings&;
 
     Device&                  m_device;
     Command_buffer&          m_command_buffer;

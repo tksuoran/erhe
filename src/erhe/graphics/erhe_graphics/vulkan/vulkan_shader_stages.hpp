@@ -90,6 +90,9 @@ public:
     [[nodiscard]] auto get_fragment_module() const -> VkShaderModule;
     [[nodiscard]] auto get_compute_module () const -> VkShaderModule;
 
+    // The set 0 bindings that the program accesses, as a mask; 0 on a device with push descriptors, which does not need it.
+    [[nodiscard]] auto get_used_bindings  () const -> uint64_t;
+
 private:
     void destroy_modules();
 
@@ -100,6 +103,7 @@ private:
     VkShaderModule           m_vertex_module  {VK_NULL_HANDLE};
     VkShaderModule           m_fragment_module{VK_NULL_HANDLE};
     VkShaderModule           m_compute_module {VK_NULL_HANDLE};
+    uint64_t                 m_used_bindings  {0};
 };
 
 class Shader_stages_impl_hash

@@ -7,6 +7,7 @@
 namespace erhe::graphics {
 
 class Command_buffer;
+class Vulkan_descriptor_bindings;
 
 class Render_command_encoder_impl final
 {
@@ -57,6 +58,12 @@ public:
 
 private:
     void on_pipeline_bound(VkCommandBuffer command_buffer, const Shader_stages* shader_stages, std::string_view pipeline_label);
+
+    // Only for a device without push descriptors
+    [[nodiscard]] auto get_descriptor_bindings() const -> Vulkan_descriptor_bindings&;
+
+    // Before every draw. False: the draw is skipped, with an error (Vulkan_descriptor_bindings::prepare).
+    [[nodiscard]] auto prepare_descriptor_set() const -> bool;
 
     Device&                  m_device;
     Command_buffer&          m_command_buffer;

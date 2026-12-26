@@ -1,4 +1,5 @@
 #include "erhe_graphics/vulkan/vulkan_shader_stages.hpp"
+#include "erhe_graphics/vulkan/vulkan_descriptor_usage.hpp"
 #include "erhe_graphics/vulkan/vulkan_device.hpp"
 #include "erhe_graphics/graphics_log.hpp"
 
@@ -90,6 +91,7 @@ Shader_stages_impl::Shader_stages_impl(Shader_stages_impl&& from)
     , m_vertex_module  {from.m_vertex_module}
     , m_fragment_module{from.m_fragment_module}
     , m_compute_module {from.m_compute_module}
+    , m_used_bindings  {from.m_used_bindings}
 {
     from.m_is_valid        = false;
     from.m_vertex_module   = VK_NULL_HANDLE;
@@ -106,6 +108,7 @@ Shader_stages_impl& Shader_stages_impl::operator=(Shader_stages_impl&& from)
         m_vertex_module   = from.m_vertex_module;
         m_fragment_module = from.m_fragment_module;
         m_compute_module  = from.m_compute_module;
+        m_used_bindings   = from.m_used_bindings;
         from.m_is_valid        = false;
         from.m_vertex_module   = VK_NULL_HANDLE;
         from.m_fragment_module = VK_NULL_HANDLE;
@@ -218,6 +221,13 @@ void Shader_stages_impl::reload(Shader_stages_prototype&& prototype)
         return;
     }
 
+    if (!m_device.get_impl().has_push_descriptor()) {
+        m_used_bindings =
+            get_used_set_0_bindings(proto_impl.get_spirv_binary(Shader_type::vertex_shader  )) |
+            get_used_set_0_bindings(proto_impl.get_spirv_binary(Shader_type::fragment_shader)) |
+            get_used_set_0_bindings(proto_impl.get_spirv_binary(Shader_type::compute_shader ));
+    }
+
     m_is_valid = true;
 }
 
@@ -229,6 +239,11 @@ auto Shader_stages_impl::get_vertex_module() const -> VkShaderModule
 auto Shader_stages_impl::get_fragment_module() const -> VkShaderModule
 {
     return m_fragment_module;
+}
+
+auto Shader_stages_impl::get_used_bindings() const -> uint64_t
+{
+    return m_used_bindings;
 }
 
 auto Shader_stages_impl::get_compute_module() const -> VkShaderModule

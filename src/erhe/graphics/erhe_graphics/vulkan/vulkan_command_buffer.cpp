@@ -73,6 +73,8 @@ Command_buffer_impl::Command_buffer_impl(Command_buffer_impl&& other) noexcept
     , m_swapchain_used           {other.m_swapchain_used}
     , m_active_render_pass_impl  {other.m_active_render_pass_impl}
     , m_descriptor_counters      {other.m_descriptor_counters}
+    , m_graphics_descriptor_bindings{other.m_graphics_descriptor_bindings}
+    , m_compute_descriptor_bindings {other.m_compute_descriptor_bindings}
 {
     other.m_device_impl               = nullptr;
     other.m_vk_command_buffer         = VK_NULL_HANDLE;
@@ -118,6 +120,8 @@ auto Command_buffer_impl::operator=(Command_buffer_impl&& other) noexcept -> Com
     m_swapchain_used            = other.m_swapchain_used;
     m_active_render_pass_impl   = other.m_active_render_pass_impl;
     m_descriptor_counters       = other.m_descriptor_counters;
+    m_graphics_descriptor_bindings = other.m_graphics_descriptor_bindings;
+    m_compute_descriptor_bindings  = other.m_compute_descriptor_bindings;
 
     other.m_device_impl            = nullptr;
     other.m_vk_command_buffer      = VK_NULL_HANDLE;
@@ -148,6 +152,16 @@ void Command_buffer_impl::set_active_render_pass_impl(Render_pass_impl* const re
 auto Command_buffer_impl::get_descriptor_counters() noexcept -> Descriptor_counters&
 {
     return m_descriptor_counters;
+}
+
+auto Command_buffer_impl::get_descriptor_bindings(const VkPipelineBindPoint bind_point) -> Vulkan_descriptor_bindings&
+{
+    std::optional<Vulkan_descriptor_bindings>& bindings =
+        (bind_point == VK_PIPELINE_BIND_POINT_COMPUTE) ? m_compute_descriptor_bindings : m_graphics_descriptor_bindings;
+    if (!bindings.has_value()) {
+        bindings.emplace(bind_point);
+    }
+    return bindings.value();
 }
 
 auto Command_buffer_impl::get_debug_label() const noexcept -> erhe::utility::Debug_label

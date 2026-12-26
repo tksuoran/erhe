@@ -23,7 +23,7 @@ if (ERHE_SPIRV)
     target_sources(${_deviceless_target} PRIVATE test_spirv_cache.cpp test_spirv_target.cpp)
 endif ()
 if (ERHE_GRAPHICS_API STREQUAL "vulkan")
-    target_sources(${_deviceless_target} PRIVATE test_pipeline_cache_file.cpp test_pipeline_cache_writer.cpp test_vulkan_device_requirements.cpp test_vulkan_synchronization2_lowering.cpp)
+    target_sources(${_deviceless_target} PRIVATE test_pipeline_cache_file.cpp test_pipeline_cache_writer.cpp test_vulkan_descriptor_usage.cpp test_vulkan_device_requirements.cpp test_vulkan_synchronization2_lowering.cpp)
 endif ()
 if (ERHE_GRAPHICS_API STREQUAL "metal4")
     target_sources(${_deviceless_target} PRIVATE test_metal4_pipeline_archive_file.cpp)
@@ -192,7 +192,9 @@ if (_gpu_tests_supported)
     )
 
     if (ERHE_GRAPHICS_API STREQUAL "vulkan")
-        target_sources(${_gpu_target} PRIVATE test_texture_heap_vulkan.cpp)
+        target_sources(${_gpu_target} PRIVATE test_descriptor_bindings_vulkan.cpp test_texture_heap_vulkan.cpp)
+        # vulkan_device.hpp has members of the portability subset types
+        set_source_files_properties(test_descriptor_bindings_vulkan.cpp PROPERTIES COMPILE_DEFINITIONS VK_ENABLE_BETA_EXTENSIONS)
     endif ()
 
     # GL-specific worker-context tests: worker-side texture upload and

@@ -2,6 +2,7 @@
 #include "erhe_graphics/vulkan/vulkan_bind_group_layout.hpp"
 #include "erhe_graphics/vulkan/vulkan_buffer.hpp"
 #include "erhe_graphics/vulkan/vulkan_command_buffer.hpp"
+#include "erhe_graphics/vulkan/vulkan_descriptor_bindings.hpp"
 #include "erhe_graphics/vulkan/vulkan_device.hpp"
 #include "erhe_graphics/vulkan/vulkan_fragment_invocation_capture.hpp"
 #include "erhe_graphics/command_buffer.hpp"
@@ -52,6 +53,20 @@ void Render_command_encoder_impl::set_bind_group_layout(const Bind_group_layout*
     } else {
         m_pipeline_layout = VK_NULL_HANDLE;
     }
+    if (!m_device.get_impl().has_push_descriptor()) {
+        get_descriptor_bindings().set_layout((bind_group_layout != nullptr) ? &bind_group_layout->get_impl() : nullptr);
+    }
+}
+
+auto Render_command_encoder_impl::get_descriptor_bindings() const -> Vulkan_descriptor_bindings&
+{
+    return m_command_buffer.get_impl().get_descriptor_bindings(VK_PIPELINE_BIND_POINT_GRAPHICS);
+}
+
+auto Render_command_encoder_impl::prepare_descriptor_set() const -> bool
+{
+    Device_impl& device_impl = m_device.get_impl();
+    return device_impl.has_push_descriptor() || get_descriptor_bindings().prepare(device_impl, m_command_buffer.get_impl());
 }
 
 void Render_command_encoder_impl::set_render_pipeline(const Render_pipeline& pipeline)
@@ -67,6 +82,9 @@ void Render_command_encoder_impl::set_render_pipeline(const Render_pipeline& pip
     }
 
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_pipeline);
+    if (!m_device.get_impl().has_push_descriptor()) {
+        get_descriptor_bindings().set_used_bindings(pipeline.get_impl().get_used_bindings());
+    }
     on_pipeline_bound(command_buffer, pipeline.get_create_info().shader_stages, pipeline.get_create_info().base.debug_label.string_view());
 
     // Set initial draw ID push constant to 0 (only needed for emulated multi-draw)
@@ -464,6 +482,9 @@ void Render_command_encoder_impl::set_render_pipeline_state(
     }
 
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk_pipeline);
+    if (!device_impl.has_push_descriptor()) {
+        get_descriptor_bindings().set_used_bindings(stages_impl.get_used_bindings());
+    }
     on_pipeline_bound(command_buffer, shader_stages, data.debug_label.string_view());
 
     // Set initial draw ID push constant to 0 (only needed for emulated multi-draw)
@@ -589,87 +610,45 @@ void Render_command_encoder_impl::set_buffer(
 
     Device_impl& device_impl = m_device.get_impl();
 
-    if (device_impl.has_push_descriptor()) {
-        VkDescriptorType descriptor_type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        if ((buffer_target == Buffer_target::storage) || (buffer_target == Buffer_target::uniform_texel) || (buffer_target == Buffer_target::storage_texel)) {
-            descriptor_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        }
-
-        const VkDescriptorBufferInfo buffer_info{
-            .buffer = buffer->get_impl().get_vk_buffer(),
-            .offset = static_cast<VkDeviceSize>(offset),
-            .range  = static_cast<VkDeviceSize>(length)
-        };
-
-        const VkWriteDescriptorSet write{
-            .sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .pNext            = nullptr,
-            .dstSet           = VK_NULL_HANDLE, // ignored for push descriptors
-            .dstBinding       = static_cast<uint32_t>(index),
-            .dstArrayElement  = 0,
-            .descriptorCount  = 1,
-            .descriptorType   = descriptor_type,
-            .pImageInfo       = nullptr,
-            .pBufferInfo      = &buffer_info,
-            .pTexelBufferView = nullptr
-        };
-
-        vkCmdPushDescriptorSetKHR(
-            command_buffer,
-            VK_PIPELINE_BIND_POINT_GRAPHICS,
-            m_pipeline_layout,
-            0, // set index
-            1,
-            &write
-        );
-        ++m_command_buffer.get_impl().get_descriptor_counters().push_buf_count;
-        ERHE_VULKAN_DESC_TRACE("[PUSH_BUF] binding={} offset={} size={}", index, offset, length);
-    } else {
-        // Traditional descriptor set fallback
-        VkDescriptorType descriptor_type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        if ((buffer_target == Buffer_target::storage) || (buffer_target == Buffer_target::uniform_texel) || (buffer_target == Buffer_target::storage_texel)) {
-            descriptor_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        }
-
-        VkDescriptorSet descriptor_set = device_impl.allocate_descriptor_set(m_command_buffer.get_impl().get_frame_id());
-        if (descriptor_set == VK_NULL_HANDLE) {
-            return;
-        }
-        ++m_command_buffer.get_impl().get_descriptor_counters().alloc_set_count;
-
-        const VkDescriptorBufferInfo buffer_info{
-            .buffer = buffer->get_impl().get_vk_buffer(),
-            .offset = static_cast<VkDeviceSize>(offset),
-            .range  = static_cast<VkDeviceSize>(length)
-        };
-
-        const VkWriteDescriptorSet write{
-            .sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .pNext            = nullptr,
-            .dstSet           = descriptor_set,
-            .dstBinding       = static_cast<uint32_t>(index),
-            .dstArrayElement  = 0,
-            .descriptorCount  = 1,
-            .descriptorType   = descriptor_type,
-            .pImageInfo       = nullptr,
-            .pBufferInfo      = &buffer_info,
-            .pTexelBufferView = nullptr
-        };
-
-        VkDevice vulkan_device = device_impl.get_vulkan_device();
-        vkUpdateDescriptorSets(vulkan_device, 1, &write, 0, nullptr);
-
-        vkCmdBindDescriptorSets(
-            command_buffer,
-            VK_PIPELINE_BIND_POINT_GRAPHICS,
-            m_pipeline_layout,
-            0, // set index
-            1,
-            &descriptor_set,
-            0,
-            nullptr
-        );
+    VkDescriptorType descriptor_type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    if ((buffer_target == Buffer_target::storage) || (buffer_target == Buffer_target::uniform_texel) || (buffer_target == Buffer_target::storage_texel)) {
+        descriptor_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     }
+
+    const VkDescriptorBufferInfo buffer_info{
+        .buffer = buffer->get_impl().get_vk_buffer(),
+        .offset = static_cast<VkDeviceSize>(offset),
+        .range  = static_cast<VkDeviceSize>(length)
+    };
+
+    if (!device_impl.has_push_descriptor()) {
+        get_descriptor_bindings().set_buffer(device_impl, static_cast<uint32_t>(index), descriptor_type, buffer_info);
+        return;
+    }
+
+    const VkWriteDescriptorSet write{
+        .sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .pNext            = nullptr,
+        .dstSet           = VK_NULL_HANDLE, // ignored for push descriptors
+        .dstBinding       = static_cast<uint32_t>(index),
+        .dstArrayElement  = 0,
+        .descriptorCount  = 1,
+        .descriptorType   = descriptor_type,
+        .pImageInfo       = nullptr,
+        .pBufferInfo      = &buffer_info,
+        .pTexelBufferView = nullptr
+    };
+
+    vkCmdPushDescriptorSetKHR(
+        command_buffer,
+        VK_PIPELINE_BIND_POINT_GRAPHICS,
+        m_pipeline_layout,
+        0, // set index
+        1,
+        &write
+    );
+    ++m_command_buffer.get_impl().get_descriptor_counters().push_buf_count;
+    ERHE_VULKAN_DESC_TRACE("[PUSH_BUF] binding={} offset={} size={}", index, offset, length);
 }
 
 void Render_command_encoder_impl::set_buffer(Buffer_target buffer_target, const Buffer* buffer)
@@ -688,7 +667,6 @@ void Render_command_encoder_impl::set_sampled_image(
 {
     ERHE_VERIFY(m_bind_group_layout != nullptr);
     Device_impl& device_impl = m_device.get_impl();
-    ERHE_VERIFY(device_impl.has_push_descriptor()); // todo: descriptor-set fallback
 
     VkCommandBuffer command_buffer = m_command_buffer.get_impl().get_vulkan_command_buffer();
     if (command_buffer == VK_NULL_HANDLE) {
@@ -743,6 +721,11 @@ void Render_command_encoder_impl::set_sampled_image(
         .imageLayout = image_layout
     };
 
+    if (!device_impl.has_push_descriptor()) {
+        get_descriptor_bindings().set_image(device_impl, vk_binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, image_info);
+        return;
+    }
+
     const VkWriteDescriptorSet write{
         .sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .pNext            = nullptr,
@@ -780,6 +763,9 @@ void Render_command_encoder_impl::draw_primitives(
     if (command_buffer == VK_NULL_HANDLE) {
         return;
     }
+    if (!prepare_descriptor_set()) {
+        return;
+    }
     vkCmdDraw(
         command_buffer,
         static_cast<uint32_t>(vertex_count),
@@ -811,6 +797,10 @@ void Render_command_encoder_impl::draw_indexed_primitives(
     // primitive_type is baked into the pipeline via input assembly state
     VkCommandBuffer command_buffer = m_command_buffer.get_impl().get_vulkan_command_buffer();
     if ((command_buffer == VK_NULL_HANDLE) || (m_index_buffer == VK_NULL_HANDLE)) {
+        return;
+    }
+
+    if (!prepare_descriptor_set()) {
         return;
     }
 
@@ -857,6 +847,10 @@ void Render_command_encoder_impl::multi_draw_indexed_primitives_indirect(
         return;
     }
     if (m_indirect_buffer == VK_NULL_HANDLE) {
+        return;
+    }
+
+    if (!prepare_descriptor_set()) {
         return;
     }
 
@@ -928,6 +922,10 @@ void Render_command_encoder_impl::multi_draw_indexed_primitives_indirect_count(
     }
     // VUID-vkCmdDrawIndexedIndirectCount-countBufferOffset-02264
     ERHE_VERIFY((count_offset % 4) == 0);
+
+    if (!prepare_descriptor_set()) {
+        return;
+    }
 
     vkCmdBindIndexBuffer(command_buffer, m_index_buffer, 0, to_vk_index_type(index_type));
 

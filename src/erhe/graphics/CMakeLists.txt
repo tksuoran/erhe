@@ -590,6 +590,12 @@ if (ERHE_GRAPHICS_API_VULKAN)
         erhe_graphics/vulkan/vulkan_compute_pipeline.hpp
         erhe_graphics/vulkan/vulkan_debug.hpp
         erhe_graphics/vulkan/vulkan_metal_layer_mac.hpp
+        erhe_graphics/vulkan/vulkan_descriptor_bindings.cpp
+        erhe_graphics/vulkan/vulkan_descriptor_bindings.hpp
+        erhe_graphics/vulkan/vulkan_descriptor_set_allocator.cpp
+        erhe_graphics/vulkan/vulkan_descriptor_set_allocator.hpp
+        erhe_graphics/vulkan/vulkan_descriptor_usage.cpp
+        erhe_graphics/vulkan/vulkan_descriptor_usage.hpp
         erhe_graphics/vulkan/vulkan_device.cpp
         erhe_graphics/vulkan/vulkan_device_display_refresh_calibration.cpp
         erhe_graphics/vulkan/vulkan_device_present_calibration.cpp

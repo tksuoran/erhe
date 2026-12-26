@@ -1,3 +1,5 @@
+#include "erhe_graphics/vulkan/vulkan_bind_group_layout.hpp"
+#include "erhe_graphics/vulkan/vulkan_descriptor_set_allocator.hpp"
 #include "erhe_graphics/vulkan/vulkan_device.hpp"
 #include "erhe_graphics/vulkan/vulkan_fragment_invocation_capture.hpp"
 #if defined(__APPLE__)
@@ -257,17 +259,9 @@ Device_impl::~Device_impl() noexcept
         }
     }
     m_compatible_render_pass_map.clear();
-    for (VkDescriptorPool& pool : m_per_frame_descriptor_pools) {
-        if (pool != VK_NULL_HANDLE) {
-            vkDestroyDescriptorPool(m_vulkan_device, pool, nullptr);
-            pool = VK_NULL_HANDLE;
-        }
-    }
+    m_descriptor_set_allocator.reset();
     if (m_texture_set_layout != VK_NULL_HANDLE) {
         vkDestroyDescriptorSetLayout(m_vulkan_device, m_texture_set_layout, nullptr);
-    }
-    if (m_descriptor_set_layout != VK_NULL_HANDLE) {
-        vkDestroyDescriptorSetLayout(m_vulkan_device, m_descriptor_set_layout, nullptr);
     }
     if (m_pipeline_cache != VK_NULL_HANDLE) {
         m_pipeline_cache_writer.reset(); // writes what is pending
@@ -420,11 +414,6 @@ void Device_impl::write_pipeline_cache() noexcept
     }
 }
 
-auto Device_impl::get_descriptor_set_layout() const -> VkDescriptorSetLayout
-{
-    return m_descriptor_set_layout;
-}
-
 auto Device_impl::has_push_descriptor() const -> bool
 {
     return m_device_extensions.m_VK_KHR_push_descriptor;
@@ -450,52 +439,10 @@ auto Device_impl::get_max_dedicated_samplers_with_heap() const -> uint32_t
     return m_max_dedicated_samplers_with_heap;
 }
 
-auto Device_impl::allocate_descriptor_set(const uint64_t frame_id) -> VkDescriptorSet
+auto Device_impl::allocate_descriptor_set(const uint64_t frame_id, const Bind_group_layout_impl& layout) -> VkDescriptorSet
 {
-    const std::size_t      in_flight_slot = get_frame_slot_index(frame_id);
-    const VkDescriptorPool pool           = m_per_frame_descriptor_pools[in_flight_slot];
-    if (pool == VK_NULL_HANDLE) {
-        return VK_NULL_HANDLE;
-    }
-
-    const VkDescriptorSetAllocateInfo allocate_info{
-        .sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-        .pNext              = nullptr,
-        .descriptorPool     = pool,
-        .descriptorSetCount = 1,
-        .pSetLayouts        = &m_descriptor_set_layout
-    };
-
-    VkDescriptorSet descriptor_set = VK_NULL_HANDLE;
-    VkResult        result         = VK_SUCCESS;
-    {
-        // The pool is externally synchronized; the main role's worker
-        // threads share its frame's pool.
-        const std::lock_guard<std::mutex> lock{m_descriptor_pool_mutex};
-        result = vkAllocateDescriptorSets(m_vulkan_device, &allocate_info, &descriptor_set);
-    }
-    if (result != VK_SUCCESS) {
-        log_context->warn("vkAllocateDescriptorSets() failed with {}", static_cast<int32_t>(result));
-        return VK_NULL_HANDLE;
-    }
-
     ERHE_VULKAN_DESC_TRACE("[ALLOC_SET] frame={}", frame_id);
-    return descriptor_set;
-}
-
-void Device_impl::reset_descriptor_pool(const std::size_t in_flight_slot)
-{
-    ERHE_PROFILE_FUNCTION();
-
-    const VkDescriptorPool pool = m_per_frame_descriptor_pools[in_flight_slot];
-    if (pool == VK_NULL_HANDLE) {
-        return;
-    }
-    {
-        const std::lock_guard<std::mutex> lock{m_descriptor_pool_mutex};
-        vkResetDescriptorPool(m_vulkan_device, pool, 0);
-    }
-    ERHE_VULKAN_DESC_TRACE("[POOL_RESET] slot={}", in_flight_slot);
+    return m_descriptor_set_allocator->allocate(get_frame_slot_index(frame_id), layout.get_descriptor_set_layout(), layout.get_set_0_descriptor_counts());
 }
 
 auto Device_impl::get_cached_pipeline(const std::size_t hash) -> VkPipeline
@@ -2043,7 +1990,9 @@ auto Device_impl::acquire_frame_slot(const uint64_t frame_id) -> bool
         thread_pool.next_handle_index = 0;
     }
     reset_frame_end_command_pool(slot);
-    reset_descriptor_pool(slot);
+    if (m_descriptor_set_allocator != nullptr) {
+        m_descriptor_set_allocator->reset(slot);
+    }
 
     // Read GPU timer results from the slice we are about to reuse. The
     // timeline-semaphore wait above has already guaranteed that this

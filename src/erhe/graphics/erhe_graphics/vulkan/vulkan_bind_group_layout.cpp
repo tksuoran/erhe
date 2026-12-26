@@ -1,4 +1,5 @@
 #include "erhe_graphics/vulkan/vulkan_bind_group_layout.hpp"
+#include "erhe_graphics/vulkan/vulkan_descriptor_usage.hpp"
 #include "erhe_graphics/vulkan/vulkan_device.hpp"
 #include "erhe_graphics/vulkan/vulkan_helpers.hpp"
 #include "erhe_graphics/vulkan/vulkan_sampler.hpp"
@@ -180,6 +181,15 @@ Bind_group_layout_impl::Bind_group_layout_impl(
     VkDescriptorSetLayoutCreateFlags layout_flags = 0;
     if (m_device_impl.has_push_descriptor()) {
         layout_flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    } else {
+        for (const VkDescriptorSetLayoutBinding& binding : vk_bindings) {
+            ERHE_VERIFY(binding.binding < max_set_0_binding_count);
+            if (binding.binding >= m_set_0_binding_types.size()) {
+                m_set_0_binding_types.resize(binding.binding + 1, VK_DESCRIPTOR_TYPE_MAX_ENUM);
+            }
+            m_set_0_binding_types[binding.binding] = binding.descriptorType;
+            m_set_0_descriptor_counts[get_set_0_descriptor_type_index(binding.descriptorType)] += binding.descriptorCount;
+        }
     }
 
     const VkDescriptorSetLayoutCreateInfo descriptor_set_layout_create_info{
@@ -311,6 +321,21 @@ auto Bind_group_layout_impl::is_sampler_binding_immutable(const uint32_t user_bi
         }
     }
     return false;
+}
+
+auto Bind_group_layout_impl::has_set_0_binding(const uint32_t vk_binding, const VkDescriptorType type) const -> bool
+{
+    return (vk_binding < m_set_0_binding_types.size()) && (m_set_0_binding_types[vk_binding] == type);
+}
+
+auto Bind_group_layout_impl::get_set_0_binding_type(const uint32_t vk_binding) const -> VkDescriptorType
+{
+    return (vk_binding < m_set_0_binding_types.size()) ? m_set_0_binding_types[vk_binding] : VK_DESCRIPTOR_TYPE_MAX_ENUM;
+}
+
+auto Bind_group_layout_impl::get_set_0_descriptor_counts() const -> const Set_0_descriptor_counts&
+{
+    return m_set_0_descriptor_counts;
 }
 
 } // namespace erhe::graphics

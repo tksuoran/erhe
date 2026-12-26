@@ -1,6 +1,7 @@
 #pragma once
 
 #include "erhe_graphics/buffer_upload_region.hpp"
+#include "erhe_graphics/vulkan/vulkan_descriptor_bindings.hpp"
 #include "erhe_utility/debug_label.hpp"
 
 #include "volk.h"
@@ -8,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -171,6 +173,9 @@ public:
 
     [[nodiscard]] auto get_descriptor_counters() noexcept -> Descriptor_counters&;
 
+    // Only for a device without push descriptors. The state outlives an encoder, as the state of the VkCommandBuffer does.
+    [[nodiscard]] auto get_descriptor_bindings(VkPipelineBindPoint bind_point) -> Vulkan_descriptor_bindings&;
+
     void pre_submit_wait();
 
     // Append this cb's wait/signal/command-buffer submit-info entries to
@@ -227,6 +232,9 @@ private:
     Swapchain_impl*            m_swapchain_used{nullptr};
     Render_pass_impl*          m_active_render_pass_impl{nullptr};
     Descriptor_counters        m_descriptor_counters{};
+
+    std::optional<Vulkan_descriptor_bindings> m_graphics_descriptor_bindings;
+    std::optional<Vulkan_descriptor_bindings> m_compute_descriptor_bindings;
 };
 
 } // namespace erhe::graphics

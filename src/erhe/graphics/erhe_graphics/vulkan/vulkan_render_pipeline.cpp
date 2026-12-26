@@ -316,6 +316,7 @@ Render_pipeline_impl::Render_pipeline_impl(Device& device, const Render_pipeline
         return;
     }
     device_impl.on_pipeline_created();
+    m_used_bindings = shader_stages->get_impl().get_used_bindings();
 
     // Debug label
     if (!base.debug_label.empty()) {
@@ -343,6 +344,11 @@ Render_pipeline_impl::~Render_pipeline_impl() noexcept
 auto Render_pipeline_impl::get_vk_pipeline() const -> VkPipeline
 {
     return m_vk_pipeline;
+}
+
+auto Render_pipeline_impl::get_used_bindings() const -> uint64_t
+{
+    return m_used_bindings;
 }
 
 auto Render_pipeline_impl::is_valid() const -> bool

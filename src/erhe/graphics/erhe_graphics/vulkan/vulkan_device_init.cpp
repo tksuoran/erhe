@@ -1,6 +1,7 @@
 // VK_ENABLE_BETA_EXTENSIONS is set as a PRIVATE compile definition for the
 // erhe_graphics target (see CMakeLists.txt) so the portability-subset structs
 // are visible everywhere in this library, not just in this translation unit.
+#include "erhe_graphics/vulkan/vulkan_descriptor_set_allocator.hpp"
 #include "erhe_graphics/vulkan/vulkan_device.hpp"
 #include "erhe_file/file.hpp"
 #include "erhe_graphics/vulkan/vulkan_fragment_invocation_capture.hpp"
@@ -2712,66 +2713,8 @@ Device_impl::Device_impl(
         }
     }
 
-    // Create descriptor set layout and pipeline layout.
-    // Use a single set (set 0) with bindings for UBOs, SSBOs, and combined image samplers.
-    // GLSL layout(binding = N) maps to set = 0, binding = N.
+    // Set 0 belongs to each Bind_group_layout; the device has the texture heap and the pools of set 0.
     {
-        static constexpr uint32_t max_bindings = 16;
-        std::vector<VkDescriptorSetLayoutBinding> bindings;
-        bindings.reserve(max_bindings);
-
-        // Bindings 0..7 for uniform buffers
-        for (uint32_t i = 0; i < 8; ++i) {
-            bindings.push_back(VkDescriptorSetLayoutBinding{
-                .binding            = i,
-                .descriptorType     = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                .descriptorCount    = 1,
-                .stageFlags         = VK_SHADER_STAGE_ALL,
-                .pImmutableSamplers = nullptr
-            });
-        }
-
-        // Bindings 8..11 for storage buffers
-        for (uint32_t i = 8; i < 12; ++i) {
-            bindings.push_back(VkDescriptorSetLayoutBinding{
-                .binding            = i,
-                .descriptorType     = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                .descriptorCount    = 1,
-                .stageFlags         = VK_SHADER_STAGE_ALL,
-                .pImmutableSamplers = nullptr
-            });
-        }
-
-        // Bindings 12..15 for combined image samplers
-        for (uint32_t i = 12; i < 16; ++i) {
-            bindings.push_back(VkDescriptorSetLayoutBinding{
-                .binding            = i,
-                .descriptorType     = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                .descriptorCount    = 1,
-                .stageFlags         = VK_SHADER_STAGE_FRAGMENT_BIT,
-                .pImmutableSamplers = nullptr
-            });
-        }
-
-        VkDescriptorSetLayoutCreateFlags layout_flags = 0;
-        if (m_device_extensions.m_VK_KHR_push_descriptor) {
-            layout_flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
-        }
-
-        const VkDescriptorSetLayoutCreateInfo descriptor_set_layout_create_info{
-            .sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-            .pNext        = nullptr,
-            .flags        = layout_flags,
-            .bindingCount = static_cast<uint32_t>(bindings.size()),
-            .pBindings    = bindings.data()
-        };
-
-        result = vkCreateDescriptorSetLayout(m_vulkan_device, &descriptor_set_layout_create_info, nullptr, &m_descriptor_set_layout);
-        if (result != VK_SUCCESS) {
-            log_context->critical("vkCreateDescriptorSetLayout() failed with {} {}", static_cast<int32_t>(result), c_str(result));
-            abort();
-        }
-
         // Set 1: the texture heap (doc/erhe/vulkan_backend.md "Texture heap")
         const uint32_t max_per_set_descriptors = query_maintenance3_properties.maxPerSetDescriptors;
         if (m_info.texture_heap_path == Texture_heap_path::vulkan_descriptor_indexing) {
@@ -2815,33 +2758,12 @@ Device_impl::Device_impl(
         m_info.texture_heap_size = m_texture_heap_size;
         create_texture_heap_set_layout();
 
-        // Create per-frame descriptor pool for fallback binding (when push descriptors unavailable)
         if (!m_device_extensions.m_VK_KHR_push_descriptor) {
-            const VkDescriptorPoolSize pool_sizes[] = {
-                {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,         256},
-                {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,         256},
-                {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 256}
-            };
-
-            const VkDescriptorPoolCreateInfo pool_create_info{
-                .sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-                .pNext         = nullptr,
-                .flags         = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-                .maxSets       = 256,
-                .poolSizeCount = 3,
-                .pPoolSizes    = pool_sizes
-            };
-
-            // One pool per frame in flight: acquire_frame_slot resets the
-            // pool of the slot it acquires, after the timeline wait retired
-            // the slot's previous frame.
-            for (VkDescriptorPool& pool : m_per_frame_descriptor_pools) {
-                result = vkCreateDescriptorPool(m_vulkan_device, &pool_create_info, nullptr, &pool);
-                if (result != VK_SUCCESS) {
-                    log_context->error("vkCreateDescriptorPool() for fallback pool failed with {}", static_cast<int32_t>(result));
-                    pool = VK_NULL_HANDLE;
-                }
-            }
+            m_descriptor_set_allocator = std::make_unique<Vulkan_descriptor_set_allocator>(
+                m_vulkan_device,
+                s_number_of_frames_in_flight,
+                m_info.use_ray_query ? Acceleration_structure_descriptors::supported : Acceleration_structure_descriptors::not_supported
+            );
         }
 
         log_context->info(

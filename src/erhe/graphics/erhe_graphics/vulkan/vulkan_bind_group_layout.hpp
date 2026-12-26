@@ -3,6 +3,7 @@
 #include "erhe_graphics/bind_group_layout.hpp"
 #include "erhe_graphics/enums.hpp"
 #include "erhe_graphics/shader_resource.hpp"
+#include "erhe_graphics/vulkan/vulkan_descriptor_set_allocator.hpp"
 #include "erhe_utility/debug_label.hpp"
 
 #include <volk.h>
@@ -51,6 +52,11 @@ public:
     // trip on comparison samplers.
     [[nodiscard]] auto is_sampler_binding_immutable(uint32_t user_binding_point) const -> bool;
 
+    // Set 0 by Vulkan binding. Only for a device without push descriptors.
+    [[nodiscard]] auto has_set_0_binding          (uint32_t vk_binding, VkDescriptorType type) const -> bool;
+    [[nodiscard]] auto get_set_0_binding_type     (uint32_t vk_binding) const -> VkDescriptorType;
+    [[nodiscard]] auto get_set_0_descriptor_counts() const -> const Set_0_descriptor_counts&;
+
 private:
     class Sampler_binding_info
     {
@@ -67,6 +73,8 @@ private:
     VkPipelineLayout                  m_pipeline_layout          {VK_NULL_HANDLE};
     uint32_t                          m_sampler_binding_offset   {0};
     std::vector<Sampler_binding_info> m_sampler_bindings;
+    std::vector<VkDescriptorType>     m_set_0_binding_types; // by Vulkan binding; VK_DESCRIPTOR_TYPE_MAX_ENUM: none
+    Set_0_descriptor_counts           m_set_0_descriptor_counts{};
     erhe::utility::Debug_label        m_debug_label;
     Shader_resource                   m_default_uniform_block;
 };

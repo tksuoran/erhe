@@ -158,7 +158,6 @@ row here and in `c_requirements` (`vulkan_device_requirements.cpp`).
 | `timelineSemaphore` | Frame-end timeline semaphore + `vkWaitSemaphores` frame pacing |
 | `VK_KHR_create_renderpass2` (core in 1.2) | Every render pass |
 | `shaderSampledImageArrayDynamicIndexing` | The texture heap is indexed by a record field |
-| `VK_KHR_push_descriptor` | `set_sampled_image()`, and more than one buffer per draw |
 | `shaderClipDistance` | ImGui's clipping. Required on desktop; a warning on Android (`Vertex_feature_policy`), where ImGui then does not clip |
 | `vertexPipelineStoresAndAtomics` | Storage blocks in vertex shaders. Required on desktop; a warning on Android |
 
@@ -172,6 +171,7 @@ concrete `erhe_graphics` code path.
 | `multiDrawIndirect` + `shaderDrawParameters` | Selects native `vkCmdDrawIndexedIndirect` (drawcount > 1, `gl_DrawID`) vs. the per-draw push-constant emulation; emulation is forced on MoltenVK |
 | `runtimeDescriptorArray`, `descriptorBindingPartiallyBound`, `descriptorBindingVariableDescriptorCount`, `descriptorBindingSampledImageUpdateAfterBind` | All four together select the descriptor indexing path of the texture heap; without one of them it is a sampler array ([Texture heap](#texture-heap-bindless)) |
 | `synchronization2` (Vulkan 1.3) | Barriers and submits are recorded as they are described; without it they are lowered ([Without synchronization2](#without-synchronization2)) |
+| `VK_KHR_push_descriptor` | The encoders push each binding of set 0; without it they make descriptor sets ([Without push descriptors](#without-push-descriptors)) |
 | `samplerAnisotropy` | `VkSampler` `anisotropyEnable` when `Sampler_create_info::max_anisotropy > 1` (`vulkan_sampler.cpp`) |
 | `depthClamp` | Pipeline `depthClampEnable` from `Rasterization_state::depth_clamp_enable` |
 | `multiview` (Vulkan 1.1) | Non-zero `viewMask` on off-screen render passes and matching pipelines (see [OpenXR and multiview](#openxr-and-multiview)) |
@@ -278,8 +278,8 @@ their per-slot state by the frame id of the command buffer that drives them
   were allocated from it and recycling their implicit fence + semaphore back
   into `Device_sync_pool`) and the slot's frame-end pool. GPU timer results
   for the slot's previous use are read here, the slot's GPU timer slice
-  is marked for reset and the slot's fallback descriptor pool (no push
-  descriptors) is reset.
+  is marked for reset and the slot's descriptor pools (no push descriptors)
+  are reset.
 - **`get_command_buffer(thread_slot)`** -- takes the slot of the calling
   role's frame, verifies (`ERHE_FATAL` otherwise) that the slot is waited or
   recording and held by that frame, allocates a primary `VkCommandBuffer`
@@ -350,20 +350,14 @@ builds, from the program's `Bind_group_layout_create_info`:
   the combined-image-sampler bindings into GLSL `uniform sampler...` declarations
   (consumed by the shader-source emitter).
 
-GLSL `layout(binding = N)` maps to set 0, binding N. The device also keeps a
-fixed-convention set-0 descriptor layout (uniform buffers at bindings 0..7,
-storage buffers 8..11, samplers 12..15) and, when `VK_KHR_push_descriptor` is
-not available, one fallback descriptor pool per frame in flight: a set is
-allocated from the pool of the recording command buffer's frame, and
-`acquire_frame_slot` resets a slot's pool after the timeline wait retired its
-previous frame.
+GLSL `layout(binding = N)` maps to set 0, binding N.
 
 Two ways a shader reads a texture, chosen per `combined_image_sampler` binding:
 
 - **Dedicated sampler** (`is_texture_heap = false`). Bound per draw via
   `Render_command_encoder::set_sampled_image(binding_point, texture, sampler)`,
-  which issues `vkCmdPushDescriptorSetKHR` (or allocates from the frame's pool
-  in the fallback path). The binding's `Sampler_aspect` (color / depth / stencil)
+  which issues `vkCmdPushDescriptorSetKHR` (or see
+  [Without push descriptors](#without-push-descriptors)). The binding's `Sampler_aspect` (color / depth / stencil)
   selects the image-view aspect, satisfying
   `VUID-VkDescriptorImageInfo-imageView-01976`. Used for shadow maps
   (`s_shadow_compare`), post-processing chains (`s_input`, `s_downsample`,
@@ -373,7 +367,7 @@ Two ways a shader reads a texture, chosen per `combined_image_sampler` binding:
   stored in the material UBO. Used for material texture arrays.
 
 Buffers are bound via `set_buffer(target, buffer, offset, length, index)`, also
-through push descriptors (or the fallback pool). `draw_indirect` buffers are
+through push descriptors. `draw_indirect` buffers are
 stored for the later indirect draw.
 
 Immutable comparison samplers: a binding may be marked immutable, in which case
@@ -381,6 +375,45 @@ its sampler is baked into the descriptor set layout via `pImmutableSamplers`.
 Encoders then write `VK_NULL_HANDLE` for the descriptor's sampler field, which
 MoltenVK requires for comparison samplers
 (`VUID-VkDescriptorImageInfo-mutableComparisonSamplers-04450`).
+
+### Without push descriptors
+
+A device without `VK_KHR_push_descriptor` (or with
+`ERHE_VULKAN_DISABLE=pushDescriptor`) binds set 0 with descriptor sets. The encoders
+have the same interface and every kind of binding works: uniform and storage buffers,
+dedicated samplers (also immutable ones), storage images and acceleration structures.
+
+- **Collecting.** `Vulkan_descriptor_bindings` (`vulkan_descriptor_bindings.cpp`) keeps
+  what the encoders bind, one for graphics and one for compute in each
+  `Command_buffer_impl`. It is state of the command buffer and not of the encoder, as
+  pushed descriptors are.
+- **One set per draw state.** `prepare()` runs before every draw and dispatch. When a
+  binding changed since the last set it allocates a set of the encoder's
+  `Bind_group_layout`, writes every bound resource and binds it. The same resource bound
+  again is no change. A set is never written after it was bound, and a set is used only by
+  the command buffer that made it.
+- **What survives.** The bindings survive a pipeline change. With another set 0 layout they
+  are kept until something is bound for that layout, and they do not count for it. A
+  layout is set before anything is bound for it, on both paths.
+- **A missing binding.** A draw or dispatch whose program uses a binding that nothing is
+  bound to is skipped, with an error in the log and a device message that name the layout
+  and the binding. A resource of a type that the layout does not have at that binding is
+  not bound, with an error. A program may leave the bindings unset that it only declares:
+  passes that share a large layout do. `get_used_set_0_bindings()`
+  (`vulkan_descriptor_usage.cpp`) reads from the SPIR-V which ones it uses, when the
+  modules are made. With push descriptors only the validation layer reports this.
+- **Life.** `Vulkan_descriptor_set_allocator` has a list of pools for each frame in flight,
+  256 sets each, and adds one when the last is full. `acquire_frame_slot` resets the pools
+  of its slot after the timeline wait, so a set lives as long as the command buffers of its
+  frame, and the resources in it do too: they are destroyed when the frame that destroyed
+  them completes. A steady state creates nothing. A mutex guards the pools, since worker
+  threads record command buffers of one frame.
+- **No dynamic offsets.** A new offset into a ring buffer is a new set. A frame of hextiles
+  makes 18 sets, and 30 with the most windows open: one for each draw. Dynamic descriptors
+  would leave about 10, since the length of the ImGui draw parameters, and with it the
+  descriptor, differs in each draw list. Vulkan guarantees 8 dynamic uniform buffers and 4
+  dynamic storage buffers in a pipeline layout (Mali-G52 has 32 of each), fewer than the
+  storage buffers of the scene renderer's layouts, so they would need this path besides.
 
 ### Texture heap (bindless)
 

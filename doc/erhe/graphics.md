@@ -321,7 +321,7 @@ render inline (one thread); the Metal backend's table is in
 | Entry point | Members touched | Guard |
 |---|---|---|
 | `wait_for_frame_start` (main, M1) | frame time records; GPU clock calibration; frame bracket query pools, frame ids and gap flags | recorder lock; `m_time_calibration_mutex`; the brackets of ended frames only (`m_render_frame_id` read under `m_frame_id_mutex`), which the render role no longer writes |
-| `acquire_frame_slot` (main, M2) | `m_prepare_frame_id` (write), `m_render_frame_id` (read); the slot's state, command pools, frame-end pool, frame bracket flag, fallback descriptor pool; GPU timer fired flags, reset flags, results | `m_frame_id_mutex`; per slot; `m_descriptor_pool_mutex` for the pool reset; `m_gpu_timer_mutex` (results stored with it held). Asserts the main thread |
+| `acquire_frame_slot` (main, M2) | `m_prepare_frame_id` (write), `m_render_frame_id` (read); the slot's state, command pools, frame-end pool, frame bracket flag, descriptor pools; GPU timer fired flags, reset flags, results | `m_frame_id_mutex`; per slot; the mutex of `Vulkan_descriptor_set_allocator` for the pool reset; `m_gpu_timer_mutex` (results stored with it held). Asserts the main thread |
 | `begin_frame`, `end_frame` (render, R) | the render frame's slot state, frame-end command buffer, frame bracket flag; `m_render_frame_id` (write); the graphics queue | asserts the render thread; per slot; `m_frame_id_mutex` for the write (the render role reads its own id unlocked); `m_queue_mutex` for the timeline submit |
 | frame completion (`end_frame`, `wait_idle`) | `m_latest_completed_frame`; the ring buffer pool; the completion handler list | `m_completion_run_mutex` (one completing thread at a time); `m_frame_id_mutex`; the pool's mutex; `m_completion_handler_mutex`, released while the handlers run |
 | `get_frame_index` (any) | render role: `m_render_frame_id`; others: both frame ids | render role: its own member, unlocked; others: `m_frame_id_mutex` |
@@ -336,7 +336,7 @@ render inline (one thread); the Metal backend's table is in
 | `Ring_buffer_range` release (any, including completion handlers) | the buffer's sync entries | `Ring_buffer::m_mutex` |
 | texture, buffer, sampler creation | VMA allocation; debug label of the new handle | VMA is internally synchronized; the handle is not shared yet |
 | `make_render_command_encoder` and recording | the active render pass; descriptor counters | per command buffer (`Command_buffer::get_active_render_pass`, `Command_buffer_impl`); one thread records a command buffer |
-| fallback descriptor sets (no push descriptors) | the descriptor pool of the command buffer's frame | per slot; `m_descriptor_pool_mutex` |
+| descriptor sets of draws and dispatches (no push descriptors) | the descriptor pools of the command buffer's frame; the bindings of the command buffer | per slot, with the mutex of `Vulkan_descriptor_set_allocator`; per command buffer |
 | pipeline and compatible render pass caches | `m_pipeline_map`, `m_compatible_render_pass_map` | `m_pipeline_map_mutex`, `m_compatible_render_pass_mutex` |
 | `Gpu_timer` create, record, read, destroy | slot free list, timer pointers, fired and reset flags; the timer's result | `m_gpu_timer_mutex`; the query slice is the recording command buffer's frame slot; `Gpu_timer_impl::m_result_mutex`; the destructor unhooks the timer at once and releases the slot when the frame current at the destruction completes |
 | swapchain (`wait_for_swapchain`, `begin_swapchain`, present, present wait, recreation) and `m_device_submit_history` | `Swapchain_impl` state; the slot's submit fence | render role only ("Frame lifecycle"); `m_queue_mutex` around `vkQueuePresentKHR` and the recreation's `vkDeviceWaitIdle` |
@@ -350,7 +350,7 @@ render inline (one thread); the Metal backend's table is in
 
 Lock order, outermost first: `m_completion_run_mutex`, the ring buffer pool's
 mutex, a ring buffer's mutex, then the leaves (`m_completion_handler_mutex`,
-`m_frame_id_mutex`, `Device_sync_pool::m_mutex`, `m_descriptor_pool_mutex`,
+`m_frame_id_mutex`, `Device_sync_pool::m_mutex`, `Vulkan_descriptor_set_allocator::m_mutex`,
 `m_gpu_timer_mutex` before `Gpu_timer_impl::m_result_mutex`). No bookkeeping
 mutex is held across a GPU wait or a queue call.
 
@@ -561,7 +561,8 @@ made per `combined_image_sampler` binding:
 
 - **Dedicated sampler** (`is_texture_heap = false`). The caller binds the
   texture per draw via `encoder.set_sampled_image(binding_point, texture, sampler)`.
-  On Vulkan it becomes `vkCmdPushDescriptorSetKHR`; on Metal it becomes
+  On Vulkan it becomes `vkCmdPushDescriptorSetKHR`, or a binding of the
+  descriptor set of the next draw; on Metal it becomes
   `setVertexTexture`/`setVertexSamplerState` for the vertex stage and an
   entry of the layout's fragment argument buffer for the fragment stage
   (`doc/erhe/metal_backend.md` "Two Sampler Binding Paths"); on GL it becomes

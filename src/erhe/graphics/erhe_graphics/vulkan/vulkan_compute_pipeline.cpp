@@ -86,6 +86,7 @@ Compute_pipeline_impl::Compute_pipeline_impl(Device& device, const Compute_pipel
         return;
     }
     device_impl.on_pipeline_created();
+    m_used_bindings = shader_stages->get_impl().get_used_bindings();
 
     if (data.name != nullptr) {
         device_impl.set_debug_label(
@@ -112,6 +113,11 @@ Compute_pipeline_impl::~Compute_pipeline_impl() noexcept
 auto Compute_pipeline_impl::get_vk_pipeline() const -> VkPipeline
 {
     return m_vk_pipeline;
+}
+
+auto Compute_pipeline_impl::get_used_bindings() const -> uint64_t
+{
+    return m_used_bindings;
 }
 
 auto Compute_pipeline_impl::is_valid() const -> bool

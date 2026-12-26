@@ -30,6 +30,7 @@ namespace erhe::graphics {
 
 class Clock_monitor;
 
+class Bind_group_layout_impl;
 class Command_buffer;
 class Command_buffer_impl;
 class Fragment_invocation_capture_impl;
@@ -145,6 +146,7 @@ class Render_pass_impl;
 class Ring_buffer;
 class Surface_impl;
 class Swapchain;
+class Vulkan_descriptor_set_allocator;
 
 class Device_frame_in_flight
 {
@@ -545,7 +547,6 @@ public:
     void               on_pipeline_created              ();
     // vkGetPipelineCacheData -> the file of m_pipeline_cache_path, when it has grown (Pipeline_cache_writer).
     void               write_pipeline_cache            () noexcept;
-    [[nodiscard]] auto get_descriptor_set_layout        () const -> VkDescriptorSetLayout;
     [[nodiscard]] auto has_push_descriptor              () const -> bool;
     [[nodiscard]] auto get_texture_set_layout           () const -> VkDescriptorSetLayout;
     // Descriptor count of the texture heap set layout (set 1):
@@ -576,13 +577,8 @@ public:
         uint32_t                                       view_mask,
         bool                                           fragment_density_map
     ) -> VkRenderPass;
-    // Fallback descriptor sets (no VK_KHR_push_descriptor), allocated from
-    // the descriptor pool of the frame-in-flight slot of frame_id (the frame
-    // of the command buffer being recorded). Both roles allocate, each from
-    // its own frame's pool; m_descriptor_pool_mutex serializes the calls
-    // (worker threads share the main role's frame). acquire_frame_slot
-    // resets the slot's pool after the timeline wait retired its last use.
-    [[nodiscard]] auto allocate_descriptor_set          (uint64_t frame_id) -> VkDescriptorSet;
+    // Only for a device without push descriptors: sets of the frame that a command buffer is recorded for.
+    [[nodiscard]] auto allocate_descriptor_set(uint64_t frame_id, const Bind_group_layout_impl& layout) -> VkDescriptorSet;
 
     [[nodiscard]] auto debug_report_callback(
         VkDebugReportFlagsEXT      flags,
@@ -646,10 +642,6 @@ private:
     // Runs and removes every completion handler (destruction, and wait_idle
     // when no frame is open).
     void drain_completion_handlers();
-
-    // Resets the fallback descriptor pool of a frame-in-flight slot
-    // (acquire_frame_slot, after the timeline wait).
-    void reset_descriptor_pool(std::size_t in_flight_slot);
 
     // The frame the main role works on: the newest frame started by
     // wait_for_frame_start() or acquired, otherwise the next frame to be
@@ -907,15 +899,11 @@ private:
     VkPipelineCache                               m_pipeline_cache           {VK_NULL_HANDLE};
     std::size_t                                   m_pipeline_cache_file_size {0}; // the writer's, once it exists
     std::unique_ptr<Pipeline_cache_writer>        m_pipeline_cache_writer;
-    VkDescriptorSetLayout                         m_descriptor_set_layout    {VK_NULL_HANDLE};
     VkDescriptorSetLayout                         m_texture_set_layout       {VK_NULL_HANDLE};
     uint32_t                                      m_texture_heap_size{0};
     uint32_t                                      m_texture_heap_variable_count_minimum{1};
     uint32_t                                      m_max_dedicated_samplers_with_heap{0};
-    // Fallback descriptor pools (no push descriptors), one per frame in
-    // flight; see allocate_descriptor_set.
-    std::mutex                                    m_descriptor_pool_mutex;
-    std::array<VkDescriptorPool, s_number_of_frames_in_flight> m_per_frame_descriptor_pools{};
+    std::unique_ptr<Vulkan_descriptor_set_allocator> m_descriptor_set_allocator; // null with push descriptors
     class Cached_pipeline
     {
     public:

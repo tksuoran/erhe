@@ -3,6 +3,7 @@
 #include "erhe_graphics/vulkan/vulkan_bind_group_layout.hpp"
 #include "erhe_graphics/vulkan/vulkan_command_buffer.hpp"
 #include "erhe_graphics/vulkan/vulkan_compute_pipeline.hpp"
+#include "erhe_graphics/vulkan/vulkan_descriptor_bindings.hpp"
 #include "erhe_graphics/vulkan/vulkan_buffer.hpp"
 #include "erhe_graphics/vulkan/vulkan_device.hpp"
 #include "erhe_graphics/vulkan/vulkan_render_pass.hpp"
@@ -56,13 +57,13 @@ void Compute_command_encoder_impl::set_buffer(Buffer_target buffer_target, const
         descriptor_type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     }
 
-    if (device_impl.has_push_descriptor()) {
-        const VkDescriptorBufferInfo buffer_info{
-            .buffer = buffer->get_impl().get_vk_buffer(),
-            .offset = offset,
-            .range  = (length > 0) ? length : VK_WHOLE_SIZE
-        };
+    const VkDescriptorBufferInfo buffer_info{
+        .buffer = buffer->get_impl().get_vk_buffer(),
+        .offset = offset,
+        .range  = (length > 0) ? length : VK_WHOLE_SIZE
+    };
 
+    if (device_impl.has_push_descriptor()) {
         const VkWriteDescriptorSet write{
             .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
             .pNext           = nullptr,
@@ -87,6 +88,8 @@ void Compute_command_encoder_impl::set_buffer(Buffer_target buffer_target, const
             1,
             &write
         );
+    } else {
+        get_descriptor_bindings().set_buffer(device_impl, static_cast<uint32_t>(index), descriptor_type, buffer_info);
     }
 }
 
@@ -105,7 +108,6 @@ void Compute_command_encoder_impl::set_storage_image(const uint32_t binding_poin
     }
 
     Device_impl& device_impl = m_device.get_impl();
-    ERHE_VERIFY(device_impl.has_push_descriptor()); // todo: descriptor-set fallback
     ERHE_VERIFY(m_pipeline_layout != VK_NULL_HANDLE);
 
     // Storage images are bound at their raw binding point (no sampler-binding
@@ -122,6 +124,11 @@ void Compute_command_encoder_impl::set_storage_image(const uint32_t binding_poin
         .imageView   = image_view,
         .imageLayout = VK_IMAGE_LAYOUT_GENERAL
     };
+
+    if (!device_impl.has_push_descriptor()) {
+        get_descriptor_bindings().set_image(device_impl, binding_point, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, image_info);
+        return;
+    }
 
     const VkWriteDescriptorSet write{
         .sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -154,7 +161,6 @@ void Compute_command_encoder_impl::set_sampled_image(const uint32_t binding_poin
     }
 
     Device_impl& device_impl = m_device.get_impl();
-    ERHE_VERIFY(device_impl.has_push_descriptor()); // todo: descriptor-set fallback
     ERHE_VERIFY(m_pipeline_layout != VK_NULL_HANDLE);
     ERHE_VERIFY(m_bind_group_layout != nullptr);
 
@@ -203,6 +209,11 @@ void Compute_command_encoder_impl::set_sampled_image(const uint32_t binding_poin
         .imageLayout = image_layout
     };
 
+    if (!device_impl.has_push_descriptor()) {
+        get_descriptor_bindings().set_image(device_impl, vk_binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, image_info);
+        return;
+    }
+
     const VkWriteDescriptorSet write{
         .sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .pNext            = nullptr,
@@ -234,11 +245,15 @@ void Compute_command_encoder_impl::set_acceleration_structure(const uint32_t bin
     }
 
     Device_impl& device_impl = m_device.get_impl();
-    ERHE_VERIFY(device_impl.has_push_descriptor()); // todo: descriptor-set fallback
     ERHE_VERIFY(m_pipeline_layout != VK_NULL_HANDLE);
 
     VkAccelerationStructureKHR vk_acceleration_structure = acceleration_structure.get_impl().get_vk_acceleration_structure();
     if (vk_acceleration_structure == VK_NULL_HANDLE) {
+        return;
+    }
+
+    if (!device_impl.has_push_descriptor()) {
+        get_descriptor_bindings().set_acceleration_structure(device_impl, binding_point, vk_acceleration_structure);
         return;
     }
 
@@ -284,6 +299,14 @@ void Compute_command_encoder_impl::set_bind_group_layout(const Bind_group_layout
     } else {
         m_pipeline_layout = VK_NULL_HANDLE;
     }
+    if (!m_device.get_impl().has_push_descriptor()) {
+        get_descriptor_bindings().set_layout((bind_group_layout != nullptr) ? &bind_group_layout->get_impl() : nullptr);
+    }
+}
+
+auto Compute_command_encoder_impl::get_descriptor_bindings() -> Vulkan_descriptor_bindings&
+{
+    return m_command_buffer.get_impl().get_descriptor_bindings(VK_PIPELINE_BIND_POINT_COMPUTE);
 }
 
 void Compute_command_encoder_impl::set_compute_pipeline_state(const Compute_pipeline_state& pipeline)
@@ -349,6 +372,9 @@ void Compute_command_encoder_impl::set_compute_pipeline_state(const Compute_pipe
     device_impl.on_pipeline_created();
 
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, vk_pipeline);
+    if (!device_impl.has_push_descriptor()) {
+        get_descriptor_bindings().set_used_bindings(stages_impl.get_used_bindings());
+    }
 
     // Schedule pipeline for cleanup
     m_device.add_completion_handler([device = device_impl.get_vulkan_device(), vk_pipeline]() {
@@ -369,6 +395,9 @@ void Compute_command_encoder_impl::set_compute_pipeline(const Compute_pipeline& 
     }
 
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, vk_pipeline);
+    if (!m_device.get_impl().has_push_descriptor()) {
+        get_descriptor_bindings().set_used_bindings(pipeline.get_impl().get_used_bindings());
+    }
 }
 
 void Compute_command_encoder_impl::dispatch_compute(
@@ -380,6 +409,11 @@ void Compute_command_encoder_impl::dispatch_compute(
     VkCommandBuffer command_buffer = get_active_vk_command_buffer();
     if (command_buffer == VK_NULL_HANDLE) {
         return;
+    }
+
+    Device_impl& device_impl = m_device.get_impl();
+    if (!device_impl.has_push_descriptor() && !get_descriptor_bindings().prepare(device_impl, m_command_buffer.get_impl())) {
+        return; // with an error (Vulkan_descriptor_bindings::prepare)
     }
 
     vkCmdDispatch(

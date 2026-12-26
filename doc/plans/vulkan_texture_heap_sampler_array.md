@@ -14,8 +14,8 @@ Build order steps 1 - 5 are built once, as units K1 - K6 of
 What those units do not have stays here: `imageCubeArray`, `demote`, the editor's device run
 (step 6), non-uniform indices ("Open") and the paging. Built: the version choice, the feature
 queries and the refusal of a device (K1, `doc/erhe/vulkan_backend.md` "Version and
-requirements"), the heap path with its selection (K2), and barriers and submits without
-`synchronization2` (K3).
+requirements"), the heap path with its selection (K2), barriers and submits without
+`synchronization2` (K3), and descriptor sets without push descriptors (K4).
 
 ## Goals
 
@@ -50,12 +50,8 @@ requirements"), the heap path with its selection (K2), and barriers and submits 
   true.
 - **What the Vulkan device is refused for**
   (`doc/erhe/vulkan_backend.md` "Required features"):
-  `VK_KHR_push_descriptor`; on desktop also `shaderClipDistance` and
-  `vertexPipelineStoresAndAtomics` (warnings on Android, where Mali-G715 lacks them too).
-- **Push descriptors have no working fallback**: without
-  `VK_KHR_push_descriptor`, `set_sampled_image()` asserts, and
-  `set_buffer()` binds a new set with one binding per call, so a second
-  buffer replaces the first (`vulkan_render_command_encoder.cpp`).
+  `shaderClipDistance` and `vertexPipelineStoresAndAtomics`, on desktop alone (warnings on
+  Android, where Mali-G715 lacks them too).
 - **What already has a fallback**: multi-draw indirect (a
   per-draw loop with the draw id in a push constant), draw indirect count
   (`Device_info::use_draw_indirect_count` false keeps the CPU command path),
@@ -99,8 +95,7 @@ Built: `doc/erhe/vulkan_backend.md` "Texture heap" (`choose_texture_heap_path()`
 Each is its own commit, smallest first:
 
 - **API version** (built): `doc/erhe/vulkan_backend.md` "Version and requirements".
-- **Push descriptors**: one descriptor set per draw state, allocated from the
-  pipeline's `Bind_group_layout` and written once before the draw.
+- **Push descriptors** (built): `doc/erhe/vulkan_backend.md` "Without push descriptors".
 - **`synchronization2`** (built): `doc/erhe/vulkan_backend.md` "Without synchronization2".
 - **`shaderClipDistance`**: the ImGui vertex shader clips with
   `gl_ClipDistance` alone: the scissor the renderer sets is the whole frame.

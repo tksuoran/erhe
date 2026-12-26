@@ -19,6 +19,9 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `ERHE_VULKAN_MAX_API_VERSION` and `ERHE_VULKAN_DISABLE`.
 - `erhe::graphics`: a Vulkan device without `synchronization2` works: barriers and submits use the commands of Vulkan 1.0
   (`doc/erhe/vulkan_backend.md` "Without synchronization2").
+- `erhe::graphics`: a Vulkan device without `VK_KHR_push_descriptor` works, with every kind of binding: the encoders make a descriptor
+  set for a draw or dispatch. One that uses a binding without a resource is then skipped with an error
+  (`doc/erhe/vulkan_backend.md` "Without push descriptors").
 - `erhe::graphics`: `Texture_heap_path::vulkan_sampler_array`, the texture heap of a Vulkan device without descriptor indexing
   (`doc/erhe/vulkan_backend.md` "Texture heap").
 - `erhe::window`: finger events of a touch screen (`Finger_event`, `on_finger_event()`), which a program chooses with
@@ -40,7 +43,6 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::graphics`: `Device_info::vulkan_api_version` is the version in use, the lowest of the setting, the loader's and the
   device's, and shaders are compiled to the SPIR-V version that belongs to it. A Vulkan device that can not be used ends the
   constructor of `Device` with an exception and every reason in the log, in place of `abort()` at the first one.
-- `erhe::graphics`: a Vulkan device without `VK_KHR_push_descriptor` is refused.
 - `erhe::graphics`: on both Vulkan heap paths shaders get the define `ERHE_TEXTURE_HEAP_VULKAN` in place of
   `ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING`.
 - `erhe::window`: `show_start_failure(configuration, reason, advice)` takes a `Start_failure_advice`, whether the box says what
