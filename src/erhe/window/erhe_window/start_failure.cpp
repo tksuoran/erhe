@@ -26,7 +26,7 @@ void show_start_failure(const std::string& title, const std::string& reason)
 #endif
 }
 
-void show_start_failure(const Window_configuration& configuration, const std::string& reason)
+void show_start_failure(const Window_configuration& configuration, const std::string& reason, const Start_failure_advice advice)
 {
 #if defined(ERHE_WINDOW_LIBRARY_SDL) && !defined(ERHE_OS_ANDROID)
     // Nobody would close the box of a headless or scripted run.
@@ -34,17 +34,21 @@ void show_start_failure(const Window_configuration& configuration, const std::st
         return;
     }
 #   if defined(ERHE_GRAPHICS_API_VULKAN)
-    const char* const need = "It needs a graphics card and a driver with Vulkan 1.3. A new driver from the maker of the graphics card often helps.\n\n";
+    const char* const need = (advice == Start_failure_advice::graphics_driver)
+        ? "It needs a graphics card and a driver with Vulkan 1.1 or newer. A new driver from the maker of the graphics card often helps.\n\n"
+        : "";
 #   else
+    static_cast<void>(advice);
     const char* const need = "";
 #   endif
     std::error_code     error;
     const std::u8string path = std::filesystem::absolute("logs/log.txt", error).u8string();
     const std::string   log{path.begin(), path.end()};
-    show_start_failure(configuration.title, fmt::format("{}Reason: {}\n\nMore is in the log:\n{}", need, reason, log));
+    show_start_failure(configuration.title, fmt::format("{}Reason:\n{}\n\nMore is in the log:\n{}", need, reason, log));
 #else
     static_cast<void>(configuration);
     static_cast<void>(reason);
+    static_cast<void>(advice);
 #endif
 }
 

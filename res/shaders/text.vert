@@ -3,7 +3,7 @@ layout(location = 1) out vec4 v_color;
 layout(location = 3) flat out uint v_fill_only;
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
 layout(location = 2) flat out uvec2 v_texture;
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
 layout(location = 2) flat out uint v_texture_index;
 #endif
 
@@ -35,7 +35,7 @@ void main()
 
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     v_texture  = projection.texture;
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     v_texture_index = projection.texture.x;
 #endif
 

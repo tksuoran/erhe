@@ -19,8 +19,11 @@
 #include "erhe_verify/verify.hpp"
 
 #include <etl/vector.h>
+#include <fmt/format.h>
 
 #include <algorithm>
+#include <stdexcept>
+#include <string>
 
 namespace erhe::graphics {
 
@@ -45,6 +48,7 @@ Texture_heap_impl::Texture_heap_impl(
     , m_bind_group_layout     {bind_group_layout}
     , m_fallback_texture      {fallback_texture}
     , m_fallback_sampler      {fallback_sampler}
+    , m_is_sampler_array      {device.get_info().texture_heap_path == Texture_heap_path::vulkan_sampler_array}
     , m_max_textures          {std::min<std::size_t>(max_textures, m_device_impl.get_texture_heap_size())}
 {
     // The set-1 layout was created with get_texture_heap_size() descriptors
@@ -52,6 +56,12 @@ Texture_heap_impl::Texture_heap_impl(
     // a heap asking for more is capped to it, as it could not allocate a
     // larger variable descriptor count from that layout.
     ERHE_VERIFY(m_max_textures >= 1);
+    // The default asks for as many as there are; a smaller number is what the caller needs.
+    if (m_is_sampler_array && (max_textures < max_texture_heap_size) && (max_textures > m_max_textures)) {
+        const std::string message = fmt::format("A texture heap needs {} slots, and the sampler array of this device has {}", max_textures, m_max_textures);
+        device.device_message(Message_severity::error, message);
+        throw std::runtime_error(message);
+    }
     // The texture heap is the bindless color sampled-image array (set 1,
     // binding 0). The shader accesses it via sampler2D / sampler2D_array,
     // which can only commit to a single image aspect, so all textures stored
@@ -65,57 +75,10 @@ Texture_heap_impl::Texture_heap_impl(
         ERHE_VERIFY(erhe::dataformat::get_stencil_size_bits(fallback_format) == 0);
     }
 
-    VkDevice vulkan_device = m_device_impl.get_vulkan_device();
-
     m_textures.resize(m_max_textures, nullptr);
     m_samplers.resize(m_max_textures, nullptr);
-    m_used_slot_count = 0;
-
-    // Create our own descriptor set layout IDENTICALLY DEFINED to the one in
-    // Device_impl's pipeline layout (set 1). "Identically defined" is a
-    // requirement, not a nicety: a set allocated from a layout that declares a
-    // different descriptorCount is not compatible with the pipeline layout, and
-    // vkCmdBindDescriptorSets rejects it (VUID-...-pDescriptorSets-00358) -
-    // even though the set's own variable count may legitimately be smaller.
-    // So the LAYOUT is always get_texture_heap_size() wide, and m_max_textures
-    // caps only the variable count this heap allocates and the slots it hands
-    // out.
-    const VkDescriptorBindingFlags binding_flags =
-        VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
-        VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
-        VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
-
-    const VkDescriptorSetLayoutBindingFlagsCreateInfo binding_flags_info{
-        .sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
-        .pNext         = nullptr,
-        .bindingCount  = 1,
-        .pBindingFlags = &binding_flags
-    };
-
-    const VkDescriptorSetLayoutBinding binding{
-        .binding            = 0,
-        .descriptorType     = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        // The layout's maximum, NOT this heap's cap - see above.
-        .descriptorCount    = m_device_impl.get_texture_heap_size(),
-        // COMPUTE included because the ray_trace compute shader samples the
-        // heap (VUID-VkComputePipelineCreateInfo-layout-07988). Must stay in
-        // sync with the set-1 layout in Device_impl (vulkan_device_init.cpp).
-        .stageFlags         = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT,
-        .pImmutableSamplers = nullptr
-    };
-
-    const VkDescriptorSetLayoutCreateInfo layout_create_info{
-        .sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .pNext        = &binding_flags_info,
-        .flags        = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT,
-        .bindingCount = 1,
-        .pBindings    = &binding
-    };
-
-    const VkResult result = vkCreateDescriptorSetLayout(vulkan_device, &layout_create_info, nullptr, &m_descriptor_set_layout);
-    if (result != VK_SUCCESS) {
-        log_texture_heap->error("vkCreateDescriptorSetLayout() failed with {}", static_cast<int32_t>(result));
-        return;
+    if (m_is_sampler_array) {
+        m_slot_image_infos.resize(m_max_textures);
     }
 
     // Resolve the fallback descriptor contents once. The heap binds COLOR
@@ -133,19 +96,14 @@ Texture_heap_impl::Texture_heap_impl(
 
 Texture_heap_impl::~Texture_heap_impl() noexcept
 {
-    const VkDescriptorSetLayout descriptor_set_layout = m_descriptor_set_layout;
     std::vector<VkDescriptorPool> descriptor_pools = std::move(m_descriptor_pools);
-    m_descriptor_set_layout = VK_NULL_HANDLE;
     m_descriptor_pools.clear();
     m_set_entries.clear();
     m_current_set_index = s_invalid_set_index;
 
     m_device_impl.add_completion_handler(
-        [descriptor_set_layout, descriptor_pools](Device_impl& device_impl) {
+        [descriptor_pools](Device_impl& device_impl) {
             VkDevice vulkan_device = device_impl.get_vulkan_device();
-            if (descriptor_set_layout != VK_NULL_HANDLE) {
-                vkDestroyDescriptorSetLayout(vulkan_device, descriptor_set_layout, nullptr);
-            }
             for (const VkDescriptorPool descriptor_pool : descriptor_pools) {
                 // Destroying a pool also frees all descriptor sets allocated from it
                 vkDestroyDescriptorPool(vulkan_device, descriptor_pool, nullptr);
@@ -160,22 +118,30 @@ void Texture_heap_impl::write_fallback_slots(VkDescriptorSet set, const std::siz
         return;
     }
 
-    const VkDescriptorImageInfo fallback_image_info{
+    m_scratch_image_infos.assign(slot_count, get_fallback_image_info());
+    write_slots(set, 0, m_scratch_image_infos);
+}
+
+auto Texture_heap_impl::get_fallback_image_info() const -> VkDescriptorImageInfo
+{
+    return VkDescriptorImageInfo{
         .sampler     = m_fallback_vk_sampler,
         .imageView   = m_fallback_view,
         .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
     };
-    m_scratch_image_infos.assign(slot_count, fallback_image_info);
+}
 
+void Texture_heap_impl::write_slots(VkDescriptorSet set, const std::size_t first_slot, const std::span<const VkDescriptorImageInfo> image_infos)
+{
     const VkWriteDescriptorSet write{
         .sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .pNext            = nullptr,
         .dstSet           = set,
         .dstBinding       = 0,
-        .dstArrayElement  = 0,
-        .descriptorCount  = static_cast<uint32_t>(slot_count),
+        .dstArrayElement  = static_cast<uint32_t>(first_slot),
+        .descriptorCount  = static_cast<uint32_t>(image_infos.size()),
         .descriptorType   = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .pImageInfo       = m_scratch_image_infos.data(),
+        .pImageInfo       = image_infos.data(),
         .pBufferInfo      = nullptr,
         .pTexelBufferView = nullptr
     };
@@ -184,31 +150,35 @@ void Texture_heap_impl::write_fallback_slots(VkDescriptorSet set, const std::siz
 
 auto Texture_heap_impl::allocate_new_set() -> VkDescriptorSet
 {
-    if (m_descriptor_set_layout == VK_NULL_HANDLE) {
+    const VkDescriptorSetLayout descriptor_set_layout = m_device_impl.get_texture_set_layout();
+    if (descriptor_set_layout == VK_NULL_HANDLE) {
         return VK_NULL_HANDLE;
     }
 
     VkDevice vulkan_device = m_device_impl.get_vulkan_device();
 
     // The driver's minimum wins over this heap's cap (the start-up probe in
-    // vulkan_device_init.cpp; Adreno refuses small variable counts).
-    uint32_t variable_count = std::max(
-        static_cast<uint32_t>(m_max_textures),
-        m_device_impl.get_texture_heap_variable_count_minimum()
-    );
+    // vulkan_device_init.cpp; Adreno refuses small variable counts). A sampler
+    // array is always as wide as the layout.
+    const uint32_t descriptor_count = m_is_sampler_array
+        ? m_device_impl.get_texture_heap_size()
+        : std::max(
+            static_cast<uint32_t>(m_max_textures),
+            m_device_impl.get_texture_heap_variable_count_minimum()
+        );
     const VkDescriptorSetVariableDescriptorCountAllocateInfo variable_info{
         .sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_VARIABLE_DESCRIPTOR_COUNT_ALLOCATE_INFO,
         .pNext              = nullptr,
         .descriptorSetCount = 1,
-        .pDescriptorCounts  = &variable_count
+        .pDescriptorCounts  = &descriptor_count
     };
 
     VkDescriptorSetAllocateInfo allocate_info{
         .sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-        .pNext              = &variable_info,
+        .pNext              = m_is_sampler_array ? nullptr : &variable_info,
         .descriptorPool     = VK_NULL_HANDLE,
         .descriptorSetCount = 1,
-        .pSetLayouts        = &m_descriptor_set_layout
+        .pSetLayouts        = &descriptor_set_layout
     };
 
     // Sets are never freed individually, so the newest pool is full exactly
@@ -235,12 +205,12 @@ auto Texture_heap_impl::allocate_new_set() -> VkDescriptorSet
     if (set == VK_NULL_HANDLE) {
         const VkDescriptorPoolSize pool_size{
             .type            = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-            .descriptorCount = s_sets_per_pool * variable_count
+            .descriptorCount = s_sets_per_pool * descriptor_count
         };
         const VkDescriptorPoolCreateInfo pool_create_info{
             .sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
             .pNext         = nullptr,
-            .flags         = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
+            .flags         = m_is_sampler_array ? 0 : static_cast<VkDescriptorPoolCreateFlags>(VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT),
             .maxSets       = s_sets_per_pool,
             .poolSizeCount = 1,
             .pPoolSizes    = &pool_size
@@ -258,8 +228,8 @@ auto Texture_heap_impl::allocate_new_set() -> VkDescriptorSet
         result = vkAllocateDescriptorSets(vulkan_device, &allocate_info, &set);
         if (result != VK_SUCCESS) {
             log_texture_heap->error(
-                "vkAllocateDescriptorSets() failed with {} on a fresh pool (heap max_textures {}, variable count {}, pool descriptors {}, pools {}, sets {})",
-                static_cast<int32_t>(result), m_max_textures, variable_count, pool_size.descriptorCount, m_descriptor_pools.size(), m_set_entries.size()
+                "vkAllocateDescriptorSets() failed with {} on a fresh pool (heap max_textures {}, descriptor count {}, pool descriptors {}, pools {}, sets {})",
+                static_cast<int32_t>(result), m_max_textures, descriptor_count, pool_size.descriptorCount, m_descriptor_pools.size(), m_set_entries.size()
             );
             return VK_NULL_HANDLE;
         }
@@ -267,13 +237,14 @@ auto Texture_heap_impl::allocate_new_set() -> VkDescriptorSet
     }
 
     // Initialize all slots with the fallback texture so unallocated slots
-    // are never invalid descriptors.
-    write_fallback_slots(set, m_max_textures);
+    // are never invalid descriptors. A sampler array needs all of its
+    // descriptors valid, also those above this heap's cap.
+    write_fallback_slots(set, m_is_sampler_array ? descriptor_count : m_max_textures);
 
     return set;
 }
 
-void Texture_heap_impl::acquire_descriptor_set()
+void Texture_heap_impl::select_descriptor_set()
 {
     const uint64_t current_frame = m_device_impl.get_frame_index();
 
@@ -301,6 +272,7 @@ void Texture_heap_impl::acquire_descriptor_set()
             write_fallback_slots(entry.set, entry.written_count);
             entry.written_count = 0;
             entry.frame         = current_frame;
+            entry.is_bound      = false;
             m_current_set_index = entry_index;
             return;
         }
@@ -318,11 +290,23 @@ void Texture_heap_impl::acquire_descriptor_set()
         Set_entry{
             .set           = set,
             .frame         = current_frame,
-            .written_count = 0
+            .written_count = 0,
+            .is_bound      = false
         }
     );
     m_current_set_index = m_set_entries.size() - 1;
     ERHE_VULKAN_DESC_TRACE("[HEAP_SET_ALLOC] sets={}", m_set_entries.size());
+}
+
+void Texture_heap_impl::acquire_descriptor_set()
+{
+    select_descriptor_set();
+    if (!m_is_sampler_array || (m_current_set_index == s_invalid_set_index) || (m_used_slot_count == 0)) {
+        return;
+    }
+    Set_entry& entry = m_set_entries[m_current_set_index];
+    write_slots(entry.set, 0, std::span<const VkDescriptorImageInfo>{m_slot_image_infos}.first(m_used_slot_count));
+    entry.written_count = m_used_slot_count;
 }
 
 void Texture_heap_impl::reset_heap(Command_buffer& command_buffer)
@@ -366,12 +350,26 @@ auto Texture_heap_impl::allocate(const Texture* texture, const Sampler* sampler)
     }
 
     if (m_used_slot_count >= m_max_textures) {
-        log_texture_heap->error("Texture heap full ({} textures)", m_max_textures);
+        if (!m_is_full_logged) {
+            m_is_full_logged = true;
+            log_context->warn( // the caller may start a new batch, as the ImGui renderer does
+                "Texture heap '{}' is full: all {} slots are taken, and '{}' and every further texture get none until the heap is reset",
+                m_fallback_texture.get_debug_label().string_view(), m_max_textures, texture->get_debug_label().string_view()
+            );
+        }
         return invalid_texture_handle;
+    }
+
+    // A set of the sampler array path is never written after a command buffer bound it.
+    if (m_is_sampler_array && (m_current_set_index != s_invalid_set_index) && m_set_entries[m_current_set_index].is_bound) {
+        acquire_descriptor_set(); // the slots keep their indices, and the next draw needs a bind()
     }
 
     std::size_t slot = m_used_slot_count;
     ++m_used_slot_count;
+    if (m_is_sampler_array) {
+        m_slot_image_infos[slot] = get_fallback_image_info();
+    }
 
     m_textures[slot] = texture;
     m_samplers[slot] = sampler;
@@ -409,19 +407,10 @@ auto Texture_heap_impl::allocate(const Texture* texture, const Sampler* sampler)
         .imageView   = image_view,
         .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
     };
-    const VkWriteDescriptorSet write{
-        .sType            = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .pNext            = nullptr,
-        .dstSet           = current_entry.set,
-        .dstBinding       = 0,
-        .dstArrayElement  = static_cast<uint32_t>(slot),
-        .descriptorCount  = 1,
-        .descriptorType   = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .pImageInfo       = &image_info,
-        .pBufferInfo      = nullptr,
-        .pTexelBufferView = nullptr
-    };
-    vkUpdateDescriptorSets(m_device_impl.get_vulkan_device(), 1, &write, 0, nullptr);
+    if (m_is_sampler_array) {
+        m_slot_image_infos[slot] = image_info;
+    }
+    write_slots(current_entry.set, slot, std::span<const VkDescriptorImageInfo>{&image_info, 1});
     current_entry.written_count = std::max(current_entry.written_count, slot + 1);
     ERHE_VULKAN_DESC_TRACE("[HEAP_ALLOC] slot={}", slot);
 
@@ -449,7 +438,8 @@ auto Texture_heap_impl::bind_descriptor_set(Command_buffer& command_buffer_wrapp
     Set_entry& current_entry = m_set_entries[m_current_set_index];
     // Stamped on USE (D2b): this frame is about to read the set, whatever
     // frame it was acquired on.
-    current_entry.frame = m_device_impl.get_frame_index();
+    current_entry.frame    = m_device_impl.get_frame_index();
+    current_entry.is_bound = true;
 
     const VkCommandBuffer command_buffer = command_buffer_wrapper.get_impl().get_vulkan_command_buffer();
     if (command_buffer == VK_NULL_HANDLE) {

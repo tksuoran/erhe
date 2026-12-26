@@ -77,7 +77,7 @@ auto Tile_renderer::make_prototype(erhe::graphics::Device& graphics_device) cons
         create_info.defines.emplace_back("ERHE_BINDLESS_TEXTURE", "1");
         create_info.extensions.push_back({erhe::graphics::Shader_type::fragment_shader, "GL_ARB_bindless_texture"});
     }
-    // Vulkan descriptor indexing uses erhe_texture_heap[] from the preamble -- no defines needed
+    // Vulkan uses erhe_texture_heap[] from the preamble -- no defines needed
 
     return erhe::graphics::build_shader_stages(graphics_device, std::move(create_info));
 }

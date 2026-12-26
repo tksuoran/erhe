@@ -10,7 +10,7 @@ vec4 sample_texture(uvec2 texture_handle, vec2 texcoord) {
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(texture_handle);
     vec4 v = texture(s_texture, texcoord);
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     vec4 v = texture(erhe_texture_heap[texture_handle.x], texcoord);
 #elif defined(ERHE_TEXTURE_HEAP_METAL_ARGUMENT_BUFFER)
     vec4 v = texture(s_texture[texture_handle.x], texcoord);
@@ -30,7 +30,7 @@ vec4 sample_texture(uvec2 texture_handle, vec2 texcoord, vec4 rotation_scale, ve
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(texture_handle);
     vec4 v = texture(s_texture, transformed_texcoord);
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     vec4 v = texture(erhe_texture_heap[texture_handle.x], transformed_texcoord);
 #elif defined(ERHE_TEXTURE_HEAP_METAL_ARGUMENT_BUFFER)
     vec4 v = texture(s_texture[texture_handle.x], transformed_texcoord);
@@ -53,7 +53,7 @@ vec4 sample_texture_lod0(uvec2 texture_handle, vec2 texcoord, vec4 rotation_scal
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(texture_handle);
     vec4 v = textureLod(s_texture, transformed_texcoord, 0.0);
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     vec4 v = textureLod(erhe_texture_heap[texture_handle.x], transformed_texcoord, 0.0);
 #elif defined(ERHE_TEXTURE_HEAP_METAL_ARGUMENT_BUFFER)
     vec4 v = textureLod(s_texture[texture_handle.x], transformed_texcoord, 0.0);
@@ -78,7 +78,7 @@ vec4 sample_texture_grad(uvec2 texture_handle, vec2 texcoord, vec4 rotation_scal
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(texture_handle);
     vec4 v = textureGrad(s_texture, transformed_texcoord, transformed_dpdx, transformed_dpdy);
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     vec4 v = textureGrad(erhe_texture_heap[texture_handle.x], transformed_texcoord, transformed_dpdx, transformed_dpdy);
 #elif defined(ERHE_TEXTURE_HEAP_METAL_ARGUMENT_BUFFER)
     vec4 v = textureGrad(s_texture[texture_handle.x], transformed_texcoord, transformed_dpdx, transformed_dpdy);
@@ -97,7 +97,7 @@ vec4 sample_texture_lod_bias(uvec2 texture_handle, vec2 texcoord, float lod_bias
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(texture_handle);
     vec4 v = texture(s_texture, texcoord, lod_bias);
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     vec4 v = texture(erhe_texture_heap[texture_handle.x], texcoord, lod_bias);
 #elif defined(ERHE_TEXTURE_HEAP_METAL_ARGUMENT_BUFFER)
     vec4 v = texture(s_texture[texture_handle.x], texcoord, lod_bias);
@@ -120,7 +120,7 @@ vec4 texel_fetch(uvec2 texture_handle, ivec2 coord) {
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(texture_handle);
     return texelFetch(s_texture, coord, 0);
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     return texelFetch(erhe_texture_heap[texture_handle.x], coord, 0);
 #elif defined(ERHE_TEXTURE_HEAP_METAL_ARGUMENT_BUFFER)
     return texelFetch(s_texture[texture_handle.x], coord, 0);
@@ -138,7 +138,7 @@ vec2 get_texture_size(uvec2 texture_handle) {
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(texture_handle);
     vec2 v = textureSize(s_texture, 0);
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     vec2 v = textureSize(erhe_texture_heap[texture_handle.x], 0);
 #elif defined(ERHE_TEXTURE_HEAP_METAL_ARGUMENT_BUFFER)
     vec2 v = textureSize(s_texture[texture_handle.x], 0);

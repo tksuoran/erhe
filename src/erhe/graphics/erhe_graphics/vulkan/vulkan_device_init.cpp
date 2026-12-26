@@ -269,9 +269,110 @@ void Device_impl::refuse(std::unique_ptr<Surface_impl> surface_impl, std::vector
 
     Device_refused refused{std::move(reasons)};
     if (m_context_window != nullptr) {
-        erhe::window::show_start_failure(m_context_window->get_window_configuration(), fmt::format("{}", fmt::join(refused.get_reasons(), "\n")));
+        // A new driver does not help against a setting of the user.
+        const bool is_by_setting = !m_version_settings.errors.empty() || !m_version_settings.disabled.is_empty();
+        erhe::window::show_start_failure(
+            m_context_window->get_window_configuration(),
+            fmt::format("- {}", fmt::join(refused.get_reasons(), "\n- ")),
+            is_by_setting ? erhe::window::Start_failure_advice::none : erhe::window::Start_failure_advice::graphics_driver
+        );
     }
     throw refused;
+}
+
+void Device_impl::create_texture_heap_set_layout()
+{
+    const bool is_descriptor_indexing = (m_info.texture_heap_path == Texture_heap_path::vulkan_descriptor_indexing);
+
+    const VkDescriptorBindingFlags binding_flags =
+        VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
+        VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
+        VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+
+    const VkDescriptorSetLayoutBindingFlagsCreateInfo binding_flags_info{
+        .sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
+        .pNext         = nullptr,
+        .bindingCount  = 1,
+        .pBindingFlags = &binding_flags
+    };
+
+    const VkDescriptorSetLayoutBinding binding{
+        .binding            = 0,
+        .descriptorType     = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        .descriptorCount    = m_texture_heap_size,
+        // COMPUTE: the ray_trace compute shader samples the heap (VUID-VkComputePipelineCreateInfo-layout-07988).
+        .stageFlags         = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT,
+        .pImmutableSamplers = nullptr
+    };
+
+    const VkDescriptorSetLayoutCreateInfo layout_create_info{
+        .sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .pNext        = is_descriptor_indexing ? &binding_flags_info : nullptr,
+        .flags        = is_descriptor_indexing ? static_cast<VkDescriptorSetLayoutCreateFlags>(VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT) : 0,
+        .bindingCount = 1,
+        .pBindings    = &binding
+    };
+
+    VkResult result = vkCreateDescriptorSetLayout(m_vulkan_device, &layout_create_info, nullptr, &m_texture_set_layout);
+    if (result != VK_SUCCESS) {
+        log_context->warn("Texture heap descriptor set layout creation failed with {} - textures may not work", static_cast<int32_t>(result));
+        m_texture_set_layout = VK_NULL_HANDLE;
+        return;
+    }
+    if (!is_descriptor_indexing) {
+        return;
+    }
+
+    // Probe whether the driver honours small variable descriptor
+    // counts. Adreno (Quest 3) returns VK_ERROR_OUT_OF_POOL_MEMORY for
+    // any variable count below half the layout width, whatever the
+    // pool holds, so a heap capped at a few textures could never get a
+    // set; such a driver gets every heap set allocated at the full
+    // layout width instead (Texture_heap_impl::allocate_new_set).
+    const VkDescriptorPoolSize probe_pool_size{
+        .type            = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+        .descriptorCount = 1
+    };
+    const VkDescriptorPoolCreateInfo probe_pool_create_info{
+        .sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .pNext         = nullptr,
+        .flags         = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
+        .maxSets       = 1,
+        .poolSizeCount = 1,
+        .pPoolSizes    = &probe_pool_size
+    };
+    VkDescriptorPool probe_pool = VK_NULL_HANDLE;
+    result = vkCreateDescriptorPool(m_vulkan_device, &probe_pool_create_info, nullptr, &probe_pool);
+    if (result != VK_SUCCESS) {
+        log_context->warn("Texture heap variable count probe: vkCreateDescriptorPool() failed with {}", static_cast<int32_t>(result));
+        return;
+    }
+    uint32_t probe_count = 1;
+    const VkDescriptorSetVariableDescriptorCountAllocateInfo probe_variable_info{
+        .sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_VARIABLE_DESCRIPTOR_COUNT_ALLOCATE_INFO,
+        .pNext              = nullptr,
+        .descriptorSetCount = 1,
+        .pDescriptorCounts  = &probe_count
+    };
+    const VkDescriptorSetAllocateInfo probe_allocate_info{
+        .sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .pNext              = &probe_variable_info,
+        .descriptorPool     = probe_pool,
+        .descriptorSetCount = 1,
+        .pSetLayouts        = &m_texture_set_layout
+    };
+    VkDescriptorSet probe_set = VK_NULL_HANDLE;
+    result = vkAllocateDescriptorSets(m_vulkan_device, &probe_allocate_info, &probe_set);
+    if (result == VK_SUCCESS) {
+        m_texture_heap_variable_count_minimum = 1;
+    } else {
+        m_texture_heap_variable_count_minimum = m_texture_heap_size;
+        log_context->warn(
+            "Driver refused a texture heap set with variable descriptor count 1 ({}); every heap set is allocated {} wide",
+            static_cast<int32_t>(result), m_texture_heap_size
+        );
+    }
+    vkDestroyDescriptorPool(m_vulkan_device, probe_pool, nullptr);
 }
 
 Device_impl::Device_impl(
@@ -1560,6 +1661,7 @@ Device_impl::Device_impl(
             .runtime_descriptor_array                    = (di.runtimeDescriptorArray == VK_TRUE),
             .descriptor_binding_partially_bound          = (di.descriptorBindingPartiallyBound == VK_TRUE),
             .descriptor_binding_variable_count           = (di.descriptorBindingVariableDescriptorCount == VK_TRUE),
+            .sampled_image_update_after_bind             = (di.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE),
             .push_descriptor                             = m_device_extensions.m_VK_KHR_push_descriptor,
             .shader_clip_distance                        = (qf.shaderClipDistance == VK_TRUE),
             .vertex_pipeline_stores_and_atomics          = (qf.vertexPipelineStoresAndAtomics == VK_TRUE)
@@ -1571,6 +1673,7 @@ Device_impl::Device_impl(
         if (!requirements.missing.empty()) {
             refuse(std::move(surface_impl), requirements.missing);
         }
+        m_info.texture_heap_path = choose_texture_heap_path(support);
     }
 
     // Log optional feature availability
@@ -1644,7 +1747,7 @@ Device_impl::Device_impl(
             .shaderStorageImageReadWithoutFormat     = VK_FALSE,
             .shaderStorageImageWriteWithoutFormat    = VK_FALSE,
             .shaderUniformBufferArrayDynamicIndexing = VK_FALSE,
-            .shaderSampledImageArrayDynamicIndexing  = VK_FALSE,
+            .shaderSampledImageArrayDynamicIndexing  = qf.shaderSampledImageArrayDynamicIndexing,
             .shaderStorageBufferArrayDynamicIndexing = VK_FALSE,
             .shaderStorageImageArrayDynamicIndexing  = VK_FALSE,
             .shaderClipDistance                      = qf.shaderClipDistance,
@@ -2308,7 +2411,6 @@ Device_impl::Device_impl(
     }
     m_info.use_binary_shaders      = true;
     m_info.use_integer_polygon_ids = true;
-    m_info.texture_heap_path       = Texture_heap_path::vulkan_descriptor_indexing;
     m_info.use_sparse_texture      = false;
     m_info.use_base_instance = (query_device_features.features.drawIndirectFirstInstance == VK_TRUE);
     m_info.independent_blend = (query_device_features.features.independentBlend == VK_TRUE);
@@ -2665,113 +2767,48 @@ Device_impl::Device_impl(
             abort();
         }
 
-        // Create a second descriptor set layout for texture heap (set 1)
-        // This uses descriptor indexing for a large array of combined image samplers
-        {
-            // The heap is the only binding of set 1, so maxPerSetDescriptors
-            // bounds it directly (MoltenVK reports 1212). The update-after-bind
-            // sampler / sampled image / resource limits it also counts against
-            // have a spec minimum of 500000, far above max_texture_heap_size.
-            m_texture_heap_size = std::min(max_texture_heap_size, query_maintenance3_properties.maxPerSetDescriptors);
-            m_info.texture_heap_size = m_texture_heap_size;
+        // Set 1: the texture heap (doc/erhe/vulkan_backend.md "Texture heap")
+        const uint32_t max_per_set_descriptors = query_maintenance3_properties.maxPerSetDescriptors;
+        if (m_info.texture_heap_path == Texture_heap_path::vulkan_descriptor_indexing) {
+            m_texture_heap_size = std::min(max_texture_heap_size, max_per_set_descriptors);
             log_context->info(
-                "Texture heap size = {} (max_texture_heap_size = {}, maxPerSetDescriptors = {}, maxPerStageDescriptorUpdateAfterBindSamplers = {})",
+                "Texture heap: descriptor indexing, size = {} (max_texture_heap_size = {}, maxPerSetDescriptors = {}, maxPerStageDescriptorUpdateAfterBindSamplers = {})",
                 m_texture_heap_size,
                 max_texture_heap_size,
-                query_maintenance3_properties.maxPerSetDescriptors,
+                max_per_set_descriptors,
                 query_descriptor_indexing_properties.maxPerStageDescriptorUpdateAfterBindSamplers
             );
-
-            const VkDescriptorBindingFlags texture_binding_flags =
-                VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
-                VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
-                VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
-
-            const VkDescriptorSetLayoutBindingFlagsCreateInfo texture_binding_flags_info{
-                .sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
-                .pNext         = nullptr,
-                .bindingCount  = 1,
-                .pBindingFlags = &texture_binding_flags
-            };
-
-            const VkDescriptorSetLayoutBinding texture_binding{
-                .binding            = 0,
-                .descriptorType     = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                .descriptorCount    = m_texture_heap_size,
-                // COMPUTE included because the ray_trace compute shader
-                // samples the heap. Must stay in sync with the layout in
-                // Texture_heap_impl (vulkan_texture_heap.cpp).
-                .stageFlags         = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT,
-                .pImmutableSamplers = nullptr
-            };
-
-            const VkDescriptorSetLayoutCreateInfo texture_layout_create_info{
-                .sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-                .pNext        = &texture_binding_flags_info,
-                .flags        = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT,
-                .bindingCount = 1,
-                .pBindings    = &texture_binding
-            };
-
-            result = vkCreateDescriptorSetLayout(m_vulkan_device, &texture_layout_create_info, nullptr, &m_texture_set_layout);
-            if (result != VK_SUCCESS) {
-                log_context->warn("Texture heap descriptor set layout creation failed with {} - textures may not work", static_cast<int32_t>(result));
-                m_texture_set_layout = VK_NULL_HANDLE;
-            }
-
-            // Probe whether the driver honours small variable descriptor
-            // counts. Adreno (Quest 3) returns VK_ERROR_OUT_OF_POOL_MEMORY for
-            // any variable count below half the layout width, whatever the
-            // pool holds, so a heap capped at a few textures could never get a
-            // set; such a driver gets every heap set allocated at the full
-            // layout width instead (Texture_heap_impl::allocate_new_set).
-            if (m_texture_set_layout != VK_NULL_HANDLE) {
-                const VkDescriptorPoolSize probe_pool_size{
-                    .type            = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                    .descriptorCount = 1
-                };
-                const VkDescriptorPoolCreateInfo probe_pool_create_info{
-                    .sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-                    .pNext         = nullptr,
-                    .flags         = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
-                    .maxSets       = 1,
-                    .poolSizeCount = 1,
-                    .pPoolSizes    = &probe_pool_size
-                };
-                VkDescriptorPool probe_pool = VK_NULL_HANDLE;
-                result = vkCreateDescriptorPool(m_vulkan_device, &probe_pool_create_info, nullptr, &probe_pool);
-                if (result == VK_SUCCESS) {
-                    uint32_t probe_count = 1;
-                    const VkDescriptorSetVariableDescriptorCountAllocateInfo probe_variable_info{
-                        .sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_VARIABLE_DESCRIPTOR_COUNT_ALLOCATE_INFO,
-                        .pNext              = nullptr,
-                        .descriptorSetCount = 1,
-                        .pDescriptorCounts  = &probe_count
-                    };
-                    const VkDescriptorSetAllocateInfo probe_allocate_info{
-                        .sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                        .pNext              = &probe_variable_info,
-                        .descriptorPool     = probe_pool,
-                        .descriptorSetCount = 1,
-                        .pSetLayouts        = &m_texture_set_layout
-                    };
-                    VkDescriptorSet probe_set = VK_NULL_HANDLE;
-                    result = vkAllocateDescriptorSets(m_vulkan_device, &probe_allocate_info, &probe_set);
-                    if (result == VK_SUCCESS) {
-                        m_texture_heap_variable_count_minimum = 1;
-                    } else {
-                        m_texture_heap_variable_count_minimum = m_texture_heap_size;
-                        log_context->warn(
-                            "Driver refused a texture heap set with variable descriptor count 1 ({}); every heap set is allocated {} wide",
-                            static_cast<int32_t>(result), m_texture_heap_size
-                        );
-                    }
-                    vkDestroyDescriptorPool(m_vulkan_device, probe_pool, nullptr);
-                } else {
-                    log_context->warn("Texture heap variable count probe: vkCreateDescriptorPool() failed with {}", static_cast<int32_t>(result));
-                }
-            }
+        } else {
+            const Vulkan_sampler_array_budget budget = choose_sampler_array_budget(
+                Vulkan_sampler_limits{
+                    .per_stage_samplers            = limits.maxPerStageDescriptorSamplers,
+                    .per_stage_sampled_images      = limits.maxPerStageDescriptorSampledImages,
+                    .per_stage_resources           = limits.maxPerStageResources,
+                    .descriptor_set_samplers       = limits.maxDescriptorSetSamplers,
+                    .descriptor_set_sampled_images = limits.maxDescriptorSetSampledImages,
+                    .per_set_descriptors           = max_per_set_descriptors
+                },
+                max_texture_heap_size
+            );
+            m_texture_heap_size                = budget.heap_size;
+            m_max_dedicated_samplers_with_heap = budget.dedicated_sampler_count;
+            log_context->info(
+                "Texture heap: sampler array, since descriptor indexing is missing or turned off; size = {} and {} dedicated samplers "
+                "(max_texture_heap_size = {}, maxPerStageDescriptorSamplers = {}, maxPerStageDescriptorSampledImages = {}, "
+                "maxPerStageResources = {}, maxDescriptorSetSamplers = {}, maxDescriptorSetSampledImages = {}, maxPerSetDescriptors = {})",
+                m_texture_heap_size,
+                m_max_dedicated_samplers_with_heap,
+                max_texture_heap_size,
+                limits.maxPerStageDescriptorSamplers,
+                limits.maxPerStageDescriptorSampledImages,
+                limits.maxPerStageResources,
+                limits.maxDescriptorSetSamplers,
+                limits.maxDescriptorSetSampledImages,
+                max_per_set_descriptors
+            );
         }
+        m_info.texture_heap_size = m_texture_heap_size;
+        create_texture_heap_set_layout();
 
         // Create per-frame descriptor pool for fallback binding (when push descriptors unavailable)
         if (!m_device_extensions.m_VK_KHR_push_descriptor) {

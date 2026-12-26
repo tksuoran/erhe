@@ -317,6 +317,7 @@ using Compile_settings_hashes = std::array<std::array<uint64_t, 2>, 2>;
         case Texture_heap_path::opengl_sampler_array:      texture_heap_path = "opengl_sampler_array";      break;
         case Texture_heap_path::metal_argument_buffer:     texture_heap_path = "metal_argument_buffer";     break;
         case Texture_heap_path::vulkan_descriptor_indexing: texture_heap_path = "vulkan_descriptor_indexing"; break;
+        case Texture_heap_path::vulkan_sampler_array:      texture_heap_path = "vulkan_sampler_array";      break;
     }
     return Shader_variant_report_tools{
 #if defined(ERHE_GRAPHICS_API_VULKAN)

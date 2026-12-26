@@ -150,7 +150,8 @@ enum class Texture_heap_path : unsigned int {
     opengl_bindless_textures,   // GL_ARB_bindless_texture: sampler2D(uvec2_handle)
     opengl_sampler_array,       // OpenGL non-bindless: s_texture[handle.x] array
     metal_argument_buffer,      // Metal argument buffers
-    vulkan_descriptor_indexing  // Vulkan: erhe_texture_heap[] at set 1 + assigned samplers at set 0
+    vulkan_descriptor_indexing, // Vulkan: erhe_texture_heap[] at set 1 + assigned samplers at set 0
+    vulkan_sampler_array        // Vulkan without descriptor indexing: erhe_texture_heap[texture_heap_size] at set 1
 };
 
 // How a draw names its per-draw record (the primitive record of
@@ -494,7 +495,7 @@ public:
     int max_combined_texture_image_units         {0};  // combined across all shader stages
     // Upper bound on any Texture_heap's max_textures: max_texture_heap_size
     // (texture_heap.hpp) bounded by the device's descriptor limits (Vulkan:
-    // maxPerSetDescriptors). Equal to max_texture_heap_size where the heap
+    // doc/erhe/vulkan_backend.md "Texture heap"). Equal to max_texture_heap_size where the heap
     // is not a descriptor array (OpenGL, Metal, null).
     uint32_t texture_heap_size                   {0};
     int max_uniform_block_size                   {0};

@@ -73,8 +73,9 @@ mode"); `erhe_window_tests` covers the SDL window.
 
 ## Start failures
 
-`show_start_failure(configuration, reason)` (`start_failure.hpp`) shows a message box of the system with the reason, what the
-Vulkan build needs and the path of the log, since a program that a double click started has no terminal. The constructor of
+`show_start_failure(configuration, reason, advice)` (`start_failure.hpp`) shows a message box of the system with the reason and the
+path of the log, and with `Start_failure_advice::graphics_driver` what the Vulkan build needs of the driver. A refusal that a setting
+such as `ERHE_VULKAN_DISABLE` caused has no advice. The box is there since a program that a double click started has no terminal. The constructor of
 `Context_window` calls it when the window does not open, and the Vulkan device when it finds no driver, no suitable graphics card or
 not the features that erhe needs (`doc/erhe/graphics.md` "Device refusal"); the program ends when the box is closed. A headless window, and one whose `device_input` is `ignore`, as scripts and
 automated tests use it, shows no box, since nobody would close it. Android and the other window libraries have none. The Metal

@@ -1,6 +1,7 @@
 // The Vulkan version choice, ERHE_VULKAN_DISABLE and the reasons of a refusal; no Vulkan device involved.
 
 #include "erhe_graphics/vulkan/vulkan_device_requirements.hpp"
+#include "erhe_graphics/device.hpp"
 
 #include <gtest/gtest.h>
 
@@ -10,14 +11,19 @@
 
 namespace {
 
+using erhe::graphics::Texture_heap_path;
 using erhe::graphics::Vertex_feature_policy;
 using erhe::graphics::Vulkan_device_support;
 using erhe::graphics::Vulkan_optional_feature;
 using erhe::graphics::Vulkan_optional_feature_set;
 using erhe::graphics::Vulkan_requirements_result;
+using erhe::graphics::Vulkan_sampler_array_budget;
+using erhe::graphics::Vulkan_sampler_limits;
 using erhe::graphics::Vulkan_version_settings;
 using erhe::graphics::Vulkan_version_setting_texts;
 using erhe::graphics::check_vulkan_requirements;
+using erhe::graphics::choose_sampler_array_budget;
+using erhe::graphics::choose_texture_heap_path;
 using erhe::graphics::choose_vulkan_version;
 using erhe::graphics::parse_vulkan_version_settings;
 using erhe::graphics::vulkan_version_1_0;
@@ -50,6 +56,7 @@ auto make_full_support() -> Vulkan_device_support
         .runtime_descriptor_array                    = true,
         .descriptor_binding_partially_bound          = true,
         .descriptor_binding_variable_count           = true,
+        .sampled_image_update_after_bind             = true,
         .push_descriptor                             = true,
         .shader_clip_distance                        = true,
         .vertex_pipeline_stores_and_atomics          = true
@@ -127,10 +134,9 @@ TEST(Vulkan_requirements, every_missing_requirement_is_named)
 {
     const Vulkan_device_support      nothing{ .api_version = vulkan_version_1_3 };
     const Vulkan_requirements_result result = check_vulkan_requirements(nothing, {}, Vertex_feature_policy::require);
-    EXPECT_EQ(result.missing.size(), 10u);
+    EXPECT_EQ(result.missing.size(), 7u);
     for (const std::string_view name : {
         "timelineSemaphore", "VK_KHR_create_renderpass2", "shaderSampledImageArrayDynamicIndexing", "synchronization2",
-        "runtimeDescriptorArray", "descriptorBindingPartiallyBound", "descriptorBindingVariableDescriptorCount",
         "VK_KHR_push_descriptor", "shaderClipDistance", "vertexPipelineStoresAndAtomics"
     }) {
         EXPECT_EQ(count_starting_with(result.missing, name), 1u) << name;
@@ -158,9 +164,6 @@ TEST(Vulkan_requirements, tablet)
         result.missing,
         (std::vector<std::string>{
             "synchronization2 is used from Vulkan 1.3 on, and the version in use is 1.1",
-            "runtimeDescriptorArray is used from Vulkan 1.2 on, and the version in use is 1.1",
-            "descriptorBindingPartiallyBound is used from Vulkan 1.2 on, and the version in use is 1.1",
-            "descriptorBindingVariableDescriptorCount is used from Vulkan 1.2 on, and the version in use is 1.1",
             "VK_KHR_push_descriptor is not supported by the device"
         })
     );
@@ -181,6 +184,78 @@ TEST(Vulkan_requirements, disabled_feature_names_the_variable)
     disabled.insert(Vulkan_optional_feature::push_descriptor);
     const Vulkan_requirements_result result = check_vulkan_requirements(support, disabled, Vertex_feature_policy::require);
     EXPECT_EQ(result.missing, std::vector<std::string>{"VK_KHR_push_descriptor is turned off by ERHE_VULKAN_DISABLE"});
+}
+
+TEST(Vulkan_texture_heap, path_needs_every_descriptor_indexing_feature)
+{
+    EXPECT_EQ(choose_texture_heap_path(make_full_support()), Texture_heap_path::vulkan_descriptor_indexing);
+    for (bool Vulkan_device_support::* const feature : {
+        &Vulkan_device_support::runtime_descriptor_array,
+        &Vulkan_device_support::descriptor_binding_partially_bound,
+        &Vulkan_device_support::descriptor_binding_variable_count,
+        &Vulkan_device_support::sampled_image_update_after_bind
+    }) {
+        Vulkan_device_support support = make_full_support();
+        support.*feature = false;
+        EXPECT_EQ(choose_texture_heap_path(support), Texture_heap_path::vulkan_sampler_array);
+        EXPECT_TRUE(check_vulkan_requirements(support, {}, Vertex_feature_policy::require).missing.empty());
+    }
+}
+
+// The limits of doc/reference/tb328xu_vulkan_report.json
+constexpr Vulkan_sampler_limits c_tablet_limits{
+    .per_stage_samplers            = 128,
+    .per_stage_sampled_images      = 256,
+    .per_stage_resources           = 365,
+    .descriptor_set_samplers       = 768,
+    .descriptor_set_sampled_images = 1536,
+    .per_set_descriptors           = 65536
+};
+
+TEST(Vulkan_texture_heap, sampler_array_of_the_tablet)
+{
+    const Vulkan_sampler_array_budget budget = choose_sampler_array_budget(c_tablet_limits, 1024);
+    EXPECT_EQ(budget.heap_size, 112u);
+    EXPECT_EQ(budget.dedicated_sampler_count, 16u);
+}
+
+TEST(Vulkan_texture_heap, sampler_array_respects_every_limit)
+{
+    for (uint32_t Vulkan_sampler_limits::* const limit : {
+        &Vulkan_sampler_limits::per_stage_samplers,
+        &Vulkan_sampler_limits::per_stage_sampled_images,
+        &Vulkan_sampler_limits::per_stage_resources,
+        &Vulkan_sampler_limits::descriptor_set_samplers,
+        &Vulkan_sampler_limits::descriptor_set_sampled_images
+    }) {
+        Vulkan_sampler_limits limits = c_tablet_limits;
+        limits.*limit = 48;
+        const Vulkan_sampler_array_budget budget = choose_sampler_array_budget(limits, 1024);
+        EXPECT_GE(budget.heap_size, 8u);
+        EXPECT_LE(budget.heap_size + budget.dedicated_sampler_count, 48u);
+    }
+    Vulkan_sampler_limits limits = c_tablet_limits;
+    limits.per_set_descriptors = 40;
+    EXPECT_EQ(choose_sampler_array_budget(limits, 1024).heap_size, 40u);
+    EXPECT_EQ(choose_sampler_array_budget(c_tablet_limits, 20).heap_size, 20u);
+}
+
+// The lowest values that the Vulkan specification allows
+TEST(Vulkan_texture_heap, sampler_array_of_the_smallest_device)
+{
+    const Vulkan_sampler_array_budget budget = choose_sampler_array_budget(
+        Vulkan_sampler_limits{
+            .per_stage_samplers            = 16,
+            .per_stage_sampled_images      = 16,
+            .per_stage_resources           = 128,
+            .descriptor_set_samplers       = 96,
+            .descriptor_set_sampled_images = 96,
+            .per_set_descriptors           = 1024
+        },
+        1024
+    );
+    EXPECT_EQ(budget.heap_size, 8u);
+    EXPECT_EQ(budget.dedicated_sampler_count, 8u);
 }
 
 } // anonymous namespace

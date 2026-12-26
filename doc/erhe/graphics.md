@@ -501,13 +501,14 @@ declare an explicit texture-heap binding and the implicit add is skipped.
 ## Texture heap
 
 `Texture_heap` is the runtime allocation pool for material textures. It has one
-of four backend strategies, selected at device init via `Device_info::texture_heap_path`:
+of five backend strategies, selected at device init via `Device_info::texture_heap_path`:
 
 | Path | How the shader samples | Where the handle comes from |
 |---|---|---|
 | `opengl_bindless_textures` | `sampler2D(handle)` inline | 64-bit bindless handle returned by `allocate()` and made resident by `bind()` |
 | `opengl_sampler_array` | `s_texture[index]` array | Index returned by `allocate()` is an offset into the uniform sampler array |
 | `vulkan_descriptor_indexing` | `erhe_texture_heap[index]` | Index into a descriptor-indexing array at set 1, binding 0 |
+| `vulkan_sampler_array` | `erhe_texture_heap[index]` | Index into an array of `Device_info::texture_heap_size` samplers at set 1, binding 0, on a device without descriptor indexing |
 | `metal_argument_buffer` | `s_texture[index]` array (in MSL argument buffer) | Index into the argument buffer at `[[buffer(14)]]` |
 
 The public API is backend-neutral:
@@ -543,8 +544,8 @@ state without the caller having to know the layout details:
   `array_size`. Otherwise they come from "one past the last dedicated sampler"
   and "whatever is left in `max_per_stage_descriptor_samplers`".
 - **GL bindless** ignores the offset; handles are opaque 64-bit values.
-- **Vulkan descriptor indexing** writes into its own descriptor pool; the layout
-  parameter is used to locate the pipeline layout for set 1.
+- **Vulkan** (both paths) writes into its own descriptor pools and ignores the
+  layout parameter; `bind()` takes the pipeline layout from the encoder.
 - **Metal argument buffer** reads `bind_group_layout->get_default_uniform_block()`
   to find the texture-heap sampler declaration and compute argument-buffer slot
   IDs. Dedicated samplers in the same layout go to discrete set 0 instead.
@@ -1063,8 +1064,8 @@ the attribute streams, warnings and the command line, or the error.
 The default core is Mali-G310, the weakest core whose compiler accepts
 erhe's modules as the device uses them. A sweep of 862 cached Vulkan modules
 (2026-10-29, compiler 2026.5.0): every Bifrost core (Mali-G31 to Mali-G76)
-rejects the 532 modules that declare `RuntimeDescriptorArray` (the Vulkan
-texture heap, `Texture_heap_path::vulkan_descriptor_indexing`) and the 12
+rejects the 532 modules that declare `RuntimeDescriptorArray` (the
+texture heap of `Texture_heap_path::vulkan_descriptor_indexing`) and the 12
 ray-query modules; every Valhall core (Mali-G310 to Mali-G710) accepts all
 but the ray-query modules (`RayQueryKHR`, a path erhe disables on devices
 without ray query) and one module that crashes the compiler (the ImGui
@@ -1073,8 +1074,8 @@ array; signal 11 on every core); Mali-G620 and Mali-G1 accept the ray-query
 modules too but reject the modules carrying
 `SPV_KHR_relaxed_extended_instruction` (non-semantic debug info, which
 erhe leaves out on devices lacking the feature; "SPIR-V debug info"). Bifrost cores
-become analyzable with the heap path of
-`doc/plans/vulkan_texture_heap_sampler_array.md`. The compiler takes, for a
+can analyze the modules of a run with `ERHE_VULKAN_DISABLE=descriptorIndexing`,
+which declare an array of fixed size. The compiler takes, for a
 SPIR-V module, only the API, the stage and entry point (detected from the
 module), the core and `-S` specialization constants; defines are already
 baked in and API-side pipeline state (depth write, alpha to coverage,
@@ -1082,7 +1083,7 @@ sampler filtering) is not modeled, so the cycle counts are a static
 estimate per shader (Arm Mali Offline Compiler User Guide 2.7 - 2.9).
 
 Future work: [plans/vulkan_texture_heap_sampler_array.md](../plans/vulkan_texture_heap_sampler_array.md)
-(a Vulkan heap path without descriptor indexing, for Bifrost drivers).
+(what else the backend needs on Bifrost drivers).
 
 ### PowerVR analytics
 

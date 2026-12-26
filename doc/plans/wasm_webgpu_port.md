@@ -100,7 +100,7 @@ Two independent tracks, then convergence:
 - `Buffer_impl` (map/write semantics - note WebGPU has no persistent coherent
   mapping; use `writeBuffer`/staging like the Metal managed path),
   `Texture_impl`, `Sampler_impl`, `Vertex_input_state_impl`.
-- **Texture heap: add a fifth `Texture_heap_path`** (`device.hpp:122`) -
+- **Texture heap: add a `Texture_heap_path`** (`device.hpp:122`) -
   `webgpu_sampler_array`, modeled on `opengl_sampler_array`: fixed-size binding
   arrays of textures/samplers, since WebGPU has no bindless/descriptor indexing.
   This is the one genuinely new design decision in the backend.

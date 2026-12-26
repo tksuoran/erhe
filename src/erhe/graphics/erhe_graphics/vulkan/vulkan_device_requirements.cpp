@@ -1,4 +1,5 @@
 #include "erhe_graphics/vulkan/vulkan_device_requirements.hpp"
+#include "erhe_graphics/device.hpp"
 
 #include "volk.h"
 
@@ -36,6 +37,8 @@ constexpr std::array<Optional_feature_name, 8> c_optional_feature_names{{
     { Vulkan_optional_feature::calibrated_timestamps,              "calibratedTimestamps",           "VK_EXT_calibrated_timestamps" }
 }};
 
+constexpr uint32_t dedicated_sampler_reserve = 16; // more than any layout with the heap has
+
 constexpr std::string_view c_floor_name = "floor"; // every optional feature
 
 enum class Requirement_kind : unsigned int { always, vertex_feature };
@@ -51,14 +54,11 @@ public:
 };
 
 // A fallback for a feature removes its row (doc/erhe/vulkan_backend.md "Required features").
-constexpr std::array<Requirement, 10> c_requirements{{
+constexpr std::array<Requirement, 7> c_requirements{{
     { "timelineSemaphore",                        &Vulkan_device_support::timeline_semaphore,                          vulkan_version_1_1, {},                                                          Requirement_kind::always         },
     { "VK_KHR_create_renderpass2",                &Vulkan_device_support::create_renderpass2,                          vulkan_version_1_1, {},                                                          Requirement_kind::always         },
     { "shaderSampledImageArrayDynamicIndexing",   &Vulkan_device_support::shader_sampled_image_array_dynamic_indexing, vulkan_version_1_1, {},                                                          Requirement_kind::always         },
     { "synchronization2",                         &Vulkan_device_support::synchronization2,                            vulkan_version_1_3, Vulkan_optional_feature::synchronization2,                   Requirement_kind::always         },
-    { "runtimeDescriptorArray",                   &Vulkan_device_support::runtime_descriptor_array,                    vulkan_version_1_2, Vulkan_optional_feature::descriptor_indexing,                Requirement_kind::always         },
-    { "descriptorBindingPartiallyBound",          &Vulkan_device_support::descriptor_binding_partially_bound,          vulkan_version_1_2, Vulkan_optional_feature::descriptor_indexing,                Requirement_kind::always         },
-    { "descriptorBindingVariableDescriptorCount", &Vulkan_device_support::descriptor_binding_variable_count,           vulkan_version_1_2, Vulkan_optional_feature::descriptor_indexing,                Requirement_kind::always         },
     { "VK_KHR_push_descriptor",                   &Vulkan_device_support::push_descriptor,                             vulkan_version_1_1, Vulkan_optional_feature::push_descriptor,                    Requirement_kind::always         },
     { "shaderClipDistance",                       &Vulkan_device_support::shader_clip_distance,                        vulkan_version_1_1, Vulkan_optional_feature::shader_clip_distance,               Requirement_kind::vertex_feature },
     { "vertexPipelineStoresAndAtomics",           &Vulkan_device_support::vertex_pipeline_stores_and_atomics,          vulkan_version_1_1, Vulkan_optional_feature::vertex_pipeline_stores_and_atomics, Requirement_kind::vertex_feature }
@@ -192,6 +192,33 @@ auto check_vulkan_requirements(
         (is_warning ? result.warnings : result.missing).push_back(reason);
     }
     return result;
+}
+
+auto choose_texture_heap_path(const Vulkan_device_support& support) -> Texture_heap_path
+{
+    const bool has_descriptor_indexing =
+        support.runtime_descriptor_array           &&
+        support.descriptor_binding_partially_bound &&
+        support.descriptor_binding_variable_count  &&
+        support.sampled_image_update_after_bind;
+    return has_descriptor_indexing ? Texture_heap_path::vulkan_descriptor_indexing : Texture_heap_path::vulkan_sampler_array;
+}
+
+auto choose_sampler_array_budget(const Vulkan_sampler_limits& limits, const uint32_t max_heap_size) -> Vulkan_sampler_array_budget
+{
+    const uint32_t sampler_count = std::min({
+        limits.per_stage_samplers,
+        limits.per_stage_sampled_images,
+        limits.per_stage_resources / 2, // the other half is for buffers, images and attachments
+        limits.descriptor_set_samplers,
+        limits.descriptor_set_sampled_images
+    });
+    const uint32_t reserve   = std::min(dedicated_sampler_reserve, sampler_count / 2);
+    const uint32_t heap_size = std::min({max_heap_size, sampler_count - reserve, limits.per_set_descriptors});
+    return Vulkan_sampler_array_budget{
+        .heap_size               = heap_size,
+        .dedicated_sampler_count = sampler_count - heap_size
+    };
 }
 
 } // namespace erhe::graphics

@@ -431,7 +431,8 @@ void Text_renderer::render(
     const erhe::graphics::Texture_heap_path texture_heap_path = m_graphics_device.get_info().texture_heap_path;
     const bool shader_reads_texture_heap =
         (texture_heap_path == erhe::graphics::Texture_heap_path::opengl_bindless_textures) ||
-        (texture_heap_path == erhe::graphics::Texture_heap_path::vulkan_descriptor_indexing);
+        (texture_heap_path == erhe::graphics::Texture_heap_path::vulkan_descriptor_indexing) ||
+        (texture_heap_path == erhe::graphics::Texture_heap_path::vulkan_sampler_array);
     const uint64_t shader_handle = shader_reads_texture_heap
         ? texture_heap.allocate(font.texture(), &m_nearest_sampler)
         : uint64_t{0};

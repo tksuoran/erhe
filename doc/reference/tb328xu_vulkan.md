@@ -28,3 +28,8 @@ VK_KHRONOS_PROFILES_SIMULATE_CAPABILITIES=SIMULATE_API_VERSION_BIT,SIMULATE_FEAT
 A program then sees Vulkan 1.1, no `VK_KHR_push_descriptor`, no `shaderClipDistance` and no
 `vertexPipelineStoresAndAtomics`. The layer warns about each format feature that the desktop
 driver lacks (`VK_KHRONOS_PROFILES_DEBUG_REPORTS=DEBUG_REPORT_ERROR_BIT` hides the warnings).
+
+The simulated limits do not change what the driver below needs: the tablet's
+`minUniformBufferOffsetAlignment` of 16 is less than the 64 of KosmicKrisp, so a program that
+renders on it with the validation layer gets an error for a uniform buffer offset. A copy of the
+profile with 64 in that place renders clean.

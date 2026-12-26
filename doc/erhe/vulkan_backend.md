@@ -59,7 +59,7 @@ the `VK_ENABLE_BETA_EXTENSIONS` private compile definition on the
 | `vulkan_shader_stages_prototype.cpp` | GLSL-to-SPIR-V via glslang, on-disk SPIR-V cache |
 | `vulkan_bind_group_layout.cpp/.hpp` | Per-program `VkDescriptorSetLayout` + `VkPipelineLayout`, sampler metadata, synthesized default uniform block |
 | `vulkan_texture.cpp/.hpp` | VMA-backed `VkImage`, cached `VkImageView`s, layout tracking, texture views |
-| `vulkan_texture_heap.cpp/.hpp` | Bindless material textures via descriptor indexing (set 1) |
+| `vulkan_texture_heap.cpp/.hpp` | Material textures in one array at set 1, with or without descriptor indexing |
 | `vulkan_buffer.cpp/.hpp` | VMA-backed `VkBuffer`, persistent mapping |
 | `vulkan_sampler.cpp/.hpp` | `VkSampler` |
 | `vulkan_surface.cpp/.hpp` | `VkSurfaceKHR`, surface-format / present-mode scoring, swapchain create-info |
@@ -160,9 +160,6 @@ row here and in `c_requirements` (`vulkan_device_requirements.cpp`).
 | `shaderSampledImageArrayDynamicIndexing` | The texture heap is indexed by a record field |
 | `VK_KHR_push_descriptor` | `set_sampled_image()`, and more than one buffer per draw |
 | `synchronization2` (Vulkan 1.3) | The sync2 barrier API (`VkMemoryBarrier2` / `vkCmdPipelineBarrier2`) used throughout render passes, uploads, and blits |
-| `runtimeDescriptorArray` | Texture-heap descriptor-indexing array (`erhe_texture_heap[]`) |
-| `descriptorBindingPartiallyBound` | Texture-heap descriptor set layout |
-| `descriptorBindingVariableDescriptorCount` | Texture-heap descriptor set allocation |
 | `shaderClipDistance` | ImGui's clipping. Required on desktop; a warning on Android (`Vertex_feature_policy`), where ImGui then does not clip |
 | `vertexPipelineStoresAndAtomics` | Storage blocks in vertex shaders. Required on desktop; a warning on Android |
 
@@ -174,6 +171,7 @@ concrete `erhe_graphics` code path.
 | Feature | Where it is used |
 |---------|------------------|
 | `multiDrawIndirect` + `shaderDrawParameters` | Selects native `vkCmdDrawIndexedIndirect` (drawcount > 1, `gl_DrawID`) vs. the per-draw push-constant emulation; emulation is forced on MoltenVK |
+| `runtimeDescriptorArray`, `descriptorBindingPartiallyBound`, `descriptorBindingVariableDescriptorCount`, `descriptorBindingSampledImageUpdateAfterBind` | All four together select the descriptor indexing path of the texture heap; without one of them it is a sampler array ([Texture heap](#texture-heap-bindless)) |
 | `samplerAnisotropy` | `VkSampler` `anisotropyEnable` when `Sampler_create_info::max_anisotropy > 1` (`vulkan_sampler.cpp`) |
 | `depthClamp` | Pipeline `depthClampEnable` from `Rasterization_state::depth_clamp_enable` |
 | `multiview` (Vulkan 1.1) | Non-zero `viewMask` on off-screen render passes and matching pipelines (see [OpenXR and multiview](#openxr-and-multiview)) |
@@ -207,7 +205,7 @@ Note: device init currently enables most features by copying the value the
 device reported (`set_*.feature = query_*.feature`) instead of requesting only
 the minimal set the engine requires -- the `VkPhysicalDeviceDescriptorIndexingFeatures`
 block, for example, copies all of its fields when the backend depends on just
-three. This is convenient but not ideal: it enables features the backend does not
+four. This is convenient but not ideal: it enables features the backend does not
 use (above), widens the apparent dependency surface, and can let a shader that
 accidentally relies on a capability run on hardware where it happens to be
 available while failing `vkCreateShaderModule` elsewhere. The intended direction
@@ -220,7 +218,8 @@ missing. See `doc/plans/vulkan_backend.md`, "Enable only the device features the
 capped at `INT_MAX` before being stored in signed fields (drivers report
 `UINT32_MAX` for "unlimited"). Notable settings:
 
-- `texture_heap_path = Texture_heap_path::vulkan_descriptor_indexing`
+- `texture_heap_path`: `vulkan_descriptor_indexing` or `vulkan_sampler_array`
+  ([Texture heap](#texture-heap-bindless))
 - `use_binary_shaders = true`, `glsl_version = 460`
 - `use_clear_texture`, `use_texture_view`, `use_persistent_buffers` all true
 - Coordinate conventions: depth range `zero_to_one`, framebuffer origin
@@ -385,8 +384,22 @@ MoltenVK requires for comparison samplers
 
 ### Texture heap (bindless)
 
-`Texture_heap_impl` (`vulkan_texture_heap.cpp`) is a descriptor-indexing array
-at set 1. The device creates `m_texture_set_layout` as a single binding of
+`Texture_heap_impl` (`vulkan_texture_heap.cpp`) is an array of combined image
+samplers at set 1, whose layout the device creates (`create_texture_heap_set_layout()`).
+`choose_texture_heap_path()` selects one of two paths, and the log names it with its
+size and the limits that the size comes from. Shaders index `erhe_texture_heap[]` on
+both, under the define `ERHE_TEXTURE_HEAP_VULKAN`.
+`allocate(texture, sampler)` writes the descriptor and returns its array index
+as an opaque handle, or `invalid_texture_handle` when the heap is full, which it logs
+once; `bind()` binds the set against the pipeline layout of the encoder.
+Each `reset_heap()` takes a set that no frame in flight uses. The heap is color-only:
+depth/stencil samplers go through the dedicated `set_sampled_image` path. The
+descriptor pools are destroyed via deferred completion handlers.
+
+#### Descriptor indexing
+
+The path of every device that has the four descriptor indexing features. The
+device creates `m_texture_set_layout` as a single binding of
 `get_texture_heap_size()` combined image samplers with `PARTIALLY_BOUND |
 UPDATE_AFTER_BIND | VARIABLE_DESCRIPTOR_COUNT`: `max_texture_heap_size`
 (`texture_heap.hpp`: 4096, 1024 on Android) bounded by `maxPerSetDescriptors`
@@ -400,11 +413,36 @@ one set with variable count 1, and a driver that refuses it (Adreno on Quest 3
 returns `VK_ERROR_OUT_OF_POOL_MEMORY` for every variable count below half the
 layout width, whatever the pool holds) gets every heap set allocated at the
 full layout width. Pools hold `s_sets_per_pool` sets of that variable count.
-`allocate(texture, sampler)` writes the descriptor and returns its array index
-as an opaque handle; `bind()` binds the set against the active bind group
-layout's pipeline layout. The heap is color-only:
-depth/stencil samplers go through the dedicated `set_sampled_image` path. The
-descriptor pool and set layout are destroyed via deferred completion handlers.
+
+#### Sampler array
+
+The path without descriptor indexing, `Texture_heap_path::vulkan_sampler_array`;
+`ERHE_VULKAN_DISABLE=descriptorIndexing` forces it.
+
+- **Size.** The array and the dedicated samplers of a pipeline layout share the
+  device's sampler limits. `choose_sampler_array_budget()` takes the lowest of
+  `maxPerStageDescriptorSamplers`, `maxPerStageDescriptorSampledImages`, half of
+  `maxPerStageResources` and the two limits for all sets of a pipeline layout,
+  leaves 16 of it (at most half) to dedicated samplers, and bounds the rest by
+  `max_texture_heap_size` and `maxPerSetDescriptors`. A limit of 128 gives 112 slots.
+- **Too small.** A `Bind_group_layout` with the heap whose dedicated samplers do not
+  fit, and a `Texture_heap` that asks for more slots than there are, throw
+  `std::runtime_error` and report the numbers as a device message. The default
+  `max_textures` asks for what there is.
+- **Every descriptor is written.** The layout has no binding flags, so each set is as
+  wide as the array and has the fallback texture in every slot that no texture took.
+- **A bound set is not written.** `allocate()` after `bind()` moves the heap to another
+  set with the same slots, and the next draw needs a `bind()`. The ImGui renderer does
+  this for each draw list that brings a new texture.
+- **The index is dynamically uniform**: the same for every fragment of a draw. The device
+  enables `shaderSampledImageArrayDynamicIndexing` and nothing more. Each draw of an
+  indirect draw is a draw of its own here, so an index that comes from a uniform block or
+  from the draw's record (`ERHE_PRIMITIVE_INDEX`, one instance per draw) is right: hextiles,
+  `Text_renderer`, ImGui and the raster passes of the scene renderer. An index that comes
+  from a ray or a march hit differs inside a draw or dispatch and is not covered:
+  `ray_trace.comp`, `ddgi_trace.comp`, `ddgi_reference.comp`, `rc_trace.comp` and
+  `rc_visibility.comp` (through `erhe_ray_hit.glsl`, all of them with ray queries) and
+  `standard.frag` with `ERHE_VARIANT_SDF_RAYMARCH`.
 
 ## Pipelines
 

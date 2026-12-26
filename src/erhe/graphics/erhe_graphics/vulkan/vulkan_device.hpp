@@ -549,13 +549,15 @@ public:
     [[nodiscard]] auto has_push_descriptor              () const -> bool;
     [[nodiscard]] auto get_texture_set_layout           () const -> VkDescriptorSetLayout;
     // Descriptor count of the texture heap set layout (set 1):
-    // max_texture_heap_size bounded by the device's maxPerSetDescriptors.
+    // max_texture_heap_size bounded by the device's descriptor limits.
     [[nodiscard]] auto get_texture_heap_size            () const -> uint32_t;
     // Smallest variable descriptor count a texture heap set is allocated
     // with: 1 where the driver honours variable counts, get_texture_heap_size()
     // where the start-up probe found it refusing small counts (Adreno; see
     // doc/erhe/vulkan_backend.md "Texture heap").
     [[nodiscard]] auto get_texture_heap_variable_count_minimum() const -> uint32_t;
+    // Texture_heap_path::vulkan_sampler_array: what the heap leaves to the dedicated samplers of one bind group layout.
+    [[nodiscard]] auto get_max_dedicated_samplers_with_heap() const -> uint32_t;
     [[nodiscard]] auto get_cached_pipeline              (std::size_t hash) -> VkPipeline;
     [[nodiscard]] auto create_graphics_pipeline         (const VkGraphicsPipelineCreateInfo& create_info, std::size_t hash) -> VkPipeline;
 
@@ -730,6 +732,7 @@ private:
     // Ends the constructor: logs the reasons, releases what it made and throws Device_refused.
     [[noreturn]] void refuse(std::unique_ptr<Surface_impl> surface_impl, std::vector<std::string> reasons);
     void destroy_instance();
+    void create_texture_heap_set_layout(); // uses m_info.texture_heap_path and m_texture_heap_size
 
     // Retires one completed frame: the ring buffer ranges, then the
     // completion handlers of that frame (taken out of the list under
@@ -908,6 +911,7 @@ private:
     VkDescriptorSetLayout                         m_texture_set_layout       {VK_NULL_HANDLE};
     uint32_t                                      m_texture_heap_size{0};
     uint32_t                                      m_texture_heap_variable_count_minimum{1};
+    uint32_t                                      m_max_dedicated_samplers_with_heap{0};
     // Fallback descriptor pools (no push descriptors), one per frame in
     // flight; see allocate_descriptor_set.
     std::mutex                                    m_descriptor_pool_mutex;

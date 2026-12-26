@@ -2,22 +2,19 @@
 
 Status: in progress
 
-This plan extends `doc/erhe/graphics.md` "Texture heap" and
-`doc/erhe/vulkan_backend.md` "Texture heap (bindless)" with a Vulkan heap
-path for drivers that have no descriptor indexing: a bounded combined image
-sampler array at set 1, written in full, in the shape of the OpenGL sampler
-array path. The first target is Mali-G52 (Bifrost), whose drivers also
-lack other features the Vulkan backend requires; the plan lists those gaps
-with the fallback each needs, so that "erhe runs on Mali-G52" is one piece
-of work with the heap as its largest part. The shader variant browser's
-Mali analytics (`doc/erhe/graphics.md` "Mali analytics") analyze the
-modules this path produces on Bifrost cores once it lands.
+The Vulkan texture heap has a path for drivers without descriptor indexing: a
+bounded combined image sampler array at set 1, written in full
+(`doc/erhe/vulkan_backend.md` "Texture heap"). This plan is about what else
+Mali-G52 (Bifrost) needs, the first target, whose drivers also lack other
+features the Vulkan backend requires; it lists those gaps with the fallback
+each needs, so that "erhe runs on Mali-G52" is one piece of work.
 
 Build order steps 1 - 5 are built once, as units K1 - K6 of
 [hextiles_android.md](hextiles_android.md) "Steps", lane K, with hextiles as the first program checked.
 What those units do not have stays here: `imageCubeArray`, `demote`, the editor's device run
-(step 6) and the paging. The version choice, the feature queries and the refusal of a device
-are built (K1, `doc/erhe/vulkan_backend.md` "Version and requirements").
+(step 6), non-uniform indices ("Open") and the paging. Built: the version choice, the feature
+queries and the refusal of a device (K1, `doc/erhe/vulkan_backend.md` "Version and
+requirements"), and the heap path with its selection (K2).
 
 ## Goals
 
@@ -27,9 +24,9 @@ are built (K1, `doc/erhe/vulkan_backend.md` "Version and requirements").
   on any device, so it is verified on desktop with the image gates before a
   Bifrost device is in hand.
 - Scenes whose material textures fit the heap render identically on both
-  Vulkan heap paths; a scene that exceeds the heap degrades the way the
-  OpenGL sampler array path does today (fallback texture) and says so once
-  in the log, until the paging follow-up.
+  Vulkan heap paths. A scene that exceeds the heap ends the editor today
+  (`Material_buffer` verifies each handle) after the warning that the heap is
+  full; the paging follow-up is for these scenes.
 
 ## Facts established (2026-10-29)
 
@@ -52,8 +49,6 @@ are built (K1, `doc/erhe/vulkan_backend.md` "Version and requirements").
   true.
 - **What the Vulkan device is refused for**
   (`doc/erhe/vulkan_backend.md` "Required features"):
-  `runtimeDescriptorArray`, `descriptorBindingPartiallyBound`,
-  `descriptorBindingVariableDescriptorCount` (the texture heap);
   `synchronization2` (Vulkan 1.3 feature); `VK_KHR_push_descriptor`; on
   desktop also `shaderClipDistance` and `vertexPipelineStoresAndAtomics`
   (warnings on Android, where Mali-G715 lacks them too).
@@ -67,18 +62,6 @@ are built (K1, `doc/erhe/vulkan_backend.md` "Version and requirements").
   ray query (`Device_info::use_ray_query`), clip distance in shader source
   (`ERHE_HAS_CLIP_DISTANCE`), non-semantic debug info that needs
   `SPV_KHR_relaxed_extended_instruction` (recompiled without it).
-- **The heap today** (`vulkan_texture_heap.cpp`): set 1 is one binding of
-  `Device_info::texture_heap_size` combined image samplers
-  (`max_texture_heap_size` 4096, 1024 on Android, bounded by
-  `maxPerSetDescriptors`) with `PARTIALLY_BOUND | UPDATE_AFTER_BIND |
-  VARIABLE_DESCRIPTOR_COUNT`. Each `reset_heap()` acquires a per-pass set
-  (recycled once the frame retired), `allocate()` writes one descriptor and
-  returns its index, `bind()` binds the set. The shader declares
-  `layout(set = 1, binding = 0) uniform sampler2D erhe_texture_heap[];`
-  (`shader_stages_create_info.cpp`) and samples
-  `erhe_texture_heap[handle.x]` (`erhe_texture.glsl`). The index is a
-  per-draw record field, dynamically uniform: no `nonuniformEXT`, no
-  `ShaderNonUniform` capability in any module.
 - **The OpenGL sampler array path** (`gl_texture_heap.cpp`,
   `Texture_heap_path::opengl_sampler_array`) is the precedent: a unit range
   of `max_per_stage_descriptor_samplers` minus the dedicated samplers,
@@ -86,11 +69,9 @@ are built (K1, `doc/erhe/vulkan_backend.md` "Version and requirements").
   `invalid_texture_handle` when the range is full (the shader then samples
   white, `sample_texture()` in `erhe_texture.glsl`).
 - **The modules work with a bounded array.** With the heap declared as a
-  bounded `OpTypeArray` and the capability dropped, 72 of 74 texture-heap
-  modules from a local cache compile on Mali-G52 in the Mali Offline
-  Compiler (the two others use ray query); they pass `spirv-val` for
-  Vulkan 1.3 (a 74-module sample; the full sweep of 862 modules is in
-  `doc/erhe/graphics.md` "Mali analytics").
+  bounded `OpTypeArray`, 72 of 74 texture-heap modules from a local cache
+  compile on Mali-G52 in the Mali Offline Compiler (the two others use ray
+  query).
 - **Heap demand**: the material set keeps persistent heaps, one per written copy
   (`doc/erhe/draw_list_material_set.md` D9); Bistro references 343
   material textures, above the 128 samplers per stage a Mali-G52 allows,
@@ -106,56 +87,16 @@ are built (K1, `doc/erhe/vulkan_backend.md` "Version and requirements").
 
 ### 1. `Texture_heap_path::vulkan_sampler_array`
 
-A fifth value of the existing enum, its second Vulkan one (the shader side keeps the
-same `ERHE_TEXTURE_HEAP_*` selection pattern as `erhe_texture.glsl` uses
-today):
-
-- **Layout**: set 1, binding 0, `descriptorCount = texture_heap_size`, no
-  binding flags, a plain pool, plain `vkAllocateDescriptorSets`.
-  `texture_heap_size` on this path is
-  `min(max_texture_heap_size, maxPerStageDescriptorSamplers - dedicated)`
-  where `dedicated` is the largest dedicated sampler count of any bind
-  group layout that uses the heap (the layouts are known at device init
-  only through their declarations, so the device publishes the budget and
-  `Bind_group_layout` verifies at creation that its dedicated samplers plus
-  the heap fit `maxPerStageDescriptorSamplers`); the same bound applies to
-  `maxPerStageDescriptorSampledImages`.
-- **Every slot is written**: a new set is filled with the fallback texture
-  and sampler (`write_fallback_slots()` exists for this) before any
-  `allocate()` writes a slot, since nothing is partially bound.
-- **No update after bind**: a set that a recorded command buffer binds is
-  not written again until that command buffer retired. `reset_heap()`
-  takes a fresh set per pass as today; `allocate()` after `bind()` on the
-  same set is a programming error on this path and a `ERHE_VERIFY`, not a
-  silent rewrite. The material set writes its heap in M2 before the pass
-  records the bind.
-- **Full heap**: `allocate()` returns `invalid_texture_handle` and logs a
-  warning once per heap with the texture count it was asked for; the
-  shader samples white, as on the OpenGL sampler array path.
-- **Shader**: `#define ERHE_TEXTURE_HEAP_VULKAN_SAMPLER_ARRAY 1` and
-  `layout(set = 1, binding = 0) uniform sampler2D erhe_texture_heap[ERHE_TEXTURE_HEAP_SIZE];`
-  with `ERHE_TEXTURE_HEAP_SIZE` defined from `texture_heap_size`; no
-  `GL_EXT_nonuniform_qualifier`. `erhe_texture.glsl` samples
-  `erhe_texture_heap[texture_handle.x]` on both Vulkan paths (one branch
-  covering both defines). `texture_heap_size` is part of the `Spirv_cache`
-  key through the preamble text, as every define is.
-- **Compute**: the ray trace compute shader binds the heap at the compute
-  bind point as today; the same set serves both bind points.
+Built: `doc/erhe/vulkan_backend.md` "Sampler array".
 
 ### 2. Path selection and the override
 
-`vulkan_device_init.cpp` selects `vulkan_descriptor_indexing` when
-`runtimeDescriptorArray`, `descriptorBindingPartiallyBound` and
-`descriptorBindingVariableDescriptorCount` are all present, else
-`vulkan_sampler_array`; the three requirement rows go.
-`ERHE_VULKAN_DISABLE=descriptorIndexing` forces the sampler array path, so it
-is exercised on every desktop driver. Device init logs
-the chosen path with the features and limits it was derived from, as it
-logs the heap size today.
+Built: `doc/erhe/vulkan_backend.md` "Texture heap" (`choose_texture_heap_path()`) and
+"Version and requirements" (`ERHE_VULKAN_DISABLE=descriptorIndexing`).
 
 ### 3. The other Mali-G52 gaps
 
-Each is its own commit after the heap, smallest first:
+Each is its own commit, smallest first:
 
 - **API version** (built): `doc/erhe/vulkan_backend.md` "Version and requirements".
 - **Push descriptors**: one descriptor set per draw state, allocated from the
@@ -193,18 +134,8 @@ list renderer and `Material_set`, so they are a separate plan.
 
 ## Build order
 
-1. **Heap path** (`erhe::graphics`): the enum value, the layout and pool,
-   `Texture_heap_impl` writing full sets, the preamble define and
-   declaration, `erhe_texture.glsl`, `Bind_group_layout` budget check, the
-   selection. Verify on desktop with the path
-   forced: `render_scene_image` gates and the draw list gates identical to
-   the descriptor indexing path (`memory-bank/local` gate scripts on this
-   machine), `ctest` graphics GPU tests on both paths, validation clean,
-   a scene with more textures than the heap renders with the fallback and
-   logs the warning once.
-2. **Path selection**: device init chooses by features; the three heap
-   requirement rows go; the log names the path. Verify: a desktop run selects
-   descriptor indexing; the forced path still works.
+1. **Heap path**: built.
+2. **Path selection**: built.
 3. **API version and feature queries**: built. The checks without a device are
    `ERHE_VULKAN_MAX_API_VERSION=1.1` and `ERHE_VULKAN_DISABLE=floor`.
 4. **`synchronization2` lowering**. Verify: forced off on desktop
@@ -215,12 +146,14 @@ list renderer and `Material_set`, so they are a separate plan.
 6. **Device run**: a Mali-G52 board or phone; the editor starts, the
    default scene renders, the shader variant browser records the modules,
    and `scripts/shader_analytics.py --core Mali-G52` reports them without
-   capability errors. Docs: `doc/erhe/graphics.md` "Texture heap" row,
-   `doc/erhe/vulkan_backend.md` heap section and feature table,
-   `doc/building.md` if a config option is added.
+   capability errors.
 
 ## Open
 
+- Indices that differ inside one draw or dispatch are not covered by the sampler
+  array: the SDF raymarch variant of `standard.frag`, and the compute shaders that
+  include `erhe_ray_hit.glsl`, which need ray queries besides. The editor needs a
+  loop over the values (or a refusal of those features) on this path.
 - How other Android Mali-G52 drivers differ from the one of
   [tb328xu_vulkan.md](../reference/tb328xu_vulkan.md) (1.1.191).
 - Paging (section 4) is required for Bistro-class scenes on Mali-G52 and

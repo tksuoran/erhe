@@ -3,7 +3,7 @@ layout(location = 1) in vec4       v_color;
 
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
 layout(location = 2) flat in uvec2 v_texture;
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
 layout(location = 2) flat in uint v_texture_index;
 #elif defined(ERHE_TEXTURE_HEAP_OPENGL_SAMPLER_ARRAY)
 layout(location = 2) flat in uint v_texture_index;
@@ -16,7 +16,7 @@ void main(void)
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(v_texture);
     vec4 t_color = texture(s_texture, v_texcoord);
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     vec4 t_color = texture(erhe_texture_heap[v_texture_index], v_texcoord);
 #elif defined(ERHE_TEXTURE_HEAP_OPENGL_SAMPLER_ARRAY)
     vec4 t_color = texture(s_texture[v_texture_index], v_texcoord);

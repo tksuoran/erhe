@@ -191,6 +191,10 @@ if (_gpu_tests_supported)
         test_render_pipeline_variants.cpp
     )
 
+    if (ERHE_GRAPHICS_API STREQUAL "vulkan")
+        target_sources(${_gpu_target} PRIVATE test_texture_heap_vulkan.cpp)
+    endif ()
+
     # GL-specific worker-context tests: worker-side texture upload and
     # context-index introspection reach GL internals (Device::get_impl(),
     # erhe_graphics/gl headers, raw gl:: calls), so they exist only on the

@@ -318,7 +318,7 @@ Context_window::Context_window(const Window_configuration& configuration)
     const bool ok = open(configuration);
     if (!ok) {
         const std::string sdl_error = SDL_GetError();
-        show_start_failure(configuration, sdl_error.empty() ? std::string{"The window could not be opened."} : fmt::format("The window could not be opened: {}.", sdl_error));
+        show_start_failure(configuration, sdl_error.empty() ? std::string{"The window could not be opened."} : fmt::format("The window could not be opened: {}.", sdl_error), Start_failure_advice::graphics_driver);
     }
     ERHE_VERIFY(ok);
 }

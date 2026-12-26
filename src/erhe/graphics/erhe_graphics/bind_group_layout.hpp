@@ -117,6 +117,8 @@ public:
     // that do not sample from the heap must set this to false so the
     // shader preamble and pipeline layout omit set 1 -- otherwise
     // validation warns that the declared set is never bound.
+    // Texture_heap_path::vulkan_sampler_array: the constructor throws when
+    // the dedicated samplers do not fit besides the heap.
     bool                                   uses_texture_heap{true};
 };
 

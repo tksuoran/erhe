@@ -17,6 +17,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::graphics`: `Device_refused`, with `get_reasons()`: the constructor of `Device` throws it when the Vulkan device can not be used.
 - `erhe::graphics`: the setting `Vulkan_config::max_api_version` (`1.1`, `1.2`, `1.3`) and the environment variables
   `ERHE_VULKAN_MAX_API_VERSION` and `ERHE_VULKAN_DISABLE`.
+- `erhe::graphics`: `Texture_heap_path::vulkan_sampler_array`, the texture heap of a Vulkan device without descriptor indexing
+  (`doc/erhe/vulkan_backend.md` "Texture heap").
 
 ### Changed
 
@@ -24,6 +26,10 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   device's, and shaders are compiled to the SPIR-V version that belongs to it. A Vulkan device that can not be used ends the
   constructor of `Device` with an exception and every reason in the log, in place of `abort()` at the first one.
 - `erhe::graphics`: a Vulkan device without `VK_KHR_push_descriptor` is refused.
+- `erhe::graphics`: on both Vulkan heap paths shaders get the define `ERHE_TEXTURE_HEAP_VULKAN` in place of
+  `ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING`.
+- `erhe::window`: `show_start_failure(configuration, reason, advice)` takes a `Start_failure_advice`, whether the box says what
+  the build needs of the graphics driver.
 
 ## [0.1.0] - 2026-12-26
 

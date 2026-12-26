@@ -428,9 +428,14 @@ auto Shader_stages_create_info::final_source(
     // shaders) must NOT declare set 1, or validation warns that the
     // declared descriptor set is never bound.
     if ((bind_group_layout == nullptr) || bind_group_layout->uses_texture_heap()) {
-        sb << "#define ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING 1\n";
-        sb << "#extension GL_EXT_nonuniform_qualifier : enable\n";
-        sb << "layout(set = 1, binding = 0) uniform sampler2D erhe_texture_heap[];\n";
+        sb << "#define ERHE_TEXTURE_HEAP_VULKAN 1\n";
+        if (graphics_device.get_info().texture_heap_path == Texture_heap_path::vulkan_descriptor_indexing) {
+            sb << "#extension GL_EXT_nonuniform_qualifier : enable\n";
+            sb << "layout(set = 1, binding = 0) uniform sampler2D erhe_texture_heap[];\n";
+        } else {
+            // Every index into it has to be dynamically uniform.
+            sb << "layout(set = 1, binding = 0) uniform sampler2D erhe_texture_heap[" << graphics_device.get_info().texture_heap_size << "];\n";
+        }
     }
     // Vulkan SPIR-V uses gl_VertexIndex / gl_InstanceIndex instead of gl_VertexID / gl_InstanceID
     sb << "#define gl_VertexID gl_VertexIndex\n";

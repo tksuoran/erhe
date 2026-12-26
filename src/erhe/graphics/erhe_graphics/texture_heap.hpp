@@ -19,10 +19,9 @@ class Texture;
 
 // Requested descriptor count of the combined-image-sampler array every texture
 // heap binds into (Vulkan: set 1, built in vulkan_device_init.cpp). The device
-// bounds it by its descriptor limits (Vulkan: maxPerSetDescriptors; MoltenVK
-// reports 1212) into Device_info::texture_heap_size, the upper bound on any
-// one heap's max_textures, because a heap allocates a variable descriptor
-// count out of that layout. Desktop: sized for texture-heavy scenes
+// bounds it by its descriptor limits (doc/erhe/vulkan_backend.md "Texture heap")
+// into Device_info::texture_heap_size, the upper bound on any one heap's
+// max_textures. Desktop: sized for texture-heavy scenes
 // (niagara_bistro references 343 material textures) and well below the
 // update-after-bind minimum limits (500k). Android: smaller, for the mobile
 // drivers' per-set descriptor memory.
@@ -48,7 +47,9 @@ public:
         // hold. Meaningful on Vulkan, where it sizes the variable descriptor
         // count each of this heap's descriptor sets is allocated with, and is
         // capped to Device_info::texture_heap_size, the descriptor count of
-        // the set-1 pipeline layout. It does
+        // the set-1 pipeline layout. Below the default it is what the caller
+        // needs: on Texture_heap_path::vulkan_sampler_array the constructor
+        // throws std::runtime_error when the device has fewer. It does
         // NOT size the descriptor set LAYOUT: that has to stay identically
         // defined to the one in the pipeline layout or the set cannot be bound
         // at all. The OpenGL sampler-array path sizes itself from the device's
@@ -66,6 +67,7 @@ public:
     // make-non-resident sequences continue to bracket the same code
     // they always have.
     void reset_heap       (Command_buffer& command_buffer);
+    // invalid_texture_handle when the heap is full. After an allocate() the next draw needs a bind().
     auto allocate         (const Texture* texture, const Sampler* sample) -> uint64_t;
     auto get_shader_handle(const Texture* texture, const Sampler* sample) -> uint64_t; // bindless ? handle : slot
     auto bind             (Render_command_encoder& encoder) -> std::size_t;

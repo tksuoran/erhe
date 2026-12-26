@@ -9,6 +9,8 @@
 
 namespace erhe::graphics {
 
+enum class Texture_heap_path : unsigned int; // device.hpp
+
 // Encoded as VK_API_VERSION_1_x; this header includes no Vulkan header.
 constexpr uint32_t vulkan_version_1_0 = (1u << 22) | (0u << 12);
 constexpr uint32_t vulkan_version_1_1 = (1u << 22) | (1u << 12);
@@ -78,6 +80,7 @@ public:
     bool     runtime_descriptor_array                   {false};
     bool     descriptor_binding_partially_bound         {false};
     bool     descriptor_binding_variable_count          {false};
+    bool     sampled_image_update_after_bind            {false};
     bool     push_descriptor                            {false};
     bool     shader_clip_distance                       {false};
     bool     vertex_pipeline_stores_and_atomics         {false};
@@ -101,5 +104,29 @@ public:
     const Vulkan_optional_feature_set& disabled,
     Vertex_feature_policy              vertex_feature_policy
 ) -> Vulkan_requirements_result;
+
+// Descriptor indexing needs all of its four features; without one of them the heap is a sampler array.
+[[nodiscard]] auto choose_texture_heap_path(const Vulkan_device_support& support) -> Texture_heap_path;
+
+// Device limits that a sampler array and the dedicated samplers of a pipeline layout share.
+class Vulkan_sampler_limits
+{
+public:
+    uint32_t per_stage_samplers           {0};
+    uint32_t per_stage_sampled_images     {0};
+    uint32_t per_stage_resources          {0};
+    uint32_t descriptor_set_samplers      {0}; // all sets of a pipeline layout together
+    uint32_t descriptor_set_sampled_images{0}; // all sets of a pipeline layout together
+    uint32_t per_set_descriptors          {0};
+};
+
+class Vulkan_sampler_array_budget
+{
+public:
+    uint32_t heap_size              {0}; // slots of the array
+    uint32_t dedicated_sampler_count{0}; // most dedicated samplers in a bind group layout with the array
+};
+
+[[nodiscard]] auto choose_sampler_array_budget(const Vulkan_sampler_limits& limits, uint32_t max_heap_size) -> Vulkan_sampler_array_budget;
 
 } // namespace erhe::graphics

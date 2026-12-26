@@ -8,7 +8,7 @@ layout(location = 7) flat in vec4  v_tint;    // multiplies the image
 
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
 layout(location = 4) flat in uvec2 v_texture;
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
 layout(location = 4) flat in uint v_texture_index;
 #elif defined(ERHE_TEXTURE_HEAP_OPENGL_SAMPLER_ARRAY)
 layout(location = 4) flat in uint v_texture_index;
@@ -23,7 +23,7 @@ vec4 fetch_texel(ivec2 texel)
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(v_texture);
     return texelFetch(s_texture, at, 0);
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     return texelFetch(erhe_texture_heap[v_texture_index], at, 0);
 #elif defined(ERHE_TEXTURE_HEAP_OPENGL_SAMPLER_ARRAY)
     return texelFetch(s_texture[v_texture_index], at, 0);

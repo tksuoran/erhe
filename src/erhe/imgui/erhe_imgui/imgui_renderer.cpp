@@ -177,7 +177,7 @@ void main()
 #if defined(ERHE_TEXTURE_HEAP_OPENGL_BINDLESS)
     sampler2D s_texture = sampler2D(v_texture);
     vec4 texture_sample = texture(s_texture, v_texcoord.st);
-#elif defined(ERHE_TEXTURE_HEAP_VULKAN_DESCRIPTOR_INDEXING)
+#elif defined(ERHE_TEXTURE_HEAP_VULKAN)
     vec4 texture_sample = texture(erhe_texture_heap[v_texture_id], v_texcoord.st);
 #elif defined(ERHE_TEXTURE_HEAP_METAL_ARGUMENT_BUFFER)
     vec4 texture_sample;
@@ -1533,6 +1533,11 @@ void Imgui_renderer::render_draw_data(
                 (vertex_byte_count == 0) ||
                 (index_byte_count == 0)
             ) {
+                if (cmd_batch_end == command_count) {
+                    break;
+                }
+                // The earlier lists filled the heap, so not even the first command got a slot.
+                m_texture_heap->reset_heap(render_encoder.get_command_buffer());
                 continue;
             }
 

@@ -159,6 +159,24 @@ Bind_group_layout_impl::Bind_group_layout_impl(
         });
     }
 
+    if (create_info.uses_texture_heap && (device.get_info().texture_heap_path == Texture_heap_path::vulkan_sampler_array)) {
+        uint32_t dedicated_sampler_count = 0;
+        for (const Bind_group_layout_binding& binding : create_info.bindings) {
+            if (binding.type == Binding_type::combined_image_sampler) {
+                dedicated_sampler_count += binding.descriptor_count;
+            }
+        }
+        const uint32_t max_dedicated_sampler_count = m_device_impl.get_max_dedicated_samplers_with_heap();
+        if (dedicated_sampler_count > max_dedicated_sampler_count) {
+            const std::string message = fmt::format(
+                "Bind_group_layout '{}' has {} dedicated samplers, and the device has room for {} besides the texture heap of {}",
+                create_info.debug_label.string_view(), dedicated_sampler_count, max_dedicated_sampler_count, m_device_impl.get_texture_heap_size()
+            );
+            device.device_message(Message_severity::error, message);
+            throw std::runtime_error(message);
+        }
+    }
+
     VkDescriptorSetLayoutCreateFlags layout_flags = 0;
     if (m_device_impl.has_push_descriptor()) {
         layout_flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
