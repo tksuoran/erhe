@@ -1,3 +1,31 @@
+# Without erhe::scene, and so without Geogram (doc/erhe/renderer.md "Dependencies")
+set(_target "erhe_text_renderer")
+add_library(${_target})
+add_library(erhe::text_renderer ALIAS ${_target})
+erhe_target_sources_grouped(
+    ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    erhe_renderer/renderer_log.cpp
+    erhe_renderer/renderer_log.hpp
+    erhe_renderer/text_renderer.cpp
+    erhe_renderer/text_renderer.hpp
+)
+target_link_libraries(
+    ${_target}
+    PUBLIC
+        erhe::graphics
+        erhe::log
+        erhe::math
+        erhe::ui
+        glm::glm-header-only
+    PRIVATE
+        erhe::file
+        erhe::profile
+        erhe::utility
+        erhe::verify
+)
+target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+erhe_target_settings(${_target} "erhe")
+
 set(_target "erhe_renderer")
 add_library(${_target})
 add_library(erhe::renderer ALIAS ${_target})
@@ -9,10 +37,6 @@ erhe_target_sources_grouped(
     erhe_renderer/debug_renderer_bucket.hpp
     erhe_renderer/primitive_renderer.cpp
     erhe_renderer/primitive_renderer.hpp
-    erhe_renderer/renderer_log.cpp
-    erhe_renderer/renderer_log.hpp
-    erhe_renderer/text_renderer.cpp
-    erhe_renderer/text_renderer.hpp
 )
 target_link_libraries(
     ${_target}
@@ -22,6 +46,7 @@ target_link_libraries(
         erhe::graphics
         erhe::math
         erhe::scene
+        erhe::text_renderer
         erhe::ui
         erhe::verify
     PRIVATE

@@ -181,6 +181,7 @@ attempt and the launch must be retried.
 | `ERHE_BFXR_FOOTSTEPPR` | The synth Footsteppr of bfxr, whose patches have no licence (`doc/bfxr.md` "Footsteppr"); `ERHE_BUILD_TESTS` needs it | `ON`, `OFF` | `ON` |
 | `ERHE_PACKAGE_BUILD` | Build for packages ("Release packages"): no path of the machine in the programs, and the debug information that the symbol files need | `ON`, `OFF` | `OFF` |
 | `ERHE_PACKAGE_SOURCE_DIR` | Where the install rules take `res/` and `config/` from ("Release packages") | path | the repository |
+| `ERHE_ANDROID_APP` | The application of an Android build, `libmain.so` (`doc/android.md` "The application"); no effect elsewhere | `editor`, `hextiles` | `editor` |
 | `ERHE_BUILD_TESTS` | Build the `erhe_<name>_tests` gtest targets | `ON`, `OFF` | `OFF` |
 | `ERHE_TESTS_PER_CASE` | Register each case of the deviceless test binaries as its own ctest test (one process per case) instead of one test per binary or shard | `ON`, `OFF` | `OFF` |
 | `ERHE_GPU_TESTS_PER_PROCESS` | Register each case of the `gpu`-labelled test binaries as its own ctest test (one process per case) instead of one test per binary | `ON`, `OFF` | `OFF` |

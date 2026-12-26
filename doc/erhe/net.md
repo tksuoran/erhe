@@ -18,7 +18,7 @@ use it. The editor's MCP server is HTTP and uses `cpp-httplib` instead.
   `Disconnect_reason`, and `to_bytes()` / `to_string_view()` for text.
 - `local_address.hpp`: `get_local_addresses()`, `get_ipv4_scope()`.
 - `port_mapping.hpp`: `Port_mapping`, which asks the router to let others
-  connect from the Internet ("Port mapping"). Not on Android.
+  connect from the Internet ("Port mapping"). On Android it asks nobody.
 - `shared_key.hpp`: `Shared_key`, a secret that both ends have.
 - `tls.hpp`: `Tls_certificate`, `Tls_client_config` and
   `make_self_signed_certificate()`.
@@ -182,6 +182,8 @@ at which every connection needs a secret ("Shared key").
   the network. A `Test_router`, with two UDP ports at 127.0.0.1, is asked in its
   place; without one the start fails with `no_test_router`. Automated runs and
   tests use only this, so that they never open a port.
+- On Android the two libraries are not built, and `start()` ends at once in the
+  state `failed` with `not_available` (`port_mapping_unavailable.cpp`).
 
 ## Protocol and queues
 

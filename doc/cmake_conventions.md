@@ -159,6 +159,8 @@ dependency is a CPM package.
   `<build>/vcpkg_installed/` and defines the targets `OpenSSL::SSL`,
   `OpenSSL::Crypto`, `miniupnpc::miniupnpc` and `libnatpmp::natpmp`; the last
   two are not built for Android. vcpkg is not the toolchain file of the build.
+- For Android it runs without the `CC` and `CXX` that CMake sets to the NDK
+  compiler, since it also builds tools for the host, with the host's compiler.
 - To take a security release, set `_vcpkg_commit` to a vcpkg commit that has
   it and `_vcpkg_sha256` to the hash of that commit's archive.
 - `cmake/triplets/` says how the packages are built per platform: static

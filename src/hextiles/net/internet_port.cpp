@@ -81,6 +81,7 @@ auto get_failure_text(const erhe::net::Port_mapping_failure failure) -> const ch
         case Port_mapping_failure::port_taken:        return "Other computers have this port and the next ones in the router. Close the lobby and choose another port.";
         case Port_mapping_failure::permanent_only:    return "The router opens ports for good only. Forward the port by hand in its settings, and end that after the game.";
         case Port_mapping_failure::no_public_address: return "The router has no public address: it is behind another one, or the provider shares one. Ask the provider, or let a player elsewhere host.";
+        case Port_mapping_failure::not_available:     return "Hextiles cannot ask the router on this device. Forward the port by hand in the settings of the router.";
     }
     return "";
 }

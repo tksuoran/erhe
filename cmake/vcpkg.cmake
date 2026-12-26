@@ -69,14 +69,16 @@ if (NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/triplets/${_vcpkg_triplet}.cmake")
     message(FATAL_ERROR "vcpkg: no triplet '${_vcpkg_triplet}' in cmake/triplets for ${CMAKE_SYSTEM_NAME} ${_vcpkg_processor}${ANDROID_ABI}")
 endif ()
 
-set(_vcpkg_environment "VCPKG_DEFAULT_BINARY_CACHE=${_vcpkg_cache}/archives" VCPKG_DISABLE_METRICS=1)
+set(_vcpkg_environment --unset=MAKEFLAGS)
 if (ANDROID)
-    list(APPEND _vcpkg_environment "ANDROID_NDK_HOME=${ANDROID_NDK}")
+    # project() puts the NDK compiler into CC and CXX, with which vcpkg would build its tools for the host
+    list(APPEND _vcpkg_environment --unset=CC --unset=CXX "ANDROID_NDK_HOME=${ANDROID_NDK}")
 endif ()
+list(APPEND _vcpkg_environment "VCPKG_DEFAULT_BINARY_CACHE=${_vcpkg_cache}/archives" VCPKG_DISABLE_METRICS=1)
 set(_vcpkg_installed "${CMAKE_BINARY_DIR}/vcpkg_installed")
 message(STATUS "vcpkg: installing packages for ${_vcpkg_triplet}")
 execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E env --unset=MAKEFLAGS ${_vcpkg_environment}
+    COMMAND "${CMAKE_COMMAND}" -E env ${_vcpkg_environment}
         "${_vcpkg_program}" install
         "--vcpkg-root=${_vcpkg_root}"
         "--x-manifest-root=${CMAKE_CURRENT_SOURCE_DIR}"

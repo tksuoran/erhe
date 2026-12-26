@@ -6,6 +6,10 @@
 
 #include <cxxopts.hpp>
 
+#if defined(ERHE_OS_ANDROID)
+#   include <SDL3/SDL_main.h> // main() becomes SDL_main(), which the Java part of SDL calls
+#endif
+
 #include <cstdio>
 #include <cstdlib>
 #include <exception>

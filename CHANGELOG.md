@@ -8,6 +8,11 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ## [Unreleased]
 
+### Added
+
+- `erhe::renderer`: the target `erhe::text_renderer` has `Text_renderer` without `erhe::scene`; `erhe::renderer` links it (`doc/erhe/renderer.md` "Dependencies").
+- `erhe::net`: `Port_mapping` is there on Android too, where it fails with the new `Port_mapping_failure::not_available` (`doc/erhe/net.md` "Port mapping").
+
 ## [0.1.0] - 2026-12-26
 
 ### Programs

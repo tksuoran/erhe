@@ -31,7 +31,8 @@ enum class Port_mapping_failure : unsigned int {
     refused,
     port_taken,        // by other computers, also the next ports
     permanent_only,    // the router opens ports for good only, which would outlast a crash
-    no_public_address  // the router is behind another one, or the provider shares addresses
+    no_public_address, // the router is behind another one, or the provider shares addresses
+    not_available      // the platform has no port mapping: nobody was asked
 };
 
 [[nodiscard]] auto c_str(Port_mapping_state   state  ) -> const char*;

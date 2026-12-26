@@ -7,11 +7,20 @@ message(STATUS "Configuring executable 'hextiles'.")
 add_subdirectory(core)
 add_subdirectory(net)
 add_subdirectory(play)
-add_subdirectory(agent)
-add_subdirectory(sim)
+if (NOT ERHE_TARGET_OS_ANDROID)
+    add_subdirectory(agent)
+    add_subdirectory(sim)
+endif ()
 
 set(_target "hextiles")
-add_executable(${_target})
+if (ERHE_TARGET_OS_ANDROID)
+    # The Java part of SDL loads libmain.so (doc/android.md "The application is a shared library")
+    add_library(${_target} SHARED)
+    set_target_properties(${_target} PROPERTIES OUTPUT_NAME "main")
+    target_link_libraries(${_target} PRIVATE log android)
+else ()
+    add_executable(${_target})
+endif ()
 
 erhe_target_sources_grouped(
     ${_target} TREE "${PROJECT_SOURCE_DIR}" FILES
@@ -173,8 +182,8 @@ target_link_libraries(
         erhe::graphics
         erhe::imgui
         erhe::log
-        erhe::renderer
         erhe::rendergraph
+        erhe::text_renderer
         erhe::ui
         erhe::utility
         erhe::verify

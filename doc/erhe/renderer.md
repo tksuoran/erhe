@@ -65,6 +65,12 @@ GPU rendering utilities for debug visualization and text overlay in 3D viewports
   places text spaces it by `font_size()` and `measure()`.
 
 ## Dependencies
+
+The library has two targets. `erhe::text_renderer` holds `Text_renderer` and the loggers, and
+links neither `erhe::scene` nor, through it, Geogram; a program that needs nothing else of
+the library links it alone (hextiles). `erhe::renderer` holds the rest and links `erhe::text_renderer`, so its users
+have both. The includes are `erhe_renderer/...` for both.
+
 - erhe::graphics (Device, Ring_buffer_client, Shader_stages, Pipeline, Texture)
 - erhe::scene (Camera, Transform -- for sphere/cone rendering)
 - erhe::primitive

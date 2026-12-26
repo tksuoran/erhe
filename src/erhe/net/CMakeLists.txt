@@ -15,6 +15,8 @@ erhe_target_sources_grouped(
     erhe_net/net_os.hpp
     erhe_net/poll_sockets.cpp
     erhe_net/poll_sockets.hpp
+    erhe_net/port_mapping.hpp
+    erhe_net/port_mapping_status.cpp
     erhe_net/ring_buffer.cpp
     erhe_net/ring_buffer.hpp
     erhe_net/server.cpp
@@ -52,7 +54,6 @@ if (NOT ERHE_TARGET_OS_ANDROID)
         erhe_net/nat_pmp.cpp
         erhe_net/nat_pmp.hpp
         erhe_net/port_mapping.cpp
-        erhe_net/port_mapping.hpp
         erhe_net/request_limit.cpp
         erhe_net/request_limit.hpp
         erhe_net/udp_exchange.cpp
@@ -61,6 +62,11 @@ if (NOT ERHE_TARGET_OS_ANDROID)
         erhe_net/upnp_router.hpp
     )
     target_link_libraries(${_target} PRIVATE libnatpmp::natpmp miniupnpc::miniupnpc)
+else ()
+    erhe_target_sources_grouped(
+        ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+        erhe_net/port_mapping_unavailable.cpp
+    )
 endif ()
 
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

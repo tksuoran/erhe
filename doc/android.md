@@ -74,7 +74,7 @@ after it, Android force-locks the option set:
 if (ERHE_TARGET_OS_ANDROID)
     set(ERHE_GRAPHICS_API "vulkan"  CACHE STRING "" FORCE)
     set(ERHE_WINDOW_LIBRARY   "sdl"     CACHE STRING "" FORCE)
-    set(ERHE_RAYTRACE_LIBRARY "bvh"     CACHE STRING "" FORCE)
+    set(ERHE_RAYTRACE_LIBRARY "bvh"     CACHE STRING "" FORCE) # editor; "none" for hextiles
     set(ERHE_PROFILE_LIBRARY  "none"    CACHE STRING "" FORCE)
     set(ERHE_MALLOC_LIBRARY   "none"    CACHE STRING "" FORCE)
     set(ERHE_USE_ASAN         OFF       CACHE BOOL   "" FORCE)
@@ -85,10 +85,42 @@ endif()
 x86-only, so `bvh` is the raytrace backend; mimalloc and Tracy both port to
 Android but add linker and network setup and are left off.
 
-### The editor target is a shared library
+### The application
 
-`src/editor/CMakeLists.txt` emits `libmain.so` on Android (the SDL Java shim
-`dlopen`s it) and links the NDK system libraries `log` and `android`:
+`ERHE_ANDROID_APP` selects the one application of an Android build tree:
+`editor` (the default, what `android-project/` builds) or `hextiles`. Give each
+its own build tree, since the options above stay in the cache.
+
+With `hextiles`:
+
+- Physics, ray tracing, glTF and USD are forced to `none`, and miniaudio is
+  built.
+- The minimum is API 29. Geogram calls `backtrace()`, which needs API 33;
+  hextiles does not link it, and it and the libraries of `src/erhe/` that
+  nothing of hextiles links are left out of the default target.
+- It links `erhe::text_renderer` in place of `erhe::renderer`
+  (`doc/erhe/renderer.md` "Dependencies"), and `Port_mapping` tells
+  `not_available`.
+- `hextiles_agent` and `hextiles_sim` are not built.
+
+There is no Gradle project for it yet
+([plan](plans/hextiles_android.md)). CMake alone makes the library, with the
+CMake and Ninja of the SDK, from the root of the repository:
+
+```sh
+$ANDROID_HOME/cmake/3.22.1/bin/cmake -G Ninja -S . -B build_android_hextiles \
+    -DCMAKE_MAKE_PROGRAM=$ANDROID_HOME/cmake/3.22.1/bin/ninja \
+    -DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DERHE_ANDROID_APP=hextiles \
+    -DPython3_EXECUTABLE=$(command -v python3)
+$ANDROID_HOME/cmake/3.22.1/bin/cmake --build build_android_hextiles --target hextiles
+```
+
+### The application is a shared library
+
+`src/editor/CMakeLists.txt` and `src/hextiles/CMakeLists.txt` emit `libmain.so`
+on Android (the SDL Java shim `dlopen`s it) and link the NDK system libraries `log` and `android`:
 
 ```cmake
 if (ERHE_TARGET_OS_ANDROID)
@@ -102,9 +134,10 @@ endif()
 
 `src/editor/main.cpp` includes `<SDL3/SDL_main.h>` so SDL's macro magic
 redirects `main` to `SDL_main`, which the Java shim invokes. The header is
-header-only and safe on every desktop platform too.
+header-only and safe on every desktop platform too. `src/hextiles/main.cpp`
+includes it on Android only.
 
-The secondary executables (`net-test`, `example`, `hello_swap`, `hextiles`, `bfxr`)
+The secondary executables (`net-test`, `example`, `hello_swap`, `bfxr`)
 expect a console `main` and are not packaged into the APK, so
 `src/CMakeLists.txt` gates them off on Android.
 
