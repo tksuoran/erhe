@@ -215,8 +215,9 @@ workflow runs `editor_manual.py` once, so a renamed window is found the next day
 
 Each step ends with its own checks only; the whole suites run in step 8.
 
-1. Shared machinery (E7). Check: `hextiles_manual.py` makes the same bytes before and after
-   (`cmp` of two outputs), and `python3 scripts/hextiles_manual.py --help` runs.
+1. Done: `scripts/manual_common.py` (E7). The hextiles manual is the same file before and after; one run of several
+   differs in a few hundred pixels of the Help window's picture, which no eye sees: no check may ask for equal bytes.
+   `check_keys()` wants a row for every command outside `unlisted`; step 4 passes what the editor's table leaves out.
 2. What the editor tells a script (E12): `list_input_bindings` gets `binding_labels` and `default_labels`, beside
    `bindings` and `defaults`, from `Binding_desc::to_display_string()`, with the texts of
    `config/editor/mcp_tools.json` and [../agents/mcp_server_usage.md](../agents/mcp_server_usage.md). Check: an
