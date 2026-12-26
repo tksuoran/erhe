@@ -506,7 +506,8 @@ follows K and D2; U follows T and D1.
 A unit that is done leaves its table. Done: P1, P2, P3 (`doc/android.md` "The application",
 "Hextiles package"), K1 - K3
 (`doc/erhe/vulkan_backend.md` "Version and requirements", "Texture heap", "Without
-synchronization2"), T1 (`doc/erhe/window.md` and `doc/erhe/imgui.md` "Fingers").
+synchronization2"), T1 and T2
+(`doc/erhe/window.md` "Fingers", "Gestures", `doc/erhe/imgui.md` "Fingers", `doc/hextiles.md` for `--touch` and `--tablet`).
 
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
 them out of the build would need `Map_editor` split first, since `Host_window` takes the
@@ -518,7 +519,7 @@ Lane P: package (the first device contact, so first)
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| P4 | Life cycle, sound pause, drawing on demand, rejoin on resume, a message on Android when the device is refused (`show_start_failure()` does nothing there); drawing on demand goes on while a finger has steps left for ImGui, which takes one per frame | `hextiles.cpp:95-122,594-682`, `sdl_window.cpp:360-376`, `sound_player.cpp` | on the tablet: Home and back ten times in a hosted game against bots, the game goes on; `verify --only-rejoin` on desktop | P3, K7 |
+| P4 | Life cycle, sound pause, drawing on demand, rejoin on resume, a message on Android when the device is refused (`show_start_failure()` does nothing there); drawing on demand goes on while a finger has steps left for ImGui, which takes one per frame, and while any finger is down, or a long press comes late | `hextiles.cpp:95-122,594-682`, `sdl_window.cpp:360-376`, `sound_player.cpp` | on the tablet: Home and back ten times in a hosted game against bots, the game goes on; `verify --only-rejoin` on desktop | P3, K7 |
 | P5 | Size report of the APK by part; release build without the validation layer, `ERHE_PACKAGE_BUILD` (the release library has paths of the build machine); measure a clean build, since a repeated packaging leaves the space of the old library in the APK | `android-hextiles/` | the numbers are in `doc/android.md` "Hextiles" | P4 |
 
 Lane K: Vulkan at the floor
@@ -535,9 +536,8 @@ Lane T: touch input (independent of D1)
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| T2 | Gesture recognizer, `--touch`, `--tablet`, script steps tap, long press, drag, pinch | `src/erhe/window/`, `script_input.cpp:71-191`, `script/input_script.cpp:99-120` | unit tests of the recognizer from recorded finger sequences; a script taps a menu button | T1 |
 | T3 | Map: pan, pinch, double tap, tap to select, long press card, first zoom by scale | `map_window.cpp:60-88,241-331`, `core/map_projection.cpp` | `verify --only-touch`: pan, pinch and select by script | T2 |
-| T4 | `dp()`, the touch style, scrolling by drag, text fields above the keyboard, item rectangles in `view`, the 48 dp check | `ui_scale.cpp`, `imgui_renderer.cpp:802-806`, `script/view_summary.cpp` | `verify --only-touch` reports no item under 48 dp on the Menu and Settings pages | T2 |
+| T4 | `dp()`, the touch style, scrolling by drag, text fields above the keyboard, item rectangles in `view`, the 48 dp check. Scrolling by drag belongs in `Finger_mouse`, since fingers of ImGui never reach the gesture recognizer; `get_scale_factor()` is the pixels per dp, also with `--tablet`; a long press on a button does not click it | `ui_scale.cpp`, `imgui_renderer.cpp:802-806`, `script/view_summary.cpp` | `verify --only-touch` reports no item under 48 dp on the Menu and Settings pages | T2 |
 
 Lane E: ES 3.2 (with D2 = both; else after the first version)
 
