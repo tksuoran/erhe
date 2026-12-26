@@ -2259,6 +2259,8 @@ def main():
     parser.add_argument("--packaged", action="store_true", help="the executable is that of a release package")
     parser.add_argument("--without-synth", action="append", default=[], help="a synth that the program was built without")
     args = parser.parse_args()
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace") # a path may hold what the encoding of a pipe does not
     global PACKAGED
     PACKAGED = args.packaged
     TABS[:] = [tab for tab in TABS if tab[0] not in args.without_synth]
