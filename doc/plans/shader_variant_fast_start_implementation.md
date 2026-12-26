@@ -60,69 +60,99 @@ step 19.
     for the script; a group that fails on the editor's side goes back to
     the step that owns the behavior.
 
-### Part C: run-time axes
+### Part C: after Review 2
 
-One step per conversion group, in the order step 3 recorded (largest key
-reduction first; requirements "Measured"). Each step converts every use
-of its axes to the two forms (D4), sets their class (D2.1), extends the
-data path where the group is the first of its record (D5), applies D6 to
-its fetches, and measures M1 part two (D21.3). Verify, for each:
-`shader_variant_verify.py --only-images`, `erhe_scene_renderer_tests
---gtest_filter=Shader_axis.*`, the GPU test cases of the changed variants
-(`Layer_height_blend_gpu_test.*` for step 18), and the bench table. Model:
-opus.
+Review 2 (on steps 11 - 15) found the generic path saving 0.27 s on the
+default scene cold and nothing on Bistro or warm, with serial render
+pipeline creation and the startup compute programs as the remaining
+costs. The orchestrator's ruling (2026-12-27, for user review): pipeline
+work comes first; axis conversion continues only where a measurement
+shows a gain; steps 16 (mesh axes), 20a (warm start strategy; the warm
+paths are equal) and 21c (shader objects) are cut.
 
-**Review 2** (Fable, medium) on steps 11 - 15: the GLSL convention as
-applied (D4.4 - D4.6, D6), the record layouts (D5,
-`doc/erhe/gpu_coding_rules.md`), the environment words in every pass that
-binds a light block, the M1 numbers against the decisions taken, the
-verify script's coverage rule.
-
-16. **Mesh axes.** D7: `WORLD_SPACE_VERTICES`, `USE_WIND`. Also verify:
-    `erhe_scene_renderer_gpu_tests
-    --gtest_filter=Clip_position_identity.*`.
-17. **Material texture axes.** The bound sampler axes, their texgen
-    modes, `IDENTITY_TEXTURE_TRANSFORM`, `NORMAL_TEXTURE_ENCODING`.
-18. **Material surface axes.** Detail blend, its texture, noise and noise
-    space; layer materials, height blend, wetness; macro variation.
+15a. **Review 2 fixes.** (1) A draw list keeps the error shader after a
+    failed synchronous build is fixed: `fail_specialized()` and the
+    `failed` early-out return the entry with null stages, and the stale
+    `failed` case of an entry without a generic shader sends `dropped`;
+    a `Shader_variant_paths` case holds a draw-list resolution across the
+    fix. (3) The requirements and design describe what is built: R1, R10,
+    R11 (scene-walk and singleton keys have no stand-in, stated as a
+    choice), D0.4, D5.1, D5.3, D8.4, D16 (the scene walk,
+    `Shader_variant_collect_mode`). (4) The verify script's coverage
+    counts only entries drawn through a generic shader by the compared
+    render. (5) Id-buffer, selection-mask and tint-map comparisons of
+    alpha-test, screen-door and blended materials on both paths. (6) The
+    alpha-tested class stays compile-time in color keys too, if the bench
+    shows no start time lost (opaque and translucent generic shaders keep
+    early depth); R19 becomes a bound relative to `specialized_only`. (7)
+    The singleton conversion leaves the init walk (no measured gain; it
+    removes the stand-in of 37 keys); the scene walk keeps
+    `specialized_keys`. (8) The nits. Question 1: the light block's two
+    force words become padding. Model: opus.
+15b. **Attribute the `specialized_only` drift.** Bistro warm went from
+    2.38 s (step 3b) to 2.54 s (step 15) with ranges apart. One
+    interleaved bench invocation of the step 3b commit against HEAD,
+    Bistro and the default scene, warm and cold, `specialized_only`;
+    bisect if it reproduces, and fix the cause (candidates: the scene
+    walk, the `last_write_time` calls per source lookup and per
+    dependency, the three define forms per axis). Model: opus.
+20b. **Parallel first-draw render pipelines.** The walk's build pass, at
+    init and at scene open, on both paths, also creates in parallel the
+    render pipelines the first draw will look up, with their exact states
+    (the earlier guessed warmup made 18 unused pipelines; D12,
+    `create_pipeline_like()`). Expected: about -0.3 s default cold, -0.8
+    to -1.0 s Bistro cold, and Bistro's 1.0 - 1.2 s first-draw frame
+    gone. Verify: the bench table; render pipelines at first draw near 0;
+    `shader_variant_verify.py --only-images --only-switch`. Model: opus.
+20c. **Compute programs the first frame does not use build in the
+    background.** DDGI, radiance cascades, ray trace, lightmap baker: built
+    on the background executor, their users waiting for them at first use
+    (no per-frame poll). Expected up to -0.4 to -0.5 s cold on both
+    scenes. Verify: the bench table; each feature's verify group once.
+    Model: opus.
 19. **Concurrency, switch limit and the default path (measures M3).**
     The sweep of D21.5; sets `shader_variant_build_count`,
     `shader_variant_switch_limit`, keeps or removes the pace rule, and
-    makes `generic_then_specialized` the default on Vulkan. Step 11 left
-    the pace measure (D20.3) unbuilt (every frame passes `within_budget`)
-    and the build concurrency at half the background executor's workers;
-    this step builds the measure if the rule stays. The bench's
-    `--draw-lists on|off` selects the renderer (`use_draw_lists` in
-    `editor_settings.json`). Verify:
+    makes `generic_then_specialized` the default on Vulkan if it is
+    faster than `specialized_only` against the step 3b baseline. Also
+    brings down the 5.2 s drain. Step 11 left the pace measure (D20.3)
+    unbuilt (every frame passes `within_budget`) and the build
+    concurrency at half the background executor's workers; this step
+    builds the measure if the rule stays. The bench's
+    `--draw-lists on|off` selects the renderer. Verify:
     `shader_variant_verify.py --only-switch --only-edit --only-reload`
     on the default configuration. Model: opus.
+19a. **Edit hitch, deciding steps 17 and 18.** One `--edit` bench run
+    measures the frame that assigns a texture (a new generic key built
+    synchronously). Step 17 (material texture axes: the bound sampler
+    axes, their texgen modes, `IDENTITY_TEXTURE_TRANSFORM`,
+    `NORMAL_TEXTURE_ENCODING`) is done only if that frame exceeds the R18
+    budget, and step 18 (material surface axes: detail blend, its
+    texture, noise and noise space; layer materials, height blend,
+    wetness; macro variation) only if it still does after 17. Each as
+    Part C was: two forms (D4), class (D2.1), D6 fetches, M1 part two
+    (D21.3), `--only-images`, `Shader_axis.*`,
+    `Layer_height_blend_gpu_test.*` for 18. Model: opus.
 
-**Review 3** (Fable, medium) on steps 16 - 19: R26 and D7, R18 as
-measured, what the default flip changes for `src/example`, `hello_swap`,
-`hextiles` and `bfxr` (S5).
+**Review 3** (Fable, medium) on steps 15a - 19a: R18 as measured, the
+pipeline states of 20b against the draws, what the default flip changes
+for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
 
-### Part D: warm start, pipeline bringup, persistence
+### Part D: pipeline bringup techniques, Metal 4
 
-Steps 20 and 21 touch disjoint code (the editor service and prewarm; the
-Vulkan backend) and may be built in parallel worktrees; each measures
-alone.
-
-20. **Warm start and init-time pipelines (measures M2, M4 D23.1).** (a)
-    `is_cached()`, `cached_first`, the `shader_variants.warm_start`
-    default (D16.5, D21.4). (b) Init-time pipelines of the generic
-    shaders (D16.3) and their default (D21.6). Model: opus.
-21. **Vulkan bringup techniques (measures M4).** One part per technique,
-    each adopted or reverted by D21.6: (a) extended dynamic state
-    (D23.2); (b) graphics pipeline libraries (D23.3); (c) shader objects
-    (D23.4), built only when (a) is adopted; (d) the format survey
-    (D23.5). Verify per part: `erhe_graphics_gpu_tests` cases of the
+21. **Vulkan bringup techniques (measures M4).** (d) The format survey
+    (D23.5) first; then (a) extended dynamic state (D23.2) only if the
+    survey shows pipelines differing by dynamic state alone; (b)
+    graphics pipeline libraries (D23.3) only if more than about 0.2 s of
+    pipeline creation remains after 20b. Each adopted or reverted by
+    D21.6. Verify per part: `erhe_graphics_gpu_tests` cases of the
     changed pipeline state, `shader_variant_verify.py --only-images
     --only-switch`, the bench table. Model: opus.
 22. **Metal 4 baseline and defaults (macOS session; measures R22, M1,
-    M2, M3 on Metal 4).** Steps 1 - 3's measurements and the per-group
-    M1 numbers on the Metal 4 tree; sets the Metal 4 defaults of the
-    path, the warm start strategy, the build count and the switch limit.
-    Model: opus.
+    M2, M3 on Metal 4).** First measures whether pipeline creation
+    dominates there too; then steps 1 - 3's measurements and the
+    per-group M1 numbers on the Metal 4 tree; sets the Metal 4 defaults
+    of the path, the build count and the switch limit. Model: opus.
 23. **Metal 4 archive generations (macOS session).** D17.2 - D17.4.
     Verify: `erhe_graphics_tests
     --gtest_filter=Metal4_pipeline_archive*`; three runs (`generic_only`,
@@ -131,7 +161,7 @@ alone.
 24. **Metal 4 bringup techniques (macOS session; measures M4).** D23.6.
     Model: opus.
 
-**Review 4** (Fable, medium) on steps 20 - 24 and on the series as one
+**Review 4** (Fable, medium) on steps 20b - 24 and on the series as one
 diff (`git diff <first commit>^..HEAD`), before the final pass.
 
 25. **User test (windowed, Debug build).** See "User test".
@@ -149,7 +179,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
   step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 3b, 8,
-  9, 10, 11, 14 - 24, 26. A sonnet step whose coder reports a design
+  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 20b, 20c), 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources
   itself.
@@ -167,7 +197,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   steps they touch.
 - Parallel worktrees (`doc/agents/orchestration_harness.md` "Parallel
   coders"), at most two coders: steps 5 and 7; steps 6 and 7; steps 12
-  and 13; steps 20 and 21. The orchestrator writes the `CHANGELOG.md`
+  and 13; steps 20c and 21. The orchestrator writes the `CHANGELOG.md`
   and `mcp_tools.json` lines of parallel steps at integration. Part C
   is serial: every group edits `standard.frag` and `shader_key.hpp`. A
   measuring step waits until the other worktree is idle ("Measurement
@@ -178,7 +208,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   opens an image only to settle a review question. The Vulkan validation
   layer is on in every Debug verification run, and a validation message
   fails the step.
-- Steps for the user: 4 (ruling) and 25 (windowed test). Steps for a
+- Step for the user: 25 (windowed test). Steps for a
   macOS session: 22 - 24. Everything else runs on the session's machine.
 
 ## Final pass gates
