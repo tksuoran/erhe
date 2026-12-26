@@ -535,14 +535,14 @@ Lane P: package (the first device contact, so first)
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| P4 | The tablet part; the rest is built (`doc/android.md`, `doc/hextiles.md` "In the background", "Drawing on demand"). On the tablet: (1) a hosted game against a bot, ten times Home and back: the same process, the game goes on, "recreate_for_new_window() OK" each time; (2) the screen off and on, Home right after the start, with a page open and with a finger down; the back key after the return; (3) the notification shade and split screen, no stuck finger, the panel follows the size; (4) the sound stops and comes back; (5) over 30 s and about 15 min in the background: a client rejoins by itself; (6) idle for 60 s in the Menu, in Settings and in a game without a selection: the count of drawn frames in the log hardly grows, a tap acts at once, a long press at 0.5 s; (7) `run --wait refused -- --vulkan-disable nonsense`: a box with the reasons, a clean end; (8) killed in the background: Continue Game; (9) a text field low on the page is in sight above the keyboard; (10) turned by 180 degrees; (11) another display size in the system settings ends the program (SDL does not tell the new scale: `density` is not in `configChanges`), then Continue Game | - | the list | the tablet is free |
+| P4 | What is left on the tablet; the rest passed there on 2026-12-26 (Home and back ten times, the screen off and on, the notification shade, Back, the on-screen keyboard, 40 s away, ended by the system and continued, turned by 180 degrees, the refusal box, sound, another display size ends the program as expected, 40 frames in 15 s on an idle page). Left: split screen, and a client on another device that is away for 15 min and rejoins | - | the list | a second device |
 | P5 | Size report of the APK by part; release build without the validation layer, `ERHE_PACKAGE_BUILD` (the release library has paths of the build machine); measure a clean build, since a repeated packaging leaves the space of the old library in the APK | `android-hextiles/` | the numbers are in `doc/android.md` "Hextiles" | P4 |
 
 Lane K: Vulkan at the floor
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| K7 | The tablet part of the floor gate; the desktop and CI part is done (`doc/testing.md` "The Vulkan floor"; the CI step has not run yet). The frame time of a pinch there, from the first zoom to zoom 1, where the index buffer grows; the time that Host Game takes to open in a release build (a debug build generates the map with noise functions that are not optimized: 494 ms on the Mac, 12 ms in Release) | - | on the tablet: a game against a bot to its end, no error in the log | P3 |
+| K7 | A game against a bot to its end on the tablet, played by the user, with no error in the log; the CI step has not run yet (`doc/testing.md` "The Vulkan floor"). Measured there in a release build: a drag of the map 16.9 ms for a frame at every zoom (60 Hz), with single frames of 34 ms right after a change of the zoom; Host Game opens within 51 ms | - | the user's word | - |
 
 Lane T: touch input (independent of D1)
 
