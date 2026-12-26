@@ -462,8 +462,9 @@ What the workflow checks, with `scripts/release_check.py`:
 
 - before anything is built, on a tag: the tag is `v` and `project(VERSION)`, and `CHANGELOG.md` has the section of the version
   with a `### Programs` group. A tag with a suffix, such as a release candidate, is refused: a candidate is a run by hand;
-- the job "Manual" makes `manual.html` of hextiles once, on Linux, and the three package jobs give it to `package.py --manual`; they pack the
-  editor with `--no-manual editor`;
+- the job "Manual" builds the editor and hextiles on Linux and makes `manual.html` of each once, with lavapipe drawing; the three
+  package jobs give both to `package.py --manual`. A failed step of the editor's manual leaves the artifact `editor-manual-runs`,
+  with the picture of the moment and the logs;
 - each package job: the test of "Testing a package" on the archives that it made, on Windows and macOS with `--no-device`:
   the hosted Windows runner has no Vulkan driver, and on the hosted macOS runner every run that draws ends with an abort.
   Test the Windows and macOS archives of the run by hand with the whole script on a real machine;
@@ -472,8 +473,8 @@ What the workflow checks, with `scripts/release_check.py`:
 - before the draft: the nine archives and nothing else, each with the version and the commit of the tag in `erhe_package.txt`,
   and no release of the tag yet.
 
-The text of the release is the `### Programs` group, how to start a download of unsigned programs, and a link to
-`CHANGELOG.md` of the tag, which has the changes of the libraries; the whole section of a version is too long for GitHub.
+The text of the release is the `### Programs` group, how to start a download of unsigned programs, links to the manuals of the
+editor and hextiles at the tag, and a link to `CHANGELOG.md` of the tag, which has the changes of the libraries; the whole section of a version is too long for GitHub.
 
 When a job fails for a reason outside the sources, "Re-run failed jobs" continues the run. A change of the sources needs a
 commit and the tag on it, so delete the tag of a release that was never published (`git push origin :refs/tags/v<version>`)

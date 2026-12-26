@@ -199,6 +199,13 @@ The ImGui-time draw of a texture passes it as a `Texture_reference`, which
 the ImGui host resolves in the render phase; after a resize the window shows
 the previous render for one frame.
 
+## The manual
+
+`doc/editor_manual.md` is the text for the users of the editor. A change of something that it describes - the name of
+a window, menu entry, button or property, a default key, the default layout or hotbar, what a step of its first
+session does - changes the manual in the same commit. `py -3 scripts/editor_manual.py --editor <editor>` checks names,
+keys and steps; it cannot check sentences (`doc/editor/editor.md` "The manual").
+
 ## Reading JSON
 
 JSON text that comes from a file, an asset or an item is read with

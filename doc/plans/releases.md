@@ -256,7 +256,7 @@ CPack makes the archives (`ZIP` on Windows and macOS, `TGZ` on Linux), with one 
 name of the top directory is one for a whole configuration.
 R8. Layout of `<program>-<version>-<platform>/`: the executable and its shared libraries in one directory (on
 macOS `Contents/MacOS` and `Contents/Frameworks`), `erhe_package.txt` (R2), `res/`, `config/<program>/`, `LICENSE.txt`,
-`THIRD_PARTY_NOTICES.txt`, and for hextiles `doc/manual.html`. The run path is `$ORIGIN` and
+`THIRD_PARTY_NOTICES.txt`, for the editor and hextiles `doc/manual.html`, and `README.txt` in the top directory (on macOS beside the bundle). The run path is `$ORIGIN` and
 `@executable_path/../Frameworks`. The libraries are the shared library targets in the link closure of the program
 (`install(RUNTIME_DEPENDENCY_SET)` leaves out what the build itself makes), and on Windows those of `InstallRequiredSystemLibraries` for
 the C runtime.
@@ -288,7 +288,7 @@ own test is that the programs start and draw from a clean directory.
 ### Workflow
 
 R16. `.github/workflows/release.yml` ([../building.md](../building.md) "Releases") runs on a pushed tag `v*` and by hand (then it stops before the release
-and keeps the archives as artifacts). Jobs: the manual (Linux, once, an artifact for the three package jobs);
+and keeps the archives as artifacts). Jobs: the manuals of the editor and hextiles (Linux, once, an artifact for the three package jobs);
 one package job per platform (`ubuntu-24.04`, `macos-latest`, `windows-2025-vs2026`) that runs
 `scripts/package.py` and `scripts/package_verify.py`; a last job with `contents: write` that checks that the
 tag equals `project(VERSION)` and that `CHANGELOG.md` has that version, writes `SHA256SUMS` over all archives,

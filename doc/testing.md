@@ -650,7 +650,9 @@ lacks skip, as on any device (`doc/erhe/graphics_test_coverage.md`).
   the sanitizer entry, macOS Metal and Windows headless, which hold the only
   test runs on macOS and Windows and the only Metal build. It calls `build.yml`
   with `jobs: slow`, judges the test results in its own last job, and has its
-  own badge; a push does not cancel it.
+  own badge; a push does not cancel it. Its job "Editor manual" builds the
+  editor on Linux and makes its manual on lavapipe, which fails when the text
+  names what the editor no longer shows (`doc/editor/editor.md` "The manual").
 - By hand (`gh workflow run nightly.yml`, or `gh workflow run build.yml -f
   jobs=all|fast|slow`): before a release, and after a change that only the
   slow jobs can check, such as one for Metal, macOS or Windows.
@@ -673,8 +675,8 @@ longest ago. The workflows keep three kinds:
   (`CMAKE_<LANG>_COMPILER_LAUNCHER=ccache` in the environment). A job reads the
   newest cache of its entry and, on `main`, removes the older ones of the
   entry and saves a new one, also when it ran out of time, so one cache per
-  entry exists (0.2 - 1 GB). The GPU test job reads that of "Linux (Ninja / Vulkan)", whose
-  tree it builds. A build with an empty cache compiles everything, as every
+  entry exists (0.2 - 1 GB). The GPU test job and the nightly job "Editor manual" read that of "Linux (Ninja / Vulkan)", whose
+  tree they build. A build with an empty cache compiles everything, as every
   build did before: the first run after a change of compiler or of the entry's
   options is the slow one. The step "Compiler cache statistics" tells how much
   of a build came from the cache.
@@ -682,7 +684,7 @@ longest ago. The workflows keep three kinds:
 The release workflow reads the dependency sources and the vcpkg packages and
 saves no cache of its own: releases are too far apart for one to last. Its job
 "Manual" uploads its compiler cache as the artifact `compiler-cache-linux`,
-kept one day, which "Package Linux" of the same run reads, so hextiles is
+kept one day, which "Package Linux" of the same run reads, so the editor and hextiles are
 compiled once in a run.
 
 ## Running

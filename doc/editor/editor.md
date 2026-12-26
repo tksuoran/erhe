@@ -1430,6 +1430,35 @@ The editor embeds an MCP (Model Context Protocol) server on `127.0.0.1:3743` for
 
 The HTTP server (cpp-httplib) runs on a background thread. All requests are queued to the main thread via `std::promise`/`std::future` for thread safety. `process_queued_requests()` is called once per frame in M2 ("Frame phases and the render thread"). `GET /health` answers 503 until that first call and 200 from then on, so a client that waits for 200 never sends a `tools/call` the main loop cannot answer within the 5 s request timeout. The listening socket sets `SO_EXCLUSIVEADDRUSE` (Windows) / `SO_REUSEADDR` only (POSIX) so a second editor's bind on the port fails and its port scan moves on, instead of two editors sharing one port. See `doc/agents/mcp_server_usage.md` for full API reference with curl examples.
 
+## The manual
+
+`doc/editor_manual.md` is the source of `doc/manual.html`, one file with its pictures inside, which a package has beside
+`res/` and `config/`. Its reader has downloaded the editor and has not seen the source: the text names what is on the
+screen, and no class, file of the source or script. `src/editor/README.txt` is the short text in the top directory of the
+archive; it says how to start and where the manual is, and repeats nothing else of it.
+
+Help > Manual gives the file to the browser of the system (`Manual`, `manual.hpp`,
+`erhe::window::open_file_in_browser()`). The file is looked for once, at the start. Without it, as in a build tree, the
+item is disabled and its tooltip says why. A run without a user (headless, `ERHE_AI_DRIVER`, `ERHE_AUTOMATED_TEST`) counts
+the request, logs the URL and starts no browser; `manual` of `get_server_info` reports both.
+
+`python3 scripts/editor_manual.py [--editor <program>] [--output <file>] [--work <directory>]` makes the page in about two
+minutes. It needs pandoc and Pillow, and an editor of the same commit. What the source may hold is that of
+`doc/hextiles.md` "The manual"; `scripts/manual_common.py` checks and converts both texts. The script plays the first
+session and the other steps of the text over MCP in headless editors, two at a time (1.2 - 1.5 GB of GPU memory each),
+each with a directory of its own that has the resources of a package and the committed configuration. It fails when:
+
+- a step does not do what the text says; with `--work`, `runs/<editor>/failure.png` shows the moment;
+- a bold name of the text was not shown as a window or an item of `get_imgui_windows` / `get_imgui_items` in any run. Plain
+  text, headings, tooltips and the icons of the hotbar are not recorded there, so the text writes those without bold;
+- a `<kbd>` key is not bound, or a row of the key table has other keys than the default bindings of
+  `list_input_bindings`. `LISTED_COMMANDS` names the commands that need a row; the Input Bindings window has them all;
+- the page is larger than 8 MiB.
+
+The pictures show the graphics driver of the machine; those of a release come from lavapipe. No check compares pixels.
+The release workflow makes the manual for all packages (`doc/building.md` "Releases"), and the nightly workflow makes it
+once on Linux (`doc/testing.md` "What runs when").
+
 ## Dependencies
 
 - erhe libraries: commands, graphics, imgui, renderer, rendergraph, scene, scene_renderer, physics, raytrace, geometry, primitive, item, window, log, verify, configuration, file, gltf, math, time, profile, message_bus, graph, ui, xr
@@ -1438,7 +1467,7 @@ The HTTP server (cpp-httplib) runs on a background thread. All requests are queu
 ## Future work
 
 - Parallel part construction: `doc/plans/parallel_editor_init.md`
-- User manual and archive readme: `doc/plans/editor_manual.md`
+- Later chapters of the user manual: `doc/plans/editor_manual.md`
 - Animation channel and sequence proposals in `doc/plans/animation.md`
 - Keyframing and timeline: `doc/plans/animation_keyframing.md`
 - Dope sheet and curve editor: `doc/plans/timeline_editor.md`

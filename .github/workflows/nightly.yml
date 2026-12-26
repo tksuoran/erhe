@@ -1,7 +1,7 @@
 name: nightly
 
 # Every night, and with the "Run workflow" button: the slow jobs of build.yml
-# on main, which a push does not run (doc/testing.md "CI"). It judges their
+# on main, which a push does not run (doc/testing.md "CI"), and the manual of the editor. It judges their
 # test results itself, so its badge covers both build and tests; the tests
 # workflow and its badge belong to the runs of a push.
 on:
@@ -19,6 +19,76 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       jobs: slow
+
+  # Plays the manual of the editor and checks its names and keys: a renamed window or button is found here and not at
+  # the release (doc/editor/editor.md "The manual"). The tree is that of the entry "Linux (Ninja / Vulkan)" of
+  # build.yml, whose compiler cache this job reads and does not write.
+  editor-manual:
+    name: Editor manual
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm_cache
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Restore dependency sources
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ github.workspace }}/.cpm_cache/*
+            !${{ github.workspace }}/.cpm_cache/vcpkg
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-
+
+      - name: Restore vcpkg packages
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.cpm_cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg.cmake', 'cmake/triplets/**') }}
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-linux-vulkan-${{ github.run_id }}
+          restore-keys: |
+            ccache-linux-vulkan-
+
+      # mesa-vulkan-drivers is lavapipe, which draws
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libwayland-dev libxkbcommon-dev xorg-dev libtbb-dev mesa-vulkan-drivers libvulkan1 pandoc python3-pil ccache
+
+      - name: Build editor
+        run: |
+          bash scripts/configure_ninja_linux_vulkan.sh
+          cmake --build build_ninja_linux_vulkan --target editor --parallel
+          ccache --show-stats
+
+      - name: Make the manual
+        run: python3 scripts/editor_manual.py --editor build_ninja_linux_vulkan/bin/editor --output "$RUNNER_TEMP/manual.html" --work "$RUNNER_TEMP/editor_manual"
+
+      # What the editor showed when a step failed, and its logs
+      - name: Upload the runs of the editor
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: editor-manual-runs
+          path: |
+            ${{ runner.temp }}/editor_manual/runs/*/failure.png
+            ${{ runner.temp }}/editor_manual/runs/*/stderr.txt
+            ${{ runner.temp }}/editor_manual/runs/*/user/logs
+          if-no-files-found: ignore
 
   tests:
     name: Test results

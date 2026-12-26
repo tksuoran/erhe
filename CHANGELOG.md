@@ -8,6 +8,16 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ## [Unreleased]
 
+### Programs
+
+#### erhe editor
+
+- Read the manual, with a first session to follow step by step: **Help > Manual**.
+
+#### All programs
+
+- Each archive has a `README.txt` that says how to start the program, where your files are, and where to report a problem.
+
 ### Added
 
 - `erhe::window`: `open_file_in_browser()` opens a file in the browser of the system (SDL; other window libraries report that

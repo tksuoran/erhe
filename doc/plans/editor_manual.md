@@ -236,11 +236,9 @@ Each step ends with its own checks only; the whole suites run in step 8.
    - two editors run at once, with 1.2 - 1.5 GB of GPU memory each: beside other GPU work a run ends with
      `VK_ERROR_OUT_OF_DEVICE_MEMORY` in the log of an editor, which is no fault of the text;
    - left for step 8: the traced package test on Linux, and macOS.
-7. Workflow (E17, E18) and the texts that point to the manual: `Readme.md`, the editor's line of the release text in
-   `CHANGELOG.md` "Programs", [../building.md](../building.md) "Releases",
-   [../editor/editor.md](../editor/editor.md) "The manual" (what E1 - E14 state, in the present tense),
-   [releases.md](releases.md) R8 and R16. Check: `scripts/check_doc_links.py`; a run of the release workflow by hand,
-   which the user starts or allows, gives nine archives with their manuals.
+7. Written, not run: `release.yml` makes both manuals (E17), `nightly.yml` has the job "Editor manual" (E18), and the texts point to
+   the manual ([../editor/editor.md](../editor/editor.md) "The manual" states E1 - E14 as they are built). Left: the review by
+   Fable; a run of the release workflow by hand and one of the nightly workflow, which the user starts or allows.
 8. Final pass: `ctest`, the whole verify scripts and `mcp_server_tests` on the last commit; the package test on
    Windows and macOS from the archives of step 7's run, with a click on Help > Manual in a window on each of the
    three systems.
