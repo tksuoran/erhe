@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/hextiles_android_icon.py from res/hextiles/unit_icons/08_h_panzer.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="243.871" android:viewportHeight="243.871">
+    <group android:translateX="51.935" android:translateY="61.935">
+        <path android:pathData="M19 60 35 49.6H51.2A5.8 5.8 0 0 0 51.2 38H29Q22 38 22 31Q22 24 29 24H88Q95 24 102 34L120.2 60Q125.1 67 122 73L114 88Q111 95 102 95H35Q27 95 23 87L16 73Q11.83 64.66 19 60Z" android:fillColor="#ffffff" />
+        <path android:pathData="M19 60H120.2" android:strokeColor="#000000" android:strokeWidth="7.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M34 72H104L99 83H39Z" android:strokeColor="#000000" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M19 60 35 49.6H51.2A5.8 5.8 0 0 0 51.2 38H29Q22 38 22 31Q22 24 29 24H88Q95 24 102 34L120.2 60Q125.1 67 122 73L114 88Q111 95 102 95H35Q27 95 23 87L16 73Q11.83 64.66 19 60Z" android:strokeColor="#000000" android:strokeWidth="7.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

@@ -83,7 +83,7 @@ void log_program_directories(std::string_view version_line);
 // the program was started in. An input that is not there stays as given, for the lookup in both roots.
 [[nodiscard]] auto get_command_line_path(const std::string& text, Command_line_path_use use) -> std::filesystem::path;
 
-// Clone before enter_program_directories(), and on Android
+// Clone before enter_program_directories(), and on Android without program files in the package
 [[nodiscard]] auto get_resource_root_kind() -> Resource_root_kind;
 
 } // namespace erhe::file

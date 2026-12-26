@@ -744,7 +744,7 @@ auto run_hextiles(const Run_options& given_options) -> int
     }
 
     erhe::log::redirect_stderr_to_file("logs/stderr.txt");
-    erhe::log::initialize_log_sinks();
+    erhe::log::initialize_log_sinks(erhe::log::Log_file::always);
     erhe::file::initialize_logging("config/hextiles/logging.json");
     erhe::file::log_program_directories(erhe::version::get_version_line("hextiles"));
 #if defined(ERHE_GRAPHICS_API_OPENGL)

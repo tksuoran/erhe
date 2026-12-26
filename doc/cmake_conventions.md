@@ -102,6 +102,7 @@ what a package of the program holds ([building.md](building.md) "Release package
   the C runtime that the program needs are installed too, in a build with `ERHE_PACKAGE_BUILD`. Another imported library, one of the system or one that is opened by name at
   run time is not.
 - Only a committed file gets into a package, since `scripts/package.py` takes them from the commit.
+- The Android package of hextiles takes its files from the same call ([android.md](android.md) "Program files").
 
 ## Dependencies
 

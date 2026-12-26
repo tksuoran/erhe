@@ -14,6 +14,7 @@
 
 #if defined(ERHE_OS_ANDROID)
 #   include <spdlog/sinks/android_sink.h>
+#   include <spdlog/sinks/dist_sink.h>
 #endif
 
 #if defined _WIN32
@@ -332,16 +333,21 @@ public:
         return logger;
     }
 
-    void create_sinks()
+    void create_sinks(const Log_file log_file_use)
     {
-#if defined(ERHE_OS_ANDROID)
-        // No file I/O on Android; route through __android_log_print under
-        // the "erhe" tag so output shows up in `adb logcat`.
-        m_sink_log_file = std::make_shared<spdlog::sinks::android_sink_mt>("erhe");
-#else
         const char* const log_file_env = std::getenv("ERHE_LOG_FILE");
         const std::string log_file     = ((log_file_env != nullptr) && (log_file_env[0] != '\0')) ? log_file_env : "logs/log.txt";
+#if defined(ERHE_OS_ANDROID)
+        // Under the tag "erhe" of `adb logcat`
+        m_sink_log_file = std::make_shared<spdlog::sinks::android_sink_mt>("erhe");
+        if (log_file_use == Log_file::always) {
+            m_sink_fatal    = std::make_shared<spdlog::sinks::basic_file_sink_mt>(log_file, true);
+            m_sink_log_file = std::make_shared<spdlog::sinks::dist_sink_mt>(std::vector<spdlog::sink_ptr>{m_sink_log_file, m_sink_fatal});
+        }
+#else
+        static_cast<void>(log_file_use);
         m_sink_log_file = std::make_shared<spdlog::sinks::basic_file_sink_mt>(log_file, true);
+        m_sink_fatal    = m_sink_log_file;
 #endif
 
         // If you get a crash here:
@@ -359,11 +365,9 @@ public:
         m_tail_store_log = std::make_shared<Store_log_sink>();
         m_frame_store_log = std::make_shared<Store_log_sink>();
 
-#if !defined(ERHE_OS_ANDROID)
-        // On Android erhe::verify already writes fatal reports to logcat,
-        // which is where the file sink goes.
-        erhe_set_fatal_handler(&Log_sinks::write_fatal_report);
-#endif
+        if (m_sink_fatal) { // erhe::verify writes to logcat by itself
+            erhe_set_fatal_handler(&Log_sinks::write_fatal_report);
+        }
     }
 
 private:
@@ -380,7 +384,7 @@ private:
     // flushed before the caller aborts.
     static void write_fatal_report(const char* const message, const char* const callstack)
     {
-        spdlog::sink_ptr& file_sink = get_instance().m_sink_log_file;
+        spdlog::sink_ptr& file_sink = get_instance().m_sink_fatal;
         if (!file_sink) {
             return;
         }
@@ -393,9 +397,8 @@ private:
     std::shared_ptr<spdlog::sinks::msvc_sink_mt>         m_sink_msvc      {};
 #endif
     std::shared_ptr<spdlog::sinks::stdout_color_sink_mt> m_sink_console   {};
-    // Holds basic_file_sink_mt on desktop, android_sink_mt on Android. Both
-    // inherit from spdlog::sinks::sink so the rest of the wiring is shared.
-    spdlog::sink_ptr                                     m_sink_log_file  {};
+    spdlog::sink_ptr                                     m_sink_log_file  {}; // on Android logcat, with or without the file
+    spdlog::sink_ptr                                     m_sink_fatal     {}; // the file, when there is one
     std::shared_ptr<Store_log_sink>                      m_tail_store_log {};
     std::shared_ptr<Store_log_sink>                      m_frame_store_log{};
     bool                                                 m_log_to_console {false};
@@ -416,9 +419,9 @@ void log_to_console()
     Log_sinks::get_instance().set_log_to_console(true);
 }
 
-void initialize_log_sinks()
+void initialize_log_sinks(const Log_file log_file)
 {
-    Log_sinks::get_instance().create_sinks();
+    Log_sinks::get_instance().create_sinks(log_file);
 }
 
 void redirect_stderr_to_file(const std::string& path)

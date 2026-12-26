@@ -21,8 +21,8 @@ log->info("message {}", value);
 // Access stored entries for UI:
 erhe::log::get_tail_store_log().access_entries([](auto& entries){ ... });
 ```
-- The main log is `logs/log.txt`, relative to the working directory; the environment variable `ERHE_LOG_FILE` names another file.
-- `console_init()` / `initialize_log_sinks()` / `log_to_console()` -- initialization. `initialize_log_sinks()` also installs the `erhe::verify` fatal handler (desktop only), so a failing `ERHE_FATAL` / `ERHE_VERIFY` writes its message and callstack to `logs/log.txt` (logger name `erhe.verify`, level critical) and flushes it before the abort.
+- The main log is `logs/log.txt`, relative to the working directory; the environment variable `ERHE_LOG_FILE` names another file. On Android the log goes to logcat, and to this file only with `initialize_log_sinks(Log_file::always)`.
+- `console_init()` / `initialize_log_sinks()` / `log_to_console()` -- initialization. `initialize_log_sinks()` also installs the `erhe::verify` fatal handler (where there is a log file), so a failing `ERHE_FATAL` / `ERHE_VERIFY` writes its message and callstack to `logs/log.txt` (logger name `erhe.verify`, level critical) and flushes it before the abort.
 - `timestamp()` / `timestamp_short()` -- formatted timestamp strings
 - `get_groupname()` / `get_basename()` / `get_levelname()` -- string utilities
 

@@ -103,9 +103,8 @@ With `hextiles`:
   `not_available`.
 - `hextiles_agent` and `hextiles_sim` are not built.
 
-There is no Gradle project for it yet
-([plan](plans/hextiles_android.md)). CMake alone makes the library, with the
-CMake and Ninja of the SDK, from the root of the repository:
+`android-hextiles/` packages it ("Hextiles package"). CMake alone makes the
+library, with the CMake and Ninja of the SDK, from the root of the repository:
 
 ```sh
 $ANDROID_HOME/cmake/3.22.1/bin/cmake -G Ninja -S . -B build_android_hextiles \
@@ -116,6 +115,65 @@ $ANDROID_HOME/cmake/3.22.1/bin/cmake -G Ninja -S . -B build_android_hextiles \
     -DPython3_EXECUTABLE=$(command -v python3)
 $ANDROID_HOME/cmake/3.22.1/bin/cmake --build build_android_hextiles --target hextiles
 ```
+
+### Hextiles package
+
+`android-hextiles/` is a Gradle project of its own, for tablets, with its own
+native build tree (`android-hextiles/app/.cxx/`). It has the application id
+`org.erhe.hextiles` and needs API 29, Vulkan 1.1, a touch screen and arm64.
+Its Java sources are those of `android-project/app/src/main/java/`, and it is
+built with the Gradle wrapper of `android-project/`:
+
+```sh
+android-project/gradlew -p android-hextiles assembleDebug
+adb install -r android-hextiles/app/build/outputs/apk/debug/app-debug.apk
+adb shell "am start -S -n org.erhe.hextiles/org.libsdl.app.ErheActivity --es args '--frames 10 --screenshot logs/frame.png'"
+adb logcat -s erhe
+adb shell run-as org.erhe.hextiles cat files/logs/log.txt
+```
+
+- `args` is the command line (`ErheActivity.getArguments()`), split at spaces.
+  A relative path starts at the internal storage. `run-as` reaches the files of
+  a debug build only.
+- The log is in logcat, under the tag `erhe`, and in `logs/log.txt` of the
+  internal storage (`erhe::log::Log_file::always`).
+- `targetSdk` is 36. `compileSdk` has to be that or newer, and is the platform
+  `platforms;android-37.0`, which a fresh Android Studio installs.
+- The version name is the `VERSION` of `project()` in the root
+  `CMakeLists.txt`, and the version code is made from it (0.1.0 is 100).
+- `-PhextilesVersionCode=<n>` sets another version code,
+  `-PnativeCompileJobs=<n>` limits the compilers, and
+  `-PpythonExecutable=<path>` names the Python.
+- `android:appCategory="game"` keeps the landscape orientation on Android 16,
+  which ignores it for other applications on large screens.
+- The debug build has unoptimized native code; the release build is
+  `RelWithDebInfo`, signed with the debug key.
+- `scripts/hextiles_android_icon.py` makes the icon from the art of the game.
+
+#### Program files
+
+Hextiles reads plain files, so its files are copied out of the APK.
+
+1. `erhe_install_program()` in `src/hextiles/CMakeLists.txt` says what the
+   program reads, for this package and for the desktop ones. On Android it
+   writes that list to the file that `ERHE_ANDROID_PROGRAM_FILES` names.
+2. `scripts/android_program_files.py`, which Gradle runs after the native
+   build, puts those of the files that git tracks into the assets below
+   `program/`, with the content of the working tree, the licence texts and
+   `erhe_package.txt`. The asset `program_files.txt` lists them with their
+   SHA-256, after a line with the version. The manual is left out: a browser
+   cannot open a file of another application.
+3. `erhe::file::enter_program_directories()` finds that asset and makes
+   `program/` of the internal storage hold the files. `program_files.txt` in
+   that directory is the stamp. When it equals the asset, nothing is copied.
+   Otherwise the directory is removed and copied again, the stamp first out and
+   last in, so an interrupted copy is repeated at the next start.
+
+`program/` is then the resource root, and the internal storage is the user root
+and the working directory (`doc/erhe/file.md` "Program directories"). So what
+the user has survives an update: `state/hextiles/`, and the copies in
+`config/hextiles/` and `res/hextiles/` of the files that the program saved,
+which are read in place of the shipped ones.
 
 ### The application is a shared library
 
@@ -213,11 +271,12 @@ Both flavors (`mobile` and `quest`) build with the same toolchain:
 | Component | Version | Pinned by |
 |---|---|---|
 | Gradle (wrapper) | 8.14.5 | `android-project/gradle/wrapper/gradle-wrapper.properties` |
-| Android Gradle Plugin | 8.13.2 | `android-project/build.gradle` |
+| Android Gradle Plugin | 8.13.2 | `android-project/build.gradle`, `android-hextiles/build.gradle` |
 | JDK | Android Studio's bundled JetBrains Runtime (`jbr`, JDK 25) | runs Gradle 8.14.5 + AGP 8.13.2 |
 | SDK package `ndk;28.2.13676358` | NDK r28c | `ndkVersion` in `android-project/app/build.gradle` |
 | SDK package `cmake;3.22.1` | 3.22.1 | AGP 8.13 default (no `cmake.version` in `build.gradle`) |
 | SDK package `platforms;android-35` | API 35 | `compileSdkVersion` |
+| SDK package `platforms;android-37.0` | API 37 | `compileSdkVersion` of `android-hextiles/`, which needs no `android-35` |
 | SDK package `build-tools;35.0.0` | 35.0.0 | AGP 8.13 default |
 | SDK package `platform-tools` | any | `adb` for install / launch |
 | Python 3 | any | build-time codegen (`Python3_EXECUTABLE`, below) |
@@ -328,9 +387,9 @@ variables exported, for example
 `src/editor/main.cpp` chdirs to `SDL_GetAndroidInternalStoragePath()` on
 Android before `editor::run_editor()`, so every relative write
 (`spirv_cache/...`, generated ini files) lands in `/data/data/<pkg>/files/`.
-`erhe::file::enter_program_directories()` does nothing on Android, and the
+`erhe::file::enter_program_directories()` does nothing in the editor, and the
 paths of `erhe::file` "Program directories" stay as they are: the resources are
-in the APK.
+in the APK. In hextiles it sets the working directory ("Program files").
 
 `erhe::file::ensure_directory_exists("spirv_cache")` runs before `Spirv_cache`
 construction - useful on every platform, mandatory on Android because internal
@@ -352,7 +411,8 @@ avoids auditing every caller.
 `erhe::log` uses spdlog's `android_sink_mt("erhe")` instead of
 `basic_file_sink_mt("logs/log.txt")` on Android: no file I/O for logs, no
 `logs/` directory, and output under the logcat tag `erhe`. The rest of the
-sink wiring is identical.
+sink wiring is identical. `Log_file::always`, which hextiles passes to
+`initialize_log_sinks()`, writes `logs/log.txt` too.
 
 ### Lifecycle
 
@@ -435,7 +495,9 @@ swapchain image, skipping frame" while paused; the resume path then logs
 - `src/erhe/file/erhe_file/file.{hpp,cpp}` - Android `read()` branch, the
   AAssetManager-aware existence check.
 - `src/erhe/file/erhe_file/program_directories.cpp` -
-  `enter_program_directories()` enters nothing.
+  `enter_program_directories()`, which enters nothing for the editor.
+- `src/erhe/file/erhe_file/android_program_files.cpp` - the program files of
+  hextiles.
 - `src/erhe/log/erhe_log/log.cpp` - `android_sink_mt`.
 - `src/editor/editor.cpp` - `spirv_cache/` creation, the main-loop pause
   check, the `consume_swapchain_dirty()` -> recreate + resize path.

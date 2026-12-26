@@ -59,6 +59,11 @@ android-project/app/.cxx/
 # Validation layer .so fetched by `-Pvulkan_validation=1` build (see app/build.gradle).
 android-project/app/libs/
 android-project/local.properties
+android-hextiles/.gradle/
+android-hextiles/build/
+android-hextiles/app/build/
+android-hextiles/app/.cxx/
+android-hextiles/local.properties
 
 # ImGui window layout state; the default layout is built procedurally
 # (src/editor/editor_default_layout.cpp) when this file is absent.

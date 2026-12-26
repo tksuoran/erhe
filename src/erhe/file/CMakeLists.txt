@@ -25,8 +25,13 @@ target_link_libraries(${_target}
 )
 
 if (ERHE_TARGET_OS_ANDROID)
+    erhe_target_sources_grouped(
+        ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+        erhe_file/android_program_files.cpp
+        erhe_file/android_program_files.hpp
+    )
     # SDL_IOFromFile routes asset paths through AAssetManager on Android.
-    target_link_libraries(${_target} PRIVATE SDL3::SDL3-static)
+    target_link_libraries(${_target} PRIVATE SDL3::SDL3-static log)
 endif ()
 
 erhe_target_settings(${_target} "erhe")

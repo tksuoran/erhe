@@ -9,6 +9,13 @@
 #include <system_error>
 #include <utility>
 
+#if defined(ERHE_OS_ANDROID)
+#   include "erhe_file/android_program_files.hpp"
+#   include <SDL3/SDL_error.h>
+#   include <SDL3/SDL_system.h>
+#   include <android/log.h>
+#endif
+
 #if defined(ERHE_OS_WINDOWS)
 #   include <Windows.h>
 #else
@@ -28,6 +35,9 @@ constexpr const char* c_package_marker = "erhe_package.txt"; // written by the i
 
 Program_directories s_program_directories; // written by enter_program_directories() only
 std::string         s_enter_failure;       // too
+#if defined(ERHE_OS_ANDROID)
+std::string         s_install_report;      // too
+#endif
 
 enum class Search_start : unsigned int { working_directory = 0, executable };
 
@@ -184,6 +194,7 @@ enum class Root_requirement : unsigned int { any = 0, package };
     return get_environment_path("ERHE_USER_DIRECTORY");
 }
 #endif
+#endif
 
 // Tries it: on Windows the attributes of a directory do not tell
 [[nodiscard]] auto can_write_to_working_directory() -> bool
@@ -199,7 +210,6 @@ enum class Root_requirement : unsigned int { any = 0, package };
     std::filesystem::remove(path, error_code);
     return is_written;
 }
-#endif
 
 } // anonymous namespace
 
@@ -279,17 +289,39 @@ auto get_enter_failure() -> const std::string&
 
 auto enter_program_directories(const std::string_view program) -> Enter_result
 {
-#if defined(ERHE_OS_ANDROID)
-    // main() has set the working directory, and res/ is in the APK
-    static_cast<void>(program);
-    return Enter_result::entered;
-#else
     const auto fail = [](const Enter_result result, std::string reason) -> Enter_result {
         s_enter_failure = std::move(reason);
+#if defined(ERHE_OS_ANDROID)
+        __android_log_write(ANDROID_LOG_ERROR, "erhe", s_enter_failure.c_str()); // the log is not open yet, and stderr goes nowhere
+#else
         std::fprintf(stderr, "%s\n", s_enter_failure.c_str());
+#endif
         return result;
     };
     std::error_code error_code;
+#if defined(ERHE_OS_ANDROID)
+    const char* const internal_storage = SDL_GetAndroidInternalStoragePath();
+    if (internal_storage == nullptr) {
+        return fail(Enter_result::no_user_root, fmt::format("There is no internal storage: {}", SDL_GetError()));
+    }
+    const std::filesystem::path  storage        = from_string(internal_storage);
+    const std::filesystem::path  resource_root  = storage / "program";
+    const Program_files_result   install_result = install_android_program_files(resource_root, s_install_report);
+    if (install_result == Program_files_result::none_in_package) {
+        return Enter_result::entered; // the editor: main() has set the working directory, and res/ is in the APK
+    }
+    if ((install_result == Program_files_result::failed) || !is_resource_root(resource_root, std::string{program}, Root_requirement::package)) {
+        return fail(Enter_result::no_resource_root, fmt::format("The files of the program are not in '{}'. {}", to_string(resource_root), s_install_report));
+    }
+    const std::optional<Program_directories> found = Program_directories{
+        .resource_root      = resource_root,
+        .user_root          = storage,
+        .executable         = {},
+        .start_directory    = storage,
+        .resource_root_kind = Resource_root_kind::package
+    };
+    const std::string program_name{program};
+#else
     const Program_directory_search search{
         .program             = std::string{program},
         .working_directory   = std::filesystem::current_path(error_code),
@@ -309,12 +341,14 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
             )
         );
     }
+    const std::string program_name = search.program;
+#endif
     Program_directories directories = found.value();
     if (directories.user_root.empty()) {
         return fail(Enter_result::no_user_root, "The system names no directory for the files of the user; ERHE_USER_DIRECTORY can name one");
     }
     const std::string user_root = to_string(directories.user_root);
-    std::filesystem::create_directories(directories.user_root / "config" / search.program, error_code); // the settings are written there
+    std::filesystem::create_directories(directories.user_root / "config" / program_name, error_code); // the settings are written there
     if (error_code) {
         return fail(Enter_result::no_user_root, fmt::format("The directory '{}' cannot be made: {}", user_root, error_code.message()));
     }
@@ -334,7 +368,6 @@ auto enter_program_directories(const std::string_view program) -> Enter_result
     }
     s_program_directories = directories;
     return Enter_result::entered;
-#endif
 }
 
 void log_program_directories(const std::string_view version_line)
@@ -346,6 +379,11 @@ void log_program_directories(const std::string_view version_line)
         to_string(s_program_directories.user_root),
         to_string(s_program_directories.executable)
     );
+#if defined(ERHE_OS_ANDROID)
+    if (!s_install_report.empty()) {
+        log_file->info("{}", s_install_report);
+    }
+#endif
 }
 
 auto get_resource_path(const std::filesystem::path& path) -> std::filesystem::path

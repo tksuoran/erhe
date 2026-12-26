@@ -5,7 +5,7 @@ Status: in progress
 Extends `doc/hextiles.md` (the game) and `doc/android.md` (the Android build, which
 packages the editor for Quest today). Hextiles gets an Android package for tablets with a
 touch interface; phones are outside the first version and iOS follows later ("iOS").
-Nothing of this plan is built.
+What is built is named in "Steps".
 
 Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommendation,
 "Touch interface drafts" for the pictures to draw, "Steps" and "Harness" for the work.
@@ -216,31 +216,11 @@ not checked), so ES work runs on the Linux machine and on the tablet.
 
 ## Android package
 
-- Project: a second Gradle project `android-hextiles/` with one module, whose Java
-  source directory is the mirrored `android-project/app/src/main/java` (`ErheActivity`,
-  SDL's classes). `android-project/` is a mirror of the SDL fork and is edited only
-  through it (`doc/android.md` "Updating SDL"); a second project leaves it and the Quest
-  flavors alone and has its own native build directory, so its CMake options differ.
-- CMake: `src/CMakeLists.txt:76-86` skips hextiles on Android and the root file forces
-  the editor's options (`CMakeLists.txt:168-193`). A cache option `ERHE_ANDROID_APP`
-  (`editor`, the default, or `hextiles`) selects the forced block and the one shared
-  library `libmain.so`; hextiles includes `SDL_main.h`.
-- API level: Geogram's `backtrace()` needs API 33 (`app/build.gradle:97-100`). Hextiles
-  links it only through `erhe::renderer` -> `erhe::scene`, and uses only
-  `Text_renderer`, which needs neither; P1 moves the text renderer into a target without
-  that link. Then D4 decides (`getifaddrs` needs 24, the Vulkan loader 24, SDL 21).
-- Manifest: touch screen required; `android.hardware.vulkan.version` and `glEsVersion`
-  0x00030002 as not required features when both APIs ship, the shipped one as required
-  otherwise; `INTERNET`; landscape; none of the Quest entries.
-- Assets: fonts, `res/hextiles`, two text shaders and `config/hextiles`, about 3 MB (the
-  list of `erhe_install_program()` in `src/hextiles/CMakeLists.txt`). They are copied to
-  internal storage at the first start of each version of the package (a stamp file with
-  the version code; the editor's migration never overwrites, which would keep old rules
-  and images after an update), because the PNG loader, the directory listings of tile
-  sets and unit icons and `File_read_stream` read plain files
-  (`image_loader_wuffs.cpp:182`, `tile_renderer.cpp:691`, `unit_icons.cpp:112`,
-  `core/stream.cpp:38`). The working directory is internal storage, so `state/hextiles/`
-  and the recordings need nothing.
+The Gradle project, the program files and the application option are built
+(`doc/android.md` "The application", "Hextiles package"). Left:
+
+- With both APIs in the package (D2), the manifest names `android.hardware.vulkan.version`
+  and `glEsVersion` 0x00030002 as not required.
 - Life cycle: `Context_window` already reports pause and a dirty swapchain
   (`sdl_window.cpp:360-376`); hextiles calls none of it. On pause: stop drawing and the
   sound device, keep the sockets. On resume: `recreate_surface_for_new_window()`, start
@@ -523,8 +503,8 @@ alone (`AGENTS.md` "When to run the slow test suites"); `verify` is
 and 2. Lanes K, P and T do not share files and can run two at a time in worktrees; E
 follows K and D2; U follows T and D1.
 
-A unit that is done leaves its table. Done: P1 (`doc/android.md` "The application"), K1
-(`doc/erhe/vulkan_backend.md` "Version and requirements").
+A unit that is done leaves its table. Done: P1 and P2 (`doc/android.md` "The application",
+"Hextiles package"), K1 (`doc/erhe/vulkan_backend.md` "Version and requirements").
 
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
 them out of the build would need `Map_editor` split first, since `Host_window` takes the
@@ -536,7 +516,6 @@ Lane P: package (the first device contact, so first)
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| P2 | `android-hextiles/`: Gradle project, manifest, staged assets, the copy with a stamp, working directory | `android-project/app/build.gradle`, `src/editor/main.cpp:139-168`, `erhe_file/file.cpp:926` | the APK installs on the tablet; logcat tag `erhe` shows the start up to the refusal of the Vulkan device with its reasons | P1, D10 |
 | P3 | `scripts/hextiles_android.py` (build, install, start with arguments, wait for a log line, pull a screenshot), `doc/android.md` "Hextiles", a CI job that builds the debug APK | `scripts/build_android.bat`, `.github/workflows/build.yml:531-606` | the script's start-and-wait ends on the log line of P2 | P2 |
 | P4 | Life cycle, sound pause, drawing on demand, rejoin on resume | `hextiles.cpp:95-122,594-682`, `sdl_window.cpp:360-376`, `sound_player.cpp` | on the tablet: Home and back ten times in a hosted game against bots, the game goes on; `verify --only-rejoin` on desktop | P3, K7 |
 | P5 | Size report of the APK by part; release build without the validation layer | `android-hextiles/` | the numbers are in `doc/android.md` "Hextiles" | P4 |

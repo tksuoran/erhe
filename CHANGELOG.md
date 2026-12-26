@@ -10,6 +10,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::log`: `initialize_log_sinks()` takes a `Log_file`; `always` writes `logs/log.txt` on Android too (`doc/erhe/log.md`).
+- `erhe::file`: on Android `enter_program_directories()` copies the program files of the package to the internal storage, when it has them (`doc/android.md` "Program files").
 - `erhe::renderer`: the target `erhe::text_renderer` has `Text_renderer` without `erhe::scene`; `erhe::renderer` links it (`doc/erhe/renderer.md` "Dependencies").
 - `erhe::net`: `Port_mapping` is there on Android too, where it fails with the new `Port_mapping_failure::not_available` (`doc/erhe/net.md` "Port mapping").
 - `erhe::graphics`: `Device_refused`, with `get_reasons()`: the constructor of `Device` throws it when the Vulkan device can not be used.

@@ -5,6 +5,8 @@ include(third_party_licenses) # _erhe_link_closure()
 set(ERHE_PACKAGE_SOURCE_DIR "${PROJECT_SOURCE_DIR}" CACHE PATH
     "Where the install rules take res/ and config/ from; scripts/package.py names a directory with the files of the commit")
 
+set(ERHE_ANDROID_PROGRAM_FILES "" CACHE FILEPATH "Android: the file that gets the list of what the program reads; Gradle names it")
+
 # Directory options, since mango replaces CMAKE_CXX_FLAGS
 set(ERHE_PACKAGE_BUILD OFF CACHE BOOL
     "Build for packages: __FILE__ and debug information name files from the root of the repository, with line numbers and a build ID")
@@ -53,12 +55,23 @@ erhe_install_program(<target>
 
 Installs a program as the component <target>, which holds nothing else, and writes <build>/CPack_<target>.cmake, with
 which cpack makes its archive. MANUAL: the program opens doc/manual.html, which scripts/package.py puts beside res/ and config/.
+On Android it only writes the list of the files that the program reads (doc/android.md "Program files").
 ]==]
 function (erhe_install_program target)
+    cmake_parse_arguments(PARSE_ARGV 1 _arg "MANUAL" "" "CONFIG;RESOURCES;EXCLUDE")
     if (ERHE_TARGET_OS_ANDROID)
+        if (ERHE_ANDROID_PROGRAM_FILES)
+            list(TRANSFORM _arg_CONFIG    PREPEND "include config/${target}/")
+            list(TRANSFORM _arg_RESOURCES PREPEND "include ")
+            list(TRANSFORM _arg_EXCLUDE   PREPEND "exclude ")
+            list(JOIN _arg_CONFIG    "\n" _config)
+            list(JOIN _arg_RESOURCES "\n" _resources)
+            list(JOIN _arg_EXCLUDE   "\n" _excluded)
+            file(WRITE "${ERHE_ANDROID_PROGRAM_FILES}"
+                "program ${target}\n${_config}\n${_resources}\n${_excluded}\nnotices ${CMAKE_BINARY_DIR}/THIRD_PARTY_NOTICES_${target}.txt\n")
+        endif ()
         return ()
     endif ()
-    cmake_parse_arguments(PARSE_ARGV 1 _arg "MANUAL" "" "CONFIG;RESOURCES;EXCLUDE")
 
     # The layout. On macOS the program of the build tree stays a plain file, and the install makes the bundle.
     if (APPLE)

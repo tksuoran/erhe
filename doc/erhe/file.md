@@ -59,8 +59,9 @@ the start of the program, before the log is opened and before there are threads.
 - The user root is made with its `config/<program>/`, and, when it is not the resource root, a small file is written there and removed as a test. When there
   is no resource root (`Enter_result::no_resource_root`), or no user root that can be made, entered and written
   (`no_user_root`), the reason goes to stderr and the program exits with 1. Nothing falls back to the package.
-- On Android the call does nothing and paths stay as they are: `main()` sets the working directory and `res/` is in
-  the APK.
+- On Android the APK of hextiles has program files, which the call copies to `program/` of the internal storage
+  ([../android.md](../android.md) "Program files"). That is the resource root, and the internal storage is the user root. The APK of the editor has
+  none: the call does nothing and paths stay as they are, `main()` sets the working directory and `res/` is in the APK.
 
 A write takes a path relative to the working directory. A read takes one of the first two, with the same relative path:
 

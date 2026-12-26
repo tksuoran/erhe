@@ -21,7 +21,11 @@ void console_init();
 // Windows: closes a console that only this program has, one a double click opened (doc/erhe/log.md "The console on Windows")
 void release_own_console();
 
-void initialize_log_sinks();
+enum class Log_file : unsigned int {
+    of_platform = 0, // logs/log.txt, and on Android none, only logcat
+    always           // on Android logs/log.txt beside logcat
+};
+void initialize_log_sinks(Log_file log_file = Log_file::of_platform);
 void log_to_console();
 void configure_log_levels(const std::vector<std::pair<std::string, std::string>>& name_level_pairs);
 
