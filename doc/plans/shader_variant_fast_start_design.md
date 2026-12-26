@@ -38,9 +38,7 @@ sections are D-numbers.
 - D0.9 Metal 4 stays on `specialized_only` until steps 22 - 24 measure
   it (implementation "Measurement steps").
 
-Ruling: D0.1 - D0.9 are accepted as written, by the orchestrator on
-2026-12-26 under the user's instruction to work independently; the user
-reviews them later.
+Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
 
 ## D1 Source layout
 
@@ -367,8 +365,8 @@ reviews them later.
   `erhe::graphics::Shader_error_capture`, so the editor's shader error
   callback (which ends the editor) does not run for them; the captured
   compile log goes into the D13.1 / D13.2 line. Programs outside the cache
-  keep the callback. (Orchestrator ruling 2026-12-26, for user review:
-  R11 and R27 require the editor to keep running.)
+  keep the callback (user ruling 2026-12-26: R11 and R27 require the
+  editor to keep running).
 
 ## D14 Hot reload (R14)
 
@@ -584,7 +582,7 @@ owners of pending background work, before it waits for the executors.
   recorded in the requirements.
 - D21.7 Every result is recorded in the requirements document's
   "Measured" section, which the first measurement step adds: the R22
-  breakdown per backend, the R30 targets, the M1 table, M2, M3, M4 and
+  breakdown per backend, the step 3 baseline (R30), the M1 table, M2, M3, M4 and
   the final R21 table.
 
 ## D22 Tests

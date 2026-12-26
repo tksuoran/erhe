@@ -11,7 +11,7 @@ Read first: `memory-bank/topics/performance.md`,
 
 - **53.** Shader variant fast start (generic shaders at startup, specialized
   variants built in the background): `doc/plans/shader_variant_fast_start_implementation.md`,
-  steps in order; step 4 (the R30 target ruling) does not hold the others back.
+  steps in order.
 - Threaded rendering against its design: capture the benchmark scenes with
   Tracy and compare what each phase does (thread, overlap, where the waits
   sit) with `doc/editor/render_thread.md` sections 2.1 - 2.7, 3.3 and 3.4;
@@ -50,9 +50,9 @@ Read first: `memory-bank/topics/performance.md`,
 
 ## Needs the user
 
-- Shader variant fast start (task 53): the R30 cold start target after the
-  step 3 baseline, the windowed test ("User test") and the review of the
-  design's D0 (`doc/plans/shader_variant_fast_start_implementation.md`).
+- Shader variant fast start (task 53): the windowed test ("User test") and
+  the judgment of the gains at the end
+  (`doc/plans/shader_variant_fast_start_implementation.md`).
 - Render thread step 6: headset overlap verification and the windowed pacer
   check; then the user decides on merging (`doc/editor/render_thread.md`).
   `xrEndFrame` queue access stays outside the device queue mutex until then;

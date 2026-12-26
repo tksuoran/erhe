@@ -45,12 +45,6 @@ D21.7) in the step's commit. Its rules:
 
 ### Part A: measure today
 
-4. **R30 target ruling (user).** The orchestrator presents the step 3
-   table and proposes, per backend and scene: cold start on
-   `generic_then_specialized` within 1.5 times the warm start of
-   `specialized_only`. The user's ruling is recorded under R30. Parts B
-   and C proceed without it; step 26 needs it.
-
 ### Part B: two paths with identical shaders
 
 Every candidate axis is still `compile_time` here (design D0.1), so a
@@ -157,7 +151,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
 
 25. **User test (windowed, Debug build).** See "User test".
 26. **Final pass.** The R21 table per backend, path and scene, checked
-    against the R30 targets; the gates of "Final pass gates"; the
+    against the step 3 baseline (R30); the gates of "Final pass gates"; the
     current documents brought up to date and this plan reduced to what
     remains. Model: opus.
 
