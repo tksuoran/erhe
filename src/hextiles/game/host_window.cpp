@@ -568,8 +568,17 @@ void Host_window::fixed_settings_imgui()
     ImGui::SetItemTooltip("Close the lobby to change these");
 }
 
+// Android can stop a program that is not in front (D7 of doc/plans/hextiles_android.md)
+void Host_window::background_imgui()
+{
+    if (get_ui_mode() == Ui_mode::touch) {
+        ImGui::TextWrapped("Keep this program in front: in the background Android can stop it, and then the game stops for all players.");
+    }
+}
+
 void Host_window::lobby_imgui()
 {
+    background_imgui();
     const float least_width = scaled(900.0f); // of an invitation beside a player
     if (is_page() || (ImGui::GetContentRegionAvail().x < least_width) || !ImGui::BeginTable("lobby", 2)) {
         players_imgui();

@@ -61,6 +61,9 @@ public:
     void add_step        (const View_step& step, Step_kind kind);
     void update_sprites  (); // once per frame, after them
 
+    // Seconds until the sprites change without a new view; empty when they do not. After update_sprites().
+    [[nodiscard]] auto get_time_to_change() const -> std::optional<double>;
+
     [[nodiscard]] auto get_animation() -> Map_animation&;
     [[nodiscard]] auto get_sounds   () const -> const Map_sounds&;
     [[nodiscard]] auto get_unit_marks() const -> const Unit_marks&;

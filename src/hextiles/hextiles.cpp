@@ -19,6 +19,8 @@
 #include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
+#include "frame_demand.hpp"
+
 #include "erhe_codegen/config_io.hpp"
 #include "erhe_commands/commands.hpp"
 #include "erhe_commands/commands_log.hpp"
@@ -98,11 +100,18 @@ namespace {
 enum class Frame_activity : unsigned int {
     active = 0, // at the rate of the display
     unfocused,  // seldom
-    hidden      // not at all, but the game goes on
+    hidden,     // not at all, but the game goes on
+    paused      // the same, in the background of Android, where there is no surface to draw to
+};
+
+enum class Frame_result : unsigned int {
+    drawn = 0,
+    skipped // there was no surface, or no image of the swapchain
 };
 
 constexpr float unfocused_frame_time_s = 1.0f / 30.0f;
 constexpr float hidden_update_time_s   = 1.0f / 30.0f; // a bot of this computer gives at most one command in each update
+constexpr float idle_update_time_s     = 1.0f;         // without a game, when nothing is drawn
 
 [[nodiscard]] auto c_str(const Frame_activity activity) -> const char*
 {
@@ -110,6 +119,7 @@ constexpr float hidden_update_time_s   = 1.0f / 30.0f; // a bot of this computer
         case Frame_activity::active:    return "active";
         case Frame_activity::unfocused: return "unfocused";
         case Frame_activity::hidden:    return "hidden";
+        case Frame_activity::paused:    return "paused";
         default:                        return "?";
     }
 }
@@ -119,7 +129,7 @@ constexpr float hidden_update_time_s   = 1.0f / 30.0f; // a bot of this computer
     switch (activity) {
         case Frame_activity::unfocused: return unfocused_frame_time_s;
         case Frame_activity::hidden:    return hidden_update_time_s;
-        default:                        return 0.0f; // the display gives the pace
+        default:                        return 0.0f; // the display gives the pace, and SDL waits 0.1 s for each poll while paused
     }
 }
 
@@ -139,6 +149,7 @@ public:
                 .mode                     = options.window_mode,
                 .device_input             = options.script_path.empty() ? erhe::window::Device_input::accept : erhe::window::Device_input::ignore,
                 .touch_input              = options.touch_input,
+                .background_polling       = erhe::window::Background_polling::running, // the connections of a game stay alive
                 .size                     = glm::ivec2{1920, 1080}, // of a scripted run, which has the same on every display
                 .display_fraction         = options.script_path.empty() ? 0.9f : 0.0f,
                 .emulated_screen          = options.tablet,
@@ -232,6 +243,7 @@ public:
                 if ((m_last_window_width < 1) || (m_last_window_height < 1)) {
                     return;
                 }
+                m_frame_demand.request();
                 if (
                     (m_last_window_width  != m_window.get_width()) ||
                     (m_last_window_height != m_window.get_height())
@@ -319,6 +331,7 @@ public:
             glm::vec2{safe_area.size},
             m_settings.imgui.scale_factor
         );
+        m_frame_demand.request(); // the callback of the safe area comes without an input event
     }
 
     void go_back()
@@ -336,6 +349,9 @@ public:
 
     [[nodiscard]] auto classify_frame_activity() const -> Frame_activity
     {
+        if (m_window.is_paused()) {
+            return Frame_activity::paused;
+        }
         if (get_run_kind(m_options) == Run_kind::automated) {
             return Frame_activity::active;
         }
@@ -343,6 +359,103 @@ public:
             (!m_window.is_visible() || m_window.is_session_locked()) ? Frame_activity::hidden :
             !m_window.is_focused()                                   ? Frame_activity::unfocused
                                                                      : Frame_activity::active;
+    }
+
+    void set_frame_activity(const Frame_activity activity)
+    {
+        if (activity != m_frame_activity) {
+            m_frame_activity = activity;
+            log_startup->info("The window is {}; {} frames were drawn in {} updates", c_str(activity), m_frame_counts.drawn, m_frame_counts.updates);
+            m_frame_demand.request();
+        }
+    }
+
+    // After poll_events(), in which Android tells of it (doc/hextiles.md "In the background"). Returns whether the
+    // time since the last update is that of a pause, which the animation and the gestures do not get.
+    [[nodiscard]] auto follow_background(const double elapsed_s) -> bool
+    {
+        constexpr double standstill_s = 1.0; // the updates of a paused program come faster unless the system stops it
+        const bool was_paused      = m_is_in_background;
+        const bool is_paused       = m_window.is_paused();
+        const bool has_new_surface = m_window.consume_swapchain_dirty();
+        if (was_paused && (elapsed_s > standstill_s)) {
+            m_menu_window.get_game().add_standstill(elapsed_s);
+        }
+        m_is_in_background = is_paused;
+        m_needs_surface    = m_needs_surface || (has_new_surface && !m_window.is_headless());
+        set_frame_activity(classify_frame_activity());
+        if (is_paused && !was_paused) {
+            m_menu_window.get_game().suspend();
+        }
+        if (!is_paused && was_paused) {
+            m_gesture_recognizer.forget_tap();
+            m_menu_window.get_game().resume();
+        }
+        if (has_new_surface) {
+            m_frame_demand.request();
+        }
+        return is_paused || was_paused;
+    }
+
+    // The old one belonged to a window that Android has taken back. False when there is none: the next update tries again.
+    [[nodiscard]] auto ensure_surface() -> bool
+    {
+        if (m_needs_surface && m_graphics_device.recreate_surface_for_new_window()) {
+            m_needs_surface          = false;
+            m_request_resize_pending = true; // the size and the rotation can be others
+            m_last_window_width      = m_window.get_width();
+            m_last_window_height     = m_window.get_height();
+            update_touch_layout();
+        }
+        return !m_needs_surface;
+    }
+
+    // Windows whose content changes without anything that asks for a frame; the touch interface has no way to them
+    [[nodiscard]] auto is_live_window_open() const -> bool
+    {
+        return (get_ui_mode() == Ui_mode::desktop) && (
+            m_performance_window.is_window_visible() || m_tail_log_window.is_window_visible() || m_frame_log_window.is_window_visible() ||
+            m_imgui_builtin_windows.demo || m_imgui_builtin_windows.metrics || m_imgui_builtin_windows.debug_log || m_imgui_builtin_windows.id_stack_tool
+        );
+    }
+
+    [[nodiscard]] auto needs_frame() -> bool
+    {
+        return
+            (m_options.drawing == Drawing::always) ||
+            m_frame_demand.is_due() ||
+            m_gesture_recognizer.has_finger() ||
+            (m_imgui_windows.get_window_imgui_host()->get_time_to_next_frame() == 0.0f) ||
+            is_live_window_open();
+    }
+
+    [[nodiscard]] auto get_poll_time() -> float
+    {
+        const float wait_time = get_wait_time(m_frame_activity);
+        const bool  can_draw  = (m_frame_activity == Frame_activity::active) || (m_frame_activity == Frame_activity::unfocused);
+        if ((m_options.drawing == Drawing::always) || !can_draw) {
+            return wait_time;
+        }
+        if (needs_frame()) {
+            return m_was_frame_skipped ? unfocused_frame_time_s : wait_time; // no display gives the pace of a frame that is not shown
+        }
+        return static_cast<float>(m_frame_demand.get_wait(m_menu_window.get_game().needs_updates() ? hidden_update_time_s : idle_update_time_s));
+    }
+
+    void on_frame_end(const Frame_result result)
+    {
+        m_was_frame_skipped = (result == Frame_result::skipped);
+        if (m_was_frame_skipped) {
+            m_frame_demand.request(); // what it was for is still to be shown
+            return;
+        }
+        ++m_frame_counts.drawn;
+        std::optional<double>      next_s       = m_menu_window.get_game().get_time_to_change();
+        const std::optional<float> imgui_next_s = m_imgui_windows.get_window_imgui_host()->get_time_to_next_frame();
+        if (imgui_next_s.has_value()) {
+            next_s = std::min(next_s.value_or(imgui_next_s.value()), static_cast<double>(imgui_next_s.value()));
+        }
+        m_frame_demand.on_drawn(next_s);
     }
 
     [[nodiscard]] auto run() -> int
@@ -357,6 +470,7 @@ public:
                     .menu_window      = m_menu_window,
                     .tile_renderer    = m_tile_renderer,
                     .touch_ui         = m_touch_ui,
+                    .frame_counts     = m_frame_counts,
                     .write_screenshot = [this](const std::string& path) -> bool { return write_screenshot(path); }
                 },
                 m_options.script_path
@@ -374,7 +488,11 @@ public:
             );
         }
 
+        m_menu_window.get_game().set_change_handler([this]() -> void { m_frame_demand.request(); });
+
         int64_t timestamp_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        std::chrono::steady_clock::time_point last_poll_time = std::chrono::steady_clock::now();
+        int64_t clock_time_ns = timestamp_ns; // goes on during a pause
         const bool has_deterministic_clock = is_clock_deterministic();
         while (!m_close_requested) {
             if (m_script) {
@@ -383,13 +501,15 @@ public:
                     break;
                 }
             }
-            const Frame_activity activity = classify_frame_activity();
-            if (activity != m_frame_activity) {
-                m_frame_activity = activity;
-                log_startup->info("The window is {}", c_str(activity));
-            }
-            m_window.poll_events(get_wait_time(m_frame_activity)); // an event ends the wait
+            set_frame_activity(classify_frame_activity());
+            m_window.poll_events(get_poll_time()); // an event ends the wait
+            const std::chrono::steady_clock::time_point poll_time = std::chrono::steady_clock::now();
+            const bool is_pause = follow_background(std::chrono::duration<double>{poll_time - last_poll_time}.count());
+            last_poll_time = poll_time;
             auto& input_events = m_window.get_input_events();
+            if (!input_events.empty()) {
+                m_frame_demand.request();
+            }
             for (erhe::window::Input_event& input_event : input_events) {
                 static_cast<void>(this->dispatch_input_event(input_event));
             }
@@ -402,12 +522,13 @@ public:
             }
 
             int64_t new_timestamp_ns = has_deterministic_clock
-                ? (timestamp_ns + (1'000'000'000 / 60))
+                ? (clock_time_ns + (1'000'000'000 / 60))
                 : std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-            int64_t delta_time = new_timestamp_ns - timestamp_ns;
+            int64_t delta_time = is_pause ? 0 : (new_timestamp_ns - clock_time_ns);
             double dt_s = static_cast<double>(delta_time) / 1'000'000'000.0f;
+            clock_time_ns = new_timestamp_ns;
+            timestamp_ns += delta_time; // after the wait: what happens now did not happen before it
             tick(static_cast<float>(dt_s), timestamp_ns);
-            timestamp_ns = new_timestamp_ns;
             if (starts_by_itself && (m_frame_number == 0)) { // the first frame has carried the request out; nobody sees the window
                 const std::string& message = m_menu_window.get_game().get_replays_window().get_message();
                 if (!message.empty()) {
@@ -652,11 +773,23 @@ public:
     void tick(float dt_s, int64_t timestamp_ns)
     {
         m_in_tick = true;
+        const double time_s = static_cast<double>(timestamp_ns) / 1'000'000'000.0;
+        ++m_frame_counts.updates;
+        m_frame_demand.set_time(time_s);
 
         // Also when nothing is rendered: the other players go on
-        m_menu_window.get_game().update(static_cast<double>(timestamp_ns) / 1'000'000'000.0);
+        m_menu_window.get_game().update(time_s);
 
-        if (m_frame_activity == Frame_activity::hidden) {
+        const bool can_draw  = (m_frame_activity != Frame_activity::hidden) && (m_frame_activity != Frame_activity::paused);
+        const bool is_wanted = can_draw && needs_frame();
+        const bool is_ready  = is_wanted && ensure_surface();
+        if (is_wanted && !is_ready) {
+            on_frame_end(Frame_result::skipped);
+        }
+        if (m_is_in_background) {
+            m_is_back_requested = false; // a press from before the pause is not made up for
+        }
+        if (!is_ready) {
             process_input_events(dt_s, timestamp_ns); // the loss of the focus, for example
             m_in_tick = false;
             return;
@@ -738,6 +871,7 @@ public:
 
         const bool end_frame_ok = m_graphics_device.end_frame();
         ERHE_VERIFY(end_frame_ok);
+        on_frame_end(should_render ? Frame_result::drawn : Frame_result::skipped);
         m_in_tick = false;
     }
 
@@ -750,6 +884,11 @@ public:
     Run_options                      m_options;
     int                              m_frame_number{0};
     Frame_activity                   m_frame_activity{Frame_activity::active};
+    Frame_demand                     m_frame_demand;
+    Frame_counts                     m_frame_counts;
+    bool                             m_was_frame_skipped{false}; // the last one
+    bool                             m_is_in_background{false};  // the game knows it
+    bool                             m_needs_surface{false};     // Android has made a new window
     Graphics_config                  m_graphics_config;
     erhe::window::Context_window     m_window;
     erhe::window::Gesture_recognizer m_gesture_recognizer;

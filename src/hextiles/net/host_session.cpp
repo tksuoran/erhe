@@ -971,6 +971,7 @@ auto Host_session::run_command(const int player, const Command_issuer issuer, co
         execute_and_record(*get_tiles(), m_state, player, issuer, command, *m_recording, m_events)
     );
     if (result == Command_result::ok) {
+        report_change(); // also for a host without a view
         if (m_recording_writer) {
             m_recording_writer->write_command(*get_tiles(), m_state, m_recording->commands.size(), m_recording->commands.back());
             check_recording_writer();
@@ -990,6 +991,11 @@ auto Host_session::run_command(const int player, const Command_issuer issuer, co
 auto Host_session::now() const -> std::chrono::steady_clock::time_point
 {
     return m_settings.clock ? m_settings.clock() : std::chrono::steady_clock::now();
+}
+
+void Host_session::add_standstill(const std::chrono::steady_clock::duration duration)
+{
+    m_turn_began += duration;
 }
 
 auto Host_session::has_limit(const int player) const -> bool

@@ -109,6 +109,7 @@ private:
     void land_map_size_imgui();
     void map_water_imgui ();
     void start_imgui     ();
+    void background_imgui();
     void addresses_imgui ();
     void reach_imgui     ();
     void public_address_imgui();

@@ -447,6 +447,20 @@ auto Map_animation::get_selection_opacity() const -> float
     return pulse_lowest + ((1.0f - pulse_lowest) * static_cast<float>(std::min(from_lowest, 1.0)));
 }
 
+auto Map_animation::get_time_to_opacity_change() const -> double
+{
+    if (is_sliding(m_selected_unit)) {
+        return 0.0;
+    }
+    const double elapsed_s = std::max(0.0, m_time_s - m_selected_s);
+    if (m_settings.selection == Selection_style::blink) {
+        const double phase = std::fmod(elapsed_s * blinks_per_second, 1.0);
+        return (((phase < blink_shown_part) ? blink_shown_part : 1.0) - phase) / blinks_per_second;
+    }
+    const double phase_s = std::fmod(elapsed_s, pulse_hold_s + (2.0 * pulse_ramp_s));
+    return std::max(pulse_hold_s - phase_s, frame_time_s);
+}
+
 auto Map_animation::get_time() const -> double
 {
     return m_time_s;

@@ -2,6 +2,7 @@
 
 #include "erhe_codegen/config_persistence.hpp"
 #include "erhe_log/log.hpp"
+#include "erhe_utility/env.hpp"
 #include "erhe_version/version.hpp"
 
 #include <cxxopts.hpp>
@@ -72,6 +73,8 @@ auto main(int argc, char** argv) -> int
             ("sound",      "Sound: standard, none, silent (mixed and not played) or missing (as on a computer without a sound device); standard is none with --headless", cxxopts::value<std::string>()->default_value("standard"))
             ("touch",      "Use the touch interface; the mouse is a finger with its left button and two with its wheel, and keys work in text fields only")
             ("tablet",     "Make the window as large as the screen of a tablet, <width>x<height>@<scale>: the size in dp and the pixels for each dp, for example 1280x800@1.5", cxxopts::value<std::string>())
+            ("draw-on-demand", "Draw a frame only when something changes, as on Android")
+            ("vulkan-disable", "Set the environment variable ERHE_VULKAN_DISABLE to this, where the program gets no environment (Android)", cxxopts::value<std::string>())
             ("version",    "Print the version")
             ("h,help",     "Print usage");
         const cxxopts::ParseResult result = options.parse(argc, argv);
@@ -90,6 +93,9 @@ auto main(int argc, char** argv) -> int
         if (result.count("touch") != 0) {
             run_options.touch_input = erhe::window::Touch_input::mouse_as_finger;
         }
+        if ((result.count("vulkan-disable") != 0) && !erhe::utility::set_env("ERHE_VULKAN_DISABLE", result["vulkan-disable"].as<std::string>().c_str())) {
+            throw std::runtime_error{"--vulkan-disable could not be set"};
+        }
         if (result.count("tablet") != 0) {
             run_options.tablet = parse_tablet(result["tablet"].as<std::string>());
         }
@@ -102,6 +108,12 @@ auto main(int argc, char** argv) -> int
         }
         run_options.script_path     = result["script"].as<std::string>();
         run_options.sound_device    = get_sound_device(result["sound"].as<std::string>(), run_options.window_mode);
+#if defined(ERHE_OS_ANDROID)
+        const bool draws_on_demand = run_options.script_path.empty() && (run_options.frame_count == 0);
+#else
+        const bool draws_on_demand = false;
+#endif
+        run_options.drawing = (draws_on_demand || (result.count("draw-on-demand") != 0)) ? hextiles::Drawing::on_demand : hextiles::Drawing::always;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "%s\n", e.what());
         return EXIT_FAILURE;

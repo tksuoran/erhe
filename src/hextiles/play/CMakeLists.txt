@@ -50,6 +50,8 @@ erhe_target_sources_grouped(
     enemy_memory.hpp
     exchange.cpp
     exchange.hpp
+    frame_demand.cpp
+    frame_demand.hpp
     fuel_range.cpp
     fuel_range.hpp
     goal_costs.hpp
@@ -87,6 +89,8 @@ erhe_target_sources_grouped(
     replay_timeline.hpp
     report.cpp
     report.hpp
+    resume_rejoin.cpp
+    resume_rejoin.hpp
     route_planner.cpp
     route_planner.hpp
     settings_reader.cpp

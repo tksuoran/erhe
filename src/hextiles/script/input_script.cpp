@@ -1,6 +1,7 @@
 #include "script/input_script.hpp"
 
 #include "game/game.hpp"
+#include "frame_demand.hpp"
 #include "map_window.hpp"
 #include "menu_window.hpp"
 #include "player_control.hpp"
@@ -112,6 +113,7 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("click_map" )) { return run_click_map (step.at("click_map" )); }
     if (step.contains("drag_map"  )) { return run_drag_map  (step.at("drag_map"  )); }
     if (step.contains("presentation_time")) { return run_presentation_time(step.at("presentation_time")); }
+    if (step.contains("background")) { return run_background(step.at("background")); }
     if (step.contains("view"      )) { return run_view      (step.at("view"      )); }
     if (step.contains("replay_to" )) { return run_replay_to (step.at("replay_to" )); }
     if (step.contains("open_recording")) { return run_open_recording(step.at("open_recording")); }
@@ -195,6 +197,9 @@ auto Input_script::is_condition_met(const std::string& name, const nlohmann::jso
     const Player_view* const view    = source.get_view();
     if (name == "state") {
         return value.get<std::string>() == ((session != nullptr) ? c_str(session->get_session_state()) : "none");
+    }
+    if (name == "updates") { // of the program, drawn or not, since the step began
+        return ++m_phase > value.get<int>();
     }
     if (name == "lobby_players") {
         return (session != nullptr) && (static_cast<int>(session->get_lobby().player_names.size()) == value.get<int>());
@@ -534,6 +539,14 @@ auto Input_script::run_presentation_time(const nlohmann::json& arguments) -> Ste
     return Step_state::failed;
 }
 
+// As Android tells that another application is in front, and that this one is again
+auto Input_script::run_background(const nlohmann::json& arguments) -> Step_state
+{
+    using erhe::window::Application_place;
+    m_context.context_window.inject_application_place(arguments.get<bool>() ? Application_place::background : Application_place::foreground);
+    return Step_state::done;
+}
+
 // Written under another name first, so that nobody reads half of it
 auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
 {
@@ -552,6 +565,7 @@ auto Input_script::run_view(const nlohmann::json& arguments) -> Step_state
     summary["manual"]     = make_manual_summary(m_context.menu_window.get_manual());
     summary["touch"]      = make_touch_summary(m_context.touch_ui, m_context.menu_window.get_game(), *m_context.imgui_host.get_imgui_context());
     summary["map_window"] = make_map_window_summary(m_context.map_window, m_context.tile_renderer);
+    summary["frames"]     = nlohmann::json{{"updates", m_context.frame_counts.updates}, {"drawn", m_context.frame_counts.drawn}};
     summary["tile_set"]   = m_context.tile_renderer.terrain_set_name();
     summary["tile_set_reload_count"] = m_context.tile_renderer.get_terrain_reload_count();
     summary["tile_sets"]  = nlohmann::json::array();

@@ -37,6 +37,7 @@ add_executable(${_target}
     test_command_batch.cpp
     test_connection_store.cpp
     test_fbm_noise.cpp
+    test_frame_demand.cpp
     test_fuel_range.cpp
     test_generated_map.cpp
     test_known_state.cpp
@@ -49,6 +50,7 @@ add_executable(${_target}
     test_rejoin_store.cpp
     test_replay_control.cpp
     test_report.cpp
+    test_resume_rejoin.cpp
     test_route_planner.cpp
     test_sample_reader.cpp
     test_state_text.cpp

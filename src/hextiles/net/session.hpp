@@ -86,6 +86,9 @@ public:
 
     void set_message_result_handler(Message_result_handler handler);
 
+    // Called for everything that a window can show of the session and its game, before the other handler; not for signs of life
+    void set_change_handler(std::function<void()> handler);
+
     // What the game is played with: the definitions the session was made with, or from the lobby on those of the recording or of the
     // host (doc/hextiles.md "Definitions"). They change only before the start; a view belongs to those of its time.
     [[nodiscard]] auto get_tiles          () const -> const std::shared_ptr<const Tiles>&;
@@ -104,7 +107,8 @@ protected:
     void set_tiles    (std::shared_ptr<const Tiles> tiles); // of another game
     void reset_tiles  (); // back to those it was made with
 
-    void report_view  (const Player_view& view) const;
+    void report_change() const;
+    void report_view  (const Player_view& view) const; // this and the next ones are changes too
     void report_result(uint32_t request, Command_result result) const;
     void report_lobby () const;
     void report_away  () const;
@@ -128,6 +132,7 @@ private:
     Lobby_handler  m_lobby_handler;
     Away_handler   m_away_handler;
     Message_result_handler m_message_result_handler;
+    std::function<void()>  m_change_handler;
 };
 
 } // namespace hextiles

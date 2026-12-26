@@ -186,6 +186,15 @@ void Map_presenter::add_step(const View_step& step, const Step_kind kind)
     m_animation.add_step(step, kind);
 }
 
+auto Map_presenter::get_time_to_change() const -> std::optional<double>
+{
+    if (m_animation.is_running() || m_are_sprites_old) {
+        return 0.0;
+    }
+    const Unit* const unit = m_source->get_selected_unit();
+    return (unit != nullptr) ? std::optional<double>{m_animation.get_time_to_opacity_change()} : std::nullopt;
+}
+
 auto Map_presenter::get_animation() -> Map_animation&
 {
     return m_animation;

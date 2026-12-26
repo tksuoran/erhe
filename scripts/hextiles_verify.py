@@ -9,6 +9,7 @@ next can depend on the game. The steps, the views and the screenshots are in <cw
                                        [--only-observe] [--only-replay] [--only-zoom] [--only-animation]
                                        [--only-ranged] [--only-agents] [--only-launcher] [--only-continue]
                                        [--only-invitation] [--only-internet] [--only-tileset] [--only-touch]
+                                       [--only-background]
                                        [--vulkan-floor] [--tablet-profile]
 
 Groups; without an --only-* option all of them run:
@@ -41,6 +42,9 @@ Groups; without an --only-* option all of them run:
                  and nothing cut off on every page and tab, taps, long presses, drags that scroll or move a slider, Back and the
                  back key; a game by taps alone, with the regions of the draft; on the map the first zoom, pan, pinch, double tap,
                  for which no icon is drawn, taps on a stack and the long press card
+  --only-background  drawing on demand and the way to the background of Android and back, with --draw-on-demand: how many
+                 frames an idle page and a selected unit get, taps and long presses after a long rest, a tap that comes while
+                 nothing can be drawn, a game against a bot that goes on, and a client whose connection breaks meanwhile
   --only-animation  slides, explosions and the opacity of the selected unit, in a game and in a replay, at times that the
                  script sets; the options; a map that the window shows more than once (needs numpy and Pillow); the sounds that
                  belong to them, without a device, with a silent one and with one that can not be opened (nothing is heard)
@@ -134,6 +138,7 @@ check_lock = threading.Lock()
 check_count = 0
 vulkan_floor = False       # --vulkan-floor
 tablet_profile = False     # --tablet-profile
+draws_on_demand = False    # --draw-on-demand
 working_directories = set()
 vulkan_log_problems = []   # (log file, problem); a log is looked at before the next run of its program removes it
 vulkan_logs_checked = {}   # log file -> the modification time at which it was looked at
@@ -2749,7 +2754,7 @@ def start_touch_player(executable, base_directory, name, tablet):
     directory = f"{base_directory}_{name}"
     make_working_directory(directory)
     shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
-    return Player("Ann", executable, directory, f"hextiles_verify_{name}", arguments=("--touch", "--tablet", tablet), environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+    return Player("Ann", executable, directory, f"hextiles_verify_{name}", arguments=("--touch", "--tablet", tablet, *(("--draw-on-demand",) if draws_on_demand else ())), environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
 
 
 def go_back(player, page):
@@ -3044,6 +3049,159 @@ def check_touch_map(player):
     player.screenshot("71_touch_card")
     view = player.play({"drag_finger": {"x": center[0], "y": center[1], "by": [0, 100]}})
     check(view["map_window"]["card"] is None, "a drag closes the card")
+
+
+def rest(player, updates):
+    """What the program does in so many updates without input: the view, and how many frames were drawn before the one of the view."""
+    before = player.view["frames"]
+    view = player.play({"wait": {"updates": updates}})
+    passed = view["frames"]["updates"] - before["updates"]
+    check(passed >= updates, f"{passed} updates have passed")
+    return view, view["frames"]["drawn"] - before["drawn"] - 1
+
+
+def check_draw_on_demand(player):
+    settle = {"wait": {"updates": 60}}
+    player.play(settle)
+    view, drawn = rest(player, 600)
+    check(drawn == 0, f"an idle menu is not drawn in 10 s: {drawn} frames")
+    view = player.play(tap("Settings", window="Menu"), settle)
+    check(view["touch"]["page"] == "Settings", "a tap after a long rest is a tap and no long press")
+    view, drawn = rest(player, 600)
+    check(drawn == 0, f"an idle page is not drawn either: {drawn} frames")
+    view = player.play({"key": "back"}, settle)
+    check(view["touch"]["page"] == "Menu", "the back key acts after a long rest")
+    button = next(item for item in view["item_rects"] if item["label"] == "Settings" and item["window"] == "Menu")
+    place = {"x": button["position"][0] + 20, "y": button["position"][1] + 20}
+
+    before = view["frames"]
+    view = player.play({"background": True}, {"wait": {"updates": 60}}, tap(place), {"wait": {"updates": 60}})
+    check(view["frames"]["drawn"] == before["drawn"], "nothing is drawn in the background")
+    view = player.play({"background": False}, settle)
+    check(view["frames"]["drawn"] > before["drawn"], "the window is drawn when the program is back")
+    check(view["touch"]["page"] == "Menu", "a tap from the time without frames is not made up for")
+    view = player.play(tap(place), settle)
+    check(view["touch"]["page"] == "Settings", "the next one works")
+    view = player.play({"background": True}, {"key": "back"}, {"wait": {"updates": 60}}, {"background": False}, settle)
+    check(view["touch"]["page"] == "Settings", "a page stays open over the background, and a back key from there does nothing")
+    view = player.play({"background": True}, {"background": False}, {"key": "back"}, settle)
+    check(view["touch"]["page"] == "Menu", "the back key right after the return closes it")
+
+
+def check_wall_clock(player):
+    """A tap that ends a wait of a second, for which the time of the last update is an old one."""
+    updates = {"wait": {"updates": 3}}
+    before = player.play(updates)["frames"]
+    for _ in range(ANSWER_TIMEOUT_S):
+        frames = player.play(updates)["frames"]
+        if frames["drawn"] - before["drawn"] <= 1:
+            break
+        before = frames
+    check(frames["drawn"] - before["drawn"] <= 1, "with the clock of the system the menu comes to rest too")
+    view = player.play(tap("Settings", window="Menu"), updates)
+    check(view["touch"]["page"] == "Settings", "and a tap acts")
+
+
+def check_background_game(player):
+    """Alone against a bot, in the background ten times."""
+    settle = {"wait": {"updates": 90}}
+    view = player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}},
+                       {"drag_finger": {"x": 960, "y": 900, "by": [0, -2000]}},  # Add Bot and Start are below the screen
+                       click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+    home = cities(view)[0]["location"]
+    player.play({"point_window": {"x": -1, "y": -1}}, map_view(6.0, center=home), settle)
+    map_window = player.view["map_window"]
+    center = tuple(a + b for a, b in zip(map_window["position"], map_center(map_window["size"])))
+    beside = moved(center, (150, 0))
+    player.play(tap({"x": beside[0], "y": beside[1]}), settle)
+    view, drawn = rest(player, 600)
+    check(view["selected_unit"] == 0 and drawn == 0, f"without a selected unit a game at rest is not drawn: {drawn} frames")
+    view = player.play(tap("Game", window="Panel"), settle)
+    check(view["touch"]["tab"] == "game", "a tap on a tab of the panel acts")
+    view = player.play(tap({"x": center[0], "y": center[1]}), settle)
+    check(view["selected_unit"] != 0, "a unit is selected")
+    view, drawn = rest(player, 600)
+    check(60 <= drawn <= 200, f"in 10 s only the pulse of the selected unit is drawn, a part of 600 frames: {drawn}")
+    view = player.play(long_press_at(beside))
+    check(view["map_window"]["card"] is not None, "a long press after a long rest opens the card")
+    player.play(tap({"x": beside[0], "y": beside[1]}))
+    for turn in range(10):
+        before = player.view
+        view = player.play(tap("End Turn", window="Panel"))
+        question = [tap("End Anyway")] if any(item["label"] == "End Anyway" for item in view["item_rects"]) else []
+        player.play(*question, {"background": True}, {"wait": {"own_turn": True, "min_turn": before["turn"] + 1}})
+        drawn = player.view["frames"]["drawn"]
+        view = player.play({"background": False}, settle)
+        if view["turn"] <= before["turn"] or view["state"] != "playing" or view["frames"]["drawn"] <= drawn:
+            break
+    check(turn == 9 and view["turn"] == before["turn"] + 1, f"the bot plays in the background, ten times: turn {view['turn']}")
+
+
+def check_rejoin_after_background(host, client):
+    port = find_free_port()
+    host.play({"host": {"name": "Ann", "port": port, "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}})
+    proxy = Tcp_proxy(port)
+    try:
+        client.play({"join": {"address": "127.0.0.1", "port": proxy.port, "name": "Bob"}}, {"wait": {"state": "lobby"}})
+        host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"state": "playing"}})
+        client.play({"wait": {"state": "playing", "min_own_units": 1}})
+        proxy.break_connections(block=True)
+        host.play({"wait": {"away_players": 1}})
+        view = client.play({"wait": {"state": "closed"}}, {"wait": {"updates": 60}})
+        check(view["state"] == "closed", "a loss without the background is left to the player")
+        proxy.unblock()
+        client.play(click("Rejoin", "Disconnected"), {"wait": {"state": "playing", "min_own_units": 1}})
+        host.play({"wait": {"away_players": 0}})
+        view = client.play({"background": True}, {"wait": {"updates": 30}}, {"background": False}, {"wait": {"updates": 60}})
+        check(view["state"] == "playing", "a connection that lives through the background goes on")
+
+        client.play({"background": True})
+        proxy.break_connections(block=True)
+        host.play({"wait": {"away_players": 1}})
+        client.play({"wait": {"state": "closed"}}, {"background": False}, {"wait": {"updates": 30}})
+        proxy.unblock()
+        view = client.play({"wait": {"state": "playing", "min_own_units": 1}})
+        check(view["state"] == "playing", "a client that lost its connection in the background rejoins by itself, also when the network comes later")
+        host.play({"wait": {"away_players": 0}})
+        proxy.break_connections(block=False)
+        view = client.play({"wait": {"state": "closed"}}, {"wait": {"state": "playing", "min_own_units": 1}}, click("Units", "Game"))
+        check("Units" in view["windows"], "so does one that notices the loss after its return, and no question is left open")
+    finally:
+        proxy.close()
+
+
+def check_background(executable, base_directory):
+    """Drawing on demand, and the program in the background as Android tells it."""
+    directory = base_directory + "_background"
+    make_working_directory(directory)
+    shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
+    touch = ("--touch", "--tablet", "1280x800@1.5", "--draw-on-demand", "--sound", "silent")
+    player = Player("Ann", executable, directory, "hextiles_verify_background", arguments=touch, environment={"ERHE_DETERMINISTIC_CLOCK": "1"})
+    try:
+        check_draw_on_demand(player)
+        check_background_game(player)
+        check(player.view["sounds"]["device"] == "open" and player.quit() == 0, "the script ends without a failure")
+        with open(player.log, encoding="utf-8", errors="replace") as file:
+            text = file.read()
+        check(text.count("Sound is played with") == 1, "the sound device that was stopped is started again, ten times")
+    finally:
+        player.stop()
+    player = Player("Ann", executable, directory, "hextiles_verify_background_clock", arguments=touch)
+    try:
+        check_wall_clock(player)
+        check(player.quit() == 0, "the script ends without a failure")
+    finally:
+        player.stop()
+    client_directory = directory + "_client"
+    make_working_directory(client_directory)
+    host   = Player("Ann", executable, directory, "hextiles_verify_background_host")
+    client = Player("Bob", executable, client_directory, "hextiles_verify_background", arguments=("--draw-on-demand", "--sound", "silent"))
+    try:
+        check_rejoin_after_background(host, client)
+        check(client.quit() == 0 and host.quit() == 0, "both scripts end without a failure")
+    finally:
+        client.stop()
+        host.stop()
 
 
 def check_turns_of_the_computer(executable, base_directory):
@@ -5805,11 +5963,14 @@ def main():
     parser.add_argument("--only-recap", action="store_true", help="run this group")
     parser.add_argument("--only-tileset", action="store_true", help="run this group")
     parser.add_argument("--only-touch", action="store_true", help="run this group")
+    parser.add_argument("--only-background", action="store_true", help="run this group")
     parser.add_argument("--vulkan-floor", action="store_true", help="run the programs under the Vulkan floor, with validation")
     parser.add_argument("--tablet-profile", action="store_true", help="run the programs on the tablet's Vulkan profile, with validation")
+    parser.add_argument("--draw-on-demand", action="store_true", help="the programs of --only-touch draw on demand, as on Android")
     parser.add_argument("--packaged", action="store_true", help="the executable is that of a release package")
     args = parser.parse_args()
-    global PACKAGED, vulkan_floor, tablet_profile
+    global PACKAGED, vulkan_floor, tablet_profile, draws_on_demand
+    draws_on_demand = args.draw_on_demand
     PACKAGED = args.packaged
     vulkan_floor = args.vulkan_floor
     tablet_profile = args.tablet_profile
@@ -5819,7 +5980,7 @@ def main():
         os.environ.update(FLOOR_ENVIRONMENT)
     if tablet_profile:
         use_tablet_profile()
-    runs_all = not (args.only_touch or args.only_recap or args.only_tileset or args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
+    runs_all = not (args.only_background or args.only_touch or args.only_recap or args.only_tileset or args.only_internet or args.only_invitation or args.only_continue or args.only_animation or args.only_ranged or args.only_agents or args.only_launcher or args.only_game or args.only_rejoin or args.only_players or args.only_oracle or args.only_observe or args.only_replay or args.only_zoom)
     groups = []
     if runs_all or args.only_game:
         groups.append(("hextiles_verify", play_games, 2))
@@ -5839,6 +6000,8 @@ def main():
         groups.append(("hextiles_verify_tileset", lambda players: check_tileset(executable, host_directory, players), 0))
     if runs_all or args.only_touch:
         groups.append(("hextiles_verify_touch", lambda players: check_touch(executable, host_directory), 0))
+    if runs_all or args.only_background:
+        groups.append(("hextiles_verify_background", lambda players: check_background(executable, host_directory), 0))
     if runs_all or args.only_recap:
         groups.append(("hextiles_verify_recap", lambda players: check_turns_of_the_computer(executable, host_directory), 0))
     if runs_all or args.only_animation:

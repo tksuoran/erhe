@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/sound_player.hpp"
+#include "frame_demand.hpp"
 
 #include "erhe_window/window_configuration.hpp"
 
@@ -25,6 +26,7 @@ public:
     int                       port           {0}; // of that game; 0 is the one of the last hosted game
     std::string               script_path    {}; // JSON steps to play (doc/hextiles.md "Script")
     Sound_device              sound_device{Sound_device::standard};
+    Drawing                   drawing{Drawing::always};
 };
 
 // Returns the exit code of the program

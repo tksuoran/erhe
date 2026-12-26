@@ -54,6 +54,11 @@ void Session::set_message_result_handler(Message_result_handler handler)
     m_message_result_handler = std::move(handler);
 }
 
+void Session::set_change_handler(std::function<void()> handler)
+{
+    m_change_handler = std::move(handler);
+}
+
 auto Session::get_tiles() const -> const std::shared_ptr<const Tiles>&
 {
     return m_tiles;
@@ -111,8 +116,16 @@ auto Session::is_away(const int player) const -> bool
     return std::find(m_away_players.begin(), m_away_players.end(), player) != m_away_players.end();
 }
 
+void Session::report_change() const
+{
+    if (m_change_handler) {
+        m_change_handler();
+    }
+}
+
 void Session::report_view(const Player_view& view) const
 {
+    report_change();
     if (m_view_handler) {
         m_view_handler(view);
     }
@@ -120,6 +133,7 @@ void Session::report_view(const Player_view& view) const
 
 void Session::report_result(const uint32_t request, const Command_result result) const
 {
+    report_change();
     if (m_result_handler) {
         m_result_handler(request, result);
     }
@@ -127,6 +141,7 @@ void Session::report_result(const uint32_t request, const Command_result result)
 
 void Session::report_lobby() const
 {
+    report_change();
     if (m_lobby_handler) {
         m_lobby_handler(m_lobby);
     }
@@ -134,6 +149,7 @@ void Session::report_lobby() const
 
 void Session::report_away() const
 {
+    report_change();
     if (m_away_handler) {
         m_away_handler(m_away_players);
     }
@@ -141,11 +157,13 @@ void Session::report_away() const
 
 void Session::add_message(const Player_message& message)
 {
+    report_change();
     m_messages.push_back(message);
 }
 
 void Session::report_message_result(const uint32_t request, const Message_result result) const
 {
+    report_change();
     if (m_message_result_handler) {
         m_message_result_handler(request, result);
     }

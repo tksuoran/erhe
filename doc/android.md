@@ -175,6 +175,11 @@ python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
   which ignores it for other applications on large screens.
 - The debug build has unoptimized native code; the release build is
   `RelWithDebInfo`, signed with the debug key.
+- `density` is not in `configChanges`, so a change of the display size in the
+  settings of the system ends the program. SDL reads the scale of the display
+  only at the start: it would have to call `SDL_SetDisplayContentScale()` for
+  the new density, and its Java side to send that also when the surface keeps
+  its size. Hextiles handles the scale event that would follow.
 - `scripts/hextiles_android_icon.py` makes the icon from the art of the game.
 
 #### Program files

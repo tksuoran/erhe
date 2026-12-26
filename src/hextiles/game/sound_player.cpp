@@ -124,6 +124,22 @@ public:
         return ma_result_description(m_result);
     }
 
+    // The mixer stands still with the device, so what fades out here is silent after the first moment of resume()
+    void suspend()
+    {
+        fade_out(m_loop);
+        for (Voice*& voice : m_explosions) {
+            fade_out(voice);
+        }
+        ma_device_stop(&m_device);
+    }
+
+    [[nodiscard]] auto resume() -> bool
+    {
+        m_result = ma_device_start(&m_device);
+        return m_result == MA_SUCCESS;
+    }
+
     void set_volume(const float volume)
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
@@ -343,8 +359,33 @@ auto Sound_player::get_engine() -> Engine*
     return m_engine.get();
 }
 
+void Sound_player::suspend()
+{
+    m_is_suspended = true;
+    if (m_engine) {
+        m_engine->suspend();
+    }
+}
+
+void Sound_player::resume()
+{
+    m_is_suspended = false;
+    if (m_engine && !m_engine->resume()) {
+        log_sound->info("The sound device is opened again: {}", m_engine->get_error());
+        m_engine.reset();
+        m_state = Sound_state::closed; // the next sound opens it
+    }
+    if (m_loop.has_value()) {
+        start_loop(Sound{m_loop.value()});
+    }
+}
+
 void Sound_player::start_loop(const Sound& sound)
 {
+    m_loop = sound;
+    if (m_is_suspended) {
+        return;
+    }
     if (Engine* const engine = get_engine(); engine != nullptr) {
         engine->start_loop(sound);
     }
@@ -352,6 +393,7 @@ void Sound_player::start_loop(const Sound& sound)
 
 void Sound_player::stop_loop()
 {
+    m_loop.reset();
     if (m_engine) {
         m_engine->stop_loop();
     }
@@ -359,6 +401,9 @@ void Sound_player::stop_loop()
 
 void Sound_player::start_explosion(const std::size_t slot, const Sound& sound)
 {
+    if (m_is_suspended) {
+        return;
+    }
     if (Engine* const engine = get_engine(); engine != nullptr) {
         engine->start_explosion(slot, sound);
     }

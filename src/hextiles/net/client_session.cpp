@@ -245,6 +245,9 @@ void Client_session::on_message(const std::span<const std::byte> message)
     m_last_heard        = std::chrono::steady_clock::now();
     m_has_host_answered = true;
     const std::optional<Host_message> host_message = decode_host_message(erhe::net::to_string_view(message));
+    if (host_message.has_value() && !std::holds_alternative<Alive_message>(host_message.value())) {
+        report_change();
+    }
     const bool is_ok = host_message.has_value() && std::visit(
         [this](const auto& concrete_message) -> bool { return handle(concrete_message); },
         host_message.value()
@@ -282,6 +285,7 @@ void Client_session::end(const Session_end end)
     m_pending_messages.clear();
     m_client.disconnect();
     log_session->info("{}", get_end_text());
+    report_change();
     if (m_end_handler && (end != Session_end::closed_by_user)) {
         m_end_handler(end);
     }

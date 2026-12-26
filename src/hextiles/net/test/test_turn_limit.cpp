@@ -110,6 +110,43 @@ TEST_F(Turn_limit, a_silent_agent_is_cut_off_three_times_and_then_resigned)
     EXPECT_EQ(count(), 6u);
 }
 
+TEST_F(Turn_limit, time_in_which_the_program_stood_still_does_not_count)
+{
+    ASSERT_NO_FATAL_FAILURE(start_two(2));
+    ASSERT_NO_FATAL_FAILURE(wait_for_turn_of(0));
+    advance_clock(over_the_limit);
+    host.add_standstill(over_the_limit);
+    host.poll(0);
+    EXPECT_EQ(count(), 0u);
+    ASSERT_NO_FATAL_FAILURE(cut_off()); // the time after it does
+    EXPECT_EQ(count(), 1u);
+}
+
+TEST_F(Turn_limit, a_session_reports_changes_and_no_signs_of_life)
+{
+    ASSERT_NO_FATAL_FAILURE(start_two(2));
+    ASSERT_NO_FATAL_FAILURE(wait_for_turn_of(0));
+    int client_changes = 0;
+    int host_changes   = 0;
+    clients[1]->set_change_handler([&client_changes]() -> void { ++client_changes; });
+    host.set_change_handler([&host_changes]() -> void { ++host_changes; });
+    for (int i = 0; i < 100; ++i) {
+        host.poll(0);
+        clients[1]->poll(0);
+    }
+    EXPECT_EQ(client_changes, 0);
+    EXPECT_EQ(host_changes, 0);
+    ASSERT_NO_FATAL_FAILURE(cut_off());
+    ASSERT_NO_FATAL_FAILURE(wait_for_turn_of(1));
+    EXPECT_GT(client_changes, 0);
+    EXPECT_GT(host_changes, 0);
+    const int before = client_changes;
+    clients[1]->close();
+    EXPECT_GT(client_changes, before);
+    clients[1]->set_change_handler({});
+    host.set_change_handler({});
+}
+
 TEST_F(Turn_limit, a_slow_seat_that_sends_commands_stays)
 {
     ASSERT_NO_FATAL_FAILURE(start_two(2));

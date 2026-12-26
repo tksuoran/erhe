@@ -23,6 +23,7 @@
 #include "internet_port.hpp"
 #include "player_control.hpp"
 #include "rejoin_store.hpp"
+#include "resume_rejoin.hpp"
 #include "replay_control.hpp"
 #include "turn_recap.hpp"
 #include "types.hpp"
@@ -113,6 +114,17 @@ public:
 
     // Carries out the request, polls the session and draws what changed; once per frame, also while the windows are hidden
     void update(double time_s);
+
+    // The program goes to the background and comes back (doc/hextiles.md "In the background"); update() is called meanwhile too
+    void suspend       ();
+    void resume        ();
+    void add_standstill(double seconds); // update() was not called for so long, since the system had stopped the program
+
+    // For a program that draws on demand: the handler is called when something changes that a window can show, and
+    // get_time_to_change() tells after update() when the map changes by itself, 0 for at once
+    void set_change_handler(std::function<void()> handler);
+    [[nodiscard]] auto get_time_to_change() const -> std::optional<double>;
+    [[nodiscard]] auto needs_updates() const -> bool; // often: there is a session or a replay
 
     // The next update() does it, since the windows use the session while they draw. The last request counts.
     void request_host  (const Host_settings& settings); // the host window gets the result
@@ -295,6 +307,9 @@ private:
     void update_recap     ();
     void hold_map         (); // the map stays as it is while a computer plays; the recap shows what it did
     void show_present     (); // closes the recap or the hold
+    void report_change();
+    void rejoin_after_resume();
+    [[nodiscard]] auto is_lost() const -> bool; // the connection of the client session, which can come back
     [[nodiscard]] auto is_computer_turn() const -> bool; // of a bot or an AI agent, while this player is in the game
     void start_play ();
     void update_definitions(); // when a game may have been opened or left
@@ -344,6 +359,8 @@ private:
     double                    m_time_behind_s{0.0};  // of the animation, after it stood still
     std::optional<double>     m_held_time_s;         // of the animation while it stands still
     Rejoin_store              m_rejoin_store;
+    Resume_rejoin             m_resume_rejoin;
+    std::function<void()>     m_change_handler;
     Connection_store          m_connection_store; // the windows fill in what was used last
     std::optional<Rejoin_ticket> m_ticket;         // of the client session; stored when the game starts
     bool                      m_is_playing{false}; // the map window shows the view

@@ -91,6 +91,10 @@ public:
     [[nodiscard]] auto get_selection_opacity() const -> float;
     [[nodiscard]] auto get_time             () const -> double;
 
+    // Until a new frame would show something else, at most one in frame_time_s while the opacity goes up and down; 0 while something runs
+    static constexpr double frame_time_s = 1.0 / 30.0;
+    [[nodiscard]] auto get_time_to_opacity_change() const -> double;
+
     // Clears and fills, from bottom to top. A unit that is destroyed stays until its explosion ends.
     void get_sprites(std::vector<Unit_sprite>& out_units, std::vector<Explosion_sprite>& out_explosions) const;
 

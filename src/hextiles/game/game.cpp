@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <initializer_list>
 #include <optional>
@@ -36,6 +37,12 @@ constexpr const char* c_rejoin_directory = "state/hextiles/rejoin";
 constexpr const char* c_connection_path  = "state/hextiles/connection.json";
 constexpr const char* c_view_path        = "state/hextiles/view.json";
 constexpr const char* c_recording_path   = "state/hextiles/recordings"; // every game of this program is written here
+
+// The connections have the time of the system, not that of the animation
+[[nodiscard]] auto get_network_time_s() -> double
+{
+    return std::chrono::duration<double>{std::chrono::steady_clock::now().time_since_epoch()}.count();
+}
 
 }
 
@@ -254,17 +261,86 @@ void Game::update(const double time_s)
     if (m_request.has_value()) {
         const Session_request request = std::move(m_request.value());
         m_request.reset();
+        m_resume_rejoin.stop();
         std::visit([this](const auto& concrete_request) -> void { carry_out(concrete_request); }, request);
+        report_change();
     }
     if (m_session) {
         m_session->poll(0); // calls on_change()
         poll_bots();
     }
+    rejoin_after_resume(); // before a frame shows the loss
     m_replay_control.update(time_s); // calls on_change()
     update_recap();
     if (m_is_playing) {
         m_map_presenter.update_sprites();
     }
+}
+
+void Game::suspend()
+{
+    m_sound_player.suspend();
+    save_view_settings(); // a slider that is held has not stored them yet, and the system can end the program from now on
+}
+
+void Game::resume()
+{
+    m_sound_player.resume();
+    m_resume_rejoin.on_resume(get_network_time_s());
+    if (is_lost()) {
+        m_resume_rejoin.on_lost(get_network_time_s());
+    }
+    report_change();
+}
+
+void Game::add_standstill(const double seconds)
+{
+    if (m_host_session != nullptr) {
+        m_host_session->add_standstill(std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>{seconds}));
+    }
+}
+
+auto Game::is_lost() const -> bool
+{
+    if (get_rejoin_ticket() == nullptr) {
+        return false;
+    }
+    const Session_end end = m_client_session->get_end();
+    return (end == Session_end::connection_lost) || (end == Session_end::closed_by_host) || (end == Session_end::connect_failed);
+}
+
+void Game::rejoin_after_resume()
+{
+    if (m_resume_rejoin.take_due(get_network_time_s()) && is_lost()) {
+        log_new_game->info("Rejoining after the program was in the background");
+        carry_out(Rejoin_request{.ticket = *get_rejoin_ticket()});
+        report_change();
+    }
+}
+
+void Game::set_change_handler(std::function<void()> handler)
+{
+    m_change_handler = std::move(handler);
+}
+
+void Game::report_change()
+{
+    if (m_change_handler) {
+        m_change_handler();
+    }
+}
+
+auto Game::get_time_to_change() const -> std::optional<double>
+{
+    if (m_recap.is_playing() || m_replay_control.is_playing()) {
+        return 0.0;
+    }
+    return m_is_playing ? m_map_presenter.get_time_to_change() : std::nullopt;
+}
+
+auto Game::needs_updates() const -> bool
+{
+    return (m_session && (m_session->get_session_state() != Session_state::closed)) || m_replay_control.is_open() || m_request.has_value();
 }
 
 void Game::update_definitions()
@@ -379,6 +455,7 @@ void Game::set_session(std::unique_ptr<Session> session)
     m_host_session   = nullptr;
     m_client_session = nullptr;
     m_session        = std::move(session);
+    m_session->set_change_handler([this]() -> void { report_change(); });
     m_ticket.reset();
 }
 
@@ -712,6 +789,9 @@ auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_ses
             if ((end == Session_end::refused) && ((refusal == Refusal_reason::bad_token) || (refusal == Refusal_reason::game_ended))) {
                 drop_ticket();
             }
+            if (is_lost()) {
+                m_resume_rejoin.on_lost(get_network_time_s());
+            }
             m_control.on_session_closed();
         }
     );
@@ -1005,6 +1085,7 @@ void Game::start_play()
 
 void Game::on_change(const Control_change change)
 {
+    report_change();
     if (!m_is_playing) {
         start_play();
         const Player_view&       view      = *m_source->get_view();

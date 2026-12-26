@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 
 namespace hextiles {
 
@@ -35,6 +36,10 @@ public:
     void start_explosion(std::size_t slot, const Sound& sound) override;
     void set_volume     (float volume) override;
 
+    // While the program is in the background: the device stands still, no explosion is kept, and resume() starts the loop again
+    void suspend();
+    void resume ();
+
     [[nodiscard]] auto get_state() const -> Sound_state;
 
 private:
@@ -45,6 +50,8 @@ private:
     Sound_device            m_device;
     Sound_state             m_state {Sound_state::closed};
     float                   m_volume{1.0f};
+    bool                    m_is_suspended{false};
+    std::optional<Sound>    m_loop; // that was asked for
     std::unique_ptr<Engine> m_engine;
 };
 
