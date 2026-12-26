@@ -506,8 +506,8 @@ follows K and D2; U follows T and D1.
 A unit that is done leaves its table. Done: P1, P2, P3 (`doc/android.md` "The application",
 "Hextiles package"), K1 - K3
 (`doc/erhe/vulkan_backend.md` "Version and requirements", "Texture heap", "Without
-synchronization2"), T1 and T2
-(`doc/erhe/window.md` "Fingers", "Gestures", `doc/erhe/imgui.md` "Fingers", `doc/hextiles.md` for `--touch` and `--tablet`).
+synchronization2"), T1 - T3
+(`doc/erhe/window.md` "Fingers", "Gestures", `doc/erhe/imgui.md` "Fingers", `doc/hextiles.md` for `--touch` and `--tablet` and "The map under fingers").
 
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
 them out of the build would need `Map_editor` split first, since `Host_window` takes the
@@ -536,8 +536,7 @@ Lane T: touch input (independent of D1)
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| T3 | Map: pan, pinch, double tap, tap to select, long press card, first zoom by scale | `map_window.cpp:60-88,241-331`, `core/map_projection.cpp` | `verify --only-touch`: pan, pinch and select by script | T2 |
-| T4 | `dp()`, the touch style, scrolling by drag, text fields above the keyboard, item rectangles in `view`, the 48 dp check. Scrolling by drag belongs in `Finger_mouse`, since fingers of ImGui never reach the gesture recognizer; `get_scale_factor()` is the pixels per dp, also with `--tablet`; a long press on a button does not click it | `ui_scale.cpp`, `imgui_renderer.cpp:802-806`, `script/view_summary.cpp` | `verify --only-touch` reports no item under 48 dp on the Menu and Settings pages | T2 |
+| T4 | `dp()`, the touch style, scrolling by drag, text fields above the keyboard, item rectangles in `view`, the 48 dp check. Scrolling by drag belongs in `Finger_mouse`, since fingers of ImGui never reach the gesture recognizer; `get_scale_factor()` is the pixels per dp, also with `--tablet`; a long press on a button does not click it; the card of a long press has its width in dp; the status line without mouse and key hints, and no docked Hex Info window, in touch mode | `ui_scale.cpp`, `imgui_renderer.cpp:802-806`, `script/view_summary.cpp` | `verify --only-touch` reports no item under 48 dp on the Menu and Settings pages | T2 |
 
 Lane E: ES 3.2 (with D2 = both; else after the first version)
 
@@ -555,7 +554,7 @@ Lane U: interface (after D1; the list is cut again by the chosen alternative)
 | Unit | Work | Check | Needs |
 |---|---|---|---|
 | U1 | `Ui_mode`, the fixed regions of the chosen layout, pages in place of windows, no docking and no menu bar in touch mode | `verify --only-touch`: the regions have the sizes of the draft at `--tablet 1280x800@1.5` | D1, T4 |
-| U2 | Orders by O5, with the odds before sending and the armed modes Fire At and Demolish | script: move, attack, fire, unload and go-to without a key or the right button | U1, T3 |
+| U2 | Orders by O5, with the odds before sending and the armed modes Fire At and Demolish; `Map_window::set_tap_handler()` is the place of the armed modes; until then a finger can not demolish | script: move, attack, fire, unload and go-to without a key or the right button | U1, T3 |
 | U3 | Unit view: stack, orders, the reasons of disabled orders as text | 48 dp check; script presses every order | U1 |
 | U4 | City view and the product grid, rename | script changes a product and a name | U1 |
 | U5 | Reports, recap, messages | script opens a report and sends a message | U1 |
