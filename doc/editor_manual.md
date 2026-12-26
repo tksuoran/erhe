@@ -203,7 +203,8 @@ editor, delete the file `config/editor/desktop_window_imgui_host_imgui.ini` in
 <!-- picture: hotbar: The hotbar. The highlighted icon is the tool in use. -->
 
 The hotbar appears at the bottom of the viewport while the pointer is over it. To choose a tool, click its icon, or
-press its number. From left to right, the tools are:
+press its number. You can change what is in the hotbar. When you first start the editor, it has these tools, from left to
+right:
 
 | Key | Tool |
 | --- | --- |
@@ -214,6 +215,16 @@ press its number. From left to right, the tools are:
 | <kbd>5</kbd> to <kbd>0</kbd> | Paint foliage, shape terrain, paint navigation areas, paint materials, paint bone weights, paint colors |
 | none | Drag things while physics runs; this is the tool at the start |
 | none | Select |
+
+To change the hotbar, choose **Window > Inventory**. The **Inventory** window shows the places of the hotbar under
+"Hotbar", and all tools under "Tools". Drag its lower right corner to make it wide enough for the whole icons.
+
+- Drag a tool to a place. You can also drag a brush or a material there from **Scene Hierarchy**.
+- Drag one place onto another to exchange the two.
+- Right-click a place to empty it.
+
+The number keys belong to the places: <kbd>1</kbd> always chooses the first one, whatever is there. Where this manual names
+a number, it means the hotbar as it is at first.
 
 If the hotbar covers something, press <kbd>Space</kbd> with the pointer over the viewport to hide it. It stays hidden
 until you press <kbd>Space</kbd> again.
@@ -350,7 +361,7 @@ and **Box**.
 <!-- picture: create: Making a small torus. The yellow lines are the preview. -->
 
 The new shape is at the center of the scene. If you selected something before, the shape is at that item instead, as its
-child. Shapes from this window have no weight, so [physics](#physics) does not move them.
+child.
 
 The same window makes a **Light** or a **Camera**. They also appear at the center of the scene. Click the row of the
 new item at the end of **Scene Hierarchy**, and move it to where you want it.
@@ -398,8 +409,8 @@ The result takes the place of the second shape, and the first one is gone.
 
 ## Physics
 
-The ready-made solids and the brushes that you place have a weight, and they fall, roll, and bump into one another while
-physics runs. The floor stays where it is.
+The ready-made solids, the brushes that you place, and the shapes of the **Create** window have a weight, and they fall,
+roll, and bump into one another while physics runs. The floor stays where it is.
 
 - Click **Play** in the **Physics** window, or press <kbd>Ctrl+F6</kbd>. The viewport has a button for it too, beside
   the word "Physics".
@@ -502,6 +513,8 @@ over a viewport. On a Mac, Ctrl is the Control key, not Command, and Alt is Opti
 
 ### Tools
 
+This is for the hotbar as it is at first; see [The hotbar](#the-hotbar).
+
 | Keys | What they do |
 | --- | --- |
 | <kbd>1</kbd> <!-- keys: Hotbar.activate_slot_1 --> | Move |
@@ -577,8 +590,6 @@ can look around by yourself. Later versions of the manual will have chapters abo
   <kbd>F</kbd>.
 - A window is gone: Look for it in the **Window** menu. If it is open there, it may be behind another one: look at the
   tabs.
-- An item does not fall: Only the ready-made solids and the brushes have a weight. A shape from the **Create** window
-  has none.
 - The editor is slow: Choose the preset **Low**; see [Settings](#settings).
 - A window looks odd, and nothing helps: Exit, rename [your folder](#where-your-files-are), and start again. The editor
   makes a new folder, and your scenes are still in the old one.

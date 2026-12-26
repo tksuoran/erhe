@@ -726,6 +726,35 @@ def pictures_of_the_screen(new_editor):
     e.tool("1", "move")
     e.clear_selection()
 
+    e.step = "change the hotbar"
+    e.menu("Window", "Inventory")
+    e.settle()
+
+    def place_of(slot):
+        item = e.wait(lambda: next((item for item in e.items("Inventory") if item["name"] == f"Inventory hotbar slot {slot}"), None), f"the hotbar slot {slot}")
+        return round(item["x"]) + 8, round(item["center_y"]) # the window is narrow at first: the next place covers the rest
+
+    def in_hotbar():
+        return [(slot["kind"], slot["tool"]) for slot in e.call("get_inventory_slots")["hotbar"]]
+    first = in_hotbar()
+    e.drag(place_of(1), place_of(2))
+    e.settle()
+    e.check(in_hotbar()[:2] == [first[1], first[0]], "a drag from one place to another does not exchange them")
+    e.drag(place_of(1), place_of(2))
+    e.settle()
+    e.check(in_hotbar() == first, "a second drag does not bring the first order back")
+    last = len(first)
+    e.press(place_of(last), "right")
+    e.settle()
+    e.check(in_hotbar()[-1][0] == "empty", "a right-click does not empty a place")
+    e.open_row("Brushes")
+    e.drag(e.row("torus"), place_of(last))
+    e.settle()
+    e.check(in_hotbar()[-1][0] == "brush", "a brush cannot be dragged to the hotbar")
+    e.open_row("Brushes")
+    e.menu("Window", "Inventory")
+    e.clear_selection()
+
     e.step = "create window"
     e.menu("Window", "Create")
     left, top, _, _ = e.place("Create")
@@ -744,12 +773,6 @@ def pictures_of_the_screen(new_editor):
     e.settle()
     e.check("Torus" in e.node_names(), "Create Instance makes nothing")
     e.menu("Window", "Create")
-    before = e.position("Torus")
-    e.click("Play", "Physics")
-    e.frames(150)
-    e.check(e.moved("Torus", before) < 0.001, "physics moves a shape of the Create window")
-    e.click("Revert", "Physics")
-    e.settle()
 
 
 def pictures_of_operations(new_editor):
