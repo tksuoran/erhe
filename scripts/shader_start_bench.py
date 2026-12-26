@@ -16,11 +16,14 @@ for the drain, then each measured run starts with the caches the run before it l
 
 Per run: the start time (end of tick 12; with --scene, of the 12th tick from the first of the loaded,
 idle scene), the drain time (first get_async_status reply that reads idle with no background work outside
-DRAIN_IGNORED_OWNERS, three frames in a row; the JSON holds the time of each background work owner too), the "Startup builds:" line, main_ms / render_ms over the ticks up to the drain and over
---rest-frames ticks at rest, the GPU timers over those ticks and, with --edit, main_ms / render_ms over
---edit-frames ticks after a material edit, a graphics preset change and a shader file edit (--edit turns
-the shader monitor on for the run). Writes one JSON and the editor log per run to logs/shader_start_bench/
-and prints one table line per case (median and min-max over the runs).
+DRAIN_IGNORED_OWNERS, three frames in a row; the JSON holds, per background work owner, the first reply that
+shows it busy and its drain, DRAIN_IGNORED_OWNERS included), the "Startup builds:" line (with --scene the
+"Session builds:" line the editor logs at exit, which holds the scene's builds), main_ms / render_ms
+over the ticks up to the drain and over --rest-frames ticks at rest, which start once every owner is idle,
+the GPU timers over those ticks and, with --edit, main_ms / render_ms over --edit-frames ticks after a
+material edit, a graphics preset change and a shader file edit (--edit turns the shader monitor on for the run).
+Writes one JSON and the editor log per run to logs/shader_start_bench/ and prints one table line per case
+(median and min-max over the runs).
 
 --key-census makes one cold run with erhe.scene_renderer.startup at trace level and prints, from the
 "Shader_variant_cache miss key" blocks, how many distinct keys remain with the varying axes and each
@@ -64,23 +67,23 @@ TRACE_LOGGER = "erhe.scene_renderer.startup"
 
 # The candidate run-time axes of requirements M1, by the conversion group (implementation plan steps 14 - 18).
 CONVERSION_GROUPS = {
-    "14 material textures": [
-        "USE_BASE_COLOR_TEXTURE", "USE_METALLIC_ROUGHNESS_TEXTURE", "USE_NORMAL_TEXTURE", "USE_OCCLUSION_TEXTURE",
-        "USE_EMISSION_TEXTURE", "BASE_COLOR_TEXGEN_MODE", "METALLIC_ROUGHNESS_TEXGEN_MODE", "NORMAL_TEXGEN_MODE",
-        "OCCLUSION_TEXGEN_MODE", "EMISSIVE_TEXGEN_MODE", "IDENTITY_TEXTURE_TRANSFORM", "NORMAL_TEXTURE_ENCODING"],
-    "15 material model": [
-        "BXDF_MODEL", "MATERIAL_BLENDING_MODE", "USE_CIRCULAR_BRUSHED_METAL", "CIRCULAR_BRUSHED_METAL_TEXGEN_MODE",
-        "SPECULAR_ANTI_ALIASING"],
-    "16 material surface": [
-        "USE_DETAIL_BLEND", "USE_DETAIL_BLEND_TEXTURE", "USE_DETAIL_BLEND_NOISE", "DETAIL_BLEND_TEXGEN_MODE",
-        "DETAIL_BLEND_NOISE_SPACE", "USE_LAYER_MATERIALS", "USE_LAYER_HEIGHT_BLEND", "USE_LAYER_WETNESS",
-        "USE_MACRO_VARIATION"],
-    "17 environment": [
+    "14 environment": [
         "LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED", "LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED",
         "LIGHT_COUNT_SPOT_SHADOWMAPPED", "LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED", "LIGHT_COUNT_POINT_SHADOWMAPPED",
         "LIGHT_COUNT_POINT_NOT_SHADOWMAPPED", "LIGHT_SHADING_CLUSTERED", "SHADOW_FILTER", "SHADOW_BIAS",
         "SHADOW_TECHNIQUE", "SHADOW_DEPTH_BITS", "USE_SHADOW_TINT", "USE_DDGI", "USE_LIGHTMAP", "SOLID_WIREFRAME"],
-    "18 mesh": ["WORLD_SPACE_VERTICES", "USE_WIND"],
+    "15 material model": [
+        "BXDF_MODEL", "MATERIAL_BLENDING_MODE", "USE_CIRCULAR_BRUSHED_METAL", "CIRCULAR_BRUSHED_METAL_TEXGEN_MODE",
+        "SPECULAR_ANTI_ALIASING"],
+    "16 mesh": ["WORLD_SPACE_VERTICES", "USE_WIND"],
+    "17 material textures": [
+        "USE_BASE_COLOR_TEXTURE", "USE_METALLIC_ROUGHNESS_TEXTURE", "USE_NORMAL_TEXTURE", "USE_OCCLUSION_TEXTURE",
+        "USE_EMISSION_TEXTURE", "BASE_COLOR_TEXGEN_MODE", "METALLIC_ROUGHNESS_TEXGEN_MODE", "NORMAL_TEXGEN_MODE",
+        "OCCLUSION_TEXGEN_MODE", "EMISSIVE_TEXGEN_MODE", "IDENTITY_TEXTURE_TRANSFORM", "NORMAL_TEXTURE_ENCODING"],
+    "18 material surface": [
+        "USE_DETAIL_BLEND", "USE_DETAIL_BLEND_TEXTURE", "USE_DETAIL_BLEND_NOISE", "DETAIL_BLEND_TEXGEN_MODE",
+        "DETAIL_BLEND_NOISE_SPACE", "USE_LAYER_MATERIALS", "USE_LAYER_HEIGHT_BLEND", "USE_LAYER_WETNESS",
+        "USE_MACRO_VARIATION"],
 }
 # A candidate of M1 that no group of the plan converts.
 UNGROUPED_CANDIDATES = ["FLAT_DRAW_COLOR"]
@@ -190,6 +193,7 @@ class Editor_run:
         self.latest_tick = 0
         self.now_s = 0.0
         self.owner_drain_s = {}  # background work owner -> process time of its first frame without work
+        self.owner_busy_s = {}  # background work owner -> process time of the first reply that shows it busy
         self.exit = None
 
     def call(self, tool, arguments=None):
@@ -226,6 +230,7 @@ class Editor_run:
             for owner, counts in status.get("background", {}).items():
                 if any(counts.values()):
                     self.owner_drain_s.pop(owner, None)
+                    self.owner_busy_s.setdefault(owner, self.now_s)
                 else:
                     self.owner_drain_s.setdefault(owner, self.now_s)
             busy = [owner for owner, counts in status.get("background", {}).items()
@@ -240,6 +245,26 @@ class Editor_run:
                 streak = 0
             if time.monotonic() > deadline:
                 raise RuntimeError("the editor did not become idle")
+
+    def wait_all_drained(self):
+        """Polls until every background work owner, DRAIN_IGNORED_OWNERS included, is idle, so owner_drain_s
+        holds the drain of each; the rest window then starts with no background work."""
+        deadline = time.monotonic() + self.timeout
+        while True:
+            status = self.call("get_async_status")
+            self.collect()
+            busy = False
+            for owner, counts in status.get("background", {}).items():
+                if any(counts.values()):
+                    self.owner_drain_s.pop(owner, None)
+                    self.owner_busy_s.setdefault(owner, self.now_s)
+                    busy = True
+                else:
+                    self.owner_drain_s.setdefault(owner, self.now_s)
+            if not busy:
+                return
+            if time.monotonic() > deadline:
+                raise RuntimeError("the background work owners did not become idle")
 
     def collect_until(self, tick):
         deadline = time.monotonic() + self.timeout
@@ -336,12 +361,12 @@ def edit_shader(editor, args):
 
 # --- Measuring ----------------------------------------------------------------------------------------
 
-def parse_startup_builds(log):
+def parse_startup_builds(log, label="Startup builds"):
     match = re.search(
-        r"Startup builds: SPIR-V compiles (\d+) \(([\d.]+) ms\), SPIR-V cache hits (\d+) \(([\d.]+) ms\), "
+        label + r": SPIR-V compiles (\d+) \(([\d.]+) ms\), SPIR-V cache hits (\d+) \(([\d.]+) ms\), "
         r"shader objects (\d+) \(([\d.]+) ms\), render pipelines (\d+) \(([\d.]+) ms\), prewarm_all ([\d.]+) ms", log)
     if match is None:
-        raise RuntimeError("no 'Startup builds:' line in the log")
+        raise RuntimeError(f"no '{label}:' line in the log")
     v = match.groups()
     return {
         "spirv_compiles":   int(v[0]), "spirv_compile_ms":   float(v[1]),
@@ -386,6 +411,7 @@ def measure_run(args, case):
     try:
         drain_tick, drain_s = editor.wait_drained()
         start_s, start_tick = start_time(editor, args, drain_tick)
+        editor.wait_all_drained()
         rest_first = editor.latest_tick + 1
         samples = {}
         for _ in range(args.rest_frames):
@@ -401,6 +427,7 @@ def measure_run(args, case):
             "drain_s":       drain_s,
             "drain_tick":    drain_tick,
             "owner_drain_s": dict(editor.owner_drain_s),
+            "owner_busy_s":  dict(editor.owner_busy_s),
             "startup":       editor.frame_times(1, drain_tick),
             "rest":          editor.frame_times(rest_first, editor.latest_tick),
             "gpu_median_ms": {label: statistics.median(values) for label, values in samples.items()},
@@ -412,7 +439,9 @@ def measure_run(args, case):
     finally:
         editor.stop()
     log = read_text(os.path.join(WORK_DIR, LOG_FILE))
-    result["builds"] = parse_startup_builds(log)
+    # With --scene the scene loads after frame 12: its builds are in the line the editor logs at exit.
+    result["builds"] = parse_startup_builds(log, "Session builds" if args.scene else "Startup builds")
+    result["builds_at_frame_12"] = parse_startup_builds(log)
     result["machine"] = f"{cpu_name()} / {log_value(log, 'Device name')}"
     result["driver"] = f"{log_value(log, 'Driver name')} {log_value(log, 'Driver info')}"
     result["driver_cache_switches"] = {name: env[name] for name in DRIVER_CACHE_SWITCHES if name in env}
@@ -429,6 +458,7 @@ def prime_warm(args):
     editor = Editor_run(args, env)
     try:
         editor.wait_drained()
+        editor.wait_all_drained()  # the statistics jobs store into spirv_cache/ too
     finally:
         editor.stop()
     if editor.exit != "exited 0":

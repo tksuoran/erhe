@@ -355,3 +355,136 @@ compiles synchronously on the frame that needs it and stalls that frame.
     the first bind.
   - Metal 4: asynchronous pipeline compiles on the compiler, and compiled
     functions reused across pipelines that share a stage.
+
+## Measured
+
+### Setup
+
+Vulkan on one machine: Intel Core Ultra 9 290HX Plus, NVIDIA GeForce RTX
+5070 Laptop GPU, NVIDIA driver 620.73.04, Linux; the Release tree
+`build/Ninja_Vulkan_Box3D_Release_clang23`, path `specialized_only`
+(today's behavior). Cold runs set `__GL_SHADER_DISK_CACHE=0` (and
+`MESA_SHADER_CACHE_DISABLE=true`); warm runs keep the driver cache on.
+Bistro is `res/editor/assets/bistro_lights_compressed/bistro_lights_c.gltf`,
+opened by the bench's `--commands` startup script. Five runs per case; a
+cell is the median with the range in parentheses. The command lines, which
+later measurements repeat:
+
+```
+python3 scripts/shader_start_bench.py --editor build/Ninja_Vulkan_Box3D_Release_clang23/bin/editor --runs 5 --case both --vk-driver-files /usr/share/vulkan/icd.d/nvidia_icd.json --vk-layers-disable '~implicit~'
+python3 scripts/shader_start_bench.py --editor build/Ninja_Vulkan_Box3D_Release_clang23/bin/editor --runs 5 --case both --scene res/editor/assets/bistro_lights_compressed/bistro_lights_c.gltf --vk-driver-files /usr/share/vulkan/icd.d/nvidia_icd.json --vk-layers-disable '~implicit~'
+python3 scripts/shader_start_bench.py --editor build/Ninja_Vulkan_Box3D_Release_clang23/bin/editor --key-census [--scene <Bistro>] --vk-driver-files /usr/share/vulkan/icd.d/nvidia_icd.json --vk-layers-disable '~implicit~'
+```
+
+### R22 breakdown, Vulkan, serial startup builds (implementation step 3)
+
+The build terms are summed over threads; every startup build runs on the
+main thread here, so they add up to wall time. Rest of init is the start
+time less the four build terms. The Bistro terms are those of the
+`Session builds:` line (the scene loads after frame 12).
+
+| scene | case | start s | drain s | SPIR-V compile ms (count) | SPIR-V cache hits ms (count) | shader objects ms (count) | pipelines ms (count) | rest of init ms | prewarm_all ms | longest render_ms to drain |
+|---|---|---|---|---|---|---|---|---|---|---|
+| default | cold | 8.71 (8.52-9.38) | 8.73 (8.62-9.42) | 5314 (4919-5978) (649) | 0 (2) | 49 (46-50) (651) | 474 (462-478) (25) | 2883 (2859-3076) | 5030 (4539-5673) | 381 |
+| default | warm | 1.31 (1.24-1.62) | 1.40 (1.30-1.70) | 0 (0) | 228 (213-292) (651) | 64 (57-78) (651) | 3 (2-3) (25) | 1011 (971-1271) | 321 (299-413) | 34 |
+| Bistro | cold | 6.96 (6.85-7.64) | 6.94 (6.83-7.63) | 998 (953-1066) (135) | 0 (2) | 6 (6-7) (137) | 1329 (1292-1572) (29) | 4613 (4599-5223) | 176 (175-193) | 1499 |
+| Bistro | warm | 2.78 (2.73-2.79) | 2.76 (2.71-2.78) | 0 (0) | 29 (28-30) (137) | 8 (8-9) (137) | 44 (43-48) (29) | 2698 (2645-2707) | 11 (11-11) | 109 |
+
+- Default scene: `prewarm_all()` builds 277 keys (554 of the 649 SPIR-V
+  compiles, about 18 ms a key) and is 58 % of the cold start. The other
+  95 compiles are the startup programs of `renderers/programs.cpp`.
+- Bistro: the prewarm runs before the startup script's scene load, walks
+  no scene root and builds the 9 preview keys alone. The scene's 11 keys
+  compile synchronously at their first draw, with 16 of the 29 pipelines
+  (about 1.2 s): pipeline creation is Bistro's largest build term, and
+  that first draw is a 1.5 s frame.
+- Rest of init is 1.9 s longer cold than warm in both scenes. The cold
+  log places that time after the SPIR-V store of each compute stage of
+  the startup programs: compute pipeline creation, which the
+  `render_pipeline` counter (graphics pipelines only) does not count.
+- The `shader_session_programs` statistics jobs (two at a time on the
+  background executor) start at the first main-loop frame, so they never
+  overlap `prewarm_all()`. Cold default: busy until 26.9 s (25.6 - 27.2),
+  18 s past the start, overlapping only the 25 pipelines of frames 1 - 12.
+  Cold Bistro: busy from 3.5 s to 7.3 s, overlapping the scene's
+  first-draw builds. Two jobs on 24 hardware threads plausibly slow the
+  main thread's builds little; no run measures them apart. Warm: the statistics come from
+  `spirv_cache/` and the jobs are done by the first frame.
+
+### Key census (M1 part one)
+
+Distinct `Shader_key`s of a cold `specialized_only` run, with the varying
+axes (`USE_VERTEX_VARYING_*`) and the named axes removed. Removing the
+varying axes alone removes no key in either scene (default 277, Bistro
+20).
+
+| removed | default keys | default reduction | Bistro keys | Bistro reduction |
+|---|---|---|---|---|
+| nothing | 277 | 0 | 20 | 0 |
+| group environment | 109 | 168 | 18 | 2 |
+| group material model | 117 | 160 | 16 | 4 |
+| group mesh | 205 | 72 | 18 | 2 |
+| group material textures | 277 | 0 | 18 | 2 |
+| group material surface | 277 | 0 | 20 | 0 |
+| every candidate axis | 43 | 234 | 10 | 10 |
+
+The single axes that remove keys; every other candidate removes none in
+either scene:
+
+| axis | values seen, default | reduction, default | values seen, Bistro | reduction, Bistro |
+|---|---|---|---|---|
+| `USE_SHADOW_TINT` | 0 1 | 96 | 0 1 | 0 |
+| `BXDF_MODEL` | 0 1 2 5 | 80 | 0 1 | 0 |
+| `WORLD_SPACE_VERTICES` | 0 1 | 66 | 0 1 | 2 |
+| `SOLID_WIREFRAME` | 0 1 | 48 | 0 | 0 |
+| `LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED` | 0 1 | 24 | 0 1 | 1 |
+| `USE_WIND` | 0 1 | 6 | 0 1 | 0 |
+| `MATERIAL_BLENDING_MODE` | 0 | 0 | 0 1 6 | 4 |
+| `USE_EMISSION_TEXTURE` | 0 | 0 | 0 1 | 1 |
+
+### M1 classification by the interface rule of R2
+
+Every material texture is a heap handle read from the material record
+and every sampler and block of the standard shader is declared in every
+variant (`program_interface.cpp`), so no candidate changes the declared
+samplers, blocks or bindings. Varyings a candidate adds that derive from
+attributes of the vertex format are declared by the generic shader from
+the format (R2's varying rule).
+
+| axis | group | class | reason |
+|---|---|---|---|
+| light counts (6) | environment | run-time | loop bounds from the light block counts (D4.7); the clustered path is their run-time form |
+| `LIGHT_SHADING_CLUSTERED` | environment | run-time | the cluster buffers are declared in every variant |
+| `SHADOW_FILTER` | environment | run-time | tap pattern code over samplers of the layout |
+| `SHADOW_BIAS` | environment | run-time | normal offset drops `v_position_rounding`; the generic shader keeps it |
+| `SHADOW_TECHNIQUE` | environment | run-time | receiver side reads samplers of the layout; the caster side is the pass kind |
+| `SHADOW_DEPTH_BITS` | environment | run-time | a constant of the bias math |
+| `USE_SHADOW_TINT` | environment | run-time | the tint samplers are in the layout |
+| `USE_DDGI` | environment | run-time | the DDGI samplers are in the layout |
+| `USE_LIGHTMAP` | environment | run-time | atlas sampler in the layout; its varyings follow the `texcoord_2` attribute |
+| `SOLID_WIREFRAME` | environment | run-time | its varyings follow the `a_custom_4` attribute |
+| `BXDF_MODEL` | material model | run-time | a dispatch among functions; `FP16_PATHS` (compile-time, lit keys only) still splits unlit from lit where fp16 paths are on |
+| `MATERIAL_BLENDING_MODE` | material model | run-time in the color pass | output policy and discard are code; it selects the `*_ALPHA_TEST` pass gates (ID, PVS, depth-only: the varying set) and `early_fragment_tests` of the overdraw variants, so the alpha-tested class stays compile-time there |
+| `USE_CIRCULAR_BRUSHED_METAL`, its texgen mode | material model | run-time | reads the tangent frame varyings, which the varying axes carry |
+| `SPECULAR_ANTI_ALIASING` | material model | run-time | its derivatives are taken in uniform control flow (R25) |
+| `WORLD_SPACE_VERTICES` | mesh | run-time | the identity node transform path; R26 by D7 |
+| `USE_WIND` | mesh | run-time | procedural displacement; the stream attributes are `USE_WIND_VERTEX_STREAM` (compile-time) |
+| `USE_*_TEXTURE` (5) | material textures | run-time | heap fetches under a branch with gradients (D6) |
+| texgen modes (5) | material textures | run-time | select a texcoord source; the tangent mode's varyings derive from the normal |
+| `IDENTITY_TEXTURE_TRANSFORM` | material textures | run-time | arithmetic |
+| `NORMAL_TEXTURE_ENCODING` | material textures | run-time | channel decoding arithmetic |
+| detail blend axes (5) | material surface | run-time | material record and heap textures; node space reads a varying axis |
+| `USE_LAYER_MATERIALS` | material surface | run-time | its weight attributes and varyings follow `USE_LAYER_WEIGHT_STREAM` (compile-time) |
+| `USE_LAYER_HEIGHT_BLEND` | material surface | run-time | fetches already under a run-time branch with explicit gradients |
+| `USE_LAYER_WETNESS` | material surface | run-time | vertex color alpha, a varying axis |
+| `USE_MACRO_VARIATION` | material surface | run-time | noise of `v_position` |
+| `FLAT_DRAW_COLOR` | none | compile-time | makes the key a position pass: drops the lit varyings and adds `v_flat_draw_index` |
+| `OVERDRAW_WEIGHT` | none | compile-time | design D2.4 |
+
+### Conversion group order
+
+Largest key reduction first (default plus Bistro): environment (170),
+material model (164), mesh (74), material textures (2), material surface
+(0); implementation steps 14 - 18 in that order. No group is struck:
+material surface removes no key in either scene, but material edits
+(detail blend, layer materials, macro variation) change its axes (R10).

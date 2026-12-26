@@ -299,7 +299,8 @@ The script launches through `prepared_asset_verify.editor_client()`.
 
 `scripts/shader_start_bench.py --editor <editor>` measures, on the wall clock,
 a headless editor's start time (frame 12), the time until it is idle with no
-background work, its `Startup builds:` counts, `main_ms` / `render_ms` and GPU
+background work, its `Startup builds:` counts (with `--scene`, the
+`Session builds:` counts, which hold the scene's builds), `main_ms` / `render_ms` and GPU
 timers, in `cold` cases (no `spirv_cache/` or `pipeline_cache/`, driver disk
 cache off) and `warm` cases (the caches a drained run left), `--runs` times each
 (5 by default), and prints one table line per case; `--scene <file>` opens that

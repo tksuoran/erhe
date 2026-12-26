@@ -45,17 +45,6 @@ D21.7) in the step's commit. Its rules:
 
 ### Part A: measure today
 
-3. **Baseline (measures R22, M1 part one).** Drain time here is the first
-   frame with no background work outside the `shader_session_programs`
-   statistics jobs (the bench script's `DRAIN_IGNORED_OWNERS`); their own
-   drain is recorded beside it, and whether they slow the startup builds
-   is part of the breakdown. Cold and warm, default scene
-   and Bistro (opened by a `--commands` startup script), Vulkan; the key
-   census of both scenes; each candidate axis of M1 read against the
-   interface rule of R2 in the shader sources. Records the R22 breakdown,
-   the classification table and the order of steps 14 - 18. A group whose
-   census shows no reduction and whose axes no material or preset edit
-   changes is struck from Part C. Model: opus (reads the shader sources).
 3a. **Parallel startup compiles (measures R22 again).** The two passes of
    D16.1 under today's path: `prewarm_all()` collects the distinct keys
    it would `get()`, builds them with `erhe::task::for_each_index()` on
@@ -68,7 +57,10 @@ D21.7) in the step's commit. Its rules:
    Verify: cold and warm bench runs of the default scene and Bistro show
    the same `Startup builds:` counts as step 3 and the new start times;
    `get_shader_variants` lists the same keys; the validation layer is
-   quiet. Records the new R22 breakdown beside step 3's; later
+   quiet. (c) `Build_statistics` counts compute pipelines as their own
+   kind and the `Startup builds:` line shows them: the step 3 baseline
+   leaves about 1.9 s of cold start, the startup programs' compute
+   pipelines, in "rest of init". Records the new R22 breakdown beside step 3's; later
    measurements compare against it. Model: opus.
 4. **R30 target ruling (user).** The orchestrator presents the step 3
    table and proposes, per backend and scene: cold start on
@@ -140,39 +132,41 @@ per-frame paths (D8.7), lifetime of uses and retired objects.
 
 ### Part C: run-time axes
 
-One step per conversion group, in the order step 3 recorded; the list
-below is the order before that ruling. Each step converts every use of
-its axes to the two forms (D4), sets their class (D2.1), extends the data
-path where the group is the first of its record (D5), applies D6 to its
-fetches, and measures M1 part two (D21.3). Verify, for each:
+One step per conversion group, in the order step 3 recorded (largest key
+reduction first; requirements "Measured"). Each step converts every use
+of its axes to the two forms (D4), sets their class (D2.1), extends the
+data path where the group is the first of its record (D5), applies D6 to
+its fetches, and measures M1 part two (D21.3). Verify, for each:
 `shader_variant_verify.py --only-images`, `erhe_scene_renderer_tests
 --gtest_filter=Shader_axis.*`, the GPU test cases of the changed variants
-(`Layer_height_blend_gpu_test.*` for step 16), and the bench table. Model:
+(`Layer_height_blend_gpu_test.*` for step 18), and the bench table. Model:
 opus.
 
-14. **Data path and material texture axes.** D5.1 - D5.5 (primitive
-    record words, the flat varying), D6; the bound sampler axes, their
-    texgen modes, `IDENTITY_TEXTURE_TRANSFORM`,
-    `NORMAL_TEXTURE_ENCODING`.
-15. **Material model axes.** `BXDF_MODEL`, the blending mode within a
-    pass kind, circular brushed metal and its texgen mode, specular
+14. **Environment axes.** D5.3 - D5.5 (the light block words), D4.7: the
+    light counts, `LIGHT_SHADING_CLUSTERED`, shadow filter, bias,
+    technique and depth bits, `USE_SHADOW_TINT`, `USE_DDGI`,
+    `USE_LIGHTMAP`, `SOLID_WIREFRAME`. Also verify: `shadow_verify.py`
+    groups of the changed filter and technique values.
+15. **Primitive data path and material model axes.** D5.1, D5.2 (the
+    primitive record words, the flat varying); `BXDF_MODEL`, the blending
+    mode within the color pass kind (it stays compile-time where it
+    selects an `*_ALPHA_TEST` pass gate or the overdraw early fragment
+    tests), circular brushed metal and its texgen mode, specular
     anti-aliasing.
 
 **Review 2** (Fable, medium) on steps 11 - 15: the GLSL convention as
 applied (D4.4 - D4.6, D6), the record layouts (D5,
-`doc/erhe/gpu_coding_rules.md`), the M1 numbers against the decisions
-taken, the verify script's coverage rule.
+`doc/erhe/gpu_coding_rules.md`), the environment words in every pass that
+binds a light block, the M1 numbers against the decisions taken, the
+verify script's coverage rule.
 
-16. **Material surface axes.** Detail blend, its texture, noise and noise
-    space; layer materials, height blend, wetness; macro variation.
-17. **Environment axes.** D5.3, D5.4, D4.7: the light counts,
-    `LIGHT_SHADING_CLUSTERED`, shadow filter, bias, technique and depth
-    bits, `USE_SHADOW_TINT`, `USE_DDGI`, `USE_LIGHTMAP`,
-    `SOLID_WIREFRAME`. Also verify: `shadow_verify.py` groups of the
-    changed filter and technique values.
-18. **Mesh axes.** D7: `WORLD_SPACE_VERTICES`, `USE_WIND`. Also verify:
+16. **Mesh axes.** D7: `WORLD_SPACE_VERTICES`, `USE_WIND`. Also verify:
     `erhe_scene_renderer_gpu_tests
     --gtest_filter=Clip_position_identity.*`.
+17. **Material texture axes.** The bound sampler axes, their texgen
+    modes, `IDENTITY_TEXTURE_TRANSFORM`, `NORMAL_TEXTURE_ENCODING`.
+18. **Material surface axes.** Detail blend, its texture, noise and noise
+    space; layer materials, height blend, wetness; macro variation.
 19. **Concurrency, switch limit and the default path (measures M3).**
     The sweep of D21.5; sets `shader_variant_build_count`,
     `shader_variant_switch_limit`, keeps or removes the pace rule, and
@@ -180,8 +174,7 @@ taken, the verify script's coverage rule.
     `shader_variant_verify.py --only-switch --only-edit --only-reload`
     on the default configuration. Model: opus.
 
-**Review 3** (Fable, medium) on steps 16 - 19: R26 and D7, the
-environment words in every pass that binds a light block, R18 as
+**Review 3** (Fable, medium) on steps 16 - 19: R26 and D7, R18 as
 measured, what the default flip changes for `src/example`, `hello_swap`,
 `hextiles` and `bfxr` (S5).
 
@@ -242,7 +235,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   `get_pipeline_for()`), `sonnet` for a summary (how `Primitive_buffer`
   writes key-derived fields, what `kick_frame()` guarantees). The
   orchestrator asks a scout before writing the briefs of steps 8, 9, 11
-  and 14, and reads no source file for them.
+  and 15, and reads no source file for them.
 - Reviews: Fable at medium effort at the four points marked Review 1 - 4,
   each given the commit range and the design sections named there, not
   the orchestrator's opinion of the diff. Its findings are confirmed by a

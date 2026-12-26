@@ -2588,7 +2588,7 @@ public:
                 log_startup->info("Main loop: completed frame {}", main_loop_frame);
             }
             if (main_loop_frame == 12) {
-                log_startup_builds();
+                log_build_statistics("Startup builds");
             }
         }
 
@@ -2601,11 +2601,12 @@ public:
     }
 
     // Times are summed over all threads; prewarm_all is wall time.
-    void log_startup_builds()
+    void log_build_statistics(const char* label)
     {
         const erhe::graphics::Build_statistics statistics = m_graphics_device->get_build_statistics();
         log_startup->info(
-            "Startup builds: SPIR-V compiles {} ({:.1f} ms), SPIR-V cache hits {} ({:.1f} ms), shader objects {} ({:.1f} ms), render pipelines {} ({:.1f} ms), prewarm_all {:.1f} ms",
+            "{}: SPIR-V compiles {} ({:.1f} ms), SPIR-V cache hits {} ({:.1f} ms), shader objects {} ({:.1f} ms), render pipelines {} ({:.1f} ms), prewarm_all {:.1f} ms",
+            label,
             statistics.spirv_compile  .count, statistics.spirv_compile  .get_ms(),
             statistics.spirv_cache_hit.count, statistics.spirv_cache_hit.get_ms(),
             statistics.shader_object  .count, statistics.shader_object  .get_ms(),
@@ -6247,6 +6248,8 @@ public:
         // The last kicked frame is joined here, so its result (a device
         // error) is accounted and no render phase runs past the loop.
         join_outstanding_frame();
+        // A scene a startup script loads builds after frame 12 (scripts/shader_start_bench.py --scene).
+        log_build_statistics("Session builds");
         // Settings are autosaved from edit sites (touch()); this final flush
         // compares and writes regardless of the dirty marks, catching an edit
         // still deferred by a held mouse button and any change site that

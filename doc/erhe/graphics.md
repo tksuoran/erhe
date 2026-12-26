@@ -939,7 +939,8 @@ The SPIR-V counters are filled on every backend that compiles with glslang.
 `shader_object` and `render_pipeline` are filled by Vulkan and Metal 4 and
 stay 0 on the others. The editor logs the statistics at main-loop frame 12,
 with the wall time of `prewarm_all()`, as `Startup builds: ...`
-(`log_startup`).
+(`log_startup`), and again in the same form as `Session builds: ...` when the
+main loop ends, which covers a scene a startup script loads after frame 12.
 
 ## Shader errors
 

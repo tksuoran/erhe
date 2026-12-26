@@ -82,7 +82,11 @@ reviews them later.
 - D3.1 `make_generic_key(key, vertex_format)` returns the generic key:
   the bool axis `GENERIC` set, every compile-time axis as in `key`, every
   run-time axis 0, `blending_mode` kept when `MATERIAL_BLENDING_MODE` is
-  compile-time and cleared otherwise, and each varying axis whose
+  compile-time and otherwise reduced to its alpha-tested class
+  (`alpha_test` / `screen_door` against the rest) on keys whose pass
+  derives an `*_ALPHA_TEST` gate (ID render, PVS, depth-only) or the
+  overdraw `early_fragment_tests` choice, and cleared on every other key,
+  and each varying axis whose
   condition in `derive()` reads a run-time axis set by
   `apply_shader_debug_varyings()`'s rule: on where the vertex format has
   the attribute.
