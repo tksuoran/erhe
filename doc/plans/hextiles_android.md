@@ -504,7 +504,8 @@ and 2. Lanes K, P and T do not share files and can run two at a time in worktree
 follows K and D2; U follows T and D1.
 
 A unit that is done leaves its table. Done: P1, P2, P3 (`doc/android.md` "The application",
-"Hextiles package"), K1 (`doc/erhe/vulkan_backend.md` "Version and requirements").
+"Hextiles package"), K1 and K2
+(`doc/erhe/vulkan_backend.md` "Version and requirements", "Texture heap").
 
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
 them out of the build would need `Map_editor` split first, since `Host_window` takes the
@@ -523,12 +524,11 @@ Lane K: Vulkan at the floor
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| K2 | `vulkan_sampler_array` heap and its selection | `vulkan_texture_heap.cpp`, `shader_stages_create_info.cpp`, `erhe_texture.glsl`, `vulkan_bind_group_layout.cpp` | the heap cases of `erhe_graphics_gpu_tests` on both paths; `verify --only-tileset` with the path forced | K1 |
 | K3 | `synchronization2` lowering | `vulkan_command_buffer.cpp`, `vulkan_helpers.cpp`, `vulkan_render_pass.cpp`, `vulkan_device.cpp:1647,2340` | `erhe_graphics_gpu_tests` with it disabled and synchronization validation on | K1 |
 | K4 | Descriptor sets without push descriptors | `vulkan_render_command_encoder.cpp:634-691`, `vulkan_bind_group_layout.cpp` | `erhe_renderer_gpu_tests` and `verify --only-zoom` with push descriptors disabled | K1 |
 | K5 | ImGui clips by scissor without clip distance, also on a rotated surface | `imgui_renderer.cpp:1404-1740` | a headless screenshot of a scrolled table and a partly hidden window equals the one with clip distance | K1 |
 | K6 | `readonly` storage blocks in vertex shaders where the feature is off | `text_renderer.cpp`, `imgui_renderer.cpp`, `shader_resource.cpp:826-851` | validation is clean with the feature disabled | K1 |
-| K7 | The floor gate: `floor` on KosmicKrisp and on lavapipe in CI; the index buffer sized by the view | `scripts/hextiles_verify.py`, `.github/workflows/build.yml:371-500`, `tile_renderer.cpp:49-54` | `verify --only-zoom --only-tileset --only-game` under `floor`, validation clean; then on the tablet: the menu, a game against a bot, a screenshot pulled by P3 | K2 - K6, P3 |
+| K7 | The floor gate: `floor` on KosmicKrisp and on lavapipe in CI; the index buffer sized by the view; the tablet profile with `minUniformBufferOffsetAlignment` 64, which KosmicKrisp needs (`doc/reference/tb328xu_vulkan.md`) | `scripts/hextiles_verify.py`, `.github/workflows/build.yml:371-500`, `tile_renderer.cpp:49-54` | `verify --only-zoom --only-tileset --only-game` under `floor`, validation clean; then on the tablet: the menu, a game against a bot, a screenshot pulled by P3 | K2 - K6, P3 |
 
 Lane T: touch input (independent of D1)
 
