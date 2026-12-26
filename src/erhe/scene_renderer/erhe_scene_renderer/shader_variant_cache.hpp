@@ -4,6 +4,7 @@
 #include "erhe_scene_renderer/shader_variant_queue.hpp"
 #include "erhe_scene_renderer/shader_variant_resolution.hpp"
 #include "erhe_graphics/render_pipeline.hpp"
+#include "erhe_graphics/shader_dependency.hpp"
 #include "erhe_primitive/enums.hpp"
 
 #include <array>
@@ -136,6 +137,8 @@ private:
 
     const std::vector<std::filesystem::path>* paths{nullptr}; // the key of the cache's watch map
     uint64_t                                  watch_id{0};    // 0: not registered (or the monitor is not running)
+    bool                                      registered{false}; // register_watch() is done
+    std::vector<erhe::graphics::Shader_dependency> unregistered_reads; // of builds that attached before it
     std::vector<Shader_variant_generic*>      generics;       // every entry of these is stale on a change
     std::vector<Shader_variant*>              variants;       // entries whose generic is not in generics
 };
@@ -317,7 +320,8 @@ private:
     {
     public:
         std::unique_ptr<erhe::graphics::Reloadable_shader_stages> stages; // null: failed
-        std::vector<std::filesystem::path>                        dependency_paths;
+        std::vector<erhe::graphics::Shader_dependency>            dependencies;
+        std::vector<std::filesystem::path>                        dependency_paths; // of dependencies, sorted: the watch key
     };
 
     [[nodiscard]] auto get_overdraw_weight(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) -> uint32_t;
@@ -347,12 +351,14 @@ private:
     void mark_stale_locked     (Shader_variant& variant);
     // Returns the watch of paths and whether this call inserted it; the caller then registers it.
     [[nodiscard]] auto get_watch_locked(const std::vector<std::filesystem::path>& paths) -> std::pair<Shader_variant_watch*, bool>;
-    // Adds generic to the watch of paths; returns that watch when it is new, for the caller to register.
-    [[nodiscard]] auto add_generic_watch_locked(Shader_variant_generic& generic, const std::vector<std::filesystem::path>& paths) -> Shader_variant_watch*;
+    // Adds generic to the watch of paths; returns what get_watch_locked() does.
+    [[nodiscard]] auto add_generic_watch_locked(Shader_variant_generic& generic, const std::vector<std::filesystem::path>& paths) -> std::pair<Shader_variant_watch*, bool>;
     void store_generic_stages_locked(Shader_variant_generic& generic, std::unique_ptr<erhe::graphics::Reloadable_shader_stages> stages);
 
     // Outside m_mutex
-    void register_watch    (Shader_variant_watch& watch);
+    void register_watch    (Shader_variant_watch& watch, std::span<const erhe::graphics::Shader_dependency> dependencies);
+    // For a build that attached to a watch another build inserted.
+    void note_watch_reads  (Shader_variant_watch& watch, std::span<const erhe::graphics::Shader_dependency> dependencies);
     void on_sources_changed(Shader_variant_watch& watch); // a Shader_monitor watch callback (update_once_per_frame())
     void rebuild_failed_generics(); // frame_boundary()
 

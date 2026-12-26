@@ -8,6 +8,14 @@
 
 namespace erhe::graphics {
 
+// The text of a source file and the write time it was read at.
+class Shader_source
+{
+public:
+    std::string                     text;
+    std::filesystem::file_time_type write_time;
+};
+
 // Text of shader source files, by path. One variant of a shader program is
 // built from a few dozen source files, and every variant and every stage
 // reads the same ones again, so Glsl_file_loader reads through this cache.
@@ -25,18 +33,11 @@ public:
 
     // The cached text for the path, reading the file on a miss. nullopt
     // when the path is not an existing, non-empty regular file.
-    [[nodiscard]] auto find_or_read(const std::filesystem::path& path) -> std::optional<std::string>;
+    [[nodiscard]] auto find_or_read(const std::filesystem::path& path) -> std::optional<Shader_source>;
 
 private:
-    class Entry
-    {
-    public:
-        std::string                     text;
-        std::filesystem::file_time_type write_time;
-    };
-
-    std::mutex                             m_mutex;
-    std::map<std::filesystem::path, Entry> m_sources;
+    std::mutex                                     m_mutex;
+    std::map<std::filesystem::path, Shader_source> m_sources;
 };
 
 } // namespace erhe::graphics

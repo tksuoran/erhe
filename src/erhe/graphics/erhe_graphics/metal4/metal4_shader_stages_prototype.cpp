@@ -564,12 +564,12 @@ auto Shader_stages_prototype_impl::get_final_source(
     std::optional<unsigned int> gl_name
 ) -> std::string
 {
-    return m_create_info.final_source(m_device, shader, &m_paths, gl_name);
+    return m_create_info.final_source(m_device, shader, &m_dependencies, gl_name);
 }
 
-auto Shader_stages_prototype_impl::get_dependency_paths() -> std::vector<std::filesystem::path>&
+auto Shader_stages_prototype_impl::get_dependencies() -> std::vector<Shader_dependency>&
 {
-    return m_paths;
+    return m_dependencies;
 }
 
 auto Shader_stages_prototype_impl::get_vertex_function() const -> MTL4::LibraryFunctionDescriptor*

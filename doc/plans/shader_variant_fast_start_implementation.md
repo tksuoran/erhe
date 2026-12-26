@@ -66,15 +66,6 @@ step 19.
     for the script; a group that fails on the editor's side goes back to
     the step that owns the behavior.
 
-13a. **Watch times from the build's read.** `Shader_monitor::get_file()`
-    records a file's write time when a watch is registered, not when the
-    build read the file, so a save between the read and the registration
-    is missed until the next save; background builds register at publish,
-    which widens the window. The build passes the write times it read
-    (`Shader_source_cache`) to the monitor with its dependency paths.
-    Verify: a `Shader_monitor_watch` case that saves between the build and
-    the registration; `Shader_variant_paths.*`. Model: sonnet.
-
 ### Part C: run-time axes
 
 One step per conversion group, in the order step 3 recorded (largest key

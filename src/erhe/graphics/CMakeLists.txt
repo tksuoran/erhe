@@ -106,6 +106,7 @@ erhe_target_sources_grouped(
     erhe_graphics/scoped_gpu_zone.hpp
     erhe_graphics/scoped_transient_object_pool.hpp
     erhe_graphics/scoped_worker_context.hpp
+    erhe_graphics/shader_dependency.hpp
     erhe_graphics/shader_monitor.hpp
     erhe_graphics/shader_resource.cpp
     erhe_graphics/shader_resource.hpp

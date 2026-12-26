@@ -1239,9 +1239,12 @@ A specialized variant built in the background is rebuilt, not reloaded:
   address is part of the key of the `Render_pipeline` variants made from
   it, so the address stays unused. The rebuild makes a new object.
 
-`Shader_monitor` takes a file's change time when the file is first watched,
-so an edit made after a build read a file and before the file's first
-registration is not detected; the next edit is.
+A change is measured from the write time each build read a file at
+(`doc/erhe/graphics.md` "Shader monitor baselines"), so a save during or after
+a build is detected however late the build is registered. A build that uses a
+watch another build registered gives the monitor its reads with `note_reads()`;
+while that watch is still being registered it holds them
+(`Shader_variant_watch`), and the registering thread notes them.
 
 Runtime material edits do not need a per-edit invalidation hook.
 `bucket_primitives()` re-derives the `Shader_key` from the live

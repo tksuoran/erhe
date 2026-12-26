@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_graphics/shader_dependency.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 
 #include <filesystem>
@@ -30,7 +31,7 @@ public:
     void dump_reflection() const;
 
     [[nodiscard]] auto get_final_source(const Shader_stage& shader, std::optional<unsigned int> gl_name) -> std::string;
-    auto get_dependency_paths() -> std::vector<std::filesystem::path>&;
+    auto get_dependencies() -> std::vector<Shader_dependency>&;
 
 private:
     friend class Shader_stages_impl;
@@ -38,7 +39,7 @@ private:
 
     Device&                            m_device;
     Shader_stages_create_info          m_create_info;
-    std::vector<std::filesystem::path> m_paths;
+    std::vector<Shader_dependency>     m_dependencies;
     bool                               m_is_valid{true};
 };
 

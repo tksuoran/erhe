@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_graphics/shader_dependency.hpp"
 #include "erhe_graphics/shader_resource.hpp"
 #include "erhe_graphics/enums.hpp"
 #include "erhe_hash/content_hash.hpp"
@@ -91,7 +92,7 @@ public:
     [[nodiscard]] auto final_source(
         Device&                             graphics_device,
         const Shader_stage&                 shader,
-        std::vector<std::filesystem::path>* paths,
+        std::vector<Shader_dependency>* dependencies,
         std::optional<unsigned int>         gl_name = {},
         const std::string*                  struct_and_block_source = nullptr
     ) const -> std::string;
@@ -192,9 +193,9 @@ public:
     [[nodiscard]] auto create_info     () const -> const Shader_stages_create_info&;
     [[nodiscard]] auto is_valid        () const -> bool;
     [[nodiscard]] auto get_final_source(const Shader_stage& shader, std::optional<unsigned int> gl_name) const -> std::string;
-    // Every source file the stages were built from: the stage files and
-    // what they include, as found while the final sources were assembled.
-    [[nodiscard]] auto get_dependency_paths() const -> const std::vector<std::filesystem::path>&;
+    // Every source file the stages were built from (the stage files and what
+    // they include), once each, with the write time of the build's first read.
+    [[nodiscard]] auto get_dependencies() const -> const std::vector<Shader_dependency>&;
     [[nodiscard]] auto get_impl        () -> Shader_stages_prototype_impl&;
     [[nodiscard]] auto get_impl        () const -> const Shader_stages_prototype_impl&;
 
@@ -222,6 +223,8 @@ public:
     [[nodiscard]] auto name                 () const -> const std::string&;
     // Shader_stages_create_info::get_variant_defines() of the create info the stages were built from.
     [[nodiscard]] auto get_variant_defines  () const -> const std::vector<std::pair<std::string, std::string>>&;
+    // Shader_stages_prototype::get_dependencies() of the last build, failed ones included.
+    [[nodiscard]] auto get_dependencies     () const -> const std::vector<Shader_dependency>&;
     [[nodiscard]] auto is_valid             () const -> bool;
     // Moves with each reload(): part of a pipeline's cache key, so a pipeline of the replaced modules is not used again.
     [[nodiscard]] auto get_reload_serial    () const -> uint64_t;
@@ -232,6 +235,7 @@ public:
 private:
     std::unique_ptr<Shader_stages_impl>                      m_impl;
     mutable std::vector<std::pair<std::string, std::string>> m_defines; // replaced with the impl's modules by reload()
+    mutable std::vector<Shader_dependency>                   m_dependencies; // as m_defines
     mutable uint64_t                                         m_reload_serial{0};
 };
 

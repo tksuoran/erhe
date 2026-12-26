@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_graphics/shader_dependency.hpp"
+
 #include "glslang/Public/ShaderLang.h"
 
 #include <filesystem>
@@ -25,7 +27,7 @@ public:
         std::vector<std::filesystem::path>  extra_include_paths,
         std::string                         preamble,
         std::string                         preamble_include_name,
-        std::vector<std::filesystem::path>* dependencies_out
+        std::vector<Shader_dependency>*     dependencies_out
     );
     ~Glsl_includer() override;
 
@@ -48,7 +50,7 @@ private:
     std::vector<std::filesystem::path>   m_extra_include_paths;
     std::string                          m_preamble;
     std::string                          m_preamble_include_name;
-    std::vector<std::filesystem::path>*  m_dependencies_out{nullptr};
+    std::vector<Shader_dependency>*      m_dependencies_out{nullptr};
     std::set<std::filesystem::path>      m_active_paths;
     std::vector<std::filesystem::path>   m_included;
 };

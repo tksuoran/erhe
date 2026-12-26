@@ -99,7 +99,7 @@ Metal backend with `ERHE_WINDOW_LIBRARY=none` (see `Notes`).
 - `Render_command_encoder` -- Records draw commands: set pipeline, bind buffers, bind sampled images via `set_sampled_image()`, draw primitives (including multi-draw indirect).
 - `Gpu_timer` -- GPU wall-clock timer; `last_result()` returns the latest completed measurement in nanoseconds, one or two frames after it was recorded; `last_result_with_frame_id()` returns it with the device frame id of the command buffer that recorded it (`Gpu_timer_result`, frame id 0 before the first result), so a reader keyed by frame can tell a pass that did not run in that frame (its result stays the older one). `all_gpu_timers()` lists every live timer (the Performance window plots them); `for_each_gpu_timer(callback)` walks them under the registry lock, allocation-free, so no timer is destroyed during the walk (the callback must not create or destroy timers). Constructed with a `Render_pass`, it times that pass from `Render_pass::start_render_pass` to `end_render_pass`. Constructed with a `Device`, it times an explicit range of one `Command_buffer` that the caller brackets with `begin()` / `end()` or the RAII `Scoped_gpu_timer` -- the form used around compute dispatches. The timestamps are taken after all previously recorded work completes, so consecutive ranges partition the wall time: a range whose work overlaps its predecessor's and finishes first reads close to 0, and the sum of consecutive ranges is exact. Timers nest: explicit ranges may enclose each other and timed render passes, and one pass may carry several timers (OpenGL records a `GL_TIMESTAMP` query pair per range). Vulkan, OpenGL and Metal measure (Metal at encoder boundaries, `doc/erhe/metal_backend.md` "GPU timers"); the null backend reads 0.
 - `Ring_buffer` -- Circular GPU buffer for streaming per-frame data with fence-based synchronization.
-- `Shader_monitor` -- Watches shader source files and hot-reloads programs when files change. `add_watch(dependency_paths, callback)` registers a change watch without a program: `update_once_per_frame()` calls the callback once when any of the files changed, after it has rebuilt the changed programs; `remove_watch()` takes the returned id. While the monitor is not running (disabled, or Android) nothing is registered. A default-constructed monitor has no device and takes watches only.
+- `Shader_monitor` -- Watches shader source files and hot-reloads programs when files change. `add(create_info, program)` watches `program->get_dependencies()`; a program whose build failed has its stage files and their includes watched too. `add_watch(dependencies, callback)` registers a change watch without a program: `update_once_per_frame()` calls the callback once when any of the files changed, after it has rebuilt the changed programs; `remove_watch()` takes the returned id, and `note_reads(dependencies)` adds the reads of a later build of watched files ("Shader monitor baselines"). While the monitor is not running (disabled, or Android) nothing is registered. A default-constructed monitor has no device and takes watches only.
 - `Shader_source_cache` -- Text of shader source files by path, owned by the `Device` (`get_shader_source_cache()`). `Glsl_file_loader` reads every source and include through it, `preload(directory)` fills it for a whole shader directory before the first program is built (`Program_interface` does this for its `shader_paths`), and an entry is used only while the file keeps the write time it was read at, so an edited file is read again whether or not `Shader_monitor` watches it yet.
 - `Fragment_outputs` -- Describes fragment shader output declarations.
 - `Surface` / `Swapchain` -- Window surface and swapchain management.
@@ -778,6 +778,25 @@ without includes is emitted unchanged. An `#include <...>` line is never
 expanded by the loader: it is left to the compiler's preprocessor, so it
 may only sit in a group the preprocessor skips (as the C-only includes of
 `PNanoVDB.h` do). The loader expands includes without evaluating `#if`.
+
+## Shader monitor baselines
+
+A change is a file whose write time differs from the baseline the
+`Shader_monitor` holds for it. The baseline is the write time a build read the
+file at, not the time at registration, so a save between the two is reported.
+Every build records it in its `Shader_dependency` list
+(`Shader_stages::get_dependencies()`), taken before each read; a file read
+more than once in a build keeps the first read's time.
+
+Builds of one file register in any order. The first registration sets the
+baseline to its read time. A later one (`add()`, `add_watch()`,
+`note_reads()`) whose read time differs from the file's current write time is
+out of date and replaces the baseline, so the file is reported as changed to
+everything it is watched for, up to date users included. A later one that is up
+to date keeps the baseline, so a change not yet handled stays detected. The
+times are compared for equality alone: a save may move a write time backwards
+(a restored file). When `update_once_per_frame()` handles a change, the new
+baseline is the write time from before the rebuilds.
 
 ## SPIR-V debug info
 

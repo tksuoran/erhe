@@ -88,15 +88,20 @@ void Shader_monitor::add(Shader_stages_create_info create_info, erhe::graphics::
     if (!is_running()) {
         return;
     }
+    for (const Shader_dependency& dependency : shader_stages->get_dependencies()) {
+        add(dependency, create_info, shader_stages);
+    }
+    if (shader_stages->is_valid()) {
+        return;
+    }
+    // A failed build stops before it has read every stage: the other stage files are watched too.
     for (const auto& shader : create_info.shaders) {
         for (const std::filesystem::path& path : shader.paths) {
             if (erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor::add", path)) {
                 Glsl_file_loader loader{*m_device};
                 static_cast<void>(loader.read_shader_source_file(path, create_info.extra_include_paths));
-                for (const std::filesystem::path& included_path : loader.get_file_paths()) {
-                    if (erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor::add", included_path)) {
-                        add(included_path, create_info, shader_stages);
-                    }
+                for (const Shader_dependency& dependency : loader.get_dependencies()) {
+                    add(dependency, create_info, shader_stages);
                 }
             }
         }
@@ -107,22 +112,6 @@ void Shader_monitor::add(Shader_stages_create_info create_info, erhe::graphics::
 void Shader_monitor::add(Reloadable_shader_stages& reloadable_shader_stages)
 {
     add(reloadable_shader_stages.create_info, &reloadable_shader_stages.shader_stages);
-}
-
-void Shader_monitor::add(Reloadable_shader_stages& reloadable_shader_stages, const std::vector<std::filesystem::path>& dependency_paths)
-{
-#if defined(ERHE_OS_ANDROID)
-    // Disabled on Android - see Shader_monitor::begin().
-    static_cast<void>(reloadable_shader_stages);
-    static_cast<void>(dependency_paths);
-#else
-    if (!is_running()) {
-        return;
-    }
-    for (const std::filesystem::path& path : dependency_paths) {
-        add(path, reloadable_shader_stages.create_info, &reloadable_shader_stages.shader_stages);
-    }
-#endif
 }
 
 void Shader_monitor::remove(Reloadable_shader_stages& reloadable_shader_stages)
@@ -157,39 +146,35 @@ void Shader_monitor::remove(Shader_stages* shader_stages)
 }
 
 void Shader_monitor::add(
-    const std::filesystem::path&     path,
+    const Shader_dependency&         dependency,
     const Shader_stages_create_info& create_info,
     Shader_stages*                   shader_stages
 )
 {
     ERHE_VERIFY(shader_stages != nullptr);
-    if (!erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor::add", path)) {
-        return;
-    }
-
-    ERHE_VERIFY(m_device != nullptr);
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
 
-    get_file(path).reload_entries.emplace(create_info, shader_stages);
+    get_file(dependency).reload_entries.emplace(create_info, shader_stages);
 }
 
-auto Shader_monitor::get_file(const std::filesystem::path& path) -> File&
+auto Shader_monitor::get_file(const Shader_dependency& dependency) -> File&
 {
-    File& f = m_files[path];
-    // A later registration keeps the time: a change not yet handled stays detected.
+    File& f = m_files[dependency.path];
     if (f.path.empty()) {
-        std::error_code error_code;
-        f.path      = path;
-        f.last_time = std::filesystem::last_write_time(path, error_code);
+        f.path      = dependency.path;
+        f.last_time = dependency.write_time;
+    } else if (dependency.write_time != get_shader_file_write_time(dependency.path)) {
+        f.last_time = dependency.write_time; // this read is out of date: differs from disk, so the poll reports it
     }
+    // A read that is up to date keeps the baseline: a change not yet handled stays detected.
     return f;
 }
 
-auto Shader_monitor::add_watch(const std::span<const std::filesystem::path> dependency_paths, std::function<void()> callback) -> uint64_t
+auto Shader_monitor::add_watch(const std::span<const Shader_dependency> dependencies, std::function<void()> callback) -> uint64_t
 {
 #if defined(ERHE_OS_ANDROID)
     // Disabled on Android - see Shader_monitor::begin().
-    static_cast<void>(dependency_paths);
+    static_cast<void>(dependencies);
     static_cast<void>(callback);
     return 0;
 #else
@@ -199,13 +184,22 @@ auto Shader_monitor::add_watch(const std::span<const std::filesystem::path> depe
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
     const uint64_t watch_id = m_next_watch_id++;
     m_watches.emplace(watch_id, std::move(callback));
-    for (const std::filesystem::path& path : dependency_paths) {
-        if (erhe::file::check_is_existing_non_empty_regular_file("Shader_monitor::add_watch", path)) {
-            get_file(path).watch_ids.push_back(watch_id);
-        }
+    for (const Shader_dependency& dependency : dependencies) {
+        get_file(dependency).watch_ids.push_back(watch_id);
     }
     return watch_id;
 #endif
+}
+
+void Shader_monitor::note_reads(const std::span<const Shader_dependency> dependencies)
+{
+    if (!is_running()) {
+        return;
+    }
+    const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
+    for (const Shader_dependency& dependency : dependencies) {
+        static_cast<void>(get_file(dependency));
+    }
 }
 
 void Shader_monitor::remove_watch(const uint64_t watch_id)
@@ -259,6 +253,9 @@ void Shader_monitor::update_once_per_frame()
 
     bool any_reloaded = false;
     for (auto* f : m_reload_list) {
+        // Taken before the rebuilds read the file: a save during them is detected.
+        std::error_code error_code;
+        const auto last_time = std::filesystem::last_write_time(f->path, error_code);
         for (auto& entry : f->reload_entries) {
             Shader_stages_prototype prototype = build_shader_stages(*m_device, entry.create_info);
             if (prototype.is_valid()) {
@@ -271,8 +268,6 @@ void Shader_monitor::update_once_per_frame()
             }
         }
         changed_watch_ids.insert(changed_watch_ids.end(), f->watch_ids.begin(), f->watch_ids.end());
-        std::error_code error_code;
-        const auto last_time = std::filesystem::last_write_time(f->path, error_code);
         if (!error_code) {
             f->last_time = last_time;
         }

@@ -12,6 +12,7 @@
 #include "erhe_verify/verify.hpp"
 
 #include <algorithm>
+#include <tuple>
 
 namespace erhe::scene_renderer {
 
@@ -356,7 +357,7 @@ auto Shader_variant_cache::resolve_specialized(
     // Registered for hot reload: the entry and its stages live as long as the cache.
     if (stored) {
         ERHE_PROFILE_SCOPE("Shader_monitor::add");
-        m_graphics_device.get_shader_monitor().add(*stages, built.dependency_paths);
+        m_graphics_device.get_shader_monitor().add(*stages);
     }
     return resolution;
 }
@@ -383,7 +384,8 @@ auto Shader_variant_cache::ensure_generic(
     Built_stages built = build_stages(generic_key, vertex_format);
 
     erhe::graphics::Reloadable_shader_stages* monitor_stages = nullptr;
-    Shader_variant_watch*                     new_watch      = nullptr;
+    Shader_variant_watch*                     read_watch     = nullptr; // of the paths this build read
+    bool                                      new_watch      = false;
     bool                                      failed_here    = false;
     Shader_variant_generic*                   generic        = nullptr;
     {
@@ -395,7 +397,7 @@ auto Shader_variant_cache::ensure_generic(
             failed_here    = (monitor_stages == nullptr);
             store_generic_stages_locked(*it->second, std::move(built.stages));
             // Covers the builds of its entries from their start, before they know their own paths.
-            new_watch = add_generic_watch_locked(*it->second, built.dependency_paths);
+            std::tie(read_watch, new_watch) = add_generic_watch_locked(*it->second, built.dependency_paths);
         }
         generic = it->second.get();
     }
@@ -405,10 +407,12 @@ auto Shader_variant_cache::ensure_generic(
     }
     if (monitor_stages != nullptr) {
         ERHE_PROFILE_SCOPE("Shader_monitor::add");
-        m_graphics_device.get_shader_monitor().add(*monitor_stages, built.dependency_paths);
+        m_graphics_device.get_shader_monitor().add(*monitor_stages);
     }
-    if (new_watch != nullptr) {
-        register_watch(*new_watch);
+    if (new_watch) {
+        register_watch(*read_watch, built.dependencies);
+    } else if (read_watch != nullptr) {
+        note_watch_reads(*read_watch, built.dependencies);
     }
     return generic;
 }
@@ -452,16 +456,16 @@ void Shader_variant_cache::store_generic_stages_locked(
 auto Shader_variant_cache::add_generic_watch_locked(
     Shader_variant_generic&                   generic,
     const std::vector<std::filesystem::path>& paths
-) -> Shader_variant_watch*
+) -> std::pair<Shader_variant_watch*, bool>
 {
     if (paths.empty()) {
-        return nullptr;
+        return {nullptr, false};
     }
     const auto [watch, created] = get_watch_locked(paths);
     if (std::find(watch->generics.begin(), watch->generics.end(), &generic) == watch->generics.end()) {
         watch->generics.push_back(&generic);
     }
-    return created ? watch : nullptr;
+    return {watch, created};
 }
 
 void Shader_variant_cache::set_state_locked(Shader_variant& variant, const Shader_variant_state state)
@@ -742,16 +746,36 @@ auto Shader_variant_cache::get_watch_locked(const std::vector<std::filesystem::p
     return {&it->second, inserted};
 }
 
-void Shader_variant_cache::register_watch(Shader_variant_watch& watch)
+void Shader_variant_cache::register_watch(Shader_variant_watch& watch, const std::span<const erhe::graphics::Shader_dependency> dependencies)
 {
     // The key a watch is found by is never modified, so it is read here without the lock.
     Shader_variant_watch* const watch_pointer = &watch;
-    const uint64_t watch_id = m_graphics_device.get_shader_monitor().add_watch(
-        *watch.paths,
+    erhe::graphics::Shader_monitor& monitor = m_graphics_device.get_shader_monitor();
+    const uint64_t watch_id = monitor.add_watch(
+        dependencies,
         [this, watch_pointer]() { on_sources_changed(*watch_pointer); }
     );
-    const std::lock_guard<std::mutex> lock{m_mutex};
-    watch.watch_id = watch_id;
+    std::vector<erhe::graphics::Shader_dependency> unregistered_reads;
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        watch.watch_id   = watch_id;
+        watch.registered = true;
+        std::swap(unregistered_reads, watch.unregistered_reads);
+    }
+    monitor.note_reads(unregistered_reads);
+}
+
+void Shader_variant_cache::note_watch_reads(Shader_variant_watch& watch, const std::span<const erhe::graphics::Shader_dependency> dependencies)
+{
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        if (!watch.registered) {
+            // A change noted now would miss this watch: register_watch() notes these.
+            watch.unregistered_reads.insert(watch.unregistered_reads.end(), dependencies.begin(), dependencies.end());
+            return;
+        }
+    }
+    m_graphics_device.get_shader_monitor().note_reads(dependencies);
 }
 
 void Shader_variant_cache::on_sources_changed(Shader_variant_watch& watch)
@@ -786,11 +810,12 @@ void Shader_variant_cache::rebuild_failed_generics()
         log_startup->info("Shader_variant_cache: sources changed, building failed generic variant again");
         Built_stages built = build_stages(generic->key, generic->vertex_format);
         erhe::graphics::Reloadable_shader_stages* const stages    = built.stages.get();
-        Shader_variant_watch*                           new_watch = nullptr;
+        Shader_variant_watch*                           read_watch = nullptr;
+        bool                                            new_watch  = false;
         {
             const std::lock_guard<std::mutex> lock{m_mutex};
             generic->rebuild = false;
-            new_watch = add_generic_watch_locked(*generic, built.dependency_paths);
+            std::tie(read_watch, new_watch) = add_generic_watch_locked(*generic, built.dependency_paths);
             store_generic_stages_locked(*generic, std::move(built.stages));
             if ((stages != nullptr) && (m_path != Shader_variant_path::specialized_only)) {
                 // Their holders drew the error shader.
@@ -805,10 +830,12 @@ void Shader_variant_cache::rebuild_failed_generics()
             log_startup->error("Shader_variant_cache: generic variant failed to build; its draws use the error shader:\n{}", generic->key.describe());
         } else {
             ERHE_PROFILE_SCOPE("Shader_monitor::add");
-            m_graphics_device.get_shader_monitor().add(*stages, built.dependency_paths);
+            m_graphics_device.get_shader_monitor().add(*stages);
         }
-        if (new_watch != nullptr) {
-            register_watch(*new_watch);
+        if (new_watch) {
+            register_watch(*read_watch, built.dependencies);
+        } else if (read_watch != nullptr) {
+            note_watch_reads(*read_watch, built.dependencies);
         }
     }
     m_generic_rebuild_scratch.clear();

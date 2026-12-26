@@ -27,7 +27,7 @@ Glsl_includer::Glsl_includer(
     std::vector<std::filesystem::path>  extra_include_paths,
     std::string                         preamble,
     std::string                         preamble_include_name,
-    std::vector<std::filesystem::path>* dependencies_out
+    std::vector<Shader_dependency>*     dependencies_out
 )
     : m_primary_dir          {std::move(primary_dir)}
     , m_extra_include_paths  {std::move(extra_include_paths)}
@@ -103,6 +103,7 @@ auto Glsl_includer::resolve(const char* header_name) -> IncludeResult*
         return nullptr;
     }
 
+    const std::filesystem::file_time_type write_time = get_shader_file_write_time(resolved); // before the read
     auto source = erhe::file::read("Glsl_includer::resolve", resolved);
     if (!source.has_value()) {
         log_glsl->warn("Failed to read included file {}", resolved.string());
@@ -113,10 +114,7 @@ auto Glsl_includer::resolve(const char* header_name) -> IncludeResult*
     m_active_paths.insert(resolved);
     add_included(resolved);
     if (m_dependencies_out != nullptr) {
-        const auto i = std::find(m_dependencies_out->begin(), m_dependencies_out->end(), resolved);
-        if (i == m_dependencies_out->end()) {
-            m_dependencies_out->push_back(resolved);
-        }
+        add_shader_dependency(*m_dependencies_out, Shader_dependency{.path = resolved, .write_time = write_time});
     }
 
     // Log the include, indented by active depth.

@@ -568,6 +568,7 @@ auto Glslang_shader_stages::compile_shader(Device& device, const Shader_stage& s
     std::string main_source;
     std::filesystem::path main_path;
     std::filesystem::path primary_dir;
+    std::filesystem::file_time_type main_write_time{};
     if (!shader.paths.empty()) {
         main_path = shader.paths.front();
         // Resolve against create_info.extra_include_paths when the path
@@ -586,6 +587,7 @@ auto Glslang_shader_stages::compile_shader(Device& device, const Shader_stage& s
             }
         }
         primary_dir = main_path.parent_path();
+        main_write_time  = get_shader_file_write_time(main_path); // before the read
         auto file_source = erhe::file::read("Glslang_shader_stages::compile_shader", main_path);
         if (file_source.has_value()) {
             main_source = std::move(file_source.value());
@@ -600,11 +602,10 @@ auto Glslang_shader_stages::compile_shader(Device& device, const Shader_stage& s
 
     // Track the top-level file as a monitor dependency.
     if (!main_path.empty()) {
-        std::vector<std::filesystem::path>& deps = m_shader_stages_prototype.get_dependency_paths();
-        const auto i = std::find(deps.begin(), deps.end(), main_path);
-        if (i == deps.end()) {
-            deps.push_back(main_path);
-        }
+        add_shader_dependency(
+            m_shader_stages_prototype.get_dependencies(),
+            Shader_dependency{.path = main_path, .write_time = main_write_time}
+        );
     }
 
     std::string main_with_preamble;
@@ -646,7 +647,7 @@ auto Glslang_shader_stages::compile_shader(Device& device, const Shader_stage& s
         create_info.extra_include_paths,
         std::move(preamble_body),
         c_preamble_include_name,
-        &m_shader_stages_prototype.get_dependency_paths()
+        &m_shader_stages_prototype.get_dependencies()
     };
 
     const ::TBuiltInResource glslang_built_in_resources = get_built_in_resources(device);

@@ -33,12 +33,9 @@ public:
 
     // Public API
     void set_enabled(bool enabled);
+    // Watches program->get_dependencies() against the write times its build read them at.
     void add(Shader_stages_create_info create_info, Shader_stages* program);
     void add(Reloadable_shader_stages& reloadable_shader_stages);
-    // For a caller that already knows the source files the stages were
-    // built from (Shader_stages_prototype::get_dependency_paths): watches
-    // those, without reading the sources again to find the includes.
-    void add(Reloadable_shader_stages& reloadable_shader_stages, const std::vector<std::filesystem::path>& dependency_paths);
 
     // Drop every reload entry that points at this shader_stages.
     // Use before destroying a Reloadable_shader_stages whose lifetime is
@@ -51,7 +48,11 @@ public:
     // update_once_per_frame() calls callback once when one of the files has
     // changed, and rebuilds nothing for it. Returns the id for remove_watch(),
     // 0 while the monitor is not running (nothing is registered).
-    [[nodiscard]] auto add_watch(std::span<const std::filesystem::path> dependency_paths, std::function<void()> callback) -> uint64_t;
+    [[nodiscard]] auto add_watch(std::span<const Shader_dependency> dependencies, std::function<void()> callback) -> uint64_t;
+
+    // The reads of one more build of files that may be watched already: a file
+    // written since its read is reported as changed to all it is watched for.
+    void note_reads(std::span<const Shader_dependency> dependencies);
 
     // Call on the thread that calls update_once_per_frame().
     void remove_watch(uint64_t watch_id);
@@ -76,7 +77,7 @@ private:
     void poll_thread();
 
     void add(
-        const std::filesystem::path&     path,
+        const Shader_dependency&         dependency,
         const Shader_stages_create_info& create_info,
         Shader_stages*                   program
     );
@@ -112,8 +113,9 @@ private:
         std::vector<uint64_t>                  watch_ids;
     };
 
-    // The File of path, its change time taken when it is first watched. m_mutex held.
-    [[nodiscard]] auto get_file(const std::filesystem::path& path) -> File&;
+    // The File of the path, its baseline the write time a build read it at
+    // (doc/erhe/graphics.md "Shader monitor baselines"). m_mutex held.
+    [[nodiscard]] auto get_file(const Shader_dependency& dependency) -> File&;
 
     Device*                               m_device{nullptr};
     bool                                  m_run{false}; // m_mutex

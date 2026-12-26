@@ -111,7 +111,8 @@ Shader_stages::Shader_stages(Shader_stages&&) noexcept = default;
 Shader_stages& Shader_stages::operator=(Shader_stages&&) noexcept = default;
 
 Shader_stages::Shader_stages(Device& device, Shader_stages_prototype&& prototype)
-    : m_defines{prototype.create_info().get_variant_defines()} // before the impl consumes the prototype
+    : m_defines     {prototype.create_info().get_variant_defines()} // before the impl consumes the prototype
+    , m_dependencies{prototype.get_dependencies()}
 {
     m_impl = std::make_unique<Shader_stages_impl>(device, std::move(prototype));
 }
@@ -119,6 +120,11 @@ Shader_stages::Shader_stages(Device& device, Shader_stages_prototype&& prototype
 auto Shader_stages::get_variant_defines() const -> const std::vector<std::pair<std::string, std::string>>&
 {
     return m_defines;
+}
+
+auto Shader_stages::get_dependencies() const -> const std::vector<Shader_dependency>&
+{
+    return m_dependencies;
 }
 
 auto Shader_stages::name() const -> const std::string&
@@ -154,6 +160,7 @@ auto Shader_stages::get_impl() const -> const Shader_stages_impl&
 void Shader_stages::reload(Shader_stages_prototype&& prototype) const
 {
     m_defines = prototype.create_info().get_variant_defines(); // before the impl consumes the prototype
+    m_dependencies = prototype.get_dependencies();
     m_impl->reload(std::move(prototype));
     ++m_reload_serial;
 }
@@ -207,9 +214,9 @@ auto Shader_stages_prototype::get_final_source(const Shader_stage& shader, std::
     return m_impl->get_final_source(shader, gl_name);
 }
 
-auto Shader_stages_prototype::get_dependency_paths() const -> const std::vector<std::filesystem::path>&
+auto Shader_stages_prototype::get_dependencies() const -> const std::vector<Shader_dependency>&
 {
-    return m_impl->get_dependency_paths();
+    return m_impl->get_dependencies();
 }
 
 auto Shader_stages_prototype::get_impl() -> Shader_stages_prototype_impl&

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "erhe_graphics/shader_dependency.hpp"
+
 #include <filesystem>
 #include <span>
 #include <string>
@@ -8,6 +10,7 @@
 namespace erhe::graphics {
 
 class Device;
+class Shader_source;
 
 // The #include resolution of Glsl_file_loader and Glsl_includer (doc/erhe/graphics.md "Shader includes"):
 // the first candidate accepted by try_candidate; empty when none is.
@@ -47,15 +50,16 @@ public:
         const std::filesystem::path&                     path,
         const std::vector<std::filesystem::path>&        extra_include_paths = {}
     ) -> std::string;
-    [[nodiscard]] auto get_file_paths() const -> const std::vector<std::filesystem::path>&;
+    // The files read, in source string order from 1, with the write time of each read.
+    [[nodiscard]] auto get_dependencies() const -> const std::vector<Shader_dependency>&;
 
 private:
     [[nodiscard]] auto read_include_file(const std::string& name) -> std::string;
-    [[nodiscard]] auto process_file     (const std::filesystem::path& resolved_path, const std::string& source) -> std::string;
+    [[nodiscard]] auto process_file     (const std::filesystem::path& resolved_path, const Shader_source& source) -> std::string;
     void report_missing_file(const std::filesystem::path& requested_path);
 
     Device&                            m_device;
-    std::vector<std::filesystem::path> m_source_string_index_to_path;
+    std::vector<Shader_dependency>     m_dependencies; // source string index - 1
     std::vector<std::filesystem::path> m_include_stack;
     std::vector<std::filesystem::path> m_extra_include_paths;
     std::filesystem::path              m_primary_dir; // of the top file; empty for a string source

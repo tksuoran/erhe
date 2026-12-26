@@ -269,7 +269,7 @@ namespace {
 auto Shader_stages_create_info::final_source(
     Device&                             graphics_device,
     const Shader_stage&                 shader,
-    std::vector<std::filesystem::path>* paths,
+    std::vector<Shader_dependency>* dependencies,
     std::optional<unsigned int>         gl_name,
     const std::string*                  struct_and_block_source_in
 ) const -> std::string
@@ -562,13 +562,13 @@ auto Shader_stages_create_info::final_source(
         // Includes as for a file (the glslang includer resolves them again on Vulkan and Metal).
         Glsl_file_loader loader{graphics_device};
         const std::string source = loader.process_string_includes(shader.source, extra_include_paths);
-        if (loader.get_file_paths().empty()) {
+        if (loader.get_dependencies().empty()) {
             sb << shader.source;
         } else {
             sb << "#line 1 0\n" << source;
-            if (paths != nullptr) {
-                for (const std::filesystem::path& path : loader.get_file_paths()) {
-                    paths->push_back(path);
+            if (dependencies != nullptr) {
+                for (const Shader_dependency& dependency : loader.get_dependencies()) {
+                    add_shader_dependency(*dependencies, dependency);
                 }
             }
         }
@@ -580,9 +580,9 @@ auto Shader_stages_create_info::final_source(
         Glsl_file_loader loader{graphics_device};
         ERHE_VERIFY(shader.paths.size() == 1);
         std::string source = loader.read_shader_source_file(shader.paths.front(), extra_include_paths);
-        if (paths != nullptr) {
-            for (const std::filesystem::path& path : loader.get_file_paths()) {
-                paths->push_back(path);
+        if (dependencies != nullptr) {
+            for (const Shader_dependency& dependency : loader.get_dependencies()) {
+                add_shader_dependency(*dependencies, dependency);
             }
         }
         // If the loader could not read the source file it returns "".

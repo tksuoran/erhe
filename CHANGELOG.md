@@ -75,6 +75,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   close event, not two.
 - `erhe_graphics`: `IRender_pipeline_observer`, `Device::add_render_pipeline_observer()` / `remove_render_pipeline_observer()` report the creation of `Base_render_pipeline` variants and the destruction of pipelines; `Base_render_pipeline::create_pipeline_like()` creates the variant of a create info with other shader stages.
 - `erhe_graphics`: `Shader_monitor::add_watch()` / `remove_watch()` call back on a change of source files; a default-constructed `Shader_monitor` takes watches without a device.
+- `erhe_graphics`: `Shader_dependency` (`erhe_graphics/shader_dependency.hpp`), a source file of a shader build with the write time it was read at: `Shader_stages_prototype::get_dependencies()` and `Shader_stages::get_dependencies()` report them, `Shader_monitor::add()` and `add_watch()` take them as the baseline of a change, and `Shader_monitor::note_reads()` reports files written since a build read them.
 - `erhe_graphics`: `Device::has_persistent_pipeline_data()` is true when device creation loaded persisted pipeline data.
 - `erhe_scene_renderer`: observation of the shader variant cache: `Shader_variant_cache::for_each_variant()` (`Shader_variant_info`, `Shader_variant_need_report`), `for_each_generic()` (`Shader_variant_generic_info`), `get_status()` (`Shader_variant_status`, `Shader_variant_draw`) and `get_variant_defines()`; `c_str(Shader_variant_need)`. `Shader_variant_counts::stand_in` is 0 on `specialized_only`.
 - `erhe_scene_renderer`: `Shader_variant_queue`, `Shader_variant_queue_entry` and `Shader_variant_need` order the pending specialized shader variant builds by need and choose the builds to start at each frame boundary (`erhe_scene_renderer/shader_variant_queue.hpp`).
@@ -91,6 +92,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe::graphics`: `Shader_stages_prototype::get_dependency_paths()` is `get_dependencies()`, `Shader_stages_create_info::final_source()` collects `Shader_dependency`s, `Glsl_file_loader::get_file_paths()` is `get_dependencies()`, `Shader_source_cache::find_or_read()` returns a `Shader_source` (text and write time), and the `Shader_monitor::add()` overload taking dependency paths is removed (`add()` takes them from the stages).
 - `erhe::graphics`: `Shader_source_cache` reads a file again when its write time differs from that of the cached text; `erase()` is removed.
 - `erhe_scene_renderer`: `Forward_renderer::prewarm_standard_variants()` and `Shadow_renderer::prewarm_pipelines()` resolve with `Shader_variant_cache::request()` and tag their keys `scene` or `library`, instead of `get()`.
 - `erhe_scene_renderer`: the `ERHE_SHADER_BOOL` / `ERHE_SHADER_INT` entries are `X(NAME, CLASS)` / `X(NAME, CLASS, VALUE_COUNT)`, and `Shader_key::get_defines()` also emits the `ERHE_HAS_` / `ERHE_IS_` / `ERHE_VALUE_` forms of every axis.

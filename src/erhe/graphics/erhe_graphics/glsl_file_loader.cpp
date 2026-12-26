@@ -165,7 +165,7 @@ auto Glsl_file_loader::read_shader_source_file(
     // Glslang_shader_stages::compile_shader does). Through the Device's source cache: every
     // variant and stage of a program reads the same few dozen files.
     std::filesystem::path resolved_path = path;
-    std::optional<std::string> source;
+    std::optional<Shader_source> source;
     {
         ERHE_PROFILE_SCOPE("Glsl_file_loader: find and read file");
         Shader_source_cache& source_cache = m_device.get_shader_source_cache();
@@ -191,7 +191,7 @@ auto Glsl_file_loader::read_shader_source_file(
 
 auto Glsl_file_loader::read_include_file(const std::string& name) -> std::string
 {
-    std::optional<std::string> source;
+    std::optional<Shader_source> source;
     std::filesystem::path resolved_path;
     {
         ERHE_PROFILE_SCOPE("Glsl_file_loader: find and read file");
@@ -217,13 +217,13 @@ auto Glsl_file_loader::read_include_file(const std::string& name) -> std::string
     return process_file(resolved_path, source.value());
 }
 
-auto Glsl_file_loader::process_file(const std::filesystem::path& resolved_path, const std::string& source) -> std::string
+auto Glsl_file_loader::process_file(const std::filesystem::path& resolved_path, const Shader_source& source) -> std::string
 {
     m_include_stack.push_back(resolved_path);
 
-    const std::size_t source_string_index = 1 + m_source_string_index_to_path.size();
-    m_source_string_index_to_path.push_back(resolved_path);
-    const std::string processed_source = process_includes(source_string_index, source);
+    const std::size_t source_string_index = 1 + m_dependencies.size();
+    m_dependencies.push_back(Shader_dependency{.path = resolved_path, .write_time = source.write_time});
+    const std::string processed_source = process_includes(source_string_index, source.text);
     std::string result = fmt::format("#line 1 {} // {}\n", source_string_index, resolved_path.string());
     result += processed_source;
 
@@ -254,9 +254,9 @@ void Glsl_file_loader::report_missing_file(const std::filesystem::path& requeste
     );
 }
 
-auto Glsl_file_loader::get_file_paths() const -> const std::vector<std::filesystem::path>&
+auto Glsl_file_loader::get_dependencies() const -> const std::vector<Shader_dependency>&
 {
-    return m_source_string_index_to_path;
+    return m_dependencies;
 }
 
 } // namespace erhe::graphics

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_graphics/shader_dependency.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/glsl_to_spirv.hpp"
 
@@ -48,7 +49,7 @@ public:
     auto link_program   () -> bool;
 
     auto get_final_source(const Shader_stage& shader, std::optional<unsigned int> gl_name) -> std::string;
-    auto get_dependency_paths() -> std::vector<std::filesystem::path>&;
+    auto get_dependencies() -> std::vector<Shader_dependency>&;
 
     [[nodiscard]] auto get_spirv_binary(Shader_type type) const -> std::span<const unsigned int>;
 
@@ -62,7 +63,7 @@ private:
     Shader_resource                                     m_default_uniform_block;
     std::map<std::string, Shader_resource, std::less<>> m_resources;
     std::map<unsigned int, std::string>                 m_final_sources;
-    std::vector<std::filesystem::path>                  m_paths;
+    std::vector<Shader_dependency>                      m_dependencies;
     // Same text in the final source of every stage: generated once, by the
     // first get_final_source().
     std::optional<std::string>                          m_struct_and_block_source;

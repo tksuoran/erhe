@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_graphics/shader_dependency.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/glsl_to_spirv.hpp"
 
@@ -38,7 +39,7 @@ public:
     void dump_reflection() const;
 
     [[nodiscard]] auto get_final_source(const Shader_stage& shader, std::optional<unsigned int> gl_name) -> std::string;
-    [[nodiscard]] auto get_dependency_paths() -> std::vector<std::filesystem::path>&;
+    [[nodiscard]] auto get_dependencies() -> std::vector<Shader_dependency>&;
 
     [[nodiscard]] auto get_vertex_function  () const -> MTL4::LibraryFunctionDescriptor*;
     [[nodiscard]] auto get_fragment_function() const -> MTL4::LibraryFunctionDescriptor*;
@@ -55,7 +56,7 @@ private:
     bool                               m_linked  {false};
     bool                               m_failed  {false};
     Glslang_shader_stages              m_glslang_shader_stages;
-    std::vector<std::filesystem::path> m_paths;
+    std::vector<Shader_dependency>     m_dependencies;
     MTL::Library*                      m_vertex_library   {nullptr};
     MTL::Library*                      m_fragment_library {nullptr};
     MTL::Library*                      m_compute_library  {nullptr};

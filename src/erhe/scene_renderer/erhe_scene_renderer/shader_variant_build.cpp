@@ -55,13 +55,15 @@ auto Shader_variant_cache::build_stages(
         linked = prototype.link_program();
     }
 
-    // Taken before the prototype is consumed: the shader monitor watches these files, and would otherwise read every
-    // source again to find them. Kept on failure too, so an edit that fixes the source queues the entry again.
-    // Each stage lists the includes it shares with the other stages.
+    // Taken before the prototype is consumed, for the watches of this build. Kept on failure too,
+    // so an edit that fixes the source queues the entry again.
     Built_stages built;
-    built.dependency_paths = prototype.get_dependency_paths();
+    built.dependencies = prototype.get_dependencies();
+    built.dependency_paths.reserve(built.dependencies.size());
+    for (const erhe::graphics::Shader_dependency& dependency : built.dependencies) {
+        built.dependency_paths.push_back(dependency.path);
+    }
     std::sort(built.dependency_paths.begin(), built.dependency_paths.end());
-    built.dependency_paths.erase(std::unique(built.dependency_paths.begin(), built.dependency_paths.end()), built.dependency_paths.end());
     if (!linked) {
         return built;
     }
@@ -176,16 +178,16 @@ void Shader_variant_cache::build_variant(
     }
     const std::chrono::steady_clock::duration elapsed = std::chrono::steady_clock::now() - start_time;
 
-    bool                  failed    = false;
-    Shader_variant_watch* new_watch = nullptr;
+    bool                  failed     = false;
+    Shader_variant_watch* read_watch = nullptr; // of the paths this build read
+    bool                  new_watch  = false;
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
         // The watch of the paths this build read, unless its generic's watch covers them.
         if (!built.dependency_paths.empty()) {
             const auto [watch, created] = get_watch_locked(built.dependency_paths);
-            if (created) {
-                new_watch = watch;
-            }
+            read_watch = watch;
+            new_watch  = created;
             const bool covered = std::find(watch->generics.begin(), watch->generics.end(), variant.generic) != watch->generics.end();
             if (variant.watch != watch) {
                 if (variant.watch != nullptr) {
@@ -227,8 +229,10 @@ void Shader_variant_cache::build_variant(
             ++m_drain_built;
         }
     }
-    if (new_watch != nullptr) {
-        register_watch(*new_watch);
+    if (new_watch) {
+        register_watch(*read_watch, built.dependencies);
+    } else if (read_watch != nullptr) {
+        note_watch_reads(*read_watch, built.dependencies);
     }
     if (failed) {
         log_startup->warn("Shader_variant_cache: specialized variant failed to build; its draws keep the generic shader:\n{}", variant.key.describe());

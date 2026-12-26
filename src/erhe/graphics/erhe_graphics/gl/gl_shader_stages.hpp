@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_graphics/shader_dependency.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/gl/gl_objects.hpp"
 #if defined(ERHE_SPIRV)
@@ -35,7 +36,7 @@ public:
     void dump_reflection() const;
 
     [[nodiscard]] auto get_final_source(const Shader_stage& shader, std::optional<unsigned int> gl_name) -> std::string;
-    [[nodiscard]] auto get_dependency_paths() -> std::vector<std::filesystem::path>&;
+    [[nodiscard]] auto get_dependencies() -> std::vector<Shader_dependency>&;
 
 private:
     void post_link();
@@ -60,7 +61,7 @@ private:
     Shader_resource                                     m_default_uniform_block;
     std::map<std::string, Shader_resource, std::less<>> m_resources;
     std::map<unsigned int, std::string>                 m_final_sources;
-    std::vector<std::filesystem::path>                  m_paths;
+    std::vector<Shader_dependency>                      m_dependencies;
     Gl_publication_sync                                 m_publication_sync; // set when linked on a worker context
 #if defined(ERHE_SPIRV)
     Glslang_shader_stages                               m_glslang_shader_stages;
