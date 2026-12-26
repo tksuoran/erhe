@@ -127,6 +127,10 @@ namespace {
 
 constexpr const char* c_property_group_payload = "erhe_property_group";
 
+// Labels get 40 % of the width
+constexpr float c_label_column_weight  = 2.0f / 3.0f;
+constexpr float c_editor_column_weight = 1.0f;
+
 } // anonymous namespace
 
 // The header item just submitted is the drag source and the drop target of
@@ -206,8 +210,9 @@ void Property_editor::show_entries(const char* label, ImVec2 cell_padding)
         return;
     }
 
-    ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed, 100.0f);
-    ImGui::TableSetupColumn("editor", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    // Shares, not pixels: the split follows the window and the font until the user drags it
+    ImGui::TableSetupColumn("label",  ImGuiTableColumnFlags_WidthStretch, c_label_column_weight);
+    ImGui::TableSetupColumn("editor", ImGuiTableColumnFlags_WidthStretch, c_editor_column_weight);
 
     // Row ids replace the ID stack, so the table's own id keeps two windows
     // showing the same item apart. Filtered rows get ids of their own:
@@ -291,10 +296,13 @@ void Property_editor::show_entries(const char* label, ImVec2 cell_padding)
                 ImGui::Button          (entry.label.c_str(), button_size);
                 ImGui::PopItemFlag     ();
             } else {
+                ImGui::AlignTextToFramePadding();
                 if (entry.label_mark != Label_mark::none) {
                     draw_label_mark(entry.label_mark);
                 }
+                ImGui::PushTextWrapPos(0.0f); // the end of the cell
                 ImGui::TextUnformatted(entry.label.c_str());
+                ImGui::PopTextWrapPos();
             }
             bool row_hovered = ImGui::IsItemHovered();
             if (entry.label_text_color.has_value()) {
