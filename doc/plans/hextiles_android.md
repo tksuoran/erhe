@@ -204,10 +204,10 @@ Every optional row has a switch that turns it off on a driver that has it (G5).
 
 | Check | What it shows | Where |
 |---|---|---|
-| `vulkan.max_api_version` 1.1 (config, environment `ERHE_VULKAN_MAX_API_VERSION`) with the validation layer | a use of 1.2 or 1.3 without its extension is a validation error (the layer checks against the requested version; not confirmed from its documentation) | Mac (KosmicKrisp), Linux (lavapipe, CI) |
+| `vulkan.max_api_version` 1.1 (config, environment `ERHE_VULKAN_MAX_API_VERSION`) with the validation layer | a use of 1.2 or 1.3 without its extension is a validation error (seen in K1 for a descriptor set layout flag) | Mac (KosmicKrisp), Linux (lavapipe, CI) |
 | `ERHE_VULKAN_DISABLE=<list>` over the optional rows of G3, with the floor's list as the named set `floor` | every fallback of G2 runs on a full driver | same |
 | `scripts/hextiles_verify.py --only-zoom --only-tileset --only-game` with the two settings above | the map is right through the fallbacks (the zoom group computes every pixel) | same |
-| `VK_LAYER_KHRONOS_profiles` with a profile made from the tablet's report | the device as the application sees it; the layer's behavior was not confirmed, so this is an extra, not a gate | Mac, Linux |
+| `VK_LAYER_KHRONOS_profiles` with a profile made from the tablet's report | the device as the application sees it; with `doc/reference/tb328xu_vulkan_profile.json` it reports Vulkan 1.1 and gives the reasons that the tablet would give | Mac, Linux |
 | An ES 3.2 context on Mesa; the wrappers hold only ES 3.2 core and the G3 extensions, and `#version 320 es` rejects anything else in a shader | use above ES 3.2 does not compile; ES 3.2 is the newest ES, so a driver can not return a higher one | Linux |
 | `ERHE_GL_DISABLE=<list>` over the optional ES rows | the paths without the extensions | Linux |
 
@@ -523,12 +523,14 @@ alone (`AGENTS.md` "When to run the slow test suites"); `verify` is
 and 2. Lanes K, P and T do not share files and can run two at a time in worktrees; E
 follows K and D2; U follows T and D1.
 
-A unit that is done leaves its table. Done: P1 (`doc/android.md` "The application").
+A unit that is done leaves its table. Done: P1 (`doc/android.md` "The application"), K1
+(`doc/erhe/vulkan_backend.md` "Version and requirements").
 
 The editors stay in the program and the touch interface does not show them (U1, U6): leaving
 them out of the build would need `Map_editor` split first, since `Host_window` takes the
 host's map from it. Hextiles draws nothing with `Text_renderer` (only `Map_editor::render()`
-prints, and nothing calls it), so K6 matters for ImGui.
+prints, and nothing calls it), so K6 matters for ImGui. On Android a
+device without `shaderClipDistance` or `vertexPipelineStoresAndAtomics` starts with a warning.
 
 Lane P: package (the first device contact, so first)
 
@@ -543,7 +545,6 @@ Lane K: Vulkan at the floor
 
 | Unit | Work | Files to start from | Check | Needs |
 |---|---|---|---|---|
-| K1 | Version by device, structs by version, `vulkan.max_api_version`, `ERHE_VULKAN_DISABLE`, SPIR-V target by version, refusal as a result; the tablet's Vulkan report and the profile made from it under `doc/reference/`; `vulkan_texture_heap_sampler_array.md` brought in line (D11, the two statements of G2) | `vulkan_device_init.cpp`, `glsl_to_spirv.cpp`, `device.hpp` | hextiles on KosmicKrisp with the maximum 1.1 logs the version and refuses with the three heap features and `synchronization2` as reasons; `erhe_graphics_gpu_tests` without the settings | D11 |
 | K2 | `vulkan_sampler_array` heap and its selection | `vulkan_texture_heap.cpp`, `shader_stages_create_info.cpp`, `erhe_texture.glsl`, `vulkan_bind_group_layout.cpp` | the heap cases of `erhe_graphics_gpu_tests` on both paths; `verify --only-tileset` with the path forced | K1 |
 | K3 | `synchronization2` lowering | `vulkan_command_buffer.cpp`, `vulkan_helpers.cpp`, `vulkan_render_pass.cpp`, `vulkan_device.cpp:1647,2340` | `erhe_graphics_gpu_tests` with it disabled and synchronization validation on | K1 |
 | K4 | Descriptor sets without push descriptors | `vulkan_render_command_encoder.cpp:634-691`, `vulkan_bind_group_layout.cpp` | `erhe_renderer_gpu_tests` and `verify --only-zoom` with push descriptors disabled | K1 |
@@ -623,8 +624,6 @@ lanes. The Linux machine runs the E checks; a coder there is briefed with the sa
 
 ## Not confirmed
 
-- That the validation layer reports every use above the requested API version, and what
-  `VK_LAYER_KHRONOS_profiles` hides from a program (its documentation was not reached).
 - The minimum numbers of vertex and fragment storage blocks in ES 3.2, and the tablet's
   values; which ES version ANGLE offers on Metal; that SDL gives an ES 3.2 context and a
   hidden-window context on Mesa.
