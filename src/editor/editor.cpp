@@ -2605,12 +2605,13 @@ public:
     {
         const erhe::graphics::Build_statistics statistics = m_graphics_device->get_build_statistics();
         log_startup->info(
-            "{}: SPIR-V compiles {} ({:.1f} ms), SPIR-V cache hits {} ({:.1f} ms), shader objects {} ({:.1f} ms), render pipelines {} ({:.1f} ms), prewarm_all {:.1f} ms",
+            "{}: SPIR-V compiles {} ({:.1f} ms), SPIR-V cache hits {} ({:.1f} ms), shader objects {} ({:.1f} ms), render pipelines {} ({:.1f} ms), compute pipelines {} ({:.1f} ms), prewarm_all {:.1f} ms",
             label,
             statistics.spirv_compile  .count, statistics.spirv_compile  .get_ms(),
             statistics.spirv_cache_hit.count, statistics.spirv_cache_hit.get_ms(),
             statistics.shader_object  .count, statistics.shader_object  .get_ms(),
-            statistics.render_pipeline.count, statistics.render_pipeline.get_ms(),
+            statistics.render_pipeline .count, statistics.render_pipeline .get_ms(),
+            statistics.compute_pipeline.count, statistics.compute_pipeline.get_ms(),
             m_prewarm_ms
         );
     }

@@ -79,6 +79,51 @@ the depth-only shader modules exist before the first frame even though shadow
 nodes are typically built lazily after init. Finally it calls
 `prewarm_variants` on `material_preview` and `brush_preview`.
 
+### Two passes
+
+`prewarm_all()` runs its walk twice around a parallel build:
+
+1. Collect: between `Shader_variant_cache::begin_collect()` and
+   `end_collect()`, a `get()` on the calling thread that misses records its
+   key and vertex format (each distinct key once, as a
+   `Shader_variant_request`) and returns null instead of compiling. The
+   walk's callers already skip a null result, so this pass builds nothing:
+   no shader, no pipeline. Keys asked from other threads meanwhile are built
+   as usual.
+2. Build: `erhe::task::for_each_index()` on the foreground executor calls
+   `get()` once per recorded key; the main thread takes indices beside the
+   workers. `get()` compiles outside its lock and keeps the first entry when
+   two threads build one key. On OpenGL the driver compiles on the thread
+   with the current context, so the loop runs on the calling thread there.
+3. Resolve: the walk again. Every key is a hit, and the pipeline warmups
+   (`warmup_targets`, `Shadow_renderer::prewarm_pipelines` with shadow
+   nodes) run on the built stages.
+
+The init status display is driven from the main thread only: the collect
+pass reports each scene root's name, and the build reports
+`Building <n> shader variants` before it starts.
+
+The build runs these steps on several threads at once, and each holds there:
+glslang keeps its pool allocator per thread and builds its built-in symbol
+tables under its own lock (`glslang::InitializeProcess()` runs once per
+`Device`); `Spirv_cache` reads and writes files of its own per call through
+uniquely named temporary files; `vkCreateShaderModule` and
+`vkSetDebugUtilsObjectNameEXT` take no externally synchronized parameter;
+`Shader_monitor`, `Shader_source_cache`, `Shader_variant_report` and
+`Build_statistics_accumulator` guard their state with mutexes; the erhe
+loggers use the thread-safe spdlog sinks; a `Shader_error_capture` is per
+thread.
+
+### Startup programs
+
+`Programs::load_programs()` (`renderers/programs.cpp`) builds its programs
+the same way: on the main thread it sets each program's create info, then
+`erhe::task::for_each_index()` on the foreground executor makes each
+prototype (which loads the stages from `spirv_cache/` when they are there),
+compiles and links it, and the main thread then loads every prototype into
+its `Reloadable_shader_stages` and registers it with the `Shader_monitor`.
+On OpenGL the loop runs on the calling thread.
+
 Fullscreen composition passes (empty mesh layers) are skipped: they take the
 `Forward_renderer::draw_primitives` path with their own fixed shader stages
 and never consult the variant cache.
@@ -90,9 +135,11 @@ OpenXR builds prewarm both single-view and multiview view counts (sourced from
 It is called from `editor.cpp` between `run_startup_script()` and the
 close + submit + `wait_idle` block. `init_message`, when non-empty, is invoked
 once per `Scene_root` with the scene name, so `Init_status_display` can show
-per-scene progress on the loading screen. One summary line is logged:
-scene roots walked, forward pipelines warmed, shadow prewarm calls and nodes,
-and the scene / preview / total milliseconds.
+per-scene progress on the loading screen, and once with the number of keys
+before the build. One summary line is logged: scene roots walked, forward
+pipelines warmed, shadow prewarm calls and nodes, the keys collected with the
+collect, build and resolve milliseconds, the resolve walk's scene / preview
+milliseconds, and the total.
 
 ## The application-level encoder cache is not prewarmable
 

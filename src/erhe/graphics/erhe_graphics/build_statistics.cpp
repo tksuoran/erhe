@@ -15,7 +15,8 @@ void Build_statistics_accumulator::add(const Build_kind kind, const std::uint64_
         case Build_kind::spirv_compile:   counter = &m_statistics.spirv_compile;   break;
         case Build_kind::spirv_cache_hit: counter = &m_statistics.spirv_cache_hit; break;
         case Build_kind::shader_object:   counter = &m_statistics.shader_object;   break;
-        case Build_kind::render_pipeline: counter = &m_statistics.render_pipeline; break;
+        case Build_kind::render_pipeline:  counter = &m_statistics.render_pipeline;  break;
+        case Build_kind::compute_pipeline: counter = &m_statistics.compute_pipeline; break;
         default: return;
     }
     counter->count += count;

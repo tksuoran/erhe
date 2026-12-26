@@ -8,7 +8,9 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -28,6 +30,14 @@ using Overdraw_weight_provider = std::function<uint32_t(
     std::string_view                                        program,
     const std::vector<std::pair<std::string, std::string>>& variant_defines
 )>;
+
+// A key get() would build, with the vertex format it was asked with.
+class Shader_variant_request
+{
+public:
+    Shader_key                             key{};
+    const erhe::dataformat::Vertex_format* vertex_format{nullptr};
+};
 
 class Shader_variant_cache
 {
@@ -49,6 +59,11 @@ public:
         const erhe::dataformat::Vertex_format* vertex_format // = nullptr
     ) -> erhe::graphics::Reloadable_shader_stages*;
 
+    // Until end_collect(), a miss of get() on the calling thread records its key and returns null (doc/editor/prewarm.md).
+    void begin_collect();
+    // The distinct keys recorded since begin_collect(), in the order first asked.
+    [[nodiscard]] auto end_collect() -> std::vector<Shader_variant_request>;
+
     // Replaces the weights of the cost counting variants; bumps get_overdraw_weight_serial().
     void set_overdraw_weight_provider(Overdraw_weight_provider provider);
     // Resolutions of OVERDRAW cost variants are current while this is unchanged.
@@ -67,6 +82,10 @@ private:
         std::unique_ptr<erhe::graphics::Reloadable_shader_stages>,
         Shader_key_hash
     > m_entries;
+
+    std::thread::id                                               m_collect_thread{}; // default id: not collecting
+    std::vector<Shader_variant_request>                           m_collected;
+    std::unordered_set<Shader_key, Shader_key_hash>               m_collected_keys;
 
     Overdraw_weight_provider                                m_overdraw_weight_provider;
     uint64_t                                                m_overdraw_weight_serial{0};

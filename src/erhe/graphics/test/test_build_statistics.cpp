@@ -32,6 +32,7 @@ TEST(Build_statistics, sums_each_kind_separately)
     accumulator.add(Build_kind::spirv_cache_hit, 2, std::chrono::milliseconds{1});
     accumulator.add(Build_kind::shader_object,   3, std::chrono::milliseconds{4});
     accumulator.add(Build_kind::render_pipeline, 4, std::chrono::microseconds{500});
+    accumulator.add(Build_kind::compute_pipeline, 5, std::chrono::milliseconds{6});
 
     const Build_statistics statistics = accumulator.get();
     EXPECT_EQ(statistics.spirv_compile  .count, 2u);
@@ -42,6 +43,8 @@ TEST(Build_statistics, sums_each_kind_separately)
     EXPECT_DOUBLE_EQ(statistics.shader_object.get_ms(), 4.0);
     EXPECT_EQ(statistics.render_pipeline.count, 4u);
     EXPECT_DOUBLE_EQ(statistics.render_pipeline.get_ms(), 0.5);
+    EXPECT_EQ(statistics.compute_pipeline.count, 5u);
+    EXPECT_DOUBLE_EQ(statistics.compute_pipeline.get_ms(), 6.0);
 }
 
 TEST(Build_statistics, scoped_time_adds_time_without_count)

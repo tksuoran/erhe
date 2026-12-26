@@ -364,7 +364,8 @@ def edit_shader(editor, args):
 def parse_startup_builds(log, label="Startup builds"):
     match = re.search(
         label + r": SPIR-V compiles (\d+) \(([\d.]+) ms\), SPIR-V cache hits (\d+) \(([\d.]+) ms\), "
-        r"shader objects (\d+) \(([\d.]+) ms\), render pipelines (\d+) \(([\d.]+) ms\), prewarm_all ([\d.]+) ms", log)
+        r"shader objects (\d+) \(([\d.]+) ms\), render pipelines (\d+) \(([\d.]+) ms\), "
+        r"compute pipelines (\d+) \(([\d.]+) ms\), prewarm_all ([\d.]+) ms", log)
     if match is None:
         raise RuntimeError(f"no '{label}:' line in the log")
     v = match.groups()
@@ -373,7 +374,8 @@ def parse_startup_builds(log, label="Startup builds"):
         "spirv_cache_hits": int(v[2]), "spirv_cache_hit_ms": float(v[3]),
         "shader_objects":   int(v[4]), "shader_object_ms":   float(v[5]),
         "render_pipelines": int(v[6]), "render_pipeline_ms": float(v[7]),
-        "prewarm_all_ms":   float(v[8]),
+        "compute_pipelines": int(v[8]), "compute_pipeline_ms": float(v[9]),
+        "prewarm_all_ms":   float(v[10]),
     }
 
 
@@ -510,6 +512,7 @@ def table_line(results):
         f"{gpu(lambda label: label == 'Viewport window'):.3f} / {gpu(lambda label: label.startswith('Shadow ')):.3f}",
         builds("spirv_compiles", "spirv_compile_ms"), builds("spirv_cache_hits", "spirv_cache_hit_ms"),
         builds("shader_objects", "shader_object_ms"), builds("render_pipelines", "render_pipeline_ms"),
+        builds("compute_pipelines", "compute_pipeline_ms"),
         f"{statistics.median(r['builds']['prewarm_all_ms'] for r in results):.0f}",
     ]
     if "edit_material" in first:
@@ -523,7 +526,7 @@ def table_header(edit):
     cells = ["machine", "driver", "driver cache", "case", "scene", "path", "runs", "start s", "drain s",
              "to drain: main ms med / max", "to drain: render ms med / max",
              "rest: main ms med / max", "rest: render ms med / max", "GPU ms viewport / shadows",
-             "SPIR-V compiles", "SPIR-V cache hits", "shader objects", "pipelines", "prewarm_all ms"]
+             "SPIR-V compiles", "SPIR-V cache hits", "shader objects", "render pipelines", "compute pipelines", "prewarm_all ms"]
     if edit:
         for name in ("material edit", "preset change", "shader edit"):
             cells += [f"{name}: main ms med / max", f"{name}: render ms med / max", f"{name}: longest tick ms"]

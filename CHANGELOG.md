@@ -73,7 +73,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
   close event, not two.
-- `erhe_graphics`: `Device::get_build_statistics()` reports the count and summed time of SPIR-V compiles, SPIR-V cache hits, shader objects and render pipelines since device creation (`Build_statistics`, `erhe_graphics/build_statistics.hpp`).
+- `erhe_graphics`: `Device::get_build_statistics()` reports the count and summed time of SPIR-V compiles, SPIR-V cache hits, shader objects, render pipelines and compute pipelines since device creation (`Build_statistics`, `erhe_graphics/build_statistics.hpp`).
+- `erhe_scene_renderer`: `Shader_variant_cache::begin_collect()` / `end_collect()` record the distinct keys (`Shader_variant_request`) that the calling thread's `get()` would build, so a caller can build them in parallel and then find them built.
 
 ### Changed
 

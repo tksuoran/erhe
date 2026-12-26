@@ -234,11 +234,13 @@ void Compute_command_encoder_impl::set_compute_pipeline_state(const Compute_pipe
     ERHE_VERIFY(mtl_device != nullptr);
 
     NS::Error* error = nullptr;
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     m_pipeline_state = mtl_device->newComputePipelineState(compute_function, &error);
     if (m_pipeline_state == nullptr) {
         const char* error_str = (error != nullptr) ? error->localizedDescription()->utf8String() : "unknown";
         ERHE_FATAL("Metal compute pipeline state creation failed: %s", error_str);
     }
+    m_device.get_build_statistics_accumulator().add(Build_kind::compute_pipeline, 1, std::chrono::steady_clock::now() - begin);
     m_owns_pipeline_state = true;
 
     m_encoder->setComputePipelineState(m_pipeline_state);

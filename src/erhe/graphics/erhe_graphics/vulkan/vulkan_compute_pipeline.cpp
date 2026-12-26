@@ -2,11 +2,14 @@
 #include "erhe_graphics/vulkan/vulkan_bind_group_layout.hpp"
 #include "erhe_graphics/vulkan/vulkan_device.hpp"
 #include "erhe_graphics/vulkan/vulkan_shader_stages.hpp"
+#include "erhe_graphics/build_statistics.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
+
+#include <chrono>
 
 namespace erhe::graphics {
 
@@ -67,6 +70,7 @@ Compute_pipeline_impl::Compute_pipeline_impl(Device& device, const Compute_pipel
         .basePipelineIndex  = -1
     };
 
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     VkResult result = vkCreateComputePipelines(
         vk_device,
         device_impl.get_pipeline_cache(),
@@ -85,6 +89,7 @@ Compute_pipeline_impl::Compute_pipeline_impl(Device& device, const Compute_pipel
         m_vk_pipeline = VK_NULL_HANDLE;
         return;
     }
+    device.get_build_statistics_accumulator().add(Build_kind::compute_pipeline, 1, std::chrono::steady_clock::now() - begin);
     device_impl.on_pipeline_created();
     m_used_bindings = shader_stages->get_impl().get_used_bindings();
 

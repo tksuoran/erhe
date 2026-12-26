@@ -7,28 +7,14 @@
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
 #include "erhe_profile/profile.hpp"
+#include "erhe_task/task.hpp"
 
 #include <fmt/format.h>
-#include <taskflow/taskflow.hpp>
+
+#include <optional>
+#include <vector>
 
 namespace editor {
-
-Programs::Shader_stages_builder::Shader_stages_builder(
-    erhe::graphics::Reloadable_shader_stages& reloadable_shader_stages,
-    erhe::scene_renderer::Program_interface&  program_interface
-)
-    : reloadable_shader_stages{reloadable_shader_stages}
-    , prototype{
-        program_interface.make_prototype(reloadable_shader_stages.create_info)
-    }
-{
-}
-
-Programs::Shader_stages_builder::Shader_stages_builder(Shader_stages_builder&& other) noexcept
-    : reloadable_shader_stages{other.reloadable_shader_stages}
-    , prototype               {std::move(other.prototype)}
-{
-}
 
 Programs::Programs(erhe::graphics::Device& graphics_device, erhe::scene_renderer::Program_interface& /*program_interface*/)
     : shader_paths{
@@ -56,26 +42,15 @@ void Programs::load_programs(
     Init_status_display&                     init_status_display
 )
 {
-    std::vector<Shader_stages_builder> prototypes;
-
     using CI = erhe::graphics::Shader_stages_create_info;
 
-    auto add_shader = [this, &program_interface, &prototypes, &init_status_display](
+    std::vector<erhe::graphics::Reloadable_shader_stages*> programs;
+    auto add_shader = [&programs](
         erhe::graphics::Reloadable_shader_stages&   reloadable_shader_stages,
         erhe::graphics::Shader_stages_create_info&& create_info
     ) {
-        init_status_display.set_line(
-            2,
-            fmt::format(
-                "Loading shader stages: {}",
-                create_info.debug_label.empty()
-                    ? create_info.name.c_str()
-                    : create_info.debug_label.data()
-            )
-        );
-
         reloadable_shader_stages.create_info = std::move(create_info);
-        prototypes.emplace_back(reloadable_shader_stages, program_interface);
+        programs.push_back(&reloadable_shader_stages);
     };
 
     // Sky and grid are fullscreen / composition-pass shaders run inside
@@ -95,53 +70,34 @@ void Programs::load_programs(
     add_shader(depth_to_color, CI{ .name = "depth_to_color"} );
     add_shader(tool          , CI{ .name = "tool", .vertex_format = &mesh_memory.vertex_format_not_skinned } );
 
-    // Compile shaders
-
-    static_cast<void>(executor);
+    // Each program makes its prototype, compiles and links on its own task (doc/editor/prewarm.md "Startup programs").
+    init_status_display.set_line(2, fmt::format("Building {} programs", programs.size()));
+    init_status_display.pump();
+    std::vector<std::optional<erhe::graphics::Shader_stages_prototype>> prototypes(programs.size());
     {
-        ERHE_PROFILE_SCOPE("compile shaders");
-
-        /// tf::Taskflow compile_taskflow;
-        for (auto& entry : prototypes) {
-            init_status_display.set_line(
-                2,
-                fmt::format(
-                    "Compiling shader stages: {}",
-                    entry.reloadable_shader_stages.create_info.debug_label.empty()
-                        ? entry.reloadable_shader_stages.create_info.name.c_str()
-                        : entry.reloadable_shader_stages.create_info.debug_label.data()
-                )
+        ERHE_PROFILE_SCOPE("build programs");
+        const auto build = [&programs, &prototypes, &program_interface](const std::size_t index) -> void {
+            erhe::graphics::Shader_stages_prototype& prototype = prototypes[index].emplace(
+                program_interface.make_prototype(programs[index]->create_info)
             );
-            entry.prototype.compile_shaders();
+            prototype.compile_shaders();
+            static_cast<void>(prototype.link_program());
+        };
+#if defined(ERHE_GRAPHICS_API_OPENGL)
+        static_cast<void>(executor); // the GL driver compiles on the thread with the current context
+        for (std::size_t index = 0, end = programs.size(); index < end; ++index) {
+            build(index);
         }
-        //// executor.run(compile_taskflow).wait();
-    }
-
-    // Link programs
-    {
-        ERHE_PROFILE_SCOPE("link programs");
-
-        //// tf::Taskflow link_taskflow;
-        for (auto& entry : prototypes) {
-            init_status_display.set_line(
-                2,
-                fmt::format(
-                    "Linking program: {}",
-                    entry.reloadable_shader_stages.create_info.debug_label.empty()
-                        ? entry.reloadable_shader_stages.create_info.name.c_str()
-                        : entry.reloadable_shader_stages.create_info.debug_label.data()
-                )
-            );
-            entry.prototype.link_program();
-        }
+#else
+        erhe::task::for_each_index(executor, programs.size(), build);
+#endif
     }
 
     {
         ERHE_PROFILE_SCOPE("post link");
-
-        for (auto& entry : prototypes) {
-            entry.reloadable_shader_stages.shader_stages.reload(std::move(entry.prototype));
-            graphics_device.get_shader_monitor().add(entry.reloadable_shader_stages);
+        for (std::size_t index = 0, end = programs.size(); index < end; ++index) {
+            programs[index]->shader_stages.reload(std::move(prototypes[index].value()));
+            graphics_device.get_shader_monitor().add(*programs[index]);
         }
     }
 

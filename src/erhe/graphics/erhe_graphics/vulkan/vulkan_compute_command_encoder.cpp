@@ -11,11 +11,13 @@
 #include "erhe_graphics/vulkan/vulkan_texture.hpp"
 #include "erhe_graphics/vulkan/vulkan_sampler.hpp"
 #include "erhe_graphics/buffer.hpp"
+#include "erhe_graphics/build_statistics.hpp"
 #include "erhe_graphics/command_buffer.hpp"
 #include "erhe_graphics/sampler.hpp"
 #include "erhe_graphics/texture.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include "erhe_graphics/compute_pipeline_state.hpp"
 #include "erhe_graphics/device.hpp"
 #include "erhe_graphics/graphics_log.hpp"
@@ -356,6 +358,7 @@ void Compute_command_encoder_impl::set_compute_pipeline_state(const Compute_pipe
     };
 
     VkPipeline vk_pipeline = VK_NULL_HANDLE;
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     VkResult result = vkCreateComputePipelines(
         device_impl.get_vulkan_device(),
         device_impl.get_pipeline_cache(),
@@ -369,6 +372,7 @@ void Compute_command_encoder_impl::set_compute_pipeline_state(const Compute_pipe
         log_program->error("vkCreateComputePipelines() failed with {}", static_cast<int32_t>(result));
         return;
     }
+    m_device.get_build_statistics_accumulator().add(Build_kind::compute_pipeline, 1, std::chrono::steady_clock::now() - begin);
     device_impl.on_pipeline_created();
 
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, vk_pipeline);

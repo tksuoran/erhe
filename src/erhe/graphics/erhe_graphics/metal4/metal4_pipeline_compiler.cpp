@@ -261,6 +261,7 @@ auto Pipeline_compiler::new_compute_pipeline(
         out_error = error_string(error);
         return nullptr;
     }
+    m_build_statistics.add(Build_kind::compute_pipeline, 1, std::chrono::steady_clock::now() - begin);
     note_pipeline(source, elapsed_ms(begin));
     return pipeline;
 }

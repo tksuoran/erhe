@@ -392,7 +392,8 @@ time less the four build terms. The Bistro terms are those of the
 
 - Default scene: `prewarm_all()` builds 277 keys (554 of the 649 SPIR-V
   compiles, about 18 ms a key) and is 58 % of the cold start. The other
-  95 compiles are the startup programs of `renderers/programs.cpp`.
+  95 compiles are the startup programs: the 6 of `renderers/programs.cpp`
+  and the renderers' own.
 - Bistro: the prewarm runs before the startup script's scene load, walks
   no scene root and builds the 9 preview keys alone. The scene's 11 keys
   compile synchronously at their first draw, with 16 of the 29 pipelines
@@ -410,6 +411,41 @@ time less the four build terms. The Bistro terms are those of the
   first-draw builds. Two jobs on 24 hardware threads plausibly slow the
   main thread's builds little; no run measures them apart. Warm: the statistics come from
   `spirv_cache/` and the jobs are done by the first frame.
+
+### R22 breakdown, Vulkan, parallel startup builds (implementation step 3a)
+
+The same setup and command lines as step 3. `prewarm_all()` collects its
+keys, builds them with `erhe::task::for_each_index()` on the foreground
+executor and walks again (`doc/editor/prewarm.md` "Two passes"); the
+programs of `renderers/programs.cpp` build the same way. The build terms
+are summed over threads, so they no longer add up to wall time and the
+rest of init is not their difference: the table gives the wall time of
+`prewarm_all()` and of init before it (first log line to `Init: prewarm
+shader variants`) instead. Compute pipelines are their own counter now.
+
+| scene | case | start s | drain s | SPIR-V compile ms (count) | SPIR-V cache hits ms (count) | shader objects ms (count) | render pipelines ms (count) | compute pipelines ms (count) | prewarm_all ms | init before prewarm ms | longest render_ms to drain |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| default | cold | 3.98 (3.87-4.06) | 4.01 (3.91-4.10) | 10582 (10378-10981) (649) | 0 (2) | 85 (81-89) (651) | 497 (448-508) (25) | 1535 (1522-1647) (33) | 472 (463-495) | 2989 (2948-3094) | 399 |
+| default | warm | 0.93 (0.92-0.94) | 1.00 (1.00-1.00) | 0 (0) | 488 (469-523) (651) | 73 (71-81) (651) | 3 (2-3) (25) | 3 (3-3) (33) | 42 (41-43) | 829 (818-836) | 34 |
+| Bistro | cold | 5.71 (5.66-5.73) | 5.69 (5.65-5.71) | 1082 (1070-1119) (135) | 0 (2) | 5 (5-5) (137) | 1022 (1004-1035) (29) | 1470 (1459-1475) (33) | 37 (35-38) | 2842 (2825-2874) | 1136 |
+| Bistro | warm | 2.41 (2.36-2.43) | 2.40 (2.35-2.42) | 0 (0) | 31 (29-34) (137) | 6 (6-7) (137) | 31 (30-35) (29) | 3 (3-4) (33) | 3 (3-3) | 821 (806-829) | 78 |
+
+- The build counts equal step 3's in every case, and a cold Debug run
+  lists the same 277 keys as a serial run (the trace dumps of
+  `Shader_variant_cache miss key:`).
+- Default scene, cold: `prewarm_all()` takes 0.47 s for its 277 keys
+  (5.03 s serial, 10.7 times faster on 24 hardware threads) and the cold
+  start falls from 8.71 s to 3.98 s. Warm: 1.31 s to 0.93 s.
+- The 33 compute pipelines of the startup renderers take 1.5 s cold, one
+  after the other on the main thread during init; they are most of the
+  2.2 s by which init before the prewarm is longer cold than warm, and the
+  largest serial build term left. The rest is the SPIR-V compiles of the
+  startup programs outside `renderers/programs.cpp`, still serial.
+- Bistro: the scene's keys still compile at their first draw, beside 16
+  of its pipelines (the 1.1 s frame); cold start 6.96 s to 5.71 s, warm
+  2.78 s to 2.41 s.
+- The Bistro runs name the scene file of the main clone with `--scene`,
+  since the asset is not tracked.
 
 ### Key census (M1 part one)
 

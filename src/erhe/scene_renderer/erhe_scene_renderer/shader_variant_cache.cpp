@@ -38,6 +38,24 @@ void Shader_variant_cache::set_overdraw_weight_provider(Overdraw_weight_provider
     ++m_overdraw_weight_serial;
 }
 
+void Shader_variant_cache::begin_collect()
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    ERHE_VERIFY(m_collect_thread == std::thread::id{});
+    m_collect_thread = std::this_thread::get_id();
+    m_collected.clear();
+    m_collected_keys.clear();
+}
+
+auto Shader_variant_cache::end_collect() -> std::vector<Shader_variant_request>
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    ERHE_VERIFY(m_collect_thread == std::this_thread::get_id());
+    m_collect_thread = std::thread::id{};
+    m_collected_keys.clear();
+    return std::move(m_collected);
+}
+
 auto Shader_variant_cache::get_overdraw_weight_serial() const -> uint64_t
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
@@ -99,6 +117,12 @@ auto Shader_variant_cache::get(
             erhe::graphics::Reloadable_shader_stages* entry = it->second.get();
             ERHE_VERIFY(entry->shader_stages.is_valid());
             return entry;
+        }
+        if (m_collect_thread == std::this_thread::get_id()) {
+            if (m_collected_keys.insert(shader_key).second) {
+                m_collected.push_back(Shader_variant_request{.key = shader_key, .vertex_format = vertex_format});
+            }
+            return nullptr;
         }
         entry_count = m_entries.size();
     }

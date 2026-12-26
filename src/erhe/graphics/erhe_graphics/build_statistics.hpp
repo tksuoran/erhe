@@ -10,7 +10,8 @@ enum class Build_kind : unsigned int {
     spirv_compile = 0, // per stage
     spirv_cache_hit,   // per stage
     shader_object,
-    render_pipeline
+    render_pipeline,
+    compute_pipeline
 };
 
 class Build_counter
@@ -30,6 +31,7 @@ public:
     Build_counter spirv_cache_hit;
     Build_counter shader_object;
     Build_counter render_pipeline;
+    Build_counter compute_pipeline;
 };
 
 // Thread safe.

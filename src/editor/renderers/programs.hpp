@@ -40,19 +40,6 @@ public:
 
     erhe::graphics::Reloadable_shader_stages depth_to_color;
     erhe::graphics::Reloadable_shader_stages tool;
-
-    class Shader_stages_builder
-    {
-    public:
-        Shader_stages_builder(
-            erhe::graphics::Reloadable_shader_stages& reloadable_shader_stages,
-            erhe::scene_renderer::Program_interface&  program_interface
-        );
-        Shader_stages_builder(Shader_stages_builder&& other) noexcept;
-
-        erhe::graphics::Reloadable_shader_stages& reloadable_shader_stages;
-        erhe::graphics::Shader_stages_prototype   prototype;
-    };
 };
 
 }

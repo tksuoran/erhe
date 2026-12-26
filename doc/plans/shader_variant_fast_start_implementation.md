@@ -45,23 +45,6 @@ D21.7) in the step's commit. Its rules:
 
 ### Part A: measure today
 
-3a. **Parallel startup compiles (measures R22 again).** The two passes of
-   D16.1 under today's path: `prewarm_all()` collects the distinct keys
-   it would `get()`, builds them with `erhe::task::for_each_index()` on
-   the foreground executor, then runs its walk and finds every variant
-   built. (b) The startup programs of `renderers/programs.cpp` compile
-   their stages in parallel the same way (the commented-out Taskflow
-   there). First confirm that glslang compiles and links on several
-   threads at once (process init, per-thread state) and that
-   `Spirv_cache` stores from several threads; fix what does not hold.
-   Verify: cold and warm bench runs of the default scene and Bistro show
-   the same `Startup builds:` counts as step 3 and the new start times;
-   `get_shader_variants` lists the same keys; the validation layer is
-   quiet. (c) `Build_statistics` counts compute pipelines as their own
-   kind and the `Startup builds:` line shows them: the step 3 baseline
-   leaves about 1.9 s of cold start, the startup programs' compute
-   pipelines, in "rest of init". Records the new R22 breakdown beside step 3's; later
-   measurements compare against it. Model: opus.
 4. **R30 target ruling (user).** The orchestrator presents the step 3
    table and proposes, per backend and scene: cold start on
    `generic_then_specialized` within 1.5 times the warm start of
