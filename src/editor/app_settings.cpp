@@ -231,6 +231,28 @@ void Graphics_settings::apply_limits(Graphics_preset_entry& graphics_preset)
     graphics_preset.point_shadow_resolution  = std::max(graphics_preset.point_shadow_resolution, erhe::scene_renderer::c_min_point_shadow_resolution);
 }
 
+auto differ_in_color_pass_environment(const Graphics_preset_entry& a, const Graphics_preset_entry& b) -> bool
+{
+    // The preset reads of get_color_pass_preset_axes(), get_light_count_limits() and the shadow node's map format and tint.
+    return
+        (a.shadow_enable                      != b.shadow_enable                     ) ||
+        (a.shadow_depth_bits                  != b.shadow_depth_bits                 ) ||
+        (a.shadow_filter                      != b.shadow_filter                     ) ||
+        (a.shadow_bias                        != b.shadow_bias                       ) ||
+        (a.shadow_technique                   != b.shadow_technique                  ) ||
+        (a.shadow_tint                        != b.shadow_tint                       ) ||
+        (a.directional_shadow_light_count     != b.directional_shadow_light_count    ) ||
+        (a.directional_unshadowed_light_count != b.directional_unshadowed_light_count) ||
+        (a.spot_shadow_light_count            != b.spot_shadow_light_count           ) ||
+        (a.spot_unshadowed_light_count        != b.spot_unshadowed_light_count       ) ||
+        (a.point_shadow_light_count           != b.point_shadow_light_count          ) ||
+        (a.point_unshadowed_light_count       != b.point_unshadowed_light_count      ) ||
+        (a.light_shading                      != b.light_shading                     ) ||
+        (a.specular_anti_aliasing             != b.specular_anti_aliasing            ) ||
+        (a.flat_draw_color                    != b.flat_draw_color                   ) ||
+        (a.shader_fp16_paths                  != b.shader_fp16_paths                 );
+}
+
 void Graphics_settings::select_active_graphics_preset(App_message_bus& app_message_bus)
 {
     log_startup->debug("Graphics_settings::select_active_graphics_preset()");
@@ -293,10 +315,15 @@ void Graphics_settings::apply_preset(const Graphics_preset_entry& graphics_prese
     // Broadcast a Graphics_settings_message on change so subscribers (shadow
     // map reconfigure, MSAA, etc.) react.
     if (serialize(graphics_preset) != serialize(current_graphics_preset)) {
+        const Graphics_preset_environment_change environment = differ_in_color_pass_environment(graphics_preset, current_graphics_preset)
+            ? Graphics_preset_environment_change::changed
+            : Graphics_preset_environment_change::unchanged;
         current_graphics_preset = graphics_preset;
         app_message_bus.graphics_settings.queue_message(
             Graphics_settings_message{
-                .graphics_preset = &current_graphics_preset
+                .graphics_preset = &current_graphics_preset,
+                .change          = Graphics_preset_change::edit,
+                .environment     = environment
             }
         );
     }

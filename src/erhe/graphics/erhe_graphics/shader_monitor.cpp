@@ -23,6 +23,7 @@
 #include "erhe_verify/verify.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <sstream>
 
 namespace erhe::graphics {
@@ -76,20 +77,21 @@ void Shader_monitor::set_enabled(const bool enabled)
     set_run(enabled);
 }
 
-void Shader_monitor::add(Shader_stages_create_info create_info, erhe::graphics::Shader_stages* shader_stages)
+void Shader_monitor::add(Shader_stages_create_info create_info, erhe::graphics::Shader_stages* shader_stages, const Shader_reload_errors errors)
 {
     ERHE_VERIFY(shader_stages != nullptr);
     ERHE_VERIFY(m_device != nullptr);
 #if defined(ERHE_OS_ANDROID)
     // Disabled on Android - see Shader_monitor::begin().
     (void)create_info;
+    (void)errors;
     return;
 #else
     if (!is_running()) {
         return;
     }
     for (const Shader_dependency& dependency : shader_stages->get_dependencies()) {
-        add(dependency, create_info, shader_stages);
+        add(dependency, create_info, shader_stages, errors);
     }
     if (shader_stages->is_valid()) {
         return;
@@ -101,7 +103,7 @@ void Shader_monitor::add(Shader_stages_create_info create_info, erhe::graphics::
                 Glsl_file_loader loader{*m_device};
                 static_cast<void>(loader.read_shader_source_file(path, create_info.extra_include_paths));
                 for (const Shader_dependency& dependency : loader.get_dependencies()) {
-                    add(dependency, create_info, shader_stages);
+                    add(dependency, create_info, shader_stages, errors);
                 }
             }
         }
@@ -109,9 +111,9 @@ void Shader_monitor::add(Shader_stages_create_info create_info, erhe::graphics::
 #endif
 }
 
-void Shader_monitor::add(Reloadable_shader_stages& reloadable_shader_stages)
+void Shader_monitor::add(Reloadable_shader_stages& reloadable_shader_stages, const Shader_reload_errors errors)
 {
-    add(reloadable_shader_stages.create_info, &reloadable_shader_stages.shader_stages);
+    add(reloadable_shader_stages.create_info, &reloadable_shader_stages.shader_stages, errors);
 }
 
 void Shader_monitor::remove(Reloadable_shader_stages& reloadable_shader_stages)
@@ -148,13 +150,14 @@ void Shader_monitor::remove(Shader_stages* shader_stages)
 void Shader_monitor::add(
     const Shader_dependency&         dependency,
     const Shader_stages_create_info& create_info,
-    Shader_stages*                   shader_stages
+    Shader_stages*                   shader_stages,
+    const Shader_reload_errors       errors
 )
 {
     ERHE_VERIFY(shader_stages != nullptr);
     const std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> lock{m_mutex};
 
-    get_file(dependency).reload_entries.emplace(create_info, shader_stages);
+    get_file(dependency).reload_entries.emplace(create_info, shader_stages, errors);
 }
 
 auto Shader_monitor::get_file(const Shader_dependency& dependency) -> File&
@@ -257,13 +260,22 @@ void Shader_monitor::update_once_per_frame()
         std::error_code error_code;
         const auto last_time = std::filesystem::last_write_time(f->path, error_code);
         for (auto& entry : f->reload_entries) {
+            std::optional<Shader_error_capture> error_capture;
+            if (entry.errors == Shader_reload_errors::log) {
+                error_capture.emplace(*m_device);
+            }
             Shader_stages_prototype prototype = build_shader_stages(*m_device, entry.create_info);
             if (prototype.is_valid()) {
                 entry.shader_stages->reload(std::move(prototype));
                 any_reloaded = true;
-                log_shader_monitor->info("Shader program reload OK {}", entry.create_info.get_description());
             } else {
                 entry.shader_stages->invalidate();
+            }
+            if (entry.shader_stages->is_valid()) {
+                log_shader_monitor->info("Shader program reload OK {}", entry.create_info.get_description());
+            } else if (error_capture.has_value()) {
+                log_shader_monitor->warn("Shader reload FAIL {}\n{}", entry.create_info.get_description(), error_capture->get_errors());
+            } else {
                 log_shader_monitor->warn("Shader reload FAIL {}", entry.create_info.get_description());
             }
         }

@@ -259,6 +259,9 @@ auto Shader_variant_cache::resolve(
             if (generic_mode || (variant.state == Shader_variant_state::published)) {
                 return resolution_locked(variant, use, need);
             }
+            if (variant.state == Shader_variant_state::failed) {
+                return {}; // built again after a stale mark (D13.2)
+            }
             // An entry of a generic path that specialized_only has not built yet: built below.
         } else {
             generic = uses_generic_locked(key);
@@ -297,7 +300,8 @@ auto Shader_variant_cache::resolution_locked(
         m_queue.tag_walk_need(variant, need);
     }
     if (variant.state == Shader_variant_state::published) {
-        ERHE_VERIFY(variant.specialized && variant.specialized->shader_stages.is_valid());
+        // A monitored entry is invalid after a failed reload, until an edit fixes it (D14.1).
+        ERHE_VERIFY(variant.specialized && (variant.monitored || variant.specialized->shader_stages.is_valid()));
         return Shader_variant_resolution{.stages = variant.specialized.get(), .variant = &variant, .stand_in = false};
     }
     return Shader_variant_resolution{
@@ -328,7 +332,7 @@ auto Shader_variant_cache::resolve_specialized(
     const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
     Built_stages built = build_stages(key, vertex_format);
     if (!built.stages) {
-        return {};
+        return fail_specialized(key, vertex_format, built);
     }
     const float build_ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start_time).count();
 
@@ -357,9 +361,43 @@ auto Shader_variant_cache::resolve_specialized(
     // Registered for hot reload: the entry and its stages live as long as the cache.
     if (stored) {
         ERHE_PROFILE_SCOPE("Shader_monitor::add");
-        m_graphics_device.get_shader_monitor().add(*stages);
+        m_graphics_device.get_shader_monitor().add(*stages, erhe::graphics::Shader_reload_errors::log);
     }
     return resolution;
+}
+
+auto Shader_variant_cache::fail_specialized(
+    const Shader_key&                      key,
+    const erhe::dataformat::Vertex_format* vertex_format,
+    const Built_stages&                    built
+) -> Shader_variant_resolution
+{
+    Shader_variant_watch* read_watch = nullptr; // of the paths this build read
+    bool                  new_watch  = false;
+    bool                  failed     = false;
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        const auto [it, inserted] = m_variants.try_emplace(key);
+        if (inserted) {
+            it->second = std::make_unique<Shader_variant>(key, vertex_format, nullptr);
+            ++m_state_counts[static_cast<std::size_t>(Shader_variant_state::unbuilt)];
+        }
+        Shader_variant& variant = *it->second;
+        if (variant.state == Shader_variant_state::unbuilt) {
+            set_state_locked(variant, Shader_variant_state::failed);
+            std::tie(read_watch, new_watch) = set_variant_watch_locked(variant, built.dependency_paths);
+            failed = true;
+        }
+    }
+    if (new_watch) {
+        register_watch(*read_watch, built.dependencies);
+    } else if (read_watch != nullptr) {
+        note_watch_reads(*read_watch, built.dependencies);
+    }
+    if (failed) {
+        log_startup->warn("Shader_variant_cache: specialized variant failed to build; its draws use the error shader:\n{}{}", key.describe(), built.errors);
+    }
+    return {};
 }
 
 auto Shader_variant_cache::ensure_generic(
@@ -403,11 +441,11 @@ auto Shader_variant_cache::ensure_generic(
     }
 
     if (failed_here) {
-        log_startup->error("Shader_variant_cache: generic variant failed to build; its draws use the error shader:\n{}", generic_key.describe());
+        log_startup->error("Shader_variant_cache: generic variant failed to build; its draws use the error shader:\n{}{}", generic_key.describe(), built.errors);
     }
     if (monitor_stages != nullptr) {
         ERHE_PROFILE_SCOPE("Shader_monitor::add");
-        m_graphics_device.get_shader_monitor().add(*monitor_stages);
+        m_graphics_device.get_shader_monitor().add(*monitor_stages, erhe::graphics::Shader_reload_errors::log);
     }
     if (new_watch) {
         register_watch(*read_watch, built.dependencies);
@@ -827,10 +865,10 @@ void Shader_variant_cache::rebuild_failed_generics()
             }
         }
         if (stages == nullptr) {
-            log_startup->error("Shader_variant_cache: generic variant failed to build; its draws use the error shader:\n{}", generic->key.describe());
+            log_startup->error("Shader_variant_cache: generic variant failed to build; its draws use the error shader:\n{}{}", generic->key.describe(), built.errors);
         } else {
             ERHE_PROFILE_SCOPE("Shader_monitor::add");
-            m_graphics_device.get_shader_monitor().add(*stages);
+            m_graphics_device.get_shader_monitor().add(*stages, erhe::graphics::Shader_reload_errors::log);
         }
         if (new_watch) {
             register_watch(*read_watch, built.dependencies);

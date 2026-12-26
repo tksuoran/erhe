@@ -43,8 +43,11 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
+#include <spdlog/sinks/ostream_sink.h>
+#include <spdlog/spdlog.h>
 #include <taskflow/taskflow.hpp>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <condition_variable>
@@ -54,6 +57,7 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -145,6 +149,81 @@ private:
     std::condition_variable              m_changed;
     bool                                 m_released{false};
 };
+
+// The warnings and errors one logger writes while this lives.
+class Log_capture
+{
+public:
+    explicit Log_capture(const char* logger_name)
+        : m_logger{spdlog::get(logger_name)}
+        , m_sink  {std::make_shared<spdlog::sinks::ostream_sink_mt>(m_stream)}
+        , m_level {m_logger->level()}
+    {
+        m_sink->set_level(spdlog::level::warn);
+        m_logger->sinks().push_back(m_sink);
+        m_logger->set_level(std::min(m_level, spdlog::level::warn));
+    }
+    ~Log_capture() noexcept
+    {
+        m_logger->set_level(m_level);
+        std::erase(m_logger->sinks(), m_sink);
+    }
+    Log_capture(const Log_capture&) = delete;
+    void operator=(const Log_capture&) = delete;
+
+    [[nodiscard]] auto count(const std::string_view text) const -> std::size_t
+    {
+        const std::string all = m_stream.str();
+        std::size_t result = 0;
+        for (std::size_t position = all.find(text); position != std::string::npos; position = all.find(text, position + text.size())) {
+            ++result;
+        }
+        return result;
+    }
+
+private:
+    std::ostringstream              m_stream;
+    std::shared_ptr<spdlog::logger> m_logger;
+    spdlog::sink_ptr                m_sink;
+    spdlog::level::level_enum       m_level;
+};
+
+// Counts the device's shader error callback calls while this lives; the cache's builds capture theirs (D13.3).
+class Shader_error_callback_counter
+{
+public:
+    explicit Shader_error_callback_counter(erhe::graphics::Device& device)
+        : m_device{device}
+    {
+        m_device.set_shader_error_callback(
+            [this](const std::string&, const std::string&, const std::string&) {
+                const std::lock_guard<std::mutex> lock{m_mutex};
+                ++m_count;
+            }
+        );
+    }
+    ~Shader_error_callback_counter() noexcept
+    {
+        m_device.set_shader_error_callback({});
+    }
+    Shader_error_callback_counter(const Shader_error_callback_counter&) = delete;
+    void operator=(const Shader_error_callback_counter&) = delete;
+
+    [[nodiscard]] auto get_count() -> int
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        return m_count;
+    }
+
+private:
+    erhe::graphics::Device& m_device;
+    std::mutex              m_mutex;
+    int                     m_count{0};
+};
+
+constexpr std::string_view c_broken_line            = "\nerhe_broken_identifier;\n";
+constexpr std::string_view c_specialized_failed_log = "specialized variant failed to build";
+constexpr std::string_view c_generic_failed_log     = "generic variant failed to build";
 
 constexpr int                    c_target_size = 32;
 constexpr std::array<uint8_t, 4> c_clear_rgba8{255, 0, 255, 255};
@@ -924,6 +1003,100 @@ TEST_F(Shader_variant_paths, failed_generic_rebuilds_after_a_fix)
 
     make_draw_list_scene();
     EXPECT_NE(draw_frame(), c_clear_rgba8) << "the key draws";
+}
+
+// A specialized variant that fails to build in the background is failed, keeps its stand-in, and logs one warning;
+// the device's shader error callback is not called (D13.2, D13.3).
+TEST_F(Shader_variant_paths, failed_specialized_variant_is_captured)
+{
+    use_shader_copy();
+    write_standard_frag(read_standard_frag() + "\n#if !defined(ERHE_GENERIC)" + std::string{c_broken_line} + "#endif\n");
+    Shader_error_callback_counter callback_counter{device()};
+    const Log_capture             log_capture{"erhe.scene_renderer.startup"};
+    use_generic_then_specialized();
+
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(resolution.stages, nullptr) << "the generic shader builds";
+    ASSERT_TRUE(resolution.stand_in);
+    ASSERT_NE(draw_pipeline(resolution.stages), nullptr);
+    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->wait_for_builds();
+    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    m_cache->wait_for_builds();
+
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::failed);
+    EXPECT_EQ(m_cache->get_counts().failed, 1u);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages) << "its draws keep the stand-in";
+    EXPECT_EQ(callback_counter.get_count(), 0);
+    EXPECT_EQ(log_capture.count(c_specialized_failed_log), 1u);
+    EXPECT_EQ(log_capture.count("GLSL compilation failed"), 1u) << "the warning carries the compile log";
+    m_cache->release(resolution.variant);
+}
+
+// A synchronous specialized build that fails (specialized_only) is failed and not built again at each resolution.
+TEST_F(Shader_variant_paths, failed_synchronous_specialized_variant_is_captured)
+{
+    use_shader_copy();
+    write_standard_frag(read_standard_frag() + std::string{c_broken_line});
+    Shader_error_callback_counter callback_counter{device()};
+    const Log_capture             log_capture{"erhe.scene_renderer.startup"};
+
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    EXPECT_EQ(m_cache->get_counts().failed, 1u);
+    EXPECT_EQ(callback_counter.get_count(), 0);
+    EXPECT_EQ(log_capture.count(c_specialized_failed_log), 1u) << "built once";
+}
+
+// A generic shader that fails to build logs one error and draws with the error shader; the callback is not called.
+TEST_F(Shader_variant_paths, failed_generic_is_captured)
+{
+    use_shader_copy();
+    write_standard_frag(read_standard_frag() + std::string{c_broken_line});
+    Shader_error_callback_counter callback_counter{device()};
+    const Log_capture             log_capture{"erhe.scene_renderer.startup"};
+    use_generic_then_specialized();
+
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(resolution.variant, nullptr);
+    EXPECT_EQ(resolution.stages, nullptr) << "the generic shader failed";
+    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->wait_for_builds();
+    EXPECT_EQ(m_cache->get_counts().generic, 1u);
+    EXPECT_EQ(callback_counter.get_count(), 0);
+    EXPECT_EQ(log_capture.count(c_generic_failed_log), 1u);
+    // Its specialized entry is queued as usual (D13.1) and fails too.
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::failed);
+    EXPECT_EQ(log_capture.count(c_specialized_failed_log), 1u);
+    EXPECT_EQ(log_capture.count("GLSL compilation failed"), 2u) << "each line carries its compile log";
+    m_cache->release(resolution.variant);
+}
+
+// A broken edit of a built generic shader fails its hot reload without calling the callback (D13.3, D14.1).
+TEST_F(Shader_variant_paths, broken_edit_of_generic_is_captured)
+{
+    use_shader_copy();
+    use_generic_then_specialized();
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(resolution.stages, nullptr);
+    m_cache->stop_builds();
+
+    Shader_error_callback_counter callback_counter{device()};
+    const Log_capture             log_capture{"erhe.graphics.shader_monitor"};
+    const uint64_t generic_serial = resolution.stages->shader_stages.get_reload_serial();
+    write_standard_frag(read_standard_frag() + std::string{c_broken_line});
+    erhe::graphics::Shader_monitor& monitor = device().get_shader_monitor();
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+    while ((log_capture.count("Shader reload FAIL") == 0) && (std::chrono::steady_clock::now() < deadline)) {
+        monitor.update_once_per_frame();
+        std::this_thread::yield();
+    }
+    EXPECT_EQ(log_capture.count("Shader reload FAIL"), 1u);
+    EXPECT_EQ(log_capture.count("GLSL compilation failed"), 1u) << "the warning carries the compile log";
+    EXPECT_EQ(callback_counter.get_count(), 0);
+    EXPECT_FALSE(resolution.stages->shader_stages.is_valid());
+    EXPECT_EQ(resolution.stages->shader_stages.get_reload_serial(), generic_serial);
+    m_cache->release(resolution.variant);
 }
 
 // Entries held before the executor is set are queued by set_build_executor().

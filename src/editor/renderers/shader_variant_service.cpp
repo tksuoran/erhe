@@ -44,10 +44,10 @@ Shader_variant_service::Shader_variant_service(
             m_shader_variant_cache.reset_walk_needs();
         }
     );
-    // The startup selection is the preset the walk ran with.
+    // The startup selection is the preset the walk ran with; other preset fields do not change the walk's keys.
     m_graphics_settings_subscription = app_message_bus.graphics_settings.subscribe(
         [this](Graphics_settings_message& message) {
-            if (message.change == Graphics_preset_change::edit) {
+            if ((message.change == Graphics_preset_change::edit) && (message.environment == Graphics_preset_environment_change::changed)) {
                 m_shader_variant_cache.reset_walk_needs();
             }
         }

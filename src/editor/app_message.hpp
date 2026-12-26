@@ -98,10 +98,17 @@ enum class Graphics_preset_change : int {
     edit               // apply_preset(): a Settings window or MCP edit or selection
 };
 
+// Whether the change touched a preset field that enters erhe::scene_renderer::Color_pass_environment.
+enum class Graphics_preset_environment_change : int {
+    unchanged,
+    changed
+};
+
 struct Graphics_settings_message
 {
-    Graphics_preset_entry* graphics_preset{nullptr};
-    Graphics_preset_change change{Graphics_preset_change::edit};
+    Graphics_preset_entry*             graphics_preset{nullptr};
+    Graphics_preset_change             change{Graphics_preset_change::edit};
+    Graphics_preset_environment_change environment{Graphics_preset_environment_change::changed};
 };
 
 enum class Node_touch_source : int {

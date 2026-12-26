@@ -25,8 +25,9 @@ that ties them together live in `erhe::scene_renderer`.
   `shader_variant_build.cpp`): `get(key, vertex_format)` returns the
   `Reloadable_shader_stages*` a key draws with now ("Resolution paths").
   On the default path, `specialized_only`, a miss compiles and links the
-  key's variant synchronously; on link failure `get` returns `nullptr`
-  and the renderer falls back to its error shader. The render phase and
+  key's variant synchronously; on link failure the entry becomes `failed`
+  ("Build failures"), `get` returns `nullptr` and the renderer falls back
+  to its error shader. The render phase and
   the previews of the prepare phase both call it: a mutex guards the
   maps, a compile runs outside it, and of two compiles of one key the
   first one stored is kept. Each synchronously built variant is
@@ -985,8 +986,28 @@ shader synchronously when the generic entry is new, and on
 `generic_then_specialized` queues the entry ("Build queue"). A generic
 shader that fails to build stays a failed generic entry: its resolutions
 return null stages (the error shader) and one error line names the generic
-key. A change of its sources builds it again ("Hot reload +
-invalidation").
+key ("Build failures"). A change of its sources builds it again ("Hot
+reload + invalidation").
+
+### Build failures
+
+The cache builds every entry, generic and specialized, synchronous and in
+the background, under an `erhe::graphics::Shader_error_capture` on the
+compiling thread, so the device's shader error callback (which ends the
+editor) does not run for them. The captured compile log, and on a
+background build the log of its pipeline creation, goes into the entry's
+one log line, after `Shader_key::describe()`:
+
+- a failed generic shader: one error line naming the generic key; its
+  specialized entries are queued as usual and replace it at their publish;
+- a failed specialized variant: the entry becomes `failed` and logs one
+  warning. A background build that fails, or whose pipeline creation
+  reports an error, keeps the stand-in; a failed synchronous build (on
+  `specialized_only`, and for the keys that skip the generic shaders)
+  resolves to null stages and is not built again at later resolutions.
+  Only a stale mark ("Hot reload + invalidation") builds it again.
+
+Programs outside the cache keep the device's callback.
 
 The entry points, each callable from any thread:
 
@@ -1157,9 +1178,12 @@ cache. The constructor, on the main thread:
    `prewarm_all()` walks, so the walk builds for that path.
 
 It calls `reset_walk_needs()` at a `close_scene` message and at a
-`graphics_settings` message of a preset edit (`Graphics_preset_change::edit`,
-any field; the startup selection is the preset the walk ran with), since both
-change what the prewarm's need walk would find.
+`graphics_settings` message of a preset edit (`Graphics_preset_change::edit`)
+that changed a field entering `Color_pass_environment`
+(`Graphics_preset_environment_change::changed`), since both change what the
+prewarm's need walk would find. `Graphics_settings::apply_preset()` sets that
+flag at the edit, with `differ_in_color_pass_environment()` of the old and the
+new preset; the startup selection is the preset the walk ran with.
 
 `Editor::kick_frame()` calls `Shader_variant_service::frame_boundary()` on
 the main thread after the join of the previous frame and after
@@ -1195,7 +1219,10 @@ lifetime. Generic shaders and the specialized variants built synchronously
 (every variant under `specialized_only`) register with `Shader_monitor`, so
 a saved edit to `standard.{vert,frag}` or an include reloads them in place
 in `update_once_per_frame()`; the cached `Reloadable_shader_stages*` stays
-stable across reloads.
+stable across reloads. They register with `Shader_reload_errors::log`: a
+reload that fails captures its shader errors into the monitor's
+`Shader reload FAIL` warning instead of the device's callback, and leaves
+the stages invalid (drawing nothing) until an edit fixes them.
 A reload raises `Shader_stages::get_reload_serial()`, which is part of the
 key of the `Render_pipeline` variants in each `Base_render_pipeline`, so the
 next draw makes a pipeline of the new modules.

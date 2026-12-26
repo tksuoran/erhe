@@ -322,6 +322,7 @@ private:
         std::unique_ptr<erhe::graphics::Reloadable_shader_stages> stages; // null: failed
         std::vector<erhe::graphics::Shader_dependency>            dependencies;
         std::vector<std::filesystem::path>                        dependency_paths; // of dependencies, sorted: the watch key
+        std::string                                               errors; // the captured shader errors of the build
     };
 
     [[nodiscard]] auto get_overdraw_weight(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) -> uint32_t;
@@ -353,6 +354,8 @@ private:
     [[nodiscard]] auto get_watch_locked(const std::vector<std::filesystem::path>& paths) -> std::pair<Shader_variant_watch*, bool>;
     // Adds generic to the watch of paths; returns what get_watch_locked() does.
     [[nodiscard]] auto add_generic_watch_locked(Shader_variant_generic& generic, const std::vector<std::filesystem::path>& paths) -> std::pair<Shader_variant_watch*, bool>;
+    // Moves variant to the watch of paths unless its generic's watch covers them; returns what get_watch_locked() does.
+    [[nodiscard]] auto set_variant_watch_locked(Shader_variant& variant, const std::vector<std::filesystem::path>& paths) -> std::pair<Shader_variant_watch*, bool>;
     void store_generic_stages_locked(Shader_variant_generic& generic, std::unique_ptr<erhe::graphics::Reloadable_shader_stages> stages);
 
     // Outside m_mutex
@@ -364,6 +367,8 @@ private:
 
     // shader_variant_build.cpp
     [[nodiscard]] auto make_create_info(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) const -> erhe::graphics::Shader_stages_create_info;
+    // Marks an unbuilt entry of key failed after its synchronous build, logs D13.2, and returns no stages.
+    [[nodiscard]] auto fail_specialized(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format, const Built_stages& built) -> Shader_variant_resolution;
     [[nodiscard]] auto build_stages    (const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) -> Built_stages;
     void run_build_task();
     void build_variant (Shader_variant& variant, uint64_t source_generation, std::vector<Shader_variant_pipeline_use>& uses);

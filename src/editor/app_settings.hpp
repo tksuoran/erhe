@@ -35,6 +35,10 @@ class App_message_bus;
 // (Graphics_settings::max_light_count), which bounds the shaded total.
 [[nodiscard]] auto get_light_count_limits(const Graphics_preset_entry& graphics_preset, int max_light_count) -> erhe::scene_renderer::Light_count_limits;
 
+// True when a and b differ in a field that enters erhe::scene_renderer::Color_pass_environment
+// (the shadow axes, the light partition, specular anti-aliasing, flat draw color, fp16 paths).
+[[nodiscard]] auto differ_in_color_pass_environment(const Graphics_preset_entry& a, const Graphics_preset_entry& b) -> bool;
+
 class Graphics_settings
 {
 public:

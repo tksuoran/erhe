@@ -19,6 +19,12 @@ namespace erhe::graphics {
 class Device_impl;
 class Shader_stages;
 
+// Where the shader errors of a failed reload go.
+enum class Shader_reload_errors : unsigned int {
+    callback, // the device's shader error callback
+    log       // captured (Shader_error_capture) into the reload failure warning
+};
+
 class Shader_monitor
 {
 public:
@@ -34,8 +40,8 @@ public:
     // Public API
     void set_enabled(bool enabled);
     // Watches program->get_dependencies() against the write times its build read them at.
-    void add(Shader_stages_create_info create_info, Shader_stages* program);
-    void add(Reloadable_shader_stages& reloadable_shader_stages);
+    void add(Shader_stages_create_info create_info, Shader_stages* program, Shader_reload_errors errors = Shader_reload_errors::callback);
+    void add(Reloadable_shader_stages& reloadable_shader_stages, Shader_reload_errors errors = Shader_reload_errors::callback);
 
     // Drop every reload entry that points at this shader_stages.
     // Use before destroying a Reloadable_shader_stages whose lifetime is
@@ -79,20 +85,23 @@ private:
     void add(
         const Shader_dependency&         dependency,
         const Shader_stages_create_info& create_info,
-        Shader_stages*                   program
+        Shader_stages*                   program,
+        Shader_reload_errors             errors
     );
 
     class Reload_entry
     {
     public:
-        Reload_entry(const Shader_stages_create_info& create_info, Shader_stages* shader_stages)
+        Reload_entry(const Shader_stages_create_info& create_info, Shader_stages* shader_stages, const Shader_reload_errors errors)
             : shader_stages{shader_stages}
             , create_info  {create_info}
+            , errors       {errors}
         {
         }
 
         Shader_stages*            shader_stages;
         Shader_stages_create_info create_info;
+        Shader_reload_errors      errors;
     };
 
     class Compare_object

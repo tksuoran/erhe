@@ -123,9 +123,9 @@ def prepare_work_directory(name, path, *, copy_shaders=False, shader_monitor=Fal
 
 
 def launch(args, work):
-    # No preset edit at start: an edit ends the walk needs (design D16.4), and the switch group checks that the
-    # builds the walk queued finish.
-    return Editor(args.editor, work, graphics_preset={})
+    # The default start edit (lod_enabled off) enters no Color_pass_environment field, so it keeps the walk needs
+    # (design D16.4): the switch group checks that the builds the walk queued finish.
+    return Editor(args.editor, work)
 
 
 class Session:
