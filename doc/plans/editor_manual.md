@@ -279,6 +279,36 @@ it is.
 D7. Help > Manual opens the browser (E5). Recommended, for the reasons of [releases.md](releases.md) D13; the other
 choice, a reader window inside the editor, needs a Markdown renderer and is not planned.
 
+## Feedback of the user on the manual
+
+The user reads the built manual picture by picture and sends feedback, which may ask for changes of the editor. Each round:
+change the editor, the text and the script together, build the manual, look at every picture, commit to `editor-manual`.
+
+F1. Picture 1, "The empty scene" (2026-12-26). Done: the rows of the Transform window stay without a selection, its tool groups are
+closed at the start, the dock columns have new widths, the default scene has one camera.
+F2. The snapping settings leave the Transform window (proposed on F1; the user on 2026-12-26: "we want to proceed as proposed"). Next
+to do, not begun:
+
+| Settings | To do |
+| --- | --- |
+| Snap To Surface, Surface Rest, Surface Max Distance, Orient To Surface, Surface Drag Direction Mode, Connector Snap, Connector Snap On Axis, Connector Snap Orientation | Remove from the Transform window; the viewport toolbar has them (`surface_settings_toolbar_buttons()`, `level/surface_settings_ui.cpp`) |
+| Attach To Surface | Add a button to the toolbar, remove from the Transform window |
+| Snap Enable, Snap Value and Snap Absolute of Move and of Rotate | Add to the toolbar, remove from the Transform window; the group "Rotate Tool" goes away |
+| Surface Drag Direction (the vector) | Remove from the Transform window; the Level Kit window has it |
+| Bone IK and the rows below it (Effector Orientation, Mid-Chain Drag, Solve From, Pole Alignment, Pole Ease Distance) | Stay, as the only content of the group "Move tool" |
+
+What F2 touches besides `transform/move_tool.cpp` and `transform/rotate_tool.cpp`:
+- the snap values are applied inside the combo's row (`get_shared().settings.translate_snap = snap_values[...]`), so they must be set
+  where the value is chosen once the row is gone; `translate_snap_absolute` and `rotate_snap_absolute` are persistent settings (`touch()`);
+- unused rows of `windows/property_row_id.hpp`;
+- `scripts/level_tools_verify.py`: `surface_sites()` / `sites_agree()` want the three places kit, move and toolbar, `open_window()` opens
+  both groups of the Transform window, and several checks click "Snap Enable" there by index (0 is Move, 1 is Rotate). Its groups
+  `--only-transform` and `--only-connector-snap` check this; `scripts/ik_interactive_pass_verify.py --launch` checks the Move tool group;
+- `scripts/editor_manual.py`, step "transform values", and "Snapping" of the manual;
+- [../editor/level_tools.md](../editor/level_tools.md) (the list of the places of the surface settings) and
+  [../editor/transform.md](../editor/transform.md);
+- the toolbar gets longer and wraps in narrow viewports: look at the picture "four-view".
+
 ## Harness
 
 [../agents/orchestration_harness.md](../agents/orchestration_harness.md). The orchestrator reads each diff, re-runs
