@@ -64,8 +64,10 @@ reviews them later.
   of `ERHE_SHADER_INT` is `X(NAME, CLASS, VALUE_COUNT)`. `CLASS` is a
   `Shader_axis_class`: `compile_time`, `primitive` (run-time, from the
   draw's key) or `environment` (run-time, from the pass's environment
-  key). `VALUE_COUNT` is the number of values of an enumerated axis and 0
-  for a count axis (the light counts).
+  key). `VALUE_COUNT` is the largest value of an enumerated axis plus one
+  (sparse axes such as `SHADOW_FILTER` 0/2/4/6 and `SHADOW_DEPTH_BITS`
+  0/16/24/32 keep their values) and 0 for a count axis (the light counts,
+  `SHADER_MULTIVIEW_COUNT`, `OVERDRAW_WEIGHT`).
 - D2.2 `constexpr` tables generated from the lists give, per axis, its
   class, its value count and, for a run-time axis, its word, shift and
   width in the packed words of D5. A width is `std::bit_width(VALUE_COUNT
@@ -85,8 +87,11 @@ reviews them later.
   compile-time and otherwise reduced to its alpha-tested class
   (`alpha_test` / `screen_door` against the rest) on keys whose pass
   derives an `*_ALPHA_TEST` gate (ID render, PVS, depth-only) or the
-  overdraw `early_fragment_tests` choice, and cleared on every other key,
-  and each varying axis whose
+  overdraw `early_fragment_tests` choice, and cleared on every other key
+  (the generic shader of such a key gets the compile-time define
+  `ERHE_MATERIAL_ALPHA_TESTED_CLASS` 0 or 1 in place of
+  `ERHE_MATERIAL_BLENDING_MODE`, so the two classes compile different
+  sources), and each varying axis whose
   condition in `derive()` reads a run-time axis set by
   `apply_shader_debug_varyings()`'s rule: on where the vertex format has
   the attribute.
@@ -112,7 +117,10 @@ reviews them later.
   or `false`, `ERHE_VALUE_` is the integer.
 - D4.3 In a generic shader a run-time axis has `ERHE_HAS_` 1 and an
   `ERHE_IS_` / `ERHE_VALUE_` expression over the words of D5, generated
-  from the table of D2.2. Today's define `ERHE_<AXIS>` of a run-time axis
+  from the table of D2.2, reading the words as `ERHE_PRIMITIVE_AXES_<word>`
+  and `ERHE_ENVIRONMENT_AXES_<word>` and a count axis as
+  `ERHE_RUNTIME_<AXIS>`; the step that converts the first axis defines
+  those names over the D5 data. Today's define `ERHE_<AXIS>` of a run-time axis
   is absent from a generic shader, so a use that was left unconverted
   fails to compile instead of silently dropping its code.
 - D4.4 A converted use reads

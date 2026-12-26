@@ -715,10 +715,13 @@ const compactCodes = {{
   SOURCE: 'src', FIRST_PASS: 'FP', LAST_PASS: 'LP'
 }};
 const compactName = name => compactCodes[name] || name.replace(/^ERHE_/, '').replace(/^USE_/, '').replace(/^VARIANT_/, '').split('_').map(w => w[0] || '').join('');
+// The ERHE_HAS_ / ERHE_IS_ / ERHE_VALUE_ defines repeat the axes; the key column leaves them out.
+const isAxisForm = name => /^ERHE_(HAS|IS|VALUE)_/.test(name);
+const axisDefines = r => r[2].filter(d => !isAxisForm(d[0]));
 const booleanAxes = new Set();
 {{
   const valuesByAxis = new Map();
-  for (const r of rows) for (const [name, value] of r[2]) {{ if (!valuesByAxis.has(name)) valuesByAxis.set(name, new Set()); valuesByAxis.get(name).add(value); }}
+  for (const r of rows) for (const [name, value] of axisDefines(r)) {{ if (!valuesByAxis.has(name)) valuesByAxis.set(name, new Set()); valuesByAxis.get(name).add(value); }}
   for (const [name, values] of valuesByAxis) if ([...values].every(v => v === '' || v === '0' || v === '1')) booleanAxes.add(name);
 }}
 const compactLabel = (name, value) => {{
@@ -730,13 +733,13 @@ const compactLabel = (name, value) => {{
 const isSet = v => v !== '0';
 const axes = [];
 const axisIndex = new Map();
-for (const r of rows) for (const [name, value] of r[2]) {{
+for (const r of rows) for (const [name, value] of axisDefines(r)) {{
   if (!axisIndex.has(name)) {{ axisIndex.set(name, axes.length); axes.push({{ name, width: 0, used: false }}); }}
 }}
 const valuesByProgram = new Map(); // program name -> axis name -> set of values ('0' when absent)
 for (const r of rows) {{
   r.key = new Map(r[2]);
-  r.keyText = r[2].filter(([n, v]) => isSet(v)).map(([n, v]) => compactLabel(n, v)).join(' ');
+  r.keyText = axisDefines(r).filter(([n, v]) => isSet(v)).map(([n, v]) => compactLabel(n, v)).join(' ');
   r.valueNames = new Map(r[2].filter(d => d[2]).map(d => [d[0], d[2]]));
   r.keyFull = r[2].map(([n, v, vn]) => (v === '' ? n : `${{n}}=${{v}}`) + (vn ? ` (${{vn}})` : '')).join('\n');
   if (!valuesByProgram.has(r[1])) valuesByProgram.set(r[1], new Map());
@@ -748,7 +751,7 @@ for (const r of rows) {{
   }}
 }}
 for (const byAxis of valuesByProgram.values()) for (const [name, values] of byAxis) if (values.size > 1) axes[axisIndex.get(name)].used = true;
-for (const r of rows) for (const [name, value] of r[2]) if (isSet(value)) {{
+for (const r of rows) for (const [name, value] of axisDefines(r)) if (isSet(value)) {{
   const axis = axes[axisIndex.get(name)];
   if (axis.used) axis.width = Math.max(axis.width, compactLabel(name, value).length);
 }}

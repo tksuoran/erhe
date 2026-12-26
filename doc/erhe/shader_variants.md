@@ -13,7 +13,8 @@ that ties them together live in `erhe::scene_renderer`.
   are an enum-indexed `uint32_t` bit mask (`Shader_bool`); integer axes
   are a fixed-size `uint32_t[Shader_int::count]` array. The
   `ERHE_SHADER_BOOL` / `ERHE_SHADER_INT` X-macro lists are the single
-  source of truth for which axes exist.
+  source of truth for which axes exist and for their classes ("Axis
+  classes").
 - **`Shader_key::derive(material, vertex_format, vertex_space, vertex_motion)`**:
   builds a per-primitive key from the material's bound samplers, BxDF
   model, and flags, plus the vertex format's attribute presence and
@@ -734,6 +735,77 @@ the gradient length, which the bound does not cover. The distance and tint forms
 into the depth technique's maps. The `Sdf_lit.*` GPU tests (`erhe_scene_renderer_gpu_tests`)
 compare the variant with a mesh: shading, shadow receiving, material by
 id, textures, and a compile of every SDF descriptor's function.
+
+## Axis classes
+
+Each entry of `ERHE_SHADER_BOOL` is `X(NAME, CLASS)` and each entry of
+`ERHE_SHADER_INT` is `X(NAME, CLASS, VALUE_COUNT)`. `CLASS` is a
+`Shader_axis_class`:
+
+- `compile_time`: the value is a define of the shader source. Every axis has
+  this class.
+- `primitive`: a generic shader reads the value from the draw's key at run
+  time.
+- `environment`: a generic shader reads the value from the pass's environment
+  key at run time.
+
+`VALUE_COUNT` is one past the largest value of an enumerated axis (7 for
+`SHADOW_FILTER`, whose values are 0, 2, 4 and 6) and 0 for a count axis (the
+six light counts, `SHADER_MULTIVIEW_COUNT`, `OVERDRAW_WEIGHT`).
+
+`c_shader_axis_table` (a `Shader_axis_table`, built at compile time by
+`make_shader_axis_table()`) holds per axis its class, its value count and, for
+a run-time axis with a value count, its word, shift and width
+(`std::bit_width(VALUE_COUNT - 1)`) in the two 32 bit words of its class. No
+axis straddles two words, and a table that does not fit them fails to
+compile. `pack_primitive_axes()` and `pack_environment_axes()` pack the
+run-time axes of a key into those words, and `unpack_primitive_axes()` /
+`unpack_environment_axes()` are their inverses. With every axis
+`compile_time` the words are zero.
+
+## Axis forms
+
+Beside the `ERHE_<AXIS>` define, `Shader_key::get_defines()` emits two forms
+of every axis, so that a shader use of an axis can be written once for a
+specialized variant and a generic shader
+([plans/shader_variant_fast_start_design.md](../plans/shader_variant_fast_start_design.md) D4):
+
+| Define | Specialized variant | Run-time axis of a generic shader |
+|---|---|---|
+| `ERHE_HAS_<AXIS>` (bool or count axis) | the key's value | 1 |
+| `ERHE_HAS_<AXIS>(value)` (enumerated axis) | `(ERHE_<AXIS> == (value))` | 1 |
+| `ERHE_IS_<AXIS>` (bool axis) | `true` or `false` | a test of the axis bit of `ERHE_PRIMITIVE_AXES_<word>` / `ERHE_ENVIRONMENT_AXES_<word>` |
+| `ERHE_VALUE_<AXIS>` (int axis) | the integer | the axis bits of those words as an `int`; `ERHE_RUNTIME_<AXIS>` for a count axis |
+
+A compile-time axis of a generic shader has the specialized forms. A run-time
+axis of a generic shader has no `ERHE_<AXIS>` define, so a use that is not
+written with the forms fails to compile. The `ERHE_*_AXES_<word>` and
+`ERHE_RUNTIME_<AXIS>` names are for the shader sources to define.
+`ERHE_OVERDRAW_WEIGHT` and its forms exist on cost counting variants only.
+
+The prefixes `ERHE_HAS_`, `ERHE_IS_` and `ERHE_VALUE_` belong to these forms
+in a program's defines: the key columns of the shader variant browser and of
+the Shader Variants window leave them out. The full define list of a program
+contains them.
+
+## Generic key
+
+`make_generic_key(key, vertex_format)` returns the key of the generic shader
+that draws `key`:
+
+- the bool axis `GENERIC` (define `ERHE_GENERIC`, set by this function alone)
+  is on;
+- every compile-time axis is as in `key`, every run-time axis is 0;
+- `blending_mode` is kept while `MATERIAL_BLENDING_MODE` is compile-time.
+  Under a run-time blending mode it is `alpha_test` or `opaque`, the
+  alpha-tested class of `key`, on the ID render, PVS, depth-only and overdraw
+  keys, and empty on every other key;
+- a varying axis whose `derive()` condition reads a run-time axis is on where
+  the vertex format can supply it.
+
+With every axis compile-time the generic key differs from `key` in `GENERIC`
+alone. The renderers draw with specialized variants; `make_generic_key()` has
+no caller among them.
 
 ## Light array layout invariant
 

@@ -86,6 +86,12 @@ constexpr std::pair<std::string_view, std::string_view> c_compact_codes[] = {
     return result;
 }
 
+// The ERHE_HAS_ / ERHE_IS_ / ERHE_VALUE_ forms repeat the axes (doc/erhe/shader_variants.md "Axis forms").
+[[nodiscard]] auto is_axis_form_define(const std::string_view name) -> bool
+{
+    return name.starts_with("ERHE_HAS_") || name.starts_with("ERHE_IS_") || name.starts_with("ERHE_VALUE_");
+}
+
 [[nodiscard]] auto is_integer_text(const std::string_view text) -> bool
 {
     const std::string_view digits = text.starts_with('-') ? text.substr(1) : text;
@@ -736,6 +742,9 @@ void Shader_variants_window::build_key_slots()
     };
     for (const Program& program : m_programs) {
         for (const Define& define : program.defines) {
+            if (is_axis_form_define(define.name)) {
+                continue;
+            }
             std::size_t index = find_axis(define.name);
             if (index == c_none) {
                 index = axes.size();
@@ -782,7 +791,7 @@ void Shader_variants_window::build_key_slots()
     for (const Program& program : m_programs) {
         for (const Define& define : program.defines) {
             const std::size_t index = find_axis(define.name);
-            if (axes[index].used && (define.value != "0")) {
+            if ((index != c_none) && axes[index].used && (define.value != "0")) {
                 axes[index].width = std::max(axes[index].width, compact_label(index, define.value).size());
             }
         }
@@ -792,7 +801,7 @@ void Shader_variants_window::build_key_slots()
         program.key_full.clear();
         program.key_slots.clear();
         for (const Define& define : program.defines) {
-            if (define.value != "0") {
+            if ((define.value != "0") && !is_axis_form_define(define.name)) {
                 if (!program.key_text.empty()) {
                     program.key_text += ' ';
                 }

@@ -4,7 +4,8 @@
 # membership and slot logic of Material_set is pure bookkeeping over
 # shared_ptr<Material>, so it is tested with no window, no device, no scene
 # and no draw list (doc/erhe/draw_list_material_set.md R16); the shader key
-# axes (test_shader_key.cpp) are derived from a Material and a Vertex_format;
+# axes (test_shader_key.cpp) are derived from a Material and a Vertex_format
+# (test_shader_axis.cpp: the axis table, the generic key and the packed words);
 # the PVS bake's depth layer function (test_pvs_layers.cpp) is float
 # arithmetic, the CPU reference of its disocclusion passes
 # (test_pvs_disocclusion.cpp) runs over synthetic layered buffers, and the
@@ -26,6 +27,7 @@ add_executable(${_target}
     test_pvs_layers.cpp
     test_pvs_residency.cpp
     test_pvs_streaming.cpp
+    test_shader_axis.cpp
     test_shader_define_constants.cpp
     test_shader_key.cpp
     test_shadow_caster_class.cpp

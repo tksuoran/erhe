@@ -16,6 +16,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -34,33 +35,101 @@ Shader_key::Shader_key()
 
 Shader_key::~Shader_key() noexcept = default;
 
-auto Shader_key::get_defines() const -> std::vector<std::pair<std::string, std::string>>
+namespace {
+
+// The words a generic shader reads a run-time axis from (doc/erhe/shader_variants.md "Axis forms").
+[[nodiscard]] auto get_axis_word_name(const Shader_axis_info& info) -> std::string
+{
+    const char* const source = (info.axis_class == Shader_axis_class::primitive) ? "PRIMITIVE" : "ENVIRONMENT";
+    return fmt::format("ERHE_{}_AXES_{}", source, info.word);
+}
+
+void append_bool_axis_forms(
+    std::vector<std::pair<std::string, std::string>>& defines,
+    const std::string_view                            name,
+    const Shader_axis_info&                           info,
+    const bool                                        value,
+    const bool                                        run_time
+)
+{
+    if (run_time) {
+        defines.emplace_back(fmt::format("ERHE_HAS_{}", name), "1");
+        defines.emplace_back(fmt::format("ERHE_IS_{}", name), fmt::format("(({} & {}u) != 0u)", get_axis_word_name(info), 1u << info.shift));
+    } else {
+        defines.emplace_back(fmt::format("ERHE_HAS_{}", name), value ? "1" : "0");
+        defines.emplace_back(fmt::format("ERHE_IS_{}", name), value ? "true" : "false");
+    }
+}
+
+void append_int_axis_forms(
+    std::vector<std::pair<std::string, std::string>>& defines,
+    const std::string_view                            name,
+    const Shader_axis_info&                           info,
+    const uint32_t                                    value,
+    const bool                                        run_time
+)
+{
+    const bool enumerated = (info.value_count != 0);
+    if (enumerated) {
+        defines.emplace_back(
+            fmt::format("ERHE_HAS_{}(value)", name),
+            run_time ? std::string{"1"} : fmt::format("(ERHE_{} == (value))", name)
+        );
+    } else {
+        defines.emplace_back(fmt::format("ERHE_HAS_{}", name), run_time ? std::string{"1"} : fmt::format("{}", value));
+    }
+    if (!run_time) {
+        defines.emplace_back(fmt::format("ERHE_VALUE_{}", name), fmt::format("{}", value));
+    } else if (info.width != 0) {
+        defines.emplace_back(
+            fmt::format("ERHE_VALUE_{}", name),
+            fmt::format("int(({} >> {}u) & {}u)", get_axis_word_name(info), info.shift, (1u << info.width) - 1u)
+        );
+    } else {
+        // A count has no packed bits: the shader names the light block member.
+        defines.emplace_back(fmt::format("ERHE_VALUE_{}", name), fmt::format("ERHE_RUNTIME_{}", name));
+    }
+}
+
+} // anonymous namespace
+
+auto Shader_key::get_defines(const Shader_axis_table& table) const -> std::vector<std::pair<std::string, std::string>>
 {
     std::vector<std::pair<std::string, std::string>> defines;
+    const bool generic = get(Shader_bool::GENERIC);
 
-#define ERHE_X(PARAM) \
-    if (get(Shader_bool::PARAM)) { \
-        defines.emplace_back(std::string{"ERHE_" #PARAM}, std::string{"1"}); \
+    // A run-time axis of a generic shader has no ERHE_<AXIS> define, so an unconverted use fails to compile.
+#define ERHE_X(PARAM, CLASS) \
+    { \
+        const bool run_time = generic && table.is_run_time(Shader_bool::PARAM); \
+        if (!run_time && get(Shader_bool::PARAM)) { \
+            defines.emplace_back(std::string{"ERHE_" #PARAM}, std::string{"1"}); \
+        } \
+        append_bool_axis_forms(defines, #PARAM, table.get(Shader_bool::PARAM), get(Shader_bool::PARAM), run_time); \
     }
 
     ERHE_SHADER_BOOL(ERHE_X)
 #undef ERHE_X
 
     // VERTEX_POSITION_ENCODING, VERTEX_TEXCOORD_ENCODING and VERTEX_TBN_ENCODING
-    // are deliberately excluded: they are emitted by
+    // are deliberately excluded from the ERHE_<AXIS> defines: they are emitted by
     // Shader_stages_create_info::attributes_source(), which derives them from the
     // vertex format itself. Emitting them here as well would let a hand-built key
     // that forgot an axis produce a *conflicting* redefinition of the macro.
     // They stay in the key for variant hashing and identity (and describe() still
     // shows them - that re-enumerates ERHE_SHADER_INT independently of this).
-#define ERHE_X(PARAM) \
-    if constexpr ((Shader_int::PARAM != Shader_int::VERTEX_POSITION_ENCODING) && \
-        (Shader_int::PARAM != Shader_int::VERTEX_TEXCOORD_ENCODING) && \
-        (Shader_int::PARAM != Shader_int::VERTEX_TBN_ENCODING)      && \
-        (Shader_int::PARAM != Shader_int::VERTEX_JOINT_WEIGHTS_ENCODING)) { \
-        if ((Shader_int::PARAM != Shader_int::OVERDRAW_WEIGHT) || (get(Shader_int::OVERDRAW) == static_cast<uint32_t>(Overdraw_count::cost))) { \
-            defines.emplace_back(std::string{"ERHE_" #PARAM}, fmt::format("{}", get(Shader_int::PARAM))); \
+#define ERHE_X(PARAM, CLASS, VALUE_COUNT) \
+    if ((Shader_int::PARAM != Shader_int::OVERDRAW_WEIGHT) || (get(Shader_int::OVERDRAW) == static_cast<uint32_t>(Overdraw_count::cost))) { \
+        const bool run_time = generic && table.is_run_time(Shader_int::PARAM); \
+        if constexpr ((Shader_int::PARAM != Shader_int::VERTEX_POSITION_ENCODING) && \
+            (Shader_int::PARAM != Shader_int::VERTEX_TEXCOORD_ENCODING) && \
+            (Shader_int::PARAM != Shader_int::VERTEX_TBN_ENCODING)      && \
+            (Shader_int::PARAM != Shader_int::VERTEX_JOINT_WEIGHTS_ENCODING)) { \
+            if (!run_time) { \
+                defines.emplace_back(std::string{"ERHE_" #PARAM}, fmt::format("{}", get(Shader_int::PARAM))); \
+            } \
         } \
+        append_int_axis_forms(defines, #PARAM, table.get(Shader_int::PARAM), get(Shader_int::PARAM), run_time); \
     }
 
     ERHE_SHADER_INT(ERHE_X)
@@ -253,7 +322,7 @@ namespace {
 auto Shader_key::get_define_constants() const -> std::vector<erhe::graphics::Shader_define_constants>
 {
     std::vector<erhe::graphics::Shader_define_constants> result;
-#define ERHE_X(PARAM) \
+#define ERHE_X(PARAM, CLASS, VALUE_COUNT) \
     if (std::optional<erhe::graphics::Shader_define_constants> constants = make_define_constants(Shader_int::PARAM, "ERHE_" #PARAM); constants.has_value()) { \
         result.push_back(std::move(constants.value())); \
     }
@@ -276,13 +345,12 @@ auto Shader_key::get_define_constants() const -> std::vector<erhe::graphics::Sha
 
 auto Shader_key::describe() const -> std::string
 {
-    const std::vector<std::pair<std::string, std::string>> defines = get_defines();
     std::stringstream ss;
     if (blending_mode.has_value()) {
         ss << fmt::format("blending_mode = {}\n", c_str(blending_mode.value()));
     }
 
-#define ERHE_X(PARAM) \
+#define ERHE_X(PARAM, CLASS) \
     if (get(Shader_bool::PARAM)) { \
         ss << "ERHE_" #PARAM " = 1\n"; \
     } else { \
@@ -291,7 +359,7 @@ auto Shader_key::describe() const -> std::string
     ERHE_SHADER_BOOL(ERHE_X)
 #undef ERHE_X
 
-#define ERHE_X(PARAM) ss << fmt::format("ERHE_" #PARAM " = {}\n", get(Shader_int::PARAM));
+#define ERHE_X(PARAM, CLASS, VALUE_COUNT) ss << fmt::format("ERHE_" #PARAM " = {}\n", get(Shader_int::PARAM));
     ERHE_SHADER_INT(ERHE_X)
 #undef ERHE_X
 
@@ -1086,6 +1154,158 @@ auto make_sdf_raymarch_id_key() -> Shader_key
     key.set(Shader_bool::VARIANT_SDF_RAYMARCH, true);
     key.set(Shader_bool::VARIANT_ID_RENDER,    true);
     return key;
+}
+
+void fail_shader_axis_words_overflow()
+{
+    ERHE_FATAL("the run-time shader axes do not fit the packed words");
+}
+
+namespace {
+
+[[nodiscard]] auto pack_axes(const Shader_key& key, const Shader_axis_table& table, const Shader_axis_class axis_class) -> Shader_axis_words
+{
+    Shader_axis_words words{};
+    const auto pack = [&words, axis_class](const Shader_axis_info& info, const uint32_t value) {
+        if ((info.axis_class != axis_class) || (info.width == 0)) {
+            return;
+        }
+        ERHE_VERIFY(value < info.value_count);
+        words[info.word] |= value << info.shift;
+    };
+    for (std::size_t i = 0; i < shader_bool_axis_count; ++i) {
+        pack(table.bool_axes[i], key.get(static_cast<Shader_bool>(i)) ? 1u : 0u);
+    }
+    for (std::size_t i = 0; i < shader_int_axis_count; ++i) {
+        pack(table.int_axes[i], key.get(static_cast<Shader_int>(i)));
+    }
+    return words;
+}
+
+void unpack_axes(const Shader_axis_words& words, Shader_key& key, const Shader_axis_table& table, const Shader_axis_class axis_class)
+{
+    const auto value_of = [&words](const Shader_axis_info& info) -> uint32_t {
+        return (words[info.word] >> info.shift) & ((1u << info.width) - 1u);
+    };
+    for (std::size_t i = 0; i < shader_bool_axis_count; ++i) {
+        const Shader_axis_info& info = table.bool_axes[i];
+        if ((info.axis_class == axis_class) && (info.width != 0)) {
+            key.set(static_cast<Shader_bool>(i), value_of(info) != 0);
+        }
+    }
+    for (std::size_t i = 0; i < shader_int_axis_count; ++i) {
+        const Shader_axis_info& info = table.int_axes[i];
+        if ((info.axis_class == axis_class) && (info.width != 0)) {
+            key.set(static_cast<Shader_int>(i), value_of(info));
+        }
+    }
+}
+
+} // anonymous namespace
+
+auto pack_primitive_axes(const Shader_key& key, const Shader_axis_table& table) -> Shader_axis_words
+{
+    return pack_axes(key, table, Shader_axis_class::primitive);
+}
+
+auto pack_environment_axes(const Shader_key& key, const Shader_axis_table& table) -> Shader_axis_words
+{
+    return pack_axes(key, table, Shader_axis_class::environment);
+}
+
+void unpack_primitive_axes(const Shader_axis_words& words, Shader_key& key, const Shader_axis_table& table)
+{
+    unpack_axes(words, key, table, Shader_axis_class::primitive);
+}
+
+void unpack_environment_axes(const Shader_axis_words& words, Shader_key& key, const Shader_axis_table& table)
+{
+    unpack_axes(words, key, table, Shader_axis_class::environment);
+}
+
+auto make_generic_key(
+    const Shader_key&                      key,
+    const erhe::dataformat::Vertex_format* vertex_format,
+    const Shader_axis_table&               table
+) -> Shader_key
+{
+    Shader_key generic = key;
+    for (std::size_t i = 0; i < shader_bool_axis_count; ++i) {
+        const Shader_bool axis = static_cast<Shader_bool>(i);
+        if (table.is_run_time(axis)) {
+            generic.set(axis, false);
+        }
+    }
+    for (std::size_t i = 0; i < shader_int_axis_count; ++i) {
+        const Shader_int axis = static_cast<Shader_int>(i);
+        if (table.is_run_time(axis)) {
+            generic.set(axis, 0u);
+        }
+    }
+    generic.set(Shader_bool::GENERIC, true);
+
+    // A run-time blending mode leaves the key the class its pass's preprocessor gates depend on.
+    if (table.is_run_time(Shader_int::MATERIAL_BLENDING_MODE)) {
+        const bool gated_pass =
+            key.get(Shader_bool::VARIANT_ID_RENDER) ||
+            key.get(Shader_bool::VARIANT_PVS_DEPTH) ||
+            key.get(Shader_bool::VARIANT_PVS_ID) ||
+            key.get(Shader_bool::VARIANT_DEPTH_ONLY) ||
+            (key.get(Shader_int::OVERDRAW) != static_cast<uint32_t>(Overdraw_count::off));
+        const uint32_t mode         = key.get(Shader_int::MATERIAL_BLENDING_MODE);
+        const bool     alpha_tested =
+            (mode == static_cast<uint32_t>(erhe::primitive::Material_blending_mode::alpha_test)) ||
+            (mode == static_cast<uint32_t>(erhe::primitive::Material_blending_mode::screen_door));
+        generic.blending_mode.reset();
+        if (gated_pass) {
+            generic.blending_mode = alpha_tested
+                ? erhe::primitive::Material_blending_mode::alpha_test
+                : erhe::primitive::Material_blending_mode::opaque;
+        }
+    }
+
+    // A varying whose derive() condition reads a run-time axis is on wherever the format can supply it.
+    Shader_key available{};
+    apply_shader_debug_varyings(available, vertex_format);
+    const auto any_run_time = [&table](const std::initializer_list<Shader_bool> bools, const std::initializer_list<Shader_int> ints) -> bool {
+        return
+            std::any_of(bools.begin(), bools.end(), [&table](const Shader_bool axis) { return table.is_run_time(axis); }) ||
+            std::any_of(ints.begin(), ints.end(), [&table](const Shader_int axis) { return table.is_run_time(axis); });
+    };
+    const bool debug_run_time  = table.is_run_time(Shader_int::SHADER_DEBUG);
+    const bool texgen_run_time = any_run_time(
+        {
+            Shader_bool::USE_BASE_COLOR_TEXTURE, Shader_bool::USE_METALLIC_ROUGHNESS_TEXTURE, Shader_bool::USE_NORMAL_TEXTURE,
+            Shader_bool::USE_OCCLUSION_TEXTURE, Shader_bool::USE_EMISSION_TEXTURE, Shader_bool::USE_DETAIL_BLEND_TEXTURE,
+            Shader_bool::USE_LAYER_MATERIALS, Shader_bool::USE_CIRCULAR_BRUSHED_METAL
+        },
+        {
+            Shader_int::BASE_COLOR_TEXGEN_MODE, Shader_int::METALLIC_ROUGHNESS_TEXGEN_MODE, Shader_int::NORMAL_TEXGEN_MODE,
+            Shader_int::OCCLUSION_TEXGEN_MODE, Shader_int::EMISSIVE_TEXGEN_MODE, Shader_int::DETAIL_BLEND_TEXGEN_MODE,
+            Shader_int::CIRCULAR_BRUSHED_METAL_TEXGEN_MODE
+        }
+    );
+    const bool normal_run_time  = table.is_run_time(Shader_int::BXDF_MODEL);
+    const bool tangent_run_time = normal_run_time || any_run_time({Shader_bool::USE_NORMAL_TEXTURE, Shader_bool::USE_CIRCULAR_BRUSHED_METAL}, {});
+    const bool node_run_time    = texgen_run_time || any_run_time({Shader_bool::USE_DETAIL_BLEND_NOISE}, {Shader_int::DETAIL_BLEND_NOISE_SPACE});
+    const auto turn_on = [&generic, &available, &table, debug_run_time](const Shader_bool varying, const bool run_time_input) {
+        if ((run_time_input || debug_run_time) && !table.is_run_time(varying) && available.get(varying)) {
+            generic.set(varying, true);
+        }
+    };
+    // standard.vert computes the bitangent from the normal, so a turned on tangent frame brings the normal.
+    turn_on(Shader_bool::USE_VERTEX_VARYING_NORMAL,        normal_run_time || (tangent_run_time && available.get(Shader_bool::USE_VERTEX_VARYING_TANGENT)));
+    turn_on(Shader_bool::USE_VERTEX_VARYING_TANGENT,       tangent_run_time);
+    turn_on(Shader_bool::USE_VERTEX_VARYING_BITANGENT,     tangent_run_time);
+    turn_on(Shader_bool::USE_VERTEX_VARYING_TEXCOORD0,     texgen_run_time);
+    turn_on(Shader_bool::USE_VERTEX_VARYING_TEXCOORD1,     texgen_run_time);
+    turn_on(Shader_bool::USE_VERTEX_VARYING_TEXCOORD2,     texgen_run_time);
+    turn_on(Shader_bool::USE_VERTEX_VARYING_ANISO_CONTROL, false);
+    // The node position has no vertex attribute of its own.
+    if (node_run_time && !table.is_run_time(Shader_bool::USE_VERTEX_VARYING_NODE_POSITION)) {
+        generic.set(Shader_bool::USE_VERTEX_VARYING_NODE_POSITION, true);
+    }
+    return generic;
 }
 
 } // namespace erhe::scene_renderer

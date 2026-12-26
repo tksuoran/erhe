@@ -4,6 +4,8 @@
 #include "erhe_primitive/enums.hpp"
 
 #include <array>
+#include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -142,94 +144,97 @@ inline constexpr const char* c_shader_debug_strings[] = {
     "Normal Curvature"
 };
 
+// The variant axes (doc/erhe/shader_variants.md "Axis classes"): X(NAME, CLASS) for a bool axis,
+// X(NAME, CLASS, VALUE_COUNT) for an int axis, VALUE_COUNT 0 for a count.
 #define ERHE_SHADER_BOOL(X) \
-    X(USE_BASE_COLOR_TEXTURE)           \
-    X(USE_METALLIC_ROUGHNESS_TEXTURE)   \
-    X(USE_NORMAL_TEXTURE)               \
-    X(USE_OCCLUSION_TEXTURE)            \
-    X(USE_EMISSION_TEXTURE)             \
-    X(USE_DETAIL_BLEND)                 \
-    X(USE_DETAIL_BLEND_TEXTURE)         \
-    X(USE_DETAIL_BLEND_NOISE)           \
-    X(USE_CIRCULAR_BRUSHED_METAL)       \
-    X(IDENTITY_TEXTURE_TRANSFORM)       \
-    X(USE_SKINNING)                     \
-    X(WORLD_SPACE_VERTICES)             \
-    X(USE_WIND)                         \
-    X(USE_WIND_VERTEX_STREAM)           \
-    X(USE_VERTEX_VARYING_NORMAL)        \
-    X(USE_VERTEX_VARYING_TANGENT)       \
-    X(USE_VERTEX_VARYING_BITANGENT)     \
-    X(USE_VERTEX_VARYING_TEXCOORD0)     \
-    X(USE_VERTEX_VARYING_TEXCOORD1)     \
-    X(USE_VERTEX_VARYING_TEXCOORD2)     \
-    X(USE_VERTEX_VARYING_NODE_POSITION) \
-    X(USE_VERTEX_VARYING_COLOR)         \
-    X(USE_VERTEX_VARYING_ANISO_CONTROL) \
-    X(VARIANT_DEPTH_ONLY)               \
-    X(VARIANT_ID_RENDER)                \
-    X(VARIANT_BRUSH_PREVIEW)            \
-    X(VARIANT_SHADOW_DISTANCE)          \
-    X(VARIANT_SHADOW_CUBE)              \
-    X(VARIANT_POINTS)                   \
-    X(SOLID_WIREFRAME)                  \
-    X(USE_DDGI)                         \
-    X(LIGHT_SHADING_CLUSTERED)          \
-    X(USE_LIGHTMAP)                     \
-    X(VARIANT_PVS_DEPTH)                \
-    X(VARIANT_PVS_ID)                   \
-    X(FLAT_DRAW_COLOR)                  \
-    X(VARIANT_SHADOW_TINT)              \
-    X(USE_SHADOW_TINT)                  \
-    X(USE_LAYER_MATERIALS)              \
-    X(USE_LAYER_HEIGHT_BLEND)           \
-    X(USE_LAYER_WEIGHT_STREAM)          \
-    X(USE_LAYER_WETNESS)                \
-    X(USE_MACRO_VARIATION)              \
-    X(VARIANT_SDF_RAYMARCH)
+    X(USE_BASE_COLOR_TEXTURE,           compile_time) \
+    X(USE_METALLIC_ROUGHNESS_TEXTURE,   compile_time) \
+    X(USE_NORMAL_TEXTURE,               compile_time) \
+    X(USE_OCCLUSION_TEXTURE,            compile_time) \
+    X(USE_EMISSION_TEXTURE,             compile_time) \
+    X(USE_DETAIL_BLEND,                 compile_time) \
+    X(USE_DETAIL_BLEND_TEXTURE,         compile_time) \
+    X(USE_DETAIL_BLEND_NOISE,           compile_time) \
+    X(USE_CIRCULAR_BRUSHED_METAL,       compile_time) \
+    X(IDENTITY_TEXTURE_TRANSFORM,       compile_time) \
+    X(USE_SKINNING,                     compile_time) \
+    X(WORLD_SPACE_VERTICES,             compile_time) \
+    X(USE_WIND,                         compile_time) \
+    X(USE_WIND_VERTEX_STREAM,           compile_time) \
+    X(USE_VERTEX_VARYING_NORMAL,        compile_time) \
+    X(USE_VERTEX_VARYING_TANGENT,       compile_time) \
+    X(USE_VERTEX_VARYING_BITANGENT,     compile_time) \
+    X(USE_VERTEX_VARYING_TEXCOORD0,     compile_time) \
+    X(USE_VERTEX_VARYING_TEXCOORD1,     compile_time) \
+    X(USE_VERTEX_VARYING_TEXCOORD2,     compile_time) \
+    X(USE_VERTEX_VARYING_NODE_POSITION, compile_time) \
+    X(USE_VERTEX_VARYING_COLOR,         compile_time) \
+    X(USE_VERTEX_VARYING_ANISO_CONTROL, compile_time) \
+    X(VARIANT_DEPTH_ONLY,               compile_time) \
+    X(VARIANT_ID_RENDER,                compile_time) \
+    X(VARIANT_BRUSH_PREVIEW,            compile_time) \
+    X(VARIANT_SHADOW_DISTANCE,          compile_time) \
+    X(VARIANT_SHADOW_CUBE,              compile_time) \
+    X(VARIANT_POINTS,                   compile_time) \
+    X(SOLID_WIREFRAME,                  compile_time) \
+    X(USE_DDGI,                         compile_time) \
+    X(LIGHT_SHADING_CLUSTERED,          compile_time) \
+    X(USE_LIGHTMAP,                     compile_time) \
+    X(VARIANT_PVS_DEPTH,                compile_time) \
+    X(VARIANT_PVS_ID,                   compile_time) \
+    X(FLAT_DRAW_COLOR,                  compile_time) \
+    X(VARIANT_SHADOW_TINT,              compile_time) \
+    X(USE_SHADOW_TINT,                  compile_time) \
+    X(USE_LAYER_MATERIALS,              compile_time) \
+    X(USE_LAYER_HEIGHT_BLEND,           compile_time) \
+    X(USE_LAYER_WEIGHT_STREAM,          compile_time) \
+    X(USE_LAYER_WETNESS,                compile_time) \
+    X(USE_MACRO_VARIATION,              compile_time) \
+    X(VARIANT_SDF_RAYMARCH,             compile_time) \
+    X(GENERIC,                          compile_time)
 
 #define ERHE_SHADER_INT(X) \
-    X(LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED)     \
-    X(LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED) \
-    X(LIGHT_COUNT_SPOT_SHADOWMAPPED)            \
-    X(LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED)        \
-    X(LIGHT_COUNT_POINT_SHADOWMAPPED)           \
-    X(LIGHT_COUNT_POINT_NOT_SHADOWMAPPED)       \
-    X(BXDF_MODEL)                               \
-    X(MATERIAL_BLENDING_MODE)                   \
-    X(SHADER_DEBUG)                             \
-    X(SHADOW_FILTER)                            \
-    X(SHADOW_BIAS)                              \
-    X(SHADOW_TECHNIQUE)                         \
-    X(SHADOW_DEPTH_BITS)                        \
-    X(SHADER_MULTIVIEW_COUNT)                   \
-    X(BASE_COLOR_TEXGEN_MODE)                   \
-    X(METALLIC_ROUGHNESS_TEXGEN_MODE)           \
-    X(NORMAL_TEXGEN_MODE)                       \
-    X(NORMAL_TEXTURE_ENCODING)                  \
-    X(OCCLUSION_TEXGEN_MODE)                    \
-    X(EMISSIVE_TEXGEN_MODE)                     \
-    X(CIRCULAR_BRUSHED_METAL_TEXGEN_MODE)       \
-    X(DETAIL_BLEND_TEXGEN_MODE)                 \
-    X(DETAIL_BLEND_NOISE_SPACE)                 \
-    X(VERTEX_POSITION_ENCODING)                 \
-    X(VERTEX_TEXCOORD_ENCODING)                 \
-    X(VERTEX_TBN_ENCODING)                      \
-    X(VERTEX_JOINT_WEIGHTS_ENCODING)            \
-    X(SPECULAR_ANTI_ALIASING)                   \
-    X(OVERDRAW)                                 \
-    X(OVERDRAW_WEIGHT)                          \
-    X(FP16_PATHS)
+    X(LIGHT_COUNT_DIRECTIONAL_SHADOWMAPPED,     compile_time, 0)   \
+    X(LIGHT_COUNT_DIRECTIONAL_NOT_SHADOWMAPPED, compile_time, 0)   \
+    X(LIGHT_COUNT_SPOT_SHADOWMAPPED,            compile_time, 0)   \
+    X(LIGHT_COUNT_SPOT_NOT_SHADOWMAPPED,        compile_time, 0)   \
+    X(LIGHT_COUNT_POINT_SHADOWMAPPED,           compile_time, 0)   \
+    X(LIGHT_COUNT_POINT_NOT_SHADOWMAPPED,       compile_time, 0)   \
+    X(BXDF_MODEL,                               compile_time, 6)   \
+    X(MATERIAL_BLENDING_MODE,                   compile_time, 7)   \
+    X(SHADER_DEBUG,                             compile_time, 45)  \
+    X(SHADOW_FILTER,                            compile_time, 7)   \
+    X(SHADOW_BIAS,                              compile_time, 3)   \
+    X(SHADOW_TECHNIQUE,                         compile_time, 2)   \
+    X(SHADOW_DEPTH_BITS,                        compile_time, 33)  \
+    X(SHADER_MULTIVIEW_COUNT,                   compile_time, 0)   \
+    X(BASE_COLOR_TEXGEN_MODE,                   compile_time, 11)  \
+    X(METALLIC_ROUGHNESS_TEXGEN_MODE,           compile_time, 11)  \
+    X(NORMAL_TEXGEN_MODE,                       compile_time, 11)  \
+    X(NORMAL_TEXTURE_ENCODING,                  compile_time, 6)   \
+    X(OCCLUSION_TEXGEN_MODE,                    compile_time, 11)  \
+    X(EMISSIVE_TEXGEN_MODE,                     compile_time, 11)  \
+    X(CIRCULAR_BRUSHED_METAL_TEXGEN_MODE,       compile_time, 11)  \
+    X(DETAIL_BLEND_TEXGEN_MODE,                 compile_time, 11)  \
+    X(DETAIL_BLEND_NOISE_SPACE,                 compile_time, 2)   \
+    X(VERTEX_POSITION_ENCODING,                 compile_time, 2)   \
+    X(VERTEX_TEXCOORD_ENCODING,                 compile_time, 2)   \
+    X(VERTEX_TBN_ENCODING,                      compile_time, 2)   \
+    X(VERTEX_JOINT_WEIGHTS_ENCODING,            compile_time, 2)   \
+    X(SPECULAR_ANTI_ALIASING,                   compile_time, 3)   \
+    X(OVERDRAW,                                 compile_time, 4)   \
+    X(OVERDRAW_WEIGHT,                          compile_time, 0)   \
+    X(FP16_PATHS,                               compile_time, 256)
 
 enum class Shader_bool : uint32_t {
-#define ERHE_X(PARAM) PARAM,
+#define ERHE_X(PARAM, CLASS) PARAM,
     ERHE_SHADER_BOOL(ERHE_X)
 #undef ERHE_X
     count
 };
 
 enum class Shader_int : uint32_t {
-#define ERHE_X(PARAM) PARAM,
+#define ERHE_X(PARAM, CLASS, VALUE_COUNT) PARAM,
     ERHE_SHADER_INT(ERHE_X)
 #undef ERHE_X
     count
@@ -242,6 +247,106 @@ using Shader_bool_mask = uint64_t;
 {
     return Shader_bool_mask{1} << static_cast<uint32_t>(param);
 }
+
+// Where the value of an axis comes from: the source (a define), or at run time
+// the draw's key or the pass's environment key.
+enum class Shader_axis_class : uint8_t
+{
+    compile_time = 0,
+    primitive    = 1,
+    environment  = 2
+};
+
+class Shader_axis_declaration
+{
+public:
+    Shader_axis_class axis_class {Shader_axis_class::compile_time};
+    uint32_t          value_count{0}; // one past the largest value; 0 for a count axis
+};
+
+// A declaration and, for a run-time axis, its bits in the packed words of its class.
+class Shader_axis_info
+{
+public:
+    Shader_axis_class axis_class {Shader_axis_class::compile_time};
+    uint32_t          value_count{0};
+    uint32_t          word       {0};
+    uint32_t          shift      {0};
+    uint32_t          width      {0}; // 0: no packed bits
+};
+
+inline constexpr std::size_t shader_bool_axis_count  = static_cast<std::size_t>(Shader_bool::count);
+inline constexpr std::size_t shader_int_axis_count   = static_cast<std::size_t>(Shader_int::count);
+inline constexpr std::size_t shader_axis_word_count  = 2;
+
+using Shader_axis_words             = std::array<uint32_t, shader_axis_word_count>;
+using Shader_bool_axis_declarations = std::array<Shader_axis_declaration, shader_bool_axis_count>;
+using Shader_int_axis_declarations  = std::array<Shader_axis_declaration, shader_int_axis_count>;
+
+inline constexpr Shader_bool_axis_declarations c_shader_bool_axis_declarations{{
+#define ERHE_X(PARAM, CLASS) Shader_axis_declaration{Shader_axis_class::CLASS, 2u},
+    ERHE_SHADER_BOOL(ERHE_X)
+#undef ERHE_X
+}};
+
+inline constexpr Shader_int_axis_declarations c_shader_int_axis_declarations{{
+#define ERHE_X(PARAM, CLASS, VALUE_COUNT) Shader_axis_declaration{Shader_axis_class::CLASS, VALUE_COUNT},
+    ERHE_SHADER_INT(ERHE_X)
+#undef ERHE_X
+}};
+
+class Shader_axis_table
+{
+public:
+    [[nodiscard]] constexpr auto get(const Shader_bool axis) const -> const Shader_axis_info& { return bool_axes[static_cast<std::size_t>(axis)]; }
+    [[nodiscard]] constexpr auto get(const Shader_int  axis) const -> const Shader_axis_info& { return int_axes [static_cast<std::size_t>(axis)]; }
+    [[nodiscard]] constexpr auto is_run_time(const Shader_bool axis) const -> bool { return get(axis).axis_class != Shader_axis_class::compile_time; }
+    [[nodiscard]] constexpr auto is_run_time(const Shader_int  axis) const -> bool { return get(axis).axis_class != Shader_axis_class::compile_time; }
+
+    std::array<Shader_axis_info, shader_bool_axis_count> bool_axes{};
+    std::array<Shader_axis_info, shader_int_axis_count>  int_axes {};
+};
+
+// Not constexpr, so that a constant evaluated table that overflows fails to compile.
+void fail_shader_axis_words_overflow();
+
+// Assigns the packed bits of the run-time axes, per class, bool axes first, no axis straddling two words.
+[[nodiscard]] constexpr auto make_shader_axis_table(
+    const Shader_bool_axis_declarations& bool_declarations,
+    const Shader_int_axis_declarations&  int_declarations
+) -> Shader_axis_table
+{
+    Shader_axis_table table{};
+    std::array<uint32_t, 3> next_bit{}; // per Shader_axis_class
+    const auto place = [&next_bit](Shader_axis_info& info, const Shader_axis_declaration& declaration) {
+        info.axis_class  = declaration.axis_class;
+        info.value_count = declaration.value_count;
+        if ((declaration.axis_class == Shader_axis_class::compile_time) || (declaration.value_count < 2)) {
+            return;
+        }
+        const uint32_t width = static_cast<uint32_t>(std::bit_width(declaration.value_count - 1u));
+        uint32_t&      bit   = next_bit[static_cast<std::size_t>(declaration.axis_class)];
+        if (((bit % 32u) + width) > 32u) {
+            bit = ((bit / 32u) + 1u) * 32u;
+        }
+        if ((bit + width) > (32u * shader_axis_word_count)) {
+            fail_shader_axis_words_overflow();
+        }
+        info.word  = bit / 32u;
+        info.shift = bit % 32u;
+        info.width = width;
+        bit += width;
+    };
+    for (std::size_t i = 0; i < shader_bool_axis_count; ++i) {
+        place(table.bool_axes[i], bool_declarations[i]);
+    }
+    for (std::size_t i = 0; i < shader_int_axis_count; ++i) {
+        place(table.int_axes[i], int_declarations[i]);
+    }
+    return table;
+}
+
+inline constexpr Shader_axis_table c_shader_axis_table = make_shader_axis_table(c_shader_bool_axis_declarations, c_shader_int_axis_declarations);
 
 // How the standard vertex shader reaches world space from a mesh's vertices
 // (doc/erhe/shader_variants.md "World-space vertices"): through the node's
@@ -285,7 +390,9 @@ public:
     Shader_key();
     ~Shader_key() noexcept;
 
-    [[nodiscard]] auto get_defines() const -> std::vector<std::pair<std::string, std::string>>;
+    // The key's defines, with the ERHE_HAS_ / ERHE_IS_ / ERHE_VALUE_ forms of every axis
+    // (doc/erhe/shader_variants.md "Axis forms"); table is replaced by tests only.
+    [[nodiscard]] auto get_defines(const Shader_axis_table& table = c_shader_axis_table) const -> std::vector<std::pair<std::string, std::string>>;
 
     // The named constants of the enum-valued int axes of get_defines()
     // (Shader_stages_create_info::define_constants).
@@ -602,6 +709,21 @@ public:
 
 // The environment key every color pass derives its draws' keys over.
 [[nodiscard]] auto make_environment_key(const Color_pass_environment& environment) -> Shader_key;
+
+// The key of the generic shader that draws `key` until its specialized variant is built
+// (doc/erhe/shader_variants.md "Generic key"): GENERIC set, run-time axes cleared.
+[[nodiscard]] auto make_generic_key(
+    const Shader_key&                      key,
+    const erhe::dataformat::Vertex_format* vertex_format,
+    const Shader_axis_table&               table = c_shader_axis_table
+) -> Shader_key;
+
+// The values of the run-time axes of one class, packed as the table lays them out.
+[[nodiscard]] auto pack_primitive_axes  (const Shader_key& key, const Shader_axis_table& table = c_shader_axis_table) -> Shader_axis_words;
+[[nodiscard]] auto pack_environment_axes(const Shader_key& key, const Shader_axis_table& table = c_shader_axis_table) -> Shader_axis_words;
+// Inverses: set the run-time axes of the class in key, leaving every other axis.
+void unpack_primitive_axes  (const Shader_axis_words& words, Shader_key& key, const Shader_axis_table& table = c_shader_axis_table);
+void unpack_environment_axes(const Shader_axis_words& words, Shader_key& key, const Shader_axis_table& table = c_shader_axis_table);
 
 // The key of a lit raymarched SDF draw (doc/erhe/shader_variants.md "SDF raymarch"):
 // materials[0] over the environment key, VARIANT_SDF_RAYMARCH, the texture axes

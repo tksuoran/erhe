@@ -58,12 +58,6 @@ generic shader equals its specialized variant and the image checks pass
 by construction. The editor's default path stays `specialized_only` until
 step 19.
 
-5. **Axis table and generic key.** D2, D3, D4.1 - D4.3, D5.6 (packing
-   functions over an empty run-time set). Touches `shader_key.{hpp,cpp}`
-   and every expansion of the two X-macro lists. Verify:
-   `erhe_scene_renderer_tests --gtest_filter=Shader_axis.*`; the editor
-   starts and `Shader_variant_cache miss` counts equal the step 3 run's.
-   Model: sonnet.
 6. **`Shader_variant_queue`.** D10.2 - D10.5 as a class without a device.
    New files. Verify: `erhe_scene_renderer_tests
    --gtest_filter=Shader_variant_queue.*`. Model: sonnet.
