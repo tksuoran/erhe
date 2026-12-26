@@ -234,8 +234,8 @@ public:
     std::shared_ptr<erhe::scene::Node> m_first_node        {};
     glm::mat4                          m_world_from_parent {1.0f};
     bool                               m_use_world_mode    {false};
-    erhe::scene::Trs_transform*        m_transform         {nullptr};
-    erhe::scene::Trs_transform*        m_rotation_transform{nullptr};
+    const erhe::scene::Trs_transform*  m_transform         {nullptr};
+    const erhe::scene::Trs_transform*  m_rotation_transform{nullptr};
 
     glm::vec3                          m_scale      {1.0f};
     glm::quat                          m_rotation   {1.0f, 0.0f, 0.0f, 0.0f};

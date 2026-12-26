@@ -121,6 +121,19 @@ class McpClient:
         return {tool["name"] for tool in result.get("tools", [])}
 
 
+def open_tree_rows(call, window: str, labels) -> None:
+    """Opens the closed groups (tree rows) with these labels in a window, as a click on each does. call: McpClient.call."""
+    for label in labels:
+        items = call("get_imgui_items", {"window": window, "visible_only": False, "limit": 10000})["items"]
+        row = next((item for item in items if (item.get("display_label") == label) and item["status"].get("openable")), None)
+        if row is None:
+            raise RuntimeError(f"the window {window} has no group '{label}'")
+        if not row["status"].get("opened"):
+            call("imgui_scroll_to_item", {"window": row["window"], "id": row["id"], "align": "nearest"})
+            call("imgui_click", {"window": row["window"], "id": row["id"]})
+            call("wait_frames", {"frames": 2})
+
+
 def wait_for_save(call, job, timeout_s: float = 900.0) -> dict:
     """Poll get_save_status for the job a save_scene / prepare_scene
     call returned (the saves are asynchronous) and return the final job

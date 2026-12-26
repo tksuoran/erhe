@@ -321,8 +321,8 @@ By default, the handles follow the axes of the scene. To let them follow the axe
 
 ### Snapping
 
-In the group **Move tool** of the **Transform** window, turn on **Snap Enable** to move in steps. **Snap Value** is the
-size of a step. **Rotate Tool** has the same two settings for angles in degrees.
+In the **Transform** window, open the group **Move tool** below the numbers, and turn on **Snap Enable** to move in steps.
+**Snap Value** is the size of a step. The group **Rotate Tool** has the same two settings for angles in degrees.
 
 ## Making content
 
