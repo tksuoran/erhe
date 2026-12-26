@@ -13,12 +13,13 @@ each draw to its specialized variant once that variant is ready. It extends
 
 The first start of the editor (empty `spirv_cache/` and `pipeline_cache/`)
 compiles every variant `prewarm_all()` gathers, synchronously, before the
-first frame: GLSL -> SPIR-V (glslang), the shader module and the pipeline,
-one per `Shader_key` in use. The number of keys grows with every axis of
-`Shader_key`, so the time to the first frame grows with the axes and the
-content. A variant first needed after startup (a material edit, a new
-graphics preset value, a debug mode) compiles synchronously on the frame
-that needs it and stalls that frame.
+first frame: GLSL -> SPIR-V (glslang) and the shader module, one per
+`Shader_key` in use, and the shadow caster pipelines of the shadow nodes
+that exist. The first frames then create the color pass pipelines at their
+first bind. The number of keys grows with every axis of `Shader_key`, so the
+start time grows with the axes and the content. A variant first needed after
+startup (a material edit, a new graphics preset value, a debug mode)
+compiles synchronously on the frame that needs it and stalls that frame.
 
 ## Terms
 
@@ -33,8 +34,19 @@ that needs it and stalls that frame.
   own.
 - **Generic key**: a `Shader_key` reduced to its compile-time axes; it
   selects the generic shader of a draw.
+- **Build** of a shader: the SPIR-V of each stage, the backend's shader
+  object (the `VkShaderModule`s on Vulkan, the MSL library and its function
+  descriptors on Metal 4) and the pipelines of R6. A shader is **ready**
+  when its build is complete.
+- **Queue**: the specialized variants waiting for their build or being
+  built (R6). It **drains** when it holds none.
 - **Start time**: the time from process start to frame 12
   (`Main loop: completed frame 12` in `logs/log.txt`).
+- **Cold start**: a start with no `spirv_cache/` and no `pipeline_cache/`
+  and with the driver's own on-disk shader cache off where the driver has a
+  switch for it (Mesa: `MESA_SHADER_CACHE_DISABLE=true`, `doc/testing.md`).
+  **Warm start**: the start that follows a run whose queue drained, with
+  the caches that run left.
 
 ## Scope
 
@@ -49,154 +61,263 @@ that needs it and stalls that frame.
 - S4. The other startup programs (`renderers/programs.cpp`) stay as they
   are. This work adds no startup program: every shader it adds is built
   through `Shader_variant_cache` on demand.
+- S5. The example programs that draw the standard shader through
+  `erhe::scene_renderer` (`src/example` and the like) run `specialized_only`
+  (R15), which is the library's default.
+
+## Facts the requirements rest on
+
+- `Shader_variant_cache::get()` is callable from any thread and compiles
+  outside its mutex; `Spirv_cache` is thread safe (each call reads or
+  writes its own files). The SPIR-V cache (`spirv_cache/`) persists
+  compiled shaders on every backend that compiles through glslang.
+- The editor's prewarm passes no warmup target to
+  `prewarm_standard_variants()`, so it warms shader modules for the color
+  passes and pipelines for the shadow casters alone
+  (`doc/editor/prewarm.md`).
+- Under a shader debug mode the varying set of a key depends on the vertex
+  format alone (`apply_shader_debug_varyings()`).
+- The clustered light path (`LIGHT_SHADING_CLUSTERED`) reads the light
+  counts and the light lists at run time and sums the same lights in the
+  same order as the loop path; its light count axes are 0.
+- The layer mix fetches its textures under a run-time branch with explicit
+  gradients taken in uniform control flow (`sample_texture_grad()`).
+- Vulkan pipelines are created whole (`vkCreateGraphicsPipelines`), with
+  viewport, scissor and depth bias as the only dynamic state. The pipeline
+  a draw binds is created at its first bind
+  (`vulkan_render_command_encoder.cpp`) and kept in the device's pipeline
+  map, keyed by the shader modules, the pipeline state, the vertex input,
+  the sample count and the active render pass object.
+  `Device::warmup_render_pipeline()` fills the driver's `VkPipelineCache`
+  alone, so the first bind after it creates its pipeline from that cache.
+- The one `VkPipelineCache` is read from and written to `pipeline_cache/`
+  and gathers the pipelines of every run (`doc/erhe/vulkan_backend.md`
+  "Pipeline cache persistence").
+- Metal 4 compiles each render pipeline state synchronously through its
+  `MTL4::Compiler` (`metal4_pipeline_compiler.cpp`), which is thread safe.
+  The pipeline a draw binds comes from `Pipeline_state_cache`, keyed by
+  the stage functions, the pass formats, the sample count, the blend state
+  and the vertex input; a miss compiles under the cache's one mutex.
+- The Metal 4 pipeline archive holds the pipelines the last run created
+  and is written at device destruction (`doc/erhe/metal4_backend.md`
+  "Pipeline archive"). The Metal backend keeps no pipeline state across
+  runs.
+- The editor has a foreground and a background executor; an owner of
+  background work registers a `Background_work_owner`, which
+  `get_async_status` reports per owner and in `background_idle`
+  (`doc/editor/editor.md` "Worker executors").
 
 ## Requirements
 
 ### Generic path
 
-- R1. The editor reaches its first frame after building only the generic
-  shaders the startup content needs, together with their pipelines.
+- R1. Before its first frame the editor builds, of the standard shader,
+  only generic shaders: those of the generic keys of the prewarm walk
+  (`doc/editor/prewarm.md`). The specialized variants are built by R6.
 - R2. Each `Shader_key` axis is classified as run-time or compile-time, and
   the classification is part of the axis definition (the
-  `ERHE_SHADER_BOOL` / `ERHE_SHADER_INT` X-macro lists). The axes that
-  change the shader interface are compile-time: the vertex format and its
-  attributes, the varying set, the fragment outputs and resource
-  declarations of a pass kind (color, depth-only, shadow distance / cube,
-  ID render, PVS, overdraw), the multiview view count, the fp16 type macros
-  and the device capability defines. Every other axis is classified by the
-  measurement M1.
+  `ERHE_SHADER_BOOL` / `ERHE_SHADER_INT` X-macro lists). An axis is
+  compile-time when one of its values changes the shader interface: the
+  vertex attributes read or their decoding, the varyings, the fragment
+  outputs, the declared blocks and samplers or their bindings, a layout
+  qualifier (`early_fragment_tests`), a type or extension the device must
+  support, or the source text itself. These are: the vertex format's
+  attribute and encoding axes (`VERTEX_*_ENCODING`, `USE_SKINNING`,
+  `USE_WIND_VERTEX_STREAM`, `USE_LAYER_WEIGHT_STREAM`), the varying axes
+  (`USE_VERTEX_VARYING_*`), the pass kind (color, depth-only, shadow
+  distance / cube / tint, ID render, PVS, brush preview, points, SDF
+  raymarch, `OVERDRAW`), the multiview view count, `FP16_PATHS` and the
+  device capability defines. In a generic key a varying axis whose
+  condition reads a run-time axis is set from the vertex format alone.
+  Every other axis is classified by the measurement M1.
 - R3. The shader debug mode is a compile-time axis of the generic shader:
   the generic shaders with `Shader_debug::none` and the generic shaders of
-  each debug mode are separate shaders.
+  each debug mode are separate shaders. A debug mode's generic shader is
+  built when a view first selects the mode (R10).
 - R4. A draw whose specialized variant is not ready draws with the generic
   shader of its generic key. Its image matches the specialized variant's
-  image within 4/256 per channel at every pixel, checked by R20. The
-  differences the implementation produces are measured and recorded here,
-  and the tolerance is reviewed against them.
-- R5. The values the generic shader branches on reach it through the data
-  the draw already binds (material buffer, light block, draw / primitive
-  record), or through fields added to those buffers; the generic shader
-  receives no per-draw state outside the buffers the specialized variant
-  binds.
+  image within 4/256 per channel at every pixel, compared on the 8-bit
+  values of the rendered image and checked by R20. The differences the
+  implementation produces are measured and recorded here, and the
+  tolerance is reviewed against them.
+- R5. The generic shader and the specialized variants of a draw bind the
+  same buffers with the same layouts, so a switch between them (R9)
+  changes the shader and the pipeline alone. The values the generic shader
+  branches on reach it through those buffers (material buffer, light
+  block, draw / primitive record), in fields added to their records where
+  one is missing (`doc/erhe/gpu_coding_rules.md`).
+- R25. A texture fetch or a screen-space derivative that the generic
+  shader runs under a run-time branch takes explicit gradients computed in
+  uniform control flow, as the layer mix does.
+- R26. The clip-space position of a vertex is bit-identical between the
+  generic shader and every specialized variant of its key, in every pass,
+  so passes of one frame that draw a mesh on different paths agree in
+  depth.
+- R27. A generic shader whose build fails draws with the error shader, as
+  a failed variant does today, and the failure is logged once with the
+  generic key. Its specialized variants are built and replace it (R9).
 
 ### Optimized path
 
 - R6. After the first frame, the editor builds the specialized variants of
-  the keys in use on background threads: SPIR-V, shader module and
-  pipeline for each render pass that draws the key.
+  the keys in use on background threads: SPIR-V, shader object and one
+  pipeline per pipeline state, vertex input, render pass format and sample
+  count the key is drawn with.
 - R7. The background build runs on the background executor
-  (`doc/plans/worker_executors.md`) at lowered thread priority, with at most
-  a configured number of concurrent builds (setting; default from M3).
-- R8. The background build orders its queue by need: keys drawn in a
-  visible view first, then keys of the loaded scenes, then the prewarm keys
-  (content library materials, previews, other graphics preset values).
+  (`doc/editor/editor.md` "Worker executors") with at most a configured
+  number of concurrent builds (setting; default from M3; at most the
+  executor's worker count). The queue is a `Background_work_owner`. At
+  shutdown the queued builds are dropped and the running ones are awaited.
+- R8. The queue is the owner's own pending list, ordered by need: keys
+  drawn in a visible view first, then the other keys of the loaded scenes,
+  then the remaining prewarm keys (content library materials, previews).
+  The order is evaluated when a build slot frees. A key that has left all
+  three classes before its build starts leaves the queue.
 - R9. A specialized variant replaces the generic shader for its draws at a
-  frame boundary, on the first frame after both its shader module and its
-  pipeline are complete; the switch itself creates no GPU object on the
-  render thread.
+  frame boundary, on a frame after it is ready. The completion of the
+  build drives the switch: the owner of each cached shader resolution
+  (bucket, draw list) is told of the ready key and re-resolves that key
+  alone. On the main and render threads the switch compiles nothing: the
+  shader object is the one the build made, and each pipeline bound for the
+  first time is the build's own object or is created from the backend's
+  persistent pipeline cache (R12). The number of keys switched in one
+  frame is bounded so that R18 holds.
 - R10. A key first needed after startup (material edit, preset change,
   debug mode, newly loaded content) draws with its generic shader on that
-  frame and is queued for its specialized variant at the front of the
-  queue (R8); the frame that first needs it builds at most the generic
-  shader of its generic key.
+  frame and is queued for its specialized variant in the class R8 gives
+  it; the frame that first needs it builds at most the generic shader of
+  its generic key.
 - R11. A specialized variant whose build fails keeps its draws on the
-  generic shader, and the failure is logged once with the key.
+  generic shader, and the failure is logged once with the key. A hot
+  reload (R14) queues it again.
 
 ### Persistent caches
-
-The SPIR-V cache (`spirv_cache/`) persists compiled shaders on every
-backend that compiles through glslang. Pipelines persist on Vulkan, where
-the one `VkPipelineCache` is read from and written to `pipeline_cache/`
-(`doc/erhe/vulkan_backend.md` "Pipeline cache persistence"), and on Metal 4,
-through its pipeline archive (`doc/erhe/metal4_backend.md` "Pipeline
-archive"). The Metal backend keeps no pipeline state across runs.
 
 - R12. Every pipeline built for a generic shader or a specialized variant
   goes through the backend's persistent pipeline cache: the
   `VkPipelineCache` on Vulkan and the pipeline archive on Metal 4.
+- R28. The persistent pipeline cache keeps the pipelines of earlier runs
+  through a run that does not build them: a `generic_only` run and a run
+  that ends before its queue drains leave the next start as warm as they
+  found it. On Metal 4 this changes what the archive keeps.
 - R13. With warm caches, startup takes the path that M2 measures as the
-  fastest start: begin on the generic shaders and switch (R9), or build the
-  cached specialized variants before the first frame.
+  fastest start: begin on the generic shaders and switch (R9), or build
+  the cached specialized variants before the first frame. The choice is
+  made per key: a key whose specialized variant the caches do not hold
+  starts on its generic shader (R1) on either path. M2 states how the
+  editor tells before the first frame that the caches hold a key.
 
 ### Hot reload
 
-- R14. A saved edit of a shader source reloads the generic shaders at once
-  and re-queues the specialized variants built from it; draws use the
-  reloaded generic shader until their reloaded specialized variant is
-  ready.
+- R14. A saved edit of a shader source reloads the generic shaders built
+  from it at once and re-queues the specialized variants built from it;
+  draws use the reloaded generic shader until their reloaded specialized
+  variant is ready. A build that started before the reload is discarded
+  when it completes.
 
 ### Control and observation
 
-- R15. A setting selects the path: `generic_then_specialized` (default on
-  the S1 backends), `generic_only`, `specialized_only` (today's behavior:
-  synchronous build before use, prewarm before the first frame; the S3
-  default).
-- R16. The editor reports the build state: queued, building and ready
-  counts, and per draw (or per bucket) whether it draws with the generic
-  shader or the specialized variant. The variant browser shows it, the log
-  carries one summary line when the queue drains, and the MCP server has a
-  query for it.
-- R17. Automated runs wait for the queue to drain through the R16 MCP query
-  or the summary log line (AGENTS.md "Waiting for the editor"); a check
-  that compares images selects `generic_only` or `specialized_only`
-  explicitly (R15).
+- R15. A setting of the editor's graphics settings selects the path:
+  `generic_then_specialized` (default on the S1 backends),
+  `generic_only`, `specialized_only` (today's behavior: synchronous build
+  before use, prewarm before the first frame; the S3 default and the
+  default of `Shader_variant_cache` itself). The setting is readable and
+  writable over MCP, and a change takes effect on the next frame:
+  `generic_only` empties the queue, `specialized_only` builds the keys in
+  use synchronously.
+- R16. The editor reports the build state: the queued, building, ready and
+  failed counts, and per key its state and whether its draws use the
+  generic shader or the specialized variant. The variant browser shows it,
+  `get_async_status` carries the counts through R7's owner, an MCP query
+  lists the keys, and the log carries one summary line each time the queue
+  drains (variants built, failed, time since the queue last was empty).
+  Every build logs the `Shader_variant_cache miss` line, naming its shader
+  as generic or specialized.
+- R17. Automated runs wait for the queue to drain through
+  `get_async_status` or the summary log line (AGENTS.md "Waiting for the
+  editor"); a check that compares images selects `generic_only` or
+  `specialized_only` explicitly (R15).
 
 ### Frame-time budget
 
-- R18. While the background build runs, every frame's time on the main and
-  render threads stays within 10 ms of the frame time with the queue empty,
-  in the default scene and in Bistro, Release build. The queue's
-  concurrency (R7) and its pacing keep the build inside this budget.
-- R19. The editor runs fluently on the generic shaders: their GPU frame
-  time in the default scene and in Bistro is part of M1 and enters the
-  classification of R2.
+- R18. While the queue is not empty, every frame's time on the main thread
+  and on the render thread stays within 10 ms of the baseline: the median
+  frame time of the same view, on the same path, with the queue empty. It
+  is measured in the default scene and in Bistro, Release build,
+  wall-clock run, from the per-frame phase times the editor records
+  (`doc/editor/editor.md` "Phase timing"), over the frames from the first
+  frame to the drain and over the frames that follow a material edit, a
+  preset change and a hot reload. The frames that switch variants (R9) are
+  among them. The queue's concurrency (R7) and its pacing keep the build
+  inside this budget.
+- R19. The editor runs fluently on the generic shaders: with
+  `generic_only`, every frame's time stays within 10 ms of the median
+  frame time of the same view with `specialized_only`, in the default
+  scene and in Bistro, Release build. The generic shaders' GPU frame time
+  is part of M1 and enters the classification of R2.
 
 ### Verification
 
-- R20. A test renders the default scene and the shader test scenes with
-  `generic_only` and with `specialized_only` and compares the images under
-  the R4 tolerance.
-- R21. A cold-start measurement (empty `spirv_cache/` and
-  `pipeline_cache/`, `MESA_SHADER_CACHE_DISABLE=true`, `doc/testing.md`)
-  and a warm-start measurement report the start time of each path and the
-  time until the queue drains; the results are recorded in this plan
-  before the work is considered done.
+- R20. A test renders the default scene and a set of test scenes with
+  `generic_only` and with `specialized_only` through `render_scene_image`
+  and compares the images under the R4 tolerance. The scenes together draw
+  every value of every run-time axis and every shader debug mode; the test
+  reads the axis lists (R2) and fails for a run-time axis value no scene
+  draws.
+- R21. A cold start and a warm start measurement report, per S1 backend
+  and per path of R15, the start time and the time until the queue drains,
+  in the default scene and in Bistro. The record names the machine, the
+  driver and the driver cache switch used; the results are recorded in
+  this plan before the work is considered done.
+- R29. A test edits a material so that its key changes, on
+  `generic_then_specialized`, and checks from the log that the frame of
+  the edit builds no specialized variant (R10) and that the variant is
+  ready after the drain (R16).
 
 ### Pipeline bringup
 
-Vulkan pipelines are created whole (`vkCreateGraphicsPipelines`), one per
-shader stages, vertex input, render pass format and pipeline state tuple,
-with viewport, scissor and depth bias as the only dynamic state. Metal 4
-compiles each render pipeline state synchronously through its
-`MTL4::Compiler` (`metal4_pipeline_compiler.cpp`).
-
 - R22. The cold start time is broken down into GLSL -> SPIR-V compile,
-  shader module creation, pipeline creation and the rest of init, per S1
+  shader object creation, pipeline creation and the rest of init, per S1
   backend; the breakdown is recorded here and repeated after each change
   this work makes (M4).
-- R23. The startup pipelines (R1) are created in parallel on worker
-  threads during init, wherever the backend allows concurrent pipeline
-  creation (Vulkan; Metal 4 compiler).
+- R23. The startup builds (R1) run in parallel on the foreground executor
+  during init: both S1 backends create shader objects and pipelines
+  concurrently, on Metal 4 outside the mutex of `Pipeline_state_cache`.
 - R24. Each pipeline bringup technique of M4 that lowers the start time on
-  a backend is adopted on that backend, behind a `Device_info` capability
-  flag set at device init.
+  a backend, with R4 and R18 kept, is adopted on that backend, behind a
+  `Device_info` capability flag set at device init.
 
 ## Measurements that decide the design
 
-- M1. Axis classification (R2). For each candidate run-time axis (the
-  material sub-key: bound samplers and their texgen modes, BxDF model,
-  blending mode within a pass kind, circular brushed metal, layer
-  materials, detail blend; the light counts per type; shadow filter;
-  specular anti-aliasing; SDF raymarch), measure on the default scene and
-  Bistro: the number of generic shaders and the cold start time with the
-  axis run-time versus compile-time, and the GPU frame time of the generic
-  shader against the specialized variants. An axis is run-time where it
-  lowers the start time and the generic shaders' GPU frame time keeps the
-  editor fluent; the results and the chosen classification are recorded
+- M1. Axis classification (R2). The candidate run-time axes are the axes
+  R2 does not name:
+  - material: the bound samplers and their texgen modes,
+    `IDENTITY_TEXTURE_TRANSFORM`, `NORMAL_TEXTURE_ENCODING`, the BxDF
+    model, the blending mode within a pass kind, circular brushed metal,
+    detail blend and its noise space, layer materials with height blend
+    and wetness, macro variation;
+  - mesh: `WORLD_SPACE_VERTICES`, `USE_WIND`;
+  - environment: the light counts per type (the clustered path is their
+    existing run-time form), `LIGHT_SHADING_CLUSTERED`, shadow filter,
+    bias, technique and depth bits, `USE_SHADOW_TINT`, `USE_DDGI`,
+    `USE_LIGHTMAP`, `FLAT_DRAW_COLOR`, `SOLID_WIREFRAME`, specular
+    anti-aliasing, `OVERDRAW_WEIGHT`.
+
+  Each candidate is first checked against the interface rule of R2 in the
+  shader source; one that fails it is compile-time. For each of the
+  others, measure on the default scene and Bistro: the number of generic
+  shaders and the cold start time with the axis run-time versus
+  compile-time, and the GPU frame time of the generic shader against the
+  specialized variants. An axis is run-time where it lowers the start time
+  and R19 holds; the results and the chosen classification are recorded
   here.
 - M2. Warm-start strategy (R13): start time with warm caches for "generic
   first, then switch" and "cached specialized variants before the first
-  frame", on Vulkan and Metal 4.
+  frame", on Vulkan and Metal 4, and the cost of telling that the caches
+  hold a key: a `Spirv_cache` lookup of each stage, and for the pipeline
+  a creation that fails when a compile is required
+  (`VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT` on Vulkan, a
+  lookup in the archive on Metal 4).
 - M3. Default background concurrency (R7): the largest number of
   concurrent builds that meets R18 on the measuring machine, and the time
   until the queue drains with it.
@@ -212,5 +333,8 @@ compiles each render pipeline state synchronously through its
     state, so fewer pipelines differ.
   - Fewer render pass format and sample count combinations among the
     targets that draw the standard shader.
+  - Color pass pipelines of the startup builds created during init, from
+    warmup targets (`Forward_renderer::Warmup_target`), against creation at
+    the first bind.
   - Metal 4: asynchronous pipeline compiles on the compiler, and compiled
     functions reused across pipelines that share a stage.
