@@ -1,3 +1,4 @@
+#include "erhe_graphics/build_statistics.hpp"
 #include "erhe_graphics/metal4/metal4_pipeline_compiler.hpp"
 #include "erhe_graphics/metal4/metal4_pipeline_archive_file.hpp"
 #include "erhe_graphics/graphics_log.hpp"
@@ -51,8 +52,9 @@ auto elapsed_ms(const std::chrono::steady_clock::time_point begin) -> double
 
 } // anonymous namespace
 
-Pipeline_compiler::Pipeline_compiler(MTL::Device* const device)
-    : m_device{device}
+Pipeline_compiler::Pipeline_compiler(MTL::Device* const device, Build_statistics_accumulator& build_statistics)
+    : m_build_statistics{build_statistics}
+    , m_device          {device}
 {
     ERHE_VERIFY(m_device != nullptr);
     Scoped_transient_object_pool object_pool{};
@@ -227,6 +229,7 @@ auto Pipeline_compiler::new_render_pipeline(
         out_error = error_string(error);
         return nullptr;
     }
+    m_build_statistics.add(Build_kind::render_pipeline, 1, std::chrono::steady_clock::now() - begin);
     note_pipeline(source, elapsed_ms(begin));
     return pipeline;
 }

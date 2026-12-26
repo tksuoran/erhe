@@ -412,6 +412,7 @@ auto compile_portable_program(Device& device, const Portable_program_source& sou
 {
     Spirv_cache&                     cache = device.get_spirv_cache();
     std::vector<Shader_stage_module> modules;
+    const std::chrono::steady_clock::time_point lookup_begin = std::chrono::steady_clock::now();
     for (const Portable_program_source::Stage& stage : source.stages) {
         std::vector<unsigned int> cached = cache.get(stage.source, stage.type, get_portable_compile_settings_hash());
         if (cached.empty()) {
@@ -420,9 +421,11 @@ auto compile_portable_program(Device& device, const Portable_program_source& sou
         modules.push_back(Shader_stage_module{.type = stage.type, .spirv = std::move(cached)});
     }
     if (modules.size() == source.stages.size()) {
+        device.get_build_statistics_accumulator().add(Build_kind::spirv_cache_hit, modules.size(), std::chrono::steady_clock::now() - lookup_begin);
         return modules;
     }
     modules.clear();
+    const Scoped_build_time build_time{device.get_build_statistics_accumulator(), Build_kind::spirv_compile};
 
     // Before the program, which refers to them.
     std::vector<std::unique_ptr<glslang::TShader>> shaders;
@@ -524,6 +527,7 @@ auto Glslang_shader_stages::compile_shader(Device& device, const Shader_stage& s
     const EShLanguage language = to_glslang(shader.type);
 
     const Shader_stages_create_info& create_info = m_shader_stages_prototype.create_info();
+    const Scoped_build_time build_time{device.get_build_statistics_accumulator(), Build_kind::spirv_compile};
 
     // Build the synthesized preamble by calling final_source() with both
     // the shader paths AND inline source cleared, so neither the file-loader
@@ -718,6 +722,7 @@ auto Glslang_shader_stages::link_program(Device& device) -> bool
         return false;
     }
 
+    const std::chrono::steady_clock::time_point link_begin = std::chrono::steady_clock::now();
     m_glslang_program = std::make_shared<glslang::TProgram>();
 
     m_active_stages.clear();
@@ -728,6 +733,7 @@ auto Glslang_shader_stages::link_program(Device& device) -> bool
     ERHE_VERIFY(!m_active_stages.empty());
 
     const bool link_ok = m_glslang_program->link(static_cast<const EShMessages>(c_link_messages));
+    device.get_build_statistics_accumulator().add(Build_kind::spirv_compile, 0, std::chrono::steady_clock::now() - link_begin);
     const char* const info_log = m_glslang_program->getInfoLog();
     if ((info_log != nullptr) && info_log[0] != '\0') {
         log_program->info("glslang program link info log:\n{}\n", info_log);
@@ -757,6 +763,8 @@ auto Glslang_shader_stages::link_program(Device& device) -> bool
             }
         }
         const std::string label = fmt::format("{} {} stage", create_info.name, glslang_stage_name(stage));
+
+        const std::chrono::steady_clock::time_point stage_begin = std::chrono::steady_clock::now();
 
         // Try the cache first per stage. With records on, or while recording,
         // only an entry that carries its record is a hit.
@@ -850,6 +858,11 @@ auto Glslang_shader_stages::link_program(Device& device) -> bool
             generate(get_spirv_options(device));
             store_in_cache();
         }
+        device.get_build_statistics_accumulator().add(
+            from_cache ? Build_kind::spirv_cache_hit : Build_kind::spirv_compile,
+            1,
+            std::chrono::steady_clock::now() - stage_begin
+        );
 
         if (create_info.dump_spirv_disassembly) {
             std::ostringstream disasm;
@@ -945,6 +958,7 @@ auto Glslang_shader_stages::try_load_all_from_cache(Device& device) -> bool
     std::vector<Shader_variant_report_stage>                     report_stages;
     std::vector<std::filesystem::path>                           include_paths;
 
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     for (const Shader_stage& shader : create_info.shaders) {
         const std::string source   = m_shader_stages_prototype.get_final_source(shader, std::nullopt);
         const EShLanguage language = to_glslang(shader.type);
@@ -975,6 +989,7 @@ auto Glslang_shader_stages::try_load_all_from_cache(Device& device) -> bool
     }
 
     // All stages cached
+    device.get_build_statistics_accumulator().add(Build_kind::spirv_cache_hit, cached_spirv.size(), std::chrono::steady_clock::now() - begin);
     m_spirv_shaders = std::move(cached_spirv);
     m_cache_keys    = std::move(cache_keys);
     if (report != nullptr) {

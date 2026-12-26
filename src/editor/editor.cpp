@@ -592,6 +592,8 @@ public:
         unsigned int frame_count   {0};
     };
     Phase_timing m_phase_timing{};
+    double       m_tick_main_total_us  {0.0}; // m_phase_timing's M1 + M2 + M3 at the previous tick's end
+    double       m_tick_render_total_us{0.0}; // m_phase_timing's R at the previous tick's end
 
     [[nodiscard]] static auto elapsed_us(
         const std::chrono::steady_clock::time_point begin,
@@ -610,11 +612,16 @@ public:
         m_phase_timing.bg_busy_workers += static_cast<double>(executors[Executor_status::c_background].get_busy_worker_count());
         ++m_phase_timing.frame_count;
         m_background_apply_meter->end_frame();
+        const double main_total_us = m_phase_timing.m1_us + m_phase_timing.m2_us + m_phase_timing.m3_us;
         m_frame_tick_history->record(
             tick_begin,
             tick_end,
-            m_app_context.is_scene_load_in_flight() ? Frame_tick_scene_state::loading : Frame_tick_scene_state::idle
+            m_app_context.is_scene_load_in_flight() ? Frame_tick_scene_state::loading : Frame_tick_scene_state::idle,
+            (main_total_us              - m_tick_main_total_us  ) * 0.001,
+            (m_phase_timing.render_us   - m_tick_render_total_us) * 0.001
         );
+        m_tick_main_total_us   = main_total_us;
+        m_tick_render_total_us = m_phase_timing.render_us;
         if (m_benchmark_driver) {
             hand_off_benchmark_frame(tick_end);
         }
@@ -653,6 +660,8 @@ public:
         );
         m_phase_timing           = Phase_timing{};
         m_benchmark_phase_timing = Phase_timing{};
+        m_tick_main_total_us     = 0.0;
+        m_tick_render_total_us   = 0.0;
     }
 
     // Benchmark mode, end of frame(): this frame's phase terms are the
@@ -2578,6 +2587,9 @@ public:
             if (main_loop_frame <= 12) {
                 log_startup->info("Main loop: completed frame {}", main_loop_frame);
             }
+            if (main_loop_frame == 12) {
+                log_startup_builds();
+            }
         }
 
         // The LUTs, if generated, were recorded into this frame's command
@@ -2586,6 +2598,20 @@ public:
         out_result.render_us         = elapsed_us(render_begin, std::chrono::steady_clock::now());
         out_result.draw_data_wait_us = m_render_phase_draw_data_wait_us;
         set_render_frame_phase(erhe::utility::Frame_phase::none);
+    }
+
+    // Times are summed over all threads; prewarm_all is wall time.
+    void log_startup_builds()
+    {
+        const erhe::graphics::Build_statistics statistics = m_graphics_device->get_build_statistics();
+        log_startup->info(
+            "Startup builds: SPIR-V compiles {} ({:.1f} ms), SPIR-V cache hits {} ({:.1f} ms), shader objects {} ({:.1f} ms), render pipelines {} ({:.1f} ms), prewarm_all {:.1f} ms",
+            statistics.spirv_compile  .count, statistics.spirv_compile  .get_ms(),
+            statistics.spirv_cache_hit.count, statistics.spirv_cache_hit.get_ms(),
+            statistics.shader_object  .count, statistics.shader_object  .get_ms(),
+            statistics.render_pipeline.count, statistics.render_pipeline.get_ms(),
+            m_prewarm_ms
+        );
     }
 
     // Start the main-loop stall watchdog. Call once, after init completes and
@@ -4558,6 +4584,7 @@ public:
             init_status_display_ptr->set_line(1, "Prewarming shader variants");
             init_status_display_ptr->pump();
         }
+        const std::chrono::steady_clock::time_point prewarm_begin = std::chrono::steady_clock::now();
         prewarm_all(
             m_app_context,
             [&init_status_display_ptr](std::string_view scene_name) {
@@ -4568,6 +4595,7 @@ public:
                 init_status_display_ptr->pump();
             }
         );
+        m_prewarm_ms = std::chrono::duration<double, std::milli>{std::chrono::steady_clock::now() - prewarm_begin}.count();
         if (init_status_display_ptr) {
             init_status_display_ptr->set_line(1, "");
             init_status_display_ptr->set_line(2, "");
@@ -6230,6 +6258,7 @@ public:
     std::weak_ptr<erhe::scene::Node> m_start_light; // when the start script made one light
 
     bool m_close_requested{false};
+    double m_prewarm_ms{0.0}; // wall time of prewarm_all() at init
     // Main thread: run() queued input events that the next prepare phase
     // dispatches (see frame_prepare_phase()).
     bool m_input_events_pending{false};

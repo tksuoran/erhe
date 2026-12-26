@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_graphics/build_statistics.hpp"
 #include "erhe_graphics/enums.hpp"
 #include "erhe_graphics/fragment_invocation_capture.hpp"
 #include "erhe_graphics/ring_buffer_range.hpp"
@@ -971,6 +972,9 @@ public:
     void               notify_shader_program              (const Shader_stages_create_info& create_info, std::span<const Shader_program_module> modules);
 #endif
     [[nodiscard]] auto get_shader_source_cache            () -> Shader_source_cache&;
+    // Shader and pipeline build counts and times since device creation. Thread-safe.
+    [[nodiscard]] auto get_build_statistics               () const -> Build_statistics;
+    [[nodiscard]] auto get_build_statistics_accumulator   () -> Build_statistics_accumulator&;
     void               set_shader_error_callback          (Shader_error_callback callback);
     void               set_state_dump_callback            (State_dump_callback callback);
     void               set_trace_callback                 (Trace_callback callback);
@@ -1102,6 +1106,8 @@ private:
     // Owned through unique_ptr so this header forward-declares their
     // types: Frame_time_recorder brings <chrono>, the caches <filesystem>
     // and <map>, into every translation unit that includes device.hpp.
+    // Declared before m_impl, which builds shaders and pipelines.
+    Build_statistics_accumulator m_build_statistics;
     // Declared before m_impl: the backend's init feeds the resolver (the
     // window's display mode) and the resolver applies to the recorder.
     std::unique_ptr<erhe::frame_pacing::Frame_time_recorder> m_frame_time_recorder;

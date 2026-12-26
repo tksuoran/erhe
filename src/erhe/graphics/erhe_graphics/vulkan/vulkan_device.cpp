@@ -512,11 +512,13 @@ void Device_impl::clear_render_pipeline_cache()
 auto Device_impl::create_graphics_pipeline(const VkGraphicsPipelineCreateInfo& create_info, const std::size_t hash) -> VkPipeline
 {
     VkPipeline pipeline = VK_NULL_HANDLE;
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     VkResult result = vkCreateGraphicsPipelines(m_vulkan_device, m_pipeline_cache, 1, &create_info, nullptr, &pipeline);
     if (result != VK_SUCCESS) {
         log_program->error("vkCreateGraphicsPipelines() failed with {}", static_cast<int32_t>(result));
         return VK_NULL_HANDLE;
     }
+    m_device.get_build_statistics_accumulator().add(Build_kind::render_pipeline, 1, std::chrono::steady_clock::now() - begin);
     on_pipeline_created();
 
     set_debug_label(VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<uint64_t>(pipeline),

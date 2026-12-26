@@ -45,15 +45,6 @@ D21.7) in the step's commit. Its rules:
 
 ### Part A: measure today
 
-1. **Build statistics and frame tick columns.** (a) `Device::get_build_statistics()`
-   on Vulkan and Metal 4 and the `Startup builds:` log line at frame 12
-   (D21.2). (b) `main_ms` and `render_ms` columns of `get_frame_ticks`
-   (D21.1). Touches `erhe_graphics` (device, `spirv_cache`, the shader
-   stages and render pipeline creation sites of both backends),
-   `editor.cpp`, the frame tick ring, `mcp_tools.json`.
-   Verify: `erhe_graphics_tests --gtest_filter=Build_statistics.*`; one
-   headless run with the log line present; `mcp_server_tests
-   --gtest_filter=*Frame_ticks*`. Model: sonnet.
 2. **`scripts/shader_start_bench.py`.** The harness of D21.1 for today's
    editor (the path argument arrives with step 11), with `--key-census`:
    from a cold run at trace level it reads the `Shader_variant_cache miss

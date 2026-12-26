@@ -20,6 +20,8 @@ namespace MTL4 { class RenderPipelineDescriptor; }
 
 namespace erhe::graphics {
 
+class Build_statistics_accumulator;
+
 // The device's MTL4::Compiler (doc/erhe/metal4_backend.md "Shaders and
 // pipelines"). Every library and pipeline state of the backend is created
 // here. Pipelines are compiled with the archive loaded at creation as the
@@ -41,7 +43,7 @@ namespace erhe::graphics {
 class Pipeline_compiler final
 {
 public:
-    explicit Pipeline_compiler(MTL::Device* device);
+    Pipeline_compiler(MTL::Device* device, Build_statistics_accumulator& build_statistics);
     ~Pipeline_compiler() noexcept;
     Pipeline_compiler (const Pipeline_compiler&) = delete;
     void operator=    (const Pipeline_compiler&) = delete;
@@ -92,6 +94,7 @@ private:
     enum class Pipeline_source : unsigned int { compiled, archive };
     void note_pipeline(Pipeline_source source, double milliseconds);
 
+    Build_statistics_accumulator&    m_build_statistics;
     MTL::Device*                     m_device    {nullptr};
     MTL4::PipelineDataSetSerializer* m_serializer{nullptr};
     MTL4::Compiler*                  m_compiler  {nullptr};

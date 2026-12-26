@@ -50,6 +50,7 @@ auto create_shader_module(
     }
 
     VkShaderModule shader_module = VK_NULL_HANDLE;
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     VkResult result = vkCreateShaderModule(vulkan_device, &create_info, nullptr, &shader_module);
     if (result != VK_SUCCESS) {
         const std::string error_msg = fmt::format(
@@ -60,6 +61,7 @@ auto create_shader_module(
         device.shader_error(error_msg, "");
         return VK_NULL_HANDLE;
     }
+    device.get_build_statistics_accumulator().add(Build_kind::shader_object, 1, std::chrono::steady_clock::now() - begin);
 
     device.get_impl().set_debug_label(
         VK_OBJECT_TYPE_SHADER_MODULE,

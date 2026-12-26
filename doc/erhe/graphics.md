@@ -920,6 +920,27 @@ and rejects one with a different value ("Macro redefined; different
 substitutions"), so the two cannot drift apart silently. Count and size axes
 (`LIGHT_COUNT_*`, `SHADOW_DEPTH_BITS`, `SHADER_MULTIVIEW_COUNT`) stay numbers.
 
+## Build statistics
+
+`Device::get_build_statistics()` returns the shader and pipeline build work
+since device creation as a `Build_statistics`: four `Build_counter`s, each a
+count and a time summed over all threads (so the times of parallel work add up
+to more than wall time). `Device` owns the `Build_statistics_accumulator` the
+backends report to (`build_statistics.hpp`); it is mutex protected.
+
+| Counter | Counts | Time |
+|---|---|---|
+| `spirv_compile` | stages whose SPIR-V module glslang generated | all glslang work: parse, link, code generation, optimization and the cache write; a parse counts even when the stage's module then comes from the cache |
+| `spirv_cache_hit` | stages whose module came from `spirv_cache/` | source assembly, key and file read |
+| `shader_object` | `VkShaderModule`s (Vulkan); `MTL4` stage functions (Metal 4) | `vkCreateShaderModule`; SPIR-V to MSL translation and library compile |
+| `render_pipeline` | successfully created `VkPipeline`s / `MTL::RenderPipelineState`s, graphics only | the creation call (Metal 4: the archive probe included) |
+
+The SPIR-V counters are filled on every backend that compiles with glslang.
+`shader_object` and `render_pipeline` are filled by Vulkan and Metal 4 and
+stay 0 on the others. The editor logs the statistics at main-loop frame 12,
+with the wall time of `prewarm_all()`, as `Startup builds: ...`
+(`log_startup`).
+
 ## Shader errors
 
 A shader that fails to compile or link, and a pipeline the backend cannot

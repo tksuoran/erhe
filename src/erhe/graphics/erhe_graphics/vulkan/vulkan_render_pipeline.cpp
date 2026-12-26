@@ -299,6 +299,7 @@ Render_pipeline_impl::Render_pipeline_impl(Device& device, const Render_pipeline
         .basePipelineIndex   = -1
     };
 
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     VkResult result = vkCreateGraphicsPipelines(
         vk_device,
         device_impl.get_pipeline_cache(),
@@ -315,6 +316,7 @@ Render_pipeline_impl::Render_pipeline_impl(Device& device, const Render_pipeline
         m_vk_pipeline = VK_NULL_HANDLE;
         return;
     }
+    device.get_build_statistics_accumulator().add(Build_kind::render_pipeline, 1, std::chrono::steady_clock::now() - begin);
     device_impl.on_pipeline_created();
     m_used_bindings = shader_stages->get_impl().get_used_bindings();
 

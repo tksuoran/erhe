@@ -19,6 +19,8 @@ public:
     double                 end_s      {0.0}; // since the editor process started (get_process_time_s())
     double                 duration_ms{0.0}; // start_frame() begin to frame() end: the loop period
     Frame_tick_scene_state scene_state{Frame_tick_scene_state::loading};
+    double                 main_ms    {0.0}; // the frame's M1 + M2 + M3 (doc/editor/editor.md "Phase timing")
+    double                 render_ms  {0.0}; // R of the frame joined during this tick
 };
 
 // The main loop's recent tick durations, for wall-clock measurements (MCP get_frame_ticks;
@@ -31,7 +33,9 @@ public:
     void record(
         std::chrono::steady_clock::time_point tick_begin,
         std::chrono::steady_clock::time_point tick_end,
-        Frame_tick_scene_state                scene_state
+        Frame_tick_scene_state                scene_state,
+        double                                main_ms,
+        double                                render_ms
     );
 
     // 0 when nothing was recorded; ticks older than get_oldest_tick() were overwritten.

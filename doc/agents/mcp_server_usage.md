@@ -1722,14 +1722,19 @@ main-loop tick), its end in seconds since the editor process started, its
 duration in milliseconds (`start_frame()` begin to `frame()` end, the loop
 period of the "Phase timing" line's `full tick`) and whether
 `App_context::is_scene_load_in_flight()`, the predicate of
-`get_async_status` `idle`, read idle at its end. Arguments: `after_tick`
+`get_async_status` `idle`, read idle at its end. It also records two terms
+of "Phase timing" (`doc/editor/editor.md`): `main_ms`, the tick's M1 + M2 +
+M3, and `render_ms`, R of the frame whose render phase was joined during the
+tick (with frame pipelining the previous frame's; 0 when none was joined).
+Arguments: `after_tick`
 (default 0: from the oldest tick in the ring) and `max_count` (default
 2000, at most 8192). A client that passes the previous reply's
 `latest_tick` as `after_tick` collects a gap-free series; one call a frame
 keeps up with any frame rate.
 
 Returns: `{oldest_tick, latest_tick, now_s, scene_idle, columns, ticks}`,
-`columns` being `["tick", "end_s", "duration_ms", "scene_idle"]` and each
+`columns` being
+`["tick", "end_s", "duration_ms", "scene_idle", "main_ms", "render_ms"]` and each
 entry of `ticks` an array in that order (`scene_idle` 1 or 0). An
 `oldest_tick` above `after_tick + 1` means ticks in between were
 overwritten. The ticks measure wall time only on the wall clock: under

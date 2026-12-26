@@ -427,6 +427,14 @@ auto Device::get_shader_monitor() -> Shader_monitor&
 {
     return m_impl->get_shader_monitor();
 }
+auto Device::get_build_statistics() const -> Build_statistics
+{
+    return m_build_statistics.get();
+}
+auto Device::get_build_statistics_accumulator() -> Build_statistics_accumulator&
+{
+    return m_build_statistics;
+}
 auto Device::get_info() const -> const Device_info&
 {
     return m_impl->get_info();

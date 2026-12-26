@@ -33,6 +33,8 @@ erhe_target_sources_grouped(
     erhe_graphics/block_compressor.hpp
     erhe_graphics/buffer.hpp
     erhe_graphics/buffer_transfer_queue.cpp
+    erhe_graphics/build_statistics.cpp
+    erhe_graphics/build_statistics.hpp
     erhe_graphics/buffer_transfer_queue.hpp
     erhe_graphics/buffer_upload_region.hpp
     erhe_graphics/command_buffer.hpp

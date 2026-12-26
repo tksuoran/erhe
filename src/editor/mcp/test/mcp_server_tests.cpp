@@ -570,6 +570,30 @@ TEST_F(Mcp_test, get_executor_status_reports_both_executors)
     EXPECT_TRUE(status.payload.contains("background_idle")) << status.text;
 }
 
+TEST_F(Mcp_test, Frame_ticks_report_main_and_render_terms)
+{
+    Mcp_client& client = Mcp_env::get().client();
+    const Mcp_client::Tool_result result = client.call_tool("get_frame_ticks", json{{"max_count", 100}});
+    ASSERT_FALSE(result.is_error);
+    const json expected_columns = json::array({"tick", "end_s", "duration_ms", "scene_idle", "main_ms", "render_ms"});
+    ASSERT_EQ(result.payload.at("columns"), expected_columns);
+    const json& ticks = result.payload.at("ticks");
+    ASSERT_FALSE(ticks.empty());
+    double main_total_ms   = 0.0;
+    double render_total_ms = 0.0;
+    for (const json& tick : ticks) {
+        ASSERT_EQ(tick.size(), expected_columns.size());
+        const double main_ms   = tick.at(4).get<double>();
+        const double render_ms = tick.at(5).get<double>();
+        EXPECT_GE(main_ms,   0.0);
+        EXPECT_GE(render_ms, 0.0);
+        main_total_ms   += main_ms;
+        render_total_ms += render_ms;
+    }
+    EXPECT_GT(main_total_ms,   0.0);
+    EXPECT_GT(render_total_ms, 0.0);
+}
+
 // get_async_status reports background work per owner with a verdict of its
 // own, which reads true once the editor is at rest.
 TEST_F(Mcp_test, get_async_status_reports_background_work)

@@ -125,7 +125,7 @@ Device_impl::Device_impl(Device& device, const Surface_create_info& surface_crea
     }
     // Every library and pipeline state goes through the compiler, which
     // loads the pipeline archive of this GPU and OS build.
-    m_pipeline_compiler    = std::make_unique<Pipeline_compiler>(m_mtl_device);
+    m_pipeline_compiler    = std::make_unique<Pipeline_compiler>(m_mtl_device, m_device.get_build_statistics_accumulator());
     m_pipeline_state_cache = std::make_unique<Pipeline_state_cache>(*this);
     m_residency        = std::make_unique<Residency>(m_mtl_device);
     m_submission_pools = std::make_unique<Submission_pools>(m_mtl_device, *m_residency);

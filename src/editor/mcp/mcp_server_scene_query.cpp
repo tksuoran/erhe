@@ -4300,14 +4300,14 @@ auto Mcp_server::query_frame_ticks(const json& args) -> std::string
         if (entry == nullptr) {
             continue;
         }
-        ticks.push_back(json::array({entry->tick, entry->end_s, entry->duration_ms, (entry->scene_state == Frame_tick_scene_state::idle) ? 1 : 0}));
+        ticks.push_back(json::array({entry->tick, entry->end_s, entry->duration_ms, (entry->scene_state == Frame_tick_scene_state::idle) ? 1 : 0, entry->main_ms, entry->render_ms}));
     }
     const json result = {
         {"oldest_tick", oldest},
         {"latest_tick", latest},
         {"now_s",       Frame_tick_history::get_process_time_s(std::chrono::steady_clock::now())},
         {"scene_idle",  !m_context.is_scene_load_in_flight()},
-        {"columns",     json::array({"tick", "end_s", "duration_ms", "scene_idle"})},
+        {"columns",     json::array({"tick", "end_s", "duration_ms", "scene_idle", "main_ms", "render_ms"})},
         {"ticks",       std::move(ticks)}
     };
     return make_json_content(result).dump();

@@ -611,8 +611,9 @@ R; the deferral rules are in `doc/editor/coding_rules.md` "ImGui-time work".
     failure aborts (`ERHE_VERIFY`) on the thread
     running R.
 11. RenderDoc capture end, "Main loop: completed frame N" for frames 1 to
-    12 (`log_startup`; run scripts wait for frame 12). The frame log entries
-    are taken at the join (above), not here.
+    12 (`log_startup`; run scripts wait for frame 12), and at frame 12 the
+    `Startup builds: ...` line (`doc/erhe/graphics.md` "Build statistics").
+    The frame log entries are taken at the join (above), not here.
 
 R records into the frame command buffer, which it passes explicitly
 (the DDGI / radiance cascades ticks, `Lightmap_baker::record_tick`, the

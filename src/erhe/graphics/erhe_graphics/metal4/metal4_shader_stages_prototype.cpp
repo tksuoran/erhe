@@ -500,6 +500,7 @@ auto Shader_stages_prototype_impl::link_program() -> bool
     Pipeline_compiler& pipeline_compiler = m_device.get_impl().get_pipeline_compiler();
 
     // Compile each stage into its own MTL::Library
+    const std::chrono::steady_clock::time_point shader_objects_begin = std::chrono::steady_clock::now();
     m_vertex_function = compile_spirv_to_mtl_function(
         m_device,
         pipeline_compiler,
@@ -529,6 +530,14 @@ auto Shader_stages_prototype_impl::link_program() -> bool
         m_create_info.bind_group_layout,
         m_compute_library,
         &m_compute_workgroup_size
+    );
+
+    m_device.get_build_statistics_accumulator().add(
+        Build_kind::shader_object,
+        ((m_vertex_function   != nullptr) ? 1u : 0u) +
+        ((m_fragment_function != nullptr) ? 1u : 0u) +
+        ((m_compute_function  != nullptr) ? 1u : 0u),
+        std::chrono::steady_clock::now() - shader_objects_begin
     );
 
     if ((m_vertex_function == nullptr) && (m_compute_function == nullptr)) {
