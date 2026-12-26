@@ -37,7 +37,13 @@ MAX_PAGE_SIZE  = 8 * 1024 * 1024
 # What a package has, so that the Asset Browser lists no file of the clone (RESOURCES of src/editor/CMakeLists.txt)
 RESOURCES = ["editor/kit_shape_templates", "editor/kit_shapes", "editor/polyhedra", "editor/shaders", "editor/texture_graph", "fonts", "shaders"]
 
-WINDOW_SIZE   = [1728, 1080] # small enough that the text of a picture of the whole window is readable in the page
+WINDOW_SIZE   = [1840, 1200] # a picture of the whole window fits 1:1 into a browser on a screen of 1920 pixels
+FONT_SIZE     = 20 # 16 by default: the text of the pictures is easier to read
+UI_SCALE      = FONT_SIZE / 16
+UI_SETTINGS   = {
+    "imgui": {"font_size": FONT_SIZE, "material_design_font_size": FONT_SIZE, "icon_font_size": FONT_SIZE},
+    "icons": {"small_icon_size": 20, "large_icon_size": 40}
+}
 WAIT_S        = 120
 CALL_S        = 900 # of one call, which waits for up to 150 frames: a runner that draws in software makes a few in a second
 IMPORTED_FILE = "SM_Deccer_Cubes_Textured.glb"
@@ -258,7 +264,7 @@ class Editor:
         def find():
             return next((item for item in reversed(self.items(window, visible_only=True)) if item["name"] == name), None)
         item = self.wait(find, f"the row '{name}' in {window}")
-        return round(item["x"] + min(70, item["width"] / 2)), round(item["center_y"])
+        return round(item["x"] + min(70 * UI_SCALE, item["width"] / 2)), round(item["center_y"])
 
     def open_row(self, name, window=HIERARCHY):
         x, y = self.row(name, window)
@@ -361,6 +367,11 @@ def make_resource_root(directory):
     path   = directory / "config" / "editor" / "window.json"
     window = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps(dict(window, size=WINDOW_SIZE)), encoding="utf-8")
+    path     = directory / "config" / "editor" / "editor_settings.json"
+    settings = json.loads(path.read_text(encoding="utf-8"))
+    for group, values in UI_SETTINGS.items():
+        settings[group].update(values)
+    path.write_text(json.dumps(settings), encoding="utf-8")
 
 
 def make_strip(images, labels=None, columns=None, gap=6):
@@ -574,7 +585,7 @@ def pictures_of_the_screen(new_editor):
     e.check(all(own["x"] >= v["x"] and own["y"] >= v["y"] for v in others), "the view from before is not at the bottom right")
     for viewport in others:
         x0, y0, x1, y1 = e.place(viewport["title"])
-        e.press((x1 - 12, y0 + 9)) # the cross at the end of the tabs
+        e.press((x1 - round(12 * UI_SCALE), y0 + round(9 * UI_SCALE))) # the cross at the end of the tabs
     e.settle()
     e.check(e.viewport()["width"] > own["width"] * 1.5, "the view from before does not get the place back")
 
@@ -666,7 +677,7 @@ def pictures_of_the_screen(new_editor):
         e.tool(key, tool)
         shown = {handle["handle"].split()[0] for handle in e.call("get_transform_handles")["handles"]}
         e.check(shown == {group}, f"the tool {tool} shows the handles {', '.join(shown)}")
-        images.append(e.take(around(e.project(e.position("dodecahedron")), 180, 190)))
+        images.append(e.take(around(e.project(e.position("dodecahedron")), 196, 215)))
     e.picture("handles", make_strip(images, ["Move", "Rotate", "Scale"]))
 
     e.step = "transform values"
@@ -872,7 +883,7 @@ def pictures_of_operations(new_editor):
     x0, y0, x1, y1 = e.place("Settings")
     e.picture("settings", e.take((x0, y0, x1, round(max(item["y"] + item["height"] for item in e.items("Settings") if item["name"] == "Editor Settings")) + 8)))
     width = e.place("Operations")[2] - e.place("Operations")[0]
-    for size, factor in (("24", 1.5), ("16", 1.0)):
+    for size, factor in (("24", 24 / FONT_SIZE), (str(FONT_SIZE), 1.0)):
         e.click("UI Font Size", "Settings", double=True)
         e.enter_text(size)
         e.frames(60)
