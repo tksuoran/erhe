@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <limits>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -97,6 +98,7 @@ private:
     bool                          m_has_focus   {false};
     bool                          m_has_entered {false};
     std::array<glm::vec2, 2>      m_fingers     {};
+    std::optional<int>            m_last_finger_frame; // until the next one: the time of ImGui stands still without frames
     double                        m_last_finger_time{-std::numeric_limits<double>::infinity()}; // of ImGui
 };
 

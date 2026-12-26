@@ -763,6 +763,21 @@ Surface_impl::~Surface_impl() noexcept
     }
 }
 
+void Surface_impl::replace_lost_surface(const VkPhysicalDevice physical_device)
+{
+    if (m_headless || (m_surface == VK_NULL_HANDLE)) {
+        return;
+    }
+    VkSurfaceCapabilitiesKHR surface_capabilities{};
+    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device, m_surface, &surface_capabilities) != VK_ERROR_SURFACE_LOST_KHR) {
+        return;
+    }
+    log_context->info("The window was taken away while the device was made; waiting for a new one");
+    const VkInstance instance = m_device_impl.get_vulkan_instance();
+    vkDestroySurfaceKHR(instance, m_surface, nullptr);
+    m_surface = static_cast<VkSurfaceKHR>(m_surface_create_info.context_window->create_vulkan_surface(static_cast<void*>(instance)));
+}
+
 auto Surface_impl::recreate_for_new_window() -> bool
 {
     log_context->info("Surface_impl::recreate_for_new_window()");

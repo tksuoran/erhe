@@ -48,8 +48,19 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::imgui`: `Window_state_source::none`, `Window_imgui_host::set_root_window()`, `Imgui_window::clear_initial_placement()` and
   `Imgui_window::on_visibility_change()`, for a program that places its windows itself (`doc/erhe/imgui.md` "Windows with fixed places").
 
+- `erhe::window`: `Window_configuration::background_polling`, with which `poll_events()` does not block while an application of Android is
+  in the background, `Context_window::inject_application_place()`, and `is_paused()` and `consume_swapchain_dirty()` in every window library
+  (`doc/erhe/window.md` "Background"). `Gesture_recognizer::has_finger()` and `forget_tap()`.
+- `erhe::window`: `show_start_failure()` shows its message on Android too.
+- `erhe::imgui`: `Window_imgui_host::get_time_to_next_frame()` for a program that draws on demand, `Finger_mouse::is_busy()`, `set_pending_time()`
+  and `on_frame_missed()`, `get_time_to_cursor_blink()`, `Imgui_host::is_item_recording_requested()` (`doc/erhe/imgui.md` "Drawing on demand").
+
 ### Changed
 
+- `erhe::window`: fingers that are down are canceled when the window loses the focus or the application goes to the background, and a second
+  down event of a finger cancels the first one in place of ending the program.
+- `erhe::imgui`: a tap in an update without a frame is dropped; it acted in a later frame before.
+- `erhe::graphics`: a Vulkan surface that is lost while its swapchain is made skips the frame; it ended the program before.
 - `erhe::imgui`: a long press of a finger on an item does not click it. `Finger_mouse` takes an `Imgui_item_recorder` of its
   context, and `Finger_mouse::update()` the pixels for each dp (`doc/erhe/imgui.md` "Fingers").
 - `erhe::window`: text of 32 bytes or more in one system event arrives as several `Text_event`s; it ended the program before.

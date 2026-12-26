@@ -127,6 +127,9 @@ auto begin_popup_with_title_and_open(ImGuiID id, const char* name, bool* open, I
 // `color` is an ImGui packed color (ImGui::GetColorU32).
 void draw_spinner(ImVec2 center, float radius, float thickness, ImU32 color);
 
+// Seconds until the cursor of the text field in use goes on or off, for a program that draws on demand; empty without one.
+[[nodiscard]] auto get_time_to_cursor_blink(const ImGuiContext& imgui_context) -> std::optional<float>;
+
 // True once any value widget (checkbox, slider, drag, input text, color edit,
 // combo selectable, ...) has been edited during the current ImGui frame - plain
 // buttons do not count. Sample before and after a UI region to detect "an edit

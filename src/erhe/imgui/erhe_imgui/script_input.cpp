@@ -283,6 +283,10 @@ auto Script_input::would_be_double_click(const erhe::window::Input_event& press)
 
 void Script_input::update()
 {
+    if (m_last_finger_frame.has_value() && (m_last_finger_frame.value() != m_imgui_context.FrameCount)) {
+        m_last_finger_time = m_imgui_context.Time;
+        m_last_finger_frame.reset();
+    }
     if (!is_busy()) {
         return;
     }
@@ -294,10 +298,11 @@ void Script_input::update()
             return; // the same again in the next frame
         }
         if (event.type == erhe::window::Input_event_type::finger_event) {
-            if (m_imgui_context.Time < (m_last_finger_time + m_events[m_next_event].finger_wait_s)) {
+            const double wait_s = m_events[m_next_event].finger_wait_s;
+            if ((wait_s > 0.0) && (m_last_finger_frame.has_value() || (m_imgui_context.Time < (m_last_finger_time + wait_s)))) {
                 return;
             }
-            m_last_finger_time = m_imgui_context.Time;
+            m_last_finger_frame = m_imgui_context.FrameCount;
         }
         event.timestamp_ns = timestamp_ns;
         m_context_window.inject_input_event(event);

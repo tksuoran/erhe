@@ -141,10 +141,11 @@ public:
 
     [[nodiscard]] auto sdl_event_filter(void* event) -> bool;
 
-    // Lifecycle state set from the SDL event-watch thread on Android
-    // (suspend/resume, render-device-reset). Read by the main render loop.
+    // Of an application in the background, set inside poll_events() (doc/erhe/window.md "Background"):
+    // nothing is drawn while it is paused, and a dirty swapchain needs a new surface first.
     [[nodiscard]] auto is_paused              () const -> bool;
     [[nodiscard]] auto consume_swapchain_dirty() -> bool;
+    void inject_application_place(Application_place place); // for a test, as Android tells it; SDL window only
 
     // Window_mode::headless: no SDL window exists (get_sdl_window() is null) and SDL video is not initialized.
     [[nodiscard]] auto is_headless() const -> bool;
@@ -210,6 +211,7 @@ private:
     // Runs the event synthesizer and hands the events collected since the last poll to get_input_events().
     void swap_input_events();
     void cancel_fingers(int64_t timestamp);
+    void add_event_watch(); // sdl_event_filter()
 
     // Touch_input::mouse_as_finger
     [[nodiscard]] auto handle_mouse_as_finger(void* sdl_event) -> bool; // whether the event goes no further
@@ -275,9 +277,8 @@ private:
     Window_hdr_state           m_os_hdr_state;
     float                      m_hdr_reference_white_nits{0.0f};
 
-    // Set by sdl_event_filter from the watch thread; read on the main
-    // thread between frames. Atomic primitives only, not lock-free
-    // structures, so this stays within the project's mutex-only rule.
+    // Set by sdl_event_filter; SDL calls it in the thread that pumps the events, the main one. Atomic
+    // primitives only, not lock-free structures, so this stays within the project's mutex-only rule.
     std::atomic<bool>          m_paused           {false};
     std::atomic<bool>          m_swapchain_dirty  {false};
 

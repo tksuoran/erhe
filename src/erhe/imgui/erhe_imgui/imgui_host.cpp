@@ -324,6 +324,11 @@ void Imgui_host::request_item_recording()
     m_item_recording_requested = true;
 }
 
+auto Imgui_host::is_item_recording_requested() const -> bool
+{
+    return m_item_recording_requested;
+}
+
 auto Imgui_host::get_item_recorder() -> Imgui_item_recorder&
 {
     return m_item_recorder;

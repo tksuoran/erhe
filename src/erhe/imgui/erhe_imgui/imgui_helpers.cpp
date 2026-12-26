@@ -454,4 +454,17 @@ void draw_spinner(const ImVec2 center, const float radius, const float thickness
     draw_list->PathStroke(color, thickness, ImDrawFlags_None);
 }
 
+auto get_time_to_cursor_blink(const ImGuiContext& imgui_context) -> std::optional<float>
+{
+    const ImGuiInputTextState& state = imgui_context.InputTextState;
+    if ((imgui_context.ActiveId == 0) || (state.ID != imgui_context.ActiveId) || !imgui_context.IO.ConfigInputTextCursorBlink) {
+        return std::nullopt;
+    }
+    // As ImGui::InputTextEx() draws it; CursorAnim is below 0 for a while after an edit
+    constexpr float period_s = 1.2f;
+    constexpr float shown_s  = 0.8f;
+    const float     phase_s  = (state.CursorAnim < 0.0f) ? state.CursorAnim : std::fmod(state.CursorAnim, period_s);
+    return ((phase_s <= shown_s) ? shown_s : period_s) - phase_s;
+}
+
 } // namespace erhe::imgui

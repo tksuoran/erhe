@@ -92,6 +92,31 @@ Finger_mouse::Finger_mouse(ImGuiContext& imgui_context, Imgui_item_recorder& ite
 {
 }
 
+void Finger_mouse::set_pending_time(const double time_s)
+{
+    m_pending_time_s = time_s;
+}
+
+auto Finger_mouse::get_time() const -> double
+{
+    return m_imgui_context.Time + m_pending_time_s;
+}
+
+void Finger_mouse::on_frame_missed()
+{
+    if (m_steps.empty()) {
+        return;
+    }
+    m_steps.clear();
+    m_steps.push_back(Step{.type = Step_type::cancel, .position = m_drag.position});
+    m_mouse_finger.reset(); // one that is still down stays ImGui's, and does nothing until it is lifted
+}
+
+auto Finger_mouse::is_busy() const -> bool
+{
+    return !m_fingers.empty() || !m_steps.empty();
+}
+
 auto Finger_mouse::find_window_at(const glm::vec2 position) const -> ImGuiWindow*
 {
     ImGuiContext* const previous_context = ImGui::GetCurrentContext();
@@ -161,7 +186,7 @@ void Finger_mouse::start_drag(const glm::vec2 position)
         .use           = is_undecided ? Drag_use::undecided : Drag_use::item,
         .down_position = position,
         .position      = position,
-        .down_time     = m_imgui_context.Time,
+        .down_time     = get_time(),
         .down_window   = (window != nullptr) ? window->ID : 0
     };
     // an item is hovered before it is pressed
@@ -242,7 +267,7 @@ void Finger_mouse::end_drag(const glm::vec2 position)
         apply_scroll();
         return;
     }
-    if (!m_drag.has_moved && ((m_imgui_context.Time - m_drag.down_time) >= long_press_time_s)) {
+    if (!m_drag.has_moved && ((get_time() - m_drag.down_time) >= long_press_time_s)) {
         m_steps.push_back(Step{.type = Step_type::cancel, .position = position}); // a long press clicks nothing
         return;
     }
@@ -297,7 +322,7 @@ void Finger_mouse::update(const float pixels_per_dp)
     if (m_mouse_finger.has_value() && (m_drag.use == Drag_use::undecided) && m_drag.is_probed) {
         if (m_drag.has_moved) {
             decide_drag();
-        } else if ((m_imgui_context.Time - m_drag.down_time) >= long_press_time_s) {
+        } else if ((get_time() - m_drag.down_time) >= long_press_time_s) {
             press_drag(); // a finger that has rested is the item's
         }
     }

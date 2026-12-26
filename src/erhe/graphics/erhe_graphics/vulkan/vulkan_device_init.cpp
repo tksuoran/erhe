@@ -2176,6 +2176,9 @@ Device_impl::Device_impl(
         refuse(std::move(surface_impl), { fmt::format("vkCreateDevice() failed with {} {}", static_cast<int32_t>(result), c_str(result)) });
     }
 
+    if (surface_impl) {
+        surface_impl->replace_lost_surface(m_vulkan_physical_device);
+    }
     if (surface_impl && !surface_impl->use_physical_device(m_vulkan_physical_device)) {
         refuse(std::move(surface_impl), { "Vulkan surface is not suitable" });
     }

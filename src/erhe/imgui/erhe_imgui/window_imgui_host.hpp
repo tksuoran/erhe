@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace erhe::graphics {
@@ -72,6 +73,10 @@ public:
     void process_events     (float dt_s, int64_t time_ns) override;
     void end_imgui_frame    ()                            override;
     auto is_visible         () const -> bool              override;
+
+    // For a program that draws on demand: when ImGui needs a frame without an event, 0 for at once: a finger that is
+    // down or has steps left, input or a recording that waits, the text cursor. Empty when there is nothing; after process_events().
+    [[nodiscard]] auto get_time_to_next_frame() const -> std::optional<float>;
     void set_text_input_area(int x, int y, int w, int h)  override;
     void start_text_input   ()                            override;
     void stop_text_input    ()                            override;
@@ -90,6 +95,7 @@ private:
     Finger_mouse                                 m_finger_mouse;
     Root_window                                  m_root_window        {Root_window::dock_space};
     bool                                         m_is_visible         {false};
+    bool                                         m_is_frame_missing   {false}; // since the last process_events()
     float                                        m_this_frame_dt_s    {0.0f};
     std::function<void(Window_imgui_host& host)> m_status_bar_callback{};
     Dock_layout_callback                         m_dock_layout_callback{};

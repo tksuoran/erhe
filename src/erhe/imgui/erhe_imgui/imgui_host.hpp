@@ -155,6 +155,7 @@ public:
     // calls no hook at all - get_item_recorder().get_hook_call_count() is the
     // measurement of that.
     void request_item_recording();
+    [[nodiscard]] auto is_item_recording_requested() const -> bool;
 
     // Draw data handoff (doc/erhe/imgui.md "Threading"). The ImGui phase
     // calls copy_draw_data() for every host after its ImGui::Render() (or

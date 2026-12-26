@@ -48,6 +48,9 @@ auto Context_window::is_hidden   () const -> bool { return false; }
 auto Context_window::is_visible  () const -> bool { return true;  }
 auto Context_window::is_fullscreen() const -> bool { return false; }
 auto Context_window::is_session_locked() const -> bool { return false; }
+auto Context_window::is_paused() const -> bool { return false; }
+auto Context_window::consume_swapchain_dirty() -> bool { return false; }
+void Context_window::inject_application_place(Application_place) {}
 auto Context_window::get_display_refresh_rate() const -> float { return 0.0f; }
 auto Context_window::get_display_refresh_period_seconds() const -> double { return 0.0; }
 auto Context_window::get_display_name() const -> std::string { return {}; }

@@ -1,6 +1,7 @@
 // The fingers that ImGui takes (doc/erhe/imgui.md "Fingers") and presses within one frame, in an
 // ImGui context without a renderer.
 #include "erhe_imgui/finger_mouse.hpp"
+#include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
 #include <imgui/imgui.h>
@@ -50,9 +51,9 @@ protected:
         ImGui::DestroyContext(m_context);
     }
 
-    void frame()
+    void frame(const float time_s = 1.0f / 60.0f)
     {
-        ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+        ImGui::GetIO().DeltaTime = time_s;
         erhe::imgui::update_input_trickling(*m_context);
         m_finger_mouse.update(1.0f); // one pixel for each dp
         ImGui::NewFrame();
@@ -134,6 +135,72 @@ TEST_F(Finger_mouse_test, tap_within_one_frame_clicks_and_leaves_no_hover)
     frames(3);
     EXPECT_EQ(m_click_count, 1);
     expect_nothing_is_left();
+}
+
+TEST_F(Finger_mouse_test, tap_after_a_long_time_without_a_frame_is_no_long_press)
+{
+    m_finger_mouse.set_pending_time(20.0); // a program that draws on demand
+    EXPECT_FALSE(m_finger_mouse.is_busy());
+    send(1, Finger_phase::down, button_position);
+    EXPECT_TRUE(m_finger_mouse.is_busy());
+    frame(20.0f);
+    m_finger_mouse.set_pending_time(1.0 / 60.0);
+    send(1, Finger_phase::up, button_position);
+    EXPECT_TRUE(m_finger_mouse.is_busy()); // it has steps left
+    frames(4);
+    EXPECT_FALSE(m_finger_mouse.is_busy());
+    EXPECT_EQ(m_click_count, 1);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_mouse_test, taps_without_a_frame_become_one_cancel)
+{
+    for (int i = 0; i < 100; ++i) {
+        m_finger_mouse.on_frame_missed();
+        send(1, Finger_phase::down, button_position);
+        send(1, Finger_phase::up,   button_position);
+    }
+    m_finger_mouse.on_frame_missed();
+    EXPECT_TRUE(m_finger_mouse.is_busy());
+    frame();
+    EXPECT_FALSE(m_finger_mouse.is_busy()); // the cancel was all
+    frames(4);
+    EXPECT_EQ(m_click_count, 0);
+    expect_nothing_is_left();
+}
+
+TEST_F(Finger_mouse_test, finger_whose_press_missed_its_frame_does_nothing_until_it_is_lifted)
+{
+    EXPECT_EQ(send(1, Finger_phase::down, button_position), Finger_owner::imgui);
+    m_finger_mouse.on_frame_missed();
+    frames(2);
+    EXPECT_EQ(send(1, Finger_phase::move, button_position + glm::vec2{1.0f, 0.0f}), Finger_owner::imgui);
+    EXPECT_EQ(send(1, Finger_phase::up,   button_position), Finger_owner::imgui);
+    frames(4);
+    EXPECT_EQ(m_click_count, 0);
+    expect_nothing_is_left();
+    send(1, Finger_phase::down, button_position);
+    send(1, Finger_phase::up,   button_position);
+    frames(4);
+    EXPECT_EQ(m_click_count, 1);
+}
+
+TEST_F(Finger_mouse_test, text_cursor_asks_for_the_frames_of_its_blinking)
+{
+    EXPECT_FALSE(erhe::imgui::get_time_to_cursor_blink(*m_context).has_value());
+    m_context->ActiveId          = 7;
+    m_context->InputTextState.ID = 7;
+    const auto expect_time = [this](const float cursor_time, const float expected) -> void {
+        m_context->InputTextState.CursorAnim = cursor_time;
+        EXPECT_NEAR(erhe::imgui::get_time_to_cursor_blink(*m_context).value_or(-1.0f), expected, 0.001f) << cursor_time;
+    };
+    expect_time(-0.3f, 1.1f);
+    expect_time( 0.0f, 0.8f);
+    expect_time( 0.9f, 0.3f);
+    expect_time( 1.3f, 0.7f);
+    m_context->ActiveId          = 0;
+    m_context->InputTextState.ID = 0;
+    EXPECT_FALSE(erhe::imgui::get_time_to_cursor_blink(*m_context).has_value());
 }
 
 TEST_F(Finger_mouse_test, two_taps_within_one_frame_click_twice)

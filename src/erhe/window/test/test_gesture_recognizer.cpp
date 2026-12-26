@@ -117,6 +117,18 @@ TEST(Gesture_recognizer, late_or_distant_second_tap_is_a_first_one)
     EXPECT_EQ(names(play({{0, {{1, down, {0, 0}}}}, {50, {{1, up, {0, 0}}}}, {100, {{1, down, {25, 0}}}}, {150, {{1, up, {25, 0}}}}})), (Names{"tap 1", "tap 1"}));
 }
 
+TEST(Gesture_recognizer, forgotten_tap_makes_no_double_tap)
+{
+    Gesture_recognizer recognizer{Gesture_settings{}};
+    EXPECT_FALSE(recognizer.has_finger());
+    EXPECT_TRUE(play(recognizer, {{0, {{1, down, {100, 100}}}}}).empty());
+    EXPECT_TRUE(recognizer.has_finger());
+    EXPECT_EQ(names(play(recognizer, {{50, {{1, up, {100, 100}}}}})), Names{"tap 1"});
+    EXPECT_FALSE(recognizer.has_finger());
+    recognizer.forget_tap(); // the program was in the background
+    EXPECT_EQ(names(play(recognizer, {{60, {{1, down, {100, 100}}}}, {90, {{1, up, {100, 100}}}}})), Names{"tap 1"});
+}
+
 TEST(Gesture_recognizer, drag_between_two_taps_makes_no_double_tap)
 {
     const std::vector<Frame> frames{

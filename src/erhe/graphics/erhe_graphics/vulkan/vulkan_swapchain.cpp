@@ -803,6 +803,13 @@ void Swapchain_impl::init_swapchain(const uint64_t frame_id, Vulkan_swapchain_cr
     ++m_swapchain_serial;
     m_max_present_id_submitted = 0; // present ids are per VkSwapchainKHR
 
+    if (result == VK_ERROR_SURFACE_LOST_KHR) {
+        // Android has taken the window back since the surface was asked for its size.
+        log_swapchain->warn("vkCreateSwapchainKHR() returned {} {}; marking swapchain invalid", static_cast<int32_t>(result), c_str(result));
+        m_vulkan_swapchain = old_swapchain; // retired, and still to be destroyed
+        m_is_valid         = false;
+        return;
+    }
     if (result != VK_SUCCESS) {
         log_context->critical("vkCreateSwapchainKHR() failed with {} {}", static_cast<int32_t>(result), c_str(result));
         abort();

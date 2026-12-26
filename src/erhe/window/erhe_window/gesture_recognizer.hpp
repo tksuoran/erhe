@@ -65,6 +65,10 @@ public:
     // Once per frame, also without events: a long press comes from the time alone. The result is valid until the next call.
     [[nodiscard]] auto update(std::span<const Input_event> input_events, int64_t time_ns) -> std::span<const Gesture>;
 
+    [[nodiscard]] auto has_finger() const -> bool; // one is down, so update() has to be called again
+
+    void forget_tap(); // the next tap is no double tap, however soon it comes
+
 private:
     enum class State : unsigned int {
         idle = 0,   // no finger is down

@@ -98,6 +98,19 @@ what the finger began ends without acting. A mouse and a pen send mouse events
 only, except with `mouse_as_finger`, and the fingers on a touch pad send none.
 Injected finger events pass in every mode.
 
+The window cancels the fingers that are down when it loses the focus and when the application goes to the background, since the system does not always say that they are lifted.
+SDL sends a second `down` of a finger only after a `cancel`, except when its device was removed meanwhile (`SDL_DelTouch()`); the window then sends the `cancel`.
+
+## Background
+
+Android takes the native window away from an application that is not in front. `is_paused()` is true from then until it is in front again, and no surface may be used meanwhile.
+`consume_swapchain_dirty()` is true once after the return: the surface has to be made again (`doc/android.md` "Surface recreate on resume"). Both follow the events of SDL, which it sends inside
+`poll_events()`, on the thread that calls it. When the application goes away the window cancels the fingers and forgets held modifier keys.
+
+`Window_configuration::background_polling` says what `poll_events()` does meanwhile: with `blocked`, the default, it returns when the application is back; with `running` it waits 0.1 s and
+returns, so the program goes on as long as Android lets it. `inject_application_place()` sends the same events for a test, on every system with SDL. With GLFW and without a window library
+an application is never in the background.
+
 ## Mouse as a finger
 
 With `Touch_input::mouse_as_finger` the SDL window turns what the mouse does into
@@ -151,6 +164,8 @@ A `Gesture` has a type, a `Gesture_phase` and a position in pixels:
 - **Cancel.** The gesture gets the step `cancel`, a tap none at all, and nothing begins
   until every finger is gone. An application does not act on it.
 
+`has_finger()` says whether a finger is down, so whether `update()` is needed. `forget_tap()` keeps the next tap from being the second of a double tap, for a program whose time stood still.
+
 `Gesture_settings` has the distances in dp and the times; `set_pixels_per_dp()`
 follows `get_scale_factor()`.
 
@@ -190,7 +205,8 @@ path of the log, and with `Start_failure_advice::graphics_driver` what the Vulka
 such as `ERHE_VULKAN_DISABLE` caused has no advice. The box is there since a program that a double click started has no terminal. The constructor of
 `Context_window` calls it when the window does not open, and the Vulkan device when it finds no driver, no suitable graphics card or
 not the features that erhe needs (`doc/erhe/graphics.md` "Device refusal"); the program ends when the box is closed. A headless window, and one whose `device_input` is `ignore`, as scripts and
-automated tests use it, shows no box, since nobody would close it. Android and the other window libraries have none. The Metal
+automated tests use it, shows no box, since nobody would close it. On Android the box is there too, also before a window exists; it has no path of the log, and the advice names the version of
+Vulkan and a newer Android. It is called on the thread of `main()`. The other window libraries have none. The Metal
 device has no such call: every Mac with macOS 26 has Metal.
 
 `show_start_failure(title, reason)` is for a failure before the window and the log are there. The editor, hextiles and bfxr call it when

@@ -72,6 +72,16 @@ auto Gesture_recognizer::update(const std::span<const Input_event> input_events,
     return m_gestures;
 }
 
+auto Gesture_recognizer::has_finger() const -> bool
+{
+    return !m_fingers.empty();
+}
+
+void Gesture_recognizer::forget_tap()
+{
+    m_last_tap.reset();
+}
+
 auto Gesture_recognizer::find_finger(const Finger_id id) -> std::vector<Finger>::iterator
 {
     return std::find_if(m_fingers.begin(), m_fingers.end(), [id](const Finger& finger) { return finger.id == id; });

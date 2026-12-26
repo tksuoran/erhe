@@ -358,10 +358,8 @@ auto Context_window::sdl_event_filter(void* event_) -> bool
                 m_redraw_callback();
             }
             break;
-#if defined(ERHE_OS_ANDROID)
-        // Lifecycle events arrive on the SDL event-watch thread and must
-        // be observed before the OS suspends us; that is why we handle
-        // them here, not in poll_events().
+        // Android only. Here and not in handle_sdl_event(): SDL can block, or the
+        // system stop the process, before the event comes out of the queue.
         case SDL_EVENT_WILL_ENTER_BACKGROUND:
         case SDL_EVENT_DID_ENTER_BACKGROUND:
             m_paused.store(true, std::memory_order_release);
@@ -374,7 +372,6 @@ auto Context_window::sdl_event_filter(void* event_) -> bool
         case SDL_EVENT_RENDER_DEVICE_RESET:
             m_swapchain_dirty.store(true, std::memory_order_release);
             break;
-#endif
         default:
             break;
     }
@@ -389,6 +386,21 @@ auto Context_window::is_paused() const -> bool
 auto Context_window::consume_swapchain_dirty() -> bool
 {
     return m_swapchain_dirty.exchange(false, std::memory_order_acq_rel);
+}
+
+void Context_window::inject_application_place(const Application_place place)
+{
+    const bool is_background = (place == Application_place::background);
+    for (const SDL_EventType type : {
+        is_background ? SDL_EVENT_WILL_ENTER_BACKGROUND : SDL_EVENT_WILL_ENTER_FOREGROUND,
+        is_background ? SDL_EVENT_DID_ENTER_BACKGROUND  : SDL_EVENT_DID_ENTER_FOREGROUND
+    }) {
+        SDL_Event event{};
+        event.type = type;
+        if (!SDL_PushEvent(&event)) {
+            log_window->warn("SDL_PushEvent() failed: {}", SDL_GetError());
+        }
+    }
 }
 
 auto Context_window::is_headless() const -> bool
@@ -777,6 +789,9 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
         SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); // Key_back in place of the end of the activity
     }
+    if (configuration.background_polling == Background_polling::running) {
+        SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0"); // before SDL_Init()
+    }
 
     if (configuration.mode == Window_mode::headless) {
 #if defined(ERHE_GRAPHICS_API_OPENGL)
@@ -794,6 +809,7 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
             m_configuration.size = m_configuration.emulated_screen->size_in_pixels;
         }
         log_window->info("Headless: no window, {} x {} backbuffer", m_configuration.size.x, m_configuration.size.y);
+        add_event_watch();
         return true;
 #endif
     }
@@ -1218,6 +1234,12 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
 #endif
     SDL_GetMouseState(&m_last_mouse_x, &m_last_mouse_y);
 
+    add_event_watch();
+    return true;
+}
+
+void Context_window::add_event_watch()
+{
     const bool event_watch_ok = SDL_AddEventWatch(Context_window_SDL_EventFilter, static_cast<void*>(this));
     if (!event_watch_ok) {
         log_window->warn("SDL_AddEventWatch() failed");
@@ -1226,11 +1248,15 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
             log_window->warn("  SDL error: {}", sdl_error);
         }
     }
-    return true;
 }
 
 Context_window::~Context_window() noexcept
 {
+    // open() registers the watch with `this` as userdata for every window,
+    // share contexts included; leaving it registered dangles once any
+    // Context_window is destroyed before the last one stops pumping events.
+    SDL_RemoveEventWatch(Context_window_SDL_EventFilter, static_cast<void*>(this));
+
     if (is_headless()) {
         --s_window_count;
         if (s_window_count == 0) {
@@ -1238,11 +1264,6 @@ Context_window::~Context_window() noexcept
         }
         return;
     }
-
-    // open() registers the watch with `this` as userdata for every window,
-    // share contexts included; leaving it registered dangles once any
-    // Context_window is destroyed before the last one stops pumping events.
-    SDL_RemoveEventWatch(Context_window_SDL_EventFilter, static_cast<void*>(this));
 
 #if defined(ERHE_GRAPHICS_API_VULKAN)
     SDL_Vulkan_UnloadLibrary();
@@ -1294,6 +1315,14 @@ auto Context_window::create_vulkan_surface(void* vulkan_instance) -> void*
     if (window == nullptr) {
         return nullptr;
     }
+
+#if defined(ERHE_OS_ANDROID)
+    // An application in the background has no native window; SDL takes back the last one before it tells of the pause.
+    const SDL_PropertiesID properties = SDL_GetWindowProperties(window);
+    while ((SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr) == nullptr) && !SDL_HasEvent(SDL_EVENT_QUIT)) {
+        SDL_PumpEvents(); // waits while the application is paused, 0.1 s with Background_polling::running
+    }
+#endif
 
     VkSurfaceKHR vulkan_surface{nullptr};
     VkInstance instance = static_cast<VkInstance>(vulkan_instance);
@@ -1609,6 +1638,13 @@ void Context_window::handle_sdl_event(void* sdl_event)
                 // default). Map it to a window close event so Ctrl+C and
                 // `kill <pid>` shut the application down cleanly.
                 handle_window_close_event(timestamp);
+                break;
+            }
+            case SDL_EVENT_WILL_ENTER_BACKGROUND: {
+                // The system does not tell of fingers and keys that are lifted there.
+                cancel_fingers(timestamp);
+                m_key_modifiers = 0;
+                m_text_keys.clear();
                 break;
             }
             case SDL_EVENT_DROP_BEGIN: {
@@ -1948,6 +1984,9 @@ void Context_window::handle_window_close_event(int64_t timestamp)
 
 void Context_window::handle_window_focus_event(int64_t timestamp, bool focused)
 {
+    if (!focused) {
+        cancel_fingers(timestamp); // the system does not always tell that they are lifted
+    }
     m_input_events[m_input_event_queue_write].push_back(
         Input_event{
             .type = Input_event_type::window_focus_event,
@@ -2083,10 +2122,13 @@ void Context_window::handle_mouse_move(int64_t timestamp, float x, float y, floa
 
 void Context_window::handle_finger_event(int64_t timestamp, const Finger_id id, const Finger_phase phase, const float x, const float y)
 {
+    if ((phase == Finger_phase::down) && is_finger_down(id)) {
+        // SDL cancels such a finger itself, but not when its device went away and came back (SDL_DelTouch()).
+        handle_finger_event(timestamp, id, Finger_phase::cancel, x, y);
+    }
     Finger_event event{.id = id, .phase = phase, .x = x, .y = y, .dx = 0.0f, .dy = 0.0f};
     const std::vector<Finger_event>::iterator i = std::find_if(m_fingers.begin(), m_fingers.end(), [id](const Finger_event& finger) { return finger.id == id; });
     if (phase == Finger_phase::down) {
-        ERHE_VERIFY(i == m_fingers.end()); // SDL cancels a finger before it sends another down event of it
         m_fingers.push_back(event);
     } else {
         if (i == m_fingers.end()) {

@@ -2,6 +2,7 @@
 
 #include "erhe_imgui/window_imgui_host.hpp"
 #include "erhe_graphics/surface.hpp"
+#include "erhe_imgui/imgui_helpers.hpp"
 #include "erhe_imgui/imgui_log.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_graphics/command_buffer.hpp"
@@ -118,7 +119,12 @@ void Window_imgui_host::process_events(const float dt_s, const int64_t time_ns)
 {
     ERHE_PROFILE_FUNCTION();
 
+    if (m_is_frame_missing) {
+        m_finger_mouse.on_frame_missed(); // of the last call
+    }
+    m_is_frame_missing = true;
     m_this_frame_dt_s += dt_s;
+    m_finger_mouse.set_pending_time(m_this_frame_dt_s);
     static_cast<void>(time_ns); // TODO filter event processing based on time
 
     // Process input events from the context window
@@ -160,7 +166,8 @@ void Window_imgui_host::begin_imgui_frame()
         m_is_visible = false;
         return;
     }
-    m_is_visible = true;
+    m_is_visible       = true;
+    m_is_frame_missing = false;
     // The swapchain render pass follows the window size in the render
     // phase (update_render_pass from execute_rendergraph_node's caller).
 
@@ -288,6 +295,15 @@ void Window_imgui_host::end_imgui_frame()
     ImGui::Render();
     end_item_recording();
     m_this_frame_dt_s = 0.0f;
+    m_finger_mouse.set_pending_time(0.0);
+}
+
+auto Window_imgui_host::get_time_to_next_frame() const -> std::optional<float>
+{
+    if (m_finger_mouse.is_busy() || is_item_recording_requested() || !m_imgui_context->InputEventsQueue.empty()) {
+        return 0.0f;
+    }
+    return get_time_to_cursor_blink(*m_imgui_context);
 }
 
 auto Window_imgui_host::is_visible() const -> bool

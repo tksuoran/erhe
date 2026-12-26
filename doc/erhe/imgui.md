@@ -59,8 +59,10 @@ frame and a batch is one multi-draw. It is the only user of clip distances in th
 repository. Metal and desktop OpenGL always have them.
 
 Without it, `render_draw_data()` sets a scissor (`clip_scissor.hpp`), and only a change
-of it splits a batch: consecutive commands with the same scissor stay one multi-draw,
-and the buffers and the texture heap stay bound. A command whose scissor has no pixel
+of it splits a multi-draw: consecutive commands with the same scissor stay one multi-draw.
+With `Record_indexing::first_instance` the batch goes on, so the buffers and the texture
+heap stay bound. With `Record_indexing::draw_position` a change splits the batch too,
+since the position counts from 0 in each multi-draw. A command whose scissor has no pixel
 is left out. The whole frame is the scissor again at the end.
 
 - **Rounding.** The clip distance keeps the pixels whose centers are in the rectangle.
@@ -255,6 +257,15 @@ the recognizer, [window.md](window.md) "Gestures") is a long press: its lift is
 a canceled release, so no button, check box or combo acts. A slider, a drag
 field and a text field have acted on the press and keep what they have, and a
 button with `ImGuiItemFlags_ButtonRepeat` repeats while the finger is down.
+
+### Drawing on demand
+
+The steps are used up by frames. A program that does not draw all the time asks `Window_imgui_host::get_time_to_next_frame()` after each frame and each `process_events()`: 0 when a finger is
+down or has steps left, when ImGui has input that waits, or when an item recording is requested; the time to the next change of the text cursor while a text field is active; nothing otherwise.
+
+- The time of ImGui stands still between two frames. `Finger_mouse` adds the time since the last one (`set_pending_time()`), so a tap after a long rest is no long press.
+- An update without a frame drops the steps that wait and puts one cancel in their place (`on_frame_missed()`): a tap acts in the next frame or not at all, never later on what is there then. A finger that is
+  still down does nothing until it is lifted.
 
 ### Scrolling by drag
 

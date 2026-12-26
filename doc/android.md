@@ -153,6 +153,10 @@ python3 scripts/hextiles_android.py uninstall --yes  # deletes the saved games
   relative path starts at the internal storage. What hextiles prints to stderr
   about its arguments is dropped by Android.
 - A process can stay alive after `main()` returned.
+- `run --wait refused -- --vulkan-disable nonsense` shows what a device that can
+  not be used shows: a message box with the reasons, after which the program
+  ends. The option sets `ERHE_VULKAN_DISABLE`, since Android starts the program
+  without an environment of the caller.
 - `log`, `--pull-log` and `run-as` reach the files of a debug build only.
 - The log is in logcat, under the tag `erhe`, and in `logs/log.txt` of the
   internal storage (`erhe::log::Log_file::always`).
@@ -457,16 +461,23 @@ handles:
 and calls `Device::recreate_surface_for_new_window()` on
 `consume_swapchain_dirty()`.
 
-The handler must live on the event watch, not in the main poll loop: the OS
-may suspend the process before a background event reaches the loop.
-`SDL_HINT_ANDROID_BLOCK_ON_PAUSE` defaults to `"1"`, so the SDL Java side
-blocks `SDLActivity.onPause` and events drain in order before the process is
-suspended. The relevant events, and what each one means for the
-`ANativeWindow`:
+The Java side of SDL only queues that the activity pauses or resumes. SDL sends
+the events when the program pumps events, so the watch runs inside
+`poll_events()`, on the thread of `main()`, and the flags are set before
+`poll_events()` returns. Nothing waits for that thread: a frame that is being
+drawn when the activity pauses can lose its surface
+(`VK_ERROR_SURFACE_LOST_KHR`), which the swapchain takes as "no image". With
+`SDL_HINT_ANDROID_BLOCK_ON_PAUSE` at its default `"1"`, `poll_events()` does not
+return until the activity is resumed; `Background_polling::running` sets it to
+`"0"`, and each poll then waits 0.1 s (`doc/erhe/window.md` "Background").
+Hextiles does that (`doc/hextiles.md` "In the background"). SDL resumes only
+when the new `ANativeWindow` is there. A window that lost the focus, such as
+under the notification shade or in a split screen, is not paused.
+The events, and what each one means for the `ANativeWindow`:
 
 | event | state |
 | --- | --- |
-| `SDL_EVENT_TERMINATING` | the OS is killing the app; last chance to save state. Watch-thread only. |
+| `SDL_EVENT_TERMINATING` | the OS is killing the app; last chance to save state. |
 | `SDL_EVENT_LOW_MEMORY` | free caches if possible. |
 | `SDL_EVENT_WILL_ENTER_BACKGROUND` | about to pause; the `ANativeWindow` is about to become invalid. |
 | `SDL_EVENT_DID_ENTER_BACKGROUND` | paused; the surface is invalid. |

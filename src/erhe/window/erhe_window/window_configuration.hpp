@@ -39,12 +39,25 @@ public:
     glm::ivec2 size    {0, 0};
 };
 
+// poll_events() while Android has the application in the background (doc/erhe/window.md "Background"). SDL window only.
+enum class Background_polling : unsigned int {
+    blocked = 0, // returns when the application is in front again
+    running      // returns after about 0.1 s without an event, so that the program goes on
+};
+
+// Of an application of Android
+enum class Application_place : unsigned int {
+    foreground = 0,
+    background
+};
+
 class Window_configuration
 {
 public:
     Window_mode     mode                    {Window_mode::windowed};
     Device_input    device_input            {Device_input::accept};
     Touch_input     touch_input             {Touch_input::mouse};
+    Background_polling background_polling   {Background_polling::blocked};
     int             color_bit_depth         {8};
     bool            use_depth               {false};
     bool            use_stencil             {false};
