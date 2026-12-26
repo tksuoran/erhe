@@ -1080,20 +1080,57 @@ no build after; the destructor calls it. `wait_for_builds()` waits for the
 running tasks and keeps the queue.
 
 A specialized variant built in the background is not registered with the
-`Shader_monitor`; generic shaders are, like synchronously built variants.
+`Shader_monitor` for reload in place; its sources are watched instead
+("Hot reload + invalidation"). Generic shaders are registered, like
+synchronously built variants.
 
 ## Hot reload + invalidation
 
 Cached entries are owned by `Shader_variant_cache` for the editor's
-lifetime. Each entry registers with `Shader_monitor` so a saved edit
-to `standard.{vert,frag}` reloads every active variant in place; the
-cached `Reloadable_shader_stages*` stays stable across reloads.
+lifetime. Generic shaders and the specialized variants built synchronously
+(every variant under `specialized_only`) register with `Shader_monitor`, so
+a saved edit to `standard.{vert,frag}` or an include reloads them in place
+in `update_once_per_frame()`; the cached `Reloadable_shader_stages*` stays
+stable across reloads.
 A reload raises `Shader_stages::get_reload_serial()`, which is part of the
 key of the `Render_pipeline` variants in each `Base_render_pipeline`, so the
 next draw makes a pipeline of the new modules.
 `Shader_monitor::update_once_per_frame` also calls
 `Device::clear_render_pipeline_cache()` after any reload, for the caches of
 the backends that key by the state itself.
+
+A specialized variant built in the background is rebuilt, not reloaded:
+
+- The cache holds one `Shader_monitor::add_watch()` watch per distinct
+  dependency path set (`Shader_variant_watch`). A generic shader adds its
+  path set when it is built, and the watch covers every entry standing in on
+  it, including a first build in flight. A background build adds the entry
+  to the watch of the paths it read, unless that watch already covers the
+  entry's generic shader. A failed build keeps its paths, so an edit that
+  fixes the source queues the entry again. Each watch is registered once,
+  by the thread that created it, outside the cache mutex; the destructor
+  removes the watches.
+- The watch callback runs on the main thread inside
+  `update_once_per_frame()`, after the generic shaders of the changed files
+  have reloaded. Under the cache mutex it raises the source generation of
+  each covered entry that is not reloaded in place, and lists it as stale.
+- The next `frame_boundary()` (`kick_frame()` runs it after the monitor's
+  update) applies the stale list after a pending path and before
+  publishing: a `published` entry returns to its stand-in (a `switched`
+  change naming the generic shader; on `specialized_only` a `dropped`
+  change, and the next resolution builds it synchronously), a `built`
+  entry leaves the publish list, a `failed` entry returns to `unbuilt`; each
+  is then queued again. A `queued` entry stays queued and its build reads
+  the new sources. A `building` entry ends by "Background builds" step 4:
+  its raised generation discards the result and queues it again.
+- The replaced specialized object is invalidated (its shader modules are
+  freed) and moved to a retired list freed by the cache's destructor: its
+  address is part of the key of the `Render_pipeline` variants made from
+  it, so the address stays unused. The rebuild makes a new object.
+
+`Shader_monitor` takes a file's change time when the file is first watched,
+so an edit made after a build read a file and before the file's first
+registration is not detected; the next edit is.
 
 Runtime material edits do not need a per-edit invalidation hook.
 `bucket_primitives()` re-derives the `Shader_key` from the live

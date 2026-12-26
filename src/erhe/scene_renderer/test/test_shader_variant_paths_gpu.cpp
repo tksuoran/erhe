@@ -22,6 +22,7 @@
 #include "erhe_graphics/render_pass.hpp"
 #include "erhe_graphics/render_pipeline.hpp"
 #include "erhe_graphics/sampler.hpp"
+#include "erhe_graphics/shader_monitor.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/state/color_blend_state.hpp"
@@ -45,11 +46,14 @@
 #include <taskflow/taskflow.hpp>
 
 #include <array>
+#include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <filesystem>
 #include <memory>
 #include <mutex>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace erhe::scene_renderer::test {
@@ -100,6 +104,45 @@ public:
     erhe::scene::Scene scene;
 };
 
+// Holds the first pipeline created with stages other than the generic shader's until released: a build in flight.
+class Blocking_observer : public erhe::graphics::IRender_pipeline_observer
+{
+public:
+    explicit Blocking_observer(const erhe::graphics::Shader_stages* generic) : m_generic{generic} {}
+
+    void on_render_pipeline_created(erhe::graphics::Base_render_pipeline&, const erhe::graphics::Render_pipeline_create_info& create_info) override
+    {
+        std::unique_lock<std::mutex> lock{m_mutex};
+        if ((create_info.shader_stages == m_generic) || (blocked_stages != nullptr)) {
+            return;
+        }
+        blocked_stages = create_info.shader_stages;
+        m_changed.notify_all();
+        m_changed.wait(lock, [this]() { return m_released; });
+    }
+    void on_base_render_pipeline_destroyed(erhe::graphics::Base_render_pipeline&) override {}
+
+    [[nodiscard]] auto wait_blocked() -> bool
+    {
+        std::unique_lock<std::mutex> lock{m_mutex};
+        return m_changed.wait_for(lock, std::chrono::seconds{60}, [this]() { return blocked_stages != nullptr; });
+    }
+    void release()
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        m_released = true;
+        m_changed.notify_all();
+    }
+
+    const erhe::graphics::Shader_stages* blocked_stages{nullptr}; // m_mutex until wait_blocked() returns
+
+private:
+    const erhe::graphics::Shader_stages* m_generic;
+    std::mutex                           m_mutex;
+    std::condition_variable              m_changed;
+    bool                                 m_released{false};
+};
+
 constexpr int                    c_target_size = 32;
 constexpr std::array<uint8_t, 4> c_clear_rgba8{255, 0, 255, 255};
 
@@ -116,9 +159,18 @@ protected:
         std::call_once(s_task_logging, []() { erhe::task::initialize_logging(); });
 
         m_mesh_memory = std::make_unique<Mesh_memory>(m_mesh_memory_config, device());
-        m_program_interface_config.shader_paths = {std::filesystem::path{ERHE_SCENE_RENDERER_TEST_REPO_ROOT} / "res" / "shaders"};
+        m_executor    = erhe::task::make_executor(erhe::task::Executor_create_info{.name = "Variant build", .thread_count = 2});
+        make_shader_users(std::filesystem::path{ERHE_SCENE_RENDERER_TEST_REPO_ROOT} / "res" / "shaders");
+        m_format.color_attachment_count      = 1;
+        m_format.color_attachment_formats[0] = erhe::dataformat::Format::format_8_vec4_srgb;
+        m_format.depth_attachment_format     = erhe::dataformat::Format::format_d32_sfloat;
+    }
+
+    // The program interface, the cache and the pipeline, with the shaders of shader_path.
+    void make_shader_users(const std::filesystem::path& shader_path)
+    {
+        m_program_interface_config.shader_paths = {shader_path};
         m_program_interface = std::make_unique<Program_interface>(device(), *m_mesh_memory, m_program_interface_config);
-        m_executor = erhe::task::make_executor(erhe::task::Executor_create_info{.name = "Variant build", .thread_count = 2});
         m_cache    = std::make_unique<Shader_variant_cache>(device(), *m_program_interface);
         m_pipeline = std::make_unique<erhe::graphics::Base_render_pipeline>(
             device(),
@@ -131,9 +183,40 @@ protected:
                 .color_blend       = &erhe::graphics::Color_blend_state::color_blend_disabled
             }
         );
-        m_format.color_attachment_count      = 1;
-        m_format.color_attachment_formats[0] = erhe::dataformat::Format::format_8_vec4_srgb;
-        m_format.depth_attachment_format     = erhe::dataformat::Format::format_d32_sfloat;
+    }
+
+    // Builds from a copy of the shaders, so a test can change a source the shader monitor watches.
+    void use_shader_copy()
+    {
+        m_pipeline.reset();
+        m_cache.reset();
+        m_program_interface.reset();
+        m_shader_copy = std::filesystem::temp_directory_path() / ("erhe_shader_variant_paths_" + std::string{::testing::UnitTest::GetInstance()->current_test_info()->name()});
+        std::filesystem::remove_all(m_shader_copy);
+        std::filesystem::copy(std::filesystem::path{ERHE_SCENE_RENDERER_TEST_REPO_ROOT} / "res" / "shaders", m_shader_copy, std::filesystem::copy_options::recursive);
+        make_shader_users(m_shader_copy);
+    }
+
+    // A change the shader monitor sees whatever the file system's time resolution.
+    void touch_standard_frag() const
+    {
+        const std::filesystem::path path = m_shader_copy / "standard.frag";
+        std::filesystem::last_write_time(path, std::filesystem::last_write_time(path) + std::chrono::seconds{2});
+    }
+
+    // Runs the shader monitor until it has reloaded the generic shader, which it does before calling the watches.
+    [[nodiscard]] auto update_until_reloaded(const erhe::graphics::Reloadable_shader_stages* generic, const uint64_t old_serial) -> bool
+    {
+        erhe::graphics::Shader_monitor& monitor = device().get_shader_monitor();
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        while (std::chrono::steady_clock::now() < deadline) {
+            monitor.update_once_per_frame();
+            if (generic->shader_stages.get_reload_serial() != old_serial) {
+                return true;
+            }
+            std::this_thread::yield();
+        }
+        return false;
     }
 
     void TearDown() override
@@ -156,6 +239,10 @@ protected:
         m_executor.reset();
         m_program_interface.reset();
         m_mesh_memory.reset();
+        if (!m_shader_copy.empty()) {
+            std::error_code error_code;
+            std::filesystem::remove_all(m_shader_copy, error_code);
+        }
         Gpu_test::TearDown();
     }
 
@@ -376,6 +463,7 @@ protected:
         m_cache->frame_boundary(device().get_frame_index(), Shader_variant_pace::within_budget);
     }
 
+    std::filesystem::path                                 m_shader_copy;
     Mesh_memory_config                                    m_mesh_memory_config{};
     Program_interface_config                              m_program_interface_config{};
     std::unique_ptr<Mesh_memory>                          m_mesh_memory;
@@ -596,6 +684,103 @@ TEST_F(Shader_variant_paths, draw_list_resolves_again_on_specialized_only)
     const Shader_variant_counts cache_counts = m_cache->get_counts();
     EXPECT_EQ(cache_counts.published, 1u);
     EXPECT_EQ(cache_counts.stand_in,  0u);
+}
+
+// A saved edit turns a published entry back to its stand-in and queues it again; the replaced specialized object is
+// retired, still allocated, and the rebuild publishes a new one (doc/erhe/shader_variants.md "Hot reload + invalidation").
+TEST_F(Shader_variant_paths, stale_published_entry_returns_to_its_stand_in)
+{
+    use_shader_copy();
+    use_generic_then_specialized();
+    Recording_listener listener;
+    m_cache->add_listener(listener);
+
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(resolution.stages, nullptr);
+    ASSERT_TRUE(resolution.stand_in);
+    ASSERT_NE(draw_pipeline(resolution.stages), nullptr);
+    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    m_cache->wait_for_builds();
+    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    ASSERT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
+    ASSERT_EQ(listener.changes_seen.size(), 1u);
+    erhe::graphics::Reloadable_shader_stages* const old_specialized = listener.changes_seen.front().stages;
+    ASSERT_NE(old_specialized, nullptr);
+    listener.changes_seen.clear();
+
+    const uint64_t generic_serial = resolution.stages->shader_stages.get_reload_serial();
+    touch_standard_frag();
+    ASSERT_TRUE(update_until_reloaded(resolution.stages, generic_serial)) << "the generic shader reloads in place";
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published) << "until the frame boundary";
+
+    m_cache->frame_boundary(3, Shader_variant_pace::within_budget);
+    ASSERT_EQ(listener.changes_seen.size(), 1u);
+    const Shader_variant_change change = listener.changes_seen.front();
+    EXPECT_EQ(change.variant, resolution.variant);
+    EXPECT_TRUE(change.stand_in);
+    EXPECT_EQ(change.stages, resolution.stages);
+    const Shader_variant_state state = m_cache->get_state(*resolution.variant);
+    EXPECT_TRUE((state == Shader_variant_state::queued) || (state == Shader_variant_state::building)) << c_str(state);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), resolution.stages);
+    EXPECT_FALSE(old_specialized->shader_stages.is_valid()) << "retired: invalidated, still allocated";
+    listener.changes_seen.clear();
+
+    m_cache->wait_for_builds();
+    m_cache->frame_boundary(4, Shader_variant_pace::within_budget);
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
+    ASSERT_EQ(listener.changes_seen.size(), 1u);
+    erhe::graphics::Reloadable_shader_stages* const new_specialized = listener.changes_seen.front().stages;
+    ASSERT_NE(new_specialized, nullptr);
+    EXPECT_NE(new_specialized, old_specialized) << "a rebuilt entry gets a new object";
+    EXPECT_NE(new_specialized, resolution.stages);
+    EXPECT_TRUE(new_specialized->shader_stages.is_valid());
+
+    m_cache->release(resolution.variant);
+    m_cache->remove_listener(listener);
+}
+
+// A build that started before the edit is discarded when it completes and the entry is queued again.
+TEST_F(Shader_variant_paths, stale_build_in_flight_is_discarded)
+{
+    use_shader_copy();
+    use_generic_then_specialized();
+    Recording_listener listener;
+    m_cache->add_listener(listener);
+
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(resolution.stages, nullptr);
+    ASSERT_TRUE(resolution.stand_in);
+    ASSERT_NE(draw_pipeline(resolution.stages), nullptr);
+
+    Blocking_observer observer{&resolution.stages->shader_stages};
+    device().add_render_pipeline_observer(observer);
+    m_cache->frame_boundary(1, Shader_variant_pace::within_budget);
+    const bool blocked = observer.wait_blocked();
+    if (blocked) {
+        EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::building);
+        const uint64_t generic_serial = resolution.stages->shader_stages.get_reload_serial();
+        touch_standard_frag();
+        EXPECT_TRUE(update_until_reloaded(resolution.stages, generic_serial));
+    }
+    observer.release();
+    m_cache->wait_for_builds();
+    device().remove_render_pipeline_observer(observer);
+    ASSERT_TRUE(blocked) << "the build creates the pipeline of the recorded use";
+    const erhe::graphics::Shader_stages* const discarded = observer.blocked_stages;
+
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::queued) << "discarded, queued again";
+    m_cache->frame_boundary(2, Shader_variant_pace::within_budget);
+    EXPECT_TRUE(listener.changes_seen.empty()) << "its draws kept the stand-in";
+    m_cache->wait_for_builds();
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::built);
+    m_cache->frame_boundary(3, Shader_variant_pace::within_budget);
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
+    ASSERT_EQ(listener.changes_seen.size(), 1u);
+    ASSERT_NE(listener.changes_seen.front().stages, nullptr);
+    EXPECT_NE(&listener.changes_seen.front().stages->shader_stages, discarded) << "the discarded object stays allocated";
+
+    m_cache->release(resolution.variant);
+    m_cache->remove_listener(listener);
 }
 
 } // namespace erhe::scene_renderer::test

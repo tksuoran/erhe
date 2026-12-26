@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -95,6 +96,21 @@ public:
     uint64_t                                    hash{0};
 };
 
+class Shader_variant;
+class Shader_variant_generic;
+
+// One Shader_monitor watch of a dependency path set; never freed while the cache lives. Guarded by the cache mutex.
+class Shader_variant_watch
+{
+private:
+    friend class Shader_variant_cache;
+
+    const std::vector<std::filesystem::path>* paths{nullptr}; // the key of the cache's watch map
+    uint64_t                                  watch_id{0};    // 0: not registered (or the monitor is not running)
+    std::vector<Shader_variant_generic*>      generics;       // every entry of these is stale on a change
+    std::vector<Shader_variant*>              variants;       // entries whose generic is not in generics
+};
+
 // The generic shader of one generic key; never freed while the cache lives.
 class Shader_variant_generic
 {
@@ -109,6 +125,7 @@ private:
     const erhe::dataformat::Vertex_format*                    vertex_format{nullptr};
     std::unique_ptr<erhe::graphics::Reloadable_shader_stages> stages; // null: the build failed
     std::vector<Shader_variant_pipeline_use>                  uses;
+    std::vector<Shader_variant*>                              variants; // the entries standing in on this
 };
 
 // The entry of one full key; never freed while the cache lives. Members are guarded by the cache mutex.
@@ -128,6 +145,9 @@ private:
     Shader_variant_state                                      state{Shader_variant_state::unbuilt};
     uint64_t                                                  source_generation{0};
     float                                                     build_ms{0.0f};
+    Shader_variant_watch*                                     watch{nullptr}; // of its last background build
+    bool                                                      stale{false};   // in the cache's stale list
+    bool                                                      monitored{false}; // built synchronously, reloads in place
 };
 
 class Shader_variant_counts
@@ -247,6 +267,15 @@ private:
     void check_drain_locked    ();
     void wait_for_builds_locked(std::unique_lock<std::mutex>& lock);
     void register_observer     ();
+    void apply_stale_locked    ();
+    void retire_specialized_locked(Shader_variant& variant);
+    void mark_stale_locked     (Shader_variant& variant);
+    // Returns the watch of paths; created is set when this call inserted it, and the caller then registers it.
+    [[nodiscard]] auto get_watch_locked(const std::vector<std::filesystem::path>& paths, bool& created) -> Shader_variant_watch*;
+
+    // Outside m_mutex
+    void register_watch    (Shader_variant_watch& watch);
+    void on_sources_changed(Shader_variant_watch& watch); // a Shader_monitor watch callback (update_once_per_frame())
 
     // shader_variant_build.cpp
     [[nodiscard]] auto make_create_info(const Shader_key& key, const erhe::dataformat::Vertex_format* vertex_format) const -> erhe::graphics::Shader_stages_create_info;
@@ -265,6 +294,8 @@ private:
     std::unordered_map<const erhe::graphics::Shader_stages*, Stages_owner>                   m_stages_owners;
     std::vector<erhe::graphics::Reloadable_shader_stages*>                                   m_monitored;
     std::vector<std::unique_ptr<erhe::graphics::Reloadable_shader_stages>>                   m_retired; // addresses stay unused
+    std::map<std::vector<std::filesystem::path>, Shader_variant_watch>                       m_watches; // by sorted path set
+    std::vector<Shader_variant*>                                                             m_stale;   // until the next frame_boundary()
 
     Shader_variant_queue                                m_queue;
     std::vector<Shader_variant*>                        m_built;

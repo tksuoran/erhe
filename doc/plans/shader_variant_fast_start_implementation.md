@@ -58,10 +58,6 @@ generic shader equals its specialized variant and the image checks pass
 by construction. The editor's default path stays `specialized_only` until
 step 19.
 
-10. **Hot reload.** D14. Verify: `Shader_variant_paths.stale_*` (a watch
-    callback discards a build in flight and re-queues a published entry;
-    the retired object stays allocated). Model: opus.
-
 **Review 1** (Fable, medium) on steps 5 - 10 as one diff: thread and
 phase of every access to an entry, the frame boundary step against R9
 and `AGENTS.md` "No update each frame patterns", allocation in the

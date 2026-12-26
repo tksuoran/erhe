@@ -92,6 +92,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe_scene_renderer`: the `ERHE_SHADER_BOOL` / `ERHE_SHADER_INT` entries are `X(NAME, CLASS)` / `X(NAME, CLASS, VALUE_COUNT)`, and `Shader_key::get_defines()` also emits the `ERHE_HAS_` / `ERHE_IS_` / `ERHE_VALUE_` forms of every axis.
 - `erhe_scene_renderer`: the constructors of `Gpu_cull_classifier`, `Overdraw_counter` and `Light_cluster_gpu_binner` take an `erhe::task::Parallel_batch&`; their programs and compute pipelines build in it, and the object is usable after the batch's run. `erhe_scene_renderer` links `erhe::task` publicly.
 - `erhe_scene_renderer`: `Draw_list_color_resolution::resolution` and the `shadow` / `pvs` slots of `Draw_list_resolutions` hold a `Shader_variant_resolution` acquired from the cache in place of a stages pointer.
+- `erhe_scene_renderer`: `Shader_variant_cache` watches the sources of its generic shaders and background-built specialized variants (`Shader_variant_watch`, a `Shader_monitor` watch per dependency path set): a saved edit turns their entries back to their stand-ins and queues them again, discards builds in flight, and retires the replaced specialized objects.
 - `erhe_scene_renderer`: `Shader_variant_cache` is an `erhe::graphics::IRender_pipeline_observer`, and its miss line reads `Shader_variant_cache miss: compiling new specialized variant` or `... new generic variant`.
 
 ### Changed
