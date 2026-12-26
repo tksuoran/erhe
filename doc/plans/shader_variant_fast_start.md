@@ -162,6 +162,25 @@ archive"). The Metal backend keeps no pipeline state across runs.
   time until the queue drains; the results are recorded in this plan
   before the work is considered done.
 
+### Pipeline bringup
+
+Vulkan pipelines are created whole (`vkCreateGraphicsPipelines`), one per
+shader stages, vertex input, render pass format and pipeline state tuple,
+with viewport, scissor and depth bias as the only dynamic state. Metal 4
+compiles each render pipeline state synchronously through its
+`MTL4::Compiler` (`metal4_pipeline_compiler.cpp`).
+
+- R22. The cold start time is broken down into GLSL -> SPIR-V compile,
+  shader module creation, pipeline creation and the rest of init, per S1
+  backend; the breakdown is recorded here and repeated after each change
+  this work makes (M4).
+- R23. The startup pipelines (R1) are created in parallel on worker
+  threads during init, wherever the backend allows concurrent pipeline
+  creation (Vulkan; Metal 4 compiler).
+- R24. Each pipeline bringup technique of M4 that lowers the start time on
+  a backend is adopted on that backend, behind a `Device_info` capability
+  flag set at device init.
+
 ## Measurements that decide the design
 
 - M1. Axis classification (R2). For each candidate run-time axis (the
@@ -181,4 +200,17 @@ archive"). The Metal backend keeps no pipeline state across runs.
 - M3. Default background concurrency (R7): the largest number of
   concurrent builds that meets R18 on the measuring machine, and the time
   until the queue drains with it.
-
+- M4. Pipeline bringup techniques (R24), each measured for start time and
+  for the frame time of the drawn result, on the default scene and Bistro:
+  - Vulkan graphics pipeline libraries (`VK_EXT_graphics_pipeline_library`):
+    vertex input, pre-rasterization, fragment shader and fragment output
+    built separately and linked fast, the optimized link built in the
+    background (R6).
+  - Vulkan shader objects (`VK_EXT_shader_object`) for the generic shaders.
+  - Extended dynamic state (`VK_EXT_extended_dynamic_state` 1 to 3): cull
+    mode, depth test / write / compare, blend state and the like as dynamic
+    state, so fewer pipelines differ.
+  - Fewer render pass format and sample count combinations among the
+    targets that draw the standard shader.
+  - Metal 4: asynchronous pipeline compiles on the compiler, and compiled
+    functions reused across pipelines that share a stage.
