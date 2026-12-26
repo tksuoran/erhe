@@ -21,11 +21,18 @@ enum class Device_input : unsigned int {
     ignore
 };
 
+// What a touch screen sends (doc/erhe/window.md "Fingers"). SDL window only.
+enum class Touch_input : unsigned int {
+    mouse = 0, // the first finger is the mouse with its left button
+    fingers    // each finger sends finger events, and no mouse event
+};
+
 class Window_configuration
 {
 public:
     Window_mode     mode                    {Window_mode::windowed};
     Device_input    device_input            {Device_input::accept};
+    Touch_input     touch_input             {Touch_input::mouse};
     int             color_bit_depth         {8};
     bool            use_depth               {false};
     bool            use_stencil             {false};

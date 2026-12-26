@@ -3,6 +3,8 @@ add_library(${_target})
 add_library(erhe::imgui ALIAS ${_target})
 erhe_target_sources_grouped(
     ${_target} TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    erhe_imgui/finger_mouse.cpp
+    erhe_imgui/finger_mouse.hpp
     erhe_imgui/flow_toolbar.cpp
     erhe_imgui/flow_toolbar.hpp
     erhe_imgui/imgui_helpers.cpp
@@ -109,3 +111,7 @@ erhe_codegen_unity(TARGET ${_target} OUTPUT_DIR "${_imgui_gen}" SOURCES ${_imgui
 source_group("codegen generated" FILES ${_imgui_codegen_sources})
 
 erhe_target_settings(${_target} "erhe")
+
+if (${ERHE_BUILD_TESTS} STREQUAL "ON")
+    add_subdirectory(test)
+endif ()

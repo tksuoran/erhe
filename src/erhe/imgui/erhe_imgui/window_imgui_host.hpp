@@ -1,5 +1,6 @@
 #pragma once
 
+#include "erhe_imgui/finger_mouse.hpp"
 #include "erhe_imgui/imgui_host.hpp"
 #include "erhe_rendergraph/rendergraph_node.hpp"
 #include "erhe_dataformat/dataformat.hpp"
@@ -68,6 +69,9 @@ public:
     void start_text_input   ()                            override;
     void stop_text_input    ()                            override;
 
+    // Implements Input_event_handler: handled when ImGui has the finger, from its down event to its last
+    auto on_finger_event    (const erhe::window::Input_event& input_event) -> bool override;
+
 private:
 
     erhe::window::Context_window&                m_context_window;
@@ -75,6 +79,7 @@ private:
     std::unique_ptr<erhe::graphics::Render_pass> m_render_pass;
     erhe::dataformat::Format                     m_render_pass_color_format{erhe::dataformat::Format::format_undefined};
     std::unique_ptr<erhe::graphics::Gpu_timer>   m_gpu_timer;
+    Finger_mouse                                 m_finger_mouse;
     bool                                         m_is_visible         {false};
     float                                        m_this_frame_dt_s    {0.0f};
     std::function<void(Window_imgui_host& host)> m_status_bar_callback{};

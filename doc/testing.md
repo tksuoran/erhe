@@ -10,7 +10,7 @@ instead (`doc/agents/editor_runs.md`).
 
 Most `erhe::*` libraries have a gtest suite under `src/erhe/<name>/test/`
 (asset_store, bfxr, circular_ring_buffer, codegen, commands, dataformat, file,
-frame_pacing, geometry, gltf, graph, graphics, hash, item, math, net, physics,
+frame_pacing, geometry, gltf, graph, graphics, hash, imgui, item, math, net, physics,
 primitive, property, raytrace, renderer, rendergraph, scene, scene_renderer, sdf,
 task, terrain, texgen, usd, utility, voxel, window). Those of gltf, graphics,
 scene_renderer and voxel have a second suite, `erhe_<name>_gpu_tests`, that needs a

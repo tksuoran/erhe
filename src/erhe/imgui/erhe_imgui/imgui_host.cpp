@@ -427,6 +427,16 @@ void Imgui_host::request_cursor_relative_hold()
     m_request_cursor_relative_hold = true;
 }
 
+void Imgui_host::clear_finger_windows()
+{
+    m_finger_window_ids.clear();
+}
+
+void Imgui_host::add_finger_window(const ImGuiID root_window_id)
+{
+    m_finger_window_ids.push_back(root_window_id);
+}
+
 auto Imgui_host::get_mouse_position() const -> glm::vec2
 {
     ImGuiIO& io = m_imgui_context->IO;

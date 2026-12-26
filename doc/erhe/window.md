@@ -60,16 +60,47 @@ XR event types (`Xr_action_boolean`, etc.) are forward-declared in `window_event
 
 `Window_configuration::device_input` and `Context_window::set_device_input()`
 (`Device_input` `accept`, the default, or `ignore`) say whether the window
-reports what its user does. With `ignore` the mouse, keyboard, text,
+reports what its user does. With `ignore` the mouse, finger, keyboard, text,
 controller, cursor enter / leave, focus and file drop events produce no input events,
 `get_cursor_position()` is (0, 0), the cursor over the window is the "not
 allowed" shape whatever `set_cursor()` asks, and
 `set_cursor_relative_hold()` does nothing. Resize, refresh, scale and close
 events and injected events pass. Switching to `ignore` reports the cursor as
-having left and the focus as lost, so no hover or held key stays behind;
+having left and the focus as lost and cancels the fingers that are down, so no
+hover, held key or finger stays behind;
 switching back reports the window's actual focus and cursor. The editor's
 automated test mode uses it (`doc/agents/editor_runs.md` "Automated test
 mode"); `erhe_window_tests` covers the SDL window.
+
+## Fingers
+
+`Window_configuration::touch_input` (`Touch_input`) says what a touch screen
+sends in the SDL window:
+
+- `mouse`, the default: SDL turns the first finger into mouse motions and the
+  left button, and there are no finger events. It is for a program that reads
+  the mouse events itself: the editor, whose tools get them through
+  `erhe::commands`, and `example`.
+- `fingers`: every finger sends finger events and SDL makes no mouse events of
+  them. `erhe::imgui` then makes the ImGui mouse
+  ([imgui.md](imgui.md) "Fingers"). It is for a program that takes its pointer
+  input from ImGui: `bfxr`, and `hextiles` on Android.
+
+A finger event (`Input_event_type::finger_event`,
+`Input_event_handler::on_finger_event()`) has the `Finger_id` (the device and
+the finger of it), a `Finger_phase` and the position and its change in the
+pixels of the mouse events. Each finger sends one `down`, any number of `move`
+and one `up` or `cancel`; `cancel` says that the system took the touch away, and
+what the finger began ends without acting. A mouse and a pen send mouse events
+only, in both modes, and the fingers on a touch pad send none. Injected finger
+events pass in both modes.
+
+## Text
+
+A `Text_event` holds up to 31 bytes. Longer text, which an on-screen keyboard or
+an input method can give in one piece, arrives as several events in a row in the
+same poll, each with whole UTF-8 characters. `get_text_event_length()` gives the
+length of the first part, also for code that injects text.
 
 ## Start failures
 

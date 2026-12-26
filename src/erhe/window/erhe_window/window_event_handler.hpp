@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -196,7 +197,8 @@ enum class Input_event_type : unsigned int {
     xr_float_event          = 15,
     xr_vector2f_event       = 16,
     window_scale_event      = 17,
-    file_drop_event         = 18
+    file_drop_event         = 18,
+    finger_event            = 19
 };
 
 class Key_event
@@ -209,6 +211,7 @@ public:
     [[nodiscard]] auto describe() const -> std::string;
 };
 
+// Longer text arrives as several events in a row, each with whole characters.
 class Text_event
 {
 public:
@@ -224,6 +227,9 @@ public:
 
     [[nodiscard]] auto describe() const -> std::string;
 };
+
+// The bytes of the first Text_event for utf8_text: as many whole characters as fit.
+[[nodiscard]] extern auto get_text_event_length(std::string_view utf8_text) -> std::size_t;
 
 class Cursor_enter_event
 {
@@ -261,6 +267,38 @@ public:
     float    x;
     float    y;
     uint32_t modifier_mask;
+
+    [[nodiscard]] auto describe() const -> std::string;
+};
+
+// A finger from its down event to its up or cancel event (doc/erhe/window.md "Fingers").
+class Finger_id
+{
+public:
+    uint64_t device;
+    uint64_t finger; // unique for the device
+
+    [[nodiscard]] auto operator==(const Finger_id&) const -> bool = default;
+};
+
+enum class Finger_phase : unsigned int {
+    down = 0,
+    move,
+    up,
+    cancel // the system took the touch away: what the finger began ends without acting
+};
+
+[[nodiscard]] extern auto c_str(Finger_phase phase) -> const char*;
+
+class Finger_event
+{
+public:
+    Finger_id    id;
+    Finger_phase phase;
+    float        x; // pixels, as those of Mouse_move_event
+    float        y;
+    float        dx;
+    float        dy;
 
     [[nodiscard]] auto describe() const -> std::string;
 };
@@ -376,6 +414,7 @@ public:
         Mouse_move_event        mouse_move_event;
         Mouse_button_event      mouse_button_event;
         Mouse_wheel_event       mouse_wheel_event;
+        Finger_event            finger_event;
         Controller_axis_event   controller_axis_event;
         Controller_button_event controller_button_event;
         Window_resize_event     window_resize_event;
@@ -389,7 +428,7 @@ public:
     } u;
     std::shared_ptr<const File_drop_event> file_drop_event{}; // set for that type only; not in the union, which holds trivial types
 
-    // A key, mouse button, controller button or XR boolean action going down.
+    // A key, mouse button, finger, controller button or XR boolean action going down.
     [[nodiscard]] auto is_press() const -> bool;
     [[nodiscard]] auto describe() const -> std::string;
 };
@@ -408,6 +447,7 @@ public:
     virtual auto on_mouse_move_event       (const Input_event&) -> bool { return false; }
     virtual auto on_mouse_button_event     (const Input_event&) -> bool { return false; }
     virtual auto on_mouse_wheel_event      (const Input_event&) -> bool { return false; }
+    virtual auto on_finger_event           (const Input_event&) -> bool { return false; }
     virtual auto on_controller_axis_event  (const Input_event&) -> bool { return false; }
     virtual auto on_controller_button_event(const Input_event&) -> bool { return false; }
     virtual auto on_window_resize_event    (const Input_event&) -> bool { return false; }

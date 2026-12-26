@@ -14,6 +14,7 @@
 #   include "erhe_xr/xr_action.hpp"
 #endif
 
+#include "erhe_imgui/finger_mouse.hpp"
 #include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_math/math_util.hpp"
 #include "erhe_graphics/command_buffer.hpp"
@@ -478,6 +479,7 @@ void Rendertarget_imgui_host::begin_imgui_frame()
     io.DeltaTime = m_this_frame_dt_s > 0.0f ? m_this_frame_dt_s : static_cast<float>(1.0 / 60.0);
 
     update_imgui_ini();
+    erhe::imgui::update_input_trickling(*m_imgui_context);
     begin_item_recording();
 
     ImGui::NewFrame();

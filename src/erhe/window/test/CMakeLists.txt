@@ -3,6 +3,8 @@ add_executable(${_target}
     main.cpp
     test_device_input.cpp
     test_file_drop.cpp
+    test_finger.cpp
+    test_text.cpp
 )
 
 target_link_libraries(${_target}

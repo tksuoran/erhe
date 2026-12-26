@@ -16,6 +16,7 @@ management system that tracks, registers, and dispatches input events to ImGui w
 - `Imgui_windows` -- registry/manager: registers windows, dispatches input events, persists visibility state, provides menu entries. A window the persisted state has no entry for is visible unless its constructor calls `Imgui_window::set_default_visibility(Window_visibility::hidden)`. `Window_state_source` chooses the file: `persistent` reads and writes `<config_path>windows.json`, `defaults` reads `<config_path>default_windows.json` and writes nothing
 - `Imgui_settings` -- font paths, sizes, scale factor configuration
 - `Scoped_imgui_context` -- RAII guard for switching the active ImGui context
+- `Finger_mouse` -- the fingers of a touch screen as the ImGui mouse ("Fingers")
 - `Input_script` -- plays a JSON list of steps (clicks, text, waits, screenshots) through the window events ("Input script"); `Script_input` injects the events of one gesture
 - Helper functions in `imgui_helpers.hpp`: `make_button()`, `make_combo()`, `make_scalar_button()`, `draw_spinner()`, etc.
 
@@ -185,6 +186,46 @@ since Dear ImGui closes it with that key.
   `Viewport_window` does so for its child window, and lets an ImGui drag and
   drop over the viewport drive its hover (for the drop preview) without
   requesting input (`doc/editor/windows.md`).
+
+## Fingers
+
+`Window_imgui_host` handles the finger events of the window
+([window.md](window.md) "Fingers") with `Finger_mouse`
+(`erhe_imgui/finger_mouse.{hpp,cpp}`). The down event decides whose the finger
+is, and it stays so until the finger is gone:
+
+- **The application's**: it went down inside a window whose
+  `Imgui_window::want_finger_events()` is true (false unless overridden) and not
+  on its scroll bar, or beside every window. The host leaves all of its events
+  unhandled and ImGui does not see it. A child window belongs to its root
+  window, so an item laid over such a window needs a window of its own.
+- **ImGui's**: everywhere else, and anywhere while a popup is open, since a tap
+  beside it closes it. The host marks all of its events handled. The first of
+  these fingers is the ImGui mouse with its left button and
+  `ImGuiMouseSource_TouchScreen`; another one that goes down before it is lifted
+  does nothing.
+
+`Input_event::handled` is thus the owner of the finger for whoever reads the
+events after `Imgui_windows::process_events()`.
+
+The host gives ImGui one step in each frame: the position, the press, the
+motions (only the newest), the release at the position and then the position
+taken away, so that an item is hovered before it is pressed and nothing is
+hovered afterwards. A tap is therefore never lost, however short, and its press
+comes one frame after the finger. A canceled finger takes the position away and
+releases in the same frame, so no button acts and a slider keeps its value.
+
+## Presses within one frame
+
+ImGui processes its input queue at `ImGui::NewFrame()`. Without
+`io.ConfigInputTrickleEventQueue` a press and its release in one frame cancel
+each other out: a click on a slow frame, or a key of an on-screen keyboard, is
+lost. With it, ImGui spreads the queue over frames, but it also takes only one of
+a motion and a wheel step per frame, and a headset controller sends both in every
+frame, so the queue grows and the pointer falls behind. Each host therefore calls
+`update_input_trickling()` right before `ImGui::NewFrame()`: trickling is on for
+a frame whose queue changes the same button or the same key twice, and off for
+all others, which take the whole queue.
 
 ## Input script
 

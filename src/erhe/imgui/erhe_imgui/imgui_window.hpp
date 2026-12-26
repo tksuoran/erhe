@@ -98,6 +98,8 @@ public:
     virtual void toolbar             (bool& hovered);
     [[nodiscard]] virtual auto want_keyboard_events     () const -> bool;
     [[nodiscard]] virtual auto want_mouse_events        () const -> bool;
+    // True: a finger that goes down inside this window is for the application, not the ImGui mouse (doc/erhe/imgui.md "Fingers").
+    [[nodiscard]] virtual auto want_finger_events       () const -> bool;
     [[nodiscard]] virtual auto want_cursor_relative_hold() const -> bool;
 
     // is_input_owned_elsewhere() for this window as of its last end().

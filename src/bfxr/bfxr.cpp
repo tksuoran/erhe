@@ -119,6 +119,7 @@ public:
             erhe::window::Window_configuration{
                 .mode                     = options.window_mode,
                 .device_input             = options.script_path.empty() ? erhe::window::Device_input::accept : erhe::window::Device_input::ignore,
+                .touch_input              = erhe::window::Touch_input::fingers,
                 .high_pixel_density       = true,
                 .size                     = glm::ivec2{1280, 800},
                 .title                    = "Bfxr",

@@ -30,6 +30,7 @@ Window_imgui_host::Window_imgui_host(
     : Imgui_host       {rendergraph, imgui_renderer, debug_label, true, imgui_renderer.get_font_atlas()}
     , m_context_window {context_window}
     , m_graphics_device{graphics_device}
+    , m_finger_mouse   {*m_imgui_context}
 {
     // Viewport rendering nodes connect their viewport_texture output to this
     // input to ensure they execute before ImGui compositing samples their textures
@@ -139,6 +140,11 @@ void Window_imgui_host::process_events(const float dt_s, const int64_t time_ns)
     }
 }
 
+auto Window_imgui_host::on_finger_event(const erhe::window::Input_event& input_event) -> bool
+{
+    return m_finger_mouse.on_finger_event(input_event.u.finger_event, m_finger_window_ids) == Finger_owner::imgui;
+}
+
 void Window_imgui_host::begin_imgui_frame()
 {
     ERHE_PROFILE_FUNCTION();
@@ -167,6 +173,8 @@ void Window_imgui_host::begin_imgui_frame()
     m_context_window.set_cursor(cursor);
 
     update_imgui_ini();
+    update_input_trickling(*m_imgui_context);
+    m_finger_mouse.update();
     begin_item_recording();
 
     SPDLOG_LOGGER_TRACE(log_frame, "ImGui::NewFrame()");

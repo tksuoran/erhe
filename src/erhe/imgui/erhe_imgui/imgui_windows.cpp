@@ -19,6 +19,8 @@
 #include "erhe_verify/verify.hpp"
 #include "erhe_window/window.hpp"
 
+#include <imgui/imgui_internal.h>
+
 namespace erhe::imgui {
 
 Imgui_windows::Imgui_windows(
@@ -311,6 +313,7 @@ void Imgui_windows::draw_imgui_windows()
         if (imgui_host->is_visible()) {
             bool window_wants_keyboard{false};
             bool window_wants_mouse   {false};
+            imgui_host->clear_finger_windows();
 
             for (auto& imgui_window : m_imgui_windows) {
                 if (imgui_window->get_imgui_host() != imgui_host) {
@@ -331,6 +334,9 @@ void Imgui_windows::draw_imgui_windows()
                             ImGui::EndDisabled();
                         }
                         hidden = false;
+                        if (imgui_window->want_finger_events()) {
+                            imgui_host->add_finger_window(ImGui::GetCurrentWindow()->RootWindow->ID);
+                        }
                     }
                     if (imgui_window->want_cursor_relative_hold()) {
                         imgui_host->request_cursor_relative_hold();

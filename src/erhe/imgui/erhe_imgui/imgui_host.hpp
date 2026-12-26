@@ -113,6 +113,9 @@ public:
 
     void update_input_request(bool request_keyboard, bool request_mouse);
     void request_cursor_relative_hold();
+    // The windows drawn in this frame whose want_finger_events() is true
+    void clear_finger_windows();
+    void add_finger_window   (ImGuiID root_window_id);
 
     auto on_window_focus_event(const erhe::window::Input_event& input_event) -> bool override;
     auto on_cursor_enter_event(const erhe::window::Input_event& input_event) -> bool override;
@@ -193,6 +196,7 @@ protected:
     ImGuiContext*   m_imgui_context{nullptr};
     ImGuiID         m_root_dock_id {0};
 
+    std::vector<ImGuiID>              m_finger_window_ids;
     std::vector<Imgui_draw_data_copy> m_draw_data_frames; // one per device frame in flight
 
     Imgui_item_recorder m_item_recorder;

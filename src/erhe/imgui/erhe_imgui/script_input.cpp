@@ -150,21 +150,14 @@ void Script_input::hold_shift(const erhe::window::Key_modifier_mask modifier_mas
 void Script_input::enter_text(const std::string_view utf8_text)
 {
     begin_gesture();
-    constexpr std::size_t max_chunk_length = sizeof(erhe::window::Text_event::utf8_text) - 1;
-    for (std::size_t begin = 0; begin < utf8_text.size();) {
-        std::size_t end = std::min(begin + max_chunk_length, utf8_text.size());
-        while ((end < utf8_text.size()) && (end > begin) && ((static_cast<unsigned char>(utf8_text[end]) & 0xc0u) == 0x80u)) {
-            --end; // not inside a character
-        }
-        if (end == begin) {
-            break; // not UTF-8
-        }
+    for (std::string_view text = utf8_text; !text.empty();) {
+        const std::size_t length = erhe::window::get_text_event_length(text);
         erhe::window::Input_event event = make_event(erhe::window::Input_event_type::text_event);
         event.u.text_event = erhe::window::Text_event{};
-        std::copy(utf8_text.begin() + begin, utf8_text.begin() + end, event.u.text_event.utf8_text);
+        std::copy_n(text.begin(), length, event.u.text_event.utf8_text);
         add(event);
         ++m_end_frame;
-        begin = end;
+        text.remove_prefix(length);
     }
     end_gesture();
 }

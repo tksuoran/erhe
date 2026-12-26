@@ -715,6 +715,10 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
 {
     ERHE_PROFILE_FUNCTION();
 
+    if (configuration.touch_input == Touch_input::fingers) {
+        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    }
+
     if (configuration.mode == Window_mode::headless) {
 #if defined(ERHE_GRAPHICS_API_OPENGL)
         log_window->error("Headless mode needs the Vulkan or Metal backend: OpenGL has no context without a window");
@@ -1322,6 +1326,10 @@ namespace {
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
         case SDL_EVENT_TEXT_INPUT:
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED:
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
         case SDL_EVENT_WINDOW_FOCUS_LOST:
         case SDL_EVENT_WINDOW_MOUSE_ENTER:
@@ -1340,6 +1348,34 @@ namespace {
     }
 }
 
+// SDL also has finger events for a mouse and a pen, which send mouse events too, and for a touch pad.
+[[nodiscard]] auto is_touch_screen(const SDL_TouchID touch_id) -> bool
+{
+    if ((touch_id == SDL_MOUSE_TOUCHID) || (touch_id == SDL_PEN_TOUCHID)) {
+        return false;
+    }
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) {
+        return true; // headless: SDL knows no devices, the events are those of a test
+    }
+    return SDL_GetTouchDeviceType(touch_id) == SDL_TOUCH_DEVICE_DIRECT;
+}
+
+[[nodiscard]] auto to_finger_phase(const uint32_t sdl_event_type) -> Finger_phase
+{
+    switch (sdl_event_type) {
+        case SDL_EVENT_FINGER_DOWN  : return Finger_phase::down;
+        case SDL_EVENT_FINGER_MOTION: return Finger_phase::move;
+        case SDL_EVENT_FINGER_UP    : return Finger_phase::up;
+        default:                      return Finger_phase::cancel;
+    }
+}
+
+}
+
+auto get_finger_pixel_position(const glm::vec2 window_fraction, const glm::ivec2 window_size, const float pixel_density) -> glm::vec2
+{
+    const glm::vec2 size{window_size};
+    return glm::clamp(window_fraction * size, glm::vec2{0.0f}, glm::max(size - 1.0f, glm::vec2{0.0f})) * pixel_density;
 }
 
 void Context_window::handle_sdl_event(void* sdl_event)
@@ -1365,6 +1401,31 @@ void Context_window::handle_sdl_event(void* sdl_event)
             case SDL_EVENT_MOUSE_WHEEL: {
                 //// log_window_event->info("SDL_EVENT_MOUSE_WHEEL x = {}, y = {}", poll_event.wheel.x, poll_event.wheel.y);
                 handle_mouse_wheel_event(timestamp, poll_event.wheel.x, poll_event.wheel.y);
+                break;
+            }
+            case SDL_EVENT_FINGER_DOWN:
+            case SDL_EVENT_FINGER_MOTION:
+            case SDL_EVENT_FINGER_UP:
+            case SDL_EVENT_FINGER_CANCELED: {
+                const Finger_phase phase = to_finger_phase(poll_event.type);
+                if (m_configuration.touch_input != Touch_input::fingers) {
+                    break;
+                }
+                if ((phase == Finger_phase::down) && !is_touch_screen(poll_event.tfinger.touchID)) {
+                    break;
+                }
+                glm::ivec2 window_size = m_configuration.size;
+                if (m_sdl_window != nullptr) {
+                    SDL_GetWindowSize(static_cast<SDL_Window*>(m_sdl_window), &window_size.x, &window_size.y);
+                }
+                const glm::vec2 position = get_finger_pixel_position(glm::vec2{poll_event.tfinger.x, poll_event.tfinger.y}, window_size, m_pixel_density);
+                handle_finger_event(
+                    timestamp,
+                    Finger_id{.device = poll_event.tfinger.touchID, .finger = poll_event.tfinger.fingerID},
+                    phase,
+                    position.x,
+                    position.y
+                );
                 break;
             }
             case SDL_EVENT_KEY_DOWN:
@@ -1534,6 +1595,7 @@ void Context_window::set_device_input(const Device_input device_input)
         set_cursor(Mouse_cursor_NotAllowed);
         m_key_modifiers = 0;
         m_drop_paths.clear();
+        cancel_fingers(timestamp);
         handle_cursor_enter_event(timestamp, false);
         handle_window_focus_event(timestamp, false);
         m_configuration.device_input = device_input;
@@ -1707,17 +1769,20 @@ void Context_window::handle_key_event(int64_t timestamp, int key, int scancode, 
 
 void Context_window::handle_text_event(int64_t timestamp, const char* utf8_text)
 {
-    Input_event text_event{
-        .type = Input_event_type::text_event,
-        .timestamp_ns = timestamp,
-        .u = {
-            .dummy = true
-        }
-    };
-    memset(text_event.u.text_event.utf8_text, 0, 32);
-    ERHE_VERIFY(strlen(utf8_text) < 32);
-    strncpy(text_event.u.text_event.utf8_text, utf8_text, 31);
-    m_input_events[m_input_event_queue_write].push_back(text_event);
+    std::string_view text{utf8_text};
+    while (!text.empty()) {
+        const std::size_t length = get_text_event_length(text);
+        Input_event text_event{
+            .type = Input_event_type::text_event,
+            .timestamp_ns = timestamp,
+            .u = {
+                .text_event = {}
+            }
+        };
+        std::copy_n(text.begin(), length, text_event.u.text_event.utf8_text);
+        m_input_events[m_input_event_queue_write].push_back(text_event);
+        text.remove_prefix(length);
+    }
 }
 
 void Context_window::handle_window_resize_event(int64_t timestamp, int width, int height)
@@ -1912,6 +1977,44 @@ void Context_window::handle_mouse_move(int64_t timestamp, float x, float y, floa
                 }
             }
         );
+    }
+}
+
+void Context_window::handle_finger_event(int64_t timestamp, const Finger_id id, const Finger_phase phase, const float x, const float y)
+{
+    Finger_event event{.id = id, .phase = phase, .x = x, .y = y, .dx = 0.0f, .dy = 0.0f};
+    const std::vector<Finger_event>::iterator i = std::find_if(m_fingers.begin(), m_fingers.end(), [id](const Finger_event& finger) { return finger.id == id; });
+    if (phase == Finger_phase::down) {
+        ERHE_VERIFY(i == m_fingers.end()); // SDL cancels a finger before it sends another down event of it
+        m_fingers.push_back(event);
+    } else {
+        if (i == m_fingers.end()) {
+            return; // its down event was not taken
+        }
+        event.dx = x - i->x;
+        event.dy = y - i->y;
+        if (phase == Finger_phase::move) {
+            *i = event;
+        } else {
+            m_fingers.erase(i);
+        }
+    }
+    m_input_events[m_input_event_queue_write].push_back(
+        Input_event{
+            .type = Input_event_type::finger_event,
+            .timestamp_ns = timestamp,
+            .u = {
+                .finger_event = event
+            }
+        }
+    );
+}
+
+void Context_window::cancel_fingers(const int64_t timestamp)
+{
+    while (!m_fingers.empty()) {
+        const Finger_event finger = m_fingers.back();
+        handle_finger_event(timestamp, finger.id, Finger_phase::cancel, finger.x, finger.y);
     }
 }
 

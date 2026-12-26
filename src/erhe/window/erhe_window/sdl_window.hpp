@@ -57,6 +57,9 @@ constexpr Mouse_cursor Mouse_cursor_COUNT      = 12;
 
 typedef void (*SDL_FunctionPointer)(void);
 
+// SDL gives a finger as a fraction of the window; the result is in the pixels of the mouse events.
+[[nodiscard]] auto get_finger_pixel_position(glm::vec2 window_fraction, glm::ivec2 window_size, float pixel_density) -> glm::vec2;
+
 class Context_window
 {
 public:
@@ -100,6 +103,7 @@ public:
     void handle_mouse_button_event        (int64_t timestamp, int button, bool pressed);
     void handle_mouse_wheel_event         (int64_t timestamp, float x, float y);
     void handle_mouse_move                (int64_t timestamp, float x, float y, float dx, float dy);
+    void handle_finger_event              (int64_t timestamp, Finger_id id, Finger_phase phase, float x, float y);
     void handle_controller_axis_event     (int64_t timestamp, int device, int axis, int value);
     void handle_controller_button_event   (int64_t timestamp, int device, int button, bool pressed);
     void handle_window_resize_event       (int64_t timestamp, int width, int height);
@@ -200,6 +204,7 @@ private:
     void handle_sdl_event(void* sdl_event);
     // Runs the event synthesizer and hands the events collected since the last poll to get_input_events().
     void swap_input_events();
+    void cancel_fingers(int64_t timestamp);
     void update_hdr_state();
     void apply_hdr_reference_white();
 
@@ -231,6 +236,7 @@ private:
     std::vector<Joystick_info> m_joystick_info;
     int                        m_input_event_queue_write{0};
     std::vector<Input_event>   m_input_events[2];
+    std::vector<Finger_event>  m_fingers; // the last event of each finger that is down
     std::vector<std::filesystem::path> m_drop_paths; // of the drop that is not complete yet
     std::thread                m_joystick_scan_task;
     std::function<void(Context_window& context_window)> m_input_event_synthesizer_callback;

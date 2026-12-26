@@ -169,6 +169,30 @@ auto mouse_button_from_string(const std::string_view name) -> Mouse_button
     return Mouse_button_none;
 }
 
+auto c_str(const Finger_phase phase) -> const char*
+{
+    switch (phase) {
+        case Finger_phase::down  : return "down";
+        case Finger_phase::move  : return "move";
+        case Finger_phase::up    : return "up";
+        case Finger_phase::cancel: return "cancel";
+        default:                   return "?";
+    }
+}
+
+auto get_text_event_length(const std::string_view utf8_text) -> std::size_t
+{
+    constexpr std::size_t capacity = sizeof(Text_event::utf8_text) - 1;
+    if (utf8_text.size() <= capacity) {
+        return utf8_text.size();
+    }
+    std::size_t length = capacity;
+    while ((length > 0) && ((static_cast<unsigned char>(utf8_text[length]) & 0xc0u) == 0x80u)) {
+        --length; // not inside a character
+    }
+    return (length > 0) ? length : capacity; // 0: not UTF-8
+}
+
 Input_event_handler::~Input_event_handler() noexcept
 {
 }
@@ -186,6 +210,7 @@ auto Input_event_handler::dispatch_input_event(erhe::window::Input_event& input_
         case Input_event_type::mouse_move_event       : input_event.handled = on_mouse_move_event       (input_event); break;
         case Input_event_type::mouse_button_event     : input_event.handled = on_mouse_button_event     (input_event); break;
         case Input_event_type::mouse_wheel_event      : input_event.handled = on_mouse_wheel_event      (input_event); break;
+        case Input_event_type::finger_event           : input_event.handled = on_finger_event           (input_event); break;
         case Input_event_type::controller_axis_event  : input_event.handled = on_controller_axis_event  (input_event); break;
         case Input_event_type::controller_button_event: input_event.handled = on_controller_button_event(input_event); break;
         case Input_event_type::window_resize_event    : input_event.handled = on_window_resize_event    (input_event); break;
@@ -206,6 +231,7 @@ auto Input_event::is_press() const -> bool
     switch (type) {
         case Input_event_type::key_event              : return u.key_event.pressed;
         case Input_event_type::mouse_button_event     : return u.mouse_button_event.pressed;
+        case Input_event_type::finger_event           : return u.finger_event.phase == Finger_phase::down;
         case Input_event_type::controller_button_event: return u.controller_button_event.value;
         case Input_event_type::xr_boolean_event       : return u.xr_boolean_event.value;
         default:                                        return false;
@@ -224,6 +250,7 @@ auto Input_event::is_press() const -> bool
         case Input_event_type::mouse_move_event       : return u.mouse_move_event.describe();
         case Input_event_type::mouse_button_event     : return u.mouse_button_event.describe();
         case Input_event_type::mouse_wheel_event      : return u.mouse_wheel_event.describe();
+        case Input_event_type::finger_event           : return u.finger_event.describe();
         case Input_event_type::controller_axis_event  : return u.controller_axis_event.describe();
         case Input_event_type::controller_button_event: return u.controller_button_event.describe();
         case Input_event_type::window_resize_event    : return u.window_resize_event.describe();
@@ -271,6 +298,11 @@ auto Input_event::is_press() const -> bool
 [[nodiscard]] auto Mouse_wheel_event::describe() const -> std::string
 {
     return fmt::format("Mouse_wheel_event x = {}, y = {}, modifier_mask = {}", x, y, modifier_mask);
+}
+
+[[nodiscard]] auto Finger_event::describe() const -> std::string
+{
+    return fmt::format("Finger_event device = {}, finger = {}, phase = {}, x = {}, y = {}, dx = {}, dy = {}", id.device, id.finger, c_str(phase), x, y, dx, dy);
 }
 
 [[nodiscard]] auto Controller_axis_event::describe() const -> std::string
