@@ -114,7 +114,7 @@ test the HTTP side and the token file of the server without an editor.
   case of that run then starts an editor of its own, about 40 s each.
 - Each fixture's start test runs `mcp_server_tests --start-editor`, which
   spawns `editor` detached from the repo root with its output in
-  `logs/mcp_editor_<port>_output.txt` (on Windows it is not kept; a fixture
+  `logs/mcp_editor_<port>_output.txt` (without the log lines on Windows; a fixture
   setup test must exit before its dependents run, CMake itself cannot start a
   process without waiting for it, and a child that inherits ctest's output pipe
   makes ctest wait for it; the next launch keeps the log and the output of an

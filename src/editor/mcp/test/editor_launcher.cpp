@@ -10,6 +10,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -127,11 +128,82 @@ void terminate_process(Launched_editor& editor)
 #endif
 }
 
-// What the editor prints on its standard streams, crash reports among it. Not kept on Windows.
+// What the editor prints on its standard streams, crash reports among it.
 auto get_output_file_name(const int port) -> std::string
 {
     return "mcp_editor_" + std::to_string(port) + "_output.txt";
 }
+
+#if defined(_WIN32)
+// Starts the editor with stdout and stderr in the file output_path. That file is the only handle the editor
+// inherits: with ctest's output pipe, ctest would wait for the editor to exit.
+auto create_process_with_output(
+    const std::string&           editor_path,
+    std::string&                 command_line,
+    const std::string&           working_directory,
+    const std::filesystem::path& output_path,
+    PROCESS_INFORMATION&         process_info
+) -> bool
+{
+    std::error_code error;
+    std::filesystem::create_directories(output_path.parent_path(), error); // CreateFileW reports a missing directory
+    SECURITY_ATTRIBUTES inheritable{};
+    inheritable.nLength        = sizeof(inheritable);
+    inheritable.bInheritHandle = TRUE;
+    HANDLE output = CreateFileW(
+        output_path.c_str(),
+        GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        &inheritable,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    if (output == INVALID_HANDLE_VALUE) {
+        std::cerr << "mcp_server_tests: cannot write " << output_path.string() << " (error " << GetLastError() << ")\n";
+        return false;
+    }
+
+    SIZE_T attribute_list_size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &attribute_list_size); // gives the size
+    std::vector<unsigned char> attribute_list_storage(attribute_list_size);
+    STARTUPINFOEXA startup_info{};
+    startup_info.StartupInfo.cb         = sizeof(startup_info);
+    startup_info.StartupInfo.dwFlags    = STARTF_USESTDHANDLES;
+    startup_info.StartupInfo.hStdOutput = output;
+    startup_info.StartupInfo.hStdError  = output;
+    startup_info.lpAttributeList        = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attribute_list_storage.data());
+
+    BOOL  created    = FALSE;
+    DWORD last_error = 0;
+    if (InitializeProcThreadAttributeList(startup_info.lpAttributeList, 1, 0, &attribute_list_size) != FALSE) {
+        created =
+            (UpdateProcThreadAttribute(startup_info.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &output, sizeof(output), nullptr, nullptr) != FALSE) &&
+            (CreateProcessA(
+                editor_path.c_str(),
+                command_line.data(),
+                nullptr,
+                nullptr,
+                TRUE,
+                CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
+                nullptr,
+                working_directory.c_str(),
+                &startup_info.StartupInfo,
+                &process_info
+            ) != FALSE);
+        last_error = GetLastError();
+        DeleteProcThreadAttributeList(startup_info.lpAttributeList);
+    } else {
+        last_error = GetLastError();
+    }
+    CloseHandle(output);
+    if (created == FALSE) {
+        std::cerr << "mcp_server_tests: CreateProcess failed for " << editor_path << " (error " << last_error << ")\n";
+        return false;
+    }
+    return true;
+}
+#endif
 
 // Spawns the editor (--headless) detached from this process (no inherited handles, own
 // process group, no console window) with the given working directory and
@@ -159,24 +231,9 @@ auto spawn_editor(
     SetEnvironmentVariableA("ERHE_MCP_TOKEN_FILE", token_file.empty() ? nullptr : token_file.c_str());
 
     std::string command_line = "\"" + editor_path + "\" --headless";
-    STARTUPINFOA        startup_info{};
     PROCESS_INFORMATION process_info{};
-    startup_info.cb = sizeof(startup_info);
-    const BOOL created = CreateProcessA(
-        editor_path.c_str(),
-        command_line.data(),
-        nullptr,
-        nullptr,
-        FALSE,
-        CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW,
-        nullptr,
-        working_directory.c_str(),
-        &startup_info,
-        &process_info
-    );
-    if (created == FALSE) {
-        std::cerr << "mcp_server_tests: CreateProcess failed for " << editor_path
-                  << " (error " << GetLastError() << ")\n";
+    const std::filesystem::path output_path = std::filesystem::path{working_directory} / "logs" / get_output_file_name(port);
+    if (!create_process_with_output(editor_path, command_line, working_directory, output_path, process_info)) {
         return false;
     }
     CloseHandle(process_info.hThread);
@@ -347,7 +404,7 @@ auto launch_editor(
             return true;
         }
         if (!process_is_alive(editor)) {
-            std::cerr << "mcp_server_tests: launched editor exited before its MCP server came up; see logs/log.txt\n";
+            std::cerr << "mcp_server_tests: launched editor exited before its MCP server came up; see logs/log.txt and logs/" << get_output_file_name(port) << "\n";
             terminate_process(editor);
             return false;
         }
