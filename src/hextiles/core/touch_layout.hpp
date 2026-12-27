@@ -36,6 +36,12 @@ enum class Info_density : unsigned int
     compact // the card has its values side by side, for a low info region
 };
 
+enum class Command_display : unsigned int
+{
+    all,      // one that is not possible now is grey and tells why
+    possible  // its place is empty
+};
+
 // The places of everything in the touch interface, in dp from the top left of the window (doc/hextiles.md "Touch interface")
 class Touch_layout
 {
@@ -53,12 +59,13 @@ public:
     Dp_rectangle info;         // of the unit
     Info_density info_density{Info_density::usual}; // of info and city_info
     Dp_rectangle previous;
-    Dp_rectangle skip;         // half a hexagon higher than the two beside it; on a phone held upright in the lower left corner
+    Dp_rectangle skip;         // half a hexagon higher than the two beside it; on an upright screen below previous
     Dp_rectangle next;
     Dp_rectangle honeycomb;    // around the directions and the commands, hexagons whose rectangles overlap
     Dp_rectangle center;       // the hexagon in the middle, for the image of the unit
     std::array<Dp_rectangle, direction_count>     direction_buttons; // by direction_t
-    std::array<Dp_rectangle, touch_command_count> commands;          // the ring around them, clockwise from the north
+    std::array<Dp_rectangle, touch_command_count> commands;          // the ring around them, clockwise from the north; on an upright screen beside them (place_upright_honeycomb())
+    Command_display command_display{Command_display::all};
     Dp_rectangle city_info;    // on the City tab, in place of info
     Dp_rectangle city_previous;
     Dp_rectangle city_next;

@@ -1533,8 +1533,9 @@ A game has four windows with fixed places:
 | Map | `Map_window` | all the rest, over the whole height; only the menu button, End Turn and Lists cover it, and it keeps its size when the tab changes |
 
 A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button. Where the safe area leaves out a strip at the top for a camera, the menu button and End Turn go up beside the camera together, as near to the corner as its rounding allows (`get_top_edge()`, `place_corner_buttons()`).
-From 640 dp of width on, a tablet, the info regions stand at the left and the buttons or the products in a column of 360 dp at the right. A narrower screen, a phone, has a low panel of 426 dp on every screen (`place_narrow_upright_panel()`): tabs of 32 dp, an info region of 72 dp and the honeycomb, whose upper corners have
-Prev and Next and the lower left one Skip. The lower right corner is empty, since the thumb of the right hand does not reach it.
+From 640 dp of width on, a tablet, the info regions stand at the left and the buttons or the products in a column of 360 to 428 dp at the right. A narrower screen, a phone, has an info region of 72 dp over the buttons, and tabs of 32 dp. The panel is as low as the buttons allow: 344 dp at a width of 360 dp.
+Both have the buttons of `place_upright_honeycomb()`: Prev and Next straight at the left and the right of the directions, with their points in the notches, Skip below Prev, and three columns of commands at each side above Prev and Next and below them. Nothing is straight above or below the directions, and
+the lower right corner is empty, since the thumb of the right hand does not reach it. All of it grows with the width, up to 420 dp. A command that is not possible now has no button (`Command_display::possible`), and its place stays empty, so each one is always at the same place; Capture and Unload share one, since a carried unit captures nothing.
 The card there is `Info_density::compact`: the place beside the name, two bars in a line, and on the City tab the production in one line. A page narrower than 640 dp has one column with the content of both (`Page_columns::is_single()`): a lobby begins with the players, and Join Game with the open games.
 The program lays everything out anew when the screen is turned (`Screen_orientation::any`); the rotation lock of the device decides whether it is.
 
@@ -1618,7 +1619,7 @@ button goes to the first own city that makes nothing, when there is one.
 
 #### Commands of a unit
 
-`get_command_places()` (`play/unit_commands.hpp`) gives the command at each place of the outer ring. A command has the same place for every type, a type has all its commands in sight, and the place of one that it never has is empty:
+`get_command_places()` (`play/unit_commands.hpp`) gives the command at each place of the outer ring; an upright screen has other places for the same numbers. A command has the same place for every type, a type has all its commands in sight, and the place of one that it never has is empty:
 
 | Place, clockwise from the north | Command |
 | --- | --- |
@@ -1635,7 +1636,7 @@ Engineers have twelve, which is the most. With other rules a type can have both 
 A button that builds shows, in place of an icon, the terrain tile that the hex would have (`find_building_terrain()`, `get_placed_tile()`): the bridge in the direction of its end, the road with the shape that fits its neighbors. A bridge
 without an end shows one from north to south. The tile is a bit dimmed, and darker and mixed with the grey fill when the building is not possible now. Demolish has its hammer.
 
-A building has its turns on the button. Load takes the unit aboard when there is one; with several it waits like the armed orders, with the units as rows in `info`. A command that is not possible now
+A building has its turns on the button. Load takes the unit aboard when there is one; with several it waits like the armed orders, with the units as rows in `info`. With the panel at the right a command that is not possible now is grey and
 tells why in the notice when it is tapped (`Command_state::reason`, made by `Touch_panel::update_orders()` when the view or the selection changes).
 
 `Button_look::go` (End Turn and the main button of a page) is light cyan text on dark cyan with a bright outline. Its text and the dark letters on a bright button (a held or armed one) are semibold: `fitted_text()` chooses the font by the color (`set_strong_text_font()`).

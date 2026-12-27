@@ -3226,6 +3226,21 @@ def check_stop_button(player):
     check(False, "a unit can go to another city")
 
 
+def check_upright_commands(view, name):
+    """An upright screen has the buttons of the commands that are possible now, and nothing straight above or below the directions."""
+    commands = [command for command in view["touch"]["commands"] if command["command"] != "none"]
+    possible = [command["command"] for command in commands if not command["reason"]]
+    panel = [item for item in view["item_rects"] if item["window"] == "Panel"]
+    shown = [item["label"] for item in panel if item["label"] in (*COMMANDS, "Load", "Fire At", "Dive", "Come Up", "Wake Up")]
+    check(len(shown) == len(possible) and len(possible) < len(commands), f"{name}: {len(possible)} of {len(commands)} commands are possible and only these have a button: {shown}, {possible}")
+    regions = view["touch"]["regions"]
+    x, y, width, height = regions["center"]
+    middle = (x + width / 2, y + height / 2)
+    beside = [key for key in ("previous", "next") if abs(regions[key][1] + regions[key][3] / 2 - middle[1]) < 1]
+    straight = [region for region in regions["commands"] if region[0] < middle[0] < region[0] + region[2] or region[1] < middle[1] < region[1] + region[3]]
+    check(beside == ["previous", "next"] and not straight, f"{name}: Prev and Next are straight beside the directions, and no command is straight above, below or beside them: {straight}")
+
+
 def check_touch_upright(player, setting):
     """A screen that is higher than wide: the panel is at the bottom, each page and question has room, and a game goes on when the screen is turned."""
     def scroll_page(way):
@@ -3253,7 +3268,8 @@ def check_touch_upright(player, setting):
     regions = view["touch"]["regions"]
     screen_width = view["map_window"]["size"][0] / scale
     check(abs(regions["panel"][2] - screen_width) < 1 and abs(regions["panel"][1] * scale - view["map_window"]["size"][1]) < 2, f"the map has the whole width above the panel {setting}: {regions['panel']}, {view['map_window']['size']}")
-    check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", "Unit", "City", "Reports", "Game", *COMMANDS], f"Unit tab {setting}")
+    check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", "Unit", "City", "Reports", "Game", "Go To", "Sentry", "Disband"], f"Unit tab {setting}")
+    check_upright_commands(view, f"Engineers {setting}")
     end_turn = [item for item in view["item_rects"] if item["label"] == "End Turn"]
     menu = regions["menu"]
     check([item["window"] for item in end_turn] == ["Map End Turn"] and regions["end_turn"] == [menu[0] + menu[2] + 4, *menu[1:]], f"End Turn is right of the menu button and as large {setting}: {regions['end_turn']}")
@@ -4665,11 +4681,15 @@ def check_touch_cargo(player, lobby_scroll=-2000):
                 break
             view = tap_panel(player, "Next in Hex")
         check(view["selected_unit"] == aboard, "and around to the one aboard")
-    check_item_sizes(view, "Panel", ["Unload", "Go To"], "Unit tab of a carried unit")
+    check_item_sizes(view, "Panel", ["Unload"], "Unit tab of a carried unit")
     player.screenshot("80_touch_unload")
     check_info_fits(view, "Engineers aboard")
-    view = tap_panel(player, "Go To")
-    check(view["touch"]["aim"]["mode"] == "none" and view["touch"]["notice"] != "", f"a carried unit goes nowhere: {view['touch']['notice']}")
+    is_upright = view["touch"]["regions"]["panel"][0] == 0
+    if is_upright:
+        check_upright_commands(view, "Engineers aboard")
+    else:
+        view = tap_panel(player, "Go To")
+        check(view["touch"]["aim"]["mode"] == "none" and view["touch"]["notice"] != "", f"a carried unit goes nowhere: {view['touch']['notice']}")
     view = tap_panel(player, "Unload")
     target = view["touch"]["directions"][find_direction(view, "unload")]["position"]
     check(view["touch"]["aim"]["mode"] == "unload", "Unload waits for a hex")
@@ -4680,8 +4700,11 @@ def check_touch_cargo(player, lobby_scroll=-2000):
 
     view = tap_unit(player, ship)
     check(is_aboard(tap_panel(player, "Load")), "Load takes the only unit that is there aboard")
-    view = tap_panel(player, "Load")
-    check("Load:" in view["touch"]["notice"], f"Load without a unit beside the ship tells why: {view['touch']['notice']}")
+    if is_upright:
+        check("Load" not in item_labels(player.view, "Panel"), "without a unit beside the ship there is no Load")
+    else:
+        view = tap_panel(player, "Load")
+        check("Load:" in view["touch"]["notice"], f"Load without a unit beside the ship tells why: {view['touch']['notice']}")
     tap_unit(player, ship)
     view = tap_panel(player, "Go To", "Go To")  # drops the message, which covers the card on an upright phone
     check_card(view, "Transport", ["HP", "Moves", "Fuel"], 1)

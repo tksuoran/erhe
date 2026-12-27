@@ -764,7 +764,8 @@ void Touch_panel::commands_imgui(const Touch_layout& layout)
 {
     ImGui::BeginDisabled(m_game.get_recap().is_holding());
     for (std::size_t i = 0; i < m_commands.size(); ++i) {
-        if (m_commands[i].command != Unit_command::none) {
+        const bool is_shown = (layout.command_display == Command_display::all) || (m_commands[i].reason == nullptr);
+        if ((m_commands[i].command != Unit_command::none) && is_shown) {
             command_button(layout.commands[i], m_commands[i]);
         }
     }
