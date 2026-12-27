@@ -32,10 +32,8 @@ editor cold and warm: "Seems to work ok" (counts as step 25).
 1. Rebase `worktree-shaders` on `main` (16 commits on main, 16 files in
    common: CHANGELOG.md, editor.cpp, scene_root.cpp, mcp_tools.json,
    settings, docs); keep it free of merge commits.
-2. Ask the macOS session (named mac2 by the user) to build the rebased
-   branch on Metal and Metal 4 (the branch edits metal/ and metal4/
-   device files and metal4_pipeline_compiler without a compile here) and
-   then to work steps 22 - 24.
+2. Integrate the macOS session's branch `mac-shader-fast-start-2` (steps
+   22 - 24; requirements "Metal 4").
 3. The final pass (step 26) here, OpenGL included again, then reduce this
    plan to what remains and tell the user the branch is ready for
    `git -C <main clone> merge --ff-only worktree-shaders`.
@@ -47,7 +45,10 @@ generic shaders (1.5x); the selection-outline comparison not scheduled;
 the warm pipeline-cache slowdown since step 5 (no debug info in Release,
 or fewer defines); the shader statistics jobs (lower priority or one job;
 they hold 2 of 4 background workers for 16 - 28 s after a cold start); the
-shadow filter preset stall.
+shadow filter preset stall; on Metal 4 (requirements "Metal 4") whether
+the shadow acne at triangle edges blocks the generic default
+(recommendation: no), and the generic shaders' viewport GPU time in the
+default scene, 1.62 times against the bound of 1.5.
 
 ## Measurement steps
 
@@ -60,10 +61,8 @@ D21.7) in the step's commit. Its rules:
   record holds the median and the spread.
 - No build and no other editor runs on the machine during a timing run:
   a measuring step is never run beside another coder.
-- Vulkan numbers come from the session's machine. Metal 4 numbers come
-  from a macOS session (steps 22 - 24); until they exist, a decision that
-  a measurement makes per backend is made for Vulkan and the Metal 4
-  default stays `specialized_only`.
+- Vulkan numbers come from the session's machine, Metal 4 numbers from a
+  macOS session.
 - The decision each result makes is stated in the design section the step
   names (D21.3 - D21.6); the coder applies it and reports the table and
   the decision taken. A result outside the outcomes listed there goes to
@@ -117,20 +116,7 @@ on, the overlay passes' pipelines fall to the per-draw batch (the
 post-processing node would have to request them); the collect pass runs
 every frame even when no requester would walk.
 
-### Part D: pipeline bringup techniques, Metal 4
-
-22. **Metal 4 baseline and defaults (macOS session; measures R22, M1,
-    M2, M3 on Metal 4).** First measures whether pipeline creation
-    dominates there too; then steps 1 - 3's measurements and the
-    per-group M1 numbers on the Metal 4 tree; sets the Metal 4 defaults
-    of the path, the build count and the switch limit. Model: opus.
-23. **Metal 4 archive generations (macOS session).** D17.2 - D17.4.
-    Verify: `erhe_graphics_tests
-    --gtest_filter=Metal4_pipeline_archive*`; three runs (`generic_only`,
-    a run ended before the drain, a full run) with the startup summary
-    line's "from archive" count not falling. Model: opus.
-24. **Metal 4 bringup techniques (macOS session; measures M4).** D23.6.
-    Model: opus.
+### Part D: review and final pass
 
 **Review 4** (Fable, medium) on steps 20b - 24 and on the series as one
 diff (`git diff <first commit>^..HEAD`), before the final pass.
@@ -207,8 +193,8 @@ of a scene's library materials decides only which keys build early.
     of the plan documents; a time box with a progress note at its middle.
     The report is a table and the decision; a step's Measured subsection
     is a short table, the prose goes to the commit message.
-- Step for the user: 25 (windowed test). Steps for a
-  macOS session: 22 - 24. Everything else runs on the session's machine.
+- Step for the user: 25 (windowed test). Everything else runs on the
+  session's machine.
 
 ## Final pass gates
 

@@ -36,8 +36,9 @@ sections are D-numbers.
 - D0.7 The Metal 4 archive becomes a set of generation files (D17).
 - D0.8 The measurement modes (`OVERDRAW`, `FLAT_DRAW_COLOR`) and the SDF
   raymarch keys keep `specialized_only` resolution on every path (D8).
-- D0.9 Metal 4 stays on `specialized_only` until steps 22 - 24 measure
-  it (implementation "Measurement steps").
+- D0.9 Metal 4 uses `generic_then_specialized`, as Vulkan does: both paths
+  start equally fast there and the edits are shorter (requirements
+  "Metal 4").
 
 Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
 
@@ -434,10 +435,10 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
     drop the resolutions of the remaining stand-ins; their next
     resolution builds synchronously, which builds the keys in use.
 - D15.2 The editor setting is `shader_variant_path` of the graphics
-  settings (`Graphics_settings`), default `specialized_only` on every
-  backend: M3 (D21.5) measured `generic_then_specialized` slower to start
-  on Vulkan, and Metal 4 keeps `specialized_only` until it is measured. The settings UI and MCP `set_graphics_settings` (which returns
-  the settings in effect) write it by calling
+  settings, default `backend_default`: `generic_then_specialized` on Vulkan
+  and Metal 4, `specialized_only` on OpenGL and Metal (requirements R15). The
+  settings UI and MCP `set_graphics_settings` (which returns the settings in
+  effect) write it by calling
   `Shader_variant_service::set_path()` at the edit.
 - D15.3 `threading.shader_variant_build_count` (default 0: one per
   background worker, the M3 default; at most the background executor's
@@ -504,12 +505,8 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   oldest is removed after a successful write.
 - D17.3 A run therefore removes no earlier run's pipelines except by the
   cap of D17.2, whatever its path and however it ends.
-- D17.4 The step that builds D17.2 first confirms on the device that a
-  pipeline is served from any of several lookup archives and measures
-  the device creation time against the generation count. When either
-  fails, the archive stays one file and is written only by a run whose
-  path is not `generic_only` and whose queue drained; every other run
-  leaves the file as it found it.
+- D17.4 The device serves a pipeline from any of several lookup archives;
+  the measured cost of opening them is in the requirements, "Metal 4".
 
 ## D18 Shutdown (R7)
 
@@ -715,4 +712,7 @@ at device init from the extension or feature the technique needs.
   removal of those that differ without need.
 - D23.6 Metal 4: asynchronous pipeline creation on the compiler for the
   builds of D12.3 and D16.3, and function descriptors shared by the
-  pipelines of one stage.
+  pipelines of one stage. Not built: library compiles, not pipelines,
+  dominate a cold start there (requirements "Metal 4"). Adopted instead:
+  the stages of a program compile at the same time, and the startup
+  programs build in parallel.

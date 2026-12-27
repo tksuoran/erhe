@@ -248,7 +248,8 @@ compiles synchronously on the frame that needs it and stalls that frame.
   default of `Shader_variant_cache` itself). The editor's default is
   `generic_then_specialized` (user ruling 2026-12-27: edit stalls come
   before its slower start, measured in M3 "Concurrency and default
-  path"); Metal 4 is not measured yet. The setting is readable and
+  path") on Vulkan and on Metal 4 ("Metal 4"), `specialized_only` on
+  OpenGL and Metal (S3). The setting is readable and
   writable over MCP, and a change takes effect on the next frame:
   `generic_only` empties the queue, `specialized_only` builds the keys in
   use synchronously.
@@ -1602,3 +1603,117 @@ step, 3 rounds each:
 | longest tick after start, ms (rest median 1.4) | 3.0 - 3.4 | 3.5 - 4.0 |
 | start s, `--quick` Bistro | 3.46 (3.42 - 3.46) | 3.47 (3.33 - 3.48), under 0.05 s |
 | start s, `--quick` default | 1.61 (1.60 - 1.64) | 1.60 (1.59 - 1.70), under 0.05 s |
+
+### Metal 4
+
+Apple M4 Pro (12 cores), 24 GB, macOS 27.3.1, headless Release tree
+`build_xcode_metal4`, `scripts/shader_start_bench.py`. A cold run removes
+`spirv_cache/`, `pipeline_cache/` and the system's Metal shader cache of the
+bench's own bundle identifier. That last cache hides the main cost: with it, a
+start compiles about 280 Metal libraries in 8 ms. Cells are the median (min -
+max) in seconds.
+
+**Baseline** (step 22, the branch before steps 23 and 24, 5 runs; another
+session's tests ran during part of the cold runs, so their spread is wide):
+
+| scene | case | path | start | drain | SPIR-V ms | libraries ms | render pipelines ms | compute pipelines ms |
+|---|---|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 4.05 (3.95 - 4.58) | 9.94 | 2593 | 16500 | 687 | 2682 |
+| default | cold | generic_then_specialized | 4.32 (4.15 - 4.75) | 11.79 | 2348 | 18010 | 1485 | 2975 |
+| default | warm | specialized_only | 0.86 (0.84 - 0.87) | 1.82 | 663 | 393 | 11 | 9 |
+| default | warm | generic_then_specialized | 0.85 (0.84 - 0.88) | 1.40 | 674 | 399 | 11 | 11 |
+| Bistro | cold | specialized_only | 6.33 (5.69 - 7.04) | 12.53 | 12538 | 25811 | 979 | 3479 |
+| Bistro | cold | generic_then_specialized | 6.08 (5.58 - 7.09) | 16.87 | 6676 | 32647 | 4716 | 4226 |
+| Bistro | warm | specialized_only | 2.39 (2.38 - 2.40) | 3.57 | 3112 | 2145 | 12 | 22 |
+| Bistro | warm | generic_then_specialized | 2.40 (2.39 - 2.43) | 3.13 | 1856 | 1913 | 15 | 18 |
+
+The times of the builds are summed over all threads. Pipeline creation does
+not dominate a cold start here (R22): Metal library compiles do. About 2 s of
+the default scene's 4 s went to some 30 small programs (debug lines, content
+line ribbons, post-processing, ImGui, text) built one by one on the main
+thread, about 60 ms each; on Vulkan the same programs take about 0.2 s.
+
+**Techniques** (step 24, M4), cold start on `generic_then_specialized`:
+
+| technique | default | Bistro | decision |
+|---|---|---|---|
+| a program's stages compile at the same time, and the debug line, content line and post-processing programs build in parallel (5 rounds, A/B) | 4.03 (3.96 - 4.04) -> 2.63 (2.60 - 2.67) | 5.57 (5.53 - 5.92) -> 4.20 (4.16 - 4.25) | adopted |
+| one library per distinct MSL source (3 rounds) | 3.99 -> 4.03, ranges overlap | - | reverted |
+| `shouldMaximizeConcurrentCompilation` (3 rounds) | 4.05 -> 4.01 | - | reverted; the device allows 12 concurrent compiles without it |
+
+Only 135 - 164 of a cold run's 364 - 778 libraries are distinct, but Metal's
+own cache serves a repeated source in 0.1 ms, so sharing them gains nothing.
+Asynchronous pipeline creation (D23.6) is not built: the first frame's
+pipelines are created in one parallel batch (D12.6), whose 0.2 s is that of
+its slowest pipeline.
+
+**Archive generations** (step 23): a drained cold run writes generation 1 (73
+pipelines, 5.4 MB). A `generic_only` run (54 of 54 from archive), a run ended
+before its drain (64 of 64) and a full run (69 of 69 at the startup line) then
+write nothing and find everything. Opening and checking takes 8 ms for one
+generation and 57 ms for eight of 5.4 MB each. In a standalone check a pipeline
+of any of 16 lookup archives was served in about 0.02 ms, against 18 ms for a
+compile.
+
+**Edits and the default path** (default scene, cold, after step 24, 3 runs;
+longest tick in ms):
+
+| edit | specialized_only | generic_then_specialized |
+|---|---|---|
+| material | 166 (163 - 169) | 2.2 |
+| preset (shadow filter) | 331 (328 - 337) | 327 (326 - 329) |
+| texture assign | 336 (307 - 346) | 2.3 |
+| light add | 386 (358 - 397) | 2.5 |
+| cluster up | 417 (382 - 421) | 2.9 |
+| shader file | 10269 (10099 - 10352) | 3948 (3929 - 3969) |
+
+Both paths start equally fast (2.72 against 2.74 s cold), so the edits decide:
+the Metal 4 default is `generic_then_specialized`, as on Vulkan. The preset
+and the shader file edit miss R18 on both paths.
+
+**GPU time and ticks at rest** (R19, warm, 3 runs; medians in ms; the
+longest tick with its range):
+
+| scene | path | viewport GPU | shadow GPU | tick | longest tick |
+|---|---|---|---|---|---|
+| default | specialized_only | 0.862 | 0.908 | 1.75 | 2.29 (2.06 - 3.42) |
+| default | generic_only | 1.398 | 0.890 | 2.29 | 2.84 (2.83 - 2.97) |
+| Bistro | specialized_only | 3.220 | 2.900 | 4.13 | 5.64 (5.53 - 6.78) |
+| Bistro | generic_only | 4.558 | 3.099 | 5.47 | 6.90 (6.50 - 10.94) |
+
+The viewport costs 1.62 times `specialized_only` in the default scene, above
+the bound of R19 (1.5), and 1.42 times in Bistro. The shadow passes and the
+ticks are within it. On `generic_then_specialized` the cost lasts until the
+drain; the baseline measured the same viewport time at rest on it as on
+`specialized_only`.
+
+**Build count and switch limit** (M3, cold, `generic_then_specialized`, 3 runs
+beside 3 of the defaults; drain in seconds, defaults -> value):
+
+| setting | default scene | Bistro |
+|---|---|---|
+| build count 1 | 12.84 -> 18.26 | 15.61 -> 15.53 |
+| build count 2 (other work ran during some runs) | 11.80 -> 15.61, ranges overlap | 15.86 -> 15.99 |
+| switch limit 1 | 12.60 -> 12.75 | 18.66 -> 16.43, ranges overlap |
+| switch limit 8 | 15.98 -> 13.95, ranges overlap | 15.61 -> 15.29 |
+
+The start does not change beyond the spread. With the defaults the longest
+tick between start and drain is 2.7 - 17 ms (default) and 5 - 9 ms (Bistro, 22
+of 24 runs; the other two, 47 and 118 ms, were in series repeated because other
+work ran beside them).
+No value is better, so both defaults stay (0: one build per background worker;
+64).
+
+**Images (R4, R20).** `shader_variant_verify.py` passes its switch, edit,
+reload and failure groups. Of the images group 38 renders of the materials
+scene are above 4/256: 337 of 153600 pixels with the default settings, largest
+difference 87. The Metal backend differs at the same number of pixels by the
+same amount (that render alone was compared there). The pixels lie on
+triangle edges of the spheres, where the shadow lookup's receiver plane
+differs: its input `v_view_relative_position` is bit-identical in both shaders
+and its screen-space derivative is not. Both images show shadow acne there, on
+different pixels; with the normal offset bias, which takes no such plane, 7
+pixels differ. The cause and what was ruled out are in
+`doc/plans/shadow_robustness.md` "Metal". Open decision for the user (D21.3):
+whether this blocks the generic default on Metal 4. Recommendation: it does
+not, since the acne is in both forms and needs a fix of its own there.

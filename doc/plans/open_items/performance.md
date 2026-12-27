@@ -40,9 +40,6 @@ Read first: `memory-bank/topics/performance.md`,
 
 ## Needs another platform or hardware
 
-- Shader variant fast start on Metal 4 (task 53): a Metal and Metal 4 build
-  of the rebased branch before the merge, then steps 22 - 24 of
-  `doc/plans/shader_variant_fast_start_implementation.md`, in a macOS session.
 - Render thread: the CPU-bound measurement on a lower-floor GPU (user; NVIDIA
   driver hang risk); the frame-pipelining gain is untested on the iGPU.
 - NVIDIA OpenGL: `#pragma optionNV(unroll none)` disables loop unrolling in
