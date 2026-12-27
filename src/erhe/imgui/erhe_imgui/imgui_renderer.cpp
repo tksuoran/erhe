@@ -494,6 +494,7 @@ Imgui_renderer::Imgui_renderer(
 
     m_primary_font    = add_font(settings.primary_font, settings.scale_factor * settings.font_size);
     m_mono_font       = add_font(settings.mono_font,    settings.scale_factor * settings.font_size);
+    m_strong_font     = add_font(settings.strong_font,  settings.scale_factor * settings.font_size);
     m_vr_primary_font = add_font(settings.primary_font, settings.scale_factor * settings.vr_font_size);
     m_vr_mono_font    = add_font(settings.mono_font,    settings.scale_factor * settings.vr_font_size);
 
@@ -641,6 +642,11 @@ auto Imgui_renderer::primary_font() const -> ImFont*
 auto Imgui_renderer::mono_font() const -> ImFont*
 {
     return m_mono_font;
+}
+
+auto Imgui_renderer::strong_font() const -> ImFont*
+{
+    return m_strong_font;
 }
 
 auto Imgui_renderer::vr_primary_font() const -> ImFont*

@@ -266,6 +266,7 @@ erhe_install_program(${_target}
         res/fonts/OFL.txt
         res/fonts/SourceCodePro-Semibold.otf
         res/fonts/SourceSansPro-Regular.otf
+        res/fonts/SourceSansPro-Semibold.otf      # of the touch interface
         res/fonts/materialdesignicons-webfont.ttf # of the touch interface
         res/hextiles
         res/shaders/text.frag

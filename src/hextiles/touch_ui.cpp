@@ -37,8 +37,20 @@ constexpr float usual_font_size = 16.0f;
 constexpr ImVec4 disabled_fill  {0.118f, 0.145f, 0.184f, 1.0f};
 constexpr ImVec4 disabled_border{0.227f, 0.271f, 0.333f, 1.0f};
 constexpr ImVec4 disabled_text  {0.455f, 0.514f, 0.596f, 1.0f};
-constexpr ImVec4 dark_text      {0.090f, 0.070f, 0.040f, 1.0f};
+constexpr ImVec4 dark_text      {0.030f, 0.024f, 0.012f, 1.0f};
 
+ImFont* dark_text_font{nullptr};
+
+[[nodiscard]] auto is_dark(const ImVec4& color) -> bool
+{
+    return (color.x + color.y + color.z) < 0.9f;
+}
+
+}
+
+void set_dark_text_font(ImFont* const font)
+{
+    dark_text_font = font;
 }
 
 auto get_button_colors(const Button_look look) -> Button_colors
@@ -160,7 +172,7 @@ void place_next_window(const Dp_rectangle& rectangle)
 
 void fitted_text(const Touch_place& place, const float font_size_dp, const ImVec2 align, const ImVec4& color, const char* const text)
 {
-    ImFont* const font        = ImGui::GetFont();
+    ImFont* const font        = (is_dark(color) && (dark_text_font != nullptr)) ? dark_text_font : ImGui::GetFont();
     const float   wanted_size = ImGui::GetFontSize() * font_size_dp / usual_font_size;
     const ImVec2  wanted      = font->CalcTextSizeA(wanted_size, FLT_MAX, 0.0f, text);
     const ImVec2  room        = place.get_size();

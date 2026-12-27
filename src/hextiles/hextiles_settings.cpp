@@ -1,5 +1,6 @@
 #include "hextiles_settings.hpp"
 
+#include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
 #include <imgui/imgui.h>
@@ -69,6 +70,7 @@ void apply_touch_colors(ImGuiStyle& style)
 Hextiles_settings::Hextiles_settings()
 {
     if (get_ui_mode() == Ui_mode::touch) {
+        imgui.strong_font               = "res/fonts/SourceSansPro-Semibold.otf";
         imgui.material_design_font_size = imgui.font_size; // loads the icons of the buttons (touch_icons.hpp)
     }
 }
@@ -81,6 +83,7 @@ void Hextiles_settings::apply_ui_font(erhe::imgui::Imgui_renderer& imgui_rendere
     if ((get_ui_mode() == Ui_mode::touch) && (style != nullptr)) {
         apply_touch_style(*style, imgui.scale_factor * imgui.font_size);
         apply_touch_colors(*style);
+        set_dark_text_font(imgui_renderer.strong_font());
     }
 }
 

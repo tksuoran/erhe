@@ -22,10 +22,11 @@ one. Shader files and icons hold code of others, which `License.txt` lists.
 | `res/editor/texture_graph/library` | Copyright (c) 2018-present Rodolphe Suescun and contributors | MIT (`res/editor/texture_graph/library/LICENSE.md`) | <https://github.com/RodZill4/material-maker> | editor |
 | `res/example/models` | not stated | no licence stated | <https://github.com/tksuoran/erhe> | none |
 | `res/fonts/icons.ttf` | Timo Suoranta and Claude | no licence stated | <https://github.com/tksuoran/erhe> | editor |
-| `res/fonts/materialdesignicons-webfont.ttf` | Pictogrammers | Apache-2.0 (`res/fonts/MaterialDesignIcons-LICENSE.txt`) | <https://github.com/Templarian/MaterialDesign-Webfont> | editor |
+| `res/fonts/materialdesignicons-webfont.ttf` | Pictogrammers | Apache-2.0 (`res/fonts/MaterialDesignIcons-LICENSE.txt`) | <https://github.com/Templarian/MaterialDesign-Webfont> | editor, hextiles |
 | `res/fonts/materialdesignicons.css` | Pictogrammers | Apache-2.0 (`res/fonts/MaterialDesignIcons-LICENSE.txt`) | <https://github.com/Templarian/MaterialDesign-Webfont> | none |
 | `res/fonts/SourceCodePro-Semibold.otf` | Copyright 2010-2020 Adobe Systems Incorporated | OFL-1.1 (`res/fonts/OFL.txt`) | <http://www.adobe.com/type> | editor, hextiles, bfxr |
 | `res/fonts/SourceSansPro-Regular.otf` | Copyright 2010, 2012, 2014 Adobe Systems Incorporated | OFL-1.1 (`res/fonts/OFL.txt`) | <http://www.adobe.com/type> | editor, hextiles, bfxr |
+| `res/fonts/SourceSansPro-Semibold.otf` | Copyright 2010, 2012, 2014 Adobe Systems Incorporated | OFL-1.1 (`res/fonts/OFL.txt`) | <http://www.adobe.com/type> | hextiles |
 | `res/hextiles/*.json` | Timo Suoranta (PowerBattle values) | no licence stated | <https://github.com/tksuoran/erhe> | hextiles |
 | `res/hextiles/hextiles.png, mask.png` | Timo Suoranta (PowerBattle) | no licence stated | <https://github.com/tksuoran/erhe> | hextiles |
 | `res/hextiles/images` | not stated | no licence stated | <https://github.com/tksuoran/erhe> | none |

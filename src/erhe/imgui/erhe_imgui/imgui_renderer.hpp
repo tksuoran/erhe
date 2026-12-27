@@ -44,6 +44,7 @@ class Imgui_settings
 public:
     std::string primary_font             {"res/fonts/SourceSansPro-Regular.otf"};
     std::string mono_font                {"res/fonts/SourceCodePro-Semibold.otf"};
+    std::string strong_font; // a heavier weight of primary_font; empty: none is loaded
     std::string material_design_font     {"res/fonts/materialdesignicons-webfont.ttf"};
     std::string icon_font                {"res/fonts/icons.ttf"};
     float       scale_factor             { 1.0f};
@@ -280,6 +281,7 @@ public:
 
     auto primary_font        () const -> ImFont*;
     auto mono_font           () const -> ImFont*;
+    auto strong_font         () const -> ImFont*; // nullptr without Imgui_settings::strong_font
     auto vr_primary_font     () const -> ImFont*;
     auto material_design_font() const -> ImFont*;
     auto icon_font           () const -> ImFont*;
@@ -345,6 +347,7 @@ private:
     ImFontAtlas                              m_font_atlas;
     ImFont*                                  m_primary_font        {nullptr};
     ImFont*                                  m_mono_font           {nullptr};
+    ImFont*                                  m_strong_font         {nullptr};
     ImFont*                                  m_vr_primary_font     {nullptr};
     ImFont*                                  m_vr_mono_font        {nullptr};
     ImFont*                                  m_material_design_font{nullptr};

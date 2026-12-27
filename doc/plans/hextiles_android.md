@@ -85,6 +85,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U21 (user, 2026-12-27): "Can we add scan for hosts in lan?": Join Game lists the open lobbies of the network.
 - U22 (user, 2026-12-27): "Support portrait layout and rotation, side panel becomes bottom panel. Also add slight
   haptic feedback for ui buttons". It replaces "landscape only" (D9).
+- U23 (user, 2026-12-27): the "thin black text" on yellow buttons "can be a bit hard to read": it is semibold.
 
 ## Floor
 

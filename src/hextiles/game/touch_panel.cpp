@@ -845,7 +845,7 @@ void Touch_panel::end_turn_imgui(const Dp_rectangle& region)
         if (icon_font != nullptr) {
             draw_icon(icon_font, ImVec2{place.get_center().x, place.min.y + (0.32f * place.get_size().y)}, dp(22.0f), color, touch_icons::c_check);
         }
-        fitted_text(lower, 14.0f, ImVec2{0.5f, 0.5f}, color, "End Turn");
+        fitted_text(get_hexagon_line_place(place, 0.68f, 0.30f), 16.0f, ImVec2{0.5f, 0.5f}, color, "End Turn");
         return;
     }
     const bool is_over = (view == nullptr) || !control.is_connected() || (view->winner != no_player);

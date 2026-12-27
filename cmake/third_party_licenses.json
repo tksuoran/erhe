@@ -132,6 +132,7 @@
     ],
     "assets": [
         {"name": "res/fonts/SourceSansPro-Regular.otf", "copyright": "Copyright 2010, 2012, 2014 Adobe Systems Incorporated", "spdx": "OFL-1.1", "purpose": "interface font", "programs": ["editor", "hextiles", "bfxr"], "files": ["res/fonts/OFL.txt"], "url": "http://www.adobe.com/type", "note": ""},
+        {"name": "res/fonts/SourceSansPro-Semibold.otf", "copyright": "Copyright 2010, 2012, 2014 Adobe Systems Incorporated", "spdx": "OFL-1.1", "purpose": "heavier interface font", "programs": ["hextiles"], "files": ["res/fonts/OFL.txt"], "url": "http://www.adobe.com/type", "note": ""},
         {"name": "res/fonts/SourceCodePro-Semibold.otf", "copyright": "Copyright 2010-2020 Adobe Systems Incorporated", "spdx": "OFL-1.1", "purpose": "monospace font", "programs": ["editor", "hextiles", "bfxr"], "files": ["res/fonts/OFL.txt"], "url": "http://www.adobe.com/type", "note": ""},
         {"name": "res/fonts/materialdesignicons-webfont.ttf", "copyright": "Pictogrammers", "spdx": "Apache-2.0", "purpose": "Material Design Icons 7.4.47", "programs": ["editor", "hextiles"], "files": ["res/fonts/MaterialDesignIcons-LICENSE.txt"], "url": "https://github.com/Templarian/MaterialDesign-Webfont", "note": ""},
         {"name": "res/fonts/materialdesignicons.css", "copyright": "Pictogrammers", "spdx": "Apache-2.0", "purpose": "codepoints of the icon font (no program reads it)", "programs": [], "files": ["res/fonts/MaterialDesignIcons-LICENSE.txt"], "url": "https://github.com/Templarian/MaterialDesign-Webfont", "note": ""},
