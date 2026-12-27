@@ -90,6 +90,10 @@ TEST(Touch_layout, usual_screen)
     EXPECT_NEAR(layout.commands[3].right(),    1276.0f, 0.3f);
     EXPECT_NEAR(layout.commands[9].position.x, 924.0f, 0.3f);
     EXPECT_NEAR(layout.commands[6].bottom(),   layout.honeycomb.bottom(), 0.01f);
+    EXPECT_LT  (layout.commands[10].position.x, layout.direction_buttons[5].position.x); // Sentry beyond the direction north west
+    EXPECT_LT  (layout.commands[10].position.y, layout.direction_buttons[5].position.y);
+    EXPECT_LT  (layout.commands[8].position.x,  layout.direction_buttons[4].position.x); // Go To beyond south west
+    EXPECT_GT  (layout.commands[8].bottom(),    layout.direction_buttons[4].bottom());
     EXPECT_NEAR(layout.info.size.y,            216.0f, 0.01f);
     EXPECT_EQ  (layout.previous.size,          (glm::vec2{layout.skip.size.x, 40.0f}));
     EXPECT_NEAR(layout.previous.position.x,    928.0f,  0.01f);
@@ -278,9 +282,11 @@ TEST(Touch_layout, regions_are_apart_and_large_enough)
                 EXPECT_GE(region.size.x, 48.0f);
                 EXPECT_GE(region.size.y, 40.0f);
             }
-            for (const Dp_rectangle& button : layout.commands) {
-                expect_inside(button, layout.honeycomb);
+            for (std::size_t i = 0; i < layout.commands.size(); ++i) {
+                expect_inside(layout.commands[i], (i == disband_place) ? layout.panel : layout.honeycomb);
             }
+            EXPECT_NEAR(layout.commands[disband_place].right(),  layout.panel.right()  - 4.0f, 0.01f);
+            EXPECT_NEAR(layout.commands[disband_place].bottom(), layout.panel.bottom() - 4.0f, 0.01f);
             expect_inside(layout.menu_button, layout.map);
             expect_apart({layout.menu_button, layout.end_turn, layout.lists_window, layout.map_notices, layout.panel});
             EXPECT_EQ(layout.map.right(), layout.panel.position.x);
@@ -351,10 +357,10 @@ TEST(Touch_layout, upright_screens)
         EXPECT_EQ(layout.commands[6].position,  layout.commands[5].position);
         for (const Dp_rectangle& hexagon : hexagons) { // north is the highest one, Disband and Skip are the lowest
             EXPECT_GE(hexagon.position.y, layout.direction_buttons[0].position.y - 0.01f);
-            EXPECT_LE(hexagon.bottom(),   layout.commands[10].bottom()           + 0.01f);
+            EXPECT_LE(hexagon.bottom(),   layout.commands[disband_place].bottom()           + 0.01f);
         }
-        for (const Dp_rectangle& button : {layout.skip, layout.commands[7], layout.commands[5]}) { // Skip, Go To, Demolish and Disband are a row
-            EXPECT_NEAR(button.position.y, layout.commands[10].position.y, 0.01f);
+        for (const Dp_rectangle& button : {layout.skip, layout.commands[9], layout.commands[5]}) { // Skip, Hide, Demolish and Disband are a row
+            EXPECT_NEAR(button.position.y, layout.commands[disband_place].position.y, 0.01f);
         }
         const glm::vec2 middle = layout.center.position + (0.5f * layout.center.size);
         for (const Dp_rectangle& command : layout.commands) { // none straight above, below or beside the directions
@@ -367,7 +373,7 @@ TEST(Touch_layout, upright_screens)
         }
         EXPECT_GE  (layout.skip.position.y,      layout.previous.bottom());
         // The commands that are given most touch a direction
-        for (const Dp_rectangle& button : {layout.commands[0], layout.commands[3], layout.commands[5], layout.commands[7], layout.commands[8], layout.commands[9]}) {
+        for (const Dp_rectangle& button : {layout.commands[0], layout.commands[3], layout.commands[5], layout.commands[8], layout.commands[9], layout.commands[10]}) {
             float least = 1000.0f;
             for (const Dp_rectangle& direction : layout.direction_buttons) {
                 least = std::min(least, get_gap(button, direction));
@@ -408,7 +414,7 @@ TEST(Touch_layout, corners_of_an_upright_honeycomb_meet)
     const Dp_rectangle& south_east = layout.direction_buttons[2];
     expect_meet(corner(north_east,         0.5f, -1.0f), corner(layout.commands[3],  -1.0f,  0.0f)); // Road
     expect_meet(corner(south_east,         0.5f,  1.0f), corner(layout.commands[0],  -1.0f,  0.0f)); // Capture
-    expect_meet(corner(layout.commands[0], 1.0f,  0.0f), corner(layout.commands[10], -0.5f, -1.0f)); // Disband
+    expect_meet(corner(layout.commands[0], 1.0f,  0.0f), corner(layout.commands[disband_place], -0.5f, -1.0f)); // Disband
     expect_meet(corner(layout.commands[3], 1.0f,  0.0f), corner(layout.field,        -0.5f, -1.0f));
 }
 
@@ -441,7 +447,7 @@ TEST(Touch_layout, commands_fill_the_slots_at_the_directions_first)
     EXPECT_EQ(get_far_count(field), 0);
     EXPECT_EQ(field[4].value().position, layout.commands[9].position);
     EXPECT_EQ(field[3].value().position, layout.commands[3].position); // the others stay at home
-    EXPECT_EQ(field[10].value().position, layout.commands[10].position);
+    EXPECT_EQ(field[disband_place].value().position, layout.commands[disband_place].position);
     EXPECT_EQ(get_far_count(fill({1, 3, 4, 5, 7, 8, 10}, true)),    1);
     EXPECT_EQ(get_far_count(fill({1, 3, 4, 5, 7, 8, 9, 10}, true)), 2);
     EXPECT_EQ(get_far_count(fill({3, 4, 5, 7, 8, 10}, true)),       0);

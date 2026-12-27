@@ -2883,8 +2883,8 @@ DRAFT_REGIONS = {
     "panel": [920, 0, 360, 800], "list": [928, 40, 344, 752], "back": [8, 8, 56, 56],
 }
 DIRECTIONS = ("North", "North East", "South East", "South", "South West", "North West")
-# Of the Engineers, who have one at each place, clockwise from the north
-COMMANDS = ("Capture", "Fortress", "Bridge", "Road", "Plain", "Demolish", "Field", "Go To", "Sentry", "Hide", "Disband", "Unload")
+# Of the Engineers, who have one at each place, clockwise from the north; Disband is in the lower right corner of the panel
+COMMANDS = ("Capture", "Fortress", "Bridge", "Road", "Plain", "Demolish", "Field", "Disband", "Go To", "Hide", "Sentry", "Unload")
 DRAFT_ITEMS = {
     "Menu": "menu", "Prev": "previous", "Next": "next", "End Turn": "end_turn", "Skip": "skip",
     **{label: ("tabs", index) for index, label in enumerate(("Unit", "City", "Reports", "Game"))},

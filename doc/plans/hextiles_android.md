@@ -100,6 +100,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U35 (user, 2026-12-27), portrait: "no buttons more up than move north", none "more down than disband"; Road at the north east of the move button north east, Disband at the south east of the place that Road had, Skip two places south west of the move button south west. Disband has a "red outline and dark red background". It replaces the places of U34 that differ.
 - U36 (user, 2026-12-27), portrait: Skip, Go To, Demolish and Disband are "aligned vertically", in one row. "Fill free slots closer to move buttons before using slots further away (skip and disband have fixed slots)."
 - U37 (user, 2026-12-27), portrait: the slots beside the north and south buttons are placed "so that the corners join neatly", and those further away align with them.
+- U38 (user, 2026-12-27), in all layouts: Sentry and Go To have fixed slots, "sentry nw from move nw, goto sw from sw", and Disband is at the "bottom right of the panel". Go To leaves the row of U36.
 
 ## Floor
 

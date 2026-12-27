@@ -12,6 +12,7 @@ constexpr float narrow_margin = 4.0f;  // of the hexagons at the edges of the pa
 constexpr float tab_height    = 40.0f;
 
 constexpr float menu_button_size   = 56.0f; // over the map
+constexpr float disband_height     = 56.0f;
 
 constexpr float info_gap          = 6.0f;   // to Skip below it
 constexpr float skip_gap          = 4.0f;   // to the honeycomb below it
@@ -143,6 +144,8 @@ void place_panel(Touch_layout& layout)
         layout, left + narrow_margin, layout.panel.size.x - (2.0f * narrow_margin),
         top + touch_least_info_height + info_rest, top + usual_info_height + info_rest, bottom, middle
     );
+    const float disband_width = disband_height / sine_60;
+    layout.commands[disband_place] = make_rectangle(layout.panel.right() - narrow_margin - disband_width, bottom - narrow_margin - disband_height, disband_width, disband_height);
     const float skip_y     = layout.honeycomb.position.y - skip_gap - choose_height;
     const float previous_y = skip_y + (0.5f * (choose_height + hexagon_gap));
     layout.previous = make_column_hexagon(x, width, choose_height, previous_y, 0);
@@ -195,10 +198,10 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
         {-above .x, above .y}, // Plain
         { notch .x, notch .y}, // Demolish
         { notch .x, notch .y}, // Fire At: who builds does not fire
-        {-notch .x, notch .y}, // Go To
-        {-upper .x, upper .y}, // Sentry
-        {-side  .x, side  .y}, // Hide, Load
         { corner.x, corner.y}, // Disband
+        {-side  .x, side  .y}, // Go To
+        {-notch .x, notch .y}, // Hide, Load
+        {-upper .x, upper .y}, // Sentry
         { side  .x, side  .y}  // Unload: a carried unit captures and builds nothing
     }};
     const float     scale     = std::min(width, largest_upright_width) / upright_honeycomb_width;
@@ -216,8 +219,8 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
     }
     layout.commands[4] = make_hexagon(center + (scale * command_offsets[4]), scale * upright_above_height);
     layout.field    = make_hexagon(center + (scale * above), scale * upright_above_height);
-    constexpr std::array<glm::vec2, upright_slot_count> slot_offsets{{ // side by side from the left, those that touch a direction first
-        {-side.x, side.y}, {side.x, side.y}, {-upper.x, upper.y}, {upper.x, upper.y}, {-notch.x, notch.y}, {notch.x, notch.y}, {-above.x, above.y}, {above.x, above.y}
+    constexpr std::array<glm::vec2, upright_slot_count> slot_offsets{{ // those that touch a direction first
+        {side.x, side.y}, {upper.x, upper.y}, {-notch.x, notch.y}, {notch.x, notch.y}, {-above.x, above.y}, {above.x, above.y}
     }};
     for (std::size_t i = 0; i < slot_offsets.size(); ++i) {
         layout.command_slots[i] = make_hexagon(center + (scale * slot_offsets[i]), (i < upright_near_slot_count) ? command : (scale * upright_above_height));
