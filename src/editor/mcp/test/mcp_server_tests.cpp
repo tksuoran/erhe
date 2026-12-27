@@ -6853,6 +6853,13 @@ TEST_F(Mcp_test, add_default_scene_button_fills_the_active_scene)
         }
         return counts;
     };
+    const auto hover_button = [&client]() {
+        Mcp_client::Tool_result in_view = client.call_tool("imgui_scroll_to_item", json{{"window", "Operations"}, {"label", "Add Default Scene"}});
+        ASSERT_FALSE(in_view.is_error) << in_view.text;
+        Mcp_client::Tool_result hover = client.call_tool("imgui_hover", json{{"window", "Operations"}, {"label", "Add Default Scene"}});
+        ASSERT_FALSE(hover.is_error) << hover.text;
+        advance_frames(client, 6);
+    };
     const auto click_button = [&client]() {
         Mcp_client::Tool_result in_view = client.call_tool("imgui_scroll_to_item", json{{"window", "Operations"}, {"label", "Add Default Scene"}});
         ASSERT_FALSE(in_view.is_error) << in_view.text;
@@ -6866,6 +6873,8 @@ TEST_F(Mcp_test, add_default_scene_button_fills_the_active_scene)
     ASSERT_TRUE(scene_names(client).empty());
     const std::string scene = create_new_scene(client);
     ASSERT_FALSE(scene.empty());
+    // The hotbar joins the scene under the pointer, which an earlier case can leave over a viewport.
+    ASSERT_NO_FATAL_FAILURE(hover_button());
     const std::map<std::string, int> empty_counts = count_types(scene);
     EXPECT_EQ(empty_counts.count("Light"), 0u);
     EXPECT_EQ(empty_counts.count("Mesh"),  0u);
