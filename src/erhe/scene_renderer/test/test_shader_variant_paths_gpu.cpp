@@ -166,6 +166,11 @@ public:
         const std::lock_guard<std::mutex> lock{m_mutex};
         return static_cast<std::size_t>(std::count(m_created.begin(), m_created.end(), std::make_pair(stages, blended)));
     }
+    [[nodiscard]] auto total() -> std::size_t
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        return m_created.size();
+    }
 
 private:
     std::mutex                                                       m_mutex;
@@ -409,7 +414,7 @@ protected:
     }
 
     // A Draw_list_scene with one registered box in front of an orthographic camera.
-    void make_draw_list_scene()
+    void make_draw_list_scene(tf::Executor* const pipeline_executor = nullptr)
     {
         erhe::graphics::Device& graphics_device = device();
         m_fallback_sampler = std::make_unique<erhe::graphics::Sampler>(graphics_device, erhe::graphics::Sampler_create_info{.debug_label = "variant paths fallback sampler"});
@@ -442,7 +447,8 @@ protected:
                 .primitive_interface      = &m_program_interface->primitive_interface,
                 .multiview_view_counts    = multiview_view_counts,
                 .material_set_create_info = material_set_create_info("variant paths draw list material set"),
-                .cull_frame_registry      = m_cull_frame_registry.get()
+                .cull_frame_registry      = m_cull_frame_registry.get(),
+                .pipeline_executor        = [pipeline_executor]() { return pipeline_executor; }
             }
         );
         m_draw_pipeline = std::make_unique<erhe::graphics::Base_render_pipeline>(
@@ -788,6 +794,27 @@ TEST_F(Shader_variant_paths, draw_list_draws_across_a_switch)
     m_draw_list_scene.reset();
     EXPECT_EQ(change.variant->get_holder_count(), 0u) << "destruction releases the resolutions";
     m_cache->remove_listener(listener);
+}
+
+// A draw's missing pipelines are created together on the pipeline executor: one per list, none the draw does not use.
+TEST_F(Shader_variant_paths, draw_list_creates_its_missing_pipelines_together)
+{
+    make_draw_list_scene(m_executor.get());
+    // A mirrored copy of the quad: a list of its own, drawn with the winding flipped.
+    const std::shared_ptr<erhe::scene::Mesh> mirrored = std::make_shared<erhe::scene::Mesh>("mirrored quad");
+    mirrored->add_primitive(m_mesh->get_primitives().front().primitive, m_mesh_material);
+    mirrored->set_parent_from_node(glm::scale(glm::mat4{1.0f}, glm::vec3{-1.0f, 1.0f, 1.0f}));
+    mirrored->set_parent(m_scene_host->scene.get_root_node());
+    m_draw_list_scene->enqueue_register(Draw_list_object_create_info{.mesh = mirrored});
+
+    Pipeline_recording_observer observer;
+    device().add_render_pipeline_observer(observer);
+    const std::array<uint8_t, 4> texel = draw_frame(2);
+    EXPECT_NE(texel, c_clear_rgba8);
+    EXPECT_EQ(observer.total(), 2u) << "one pipeline per list";
+    EXPECT_EQ(draw_frame(2), texel);
+    EXPECT_EQ(observer.total(), 2u) << "the next frame finds them";
+    device().remove_render_pipeline_observer(observer);
 }
 
 // Going to specialized_only drops the resolutions of stand-ins with no built variant; the next draw resolves them

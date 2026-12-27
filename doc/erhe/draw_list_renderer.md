@@ -1629,6 +1629,32 @@ decision per entry, the flag filter and the culling view bit, which both
 writers consume), and issues the multi-draw. Chunking (P3a) is applied
 jointly at the `Draw_list_scene` level.
 
+#### First-draw pipelines
+
+A list's pipeline is looked up with `find_pipeline_for()` on the arguments
+`get_color_pipeline_arguments()` / `get_shadow_pipeline_arguments()` make
+from the pass and the list key. At the first list whose pipeline is
+missing, `create_color_pipelines()` / `create_shadow_pipelines()` walk
+every list the same draw selects (`select_color_list()` /
+`select_shadow_list()`, the functions the draw loop itself calls), collect
+the distinct arguments whose variant is missing and create them with
+`erhe::task::for_each_index()` on the executor of
+`Draw_list_scene_create_info::pipeline_executor` (the editor: the
+foreground executor; none on OpenGL, whose pipelines stay on the drawing
+thread), the render thread taking indices beside the workers. The draw
+loop then finds each pipeline. The states are therefore exactly the draw's,
+and a draw creates no pipeline it does not bind. A draw that finds every
+pipeline runs no extra pass. Each batch logs one line
+(`'<base pipeline>': <n> render pipeline(s) of a draw created together in
+<ms> ms`).
+
+The batch is per draw call: the shadow draws of a frame run before its
+color draws and each makes its own batch. The pipelines cannot be made at
+the need walk instead: when the init walk and a scene walk run, no draw
+has yet named its base pipeline, render pass format, multiview count or
+debug mode (Bistro opens into an editor whose viewport has drawn no scene),
+so the walk would have to restate the draw's choices.
+
 `draw_pvs_face()` is the potentially visible set bake's raster pass
 (`doc/editor/pvs.md` "Bake" 4; `Draw_pvs_face_parameters`): over the
 published opaque and alpha-tested color lists it draws the entries that

@@ -262,7 +262,8 @@ Scene_root::Scene_root(
                     : erhe::scene_renderer::Shadow_tint::disabled,
                 .gpu_cull_classifier        = draw_list_dependencies->gpu_cull_classifier,
                 .cull_frame_registry        = draw_list_dependencies->cull_frame_registry,
-                .pvs_read_executor          = draw_list_dependencies->pvs_read_executor
+                .pvs_read_executor          = draw_list_dependencies->pvs_read_executor,
+                .pipeline_executor          = draw_list_dependencies->pipeline_executor
             }
         );
         // The staleness rule of the PVS database (doc/plans/pvs.md D4): the

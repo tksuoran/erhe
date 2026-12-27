@@ -4,6 +4,7 @@
 #include "erhe_scene_renderer/pvs_page_streamer.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace erhe::graphics {
@@ -56,6 +57,8 @@ public:
     erhe::scene_renderer::Cull_frame_registry*  cull_frame_registry{nullptr};
     // Returns the executor of each PVS page read task (App_context::get_streaming_executor()).
     erhe::scene_renderer::Pvs_page_read_executor pvs_read_executor {};
+    // Returns the executor a draw's missing render pipelines are created on together.
+    std::function<tf::Executor*()>               pipeline_executor {};
 
     [[nodiscard]] auto is_valid() const -> bool
     {

@@ -27,6 +27,10 @@ auto make_draw_list_scene_dependencies(App_context& context) -> Draw_list_scene_
     dependencies.cull_frame_registry  = context.cull_frame_registry;
     // The App_context outlives every scene root, so the function never outlives what it reads.
     dependencies.pvs_read_executor    = [&context]() { return context.get_streaming_executor(); };
+#if !defined(ERHE_GRAPHICS_API_OPENGL)
+    // OpenGL creates its pipelines on the thread with the current context.
+    dependencies.pipeline_executor    = [&context]() { return context.foreground_executor; };
+#endif
     dependencies.exclude_unlit_from_shadows =
         (context.editor_settings != nullptr) && context.editor_settings->exclude_unlit_primitives;
     dependencies.shadow_tint =

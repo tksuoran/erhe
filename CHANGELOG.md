@@ -73,6 +73,8 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
   close event, not two.
+- `erhe_graphics`: `Render_pipeline_variant_arguments` and `Face_culling`; `Base_render_pipeline::find_pipeline_for()` and `get_pipeline_for()` take the arguments of a variant lookup by render pass as one value.
+- `erhe_scene_renderer`: `Draw_list_scene_create_info::pipeline_executor` (`Pipeline_build_executor`): a draw's missing render pipelines are created together on that executor at its first missing one.
 - `erhe_graphics`: `IRender_pipeline_observer`, `Device::add_render_pipeline_observer()` / `remove_render_pipeline_observer()` report the creation of `Base_render_pipeline` variants and the destruction of pipelines; `Base_render_pipeline::create_pipeline_like()` creates the variant of a create info with other shader stages.
 - `erhe_graphics`: `Shader_monitor::add_watch()` / `remove_watch()` call back on a change of source files; a default-constructed `Shader_monitor` takes watches without a device.
 - `erhe_graphics`: `Shader_dependency` (`erhe_graphics/shader_dependency.hpp`), a source file of a shader build with the write time it was read at: `Shader_stages_prototype::get_dependencies()` and `Shader_stages::get_dependencies()` report them, `Shader_monitor::add()` and `add_watch()` take them as the baseline of a change, and `Shader_monitor::note_reads()` reports files written since a build read them.

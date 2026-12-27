@@ -193,7 +193,8 @@ over the scene's draws alone:
   cold start).
 - It has no resolve pass and warms no pipeline: the shadow casters are
   resolved with no render pass. The first draw makes the entries it draws
-  and their pipelines, as before. A resolve pass and the shadow warmups
+  and their pipelines, each draw-list draw creating its missing pipelines
+  together (`doc/erhe/draw_list_renderer.md` "First-draw pipelines"). A resolve pass and the shadow warmups
   cost Bistro about 200 ms on the main thread and 18 pipelines its draws
   never use.
 
@@ -201,8 +202,9 @@ The walk runs inside the operation or load step, on the main thread in the
 prepare phase, and blocks until its keys are built: like the load that
 precedes it, that frame is a load frame outside the frame budget (Bistro
 cold: the walk takes about 70 - 100 ms of the load tick, against a
-first-draw render phase of about 1.0 - 1.2 s that is mostly pipeline
-builds; warm: about 30 ms of a 170 ms tick). A background batch that the first draw waited on would
+first-draw render phase of about 0.8 s that is mostly pipeline builds:
+11 draw-list pipelines in the batches of seven draws and the occlusion
+test, sky, grid and overlay copy pipelines; warm: about 30 ms of a 170 ms tick). A background batch that the first draw waited on would
 save nothing: the first draw needs every key of the batch. A scene whose
 keys are all built (a second open of one file, a redo, an empty new scene)
 collects nothing, and the walk costs its collect pass alone. Each walk

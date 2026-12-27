@@ -29,6 +29,7 @@
 #include "erhe_scene/node.hpp"
 #include "erhe_scene/pvs_database.hpp"
 #include "erhe_scene/skin.hpp"
+#include "erhe_task/task.hpp"
 #include "erhe_math/math_util.hpp"
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
@@ -41,6 +42,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <sstream>
@@ -366,6 +368,7 @@ Draw_list_scene::Draw_list_scene(const Draw_list_scene_create_info& create_info)
     , m_gpu_cull_classifier    {create_info.gpu_cull_classifier}
     , m_cull_frame_registry    {*create_info.cull_frame_registry}
     , m_pvs_read_executor      {create_info.pvs_read_executor}
+    , m_pipeline_executor      {create_info.pipeline_executor}
 {
     ERHE_VERIFY(create_info.cull_frame_registry  != nullptr);
     ERHE_VERIFY(create_info.mesh_memory          != nullptr);
@@ -4561,57 +4564,20 @@ auto Draw_list_scene::draw_color(const Draw_color_parameters& parameters) -> Dra
             continue;
         }
         for (std::size_t list_index = 0, list_end = draw_lists.size(); list_index < list_end; ++list_index) {
-            const Draw_list&     draw_list = draw_lists[list_index];
-            const Draw_list_key& key       = draw_list.key;
-            if ((key.purpose != Draw_purpose::color) || (key.blending != blending) || draw_list.entries.empty()) {
-                continue;
-            }
-            if (!is_layer_selected(parameters.layers, key.layer_id)) {
-                continue;
-            }
-            // R17 / R19: a list's first color draw (and the first after an
-            // environment change) resolves every enumerated view
-            // configuration; a configuration outside that set resolves
-            // lazily here, once.
-            Draw_list_resolutions& resolutions = get_resolutions(list_index, draw_list);
-            if (resolutions.color.empty()) {
-                resolve_color_list(resolutions, draw_list);
-            }
-            const std::size_t resolution_count_before = resolutions.color.size();
-            const Shader_variant_resolution resolution = resolve_color_stages(
-                resolutions,
-                draw_list,
-                parameters.multiview_count,
-                parameters.overdraw,
-                is_layer_selected(parameters.shader_debug_layers, key.layer_id) ? parameters.shader_debug : Shader_debug::none,
-                parameters.sub_variant
-            );
-            if (resolutions.color.size() != resolution_count_before) {
-                count_lazy_resolution();
-            }
+            const Shader_variant_resolution resolution = select_color_list(parameters, blending, list_index);
             const erhe::graphics::Reloadable_shader_stages* const stages = resolution.stages;
             if (stages == nullptr) {
                 continue;
             }
+            const Draw_list&     draw_list = draw_lists[list_index];
+            const Draw_list_key& key       = draw_list.key;
             note_drawn(resolution, parameters.frame_index);
-            const erhe::graphics::Color_blend_state* color_blend = (blending == erhe::primitive::Blending_class::translucent)
-                ? &erhe::graphics::Color_blend_state::color_blend_premultiplied
-                : &erhe::graphics::Color_blend_state::color_blend_disabled;
-            const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(key.buffer_set.vertex_input_key);
-            erhe::graphics::Render_pipeline* render_pipeline = parameters.base_render_pipeline.get_pipeline_for(
-                parameters.render_pass->get_descriptor(),
-                color_blend,
-                &stages->shader_stages,
-                vertex_input.vertex_input.get(),
-                &vertex_input.vertex_format,
-                key.negative_determinant,
-                key.double_sided,
-                // The color passes can draw GPU-generated commands (as the
-                // shadow passes do): on Metal their fragment functions read
-                // every texture and sampler from argument buffers
-                // (doc/erhe/metal_backend.md "Two Sampler Binding Paths").
-                erhe::graphics::Indirect_count_draw_support::enabled
-            );
+            const erhe::graphics::Render_pipeline_variant_arguments arguments = get_color_pipeline_arguments(parameters, key, stages->shader_stages);
+            erhe::graphics::Render_pipeline* render_pipeline = parameters.base_render_pipeline.find_pipeline_for(arguments);
+            if (render_pipeline == nullptr) {
+                create_color_pipelines(parameters);
+                render_pipeline = parameters.base_render_pipeline.get_pipeline_for(arguments);
+            }
             if (render_pipeline == nullptr) {
                 log_draw_list->warn("No render pipeline for draw list {}: {}", list_index, key.describe());
                 continue;
@@ -4669,39 +4635,22 @@ auto Draw_list_scene::draw_shadow(const Draw_shadow_parameters& parameters) -> D
         ERHE_VERIFY(&parameters.primitive_buffer == m_shadow_selection_primitive_buffer);
     }
     const Draw_command_source command_source = gpu_commands ? Draw_command_source::gpu_generated : Draw_command_source::cpu_written;
-    const Shadow_caster_class caster_class   = get_shadow_caster_class(parameters.sub_variant);
 
     for (std::size_t list_index = 0, list_end = draw_lists.size(); list_index < list_end; ++list_index) {
-        const Draw_list&     draw_list = draw_lists[list_index];
-        const Draw_list_key& key       = draw_list.key;
-        if ((key.purpose != Draw_purpose::shadow) || draw_list.entries.empty()) {
-            continue;
-        }
-        if (key.caster_class != caster_class) {
-            continue;
-        }
-        if (!is_layer_selected(parameters.layers, key.layer_id)) {
-            continue;
-        }
-        Draw_list_resolutions& resolutions = get_resolutions(list_index, draw_list);
-        const Shader_variant_resolution resolution = resolve_shadow_stages(resolutions, draw_list, parameters.sub_variant);
+        const Shader_variant_resolution resolution = select_shadow_list(parameters, list_index);
         const erhe::graphics::Reloadable_shader_stages* const stages = resolution.stages;
         if (stages == nullptr) {
             continue;
         }
+        const Draw_list&     draw_list = draw_lists[list_index];
+        const Draw_list_key& key       = draw_list.key;
         note_drawn(resolution, parameters.frame_index);
-        const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(key.buffer_set.vertex_input_key);
-        erhe::graphics::Render_pipeline* render_pipeline = parameters.base_render_pipeline.get_pipeline_for(
-            parameters.render_pass->get_descriptor(),
-            parameters.color_blend,
-            &stages->shader_stages,
-            vertex_input.vertex_input.get(),
-            &vertex_input.vertex_format,
-            key.negative_determinant != (parameters.winding == Shadow_pass_winding::reversed),
-            key.double_sided,
-            erhe::graphics::Indirect_count_draw_support::disabled,
-            parameters.color_blend_attachments
-        );
+        const erhe::graphics::Render_pipeline_variant_arguments arguments = get_shadow_pipeline_arguments(parameters, key, stages->shader_stages);
+        erhe::graphics::Render_pipeline* render_pipeline = parameters.base_render_pipeline.find_pipeline_for(arguments);
+        if (render_pipeline == nullptr) {
+            create_shadow_pipelines(parameters);
+            render_pipeline = parameters.base_render_pipeline.get_pipeline_for(arguments);
+        }
         if (render_pipeline == nullptr) {
             log_draw_list->warn("No shadow render pipeline for draw list {}: {}", list_index, key.describe());
             continue;
@@ -4735,6 +4684,180 @@ auto Draw_list_scene::draw_shadow(const Draw_shadow_parameters& parameters) -> D
         }
     }
     return statistics;
+}
+
+auto Draw_list_scene::select_color_list(
+    const Draw_color_parameters&          parameters,
+    const erhe::primitive::Blending_class blending,
+    const std::size_t                     list_index
+) -> Shader_variant_resolution
+{
+    const std::vector<Draw_list>& draw_lists = get_published_draw_lists(parameters.frame_index);
+    const Draw_list&     draw_list = draw_lists[list_index];
+    const Draw_list_key& key       = draw_list.key;
+    if ((key.purpose != Draw_purpose::color) || (key.blending != blending) || draw_list.entries.empty()) {
+        return {};
+    }
+    if (!is_layer_selected(parameters.layers, key.layer_id)) {
+        return {};
+    }
+    // R17 / R19: a list's first color draw (and the first after an
+    // environment change) resolves every enumerated view configuration; a
+    // configuration outside that set resolves lazily here, once.
+    Draw_list_resolutions& resolutions = get_resolutions(list_index, draw_list);
+    if (resolutions.color.empty()) {
+        resolve_color_list(resolutions, draw_list);
+    }
+    const std::size_t resolution_count_before = resolutions.color.size();
+    const Shader_variant_resolution resolution = resolve_color_stages(
+        resolutions,
+        draw_list,
+        parameters.multiview_count,
+        parameters.overdraw,
+        is_layer_selected(parameters.shader_debug_layers, key.layer_id) ? parameters.shader_debug : Shader_debug::none,
+        parameters.sub_variant
+    );
+    if (resolutions.color.size() != resolution_count_before) {
+        count_lazy_resolution();
+    }
+    return resolution;
+}
+
+auto Draw_list_scene::select_shadow_list(const Draw_shadow_parameters& parameters, const std::size_t list_index) -> Shader_variant_resolution
+{
+    const std::vector<Draw_list>& draw_lists = get_published_draw_lists(parameters.frame_index);
+    const Draw_list&     draw_list = draw_lists[list_index];
+    const Draw_list_key& key       = draw_list.key;
+    if ((key.purpose != Draw_purpose::shadow) || draw_list.entries.empty()) {
+        return {};
+    }
+    if (key.caster_class != get_shadow_caster_class(parameters.sub_variant)) {
+        return {};
+    }
+    if (!is_layer_selected(parameters.layers, key.layer_id)) {
+        return {};
+    }
+    Draw_list_resolutions& resolutions = get_resolutions(list_index, draw_list);
+    return resolve_shadow_stages(resolutions, draw_list, parameters.sub_variant);
+}
+
+auto Draw_list_scene::get_color_pipeline_arguments(
+    const Draw_color_parameters&         parameters,
+    const Draw_list_key&                 key,
+    const erhe::graphics::Shader_stages& stages
+) const -> erhe::graphics::Render_pipeline_variant_arguments
+{
+    const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(key.buffer_set.vertex_input_key);
+    return erhe::graphics::Render_pipeline_variant_arguments{
+        .render_pass_desc = &parameters.render_pass->get_descriptor(),
+        .color_blend      = (key.blending == erhe::primitive::Blending_class::translucent)
+            ? &erhe::graphics::Color_blend_state::color_blend_premultiplied
+            : &erhe::graphics::Color_blend_state::color_blend_disabled,
+        .shader_stages    = &stages,
+        .vertex_input     = vertex_input.vertex_input.get(),
+        .vertex_format    = &vertex_input.vertex_format,
+        .front_face_flip  = key.negative_determinant ? erhe::graphics::Front_face_flip::enabled : erhe::graphics::Front_face_flip::disabled,
+        .face_culling     = key.double_sided ? erhe::graphics::Face_culling::disabled : erhe::graphics::Face_culling::base,
+        // The color passes can draw GPU-generated commands (as the shadow
+        // passes do): on Metal their fragment functions read every texture
+        // and sampler from argument buffers (doc/erhe/metal_backend.md "Two
+        // Sampler Binding Paths").
+        .indirect_count_draws = erhe::graphics::Indirect_count_draw_support::enabled
+    };
+}
+
+auto Draw_list_scene::get_shadow_pipeline_arguments(
+    const Draw_shadow_parameters&        parameters,
+    const Draw_list_key&                 key,
+    const erhe::graphics::Shader_stages& stages
+) const -> erhe::graphics::Render_pipeline_variant_arguments
+{
+    const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(key.buffer_set.vertex_input_key);
+    const bool flip = (key.negative_determinant != (parameters.winding == Shadow_pass_winding::reversed));
+    return erhe::graphics::Render_pipeline_variant_arguments{
+        .render_pass_desc        = &parameters.render_pass->get_descriptor(),
+        .color_blend             = parameters.color_blend,
+        .shader_stages           = &stages,
+        .vertex_input            = vertex_input.vertex_input.get(),
+        .vertex_format           = &vertex_input.vertex_format,
+        .front_face_flip         = flip ? erhe::graphics::Front_face_flip::enabled : erhe::graphics::Front_face_flip::disabled,
+        .face_culling            = key.double_sided ? erhe::graphics::Face_culling::disabled : erhe::graphics::Face_culling::base,
+        .indirect_count_draws    = erhe::graphics::Indirect_count_draw_support::disabled,
+        .color_blend_attachments = parameters.color_blend_attachments
+    };
+}
+
+void Draw_list_scene::add_pipeline_request(
+    erhe::graphics::Base_render_pipeline&                    base,
+    const erhe::graphics::Render_pipeline_variant_arguments& arguments
+)
+{
+    if (base.find_pipeline_for(arguments) != nullptr) {
+        return;
+    }
+    if (std::find(m_pipeline_requests.begin(), m_pipeline_requests.end(), arguments) == m_pipeline_requests.end()) {
+        m_pipeline_requests.push_back(arguments);
+    }
+}
+
+void Draw_list_scene::create_color_pipelines(const Draw_color_parameters& parameters)
+{
+    ERHE_PROFILE_FUNCTION();
+    m_pipeline_requests.clear();
+    const std::size_t list_count = get_published_draw_lists(parameters.frame_index).size();
+    for (const erhe::primitive::Blending_class blending : erhe::primitive::blending_class_draw_order) {
+        if (!is_blending_class_selected(parameters.blending, blending)) {
+            continue;
+        }
+        for (std::size_t list_index = 0; list_index < list_count; ++list_index) {
+            const Shader_variant_resolution resolution = select_color_list(parameters, blending, list_index);
+            if (resolution.stages != nullptr) {
+                const Draw_list_key& key = get_published_draw_lists(parameters.frame_index)[list_index].key;
+                add_pipeline_request(parameters.base_render_pipeline, get_color_pipeline_arguments(parameters, key, resolution.stages->shader_stages));
+            }
+        }
+    }
+    create_requested_pipelines(parameters.base_render_pipeline);
+}
+
+void Draw_list_scene::create_shadow_pipelines(const Draw_shadow_parameters& parameters)
+{
+    ERHE_PROFILE_FUNCTION();
+    m_pipeline_requests.clear();
+    const std::size_t list_count = get_published_draw_lists(parameters.frame_index).size();
+    for (std::size_t list_index = 0; list_index < list_count; ++list_index) {
+        const Shader_variant_resolution resolution = select_shadow_list(parameters, list_index);
+        if (resolution.stages != nullptr) {
+            const Draw_list_key& key = get_published_draw_lists(parameters.frame_index)[list_index].key;
+            add_pipeline_request(parameters.base_render_pipeline, get_shadow_pipeline_arguments(parameters, key, resolution.stages->shader_stages));
+        }
+    }
+    create_requested_pipelines(parameters.base_render_pipeline);
+}
+
+void Draw_list_scene::create_requested_pipelines(erhe::graphics::Base_render_pipeline& base)
+{
+    const std::size_t count = m_pipeline_requests.size();
+    tf::Executor* const executor = ((count > 1) && m_pipeline_executor) ? m_pipeline_executor() : nullptr;
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    const auto create = [this, &base](const std::size_t index) -> void {
+        static_cast<void>(base.get_pipeline_for(m_pipeline_requests[index]));
+    };
+    if (executor != nullptr) {
+        erhe::task::for_each_index(*executor, count, create);
+    } else {
+        for (std::size_t index = 0; index < count; ++index) {
+            create(index);
+        }
+    }
+    log_draw_list->info(
+        "'{}': {} render pipeline(s) of a draw created {} in {:.1f} ms",
+        base.data.debug_label.data(),
+        count,
+        (executor != nullptr) ? "together" : "in turn",
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()
+    );
+    m_pipeline_requests.clear();
 }
 
 auto Draw_list_scene::supports_pvs_faces() const -> bool

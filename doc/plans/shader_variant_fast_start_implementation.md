@@ -76,24 +76,24 @@ feed. Orchestrator's ruling (2026-12-27, for user review): not scheduled;
 the id-buffer and tint comparisons cover the alpha-test and screen-door
 discards on both paths.
 
-20b. **Parallel first-draw render pipelines.** The walk's build pass, at
-    init and at scene open, on both paths, also creates in parallel the
-    render pipelines the first draw will look up, with their exact states
-    (the earlier guessed warmup made 18 unused pipelines; D12,
-    `create_pipeline_like()`). Expected: about -0.3 s default cold, -0.8
-    to -1.0 s Bistro cold, and Bistro's 1.0 - 1.2 s first-draw frame
-    gone. Verify: the bench table; render pipelines at first draw near 0;
-    `shader_variant_verify.py --only-images --only-switch`. Step 15b
-    found the first-draw pipelines slowed by the compile burst just
-    before them, and the default scene's warm pipeline cache loads at
-    26 ms against 12 ms since step 14b (requirements "Drift
-    attribution"); both are in scope here. Model: opus.
 20c. **Compute programs the first frame does not use build in the
     background.** DDGI, radiance cascades, ray trace, lightmap baker: built
     on the background executor, their users waiting for them at first use
     (no per-frame poll). Expected up to -0.4 to -0.5 s cold on both
     scenes. Verify: the bench table; each feature's verify group once.
     Model: opus.
+20d. **One pipeline batch per frame.** Step 20b creates a draw's missing
+    render pipelines together at its first miss; Bistro still runs 7
+    batches in sequence (about 0.6 s) plus 4 fixed-state pipelines
+    created one at a time (occlusion test, sky, grid, overlay copy;
+    about 75 ms). The composition passes and the shadow node hand their
+    draw parameters over before the frame draws, through code shared with
+    `Composition_pass::render` and `Draw_list_renderer::render`, so one
+    batch per frame takes about the longest single pipeline (expected
+    about -0.4 s Bistro cold); the fixed-state pipelines join the batch.
+    Also root-cause the default scene's warm pipeline-cache load (26 ms
+    against 12 ms before step 14b). Verify as step 20b (design D12.6,
+    requirements "Parallel first-draw pipelines"). Model: opus.
 19. **Concurrency, switch limit and the default path (measures M3).**
     The sweep of D21.5; sets `shader_variant_build_count`,
     `shader_variant_switch_limit`, keeps or removes the pace rule, and
@@ -163,7 +163,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
   step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 3b, 8,
-  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 20b, 20c), 26. A sonnet step whose coder reports a design
+  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 20b, 20c, 20d), 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources
   itself.

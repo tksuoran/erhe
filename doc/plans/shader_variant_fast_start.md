@@ -880,3 +880,53 @@ Rounds C and D, with the fix (D also with the experiment below):
   in parallel, takes this term.
 - Warm Bistro keeps 0.03 - 0.05 s: the walk's collect pass, serial on the
   main thread, and its build (4 - 6 ms).
+
+### Parallel first-draw pipelines (implementation step 20b)
+
+The setup and command lines of step 3, editors of the step 15b commit
+(ebb68e937, "before") and of step 20b ("after"), each run with its own
+`res/`, `config/` and bench script, interleaved as in step 15b: one run
+per scene, path, case and editor in turn, five rounds, the editor order
+alternating per round. A draw-list draw creates the pipelines it misses
+together on the foreground executor (`doc/erhe/draw_list_renderer.md`
+"First-draw pipelines"); the need walk creates none (design D12.6). A
+cell is the median with the range; the first-draw render phase is the
+longest render phase up to the drain (median), the render pipeline time is
+summed over threads.
+
+| scene | case | path | start s before | start s after | first-draw render ms before / after | render pipelines ms (count) before / after |
+|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 2.29 (2.26-2.37) | 2.22 (2.20-2.34) | 336 / 248 | 417 / 424 (25) |
+| default | cold | generic_then_specialized | 2.04 (1.99-2.08) | 1.95 (1.93-1.98) | 333 / 250 | 431 / 448 (26) |
+| default | warm | specialized_only | 0.98 (0.97-0.99) | 0.98 (0.95-0.99) | 36 / 37 | 26 / 28 (25) |
+| default | warm | generic_then_specialized | 0.96 (0.95-0.99) | 0.97 (0.95-0.97) | 36 / 37 | 31 / 33 (30) |
+| Bistro | cold | specialized_only | 4.37 (4.19-4.59) | 4.12 (3.94-4.28) | 1106 / 835 | 1189 / 1398 (29) |
+| Bistro | cold | generic_then_specialized | 4.50 (4.32-4.70) | 4.15 (4.09-4.17) | 1180 / 833 | 1263 / 1399 (29) |
+| Bistro | warm | specialized_only | 2.54 (2.50-2.55) | 2.52 (2.48-2.54) | 81 / 69 | 53 / 56 (29) |
+| Bistro | warm | generic_then_specialized | 2.52 (2.50-2.54) | 2.53 (2.50-2.56) | 76 / 68 | 54 / 56 (29) |
+
+- Bistro cold starts 0.25 - 0.35 s sooner and its first-draw render phase
+  drops from 1.1 - 1.2 s to 0.83 s; the default scene cold starts 0.07 -
+  0.09 s sooner, its first-draw render phase 336 to 248 ms. Warm starts do
+  not change. The drains do not change.
+- The pipelines are the draws' own: the same counts before and after, and
+  each batch holds only variants its draw then binds. The summed pipeline
+  time rises by 0.1 - 0.2 s (parallel creations share the cores), the wall
+  time falls.
+- Bistro's first draw makes seven batches, serial one after another: four
+  shadow draws (1, 2, 1 and 2 pipelines, 15 - 28 ms each) and three color
+  draws of the `Polygon Fill` base pipeline (3, 1 and 1 pipelines, 160 -
+  190 ms each); its occlusion test, sky, grid and overlay copy pipelines
+  (about 75 ms) and the default scene's post processing pipelines are made
+  one at a time by their renderers. The default scene's first draw makes
+  two batches (1 shadow, 2 color). One batch over every draw of the frame
+  would take about the longest pipeline, 0.2 s in Bistro against 0.6 s
+  now; it needs the passes to give their draw parameters before the frame
+  draws.
+- The default scene's warm start reads its 25 pipelines from the pipeline
+  cache in 26 - 28 ms as in step 15b: the two color pipelines of its draw
+  batch are a small part of it.
+- R19: on the default scene the longest main loop tick between the start
+  and the drain is 1.3 - 1.5 ms on `specialized_only` and 2.0 - 3.0 ms on
+  `generic_then_specialized`, the same as before; Bistro has no frame
+  between its start and its drain.

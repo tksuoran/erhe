@@ -1321,7 +1321,8 @@ draws a key with a state its class does not predict (a translucent key
 through a base without a blend state of its own, unblended) gets that
 pipeline at the first draw after the switch. A state first used after
 an entry was built creates its pipeline at the first draw, as under
-`specialized_only`. A destroyed `Base_render_pipeline` removes its uses,
+`specialized_only`; a draw-list draw creates the pipelines it misses
+together (`doc/erhe/draw_list_renderer.md` "First-draw pipelines"). A destroyed `Base_render_pipeline` removes its uses,
 after a pipeline creation on it in progress has finished; it does not wait
 for a shader compile. The create
 info's state pointers (color blend, vertex input, vertex format) refer to

@@ -43,6 +43,7 @@ namespace erhe::graphics {
     class Render_command_encoder;
     class Render_pass;
     class Render_pipeline;
+    class Shader_stages;
 }
 
 namespace erhe::scene {
@@ -61,6 +62,9 @@ class Mesh_memory;
 class Primitive_buffer;
 class Pvs_gpu_database;
 class Shader_variant_cache;
+
+// Called at a draw's first missing render pipeline; a null result creates them on the drawing thread.
+using Pipeline_build_executor = std::function<tf::Executor*()>;
 
 // Everything draw_color() needs beyond what the lists carry (R6/R7/R8/R8a).
 // Not the material set: that is this scene's own (R8a as amended), reached
@@ -484,6 +488,9 @@ public:
     // reads run on, one task at a time (doc/plans/pvs.md "Residency and
     // streaming"); empty or a null result: the reads run inline.
     Pvs_page_read_executor     pvs_read_executor  {};
+    // Returns the executor a draw's missing render pipelines are created on together
+    // (doc/erhe/draw_list_renderer.md "First-draw pipelines"); empty or null: on the drawing thread.
+    Pipeline_build_executor    pipeline_executor  {};
 };
 
 // One (entry, view) whose GPU classification bit differs from the CPU bit
@@ -1441,6 +1448,16 @@ private:
     void resolve_color_list   (Draw_list_resolutions& resolutions, const Draw_list& draw_list); // all enumerated view configs
     auto resolve_color_stages (Draw_list_resolutions& resolutions, const Draw_list& draw_list, uint16_t multiview_count, Overdraw_count overdraw, Shader_debug shader_debug, Color_sub_variant sub_variant) -> Shader_variant_resolution;
     auto resolve_shadow_stages(Draw_list_resolutions& resolutions, const Draw_list& draw_list, Shadow_sub_variant sub_variant) -> Shader_variant_resolution;
+    // The list a color / shadow draw draws at list_index, resolved; null stages: not drawn.
+    auto select_color_list (const Draw_color_parameters& parameters, erhe::primitive::Blending_class blending, std::size_t list_index) -> Shader_variant_resolution;
+    auto select_shadow_list(const Draw_shadow_parameters& parameters, std::size_t list_index) -> Shader_variant_resolution;
+    [[nodiscard]] auto get_color_pipeline_arguments (const Draw_color_parameters&  parameters, const Draw_list_key& key, const erhe::graphics::Shader_stages& stages) const -> erhe::graphics::Render_pipeline_variant_arguments;
+    [[nodiscard]] auto get_shadow_pipeline_arguments(const Draw_shadow_parameters& parameters, const Draw_list_key& key, const erhe::graphics::Shader_stages& stages) const -> erhe::graphics::Render_pipeline_variant_arguments;
+    // At a draw's first missing pipeline: every pipeline the draw misses, created together.
+    void create_color_pipelines (const Draw_color_parameters&  parameters);
+    void create_shadow_pipelines(const Draw_shadow_parameters& parameters);
+    void add_pipeline_request   (erhe::graphics::Base_render_pipeline& base, const erhe::graphics::Render_pipeline_variant_arguments& arguments);
+    void create_requested_pipelines(erhe::graphics::Base_render_pipeline& base);
     auto resolve_pvs_stages   (Draw_list_resolutions& resolutions, const Draw_list& draw_list, Pvs_sub_variant sub_variant) -> Shader_variant_resolution;
     // A draw of a stand-in stamps its entry (doc/erhe/shader_variants.md "Build queue").
     void note_drawn           (const Shader_variant_resolution& resolution, uint64_t frame_index);
@@ -2228,6 +2245,9 @@ private:
     std::unique_ptr<Pvs_residency>                                   m_pvs_residency;
     uint64_t                                                         m_pvs_residency_generation{0};
     Pvs_page_read_executor                                           m_pvs_read_executor;
+    Pipeline_build_executor                                          m_pipeline_executor;
+    // create_color_pipelines() / create_shadow_pipelines() scratch (render thread).
+    std::vector<erhe::graphics::Render_pipeline_variant_arguments>   m_pipeline_requests;
     std::unique_ptr<Pvs_page_streamer>                               m_pvs_page_streamer;
     uint32_t                                                         m_pvs_read_page{Pvs_residency::no_page};
     Pvs_page_read                                                    m_pvs_read{};

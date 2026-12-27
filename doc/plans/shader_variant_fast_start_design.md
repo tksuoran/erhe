@@ -362,6 +362,15 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   `specialized_only`; entries built later include it.
 - D12.5 Generic shaders' own pipelines are created at their first draw,
   or during init when M4 says so (D16.3).
+- D12.6 A draw-list draw creates its missing pipelines together (step
+  20b): at its first miss it collects, with the selection and argument
+  functions its draw loop uses, every variant the draw misses and creates
+  them in parallel on the foreground executor
+  (`doc/erhe/draw_list_renderer.md` "First-draw pipelines"). The need walk
+  creates none: at the init walk and at a scene walk no draw has named its
+  base pipeline, render pass format, multiview count or debug mode yet, and
+  the walk would restate them (the guessed warmup of step 14b made 18
+  unused pipelines).
 
 ## D13 Failure (R11, R27)
 

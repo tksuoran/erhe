@@ -75,6 +75,13 @@ enum class Front_face_flip : unsigned int
     enabled
 };
 
+// face_culling disabled drops face culling from a variant only (glTF material.doubleSided).
+enum class Face_culling : unsigned int
+{
+    base = 0,
+    disabled
+};
+
 class Render_pipeline_create_info
 {
 public:
@@ -137,6 +144,26 @@ private:
     std::unique_ptr<Render_pipeline_impl> m_impl;
 };
 
+// The arguments of a variant lookup by render pass (Base_render_pipeline::get_pipeline_for()).
+class Render_pipeline_variant_arguments
+{
+public:
+    const Render_pass_descriptor*          render_pass_desc       {nullptr};
+    // Used when the base pipeline has no color_blend of its own.
+    const Color_blend_state*               color_blend            {nullptr};
+    const Shader_stages*                   shader_stages          {nullptr};
+    const Vertex_input_state*              vertex_input           {nullptr};
+    const erhe::dataformat::Vertex_format* vertex_format          {nullptr};
+    Front_face_flip                        front_face_flip        {Front_face_flip::disabled};
+    Face_culling                           face_culling           {Face_culling::base};
+    // enabled: the variant can draw prepared indirect count draws whatever the base declares.
+    Indirect_count_draw_support            indirect_count_draws   {Indirect_count_draw_support::disabled};
+    // Replaces the base pipeline's color_blend_attachments when given.
+    const Color_blend_attachments*         color_blend_attachments{nullptr};
+
+    [[nodiscard]] auto operator==(const Render_pipeline_variant_arguments& other) const -> bool = default;
+};
+
 class Base_render_pipeline;
 
 // Registered with Device::add_render_pipeline_observer(). Creation-time calls
@@ -194,6 +221,12 @@ public:
         const Color_blend_attachments*         color_blend_attachments = nullptr
     ) -> Render_pipeline*;
 
+    // Creates the variant when missing. Any thread.
+    [[nodiscard]] auto get_pipeline_for(const Render_pipeline_variant_arguments& arguments) -> Render_pipeline*;
+
+    // Null when the variant does not exist; creates nothing. Any thread.
+    [[nodiscard]] auto find_pipeline_for(const Render_pipeline_variant_arguments& arguments) const -> Render_pipeline*;
+
     // Null when the variant does not exist; creates nothing. Any thread.
     [[nodiscard]] auto find_pipeline_for(
         const Render_pass_format&              format,
@@ -229,6 +262,7 @@ public:
 private:
     void notify_destroyed() noexcept;
 
+    [[nodiscard]] auto hash_variant_arguments(const Render_pipeline_variant_arguments& arguments, Render_pipeline_create_info* create_info) const -> uint64_t;
     [[nodiscard]] auto find_variant   (uint64_t hash) const -> Render_pipeline*;
     [[nodiscard]] auto create_variant (uint64_t hash, const Render_pipeline_create_info& create_info) -> Render_pipeline*;
     [[nodiscard]] auto hash_format_key(

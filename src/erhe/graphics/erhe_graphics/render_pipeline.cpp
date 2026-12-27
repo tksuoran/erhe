@@ -332,53 +332,89 @@ auto Base_render_pipeline::get_pipeline_for(
     const Color_blend_attachments* const   color_blend_attachments
 ) -> Render_pipeline*
 {
-    if (m_device == nullptr) {
-        return nullptr;
-    }
+    return get_pipeline_for(
+        Render_pipeline_variant_arguments{
+            .render_pass_desc        = &render_pass_desc,
+            .color_blend             = color_blend,
+            .shader_stages           = shader_stages,
+            .vertex_input            = vertex_input,
+            .vertex_format           = vertex_format,
+            .front_face_flip         = front_face_flip ? Front_face_flip::enabled : Front_face_flip::disabled,
+            .face_culling            = disable_face_culling ? Face_culling::disabled : Face_culling::base,
+            .indirect_count_draws    = indirect_count_draws,
+            .color_blend_attachments = color_blend_attachments
+        }
+    );
+}
 
-    const Color_blend_state* const effective_color_blend = (data.color_blend != nullptr) ? data.color_blend : color_blend;
-    const Color_blend_attachments& effective_attachments = (color_blend_attachments != nullptr) ? *color_blend_attachments : data.color_blend_attachments;
+auto Base_render_pipeline::hash_variant_arguments(
+    const Render_pipeline_variant_arguments& arguments,
+    Render_pipeline_create_info* const       create_info
+) const -> uint64_t
+{
+    ERHE_VERIFY(arguments.render_pass_desc != nullptr);
+    const Color_blend_state* const effective_color_blend = (data.color_blend != nullptr) ? data.color_blend : arguments.color_blend;
+    const Color_blend_attachments& effective_attachments = (arguments.color_blend_attachments != nullptr) ? *arguments.color_blend_attachments : data.color_blend_attachments;
     Rasterization_state rasterization = data.rasterization;
-    if (front_face_flip) {
+    if (arguments.front_face_flip == Front_face_flip::enabled) {
         rasterization = rasterization.with_winding_flip();
     }
-    if (disable_face_culling) {
+    if (arguments.face_culling == Face_culling::disabled) {
         rasterization = rasterization.with_face_culling_disabled();
     }
-    const Indirect_count_draw_support effective_indirect = (indirect_count_draws == Indirect_count_draw_support::enabled)
+    const Indirect_count_draw_support effective_indirect = (arguments.indirect_count_draws == Indirect_count_draw_support::enabled)
         ? Indirect_count_draw_support::enabled
         : data.indirect_count_draws;
-    const Render_pass_format format = make_render_pass_format(render_pass_desc);
+    const Render_pass_format format = make_render_pass_format(*arguments.render_pass_desc);
 
-    const uint64_t hash = hash_pipeline_key(
+    if (create_info != nullptr) {
+        *create_info = Render_pipeline_create_info{
+            .base          = data,
+            .shader_stages = arguments.shader_stages,
+            .vertex_input  = arguments.vertex_input,
+            .vertex_format = arguments.vertex_format
+        };
+        create_info->base.color_blend             = effective_color_blend;
+        create_info->base.color_blend_attachments = effective_attachments;
+        create_info->base.rasterization           = rasterization;
+        create_info->base.indirect_count_draws    = effective_indirect;
+        create_info->set_format(format);
+    }
+    return hash_pipeline_key(
         Pipeline_key{
             .base                    = data,
             .rasterization           = rasterization,
             .color_blend             = effective_color_blend,
             .color_blend_attachments = effective_attachments,
             .indirect_count_draws    = effective_indirect,
-            .shader_stages           = shader_stages,
-            .vertex_input            = vertex_input,
-            .vertex_format           = vertex_format,
+            .shader_stages           = arguments.shader_stages,
+            .vertex_input            = arguments.vertex_input,
+            .vertex_format           = arguments.vertex_format,
             .format                  = format
         }
     );
+}
+
+auto Base_render_pipeline::find_pipeline_for(const Render_pipeline_variant_arguments& arguments) const -> Render_pipeline*
+{
+    if (m_device == nullptr) {
+        return nullptr;
+    }
+    return find_variant(hash_variant_arguments(arguments, nullptr));
+}
+
+auto Base_render_pipeline::get_pipeline_for(const Render_pipeline_variant_arguments& arguments) -> Render_pipeline*
+{
+    if (m_device == nullptr) {
+        return nullptr;
+    }
+    const uint64_t hash = hash_variant_arguments(arguments, nullptr);
     Render_pipeline* const existing = find_variant(hash);
     if (existing != nullptr) {
         return existing;
     }
-
-    Render_pipeline_create_info ci{
-        .base          = data,
-        .shader_stages = shader_stages,
-        .vertex_input  = vertex_input,
-        .vertex_format = vertex_format
-    };
-    ci.base.color_blend             = effective_color_blend;
-    ci.base.color_blend_attachments = effective_attachments;
-    ci.base.rasterization           = rasterization;
-    ci.base.indirect_count_draws    = effective_indirect;
-    ci.set_format(format);
+    Render_pipeline_create_info ci{};
+    static_cast<void>(hash_variant_arguments(arguments, &ci));
     return create_variant(hash, ci);
 }
 
