@@ -38,6 +38,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <set>
@@ -599,9 +600,12 @@ TEST_F(Mcp_test, Frame_ticks_report_main_and_render_terms)
 TEST_F(Mcp_test, get_async_status_reports_background_work)
 {
     Mcp_client& client = Mcp_env::get().client();
-    // Not shader_session_programs: on a cold SPIR-V cache its statistics take minutes in a Debug build.
-    const std::array<const char*, 6> settling_owners{
+    // shader_session_programs (ERHE_SPIRV only): its statistics wait for a consumer (the Shader Variants window shown).
+    const std::initializer_list<const char*> settling_owners{
         "brush_geometry", "scene_payload_release", "asset_browser", "kit_thumbnails", "texture_file_loader", "pvs_page_streamer"
+#if defined(ERHE_SPIRV)
+        , "shader_session_programs"
+#endif
     };
     const auto is_busy = [](const json& counts) -> bool {
         return

@@ -56,8 +56,11 @@ public:
 
     // Implements Imgui_window
     void imgui() override;
+    void hidden() override;
 
 private:
+    void begin_stats_consumer();
+    void end_stats_consumer();
     enum class Bad_rule : unsigned int { none, below_100, above_0, has_error };
     enum class Panes    : unsigned int { both, table, details };
     // The offline compiler a column reports; none for the SPIR-V and fragment columns.
@@ -211,6 +214,7 @@ private:
     std::mutex m_reload_mutex;
     bool       m_reload_requested{true};
     bool       m_showing_session{false}; // under m_reload_mutex: reload() sets it from is_session()
+    bool       m_stats_consumer{false};  // main thread: shown with the session list, so it wants the module stats
 
     std::filesystem::path     m_directory;
     std::string               m_directory_input;

@@ -9,6 +9,7 @@
 #include "erhe_hash/hash.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_task/task.hpp"
+#include "erhe_verify/verify.hpp"
 
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
@@ -79,6 +80,42 @@ void Shader_session_programs::queue_analysis_locked(Shader_session_program& prog
     }
     program.analysis_queued = true;
     m_analysis_jobs.push_back(program.key);
+}
+
+void Shader_session_programs::queue_stats_locked(const Shader_session_program& program)
+{
+    if ((m_stats_consumers == 0) || m_stopping) {
+        return;
+    }
+    const bool stats_missing = std::any_of(
+        program.stages.begin(), program.stages.end(),
+        [](const Shader_session_stage& stage) { return !stage.stats_known && !stage.cache_key.empty(); }
+    );
+    if (stats_missing && (std::find(m_stats_jobs.begin(), m_stats_jobs.end(), program.key) == m_stats_jobs.end())) {
+        m_stats_jobs.push_back(program.key);
+    }
+}
+
+void Shader_session_programs::add_stats_consumer()
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    ++m_stats_consumers;
+    if (m_stats_consumers == 1) {
+        for (const Shader_session_program& program : m_programs) {
+            queue_stats_locked(program);
+        }
+        post_kick_locked();
+    }
+}
+
+void Shader_session_programs::remove_stats_consumer()
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    ERHE_VERIFY(m_stats_consumers > 0);
+    --m_stats_consumers;
+    if (m_stats_consumers == 0) {
+        m_stats_jobs.clear(); // running jobs finish; their stats are kept
+    }
 }
 
 void Shader_session_programs::request_analysis(const std::string& key)
@@ -381,7 +418,6 @@ void Shader_session_programs::on_program(
     }
     program.key = nlohmann::json::array({create_info.name, std::move(key_defines)}).dump();
     program.id  = fmt::format("{:016x}", erhe::hash::hash(program.key.data(), program.key.size()));
-    bool stats_missing = false;
     for (const erhe::graphics::Shader_program_module& module : modules) {
         Shader_session_stage stage{
             .type                     = module.type,
@@ -394,7 +430,7 @@ void Shader_session_programs::on_program(
             .optimized_bytes          = 0,
             .optimized_instructions   = 0
         };
-        // Stats computed in an earlier session (with this SPIRV-Tools) are read; the others are queued.
+        // Stats computed in an earlier session (with this SPIRV-Tools) are read; the others wait for a consumer.
         if (!stage.cache_key.empty()) {
             const std::optional<erhe::graphics::Spirv_cache_module_stats> stats = m_device.get_spirv_cache().get_module_stats(stage.cache_key);
             if (stats.has_value() && (stats->spirv_tools_version == m_spirv_tools_version)) {
@@ -403,18 +439,14 @@ void Shader_session_programs::on_program(
                 stage.unoptimized_instructions = stats->unoptimized_instructions;
                 stage.optimized_bytes          = stats->optimized_bytes;
                 stage.optimized_instructions   = stats->optimized_instructions;
-            } else {
-                stats_missing = true;
             }
         }
         program.stages.push_back(std::move(stage));
     }
-    const std::string program_key = program.key;
-
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
         // A program built again (same key) replaces its entry and keeps its index.
-        bool replaced = false;
+        Shader_session_program* entry = nullptr;
         for (Shader_session_program& existing : m_programs) {
             if (existing.key == program.key) {
                 // Same key, same modules: the analysis stays.
@@ -422,18 +454,16 @@ void Shader_session_programs::on_program(
                 program.analysis        = std::move(existing.analysis);
                 program.analysis_queued = existing.analysis_queued;
                 existing                = std::move(program);
-                replaced      = true;
+                entry                   = &existing;
                 break;
             }
         }
-        if (!replaced) {
+        if (entry == nullptr) {
             program.index = m_programs.size();
-            m_programs.push_back(std::move(program));
+            entry = &m_programs.emplace_back(std::move(program));
         }
-        if (stats_missing && !m_stopping && (std::find(m_stats_jobs.begin(), m_stats_jobs.end(), program_key) == m_stats_jobs.end())) {
-            m_stats_jobs.push_back(program_key);
-            post_kick_locked();
-        }
+        queue_stats_locked(*entry);
+        post_kick_locked();
     }
     // Listeners and the change callback take their own locks and never call
     // back into this class; removing one waits for a call in progress.

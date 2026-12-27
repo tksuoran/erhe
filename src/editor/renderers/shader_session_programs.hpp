@@ -85,6 +85,11 @@ public:
 
     void copy_programs(std::vector<Shader_session_program>& out) const;
 
+    // Any thread: module stats missing from the SPIR-V cache are computed
+    // only while at least one consumer (the Shader Variants window shown) wants them.
+    void add_stats_consumer   ();
+    void remove_stats_consumer();
+
     // Any thread: the compilers the full analysis runs (the background
     // analysis selected them); queued analysis starts with them.
     void set_offline_compiler_tools(const Offline_compiler_tools& tools);
@@ -94,8 +99,8 @@ public:
     void request_analysis_all();
     [[nodiscard]] auto get_analysis_status() const -> Shader_session_analysis_status;
 
-    // Main thread, once: module stats missing from the SPIR-V cache are
-    // computed in at most max_jobs background tasks from then on.
+    // Main thread, once: queued stats and analysis jobs run in at most
+    // max_jobs background tasks from then on.
     void start(Scene_commit_queue& main_thread_queue, tf::Executor& executor, std::size_t max_jobs);
     // Main thread, before the executor is drained: drops the queued jobs and
     // waits for the running ones.
@@ -110,6 +115,7 @@ private:
     void run_analysis_job(const std::string& key, const Offline_compiler_tools& tools);
     void finish_analysis_job(const std::string& key, nlohmann::ordered_json&& analysis);
     void queue_analysis_locked(Shader_session_program& program);
+    void queue_stats_locked   (const Shader_session_program& program);
     void notify_change();
     void on_program(const erhe::graphics::Shader_stages_create_info& create_info, std::span<const erhe::graphics::Shader_program_module> modules);
 
@@ -132,6 +138,7 @@ private:
     Scene_commit_queue*                                  m_main_thread_queue{nullptr};
     tf::Executor*                                        m_executor{nullptr};
     std::size_t                                          m_max_jobs{1};
+    std::size_t                                          m_stats_consumers{0};
     std::vector<std::string>                             m_stats_jobs;
     std::deque<std::string>                              m_analysis_jobs;
     std::optional<Offline_compiler_tools>                m_tools;

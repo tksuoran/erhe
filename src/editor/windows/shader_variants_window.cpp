@@ -470,6 +470,28 @@ Shader_variants_window::~Shader_variants_window() noexcept
     if (m_session_programs != nullptr) {
         m_session_programs->set_change_callback({});
     }
+    end_stats_consumer();
+}
+
+void Shader_variants_window::begin_stats_consumer()
+{
+    if (!m_stats_consumer && (m_session_programs != nullptr)) {
+        m_stats_consumer = true;
+        m_session_programs->add_stats_consumer();
+    }
+}
+
+void Shader_variants_window::end_stats_consumer()
+{
+    if (m_stats_consumer) {
+        m_stats_consumer = false;
+        m_session_programs->remove_stats_consumer();
+    }
+}
+
+void Shader_variants_window::hidden()
+{
+    end_stats_consumer();
 }
 
 void Shader_variants_window::request_reload()
@@ -2200,6 +2222,11 @@ void Shader_variants_window::imgui()
     }
     if (reload_now) {
         reload();
+    }
+    if (is_session()) {
+        begin_stats_consumer();
+    } else {
+        end_stats_consumer();
     }
 
     bar_imgui();

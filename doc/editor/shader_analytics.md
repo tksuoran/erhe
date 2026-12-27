@@ -72,7 +72,12 @@ valid for the SPIRV-Tools version that computed them): read when the
 program is reported, else computed from the record in background tasks
 (at most `shader_analytics.max_jobs`, spawned onto the background executor
 from the main thread's commit queue after `start()`) and stored, so a later
-session reads them at once. The list reports itself as the background work
+session reads them at once. They are computed only while a consumer wants
+them: `add_stats_consumer()` queues every program whose stats are missing,
+a program reported then is queued as it arrives, and the last
+`remove_stats_consumer()` drops the queued jobs. The Shader Variants window
+is the consumer while it is shown with the session list, so no statistics
+job runs at startup or while nobody looks. The list reports itself as the background work
 owner `shader_session_programs` (`doc/editor/editor.md` "Worker executors"):
 queued statistics jobs, and queued analysis jobs once the compilers are
 selected, as `queued`; tasks in flight as `running`.
@@ -92,7 +97,7 @@ for the module the cache does not hold, and keeps what it read by program
 id. The list reloads when a program builds while it is shown.
 
 The full analysis of a session program runs in the same background tasks
-(statistics jobs first) once the background analysis has selected its
+(queued statistics jobs first) once the background analysis has selected its
 compilers (`Shader_analytics_service` passes its `Offline_compiler_tools`
 to `set_offline_compiler_tools()`): selecting a program queues it first,
 "Analyze all" queues every program not analyzed yet. A job takes every
