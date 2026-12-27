@@ -272,6 +272,7 @@ public:
 
     // Until end_collect(), a resolution on the calling thread that would build records its key and returns null
     // (doc/editor/prewarm.md); on a generic path each generic key is recorded once, unless mode says otherwise.
+    // Other threads may collect at the same time, each into its own requests.
     void begin_collect(Shader_variant_collect_mode mode = Shader_variant_collect_mode::generic_keys);
     // As begin_collect(); false, collecting nothing, while another thread collects.
     [[nodiscard]] auto try_begin_collect(Shader_variant_collect_mode mode) -> bool;
@@ -500,10 +501,18 @@ private:
     std::size_t                                           m_drain_built {0};
     std::size_t                                           m_drain_failed{0};
 
-    std::thread::id                                       m_collect_thread{}; // default id: not collecting
-    Shader_variant_collect_mode                           m_collect_mode{Shader_variant_collect_mode::generic_keys};
-    std::vector<Shader_variant_request>                   m_collected;
-    std::unordered_set<Shader_key, Shader_key_hash>       m_collected_keys;
+    // The collect of one thread; a slot with the default thread id is free and keeps its capacity.
+    class Collect
+    {
+    public:
+        std::thread::id                                 thread{};
+        Shader_variant_collect_mode                     mode{Shader_variant_collect_mode::generic_keys};
+        std::vector<Shader_variant_request>             requests;
+        std::unordered_set<Shader_key, Shader_key_hash> keys;
+    };
+    [[nodiscard]] auto find_collect_locked(std::thread::id thread) -> Collect*;
+    void start_collect_locked(Shader_variant_collect_mode mode);
+    std::vector<Collect>                                  m_collects;
 
     Overdraw_weight_provider                                  m_overdraw_weight_provider;
     uint64_t                                                  m_overdraw_weight_serial{0};

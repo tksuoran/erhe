@@ -1719,6 +1719,29 @@ TEST_F(Shader_variant_paths, collect_leaves_other_threads_alone)
     EXPECT_EQ(m_cache->get_counts().published, 1u);
 }
 
+// Two threads collect at once, each into its own requests; a frame batch's try_begin_collect() declines meanwhile.
+TEST_F(Shader_variant_paths, collects_of_two_threads_are_separate)
+{
+    m_cache->set_path(Shader_variant_path::specialized_only);
+    m_cache->frame_boundary(0);
+    m_cache->begin_collect();
+    std::vector<Shader_variant_request> other_requests;
+    bool                                other_try{true};
+    std::thread other_thread{
+        [this, &other_requests, &other_try]() {
+            other_try = m_cache->try_begin_collect(Shader_variant_collect_mode::specialized_keys);
+            m_cache->begin_collect();
+            EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+            other_requests = m_cache->end_collect();
+        }
+    };
+    other_thread.join();
+    EXPECT_FALSE(other_try);
+    EXPECT_EQ(other_requests.size(), 1u);
+    EXPECT_TRUE(m_cache->end_collect().empty());
+    EXPECT_EQ(m_cache->get_counts().published, 0u) << "a collect builds nothing";
+}
+
 // The init walk's collect requests a generic key of one specialized key generic, as any other, on both generic paths.
 TEST_F(Shader_variant_paths, generic_key_of_one_key_stays_generic)
 {

@@ -1321,7 +1321,10 @@ The entry points, each callable from any thread:
   passes"). While collecting, a resolution on the collecting thread that
   would build records a `Shader_variant_request` and returns null: of kind
   `generic` (one per generic key, the full key kept) where the key would
-  resolve on a generic path, of kind `specialized` otherwise.
+  resolve on a generic path, of kind `specialized` otherwise. Several
+  threads may collect at once, each into its own requests (the main
+  thread's library collect beside a scene walk or the render thread's
+  frame batch); `try_begin_collect()` declines while another thread collects.
   `build_request()` builds a request's generic shader, without an entry for
   its key, or resolves a specialized request as `get()` does.
 - `reset_walk_needs()`: ends the currency of the need walk's tags.

@@ -127,42 +127,61 @@ void Shader_variant_cache::set_overdraw_weight_provider(Overdraw_weight_provider
     ++m_overdraw_weight_serial;
 }
 
+auto Shader_variant_cache::find_collect_locked(const std::thread::id thread) -> Collect*
+{
+    for (Collect& collect : m_collects) {
+        if (collect.thread == thread) {
+            return &collect;
+        }
+    }
+    return nullptr;
+}
+
+void Shader_variant_cache::start_collect_locked(const Shader_variant_collect_mode mode)
+{
+    ERHE_VERIFY(find_collect_locked(std::this_thread::get_id()) == nullptr);
+    Collect* collect = find_collect_locked(std::thread::id{});
+    if (collect == nullptr) {
+        collect = &m_collects.emplace_back();
+    }
+    collect->thread = std::this_thread::get_id();
+    collect->mode   = mode;
+    collect->requests.clear();
+    collect->keys.clear();
+}
+
 void Shader_variant_cache::begin_collect(const Shader_variant_collect_mode mode)
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
-    ERHE_VERIFY(m_collect_thread == std::thread::id{});
-    m_collect_thread = std::this_thread::get_id();
-    m_collect_mode   = mode;
-    m_collected.clear();
-    m_collected_keys.clear();
+    start_collect_locked(mode);
 }
 
 auto Shader_variant_cache::try_begin_collect(const Shader_variant_collect_mode mode) -> bool
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
-    if (m_collect_thread != std::thread::id{}) {
+    const bool other_collects = std::any_of(m_collects.begin(), m_collects.end(), [](const Collect& collect) -> bool { return collect.thread != std::thread::id{}; });
+    if (other_collects) {
         return false;
     }
-    m_collect_thread = std::this_thread::get_id();
-    m_collect_mode   = mode;
-    m_collected.clear();
-    m_collected_keys.clear();
+    start_collect_locked(mode);
     return true;
 }
 
 auto Shader_variant_cache::is_collecting() const -> bool
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
-    return m_collect_thread == std::this_thread::get_id();
+    const std::thread::id thread = std::this_thread::get_id();
+    return std::any_of(m_collects.begin(), m_collects.end(), [thread](const Collect& collect) -> bool { return collect.thread == thread; });
 }
 
 auto Shader_variant_cache::end_collect() -> std::vector<Shader_variant_request>
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
-    ERHE_VERIFY(m_collect_thread == std::this_thread::get_id());
-    m_collect_thread = std::thread::id{};
-    m_collected_keys.clear();
-    return std::move(m_collected);
+    Collect* const collect = find_collect_locked(std::this_thread::get_id());
+    ERHE_VERIFY(collect != nullptr);
+    collect->thread = std::thread::id{};
+    collect->keys.clear();
+    return std::move(collect->requests);
 }
 
 void Shader_variant_cache::build_request(const Shader_variant_request& request)
@@ -318,17 +337,18 @@ auto Shader_variant_cache::resolve(
         }
         // A key whose generic shader an earlier walk built needs no build: resolved below, as outside a collect.
         const Shader_key collect_key = generic ? make_generic_key(key, vertex_format) : key;
-        if ((m_collect_thread == std::this_thread::get_id()) && !(generic && m_generics.contains(collect_key))) {
-            if ((m_collect_mode == Shader_variant_collect_mode::specialized_keys) && (m_path == Shader_variant_path::generic_then_specialized)) {
-                if (m_collected_keys.insert(key).second) {
-                    m_collected.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format, .kind = Shader_variant_request_kind::specialized});
+        Collect* const collect = find_collect_locked(std::this_thread::get_id());
+        if ((collect != nullptr) && !(generic && m_generics.contains(collect_key))) {
+            if ((collect->mode == Shader_variant_collect_mode::specialized_keys) && (m_path == Shader_variant_path::generic_then_specialized)) {
+                if (collect->keys.insert(key).second) {
+                    collect->requests.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format, .kind = Shader_variant_request_kind::specialized});
                 }
                 return {};
             }
             // A generic path builds one generic shader per generic key; its entries are made by the resolve walk.
             const Shader_variant_request_kind kind = generic ? Shader_variant_request_kind::generic : Shader_variant_request_kind::specialized;
-            if (m_collected_keys.insert(collect_key).second) {
-                m_collected.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format, .kind = kind});
+            if (collect->keys.insert(collect_key).second) {
+                collect->requests.push_back(Shader_variant_request{.key = key, .vertex_format = vertex_format, .kind = kind});
             }
             return {};
         }
