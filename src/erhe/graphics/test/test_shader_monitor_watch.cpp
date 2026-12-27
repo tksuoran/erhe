@@ -10,14 +10,34 @@
 #include <thread>
 #include <vector>
 
+#if defined(_WIN32)
+#   include <process.h>
+#else
+#   include <unistd.h>
+#endif
+
 namespace erhe::graphics::test {
+
+namespace {
+
+// Suites of two build trees run at the same time.
+auto process_id() -> long
+{
+#if defined(_WIN32)
+    return static_cast<long>(_getpid());
+#else
+    return static_cast<long>(getpid());
+#endif
+}
+
+} // anonymous namespace
 
 class Shader_monitor_watch : public ::testing::Test
 {
 public:
     void SetUp() override
     {
-        m_directory = std::filesystem::temp_directory_path() / ("erhe_shader_monitor_watch_" + std::string{::testing::UnitTest::GetInstance()->current_test_info()->name()});
+        m_directory = std::filesystem::temp_directory_path() / ("erhe_shader_monitor_watch_" + std::string{::testing::UnitTest::GetInstance()->current_test_info()->name()} + "_" + std::to_string(process_id()));
         std::filesystem::create_directories(m_directory);
         m_a = write("a.glsl");
         m_b = write("b.glsl");

@@ -63,7 +63,27 @@
 #include <thread>
 #include <vector>
 
+#if defined(_WIN32)
+#   include <process.h>
+#else
+#   include <unistd.h>
+#endif
+
 namespace erhe::scene_renderer::test {
+
+namespace {
+
+// Suites of two build trees run at the same time.
+auto process_id() -> long
+{
+#if defined(_WIN32)
+    return static_cast<long>(_getpid());
+#else
+    return static_cast<long>(getpid());
+#endif
+}
+
+} // anonymous namespace
 
 namespace {
 
@@ -332,7 +352,7 @@ protected:
         m_pipeline.reset();
         m_cache.reset();
         m_program_interface.reset();
-        m_shader_copy = std::filesystem::temp_directory_path() / ("erhe_shader_variant_paths_" + std::string{::testing::UnitTest::GetInstance()->current_test_info()->name()});
+        m_shader_copy = std::filesystem::temp_directory_path() / ("erhe_shader_variant_paths_" + std::string{::testing::UnitTest::GetInstance()->current_test_info()->name()} + "_" + std::to_string(process_id()));
         std::filesystem::remove_all(m_shader_copy);
         std::filesystem::copy(std::filesystem::path{ERHE_SCENE_RENDERER_TEST_REPO_ROOT} / "res" / "shaders", m_shader_copy, std::filesystem::copy_options::recursive);
         make_shader_users(m_shader_copy);
