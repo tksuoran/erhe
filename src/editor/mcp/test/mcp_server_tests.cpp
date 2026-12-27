@@ -6932,8 +6932,45 @@ TEST_F(Mcp_test, get_server_info_reports_no_manual_in_the_clone)
     EXPECT_EQ(info.payload["manual"].value("open_count", -1), 0) << info.text;
 }
 
-// An editor of its own, in a scratch working directory that has a manual.
-// The directory links res and src (on Windows that needs the right to make links).
+// On Windows a junction, which unlike a symbolic link needs no privilege.
+void link_directory(const std::filesystem::path& target, const std::filesystem::path& link)
+{
+#if defined(_WIN32)
+    const std::string command =
+        "mklink /J \"" + std::filesystem::path{link}.make_preferred().string() + "\" \"" + std::filesystem::path{target}.make_preferred().string() + "\" >nul";
+    ASSERT_EQ(std::system(command.c_str()), 0) << command;
+#else
+    std::filesystem::create_directory_symlink(target, link);
+#endif
+}
+
+// The link goes first and by itself: remove() deletes no content, so what it links stays also if the link were a directory.
+void remove_directory_with_link(const std::filesystem::path& directory, const std::filesystem::path& link)
+{
+    std::filesystem::remove(link);
+    ASSERT_FALSE(std::filesystem::exists(std::filesystem::symlink_status(link)));
+    std::filesystem::remove_all(directory);
+}
+
+TEST(Mcp_request_test, the_removal_of_a_scratch_directory_leaves_what_it_links)
+{
+    const std::filesystem::path root      = std::filesystem::temp_directory_path() / "erhe_mcp_link_test";
+    const std::filesystem::path directory = root / "scratch";
+    const std::filesystem::path linked    = root / "linked";
+    ASSERT_NO_FATAL_FAILURE(remove_directory_with_link(directory, directory / "link")); // of a failed run
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(directory / "own");
+    std::filesystem::create_directories(linked / "in");
+    std::ofstream{linked / "in" / "file.txt"} << "stays";
+    ASSERT_NO_FATAL_FAILURE(link_directory(linked, directory / "link"));
+    ASSERT_TRUE(std::filesystem::exists(directory / "link" / "in" / "file.txt"));
+    ASSERT_NO_FATAL_FAILURE(remove_directory_with_link(directory, directory / "link"));
+    EXPECT_FALSE(std::filesystem::exists(directory));
+    EXPECT_TRUE(std::filesystem::exists(linked / "in" / "file.txt"));
+    std::filesystem::remove_all(root);
+}
+
+// An editor of its own, in a scratch working directory that has a manual and links res.
 TEST_F(Mcp_test, help_manual_counts_the_request_of_an_unattended_run)
 {
     const std::string host = env_or("ERHE_MCP_TEST_HOST", "127.0.0.1");
@@ -6942,13 +6979,12 @@ TEST_F(Mcp_test, help_manual_counts_the_request_of_an_unattended_run)
     const std::string           name       = "erhe_mcp_manual_" + std::to_string(port);
     const std::filesystem::path directory  = std::filesystem::temp_directory_path() / name;
 
-    std::filesystem::remove_all(directory); // does not follow the links
+    ASSERT_NO_FATAL_FAILURE(remove_directory_with_link(directory, directory / "res")); // of a failed run
     std::filesystem::create_directories(directory / "config");
     std::filesystem::create_directories(directory / "doc");
     std::filesystem::create_directories(directory / "logs");
     std::filesystem::copy(repository / "config" / "editor", directory / "config" / "editor", std::filesystem::copy_options::recursive);
-    std::filesystem::create_directory_symlink(repository / "res", directory / "res");
-    std::filesystem::create_directory_symlink(repository / "src", directory / "src");
+    ASSERT_NO_FATAL_FAILURE(link_directory(repository / "res", directory / "res"));
     std::ofstream{directory / "doc" / "manual.html"} << "<!DOCTYPE html>\n<title>manual</title>\n";
 
     {
@@ -6979,7 +7015,8 @@ TEST_F(Mcp_test, help_manual_counts_the_request_of_an_unattended_run)
 
     EXPECT_NE(read_log_from(directory / "logs" / "log.txt", 0).find("An unattended run does not open file:"), std::string::npos);
     if (!HasFailure()) {
-        std::filesystem::remove_all(directory);
+        remove_directory_with_link(directory, directory / "res");
+        EXPECT_TRUE(std::filesystem::is_regular_file(repository / "res" / "NOTICES.md")) << "the removal went through the link";
     }
 }
 
