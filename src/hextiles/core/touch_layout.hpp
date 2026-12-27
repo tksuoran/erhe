@@ -23,6 +23,8 @@ public:
 constexpr std::size_t touch_tab_count     = 4;
 constexpr std::size_t touch_list_count    = 2;
 constexpr std::size_t touch_command_count = 12;
+constexpr std::size_t upright_slot_count      = 8;
+constexpr std::size_t upright_near_slot_count = 6; // the first ones touch a direction
 constexpr int         product_column_count = 3;
 
 // A hexagon with a flat top fills its rectangle; in a wide rectangle its two points keep the angle of a regular one.
@@ -66,6 +68,7 @@ public:
     std::array<Dp_rectangle, direction_count>     direction_buttons; // by direction_t
     std::array<Dp_rectangle, touch_command_count> commands;          // the ring around them, clockwise from the north; on an upright screen beside them (place_upright_honeycomb())
     Dp_rectangle field;        // of the command Field, which has the place of Fire At in the ring
+    std::array<Dp_rectangle, upright_slot_count> command_slots; // on an upright screen, for fill_command_slots(); without that of Disband
     Command_display command_display{Command_display::all};
     Dp_rectangle city_info;    // on the City tab, in place of info
     Dp_rectangle city_previous;
@@ -93,6 +96,11 @@ constexpr float touch_least_scale        = 0.6f; // of the scale of the display
 constexpr float touch_least_upright_width  = 360.0f;
 constexpr float touch_least_upright_height = 680.0f; // the lowest panel and a map above it
 constexpr float touch_wide_panel_width     = 640.0f; // from here on what is told stands left of the buttons
+
+// Where the commands of an upright screen are, by their places in the ring; without a value: not shown.
+// One whose home is taken or touches no direction gets a free slot that does, on its own side when there is one.
+using Command_rectangles = std::array<std::optional<Dp_rectangle>, touch_command_count>;
+[[nodiscard]] auto fill_command_slots(const Touch_layout& layout, const Command_rectangles& homes) -> Command_rectangles;
 
 // safe_area: the part of the screen that nothing of the system covers
 // Of the product with the index, before any scrolling: the first one between Prev and Next, the others from left to right below them

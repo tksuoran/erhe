@@ -98,6 +98,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U33 (user, 2026-12-27): portrait has "only command buttons that apply to unit": those that are not possible now have none. No command is "straight to left or right" of the middle of the move buttons, where Prev and Next are, nor "straight up or down" from it; commands are "above new prev and next buttons". It replaces the place of Skip of U25: it is below Prev.
 - U34 (user, 2026-12-27): in portrait the buttons are "neighbors to move buttons" and balanced "to all available slots": Sentry beside a move button, Disband on the right, Go To and Demolish down and "towards center", in the notches.
 - U35 (user, 2026-12-27), portrait: "no buttons more up than move north", none "more down than disband"; Road at the north east of the move button north east, Disband at the south east of the place that Road had, Skip two places south west of the move button south west. Disband has a "red outline and dark red background". It replaces the places of U34 that differ.
+- U36 (user, 2026-12-27), portrait: Skip, Go To, Demolish and Disband are "aligned vertically", in one row. "Fill free slots closer to move buttons before using slots further away (skip and disband have fixed slots)."
 
 ## Floor
 

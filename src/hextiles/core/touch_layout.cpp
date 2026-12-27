@@ -182,7 +182,7 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
     constexpr glm::vec2 upper {102.9f, -73.0f}; // on the outer side of the upper direction beside north
     constexpr glm::vec2 above {148.3f, -47.8f}; // between upper and Previous or Next
     constexpr glm::vec2 side  {108.3f,  62.5f}; // on the outer side of the lower direction beside south
-    constexpr glm::vec2 notch { 53.1f,  92.0f}; // between that one and south
+    constexpr glm::vec2 notch { 50.0f,  97.6f}; // between that one and south, in a row with corner
     constexpr glm::vec2 corner{148.3f,  97.6f}; // beyond side
     constexpr std::array<glm::vec2, touch_command_count> command_offsets{{
         { side  .x, side  .y}, // Capture
@@ -212,6 +212,12 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
         layout.commands[i] = make_hexagon(center + (scale * command_offsets[i]), command);
     }
     layout.field    = make_hexagon(center + (scale * above), command);
+    constexpr std::array<glm::vec2, upright_slot_count> slot_offsets{{ // side by side from the left, those that touch a direction first
+        {-side.x, side.y}, {side.x, side.y}, {-upper.x, upper.y}, {upper.x, upper.y}, {-notch.x, notch.y}, {notch.x, notch.y}, {-above.x, above.y}, {above.x, above.y}
+    }};
+    for (std::size_t i = 0; i < slot_offsets.size(); ++i) {
+        layout.command_slots[i] = make_hexagon(center + (scale * slot_offsets[i]), command);
+    }
     const glm::vec2 next_size = scale * glm::vec2{upright_next_width, upright_next_height};
     layout.previous = make_rectangle(center.x - half,               center.y - (0.5f * next_size.y), next_size.x, next_size.y);
     layout.next     = make_rectangle(center.x + half - next_size.x, center.y - (0.5f * next_size.y), next_size.x, next_size.y);
@@ -331,6 +337,40 @@ auto is_in_hexagon(const glm::vec2 position, const glm::vec2 size, const glm::ve
     const glm::vec2 half    = 0.5f * size;
     const glm::vec2 offset  = glm::abs(point - (position + half));
     return (offset.y <= half.y) && (offset.x <= (half.x - (get_hexagon_point_width(size) * offset.y / half.y)));
+}
+
+auto fill_command_slots(const Touch_layout& layout, const Command_rectangles& homes) -> Command_rectangles
+{
+    Command_rectangles out;
+    const auto is_taken = [&out](const Dp_rectangle& slot) -> bool {
+        return std::any_of(out.begin(), out.end(), [&slot](const std::optional<Dp_rectangle>& other) -> bool { return other.has_value() && (other.value().position == slot.position); });
+    };
+    const auto is_far = [&layout](const Dp_rectangle& place) -> bool {
+        return std::any_of(layout.command_slots.begin() + upright_near_slot_count, layout.command_slots.end(), [&place](const Dp_rectangle& slot) -> bool { return slot.position == place.position; });
+    };
+    for (std::size_t i = 0; i < homes.size(); ++i) {
+        if (homes[i].has_value() && !is_far(homes[i].value()) && !is_taken(homes[i].value())) {
+            out[i] = homes[i];
+        }
+    }
+    const float middle = layout.center.position.x;
+    for (std::size_t i = 0; i < homes.size(); ++i) {
+        if (!homes[i].has_value() || out[i].has_value()) {
+            continue;
+        }
+        const bool                 is_left = homes[i].value().position.x < middle;
+        const Dp_rectangle*        best    = nullptr;
+        for (const bool wants_near : {true, false}) {
+            for (const bool wants_side : {true, false}) { // its own side first
+                for (const Dp_rectangle& slot : layout.command_slots) {
+                    const bool is_match = (is_far(slot) != wants_near) && (((slot.position.x < middle) == is_left) == wants_side);
+                    best = ((best == nullptr) && is_match && !is_taken(slot)) ? &slot : best;
+                }
+            }
+        }
+        out[i] = (best != nullptr) ? *best : homes[i].value();
+    }
+    return out;
 }
 
 auto get_product_place(const Touch_layout& layout, const int index) -> Dp_rectangle

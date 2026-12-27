@@ -353,7 +353,9 @@ TEST(Touch_layout, upright_screens)
             EXPECT_GE(hexagon.position.y, layout.direction_buttons[0].position.y - 0.01f);
             EXPECT_LE(hexagon.bottom(),   layout.commands[10].bottom()           + 0.01f);
         }
-        EXPECT_NEAR(layout.skip.bottom(), layout.commands[10].bottom(), 0.01f);
+        for (const Dp_rectangle& button : {layout.skip, layout.commands[7], layout.commands[5]}) { // Skip, Go To, Demolish and Disband are a row
+            EXPECT_NEAR(button.position.y, layout.commands[10].position.y, 0.01f);
+        }
         const glm::vec2 middle = layout.center.position + (0.5f * layout.center.size);
         for (const Dp_rectangle& command : layout.commands) { // none straight above, below or beside the directions
             const glm::vec2 offset = glm::abs(command.position + (0.5f * command.size) - middle);
@@ -392,6 +394,42 @@ TEST(Touch_layout, upright_screens)
         expect_apart({layout.list, layout.end_turn, layout.tabs[0]});
         EXPECT_GE(layout.list.size.y, 250.0f);
     }
+}
+
+TEST(Touch_layout, commands_fill_the_slots_at_the_directions_first)
+{
+    const Touch_layout layout = get_layout(411.0f, 891.0f);
+    const auto         fill   = [&layout](const std::vector<std::size_t>& shown, const bool has_field) -> Command_rectangles {
+        Command_rectangles homes;
+        for (const std::size_t i : shown) {
+            homes[i] = layout.commands[i];
+        }
+        if (has_field) {
+            homes[6] = layout.field;
+        }
+        return fill_command_slots(layout, homes);
+    };
+    const auto get_far_count = [&layout](const Command_rectangles& places) -> int {
+        int count = 0;
+        for (std::size_t i = 0; i < places.size(); ++i) {
+            for (std::size_t j = i + 1; (j < places.size()) && places[i].has_value(); ++j) {
+                EXPECT_FALSE(places[j].has_value() && (places[j].value().position == places[i].value().position)) << i << " and " << j;
+            }
+            for (std::size_t slot = upright_near_slot_count; (slot < upright_slot_count) && places[i].has_value(); ++slot) {
+                count += (places[i].value().position == layout.command_slots[slot].position) ? 1 : 0;
+            }
+        }
+        return count;
+    };
+    const Command_rectangles field = fill({1, 3, 4, 5, 7, 8, 10}, false); // Plain has the place of Hide
+    EXPECT_EQ(get_far_count(field), 0);
+    EXPECT_EQ(field[4].value().position, layout.commands[9].position);
+    EXPECT_EQ(field[3].value().position, layout.commands[3].position); // the others stay at home
+    EXPECT_EQ(field[10].value().position, layout.commands[10].position);
+    EXPECT_EQ(get_far_count(fill({1, 3, 4, 5, 7, 8, 10}, true)),    1);
+    EXPECT_EQ(get_far_count(fill({1, 3, 4, 5, 7, 8, 9, 10}, true)), 2);
+    EXPECT_EQ(get_far_count(fill({3, 4, 5, 7, 8, 10}, true)),       0);
+    EXPECT_EQ(get_far_count(fill({0, 1, 7, 8, 10}, false)),         0); // two with one home, as other rules can have
 }
 
 // A strip over the whole width is no safe area, but only the camera in its middle takes room
