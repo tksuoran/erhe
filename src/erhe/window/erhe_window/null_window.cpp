@@ -219,6 +219,12 @@ void Context_window::handle_controller_button_event(int64_t timestamp, int devic
     static_cast<void>(pressed);
 }
 
+void Context_window::turn_emulated_screen()
+{
+    m_configuration.size = glm::ivec2{m_configuration.size.y, m_configuration.size.x};
+    handle_window_resize_event(0, m_configuration.size.x, m_configuration.size.y);
+}
+
 void Context_window::handle_window_resize_event(int64_t timestamp, int width, int height)
 {
     static_cast<void>(timestamp);

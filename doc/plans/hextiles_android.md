@@ -83,6 +83,8 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   when there is no network connection": Join Game and the Disconnected question say it.
 - U20 (approved by the user, 2026-12-27): hosting goes on in the background, with a notification.
 - U21 (user, 2026-12-27): "Can we add scan for hosts in lan?": Join Game lists the open lobbies of the network.
+- U22 (user, 2026-12-27): "Support portrait layout and rotation, side panel becomes bottom panel. Also add slight
+  haptic feedback for ui buttons". It replaces "landscape only" (D9).
 
 ## Floor
 
@@ -138,7 +140,7 @@ one: the work uses the recommendations, and the user may change them.
   the Battle Oracle matrix (the odds of an attack stay), "Open to the Internet" by UPnP
   or NAT-PMP (manual forwarding stays), observing and the Replay window. Kept: hosting
   with bots, joining, continuing, messages, recap, settings.
-- D9. Orientation. Recommendation: landscape only, as `sdl_window.cpp` forces today.
+- D9. Orientation. Landscape only at first; since ruling U22 both.
 - D10. Application id and name. Recommendation: `org.erhe.hextiles`, "Hextiles".
 - D11. `doc/plans/vulkan_texture_heap_sampler_array.md` plans the same Vulkan work for
   the editor on Mali-G52. Recommendation: the K steps here are its build order steps

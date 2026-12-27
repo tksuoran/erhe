@@ -8,6 +8,7 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 
 import org.libsdl.app.ErheActivity;
 import org.libsdl.app.SDLSurface;
@@ -27,7 +28,7 @@ public class HextilesActivity extends ErheActivity {
         return new HextilesSurface(context);
     }
 
-    // Called by android_activity.cpp from the thread of the game, as the next one
+    // Called by android_activity.cpp from the thread of the game, as the next ones
     public void shareText(final String text) {
         runOnUiThread(() -> {
             Intent send = new Intent(Intent.ACTION_SEND);
@@ -35,6 +36,10 @@ public class HextilesActivity extends ErheActivity {
             send.putExtra(Intent.EXTRA_TEXT, text);
             startActivity(Intent.createChooser(send, null));
         });
+    }
+
+    public void vibrateForPress() {
+        runOnUiThread(() -> getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP));
     }
 
     public void setHosting(final boolean hosting) {

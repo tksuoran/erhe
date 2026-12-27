@@ -187,7 +187,7 @@ void How_to_play_window::content_imgui()
         meanings_imgui("second_taps", c_second_taps);
     }
     end_region();
-    if (begin_region("##right", columns.right)) {
+    if (begin_region(columns.right_name, columns.right)) {
         ImGui::SeparatorText("Directions");
         const Hex_units enemy{.unit_tile = m_tile_renderer.get_single_unit_tile(1, m_tiles.get_start_unit_type()), .player = 1};
         directions_imgui(m_tile_renderer, m_tiles.get_terrain_tile_from_terrain(Terrain_default), enemy, m_imgui_renderer.material_design_font());

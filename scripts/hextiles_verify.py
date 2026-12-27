@@ -3177,6 +3177,80 @@ def check_touch_join(player):
     player.screenshot("110_touch_join_other_network")
 
 
+def check_touch_upright(player, setting):
+    """A screen that is higher than wide: the panel is at the bottom, each page and question has room, and a game goes on when the screen is turned."""
+    def scroll_page(way):
+        x, y, width, height = (value * player.view["touch"]["scale"] for value in player.view["touch"]["regions"]["wide_page"])
+        player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.4 * height, "by": [0, way]}})
+
+    player.play()
+    check_item_sizes(player.view, "Menu", ["Host Game", "Join Game"], f"Menu page {setting}")
+    for button, page in (("Settings", "Settings"), ("How to Play", "How to Play"), ("Join Game", "Join Game"), ("Continue Game", "Replays"), ("Replays", "Replays"), ("Host Game", "Host Game")):
+        view = player.play(tap(button, window="Menu"))
+        check_item_sizes(view, page, ["Back"], f"{button} page {setting}")
+        if page != "Host Game":
+            go_back(player, page)
+    scroll_page(-3000)
+    player.play(tap("Add Bot", window="Host Game"))
+    view = player.play({"wait": {"lobby_players": 2}})
+    check_item_sizes(view, "Host Game", ["Close Lobby", "Start"], f"lobby {setting}")
+    buttons = {item["label"]: item for item in view["item_rects"] if item["window"] == "Host Game"}
+    scale = view["touch"]["scale"]
+    check(buttons["Close Lobby"]["position"][0] + scale * buttons["Close Lobby"]["size_dp"][0] <= buttons["Start"]["position"][0], f"Close Lobby and Start stand side by side {setting}")
+    player.screenshot("113_touch_upright_lobby")
+    player.play(tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
+
+    view = next_unit(player)
+    regions = view["touch"]["regions"]
+    screen_width = view["map_window"]["size"][0] / scale
+    check(abs(regions["panel"][2] - screen_width) < 1 and abs(regions["panel"][1] * scale - view["map_window"]["size"][1]) < 2, f"the map has the whole width above the panel {setting}: {regions['panel']}, {view['map_window']['size']}")
+    check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", "End Turn", "Unit", "City", "Reports", "Game", *COMMANDS], f"Unit tab {setting}")
+    check_item_sizes(view, "Lists", ["Units", "Cities"], f"lists {setting}")
+    player.screenshot("114_touch_upright_unit")
+
+    count = view["touch"]["press_count"]
+    view = tap_panel(player, "Reports")
+    check(view["touch"]["press_count"] == count + 1, "the device answers a tap on a button once")
+    view = player.play({"drag_finger": {"x": 0.5 * view["map_window"]["size"][0], "y": 0.5 * view["map_window"]["size"][1], "by": [40, 0]}}, tap({"x": 0.5 * view["map_window"]["size"][0], "y": 0.7 * view["map_window"]["size"][1]}))
+    check(view["touch"]["press_count"] == count + 1, "and neither a drag nor a tap on the map")
+
+    view = next_city(player)
+    check_item_sizes(view, "Panel", ["Rename", "Prev", "Next", "None", "Infantry"], f"City tab {setting}")
+    player.screenshot("115_touch_upright_city")
+    view = tap_panel(player, "Rename")
+    check_item_sizes(view, "Rename City", ["Name", "OK", "Cancel"], f"Rename City question {setting}")
+    player.play(tap("Cancel"))
+    view = tap_panel(player, "Game")
+    check_item_sizes(view, "Panel", ["Messages", "Resign", "Leave Game"], f"Game tab {setting}")
+    view = tap_panel(player, "Messages")
+    check_item_sizes(view, "Messages", ["Back", "To", "Message", "Send"], f"Messages page {setting}")
+    go_back(player, "Messages")
+    for page in ("Units", "Cities"):
+        view = player.play(tap(page, window="Lists"))
+        check_item_sizes(view, page, ["Back"], f"{page} page {setting}")
+        go_back(player, page)
+    view = tap_panel(player, "End Turn")
+    check({"End Anyway", "Go Back"} <= {item["label"] for item in view["item_rects"]}, f"End Turn asks about the idle cities {setting}")
+    player.screenshot("116_touch_upright_question")
+    player.play(tap("Go Back"))
+
+    tap_panel(player, "Unit")
+    next_unit(player)
+    before = player.view
+    view = player.play({"turn_screen": {}}, {"wait": {"updates": 5}})
+    regions = view["touch"]["regions"]
+    check(view["selected_unit"] == before["selected_unit"] and view["touch"]["tab"] == "unit" and view["turn"] == before["turn"], "the game goes on when the screen is turned")
+    check(regions["panel"][1] == 0 and regions["panel"][0] > 0 and view["map_window"]["size"][0] > view["map_window"]["size"][1], f"the panel is at the right then: {regions['panel']}, {view['map_window']['size']}")
+    if view["touch"]["scale"] == scale:  # a phone on its side is too low for buttons of the usual size
+        check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", "End Turn", *COMMANDS], f"Unit tab after a turn {setting}")
+    outer = outer_items(view, "Panel")
+    check(not outer, "nothing of the panel is outside of the turned screen" + (f": {outer}" if outer else ""))
+    view = tap_panel(player, "City")
+    check(view["touch"]["tab"] == "city", "and taps find their buttons there")
+    view = player.play({"turn_screen": {}}, {"wait": {"updates": 5}}, tap("Unit", window="Panel"))
+    check(view["touch"]["regions"]["panel"] == before["touch"]["regions"]["panel"] and view["touch"]["tab"] == "unit", "turned back, everything is where it was")
+
+
 def check_touch_search(executable, base_directory):
     """Join Game finds the open lobby of another program of this computer, and joins it with one tap."""
     environment = {SEARCH_PORT_VARIABLE: str(find_free_search_port())}
@@ -3582,6 +3656,8 @@ def check_touch(executable, base_directory):
         ("touch_capture", "1280x800@1.5", check_touch_capture),
         ("touch_risk_damage", "1280x800@1.5", lambda player: check_touch_risk(player, "Infantry", "terrain_damage", "108_touch_risk_damage")),
         ("touch_risk_fuel",   "1280x800@1.5", lambda player: check_touch_risk(player, "Fighter", "fuel", "109_touch_risk_fuel")),
+        ("touch_upright",       "800x1280@1.5", lambda player: check_touch_upright(player, "on an upright tablet")),
+        ("touch_upright_phone", "360x740@3",    lambda player: check_touch_upright(player, "on an upright phone")),
         ("touch_huge",   "1280x800@1.5", check_touch_huge_font),
     ]
     jobs = [(part[0], (run, *part)) for part in parts]

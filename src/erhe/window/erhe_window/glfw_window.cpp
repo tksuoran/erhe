@@ -1173,6 +1173,7 @@ auto Context_window::is_hidden   () const -> bool { return false; }
 auto Context_window::is_visible  () const -> bool { return true;  }
 auto Context_window::is_fullscreen() const -> bool { return false; }
 auto Context_window::is_session_locked() const -> bool { return false; }
+void Context_window::turn_emulated_screen() {}
 auto Context_window::is_paused() const -> bool { return false; }
 auto Context_window::consume_swapchain_dirty() -> bool { return false; }
 void Context_window::inject_application_place(Application_place) {}

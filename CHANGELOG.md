@@ -10,6 +10,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Added
 
+- `erhe::window`: `Window_configuration::screen_orientation`, `landscape` as before or `any` (`doc/erhe/window.md` "Orientation of the screen"), and `turn_emulated_screen()` for tests.
 - `erhe::net`: `Datagram_socket` and `get_broadcast_addresses()` (`doc/erhe/net.md` "Datagrams").
 - `erhe::net`: `get_network_state()` tells whether this computer has a network and is in that of a host (`doc/erhe/net.md`).
 - `erhe::log`: `initialize_log_sinks()` takes a `Log_file`; `always` writes `logs/log.txt` on Android too (`doc/erhe/log.md`).

@@ -8,13 +8,16 @@ namespace hextiles {
 
 // The parts of the pages of the touch interface (doc/hextiles.md "Pages"); not used in Ui_mode::desktop
 
-// Two columns that scroll by themselves and a row under them that stays in its place, inside of a page body
+// Two columns that scroll by themselves, or one with the content of both, and a row under them that stays in its place, inside of a page body
 class Page_columns
 {
 public:
+    [[nodiscard]] auto is_single() const -> bool;
+
     Dp_rectangle left;
     Dp_rectangle right;
     Dp_rectangle footer; // empty without one
+    const char*  right_name{"##right"}; // of begin_region(): in a narrow page that of the left one, which the right one then goes on with
 };
 
 [[nodiscard]] auto get_page_columns(const Dp_rectangle& body, float footer_height) -> Page_columns;

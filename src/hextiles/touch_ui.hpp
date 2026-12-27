@@ -28,10 +28,16 @@ public:
     void set_page_handler(std::function<void()> handler); // before a page covers the game or another page
     [[nodiscard]] auto get_page() const -> Page_window*; // nullptr while no page covers the game
 
+    // At the end of the windows of a frame, in the context of ImGui: the device answers a finger that has pressed a button, not one that scrolls or edits a text
+    void answer_press();
+    [[nodiscard]] auto get_press_count() const -> int;
+
 private:
     Touch_layout              m_layout;
     std::vector<Page_window*> m_pages; // the open ones, the shown one last
     std::function<void()>     m_page_handler;
+    unsigned int              m_held_item  {0}; // of ImGui, at the end of the last frame; 0: none, or a window
+    int                       m_press_count{0};
 };
 
 // The pixels of a region, whole ones

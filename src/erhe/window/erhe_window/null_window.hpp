@@ -59,6 +59,7 @@ public:
     [[nodiscard]] auto get_cursor_relative_hold() const -> bool;
     [[nodiscard]] auto get_input_events        () -> std::vector<Input_event>&;
 
+    void turn_emulated_screen(); // by 90 degrees, for tests
     [[nodiscard]] auto is_headless () const -> bool;
 
     // Window activity queries (see sdl_window.hpp). Headless: always active.

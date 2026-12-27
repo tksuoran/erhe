@@ -52,6 +52,16 @@ auto share_text(const std::string& text) -> bool
     );
 }
 
+void vibrate_for_press()
+{
+    static_cast<void>(
+        call_activity(
+            "vibrateForPress", "()V",
+            [](JNIEnv& env, const jobject activity, const jmethodID method) -> void { env.CallVoidMethod(activity, method); }
+        )
+    );
+}
+
 void set_background_hosting(const Background_hosting hosting)
 {
     const jboolean is_on = (hosting == Background_hosting::on) ? JNI_TRUE : JNI_FALSE;
@@ -66,6 +76,10 @@ void set_background_hosting(const Background_hosting hosting)
 auto share_text(const std::string&) -> bool
 {
     return false;
+}
+
+void vibrate_for_press()
+{
 }
 
 void set_background_hosting(const Background_hosting)

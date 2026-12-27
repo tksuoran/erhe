@@ -148,6 +148,7 @@ public:
     void inject_application_place(Application_place place); // for a test, as Android tells it; SDL window only
 
     // Window_mode::headless: no SDL window exists (get_sdl_window() is null) and SDL video is not initialized.
+    void turn_emulated_screen(); // by 90 degrees, for tests of a headless window with one
     [[nodiscard]] auto is_headless() const -> bool;
 
     // Window activity state, queried from SDL_GetWindowFlags() each call so it

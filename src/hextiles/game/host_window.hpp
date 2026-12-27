@@ -54,6 +54,14 @@ enum class Map_water : unsigned int {
 [[nodiscard]] auto parse_map_water(std::string_view text) -> std::optional<Map_water>; // "from_seed", "25", "40", "55"
 
 // The choices for a new game, and its lobby
+// What stands at the buttons of the page; without a text there is none
+class Footer_message
+{
+public:
+    const ImVec4* color{nullptr};
+    std::string   text;
+};
+
 class Host_window : public Page_window
 {
 public:
@@ -123,7 +131,9 @@ private:
     void page_map_imgui      ();
     void page_more_imgui     (); // what is seldom changed
     void page_players_imgui  ();
-    void page_footer_imgui   (const Dp_rectangle& footer);
+    [[nodiscard]] auto make_footer_message() const -> Footer_message;
+    [[nodiscard]] auto get_open_seat_count() const -> int;
+    void page_footer_imgui  (const Dp_rectangle& footer, float message_height, const Footer_message& message);
     void layout_imgui    ();
     void land_map_size_imgui();
     void map_water_imgui ();

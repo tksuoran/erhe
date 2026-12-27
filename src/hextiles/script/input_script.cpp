@@ -105,6 +105,10 @@ auto Input_script::run_step(const nlohmann::json& step) -> Step_state
     if (step.contains("join"      )) { return run_join      (step.at("join"      )); }
     if (step.contains("click_hex" )) { return run_click_hex (step.at("click_hex" )); }
     if (step.contains("point_hex" )) { return run_point_hex (step.at("point_hex" )); }
+    if (step.contains("turn_screen")) {
+        m_context.context_window.turn_emulated_screen();
+        return Step_state::done;
+    }
     if (step.contains("map_view"  )) { return run_map_view  (step.at("map_view"  )); }
     if (step.contains("map_sprites")) { return run_map_sprites(step.at("map_sprites")); }
     if (step.contains("map_markers")) { return run_map_markers(step.at("map_markers")); }

@@ -23,7 +23,6 @@ constexpr std::size_t touch_tab_count     = 4;
 constexpr std::size_t touch_list_count    = 2;
 constexpr std::size_t touch_command_count = 12;
 constexpr int         product_column_count = 3;
-constexpr int         choice_column_count  = 6;
 
 // A hexagon with a flat top fills its rectangle; in a wide rectangle its two points keep the angle of a regular one.
 // The position and the point can be in any unit.
@@ -38,11 +37,11 @@ public:
     Dp_rectangle map;
     Dp_rectangle menu_button;  // over the map
     Dp_rectangle panel_window;
-    Dp_rectangle panel;
+    Dp_rectangle panel;        // at the right, or at the bottom of a screen that is higher than wide
     std::array<Dp_rectangle, touch_tab_count> tabs;
-    Dp_rectangle lists_window; // over the map, left of the tabs and in their row
+    Dp_rectangle lists_window; // left of the tabs and in their row: over the map, or over the begin of a panel at the bottom
     std::array<Dp_rectangle, touch_list_count> lists; // Units and Cities
-    Dp_rectangle map_notices;  // the map below that row
+    Dp_rectangle map_notices;  // the map below that row, or below the menu button
     Dp_rectangle end_turn;     // in the lower left corner of every tab
     Dp_rectangle info;         // of the unit
     Dp_rectangle previous;
@@ -74,16 +73,22 @@ constexpr float touch_least_info_height  = 96.0f;
 constexpr float touch_least_width        = 640.0f; // the panel and a map beside it
 constexpr float touch_least_scale        = 0.6f; // of the scale of the display
 
+// A screen that is higher than wide has the panel at the bottom
+constexpr float touch_least_upright_width  = 360.0f;
+constexpr float touch_least_upright_height = 680.0f; // the lowest panel and a map above it
+constexpr float touch_wide_panel_width     = 640.0f; // from here on what is told stands left of the buttons
+
 // safe_area: the part of the screen that nothing of the system covers
 // Of the product with the index, before any scrolling: the first one between Prev and Next, the others from left to right below them
 [[nodiscard]] auto get_product_place (const Touch_layout& layout, int index) -> Dp_rectangle;
 [[nodiscard]] auto get_product_height(int count) -> float; // of the content of products
 
 // The same pattern for a question with all of them, from the position 0, 0
+[[nodiscard]] auto get_choice_column_count(float width) -> int;
 [[nodiscard]] auto get_choice_place (float width, int index) -> Dp_rectangle;
-[[nodiscard]] auto get_choice_height(int count) -> float;
+[[nodiscard]] auto get_choice_height(float width, int count) -> float;
 
-// Pixels for each dp: the scale of the display, and less on a screen (safe_size in pixels) that is too low for the panel or too narrow
+// Pixels for each dp: the scale of the display, and less on a screen (safe_size in pixels) that has too little room for the panel and a map
 [[nodiscard]] auto get_touch_scale(float display_scale, glm::vec2 safe_size) -> float;
 
 [[nodiscard]] auto get_touch_layout(glm::vec2 screen_size, const Dp_rectangle& safe_area) -> Touch_layout;

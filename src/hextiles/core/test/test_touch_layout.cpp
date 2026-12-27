@@ -105,15 +105,15 @@ TEST(Touch_layout, choices_fill_the_width)
 {
     const Dp_rectangle first  = get_choice_place(560.0f, 0);
     const Dp_rectangle raised = get_choice_place(560.0f, 1);
-    const Dp_rectangle last   = get_choice_place(560.0f, choice_column_count - 1);
-    const Dp_rectangle below  = get_choice_place(560.0f, choice_column_count);
+    const Dp_rectangle last   = get_choice_place(560.0f, 5);
+    const Dp_rectangle below  = get_choice_place(560.0f, 6);
     EXPECT_NEAR(first.position.x,             0.0f,   0.01f);
     EXPECT_NEAR(raised.position.y,            0.0f,   0.01f);
     EXPECT_NEAR(last.right(),                 560.0f, 0.01f);
     EXPECT_NEAR(below.position.y,             first.bottom() + 4.0f, 0.01f);
-    EXPECT_NEAR(below.bottom(),               get_choice_height(choice_column_count + 1), 0.01f);
+    EXPECT_NEAR(below.bottom(),               get_choice_height(560.0f, 7), 0.01f);
     EXPECT_GE  (first.size.x,                 96.0f);
-    EXPECT_EQ  (get_choice_height(0),         0.0f);
+    EXPECT_EQ  (get_choice_height(560.0f, 0),         0.0f);
 }
 
 // As close to the middle of the panel as the info region above and the edge below allow
@@ -269,7 +269,7 @@ TEST(Touch_layout, a_point_is_in_one_hexagon)
 TEST(Touch_layout, regions_are_apart_and_large_enough)
 {
     for (const float width : {1024.0f, 1280.0f, 1366.0f}) {
-        for (float height = touch_least_panel_height; height <= 1100.0f; height += 7.0f) {
+        for (float height = touch_least_panel_height; height <= std::min(width, 1100.0f); height += 7.0f) {
             const Touch_layout              layout  = get_layout(width, height);
             const std::vector<Dp_rectangle> regions = get_unit_tab_regions(layout);
             expect_apart(regions);
@@ -304,14 +304,71 @@ TEST(Touch_layout, low_screen_has_a_smaller_scale)
     EXPECT_NEAR(get_touch_scale(2.0f, glm::vec2{2000.0f, 100.0f}), 1.2f, 0.001f); // not smaller than a finger can use
 }
 
-// A third of the tablet, in a split screen
 TEST(Touch_layout, narrow_screen_has_a_smaller_scale)
 {
-    const float        scale  = get_touch_scale(1.5f, glm::vec2{640.0f, 1200.0f});
-    const Touch_layout layout = get_layout(640.0f / scale, 1200.0f / scale);
+    const float        scale  = get_touch_scale(1.5f, glm::vec2{900.0f, 880.0f});
+    const Touch_layout layout = get_layout(900.0f / scale, 880.0f / scale);
     EXPECT_LT(scale, 1.5f);
     EXPECT_GE(layout.map.size.x, 279.0f);
     expect_apart({layout.menu_button, layout.lists_window, layout.panel});
+}
+
+// The panel is at the bottom of a screen that is higher than wide
+TEST(Touch_layout, upright_screens)
+{
+    const std::array<glm::vec2, 8> screens{{{360.0f, 680.0f}, {360.0f, 780.0f}, {411.0f, 891.0f}, {427.0f, 800.0f}, {600.0f, 960.0f}, {640.0f, 700.0f}, {640.0f, 800.0f}, {800.0f, 1280.0f}}};
+    for (const glm::vec2 screen : screens) {
+        const Touch_layout layout = get_layout(screen.x, screen.y);
+        SCOPED_TRACE(testing::Message() << screen.x << " x " << screen.y);
+        expect_place(layout.panel_window, 0.0f, layout.panel.position.y, screen.x, layout.panel.size.y);
+        expect_place(layout.map, 0.0f, 0.0f, screen.x, layout.panel.position.y);
+        EXPECT_GE(layout.map.size.y, 200.0f);
+        EXPECT_NEAR(layout.lists[0].position.x, 0.0f,     0.01f); // the row of six fills the width
+        EXPECT_NEAR(layout.lists_window.right(), layout.tabs[0].position.x, 0.01f);
+        EXPECT_NEAR(layout.tabs[3].right(),      screen.x, 0.01f);
+        EXPECT_GE  (layout.tabs[0].size.x,       60.0f - 0.01f);
+        EXPECT_GE  (layout.info.size.y,          100.0f - 0.01f);
+        EXPECT_GE  (layout.city_info.size.y,     100.0f - 0.01f);
+        EXPECT_GE  (layout.info.size.x,          264.0f);
+        expect_apart({layout.menu_button, layout.map_notices, layout.panel});
+
+        std::vector<Dp_rectangle> hexagons{layout.previous, layout.skip, layout.next, layout.center, layout.end_turn};
+        hexagons.insert(hexagons.end(), layout.direction_buttons.begin(), layout.direction_buttons.end());
+        hexagons.insert(hexagons.end(), layout.commands.begin(), layout.commands.end());
+        for (std::size_t i = 0; i < hexagons.size(); ++i) {
+            expect_inside(hexagons[i], layout.panel);
+            expect_apart({hexagons[i], layout.info});
+            expect_apart({hexagons[i], layout.tabs[0], layout.lists_window});
+            EXPECT_GE(hexagons[i].size.y, 40.0f);
+            for (std::size_t j = i + 1; j < hexagons.size(); ++j) {
+                EXPECT_GT(get_gap(hexagons[i], hexagons[j]), 3.4f) << i << " and " << j;
+            }
+        }
+        std::vector<Dp_rectangle> cells = get_product_places(layout);
+        EXPECT_GE(cells.size(), 7u); // two rows
+        cells.insert(cells.end(), {layout.city_previous, layout.city_next});
+        for (const Dp_rectangle& cell : cells) {
+            expect_inside(cell, layout.panel);
+            expect_apart({cell, layout.city_info});
+            expect_apart({cell, layout.end_turn});
+        }
+        expect_apart({layout.list, layout.end_turn, layout.tabs[0]});
+        EXPECT_GE(layout.list.size.y, 250.0f);
+    }
+}
+
+TEST(Touch_layout, upright_phone_keeps_its_scale)
+{
+    EXPECT_EQ(get_touch_scale(3.0f, glm::vec2{1080.0f, 2160.0f}), 3.0f);
+    EXPECT_LT(get_touch_scale(3.0f, glm::vec2{1000.0f, 2160.0f}), 3.0f);
+    EXPECT_LT(get_touch_scale(3.0f, glm::vec2{1080.0f, 1900.0f}), 3.0f);
+}
+
+TEST(Touch_layout, choices_have_three_columns_when_narrow)
+{
+    EXPECT_NEAR(get_choice_place(300.0f, 2).right(), 300.0f, 0.01f);
+    EXPECT_GE  (get_choice_place(300.0f, 0).size.x,  96.0f);
+    EXPECT_NEAR(get_choice_place(300.0f, 6).bottom(), get_choice_height(300.0f, 7), 0.01f);
 }
 
 TEST(Touch_layout, safe_area)

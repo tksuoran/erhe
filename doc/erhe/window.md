@@ -73,6 +73,12 @@ switching back reports the window's actual focus and cursor. The editor's
 automated test mode uses it (`doc/agents/editor_runs.md` "Automated test
 mode"); `erhe_window_tests` covers the SDL window.
 
+## Orientation of the screen
+
+`Window_configuration::screen_orientation` is `landscape` unless a program asks
+for `any`; it counts on Android only. A turned screen is a resize of the
+window, and the safe area changes with it.
+
 ## Fingers
 
 `Window_configuration::touch_input` (`Touch_input`) says what a touch screen

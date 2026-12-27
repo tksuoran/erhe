@@ -40,6 +40,11 @@ void name_item(const char* const label, const char* const what)
 
 }
 
+auto Page_columns::is_single() const -> bool
+{
+    return left.position.x == right.position.x;
+}
+
 auto get_page_columns(const Dp_rectangle& body, const float footer_height) -> Page_columns
 {
     const float  width      = 0.5f * (body.size.x - column_gap);
@@ -48,8 +53,15 @@ auto get_page_columns(const Dp_rectangle& body, const float footer_height) -> Pa
     const float  footer_top = bottom - footer_height;
     const float  height     = ((footer_height > 0.0f) ? (footer_top - edge) : bottom) - top;
     Page_columns columns;
-    columns.left  = Dp_rectangle{.position = {body.position.x, top},          .size = {width, height}};
-    columns.right = Dp_rectangle{.position = {body.right() - width, top},     .size = {width, height}};
+    constexpr float least_width = 640.0f; // of a page with two columns
+    if (body.size.x < least_width) {
+        columns.left       = Dp_rectangle{.position = {body.position.x, top}, .size = {body.size.x, height}};
+        columns.right      = columns.left;
+        columns.right_name = "##left";
+    } else {
+        columns.left  = Dp_rectangle{.position = {body.position.x, top},      .size = {width, height}};
+        columns.right = Dp_rectangle{.position = {body.right() - width, top}, .size = {width, height}};
+    }
     if (footer_height > 0.0f) {
         columns.footer = Dp_rectangle{.position = {body.position.x, footer_top}, .size = {body.size.x, footer_height}};
     }

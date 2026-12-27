@@ -151,6 +151,7 @@ public:
                 .device_input             = options.script_path.empty() ? erhe::window::Device_input::accept : erhe::window::Device_input::ignore,
                 .touch_input              = options.touch_input,
                 .background_polling       = erhe::window::Background_polling::running, // the connections of a game stay alive
+                .screen_orientation       = erhe::window::Screen_orientation::any,
                 .size                     = glm::ivec2{1920, 1080}, // of a scripted run, which has the same on every display
                 .display_fraction         = options.script_path.empty() ? 0.9f : 0.0f,
                 .emulated_screen          = options.tablet,
@@ -854,6 +855,10 @@ public:
                 go_back();
             }
             m_imgui_windows .draw_imgui_windows();
+            if (get_ui_mode() == Ui_mode::touch) {
+                erhe::imgui::Scoped_imgui_context imgui_context{*m_imgui_windows.get_window_imgui_host()};
+                m_touch_ui.answer_press();
+            }
             m_imgui_windows .end_frame();
 
             if (m_map_window.is_window_visible() && m_map_window.is_available()) {

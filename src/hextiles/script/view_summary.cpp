@@ -798,6 +798,7 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
         {"scrolls_down", scrolls_down},
         {"regions", regions},
         {"page",    (page != nullptr) ? nlohmann::json(page->get_title()) : nlohmann::json{}},
+        {"press_count", touch_ui.get_press_count()},
         {"tab",     ((page == nullptr) && game.is_shown()) ? nlohmann::json(c_str(panel->get_tab())) : nlohmann::json{}}
     };
 }

@@ -584,24 +584,41 @@ void Host_window::start_game()
 void Host_window::page_imgui()
 {
     // As high as its buttons need, which a large font makes higher than a finger does
-    const float        footer_height = std::max(64.0f, std::ceil(ImGui::GetFrameHeight() / get_pixels_per_dp()));
-    const Page_columns columns       = get_page_columns(get_page_layout().wide_page_body, footer_height);
-    if (begin_region("##left", columns.left)) {
-        if (is_lobby_open() && is_continued()) {
-            ImGui::SeparatorText("Continue a Game");
-            ImGui::TextWrapped("%s", m_continued_file.c_str());
-            ImGui::Text("It goes on in turn %d, and is recorded in a new file", m_game.get_host_session()->get_lobby().turn);
-            ImGui::TextWrapped("Each player comes back with Join Game and the old name; bots are there by themselves.");
-        } else {
-            page_settings_imgui();
+    const float           button_height = std::max(64.0f, std::ceil(ImGui::GetFrameHeight() / get_pixels_per_dp()));
+    const Dp_rectangle&   body          = get_page_layout().wide_page_body;
+    const Footer_message  message       = make_footer_message();
+    const bool            is_single     = get_page_columns(body, button_height).is_single();
+    const float           message_height = (is_single && !message.text.empty()) // over the buttons, which leave no room between them
+        ? std::ceil(ImGui::CalcTextSize(message.text.c_str(), nullptr, false, dp(body.size.x)).y / get_pixels_per_dp()) + 8.0f
+        : 0.0f;
+    const Page_columns    columns       = get_page_columns(body, button_height + message_height);
+    const auto            settings      = [this, &columns]() -> void {
+        if (begin_region("##left", columns.left)) {
+            if (is_lobby_open() && is_continued()) {
+                ImGui::SeparatorText("Continue a Game");
+                ImGui::TextWrapped("%s", m_continued_file.c_str());
+                ImGui::Text("It goes on in turn %d, and is recorded in a new file", m_game.get_host_session()->get_lobby().turn);
+                ImGui::TextWrapped("Each player comes back with Join Game and the old name; bots are there by themselves.");
+            } else {
+                page_settings_imgui();
+            }
         }
+        end_region();
+    };
+    const auto players = [this, &columns]() -> void {
+        if (begin_region(columns.right_name, columns.right)) {
+            page_players_imgui();
+        }
+        end_region();
+    };
+    if (is_single && is_lobby_open()) { // the others and the invitations are what a lobby is for
+        players();
+        settings();
+    } else {
+        settings();
+        players();
     }
-    end_region();
-    if (begin_region("##right", columns.right)) {
-        page_players_imgui();
-    }
-    end_region();
-    page_footer_imgui(columns.footer);
+    page_footer_imgui(columns.footer, message_height, message);
 }
 
 void Host_window::page_settings_imgui()
@@ -788,11 +805,50 @@ void Host_window::page_players_imgui()
 }
 
 // Close Lobby at the left and what goes on at the right, with the reason between them when it does not work
-void Host_window::page_footer_imgui(const Dp_rectangle& footer)
+auto Host_window::make_footer_message() const -> Footer_message
 {
-    const Touch_place  place{footer};
-    const ImVec2       button_size{dp(240.0f), place.get_size().y};
-    const bool         is_open    = is_lobby_open();
+    const bool is_open    = is_lobby_open();
+    const int  open_count = get_open_seat_count();
+    if (!m_is_name_valid) {
+        return {&warning_color, fmt::format("A name has 1 to {} characters and no space at its ends", max_name_length)};
+    }
+    if (!is_open && !is_reach_ok()) {
+        return {&warning_color, "Enter the public address, or choose Own Network"};
+    }
+    if (!m_definition_error.empty()) {
+        return {&bad_color, fmt::format("These definitions cannot be hosted: {}", m_definition_error)};
+    }
+    if (m_host_result != Host_result::ok) {
+        return {&bad_color, (m_host_result == Host_result::setup_failed) ? c_str(m_game.get_host_session()->get_setup_result()) : c_str(m_host_result)};
+    }
+    if (is_open && is_continued() && (open_count > 0)) {
+        return {&waiting_color, fmt::format("Waiting for {} player{}", open_count, (open_count == 1) ? "" : "s")};
+    }
+    if (is_open && !is_continued() && (m_layout_result != Setup_result::ok)) { // a game that goes on has its map
+        return {&bad_color, c_str(m_layout_result)};
+    }
+    return {};
+}
+
+// Of a game that goes on: who it waits for
+auto Host_window::get_open_seat_count() const -> int
+{
+    if (!is_lobby_open()) {
+        return 0;
+    }
+    const std::vector<Seat_state>& seat_states = m_game.get_host_session()->get_lobby().seat_states;
+    return static_cast<int>(std::count(seat_states.begin(), seat_states.end(), Seat_state::open));
+}
+
+// The message is over the buttons with a height, else between them
+void Host_window::page_footer_imgui(const Dp_rectangle& footer, const float message_height, const Footer_message& message)
+{
+    Touch_place  place{footer};
+    const ImVec2 message_start{place.min};
+    place.min.y += dp(message_height);
+    const float  gap     = dp(16.0f);
+    const ImVec2 button_size{std::min(dp(240.0f), std::floor(0.5f * (place.get_size().x - gap))), place.get_size().y};
+    const bool   is_open = is_lobby_open();
 
     if (is_open) {
         ImGui::SetCursorScreenPos(place.min);
@@ -801,13 +857,9 @@ void Host_window::page_footer_imgui(const Dp_rectangle& footer)
         }
     }
 
-    int open_count = 0; // of a game that goes on: who it waits for
     ImGui::SetCursorScreenPos(ImVec2{place.max.x - button_size.x, place.min.y});
     if (is_open) {
-        for (const Seat_state seat_state : m_game.get_host_session()->get_lobby().seat_states) {
-            open_count += (seat_state == Seat_state::open) ? 1 : 0;
-        }
-        ImGui::BeginDisabled(is_continued() ? (open_count > 0) : !can_start());
+        ImGui::BeginDisabled(is_continued() ? (get_open_seat_count() > 0) : !can_start());
         if (primary_button("Start", button_size)) {
             start_game();
         }
@@ -821,23 +873,16 @@ void Host_window::page_footer_imgui(const Dp_rectangle& footer)
         ImGui::EndDisabled();
     }
 
-    ImGui::SetCursorScreenPos(ImVec2{place.min.x + button_size.x + dp(16.0f), place.min.y});
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(1.0f, place.get_size().x - (2.0f * (button_size.x + dp(16.0f)))));
-    if (!m_is_name_valid) {
-        ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
-    } else if (!is_open && !is_reach_ok()) {
-        ImGui::TextColored(warning_color, "Enter the public address, or choose Own Network");
-    } else if (!m_definition_error.empty()) {
-        ImGui::TextColored(bad_color, "These definitions cannot be hosted: %s", m_definition_error.c_str());
-    } else if (m_host_result == Host_result::setup_failed) {
-        ImGui::TextColored(bad_color, "%s", c_str(m_game.get_host_session()->get_setup_result()));
-    } else if (m_host_result != Host_result::ok) {
-        ImGui::TextColored(bad_color, "%s", c_str(m_host_result));
-    } else if (is_open && is_continued() && (open_count > 0)) {
-        ImGui::TextColored(waiting_color, "Waiting for %d player%s", open_count, (open_count == 1) ? "" : "s");
-    } else if (is_open && !is_continued() && (m_layout_result != Setup_result::ok)) { // a game that goes on has its map
-        ImGui::TextColored(bad_color, "%s", c_str(m_layout_result));
+    if (message.text.empty()) {
+        return;
     }
+    const bool  is_above = message_height > 0.0f;
+    const float width    = is_above ? place.get_size().x : (place.get_size().x - (2.0f * (button_size.x + gap)));
+    ImGui::SetCursorScreenPos(is_above ? message_start : ImVec2{place.min.x + button_size.x + gap, place.min.y});
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(1.0f, width));
+    ImGui::PushStyleColor(ImGuiCol_Text, *message.color);
+    ImGui::TextUnformatted(message.text.c_str());
+    ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();
 }
 

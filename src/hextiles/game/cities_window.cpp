@@ -414,7 +414,7 @@ void Cities_window::choice_imgui(const Player_view& view)
             pressed_product = state;
         }
     }
-    ImGui::SetCursorScreenPos(ImVec2{grid.x, grid.y + dp(get_choice_height(count) + 8.0f)});
+    ImGui::SetCursorScreenPos(ImVec2{grid.x, grid.y + dp(get_choice_height(width_dp, count) + 8.0f)});
     bool is_done = question_button("Cancel");
     // At the end, since an order can make the choices anew
     const unit_id_t city_id = city->id;

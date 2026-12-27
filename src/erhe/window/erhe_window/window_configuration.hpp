@@ -51,6 +51,12 @@ enum class Application_place : unsigned int {
     background
 };
 
+// Of the screen of an Android device; no other window turns
+enum class Screen_orientation : unsigned int {
+    landscape = 0,
+    any // as the user holds the device, unless its rotation is locked
+};
+
 class Window_configuration
 {
 public:
@@ -58,6 +64,7 @@ public:
     Device_input    device_input            {Device_input::accept};
     Touch_input     touch_input             {Touch_input::mouse};
     Background_polling background_polling   {Background_polling::blocked};
+    Screen_orientation screen_orientation   {Screen_orientation::landscape};
     int             color_bit_depth         {8};
     bool            use_depth               {false};
     bool            use_stencil             {false};

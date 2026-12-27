@@ -821,15 +821,11 @@ auto Context_window::open(const Window_configuration& configuration) -> bool
         SDL_SetHint(SDL_HINT_VIDEO_WAYLAND_PREFER_LIBDECOR, "1");
 #endif
 #if defined(ERHE_OS_ANDROID) && !defined(ERHE_XR_LIBRARY_OPENXR)
-        // The 2D (non-OpenXR) editor is a desktop-style ImGui application whose
-        // layout assumes a wide screen; lock it to landscape on phones/tablets.
-        // Both landscape orientations are allowed (SDL maps this to
-        // SCREEN_ORIENTATION_USER_LANDSCAPE) so the device may still flip
-        // between them, but never rotates to portrait. The OpenXR (Quest)
-        // flavor renders through the XR compositor and must not constrain the
-        // flat activity orientation, hence the !ERHE_XR_LIBRARY_OPENXR guard.
-        // SDL_HINT_ORIENTATIONS must be set before SDL_Init.
-        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+        // Before SDL_Init(). The Quest flavor renders through the XR compositor and must not constrain its flat activity.
+        SDL_SetHint(
+            SDL_HINT_ORIENTATIONS,
+            (configuration.screen_orientation == Screen_orientation::any) ? "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown" : "LandscapeLeft LandscapeRight"
+        );
 #endif
 
         bool sdl_init_ok = false;
@@ -2360,6 +2356,14 @@ auto Context_window::get_height() const -> int
         SDL_GetWindowSizeInPixels(window, &width, &height);
     }
     return height;
+}
+
+void Context_window::turn_emulated_screen()
+{
+    ERHE_VERIFY(is_headless() && m_configuration.emulated_screen.has_value());
+    m_configuration.size = glm::ivec2{m_configuration.size.y, m_configuration.size.x};
+    m_configuration.emulated_screen->size_in_pixels = m_configuration.size;
+    handle_window_resize_event(0, m_configuration.size.x, m_configuration.size.y);
 }
 
 auto Context_window::get_input_events() -> std::vector<Input_event>&

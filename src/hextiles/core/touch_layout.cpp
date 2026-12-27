@@ -34,10 +34,24 @@ constexpr float column_hexagon_height = 48.0f;
 constexpr float column_hexagon_pitch  = column_hexagon_height + hexagon_gap;
 constexpr float product_room_limit    = 20.0f; // what the City tab takes from its info region for one more whole row
 
+// The panel at the bottom of a screen that is higher than wide
+constexpr float upright_info_height     = 100.0f; // the least one of a narrow panel
+constexpr float upright_panel_share     = 0.58f;  // of the height of the screen, when the info region has use for it
+constexpr float narrow_honeycomb_height = 312.0f; // small enough that its corners have room for other buttons
+constexpr float corner_drop             = 10.0f;  // of the lower corner buttons below the honeycomb
+constexpr float corner_button_width     = 96.0f;
+constexpr float corner_button_height    = 48.0f;
+constexpr float wide_honeycomb_height   = 388.0f; // the largest one of a column as wide as the panel at the right
+
 constexpr float page_title_x     = 76.0f;
 constexpr float page_back_size   = 56.0f;
 constexpr float page_top         = 72.0f; // of the body
 constexpr float page_width       = 800.0f;
+
+[[nodiscard]] auto is_upright(const glm::vec2 size) -> bool
+{
+    return size.y > size.x;
+}
 
 [[nodiscard]] auto make_rectangle(const float x, const float y, const float width, const float height) -> Dp_rectangle
 {
@@ -144,6 +158,88 @@ void place_panel(Touch_layout& layout)
     layout.list          = make_rectangle(x, top, width, tab_bottom - top);
 }
 
+// Previous, Next and the first product between them, and the products below down to the bottom
+void place_products(Touch_layout& layout, const float x, const float width, const float top, const float bottom)
+{
+    const float city_y = top + (0.5f * column_hexagon_pitch);
+    layout.city_previous = make_column_hexagon(x, width, column_hexagon_height, city_y, 0);
+    layout.first_product = make_column_hexagon(x, width, column_hexagon_height, city_y, 1);
+    layout.city_next     = make_column_hexagon(x, width, column_hexagon_height, city_y, 2);
+    const float products_y = city_y + column_hexagon_pitch;
+    layout.products      = make_rectangle(x, products_y, width, bottom - products_y);
+}
+
+// A tablet: the info regions and End Turn at the left, the buttons at the right as in the panel at the right
+void place_wide_upright_panel(Touch_layout& layout, const float top, const float bottom)
+{
+    const float column_x     = layout.panel.right() - touch_panel_width;
+    const float x            = column_x + margin;
+    const float width        = touch_panel_width - (2.0f * margin);
+    const float previous_y   = top + info_gap + (0.5f * (choose_height + hexagon_gap));
+    layout.previous = make_column_hexagon(x, width, choose_height, previous_y, 0);
+    layout.skip     = make_column_hexagon(x, width, choose_height, previous_y, 1);
+    layout.next     = make_column_hexagon(x, width, choose_height, previous_y, 2);
+    const float honeycomb_top = layout.skip.bottom() + skip_gap;
+    place_honeycomb(layout, column_x + narrow_margin, touch_panel_width - (2.0f * narrow_margin), honeycomb_top, honeycomb_top, bottom - narrow_margin, 0.0f);
+
+    const float info_x      = layout.panel.position.x + margin;
+    const float info_height = layout.end_turn.position.y - end_turn_distance - top;
+    layout.info      = make_rectangle(info_x, top, column_x - info_x, info_height);
+    layout.city_info = layout.info;
+    place_products(layout, x, width, top + info_gap, bottom - margin);
+}
+
+// A phone: the info region over the honeycomb, whose corners have Previous, Next, End Turn and Skip
+void place_narrow_upright_panel(Touch_layout& layout, const float top, const float bottom)
+{
+    const float left        = layout.panel.position.x + narrow_margin;
+    const float right       = layout.panel.right()    - narrow_margin;
+    const float x           = layout.panel.position.x + margin;
+    const float width       = layout.panel.size.x - (2.0f * margin);
+    const float buttons_top = bottom - corner_drop - narrow_honeycomb_height;
+    place_honeycomb(layout, left, right - left, buttons_top, buttons_top, bottom - corner_drop, 0.0f);
+    layout.previous = make_rectangle(left, buttons_top, corner_button_width, corner_button_height);
+    layout.next     = make_rectangle(right - corner_button_width, buttons_top, corner_button_width, corner_button_height);
+    layout.skip     = make_rectangle(right - corner_button_width, layout.end_turn.bottom() - corner_button_height, corner_button_width, corner_button_height);
+    layout.info     = make_rectangle(x, top, width, buttons_top - info_gap - top);
+
+    layout.city_info = make_rectangle(x, top, width, upright_info_height);
+    place_products(layout, x, width, layout.city_info.bottom() + info_gap, layout.end_turn.position.y - end_turn_distance);
+}
+
+// All six tabs and lists share the width in one row
+void place_upright_panel(Touch_layout& layout, const Dp_rectangle& safe_area)
+{
+    const bool  is_wide      = safe_area.size.x >= touch_wide_panel_width;
+    const float other_height = is_wide
+        ? (tab_height + info_gap + choose_height + skip_gap + narrow_margin)
+        : (tab_height + info_gap + corner_drop + narrow_honeycomb_height);
+    const float share_height = upright_panel_share * safe_area.size.y;
+    const float height       = is_wide
+        ? std::min(other_height + wide_honeycomb_height, std::max(share_height, other_height + narrow_honeycomb_height))
+        : std::clamp(share_height, other_height + upright_info_height, other_height + usual_info_height);
+    layout.panel = make_rectangle(safe_area.position.x, safe_area.bottom() - height, safe_area.size.x, height);
+
+    const float y          = layout.panel.position.y;
+    const float cell_width = safe_area.size.x / static_cast<float>(touch_tab_count + touch_list_count);
+    layout.lists_window = make_rectangle(layout.panel.position.x, y, static_cast<float>(touch_list_count) * cell_width, tab_height);
+    for (std::size_t i = 0; i < touch_list_count; ++i) {
+        layout.lists[i] = make_rectangle(layout.panel.position.x + (static_cast<float>(i) * cell_width), y, cell_width, tab_height);
+    }
+    for (std::size_t i = 0; i < touch_tab_count; ++i) {
+        layout.tabs[i] = make_rectangle(layout.lists_window.right() + (static_cast<float>(i) * cell_width), y, cell_width, tab_height);
+    }
+    const float top    = y + tab_height;
+    const float bottom = layout.panel.bottom();
+    layout.end_turn = make_rectangle(layout.panel.position.x + narrow_margin, bottom - narrow_margin - end_turn_height, end_turn_height / sine_60, end_turn_height);
+    layout.list     = make_rectangle(layout.panel.position.x + margin, top, layout.panel.size.x - (2.0f * margin), layout.end_turn.position.y - end_turn_distance - top);
+    if (is_wide) {
+        place_wide_upright_panel(layout, top, bottom);
+    } else {
+        place_narrow_upright_panel(layout, top, bottom);
+    }
+}
+
 void place_page(Touch_layout& layout, const glm::vec2 screen_size, const Dp_rectangle& safe_area)
 {
     const float x           = safe_area.position.x;
@@ -191,32 +287,51 @@ auto get_product_height(const int count) -> float
     return std::max(0.0f, (static_cast<float>(row_count) * column_hexagon_pitch) - hexagon_gap);
 }
 
-auto get_choice_place(const float width, const int index) -> Dp_rectangle
+auto get_choice_column_count(const float width) -> int
 {
-    const float row = static_cast<float>(index / choice_column_count);
-    return make_column_hexagon(0.0f, width, column_hexagon_height, (0.5f + row) * column_hexagon_pitch, index % choice_column_count, choice_column_count);
+    constexpr float least_width = 500.0f; // of six columns
+    return (width >= least_width) ? 6 : product_column_count;
 }
 
-auto get_choice_height(const int count) -> float
+auto get_choice_place(const float width, const int index) -> Dp_rectangle
 {
-    const int row_count = (std::max(0, count) + choice_column_count - 1) / choice_column_count;
+    const int   column_count = get_choice_column_count(width);
+    const float row          = static_cast<float>(index / column_count);
+    return make_column_hexagon(0.0f, width, column_hexagon_height, (0.5f + row) * column_hexagon_pitch, index % column_count, column_count);
+}
+
+auto get_choice_height(const float width, const int count) -> float
+{
+    const int column_count = get_choice_column_count(width);
+    const int row_count    = (std::max(0, count) + column_count - 1) / column_count;
     return (row_count == 0) ? 0.0f : (((static_cast<float>(row_count) + 0.5f) * column_hexagon_pitch) - hexagon_gap);
 }
 
 auto get_touch_scale(const float display_scale, const glm::vec2 safe_size) -> float
 {
-    const float share = std::min(safe_size.x / touch_least_width, safe_size.y / touch_least_panel_height) / display_scale;
+    const glm::vec2 least = is_upright(safe_size) ? glm::vec2{touch_least_upright_width, touch_least_upright_height} : glm::vec2{touch_least_width, touch_least_panel_height};
+    const float     share = std::min(safe_size.x / least.x, safe_size.y / least.y) / display_scale;
     return display_scale * std::clamp(share, touch_least_scale, 1.0f);
 }
 
 auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area) -> Touch_layout
 {
     Touch_layout layout;
+    layout.menu_button = make_rectangle(safe_area.position.x + narrow_margin, safe_area.position.y + narrow_margin, menu_button_size, menu_button_size);
+    place_page(layout, screen_size, safe_area);
+    if (is_upright(safe_area.size)) {
+        place_upright_panel(layout, safe_area);
+        const float panel_y = layout.panel.position.y;
+        const float below   = layout.menu_button.bottom();
+        layout.panel_window = make_rectangle(0.0f, panel_y, screen_size.x, screen_size.y - panel_y);
+        layout.map          = make_rectangle(0.0f, 0.0f, screen_size.x, panel_y);
+        layout.map_notices  = make_rectangle(0.0f, below, screen_size.x, panel_y - below);
+        return layout;
+    }
     layout.panel        = make_rectangle(safe_area.right() - touch_panel_width, safe_area.position.y, touch_panel_width, safe_area.size.y);
     const float panel_x = layout.panel.position.x;
     layout.panel_window = make_rectangle(panel_x, 0.0f, screen_size.x - panel_x, screen_size.y);
     place_panel(layout);
-    layout.menu_button = make_rectangle(safe_area.position.x + narrow_margin, safe_area.position.y + narrow_margin, menu_button_size, menu_button_size);
     layout.map         = make_rectangle(0.0f, 0.0f, panel_x, screen_size.y);
 
     const glm::vec2 tab_size = layout.tabs[0].size;
@@ -226,7 +341,6 @@ auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area
     }
     const float notices_y = layout.lists_window.bottom();
     layout.map_notices = make_rectangle(0.0f, notices_y, panel_x, screen_size.y - notices_y);
-    place_page(layout, screen_size, safe_area);
     return layout;
 }
 

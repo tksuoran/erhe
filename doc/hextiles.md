@@ -1500,7 +1500,7 @@ With touch input the program is in `Ui_mode::touch` (`ui_scale.hpp`), else in `U
 Two functions give lengths in pixels. `scaled()` is a length of the desktop layout and follows the font size, and with it the display scale. `dp()` is a length in dp and follows the
 display scale only; what a finger needs is given in it.
 
-A screen lower than 546 dp, such as a phone in landscape, or narrower than 640 dp, such as a part of a split screen, has a smaller scale for the touch interface, so that the side panel fits (`get_touch_scale()`): everything, the font too, shrinks together, to
+A screen that is wider than high and lower than 546 dp, such as a phone on its side, or narrower than 640 dp, has a smaller scale for the touch interface, so that the side panel fits; an upright one needs 360 x 680 dp (`get_touch_scale()`): everything, the font too, shrinks together, to
 60 % at most. A button is then smaller than 48 dp of the display. Gestures and the zoom of the map keep the scale of the display.
 
 `Hextiles_settings::apply_ui_font()` also sets the style of ImGui, at the start and after each change of the font size or of the display scale: a frame is 48 dp high and higher for a font
@@ -1530,6 +1530,11 @@ A game has four windows with fixed places:
 | Lists, over the map | `Touch_lists` | the buttons Units and Cities, which open their pages: they go on with the row of the tabs to the left of the panel and are there on every tab |
 | Panel, 360 dp wide at the right | `Touch_panel` | the tabs Unit, City, Reports and Game at the top, below them the regions of the tab, and End Turn in the lower left corner, which says whose turn it is while the others play |
 | Map | `Map_window` | all the rest, over the whole height; only the menu button and Lists cover it, and it keeps its size when the tab changes |
+
+A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button.
+From 640 dp of width on, a tablet, the info regions and End Turn stand at the left and the buttons or the products in a column of 360 dp at the right. A narrower screen, a phone, has the info region over the honeycomb, whose corners have
+Prev, Next, End Turn and Skip. A page narrower than 640 dp has one column with the content of both (`Page_columns::is_single()`): a lobby begins with the players, and Join Game with the open games.
+The program lays everything out anew when the screen is turned (`Screen_orientation::any`); the rotation lock of the device decides whether it is.
 
 | Tab | Regions from top to bottom | Content |
 | --- | --- | --- |
@@ -1630,6 +1635,9 @@ without an end shows one from north to south. The tile is a bit dimmed, and dark
 
 A building has its turns on the button. Load takes the unit aboard when there is one; with several it waits like the armed orders, with the units as rows in `info`. A command that is not possible now
 tells why in the notice when it is tapped (`Command_state::reason`, made by `Touch_panel::update_orders()` when the view or the selection changes).
+
+A button that a finger has pressed answers with the slight vibration of the keys of the on-screen keyboard (`Touch_ui::answer_press()`, `vibrate_for_press()`), when the device has a motor and its own setting for touch vibration is on. A drag, a tap
+on the map and a text field do not.
 
 #### Orders by touch
 
@@ -1948,6 +1956,7 @@ until no command is on its way. Use `paste` for an invitation: the log has the t
 | `{"click_hex": {"x", "y", "button"}}` | `left` (default) or `right` click on a hex of the map, scrolled into view |
 | `{"tap": {"hex": {"x", "y"}}}` | In `tap`, `long_press`, `drag_finger` and `pinch` a hex of the map, scrolled into view, is a place too; what lies over the map there is not looked at |
 | `{"point_hex": {"x", "y"}}` | Moves the pointer onto a hex of the map, scrolled into view, without a click |
+| `{"turn_screen": {}}` | Turns the screen of `--tablet` by 90 degrees, with `--headless`; a screenshot keeps the old shape |
 | `{"map_view": {"x", "y", "zoom", "offset": [x, y]}}` | Puts the hex into the center of the map window, then scrolls by the offset in pixels |
 | `{"point_map": {"x", "y"}}`, `{"click_map": {"x", "y"}}` | Moves the pointer to a pixel of the map window, counted from its top left; the second one clicks there |
 | `{"drag_map": {"from": {"x", "y"}, "to": {"x", "y"}}}` | Drags with the right button from one pixel of the map window to another, which scrolls the map |

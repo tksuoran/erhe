@@ -1,5 +1,6 @@
 #include "touch_ui.hpp"
 
+#include "android_activity.hpp"
 #include "key_group.hpp"
 #include "page_window.hpp"
 #include "ui_scale.hpp"
@@ -108,6 +109,23 @@ void Touch_ui::set_page_handler(std::function<void()> handler)
 auto Touch_ui::get_page() const -> Page_window*
 {
     return m_pages.empty() ? nullptr : m_pages.back();
+}
+
+void Touch_ui::answer_press()
+{
+    const ImGuiContext& context    = *ImGui::GetCurrentContext();
+    const bool          is_pressed = (m_held_item != 0) && (context.ActiveId == 0) && (context.HoveredId == m_held_item) && context.IO.MouseReleased[ImGuiMouseButton_Left];
+    const bool          is_window  = (context.ActiveIdWindow != nullptr) && (context.ActiveId == context.ActiveIdWindow->MoveId);
+    m_held_item = is_window ? 0 : context.ActiveId;
+    if (is_pressed) {
+        ++m_press_count;
+        vibrate_for_press();
+    }
+}
+
+auto Touch_ui::get_press_count() const -> int
+{
+    return m_press_count;
 }
 
 Touch_place::Touch_place(const Dp_rectangle& rectangle)

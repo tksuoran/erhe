@@ -38,7 +38,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:preferMinimalPostProcessing="true"
-            android:screenOrientation="userLandscape"
+            android:screenOrientation="fullUser"
             android:windowSoftInputMode="adjustPan">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

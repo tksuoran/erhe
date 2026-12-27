@@ -208,7 +208,7 @@ void Settings_window::page_imgui()
         map_imgui();
     }
     end_region();
-    if (begin_region("##right", columns.right)) {
+    if (begin_region(columns.right_name, columns.right)) {
         play_imgui();
         sound_imgui();
     }

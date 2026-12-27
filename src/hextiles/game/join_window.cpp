@@ -327,49 +327,61 @@ void Join_window::page_imgui()
     const bool                  is_open = state != Session_state::closed;
     const Page_columns          columns = get_page_columns(get_page_layout().wide_page_body, 0.0f);
 
-    if (begin_region("##left", columns.left)) {
-        form_imgui(is_open);
-        const ImVec2 button_size{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())};
-        if (is_open) {
-            if (push_button("Cancel", button_size)) {
-                m_game.request_leave();
+    const auto form = [&]() -> void {
+        if (begin_region("##left", columns.left)) {
+            form_imgui(is_open);
+            const ImVec2 button_size{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())};
+            if (is_open) {
+                if (push_button("Cancel", button_size)) {
+                    m_game.request_leave();
+                }
+            } else {
+                ImGui::BeginDisabled(!can_connect());
+                if (primary_button("Connect", button_size)) {
+                    connect();
+                }
+                ImGui::EndDisabled();
             }
-        } else {
-            ImGui::BeginDisabled(!can_connect());
-            if (primary_button("Connect", button_size)) {
-                connect();
+            if (!columns.is_single()) {
+                ImGui::SameLine();
             }
-            ImGui::EndDisabled();
+            ImGui::BeginGroup();
+            if (!m_is_name_valid) {
+                ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
+            }
+            if (!m_is_key_valid) {
+                ImGui::TextColored(warning_color, "This is not a complete key");
+            }
+            if (state == Session_state::connecting) {
+                ImGui::TextColored(waiting_color, "Connecting...");
+            } else if (!is_open && (client != nullptr)) {
+                end_imgui(*client);
+            }
+            ImGui::EndGroup();
         }
-        ImGui::SameLine();
-        ImGui::BeginGroup();
-        if (!m_is_name_valid) {
-            ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
+        end_region();
+    };
+    const auto games = [&]() -> void {
+        if (begin_region(columns.right_name, columns.right)) {
+            if (state == Session_state::lobby) {
+                lobby_imgui(client->get_lobby(), client->get_player());
+            } else if (!is_open) {
+                open_lobbies_imgui();
+                rejoin_imgui();
+                if (m_game.get_rejoin_store().get_tickets().empty()) {
+                    ImGui::TextWrapped("For a game that is not listed, ask the host for the invitation, or for the address and the port. A game that you were in and can come back to is listed here too.");
+                }
+            }
         }
-        if (!m_is_key_valid) {
-            ImGui::TextColored(warning_color, "This is not a complete key");
-        }
-        if (state == Session_state::connecting) {
-            ImGui::TextColored(waiting_color, "Connecting...");
-        } else if (!is_open && (client != nullptr)) {
-            end_imgui(*client);
-        }
-        ImGui::EndGroup();
+        end_region();
+    };
+    if (columns.is_single()) { // a listed game needs no form
+        games();
+        form();
+    } else {
+        form();
+        games();
     }
-    end_region();
-
-    if (begin_region("##right", columns.right)) {
-        if (state == Session_state::lobby) {
-            lobby_imgui(client->get_lobby(), client->get_player());
-        } else if (!is_open) {
-            open_lobbies_imgui();
-            rejoin_imgui();
-            if (m_game.get_rejoin_store().get_tickets().empty()) {
-                ImGui::TextWrapped("For a game that is not listed, ask the host for the invitation, or for the address and the port. A game that you were in and can come back to is listed here too.");
-            }
-        }
-    }
-    end_region();
 }
 
 void Join_window::content_imgui()
