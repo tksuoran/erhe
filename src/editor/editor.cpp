@@ -3563,10 +3563,12 @@ public:
                 );
                 m_frame_pipeline_batch->set_shader_variant_cache(m_shader_variant_cache.get());
                 erhe::scene_renderer::Render_pipeline_batch* const frame_pipeline_batch = m_frame_pipeline_batch.get();
+                Library_prewarm* const library_prewarm = &m_library_prewarm;
                 m_rendergraph->set_pre_execute_callback(
-                    [cull_frame_registry, frame_pipeline_batch](erhe::graphics::Command_buffer& command_buffer) {
+                    [cull_frame_registry, frame_pipeline_batch, library_prewarm](erhe::graphics::Command_buffer& command_buffer) {
                         cull_frame_registry->classify_frame(command_buffer);
                         frame_pipeline_batch->create_frame_pipelines();
+                        library_prewarm->after_frame_pipelines();
                     }
                 );
             }
@@ -4666,7 +4668,7 @@ public:
             }
         );
         m_prewarm_ms = std::chrono::duration<double, std::milli>{std::chrono::steady_clock::now() - prewarm_begin}.count();
-        // The first frame draws no content library material and no preview: their keys build in the background.
+        // The first frames draw no content library material and no preview: their keys build in the background.
 #if defined(ERHE_GRAPHICS_API_OPENGL)
         m_library_prewarm.start(m_app_context, nullptr); // the GL driver compiles on the thread with the current context
 #else
@@ -5012,6 +5014,7 @@ public:
         m_app_context.frame_pipeline_batch     = m_frame_pipeline_batch  .get();
         m_app_context.texel_renderer           = m_texel_renderer        .get();
         m_app_context.shader_variant_cache     = m_shader_variant_cache  .get();
+        m_app_context.library_prewarm          = &m_library_prewarm;
         m_app_context.shader_variant_service   = m_shader_variant_service.get();
         m_app_context.shader_analytics         = m_shader_analytics      .get();
 #if defined(ERHE_SPIRV)

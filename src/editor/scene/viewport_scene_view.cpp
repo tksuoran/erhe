@@ -8,6 +8,7 @@
 #include "config/generated/viewport_config_data.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "app_context.hpp"
+#include "renderers/prewarm.hpp"
 #include "renderers/render_settings.hpp"
 #include "editor_log.hpp"
 #include "app_message_bus.hpp"
@@ -467,6 +468,9 @@ void Viewport_scene_view::request_render_pipelines(erhe::scene_renderer::Render_
     context.render_pass = m_render_target.get_render_pass();
     ERHE_VERIFY(context.render_pass != nullptr);
     m_context.app_rendering->request_composer_pipelines(context, Composer_pass_set{.content = true, .overlay = !m_post_processing_enabled}, batch);
+    if (m_context.library_prewarm != nullptr) {
+        m_context.library_prewarm->on_scene_view_pipelines_requested();
+    }
 }
 
 void Viewport_scene_view::post_execute_rendergraph_node()

@@ -84,18 +84,6 @@ Orchestrator's ruling (2026-12-27, for user review): not fixed now; the
 options are no debug info in Release builds or emitting only the defines
 a shader uses.
 
-19b. **Branching against pipeline cost after the frame batch.** The
-    rulings that keep the scene walk's keys specialized (step 14b) and
-    the light shading and shadow axes compile-time (step 14) were
-    measured before pipelines were created in one parallel batch. (1) A
-    phase breakdown of Bistro's cold start over its warm start (about
-    1.0 s). (2) On `generic_then_specialized`, the scene walk with
-    `generic_keys` against `specialized_keys`, interleaved. (3)
-    `LIGHT_SHADING_CLUSTERED` run-time again (filter, technique and bias
-    kept compile-time). Each kept only if it starts faster; user request
-    of 2026-12-27 ("could we use more shader branching to reduce that
-    number"). Model: opus.
-
 Review 3 is done (fixes in step 20m). Open from it: with post-processing
 on, the overlay passes' pipelines fall to the per-draw batch (the
 post-processing node would have to request them); the collect pass runs

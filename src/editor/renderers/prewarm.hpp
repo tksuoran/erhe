@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string_view>
 #include <vector>
 
@@ -21,8 +22,8 @@ void prewarm_all(
     const std::function<void(std::string_view)>& init_message = {}
 );
 
-// The content library materials and the previews, which the first frame does not draw: collected after the init
-// walk and built in the background (doc/editor/prewarm.md "Library walk").
+// The content library materials and the previews, which the first frames do not draw: collected after the init
+// walk and built in the background after the first scene view's pipelines (doc/editor/prewarm.md "Library walk").
 class Library_prewarm
 {
 public:
@@ -31,13 +32,21 @@ public:
     Library_prewarm(const Library_prewarm&) = delete;
     void operator=  (const Library_prewarm&) = delete;
 
-    // Main thread, right after prewarm_all(): collects the keys and starts their builds on executor; on OpenGL, or
+    // Main thread, right after prewarm_all(): collects the keys for start_builds() on executor; on OpenGL, or
     // without an executor, builds them here.
     void start(App_context& context, tf::Executor* executor);
+    // Render thread: a scene view handed its pipelines to this frame's batch.
+    void on_scene_view_pipelines_requested();
+    // Render thread, after each frame's pipeline batch: starts the builds start() left once a scene view's batch is done.
+    void after_frame_pipelines();
     // Drops the builds no worker has begun and waits for the running ones (shutdown, before the executors' wait).
     void stop();
 
 private:
+    std::mutex                                                m_mutex; // the render thread's start against stop()
+    tf::Executor*                                             m_executor{nullptr}; // until the builds start
+    bool                                                      m_waiting{false};              // render thread after start()
+    bool                                                      m_scene_view_requested{false}; // render thread
     std::vector<erhe::scene_renderer::Shader_variant_request> m_requests;
     erhe::task::Parallel_batch                                m_builds;
 };

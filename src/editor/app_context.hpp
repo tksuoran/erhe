@@ -124,6 +124,7 @@ class Schematic_handle_tool;
 class Lattice_tool;
 class Level_kits;
 class Material_paint_tool;
+class Library_prewarm;
 class Material_preview;
 class Mesh_component_selection;
 class Mesh_component_selection_tool;
@@ -385,6 +386,7 @@ public:
     erhe::scene_renderer::Texel_renderer*             texel_renderer            {nullptr};
     erhe::scene_renderer::Shader_variant_cache*       shader_variant_cache      {nullptr};
     Shader_variant_service*                           shader_variant_service    {nullptr};
+    Library_prewarm*                                  library_prewarm           {nullptr};
     Shader_analytics*                                 shader_analytics          {nullptr};
     Shader_analytics_service*                         shader_analytics_service  {nullptr};
     Shader_session_programs*                          shader_session_programs   {nullptr};

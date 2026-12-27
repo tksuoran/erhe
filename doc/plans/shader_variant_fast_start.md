@@ -1527,3 +1527,28 @@ NVIDIA; old: the binary of step 20k.
 - Start (`--quick`, cold, generic path, old / new): default 1.82 / 1.79 s,
   Bistro 3.48 / 3.48 s (under the 0.05 s threshold). Warm Bistro start
   2.51 / 2.48 s, drain 2.58 / 2.63 s.
+
+### Generic-first startup (implementation step 19b)
+
+The generic path's extra cold start was the init walk: it built the content
+library and preview materials' generic shaders too (103 generic keys, about
+210 ms, against 53 specialized keys and about 110 ms). The library walk now
+runs on every path, collecting generic keys on a generic path, and its builds
+start after the first frame pipeline batch with a scene view's pipelines
+(`doc/editor/prewarm.md` "Library walk"); started at once they slowed that
+batch from 121 ms to 452 ms (start 2.10 s). Start, s, `--quick` cold, median
+(min - max) of 3 rounds, Release NVIDIA, one binary A/B by
+`shader_variant_path`:
+
+| scene | specialized_only before | generic before | specialized_only after | generic after |
+|---|---|---|---|---|
+| default | 1.70 (1.69 - 1.72) | 1.80 (1.79 - 1.99) | 1.69 (1.68 - 1.70) | 1.67 (1.67 - 1.68) |
+| Bistro | 3.40 - 3.44 | 3.48 | 3.35 (3.35 - 3.52) | 3.33 (3.33 - 3.37) |
+
+- Init prewarm on the generic path: 45 generic keys, 80 - 90 ms; the library
+  batch (58 keys) builds after frame 2 in about 0.4 - 0.8 s. On Bistro the
+  startup scene is empty and the library batch (8 keys) starts after
+  Bistro's first-draw batch.
+- Edits, generic path, default scene, 3 warm rounds, longest tick median:
+  material 2.2, texture 2.0, light add / remove 2.0 / 3.0, cluster up / down
+  2.4 / 2.5 ms.

@@ -96,13 +96,10 @@ public:
     double      total_ms                {0.0};
 };
 
-// On specialized_only the library keys build in the background after the init walk ("Library walk"); on a generic path
-// the init walk keeps them: their generic shaders are few and shared with the scene's keys.
+// The library keys build in the background after the first scene view's pipelines ("Library walk").
 [[nodiscard]] auto builds_library_in_background(const App_context& context) -> bool
 {
-    return
-        (context.shader_variant_cache != nullptr) &&
-        (context.shader_variant_cache->get_path() == erhe::scene_renderer::Shader_variant_path::specialized_only);
+    return context.shader_variant_cache != nullptr;
 }
 
 // Whether a walk of scope takes the content library materials and the previews.
@@ -456,7 +453,11 @@ void Library_prewarm::start(App_context& context, tf::Executor* const executor)
     const Walk_settings settings = make_walk_settings(context);
     const clock_type::time_point t_collect_start = clock_type::now();
     Walk_stats stats{};
-    shader_variant_cache->begin_collect(erhe::scene_renderer::Shader_variant_collect_mode::specialized_keys);
+    shader_variant_cache->begin_collect(
+        (shader_variant_cache->get_path() == erhe::scene_renderer::Shader_variant_path::specialized_only)
+            ? erhe::scene_renderer::Shader_variant_collect_mode::specialized_keys
+            : erhe::scene_renderer::Shader_variant_collect_mode::generic_keys
+    );
     for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
         if (scene_root) {
             walk_scene_root(context, settings, Walk_pass::collect, Walk_scope::library, *scene_root, stats);
@@ -475,7 +476,9 @@ void Library_prewarm::start(App_context& context, tf::Executor* const executor)
     }
     const bool background = shader_builds_run_in_parallel() && (executor != nullptr);
     if (background) {
-        m_builds.start(*executor, "Library shader variants");
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        m_executor = executor;
+        m_waiting  = true; // before the main loop starts the render thread's frames
     } else {
         m_builds.join();
     }
@@ -484,12 +487,33 @@ void Library_prewarm::start(App_context& context, tf::Executor* const executor)
         path_name(context),
         m_requests.size(),
         collect_ms,
-        background ? "building them in the background" : "built them"
+        background ? "building them in the background after the first scene view's pipelines" : "built them"
     );
+}
+
+void Library_prewarm::on_scene_view_pipelines_requested()
+{
+    m_scene_view_requested = m_waiting;
+}
+
+void Library_prewarm::after_frame_pipelines()
+{
+    if (!m_scene_view_requested) {
+        return;
+    }
+    m_scene_view_requested = false;
+    m_waiting              = false;
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if (m_executor != nullptr) {
+        m_builds.start(*m_executor, "Library shader variants");
+        m_executor = nullptr;
+    }
 }
 
 void Library_prewarm::stop()
 {
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    m_executor = nullptr;
     m_builds.stop();
 }
 
