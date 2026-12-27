@@ -2879,8 +2879,8 @@ def check_touch_pages(player):
 
 # At 1280 x 800 dp: x, y, width and height. The panel is the side panel of the draft with the changes of the rulings U7 to U12.
 DRAFT_REGIONS = {
-    "map": [0, 0, 920, 800], "menu": [4, 4, 56, 56], "end_turn": [924, 732, 73.9, 64],
-    "panel": [920, 0, 360, 800], "list": [928, 40, 344, 686], "back": [8, 8, 56, 56],
+    "map": [0, 0, 920, 800], "menu": [4, 4, 56, 56], "end_turn": [64, 4, 56, 56],
+    "panel": [920, 0, 360, 800], "list": [928, 40, 344, 752], "back": [8, 8, 56, 56],
 }
 DIRECTIONS = ("North", "North East", "South East", "South", "South West", "North West")
 # Of the Engineers, who have one at each place, clockwise from the north
@@ -2913,7 +2913,7 @@ def check_honeycomb(view, name):
     inner, outer = regions["direction_buttons"], regions["commands"]
     inside = min(hexagon_gap(inner[i], inner[(i + 1) % len(inner)]) for i in range(len(inner)))
     between = min(hexagon_gap(a, b) for a in inner for b in outer)
-    everything = [*inner, *outer, regions["center"], *(regions[key] for key in ("previous", "skip", "next", "end_turn"))]
+    everything = [*inner, *outer, regions["center"], *(regions[key] for key in ("previous", "skip", "next"))]
     least = min(hexagon_gap(a, b) for i, a in enumerate(everything) for b in everything[i + 1:])
     compact = [regions[key] for key in ("previous", "skip", "next")]
     height = min(region[3] for region in everything if region not in compact)
@@ -2928,13 +2928,13 @@ def check_draft_regions(view):
     check(not wrong, "the regions have the sizes and the places of the draft" + (f": {wrong}" if wrong else ""))
     moved = []
     for item in view["item_rects"]:
-        place = DRAFT_ITEMS.get(item["label"]) if item["window"] in ("Panel", "Map Menu", "Lists") else None
+        place = DRAFT_ITEMS.get(item["label"]) if item["window"] in ("Panel", "Map Menu", "Map End Turn", "Lists") else None
         if place is not None:
             region = regions[place] if isinstance(place, str) else regions[place[0]][place[1]]
             rectangle = [item["position"][0] / scale, item["position"][1] / scale, *item["size_dp"]]
             if any(abs(a - b) > 1.0 for a, b in zip(rectangle, region)):
                 moved.append(f"{item['label']}: {rectangle}, not {region}")
-    seen = {item["label"] for item in view["item_rects"] if item["window"] in ("Panel", "Map Menu", "Lists")}
+    seen = {item["label"] for item in view["item_rects"] if item["window"] in ("Panel", "Map Menu", "Map End Turn", "Lists")}
     missing = sorted(set(DRAFT_ITEMS) - seen)
     check(not moved and not missing, "every button is in its region" + (f": {moved}, missing {missing}" if moved or missing else ""))
 
@@ -2963,7 +2963,8 @@ def check_touch_game(player):
     check(unit is not None and view["touch"]["tab"] == "unit", "Next selects a unit")
     check_draft_regions(view)
     check_honeycomb(view, "1280 x 800 dp")
-    check_item_sizes(view, "Panel", [label for label in DRAFT_ITEMS if label not in ("Menu", "Units", "Cities")], "Unit tab")
+    check_item_sizes(view, "Panel", [label for label in DRAFT_ITEMS if label not in ("Menu", "End Turn", "Units", "Cities")], "Unit tab")
+    check_item_sizes(view, "Map End Turn", ["End Turn"], "End Turn over the map")
     for direction in DIRECTIONS:
         view = player.play(tap(direction, window="Panel"), {"wait": {"animating": False}})
         moved = own_unit(view, unit["id"])
@@ -3014,7 +3015,7 @@ def check_touch_game(player):
     check_item_sizes(view, "Lists", ["Units", "Cities"], "buttons of the lists")
     for tab in ("Unit", "City", "Reports", "Game"):
         turn = show_tab(tab)["turn"]
-        view = player.play(tap("End Turn", window="Panel"))
+        view = player.play(tap("End Turn", window="Map End Turn"))
         if any(item["label"] == "End Anyway" for item in view["item_rects"]):
             check_item_sizes(view, "Panel", [], "question about the cities")
             view = player.play(tap("End Anyway"))
@@ -3254,8 +3255,8 @@ def check_touch_upright(player, setting):
     check(abs(regions["panel"][2] - screen_width) < 1 and abs(regions["panel"][1] * scale - view["map_window"]["size"][1]) < 2, f"the map has the whole width above the panel {setting}: {regions['panel']}, {view['map_window']['size']}")
     check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", "Unit", "City", "Reports", "Game", *COMMANDS], f"Unit tab {setting}")
     end_turn = [item for item in view["item_rects"] if item["label"] == "End Turn"]
-    x, y, width, height = regions["end_turn"]
-    check([item["window"] for item in end_turn] == ["Map End Turn"] and abs(x + width + 4 - screen_width) < 1 and abs(y - 4) < 1 and [width, height] == regions["menu"][2:], f"End Turn is over the map at the top right {setting}: {regions['end_turn']}")
+    menu = regions["menu"]
+    check([item["window"] for item in end_turn] == ["Map End Turn"] and regions["end_turn"] == [menu[0] + menu[2] + 4, *menu[1:]], f"End Turn is right of the menu button and as large {setting}: {regions['end_turn']}")
     check_item_sizes(view, "Lists", ["Units", "Cities"], f"lists {setting}")
     player.screenshot("114_touch_upright_unit")
     check_info_fits(view, "Unit tab")
@@ -3318,7 +3319,9 @@ def check_touch_upright(player, setting):
     check(view["selected_unit"] == before["selected_unit"] and view["touch"]["tab"] == "unit" and view["turn"] == before["turn"], "the game goes on when the screen is turned")
     check(regions["panel"][1] == 0 and regions["panel"][0] > 0 and view["map_window"]["size"][0] > view["map_window"]["size"][1], f"the panel is at the right then: {regions['panel']}, {view['map_window']['size']}")
     if view["touch"]["scale"] == scale:  # a phone on its side is too low for buttons of the usual size
-        check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", "End Turn", *COMMANDS], f"Unit tab after a turn {setting}")
+        check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", *COMMANDS], f"Unit tab after a turn {setting}")
+        check_item_sizes(view, "Map End Turn", ["End Turn"], f"End Turn after a turn {setting}")
+    check(regions["end_turn"] == [regions["menu"][0] + regions["menu"][2] + 4, *regions["menu"][1:]], f"End Turn stays right of the menu button when the screen is turned {setting}: {regions['end_turn']}")
     outer = outer_items(view, "Panel")
     check(not outer, "nothing of the panel is outside of the turned screen" + (f": {outer}" if outer else ""))
     view = tap_panel(player, "City")
@@ -3480,7 +3483,7 @@ def check_touch_lists(player, setting):
 
     by_hex = {f"Engineers at {u['location'][0]}, {u['location'][1]}": u for u in units}
     idle = {city["name"]: city for city in owned}
-    view = player.play(tap("Game", window="Panel"), tap("End Turn", window="Panel"))
+    view = player.play(tap("Game", window="Panel"), tap("End Turn", window="Map End Turn"))
     rows = [item for item in view["item_rects"] if item["label"] in idle]
     scale = view["touch"]["scale"]
     check(len(rows) == 3 and all(item["size_dp"][1] >= 51.9 and item["position"][1] + item["size_dp"][1] * scale <= view["map_window"]["position"][1] + view["map_window"]["size"][1] for item in rows),
@@ -3683,8 +3686,9 @@ def check_touch(executable, base_directory):
         next_unit(player)
         view = tap_panel(player, "Go To")
         check_honeycomb(view, "1024 x 600 dp")
-        check_item_sizes(view, "Panel", ["Skip", "Cancel", "End Turn", *COMMANDS], "Unit tab of a screen of 1024 x 600 dp")
+        check_item_sizes(view, "Panel", ["Skip", "Cancel", *COMMANDS], "Unit tab of a screen of 1024 x 600 dp")
         check_item_sizes(view, "Map Menu", ["Menu"], "bar of a screen of 1024 x 600 dp")
+        check_item_sizes(view, "Map End Turn", ["End Turn"], "End Turn of a screen of 1024 x 600 dp")
         player.screenshot("84_touch_low_screen")
         view = next_city(player)
         check_item_sizes(view, "Panel", ["Rename", "Prev", "Next", "None", "Infantry"], "City tab of a screen of 1024 x 600 dp")
@@ -3914,7 +3918,7 @@ def check_product_pattern(player):
         if item["window"] == "Panel" and (item["label"] in names or item["label"] in ("Prev", "Next", *PAUSES)) and region[1] + region[3] <= bottom + 1:
             cells[item["label"]] = region
     gaps = [min(hexagon_gap(cell, other) for name, other in cells.items() if name != label) for label, cell in cells.items()]
-    check(len(cells) == 25 and min(gaps) > 3.0 and max(gaps) < 5.0, f"{len(cells) - 2} products and pauses are in sight and interlock with Prev and Next, {min(gaps):.1f} to {max(gaps):.1f} dp apart")
+    check(len(cells) == 30 and min(gaps) > 3.0 and max(gaps) < 5.0, f"{len(cells) - 2} products and pauses are in sight and interlock with Prev and Next, {min(gaps):.1f} to {max(gaps):.1f} dp apart")
     check(cells["None"][1] < cells["Prev"][1] and min(cells, key=lambda label: cells[label][1]) == "None", "None is on top, between Prev and Next")
     wrong = []
     for label, region in cells.items():
@@ -4840,7 +4844,7 @@ def check_background_game(player):
     player.play(tap({"x": beside[0], "y": beside[1]}))
     for turn in range(10):
         before = player.view
-        view = player.play(tap("End Turn", window="Panel"))
+        view = player.play(tap("End Turn", window="Map End Turn"))
         question = [tap("End Anyway")] if any(item["label"] == "End Anyway" for item in view["item_rects"]) else []
         player.play(*question, {"background": True}, {"wait": {"own_turn": True, "min_turn": before["turn"] + 1}})
         drawn = player.view["frames"]["drawn"]

@@ -442,9 +442,6 @@ void Touch_panel::imgui()
             break;
         }
     }
-    if (layout.end_turn_place == End_turn_place::panel) {
-        end_turn_imgui(layout.end_turn);
-    }
     if (m_ends_turn) {
         m_ends_turn = false;
         m_game_window.end_turn();
@@ -870,7 +867,6 @@ void Touch_panel::end_turn_imgui(const Dp_rectangle& region)
     const Player_control&    control     = m_game.get_control();
     const Player_view* const view        = control.get_view();
     const bool               is_own_turn = control.is_own_turn();
-    const bool               is_over_map = m_touch_ui.get_layout().end_turn_place == End_turn_place::map;
     const Touch_place        place       {region};
     const Touch_place        upper       {get_hexagon_line_place(place, 0.40f, 0.26f)};
     const Touch_place        lower       {get_hexagon_line_place(place, 0.68f, 0.26f)};
@@ -879,23 +875,15 @@ void Touch_panel::end_turn_imgui(const Dp_rectangle& region)
         if (hexagon_button("End Turn", place, colors, get_button_colors(Button_look::selected), nullptr)) {
             end_turn();
         }
-        const ImVec4& color     = ImGui::IsItemActive() ? get_text_color() : colors.text;
-        if (is_over_map) { // too small for the icon
-            fitted_text(get_hexagon_line_place(place, 0.36f, 0.30f), 16.0f, ImVec2{0.5f, 0.5f}, color, "End");
-            fitted_text(get_hexagon_line_place(place, 0.65f, 0.30f), 16.0f, ImVec2{0.5f, 0.5f}, color, "Turn");
-            return;
-        }
-        ImFont* const icon_font = m_imgui_renderer.material_design_font();
-        if (icon_font != nullptr) {
-            draw_icon(icon_font, ImVec2{place.get_center().x, place.min.y + (0.32f * place.get_size().y)}, dp(22.0f), color, touch_icons::c_check);
-        }
-        fitted_text(get_hexagon_line_place(place, 0.68f, 0.30f), 16.0f, ImVec2{0.5f, 0.5f}, color, "End Turn");
+        const ImVec4& color = ImGui::IsItemActive() ? get_text_color() : colors.text;
+        fitted_text(get_hexagon_line_place(place, 0.36f, 0.30f), 16.0f, ImVec2{0.5f, 0.5f}, color, "End");
+        fitted_text(get_hexagon_line_place(place, 0.65f, 0.30f), 16.0f, ImVec2{0.5f, 0.5f}, color, "Turn");
         return;
     }
     const bool is_over = (view == nullptr) || !control.is_connected() || (view->winner != no_player);
     ImGui::BeginDisabled();
     static_cast<void>(hexagon_button("End Turn", place, Button_look::normal, nullptr));
-    fitted_text(upper, 13.0f, ImVec2{0.5f, 0.5f}, get_text_color(), is_over ? "Game" : (is_over_map ? "Wait" : "Waiting"));
+    fitted_text(upper, 13.0f, ImVec2{0.5f, 0.5f}, get_text_color(), is_over ? "Game" : "Wait");
     fitted_text(lower, 13.0f, ImVec2{0.5f, 0.5f}, get_text_color(), is_over ? "over" : view->players[static_cast<std::size_t>(view->current_player)].name.c_str());
     ImGui::EndDisabled();
 }
@@ -974,7 +962,7 @@ auto Touch_end_turn::has_close_button() const -> bool
 
 auto Touch_end_turn::is_available() const -> bool
 {
-    return (m_touch_ui.get_page() == nullptr) && (m_touch_ui.get_layout().end_turn_place == End_turn_place::map);
+    return m_touch_ui.get_page() == nullptr;
 }
 
 void Touch_end_turn::imgui()

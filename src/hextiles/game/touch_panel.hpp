@@ -111,7 +111,7 @@ public:
     void show_tab       (Touch_tab tab);
     void show_selection (); // the player has pointed at a hex
     void end_turn       (); // as the Game window does: the question about idle cities belongs to this window
-    void end_turn_imgui (const Dp_rectangle& region); // the button, in this window or in Touch_end_turn
+    void end_turn_imgui (const Dp_rectangle& region); // the button, in Touch_end_turn
     void on_change      (); // of the view or the selection: the Unit and the City tab follow it, the others stay
     void cancel_waiting (); // the change of a product that waits for its second tap
 
@@ -203,7 +203,7 @@ private:
     erhe::imgui::Imgui_window& m_menu;
 };
 
-// End Turn over the map of an upright screen
+// End Turn over the map, beside the menu button
 class Touch_end_turn : public erhe::imgui::Imgui_window
 {
 public:
@@ -214,7 +214,7 @@ public:
     auto flags           () -> ImGuiWindowFlags override;
     void on_begin        () override;
     auto has_close_button() const -> bool override;
-    [[nodiscard]] auto is_available() const -> bool override; // not while a page covers it or the panel has the button
+    [[nodiscard]] auto is_available() const -> bool override; // not while a page covers it
 
 private:
     Touch_panel&    m_panel;

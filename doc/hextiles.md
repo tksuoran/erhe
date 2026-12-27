@@ -1500,7 +1500,7 @@ With touch input the program is in `Ui_mode::touch` (`ui_scale.hpp`), else in `U
 Two functions give lengths in pixels. `scaled()` is a length of the desktop layout and follows the font size, and with it the display scale. `dp()` is a length in dp and follows the
 display scale only; what a finger needs is given in it.
 
-A screen that is wider than high and lower than 546 dp, such as a phone on its side, or narrower than 640 dp, has a smaller scale for the touch interface, so that the side panel fits; an upright one needs 360 x 680 dp (`get_touch_scale()`): everything, the font too, shrinks together, to
+A screen that is wider than high and lower than 546 dp, such as a phone on its side, or narrower than 664 dp, has a smaller scale for the touch interface, so that the side panel fits; an upright one needs 360 x 680 dp (`get_touch_scale()`): everything, the font too, shrinks together, to
 60 % at most. A button is then smaller than 48 dp of the display. Gestures and the zoom of the map keep the scale of the display.
 
 `Hextiles_settings::apply_ui_font()` also sets the style of ImGui, at the start and after each change of the font size or of the display scale: a frame is 48 dp high and higher for a font
@@ -1527,11 +1527,12 @@ A game has four windows with fixed places:
 | Window | Class | Regions |
 | --- | --- | --- |
 | Map Menu, 56 dp, over the map | `Touch_menu` | the menu button at the top left |
+| Map End Turn, 56 dp, over the map | `Touch_end_turn` | End Turn, at the right of the menu button on every screen, which says whose turn it is while the others play |
 | Lists, over the map | `Touch_lists` | the buttons Units and Cities, which open their pages: they go on with the row of the tabs to the left of the panel and are there on every tab |
-| Panel, 360 dp wide at the right | `Touch_panel` | the tabs Unit, City, Reports and Game at the top, below them the regions of the tab, and End Turn in the lower left corner, which says whose turn it is while the others play |
-| Map | `Map_window` | all the rest, over the whole height; only the menu button and Lists cover it, and it keeps its size when the tab changes |
+| Panel, 360 dp wide at the right | `Touch_panel` | the tabs Unit, City, Reports and Game at the top, below them the regions of the tab |
+| Map | `Map_window` | all the rest, over the whole height; only the menu button, End Turn and Lists cover it, and it keeps its size when the tab changes |
 
-A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button. End Turn is over the map in the top right corner (`Touch_end_turn`), across from the menu button and as large. Where the safe area leaves out a strip at the top for a camera, both go up beside the camera, as near to the corners as their rounding allows (`get_top_edge()`, `place_corner_buttons()`).
+A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button. Where the safe area leaves out a strip at the top for a camera, the menu button and End Turn go up beside the camera together, as near to the corner as its rounding allows (`get_top_edge()`, `place_corner_buttons()`).
 From 640 dp of width on, a tablet, the info regions stand at the left and the buttons or the products in a column of 360 dp at the right. A narrower screen, a phone, has a low panel of 426 dp on every screen (`place_narrow_upright_panel()`): tabs of 32 dp, an info region of 72 dp and the honeycomb, whose upper corners have
 Prev and Next and the lower left one Skip. The lower right corner is empty, since the thumb of the right hand does not reach it.
 The card there is `Info_density::compact`: the place beside the name, two bars in a line, and on the City tab the production in one line. A page narrower than 640 dp has one column with the content of both (`Page_columns::is_single()`): a lobby begins with the players, and Join Game with the open games.
@@ -1546,7 +1547,7 @@ The program lays everything out anew when the screen is turned (`Screen_orientat
 
 The tabs are 40 dp high. The turn and the technology are on the Game tab, and the Reports tab has the count of new reports in its text ("Reports 3").
 The Unit and the City tab follow the selection, also when the selected unit captures a city and becomes it, which shows the City tab; Reports and Game stay until a tab or a hex of the map is tapped.
-End Turn is there on every tab, and `products` and `list` end 6 dp above it when it is in the panel; its question about idle cities is a popup of the panel (`Touch_panel::end_turn()`).
+End Turn is there on every tab; its question about idle cities is a popup of the panel (`Touch_panel::end_turn()`).
 
 `honeycomb` has the image of the selected unit in the middle, where a tap centers the map on the unit (`Game::center_map()`), the six `direction_buttons` around it as the neighbors of a hex, and around these the twelve `commands`, clockwise from the north. The
 directions are the large ones, about 78 dp from side to side on 1280 x 800 dp: a command is 0.74 of their pitch and 48 dp or more. The gap between the rings is 12 dp and the one between two directions 4 dp.
@@ -1560,8 +1561,8 @@ The buttons of the pages, the Game tab, the recap, the notices and the questions
 hexagon 48 dp high or higher, as wide as its text and the two points need unless a width is given. Its look is neutral, or that of `Button_look::go` for the step that goes on (Connect, Continue, Open Lobby, Start).
 A stepper has a hexagon for minus and plus and its value between them. Switches, fields, lists that open, table rows and headers and tabs are no buttons and keep their shape.
 
-The honeycomb is as wide as the panel. The directions are as close to the middle of the panel as `info` allows, which keeps 216 dp for the card and two units. End Turn is a regular hexagon of 64 dp in the corner beside
-the lowest command. On a lower panel the lowest command (Field) touches the lower edge and `info` gives height, down to 96 dp; then the honeycomb gets smaller, down to commands of 48 dp from side to side, which it has below
+The honeycomb is as wide as the panel. The directions are as close to the middle of the panel as `info` allows, which keeps 216 dp for the card and two units.
+On a lower panel the lowest command (Field) touches the lower edge and `info` gives height, down to 96 dp; then the honeycomb gets smaller, down to commands of 48 dp from side to side, which it has below
 the least supported height of 546 dp. A region does not grow with the font: the text of
 a button gets smaller until it fits (`fitted_text()`), and `info`, `products` and `list` wrap their text and scroll.
 

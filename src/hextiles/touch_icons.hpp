@@ -12,7 +12,6 @@ constexpr const char* c_crosshairs      = "\xf3\xb0\x86\xa3";
 constexpr const char* c_hammer          = "\xf3\xb0\xa3\xaa";
 constexpr const char* c_skip_next       = "\xf3\xb0\x92\xad";
 constexpr const char* c_sword_cross     = "\xf3\xb0\x9e\x87";
-constexpr const char* c_check           = "\xf3\xb0\x84\xac";
 constexpr const char* c_trash_can       = "\xf3\xb0\xa9\xb9";
 constexpr const char* c_flag_variant    = "\xf3\xb0\x89\x80";
 constexpr const char* c_eye_off         = "\xf3\xb0\x88\x89";

@@ -30,12 +30,6 @@ constexpr int         product_column_count = 3;
 [[nodiscard]] auto get_hexagon_point_width(glm::vec2 size) -> float; // of the triangle at the left and at the right end
 [[nodiscard]] auto is_in_hexagon          (glm::vec2 position, glm::vec2 size, glm::vec2 point) -> bool;
 
-enum class End_turn_place : unsigned int
-{
-    panel,
-    map // on an upright screen, in a window of its own
-};
-
 enum class Info_density : unsigned int
 {
     usual,
@@ -49,14 +43,13 @@ public:
     // During a game; map and panel_window go to the edges of the screen, what is in them stays in the safe area
     Dp_rectangle map;
     Dp_rectangle menu_button;  // over the map
+    Dp_rectangle end_turn;     // at the right of the menu button
     Dp_rectangle panel_window;
     Dp_rectangle panel;        // at the right, or at the bottom of a screen that is higher than wide
     std::array<Dp_rectangle, touch_tab_count> tabs;
     Dp_rectangle lists_window; // left of the tabs and in their row: over the map, or over the begin of a panel at the bottom
     std::array<Dp_rectangle, touch_list_count> lists; // Units and Cities
-    Dp_rectangle map_notices;  // the map below that row, or below the menu button and End Turn
-    Dp_rectangle end_turn;     // in the lower left corner of every tab, or over the map at the top right
-    End_turn_place end_turn_place{End_turn_place::panel};
+    Dp_rectangle map_notices;  // the map below that row, the menu button and End Turn
     Dp_rectangle info;         // of the unit
     Info_density info_density{Info_density::usual}; // of info and city_info
     Dp_rectangle previous;
@@ -85,7 +78,7 @@ public:
 constexpr float touch_panel_width        = 360.0f;
 constexpr float touch_least_panel_height = 546.0f; // below it the info region gets lower than touch_least_info_height
 constexpr float touch_least_info_height  = 96.0f;
-constexpr float touch_least_width        = 640.0f; // the panel and a map beside it
+constexpr float touch_least_width        = 664.0f; // the panel, and a map with the menu button, End Turn and the lists
 constexpr float touch_least_scale        = 0.6f; // of the scale of the display
 
 // A screen that is higher than wide has the panel at the bottom

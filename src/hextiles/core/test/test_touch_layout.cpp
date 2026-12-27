@@ -85,8 +85,8 @@ TEST(Touch_layout, usual_screen)
     EXPECT_NEAR(layout.honeycomb.size.x,       352.0f, 0.1f); // the whole width
     expect_place(layout.lists[0],    740.0f, 0.0f,  90.0f,  40.0f); // the row of the tabs goes on to the left
     expect_place(layout.lists[1],    830.0f, 0.0f,  90.0f,  40.0f);
-    expect_place(layout.map_notices, 0.0f,   40.0f, 920.0f, 760.0f);
-    expect_place(layout.end_turn, 924.0f, 732.0f, 73.9f, 64.0f);
+    expect_place(layout.map_notices, 0.0f,   60.0f, 920.0f, 740.0f);
+    expect_place(layout.end_turn,    64.0f,  4.0f,  56.0f,  56.0f);
     EXPECT_NEAR(layout.commands[3].right(),    1276.0f, 0.3f);
     EXPECT_NEAR(layout.commands[9].position.x, 924.0f, 0.3f);
     EXPECT_NEAR(layout.commands[6].bottom(),   layout.honeycomb.bottom(), 0.01f);
@@ -94,7 +94,7 @@ TEST(Touch_layout, usual_screen)
     EXPECT_EQ  (layout.previous.size,          (glm::vec2{layout.skip.size.x, 40.0f}));
     EXPECT_NEAR(layout.previous.position.x,    928.0f,  0.01f);
     EXPECT_NEAR(layout.next.right(),           1272.0f, 0.01f);
-    expect_place(layout.list,       928.0f, 40.0f,  344.0f, 686.0f);
+    expect_place(layout.list,       928.0f, 40.0f,  344.0f, 752.0f);
     expect_place(layout.page_back,  8.0f,   8.0f,  56.0f,  56.0f);
     expect_place(layout.page_title, 76.0f,  8.0f,  1196.0f, 56.0f);
     expect_place(layout.page_body,  240.0f, 72.0f, 800.0f, 720.0f);
@@ -153,7 +153,7 @@ TEST(Touch_layout, hexagons_are_apart_with_a_wider_gap_between_the_rings)
 {
     for (const float height : {touch_least_panel_height, 600.0f, 700.0f, 800.0f}) {
         const Touch_layout        layout = get_layout(1280.0f, height);
-        std::vector<Dp_rectangle> hexagons{layout.previous, layout.skip, layout.next, layout.center, layout.end_turn};
+        std::vector<Dp_rectangle> hexagons{layout.previous, layout.skip, layout.next, layout.center};
         hexagons.insert(hexagons.end(), layout.direction_buttons.begin(), layout.direction_buttons.end());
         hexagons.insert(hexagons.end(), layout.commands.begin(), layout.commands.end());
         for (std::size_t i = 0; i < hexagons.size(); ++i) {
@@ -197,12 +197,12 @@ TEST(Touch_layout, three_columns_interlock_with_the_same_gap)
         EXPECT_NEAR(get_gap(layout.skip,     layout.next), 4.0f, 0.01f);
 
         std::vector<Dp_rectangle> cells = get_product_places(layout);
-        EXPECT_GE(cells.size(), static_cast<std::size_t>(3.0f * std::floor((layout.end_turn.position.y - 6.0f - layout.city_previous.bottom()) / 52.0f))); // that straight columns below Prev would have
+        EXPECT_GE(cells.size(), static_cast<std::size_t>(3.0f * std::floor((layout.panel.bottom() - 8.0f - layout.city_previous.bottom()) / 52.0f))); // that straight columns below Prev would have
         cells.insert(cells.end(), {layout.city_previous, layout.city_next});
         for (std::size_t i = 0; i < cells.size(); ++i) {
             EXPECT_NEAR(cells[i].size.y, 48.0f, 0.01f);
             expect_inside(cells[i], layout.panel);
-            EXPECT_LE(cells[i].bottom(), layout.end_turn.position.y - 5.99f);
+            EXPECT_LE(cells[i].bottom(), layout.panel.bottom() - 7.99f);
             EXPECT_GE(cells[i].position.y, layout.city_info.bottom());
             float least = 1000.0f;
             for (std::size_t j = 0; j < cells.size(); ++j) {
@@ -218,7 +218,7 @@ TEST(Touch_layout, three_columns_interlock_with_the_same_gap)
 TEST(Touch_layout, products_are_read_from_the_top)
 {
     const Touch_layout layout = get_layout(1280.0f, 800.0f);
-    EXPECT_EQ(get_product_places(layout).size(), 23u);
+    EXPECT_EQ(get_product_places(layout).size(), 28u);
     for (int i = 1; i < 27; ++i) {
         const Dp_rectangle place = get_product_place(layout, i);
         EXPECT_NEAR(place.position.y, layout.products.position.y + (52.0f * static_cast<float>((i - 1) / 3)) - (((i - 1) % 3 == 1) ? 26.0f : 0.0f), 0.01f);
@@ -282,11 +282,7 @@ TEST(Touch_layout, regions_are_apart_and_large_enough)
                 expect_inside(button, layout.honeycomb);
             }
             expect_inside(layout.menu_button, layout.map);
-            expect_apart({layout.menu_button, layout.lists_window, layout.panel});
-            for (const Dp_rectangle& region : {layout.list, layout.info, layout.city_info, layout.products}) {
-                expect_apart({layout.end_turn, region});
-            }
-            expect_inside(layout.end_turn, layout.panel);
+            expect_apart({layout.menu_button, layout.end_turn, layout.lists_window, layout.map_notices, layout.panel});
             EXPECT_EQ(layout.map.right(), layout.panel.position.x);
             EXPECT_GE(layout.products.size.y, 88.0f); // one row of the draft
         }
@@ -309,8 +305,8 @@ TEST(Touch_layout, narrow_screen_has_a_smaller_scale)
     const float        scale  = get_touch_scale(1.5f, glm::vec2{900.0f, 880.0f});
     const Touch_layout layout = get_layout(900.0f / scale, 880.0f / scale);
     EXPECT_LT(scale, 1.5f);
-    EXPECT_GE(layout.map.size.x, 279.0f);
-    expect_apart({layout.menu_button, layout.lists_window, layout.panel});
+    EXPECT_GE(layout.map.size.x, 303.0f);
+    expect_apart({layout.menu_button, layout.end_turn, layout.lists_window, layout.panel});
 }
 
 // The panel is at the bottom of a screen that is higher than wide
@@ -331,9 +327,8 @@ TEST(Touch_layout, upright_screens)
         EXPECT_EQ  (is_phone, screen.x < 640.0f);
         EXPECT_GE  (layout.info.size.y,          is_phone ? 71.99f : 100.0f);
         EXPECT_GE  (layout.city_info.size.y,     is_phone ? 107.99f : 100.0f);
-        EXPECT_EQ  (layout.end_turn_place, End_turn_place::map);
         EXPECT_EQ  (layout.end_turn.size,        layout.menu_button.size);
-        EXPECT_NEAR(layout.end_turn.right(),     screen.x - 4.0f, 0.01f);
+        EXPECT_NEAR(layout.end_turn.position.x,  64.0f, 0.01f);
         EXPECT_NEAR(layout.end_turn.position.y,  4.0f, 0.01f);
         expect_inside(layout.end_turn, layout.map);
         expect_apart({layout.menu_button, layout.end_turn, layout.map_notices});
@@ -381,16 +376,19 @@ TEST(Touch_layout, corner_buttons_go_up_beside_the_camera)
     EXPECT_NEAR(usual.menu_button.position.y, 41.3f, 0.01f);
     EXPECT_LT  (layout.menu_button.position.y, 9.0f);
     EXPECT_EQ  (layout.menu_button.position.y, layout.end_turn.position.y);
-    EXPECT_NEAR(layout.menu_button.position.x, screen.x - layout.end_turn.right(), 0.01f);
+    EXPECT_NEAR(layout.end_turn.position.x, layout.menu_button.right() + 4.0f, 0.01f);
+    EXPECT_LE  (layout.end_turn.right(), 190.3f);
     const float     point = get_hexagon_point_width(layout.menu_button.size);
     const glm::vec2 corner{layout.menu_button.position.x + point, layout.menu_button.position.y};
     EXPECT_LE  (glm::length(glm::vec2{41.1f} - corner), 41.1f); // not cut off by the rounding
     EXPECT_GE  (layout.map_notices.position.y, 37.3f);
     EXPECT_EQ  (layout.panel.position.y, usual.panel.position.y);
 
-    const Touch_layout left = get_touch_layout(screen, safe_area, Top_edge{.cutout_left = 20.0f, .cutout_right = 45.0f, .corner_radius = 0.0f});
-    EXPECT_NEAR(left.menu_button.position.y, 41.3f, 0.01f); // below a camera in its corner
-    EXPECT_NEAR(left.end_turn.position.y,    4.0f,  0.01f);
+    for (const float cutout_left : {20.0f, 80.0f}) { // both stay below a camera over one of them
+        const Touch_layout left = get_touch_layout(screen, safe_area, Top_edge{.cutout_left = cutout_left, .cutout_right = cutout_left + 25.0f, .corner_radius = 0.0f});
+        EXPECT_NEAR(left.menu_button.position.y, 41.3f, 0.01f);
+        EXPECT_NEAR(left.end_turn.position.y,    41.3f, 0.01f);
+    }
 }
 
 TEST(Touch_layout, upright_phone_keeps_its_scale)
