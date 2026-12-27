@@ -585,6 +585,7 @@ void Shader_variant_cache::store_generic_stages_locked(
         return;
     }
     generic.stages = std::move(stages);
+    generic.created_use_count = 0; // the pipelines of the old stages
     m_stages_owners.insert_or_assign(
         &generic.stages->shader_stages,
         Stages_owner{.generic = &generic}
@@ -638,6 +639,7 @@ void Shader_variant_cache::queue_locked(Shader_variant& variant)
     if (!m_drain_active) {
         m_drain_active = true;
         m_drain_start  = std::chrono::steady_clock::now();
+        m_drain_start_frame = m_frame_index;
         m_drain_built  = 0;
         m_drain_failed = 0;
     }
@@ -815,6 +817,7 @@ void Shader_variant_cache::check_drain_locked()
         m_drain_failed,
         std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()
     );
+    queue_drawn_generics_locked();
 }
 
 void Shader_variant_cache::register_observer()
@@ -1085,11 +1088,11 @@ auto Shader_variant_cache::get_counts() const -> Shader_variant_counts
         .generic   = m_generics.size(),
         // specialized_only draws no stand-in: an unpublished entry builds at its next resolution.
         .stand_in  = (m_path == Shader_variant_path::specialized_only) ? 0 : (m_generic_variant_count - m_generic_published_count),
-        .background_generic_queued   = static_cast<std::size_t>(std::count_if(
+        .background_generic_queued   = m_generic_pipeline_work.size() + static_cast<std::size_t>(std::count_if(
             m_background_generics.begin(), m_background_generics.end(),
             [](const auto& entry) -> bool { return !entry.second.started; }
         )),
-        .background_generic_building = static_cast<std::size_t>(std::count_if(
+        .background_generic_building = ((m_generic_pipelines_in_build != nullptr) ? 1u : 0u) + static_cast<std::size_t>(std::count_if(
             m_background_generics.begin(), m_background_generics.end(),
             [](const auto& entry) -> bool { return entry.second.started; }
         ))
@@ -1224,7 +1227,9 @@ void Shader_variant_cache::on_base_render_pipeline_destroyed(erhe::graphics::Bas
         }
     );
     for (auto& [key, generic] : m_generics) {
-        std::erase_if(generic->uses, [&base](const Shader_variant_pipeline_use& use) -> bool { return use.base == &base; });
+        if (std::erase_if(generic->uses, [&base](const Shader_variant_pipeline_use& use) -> bool { return use.base == &base; }) > 0) {
+            generic->created_use_count = 0; // creating an existing pipeline again finds it
+        }
     }
     for (auto& [key, background] : m_background_generics) {
         std::erase_if(background.uses,    [&base](const Shader_variant_pipeline_use& use) -> bool { return use.base == &base; });

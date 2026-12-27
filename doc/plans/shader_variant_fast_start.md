@@ -1442,3 +1442,36 @@ the binary before the change.
   drain waits for them). The cluster frame's pipelines took 143 - 151 ms on
   the old side, where the pipeline cache writer's write (about 5 MB) came
   just before them, and 131 - 143 ms on the new side, where it came after.
+
+### Remaining edit stalls (implementation step 20j)
+
+The unlit edit's 350 ms generic pipeline of step 20i came from a generic
+shader with no pipelines: at a warm start the specialized variants publish
+before any draw stands in, so the generic shaders are built and their
+pipeline states recorded, but no generic pipeline is ever created. The
+drain follow-up (`doc/erhe/shader_variants.md` "Drain follow-up") creates
+the drawn generics' pipelines and builds their `LIGHT_SHADING_CLUSTERED`
+twins in the background; `SPECULAR_ANTI_ALIASING` is class `environment`.
+Longest tick of the edit, ms, median (min - max) of 3 warm rounds, Release
+NVIDIA, default scene; old: the binary of step 20i.
+
+| edit | old | new |
+|---|---|---|
+| material edit (unlit) | 105.2 (103.6 - 108.6) | 2.4 (2.1 - 2.8) |
+| preset change | 122.6 (119.4 - 126.3) | 114.4 (106.1 - 116.9) |
+| texture assign | 2.6 | 2.8 |
+| light add | 1.8 | 3.9 (3.0 - 4.2) |
+| cluster up | 169.5 (169.2 - 178.7) | 3.1 (2.5 - 3.1) |
+| cluster down | 3.0 | 2.4 |
+
+- Start (`--quick`, cold, generic path, old / new): default 1.80 / 1.83 s,
+  Bistro 3.51 / 3.50 s (under the 0.05 s threshold). Warm default start
+  1.00 / 1.00 s; drain 1.10 / 1.12 s, the follow-up counting as background
+  work.
+- Follow-up cost, default scene: at the start 3 generics' pipelines and 2
+  twins, 26 ms warm and 1.9 s cold (one worker, longest piece 554 ms);
+  later drains add 1 - 2 twins of about 450 - 500 ms each. Bistro's keys
+  are built by the scene's prewarm walk, which ends no drain, so Bistro
+  gets no follow-up.
+- The shadow filter preset stays a specialized build in the edit frame: its
+  axis has 7 values and the twin form would build the generics of each.

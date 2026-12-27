@@ -273,12 +273,162 @@ void Shader_variant_cache::queue_background_generics(const std::span<const Shade
 void Shader_variant_cache::start_background_generics()
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
-    // A running task takes the generics queued meanwhile.
-    if (m_background_generics_running || m_stopped || (m_executor == nullptr) || m_background_generics.empty()) {
+    start_background_task_locked();
+}
+
+void Shader_variant_cache::start_background_task_locked()
+{
+    // A running task takes the work queued meanwhile.
+    if (
+        m_background_generics_running || m_stopped || (m_executor == nullptr) ||
+        (m_background_generics.empty() && m_generic_pipeline_work.empty())
+    ) {
         return;
     }
     m_background_generics_running = true;
     erhe::task::spawn(*m_executor, [this]() { run_background_generics_task(); });
+}
+
+namespace {
+
+// Whether the shader of a generic key shades lights, so LIGHT_SHADING_CLUSTERED selects its light loop.
+[[nodiscard]] auto shades_lights(const Shader_key& key) -> bool
+{
+    return
+        (key.get(Shader_int::SHADER_DEBUG) == static_cast<uint32_t>(Shader_debug::none)) &&
+        !key.get(Shader_bool::VARIANT_DEPTH_ONLY) &&
+        !key.get(Shader_bool::VARIANT_ID_RENDER) &&
+        !key.get(Shader_bool::VARIANT_SHADOW_DISTANCE) &&
+        !key.get(Shader_bool::VARIANT_SHADOW_CUBE) &&
+        !key.get(Shader_bool::VARIANT_SHADOW_TINT) &&
+        !key.get(Shader_bool::VARIANT_POINTS) &&
+        !key.get(Shader_bool::VARIANT_PVS_DEPTH) &&
+        !key.get(Shader_bool::VARIANT_PVS_ID) &&
+        !key.get(Shader_bool::FLAT_DRAW_COLOR);
+}
+
+} // namespace
+
+void Shader_variant_cache::queue_drawn_generics_locked()
+{
+    if ((m_path != Shader_variant_path::generic_then_specialized) || (m_executor == nullptr) || m_stopped) {
+        return;
+    }
+    std::size_t pipeline_generics = 0;
+    std::size_t twins             = 0;
+    for (const auto& [key, generic_entry] : m_generics) {
+        Shader_variant_generic& generic = *generic_entry;
+        if (!generic.stages || generic.uses.empty()) {
+            continue;
+        }
+        // Held by a draw list, or resolved by a per-frame caller during the drain.
+        const bool drawn = std::any_of(
+            generic.variants.begin(), generic.variants.end(),
+            [this](const Shader_variant* variant) -> bool {
+                const std::optional<uint64_t> used_frame = variant->get_used_frame();
+                return (variant->get_holder_count() > 0) || (used_frame.has_value() && (used_frame.value() >= m_drain_start_frame));
+            }
+        );
+        if (!drawn) {
+            continue;
+        }
+        if (!generic.pipelines_queued && (generic.created_use_count < generic.uses.size())) {
+            generic.pipelines_queued = true;
+            m_generic_pipeline_work.push_back(&generic);
+            ++pipeline_generics;
+        }
+        if (shades_lights(key)) {
+            Shader_key twin_key = key;
+            twin_key.set(Shader_bool::LIGHT_SHADING_CLUSTERED, !key.get(Shader_bool::LIGHT_SHADING_CLUSTERED));
+            if (!m_generics.contains(twin_key)) {
+                const bool inserted = m_background_generics.try_emplace(
+                    twin_key,
+                    Background_generic{.vertex_format = generic.vertex_format, .uses = generic.uses}
+                ).second;
+                if (inserted) {
+                    ++twins;
+                }
+            }
+        }
+    }
+    if ((pipeline_generics == 0) && (twins == 0)) {
+        return;
+    }
+    log_startup->info(
+        "Shader_variant_cache: after the drain, {} drawn generic shader(s) get their pipelines and {} light shading twin(s) build in the background",
+        pipeline_generics, twins
+    );
+    start_background_task_locked();
+}
+
+auto Shader_variant_cache::take_generic_pipelines_locked() -> Shader_variant_generic*
+{
+    m_generic_pipelines_in_build = nullptr;
+    if (m_stopped || (m_path != Shader_variant_path::generic_then_specialized)) {
+        for (Shader_variant_generic* const generic : m_generic_pipeline_work) {
+            generic->pipelines_queued = false;
+        }
+        m_generic_pipeline_work.clear();
+        return nullptr;
+    }
+    if (m_generic_pipeline_work.empty()) {
+        return nullptr;
+    }
+    Shader_variant_generic* const generic = m_generic_pipeline_work.back();
+    m_generic_pipeline_work.pop_back();
+    generic->pipelines_queued    = false;
+    m_generic_pipelines_in_build = generic;
+    return generic;
+}
+
+// Background worker: the pipelines of the generic's uses past created_use_count, by index (draws may add uses).
+void Shader_variant_cache::create_generic_pipelines(Shader_variant_generic& generic)
+{
+    ERHE_PROFILE_FUNCTION();
+    const std::chrono::steady_clock::time_point start_time = std::chrono::steady_clock::now();
+    std::size_t pipeline_count = 0;
+    for (;;) {
+        Shader_variant_pipeline_use      use{};
+        const erhe::graphics::Shader_stages* stages = nullptr;
+        std::size_t                      index  = 0;
+        {
+            const std::lock_guard<std::mutex> lock{m_mutex};
+            index = generic.created_use_count;
+            if (m_stopped || !generic.stages || (index >= generic.uses.size())) {
+                break;
+            }
+            use    = generic.uses[index];
+            stages = &generic.stages->shader_stages;
+            m_bases_in_build.push_back(use.base); // on_base_render_pipeline_destroyed() waits for it
+        }
+        const std::optional<std::string> exception = erhe::task::run_caught(
+            [this, &use, stages]() {
+                const erhe::graphics::Scoped_worker_context worker_context{m_graphics_device};
+                static_cast<void>(use.base->create_pipeline_like(use.create_info, stages));
+            }
+        );
+        {
+            const std::lock_guard<std::mutex> lock{m_mutex};
+            // A reload or a destroyed base reset the count meanwhile: the loop starts over.
+            if (generic.created_use_count == index) {
+                generic.created_use_count = index + 1;
+            }
+        }
+        end_pipeline_use(use.base);
+        if (exception.has_value()) {
+            log_startup->warn("Shader_variant_cache: a generic pipeline failed in the background: {}", exception.value());
+            break;
+        }
+        ++pipeline_count;
+    }
+    if (pipeline_count > 0) {
+        log_startup->info(
+            "Shader_variant_cache: {} pipeline(s) of a drawn generic variant (key {:016x}) created in {:.1f} ms",
+            pipeline_count,
+            generic.key.get_hash(),
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start_time).count()
+        );
+    }
 }
 
 auto Shader_variant_cache::take_background_generic_locked(
@@ -308,12 +458,21 @@ void Shader_variant_cache::run_background_generics_task()
     for (;;) {
         Shader_key                             generic_key{};
         const erhe::dataformat::Vertex_format* vertex_format{nullptr};
+        Shader_variant_generic*                generic      {nullptr};
         {
             const std::lock_guard<std::mutex> lock{m_mutex};
             if (!take_background_generic_locked(generic_key, vertex_format)) {
-                m_background_generics_running = false;
-                break;
+                // The generics of edit keys first: the pipeline work is for edits to come.
+                generic = take_generic_pipelines_locked();
+                if (generic == nullptr) {
+                    m_background_generics_running = false;
+                    break;
+                }
             }
+        }
+        if (generic != nullptr) {
+            create_generic_pipelines(*generic);
+            continue;
         }
         build_background_generic(generic_key, vertex_format);
     }

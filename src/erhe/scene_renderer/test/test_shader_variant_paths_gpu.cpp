@@ -969,6 +969,48 @@ TEST_F(Shader_variant_paths, background_generic_serves_next_run_time_key)
     m_cache->stop_builds();
 }
 
+// A drain's end creates the pipelines of a drawn generic shader and builds its other light shading twin.
+TEST_F(Shader_variant_paths, drain_follow_up_creates_drawn_generic_pipelines_and_twin)
+{
+    use_generic_then_specialized();
+    const Shader_variant_resolution resolution = m_cache->acquire(make_key(), &vertex_input().vertex_format);
+    ASSERT_TRUE(resolution.stand_in);
+    const erhe::graphics::Reloadable_shader_stages* const generic_stages = resolution.stages;
+    ASSERT_NE(generic_stages, nullptr);
+    m_cache->frame_boundary(1);
+    m_cache->wait_for_builds();
+    m_cache->frame_boundary(2);
+    ASSERT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
+
+    // The scene draws the specialized variant only: the pipeline state is recorded, the generic has no pipeline.
+    ASSERT_NE(draw_pipeline(m_cache->get(make_key(), &vertex_input().vertex_format)), nullptr);
+    EXPECT_EQ(find_pipeline(generic_stages), nullptr);
+
+    // A light count edit queues a specialized variant; the end of its drain runs the follow-up.
+    Shader_key edited_key = make_key();
+    edited_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 1u);
+    const Shader_variant_resolution edited = m_cache->acquire(edited_key, &vertex_input().vertex_format);
+    m_cache->frame_boundary(3);
+    m_cache->wait_for_builds();
+    m_cache->frame_boundary(4);
+    m_cache->wait_for_builds();
+    EXPECT_NE(find_pipeline(generic_stages), nullptr) << "created in the background after the drain";
+
+    std::size_t twin_count = 0;
+    m_cache->for_each_generic(
+        [&](const Shader_variant_generic_info& info) {
+            if (info.key->get(Shader_bool::LIGHT_SHADING_CLUSTERED) != make_key().get(Shader_bool::LIGHT_SHADING_CLUSTERED)) {
+                ++twin_count;
+                EXPECT_TRUE(info.built);
+                EXPECT_EQ(info.pipeline_uses.size(), 1u) << "the twin's pipeline, from the drawn generic's state";
+            }
+        }
+    );
+    EXPECT_EQ(twin_count, 1u);
+    m_cache->release(edited.variant);
+    m_cache->release(resolution.variant);
+}
+
 // A frame's collect resolves a new key under a built generic shader to its stand-in and queues its specialized variant.
 TEST_F(Shader_variant_paths, frame_collect_uses_built_generic_as_stand_in)
 {

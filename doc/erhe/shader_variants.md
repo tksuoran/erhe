@@ -547,9 +547,10 @@ prewarm's extra materials after the force masks, `apply_render_environment()`
 in `forward_renderer.cpp` and `Draw_list_scene::resolve_color_stages()`.
 The axis therefore always follows the key's final bits.
 
-The axis is compile-time ("Axis classes"); its uses have the two forms, a
-generic shader with it run-time taking the mode from the environment words
-and the derivatives under a branch on that uniform mode.
+The axis is class `environment` ("Axis classes"): a specialized variant
+holds its mode's code only, and a generic shader takes the mode from the
+environment words, with the derivatives under a branch on that uniform
+mode. A material set unlit therefore keeps its generic key.
 
 Variant cost: one extra variant per anisotropic variant per mode in use;
 isotropic, slope, unlit, depth, shadow and ID variants never multiply.
@@ -789,16 +790,9 @@ same, so that each is the edit of its class token (design D2.3):
   vertex formats, whose keys `USE_WIREFRAME_STREAM` keeps apart, so a
   run-time `SOLID_WIREFRAME` would remove no generic key.
 - `USE_CIRCULAR_BRUSHED_METAL` with `CIRCULAR_BRUSHED_METAL_TEXGEN_MODE`
-  (class token `primitive`) and `SPECULAR_ANTI_ALIASING` (class token
-  `environment`: the mode is the pass's, and a generic shader reads it only
-  in the anisotropic BRDF's path): run-time they removed no startup key in
-  either scene, and the brushed metal block with its texgen selection and
-  every kernel mode in every generic shader raised the generic shaders'
-  pipeline builds (Bistro on `generic_only`: 2.02 s against 1.81 s with
-  them literal). `SPECULAR_ANTI_ALIASING` of class `environment` keeps the
-  generic key of a material set unlit, but its draw then needs a new
-  pipeline on the generic shader (348 ms on NVIDIA) where the specialized
-  unlit variant's pipeline takes 18 - 22 ms, so it stays `compile_time`.
+  (class token `primitive`): run-time it removed no startup key in either
+  scene, and the brushed metal block with its texgen selection in every
+  generic shader raised the generic shaders' pipeline builds.
 
 `c_shader_axis_table` (a `Shader_axis_table`, built at compile time by
 `make_shader_axis_table()`) holds per axis its class, its value count and, for
@@ -1223,8 +1217,8 @@ the time of one. Without an executor, or while another thread collects
 The frame's collect pass uses `specialized_keys` ("Collect modes"). An edit
 whose new key falls under a built generic shader (a light count change)
 draws that stand-in at once, on its existing pipeline, and queues the
-specialized variant. An edit that needs a new generic key (a material,
-preset or texture edit, a cluster threshold crossing) builds the specialized
+specialized variant. An edit that needs a new generic key (a shadow preset
+edit; see "Drain follow-up" for unlit and cluster edits) builds the specialized
 variants, not the generic shader: a generic pipeline costs several times a
 specialized one (requirements R10, R11).
 
@@ -1242,6 +1236,25 @@ change) draws on the stand-in at once. The tasks count as queued and
 running work in `get_counts()` (`background_generic_queued`,
 `background_generic_building`); `wait_for_builds()` and `stop_builds()`
 wait for them.
+
+### Drain follow-up
+
+A scene whose specialized variants publish before any draw stands in has
+built generic shaders but none of their pipelines, so an edit landing on
+such a generic key would create a generic pipeline in its frame (about
+350 ms on NVIDIA). When a drain ends (`check_drain_locked()`), on
+`generic_then_specialized`, `queue_drawn_generics_locked()` takes each
+built generic with an entry held by a draw list or resolved since the
+drain began: its recorded pipeline states that have no pipeline yet
+(`created_use_count`) go to the background task, which creates them with
+`create_pipeline_like()` after the edit keys' background generics, and a
+generic that shades lights queues its twin with `LIGHT_SHADING_CLUSTERED`
+flipped as a background generic carrying the same pipeline states. An edit
+that changes only the material's run-time axes (unlit) or crosses the
+automatic clustered threshold then draws on a stand-in with its pipeline.
+A shader reload or a destroyed base resets `created_use_count`. Builds by
+a scene's prewarm walk do not pass the queue, end no drain and so get no
+follow-up.
 
 ### Build failures
 

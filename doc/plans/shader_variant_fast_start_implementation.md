@@ -84,19 +84,14 @@ Orchestrator's ruling (2026-12-27, for user review): not fixed now; the
 options are no debug info in Release builds or emitting only the defines
 a shader uses.
 
-20j. **The remaining edit stalls.** Step 20i put texture assign on the
-    stand-in (122 -> 1.9 ms) by making the five texture-bound axes
-    `primitive`. Left: material set unlit (106 ms; its generic key differs
-    only in `SPECULAR_ANTI_ALIASING`, zeroed for non-anisotropic keys; as
-    class `environment` the draw needed a new 350 ms pipeline on the
-    generic shader), shadow filter preset (126 ms, `SHADOW_FILTER`),
-    cluster up (178 ms, `LIGHT_SHADING_CLUSTERED`). (1) The unlit edit: a
-    generic key that keeps the pass's anti-aliasing mode whatever the
-    BxDF, with the pipeline its draw needs existing. (2) Cluster up: the
-    scene's generic shaders of the other light shading mode built in the
-    background after the drain, if their cost is acceptable. (3) Shadow
-    filter: a deliberate settings change; left as it is unless (2) gives
-    a cheap general form. Model: opus.
+20k. **Drain follow-up after a scene walk.** Step 20j's drain follow-up
+    (pipelines of drawn generics, clustered twins) runs when a queue
+    drain ends; a scene's prewarm walk builds its keys without the queue,
+    so Bistro never gets it and its edits still create generic pipelines
+    in the edit frame. Trigger the follow-up when a walk's builds finish;
+    measure Bistro's edits and the longest tick while the cold follow-up
+    builds (default scene: 1.9 s on one worker, not measured). The shadow
+    filter preset (114 ms, 7 values) stays as it is. Model: opus.
 
 19b. **Branching against pipeline cost after the frame batch.** The
     rulings that keep the scene walk's keys specialized (step 14b) and
@@ -110,7 +105,7 @@ a shader uses.
     of 2026-12-27 ("could we use more shader branching to reduce that
     number"). Model: opus.
 
-**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20j: R18 as measured, the
+**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20k: R18 as measured, the
 pipeline states of 20b against the draws, what the default flip changes
 for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
 
@@ -154,7 +149,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
   step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 3b, 8,
-  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e, 20f, 20g, 20h, 20i, 20j), 26. A sonnet step whose coder reports a design
+  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e, 20f, 20g, 20h, 20i, 20j, 20k), 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources
   itself.

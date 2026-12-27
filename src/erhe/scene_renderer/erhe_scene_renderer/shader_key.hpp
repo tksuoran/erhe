@@ -222,7 +222,7 @@ inline constexpr const char* c_shader_debug_strings[] = {
     X(VERTEX_TEXCOORD_ENCODING,                 compile_time, 2)   \
     X(VERTEX_TBN_ENCODING,                      compile_time, 2)   \
     X(VERTEX_JOINT_WEIGHTS_ENCODING,            compile_time, 2)   \
-    X(SPECULAR_ANTI_ALIASING,                   compile_time, 3)   \
+    X(SPECULAR_ANTI_ALIASING,                   environment,  3)   \
     X(OVERDRAW,                                 compile_time, 4)   \
     X(OVERDRAW_WEIGHT,                          compile_time, 0)   \
     X(FP16_PATHS,                               compile_time, 256)

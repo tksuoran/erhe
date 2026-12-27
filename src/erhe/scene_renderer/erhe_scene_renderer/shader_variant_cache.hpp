@@ -163,6 +163,8 @@ private:
     const erhe::dataformat::Vertex_format*                    vertex_format{nullptr};
     std::unique_ptr<erhe::graphics::Reloadable_shader_stages> stages; // null: the build failed
     std::vector<Shader_variant_pipeline_use>                  uses;
+    std::size_t                                               created_use_count{0}; // of uses, the leading ones whose pipelines exist
+    bool                                                      pipelines_queued{false}; // in the cache's generic pipeline work
     std::vector<Shader_variant*>                              variants; // the entries standing in on this
     bool                                                      rebuild{false}; // failed, in the cache's generic rebuild list
 };
@@ -413,6 +415,13 @@ private:
     // Takes the next unstarted background generic; false: none, or the builds stop.
     [[nodiscard]] auto take_background_generic_locked(Shader_key& generic_key, const erhe::dataformat::Vertex_format*& vertex_format) -> bool;
     void build_background_generic(const Shader_key& generic_key, const erhe::dataformat::Vertex_format* vertex_format);
+    // At the end of a drain: the drawn generics' missing pipelines and their other light shading twins
+    // (doc/erhe/shader_variants.md "Drain follow-up").
+    void queue_drawn_generics_locked();
+    void start_background_task_locked();
+    // Takes the next generic of the pipeline work; null: none, or the builds stop.
+    [[nodiscard]] auto take_generic_pipelines_locked() -> Shader_variant_generic*;
+    void create_generic_pipelines(Shader_variant_generic& generic);
 
     erhe::graphics::Device& m_graphics_device;
     Program_interface&      m_program_interface;
@@ -430,6 +439,8 @@ private:
     std::vector<Shader_variant_generic*>                                                     m_generic_rebuilds; // failed, sources changed
     std::unordered_map<Shader_key, Background_generic, Shader_key_hash>                       m_background_generics; // by generic key
     bool                                                                                     m_background_generics_running{false};
+    std::vector<Shader_variant_generic*>                                                     m_generic_pipeline_work; // drawn generics missing pipelines
+    Shader_variant_generic*                                                                  m_generic_pipelines_in_build{nullptr};
 
     Shader_variant_queue                                m_queue;
     std::vector<Shader_variant*>                        m_built;
@@ -449,6 +460,7 @@ private:
 
     bool                                                  m_drain_active{false};
     std::chrono::steady_clock::time_point                 m_drain_start{};
+    uint64_t                                              m_drain_start_frame{0};
     std::size_t                                           m_drain_built {0};
     std::size_t                                           m_drain_failed{0};
 

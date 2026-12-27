@@ -398,7 +398,8 @@ TEST(Shader_axis, material_model_axes_of_step_15)
     // Kept compile_time by step 15's measurements (doc/erhe/shader_variants.md "Axis classes").
     EXPECT_EQ(c_shader_axis_table.get(Shader_bool::USE_CIRCULAR_BRUSHED_METAL).axis_class,        Shader_axis_class::compile_time);
     EXPECT_EQ(c_shader_axis_table.get(Shader_int::CIRCULAR_BRUSHED_METAL_TEXGEN_MODE).axis_class, Shader_axis_class::compile_time);
-    EXPECT_EQ(c_shader_axis_table.get(Shader_int::SPECULAR_ANTI_ALIASING).axis_class,             Shader_axis_class::compile_time);
+    // Run-time since step 20j: a material set unlit keeps its generic key.
+    EXPECT_EQ(c_shader_axis_table.get(Shader_int::SPECULAR_ANTI_ALIASING).axis_class,             Shader_axis_class::environment);
     // A key of every primitive value round trips through the words of the real table.
     Shader_key key{};
     key.set(Shader_int::BXDF_MODEL,             static_cast<uint32_t>(Bxdf_model::leaf));
