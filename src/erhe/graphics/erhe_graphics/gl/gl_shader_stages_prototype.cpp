@@ -443,7 +443,8 @@ auto Shader_stages_prototype_impl::post_compile(const Shader_stage& shader, Gl_s
         log_program->error("{}", log);
         log_program->error("{}", format_info_log_locations(source, log, 8));
         write_failed_source(m_create_info.name, gl::c_str(to_gl(shader.type)), gl_name, source);
-        m_device.shader_error(log, f_source);
+        // The wording of the other backends, so the error names its program.
+        m_device.shader_error(fmt::format("GLSL compilation failed for shader: {}\n{}", m_create_info.name, log), f_source);
         return false;
     }
     return true;
@@ -603,7 +604,7 @@ void Shader_stages_prototype_impl::post_link()
                 log_program->error("In {} {}:\n{}", gl::c_str(to_gl(m_create_info.shaders[i].type)), m_prelink_shaders[i].gl_name(), located);
             }
         }
-        m_device.shader_error(log, all_sources);
+        m_device.shader_error(fmt::format("GLSL link failed for: {}\n{}", m_create_info.name, log), all_sources);
         return;
     } else {
         m_state = state_ready;
