@@ -403,6 +403,11 @@ auto Base_render_pipeline::find_pipeline_for(const Render_pipeline_variant_argum
     return find_variant(hash_variant_arguments(arguments, nullptr));
 }
 
+auto Base_render_pipeline::get_variant_key(const Render_pipeline_variant_arguments& arguments) const -> uint64_t
+{
+    return hash_variant_arguments(arguments, nullptr);
+}
+
 auto Base_render_pipeline::get_pipeline_for(const Render_pipeline_variant_arguments& arguments) -> Render_pipeline*
 {
     if (m_device == nullptr) {

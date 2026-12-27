@@ -58,9 +58,10 @@ using milliseconds_d  = std::chrono::duration<double, std::milli>;
 }
 
 enum class Walk_pass : unsigned int { collect = 0, resolve = 1 };
-// init: every scene root, its content library materials and the previews, with the pipeline warmups and the
-// resolve pass. scene: one scene's draws only; its first draw makes the entries and pipelines (doc/editor/prewarm.md).
-enum class Walk_scope : unsigned int { init = 0, scene = 1 };
+// init: every scene root's draws, with the pipeline warmups and the resolve pass. scene: one scene's draws only; its
+// first draw makes the entries and pipelines. library: the content library materials and the previews, built in the
+// background after the init walk (doc/editor/prewarm.md).
+enum class Walk_scope : unsigned int { init = 0, scene = 1, library = 2 };
 
 // The preset values and view counts every key of the walk is made with.
 class Walk_settings
@@ -89,12 +90,31 @@ public:
     std::size_t shadow_calls            {0};
     std::size_t collected_keys          {0};
     double      forward_ms              {0.0};
-    double      preview_ms              {0.0};
     double      collect_ms              {0.0};
     double      build_ms                {0.0};
     double      resolve_ms              {0.0};
     double      total_ms                {0.0};
 };
+
+// On specialized_only the library keys build in the background after the init walk ("Library walk"); on a generic path
+// the init walk keeps them: their generic shaders are few and shared with the scene's keys.
+[[nodiscard]] auto builds_library_in_background(const App_context& context) -> bool
+{
+    return
+        (context.shader_variant_cache != nullptr) &&
+        (context.shader_variant_cache->get_path() == erhe::scene_renderer::Shader_variant_path::specialized_only);
+}
+
+// Whether a walk of scope takes the content library materials and the previews.
+[[nodiscard]] auto walks_library(const App_context& context, const Walk_scope walk_scope) -> bool
+{
+    switch (walk_scope) {
+        case Walk_scope::init:    return !builds_library_in_background(context);
+        case Walk_scope::scene:   return false;
+        case Walk_scope::library: return true;
+        default:                  return false;
+    }
+}
 
 [[nodiscard]] auto make_walk_settings(App_context& context) -> Walk_settings
 {
@@ -166,7 +186,7 @@ void walk_scene_root(
 
     std::span<const std::shared_ptr<erhe::primitive::Material>> extra_materials{};
     const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
-    if (content_library && (walk_scope == Walk_scope::init)) {
+    if (content_library && walks_library(context, walk_scope)) {
         extra_materials = content_library->get_all<erhe::primitive::Material>();
     }
 
@@ -187,12 +207,15 @@ void walk_scene_root(
             continue;
         }
 
+        // The library walk buckets the library materials alone.
         std::vector<std::span<const std::shared_ptr<erhe::scene::Mesh>>> mesh_spans;
-        mesh_spans.reserve(data.mesh_layers.size());
-        for (const erhe::scene::Layer_id layer_id : data.mesh_layers) {
-            const std::shared_ptr<erhe::scene::Mesh_layer> mesh_layer = scene.get_mesh_layer_by_id(layer_id);
-            if (mesh_layer) {
-                mesh_spans.push_back(mesh_layer->meshes);
+        if (walk_scope != Walk_scope::library) {
+            mesh_spans.reserve(data.mesh_layers.size());
+            for (const erhe::scene::Layer_id layer_id : data.mesh_layers) {
+                const std::shared_ptr<erhe::scene::Mesh_layer> mesh_layer = scene.get_mesh_layer_by_id(layer_id);
+                if (mesh_layer) {
+                    mesh_spans.push_back(mesh_layer->meshes);
+                }
             }
         }
 
@@ -218,7 +241,7 @@ void walk_scene_root(
             .ddgi                          = settings.ddgi,
             .lightmap                      = settings.lightmap,
             .flat_draw_color               = settings.flat_draw_color,
-            .need                          = erhe::scene_renderer::Shader_variant_need::scene,
+            .need                          = (walk_scope == Walk_scope::library) ? erhe::scene_renderer::Shader_variant_need::library : erhe::scene_renderer::Shader_variant_need::scene,
             .filter                        = (walk_scope == Walk_scope::scene) ? data.filter : erhe::Item_filter{}
         };
         stats.forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
@@ -227,6 +250,10 @@ void walk_scene_root(
             params.shadow_tint = true;
             stats.forward_pipeline_warmups += context.forward_renderer->prewarm_standard_variants(params);
         }
+    }
+
+    if (walk_scope == Walk_scope::library) {
+        return; // no shadow casters: the library materials are on no mesh of the scene
     }
 
     // The layers Shadow_renderer::render walks; with no shadow node yet the depth-only modules are still built.
@@ -263,6 +290,16 @@ void walk_scene_root(
     }
 }
 
+void walk_previews(App_context& context)
+{
+    if (context.material_preview != nullptr) {
+        context.material_preview->prewarm_variants(*context.forward_renderer);
+    }
+    if (context.brush_preview != nullptr) {
+        context.brush_preview->prewarm_variants(*context.forward_renderer);
+    }
+}
+
 // Collect, parallel build, resolve (doc/editor/prewarm.md "Two passes") over the given scene roots.
 [[nodiscard]] auto run_need_walk(
     App_context&                                       context,
@@ -291,15 +328,8 @@ void walk_scene_root(
         }
         stats.forward_ms += ms_since(t_forward_start);
 
-        if (walk_scope == Walk_scope::init) {
-            const clock_type::time_point t_preview_start = clock_type::now();
-            if (context.material_preview != nullptr) {
-                context.material_preview->prewarm_variants(*context.forward_renderer);
-            }
-            if (context.brush_preview != nullptr) {
-                context.brush_preview->prewarm_variants(*context.forward_renderer);
-            }
-            stats.preview_ms += ms_since(t_preview_start);
+        if ((walk_scope == Walk_scope::init) && walks_library(context, walk_scope)) {
+            walk_previews(context);
         }
     };
 
@@ -343,7 +373,6 @@ void walk_scene_root(
     // Pass 3: the walk again on the built keys. With nothing collected the collect pass resolved every key already.
     if ((walk_scope == Walk_scope::init) && (!requests.empty() || (shader_variant_cache == nullptr))) {
         stats.forward_ms = 0.0;
-        stats.preview_ms = 0.0;
         const clock_type::time_point t_resolve_start = clock_type::now();
         walk(Walk_pass::resolve);
         stats.resolve_ms = ms_since(t_resolve_start);
@@ -388,7 +417,7 @@ void prewarm_all(
         "prewarm ({}): walked {} scene root(s); forward warmed {} pipeline(s); "
         "shadow prewarm: {} call(s) over {} node(s); "
         "collected {} key(s) in {:.1f} ms; built them in {:.1f} ms; resolve walk {:.1f} ms "
-        "(scene phase {:.1f} ms; previews {:.1f} ms); total {:.1f} ms",
+        "(scene phase {:.1f} ms); total {:.1f} ms",
         path_name(context),
         stats.scenes_walked,
         stats.forward_pipeline_warmups,
@@ -399,9 +428,65 @@ void prewarm_all(
         stats.build_ms,
         stats.resolve_ms,
         stats.forward_ms,
-        stats.preview_ms,
         stats.total_ms
     );
+}
+
+Library_prewarm::Library_prewarm() = default;
+
+Library_prewarm::~Library_prewarm() noexcept
+{
+    stop();
+}
+
+void Library_prewarm::start(App_context& context, tf::Executor* const executor)
+{
+    ERHE_PROFILE_FUNCTION();
+
+    erhe::scene_renderer::Shader_variant_cache* const shader_variant_cache = context.shader_variant_cache;
+    if (!has_walk_parts(context) || !builds_library_in_background(context)) {
+        return;
+    }
+
+    // The collect pass alone, on the main thread before the main loop.
+    const Walk_settings settings = make_walk_settings(context);
+    const clock_type::time_point t_collect_start = clock_type::now();
+    Walk_stats stats{};
+    shader_variant_cache->begin_collect(erhe::scene_renderer::Shader_variant_collect_mode::specialized_keys);
+    for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
+        if (scene_root) {
+            walk_scene_root(context, settings, Walk_pass::collect, Walk_scope::library, *scene_root, stats);
+        }
+    }
+    walk_previews(context);
+    m_requests = shader_variant_cache->end_collect();
+    const double collect_ms = ms_since(t_collect_start);
+
+    for (std::size_t index = 0, end = m_requests.size(); index < end; ++index) {
+        m_builds.add(
+            [this, shader_variant_cache, index]() {
+                shader_variant_cache->build_request(m_requests[index]);
+            }
+        );
+    }
+    const bool background = shader_builds_run_in_parallel() && (executor != nullptr);
+    if (background) {
+        m_builds.start(*executor, "Library shader variants");
+    } else {
+        m_builds.join();
+    }
+    log_startup->info(
+        "prewarm library ({}): collected {} key(s) in {:.1f} ms; {}",
+        path_name(context),
+        m_requests.size(),
+        collect_ms,
+        background ? "building them in the background" : "built them"
+    );
+}
+
+void Library_prewarm::stop()
+{
+    m_builds.stop();
 }
 
 void prewarm_scene(App_context& context, const std::shared_ptr<Scene_root>& scene_root)

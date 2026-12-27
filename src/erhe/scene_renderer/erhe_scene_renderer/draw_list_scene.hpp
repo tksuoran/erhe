@@ -12,6 +12,7 @@
 #include "erhe_scene_renderer/primitive_buffer.hpp"
 #include "erhe_scene_renderer/pvs_page_streamer.hpp"
 #include "erhe_scene_renderer/pvs_residency.hpp"
+#include "erhe_scene_renderer/render_pipeline_batch.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
 #include "erhe_scene_renderer/shader_variant_resolution.hpp"
 
@@ -63,24 +64,14 @@ class Primitive_buffer;
 class Pvs_gpu_database;
 class Shader_variant_cache;
 
-// Called at a draw's first missing render pipeline; a null result creates them on the drawing thread.
-using Pipeline_build_executor = std::function<tf::Executor*()>;
-
-// Everything draw_color() needs beyond what the lists carry (R6/R7/R8/R8a).
-// Not the material set: that is this scene's own (R8a as amended), reached
-// through get_material_set() by the pass that binds it.
-// GPU buffers are the caller's (Forward_renderer); the caller has already
-// done its per-pass camera / light / material / joint / texture-heap
-// update + bind sequence.
-class Draw_color_parameters
+// What selects the lists and the render pipelines of a color draw: Draw_color_parameters without
+// the recording. A pass hands it over before the frame draws (Draw_list_scene::request_color_pipelines(),
+// doc/erhe/draw_list_renderer.md "One pipeline batch per frame") and draws with the same object.
+class Color_pipeline_selection
 {
 public:
-    erhe::graphics::Render_command_encoder& render_encoder;
     const erhe::graphics::Render_pass*      render_pass         {nullptr};
-    erhe::graphics::Base_render_pipeline&   base_render_pipeline;
-    Primitive_buffer&                       primitive_buffer;
-    Draw_indirect_buffer&                   draw_indirect_buffer;
-    Primitive_interface_settings            primitive_settings  {};
+    erhe::graphics::Base_render_pipeline*   base_render_pipeline{nullptr};
     erhe::Item_filter                       filter              {};
     std::span<const erhe::scene::Layer_id>  layers              {};
     Draw_blending_selection                 blending            {Draw_blending_selection::opaque_only};
@@ -110,6 +101,38 @@ public:
     // scene in a frame (R18); shader_debug, overdraw and multiview_count stay
     // at their defaults (the members above carry them per pass).
     Color_pass_environment                  environment         {};
+};
+
+// What selects the lists and the render pipelines of a shadow draw (Color_pipeline_selection).
+class Shadow_pipeline_selection
+{
+public:
+    const erhe::graphics::Render_pass*             render_pass            {nullptr};
+    erhe::graphics::Base_render_pipeline*          base_render_pipeline   {nullptr};
+    const erhe::graphics::Color_blend_state*       color_blend            {nullptr};
+    // Per color attachment overrides of color_blend, or null.
+    const erhe::graphics::Color_blend_attachments* color_blend_attachments{nullptr};
+    std::span<const erhe::scene::Layer_id>         layers                 {};
+    // Also selects the lists: those of get_shadow_caster_class(sub_variant).
+    Shadow_sub_variant                             sub_variant            {Shadow_sub_variant::depth_only};
+    Shadow_pass_winding                            winding                {Shadow_pass_winding::as_pipeline};
+};
+
+// Everything draw_color() needs beyond what the lists carry (R6/R7/R8/R8a).
+// Not the material set: that is this scene's own (R8a as amended), reached
+// through get_material_set() by the pass that binds it.
+// GPU buffers are the caller's (Forward_renderer); the caller has already
+// done its per-pass camera / light / material / joint / texture-heap
+// update + bind sequence.
+class Draw_color_parameters
+{
+public:
+    erhe::graphics::Render_command_encoder& render_encoder;
+    // render_pass and base_render_pipeline are set.
+    Color_pipeline_selection                selection;
+    Primitive_buffer&                       primitive_buffer;
+    Draw_indirect_buffer&                   draw_indirect_buffer;
+    Primitive_interface_settings            primitive_settings  {};
     // The culling view of this pass (Draw_list_scene::add_cull_view() of
     // the view frustum's inward-facing world-space planes,
     // erhe::math::extract_frustum_planes()): entries whose world AABB lies
@@ -136,18 +159,11 @@ class Draw_shadow_parameters
 {
 public:
     erhe::graphics::Render_command_encoder& render_encoder;
-    const erhe::graphics::Render_pass*      render_pass         {nullptr};
-    erhe::graphics::Base_render_pipeline&   base_render_pipeline;
-    const erhe::graphics::Color_blend_state* color_blend        {nullptr};
-    // Per color attachment overrides of color_blend, or null.
-    const erhe::graphics::Color_blend_attachments* color_blend_attachments{nullptr};
+    // render_pass, base_render_pipeline and color_blend are set.
+    Shadow_pipeline_selection               selection;
     Primitive_buffer&                       primitive_buffer;
     Draw_indirect_buffer&                   draw_indirect_buffer;
     erhe::Item_filter                       filter              {};
-    std::span<const erhe::scene::Layer_id>  layers              {};
-    // Also selects the lists: those of get_shadow_caster_class(sub_variant).
-    Shadow_sub_variant                      sub_variant         {Shadow_sub_variant::depth_only};
-    Shadow_pass_winding                     winding             {Shadow_pass_winding::as_pipeline};
     // The culling view of this pass: Draw_list_scene::add_cull_view() of
     // the planes of its light frustum (one cube face for a point light),
     // same convention and same per-entry test as
@@ -960,6 +976,16 @@ public:
     // verify that slot was published for that frame.
     auto draw_color (const Draw_color_parameters&  parameters) -> Draw_statistics;
     auto draw_shadow(const Draw_shadow_parameters& parameters) -> Draw_statistics;
+    // Render phase, after the frame's classification and before its draws
+    // (doc/erhe/draw_list_renderer.md "One pipeline batch per frame"): adds
+    // to batch the missing render pipelines a draw with selection binds, as
+    // draw_color() / draw_shadow() select them. Walks the lists only when the
+    // published lists, the resolutions or the selection changed since the
+    // frame before.
+    void request_color_pipelines (const Color_pipeline_selection&  selection, uint64_t frame_index, Render_pipeline_batch& batch);
+    void request_shadow_pipelines(const Shadow_pipeline_selection& selection, uint64_t frame_index, Render_pipeline_batch& batch);
+    // Diagnostics: request_*_pipelines() calls that walked the lists.
+    [[nodiscard]] auto get_pipeline_request_walk_count() const -> std::size_t { return m_pipeline_request_walk_count; }
     // One raster pass of a potentially visible set bake face (doc/plans/
     // pvs.md "Bake" 4; Draw_pvs_face_parameters). The entry index each
     // fragment writes is the frame-local entry index: the list's first entry
@@ -1169,6 +1195,9 @@ public:
     // frame's classification consumes them (doc/erhe/draw_list_renderer.md
     // Q6 "Occlusion culling").
     void draw_occlusion(const Draw_occlusion_parameters& parameters);
+    // Render phase, before the frame's draws: adds to batch the pipeline
+    // draw_occlusion() binds in render_pass for view_count views, when missing.
+    void request_occlusion_pipeline(const erhe::graphics::Render_pass& render_pass, std::size_t view_count, uint64_t frame_index, Render_pipeline_batch& batch);
     // The occlusion counts of the view named key in the newest frame whose
     // occlusion words this scene decoded (the classification of the frame
     // that reuses its frame slot reads them from host memory, so frames in
@@ -1449,15 +1478,20 @@ private:
     auto resolve_color_stages (Draw_list_resolutions& resolutions, const Draw_list& draw_list, uint16_t multiview_count, Overdraw_count overdraw, Shader_debug shader_debug, Color_sub_variant sub_variant) -> Shader_variant_resolution;
     auto resolve_shadow_stages(Draw_list_resolutions& resolutions, const Draw_list& draw_list, Shadow_sub_variant sub_variant) -> Shader_variant_resolution;
     // The list a color / shadow draw draws at list_index, resolved; null stages: not drawn.
-    auto select_color_list (const Draw_color_parameters& parameters, erhe::primitive::Blending_class blending, std::size_t list_index) -> Shader_variant_resolution;
-    auto select_shadow_list(const Draw_shadow_parameters& parameters, std::size_t list_index) -> Shader_variant_resolution;
-    [[nodiscard]] auto get_color_pipeline_arguments (const Draw_color_parameters&  parameters, const Draw_list_key& key, const erhe::graphics::Shader_stages& stages) const -> erhe::graphics::Render_pipeline_variant_arguments;
-    [[nodiscard]] auto get_shadow_pipeline_arguments(const Draw_shadow_parameters& parameters, const Draw_list_key& key, const erhe::graphics::Shader_stages& stages) const -> erhe::graphics::Render_pipeline_variant_arguments;
-    // At a draw's first missing pipeline: every pipeline the draw misses, created together.
-    void create_color_pipelines (const Draw_color_parameters&  parameters);
-    void create_shadow_pipelines(const Draw_shadow_parameters& parameters);
-    void add_pipeline_request   (erhe::graphics::Base_render_pipeline& base, const erhe::graphics::Render_pipeline_variant_arguments& arguments);
-    void create_requested_pipelines(erhe::graphics::Base_render_pipeline& base);
+    auto select_color_list (const Color_pipeline_selection& selection, uint64_t frame_index, erhe::primitive::Blending_class blending, std::size_t list_index) -> Shader_variant_resolution;
+    auto select_shadow_list(const Shadow_pipeline_selection& selection, uint64_t frame_index, std::size_t list_index) -> Shader_variant_resolution;
+    [[nodiscard]] auto get_color_pipeline_arguments (const Color_pipeline_selection&  selection, const Draw_list_key& key, const erhe::graphics::Shader_stages& stages) const -> erhe::graphics::Render_pipeline_variant_arguments;
+    [[nodiscard]] auto get_shadow_pipeline_arguments(const Shadow_pipeline_selection& selection, const Draw_list_key& key, const erhe::graphics::Shader_stages& stages) const -> erhe::graphics::Render_pipeline_variant_arguments;
+    [[nodiscard]] auto get_occlusion_pipeline_arguments(const erhe::graphics::Render_pass& render_pass, std::size_t view_count) const -> erhe::graphics::Render_pipeline_variant_arguments;
+    // Every pipeline a draw with selection binds that is missing, into batch.
+    void add_color_pipelines (const Color_pipeline_selection&  selection, uint64_t frame_index, Render_pipeline_batch& batch);
+    void add_shadow_pipelines(const Shadow_pipeline_selection& selection, uint64_t frame_index, Render_pipeline_batch& batch);
+    // At a draw's first missing pipeline (one the frame's batch missed): every pipeline the draw misses, created together.
+    void create_draw_pipelines(const erhe::graphics::Base_render_pipeline& base);
+    // Whether request_*_pipelines() walks for a selection of this hash (the gate of "One pipeline batch per frame").
+    [[nodiscard]] auto begin_pipeline_request(uint64_t frame_index, uint64_t selection_hash) -> bool;
+    void end_pipeline_walk(uint64_t frame_index);
+    void note_resolutions_changed() { ++m_resolution_serial; }
     auto resolve_pvs_stages   (Draw_list_resolutions& resolutions, const Draw_list& draw_list, Pvs_sub_variant sub_variant) -> Shader_variant_resolution;
     // A draw of a stand-in stamps its entry (doc/erhe/shader_variants.md "Build queue").
     void note_drawn           (const Shader_variant_resolution& resolution, uint64_t frame_index);
@@ -1758,6 +1792,8 @@ private:
         // lists hold the same entries at the same positions (the occlusion
         // bits of one describe the entries of the other).
         uint64_t               entry_layout_serial{0};
+        // m_flag_serial at the publish: equal when no entry's flag bits changed between the two.
+        uint64_t               flag_serial        {0};
         // The changes since the previous publish (Draw_list_content_changes):
         // m_draw_list_serial at that publish, and the accumulated
         // m_changed_bounds / m_changes_unbounded.
@@ -2245,9 +2281,20 @@ private:
     std::unique_ptr<Pvs_residency>                                   m_pvs_residency;
     uint64_t                                                         m_pvs_residency_generation{0};
     Pvs_page_read_executor                                           m_pvs_read_executor;
-    Pipeline_build_executor                                          m_pipeline_executor;
-    // create_color_pipelines() / create_shadow_pipelines() scratch (render thread).
-    std::vector<erhe::graphics::Render_pipeline_variant_arguments>   m_pipeline_requests;
+    // A draw's own batch (create_draw_pipelines(); render thread).
+    Render_pipeline_batch                                            m_draw_pipeline_batch;
+    // The gate of request_*_pipelines() (render thread): any change of the
+    // resolutions moves m_resolution_serial; the frame of the last request,
+    // whether that frame walks every selection, the selection hashes of that
+    // frame and the frame before, and what the last walk saw.
+    uint64_t                                                         m_resolution_serial            {0};
+    uint64_t                                                         m_pipeline_request_frame       {~uint64_t{0}};
+    bool                                                             m_pipeline_request_all         {false};
+    std::vector<uint64_t>                                            m_pipeline_request_hashes;
+    std::vector<uint64_t>                                            m_previous_pipeline_request_hashes;
+    uint64_t                                                         m_pipeline_walk_resolution_serial{~uint64_t{0}};
+    uint64_t                                                         m_pipeline_walk_list_serial    {~uint64_t{0}};
+    std::size_t                                                      m_pipeline_request_walk_count  {0};
     std::unique_ptr<Pvs_page_streamer>                               m_pvs_page_streamer;
     uint32_t                                                         m_pvs_read_page{Pvs_residency::no_page};
     Pvs_page_read                                                    m_pvs_read{};
@@ -2281,6 +2328,8 @@ private:
     // Bumped whenever an entry is added to, removed from or moved within a
     // list (registration, unregistration, swap-remove, rebuild_all()).
     uint64_t                                                         m_entry_layout_serial{1};
+    // Moves at every change of an object's flag bits (set_object_flags()).
+    uint64_t                                                         m_flag_serial{0};
     bool                                                             m_gpu_cull_refusal_logged{false};
     bool                                                             m_occlusion_refusal_logged{false};
     std::size_t                                                      m_gpu_bounds_write_count{0};

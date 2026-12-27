@@ -34,6 +34,7 @@ namespace erhe::scene_renderer {
     class Mesh_memory;
     class Program_interface;
     class Cull_frame_registry;
+    class Render_pipeline_batch;
     class Gpu_cull_classifier;
     class Overdraw_counter;
     class Light_cluster_gpu_binner;
@@ -379,6 +380,8 @@ public:
     erhe::scene_renderer::Overdraw_counter*           overdraw_counter          {nullptr};
     erhe::scene_renderer::Light_cluster_gpu_binner*   light_cluster_gpu_binner  {nullptr};
     erhe::scene_renderer::Cull_frame_registry*        cull_frame_registry       {nullptr};
+    // The frame's one pipeline batch (doc/erhe/draw_list_renderer.md "One pipeline batch per frame"); render thread.
+    erhe::scene_renderer::Render_pipeline_batch*      frame_pipeline_batch      {nullptr};
     erhe::scene_renderer::Texel_renderer*             texel_renderer            {nullptr};
     erhe::scene_renderer::Shader_variant_cache*       shader_variant_cache      {nullptr};
     Shader_variant_service*                           shader_variant_service    {nullptr};

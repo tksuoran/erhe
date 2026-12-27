@@ -362,15 +362,21 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   `specialized_only`; entries built later include it.
 - D12.5 Generic shaders' own pipelines are created at their first draw,
   or during init when M4 says so (D16.3).
-- D12.6 A draw-list draw creates its missing pipelines together (step
-  20b): at its first miss it collects, with the selection and argument
-  functions its draw loop uses, every variant the draw misses and creates
-  them in parallel on the foreground executor
-  (`doc/erhe/draw_list_renderer.md` "First-draw pipelines"). The need walk
-  creates none: at the init walk and at a scene walk no draw has named its
-  base pipeline, render pass format, multiview count or debug mode yet, and
-  the walk would restate them (the guessed warmup of step 14b made 18
-  unused pipelines).
+- D12.6 The draws of a frame create their missing pipelines in one batch
+  (steps 20b, 20d): after the frame's culling classification each
+  rendergraph node that draws (the viewports' composition passes, the
+  shadow nodes) hands over what its draws bind, through the selection and
+  argument functions its draws use, and one parallel batch on the
+  foreground executor creates the missing ones before any node executes
+  (`doc/erhe/draw_list_renderer.md` "One pipeline batch per frame"). A
+  draw that still misses one (a pass no node handed over) creates the
+  pipelines it misses together (step 20b). A frame that changes nothing
+  hands over nothing: the requests walk the lists only when the selection,
+  the published lists or the resolutions changed. The need walk creates
+  none: at the init walk and at a scene walk no draw has named its base
+  pipeline, render pass format, multiview count or debug mode yet, and the
+  walk would restate them (the guessed warmup of step 14b made 18 unused
+  pipelines).
 
 ## D13 Failure (R11, R27)
 
@@ -449,7 +455,10 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   executor; then the requests run and find every generic shader built.
   Under `specialized_only` it is today's prewarm.
 - D16.2 The walk tags entries of the scene roots `scene` and entries of
-  the content library materials and the previews `library`.
+  the content library materials and the previews `library`. On
+  `specialized_only` the latter, which the first frame does not draw, are
+  collected after the init walk and built in the background instead
+  (step 20d, `doc/editor/prewarm.md` "Library walk").
 - D16.3 When M4 adopts init-time pipelines, the build pass also creates
   each generic shader's pipelines for the walk's warmup targets through
   `get_pipeline_for()` with the target's `Render_pass_format`, in the

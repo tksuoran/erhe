@@ -227,6 +227,9 @@ public:
     // Null when the variant does not exist; creates nothing. Any thread.
     [[nodiscard]] auto find_pipeline_for(const Render_pipeline_variant_arguments& arguments) const -> Render_pipeline*;
 
+    // The key of the variant get_pipeline_for() finds or creates for arguments: equal for arguments of one variant. Any thread.
+    [[nodiscard]] auto get_variant_key(const Render_pipeline_variant_arguments& arguments) const -> uint64_t;
+
     // Null when the variant does not exist; creates nothing. Any thread.
     [[nodiscard]] auto find_pipeline_for(
         const Render_pass_format&              format,

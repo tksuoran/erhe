@@ -10,6 +10,7 @@
 #include "erhe_rendergraph/texture_rendergraph_node.hpp"
 #include "erhe_scene/camera.hpp"
 #include "erhe_scene_renderer/overdraw_counter.hpp"
+#include "erhe_scene_renderer/render_pipeline_batch.hpp"
 #include "erhe_scene_renderer/shader_key.hpp"
 #include "erhe_math/viewport.hpp"
 
@@ -95,6 +96,7 @@ class Viewport_scene_view
     : public Scene_view
     , public erhe::rendergraph::Texture_rendergraph_node
     , public IOverdraw_source
+    , public erhe::scene_renderer::IRender_pipeline_requester
     , public std::enable_shared_from_this<Viewport_scene_view>
 {
 public:
@@ -162,6 +164,8 @@ public:
     void pre_execute_rendergraph_node(erhe::graphics::Command_buffer& command_buffer) override;
     // Releases the frame's render context: it holds the frame's scene root.
     void post_execute_rendergraph_node() override;
+    // Implements IRender_pipeline_requester: the composition passes of the content render pass.
+    void request_render_pipelines(erhe::scene_renderer::Render_pipeline_batch& batch) override;
 
     // Post-processing overlay pass (issue #230). Called by Viewport_overlay_node
     // AFTER the post-processing node when post-processing is enabled. Draws the

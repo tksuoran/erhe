@@ -1,6 +1,7 @@
 #include "erhe_scene_renderer/draw_list_renderer.hpp"
 
 #include "erhe_scene_renderer/draw_list_scene.hpp"
+#include "erhe_scene_renderer/light_buffer.hpp"
 #include "erhe_scene_renderer/program_interface.hpp"
 #include "erhe_scene_renderer/scene_renderer_log.hpp"
 
@@ -19,24 +20,6 @@
 
 namespace erhe::scene_renderer {
 
-namespace {
-
-// The light layer partition the shading variant is selected with: the
-// resolved light set's partition carried by the Light_projections (which
-// lights got a UBO slot and a shadow layer, see Light_set), so the shader's
-// shadow-mapped / non-shadow loop bounds match the UBO slot layout
-// Light_buffer::update() writes. Without light projections no light is shaded
-// (Light_buffer::update() writes no light data then either).
-[[nodiscard]] auto get_light_layer_partition(const Base_render_parameters& base) -> Light_layer_partition
-{
-    if (base.light_projections != nullptr) {
-        return base.light_projections->light_partition;
-    }
-    return Light_layer_partition{};
-}
-
-}
-
 Draw_list_renderer::Draw_list_renderer(
     erhe::graphics::Device& graphics_device,
     Program_interface&      program_interface,
@@ -51,11 +34,76 @@ Draw_list_renderer::Draw_list_renderer(
 
 Draw_list_renderer::~Draw_list_renderer() noexcept = default;
 
+auto Draw_list_renderer::make_color_pass_environment(
+    const Light_projections*      light_projections,
+    const Indirect_light_binding* indirect_light,
+    const Color_pass_environment& axes
+) -> Color_pass_environment
+{
+    Color_pass_environment environment{};
+    environment.light_partition        = (light_projections != nullptr) ? light_projections->light_partition : Light_layer_partition{};
+    environment.shadow_filter          = axes.shadow_filter;
+    environment.shadow_bias            = axes.shadow_bias;
+    environment.shadow_technique       = axes.shadow_technique;
+    environment.shadow_depth_bits      = axes.shadow_depth_bits;
+    environment.specular_anti_aliasing = axes.specular_anti_aliasing;
+    environment.fp16_paths             = axes.fp16_paths;
+    environment.ddgi_enabled           = has_ddgi(indirect_light);
+    environment.lightmap_enabled       = has_lightmap(indirect_light);
+    environment.flat_draw_color        = axes.flat_draw_color;
+    environment.shadow_tint_enabled    = (light_projections != nullptr) && light_projections->has_shadow_tint();
+    return environment;
+}
+
+namespace {
+
+// Same convention as the bucket path: 0 for single view, N for multiview.
+[[nodiscard]] auto get_multiview_count(const std::size_t view_count) -> uint16_t
+{
+    return (view_count >= 2) ? static_cast<uint16_t>(view_count) : uint16_t{0};
+}
+
+[[nodiscard]] auto make_color_pipeline_selection(
+    const Draw_list_renderer::Pass_selection& selection,
+    erhe::graphics::Base_render_pipeline&     base_render_pipeline
+) -> Color_pipeline_selection
+{
+    return Color_pipeline_selection{
+        .render_pass          = selection.render_pass,
+        .base_render_pipeline = &base_render_pipeline,
+        .filter               = selection.filter,
+        .layers               = selection.layers,
+        .blending             = selection.blending,
+        .multiview_count      = get_multiview_count(selection.view_count),
+        .overdraw             = selection.overdraw,
+        .shader_debug         = selection.shader_debug,
+        .shader_debug_layers  = selection.shader_debug_layers,
+        .sub_variant          = selection.sub_variant,
+        .environment          = selection.environment
+    };
+}
+
+}
+
+void Draw_list_renderer::request_pipelines(
+    Draw_list_scene&       draw_list_scene,
+    const Pass_selection&  selection,
+    const uint64_t         frame_index,
+    Render_pipeline_batch& batch
+)
+{
+    ERHE_PROFILE_FUNCTION();
+    for (erhe::graphics::Base_render_pipeline* base_render_pipeline : selection.base_render_pipelines) {
+        draw_list_scene.request_color_pipelines(make_color_pipeline_selection(selection, *base_render_pipeline), frame_index, batch);
+    }
+}
+
 auto Draw_list_renderer::render(const Render_parameters& parameters) -> Draw_statistics
 {
     ERHE_PROFILE_FUNCTION();
 
-    const Base_render_parameters& base = parameters.base;
+    const Base_render_parameters& base      = parameters.base;
+    const Pass_selection&         selection = parameters.selection;
 
     // The set this pass binds and the set its cached records name have to be
     // the same one (D5). The caller picks both, so pin them together here
@@ -65,6 +113,9 @@ auto Draw_list_renderer::render(const Render_parameters& parameters) -> Draw_sta
     // no per-mesh color or size source.
     ERHE_VERIFY(parameters.primitive_settings.color_source != Primitive_color_source::id_offset);
     ERHE_VERIFY(parameters.primitive_settings.size_source  == Primitive_size_source::constant_size);
+    // The selection a request_pipelines() before the frame's draws may have been given.
+    ERHE_VERIFY(selection.render_pass == base.render_pass);
+    ERHE_VERIFY(selection.view_count  == base.views.size());
 
     // The render phase draws the lists published for its frame
     // (Draw_list_scene::publish); the device's frame index on the render
@@ -73,25 +124,11 @@ auto Draw_list_renderer::render(const Render_parameters& parameters) -> Draw_sta
 
     // Early out before any upload / bind, mirroring the bucket path's empty
     // mesh-span check: nothing passes the filter for these layers.
-    if (!parameters.draw_list_scene.has_drawable_entries(frame_index, Draw_purpose::color, parameters.layers, parameters.blending, parameters.filter)) {
+    if (!parameters.draw_list_scene.has_drawable_entries(frame_index, Draw_purpose::color, selection.layers, selection.blending, selection.filter)) {
         return Draw_statistics{};
     }
 
     erhe::graphics::Render_command_encoder& render_encoder = base.render_encoder;
-
-    // Environment (R18): recomputed per pass, compared inside draw_color.
-    Color_pass_environment environment{};
-    environment.light_partition   = get_light_layer_partition(base);
-    environment.shadow_filter     = parameters.shadow_filter;
-    environment.shadow_bias       = parameters.shadow_bias;
-    environment.shadow_technique  = parameters.shadow_technique;
-    environment.shadow_depth_bits = parameters.shadow_depth_bits;
-    environment.specular_anti_aliasing = parameters.specular_anti_aliasing;
-    environment.fp16_paths        = parameters.fp16_paths;
-    environment.ddgi_enabled      = has_ddgi(base.indirect_light);
-    environment.lightmap_enabled  = has_lightmap(base.indirect_light);
-    environment.flat_draw_color   = parameters.flat_draw_color;
-    environment.shadow_tint_enabled = (base.light_projections != nullptr) && base.light_projections->has_shadow_tint();
 
     // The draw-list keys take no force mask (resolve_color_stages()).
     Scene_pass_resources::Pass_state pass_state = m_pass_resources.begin_pass(
@@ -99,10 +136,8 @@ auto Draw_list_renderer::render(const Render_parameters& parameters) -> Draw_sta
         parameters.debug_joint_indices,
         parameters.debug_joint_colors,
         parameters.debug_target_joint,
-        make_environment_axis_words(make_environment_key(environment), Shader_bool_mask{0}, Shader_bool_mask{0})
+        make_environment_axis_words(make_environment_key(selection.environment), Shader_bool_mask{0}, Shader_bool_mask{0})
     );
-    // Same convention as the bucket path: 0 for single view, N for multiview.
-    const uint16_t multiview_count = (base.views.size() >= 2) ? static_cast<uint16_t>(base.views.size()) : uint16_t{0};
 
     // Frustum culling of the entries (doc/erhe/draw_list_renderer.md Q6):
     // the view the caller added before the frame's classification
@@ -110,7 +145,7 @@ auto Draw_list_renderer::render(const Render_parameters& parameters) -> Draw_sta
     const Cull_view cull_view = parameters.cull_view;
 
     Draw_statistics statistics{};
-    for (erhe::graphics::Base_render_pipeline* base_render_pipeline : parameters.base_render_pipelines) {
+    for (erhe::graphics::Base_render_pipeline* base_render_pipeline : selection.base_render_pipelines) {
         erhe::graphics::Scoped_debug_group pipeline_scope{
             render_encoder.get_command_buffer(),
             base_render_pipeline->data.debug_label
@@ -118,20 +153,10 @@ auto Draw_list_renderer::render(const Render_parameters& parameters) -> Draw_sta
         const Draw_statistics pass_statistics = parameters.draw_list_scene.draw_color(
             Draw_color_parameters{
                 .render_encoder       = render_encoder,
-                .render_pass          = base.render_pass,
-                .base_render_pipeline = *base_render_pipeline,
+                .selection            = make_color_pipeline_selection(selection, *base_render_pipeline),
                 .primitive_buffer     = m_primitive_buffer,
                 .draw_indirect_buffer = m_draw_indirect_buffer,
                 .primitive_settings   = parameters.primitive_settings,
-                .filter               = parameters.filter,
-                .layers               = parameters.layers,
-                .blending             = parameters.blending,
-                .multiview_count      = multiview_count,
-                .overdraw             = parameters.overdraw,
-                .shader_debug         = parameters.shader_debug,
-                .shader_debug_layers  = parameters.shader_debug_layers,
-                .sub_variant          = parameters.sub_variant,
-                .environment          = environment,
                 .cull_view            = cull_view,
                 .command_selection    = parameters.command_selection,
                 .debug_label          = base.debug_label,

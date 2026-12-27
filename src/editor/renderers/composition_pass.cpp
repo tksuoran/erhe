@@ -442,6 +442,84 @@ void Composition_pass::render_immediate(const Render_context& context, const Com
     render(context, m_immediate_prepared);
 }
 
+auto Composition_pass::get_draw_list_selection(
+    const Render_context&            context,
+    const Composition_pass_prepared& prepared
+) const -> erhe::scene_renderer::Draw_list_renderer::Pass_selection
+{
+    const Color_pass_preset_axes preset_axes = get_color_pass_preset_axes(context);
+    return erhe::scene_renderer::Draw_list_renderer::Pass_selection{
+        .render_pass           = context.render_pass,
+        .view_count            = context.views.size(),
+        .base_render_pipelines = data.base_render_pipelines,
+        .layers                = data.mesh_layers,
+        .blending              = get_draw_blending_selection(data),
+        .filter                = get_view_filter(data.filter, context.mesh_form),
+        .environment           = erhe::scene_renderer::Draw_list_renderer::make_color_pass_environment(
+            context.scene_view.get_light_projections(),
+            context.indirect_light,
+            erhe::scene_renderer::Color_pass_environment{
+                .shadow_filter          = preset_axes.shadow_filter,
+                .shadow_bias            = preset_axes.shadow_bias,
+                .shadow_technique       = preset_axes.shadow_technique,
+                .shadow_depth_bits      = preset_axes.shadow_depth_bits,
+                .specular_anti_aliasing = preset_axes.specular_anti_aliasing,
+                .fp16_paths             = preset_axes.fp16_paths,
+                .flat_draw_color        = preset_axes.flat_draw_color
+            }
+        ),
+        .overdraw              = prepared.overdraw,
+        .shader_debug          = prepared.shader_debug,
+        // The bucket path's default shader_debug_filter (content meshes
+        // only): tool, brush and controller meshes keep their normal variant.
+        .shader_debug_layers   = shader_debug_content_layers,
+        .sub_variant           = (data.output == Composition_pass_output::depth_stencil)
+            ? erhe::scene_renderer::Color_sub_variant::depth_only
+            : erhe::scene_renderer::Color_sub_variant::standard
+    };
+}
+
+void Composition_pass::request_pipelines(
+    const Render_context&                        context,
+    const Composition_pass_prepared&             prepared,
+    erhe::scene_renderer::Render_pipeline_batch& batch
+)
+{
+    ERHE_PROFILE_FUNCTION();
+    // The paths render() takes, under its gates.
+    if (prepared.result != Composition_pass_result::submitted) {
+        return;
+    }
+    const std::shared_ptr<Scene_root>& scene_root = data.override_scene_root
+        ? data.override_scene_root
+        : context.scene_root;
+    ERHE_VERIFY(scene_root);
+    ERHE_VERIFY(context.render_pass != nullptr);
+    const uint64_t frame_index = context.app_context.graphics_device->get_frame_index();
+    if (data.kind == Composition_pass_kind::occlusion_test) {
+        if (prepared.cull_view == erhe::scene_renderer::Cull_view::none) {
+            return;
+        }
+        erhe::scene_renderer::Draw_list_scene* draw_list_scene = scene_root->get_draw_list_scene();
+        ERHE_VERIFY(draw_list_scene != nullptr);
+        draw_list_scene->request_occlusion_pipeline(*context.render_pass, context.views.size(), frame_index, batch);
+        return;
+    }
+    if (data.mesh_layers.empty()) {
+        batch.add(
+            *data.base_render_pipelines.front(),
+            context.app_context.forward_renderer->get_primitive_pipeline_arguments(*context.render_pass, nullptr, data.shader_stages)
+        );
+        return;
+    }
+    if (prepared.use_wide_lines || !prepared.use_draw_lists) {
+        return;
+    }
+    erhe::scene_renderer::Draw_list_scene* draw_list_scene = scene_root->get_draw_list_scene();
+    ERHE_VERIFY(draw_list_scene != nullptr);
+    erhe::scene_renderer::Draw_list_renderer::request_pipelines(*draw_list_scene, get_draw_list_selection(context, prepared), frame_index, batch);
+}
+
 void Composition_pass::render(const Render_context& context, const Composition_pass_prepared& prepared)
 {
     ERHE_PROFILE_FUNCTION();
@@ -663,7 +741,6 @@ void Composition_pass::render(const Render_context& context, const Composition_p
     if (prepared.use_draw_lists) {
         erhe::scene_renderer::Draw_list_scene* draw_list_scene = scene_root->get_draw_list_scene();
         ERHE_VERIFY(draw_list_scene != nullptr);
-        const erhe::scene_renderer::Draw_blending_selection blending = get_draw_blending_selection(data);
         // The views and depth conventions the pass's culling view was built
         // from (Composer::add_cull_views()).
         const erhe::scene_renderer::Draw_list_renderer::Color_cull_view_parameters view_parameters = get_color_view_parameters(context);
@@ -693,32 +770,13 @@ void Composition_pass::render(const Render_context& context, const Composition_p
                     .debug_label       = get_name(),
                 },
                 .draw_list_scene       = *draw_list_scene,
-                .base_render_pipelines = data.base_render_pipelines,
-                .layers                = data.mesh_layers,
-                .blending              = blending,
+                .selection             = get_draw_list_selection(context, prepared),
                 .primitive_settings    = prepared.primitive_settings,
-                .filter                = get_view_filter(data.filter, context.mesh_form),
-                .shadow_filter         = preset_axes.shadow_filter,
-                .shadow_bias           = preset_axes.shadow_bias,
-                .shadow_technique      = preset_axes.shadow_technique,
-                .shadow_depth_bits     = preset_axes.shadow_depth_bits,
-                .specular_anti_aliasing = preset_axes.specular_anti_aliasing,
-                .flat_draw_color       = preset_axes.flat_draw_color,
-                .fp16_paths            = preset_axes.fp16_paths,
                 .debug_joint_indices   = debug_joint_indices,
                 .debug_joint_colors    = debug_joint_colors,
                 .debug_target_joint    = debug_target_joint.get(),
                 .cull_view             = prepared.cull_view,
-                .command_selection     = prepared.command_selection,
-                .overdraw              = prepared.overdraw,
-                .shader_debug          = prepared.shader_debug,
-                // The bucket path's default shader_debug_filter (content
-                // meshes only): tool, brush and controller meshes keep
-                // their normal variant.
-                .shader_debug_layers   = shader_debug_content_layers,
-                .sub_variant           = (data.output == Composition_pass_output::depth_stencil)
-                    ? erhe::scene_renderer::Color_sub_variant::depth_only
-                    : erhe::scene_renderer::Color_sub_variant::standard
+                .command_selection     = prepared.command_selection
             }
         );
         if (stats != nullptr) {

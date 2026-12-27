@@ -76,8 +76,10 @@ the `Composer`, and calls `Forward_renderer::prewarm_standard_variants`. It
 then calls `Shadow_renderer::prewarm_pipelines` for every `Shadow_render_node`
 of that scene - or once with an empty render-pass list when there is none, so
 the depth-only shader modules exist before the first frame even though shadow
-nodes are typically built lazily after init. Finally it calls
-`prewarm_variants` on `material_preview` and `brush_preview`.
+nodes are typically built lazily after init. On a generic path it then
+calls `prewarm_variants` on `material_preview` and `brush_preview`; on
+`specialized_only` the content library materials and the previews are the
+library walk's ("Library walk").
 `prewarm_scene(App_context&, scene_root)` runs a shorter walk over one
 scene root ("Scene walk").
 
@@ -128,7 +130,7 @@ the walk gives it (`doc/erhe/shader_variants.md` "Build queue"):
 | Keys | Need |
 |---|---|
 | the buckets of a scene root's meshes in each composition pass (`Prewarm_parameters::need`), the shadow caster buckets of `Shadow_renderer::prewarm_pipelines`, and on a scene walk the draw-list occluder keys of the scene's meshes (`Shadow_occluder_keys::given_meshes`) | `scene` |
-| the content library materials (`extra_materials`) against the fallback vertex formats, the previews (`Scene_preview::prewarm_variants`), and on the init walk the draw-list occluder keys of every caster vertex format (`Shadow_occluder_keys::every_format`) | `library` |
+| on a generic path the content library materials (`extra_materials`) against the fallback vertex formats and the previews (`Scene_preview::prewarm_variants`); on the init walk the draw-list occluder keys of every caster vertex format (`Shadow_occluder_keys::every_format`) | `library` |
 
 Under `specialized_only` a tag changes nothing. The tags stay current
 until `Shader_variant_cache::reset_walk_needs()`, which
@@ -192,19 +194,20 @@ over the scene's draws alone:
   generic shaders added about 1.4 s of pipeline builds and 0.45 s to the
   cold start).
 - It has no resolve pass and warms no pipeline: the shadow casters are
-  resolved with no render pass. The first draw makes the entries it draws
-  and their pipelines, each draw-list draw creating its missing pipelines
-  together (`doc/erhe/draw_list_renderer.md` "First-draw pipelines"). A resolve pass and the shadow warmups
-  cost Bistro about 200 ms on the main thread and 18 pipelines its draws
+  resolved with no render pass. The first draw makes the entries it draws,
+  and its frame creates their pipelines in one batch before it draws
+  (`doc/erhe/draw_list_renderer.md` "One pipeline batch per frame"). A
+  resolve pass and the shadow warmups cost Bistro about 200 ms on the main thread and 18 pipelines its draws
   never use.
 
 The walk runs inside the operation or load step, on the main thread in the
 prepare phase, and blocks until its keys are built: like the load that
 precedes it, that frame is a load frame outside the frame budget (Bistro
 cold: the walk takes about 70 - 100 ms of the load tick, against a
-first-draw render phase of about 0.8 s that is mostly pipeline builds:
-11 draw-list pipelines in the batches of seven draws and the occlusion
-test, sky, grid and overlay copy pipelines; warm: about 30 ms of a 170 ms tick). A background batch that the first draw waited on would
+first-draw render phase of about 0.3 s that is mostly the frame's one
+pipeline batch: 14 pipelines of the shadow and color draws, the occlusion
+test, sky and grid, about 0.23 s together; warm: about 30 ms of a 170 ms
+tick). A background batch that the first draw waited on would
 save nothing: the first draw needs every key of the batch. A scene whose
 keys are all built (a second open of one file, a redo, an empty new scene)
 collects nothing, and the walk costs its collect pass alone. Each walk
@@ -234,8 +237,29 @@ once per `Scene_root` with the scene name, so `Init_status_display` can show
 per-scene progress on the loading screen, and once with the number of keys
 before the build. One summary line is logged: scene roots walked, forward
 pipelines warmed, shadow prewarm calls and nodes, the keys collected with the
-collect, build and resolve milliseconds, the resolve walk's scene / preview
+collect, build and resolve milliseconds, the resolve walk's scene
 milliseconds, and the total.
+
+### Library walk
+
+The content library materials against the fallback vertex formats
+(`extra_materials`) and the previews (`Scene_preview::prewarm_variants`)
+are keys of a later assignment or preview, not of the first frame's draws.
+On `specialized_only` the init walk leaves them out:
+`Library_prewarm::start()` (`renderers/prewarm.{hpp,cpp}`), which
+`editor.cpp` calls right after `prewarm_all()`, runs their collect pass on
+the main thread and starts one `build_request()` per key in a
+`Parallel_batch` on the background executor (`doc/erhe/task.md`
+"Background batch"); on OpenGL the batch builds on the calling thread
+there. On a generic path the init walk keeps them: it builds their few
+generic shaders, shared with the scene's keys, while building their
+specialized variants in the background competed with the first frames and
+slowed the cold start (the default scene: about 1.95 - 2.05 s against 1.8
+s). Nothing waits for it: a library
+material drawn before its key is built builds it at that draw, as any key
+outside the walks. It logs one `prewarm library` line with its key count
+and collect time; the batch logs when its last build returns. At shutdown
+the editor stops it before the executors' `wait_for_all()`.
 
 ### Renderer programs
 

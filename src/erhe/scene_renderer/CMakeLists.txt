@@ -52,6 +52,8 @@ erhe_target_sources_grouped(
     erhe_scene_renderer/primitive_buffer.cpp
     erhe_scene_renderer/primitive_buffer.hpp
     erhe_scene_renderer/render_bucket_snapshot.cpp
+    erhe_scene_renderer/render_pipeline_batch.cpp
+    erhe_scene_renderer/render_pipeline_batch.hpp
     erhe_scene_renderer/render_bucket_snapshot.hpp
     erhe_scene_renderer/scene_pass_resources.cpp
     erhe_scene_renderer/scene_pass_resources.hpp

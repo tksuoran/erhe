@@ -79,6 +79,14 @@ auto is_drawn_for_content(const Composition_pass& composition_pass, const Render
     return true;
 }
 
+auto is_in_pass_set(const Composition_pass& composition_pass, const Composer_pass_set pass_set, const Render_content content) -> bool
+{
+    if (composition_pass.data.overlay ? !pass_set.overlay : !pass_set.content) {
+        return false;
+    }
+    return is_drawn_for_content(composition_pass, content);
+}
+
 auto Composer_frame_slots::begin_prepare(const uint64_t frame_index, const std::size_t frames_in_flight) -> Composer_prepared&
 {
     erhe::utility::Thread_roles::assert_main_thread_in_phase(erhe::utility::Frame_phase::m2_prepare);
@@ -322,17 +330,30 @@ void Composer::render(const Render_context& context, const bool include_content,
     }
     for (std::size_t i = 0, end = composition_passes.size(); i < end; ++i) {
         Composition_pass& composition_pass = *composition_passes[i].get();
-        const bool is_overlay = composition_pass.data.overlay;
-        if (is_overlay ? !include_overlay : !include_content) {
-            continue;
-        }
-        if (!is_drawn_for_content(composition_pass, context.content)) {
+        if (!is_in_pass_set(composition_pass, Composer_pass_set{.content = include_content, .overlay = include_overlay}, context.content)) {
             continue;
         }
         if (prepared != nullptr) {
             composition_pass.render(context, prepared->passes[i]);
         } else {
             composition_pass.render_immediate(context, (i < context.immediate_pass_views.size()) ? &context.immediate_pass_views[i] : nullptr);
+        }
+    }
+}
+
+void Composer::request_pipelines(const Render_context& context, const Composer_pass_set pass_set, erhe::scene_renderer::Render_pipeline_batch& batch)
+{
+    ERHE_PROFILE_FUNCTION();
+    std::lock_guard<ERHE_PROFILE_LOCKABLE_BASE(std::mutex)> scene_lock{mutex};
+
+    const Composer_prepared* const prepared = context.composer_prepared;
+    ERHE_VERIFY(prepared != nullptr);
+    ERHE_VERIFY(prepared->passes.size() == composition_passes.size());
+    ERHE_VERIFY(prepared->cull_views_added);
+    for (std::size_t i = 0, end = composition_passes.size(); i < end; ++i) {
+        Composition_pass& composition_pass = *composition_passes[i].get();
+        if (is_in_pass_set(composition_pass, pass_set, context.content)) {
+            composition_pass.request_pipelines(context, prepared->passes[i], batch);
         }
     }
 }

@@ -1,4 +1,5 @@
 #include "erhe_scene_renderer/shadow_renderer.hpp"
+#include "erhe_scene_renderer/render_pipeline_batch.hpp"
 #include "erhe_scene_renderer/draw_list_renderer.hpp"
 #include "erhe_scene_renderer/draw_list_scene.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
@@ -394,6 +395,58 @@ void mark_cached(std::vector<uint8_t>& flags, const std::size_t slot, const uint
 }
 
 } // anonymous namespace
+
+namespace {
+
+[[nodiscard]] auto is_same_format(const erhe::graphics::Render_pass_format& lhs, const erhe::graphics::Render_pass_format& rhs) -> bool
+{
+    return
+        (lhs.color_attachment_count    == rhs.color_attachment_count) &&
+        (lhs.color_attachment_formats  == rhs.color_attachment_formats) &&
+        (lhs.depth_attachment_format   == rhs.depth_attachment_format) &&
+        (lhs.stencil_attachment_format == rhs.stencil_attachment_format) &&
+        (lhs.sample_count              == rhs.sample_count) &&
+        (lhs.view_mask                 == rhs.view_mask) &&
+        (lhs.fragment_density_map      == rhs.fragment_density_map);
+}
+
+}
+
+class Shadow_renderer::Requested_selection
+{
+public:
+    Shadow_pipeline_selection          selection;
+    erhe::graphics::Render_pass_format format;
+};
+
+namespace {
+
+[[nodiscard]] auto is_same_request(
+    const Shadow_pipeline_selection&          other,
+    const erhe::graphics::Render_pass_format& other_format,
+    const Shadow_pipeline_selection&          selection,
+    const erhe::graphics::Render_pass_format& format
+) -> bool
+{
+    return
+        (other.base_render_pipeline    == selection.base_render_pipeline) &&
+        (other.color_blend             == selection.color_blend) &&
+        (other.color_blend_attachments == selection.color_blend_attachments) &&
+        std::ranges::equal(other.layers, selection.layers) &&
+        (other.sub_variant             == selection.sub_variant) &&
+        (other.winding                 == selection.winding) &&
+        is_same_format(other_format, format);
+}
+
+}
+
+class Shadow_renderer::Pass_selections
+{
+public:
+    Shadow_pipeline_selection occluder;
+    Shadow_pipeline_selection tint;
+    bool                      draw_tint{false};
+};
 
 Shadow_renderer::Shadow_renderer(
     erhe::graphics::Device&         graphics_device,
@@ -1252,7 +1305,6 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
     // "Minimum bias"). Face culling is the active graphics preset's
     // Shadow_cull_mode; both dimensions index the pre-built pipeline set.
     const bool        use_depth_clamp = (parameters.fit_settings != nullptr) && parameters.fit_settings->depth_clamp;
-    const std::size_t cull_index      = static_cast<std::size_t>(parameters.cull_mode);
     if (parameters.draw_statistics != nullptr) {
         parameters.draw_statistics->clear();
     }
@@ -1337,10 +1389,7 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
             }
             continue;
         }
-        erhe::graphics::Base_render_pipeline& base_pipeline =
-            (use_depth_clamp && (light.get_light_type() == erhe::scene::Light_type::directional))
-                ? m_pipelines_depth_clamp[cull_index]
-                : m_pipelines[cull_index];
+        const Pass_selections selections = get_2d_pass_selections(parameters, light, shadow_index);
 
         // GPU-generated commands: the pass's jobs are prepared before its
         // render pass begins.
@@ -1433,39 +1482,19 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                 erhe::scene_renderer::Shader_bool::VARIANT_SHADOW_DISTANCE
             );
         }
-        const erhe::graphics::Color_blend_state* color_blend = parameters.use_distance
-            ? &erhe::graphics::Color_blend_state::color_blend_disabled   // write biased distance to the color attachment
-            : &erhe::graphics::Color_blend_state::color_writes_disabled; // depth-only
-
-        // With tint maps: the occluders, then the tint casters against the
-        // occluders' depth (doc/erhe/shadows.md "Transparent shadows").
-        const bool draw_tint = static_cast<bool>(parameters.tint_texture);
-        const Tint_pass_blend tint_blend = draw_tint
-            ? get_tint_pass_blend(
-                parameters.use_distance ? Tint_pass_map::present : Tint_pass_map::none,
-                (parameters.use_distance || !parameters.reverse_depth) ? Tint_depth_nearest::minimum : Tint_depth_nearest::maximum
-            )
-            : Tint_pass_blend{};
-        erhe::graphics::Base_render_pipeline& tint_base_pipeline =
-            (use_depth_clamp && (light.get_light_type() == erhe::scene::Light_type::directional))
-                ? m_tint_pipelines_depth_clamp[cull_index]
-                : m_tint_pipelines[cull_index];
-        const erhe::graphics::Color_blend_state* const tint_color_blend = &erhe::graphics::Color_blend_state::color_writes_disabled;
+        const Shadow_pipeline_selection& occluder  = selections.occluder;
+        const Shadow_pipeline_selection& tint      = selections.tint;
+        const bool                       draw_tint = selections.draw_tint;
 
         Shadow_map_cache::Pass_wind pass_wind = Shadow_map_cache::Pass_wind::rest;
         if (parameters.draw_list_scene != nullptr) {
             Draw_statistics pass_statistics = parameters.draw_list_scene->draw_shadow(
                 Draw_shadow_parameters{
                     .render_encoder          = encoder,
-                    .render_pass             = parameters.render_passes[shadow_index].get(),
-                    .base_render_pipeline    = base_pipeline,
-                    .color_blend             = color_blend,
-                    .color_blend_attachments = tint_blend.occluder,
+                    .selection               = occluder,
                     .primitive_buffer        = m_primitive_buffer,
                     .draw_indirect_buffer    = m_draw_indirect_buffer,
                     .filter                  = shadow_filter,
-                    .layers                  = parameters.draw_list_layers,
-                    .sub_variant             = parameters.use_distance ? Shadow_sub_variant::depth_only_distance : Shadow_sub_variant::depth_only,
                     .cull_view               = cull_views.views_2d[shadow_index],
                     .debug_label             = "shadow draw lists",
                     .frame_index             = frame_index
@@ -1475,15 +1504,10 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                 add_draw_statistics(pass_statistics, parameters.draw_list_scene->draw_shadow(
                     Draw_shadow_parameters{
                         .render_encoder          = encoder,
-                        .render_pass             = parameters.render_passes[shadow_index].get(),
-                        .base_render_pipeline    = tint_base_pipeline,
-                        .color_blend             = tint_color_blend,
-                        .color_blend_attachments = tint_blend.tint,
+                        .selection               = tint,
                         .primitive_buffer        = m_primitive_buffer,
                         .draw_indirect_buffer    = m_draw_indirect_buffer,
                         .filter                  = shadow_filter,
-                        .layers                  = parameters.draw_list_layers,
-                        .sub_variant             = parameters.use_distance ? Shadow_sub_variant::tint_distance : Shadow_sub_variant::tint_depth,
                         .cull_view               = cull_views.views_2d[shadow_index],
                         .debug_label             = "shadow tint draw lists",
                         .frame_index             = frame_index
@@ -1500,10 +1524,10 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
             draw_shadow_casters(
                 parameters.command_buffer,
                 encoder,
-                base_pipeline,
-                *parameters.render_passes[shadow_index].get(),
-                color_blend,
-                tint_blend.occluder,
+                *occluder.base_render_pipeline,
+                *occluder.render_pass,
+                occluder.color_blend,
+                occluder.color_blend_attachments,
                 *casters,
                 Shadow_caster_class::occluder,
                 boolean_mask_force_enable
@@ -1520,10 +1544,10 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                 draw_shadow_casters(
                     parameters.command_buffer,
                     encoder,
-                    tint_base_pipeline,
-                    *parameters.render_passes[shadow_index].get(),
-                    tint_color_blend,
-                    tint_blend.tint,
+                    *tint.base_render_pipeline,
+                    *tint.render_pass,
+                    tint.color_blend,
+                    tint.color_blend_attachments,
                     *casters,
                     Shadow_caster_class::tint,
                     tint_force_enable
@@ -1548,8 +1572,8 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                     .depth_range             = parameters.depth_range,
                     .conventions             = parameters.conventions,
                     .depth_clamp             = use_depth_clamp && (light.get_light_type() == erhe::scene::Light_type::directional),
-                    .color_blend             = color_blend,
-                    .color_blend_attachments = tint_blend.occluder
+                    .color_blend             = occluder.color_blend,
+                    .color_blend_attachments = occluder.color_blend_attachments
                 }
             );
             if (extra_result == Shadow_extra_caster_result::pending) {
@@ -1578,8 +1602,6 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
         const erhe::scene_renderer::Shader_bool_mask cube_force_enable = erhe::scene_renderer::make_shader_bool_mask(
             erhe::scene_renderer::Shader_bool::VARIANT_SHADOW_CUBE
         );
-        erhe::graphics::Base_render_pipeline& cube_base_pipeline =
-            m_pipelines[static_cast<std::size_t>(Shadow_cull_mode::cull_none)];
 
         erhe::graphics::Scoped_debug_group cube_debug_group{
             parameters.command_buffer,
@@ -1612,13 +1634,8 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
             // everything else of the face (buffer and pipeline binds,
             // camera and control blocks, record and command writes) is
             // skipped.
-            uint8_t skipped_faces = 0;
+            const uint8_t skipped_faces = get_empty_cube_faces(parameters, cull_views, point_shadow_index, light_pos, light_slot, frame_index);
             if ((parameters.draw_list_scene != nullptr) && !reaches_range_sphere(m_extra_caster_world_aabbs, light_pos, parameters.light_set.get_lights()[light_slot].get_range())) {
-                for (std::size_t face = 0; face < 6; ++face) {
-                    if (!parameters.draw_list_scene->has_cull_view_survivors(frame_index, cull_views.views_cube[(point_shadow_index * 6) + face])) {
-                        skipped_faces |= static_cast<uint8_t>(1u << face);
-                    }
-                }
                 if (parameters.draw_statistics != nullptr) {
                     std::vector<uint8_t>& cube_skipped_faces = parameters.draw_statistics->point_cube_skipped_faces;
                     if (cube_skipped_faces.size() <= point_shadow_index) {
@@ -1712,56 +1729,32 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
 
                     material_set.bind(encoder);
 
-                    // With tint maps: as the 2D passes.
-                    const bool draw_tint = static_cast<bool>(parameters.point_cube_tint_texture);
-                    const Tint_pass_blend tint_blend = draw_tint
-                        ? get_tint_pass_blend(Tint_pass_map::present, Tint_depth_nearest::minimum)
-                        : Tint_pass_blend{};
-                    // The tint casters keep the face culling of the 2D
-                    // passes (one layer per surface facing the light, and
-                    // gl_FrontFacing for the closed leaves), so their draws
-                    // follow the face pass's winding; the occluders above
-                    // draw both faces.
-                    erhe::graphics::Base_render_pipeline& cube_tint_base_pipeline = m_tint_pipelines[cull_index];
-                    const Shadow_pass_winding cube_winding =
-                        (cube_conventions.clip_space_y_flip != parameters.conventions.clip_space_y_flip)
-                            ? Shadow_pass_winding::reversed
-                            : Shadow_pass_winding::as_pipeline;
-                    const erhe::graphics::Color_blend_state* const tint_color_blend = &erhe::graphics::Color_blend_state::color_writes_disabled;
+                    const Pass_selections            selections = get_cube_face_selections(parameters, pass_index);
+                    const Shadow_pipeline_selection& occluder   = selections.occluder;
+                    const Shadow_pipeline_selection& tint       = selections.tint;
 
                     Draw_statistics face_statistics{};
                     if (parameters.draw_list_scene != nullptr) {
                         face_statistics = parameters.draw_list_scene->draw_shadow(
                             Draw_shadow_parameters{
                                 .render_encoder          = encoder,
-                                .render_pass             = cube_passes[pass_index].get(),
-                                .base_render_pipeline    = cube_base_pipeline,
-                                .color_blend             = &erhe::graphics::Color_blend_state::color_blend_disabled,
-                                .color_blend_attachments = tint_blend.occluder,
+                                .selection               = occluder,
                                 .primitive_buffer        = m_primitive_buffer,
                                 .draw_indirect_buffer    = m_draw_indirect_buffer,
                                 .filter                  = shadow_filter,
-                                .layers                  = parameters.draw_list_layers,
-                                .sub_variant             = Shadow_sub_variant::cube,
                                 .cull_view               = cull_views.views_cube[pass_index],
                                 .debug_label             = "shadow cube draw lists",
                                 .frame_index             = frame_index
                             }
                         );
-                        if (draw_tint) {
+                        if (selections.draw_tint) {
                             add_draw_statistics(face_statistics, parameters.draw_list_scene->draw_shadow(
                                 Draw_shadow_parameters{
                                     .render_encoder          = encoder,
-                                    .render_pass             = cube_passes[pass_index].get(),
-                                    .base_render_pipeline    = cube_tint_base_pipeline,
-                                    .color_blend             = tint_color_blend,
-                                    .color_blend_attachments = tint_blend.tint,
+                                    .selection               = tint,
                                     .primitive_buffer        = m_primitive_buffer,
                                     .draw_indirect_buffer    = m_draw_indirect_buffer,
                                     .filter                  = shadow_filter,
-                                    .layers                  = parameters.draw_list_layers,
-                                    .sub_variant             = Shadow_sub_variant::tint_cube,
-                                    .winding                 = cube_winding,
                                     .cull_view               = cull_views.views_cube[pass_index],
                                     .debug_label             = "shadow cube tint draw lists",
                                     .frame_index             = frame_index
@@ -1772,26 +1765,26 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                         draw_shadow_casters(
                             parameters.command_buffer,
                             encoder,
-                            cube_base_pipeline,
-                            *cube_passes[pass_index].get(),
-                            &erhe::graphics::Color_blend_state::color_blend_disabled,
-                            tint_blend.occluder,
+                            *occluder.base_render_pipeline,
+                            *occluder.render_pass,
+                            occluder.color_blend,
+                            occluder.color_blend_attachments,
                             *casters,
                             Shadow_caster_class::occluder,
                             cube_force_enable
                         );
-                        if (draw_tint) {
+                        if (selections.draw_tint) {
                             draw_shadow_casters(
                                 parameters.command_buffer,
                                 encoder,
-                                cube_tint_base_pipeline,
-                                *cube_passes[pass_index].get(),
-                                tint_color_blend,
-                                tint_blend.tint,
+                                *tint.base_render_pipeline,
+                                *tint.render_pass,
+                                tint.color_blend,
+                                tint.color_blend_attachments,
                                 *casters,
                                 Shadow_caster_class::tint,
                                 cube_force_enable | erhe::scene_renderer::make_shader_bool_mask(erhe::scene_renderer::Shader_bool::VARIANT_SHADOW_TINT),
-                                cube_winding
+                                tint.winding
                             );
                         }
                     }
@@ -1813,8 +1806,8 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
                                 .reverse_depth           = parameters.reverse_depth,
                                 .depth_range             = parameters.depth_range,
                                 .conventions             = cube_conventions,
-                                .color_blend             = &erhe::graphics::Color_blend_state::color_blend_disabled,
-                                .color_blend_attachments = tint_blend.occluder
+                                .color_blend             = occluder.color_blend,
+                                .color_blend_attachments = occluder.color_blend_attachments
                             }
                         );
                         if (extra_result == Shadow_extra_caster_result::pending) {
@@ -1870,6 +1863,161 @@ void Shadow_renderer::draw(const Render_parameters& parameters, const Cull_views
 
     joint_range.release();
     light_range.release();
+}
+
+auto Shadow_renderer::get_2d_pass_selections(
+    const Render_parameters&           parameters,
+    const erhe::scene::Light_snapshot& light,
+    const std::size_t                  shadow_index
+) -> Pass_selections
+{
+    // Depth clamping applies to the directional passes only (draw()).
+    const bool        depth_clamped = (parameters.fit_settings != nullptr) && parameters.fit_settings->depth_clamp && (light.get_light_type() == erhe::scene::Light_type::directional);
+    const std::size_t cull_index    = static_cast<std::size_t>(parameters.cull_mode);
+    // With tint maps: the occluders, then the tint casters against the
+    // occluders' depth (doc/erhe/shadows.md "Transparent shadows").
+    const bool draw_tint = static_cast<bool>(parameters.tint_texture);
+    const Tint_pass_blend tint_blend = draw_tint
+        ? get_tint_pass_blend(
+            parameters.use_distance ? Tint_pass_map::present : Tint_pass_map::none,
+            (parameters.use_distance || !parameters.reverse_depth) ? Tint_depth_nearest::minimum : Tint_depth_nearest::maximum
+        )
+        : Tint_pass_blend{};
+    const erhe::graphics::Render_pass* const render_pass = parameters.render_passes[shadow_index].get();
+    return Pass_selections{
+        .occluder = Shadow_pipeline_selection{
+            .render_pass             = render_pass,
+            .base_render_pipeline    = depth_clamped ? &m_pipelines_depth_clamp[cull_index] : &m_pipelines[cull_index],
+            .color_blend             = parameters.use_distance
+                ? &erhe::graphics::Color_blend_state::color_blend_disabled   // write biased distance to the color attachment
+                : &erhe::graphics::Color_blend_state::color_writes_disabled, // depth-only
+            .color_blend_attachments = tint_blend.occluder,
+            .layers                  = parameters.draw_list_layers,
+            .sub_variant             = parameters.use_distance ? Shadow_sub_variant::depth_only_distance : Shadow_sub_variant::depth_only
+        },
+        .tint = Shadow_pipeline_selection{
+            .render_pass             = render_pass,
+            .base_render_pipeline    = depth_clamped ? &m_tint_pipelines_depth_clamp[cull_index] : &m_tint_pipelines[cull_index],
+            .color_blend             = &erhe::graphics::Color_blend_state::color_writes_disabled,
+            .color_blend_attachments = tint_blend.tint,
+            .layers                  = parameters.draw_list_layers,
+            .sub_variant             = parameters.use_distance ? Shadow_sub_variant::tint_distance : Shadow_sub_variant::tint_depth
+        },
+        .draw_tint = draw_tint
+    };
+}
+
+auto Shadow_renderer::get_cube_face_selections(const Render_parameters& parameters, const std::size_t pass_index) -> Pass_selections
+{
+    const erhe::graphics::Render_pass* const render_pass = (*parameters.point_cube_render_passes)[pass_index].get();
+    // With tint maps: as the 2D passes.
+    const bool draw_tint = static_cast<bool>(parameters.point_cube_tint_texture);
+    const Tint_pass_blend tint_blend = draw_tint
+        ? get_tint_pass_blend(Tint_pass_map::present, Tint_depth_nearest::minimum)
+        : Tint_pass_blend{};
+    // The tint casters keep the face culling of the 2D passes (one layer per
+    // surface facing the light, and gl_FrontFacing for the closed leaves), so
+    // their draws follow the face pass's winding; the occluders draw both faces.
+    const erhe::math::Coordinate_conventions cube_conventions = make_cube_conventions(parameters.conventions);
+    const Shadow_pass_winding cube_winding =
+        (cube_conventions.clip_space_y_flip != parameters.conventions.clip_space_y_flip)
+            ? Shadow_pass_winding::reversed
+            : Shadow_pass_winding::as_pipeline;
+    return Pass_selections{
+        .occluder = Shadow_pipeline_selection{
+            .render_pass             = render_pass,
+            .base_render_pipeline    = &m_pipelines[static_cast<std::size_t>(Shadow_cull_mode::cull_none)],
+            .color_blend             = &erhe::graphics::Color_blend_state::color_blend_disabled,
+            .color_blend_attachments = tint_blend.occluder,
+            .layers                  = parameters.draw_list_layers,
+            .sub_variant             = Shadow_sub_variant::cube
+        },
+        .tint = Shadow_pipeline_selection{
+            .render_pass             = render_pass,
+            .base_render_pipeline    = &m_tint_pipelines[static_cast<std::size_t>(parameters.cull_mode)],
+            .color_blend             = &erhe::graphics::Color_blend_state::color_writes_disabled,
+            .color_blend_attachments = tint_blend.tint,
+            .layers                  = parameters.draw_list_layers,
+            .sub_variant             = Shadow_sub_variant::tint_cube,
+            .winding                 = cube_winding
+        },
+        .draw_tint = draw_tint
+    };
+}
+
+auto Shadow_renderer::get_empty_cube_faces(
+    const Render_parameters& parameters,
+    const Cull_views&        cull_views,
+    const std::size_t        point_shadow_index,
+    const glm::vec3&         light_position,
+    const std::size_t        light_slot,
+    const uint64_t           frame_index
+) const -> uint8_t
+{
+    // Empty faces (doc/plans/culling.md phase 3): a face whose view has no
+    // surviving entry in any shadow list draws nothing, unless an extra
+    // caster reaches the light's range.
+    uint8_t empty_faces = 0;
+    if ((parameters.draw_list_scene != nullptr) && !reaches_range_sphere(m_extra_caster_world_aabbs, light_position, parameters.light_set.get_lights()[light_slot].get_range())) {
+        for (std::size_t face = 0; face < 6; ++face) {
+            if (!parameters.draw_list_scene->has_cull_view_survivors(frame_index, cull_views.views_cube[(point_shadow_index * 6) + face])) {
+                empty_faces |= static_cast<uint8_t>(1u << face);
+            }
+        }
+    }
+    return empty_faces;
+}
+
+void Shadow_renderer::request_pipelines(const Render_parameters& parameters, const Cull_views& cull_views, Render_pipeline_batch& batch)
+{
+    ERHE_PROFILE_FUNCTION();
+    ERHE_VERIFY(parameters.draw_list_scene != nullptr);
+    Draw_list_scene&  draw_list_scene = *parameters.draw_list_scene;
+    const uint64_t    frame_index     = m_graphics_device.get_frame_index();
+    // A pass's pipelines depend on its render pass by format only: the passes of one format request once.
+    m_requested_selections.clear();
+    const auto request_one = [&](const Shadow_pipeline_selection& selection) {
+        const erhe::graphics::Render_pass_format format = erhe::graphics::make_render_pass_format(selection.render_pass->get_descriptor());
+        for (const Requested_selection& requested : m_requested_selections) {
+            if (is_same_request(requested.selection, requested.format, selection, format)) {
+                return;
+            }
+        }
+        m_requested_selections.push_back(Requested_selection{.selection = selection, .format = format});
+        draw_list_scene.request_shadow_pipelines(selection, frame_index, batch);
+    };
+    const auto request = [&](const Pass_selections& selections) {
+        request_one(selections.occluder);
+        if (selections.draw_tint) {
+            request_one(selections.tint);
+        }
+    };
+    // The passes in draw()'s order.
+    for (const std::size_t light_slot : parameters.light_set.get_shadow_map_2d_slots()) {
+        const erhe::scene::Light_projection_transforms* light_projection_transform = find_2d_pass(parameters, light_slot);
+        if (light_projection_transform == nullptr) {
+            continue;
+        }
+        request(get_2d_pass_selections(parameters, parameters.light_set.get_lights()[light_slot], light_projection_transform->shadow_index));
+    }
+    const std::size_t cube_count = get_point_cube_count(parameters);
+    if (cube_count == 0) {
+        return;
+    }
+    for (const std::size_t light_slot : parameters.light_set.get_point_shadow_slots()) {
+        const erhe::scene::Light_projection_transforms* lpt = find_cube(parameters, cube_count, light_slot);
+        if (lpt == nullptr) {
+            continue;
+        }
+        const std::size_t point_shadow_index = lpt->point_shadow_index;
+        const glm::vec3   light_position     = glm::vec3{lpt->world_from_light_camera.get_matrix() * glm::vec4{0.0f, 0.0f, 0.0f, 1.0f}};
+        const uint8_t     empty_faces        = get_empty_cube_faces(parameters, cull_views, point_shadow_index, light_position, light_slot, frame_index);
+        for (std::size_t face = 0; face < 6; ++face) {
+            if (((empty_faces >> face) & 1u) == 0u) {
+                request(get_cube_face_selections(parameters, (point_shadow_index * 6) + face));
+            }
+        }
+    }
 }
 
 void Shadow_renderer::apply_gpu_counts(const Render_parameters& parameters, const Cull_views& cull_views, Shadow_draw_statistics& statistics)

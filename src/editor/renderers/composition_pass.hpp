@@ -28,6 +28,7 @@ namespace erhe::graphics { class Shader_stages; }
 #include <string>
 
 namespace erhe::graphics { class Base_render_pipeline; class Color_blend_state; }
+namespace erhe::scene_renderer { class Render_pipeline_batch; }
 namespace erhe::scene    { using Layer_id = uint64_t; }
 
 struct Render_style_data;
@@ -373,6 +374,14 @@ public:
     // Render phase: draws what prepare() decided for this view and frame.
     virtual void render(const Render_context& context, const Composition_pass_prepared& prepared);
 
+    // Render phase, after the frame's classification and before its draws:
+    // the missing render pipelines render() of prepared binds in
+    // context.render_pass, into batch (doc/erhe/draw_list_renderer.md "One
+    // pipeline batch per frame"): the draw-list passes, the occlusion test
+    // and the fullscreen passes. The bucket and wide line passes create
+    // theirs at their draws.
+    virtual void request_pipelines(const Render_context& context, const Composition_pass_prepared& prepared, erhe::scene_renderer::Render_pipeline_batch& batch);
+
     // prepare() and render() back to back on the calling thread, through
     // this pass's own scratch: for the callers that render where they
     // prepare - the previews (main thread, M2) and the headset (render
@@ -404,6 +413,9 @@ public:
     void reset_cpu_time_stats(std::optional<uint64_t> frame_index);
 
 private:
+    // What a draw-list pass of render() selects its lists and pipelines by; request_pipelines() hands the same over.
+    [[nodiscard]] auto get_draw_list_selection(const Render_context& context, const Composition_pass_prepared& prepared) const -> erhe::scene_renderer::Draw_list_renderer::Pass_selection;
+
     Composition_pass_prepared                                       m_immediate_prepared;
     // One per frame in flight, written by the render phase's render() calls.
     Render_frame_results<Composition_pass_stats>                    m_frame_stats;

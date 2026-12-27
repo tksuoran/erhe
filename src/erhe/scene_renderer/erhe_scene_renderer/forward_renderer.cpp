@@ -410,6 +410,22 @@ void Forward_renderer::render(const Draw_parameters& parameters, const Render_bu
     m_pass_resources.end_pass(pass_state, render_encoder);
 }
 
+auto Forward_renderer::get_primitive_pipeline_arguments(
+    const erhe::graphics::Render_pass&       render_pass,
+    const erhe::graphics::Color_blend_state* color_blend,
+    const erhe::graphics::Shader_stages*     shader_stages
+) const -> erhe::graphics::Render_pipeline_variant_arguments
+{
+    const Vertex_input_entry& empty_vertex_input = m_mesh_memory.get_empty_vertex_input();
+    return erhe::graphics::Render_pipeline_variant_arguments{
+        .render_pass_desc = &render_pass.get_descriptor(),
+        .color_blend      = color_blend,
+        .shader_stages    = shader_stages,
+        .vertex_input     = empty_vertex_input.vertex_input.get(),
+        .vertex_format    = &empty_vertex_input.vertex_format
+    };
+}
+
 void Forward_renderer::draw_primitives(
     const Primitive_render_parameters& parameters,
     const erhe::scene::Light_snapshot* light
@@ -495,15 +511,9 @@ void Forward_renderer::draw_primitives(
         pipeline.debug_label
     };
 
-    const Vertex_input_entry& empty_vertex_input = m_mesh_memory.get_empty_vertex_input();
-
     ERHE_VERIFY(base.render_pass != nullptr);
     erhe::graphics::Render_pipeline* render_pipeline = parameters.base_render_pipeline.get_pipeline_for(
-        base.render_pass->get_descriptor(),
-        parameters.color_blend,
-        parameters.shader_stages,
-        empty_vertex_input.vertex_input.get(),
-        &empty_vertex_input.vertex_format
+        get_primitive_pipeline_arguments(*base.render_pass, parameters.color_blend, parameters.shader_stages)
     );
     if (render_pipeline != nullptr) {
         render_encoder.set_render_pipeline(*render_pipeline);

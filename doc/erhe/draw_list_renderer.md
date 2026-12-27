@@ -1631,29 +1631,99 @@ jointly at the `Draw_list_scene` level.
 
 #### First-draw pipelines
 
-A list's pipeline is looked up with `find_pipeline_for()` on the arguments
-`get_color_pipeline_arguments()` / `get_shadow_pipeline_arguments()` make
-from the pass and the list key. At the first list whose pipeline is
-missing, `create_color_pipelines()` / `create_shadow_pipelines()` walk
-every list the same draw selects (`select_color_list()` /
-`select_shadow_list()`, the functions the draw loop itself calls), collect
-the distinct arguments whose variant is missing and create them with
-`erhe::task::for_each_index()` on the executor of
-`Draw_list_scene_create_info::pipeline_executor` (the editor: the
-foreground executor; none on OpenGL, whose pipelines stay on the drawing
-thread), the render thread taking indices beside the workers. The draw
-loop then finds each pipeline. The states are therefore exactly the draw's,
-and a draw creates no pipeline it does not bind. A draw that finds every
-pipeline runs no extra pass. Each batch logs one line
-(`'<base pipeline>': <n> render pipeline(s) of a draw created together in
-<ms> ms`).
+What selects a draw's lists and pipelines is one value:
+`Color_pipeline_selection` (render pass, base render pipeline, filter,
+layers, blending, multiview count, overdraw, shader debug mode and layers,
+sub-variant, environment) in `Draw_color_parameters::selection`, and
+`Shadow_pipeline_selection` (render pass, base render pipeline, color blend
+and its per attachment overrides, layers, sub-variant, winding) in
+`Draw_shadow_parameters::selection`. A list's pipeline is looked up with
+`find_pipeline_for()` on the arguments `get_color_pipeline_arguments()` /
+`get_shadow_pipeline_arguments()` make from the selection and the list key.
 
-The batch is per draw call: the shadow draws of a frame run before its
-color draws and each makes its own batch. The pipelines cannot be made at
-the need walk instead: when the init walk and a scene walk run, no draw
-has yet named its base pipeline, render pass format, multiview count or
-debug mode (Bistro opens into an editor whose viewport has drawn no scene),
-so the walk would have to restate the draw's choices.
+#### One pipeline batch per frame
+
+The draws of a frame hand their pipelines over before the frame draws, and
+one parallel batch creates every missing one:
+
+1. In its pre-execute hook a rendergraph node that draws adds itself to the
+   frame's `Render_pipeline_batch` as an `IRender_pipeline_requester` (the
+   editor: `Viewport_scene_view` and `Shadow_render_node`; the batch is
+   `App_context::frame_pipeline_batch`).
+2. The rendergraph's pre-execute callback runs the frame's culling
+   classification, then `Render_pipeline_batch::create_frame_pipelines()`:
+   each requester adds what its draws of the frame bind, under the gates its
+   execute draws under, and the batch creates the missing variants with
+   `erhe::task::for_each_index()` on its executor (the editor: the
+   foreground executor; none on OpenGL, whose pipelines stay on the drawing
+   thread), the render thread taking indices beside the workers. A
+   non-empty batch logs one line (`<n> render pipeline(s) of a frame
+   created together in <ms> ms`).
+3. The nodes execute; each draw finds its pipelines.
+
+The batch keeps one request per variant
+(`Base_render_pipeline::get_variant_key()`): the arguments of two render
+passes of one format make one variant, which two workers would otherwise
+both create, one of them for nothing.
+
+The requests go through the code the draws use, so the states are exactly
+the draws':
+
+- A draw-list color pass: `Composition_pass::get_draw_list_selection()`
+  makes the `Draw_list_renderer::Pass_selection` (render pass, view count,
+  base render pipelines, layers, blending, filter, the environment of
+  `make_color_pass_environment()`, overdraw, shader debug, sub-variant) that
+  `Composition_pass::render()` hands to `Draw_list_renderer::render()` and
+  `request_pipelines()` hands to `Draw_list_renderer::request_pipelines()`;
+  both make each base pipeline's `Color_pipeline_selection` with one
+  function. `render()` verifies the selection's render pass and view count
+  against its base parameters. `Draw_list_scene::request_color_pipelines()`
+  applies the draw's early out (`has_drawable_entries()`) and its
+  environment, and walks the lists with `select_color_list()` and
+  `get_color_pipeline_arguments()`, the functions `draw_color()` calls.
+- The shadow passes: `Shadow_renderer::get_2d_pass_selections()` and
+  `get_cube_face_selections()` make the selections `draw()` draws with;
+  `request_pipelines()` takes the passes in `draw()`'s order, leaving out
+  the empty cube faces (`get_empty_cube_faces()`, after the classification
+  as in `draw()`), and hands each distinct selection over once per render
+  pass format (a pass's pipelines depend on its render pass by format
+  only). The passes the shadow map cache keeps are requested too: their
+  pipelines exist from the draw that filled them, so they add nothing
+  unless the stages changed since.
+- The occlusion test: `get_occlusion_pipeline_arguments()` of
+  `draw_occlusion()` (`request_occlusion_pipeline()`, which skips a frame
+  without entries as the draw does); the fullscreen composition passes (sky,
+  grid): `Forward_renderer::get_primitive_pipeline_arguments()` of
+  `draw_primitives()`.
+
+The viewport sizes its render targets in its pre-execute hook, so the
+requests see the render passes the draws begin.
+
+The requests cost nothing in a frame that changes nothing:
+`request_color_pipelines()` and `request_shadow_pipelines()` hash the
+selection and walk the lists only when the selection differs from the one
+made at its position in the scene's frame before, or the published lists
+(`entry_layout_serial`, `flag_serial` of the slot) or the scene's
+resolutions (any store, release or switch moves `m_resolution_serial`)
+changed since the last walk. The occlusion and fullscreen requests are one
+lookup per pass. `get_pipeline_request_walk_count()` counts the walks.
+
+A draw that still misses a pipeline (a pass no requester handed over: the
+headset, the previews, the overlay passes after post-processing, the wide
+line and bucket passes, the atmosphere sky; or a pipeline whose stages were
+reloaded in place) creates the pipelines it misses together:
+`add_color_pipelines()` / `add_shadow_pipelines()` walk every list the
+draw selects into the scene's own batch, which logs
+`'<base pipeline>': <n> render pipeline(s) of a draw created together in
+<ms> ms`. The pipelines of renderers that draw no scene (post processing,
+the overlay copy, ImGui, text) are created by their renderers at their
+first draw, one at a time.
+
+The pipelines cannot be made at the need walk instead: when the init walk
+and a scene walk run, no draw has yet named its base pipeline, render pass
+format, multiview count or debug mode (Bistro opens into an editor whose
+viewport has drawn no scene), so the walk would have to restate the draw's
+choices.
 
 `draw_pvs_face()` is the potentially visible set bake's raster pass
 (`doc/editor/pvs.md` "Bake" 4; `Draw_pvs_face_parameters`): over the

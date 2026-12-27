@@ -1027,6 +1027,10 @@ void Shadow_render_node::pre_execute_rendergraph_node(erhe::graphics::Command_bu
         m_fit_cache.clear();
     }
     m_context.shadow_renderer->fit(m_frame_passes.parameters.value(), m_cull_views);
+    // The draw-list passes hand their pipelines over after the frame's classification.
+    if ((draw_list_scene != nullptr) && (m_context.frame_pipeline_batch != nullptr)) {
+        m_context.frame_pipeline_batch->add_requester(*this);
+    }
     m_distance_fallback_light_ids = result.light_projections.distance_fallback_light_ids;
     publish_light_copies(result, light_set, *camera);
     write_light_view(result, command_buffer);
@@ -1092,6 +1096,20 @@ void Shadow_render_node::post_execute_rendergraph_node()
     m_frame_passes.parameters.reset();
     m_frame_passes.scene_root.reset();
     m_sdf_casters.set_frame(nullptr, nullptr);
+}
+
+void Shadow_render_node::request_render_pipelines(erhe::scene_renderer::Render_pipeline_batch& batch)
+{
+    ERHE_PROFILE_FUNCTION();
+    erhe::utility::Thread_roles::assert_render_thread();
+    // The gates execute_rendergraph_node() draws under.
+    const uint64_t frame_index = m_context.graphics_device->get_frame_index();
+    ERHE_VERIFY(m_frame_passes.frame_index == frame_index);
+    const bool frozen = m_context.render_settings->shadow_maps_frozen && (m_execute_count > 0);
+    if (!m_frame_passes.parameters.has_value() || frozen) {
+        return;
+    }
+    m_context.shadow_renderer->request_pipelines(m_frame_passes.parameters.value(), m_cull_views, batch);
 }
 
 void Shadow_render_node::execute_rendergraph_node(erhe::graphics::Command_buffer& command_buffer)

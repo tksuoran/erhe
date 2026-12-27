@@ -41,6 +41,7 @@ namespace erhe::scene {
     using Layer_id = uint64_t;
     class Camera;
     class Light;
+    class Light_snapshot;
     class Mesh;
     class Mesh_primitive;
 }
@@ -56,6 +57,7 @@ class Light_set;
 class Mesh_memory;
 class Program_interface;
 class Render_bucket;
+class Render_pipeline_batch;
 class Shadow_bounds;
 class Shader_variant_cache;
 
@@ -549,6 +551,11 @@ public:
     // Render phase, after fit() of the same parameters (and, on the
     // draw-list path, after the frame's classification): the shadow passes.
     void draw(const Render_parameters& parameters, const Cull_views& cull_views);
+    // Render phase, between the frame's classification and draw() of the same
+    // parameters (draw-list path): adds to batch the missing render pipelines
+    // draw() binds (doc/erhe/draw_list_renderer.md "One pipeline batch per
+    // frame"). The passes the shadow map cache keeps are requested too.
+    void request_pipelines(const Render_parameters& parameters, const Cull_views& cull_views, Render_pipeline_batch& batch);
     // fit() and draw() back to back: the bucket path's one-call form
     // (parameters.draw_list_scene null, verified).
     auto render(const Render_parameters& parameters) -> bool;
@@ -583,6 +590,22 @@ public:
     );
 
 private:
+    // The pipeline selections of one 2D pass or cube face: the occluders and, with tint maps, the tint casters.
+    class Pass_selections;
+    // A selection request_pipelines() handed over this frame, with its render pass's format.
+    class Requested_selection;
+    [[nodiscard]] auto get_2d_pass_selections  (const Render_parameters& parameters, const erhe::scene::Light_snapshot& light, std::size_t shadow_index) -> Pass_selections;
+    [[nodiscard]] auto get_cube_face_selections(const Render_parameters& parameters, std::size_t pass_index) -> Pass_selections;
+    // The faces of a point light's cube that draw nothing (bit per face; draw-list path, after the classification).
+    [[nodiscard]] auto get_empty_cube_faces(
+        const Render_parameters& parameters,
+        const Cull_views&        cull_views,
+        std::size_t              point_shadow_index,
+        const glm::vec3&         light_position,
+        std::size_t              light_slot,
+        uint64_t                 frame_index
+    ) const -> uint8_t;
+
     // Draws prepared casters into the pass the caller opened, used by both
     // the 2D (directional / spot) per-light pass and the per-face point-light
     // cube pass. The caller sets up the encoder (bind group, viewport /
@@ -634,6 +657,8 @@ private:
     // path) and the debug label of one bucket; cleared at use so the
     // capacity is kept.
     Render_bucket_snapshot                        m_immediate_casters;
+    // request_pipelines() scratch (render thread).
+    std::vector<Requested_selection>              m_requested_selections;
     std::string                                   m_bucket_label;
     // TODO Re-add per-cascade GPU timers; the cascade Render_pass objects
     // are owned by Shadow_render_node, so the timers should live there.

@@ -508,8 +508,11 @@ protected:
         m_camera->set_parent_from_node(glm::translate(glm::mat4{1.0f}, glm::vec3{0.0f, 0.0f, 3.0f}));
     }
 
+    // frame_batch: the frame's pipelines are requested and created before the draw (m_frame_batch_count).
+    enum class Frame_pipelines : unsigned int { at_draw, frame_batch };
+
     // One frame: publishes the lists and draws them; returns the center texel.
-    [[nodiscard]] auto draw_frame(const std::size_t expected_entry_count = 1) -> std::array<uint8_t, 4>
+    [[nodiscard]] auto draw_frame(const std::size_t expected_entry_count = 1, const Frame_pipelines frame_pipelines = Frame_pipelines::at_draw) -> std::array<uint8_t, 4>
     {
         erhe::graphics::Device& graphics_device = device();
         const bool reverse_depth = graphics_device.get_reverse_depth();
@@ -561,7 +564,18 @@ protected:
                 m_draw_list_scene->publish(frame_index, graphics_device.get_number_of_frames_in_flight(), Cull_classification::cpu, Occlusion_culling::off, Pvs_culling::off, Lod_frame_settings{}, {});
                 material_set.update(command_buffer);
                 {
-                    erhe::graphics::Render_pass              render_pass{graphics_device, descriptor};
+                    erhe::graphics::Render_pass render_pass{graphics_device, descriptor};
+                    const Draw_list_renderer::Pass_selection selection{
+                        .render_pass           = &render_pass,
+                        .view_count            = 1,
+                        .base_render_pipelines = std::span<erhe::graphics::Base_render_pipeline* const>{pipelines},
+                        .blending              = Draw_blending_selection::opaque_only
+                    };
+                    if (frame_pipelines == Frame_pipelines::frame_batch) {
+                        Render_pipeline_batch batch{[this]() { return m_executor.get(); }};
+                        Draw_list_renderer::request_pipelines(*m_draw_list_scene, selection, frame_index, batch);
+                        m_frame_batch_count = batch.create().count;
+                    }
                     erhe::graphics::Render_command_encoder   encoder = graphics_device.make_render_command_encoder(command_buffer);
                     const erhe::graphics::Scoped_render_pass scoped{render_pass, command_buffer};
                     encoder.set_viewport_rect(0, 0, c_target_size, c_target_size);
@@ -580,8 +594,7 @@ protected:
                                 .debug_label     = "variant paths draw list"
                             },
                             .draw_list_scene       = *m_draw_list_scene,
-                            .base_render_pipelines = std::span<erhe::graphics::Base_render_pipeline*>{pipelines},
-                            .blending              = Draw_blending_selection::opaque_only
+                            .selection             = selection
                         }
                     );
                     EXPECT_EQ(statistics.entry_count, expected_entry_count);
@@ -618,6 +631,7 @@ protected:
     std::unique_ptr<Draw_list_renderer>                   m_draw_list_renderer;
     std::unique_ptr<Cull_frame_registry>                  m_cull_frame_registry;
     std::unique_ptr<Draw_list_scene>                      m_draw_list_scene;
+    std::size_t                                           m_frame_batch_count{0};
     std::unique_ptr<erhe::graphics::Base_render_pipeline> m_draw_pipeline;
     std::shared_ptr<erhe::primitive::Material>            m_mesh_material;
     std::unique_ptr<Test_scene_host>                      m_scene_host;
@@ -814,6 +828,32 @@ TEST_F(Shader_variant_paths, draw_list_creates_its_missing_pipelines_together)
     EXPECT_EQ(observer.total(), 2u) << "one pipeline per list";
     EXPECT_EQ(draw_frame(2), texel);
     EXPECT_EQ(observer.total(), 2u) << "the next frame finds them";
+    device().remove_render_pipeline_observer(observer);
+}
+
+// The frame's batch creates the pipelines its draws bind before they draw; a frame that changes nothing walks no list.
+TEST_F(Shader_variant_paths, draw_list_pipelines_in_one_frame_batch)
+{
+    make_draw_list_scene(m_executor.get());
+    // A mirrored copy of the quad: a list of its own, drawn with the winding flipped.
+    const std::shared_ptr<erhe::scene::Mesh> mirrored = std::make_shared<erhe::scene::Mesh>("mirrored quad");
+    mirrored->add_primitive(m_mesh->get_primitives().front().primitive, m_mesh_material);
+    mirrored->set_parent_from_node(glm::scale(glm::mat4{1.0f}, glm::vec3{-1.0f, 1.0f, 1.0f}));
+    mirrored->set_parent(m_scene_host->scene.get_root_node());
+    m_draw_list_scene->enqueue_register(Draw_list_object_create_info{.mesh = mirrored});
+
+    Pipeline_recording_observer observer;
+    device().add_render_pipeline_observer(observer);
+    const std::array<uint8_t, 4> texel = draw_frame(2, Frame_pipelines::frame_batch);
+    EXPECT_NE(texel, c_clear_rgba8);
+    EXPECT_EQ(m_frame_batch_count, 2u) << "one pipeline per list, in the frame's batch";
+    EXPECT_EQ(observer.total(), 2u) << "the draw creates none";
+    const std::size_t walks = m_draw_list_scene->get_pipeline_request_walk_count();
+    EXPECT_EQ(walks, 1u);
+    EXPECT_EQ(draw_frame(2, Frame_pipelines::frame_batch), texel);
+    EXPECT_EQ(m_frame_batch_count, 0u);
+    EXPECT_EQ(m_draw_list_scene->get_pipeline_request_walk_count(), walks) << "nothing changed: no walk";
+    EXPECT_EQ(observer.total(), 2u);
     device().remove_render_pipeline_observer(observer);
 }
 

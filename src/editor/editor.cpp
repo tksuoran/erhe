@@ -289,6 +289,7 @@
 #include "erhe_scene/scene_log.hpp"
 #include "erhe_scene_renderer/forward_renderer.hpp"
 #include "erhe_scene_renderer/cull_frame_registry.hpp"
+#include "erhe_scene_renderer/render_pipeline_batch.hpp"
 #include "erhe_scene_renderer/gpu_cull_classifier.hpp"
 #include "erhe_scene_renderer/overdraw_counter.hpp"
 #include "erhe_scene_renderer/light_cluster_gpu_binner.hpp"
@@ -3548,9 +3549,21 @@ public:
                 // with the registry, whether or not it has a classifier.
                 m_cull_frame_registry = std::make_unique<erhe::scene_renderer::Cull_frame_registry>();
                 erhe::scene_renderer::Cull_frame_registry* const cull_frame_registry = m_cull_frame_registry.get();
+                // After the classification the nodes' draws hand over their render pipelines,
+                // which one parallel batch creates (doc/erhe/draw_list_renderer.md "One pipeline batch per frame").
+                m_frame_pipeline_batch = std::make_unique<erhe::scene_renderer::Render_pipeline_batch>(
+#if defined(ERHE_GRAPHICS_API_OPENGL)
+                    // OpenGL creates its pipelines on the thread with the current context.
+                    erhe::scene_renderer::Pipeline_build_executor{}
+#else
+                    [this]() { return m_app_context.foreground_executor; }
+#endif
+                );
+                erhe::scene_renderer::Render_pipeline_batch* const frame_pipeline_batch = m_frame_pipeline_batch.get();
                 m_rendergraph->set_pre_execute_callback(
-                    [cull_frame_registry](erhe::graphics::Command_buffer& command_buffer) {
+                    [cull_frame_registry, frame_pipeline_batch](erhe::graphics::Command_buffer& command_buffer) {
                         cull_frame_registry->classify_frame(command_buffer);
+                        frame_pipeline_batch->create_frame_pipelines();
                     }
                 );
             }
@@ -4650,6 +4663,12 @@ public:
             }
         );
         m_prewarm_ms = std::chrono::duration<double, std::milli>{std::chrono::steady_clock::now() - prewarm_begin}.count();
+        // The first frame draws no content library material and no preview: their keys build in the background.
+#if defined(ERHE_GRAPHICS_API_OPENGL)
+        m_library_prewarm.start(m_app_context, nullptr); // the GL driver compiles on the thread with the current context
+#else
+        m_library_prewarm.start(m_app_context, m_background_executor.get());
+#endif
         // Subscribed after the init walk, which covers the scenes made before it.
         m_scene_content_ready_subscription = m_app_message_bus->scene_content_ready.subscribe(
             [this](Scene_content_ready_message& message) {
@@ -4887,6 +4906,8 @@ public:
         if (m_shader_variant_service) {
             m_shader_variant_service->stop_builds();
         }
+        // The library keys no worker has begun would otherwise all build before wait_for_all() returns.
+        m_library_prewarm.stop();
         // Renderer programs no use has waited for yet would otherwise all build before wait_for_all() returns.
         if (m_ray_trace_renderer) {
             m_ray_trace_renderer->get_program_builds().stop();
@@ -4985,6 +5006,7 @@ public:
         m_app_context.overdraw_counter         = m_overdraw_counter      .get();
         m_app_context.light_cluster_gpu_binner = m_light_cluster_gpu_binner.get();
         m_app_context.cull_frame_registry      = m_cull_frame_registry   .get();
+        m_app_context.frame_pipeline_batch     = m_frame_pipeline_batch  .get();
         m_app_context.texel_renderer           = m_texel_renderer        .get();
         m_app_context.shader_variant_cache     = m_shader_variant_cache  .get();
         m_app_context.shader_variant_service   = m_shader_variant_service.get();
@@ -6339,6 +6361,7 @@ public:
 
     bool m_close_requested{false};
     double m_prewarm_ms{0.0}; // wall time of prewarm_all() at init
+    Library_prewarm m_library_prewarm;
     // Main thread: run() queued input events that the next prepare phase
     // dispatches (see frame_prepare_phase()).
     bool m_input_events_pending{false};
@@ -6532,6 +6555,7 @@ public:
     std::unique_ptr<erhe::scene_renderer::Overdraw_counter>           m_overdraw_counter;
     std::unique_ptr<erhe::scene_renderer::Light_cluster_gpu_binner>   m_light_cluster_gpu_binner;
     std::unique_ptr<erhe::scene_renderer::Cull_frame_registry>        m_cull_frame_registry;
+    std::unique_ptr<erhe::scene_renderer::Render_pipeline_batch>      m_frame_pipeline_batch;
     std::unique_ptr<erhe::scene_renderer::Texel_renderer >            m_texel_renderer;
     std::unique_ptr<erhe::scene_renderer::Mesh_memory     >           m_mesh_memory;
     std::unique_ptr<erhe::scene_renderer::Content_wide_line_interface> m_content_wide_line_interface;

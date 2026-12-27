@@ -37,7 +37,9 @@ namespace erhe::graphics {
     class Device;
     class Base_render_pipeline;
     class Render_command_encoder;
+    class Render_pass;
     class Render_pipeline_state;
+    class Render_pipeline_variant_arguments;
     class Texture;
 }
 namespace erhe::primitive {
@@ -220,6 +222,12 @@ public:
     // same point (examples, tests).
     void render(const Render_parameters& parameters);
     void draw_primitives(const Primitive_render_parameters& parameters, const erhe::scene::Light_snapshot* light);
+    // The variant of base_render_pipeline draw_primitives() binds in render_pass.
+    [[nodiscard]] auto get_primitive_pipeline_arguments(
+        const erhe::graphics::Render_pass&       render_pass,
+        const erhe::graphics::Color_blend_state* color_blend,
+        const erhe::graphics::Shader_stages*     shader_stages
+    ) const -> erhe::graphics::Render_pipeline_variant_arguments;
 
     // The draw-list colour entry point lives in Draw_list_renderer, which
     // shares this renderer's Scene_pass_resources. Nothing here names a

@@ -28,6 +28,7 @@ namespace erhe::scene_renderer {
 
 class Draw_list_scene;
 class Program_interface;
+class Render_pipeline_batch;
 
 // The draw-list colour entry point (doc/erhe/draw_list_renderer.md
 // R8/R8a): the same per-pass prologue / epilogue as the bucket path - camera,
@@ -54,28 +55,48 @@ public:
     Draw_list_renderer (const Draw_list_renderer&) = delete;
     void operator=     (const Draw_list_renderer&) = delete;
 
+    // What render() selects its lists and render pipelines by: the same object
+    // is handed to request_pipelines() before the frame draws and to render()
+    // (doc/erhe/draw_list_renderer.md "One pipeline batch per frame").
+    class Pass_selection
+    {
+    public:
+        // Base_render_parameters::render_pass of the draw (verified).
+        const erhe::graphics::Render_pass*                     render_pass{nullptr};
+        // Base_render_parameters::views.size() of the draw (verified).
+        std::size_t                                            view_count{1};
+        std::span<erhe::graphics::Base_render_pipeline* const> base_render_pipelines{};
+        std::span<const erhe::scene::Layer_id>                 layers{};
+        Draw_blending_selection                                blending{Draw_blending_selection::opaque_only};
+        erhe::Item_filter                                      filter{};
+        // make_color_pass_environment() of the draw's light projections and indirect light.
+        Color_pass_environment                                 environment{};
+        // Draw_color_parameters::overdraw; the overdraw variants count into
+        // base.overdraw_count_buffer.
+        Overdraw_count                                         overdraw{Overdraw_count::off};
+        // Draw_color_parameters::shader_debug and shader_debug_layers.
+        Shader_debug                                           shader_debug{Shader_debug::none};
+        std::span<const erhe::scene::Layer_id>                 shader_debug_layers{};
+        // Draw_color_parameters::sub_variant.
+        Color_sub_variant                                      sub_variant{Color_sub_variant::standard};
+    };
+
+    // The environment of a pass from its preset axes (axes: shadow filter, bias,
+    // technique and depth bits, specular anti-aliasing, flat draw color, fp16
+    // paths), its light projections and its indirect light.
+    [[nodiscard]] static auto make_color_pass_environment(
+        const Light_projections*      light_projections,
+        const Indirect_light_binding* indirect_light,
+        const Color_pass_environment& axes
+    ) -> Color_pass_environment;
+
     class Render_parameters
     {
     public:
         Base_render_parameters                                 base;
         Draw_list_scene&                                       draw_list_scene;
-        const std::span<erhe::graphics::Base_render_pipeline*> base_render_pipelines;
-        std::span<const erhe::scene::Layer_id>                 layers{};
-        Draw_blending_selection                                blending;
+        Pass_selection                                         selection;
         Primitive_interface_settings                           primitive_settings{};
-        const erhe::Item_filter                                filter{};
-        uint32_t                                               shadow_filter{0};
-        uint32_t                                               shadow_bias{1};
-        uint32_t                                               shadow_technique{0};
-        uint32_t                                               shadow_depth_bits{0};
-        // ERHE_SPECULAR_ANTI_ALIASING variant axis of the variants that call
-        // anisotropic_brdf() (set_specular_anti_aliasing_axis()).
-        Specular_anti_aliasing                                 specular_anti_aliasing{Specular_anti_aliasing::normal_kernel};
-        // FLAT_DRAW_COLOR variant axis (Color_pass_environment::flat_draw_color).
-        bool                                                   flat_draw_color{false};
-        // ERHE_FP16_PATHS variant axis of the lit color variants
-        // (set_fp16_paths_axis(); Fp16_path bits).
-        uint32_t                                               fp16_paths{0};
         // .x: 0xffffffffu = no active joint for the joint_weight_ramp debug
         // mode ("missing data" magenta), anything else = one is active and
         // marked per-slot in the joint buffer (see debug_target_joint).
@@ -92,15 +113,17 @@ public:
         // The pass's selection in the frame's GPU command generation
         // (add_color_command_selection()); none: CPU-written commands.
         Command_selection_id                                   command_selection{Command_selection_id::none};
-        // Draw_color_parameters::overdraw; the overdraw variants count into
-        // base.overdraw_count_buffer.
-        Overdraw_count                                         overdraw{Overdraw_count::off};
-        // Draw_color_parameters::shader_debug and shader_debug_layers.
-        Shader_debug                                           shader_debug{Shader_debug::none};
-        std::span<const erhe::scene::Layer_id>                 shader_debug_layers{};
-        // Draw_color_parameters::sub_variant.
-        Color_sub_variant                                      sub_variant{Color_sub_variant::standard};
     };
+
+    // Render phase, after the frame's classification and before its draws:
+    // adds to batch the missing render pipelines render() with selection binds
+    // (Draw_list_scene::request_color_pipelines() per base render pipeline).
+    static void request_pipelines(
+        Draw_list_scene&       draw_list_scene,
+        const Pass_selection&  selection,
+        uint64_t               frame_index,
+        Render_pipeline_batch& batch
+    );
 
     auto render(const Render_parameters& parameters) -> Draw_statistics;
 

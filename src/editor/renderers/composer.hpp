@@ -22,6 +22,14 @@ class Scene_view;
 class Composition_pass;
 enum class Render_content : unsigned int;
 
+// The passes of a composition one render pass draws (Composer::render()).
+class Composer_pass_set
+{
+public:
+    bool content{true};
+    bool overlay{true};
+};
+
 // One scene view's prepared rendering for one frame: what
 // Composition_pass::prepare() decided for every pass of the composer, indexed
 // like Composer::composition_passes, the view's id pass
@@ -117,6 +125,12 @@ public:
     // context of the frame, the one its render calls draw with.
     void add_cull_views(const Render_context& context, Composer_prepared& prepared);
 
+    // Render phase, after the frame's classification and before the view's
+    // draws: the missing render pipelines render() of context's prepared
+    // composition binds for the passes of pass_set, into batch
+    // (Composition_pass::request_pipelines()).
+    void request_pipelines(const Render_context& context, Composer_pass_set pass_set, erhe::scene_renderer::Render_pipeline_batch& batch);
+
     // Render phase, from the headset's rendergraph node's pre-execute hook
     // (before the frame's culling classification), for a view that renders
     // its passes immediately (render_immediate()): per pass, from the
@@ -157,5 +171,7 @@ private:
 
 // Whether a render of `content` draws the pass (a scene image leaves the editor aids out).
 [[nodiscard]] auto is_drawn_for_content(const Composition_pass& composition_pass, Render_content content) -> bool;
+// Whether Composer::render() of pass_set draws the pass for content.
+[[nodiscard]] auto is_in_pass_set(const Composition_pass& composition_pass, Composer_pass_set pass_set, Render_content content) -> bool;
 
 }

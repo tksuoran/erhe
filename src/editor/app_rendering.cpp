@@ -93,6 +93,25 @@ public:
         if (prepared.result == Composition_pass_result::disabled) {
             return;
         }
+        if (uses_atmosphere(context)) {
+            context.app_context.sky_renderer->render_atmosphere(context);
+        } else {
+            Composition_pass::render(context, prepared);
+        }
+    }
+
+    // The atmosphere pipeline is created at its draw.
+    void request_pipelines(const Render_context& context, const Composition_pass_prepared& prepared, erhe::scene_renderer::Render_pipeline_batch& batch) override
+    {
+        if ((prepared.result == Composition_pass_result::disabled) || uses_atmosphere(context)) {
+            return;
+        }
+        Composition_pass::request_pipelines(context, prepared, batch);
+    }
+
+private:
+    [[nodiscard]] static auto uses_atmosphere(const Render_context& context) -> bool
+    {
         App_context&  app_context  = context.app_context;
         Sky_renderer* sky_renderer = app_context.sky_renderer;
         // Resolve sky mode per scene (#239), consistent with update_sky_parameters().
@@ -104,16 +123,11 @@ public:
         const bool orthographic =
             (context.camera_snapshot != nullptr) &&
             context.camera_snapshot->projection().is_orthographic();
-        const bool atmosphere =
+        return
             !orthographic &&
             (sky_mode == 1) &&
             (sky_renderer != nullptr) &&
             sky_renderer->is_atmosphere_supported();
-        if (atmosphere) {
-            sky_renderer->render_atmosphere(context);
-        } else {
-            Composition_pass::render(context, prepared);
-        }
     }
 };
 
@@ -146,6 +160,11 @@ public:
         if (out.sdf_raymarch_draws.empty()) {
             out.result = Composition_pass_result::nothing_published;
         }
+    }
+
+    // The raymarch renderer creates its pipelines at its draw.
+    void request_pipelines(const Render_context&, const Composition_pass_prepared&, erhe::scene_renderer::Render_pipeline_batch&) override
+    {
     }
 
     void render(const Render_context& context, const Composition_pass_prepared& prepared) override
@@ -1182,6 +1201,15 @@ void App_rendering::prepare_composer(const Render_context& context, const int64_
 void App_rendering::add_composer_cull_views(const Render_context& context, Composer_prepared& prepared)
 {
     m_composer.add_cull_views(context, prepared);
+}
+
+void App_rendering::request_composer_pipelines(
+    const Render_context&                        context,
+    const Composer_pass_set                      pass_set,
+    erhe::scene_renderer::Render_pipeline_batch& batch
+)
+{
+    m_composer.request_pipelines(context, pass_set, batch);
 }
 
 void App_rendering::add_immediate_composer_cull_views(

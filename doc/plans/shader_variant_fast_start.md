@@ -978,3 +978,68 @@ lightmap.
   s, which bounds what this step removes from init.
 - R19: the longest main loop tick from the start to the drain is 1.4 -
   3.0 ms, the same as before.
+
+### One pipeline batch per frame (implementation step 20d)
+
+The setup and command lines of step 3, editors of the step 20c commit
+(ec5064fe6, "before") and of step 20d ("after"), interleaved as in step
+15b (five rounds, the editor order alternating per round). The frame's
+draws hand their pipelines to one batch before the frame draws
+(`doc/erhe/draw_list_renderer.md` "One pipeline batch per frame"); on
+`specialized_only` the content library and preview keys build in the
+background after the init walk (`doc/editor/prewarm.md` "Library walk").
+A cell is the median with the range; first-draw render phase and render
+pipeline time as in step 20b; the batches are those up to the drain (D: of
+a draw, F: of a frame).
+
+| scene | case | path | start s before | start s after | first-draw render ms before / after | render pipelines ms (count) before / after | batches before / after |
+|---|---|---|---|---|---|---|---|
+| default | cold | specialized_only | 2.12 (2.08-2.13) | 1.70 (1.68-1.72) | 252 / 203 | 403 / 461 (20) | 1D, 2D / 1F, 5F |
+| default | cold | generic_then_specialized | 1.88 (1.84-1.98) | 1.79 (1.78-1.82) | 256 / 191 | 434 / 458 (21) | 1D, 2D / 1F, 5F |
+| default | warm | specialized_only | 0.96 (0.95-0.98) | 0.92 (0.91-0.94) | 37 / 37 | 16 / 21 (20) | 1D, 2D / 1F, 5F |
+| default | warm | generic_then_specialized | 0.94 (0.93-0.96) | 0.94 (0.92-0.95) | 37 / 37 | 22 / 26 (25) | 1D, 2D / 1F, 5F |
+| Bistro | cold | specialized_only | 3.88 (3.80-4.17) | 3.51 (3.38-3.65) | 731 / 311 | 1205 / 1723 (24) | 1D, 2D, 1D, 2D, 3D, 1D, 1D / 14F |
+| Bistro | cold | generic_then_specialized | 4.02 (3.92-4.14) | 3.59 (3.55-3.61) | 829 / 324 | 1379 / 1766 (24) | 1D, 2D, 1D, 2D, 3D, 1D, 1D / 14F |
+| Bistro | warm | specialized_only | 2.52 (2.48-2.54) | 2.47 (2.43-2.50) | 70 / 50 | 46 / 101 (24) | as cold |
+| Bistro | warm | generic_then_specialized | 2.51 (2.45-2.59) | 2.50 (2.49-2.53) | 71 / 51 | 46 / 101 (24) | as cold |
+
+- Bistro's first draw makes one batch of 14 pipelines (the shadow and
+  color draws, the occlusion test, sky and grid) in about 230 ms, the
+  longest `Polygon Fill` pipeline, against seven draw batches and four
+  renderer pipelines one after another; its first-draw render phase falls
+  from 0.73 - 0.83 s to 0.31 - 0.32 s and its cold start by 0.37 - 0.43
+  s. Only the overlay copy (about 8 ms) is made outside the batch.
+- The default scene's first frame batches the one shadow pipeline its
+  shadow node draws; the second frame, the first with the viewport's
+  scene, batches the two color pipelines, the occlusion test, sky and grid
+  in about 115 ms. Its seven post processing pipelines and the overlay copy
+  (about 65 ms) stay with their renderers, which draw no scene.
+- The pipeline counts are those of the step 20c editor in every cell: the
+  batch requests the draws' own variants, one request per variant
+  (`Base_render_pipeline::get_variant_key()`).
+- The library walk makes most of the default scene's gain: with the frame
+  batch alone (a first interleaved run of the same kind) its cold
+  `specialized_only` start was 2.03 s, against 1.70 s with both (its 228
+  library keys build in the background in 1.3 - 1.8 s and the first frames
+  do not wait for them); Bistro's was 3.62 s, against 3.51 s. Measured with the library keys left out of the init walk
+  entirely, the generic path would gain 0.11 s too, but building them in
+  the background, specialized or generic, competed with the first frame's
+  pipeline batch and started the default scene at 1.94 - 2.08 s against
+  1.75 - 1.79 s; the generic path keeps them in the init walk.
+- The summed pipeline time rises (parallel creations share the cores),
+  warm too (Bistro 46 to 101 ms summed), while the warm first-draw render
+  phase falls (70 to 50 ms) or stays.
+- R19: the longest main loop tick from the start to the drain is 1.4 - 1.5
+  ms on `specialized_only` and 1.8 - 3.2 ms on
+  `generic_then_specialized`, the same as before; the requests walk no
+  lists in a frame that changes nothing.
+- The default scene's warm start reads its pipelines from the pipeline
+  cache in 16 - 26 ms against 8 ms at step 3b. A bisect puts the rise at
+  step 5 (630a6405c, the axis classes and their `ERHE_HAS_` / `ERHE_IS_` /
+  `ERHE_VALUE_` defines), not at step 14b: every pipeline and stage is a
+  pipeline cache hit (`VkPipelineCreationFeedback`), and the time is in the
+  standard shader pipelines (`Shadow Renderer Cull Back` 7.8 ms, its depth
+  clamp twin 2.2 ms, the two `Polygon Fill` 5.5 and 3.7 ms, against 0.1 -
+  0.5 ms at step 3b). Built without the SPIR-V debug information (which
+  embeds the preprocessed source with its defines) the total is 19 ms
+  against 26 ms; the rest of the rise is not attributed.

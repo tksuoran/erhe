@@ -22,7 +22,7 @@ namespace erhe::commands       { class Commands; }
 namespace erhe::graphics       { class Texture; }
 namespace erhe::imgui          { class Imgui_windows; }
 namespace erhe::scene          { class Xformable; using Node = Xformable; }
-namespace erhe::scene_renderer { class Content_wide_line_renderer; class Mesh_memory; }
+namespace erhe::scene_renderer { class Content_wide_line_renderer; class Mesh_memory; class Render_pipeline_batch; }
 namespace erhe::window         { class Context_window; }
 
 struct Graphics_preset_entry;
@@ -150,6 +150,9 @@ public:
     // Render phase, from a view's rendergraph node's pre-execute hook: the
     // view's color culling views of the frame (Composer::add_cull_views()).
     void add_composer_cull_views(const Render_context& context, Composer_prepared& prepared);
+    // Render phase, from a view's pipeline request (after the frame's
+    // classification): the render pipelines of its composition (Composer::request_pipelines()).
+    void request_composer_pipelines(const Render_context& context, Composer_pass_set pass_set, erhe::scene_renderer::Render_pipeline_batch& batch);
     // Render phase, from the headset's rendergraph node's pre-execute hook:
     // the per-pass views of a view that renders its passes immediately
     // (Composer::add_immediate_cull_views()).

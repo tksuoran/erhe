@@ -75,21 +75,15 @@ MCP tool reads the selection stencil, and a `render_scene_image`
 feed. Orchestrator's ruling (2026-12-27, for user review): not scheduled;
 the id-buffer and tint comparisons cover the alpha-test and screen-door
 discards on both paths.
+Step 20d traced the default scene's warm render pipeline time (8 ms at
+step 3b, 22 - 26 ms since step 5) to the standard shaders' pipelines,
+all of them pipeline cache hits; SPIR-V debug info (the embedded
+preprocessed source, larger with the three define forms per axis)
+explains 7 ms of it (requirements "One pipeline batch per frame").
+Orchestrator's ruling (2026-12-27, for user review): not fixed now; the
+options are no debug info in Release builds or emitting only the defines
+a shader uses.
 
-20d. **One pipeline batch per frame.** Step 20b creates a draw's missing
-    render pipelines together at its first miss; Bistro still runs 7
-    batches in sequence (about 0.6 s) plus 4 fixed-state pipelines
-    created one at a time (occlusion test, sky, grid, overlay copy;
-    about 75 ms). The composition passes and the shadow node hand their
-    draw parameters over before the frame draws, through code shared with
-    `Composition_pass::render` and `Draw_list_renderer::render`, so one
-    batch per frame takes about the longest single pipeline (expected
-    about -0.4 s Bistro cold); the fixed-state pipelines join the batch.
-    Also root-cause the default scene's warm pipeline-cache load (26 ms
-    against 12 ms before step 14b), and measure whether the init walk's
-    content-library and preview keys (not drawn by the first frame) are
-    worth moving to need `library` after it. Verify as step 20b (design D12.6,
-    requirements "Parallel first-draw pipelines"). Model: opus.
 19. **Concurrency, switch limit and the default path (measures M3).**
     The sweep of D21.5; sets `shader_variant_build_count`,
     `shader_variant_switch_limit`, keeps or removes the pace rule, and

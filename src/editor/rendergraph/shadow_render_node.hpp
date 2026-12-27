@@ -8,6 +8,7 @@
 #include "erhe_scene/light_snapshot.hpp"
 #include "erhe_scene_renderer/light_buffer.hpp"
 #include "erhe_scene_renderer/light_set.hpp"
+#include "erhe_scene_renderer/render_pipeline_batch.hpp"
 #include "erhe_scene_renderer/shadow_renderer.hpp"
 
 #include <array>
@@ -120,7 +121,9 @@ public:
 
 // TODO Think about Shadow_render_node / Shadow_renderer relationship,
 //      should Shadow_render_node have more state?
-class Shadow_render_node : public erhe::rendergraph::Rendergraph_node
+class Shadow_render_node
+    : public erhe::rendergraph::Rendergraph_node
+    , public erhe::scene_renderer::IRender_pipeline_requester
 {
 public:
     Shadow_render_node(
@@ -144,6 +147,8 @@ public:
     void pre_execute_rendergraph_node(erhe::graphics::Command_buffer& command_buffer) override;
     // Releases the frame's passes: they hold the frame's scene root.
     void post_execute_rendergraph_node() override;
+    // Implements IRender_pipeline_requester: the draw-list shadow passes execute_rendergraph_node() draws.
+    void request_render_pipelines(erhe::scene_renderer::Render_pipeline_batch& batch) override;
 
     auto get_producer_output_texture (int key, int depth = 0) const -> std::shared_ptr<erhe::graphics::Texture> override;
     auto inputs_allowed() const -> bool override;

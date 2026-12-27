@@ -2397,6 +2397,41 @@ auto Draw_list_scene::get_lod_region_slot(const uint64_t frame_index) const -> c
     return slot;
 }
 
+auto Draw_list_scene::get_occlusion_pipeline_arguments(
+    const erhe::graphics::Render_pass& render_pass,
+    const std::size_t                  view_count
+) const -> erhe::graphics::Render_pipeline_variant_arguments
+{
+    ERHE_VERIFY(m_gpu_cull_classifier != nullptr);
+    ERHE_VERIFY((view_count >= 1) && (view_count <= Gpu_cull_classifier::occlusion_max_view_count));
+    // add_occlusion_view() registered the view only with stages for it.
+    const erhe::graphics::Shader_stages* const shader_stages = m_gpu_cull_classifier->get_occlusion_shader_stages(view_count);
+    ERHE_VERIFY(shader_stages != nullptr);
+    const Vertex_input_entry& empty_vertex_input = m_mesh_memory.get_empty_vertex_input();
+    return erhe::graphics::Render_pipeline_variant_arguments{
+        .render_pass_desc = &render_pass.get_descriptor(),
+        .color_blend      = &erhe::graphics::Color_blend_state::color_writes_disabled,
+        .shader_stages    = shader_stages,
+        .vertex_input     = empty_vertex_input.vertex_input.get(),
+        .vertex_format    = &empty_vertex_input.vertex_format
+    };
+}
+
+void Draw_list_scene::request_occlusion_pipeline(
+    const erhe::graphics::Render_pass& render_pass,
+    const std::size_t                  view_count,
+    const uint64_t                     frame_index,
+    Render_pipeline_batch&             batch
+)
+{
+    assert_render_phase();
+    // As draw_occlusion(): a frame without entries tests nothing.
+    if (get_published_slot(frame_index).entry_count == 0) {
+        return;
+    }
+    batch.add(m_gpu_cull_classifier->get_occlusion_pipeline(), get_occlusion_pipeline_arguments(render_pass, view_count));
+}
+
 void Draw_list_scene::draw_occlusion(const Draw_occlusion_parameters& parameters)
 {
     using namespace erhe::graphics;
@@ -2420,18 +2455,9 @@ void Draw_list_scene::draw_occlusion(const Draw_occlusion_parameters& parameters
 
     Gpu_cull_classifier&    classifier = *m_gpu_cull_classifier;
     Render_command_encoder& encoder    = parameters.render_encoder;
-    const Vertex_input_entry& empty_vertex_input = m_mesh_memory.get_empty_vertex_input();
     static_assert(std::tuple_size_v<decltype(parameters.clip_from_world)> == Gpu_cull_classifier::occlusion_max_view_count);
-    ERHE_VERIFY((parameters.view_count >= 1) && (parameters.view_count <= Gpu_cull_classifier::occlusion_max_view_count));
-    // add_occlusion_view() registered the view only with stages for it.
-    const Shader_stages* const shader_stages = classifier.get_occlusion_shader_stages(parameters.view_count);
-    ERHE_VERIFY(shader_stages != nullptr);
     Render_pipeline* const pipeline = classifier.get_occlusion_pipeline().get_pipeline_for(
-        parameters.render_pass->get_descriptor(),
-        &Color_blend_state::color_writes_disabled,
-        shader_stages,
-        empty_vertex_input.vertex_input.get(),
-        &empty_vertex_input.vertex_format
+        get_occlusion_pipeline_arguments(*parameters.render_pass, parameters.view_count)
     );
     if (pipeline == nullptr) {
         return;

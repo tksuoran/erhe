@@ -391,6 +391,21 @@ void Viewport_scene_view::pre_execute_rendergraph_node(erhe::graphics::Command_b
         return;
     }
 
+    // The content and overlay render targets for the size and sample count
+    // the prepare phase copied for this frame: created, replaced and dropped
+    // here, by the render phase, which is the only phase that reads them
+    // (the Viewport window hands the content texture to the ImGui renderer
+    // through the rendergraph node reference, resolved when the ImGui host
+    // renders, and the post-processing node sizes its pyramid from the
+    // content texture when it executes, after this node). Before the
+    // frame's pipeline batch, which reads the render passes.
+    if (m_render_target.get_sample_count() != state.msaa_sample_count) {
+        m_render_target.reconfigure(state.msaa_sample_count);
+    }
+    m_render_target.set_clear_color(state.clear_color);
+    m_render_target.update(projection_viewport.width, projection_viewport.height, nullptr);
+    update_overlay_render_target(projection_viewport.width, projection_viewport.height);
+
     // The single view of the frame: execute_rendergraph_node() and
     // render_overlay_pass() draw with this context, and the culling views
     // below are built from it.
@@ -432,7 +447,26 @@ void Viewport_scene_view::pre_execute_rendergraph_node(erhe::graphics::Command_b
         Composer_prepared& prepared = m_composer_slots.get_render_prepared(frame_index);
         m_context.app_rendering->add_composer_cull_views(m_frame_context.value(), prepared);
         m_frame_context->composer_prepared = &prepared;
+        // The composition's draws hand their pipelines over after the frame's classification.
+        if (m_context.frame_pipeline_batch != nullptr) {
+            m_context.frame_pipeline_batch->add_requester(*this);
+        }
     }
+}
+
+void Viewport_scene_view::request_render_pipelines(erhe::scene_renderer::Render_pipeline_batch& batch)
+{
+    ERHE_PROFILE_FUNCTION();
+    erhe::utility::Thread_roles::assert_render_thread();
+    // Added by pre_execute_rendergraph_node() under its gates, with the frame's context.
+    const uint64_t frame_index = m_rendergraph.get_graphics_device().get_frame_index();
+    ERHE_VERIFY((m_frame_context_frame_index == frame_index) && m_frame_context.has_value());
+    ERHE_VERIFY(m_frame_context->composer_prepared != nullptr);
+    // The passes record_content_render_pass() draws in the content render pass.
+    Render_context context = m_frame_context.value();
+    context.render_pass = m_render_target.get_render_pass();
+    ERHE_VERIFY(context.render_pass != nullptr);
+    m_context.app_rendering->request_composer_pipelines(context, Composer_pass_set{.content = true, .overlay = !m_post_processing_enabled}, batch);
 }
 
 void Viewport_scene_view::post_execute_rendergraph_node()
@@ -463,20 +497,6 @@ void Viewport_scene_view::execute_rendergraph_node(erhe::graphics::Command_buffe
     if ((projection_viewport.width < 1) || (projection_viewport.height < 1)) {
         return;
     }
-
-    // The content and overlay render targets for the size and sample count
-    // the prepare phase copied for this frame: created, replaced and dropped
-    // here, by the render phase, which is the only phase that reads them
-    // (the Viewport window hands the content texture to the ImGui renderer
-    // through the rendergraph node reference, resolved when the ImGui host
-    // renders, and the post-processing node sizes its pyramid from the
-    // content texture when it executes, after this node).
-    if (m_render_target.get_sample_count() != state.msaa_sample_count) {
-        m_render_target.reconfigure(state.msaa_sample_count);
-    }
-    m_render_target.set_clear_color(state.clear_color);
-    m_render_target.update(projection_viewport.width, projection_viewport.height, nullptr);
-    update_overlay_render_target(projection_viewport.width, projection_viewport.height);
 
     const bool                         do_render  = state.do_render;
     const std::shared_ptr<Scene_root>& scene_root = state.scene_root;
@@ -632,7 +652,7 @@ void Viewport_scene_view::execute_rendergraph_node(erhe::graphics::Command_buffe
         m_context.ray_trace_renderer->render(command_buffer, *scene_root, *context.camera_snapshot, context.viewport, get_light_projections());
     }
 
-    // Sized at the start of this function for this frame.
+    // Sized by pre_execute_rendergraph_node() for this frame.
     ERHE_VERIFY(m_render_target.get_render_pass());
     ERHE_VERIFY(m_render_target.get_color_texture());
     ERHE_VERIFY(m_render_target.get_color_texture()->get_width()  == projection_viewport.width);
