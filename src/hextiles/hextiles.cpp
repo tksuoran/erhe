@@ -495,7 +495,7 @@ public:
             if (ImGui::BeginMenu("File")) {
                 if (ImGui::MenuItem("Exit")) {
                     int64_t timestamp_ns = 0; // TODO
-                    m_window.handle_window_close_event(timestamp_ns);
+                    m_window.handle_window_close_event(timestamp_ns, erhe::window::Close_source::window);
                 }
                 ImGui::EndMenu();
             }

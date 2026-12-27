@@ -5115,9 +5115,24 @@ public:
         return true;
     }
 
-    auto on_window_close_event(const erhe::window::Input_event&) -> bool override
+    auto on_window_close_event(const erhe::window::Input_event& input_event) -> bool override
     {
-        m_close_requested = true;
+        // Asks only a user who can answer (doc/editor/operations.md "Unsaved changes").
+#if defined(ERHE_OS_MACOS)
+        const bool is_from_user = true; // Cmd+Q arrives as a quit
+#else
+        const bool is_from_user = input_event.u.window_close_event.source == erhe::window::Close_source::window;
+#endif
+        const bool has_dialogs =
+            !m_app_context.OpenXR &&
+            !m_window->is_headless() &&
+            (get_automated_test_mode(*m_window) == Automated_test_mode::off);
+        if (is_from_user && has_dialogs) {
+            m_window->bring_to_front();
+            m_operations->request_exit();
+        } else {
+            m_close_requested = true;
+        }
         return true;
     }
     auto on_window_refresh_event(const erhe::window::Input_event&) -> bool override

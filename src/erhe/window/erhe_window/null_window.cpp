@@ -42,6 +42,7 @@ auto Context_window::is_focused  () const -> bool { return true;  }
 auto Context_window::is_minimized() const -> bool { return false; }
 auto Context_window::is_occluded () const -> bool { return false; }
 auto Context_window::is_hidden   () const -> bool { return false; }
+void Context_window::bring_to_front() {}
 auto Context_window::is_visible  () const -> bool { return true;  }
 auto Context_window::is_fullscreen() const -> bool { return false; }
 auto Context_window::is_session_locked() const -> bool { return false; }
@@ -223,9 +224,10 @@ void Context_window::handle_window_refresh_event(int64_t timestamp)
     static_cast<void>(timestamp);
 }
 
-void Context_window::handle_window_close_event(int64_t timestamp)
+void Context_window::handle_window_close_event(int64_t timestamp, const Close_source source)
 {
     static_cast<void>(timestamp);
+    static_cast<void>(source);
 }
 
 void Context_window::handle_window_focus_event(int64_t timestamp, bool focused)

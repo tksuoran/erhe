@@ -7080,6 +7080,37 @@ TEST_F(Mcp_test, close_of_a_changed_scene_asks_first)
     EXPECT_TRUE(scene_names(client).empty());
 }
 
+TEST_F(Mcp_test, exit_with_a_changed_scene_asks_first)
+{
+    Mcp_client&       client = Mcp_env::get().client();
+    const std::string title  = "Save changes before exiting?";
+
+    const auto is_asked = [&client, &title]() -> bool {
+        const json windows = client.call_tool("get_imgui_windows", json::object()).payload["windows"];
+        for (const json& window : windows) {
+            if ((window.value("name", std::string{}) == title) && window.value("active", false)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    client.call_tool("reset_editor_state", json::object());
+    const std::string scene = create_new_scene(client);
+    ASSERT_FALSE(scene.empty());
+    ASSERT_FALSE(client.call_tool("create_shape", json{{"shape", "box"}, {"scene_name", scene}}).is_error);
+    ASSERT_TRUE(wait_until_idle(client, 10000));
+
+    ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", "##MainMenuBar"}, {"label", "File"}}).is_error);
+    ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", "File###Menu_00"}, {"label", "Exit"}}).is_error);
+    advance_frames(client, 6);
+    ASSERT_TRUE(is_asked());
+    ASSERT_FALSE(client.call_tool("imgui_click", json{{"window", title}, {"label", "Cancel"}}).is_error);
+    advance_frames(client, 6);
+    EXPECT_FALSE(is_asked());
+    EXPECT_EQ(scene_names(client).size(), 1u);
+}
+
 // The two press/release pairs a double click is built of register as one.
 // The probe is a tree node carrying ImGuiTreeNodeFlags_OpenOnDoubleClick (the
 // Operation Stack window's stacks): Dear ImGui itself opens it on a double

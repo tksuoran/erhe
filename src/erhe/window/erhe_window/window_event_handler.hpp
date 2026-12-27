@@ -296,10 +296,17 @@ public:
     [[nodiscard]] auto describe() const -> std::string;
 };
 
+enum class Close_source : unsigned int {
+    window = 0, // the user closes the window
+    quit        // the system or the user ends the program: a signal, Cmd+Q
+};
+
 class Window_close_event
 {
 public:
     [[nodiscard]] auto describe() const -> std::string;
+
+    Close_source source;
 };
 
 class Window_refresh_event

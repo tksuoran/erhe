@@ -549,8 +549,16 @@ scene that stays keeps whether it was changed.
   (Make External, Make Internal, Copy to Scene).
 - Close in the Scene Hierarchy asks Save / Don't Save / Cancel for a changed
   scene (`Operations::close_scene()`); after Save the scene closes when the
-  save has succeeded. MCP `close_scene` and the exit of the editor do not ask;
-  MCP `list_scenes` reports `unsaved_changes`.
+  save has succeeded. MCP `close_scene` does not ask; MCP `list_scenes`
+  reports `unsaved_changes`.
+- File > Exit and the close button of the window ask once for all changed
+  scenes (`Operations::request_exit()`): Save / Save All, Don't Save, Cancel.
+  The scenes are saved one after the other and the editor ends after the last
+  one; a failed save or a cancelled overwrite keeps it running.
+- An end that nobody could answer does not ask: a signal, MCP `request_exit`,
+  the window of an automated or a headset run. Cmd+Q on macOS asks, and so
+  does a signal there, since SDL reports both alike (`doc/erhe/window.md`
+  "Close events").
 
 ## While a scene plays
 

@@ -290,7 +290,7 @@ auto Input_event::is_press() const -> bool
 
 [[nodiscard]] auto Window_close_event::describe() const -> std::string
 {
-    return std::string{"Window_close_event"};
+    return (source == Close_source::quit) ? std::string{"Window_close_event quit"} : std::string{"Window_close_event"};
 }
 
 [[nodiscard]] auto Window_refresh_event::describe() const -> std::string

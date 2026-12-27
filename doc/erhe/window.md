@@ -79,6 +79,14 @@ switching back reports the window's actual focus and cursor. The editor's
 automated test mode uses it (`doc/agents/editor_runs.md` "Automated test
 mode"); `erhe_window_tests` covers the SDL window.
 
+## Close events
+
+`Window_close_event::source` says what is to end: `Close_source::window` when
+the user closes the window, `Close_source::quit` for the whole program (SIGINT,
+SIGTERM, Cmd+Q on macOS, a lost Wayland display). SDL reports Cmd+Q and a
+signal alike. `Context_window::bring_to_front()` restores a minimized window,
+for a program that asks something before it closes.
+
 ## Start failures
 
 `show_start_failure(configuration, reason)` (`start_failure.hpp`) shows a message box of the system with the reason, what the
