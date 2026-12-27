@@ -3167,8 +3167,7 @@ void finish_scene_close_checks(Mcp_client& client)
     return std::string{std::istreambuf_iterator<char>{log_file}, std::istreambuf_iterator<char>{}};
 }
 
-// True once get_async_status reports nothing in flight on two consecutive
-// reads (workers, queued operations, scene commits and asset loads).
+// True once get_async_status reports the editor idle on two consecutive reads.
 [[nodiscard]] auto wait_until_idle(Mcp_client& client, const int timeout_ms) -> bool
 {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{timeout_ms};
@@ -3176,13 +3175,7 @@ void finish_scene_close_checks(Mcp_client& client)
     while (std::chrono::steady_clock::now() < deadline) {
         advance_frames(client, 2);
         Mcp_client::Tool_result status = client.call_tool("get_async_status", json::object());
-        const bool idle =
-            !status.is_error &&
-            (status.payload.value("pending",               1) == 0) &&
-            (status.payload.value("running",               1) == 0) &&
-            (status.payload.value("queued_operations",     1) == 0) &&
-            (status.payload.value("pending_scene_commits", 1) == 0) &&
-            (status.payload.value("asset_loads",           1) == 0);
+        const bool idle = !status.is_error && status.payload.value("idle", false);
         idle_reads = idle ? (idle_reads + 1) : 0;
         if (idle_reads >= 2) {
             return true;
