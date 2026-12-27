@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Rect;
 import android.media.AudioAttributes;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -12,6 +13,9 @@ import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Log;
+import android.view.DisplayCutout;
+import android.view.RoundedCorner;
+import android.view.WindowInsets;
 
 import org.libsdl.app.ErheActivity;
 import org.libsdl.app.SDLSurface;
@@ -75,6 +79,24 @@ public class HextilesActivity extends ErheActivity {
         }
         // A motor that is only on or off: a shorter time is weaker
         return VibrationEffect.createOneShot(LEAST_PRESS_TIME_MS + (((LONGEST_PRESS_TIME_MS - LEAST_PRESS_TIME_MS) * strengthPercent) / 100), VibrationEffect.DEFAULT_AMPLITUDE);
+    }
+
+    // Where the hole for the camera begins and ends, and the radius of the corners; null without a hole at the top
+    public int[] getTopEdge() {
+        WindowInsets  insets = getWindow().getDecorView().getRootWindowInsets();
+        DisplayCutout cutout = (insets != null) ? insets.getDisplayCutout() : null;
+        if ((cutout == null) || cutout.getBoundingRectTop().isEmpty()) {
+            return null;
+        }
+        int radius = 0;
+        if (Build.VERSION.SDK_INT >= 31) {
+            for (int position : new int[]{RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT}) {
+                RoundedCorner corner = insets.getRoundedCorner(position);
+                radius = Math.max(radius, (corner != null) ? corner.getRadius() : 0);
+            }
+        }
+        Rect hole = cutout.getBoundingRectTop();
+        return new int[]{hole.left, hole.right, radius};
     }
 
     public void setHosting(final boolean hosting) {

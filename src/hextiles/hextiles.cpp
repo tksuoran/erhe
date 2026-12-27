@@ -16,6 +16,7 @@
 #include "session_log.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "android_activity.hpp"
 #include "settings_window.hpp"
 #include "touch_ui.hpp"
 #include "ui_scale.hpp"
@@ -343,7 +344,8 @@ public:
             glm::vec2{m_window.get_width(), m_window.get_height()},
             glm::vec2{safe_area.position},
             glm::vec2{safe_area.size},
-            m_settings.imgui.scale_factor
+            m_settings.imgui.scale_factor,
+            get_top_edge()
         );
         m_frame_demand.request(); // the callback of the safe area comes without an input event
     }

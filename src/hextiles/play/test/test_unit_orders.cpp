@@ -104,6 +104,52 @@ TEST_F(Unit_orders_test, the_next_one_can_be_an_idle_city)
     EXPECT_EQ(orders.find_next(unit, Search_direction::next), no_unit_id);
 }
 
+TEST_F(Unit_orders_test, the_next_one_can_be_a_city_that_has_finished_a_unit)
+{
+    const unit_id_t unit = infantry[0];
+    const unit_id_t city = cities[0];
+    const auto start_turn = [this, city](const int progress) -> void {
+        state.find_unit(city)->production          = infantry_unit_type;
+        state.find_unit(city)->production_progress = progress;
+        orders.start_turn();
+        update();
+    };
+    start_turn(1); // on its way to the next unit
+    orders.skip(unit);
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next), no_unit_id);
+
+    start_turn(0);
+    orders.skip(unit);
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next), city);
+    update(); // after another command it still waits
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next), city);
+    orders.look_at(city);
+    update();
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next),     no_unit_id); // once in a turn
+    EXPECT_EQ(orders.find_next(unit, Search_direction::previous), city);       // and back to it
+
+    state.find_unit(city)->production_progress = 1; // a city that had to wait for room keeps some
+    orders.start_turn();
+    orders.add_finished_production(state.find_unit(city)->location);
+    update();
+    orders.skip(unit);
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next), city);
+
+    start_turn(0);
+    orders.skip(unit);
+    state.find_unit(city)->production = Unit_none;
+    update();
+    state.find_unit(city)->production = infantry_unit_type; // the player has decided
+    update();
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next), no_unit_id);
+
+    start_turn(0);
+    orders.skip(unit);
+    state.find_unit(city)->pause_turns_left = 1;
+    update();
+    EXPECT_EQ(orders.find_next(unit, Search_direction::next), no_unit_id);
+}
+
 TEST_F(Unit_orders_test, a_move_to_goes_on_in_the_next_turn_until_it_arrives)
 {
     const Tile_coordinate target{4, 8};

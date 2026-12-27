@@ -83,11 +83,18 @@ auto get_group_colors(const Key_group group, const Button_look look) -> Button_c
     }
 }
 
-void Touch_ui::update_layout(const glm::vec2 window_size, const glm::vec2 safe_position, const glm::vec2 safe_size, const float pixels_per_dp)
+void Touch_ui::update_layout(const glm::vec2 window_size, const glm::vec2 safe_position, const glm::vec2 safe_size, const float pixels_per_dp, const std::optional<Top_edge>& top_edge)
 {
+    std::optional<Top_edge> edge = top_edge;
+    if (edge.has_value()) {
+        for (float* const length : {&edge.value().cutout_left, &edge.value().cutout_right, &edge.value().corner_radius}) {
+            *length /= pixels_per_dp;
+        }
+    }
     m_layout = get_touch_layout(
         window_size / pixels_per_dp,
-        Dp_rectangle{.position = safe_position / pixels_per_dp, .size = safe_size / pixels_per_dp}
+        Dp_rectangle{.position = safe_position / pixels_per_dp, .size = safe_size / pixels_per_dp},
+        edge
     );
 }
 

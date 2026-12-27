@@ -90,6 +90,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U25 (user, 2026-12-27): "cyan buttons with white / light cyan text"; in portrait End Turn is in the "top right corner" of the display, "over map like hamburger menu", and Skip in the "bottom left corner" of the panel, in place of left of Hide.
 - U26 (user, 2026-12-27): "The unit info area must not have scrolling" (upright phone): what does not fit is behind a button that goes through the units of the hex, one that stops a move, and the whole panel for the choice of Load.
 - U27 (user, 2026-12-27): Settings "should have vibration enable/disable and strength"; on the tablet "both duration and strength could be less", on the phone none was noticed: its touch feedback is off in the system. The vibration is that of a game, which this does not turn off: "in-app setting will be enough for users", so the page needs no hint and no way to the settings of the device.
+- U28 (user, 2026-12-27): End Turn over the map has the "same size as hamburger menu button", and both are "higher up closer to display corners". Next "really visits cities that complete production", also when the product goes on; Skip and Prev "the same".
 
 ## Floor
 

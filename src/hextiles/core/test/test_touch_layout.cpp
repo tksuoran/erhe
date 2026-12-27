@@ -332,6 +332,7 @@ TEST(Touch_layout, upright_screens)
         EXPECT_GE  (layout.info.size.y,          is_phone ? 71.99f : 100.0f);
         EXPECT_GE  (layout.city_info.size.y,     is_phone ? 107.99f : 100.0f);
         EXPECT_EQ  (layout.end_turn_place, End_turn_place::map);
+        EXPECT_EQ  (layout.end_turn.size,        layout.menu_button.size);
         EXPECT_NEAR(layout.end_turn.right(),     screen.x - 4.0f, 0.01f);
         EXPECT_NEAR(layout.end_turn.position.y,  4.0f, 0.01f);
         expect_inside(layout.end_turn, layout.map);
@@ -368,6 +369,28 @@ TEST(Touch_layout, upright_screens)
         expect_apart({layout.list, layout.end_turn, layout.tabs[0]});
         EXPECT_GE(layout.list.size.y, 250.0f);
     }
+}
+
+// A strip over the whole width is no safe area, but only the camera in its middle takes room
+TEST(Touch_layout, corner_buttons_go_up_beside_the_camera)
+{
+    const glm::vec2    screen{411.4f, 891.4f};
+    const Dp_rectangle safe_area{.position = glm::vec2{0.0f, 37.3f}, .size = glm::vec2{screen.x, screen.y - 37.3f}};
+    const Touch_layout usual  = get_touch_layout(screen, safe_area);
+    const Touch_layout layout = get_touch_layout(screen, safe_area, Top_edge{.cutout_left = 194.3f, .cutout_right = 217.1f, .corner_radius = 41.1f});
+    EXPECT_NEAR(usual.menu_button.position.y, 41.3f, 0.01f);
+    EXPECT_LT  (layout.menu_button.position.y, 9.0f);
+    EXPECT_EQ  (layout.menu_button.position.y, layout.end_turn.position.y);
+    EXPECT_NEAR(layout.menu_button.position.x, screen.x - layout.end_turn.right(), 0.01f);
+    const float     point = get_hexagon_point_width(layout.menu_button.size);
+    const glm::vec2 corner{layout.menu_button.position.x + point, layout.menu_button.position.y};
+    EXPECT_LE  (glm::length(glm::vec2{41.1f} - corner), 41.1f); // not cut off by the rounding
+    EXPECT_GE  (layout.map_notices.position.y, 37.3f);
+    EXPECT_EQ  (layout.panel.position.y, usual.panel.position.y);
+
+    const Touch_layout left = get_touch_layout(screen, safe_area, Top_edge{.cutout_left = 20.0f, .cutout_right = 45.0f, .corner_radius = 0.0f});
+    EXPECT_NEAR(left.menu_button.position.y, 41.3f, 0.01f); // below a camera in its corner
+    EXPECT_NEAR(left.end_turn.position.y,    4.0f,  0.01f);
 }
 
 TEST(Touch_layout, upright_phone_keeps_its_scale)

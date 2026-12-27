@@ -297,6 +297,11 @@ void Player_control::on_view(const Player_view& view)
     }
     if (turn_started) {
         m_orders.start_turn();
+        for (const Known_event& event : view.events) {
+            if ((event.type == Event_type::production_finished) && (event.player == view.player) && event.location.has_value()) {
+                m_orders.add_finished_production(event.location.value());
+            }
+        }
     }
     m_orders.update(*m_tiles, m_known.get_state(), view.player);
 
@@ -447,6 +452,7 @@ void Player_control::set_selection(const std::optional<Tile_coordinate> position
     m_selected_hex  = position;
     m_selected_unit = unit;
     m_aim           = Order_aim{};
+    m_orders.look_at(unit);
     m_message.clear();
     update_hints();
     notify(Control_change::selection);

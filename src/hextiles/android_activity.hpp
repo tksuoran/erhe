@@ -1,5 +1,8 @@
 #pragma once
 
+#include "touch_layout.hpp"
+
+#include <optional>
 #include <string>
 
 namespace hextiles {
@@ -11,6 +14,9 @@ namespace hextiles {
 void vibrate_for_press(int strength_percent);
 
 [[nodiscard]] auto has_vibration_motor() -> bool; // true elsewhere than on Android, where nothing is known of it
+
+// In pixels of the window; empty without a hole for the camera at the top, and elsewhere than on Android
+[[nodiscard]] auto get_top_edge() -> std::optional<Top_edge>;
 
 enum class Background_hosting : unsigned int {
     off = 0,

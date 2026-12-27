@@ -3252,7 +3252,7 @@ def check_touch_upright(player, setting):
     check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", "Unit", "City", "Reports", "Game", *COMMANDS], f"Unit tab {setting}")
     end_turn = [item for item in view["item_rects"] if item["label"] == "End Turn"]
     x, y, width, height = regions["end_turn"]
-    check([item["window"] for item in end_turn] == ["Map End Turn"] and abs(x + width + 4 - screen_width) < 1 and abs(y - 4) < 1 and height >= TOUCH_SIZE_DP, f"End Turn is over the map at the top right {setting}: {regions['end_turn']}")
+    check([item["window"] for item in end_turn] == ["Map End Turn"] and abs(x + width + 4 - screen_width) < 1 and abs(y - 4) < 1 and [width, height] == regions["menu"][2:], f"End Turn is over the map at the top right {setting}: {regions['end_turn']}")
     check_item_sizes(view, "Lists", ["Units", "Cities"], f"lists {setting}")
     player.screenshot("114_touch_upright_unit")
     check_info_fits(view, "Unit tab")
@@ -4563,6 +4563,25 @@ def check_touch_enemy_city(player, enemy):
     player.screenshot("105_touch_dark_red")
 
 
+def check_finished_city(player, product, button):
+    """Skip and Next go to the city that has just finished a unit and goes on with the same product, and Prev goes back to it."""
+    city = next(city for city in cities(player.view) if city["production"] == product)
+    view = tap_panel(player, "Unit")
+    for _ in range(len(waiting_ids(view)) + 1):
+        if view["selected_unit"] == city["id"]:
+            break
+        view = tap_panel(player, button)
+    check(view["selected_unit"] == city["id"] and view["touch"]["tab"] == "city", f"{button} comes to {city['name']}, which has finished the {product} and goes on")
+    after = tap_panel(player, "Next")["selected_unit"]
+    if after == city["id"]:
+        check(button == "Skip", "nothing else waits only after every unit was skipped")
+        return
+    for _ in range(12):
+        if tap_panel(player, "Prev")["selected_unit"] == city["id"]:
+            break
+    check(player.view["selected_unit"] == city["id"], "and Prev goes back to it")
+
+
 def check_touch_cargo(player, lobby_scroll=-2000):
     """Engineers go aboard a ship and ashore, in a game against a bot."""
     parameters = dict(SHORT_GAME_PARAMETERS, production_factor=1, protection_turn_count=20, coastal_city_count=2, land_city_count=0, seed=12345)
@@ -4576,6 +4595,7 @@ def check_touch_cargo(player, lobby_scroll=-2000):
             turn = player.view["turn"]
             tap_end_turn(player)
             player.play({"wait": {"own_turn": True, "min_turn": turn + 1}, "timeout_s": 60})
+        check_finished_city(player, product, "Skip" if product == "Infantry" else "Next")
     ship = units_of_type(player.view, "Transport")[0]["id"]
     engineers = units_of_type(player.view, "Engineers")[0]["id"]
 

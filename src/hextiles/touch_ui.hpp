@@ -18,7 +18,7 @@ class Touch_ui
 {
 public:
     // After a change of the window, of its safe area or of the scale; in pixels
-    void update_layout(glm::vec2 window_size, glm::vec2 safe_position, glm::vec2 safe_size, float pixels_per_dp);
+    void update_layout(glm::vec2 window_size, glm::vec2 safe_position, glm::vec2 safe_size, float pixels_per_dp, const std::optional<Top_edge>& top_edge); // the edge in pixels
     [[nodiscard]] auto get_layout() const -> const Touch_layout&;
 
     // The window is a page from now on: it fills the screen, and is drawn while it is the last one that was shown

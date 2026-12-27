@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 
 namespace hextiles {
 
@@ -102,9 +103,18 @@ constexpr float touch_wide_panel_width     = 640.0f; // from here on what is tol
 [[nodiscard]] auto get_choice_place (float width, int index) -> Dp_rectangle;
 [[nodiscard]] auto get_choice_height(float width, int count) -> float;
 
+// Of a screen with a hole for the camera at its top, in dp: beside the hole the corners are free, but for their rounding
+class Top_edge
+{
+public:
+    float cutout_left  {0.0f};
+    float cutout_right {0.0f};
+    float corner_radius{0.0f};
+};
+
 // Pixels for each dp: the scale of the display, and less on a screen (safe_size in pixels) that has too little room for the panel and a map
 [[nodiscard]] auto get_touch_scale(float display_scale, glm::vec2 safe_size) -> float;
 
-[[nodiscard]] auto get_touch_layout(glm::vec2 screen_size, const Dp_rectangle& safe_area) -> Touch_layout;
+[[nodiscard]] auto get_touch_layout(glm::vec2 screen_size, const Dp_rectangle& safe_area, const std::optional<Top_edge>& top_edge = std::nullopt) -> Touch_layout;
 
 } // namespace hextiles

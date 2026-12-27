@@ -4,6 +4,7 @@
 #include "game_rules.hpp"
 #include "path_search.hpp"
 #include "types.hpp"
+#include "unit_type.hpp"
 
 #include <cstddef>
 #include <limits>
@@ -59,6 +60,7 @@ public:
 
     // Skipped units are asked again in each turn
     void start_turn();
+    void add_finished_production(Tile_coordinate city); // before the update() of the view that tells of it
 
     // Finds the units that can move, attack or fire and do not build; state is of a Known_state
     void update(const Tiles& tiles, const Game_state& state, int player);
@@ -67,6 +69,7 @@ public:
     void set_sentry    (unit_id_t unit);
     void toggle_sentry (unit_id_t unit);
     void wake          (unit_id_t unit); // no longer skipped or on sentry
+    void look_at       (unit_id_t city); // the player has seen what a city goes on with
     void set_move_to   (const Game_state& state, unit_id_t unit, Tile_coordinate target);
 
     // Of agents: ends on the nearest free hex when the target is taken, and waits for own units in the way that have an order.
@@ -97,7 +100,7 @@ public:
     [[nodiscard]] auto get_waiting_count() const -> int;
     [[nodiscard]] auto find_waiting     (unit_id_t from, Search_direction direction) const -> unit_id_t; // wraps around; no_unit_id when none waits
 
-    // The same, and with the own cities that make nothing
+    // The same, and with the own cities that make nothing, or have finished a unit for this turn: next comes to these once, previous goes back to them
     [[nodiscard]] auto find_next        (unit_id_t from, Search_direction direction) const -> unit_id_t;
 
     // The next step of the move-to orders, never an attack; empty when no unit can take a step now.
@@ -112,6 +115,14 @@ private:
     enum class Target_rule : unsigned int {
         stop_when_taken = 0,
         go_near
+    };
+
+    class Finished_city
+    {
+    public:
+        unit_id_t city      {no_unit_id};
+        unit_t    production{Unit_none}; // what it goes on with
+        bool      is_seen   {false};
     };
 
     class Move_to
@@ -154,7 +165,7 @@ private:
 
     enum class Waiting_filter : unsigned int {
         units = 0,
-        units_and_idle_cities
+        units_and_cities
     };
 
     [[nodiscard]] auto find_waiting(unit_id_t from, Search_direction direction, Waiting_filter filter) const -> unit_id_t;
@@ -180,6 +191,9 @@ private:
     std::vector<unit_id_t>       m_sentries;
     std::vector<unit_id_t>       m_can_act;      // in the order of the ids, also those that do not wait
     std::vector<unit_id_t>       m_idle_cities;  // in the order of the ids
+    std::vector<Finished_city>   m_finished_cities;
+    std::vector<Tile_coordinate> m_finished_hexes; // of cities, for the next update()
+    bool                         m_is_turn_start{false}; // the next update() finds the finished cities
     std::vector<unit_id_t>       m_can_move;     // those of them that can do more than fire
     std::vector<Move_to>         m_move_tos;
     std::vector<Order_end>       m_ends;

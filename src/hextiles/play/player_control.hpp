@@ -78,7 +78,7 @@ public:
     // Selection
     void select_hex (Tile_coordinate position) override; // again: the next own unit in the hex
     void select_unit(unit_id_t unit) override;
-    void select_next(Search_direction direction); // of the units that can still act and the cities that make nothing
+    void select_next(Search_direction direction); // of the units that can still act and the cities that make nothing or have finished a unit
     [[nodiscard]] auto find_next(Search_direction direction) const -> unit_id_t; // which select_next() selects; no_unit_id for none
 
     // The hex under the pointer of the player; empty when none. The odds of an attack on a visible enemy there follow.

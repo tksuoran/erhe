@@ -235,15 +235,38 @@ void place_upright_panel(Touch_layout& layout, const Dp_rectangle& safe_area)
     }
     const float top    = y + row_height;
     const float bottom = layout.panel.bottom();
-    const float end_turn_width = end_turn_height / sine_60;
     layout.end_turn_place = End_turn_place::map;
-    layout.end_turn = make_rectangle(safe_area.right() - narrow_margin - end_turn_width, safe_area.position.y + narrow_margin, end_turn_width, end_turn_height);
+    layout.end_turn = make_rectangle(safe_area.right() - narrow_margin - menu_button_size, safe_area.position.y + narrow_margin, menu_button_size, menu_button_size);
     layout.list     = make_rectangle(layout.panel.position.x + margin, top, layout.panel.size.x - (2.0f * margin), bottom - margin - top);
     if (is_wide) {
         place_wide_upright_panel(layout, top, bottom);
     } else {
         place_narrow_upright_panel(layout, top, bottom);
     }
+}
+
+// The menu button and End Turn of an upright screen go up beside the camera, as near to the corners as their rounding allows
+void place_corner_buttons(Touch_layout& layout, const glm::vec2 screen_size, const Dp_rectangle& safe_area, const Top_edge& edge)
+{
+    constexpr float corner_gap = 2.0f; // from the points of the hexagon to the rounding
+    const float     point      = get_hexagon_point_width(layout.menu_button.size);
+    float           inset      = narrow_margin;
+    while (inset < edge.corner_radius) {
+        const glm::vec2 to_top {edge.corner_radius - (inset + point), edge.corner_radius - inset}; // from the center of the rounding
+        const bool      is_free = (to_top.x <= 0.0f) || (glm::length(to_top) <= (edge.corner_radius - corner_gap));
+        if (is_free) {
+            break;
+        }
+        inset += 0.5f;
+    }
+    const auto place = [&safe_area, &edge, inset](Dp_rectangle& button, const float x) -> void {
+        const bool is_beside = ((x + button.size.x + narrow_margin) <= edge.cutout_left) || ((x - narrow_margin) >= edge.cutout_right);
+        if (is_beside) {
+            button.position = glm::vec2{x, std::min(inset, safe_area.position.y + narrow_margin)};
+        }
+    };
+    place(layout.menu_button, std::max(inset, safe_area.position.x + narrow_margin));
+    place(layout.end_turn,    std::min(screen_size.x - inset, safe_area.right() - narrow_margin) - layout.end_turn.size.x);
 }
 
 void place_page(Touch_layout& layout, const glm::vec2 screen_size, const Dp_rectangle& safe_area)
@@ -320,15 +343,18 @@ auto get_touch_scale(const float display_scale, const glm::vec2 safe_size) -> fl
     return display_scale * std::clamp(share, touch_least_scale, 1.0f);
 }
 
-auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area) -> Touch_layout
+auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area, const std::optional<Top_edge>& top_edge) -> Touch_layout
 {
     Touch_layout layout;
     layout.menu_button = make_rectangle(safe_area.position.x + narrow_margin, safe_area.position.y + narrow_margin, menu_button_size, menu_button_size);
     place_page(layout, screen_size, safe_area);
     if (is_upright(safe_area.size)) {
         place_upright_panel(layout, safe_area);
+        if (top_edge.has_value()) {
+            place_corner_buttons(layout, screen_size, safe_area, top_edge.value());
+        }
         const float panel_y = layout.panel.position.y;
-        const float below   = std::max(layout.menu_button.bottom(), layout.end_turn.bottom());
+        const float below   = std::max({safe_area.position.y, layout.menu_button.bottom(), layout.end_turn.bottom()});
         layout.panel_window = make_rectangle(0.0f, panel_y, screen_size.x, screen_size.y - panel_y);
         layout.map          = make_rectangle(0.0f, 0.0f, screen_size.x, panel_y);
         layout.map_notices  = make_rectangle(0.0f, below, screen_size.x, panel_y - below);

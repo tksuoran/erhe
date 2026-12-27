@@ -6,6 +6,7 @@
 #   include <SDL3/SDL_system.h>
 #   include <jni.h>
 
+#   include <array>
 #   include <functional>
 #endif
 
@@ -72,6 +73,27 @@ auto has_vibration_motor() -> bool
     return is_ok && (has_motor == JNI_TRUE);
 }
 
+auto get_top_edge() -> std::optional<Top_edge>
+{
+    std::optional<Top_edge> edge;
+    static_cast<void>(
+        call_activity(
+            "getTopEdge", "()[I",
+            [&edge](JNIEnv& env, const jobject activity, const jmethodID method) -> void {
+                const jintArray array = static_cast<jintArray>(env.CallObjectMethod(activity, method));
+                if ((env.ExceptionCheck() == JNI_TRUE) || (array == nullptr)) {
+                    return;
+                }
+                std::array<jint, 3> values{};
+                env.GetIntArrayRegion(array, 0, static_cast<jsize>(values.size()), values.data());
+                env.DeleteLocalRef(array);
+                edge = Top_edge{.cutout_left = static_cast<float>(values[0]), .cutout_right = static_cast<float>(values[1]), .corner_radius = static_cast<float>(values[2])};
+            }
+        )
+    );
+    return edge;
+}
+
 void set_background_hosting(const Background_hosting hosting)
 {
     const jboolean is_on = (hosting == Background_hosting::on) ? JNI_TRUE : JNI_FALSE;
@@ -95,6 +117,11 @@ void vibrate_for_press(const int)
 auto has_vibration_motor() -> bool
 {
     return true;
+}
+
+auto get_top_edge() -> std::optional<Top_edge>
+{
+    return std::nullopt;
 }
 
 void set_background_hosting(const Background_hosting)

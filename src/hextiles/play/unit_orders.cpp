@@ -106,6 +106,9 @@ void Unit_orders::clear()
     m_sentries.clear();
     m_can_act    .clear();
     m_idle_cities.clear();
+    m_finished_cities.clear();
+    m_finished_hexes.clear();
+    m_is_turn_start = false;
     m_can_move   .clear();
     m_move_tos.clear();
     m_ends    .clear();
@@ -121,12 +124,19 @@ void Unit_orders::start_turn()
 {
     m_skipped.clear();
     m_ends   .clear();
+    m_finished_hexes.clear();
+    m_is_turn_start = true;
     for (Move_to& order : m_move_tos) {
         if (order.blocker != no_unit_id) {
             ++order.blocked_count;
             order.blocker = no_unit_id;
         }
     }
+}
+
+void Unit_orders::add_finished_production(const Tile_coordinate city)
+{
+    m_finished_hexes.push_back(city);
 }
 
 void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int player)
@@ -157,6 +167,29 @@ void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int 
         if (has_move || !m_fire_targets.empty()) {
             m_can_act.push_back(unit.id);
         }
+    }
+    if (m_is_turn_start) {
+        m_is_turn_start = false;
+        m_finished_cities.clear();
+        for (const Unit& unit : state.units) {
+            if ((unit.player != player) || !is_city(tiles, unit) || (unit.production == Unit_none) || (unit.pause_turns_left > 0)) {
+                continue;
+            }
+            // The news of it are gone after a rejoin; at the start of a turn a progress of 0 says the same
+            const bool is_told = std::find(m_finished_hexes.begin(), m_finished_hexes.end(), unit.location) != m_finished_hexes.end();
+            if (is_told || (unit.production_progress == 0)) {
+                m_finished_cities.push_back(Finished_city{.city = unit.id, .production = unit.production});
+            }
+        }
+        m_finished_hexes.clear();
+    } else {
+        std::erase_if(
+            m_finished_cities,
+            [&state, player](const Finished_city& finished) -> bool {
+                const Unit* const city = state.find_unit(finished.city);
+                return (city == nullptr) || (city->player != player) || (city->pause_turns_left > 0) || (city->production != finished.production);
+            }
+        );
     }
     // A unit that became a city or was loaded has nothing to carry out
     const auto has_no_orders = [&tiles, &state](const unit_id_t id) -> bool {
@@ -323,9 +356,16 @@ auto Unit_orders::find_waiting(const unit_id_t from, const Search_direction dire
     return find_waiting(from, direction, Waiting_filter::units);
 }
 
+void Unit_orders::look_at(const unit_id_t city)
+{
+    for (Finished_city& finished : m_finished_cities) {
+        finished.is_seen = finished.is_seen || (finished.city == city);
+    }
+}
+
 auto Unit_orders::find_next(const unit_id_t from, const Search_direction direction) const -> unit_id_t
 {
-    return find_waiting(from, direction, Waiting_filter::units_and_idle_cities);
+    return find_waiting(from, direction, Waiting_filter::units_and_cities);
 }
 
 auto Unit_orders::find_waiting(const unit_id_t from, const Search_direction direction, const Waiting_filter filter) const -> unit_id_t
@@ -350,9 +390,14 @@ auto Unit_orders::find_waiting(const unit_id_t from, const Search_direction dire
             add(unit);
         }
     }
-    if (filter == Waiting_filter::units_and_idle_cities) {
+    if (filter == Waiting_filter::units_and_cities) {
         for (const unit_id_t city : m_idle_cities) {
             add(city);
+        }
+        for (const Finished_city& finished : m_finished_cities) {
+            if (!finished.is_seen || (direction == Search_direction::previous)) {
+                add(finished.city);
+            }
         }
     }
     if (direction == Search_direction::next) {

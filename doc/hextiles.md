@@ -104,7 +104,7 @@ The area includes hexes where the unit can stay. A carried unit has green marker
 | Right click on another hex | Move-to: goes there step by step, also in the next turns |
 | Right click on the hex of the unit, X | Cancels the move-to, wakes the unit |
 | U I O J K L, or Insert Home Page Up Delete End Page Down, or keypad 7 8 9 4 5 6, where 1 2 3 do the same as 4 5 6 | Moves in that direction, as a right click on that neighbor. The letters are for keyboards without the other blocks, as those of most laptops |
-| Left, Right | Previous and next unit that can act (move, attack, or fire at an enemy in sight) or own city that makes nothing and has no pause (R29); the map centers on it |
+| Left, Right | Previous and next unit that can act (move, attack, or fire at an enemy in sight) or own city that makes nothing and has no pause (R29), or that has just finished a unit and goes on with the same product (Right, Skip and Sentry come to it once in a turn, Left goes back to it); the map centers on it |
 | Space, F | Skip for this turn, sentry until it wakes up |
 | H | Hides or dives, and comes up again |
 | R, T, B, C, P | Builds a road, a fortress, a bridge, a field, plain |
@@ -1531,7 +1531,7 @@ A game has four windows with fixed places:
 | Panel, 360 dp wide at the right | `Touch_panel` | the tabs Unit, City, Reports and Game at the top, below them the regions of the tab, and End Turn in the lower left corner, which says whose turn it is while the others play |
 | Map | `Map_window` | all the rest, over the whole height; only the menu button and Lists cover it, and it keeps its size when the tab changes |
 
-A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button. End Turn is over the map in the top right corner (`Touch_end_turn`), across from the menu button.
+A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button. End Turn is over the map in the top right corner (`Touch_end_turn`), across from the menu button and as large. Where the safe area leaves out a strip at the top for a camera, both go up beside the camera, as near to the corners as their rounding allows (`get_top_edge()`, `place_corner_buttons()`).
 From 640 dp of width on, a tablet, the info regions stand at the left and the buttons or the products in a column of 360 dp at the right. A narrower screen, a phone, has a low panel of 426 dp on every screen (`place_narrow_upright_panel()`): tabs of 32 dp, an info region of 72 dp and the honeycomb, whose upper corners have
 Prev and Next and the lower left one Skip. The lower right corner is empty, since the thumb of the right hand does not reach it.
 The card there is `Info_density::compact`: the place beside the name, two bars in a line, and on the City tab the production in one line. A page narrower than 640 dp has one column with the content of both (`Page_columns::is_single()`): a lobby begins with the players, and Join Game with the open games.
@@ -1591,7 +1591,7 @@ The tab shows the own city of the selected hex, also while another unit of the h
 - The image of the product beside what the city makes, the progress as a bar and the turns left; a city that makes nothing says so in the warning color.
 - The fields (rule R24) and the terrain defense.
 
-Prev and Next are those of the Unit tab (`Touch_panel::select_next()`): from any city they go on to the next unit that can act or city that makes nothing and has no pause, in the order of the ids. A city that has a product
+Prev and Next are those of the Unit tab (`Touch_panel::select_next()`): from any city they go on to the next unit that can act or city that makes nothing and has no pause, in the order of the ids. A city that has finished a unit for this turn and goes on with the same product is one of them until its production changes: Next, and Skip with what it goes on to, come to it once in a turn (`Unit_orders::look_at()`), and Prev goes back to it. Any other city that has a product
 or a pause is reached by a tap on the map or on the Cities page. When nothing else waits, the notice says so. The place of Skip, which is an order of a unit, is empty.
 
 `products` has one button for None and for each type that a city can make, in three columns: None, then the types that the city can make now in the order of the types, then the others, grey. A button

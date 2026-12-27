@@ -228,7 +228,7 @@ constexpr std::array<Legend_line, 1> c_move_lines{{
     {{}, "Keypad", "7 8 9 and 4 5 6 (or 1 2 3) move the unit too"}
 }};
 constexpr std::array<Legend_line, 1> c_choose_lines{{
-    {{"Game.select_previous_unit", "Game.select_next_unit"}, nullptr, "Previous and next unit that can still act, or city that makes nothing"}
+    {{"Game.select_previous_unit", "Game.select_next_unit"}, nullptr, "Previous and next unit that can still act, or city that makes nothing or has finished a unit"}
 }};
 constexpr std::array<Legend_line, 3> c_orders_lines{{
     {{"Game.sentry"},        nullptr, "Again: wake the unit up"},
