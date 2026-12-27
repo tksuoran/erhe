@@ -93,6 +93,8 @@ erhe_target_sources_grouped(
     game/replay_window.hpp
     game/reports_window.cpp
     game/reports_window.hpp
+    game/product_buttons.cpp
+    game/product_buttons.hpp
     game/product_combo.cpp
     game/product_combo.hpp
     game/selection_window.cpp

@@ -51,8 +51,6 @@ public:
     auto operator=(const Unwrapped_text&) -> Unwrapped_text& = delete;
 };
 
-enum class Product_block_filter : unsigned int { open = 0, blocked };
-
 void copy_name(const std::string& name, std::array<char, max_name_length + 1>& out_buffer)
 {
     const std::size_t length = std::min(name.size(), static_cast<std::size_t>(max_name_length));
@@ -711,22 +709,7 @@ void Selection_window::set_own_city_view(const Player_view& view, const Unit& ci
         }
     }
 
-    // None, what can be made now in the order of the types, then the rest
-    const unit_t end = static_cast<unit_t>(get_tiles().get_unit_type_count());
-    const auto add = [this, &view, &city, &out, end](const Product_block_filter filter) -> void {
-        for (unit_t type = Unit_none + 1; type < end; ++type) {
-            if (!can_be_produced(get_tiles().get_unit_type(type))) {
-                continue;
-            }
-            const Product_state state = get_product_state(view, get_tiles(), city, type);
-            if ((state.block == Product_block::none) == (filter == Product_block_filter::open)) {
-                out.products.push_back(state);
-            }
-        }
-    };
-    out.products.push_back(get_product_state(view, get_tiles(), city, Unit_none));
-    add(Product_block_filter::open);
-    add(Product_block_filter::blocked);
+    get_product_states(view, get_tiles(), city, out.products);
 }
 
 void Selection_window::format_fields(const Player_view& view, const Unit& city, Unit_card::Text& out_text) const

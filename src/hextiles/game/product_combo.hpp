@@ -2,6 +2,8 @@
 
 #include "types.hpp"
 
+#include <vector>
+
 namespace hextiles {
 
 class Player_control;
@@ -29,6 +31,9 @@ public:
 };
 
 [[nodiscard]] auto get_product_state(const Player_view& view, const Tiles& tiles, const Unit& city, unit_t type) -> Product_state;
+
+// None, what can be made now in the order of the types, then the rest
+void get_product_states(const Player_view& view, const Tiles& tiles, const Unit& city, std::vector<Product_state>& out_states);
 
 // The products as rows, for the list of the combo and the touch interface; the caller disables them outside of the own turn
 void product_list(Player_control& control, const Player_view& view, const Tiles& tiles, Tile_renderer& tile_renderer, const Unit& city);

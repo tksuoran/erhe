@@ -685,7 +685,8 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
         {"back",        to_array(layout.page_back)},
         {"title",       to_array(layout.page_title)},
         {"page",        to_array(layout.page_body)},
-        {"wide_page",   to_array(layout.wide_page_body)}
+        {"wide_page",   to_array(layout.wide_page_body)},
+        {"page_list",   to_array(layout.page_list)}
     };
     const auto add_all = [&regions, &to_array](const char* const name, const std::span<const Dp_rectangle> rectangles) -> void {
         for (const Dp_rectangle& rectangle : rectangles) {

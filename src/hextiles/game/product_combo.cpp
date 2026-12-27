@@ -12,6 +12,8 @@
 
 #include <imgui/imgui.h>
 
+#include <algorithm>
+
 namespace hextiles {
 
 namespace {
@@ -35,6 +37,23 @@ auto get_product_state(const Player_view& view, const Tiles& tiles, const Unit& 
         state.block = Product_block::technology;
     }
     return state;
+}
+
+void get_product_states(const Player_view& view, const Tiles& tiles, const Unit& city, std::vector<Product_state>& out_states)
+{
+    out_states.clear();
+    out_states.push_back(get_product_state(view, tiles, city, Unit_none));
+    const unit_t end = static_cast<unit_t>(tiles.get_unit_type_count());
+    for (unit_t type = Unit_none + 1; type < end; ++type) {
+        if (can_be_produced(tiles.get_unit_type(type))) {
+            out_states.push_back(get_product_state(view, tiles, city, type));
+        }
+    }
+    std::sort(out_states.begin() + 1, out_states.end(), [](const Product_state& a, const Product_state& b) -> bool {
+        const bool is_a_open = a.block == Product_block::none;
+        const bool is_b_open = b.block == Product_block::none;
+        return (is_a_open != is_b_open) ? is_a_open : (a.type < b.type);
+    });
 }
 
 void product_list(Player_control& control, const Player_view& view, const Tiles& tiles, Tile_renderer& tile_renderer, const Unit& city)

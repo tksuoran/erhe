@@ -3,6 +3,7 @@
 
 #include "game/city_view.hpp"
 #include "game/game.hpp"
+#include "game/product_buttons.hpp"
 #include "game/selection_window.hpp"
 #include "game/ui_style.hpp"
 #include "game_state.hpp"
@@ -23,7 +24,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -33,38 +33,12 @@ namespace hextiles {
 
 namespace {
 
-// The fill of a product by how the unit moves: greens and browns on the ground, blues at sea, violet in the air
-constexpr std::array<ImVec4, Movement_type::bit_count> move_tints{{
-    {0.30f, 0.32f, 0.50f, 1.0f}, // air
-    {0.38f, 0.25f, 0.47f, 1.0f}, // advanced air
-    {0.20f, 0.36f, 0.20f, 1.0f}, // light ground
-    {0.40f, 0.30f, 0.16f, 1.0f}, // heavy ground
-    {0.20f, 0.25f, 0.33f, 1.0f}, // reserved
-    {0.10f, 0.38f, 0.42f, 1.0f}, // light sea
-    {0.09f, 0.26f, 0.46f, 1.0f}, // heavy sea
-    {0.12f, 0.13f, 0.36f, 1.0f}  // underwater
-}};
-
-[[nodiscard]] auto get_move_tint(const uint32_t move_type_bits) -> const ImVec4*
-{
-    const std::size_t bit = static_cast<std::size_t>(std::countr_zero(move_type_bits));
-    return (bit < move_tints.size()) ? &move_tints[bit] : nullptr;
-}
-
 // The pauses follow None, in the first row below it
 constexpr int first_pause_place = 1;
-
-constexpr std::array<const char*, max_pause_turn_count> c_pause_labels{"Pause 1", "Pause 2", "Pause 3"};
 
 constexpr const char* rename_popup = "Rename City";
 
 constexpr float rename_size = 48.0f;
-
-template <typename... Arguments>
-void print(Unit_card::Text& out_text, fmt::format_string<Arguments...> format, Arguments&&... arguments)
-{
-    *fmt::format_to_n(out_text.data(), out_text.size() - 1, format, std::forward<Arguments>(arguments)...).out = '\0';
-}
 
 void colored_line(const ImVec4& color, const char* const text)
 {
@@ -87,13 +61,13 @@ auto Touch_panel::get_product_question() const -> const Product_question&
 
 void Touch_panel::cancel_waiting()
 {
-    m_product_question.city = no_unit_id;
+    m_product_question.clear();
 }
 
 auto Touch_panel::city_notice_imgui(const Dp_rectangle& region) -> float
 {
     Player_control& control  = m_game.get_control();
-    const bool      is_asked = m_product_question.city != no_unit_id;
+    const bool      is_asked = m_product_question.is_asked();
     const Notice notice{
         .title       = is_asked ? m_product_question.title.data() : control.get_message().c_str(),
         .detail      = is_asked ? m_product_question.detail.data() : "",
@@ -229,13 +203,18 @@ void Touch_panel::products_imgui(const Touch_layout& layout)
         max_scroll = ImGui::GetScrollMaxY();
         draw_list->ChannelsSplit(2);
         draw_list->ChannelsSetCurrent(1);
-        pressed_direction = next_city_imgui(layout);
+        pressed_direction = next_imgui(layout.city_previous, layout.city_next);
         draw_list->ChannelsSetCurrent(0);
         ImGui::BeginDisabled(m_game.get_recap().is_holding());
-        for (int i = 0; i < count; ++i) {
+        const Player_control&    control   = m_game.get_control();
+        const Player_view* const view      = control.get_view();
+        const Unit* const        own_city  = (view != nullptr) ? view->find_own_unit(city.city) : nullptr;
+        Tile_renderer&           renderer  = m_selection_window.get_tile_renderer();
+        ImFont* const            icon_font = m_imgui_renderer.material_design_font();
+        for (int i = 0; (i < count) && (own_city != nullptr); ++i) {
             Touch_place cell{get_product_place(layout, i)};
             if (i == 0) {
-                if (product_button(cell, city.products.front())) {
+                if (product_button(cell, control, renderer, icon_font, *own_city, city.products.front(), m_product_question)) {
                     pressed_product = city.products.front();
                 }
                 continue;
@@ -246,12 +225,12 @@ void Touch_panel::products_imgui(const Touch_layout& layout)
             ImGui::PushClipRect(ImVec2{rest.min.x, top}, rest.max, true);
             const int pause = i - first_pause_place + 1;
             if (pause <= max_pause_turn_count) {
-                if (pause_button(cell, pause)) {
+                if (pause_button(cell, control, icon_font, *own_city, pause)) {
                     pressed_pause = pause;
                 }
             } else {
                 const Product_state& state = city.products[static_cast<std::size_t>(i - max_pause_turn_count)];
-                if (product_button(cell, state)) {
+                if (product_button(cell, control, renderer, icon_font, *own_city, state, m_product_question)) {
                     pressed_product = state;
                 }
             }
@@ -271,41 +250,12 @@ void Touch_panel::products_imgui(const Touch_layout& layout)
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2{x, y}, ImVec2{x + dp(4.0f), y + length}, ImGui::GetColorU32(ImGuiCol_ScrollbarGrab), dp(2.0f));
     }
     if (pressed_direction.has_value()) {
-        select_city(pressed_direction.value());
+        select_next(pressed_direction.value());
     } else if (pressed_product.has_value()) {
         tap_product(pressed_product.value());
     } else if (pressed_pause.has_value()) {
         tap_pause(pressed_pause.value());
     }
-}
-
-// Rule R29; the one with the turns that are left is marked
-auto Touch_panel::pause_button(const Touch_place& place, const int turns) -> bool
-{
-    const bool          is_current = get_city_view().pause_turns_left == turns;
-    const bool          is_open    = m_game.get_control().is_own_turn();
-    const Hexagon_state item       = hexagon_item(c_pause_labels[static_cast<std::size_t>(turns - 1)], place);
-    const Button_colors colors     = get_button_colors(
-        item.is_held ? Button_look::selected : (!is_open ? Button_look::disabled : (is_current ? Button_look::selected : Button_look::normal))
-    );
-    draw_hexagon(place, colors.fill, is_current ? get_button_colors(Button_look::selected).border : colors.border, is_current ? 2.5f : 1.0f);
-
-    // The icon and the word, and the turns below them
-    const Touch_place upper     = get_hexagon_line_place(place, 0.29f, 0.38f);
-    ImFont* const     icon_font = m_imgui_renderer.material_design_font();
-    const float       room      = (icon_font != nullptr) ? dp(20.0f) : 0.0f;
-    const float       width     = std::min(ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize() * 15.0f / 16.0f, FLT_MAX, 0.0f, "Pause").x, std::max(1.0f, upper.get_size().x - room));
-    Touch_place       text      = upper;
-    text.min.x = std::round(upper.get_center().x - (0.5f * (room + width))) + room;
-    text.max.x = text.min.x + width + 1.0f;
-    if (icon_font != nullptr) {
-        draw_icon(icon_font, ImVec2{text.min.x - (0.5f * room) - dp(1.0f), upper.get_center().y}, dp(16.0f), colors.symbol, touch_icons::c_bed);
-    }
-    fitted_text(text, 15.0f, ImVec2{0.0f, 0.5f}, colors.text, "Pause");
-    std::array<char, 16> detail{};
-    *fmt::format_to_n(detail.data(), detail.size() - 1, "{} turn{}{}", turns, (turns == 1) ? "" : "s", is_current ? " left" : "").out = '\0';
-    fitted_text(get_hexagon_line_place(place, 0.71f, 0.40f), 13.0f, ImVec2{0.5f, 0.5f}, colors.text, detail.data());
-    return item.is_pressed;
 }
 
 // The marked one ends the pause
@@ -323,83 +273,6 @@ void Touch_panel::tap_pause(const int turns)
     m_game.order_by_player([&control, city, wanted]() -> void { control.pause_city(city, wanted); }); // or goes back to now
 }
 
-// One that can not be made now looks disabled, and a press tells the reason
-auto Touch_panel::product_button(const Touch_place& place, const Product_state& state) -> bool
-{
-    constexpr float image_height = 20.0f;
-
-    const Player_control&    control = m_game.get_control();
-    const Player_view* const view    = control.get_view();
-    const Unit* const        city    = (view != nullptr) ? view->find_own_unit(get_city_view().city) : nullptr;
-    if (city == nullptr) {
-        return false;
-    }
-    const bool        is_none    = state.type == Unit_none;
-    const bool        is_current = state.type == city->production;
-    const bool        is_open    = (state.block == Product_block::none) && control.is_own_turn();
-    const bool        is_asked   = (m_product_question.city == city->id) && (m_product_question.type == state.type);
-    const char* const name       = is_none ? "None" : control.get_tiles()->get_unit_type(state.type).name.c_str();
-
-    const Hexagon_state item   = hexagon_item(name, place);
-    Button_colors       colors = get_button_colors(
-        item.is_held ? Button_look::selected : (!is_open ? Button_look::disabled : (is_current ? Button_look::selected : Button_look::normal))
-    );
-    const ImVec4* const tint = is_none ? nullptr : get_move_tint(control.get_tiles()->get_unit_type(state.type).move_type_bits);
-    if ((tint != nullptr) && !item.is_held && !(is_open && is_current)) {
-        colors.fill   = is_open ? *tint : ImLerp(colors.fill, *tint, 0.4f);
-        colors.border = is_open ? ImLerp(*tint, colors.text, 0.35f) : colors.border;
-    }
-    const ImVec4& border = is_asked ? waiting_color : (is_current ? get_button_colors(Button_look::selected).border : colors.border);
-    draw_hexagon(place, colors.fill, border, (is_asked || is_current) ? 2.5f : 1.0f);
-    fitted_text(get_hexagon_line_place(place, 0.29f, 0.38f), 15.0f, ImVec2{0.5f, 0.5f}, colors.text, name);
-
-    std::array<char, 32> detail{};
-    const int            turns = std::max(1, state.time - state.kept) + city->pause_turns_left;
-    if (is_none) {
-        *fmt::format_to_n(detail.data(), detail.size() - 1, "nothing").out = '\0';
-    } else if (state.block == Product_block::no_way_out) {
-        *fmt::format_to_n(detail.data(), detail.size() - 1, "no way out").out = '\0';
-    } else if (state.block == Product_block::technology) {
-        *fmt::format_to_n(detail.data(), detail.size() - 1, "tech {}", state.tech_level).out = '\0';
-    } else {
-        *fmt::format_to_n(detail.data(), detail.size() - 1, "{} turn{}{}", turns, (turns == 1) ? "" : "s", is_current ? " left" : "").out = '\0';
-    }
-
-    // The image and the turns, together in the middle of the lower line
-    const Touch_place line        = get_hexagon_line_place(place, 0.71f, 0.40f);
-    const float       image_width = dp(30.0f);
-    const float       gap         = dp(3.0f);
-    const float       text_size   = ImGui::GetFontSize() * 13.0f / 16.0f;
-    const float       text_width  = std::min(
-        ImGui::GetFont()->CalcTextSizeA(text_size, FLT_MAX, 0.0f, detail.data()).x,
-        std::max(1.0f, line.get_size().x - image_width - gap)
-    );
-    const float       x           = std::round(line.get_center().x - (0.5f * (image_width + gap + text_width)));
-    const ImVec2      image_center{x + (0.5f * image_width), line.get_center().y};
-    Touch_place       text        = line;
-    text.min.x = x + image_width + gap;
-    text.max.x = text.min.x + text_width + 1.0f;
-    fitted_text(text, 13.0f, ImVec2{0.0f, 0.5f}, colors.text, detail.data());
-    if (is_none) {
-        ImFont* const icon_font = m_imgui_renderer.material_design_font();
-        if (icon_font != nullptr) {
-            draw_icon(icon_font, image_center, dp(image_height), colors.symbol, touch_icons::c_close);
-        }
-    } else {
-        Tile_renderer& tile_renderer = m_selection_window.get_tile_renderer();
-        tile_renderer.draw_unit_tile(tile_renderer.get_single_unit_tile(city->player, state.type), glm::vec2{image_center.x, image_center.y}, dp(image_height));
-        if (!is_open) { // dimmed under a veil of the fill
-            const ImVec2 half{0.5f * image_width, 0.6f * dp(image_height)};
-            ImGui::GetWindowDrawList()->AddRectFilled(
-                ImVec2{image_center.x - half.x, image_center.y - half.y}, ImVec2{image_center.x + half.x, image_center.y + half.y},
-                ImGui::GetColorU32(ImVec4{colors.fill.x, colors.fill.y, colors.fill.z, 0.6f})
-            );
-        }
-    }
-    return item.is_pressed;
-}
-
-// A change that loses progress is asked for with a first tap and made with a second one
 void Touch_panel::tap_product(const Product_state& state)
 {
     Player_control&          control = m_game.get_control();
@@ -408,99 +281,14 @@ void Touch_panel::tap_product(const Product_state& state)
     if (city == nullptr) {
         return;
     }
-    const unit_id_t city_id = city->id;
-    const unit_t    type    = state.type;
     if (!m_game.is_commanding()) {
         m_game.order_by_player([]() -> void {}); // goes back to now, as every order does
         return;
     }
-    const Tiles&        tiles = *control.get_tiles();
-    const char* const   name  = (type == Unit_none) ? "None" : tiles.get_unit_type(type).name.c_str();
-    Unit_card::Text     refusal{};
-    if (!control.is_own_turn()) {
-        print(refusal, "It is not your turn");
-    } else if (state.block == Product_block::no_way_out) {
-        print(refusal, "{}: no way out of the city", name);
-    } else if (state.block == Product_block::technology) {
-        print(refusal, "{} needs technology {}", name, state.tech_level);
-    }
-    if (refusal[0] != '\0') {
-        cancel_waiting();
-        control.show_message(refusal.data());
-        return;
-    }
-    if (type == city->production) {
-        cancel_waiting();
-        return;
-    }
-    const bool is_confirmed = (m_product_question.city == city_id) && (m_product_question.type == type);
-    const int  progress     = city->production_progress;
-    if (!is_confirmed && (state.kept < progress)) {
-        Product_question& question = m_product_question;
-        question.city     = city_id;
-        question.type     = type;
-        question.from     = city->production;
-        question.progress = progress;
-        question.turn     = view->turn;
-        if (type == Unit_none) {
-            print(question.title, "Make nothing?");
-        } else {
-            print(question.title, "{} in place of {}?", name, tiles.get_unit_type(city->production).name);
-        }
-        if (state.kept > 0) {
-            print(question.detail, "Of {} turn{} of progress {} {} kept", progress, (progress == 1) ? "" : "s", state.kept, (state.kept == 1) ? "is" : "are");
-        } else {
-            print(question.detail, "{} turn{} of progress {} lost", progress, (progress == 1) ? "" : "s", (progress == 1) ? "is" : "are");
-        }
-        print(question.hint, "Tap {} again to change", name);
-        control.show_message(std::string{});
-        return;
-    }
-    cancel_waiting();
-    control.show_message(std::string{});
-    m_game.order_by_player([&control, city_id, type]() -> void { control.set_production(city_id, type); });
-}
-
-// On from a city that Next of the units has reached: to the next one that needs an order, as long as there is one.
-// Else through the own cities, in the order of their ids.
-void Touch_panel::select_city(const Search_direction direction)
-{
-    m_game.show_now();
-    Player_control&          control = m_game.get_control();
-    const Player_view* const view    = control.get_view();
-    if (view == nullptr) {
-        return;
-    }
-    control.cancel_aim();
-    cancel_waiting();
-    if (control.is_reached_by_next()) {
-        const unit_id_t next_unit = control.find_next(direction);
-        if ((next_unit != no_unit_id) && (next_unit != get_city_view().city)) {
-            control.select_next(direction);
-            return;
-        }
-    }
-    const Tiles&    tiles    = *control.get_tiles();
-    const unit_id_t current  = get_city_view().city;
-    unit_id_t       first    = no_unit_id;
-    unit_id_t       last     = no_unit_id;
-    unit_id_t       previous = no_unit_id;
-    unit_id_t       next     = no_unit_id;
-    for (const Unit& unit : view->own_units) {
-        if (!is_city(tiles, unit)) {
-            continue;
-        }
-        first    = (first == no_unit_id) ? unit.id : std::min(first, unit.id);
-        last     = std::max(last, unit.id);
-        previous = ((unit.id < current) && (unit.id > previous)) ? unit.id : previous;
-        next     = ((unit.id > current) && ((next == no_unit_id) || (unit.id < next))) ? unit.id : next;
-    }
-    const bool      is_previous = direction == Search_direction::previous;
-    const unit_id_t found       = is_previous
-        ? ((previous != no_unit_id) ? previous : last)
-        : ((next     != no_unit_id) ? next     : first);
-    if (found != no_unit_id) {
-        control.pick_unit(found);
+    const unit_id_t city_id = city->id;
+    const unit_t    type    = state.type;
+    if (tap_product_of(control, *view, *city, state, m_product_question) == Product_tap::change) {
+        m_game.order_by_player([&control, city_id, type]() -> void { control.set_production(city_id, type); });
     }
 }
 

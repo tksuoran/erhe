@@ -216,14 +216,8 @@ void Touch_panel::on_change()
     update_orders();
     // A question stays while what it says stays
     const Player_view* const view = m_game.get_view_source().get_view();
-    if (m_product_question.city != no_unit_id) {
-        const Unit* const city = (view != nullptr) ? view->find_own_unit(m_product_question.city) : nullptr;
-        if (
-            (city == nullptr) || (get_city_view().city != city->id) || (city->production != m_product_question.from) ||
-            (city->production_progress != m_product_question.progress) || (view->turn != m_product_question.turn)
-        ) {
-            cancel_waiting();
-        }
+    if (m_product_question.is_asked() && ((view == nullptr) || (get_city_view().city != m_product_question.city) || !m_product_question.is_valid(*view))) {
+        cancel_waiting();
     }
     const Unit* const unit    = m_game.get_view_source().get_selected_unit();
     const unit_id_t   unit_id = (unit != nullptr) ? unit->id : no_unit_id;
@@ -387,7 +381,7 @@ auto Touch_panel::get_notice() const -> const char*
     const Player_control&      control = m_game.get_control();
     const Order_preview* const preview = control.get_preview();
     if (m_tab == Touch_tab::city) {
-        return (m_product_question.city != no_unit_id) ? m_product_question.title.data() : control.get_message().c_str();
+        return m_product_question.is_asked() ? m_product_question.title.data() : control.get_message().c_str();
     }
     if (m_tab != Touch_tab::unit) {
         return "";
@@ -610,36 +604,43 @@ auto Touch_panel::choose_button(const char* const label, const Dp_rectangle& reg
     return is_pressed;
 }
 
-auto Touch_panel::next_city_imgui(const Touch_layout& layout) -> std::optional<Search_direction>
+// Previous Unit and Next Unit of the Game window, on the Unit and on the City tab
+auto Touch_panel::next_imgui(const Dp_rectangle& previous, const Dp_rectangle& next) -> std::optional<Search_direction>
 {
     std::optional<Search_direction> pressed;
-    ImGui::BeginDisabled(m_game.get_recap().is_holding() || !get_city_view().has_own_cities);
-    if (choose_button("Prev", layout.city_previous, Symbol_side::left, true, nullptr)) {
+    ImGui::BeginDisabled(!m_game.get_control().is_own_turn());
+    if (choose_button("Prev", previous, Symbol_side::left, true, nullptr)) {
         pressed = Search_direction::previous;
     }
-    if (choose_button("Next", layout.city_next, Symbol_side::right, true, nullptr)) {
+    if (choose_button("Next", next, Symbol_side::right, true, nullptr)) {
         pressed = Search_direction::next;
     }
     ImGui::EndDisabled();
     return pressed;
 }
 
-// The same as Previous Unit and Next Unit of the Game window, and Skip
+void Touch_panel::select_next(const Search_direction direction)
+{
+    m_game.show_now();
+    Player_control& control = m_game.get_control();
+    control.cancel_aim(); // also when no other unit can act
+    cancel_waiting();
+    const Unit* const selected = control.get_selected_unit();
+    const unit_id_t   found    = control.find_next(direction);
+    if ((found == no_unit_id) || ((selected != nullptr) && (selected->id == found))) {
+        control.show_message("Nothing else needs an order");
+        return;
+    }
+    control.select_next(direction);
+}
+
+// The two and Skip
 void Touch_panel::next_unit_imgui(const Touch_layout& layout)
 {
-    const auto select = [this](const Search_direction direction) -> void {
-        m_game.show_now();
-        m_game.get_control().cancel_aim(); // also when no other unit can act
-        m_game.get_control().select_next(direction);
-    };
-    ImGui::BeginDisabled(!m_game.get_control().is_own_turn());
-    if (choose_button("Prev", layout.previous, Symbol_side::left, true, nullptr)) {
-        select(Search_direction::previous);
+    const std::optional<Search_direction> direction = next_imgui(layout.previous, layout.next);
+    if (direction.has_value()) {
+        select_next(direction.value());
     }
-    if (choose_button("Next", layout.next, Symbol_side::right, true, nullptr)) {
-        select(Search_direction::next);
-    }
-    ImGui::EndDisabled();
     const char* const refusal = get_refusal();
     ImGui::BeginDisabled(m_game.get_recap().is_holding());
     if (choose_button("Skip", layout.skip, Symbol_side::left, refusal == nullptr, touch_icons::c_skip_next)) {

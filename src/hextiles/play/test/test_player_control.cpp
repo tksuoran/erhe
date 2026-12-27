@@ -104,11 +104,9 @@ TEST_F(Player_control_test, the_map_is_told_when_the_program_picks_the_unit)
     const unit_id_t settler = find_unit(host_control, Unit_settler)->id;
     EXPECT_TRUE(host_control.get_orders().can_move(settler));
     EXPECT_FALSE(host_control.get_orders().can_move(find_city(host_control)->id));
-    EXPECT_FALSE(host_control.is_reached_by_next());
     host_control.select_next(Search_direction::next); // the city makes nothing
     const unit_id_t city = find_city(host_control)->id;
     EXPECT_EQ(host_control.get_selected_unit()->id, city);
-    EXPECT_TRUE(host_control.is_reached_by_next());
     host_control.select_next(Search_direction::next);
     EXPECT_EQ(host_control.get_selected_unit()->id, settler);
     EXPECT_EQ(std::count(host_changes.begin(), host_changes.end(), Control_change::unit_picked), 2);
@@ -116,7 +114,6 @@ TEST_F(Player_control_test, the_map_is_told_when_the_program_picks_the_unit)
     host_control.skip_selected(); // the city is left
     EXPECT_EQ(host_control.get_selected_unit()->id, city);
     host_control.select_unit(city);
-    EXPECT_FALSE(host_control.is_reached_by_next());
     EXPECT_TRUE(host_control.get_orders().can_move(settler)) << "a skipped unit can still move";
 }
 

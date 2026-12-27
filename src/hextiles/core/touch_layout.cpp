@@ -88,12 +88,14 @@ void place_honeycomb(Touch_layout& layout, const float x, const float width, con
 }
 
 // The top is that of the outer columns
-[[nodiscard]] auto make_column_hexagon(const float x, const float width, const float height, const float top, const int column) -> Dp_rectangle
+[[nodiscard]] auto make_column_hexagon(
+    const float x, const float width, const float height, const float top, const int column, const int column_count = product_column_count
+) -> Dp_rectangle
 {
     // The points of neighbors reach between each other: from center to center it is the width without a point and with the gap of two slanted sides
     const float overlap       = (0.25f * height / sine_60) - (sine_60 * hexagon_gap);
-    const float hexagon_width = (width + (2.0f * overlap)) / 3.0f;
-    const float y             = (column == 1) ? (top - (0.5f * (height + hexagon_gap))) : top;
+    const float hexagon_width = (width + (static_cast<float>(column_count - 1) * overlap)) / static_cast<float>(column_count);
+    const float y             = ((column % 2) == 1) ? (top - (0.5f * (height + hexagon_gap))) : top;
     return make_rectangle(x + (static_cast<float>(column) * (hexagon_width - overlap)), y, hexagon_width, height);
 }
 
@@ -154,6 +156,7 @@ void place_page(Touch_layout& layout, const glm::vec2 screen_size, const Dp_rect
     layout.page_title     = make_rectangle(x + page_title_x, y + margin, safe_area.size.x - page_title_x - margin, page_back_size);
     layout.page_body      = make_rectangle(x + (0.5f * (safe_area.size.x - width)), y + page_top, width, body_height);
     layout.wide_page_body = make_rectangle(x + margin, y + page_top, wide_width, body_height);
+    layout.page_list      = make_rectangle(x + margin, y, wide_width, safe_area.size.y); // begin_region() keeps the margin
 }
 
 }
@@ -186,6 +189,18 @@ auto get_product_height(const int count) -> float
 {
     const int row_count = (std::max(0, count - 1) + product_column_count - 1) / product_column_count;
     return std::max(0.0f, (static_cast<float>(row_count) * column_hexagon_pitch) - hexagon_gap);
+}
+
+auto get_choice_place(const float width, const int index) -> Dp_rectangle
+{
+    const float row = static_cast<float>(index / choice_column_count);
+    return make_column_hexagon(0.0f, width, column_hexagon_height, (0.5f + row) * column_hexagon_pitch, index % choice_column_count, choice_column_count);
+}
+
+auto get_choice_height(const int count) -> float
+{
+    const int row_count = (std::max(0, count) + choice_column_count - 1) / choice_column_count;
+    return (row_count == 0) ? 0.0f : (((static_cast<float>(row_count) + 0.5f) * column_hexagon_pitch) - hexagon_gap);
 }
 
 auto get_touch_scale(const float display_scale, const glm::vec2 safe_size) -> float

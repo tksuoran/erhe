@@ -98,6 +98,22 @@ TEST(Touch_layout, usual_screen)
     expect_place(layout.page_back,  8.0f,   8.0f,  56.0f,  56.0f);
     expect_place(layout.page_title, 76.0f,  8.0f,  1196.0f, 56.0f);
     expect_place(layout.page_body,  240.0f, 72.0f, 800.0f, 720.0f);
+    expect_place(layout.page_list,  8.0f,   0.0f,  1264.0f, 800.0f);
+}
+
+TEST(Touch_layout, choices_fill_the_width)
+{
+    const Dp_rectangle first  = get_choice_place(560.0f, 0);
+    const Dp_rectangle raised = get_choice_place(560.0f, 1);
+    const Dp_rectangle last   = get_choice_place(560.0f, choice_column_count - 1);
+    const Dp_rectangle below  = get_choice_place(560.0f, choice_column_count);
+    EXPECT_NEAR(first.position.x,             0.0f,   0.01f);
+    EXPECT_NEAR(raised.position.y,            0.0f,   0.01f);
+    EXPECT_NEAR(last.right(),                 560.0f, 0.01f);
+    EXPECT_NEAR(below.position.y,             first.bottom() + 4.0f, 0.01f);
+    EXPECT_NEAR(below.bottom(),               get_choice_height(choice_column_count + 1), 0.01f);
+    EXPECT_GE  (first.size.x,                 96.0f);
+    EXPECT_EQ  (get_choice_height(0),         0.0f);
 }
 
 // As close to the middle of the panel as the info region above and the edge below allow
@@ -303,7 +319,7 @@ TEST(Touch_layout, safe_area)
     const Dp_rectangle safe_area{.position = glm::vec2{30.0f, 10.0f}, .size = glm::vec2{1280.0f - 54.0f, 800.0f - 26.0f}};
     const Touch_layout layout = get_touch_layout(glm::vec2{1280.0f, 800.0f}, safe_area);
     std::vector<Dp_rectangle> regions = get_unit_tab_regions(layout);
-    regions.insert(regions.end(), {layout.menu_button, layout.lists_window, layout.end_turn, layout.page_back, layout.page_title, layout.page_body, layout.wide_page_body});
+    regions.insert(regions.end(), {layout.menu_button, layout.lists_window, layout.end_turn, layout.page_back, layout.page_title, layout.page_body, layout.wide_page_body, layout.page_list});
     for (const Dp_rectangle& region : regions) {
         expect_inside(region, safe_area);
     }

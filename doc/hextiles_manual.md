@@ -269,7 +269,8 @@ and it gets all of its ammunition back. Units that are not resting must rely on 
 quarter of its hit points regains one in about every second turn.
 
 A damaged city is therefore repaired properly only while it makes nothing. The best way is a pause: select the city and
-click **Pause 1**, **Pause 2**, or **Pause 3** in the **Selection** window. The city then makes nothing for that many
+click **Pause 1**, **Pause 2**, or **Pause 3** in the **Selection** window, or choose the turns in the **Pause** column of the
+**Cities** window. The city then makes nothing for that many
 turns, keeps its product and all of its progress, and goes on by itself afterwards. Click the same button again to end
 the pause early. If you choose **None** as the product instead, the progress is lost.
 

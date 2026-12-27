@@ -2,12 +2,15 @@
 
 #include "game/ui_style.hpp"
 #include "game_state.hpp"
+#include "page_window.hpp"
 #include "player_view.hpp"
+#include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
 #include "erhe_imgui/imgui_item_recorder.hpp"
 
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 
 #include <algorithm>
 #include <array>
@@ -75,6 +78,36 @@ constexpr std::size_t max_touch_column_count = 16;
     return dp(6.0f);
 }
 
+constexpr float back_size  = 56.0f;
+constexpr float back_room  = back_size + 8.0f;
+constexpr float least_name = 80.0f; // of the first header beside Back, wide enough for a finger
+
+// Back goes first, since the header item behind it covers its whole cell
+void header_row(Page_window& page)
+{
+    const float height = dp(back_size);
+    next_header_row(height);
+    for (int column = 0, end = ImGui::TableGetColumnCount(); column < end; ++column) {
+        if (!ImGui::TableSetColumnIndex(column)) {
+            continue;
+        }
+        if (column == 0) {
+            ImGuiWindow* const window = ImGui::GetCurrentWindow();
+            const ImVec2       cursor = ImGui::GetCursorScreenPos();
+            const ImVec2       extent = window->DC.CursorMaxPos;
+            Touch_place        place{Dp_rectangle{}};
+            place.min = ImVec2{cursor.x, cursor.y - (0.5f * (height - ImGui::GetTextLineHeight()))};
+            place.max = ImVec2{place.min.x + height, place.min.y + height};
+            page.back_button(place);
+            window->DC.CursorMaxPos = extent; // the row does not grow by it
+            ImGui::SetCursorScreenPos(ImVec2{cursor.x + dp(back_room), cursor.y});
+        }
+        ImGui::PushID(column);
+        ImGui::TableHeader(ImGui::TableGetColumnName(column));
+        ImGui::PopID();
+    }
+}
+
 }
 
 auto get_touch_row_height() -> float
@@ -82,7 +115,7 @@ auto get_touch_row_height() -> float
     return std::max(dp(52.0f), ImGui::GetFrameHeight());
 }
 
-auto begin_touch_list(const char* const name, const std::span<const Touch_column> columns, const float first_column_width) -> int
+auto begin_touch_list(Page_window& page, const char* const name, const std::span<const Touch_column> columns, const float first_column_width) -> int
 {
     const float padding   = get_cell_padding();
     const float available = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
@@ -91,11 +124,12 @@ auto begin_touch_list(const char* const name, const std::span<const Touch_column
     float       used      = 2.0f * padding; // the outer sides of the table
     int         count     = 0;
     for (std::size_t i = 0; (i < columns.size()) && (i < widths.size()); ++i) {
-        const float width = std::ceil(std::max({
-            dp(56.0f),
-            (i == 0) ? first_column_width : ImGui::CalcTextSize(columns[i].widest).x,
-            ImGui::CalcTextSize(columns[i].name).x + arrow
-        }));
+        const float header = ImGui::CalcTextSize(columns[i].name).x + arrow;
+        const float width  = std::ceil(
+            (i == 0)
+                ? std::max(first_column_width, dp(back_room) + std::max(dp(least_name), header))
+                : std::max({dp(56.0f), ImGui::CalcTextSize(columns[i].widest).x, header})
+        );
         used += width + (2.0f * padding) + 1.0f;
         if ((i > 0) && (used > available)) {
             break;
@@ -125,7 +159,7 @@ auto begin_touch_list(const char* const name, const std::span<const Touch_column
             static_cast<ImGuiID>(columns[column].id)
         );
     }
-    table_headers_row();
+    header_row(page);
     return count;
 }
 
@@ -141,7 +175,7 @@ auto touch_list_row(const std::string_view label, const bool is_selected) -> boo
     ImGui::TableNextRow(ImGuiTableRowFlags_None, get_touch_row_height());
     ImGui::TableNextColumn();
     const ImVec2 start      = ImGui::GetCursorScreenPos();
-    const bool   is_pressed = ImGui::Selectable("##row", is_selected, ImGuiSelectableFlags_SpanAllColumns, ImVec2{0.0f, get_touch_row_height()});
+    const bool   is_pressed = ImGui::Selectable("##row", is_selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap, ImVec2{0.0f, get_touch_row_height()});
     erhe::imgui::set_item_debug_label(label);
     ImGui::SetCursorScreenPos(start);
     return is_pressed;

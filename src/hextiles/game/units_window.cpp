@@ -154,7 +154,12 @@ auto Units_window::window_flags() const -> ImGuiWindowFlags
 
 auto Units_window::get_page_body(const Touch_layout& layout) const -> const Dp_rectangle&
 {
-    return layout.wide_page_body;
+    return layout.page_list;
+}
+
+auto Units_window::get_page_head() const -> Page_head
+{
+    return Page_head::table;
 }
 
 auto Units_window::has_content() const -> bool
@@ -318,7 +323,7 @@ void Units_window::touch_content_imgui(const Player_view& view)
             name_width = std::max(name_width, ImGui::CalcTextSize(tiles.get_unit_type(unit.type).name.c_str()).x);
         }
     }
-    const int column_count = begin_touch_list("units", c_touch_columns, Tile_renderer::get_image_size(touch_image_scale).x + dp(8.0f) + name_width);
+    const int column_count = begin_touch_list(*this, "units", c_touch_columns, Tile_renderer::get_image_size(touch_image_scale).x + dp(8.0f) + name_width);
     if (column_count == 0) {
         return;
     }

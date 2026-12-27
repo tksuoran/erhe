@@ -23,6 +23,7 @@ constexpr std::size_t touch_tab_count     = 4;
 constexpr std::size_t touch_list_count    = 2;
 constexpr std::size_t touch_command_count = 12;
 constexpr int         product_column_count = 3;
+constexpr int         choice_column_count  = 6;
 
 // A hexagon with a flat top fills its rectangle; in a wide rectangle its two points keep the angle of a regular one.
 // The position and the point can be in any unit.
@@ -64,6 +65,7 @@ public:
     Dp_rectangle page_title;
     Dp_rectangle page_body;    // not wider than text is good to read
     Dp_rectangle wide_page_body;
+    Dp_rectangle page_list;    // of a page without a title, whose table has Back in its header row
 };
 
 constexpr float touch_panel_width        = 360.0f;
@@ -76,6 +78,10 @@ constexpr float touch_least_scale        = 0.6f; // of the scale of the display
 // Of the product with the index, before any scrolling: the first one between Prev and Next, the others from left to right below them
 [[nodiscard]] auto get_product_place (const Touch_layout& layout, int index) -> Dp_rectangle;
 [[nodiscard]] auto get_product_height(int count) -> float; // of the content of products
+
+// The same pattern for a question with all of them, from the position 0, 0
+[[nodiscard]] auto get_choice_place (float width, int index) -> Dp_rectangle;
+[[nodiscard]] auto get_choice_height(int count) -> float;
 
 // Pixels for each dp: the scale of the display, and less on a screen (safe_size in pixels) that is too low for the panel or too narrow
 [[nodiscard]] auto get_touch_scale(float display_scale, glm::vec2 safe_size) -> float;

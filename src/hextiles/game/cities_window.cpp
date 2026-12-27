@@ -9,9 +9,13 @@
 #include "player_view.hpp"
 #include "tile_renderer.hpp"
 #include "tiles.hpp"
+#include "touch_icons.hpp"
 #include "touch_layout.hpp"
+#include "touch_ui.hpp"
 #include "ui_scale.hpp"
 
+#include "erhe_imgui/imgui_item_recorder.hpp"
+#include "erhe_imgui/imgui_renderer.hpp"
 #include "erhe_imgui/imgui_windows.hpp"
 
 #include <fmt/format.h>
@@ -22,6 +26,8 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
+#include <string>
 
 namespace hextiles {
 
@@ -37,17 +43,20 @@ enum class Column : int {
     fields,
     hit_points,
     product,
+    pause,
     progress,
     ready
 };
-constexpr int column_count = 9;
+constexpr int column_count = 10;
 
-constexpr int touch_image_scale = 3;
+constexpr int   touch_image_scale = 3;
+constexpr float choice_width      = 760.0f;
+
 
 // What each makes and how far it is first; those that do not fit are left out
 constexpr std::array<Touch_column, 8> c_touch_columns{{
     {static_cast<int>(Column::city),       "City",     ""},
-    {static_cast<int>(Column::product),    "Makes",    "Air Transport Wm"},
+    {static_cast<int>(Column::product),    "Makes",    "Air Transport WmWmWmWm"},
     {static_cast<int>(Column::ready),      "Ready in", "waits for room"},
     {static_cast<int>(Column::progress),   "Progress", "888 / 888 mmm"},
     {static_cast<int>(Column::hit_points), "HP",       "88 / 88"},
@@ -81,12 +90,22 @@ void Cities_window::set_source(Map_view_source& source, Player_control* const co
 {
     m_source  = &source;
     m_control = control;
-    m_list.on_change();
+    on_change();
 }
 
 void Cities_window::on_change()
 {
     m_list.on_change();
+    const Player_view* const view = m_source->get_view();
+    const Unit* const        city = (view != nullptr) ? view->find_own_unit(m_choice_city) : nullptr;
+    if ((city == nullptr) || (m_control == nullptr)) {
+        close_choice();
+        return;
+    }
+    get_product_states(*view, *m_source->get_tiles(), *city, m_choices);
+    if (!m_product_question.is_valid(*view)) {
+        m_product_question.clear();
+    }
 }
 
 auto Cities_window::window_flags() const -> ImGuiWindowFlags
@@ -96,7 +115,12 @@ auto Cities_window::window_flags() const -> ImGuiWindowFlags
 
 auto Cities_window::get_page_body(const Touch_layout& layout) const -> const Dp_rectangle&
 {
-    return layout.wide_page_body;
+    return layout.page_list;
+}
+
+auto Cities_window::get_page_head() const -> Page_head
+{
+    return Page_head::table;
 }
 
 auto Cities_window::has_content() const -> bool
@@ -130,6 +154,7 @@ auto Cities_window::compare(const Unit& a, const Unit& b, const int column) cons
         case Column::fields:     return get_field_count(a) - get_field_count(b);
         case Column::hit_points: return a.hit_points - b.hit_points;
         case Column::product:    return tiles.get_unit_type(a.production).name.compare(tiles.get_unit_type(b.production).name);
+        case Column::pause:      return a.pause_turns_left - b.pause_turns_left;
         case Column::progress: {
             const int64_t left  = (a.production == Unit_none) ? -1 : (static_cast<int64_t>(a.production_progress) * 1000 / get_time(a));
             const int64_t right = (b.production == Unit_none) ? -1 : (static_cast<int64_t>(b.production_progress) * 1000 / get_time(b));
@@ -171,6 +196,8 @@ void Cities_window::city_row(const Player_view& view, const Unit& city)
     ImGui::Text("%d / %d", city.hit_points, type.hit_points);
     ImGui::TableNextColumn();
     product_imgui(view, city);
+    ImGui::TableNextColumn();
+    pause_imgui(city);
     if (city.production == Unit_none) {
         ImGui::TableNextColumn();
         ImGui::TableNextColumn();
@@ -211,6 +238,208 @@ void Cities_window::product_imgui(const Player_view& view, const Unit& city)
     }
 }
 
+void Cities_window::pause_imgui(const Unit& city)
+{
+    constexpr std::array<const char*, max_pause_turn_count + 1> labels{"No pause", "1 turn", "2 turns", "3 turns"};
+    const int         pause = city.pause_turns_left;
+    const char* const text  = (pause == 0) ? "-" : labels[static_cast<std::size_t>(pause)];
+    if (m_control == nullptr) {
+        ImGui::TextUnformatted(text);
+        return;
+    }
+    ImGui::BeginDisabled(!m_control->is_own_turn());
+    ImGui::SetNextItemWidth(get_combo_width(80.0f));
+    if (ImGui::BeginCombo("##pause", text)) {
+        for (int turns = 0; turns <= max_pause_turn_count; ++turns) {
+            if (row_selectable(labels[static_cast<std::size_t>(turns)], turns == pause)) {
+                m_control->pause_city(city.id, turns);
+            }
+        }
+        ImGui::EndCombo();
+    } else {
+        erhe::imgui::set_item_debug_label("Pause");
+    }
+    ImGui::EndDisabled();
+}
+
+// The image and the name of the product, and a bed with the turns of a pause; as a button also an arrow
+void Cities_window::touch_product_cell(const Unit& city)
+{
+    touch_list_cell(dp(48.0f));
+    const bool    has_button = m_control != nullptr;
+    const ImVec2  start      = ImGui::GetCursorScreenPos();
+    Touch_place   place{Dp_rectangle{}};
+    place.min = start;
+    place.max = ImVec2{start.x + ImGui::GetContentRegionAvail().x, start.y + dp(48.0f)};
+    const Button_look   look   = (has_button && !m_control->is_own_turn()) ? Button_look::disabled : Button_look::normal;
+    const Button_colors colors = get_button_colors(look);
+    if (has_button) {
+        const bool is_pressed = region_button("##product", place, look, nullptr);
+        if (erhe::imgui::is_item_recording()) {
+            std::array<char, max_name_length + 16> label{};
+            static_cast<void>(fmt::format_to_n(label.data(), label.size() - 1, "Product of {}", city.name));
+            erhe::imgui::set_item_debug_label(label.data());
+        }
+        if (is_pressed) {
+            open_choice(city);
+        }
+        const float arrow = dp(12.0f);
+        draw_arrow(ImVec2{place.max.x - dp(6.0f) - (0.5f * arrow), place.get_center().y}, arrow, 180.0f, colors.symbol);
+        place.max.x -= dp(12.0f) + arrow;
+        place.min.x += dp(6.0f);
+    }
+    const Tiles& tiles     = *m_source->get_tiles();
+    const bool   is_idle   = city.production == Unit_none;
+    const int    pause     = city.pause_turns_left;
+    ImFont* const icon_font = m_imgui_renderer.material_design_font();
+    if (pause > 0) {
+        const float width = dp(40.0f);
+        Touch_place mark  = place;
+        mark.min.x = std::max(place.min.x, place.max.x - width);
+        if (icon_font != nullptr) {
+            draw_icon(icon_font, ImVec2{mark.min.x + dp(12.0f), mark.get_center().y}, dp(20.0f), colors.symbol, touch_icons::c_bed);
+        }
+        mark.min.x += dp(26.0f);
+        std::array<char, 8> turns{};
+        static_cast<void>(fmt::format_to_n(turns.data(), turns.size() - 1, "{}", pause));
+        fitted_text(mark, 16.0f, ImVec2{0.0f, 0.5f}, colors.text, turns.data());
+        place.max.x -= width + dp(4.0f);
+    }
+    if (is_idle) {
+        fitted_text(place, 16.0f, ImVec2{0.0f, 0.5f}, (pause > 0) ? colors.text : warning_color, (pause > 0) ? "Pause" : "Nothing");
+        return;
+    }
+    const ImVec2 image_size = Tile_renderer::get_image_size(touch_image_scale);
+    m_tile_renderer.draw_unit_tile(
+        m_tile_renderer.get_single_unit_tile(city.player, city.production), glm::vec2{place.min.x + (0.5f * image_size.x), place.get_center().y}, image_size.y
+    );
+    place.min.x += image_size.x + dp(8.0f);
+    fitted_text(place, 16.0f, ImVec2{0.0f, 0.5f}, colors.text, tiles.get_unit_type(city.production).name.c_str());
+}
+
+void Cities_window::open_choice(const Unit& city)
+{
+    m_choice_city  = city.id;
+    m_opens_choice = true;
+    m_product_question.clear();
+    m_control->show_message(std::string{});
+    get_product_states(*m_source->get_view(), *m_source->get_tiles(), city, m_choices);
+}
+
+void Cities_window::close_choice()
+{
+    m_choice_city  = no_unit_id;
+    m_opens_choice = false;
+    m_product_question.clear();
+}
+
+// What waits or was refused, else what the city makes; always two lines, so that no button moves under the finger
+void Cities_window::choice_text_imgui(const Player_view& view, const Unit& city, const Touch_place& first, const Touch_place& second)
+{
+    const ImVec4&          text_color = ImGui::GetStyle().Colors[ImGuiCol_Text];
+    std::array<char, 160>  text{};
+    if (m_product_question.is_asked()) {
+        static_cast<void>(fmt::format_to_n(text.data(), text.size() - 1, "{}. {}.", m_product_question.detail.data(), m_product_question.hint.data()));
+        fitted_text(first,  16.0f, ImVec2{0.0f, 0.5f}, warning_color, m_product_question.title.data());
+        fitted_text(second, 16.0f, ImVec2{0.0f, 0.5f}, text_color,    text.data());
+        return;
+    }
+    const int pause = city.pause_turns_left;
+    if (city.production == Unit_none) {
+        fitted_text(first, 16.0f, ImVec2{0.0f, 0.5f}, (pause > 0) ? text_color : warning_color, "Makes nothing");
+    } else {
+        const int time = std::max(1, get_production_time(*m_source->get_tiles(), view.known_terrain.terrain, city, city.production, view.parameters.production_factor));
+        static_cast<void>(fmt::format_to_n(
+            text.data(), text.size() - 1, "Makes {}, {} of {} done", m_source->get_tiles()->get_unit_type(city.production).name, city.production_progress, time
+        ));
+        fitted_text(first, 16.0f, ImVec2{0.0f, 0.5f}, text_color, text.data());
+    }
+    if (!m_control->get_message().empty()) {
+        fitted_text(second, 16.0f, ImVec2{0.0f, 0.5f}, warning_color, m_control->get_message().c_str());
+    } else if (pause > 0) {
+        text.fill('\0');
+        static_cast<void>(fmt::format_to_n(text.data(), text.size() - 1, "Pauses for {} turn{}; the same button again ends the pause", pause, (pause == 1) ? "" : "s"));
+        fitted_text(second, 16.0f, ImVec2{0.0f, 0.5f}, text_color, text.data());
+    }
+}
+
+// None, the pauses and the products, as on the City tab
+void Cities_window::choice_imgui(const Player_view& view)
+{
+    const Unit* const chosen = view.find_own_unit(m_choice_city);
+    std::array<char, max_name_length + 32> title{};
+    static_cast<void>(fmt::format_to_n(title.data(), title.size() - 1, "{}###choice", ((chosen == nullptr) || chosen->name.empty()) ? "City" : chosen->name.c_str()));
+    if (m_opens_choice) {
+        m_opens_choice = false;
+        ImGui::OpenPopup(title.data());
+    }
+    if (!begin_question(title.data(), Question_place::middle, choice_width)) {
+        m_choice_city = no_unit_id;
+        return;
+    }
+    const Unit* const city = chosen;
+    if ((city == nullptr) || (m_control == nullptr)) {
+        ImGui::CloseCurrentPopup();
+        end_question();
+        return;
+    }
+    const float  line   = ImGui::GetTextLineHeight() + dp(2.0f);
+    const float  width  = ImGui::GetContentRegionAvail().x;
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    Touch_place  first{Dp_rectangle{}};
+    first.min = origin;
+    first.max = ImVec2{origin.x + width, origin.y + line};
+    Touch_place  second = first;
+    second.min.y += line;
+    second.max.y += line;
+    choice_text_imgui(view, *city, first, second);
+    const ImVec2 grid{origin.x, second.max.y + dp(6.0f)};
+    const int    count     = static_cast<int>(m_choices.size()) + max_pause_turn_count;
+    const float  width_dp  = 100.0f * width / dp(100.0f); // dp() gives whole pixels
+    ImFont* const icon_font = m_imgui_renderer.material_design_font();
+    std::optional<Product_state> pressed_product;
+    std::optional<int>           pressed_pause;
+    for (int i = 0; i < count; ++i) {
+        Touch_place cell{get_choice_place(width_dp, i)};
+        cell.min = ImVec2{cell.min.x + grid.x, cell.min.y + grid.y};
+        cell.max = ImVec2{cell.max.x + grid.x, cell.max.y + grid.y};
+        if ((i >= 1) && (i <= max_pause_turn_count)) {
+            if (pause_button(cell, *m_control, icon_font, *city, i)) {
+                pressed_pause = i;
+            }
+            continue;
+        }
+        const Product_state& state = m_choices[static_cast<std::size_t>((i == 0) ? 0 : (i - max_pause_turn_count))];
+        if (product_button(cell, *m_control, m_tile_renderer, icon_font, *city, state, m_product_question)) {
+            pressed_product = state;
+        }
+    }
+    ImGui::SetCursorScreenPos(ImVec2{grid.x, grid.y + dp(get_choice_height(count) + 8.0f)});
+    bool is_done = question_button("Cancel");
+    // At the end, since an order can make the choices anew
+    const unit_id_t city_id = city->id;
+    if (pressed_product.has_value()) {
+        const Product_tap tap = tap_product_of(*m_control, view, *city, pressed_product.value(), m_product_question);
+        is_done = (tap == Product_tap::change) || (tap == Product_tap::current);
+        if (tap == Product_tap::change) {
+            m_control->set_production(city_id, pressed_product.value().type);
+        }
+    } else if (pressed_pause.has_value()) {
+        if (m_control->is_own_turn()) {
+            const int turns = pressed_pause.value();
+            m_control->pause_city(city_id, (city->pause_turns_left == turns) ? 0 : turns);
+            is_done = true;
+        } else {
+            m_product_question.clear();
+            m_control->show_message("It is not your turn");
+        }
+    }
+    if (is_done) {
+        ImGui::CloseCurrentPopup();
+    }
+    end_question();
+}
+
 void Cities_window::touch_city_row(const Unit& city, const int shown_count)
 {
     const Tiles&      tiles         = *m_source->get_tiles();
@@ -230,20 +459,7 @@ void Cities_window::touch_city_row(const Unit& city, const int shown_count)
     for (int i = 1; i < shown_count; ++i) {
         switch (static_cast<Column>(c_touch_columns[static_cast<std::size_t>(i)].id)) {
             case Column::product: {
-                if (is_idle) {
-                    if (city.pause_turns_left > 0) {
-                        touch_list_text(text_color, "Pause %d", city.pause_turns_left);
-                    } else {
-                        touch_list_text(warning_color, "Nothing");
-                    }
-                    break;
-                }
-                touch_list_cell(Tile_renderer::get_image_size(touch_image_scale).y);
-                const ImVec2 start = ImGui::GetCursorPos();
-                m_tile_renderer.unit_image(m_tile_renderer.get_single_unit_tile(city.player, city.production), touch_image_scale);
-                ImGui::SameLine(0.0f, dp(8.0f));
-                ImGui::SetCursorPosY(start.y + std::floor(0.5f * (Tile_renderer::get_image_size(touch_image_scale).y - ImGui::GetTextLineHeight())));
-                ImGui::TextUnformatted(tiles.get_unit_type(city.production).name.c_str());
+                touch_product_cell(city);
                 break;
             }
             case Column::ready: {
@@ -292,7 +508,7 @@ void Cities_window::touch_content_imgui(const Player_view& view)
             name_width = std::max(name_width, ImGui::CalcTextSize(unit.name.empty() ? "City" : unit.name.c_str()).x);
         }
     }
-    const int count = begin_touch_list("cities", c_touch_columns, name_width);
+    const int count = begin_touch_list(*this, "cities", c_touch_columns, name_width);
     if (count == 0) {
         return;
     }
@@ -304,6 +520,7 @@ void Cities_window::touch_content_imgui(const Player_view& view)
         }
     }
     end_touch_list();
+    choice_imgui(view);
 }
 
 void Cities_window::content_imgui()
@@ -333,6 +550,7 @@ void Cities_window::content_imgui()
     setup_column("Fields",   Column::fields);
     setup_column("HP",       Column::hit_points);
     setup_column("Product",  Column::product);
+    setup_column("Pause",    Column::pause);
     setup_column("Progress", Column::progress);
     setup_column("Ready in", Column::ready);
     ImGui::TableSetColumnEnabled(static_cast<int>(Column::owner), view.player == no_player); // a player sees only its own here

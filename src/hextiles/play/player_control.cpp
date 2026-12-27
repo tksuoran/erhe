@@ -311,7 +311,6 @@ void Player_control::on_view(const Player_view& view)
         const Unit* const first      = view.find_own_unit(first_unit);
         if (first != nullptr) {
             m_selected_unit = first_unit;
-            m_is_reached_by_next = false;
             m_selected_hex  = first->location;
         }
     }
@@ -448,7 +447,6 @@ void Player_control::set_selection(const std::optional<Tile_coordinate> position
     m_selected_hex  = position;
     m_selected_unit = unit;
     m_aim           = Order_aim{};
-    m_is_reached_by_next = false;
     m_message.clear();
     update_hints();
     notify(Control_change::selection);
@@ -723,18 +721,12 @@ void Player_control::select_next(const Search_direction direction)
     const unit_id_t unit = find_next(direction);
     if (unit != no_unit_id) {
         pick_unit(unit);
-        m_is_reached_by_next = true;
     }
 }
 
 auto Player_control::find_next(const Search_direction direction) const -> unit_id_t
 {
     return is_own_turn() ? m_orders.find_next(m_selected_unit, direction) : no_unit_id;
-}
-
-auto Player_control::is_reached_by_next() const -> bool
-{
-    return m_is_reached_by_next;
 }
 
 void Player_control::go(const Unit& unit, const Tile_coordinate target)

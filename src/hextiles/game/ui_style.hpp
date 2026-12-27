@@ -60,7 +60,8 @@ enum class Question_place : unsigned int {
     middle = 0,
     upper // in touch mode at the top, clear of an on-screen keyboard
 };
-[[nodiscard]] auto begin_question(const char* title, Question_place place = Question_place::middle) -> bool;
+constexpr float question_width = 600.0f;
+[[nodiscard]] auto begin_question(const char* title, Question_place place = Question_place::middle, float touch_width = question_width) -> bool; // in dp, at most the screen
 void end_question();
 [[nodiscard]] auto question_button(const char* label) -> bool;
 void same_line_for_question_button(const char* label);

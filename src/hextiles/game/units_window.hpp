@@ -29,6 +29,7 @@ public:
     // Implements Page_window
     void content_imgui() override;
     [[nodiscard]] auto get_page_body(const Touch_layout& layout) const -> const Dp_rectangle& override;
+    [[nodiscard]] auto get_page_head() const -> Page_head override;
     [[nodiscard]] auto window_flags() const -> ImGuiWindowFlags override;
     [[nodiscard]] auto has_content() const -> bool override;
 

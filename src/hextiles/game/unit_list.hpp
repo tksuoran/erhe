@@ -11,6 +11,7 @@
 
 namespace hextiles {
 
+class Page_window;
 class Player_view;
 class Unit;
 
@@ -47,9 +48,9 @@ public:
     const char* widest; // the widest text of the column that is expected
 };
 
-// Begins a sortable table with the columns that fit, from the first, without scrolling sideways, and its header.
+// Begins a sortable table with the columns that fit, from the first, without scrolling sideways, and its header, which begins with the Back button of the page.
 // Returns how many these are, 0 when nothing is to be drawn; call end_touch_list() only when it is not 0.
-[[nodiscard]] auto begin_touch_list(const char* name, std::span<const Touch_column> columns, float first_column_width) -> int;
+[[nodiscard]] auto begin_touch_list(Page_window& page, const char* name, std::span<const Touch_column> columns, float first_column_width) -> int;
 void end_touch_list();
 
 // A row in the first column, which is one item as wide as the table. The text of the column is drawn after it.

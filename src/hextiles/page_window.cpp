@@ -47,6 +47,11 @@ auto Page_window::get_page_body(const Touch_layout& layout) const -> const Dp_re
     return layout.page_body;
 }
 
+auto Page_window::get_page_head() const -> Page_head
+{
+    return Page_head::title;
+}
+
 void Page_window::on_back()
 {
     hide_window();
@@ -61,6 +66,17 @@ void Page_window::go_back()
     if (can_go_back()) {
         on_back();
     }
+}
+
+void Page_window::back_button(const Touch_place& place)
+{
+    if (!can_go_back()) {
+        return;
+    }
+    if (hexagon_button("Back", place, Button_look::normal, nullptr)) {
+        m_is_back_pressed = true;
+    }
+    draw_arrow(place.get_center(), 0.45f * place.get_size().y, -90.0f, ImGui::GetStyle().Colors[ImGuiCol_Text]);
 }
 
 auto Page_window::flags() -> ImGuiWindowFlags
@@ -112,18 +128,17 @@ void Page_window::imgui()
         content_imgui();
         return;
     }
-    const Touch_layout layout  = m_touch_ui->get_layout();
-    const bool         is_back = can_go_back() && hexagon_button("Back", Touch_place{layout.page_back}, Button_look::normal, nullptr);
-    if (can_go_back()) {
-        const Touch_place place{layout.page_back};
-        draw_arrow(place.get_center(), 0.45f * place.get_size().y, -90.0f, ImGui::GetStyle().Colors[ImGuiCol_Text]);
+    const Touch_layout layout = m_touch_ui->get_layout();
+    m_is_back_pressed = false;
+    if (get_page_head() == Page_head::title) {
+        back_button(Touch_place{layout.page_back});
+        fitted_text(Touch_place{layout.page_title}, 24.0f, ImVec2{0.0f, 0.5f}, ImGui::GetStyle().Colors[ImGuiCol_Text], get_page_title());
     }
-    fitted_text(Touch_place{layout.page_title}, 24.0f, ImVec2{0.0f, 0.5f}, ImGui::GetStyle().Colors[ImGuiCol_Text], get_page_title());
     if (begin_region(get_page_title(), get_page_body(layout))) {
         content_imgui();
     }
     end_region();
-    if (is_back) {
+    if (m_is_back_pressed) {
         go_back();
     }
 }

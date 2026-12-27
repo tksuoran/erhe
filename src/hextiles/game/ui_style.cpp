@@ -254,14 +254,14 @@ auto get_table_flags(const ImGuiTableFlags desktop_flags) -> ImGuiTableFlags
     return is_touch() ? ((desktop_flags & ~for_a_mouse) | ImGuiTableFlags_NoSavedSettings) : desktop_flags;
 }
 
-auto begin_question(const char* const title, const Question_place place) -> bool
+auto begin_question(const char* const title, const Question_place place, const float touch_width) -> bool
 {
     const ImGuiViewport* const viewport = ImGui::GetMainViewport();
     if (!is_touch()) {
         ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
         return ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     }
-    const float width = std::min(dp(600.0f), viewport->Size.x - dp(32.0f));
+    const float width = std::min(dp(touch_width), viewport->Size.x - dp(32.0f));
     if (place == Question_place::upper) {
         ImGui::SetNextWindowPos(ImVec2{viewport->GetCenter().x, viewport->Pos.y + dp(16.0f)}, ImGuiCond_Always, ImVec2{0.5f, 0.0f});
     } else {

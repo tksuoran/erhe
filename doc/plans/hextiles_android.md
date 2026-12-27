@@ -69,6 +69,9 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U14 (user, 2026-12-27): the attack and defense values are not shown in the side panel, where they did not
   fit; the buttons Units and Cities stand to the left of the tabs, "so that the side panel sort of expands
   to left only on the top button row", and no longer on the Game tab.
+- U15 (user, 2026-12-27): "Make the next / prev buttons always iterate through units only, and cities whish
+  are done with product/pause", also on the City tab; the Units and Cities tables have Back in the line of
+  their headers, so that no height is wasted; the Cities table changes the product and the pause in the row.
 
 ## Floor
 

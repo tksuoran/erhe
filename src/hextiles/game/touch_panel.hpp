@@ -2,6 +2,7 @@
 
 #include "game/direction_button.hpp"
 #include "game/map_presenter.hpp"
+#include "game/product_buttons.hpp"
 #include "game/unit_card.hpp"
 #include "coordinate.hpp"
 #include "order_aim.hpp"
@@ -48,20 +49,6 @@ public:
     const char*  reason         {nullptr}; // why it is not possible now; nullptr when it is
     int          turns          {0};       // of a building; 0 is at once
     std::optional<terrain_tile_t> terrain_tile; // what the building makes of the hex
-};
-
-// A change of the product of a city that loses progress and waits for its second tap
-class Product_question
-{
-public:
-    unit_id_t       city    {no_unit_id}; // no_unit_id: none waits
-    unit_t          type    {0};
-    unit_t          from    {0};
-    int             progress{0};
-    int             turn    {0};
-    Unit_card::Text title   {};
-    Unit_card::Text detail  {};
-    Unit_card::Text hint    {};
 };
 
 // What is in the hex of a direction button, as the player knows it
@@ -141,7 +128,8 @@ private:
     void tabs_imgui      (const Touch_layout& layout);
     void unit_info_imgui (const Dp_rectangle& whole_region);
     void next_unit_imgui (const Touch_layout& layout);
-    [[nodiscard]] auto next_city_imgui(const Touch_layout& layout) -> std::optional<Search_direction>; // the pressed one
+    [[nodiscard]] auto next_imgui(const Dp_rectangle& previous, const Dp_rectangle& next) -> std::optional<Search_direction>; // the pressed one
+    void select_next     (Search_direction direction); // the unit that can act or the city that makes nothing
     [[nodiscard]] auto choose_button(const char* label, const Dp_rectangle& region, Symbol_side side, bool is_possible, const char* icon) -> bool;
     void directions_imgui(const Touch_layout& layout);
     void unit_image_imgui(const Dp_rectangle& region); // a press centers the map on the unit
@@ -151,11 +139,8 @@ private:
     void city_content_imgui(const City_view& city);
     void production_imgui (const City_view& city);
     void products_imgui   (const Touch_layout& layout); // and Prev and Next
-    [[nodiscard]] auto product_button(const Touch_place& place, const Product_state& state) -> bool; // pressed
     void tap_product      (const Product_state& state);
-    [[nodiscard]] auto pause_button(const Touch_place& place, int turns) -> bool; // pressed
     void tap_pause        (int turns);
-    void select_city      (Search_direction direction);
     void open_rename      ();
     void rename_imgui     ();
     void reports_imgui   (const Dp_rectangle& region);
