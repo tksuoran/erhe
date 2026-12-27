@@ -507,6 +507,8 @@ public:
     // Returns the executor a draw's missing render pipelines are created on together
     // (doc/erhe/draw_list_renderer.md "First-draw pipelines"); empty or null: on the drawing thread.
     Pipeline_build_executor    pipeline_executor  {};
+    // Render thread: a color walk or draw added or found pipelines of its lists (a walk runs on a change only).
+    std::function<void()>      content_pipelines_callback{};
 };
 
 // One (entry, view) whose GPU classification bit differs from the CPU bit
@@ -1489,8 +1491,8 @@ private:
     // At a draw's first missing pipeline (one the frame's batch missed): every pipeline the draw misses, created together.
     void create_draw_pipelines(const erhe::graphics::Base_render_pipeline& base);
     // A draw's pipeline that failed to create is not tried again each frame (m_resolutions[list_index]).
-    [[nodiscard]] auto is_failed_pipeline (std::size_t list_index, const erhe::graphics::Base_render_pipeline& base, const erhe::graphics::Shader_stages& shader_stages) const -> bool;
-    void add_failed_pipeline(std::size_t list_index, const erhe::graphics::Base_render_pipeline& base, const erhe::graphics::Shader_stages& shader_stages);
+    [[nodiscard]] auto is_failed_pipeline (std::size_t list_index, const erhe::graphics::Base_render_pipeline& base, const erhe::graphics::Shader_stages& shader_stages, uint64_t variant_key) const -> bool;
+    void add_failed_pipeline(std::size_t list_index, const erhe::graphics::Base_render_pipeline& base, const erhe::graphics::Shader_stages& shader_stages, uint64_t variant_key);
     // Whether request_*_pipelines() walks for a selection of this hash (the gate of "One pipeline batch per frame").
     [[nodiscard]] auto begin_pipeline_request(uint64_t frame_index, uint64_t selection_hash, Pipeline_request_pass pass) -> bool;
     void end_pipeline_walk(uint64_t frame_index, Pipeline_request_pass pass);
@@ -2287,6 +2289,7 @@ private:
     Pvs_page_read_executor                                           m_pvs_read_executor;
     // A draw's own batch (create_draw_pipelines(); render thread).
     Render_pipeline_batch                                            m_draw_pipeline_batch;
+    std::function<void()>                                            m_content_pipelines_callback; // render thread
     // The gate of request_*_pipelines() (render thread): any change of the
     // resolutions moves m_resolution_serial; the frame of the last request,
     // whether that frame walks every selection, the selection hashes of that

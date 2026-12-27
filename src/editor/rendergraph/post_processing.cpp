@@ -18,6 +18,7 @@
 #include "erhe_graphics/span.hpp"
 #include "erhe_graphics/texture.hpp"
 #include "erhe_graphics/texture_heap.hpp"
+#include "erhe_hash/hash.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
 #include "erhe_utility/align.hpp"
@@ -228,6 +229,7 @@ auto Post_processing_node::update_size() -> bool
 
     level0_width  = width;
     level0_height = height;
+    ++m_pyramid_serial;
     if (level0_width < 1 || level0_height < 1) {
         level_widths .clear();
         level_heights.clear();
@@ -515,15 +517,21 @@ auto Post_processing_node::get_producer_output_texture(const int key, int) const
 void Post_processing_node::pre_execute_rendergraph_node(erhe::graphics::Command_buffer& command_buffer)
 {
     static_cast<void>(command_buffer);
-    // The producer sized the input in its pre-execute hook; the pyramid's render passes follow before the frame's pipeline batch.
-    if (update_size()) {
+    // The pyramid follows the input size before the frame's pipeline batch. No notification reaches the node for a
+    // lowpass edit or a stage reload, so the request key is compared here; it requests on a change only.
+    if (update_size() && (m_post_processing.get_pipeline_request_key(*this) != m_requested_pipeline_key)) {
         m_post_processing.add_pipeline_requester(*this);
     }
 }
 
 void Post_processing_node::request_render_pipelines(erhe::scene_renderer::Render_pipeline_batch& batch)
 {
+    // No shader variants: the walk pass alone adds the pipelines.
+    if (batch.get_request_pass() == erhe::scene_renderer::Pipeline_request_pass::collect) {
+        return;
+    }
     m_post_processing.request_pipelines(*this, batch);
+    m_requested_pipeline_key = m_post_processing.get_pipeline_request_key(*this);
 }
 
 void Post_processing_node::execute_rendergraph_node(erhe::graphics::Command_buffer& command_buffer)
@@ -1061,6 +1069,19 @@ void Post_processing::add_pipeline_requester(Post_processing_node& node)
     if (m_context.frame_pipeline_batch != nullptr) {
         m_context.frame_pipeline_batch->add_requester(node);
     }
+}
+
+auto Post_processing::get_pipeline_request_key(const Post_processing_node& node) const -> uint64_t
+{
+    uint64_t v = erhe::hash::hash(node.get_pyramid_serial());
+    v = erhe::hash::hash(static_cast<uint64_t>(std::max(0, node.get_render_parameters().lowpass_count)), v);
+    for (const erhe::graphics::Reloadable_shader_stages* const stages : {
+        &m_shader_stages.downsample_with_lowpass_input, &m_shader_stages.downsample_with_lowpass, &m_shader_stages.downsample,
+        &m_shader_stages.upsample_first, &m_shader_stages.upsample, &m_shader_stages.upsample_last
+    }) {
+        v = erhe::hash::hash(stages->shader_stages.get_reload_serial(), v);
+    }
+    return v;
 }
 
 void Post_processing::request_pipelines(const Post_processing_node& node, erhe::scene_renderer::Render_pipeline_batch& batch)

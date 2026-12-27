@@ -243,25 +243,48 @@ milliseconds, and the total.
 The content library materials against the fallback vertex formats
 (`extra_materials`) and the previews (`Scene_preview::prewarm_variants`)
 are keys of a later assignment or preview, not of the first frame's draws.
-The init walk leaves them out on every path:
+The init walk and the scene walks leave them out on every path.
 `Library_prewarm::start()` (`renderers/prewarm.{hpp,cpp}`), which
-`editor.cpp` calls right after `prewarm_all()`, runs their collect pass on
-the main thread (specialized keys on `specialized_only`, generic keys on a
-generic path, as the init walk would) and keeps one `build_request()` per
-key in a `Parallel_batch` (`doc/erhe/task.md` "Background batch"); on
-OpenGL the batch builds on the calling thread there. The batch starts on
-the background executor after the first frame pipeline batch that holds a
-scene view's pipelines: `Viewport_scene_view::request_render_pipelines()`
-calls `on_scene_view_pipelines_requested()`, and the rendergraph's
-pre-execute callback calls `after_frame_pipelines()` after
-`create_frame_pipelines()`. Started beside that batch, the builds slowed
-it about fourfold (the default scene's 5 first-draw pipelines: 452 ms
-against 121 ms).
-Nothing waits for it: a library
-material drawn before its key is built builds it at that draw, as any key
-outside the walks. It logs one `prewarm library` line with its key count
-and collect time; the batch logs when its last build returns. At shutdown
-the editor stops it before the executors' `wait_for_all()`.
+`editor.cpp` calls right after `prewarm_all()`, runs their collect pass over
+every scene root's content library and the previews on the main thread
+(specialized keys on `specialized_only`, generic keys on a generic path, as
+the init walk would) and keeps one `build_request()` per key pending; on
+OpenGL they build on the calling thread there.
+
+Each `Scene_root` has its own content library. A scene opened after init is
+handed to `add_scene()` by the `scene_content_ready` handler after
+`prewarm_scene()`; its library is collected after its first draw, not
+before: the collect of Bistro's library (93 keys) takes about 105 ms of the
+main thread, which before the first draw put that much on the scene's start
+(3.32 to 3.44 s). The first content pipelines after `add_scene()` make
+`after_frame_pipelines()` queue a `Library_prewarm_collect_message`; on the
+main thread `collect_added_scenes()` collects the added scenes' libraries
+and starts their builds at once. After the first draw the collect (151 ms
+for Bistro, 93 keys) is a main thread hitch inside the scene's first 12
+ticks: start 3.48 s against 3.34 s without it, `--until rest`, cold. The caches the builds fill are
+`spirv_cache/` and `pipeline_cache/`; nothing is stored with a scene.
+
+The init walk's pending keys start in one `Parallel_batch` (`doc/erhe/task.md`
+"Background batch") on the background executor after the first frame
+batch in which a scene's draw lists added or found color pipelines: every
+`Draw_list_scene` made through `make_draw_list_scene_dependencies()` calls
+`Draw_list_scene_create_info::content_pipelines_callback`
+(`on_scene_content_pipelines()`) from `add_color_pipelines()`, which a
+frame batch's walk runs on a change of the lists and a draw runs on a
+missing pipeline - a viewport and the headset alike, and not for an empty
+scene. The rendergraph's pre-execute callback calls `after_frame_pipelines()`
+after `create_frame_pipelines()`, which starts what is pending. Started
+beside that batch, the builds slowed it about fourfold (the default scene's
+5 first-draw pipelines: 452 ms against 121 ms).
+
+Nothing waits for it: a library material drawn before its key is built
+builds it at that draw, as any key outside the walks. `get_async_status`
+counts the started builds (the `library_prewarm` owner of
+`Executor_status`); pending keys that wait for scene content are not
+background work, so an editor with no drawn scene is idle. Each collect logs
+one `prewarm library` line with its key and scene counts and its time; each
+batch logs when its last build returns. At shutdown the editor stops
+it before the shader variant builds and the executors' `wait_for_all()`.
 
 ### Renderer programs
 

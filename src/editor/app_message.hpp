@@ -278,6 +278,12 @@ public:
     std::shared_ptr<Scene_root> scene_root{};
 };
 
+// Queued on the render thread when a scene whose content library Library_prewarm has not collected yet made its
+// draw-list pipelines; the main thread collects the library then (doc/editor/prewarm.md "Library walk").
+class Library_prewarm_collect_message
+{
+};
+
 struct Load_scene_file_message
 {
     std::filesystem::path          path{};

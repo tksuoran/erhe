@@ -988,15 +988,6 @@ first draw that uses it (Vulkan, Metal, Metal 4) and reports a failure there,
 on the drawing thread; a program whose failure is a result builds a
 `Render_pipeline`.
 
-## Persistent pipeline data
-
-`Device::has_persistent_pipeline_data()` is true when device creation loaded
-pipeline data an earlier run persisted: on Vulkan, the pipeline cache file
-accepted as initial data (`doc/erhe/vulkan_backend.md` "Pipeline cache
-persistence"); on Metal 4, an opened pipeline archive
-(`doc/erhe/metal4_backend.md` "Pipeline archive"). OpenGL (the driver's cache
-is not observable), Metal and the null backend report false.
-
 ## Shader program observer
 
 `Device::set_shader_program_observer()` installs one function called for

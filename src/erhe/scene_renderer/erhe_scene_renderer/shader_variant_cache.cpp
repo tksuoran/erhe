@@ -173,7 +173,7 @@ void Shader_variant_cache::build_request(const Shader_variant_request& request)
     }
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
-        const auto it = m_variants.find(request.key);
+        const std::unordered_map<Shader_key, std::unique_ptr<Shader_variant>, Shader_key_hash>::const_iterator it = m_variants.find(request.key);
         if ((it != m_variants.end()) && (it->second->state != Shader_variant_state::unbuilt)) {
             return;
         }
@@ -302,7 +302,7 @@ auto Shader_variant_cache::resolve(
     bool generic = false;
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
-        const auto it = m_variants.find(key);
+        const std::unordered_map<Shader_key, std::unique_ptr<Shader_variant>, Shader_key_hash>::const_iterator it = m_variants.find(key);
         if (it != m_variants.end()) {
             Shader_variant& variant = *it->second;
             const bool generic_mode = (variant.generic != nullptr) && (m_path != Shader_variant_path::specialized_only);
@@ -490,7 +490,7 @@ auto Shader_variant_cache::ensure_generic(
     std::size_t generic_count = 0;
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
-        const auto it = m_generics.find(generic_key);
+        const std::unordered_map<Shader_key, std::unique_ptr<Shader_variant_generic>, Shader_key_hash>::const_iterator it = m_generics.find(generic_key);
         if (it != m_generics.end()) {
             return it->second.get();
         }
@@ -531,11 +531,7 @@ auto Shader_variant_cache::store_generic(
                 // Uses recorded after its build's last pipeline get theirs created on the stored generic.
                 created_count = uses.size();
                 for (const Shader_variant_pipeline_use& use : background->second.uses) {
-                    const bool known = std::any_of(
-                        uses.begin(), uses.end(),
-                        [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
-                    );
-                    if (!known) {
+                    if (!is_use_known(uses, use)) {
                         uses.push_back(use);
                     }
                 }
@@ -1206,7 +1202,7 @@ void Shader_variant_cache::on_render_pipeline_created(
         return;
     }
     const std::lock_guard<std::mutex> lock{m_mutex};
-    const auto it = m_stages_owners.find(create_info.shader_stages);
+    const std::unordered_map<const erhe::graphics::Shader_stages*, Stages_owner>::const_iterator it = m_stages_owners.find(create_info.shader_stages);
     if (it == m_stages_owners.end()) {
         return;
     }
@@ -1227,11 +1223,7 @@ void Shader_variant_cache::on_render_pipeline_created(
     );
     if (owner.generic != nullptr) {
         std::vector<Shader_variant_pipeline_use>& uses = owner.generic->uses;
-        const bool known = std::any_of(
-            uses.begin(), uses.end(),
-            [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
-        );
-        if (!known) {
+        if (!is_use_known(uses, use)) {
             uses.push_back(use);
             record_twin_use_locked(owner.generic->key, use);
         }

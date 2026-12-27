@@ -150,6 +150,8 @@ private:
     bool                                 m_released{false};
 };
 
+enum class Pipeline_blend : unsigned int { opaque = 0, blended = 1 };
+
 // The stages and the color blend state of every pipeline created while it is registered.
 class Pipeline_recording_observer : public erhe::graphics::IRender_pipeline_observer
 {
@@ -161,10 +163,10 @@ public:
     }
     void on_base_render_pipeline_destroyed(erhe::graphics::Base_render_pipeline&) override {}
 
-    [[nodiscard]] auto count(const erhe::graphics::Shader_stages* stages, const bool blended) -> std::size_t
+    [[nodiscard]] auto count(const erhe::graphics::Shader_stages* stages, const Pipeline_blend blend) -> std::size_t
     {
         const std::lock_guard<std::mutex> lock{m_mutex};
-        return static_cast<std::size_t>(std::count(m_created.begin(), m_created.end(), std::make_pair(stages, blended)));
+        return static_cast<std::size_t>(std::count(m_created.begin(), m_created.end(), std::make_pair(stages, blend == Pipeline_blend::blended)));
     }
     [[nodiscard]] auto total() -> std::size_t
     {
@@ -1808,10 +1810,10 @@ TEST_F(Shader_variant_paths, translucent_key_builds_the_blended_uses)
 
     const erhe::graphics::Shader_stages* opaque_stages      = &m_cache->get(opaque_key,      &entry.vertex_format)->shader_stages;
     const erhe::graphics::Shader_stages* translucent_stages = &m_cache->get(translucent_key, &entry.vertex_format)->shader_stages;
-    EXPECT_EQ(observer.count(translucent_stages, true),  1u) << "the translucent key's pipeline blends";
-    EXPECT_EQ(observer.count(translucent_stages, false), 0u) << "no opaque state pipeline for the translucent key";
-    EXPECT_EQ(observer.count(opaque_stages,      false), 1u) << "the opaque key's pipeline does not blend";
-    EXPECT_EQ(observer.count(opaque_stages,      true),  0u) << "no blended pipeline for the opaque key";
+    EXPECT_EQ(observer.count(translucent_stages, Pipeline_blend::blended),  1u) << "the translucent key's pipeline blends";
+    EXPECT_EQ(observer.count(translucent_stages, Pipeline_blend::opaque), 0u) << "no opaque state pipeline for the translucent key";
+    EXPECT_EQ(observer.count(opaque_stages,      Pipeline_blend::opaque), 1u) << "the opaque key's pipeline does not blend";
+    EXPECT_EQ(observer.count(opaque_stages,      Pipeline_blend::blended),  0u) << "no blended pipeline for the opaque key";
 
     m_cache->release(opaque.variant);
     m_cache->release(translucent.variant);

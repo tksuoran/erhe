@@ -149,6 +149,8 @@ public:
     auto update_size() -> bool;
     // The pyramid matches the input texture's current size.
     [[nodiscard]] auto is_sized_for_input() const -> bool;
+    // Counts the pyramid rebuilds of update_size().
+    [[nodiscard]] auto get_pyramid_serial() const -> uint64_t { return m_pyramid_serial; }
 
     // Render phase: uploads the parameters of the frame's copy
     // (get_render_parameters()) for the pyramid as built.
@@ -198,6 +200,8 @@ private:
     Post_processing&                                      m_post_processing;
     mutable std::mutex                                    m_pyramid_info_mutex;
     Post_processing_pyramid_info                          m_pyramid_info; // written by update_size (render phase), read by get_pyramid_info
+    uint64_t                                              m_pyramid_serial{0};         // render thread
+    uint64_t                                              m_requested_pipeline_key{0}; // render thread: the last walk's get_pipeline_request_key()
     Post_processing_output                                m_output;
     Prepared_frame_values<Post_processing_parameters>     m_frame_parameters; // M2 copies of `parameters`, read by the render phase
     Prepared_frame_values<float>                          m_frame_output_peak;
@@ -251,6 +255,8 @@ public:
     // Render phase: adds the frame's requester of a node sized for its input (the frame's pipeline batch).
     void add_pipeline_requester(Post_processing_node& node);
     // Render phase: adds the pipelines post_process() binds for the node's pyramid.
+    // What the node's pipelines depend on: the pyramid, the lowpass count and the stages' reloads.
+    [[nodiscard]] auto get_pipeline_request_key(const Post_processing_node& node) const -> uint64_t;
     void request_pipelines(const Post_processing_node& node, erhe::scene_renderer::Render_pipeline_batch& batch);
     // Render phase: adds the pipeline composite_input() binds in render_pass.
     void request_overlay_copy_pipeline(const erhe::graphics::Render_pass& render_pass, erhe::scene_renderer::Render_pipeline_batch& batch);

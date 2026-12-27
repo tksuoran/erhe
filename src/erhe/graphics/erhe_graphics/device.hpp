@@ -762,9 +762,6 @@ public:
     void add_render_pipeline_observer   (IRender_pipeline_observer& observer);
     void remove_render_pipeline_observer(IRender_pipeline_observer& observer);
 
-    // True when init loaded pipelines persisted by an earlier run.
-    [[nodiscard]] auto has_persistent_pipeline_data() const -> bool;
-
     // Init-time prewarm. Constructs a Render_pipeline from the supplied
     // create_info and discards it; on Vulkan the resulting binary is
     // retained in the driver-level VkPipelineCache (m_pipeline_cache,

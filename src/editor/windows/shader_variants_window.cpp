@@ -938,7 +938,7 @@ void Shader_variants_window::join_variants()
         variants_by_program.insert_or_assign(ordered_json::array({"standard", std::move(defines)}).dump(), entry.variant);
     }
     for (Program& program : m_programs) {
-        const auto it = variants_by_program.find(program.fragments_key);
+        const std::unordered_map<std::string, const erhe::scene_renderer::Shader_variant*>::const_iterator it = variants_by_program.find(program.fragments_key);
         if (it != variants_by_program.end()) {
             program.variant        = it->second;
             program.generic_shader = (it->second == nullptr);

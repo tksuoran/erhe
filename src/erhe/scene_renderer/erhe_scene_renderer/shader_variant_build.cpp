@@ -138,16 +138,26 @@ auto Shader_variant_cache::begin_pipeline_use(const Shader_variant& variant, con
 {
     const std::lock_guard<std::mutex> lock{m_mutex};
     // on_base_render_pipeline_destroyed() removes the uses of a base before it is freed.
-    const std::vector<Shader_variant_pipeline_use>& uses = variant.generic->uses;
-    const bool recorded = std::any_of(
-        uses.begin(), uses.end(),
-        [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
-    );
-    if (!recorded || is_base_destroying_locked(use.base)) {
+    if (!is_use_known(variant.generic->uses, use) || is_base_destroying_locked(use.base)) {
         return false;
     }
     m_bases_in_build.push_back(use.base);
     return true;
+}
+
+auto Shader_variant_cache::is_use_known(const std::vector<Shader_variant_pipeline_use>& uses, const Shader_variant_pipeline_use& use) -> bool
+{
+    return std::any_of(
+        uses.begin(), uses.end(),
+        [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
+    );
+}
+
+auto Shader_variant_cache::make_light_shading_twin_key(const Shader_key& generic_key) -> Shader_key
+{
+    Shader_key twin_key = generic_key;
+    twin_key.set(Shader_bool::LIGHT_SHADING_CLUSTERED, !generic_key.get(Shader_bool::LIGHT_SHADING_CLUSTERED));
+    return twin_key;
 }
 
 auto Shader_variant_cache::is_base_destroying_locked(const erhe::graphics::Base_render_pipeline* const base) const -> bool
@@ -345,8 +355,7 @@ void Shader_variant_cache::queue_drawn_generics_locked()
             ++pipeline_generics;
         }
         if (shades_lights(key)) {
-            Shader_key twin_key = key;
-            twin_key.set(Shader_bool::LIGHT_SHADING_CLUSTERED, !key.get(Shader_bool::LIGHT_SHADING_CLUSTERED));
+            const Shader_key twin_key = make_light_shading_twin_key(key);
             if (!m_generics.contains(twin_key)) {
                 const bool inserted = m_background_generics.try_emplace(
                     twin_key,
@@ -412,8 +421,7 @@ void Shader_variant_cache::start_scene_walk_generics_locked()
         if (!shades_lights(generic_key)) {
             continue;
         }
-        Shader_key twin_key = generic_key;
-        twin_key.set(Shader_bool::LIGHT_SHADING_CLUSTERED, !generic_key.get(Shader_bool::LIGHT_SHADING_CLUSTERED));
+        const Shader_key twin_key = make_light_shading_twin_key(generic_key);
         if (m_generics.contains(twin_key)) {
             continue;
         }
@@ -435,16 +443,10 @@ void Shader_variant_cache::start_scene_walk_generics_locked()
 
 auto Shader_variant_cache::record_generic_use_locked(const Shader_key& generic_key, const Shader_variant_pipeline_use& use) -> bool
 {
-    const auto is_known = [&use](const std::vector<Shader_variant_pipeline_use>& uses) -> bool {
-        return std::any_of(
-            uses.begin(), uses.end(),
-            [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
-        );
-    };
     // Its build creates the pipelines of uses by index until it stores the generic.
     const std::unordered_map<Shader_key, Background_generic, Shader_key_hash>::iterator background = m_background_generics.find(generic_key);
     if (background != m_background_generics.end()) {
-        if (is_known(background->second.uses)) {
+        if (is_use_known(background->second.uses, use)) {
             return false;
         }
         background->second.uses.push_back(use);
@@ -454,7 +456,7 @@ auto Shader_variant_cache::record_generic_use_locked(const Shader_key& generic_k
         return false;
     }
     const std::unordered_map<Shader_key, std::unique_ptr<Shader_variant_generic>, Shader_key_hash>::iterator stored = m_generics.find(generic_key);
-    if ((stored == m_generics.end()) || !stored->second->stages || is_known(stored->second->uses)) {
+    if ((stored == m_generics.end()) || !stored->second->stages || is_use_known(stored->second->uses, use)) {
         return false;
     }
     stored->second->uses.push_back(use);
@@ -467,9 +469,7 @@ void Shader_variant_cache::record_twin_use_locked(const Shader_key& generic_key,
     if (!shades_lights(generic_key)) {
         return;
     }
-    Shader_key twin_key = generic_key;
-    twin_key.set(Shader_bool::LIGHT_SHADING_CLUSTERED, !generic_key.get(Shader_bool::LIGHT_SHADING_CLUSTERED));
-    static_cast<void>(record_generic_use_locked(twin_key, use));
+    static_cast<void>(record_generic_use_locked(make_light_shading_twin_key(generic_key), use));
 }
 
 void Shader_variant_cache::queue_generic_pipelines_locked(Shader_variant_generic& generic)
@@ -538,15 +538,15 @@ void Shader_variant_cache::create_generic_pipelines(Shader_variant_generic& gene
         {
             const std::lock_guard<std::mutex> lock{m_mutex};
             generic.creating_pipeline = false;
-            // A destroyed base reset the count meanwhile: the loop starts over.
-            if (!exception.has_value() && (generic.created_use_count == index)) {
+            // A destroyed base reset the count meanwhile: the loop starts over. A failed use is skipped: its draw retries it.
+            if (generic.created_use_count == index) {
                 generic.created_use_count = index + 1;
             }
         }
         end_pipeline_use(use.base);
         if (exception.has_value()) {
-            log_startup->warn("Shader_variant_cache: a generic pipeline failed in the background: {}", exception.value());
-            break;
+            log_startup->warn("Shader_variant_cache: a generic pipeline failed in the background, use skipped: {}", exception.value());
+            continue;
         }
         ++pipeline_count;
     }

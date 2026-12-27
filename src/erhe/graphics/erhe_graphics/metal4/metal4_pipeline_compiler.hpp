@@ -80,9 +80,6 @@ public:
         std::string&     out_error
     ) -> MTL::ComputePipelineState*;
 
-    // True when device creation opened an archive of an earlier run.
-    [[nodiscard]] auto has_loaded_archive() const -> bool;
-
     // Logs the startup summary line once: pipelines created, how many of
     // them the archive held, compile time. Counting archive hits probes the
     // archive before each compile, which only the startup window pays for:

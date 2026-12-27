@@ -272,7 +272,7 @@ void Shader_monitor::update_once_per_frame()
     for (auto* f : m_reload_list) {
         // Taken before the rebuilds read the file: a save during them is detected.
         std::error_code error_code;
-        const auto last_time = std::filesystem::last_write_time(f->path, error_code);
+        const std::filesystem::file_time_type last_time = std::filesystem::last_write_time(f->path, error_code);
         for (auto& entry : f->reload_entries) {
             std::optional<Shader_error_capture> error_capture;
             if (entry.errors == Shader_reload_errors::log) {

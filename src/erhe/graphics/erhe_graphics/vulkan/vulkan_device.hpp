@@ -275,7 +275,6 @@ public:
     // upload command buffer).
     void               wait_idle            ();
     void               clear_render_pipeline_cache();
-    [[nodiscard]] auto has_persistent_pipeline_data() const -> bool;
     // vkDeviceWaitIdle under m_queue_mutex (the call requires every queue of
     // the device to be externally synchronized). For the backend's own
     // drain points (swapchain recreation, the emulated swapchain capture,
@@ -898,7 +897,6 @@ private:
     std::filesystem::path                         m_pipeline_cache_path      {};
     VkPipelineCache                               m_pipeline_cache           {VK_NULL_HANDLE};
     std::size_t                                   m_pipeline_cache_file_size {0}; // the writer's, once it exists
-    bool                                          m_pipeline_cache_loaded    {false}; // written by init only
     std::unique_ptr<Pipeline_cache_writer>        m_pipeline_cache_writer;
     VkDescriptorSetLayout                         m_texture_set_layout       {VK_NULL_HANDLE};
     uint32_t                                      m_texture_heap_size{0};

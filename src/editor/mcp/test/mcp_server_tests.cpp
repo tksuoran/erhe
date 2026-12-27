@@ -12386,7 +12386,7 @@ TEST_F(Mcp_Shader_variants, set_graphics_settings_shader_variant_path_builds_in_
     ASSERT_FALSE(render.is_error) << render.text;
 
     // The shader_variants owner, not background_idle: other owners' statistics take minutes on a cold SPIR-V cache.
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{300};
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{300};
     bool drained = false;
     json variants;
     while (!drained && (std::chrono::steady_clock::now() < deadline)) {

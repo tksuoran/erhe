@@ -370,6 +370,7 @@ Draw_list_scene::Draw_list_scene(const Draw_list_scene_create_info& create_info)
     , m_cull_frame_registry    {*create_info.cull_frame_registry}
     , m_pvs_read_executor      {create_info.pvs_read_executor}
     , m_draw_pipeline_batch    {create_info.pipeline_executor}
+    , m_content_pipelines_callback{create_info.content_pipelines_callback}
 {
     ERHE_VERIFY(create_info.cull_frame_registry  != nullptr);
     ERHE_VERIFY(create_info.mesh_memory          != nullptr);
@@ -2544,7 +2545,7 @@ void Draw_list_scene::on_variants_changed(const std::span<const Shader_variant_c
         if (variant == nullptr) {
             return nullptr;
         }
-        const auto it = std::lower_bound(
+        const std::vector<const Shader_variant_change*>::const_iterator it = std::lower_bound(
             m_variant_changes.begin(),
             m_variant_changes.end(),
             variant,
@@ -4597,7 +4598,7 @@ auto Draw_list_scene::draw_color(const Draw_color_parameters& parameters) -> Dra
             const erhe::graphics::Render_pipeline_variant_arguments arguments = get_color_pipeline_arguments(selection, key, stages->shader_stages);
             erhe::graphics::Render_pipeline* render_pipeline = selection.base_render_pipeline->find_pipeline_for(arguments);
             if (render_pipeline == nullptr) {
-                if (is_failed_pipeline(list_index, *selection.base_render_pipeline, stages->shader_stages)) {
+                if (is_failed_pipeline(list_index, *selection.base_render_pipeline, stages->shader_stages, selection.base_render_pipeline->get_variant_key(arguments))) {
                     continue;
                 }
                 add_color_pipelines(selection, parameters.frame_index, m_draw_pipeline_batch);
@@ -4605,7 +4606,7 @@ auto Draw_list_scene::draw_color(const Draw_color_parameters& parameters) -> Dra
                 render_pipeline = selection.base_render_pipeline->get_pipeline_for(arguments);
             }
             if (render_pipeline == nullptr) {
-                add_failed_pipeline(list_index, *selection.base_render_pipeline, stages->shader_stages);
+                add_failed_pipeline(list_index, *selection.base_render_pipeline, stages->shader_stages, selection.base_render_pipeline->get_variant_key(arguments));
                 log_draw_list->warn("No render pipeline for draw list {}: {}", list_index, key.describe());
                 continue;
             }
@@ -4677,7 +4678,7 @@ auto Draw_list_scene::draw_shadow(const Draw_shadow_parameters& parameters) -> D
         const erhe::graphics::Render_pipeline_variant_arguments arguments = get_shadow_pipeline_arguments(selection, key, stages->shader_stages);
         erhe::graphics::Render_pipeline* render_pipeline = selection.base_render_pipeline->find_pipeline_for(arguments);
         if (render_pipeline == nullptr) {
-            if (is_failed_pipeline(list_index, *selection.base_render_pipeline, stages->shader_stages)) {
+            if (is_failed_pipeline(list_index, *selection.base_render_pipeline, stages->shader_stages, selection.base_render_pipeline->get_variant_key(arguments))) {
                 continue;
             }
             add_shadow_pipelines(selection, parameters.frame_index, m_draw_pipeline_batch);
@@ -4685,7 +4686,7 @@ auto Draw_list_scene::draw_shadow(const Draw_shadow_parameters& parameters) -> D
             render_pipeline = selection.base_render_pipeline->get_pipeline_for(arguments);
         }
         if (render_pipeline == nullptr) {
-            add_failed_pipeline(list_index, *selection.base_render_pipeline, stages->shader_stages);
+            add_failed_pipeline(list_index, *selection.base_render_pipeline, stages->shader_stages, selection.base_render_pipeline->get_variant_key(arguments));
             log_draw_list->warn("No shadow render pipeline for draw list {}: {}", list_index, key.describe());
             continue;
         }
@@ -4826,6 +4827,7 @@ void Draw_list_scene::add_color_pipelines(const Color_pipeline_selection& select
 {
     ERHE_PROFILE_FUNCTION();
     const std::vector<Draw_list>& draw_lists = get_published_draw_lists(frame_index);
+    bool has_pipelines = false;
     for (const erhe::primitive::Blending_class blending : erhe::primitive::blending_class_draw_order) {
         if (!is_blending_class_selected(selection.blending, blending)) {
             continue;
@@ -4834,8 +4836,12 @@ void Draw_list_scene::add_color_pipelines(const Color_pipeline_selection& select
             const Shader_variant_resolution resolution = select_color_list(selection, frame_index, blending, list_index);
             if (resolution.stages != nullptr) {
                 batch.add(*selection.base_render_pipeline, get_color_pipeline_arguments(selection, draw_lists[list_index].key, resolution.stages->shader_stages));
+                has_pipelines = true;
             }
         }
+    }
+    if (has_pipelines && m_content_pipelines_callback) {
+        m_content_pipelines_callback();
     }
 }
 
@@ -4854,16 +4860,18 @@ void Draw_list_scene::add_shadow_pipelines(const Shadow_pipeline_selection& sele
 auto Draw_list_scene::is_failed_pipeline(
     const std::size_t                           list_index,
     const erhe::graphics::Base_render_pipeline& base,
-    const erhe::graphics::Shader_stages&        shader_stages
+    const erhe::graphics::Shader_stages&        shader_stages,
+    const uint64_t                              variant_key
 ) const -> bool
 {
     const std::vector<Draw_list_failed_pipeline>& failed_pipelines = m_resolutions[list_index].failed_pipelines;
     return std::any_of(
         failed_pipelines.begin(), failed_pipelines.end(),
-        [&base, &shader_stages](const Draw_list_failed_pipeline& failed) -> bool {
+        [&base, &shader_stages, variant_key](const Draw_list_failed_pipeline& failed) -> bool {
             return
                 (failed.base == &base) &&
                 (failed.shader_stages == &shader_stages) &&
+                (failed.variant_key == variant_key) &&
                 (failed.reload_serial == shader_stages.get_reload_serial());
         }
     );
@@ -4872,18 +4880,24 @@ auto Draw_list_scene::is_failed_pipeline(
 void Draw_list_scene::add_failed_pipeline(
     const std::size_t                           list_index,
     const erhe::graphics::Base_render_pipeline& base,
-    const erhe::graphics::Shader_stages&        shader_stages
+    const erhe::graphics::Shader_stages&        shader_stages,
+    const uint64_t                              variant_key
 )
 {
     std::vector<Draw_list_failed_pipeline>& failed_pipelines = m_resolutions[list_index].failed_pipelines;
     std::erase_if(
         failed_pipelines,
-        [&base, &shader_stages](const Draw_list_failed_pipeline& failed) -> bool {
-            return (failed.base == &base) && (failed.shader_stages == &shader_stages); // of an earlier reload
+        [&base, &shader_stages, variant_key](const Draw_list_failed_pipeline& failed) -> bool {
+            return (failed.base == &base) && (failed.shader_stages == &shader_stages) && (failed.variant_key == variant_key); // of an earlier reload
         }
     );
     failed_pipelines.push_back(
-        Draw_list_failed_pipeline{.base = &base, .shader_stages = &shader_stages, .reload_serial = shader_stages.get_reload_serial()}
+        Draw_list_failed_pipeline{
+            .base          = &base,
+            .shader_stages = &shader_stages,
+            .variant_key   = variant_key,
+            .reload_serial = shader_stages.get_reload_serial()
+        }
     );
 }
 

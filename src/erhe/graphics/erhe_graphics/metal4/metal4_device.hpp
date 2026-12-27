@@ -133,7 +133,6 @@ public:
 
     void               wait_idle            ();
     void               clear_render_pipeline_cache();
-    [[nodiscard]] auto has_persistent_pipeline_data() const -> bool;
     [[nodiscard]] auto recreate_surface_for_new_window() -> bool;
     [[nodiscard]] auto is_in_swapchain_frame() const -> bool;
 

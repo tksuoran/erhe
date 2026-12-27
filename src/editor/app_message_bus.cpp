@@ -14,6 +14,7 @@ void App_message_bus::update()
     hover_tree_node.update();
     graphics_settings.update();
     load_scene_file.update();
+    library_prewarm_collect.update();
     create_scene.update();
     add_default_scene.update();
     close_scene.update();

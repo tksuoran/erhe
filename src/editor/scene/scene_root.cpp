@@ -263,7 +263,8 @@ Scene_root::Scene_root(
                 .gpu_cull_classifier        = draw_list_dependencies->gpu_cull_classifier,
                 .cull_frame_registry        = draw_list_dependencies->cull_frame_registry,
                 .pvs_read_executor          = draw_list_dependencies->pvs_read_executor,
-                .pipeline_executor          = draw_list_dependencies->pipeline_executor
+                .pipeline_executor          = draw_list_dependencies->pipeline_executor,
+                .content_pipelines_callback = draw_list_dependencies->content_pipelines_callback
             }
         );
         // The staleness rule of the PVS database (doc/plans/pvs.md D4): the

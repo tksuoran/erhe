@@ -59,6 +59,8 @@ public:
     erhe::scene_renderer::Pvs_page_read_executor pvs_read_executor {};
     // Returns the executor a draw's missing render pipelines are created on together.
     std::function<tf::Executor*()>               pipeline_executor {};
+    // Render thread: the scene's draw lists added or found color pipelines (Library_prewarm).
+    std::function<void()>                        content_pipelines_callback{};
 
     [[nodiscard]] auto is_valid() const -> bool
     {

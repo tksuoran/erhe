@@ -5,6 +5,7 @@
 #include "rendergraph/shadow_render_node.hpp"
 #include "config/generated/editor_settings_config.hpp"
 #include "renderers/material_set_factory.hpp"
+#include "renderers/prewarm.hpp"
 
 #include "erhe_scene_renderer/program_interface.hpp"
 
@@ -31,6 +32,11 @@ auto make_draw_list_scene_dependencies(App_context& context) -> Draw_list_scene_
     // OpenGL creates its pipelines on the thread with the current context.
     dependencies.pipeline_executor    = [&context]() { return context.foreground_executor; };
 #endif
+    dependencies.content_pipelines_callback = [&context]() {
+        if (context.library_prewarm != nullptr) {
+            context.library_prewarm->on_scene_content_pipelines();
+        }
+    };
     dependencies.exclude_unlit_from_shadows =
         (context.editor_settings != nullptr) && context.editor_settings->exclude_unlit_primitives;
     dependencies.shadow_tint =

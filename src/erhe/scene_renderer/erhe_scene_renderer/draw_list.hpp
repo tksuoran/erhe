@@ -347,12 +347,13 @@ public:
     Shader_variant_resolution                       resolution     {}; // acquired; released where the resolution is dropped
 };
 
-// A pipeline a draw of a list could not create; tried again after a reload of its stages.
+// A pipeline variant a draw of a list could not create; tried again after a reload of its stages.
 class Draw_list_failed_pipeline
 {
 public:
     const erhe::graphics::Base_render_pipeline* base         {nullptr};
     const erhe::graphics::Shader_stages*        shader_stages{nullptr};
+    uint64_t                                    variant_key  {0}; // Base_render_pipeline::get_variant_key()
     uint64_t                                    reload_serial{0};
 };
 

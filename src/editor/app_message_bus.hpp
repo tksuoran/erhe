@@ -40,6 +40,7 @@ public:
     erhe::message_bus::Message_bus<Terrain_regions_changed_message, sync> terrain_regions_changed;
     erhe::message_bus::Message_bus<Scene_created_message,         sync>  scene_created;
     erhe::message_bus::Message_bus<Scene_content_ready_message,   sync>  scene_content_ready;
+    erhe::message_bus::Message_bus<Library_prewarm_collect_message, queue> library_prewarm_collect;
     erhe::message_bus::Message_bus<Load_scene_file_message,       queue> load_scene_file;
     erhe::message_bus::Message_bus<Scene_saved_message,           sync>  scene_saved;
     erhe::message_bus::Message_bus<Asset_load_failed_message,     sync>  asset_load_failed;

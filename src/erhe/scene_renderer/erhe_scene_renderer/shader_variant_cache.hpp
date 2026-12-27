@@ -444,6 +444,10 @@ private:
     auto record_generic_use_locked(const Shader_key& generic_key, const Shader_variant_pipeline_use& use) -> bool;
     // Records the use on the other light shading twin of a lit generic key.
     void record_twin_use_locked(const Shader_key& generic_key, const Shader_variant_pipeline_use& use);
+    // Whether uses holds a use of the same hash.
+    [[nodiscard]] static auto is_use_known(const std::vector<Shader_variant_pipeline_use>& uses, const Shader_variant_pipeline_use& use) -> bool;
+    // The generic key with the other LIGHT_SHADING_CLUSTERED value.
+    [[nodiscard]] static auto make_light_shading_twin_key(const Shader_key& generic_key) -> Shader_key;
     void queue_generic_pipelines_locked(Shader_variant_generic& generic);
     // At the first frame boundary after the walked scene drew: drops its undrawn generics, adds the lit ones' twins.
     void start_scene_walk_generics_locked();

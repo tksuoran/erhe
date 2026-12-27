@@ -1089,11 +1089,6 @@ auto Device_impl::create_dummy_texture(Command_buffer& init_command_buffer, cons
     return texture;
 }
 
-auto Device_impl::has_persistent_pipeline_data() const -> bool
-{
-    return false; // the driver's shader cache is not observable
-}
-
 auto Device_impl::get_shader_monitor() -> Shader_monitor&
 {
     return m_shader_monitor;

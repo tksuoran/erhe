@@ -4675,9 +4675,15 @@ public:
         m_library_prewarm.start(m_app_context, m_background_executor.get());
 #endif
         // Subscribed after the init walk, which covers the scenes made before it.
+        m_library_prewarm_collect_subscription = m_app_message_bus->library_prewarm_collect.subscribe(
+            [this](Library_prewarm_collect_message&) {
+                m_library_prewarm.collect_added_scenes(m_app_context);
+            }
+        );
         m_scene_content_ready_subscription = m_app_message_bus->scene_content_ready.subscribe(
             [this](Scene_content_ready_message& message) {
                 prewarm_scene(m_app_context, message.scene_root);
+                m_library_prewarm.add_scene(message.scene_root);
             }
         );
         if (init_status_display_ptr) {
@@ -4907,12 +4913,12 @@ public:
             m_shader_session_programs->stop();
         }
 #endif
+        // The library keys no worker has begun would otherwise all build before wait_for_all() returns.
+        m_library_prewarm.stop();
         // The builds read Mesh_memory and Program_interface and run on the background executor.
         if (m_shader_variant_service) {
             m_shader_variant_service->stop_builds();
         }
-        // The library keys no worker has begun would otherwise all build before wait_for_all() returns.
-        m_library_prewarm.stop();
         // Renderer programs no use has waited for yet would otherwise all build before wait_for_all() returns.
         if (m_ray_trace_renderer) {
             m_ray_trace_renderer->get_program_builds().stop();
@@ -6367,7 +6373,6 @@ public:
 
     bool m_close_requested{false};
     double m_prewarm_ms{0.0}; // wall time of prewarm_all() at init
-    Library_prewarm m_library_prewarm;
     // Main thread: run() queued input events that the next prepare phase
     // dispatches (see frame_prepare_phase()).
     bool m_input_events_pending{false};
@@ -6438,6 +6443,7 @@ public:
     std::unique_ptr<tf::Executor>           m_background_executor;
     std::unique_ptr<erhe::task::Executors>  m_executors;
     std::unique_ptr<Executor_status>        m_executor_status; // outlives the owners of background work, declared after it
+    Library_prewarm                         m_library_prewarm; // a background work owner; stopped in shutdown
     std::unique_ptr<Background_apply_meter> m_background_apply_meter; // outlives the owners that apply inside its scopes
     Item_async_task_guard               m_item_task_guard; // destroyed before the executors
     Scene_commit_queue                  m_scene_commit_queue; // cleared in shutdown after both executors' wait_for_all()
@@ -6463,6 +6469,7 @@ public:
     // is created or loaded. m_tools_attached_to_scene makes that happen exactly once.
     erhe::message_bus::Subscription<Scene_created_message> m_scene_created_subscription;
     erhe::message_bus::Subscription<Scene_content_ready_message> m_scene_content_ready_subscription;
+    erhe::message_bus::Subscription<Library_prewarm_collect_message> m_library_prewarm_collect_subscription;
     erhe::message_bus::Subscription<Close_scene_message>   m_close_scene_subscription;
     erhe::message_bus::Subscription<Sdf_raymarch_draw_failed_message> m_sdf_raymarch_draw_failed_subscription;
     erhe::message_bus::Subscription<Items_removed_message>   m_items_removed_subscription;

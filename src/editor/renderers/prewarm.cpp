@@ -3,7 +3,10 @@
 #include "app_context.hpp"
 #include "app_rendering.hpp"
 #include "app_scenes.hpp"
+#include "app_message_bus.hpp"
 #include "app_settings.hpp"
+#include "background_work.hpp"
+#include "executor_status.hpp"
 #include "content_library/content_library.hpp"
 #include "editor_log.hpp"
 #include "preview/brush_preview.hpp"
@@ -96,23 +99,6 @@ public:
     double      total_ms                {0.0};
 };
 
-// The library keys build in the background after the first scene view's pipelines ("Library walk").
-[[nodiscard]] auto builds_library_in_background(const App_context& context) -> bool
-{
-    return context.shader_variant_cache != nullptr;
-}
-
-// Whether a walk of scope takes the content library materials and the previews.
-[[nodiscard]] auto walks_library(const App_context& context, const Walk_scope walk_scope) -> bool
-{
-    switch (walk_scope) {
-        case Walk_scope::init:    return !builds_library_in_background(context);
-        case Walk_scope::scene:   return false;
-        case Walk_scope::library: return true;
-        default:                  return false;
-    }
-}
-
 [[nodiscard]] auto make_walk_settings(App_context& context) -> Walk_settings
 {
     Walk_settings settings{};
@@ -183,7 +169,7 @@ void walk_scene_root(
 
     std::span<const std::shared_ptr<erhe::primitive::Material>> extra_materials{};
     const std::shared_ptr<Content_library> content_library = scene_root.get_content_library();
-    if (content_library && walks_library(context, walk_scope)) {
+    if (content_library && (walk_scope == Walk_scope::library)) {
         extra_materials = content_library->get_all<erhe::primitive::Material>();
     }
 
@@ -324,10 +310,6 @@ void walk_previews(App_context& context)
             walk_scene_root(context, settings, walk_pass, walk_scope, *scene_root, stats);
         }
         stats.forward_ms += ms_since(t_forward_start);
-
-        if ((walk_scope == Walk_scope::init) && walks_library(context, walk_scope)) {
-            walk_previews(context);
-        }
     };
 
     // Pass 1: collect the distinct keys the walk would build.
@@ -440,16 +422,15 @@ Library_prewarm::~Library_prewarm() noexcept
     stop();
 }
 
-void Library_prewarm::start(App_context& context, tf::Executor* const executor)
+auto Library_prewarm::collect(
+    App_context&                                       context,
+    const std::span<const std::shared_ptr<Scene_root>> scene_roots,
+    const Previews                                     previews
+) -> std::vector<erhe::scene_renderer::Shader_variant_request>
 {
     ERHE_PROFILE_FUNCTION();
 
     erhe::scene_renderer::Shader_variant_cache* const shader_variant_cache = context.shader_variant_cache;
-    if (!has_walk_parts(context) || !builds_library_in_background(context)) {
-        return;
-    }
-
-    // The collect pass alone, on the main thread before the main loop.
     const Walk_settings settings = make_walk_settings(context);
     const clock_type::time_point t_collect_start = clock_type::now();
     Walk_stats stats{};
@@ -458,63 +439,147 @@ void Library_prewarm::start(App_context& context, tf::Executor* const executor)
             ? erhe::scene_renderer::Shader_variant_collect_mode::specialized_keys
             : erhe::scene_renderer::Shader_variant_collect_mode::generic_keys
     );
-    for (const std::shared_ptr<Scene_root>& scene_root : context.app_scenes->get_scene_roots()) {
+    for (const std::shared_ptr<Scene_root>& scene_root : scene_roots) {
         if (scene_root) {
             walk_scene_root(context, settings, Walk_pass::collect, Walk_scope::library, *scene_root, stats);
         }
     }
-    walk_previews(context);
-    m_requests = shader_variant_cache->end_collect();
-    const double collect_ms = ms_since(t_collect_start);
+    if (previews == Previews::include) {
+        walk_previews(context);
+    }
+    std::vector<erhe::scene_renderer::Shader_variant_request> requests = shader_variant_cache->end_collect();
+    log_startup->info(
+        "prewarm library ({}): collected {} key(s) of {} scene(s) in {:.1f} ms",
+        path_name(context),
+        requests.size(),
+        scene_roots.size(),
+        ms_since(t_collect_start)
+    );
+    return requests;
+}
 
-    for (std::size_t index = 0, end = m_requests.size(); index < end; ++index) {
-        m_builds.add(
-            [this, shader_variant_cache, index]() {
-                shader_variant_cache->build_request(m_requests[index]);
+void Library_prewarm::start(App_context& context, tf::Executor* const executor)
+{
+    if (!has_walk_parts(context) || (context.shader_variant_cache == nullptr)) {
+        return;
+    }
+    // The collect pass alone, on the main thread before the main loop.
+    const std::vector<std::shared_ptr<Scene_root>>& scene_roots = context.app_scenes->get_scene_roots();
+    std::vector<erhe::scene_renderer::Shader_variant_request> requests = collect(context, scene_roots, Previews::include);
+    const bool background = shader_builds_run_in_parallel() && (executor != nullptr);
+    if (!background) {
+        for (const erhe::scene_renderer::Shader_variant_request& request : requests) {
+            context.shader_variant_cache->build_request(request);
+        }
+        return;
+    }
+    if (context.executor_status != nullptr) {
+        m_background_work = std::make_unique<Background_work_owner>(
+            *context.executor_status,
+            "library_prewarm",
+            [this]() -> Background_work_counts {
+                const std::lock_guard<std::mutex> lock{m_mutex};
+                return Background_work_counts{.running = m_running_builds};
             }
         );
     }
-    const bool background = shader_builds_run_in_parallel() && (executor != nullptr);
-    if (background) {
-        const std::lock_guard<std::mutex> lock{m_mutex};
-        m_executor = executor;
-        m_waiting  = true; // before the main loop starts the render thread's frames
-    } else {
-        m_builds.join();
-    }
-    log_startup->info(
-        "prewarm library ({}): collected {} key(s) in {:.1f} ms; {}",
-        path_name(context),
-        m_requests.size(),
-        collect_ms,
-        background ? "building them in the background after the first scene view's pipelines" : "built them"
-    );
+    m_shader_variant_cache = context.shader_variant_cache;
+    m_app_message_bus      = context.app_message_bus;
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    m_executor = executor;
+    m_pending  = std::move(requests);
 }
 
-void Library_prewarm::on_scene_view_pipelines_requested()
+void Library_prewarm::add_scene(const std::shared_ptr<Scene_root>& scene_root)
 {
-    m_scene_view_requested = m_waiting;
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if ((m_executor != nullptr) && scene_root) {
+        m_added_scenes.push_back(scene_root);
+    }
+}
+
+void Library_prewarm::collect_added_scenes(App_context& context)
+{
+    std::vector<std::shared_ptr<Scene_root>> scene_roots;
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        m_collect_queued = false;
+        for (const std::weak_ptr<Scene_root>& scene_root : m_added_scenes) {
+            std::shared_ptr<Scene_root> locked = scene_root.lock();
+            if (locked) {
+                scene_roots.push_back(std::move(locked));
+            }
+        }
+        m_added_scenes.clear();
+    }
+    if (scene_roots.empty() || !has_walk_parts(context)) {
+        return;
+    }
+    std::vector<erhe::scene_renderer::Shader_variant_request> requests = collect(context, scene_roots, Previews::skip);
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    m_pending.insert(m_pending.end(), requests.begin(), requests.end());
+    start_pending_locked(); // the scenes drew already
+}
+
+void Library_prewarm::on_scene_content_pipelines()
+{
+    m_content_pipelines = true;
 }
 
 void Library_prewarm::after_frame_pipelines()
 {
-    if (!m_scene_view_requested) {
+    if (!m_content_pipelines) {
         return;
     }
-    m_scene_view_requested = false;
-    m_waiting              = false;
+    m_content_pipelines = false;
     const std::lock_guard<std::mutex> lock{m_mutex};
-    if (m_executor != nullptr) {
-        m_builds.start(*m_executor, "Library shader variants");
-        m_executor = nullptr;
+    start_pending_locked();
+    if (!m_added_scenes.empty() && !m_collect_queued && (m_app_message_bus != nullptr)) {
+        m_collect_queued = true;
+        m_app_message_bus->library_prewarm_collect.queue_message(Library_prewarm_collect_message{});
     }
+}
+
+void Library_prewarm::start_pending_locked()
+{
+    if (m_pending.empty() || (m_executor == nullptr) || (m_shader_variant_cache == nullptr)) {
+        return;
+    }
+    if (m_running_builds == 0) {
+        m_batches.clear(); // every earlier batch returned
+    }
+    std::unique_ptr<erhe::task::Parallel_batch> batch = std::make_unique<erhe::task::Parallel_batch>();
+    erhe::scene_renderer::Shader_variant_cache* const shader_variant_cache = m_shader_variant_cache;
+    for (const erhe::scene_renderer::Shader_variant_request& request : m_pending) {
+        batch->add(
+            [this, shader_variant_cache, request]() {
+                shader_variant_cache->build_request(request);
+                const std::lock_guard<std::mutex> build_lock{m_mutex};
+                --m_running_builds;
+            }
+        );
+    }
+    m_running_builds += m_pending.size();
+    m_pending.clear();
+    batch->start(*m_executor, "Library shader variants");
+    m_batches.push_back(std::move(batch));
 }
 
 void Library_prewarm::stop()
 {
-    const std::lock_guard<std::mutex> lock{m_mutex};
-    m_executor = nullptr;
-    m_builds.stop();
+    std::vector<std::unique_ptr<erhe::task::Parallel_batch>> batches;
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        m_executor = nullptr;
+        m_pending.clear();
+        m_added_scenes.clear();
+        batches.swap(m_batches);
+    }
+    // Outside the lock: a running build takes it when it returns, Executor_status takes it inside its own.
+    for (const std::unique_ptr<erhe::task::Parallel_batch>& batch : batches) {
+        batch->stop();
+    }
+    m_background_work.reset();
 }
 
 void prewarm_scene(App_context& context, const std::shared_ptr<Scene_root>& scene_root)

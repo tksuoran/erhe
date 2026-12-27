@@ -113,6 +113,14 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
     current documents brought up to date and this plan reduced to what
     remains. Model: opus.
 
+## Cache storage (user direction of 2026-12-27)
+
+Shader and pipeline caches are not coupled with scenes: they live in
+their own storage (`spirv_cache/`, `pipeline_cache/`). Editor and
+prepared assets may also carry compiled shaders and pipeline data if
+that helps, but the separate storage stays. The per-scene early build
+of a scene's library materials decides only which keys build early.
+
 ## Harness
 
 - Orchestrator: the interactive session (Opus, medium effort). It reads

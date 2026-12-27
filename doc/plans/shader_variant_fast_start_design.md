@@ -449,8 +449,7 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
 - D16.1 `prewarm_all()` becomes the need walk under the generic paths: it
   walks what it walks today and calls `request()` in place of `get()`,
   in two passes. The collect pass gathers the distinct generic keys
-  (`Shader_variant_collect_mode::generic_keys`, D16.6; and, under D16.5,
-  the cached specialized keys) into a list; the build pass
+  (`Shader_variant_collect_mode::generic_keys`, D16.6) into a list; the build pass
   builds them with `erhe::task::for_each_index()` on the foreground
   executor; then the requests run and find every generic shader built.
   Under `specialized_only` it is today's prewarm.
@@ -473,16 +472,7 @@ Ruling: D0.1 - D0.9 are accepted as written (user, 2026-12-26).
   inputs change: a graphics preset edit that enters
   `Color_pass_environment`, and a closed scene (`Editor::on_close_scene()`).
   Keys needed after that are queued by their draws (R10).
-- D16.5 Warm start (R13). `Shader_variant_cache::is_cached(key,
-  vertex_format)` is true when `Spirv_cache` holds both stages of the
-  specialized variant and the device loaded a persistent pipeline cache
-  at init (`Device::has_persistent_pipeline_data()`). Under the strategy
-  `cached_first` the build pass builds the cached keys' specialized
-  variants and publishes them before the first frame; a key that is not
-  cached starts on its generic shader. Under `generic_first` every key
-  starts on its generic shader. The strategy is the developer setting
-  `shader_variants.warm_start`, whose default per backend M2 sets
-  (D21.4).
+- D16.5 Warm start (R13): dropped; every key starts on its generic shader.
 
 - D16.6 Collect modes (`Shader_variant_collect_mode`, given to
   `begin_collect()`), on `generic_then_specialized`: `generic_keys`
@@ -613,11 +603,7 @@ owners of pending background work, before it waits for the executors.
   | start time does not fall and no key edit of R10 changes the axis | the group is left unconverted |
   | one generic shader's own build exceeds the specialized builds it replaces | the axis that splits it best becomes `compile_time` |
 
-- D21.4 M2. Warm start time of `generic_first` and `cached_first` per
-  backend, both scenes, and the time `is_cached()` takes over the walk's
-  keys. The faster strategy becomes the backend's default of
-  `shader_variants.warm_start`; within 5 % of each other the default is
-  `generic_first`, which builds less before the first frame.
+- D21.4 M2: dropped with D16.5.
 - D21.5 M3. A sweep of `shader_variant_build_count` (1 to the background
   width) and `shader_variant_switch_limit` (1, 2, 4, 8, 16, 64) on the
   cold start and the `--edit` cases of both scenes, with the pace rule

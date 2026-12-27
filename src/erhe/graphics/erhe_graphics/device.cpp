@@ -386,10 +386,6 @@ void Device::notify_base_render_pipeline_destroyed(Base_render_pipeline& base)
     }
     end_render_pipeline_notification();
 }
-auto Device::has_persistent_pipeline_data() const -> bool
-{
-    return m_impl->has_persistent_pipeline_data();
-}
 void Device::warmup_render_pipeline(const Render_pipeline_create_info& create_info)
 {
     // Construct + immediately destruct. The driver-level pipeline cache

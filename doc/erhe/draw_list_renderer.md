@@ -1708,6 +1708,12 @@ made at its position in the scene's frame before, or the published lists
 resolutions (any store, release or switch moves `m_resolution_serial`)
 changed since the last walk. The occlusion and fullscreen requests are one
 lookup per pass. `get_pipeline_request_walk_count()` counts the walks.
+`Post_processing_node` requests only in a frame whose pyramid, lowpass
+count or stage reloads differ from its last walk
+(`Post_processing::get_pipeline_request_key()`), and not in the collect pass.
+`Draw_list_scene_create_info::content_pipelines_callback` is called when a
+walk or a draw's `add_color_pipelines()` adds or finds a list's pipeline (the
+editor's `Library_prewarm`, `doc/editor/prewarm.md` "Library walk").
 
 A draw that still misses a pipeline (a pass no requester handed over: the
 headset, the previews, the overlay passes after post-processing, the wide
@@ -1716,7 +1722,8 @@ reloaded in place) creates the pipelines it misses together:
 `add_color_pipelines()` / `add_shadow_pipelines()` walk every list the
 draw selects into the scene's own batch, which logs
 `'<base pipeline>': <n> render pipeline(s) of a draw created together in
-<ms> ms`. The pipelines of renderers that draw no scene (post processing,
+<ms> ms`. A variant whose creation failed (`Draw_list_failed_pipeline`, by
+base, stages and variant key) is not tried again until its stages reload. The pipelines of renderers that draw no scene (post processing,
 the overlay copy, ImGui, text) are created by their renderers at their
 first draw, one at a time.
 
