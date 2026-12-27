@@ -598,6 +598,9 @@ def pictures_of_the_screen(new_editor):
     e.check(len(titles) == 4, f"there are {len(titles)} viewports")
     e.leave()
     e.picture("four-view", e.take(e.place(*titles)))
+    for camera in ("Top", "Front", "Right"): # below the rows that the window shows
+        e.row(camera)
+        e.look()
     own, *others = [v for v in e.call("get_viewports")["viewports"] if v["kind"] == "window"]
     e.check(all(own["x"] >= v["x"] and own["y"] >= v["y"] for v in others), "the view from before is not at the bottom right")
     for viewport in others:
@@ -1038,7 +1041,8 @@ def build(arguments, work):
     text    = SOURCE.read_text(encoding="utf-8")
     seen    = take_pictures(executable, work)
     keys    = {command: names for command, names in seen.keys.items() if names}
-    write_manual(text, SOURCE, arguments.output, version, seen.pictures, {}, seen.names, keys, work, MODIFIERS, set(keys) - LISTED_COMMANDS, MAX_PAGE_SIZE)
+    write_manual(text, SOURCE, arguments.output, version, seen.pictures, {}, seen.names, keys, work, MODIFIERS, set(keys) - LISTED_COMMANDS, MAX_PAGE_SIZE,
+                 wiki=arguments.wiki and ("Editor-Manual", arguments.wiki))
 
 
 def main():
@@ -1046,6 +1050,7 @@ def main():
     parser.add_argument("--editor", type=Path, default=Path(editor_build.default_editor()), help="the program (default: ERHE_EDITOR, or that of a build tree)")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="the HTML file (default: build/editor_manual/manual.html)")
     parser.add_argument("--work", type=Path, help="directory for the runs, which stays with their logs (default: a temporary one that is removed)")
+    parser.add_argument("--wiki", type=Path, metavar="CLONE", help="also write the manual as a page of the GitHub wiki into this clone of it")
     arguments = parser.parse_args()
     try:
         if arguments.work:

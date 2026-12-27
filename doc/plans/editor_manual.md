@@ -221,9 +221,9 @@ Each step ends with its own checks only; the whole suites run in step 8.
 4. Done: [../editor_manual.md](../editor_manual.md) and `scripts/editor_manual.py` (4 MiB, 21 pictures, about 2 minutes),
    reviewed by a first-time reader. The user reads it. USD is tried on Windows: a `.usda` file opens and is
    saved back as USD. Not tried: the start messages of Windows and macOS, the Fetch buttons.
-   Waiting for two editor changes that are not on this branch yet: Close asks when a scene has unsaved changes ("Several scenes"),
-   and Add Default Scene adds its lights also beside the start light ("Ready-made solids", and three undo steps in "Changing,
-   copying, deleting"). The text and the script follow when they are.
+   The text and the pictures are those of the editor that asks about unsaved changes at Close and Exit, and whose Add Default
+   Scene adds its lights beside the start light. `--wiki` writes both manuals as pages of the GitHub wiki
+   ([../hextiles.md](../hextiles.md) "The manual"); they are pushed there when the manual is released, with links from `Home.md`.
 5. Done: the three `README.txt` (E4). Step 6 installs them (`DESTINATION "."` beside the licence) and adds them to
    `PACKAGE_SOURCES` of `scripts/package.py`.
 6. Done: the packages hold `README.txt` and the manuals (E15, E16): `--manual <program>=<file>` and `--no-manual <program>` of

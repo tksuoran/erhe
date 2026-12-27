@@ -1453,7 +1453,7 @@ Help > Manual gives the file to the browser of the system (`Manual`, `manual.hpp
 item is disabled and its tooltip says why. A run without a user (headless, `ERHE_AI_DRIVER`, `ERHE_AUTOMATED_TEST`) counts
 the request, logs the URL and starts no browser; `manual` of `get_server_info` reports both.
 
-`python3 scripts/editor_manual.py [--editor <program>] [--output <file>] [--work <directory>]` makes the page in about two
+`python3 scripts/editor_manual.py [--editor <program>] [--output <file>] [--work <directory>] [--wiki <clone>]` makes the page in about two
 minutes. It needs pandoc and Pillow, and an editor of the same commit. What the source may hold is that of
 `doc/hextiles.md` "The manual"; `scripts/manual_common.py` checks and converts both texts. The script plays the first
 session and the other steps of the text over MCP in headless editors, two at a time (1.2 - 1.5 GB of GPU memory each),

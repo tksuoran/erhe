@@ -635,7 +635,8 @@ def build(arguments, work):
     text         = SOURCE.read_text(encoding="utf-8")
     seen         = take_pictures(executable, work)
     keys         = {command: [get_key_name(key) for key in command_keys] for command, command_keys in seen.keys.items()}
-    write_manual(text, SOURCE, arguments.output, version_line, seen.pictures, TABLES, seen.names, keys, work, MODIFIERS, UNLISTED_COMMANDS)
+    write_manual(text, SOURCE, arguments.output, version_line, seen.pictures, TABLES, seen.names, keys, work, MODIFIERS, UNLISTED_COMMANDS,
+                 wiki=arguments.wiki and ("Hextiles-Manual", arguments.wiki))
 
 
 def main():
@@ -643,6 +644,7 @@ def main():
     parser.add_argument("--hextiles", type=Path, default=Path(hextiles_verify.default_hextiles()), help="the program (default: ERHE_HEXTILES, or that of a build tree)")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="the HTML file (default: build/hextiles_manual/manual.html)")
     parser.add_argument("--work", type=Path, help="directory for the runs, which stays with their logs (default: a temporary one that is removed)")
+    parser.add_argument("--wiki", type=Path, metavar="CLONE", help="also write the manual as a page of the GitHub wiki into this clone of it")
     arguments = parser.parse_args()
     try:
         if arguments.work:
