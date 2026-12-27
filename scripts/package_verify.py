@@ -722,7 +722,7 @@ def check_hextiles_group(package, group):
 
 
 def check_hextiles_lazy_files(package):
-    report = Report("hextiles: sound and tile sets")
+    report = Report("hextiles: sound, tile sets and touch")
     directory = os.path.join(package.resources, "res", "hextiles", "tilesets")
     tile_sets = sorted(os.listdir(directory)) if os.path.isdir(directory) else []
     report.check(len(tile_sets) > 0, f"the package has tile sets: {', '.join(tile_sets)}")
@@ -827,7 +827,7 @@ def scenario_bfxr_absent_synths(executable, user, synths):
 
 
 def scenario_hextiles_lazy_files(executable, user, tile_sets):
-    """What the program reads at its first use: the sounds, the unit icons, the tile sets and the map of the editor."""
+    """What the program reads at its first use: the sounds, the unit icons, the tile sets, the map of the editor and the fonts of the touch interface."""
     check = hextiles_verify.check
     click = hextiles_verify.click
     hextiles_verify.PACKAGED = True
@@ -857,6 +857,13 @@ def scenario_hextiles_lazy_files(executable, user, tile_sets):
         check(editor.quit() == 0, "the map editor opens")
     finally:
         editor.stop()
+    touch = hextiles_verify.Player("touch", executable, user, "touch", arguments=("--touch", "--tablet", "1280x800@1.5", "--sound", "silent"))
+    try:
+        view = touch.play(hextiles_verify.tap("Settings", window="Menu"), {"wait": {"updates": 3}})
+        check(view["touch"]["page"] == "Settings", f"the touch interface starts and a tap opens a page: {view['touch']['page']}")
+        check(touch.quit() == 0, "the touch interface ends without a failed step")
+    finally:
+        touch.stop()
 
 
 class Editor_client:

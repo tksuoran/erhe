@@ -13,6 +13,4 @@ editor res/shaders/pnanovdb/PNanoVDB.h part of the raymarch program of an SDF fi
 
 
 hextiles res/fonts/MaterialDesignIcons-LICENSE.txt the licence of the icon font, which goes with it
-hextiles res/fonts/SourceSansPro-Semibold.otf the strong font of the touch interface, which no package check starts
-hextiles res/fonts/materialdesignicons-webfont.ttf the icons of the touch interface, the same
 hextiles doc/manual.html the Manual item gives it to the browser of the system, which no automated run starts
