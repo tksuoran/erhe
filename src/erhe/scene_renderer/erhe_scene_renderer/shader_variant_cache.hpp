@@ -284,6 +284,9 @@ public:
     // Main thread, after the frame's pipelines: builds the background generics and their pipelines on the build
     // executor (doc/erhe/shader_variants.md "Edit frames").
     void start_background_generics();
+    // Main thread, after a scene walk's builds: its keys' generic shaders become background generics that start
+    // once the scene has drawn (doc/erhe/shader_variants.md "Drain follow-up").
+    void queue_scene_walk_generics(std::span<const Shader_variant_request> requests);
 
     // Any thread: ends the currency of the need walk's tags (doc/erhe/shader_variants.md "Build queue").
     void reset_walk_needs();
@@ -419,6 +422,8 @@ private:
     // (doc/erhe/shader_variants.md "Drain follow-up").
     void queue_drawn_generics_locked();
     void start_background_task_locked();
+    // At the first frame boundary after the walked scene drew: drops its undrawn generics, adds the lit ones' twins.
+    void start_scene_walk_generics_locked();
     // Takes the next generic of the pipeline work; null: none, or the builds stop.
     [[nodiscard]] auto take_generic_pipelines_locked() -> Shader_variant_generic*;
     void create_generic_pipelines(Shader_variant_generic& generic);
@@ -441,6 +446,8 @@ private:
     bool                                                                                     m_background_generics_running{false};
     std::vector<Shader_variant_generic*>                                                     m_generic_pipeline_work; // drawn generics missing pipelines
     Shader_variant_generic*                                                                  m_generic_pipelines_in_build{nullptr};
+    std::vector<Shader_key>                                                                  m_scene_walk_generics; // background generics waiting for the scene's draws
+    std::optional<uint64_t>                                                                  m_scene_walk_frame; // m_frame_index of the walk
 
     Shader_variant_queue                                m_queue;
     std::vector<Shader_variant*>                        m_built;

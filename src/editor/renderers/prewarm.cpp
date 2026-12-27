@@ -369,6 +369,10 @@ void walk_previews(App_context& context)
         }
     }
     stats.build_ms = ms_since(t_build_start);
+    if ((walk_scope == Walk_scope::scene) && !requests.empty()) {
+        // Before the scene's first frame, whose pipelines the background generics record.
+        shader_variant_cache->queue_scene_walk_generics(requests);
+    }
 
     // Pass 3: the walk again on the built keys. With nothing collected the collect pass resolved every key already.
     if ((walk_scope == Walk_scope::init) && (!requests.empty() || (shader_variant_cache == nullptr))) {

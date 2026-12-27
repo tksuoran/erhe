@@ -844,7 +844,8 @@ void Shader_variant_cache::frame_boundary(const uint64_t frame_index)
             m_stale.empty() &&
             !publish_pending &&
             (m_state_counts[static_cast<std::size_t>(Shader_variant_state::queued)] == 0) &&
-            !m_drain_active;
+            !m_drain_active &&
+            !m_scene_walk_frame.has_value();
         if (!idle) {
             if (m_pending_path.has_value()) {
                 const Shader_variant_path path = m_pending_path.value();
@@ -856,6 +857,10 @@ void Shader_variant_cache::frame_boundary(const uint64_t frame_index)
             publish_built_locked();
             start_builds_locked(frame_index);
             check_drain_locked();
+            // The frame after the walk's has drawn the scene and recorded its pipelines.
+            if (m_scene_walk_frame.has_value() && (frame_index >= (m_scene_walk_frame.value() + 2))) {
+                start_scene_walk_generics_locked();
+            }
         }
     }
     // Before the next render phase, so the pipelines of the generic shaders are recorded.

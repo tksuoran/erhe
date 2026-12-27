@@ -1252,9 +1252,17 @@ generic that shades lights queues its twin with `LIGHT_SHADING_CLUSTERED`
 flipped as a background generic carrying the same pipeline states. An edit
 that changes only the material's run-time axes (unlit) or crosses the
 automatic clustered threshold then draws on a stand-in with its pipeline.
-A shader reload or a destroyed base resets `created_use_count`. Builds by
-a scene's prewarm walk do not pass the queue, end no drain and so get no
-follow-up.
+A shader reload or a destroyed base resets `created_use_count`.
+
+A scene's prewarm walk builds its keys without the queue and ends no
+drain, and its keys have no generic shader. After its builds the walk
+hands its requests to `queue_scene_walk_generics()`: the generic keys not
+built become background generics, not started, which record the pipeline
+states of the scene's first frame. The first `frame_boundary()` past the
+walk's frame + 1 (that frame's render has joined) drops those no draw
+recorded, adds the `LIGHT_SHADING_CLUSTERED` twins of the lit ones and
+starts the background task; an edit of the scene then draws on a stand-in
+with its pipeline.
 
 ### Build failures
 

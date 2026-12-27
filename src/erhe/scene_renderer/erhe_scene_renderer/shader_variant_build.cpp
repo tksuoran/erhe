@@ -361,6 +361,69 @@ void Shader_variant_cache::queue_drawn_generics_locked()
     start_background_task_locked();
 }
 
+void Shader_variant_cache::queue_scene_walk_generics(const std::span<const Shader_variant_request> requests)
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if ((m_path != Shader_variant_path::generic_then_specialized) || (m_executor == nullptr) || m_stopped) {
+        return;
+    }
+    for (const Shader_variant_request& request : requests) {
+        if ((request.kind != Shader_variant_request_kind::specialized) || !uses_generic_locked(request.key)) {
+            continue;
+        }
+        const Shader_key generic_key = make_generic_key(request.key, request.vertex_format);
+        if (m_generics.contains(generic_key)) {
+            continue;
+        }
+        if (m_background_generics.try_emplace(generic_key, Background_generic{.vertex_format = request.vertex_format}).second) {
+            m_scene_walk_generics.push_back(generic_key);
+        }
+    }
+    if (!m_scene_walk_generics.empty()) {
+        m_scene_walk_frame = m_frame_index;
+    }
+}
+
+void Shader_variant_cache::start_scene_walk_generics_locked()
+{
+    m_scene_walk_frame.reset();
+    std::size_t drawn = 0;
+    std::size_t twins = 0;
+    for (const Shader_key& generic_key : m_scene_walk_generics) {
+        const auto it = m_background_generics.find(generic_key);
+        if ((it == m_background_generics.end()) || it->second.started) {
+            continue;
+        }
+        // No draw of the scene recorded a pipeline on it: a later edit's frame queues it again.
+        if (it->second.uses.empty()) {
+            m_background_generics.erase(it);
+            continue;
+        }
+        ++drawn;
+        if (!shades_lights(generic_key)) {
+            continue;
+        }
+        Shader_key twin_key = generic_key;
+        twin_key.set(Shader_bool::LIGHT_SHADING_CLUSTERED, !generic_key.get(Shader_bool::LIGHT_SHADING_CLUSTERED));
+        if (m_generics.contains(twin_key)) {
+            continue;
+        }
+        const Background_generic twin{.vertex_format = it->second.vertex_format, .uses = it->second.uses};
+        if (m_background_generics.try_emplace(twin_key, twin).second) {
+            ++twins;
+        }
+    }
+    m_scene_walk_generics.clear();
+    if ((drawn == 0) && (twins == 0)) {
+        return;
+    }
+    log_startup->info(
+        "Shader_variant_cache: after the scene walk, {} drawn generic shader(s) and {} light shading twin(s) build in the background",
+        drawn, twins
+    );
+    start_background_task_locked();
+}
+
 auto Shader_variant_cache::take_generic_pipelines_locked() -> Shader_variant_generic*
 {
     m_generic_pipelines_in_build = nullptr;

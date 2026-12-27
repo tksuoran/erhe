@@ -73,6 +73,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 - `erhe::window`: `Context_window::handle_window_close_event()` takes a `Close_source`; closing the last SDL window makes one
   close event, not two.
+- `erhe_scene_renderer`: `Shader_variant_cache::queue_scene_walk_generics()` builds the generic shaders of a scene walk's keys, with the pipelines of the scene's first frame and their light shading twins, in the background.
 - `erhe_scene_renderer`: `Shader_variant_cache::queue_background_generics()` and `start_background_generics()` build the generic shaders of a frame's specialized keys and their pipelines in the background; `Shader_variant_counts::background_generic_queued` and `background_generic_building`.
 - `erhe_graphics`: `Base_render_pipeline::get_variant_key()`, equal for the variant arguments of one variant.
 - `erhe_scene_renderer`: `Render_pipeline_batch` (`erhe_scene_renderer/render_pipeline_batch.hpp`) creates missing render pipeline variants in one parallel batch, and `IRender_pipeline_requester` hands a node's draws of a frame to it; `Draw_list_scene::request_color_pipelines()`, `request_shadow_pipelines()`, `request_occlusion_pipeline()` and `get_pipeline_request_walk_count()`, `Draw_list_renderer::request_pipelines()` and `make_color_pass_environment()`, `Shadow_renderer::request_pipelines()` and `Forward_renderer::get_primitive_pipeline_arguments()` add what a draw binds to a batch before the frame draws.

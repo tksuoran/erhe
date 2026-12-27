@@ -1011,6 +1011,44 @@ TEST_F(Shader_variant_paths, drain_follow_up_creates_drawn_generic_pipelines_and
     m_cache->release(resolution.variant);
 }
 
+// A scene walk's key gets its generic shader, the pipeline its draw used and its other light shading twin after the scene drew.
+TEST_F(Shader_variant_paths, scene_walk_follow_up_builds_drawn_generic_and_twin)
+{
+    use_generic_then_specialized();
+    const Shader_variant_request request{
+        .key           = make_key(),
+        .vertex_format = &vertex_input().vertex_format,
+        .kind          = Shader_variant_request_kind::specialized
+    };
+    m_cache->build_request(request);
+    m_cache->queue_scene_walk_generics(std::span<const Shader_variant_request>{&request, 1});
+    m_cache->frame_boundary(1);
+    m_cache->wait_for_builds();
+    std::size_t early_count = 0;
+    m_cache->for_each_generic([&](const Shader_variant_generic_info&) { ++early_count; });
+    EXPECT_EQ(early_count, 0u) << "nothing builds before the scene drew";
+
+    // The scene's first frame draws the specialized variant: the background generic records the pipeline state.
+    ASSERT_NE(draw_pipeline(m_cache->get(make_key(), &vertex_input().vertex_format)), nullptr);
+    m_cache->frame_boundary(2);
+    m_cache->wait_for_builds();
+
+    std::size_t generic_count = 0;
+    std::size_t twin_count    = 0;
+    m_cache->for_each_generic(
+        [&](const Shader_variant_generic_info& info) {
+            ++generic_count;
+            EXPECT_TRUE(info.built);
+            EXPECT_EQ(info.pipeline_uses.size(), 1u) << "the pipeline of the scene's draw, created in the background";
+            if (info.key->get(Shader_bool::LIGHT_SHADING_CLUSTERED) != make_key().get(Shader_bool::LIGHT_SHADING_CLUSTERED)) {
+                ++twin_count;
+            }
+        }
+    );
+    EXPECT_EQ(generic_count, 2u);
+    EXPECT_EQ(twin_count, 1u);
+}
+
 // A frame's collect resolves a new key under a built generic shader to its stand-in and queues its specialized variant.
 TEST_F(Shader_variant_paths, frame_collect_uses_built_generic_as_stand_in)
 {

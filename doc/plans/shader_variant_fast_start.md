@@ -1475,3 +1475,31 @@ NVIDIA, default scene; old: the binary of step 20i.
   gets no follow-up.
 - The shadow filter preset stays a specialized build in the edit frame: its
   axis has 7 values and the twin form would build the generics of each.
+
+### Follow-up after a scene walk (implementation step 20k)
+
+A scene's prewarm walk ends no drain, so step 20j gave Bistro no follow-up.
+`queue_scene_walk_generics()` (`doc/erhe/shader_variants.md` "Drain
+follow-up") builds the walk keys' generic shaders with the pipelines of the
+scene's first frame, and the lit ones' twins, in the background. Longest tick
+of the edit, ms, median (min - max) of 3 warm rounds, Release NVIDIA,
+Bistro; old: the binary of step 20j.
+
+| edit | old | new |
+|---|---|---|
+| material edit (unlit) | 109.9 (103.7 - 111.8) | 15.6 (15.4 - 15.6) |
+| texture assign | 174.7 (172.7 - 175.5) | 5.8 (5.7 - 5.9) |
+| light add | 2.6 | 2.8 |
+| light remove | 2.1 | 2.3 |
+| cluster down | 404.0 (402.8 - 404.9) | 338.2 (336.6 - 339.5) |
+| cluster up | 2.7 | 2.3 |
+
+- The material edit's 15.6 ms is main thread time, the same on both sides.
+- Cluster down still creates one generic pipeline in its frame (338 ms): a
+  pipeline state recorded after the follow-up started is on no generic.
+- Start (`--quick`, cold, generic path, old / new): default 1.80 / 1.81 s,
+  Bistro 3.47 / 3.48 s (under the 0.05 s threshold). Warm Bistro start
+  2.52 / 2.48 s, drain 2.51 / 2.56 s.
+- Bistro follow-up: 9 generics and 2 twins, 87 ms warm, 4.0 s cold on one
+  worker. Longest tick between the start and the drain, cold: default 3.7
+  ms, Bistro 3.3 ms (rest median 1.6 and 1.4 ms).
