@@ -86,6 +86,11 @@ namespace {
     return value.is_array() && std::any_of(value.begin(), value.end(), [](const json& element) { return contains_nul(element); });
 }
 
+// Settles a request that the main thread expired before its HTTP thread did.
+class Request_expired : public std::exception
+{
+};
+
 } // anonymous namespace
 
 Mcp_server::Mcp_server(
@@ -525,6 +530,8 @@ auto Mcp_server::handle_tools_call(
     std::string result_json;
     try {
         result_json = result_future.get();
+    } catch (const Request_expired&) {
+        return make_jsonrpc_error(id, -32000, "Request timed out: " + tool_name);
     } catch (const std::future_error& e) {
         // The queued request's promise was destroyed without being
         // settled. This can happen if Mcp_server is being torn down
@@ -742,9 +749,7 @@ auto Mcp_server::process_queued_requests() -> int
         // request the operator already considers failed. We still
         // settle the promise so the future destructor does not abort.
         if (start_unless_stalled(*req->progress, now)) {
-            req->result_promise.set_value(
-                make_jsonrpc_error(nullptr, -32000, "Request expired before processing: " + req->tool_name)
-            );
+            req->result_promise.set_exception(std::make_exception_ptr(Request_expired{}));
             abandon_request(*req);
             log_mcp->warn("MCP server: dropped expired '{}' before processing", req->tool_name);
             continue;
