@@ -22,7 +22,6 @@ public:
         case Tile_look::blocked: return {0.45f, 0.45f};
         case Tile_look::blocked_enemy: return {0.45f, 0.25f};
         case Tile_look::attack:  return {0.55f, 0.45f};
-        case Tile_look::tinted:  return {0.45f, 0.50f};
         case Tile_look::filled:  return {0.80f, 0.20f};
         default:                 return {0.62f, 1.00f};
     }

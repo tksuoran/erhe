@@ -77,7 +77,8 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U17 (user, 2026-12-27): "When city is captured, it should show the city page, where production can be
   selected": the City tab opens when the selected unit becomes the city.
 - U18 (user, 2026-12-27): the move buttons are "tinted to orange red when target hex has a change to cause
-  terraim damage, abd purple when it would risk unit loss due to out of fuel".
+  terraim damage, abd purple when it would risk unit loss due to out of fuel"; after a look at it: "Apply color
+  to putline and arrow", so the terrain keeps its colors.
 
 ## Floor
 
