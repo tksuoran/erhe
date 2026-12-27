@@ -565,7 +565,7 @@ firewall, this command opens the port: `sudo ufw allow 34567/tcp`. The other pla
 If you turn on **Require Invitation** before you open the lobby, only the players whom you invite can join. The
 connection is then encrypted. Without an invitation it is not, so play that way only on a network that you trust.
 
-The lobby now has a **Copy Invitation** button beside each address. Click the button, and paste the text into a
+The lobby has a **Copy Invitation** button beside each address. Click the button, and paste the text into a
 message to your friends. They paste it into the **Invitation** field of their **Join Game** window, which fills in
 everything else, and click **Connect**. Anyone who has the text can join, so send it only to the players.
 

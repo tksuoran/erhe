@@ -28,6 +28,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
   `Window_configuration::touch_input` in place of mouse events (`doc/erhe/window.md` "Fingers"), and `get_text_event_length()`.
 - `erhe::imgui`: `Finger_mouse` and `Window_imgui_host` make the ImGui mouse from a finger; `Imgui_window::want_finger_events()`
   leaves the fingers on a window to the application (`doc/erhe/imgui.md` "Fingers").
+- `erhe::window`: `has_system_clipboard()`, `set_clipboard_text()` and `get_clipboard_text()` use the system clipboard on Android too.
 - `erhe::window`: `Gesture_recognizer` makes taps, long presses, drags and pinches of finger events
   (`doc/erhe/window.md` "Gestures").
 - `erhe::window`: `Touch_input::mouse_as_finger`, with which the mouse sends finger events (`doc/erhe/window.md` "Mouse as a

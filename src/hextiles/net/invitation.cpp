@@ -233,4 +233,23 @@ auto parse_invitation(const std::string_view text) -> std::optional<Invitation>
     return Invitation{.address = std::string{place.value().address}, .port = place.value().port.value(), .key = key.value()};
 }
 
+auto make_open_invitation_text(const std::string& address, const int port) -> std::string
+{
+    return fmt::format("{} {}:{}", c_word, address, port);
+}
+
+auto parse_open_invitation(const std::string_view text) -> std::optional<Public_address>
+{
+    if (text.size() > max_invitation_length) {
+        return std::nullopt;
+    }
+    std::string_view rest = trim(text);
+    std::string_view word = take_word(rest);
+    if (is_program_word(word)) {
+        word = take_word(rest);
+    }
+    const std::optional<Public_address> address = parse_public_address(word);
+    return (rest.empty() && address.has_value() && address.value().port.has_value()) ? address : std::nullopt;
+}
+
 } // namespace hextiles

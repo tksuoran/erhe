@@ -3,7 +3,8 @@
 #if defined(__ANDROID__)
 #   include <android/log.h>
 #   include <string>
-#elif defined(ERHE_WINDOW_LIBRARY_SDL)
+#endif
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
 #   include <SDL3/SDL_clipboard.h>
 #   include <SDL3/SDL_init.h>
 #   include <SDL3/SDL_stdinc.h>
@@ -39,7 +40,7 @@ void copy_to_clipboard(std::string_view text)
 
 auto has_system_clipboard() -> bool
 {
-#if defined(ERHE_WINDOW_LIBRARY_SDL) && !defined(__ANDROID__)
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
     return SDL_WasInit(SDL_INIT_VIDEO) != 0; // not in a headless run
 #else
     return false;
@@ -48,7 +49,7 @@ auto has_system_clipboard() -> bool
 
 void set_clipboard_text(std::string_view text)
 {
-#if defined(ERHE_WINDOW_LIBRARY_SDL) && !defined(__ANDROID__)
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
     if (!has_system_clipboard()) {
         return;
     }
@@ -61,7 +62,7 @@ void set_clipboard_text(std::string_view text)
 
 auto get_clipboard_text() -> std::string
 {
-#if defined(ERHE_WINDOW_LIBRARY_SDL) && !defined(__ANDROID__)
+#if defined(ERHE_WINDOW_LIBRARY_SDL)
     if (!has_system_clipboard()) {
         return {};
     }

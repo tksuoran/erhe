@@ -207,23 +207,31 @@ void Join_window::invitation_imgui()
 {
     ImGui::PushID(m_invitation_number); // the field forgets the text that it was edited with
     const bool is_edited = ImGui::InputTextWithHint("Invitation", "Paste it here", &m_invitation_text);
+    const bool is_done = ImGui::IsItemDeactivatedAfterEdit();
     ImGui::PopID();
-    if (is_edited) {
-        take_invitation();
+    if (is_edited || is_done) {
+        take_invitation(is_done ? Invitation_input::whole : Invitation_input::typing);
     }
 }
 
 // Fills in the fields when m_invitation_text is a whole invitation
-void Join_window::take_invitation()
+void Join_window::take_invitation(const Invitation_input input)
 {
-    const std::optional<Invitation> invitation = parse_invitation(m_invitation_text);
+    const std::optional<Invitation>     invitation = parse_invitation(m_invitation_text);
+    const std::optional<Public_address> open_place = (input == Invitation_input::whole) ? parse_open_invitation(m_invitation_text) : std::nullopt;
     if (invitation.has_value()) {
         m_address = invitation.value().address;
         m_port    = invitation.value().port;
         set_key(invitation.value().key);
-        m_invitation_text.clear();
-        ++m_invitation_number;
+    } else if (open_place.has_value()) {
+        m_address = open_place.value().address;
+        m_port    = open_place.value().port.value();
+        set_key(std::nullopt);
+    } else {
+        return;
     }
+    m_invitation_text.clear();
+    ++m_invitation_number;
 }
 
 void Join_window::check_name()
@@ -278,7 +286,10 @@ void Join_window::form_imgui(const bool is_open)
     field("Invitation", paste_width);
     ImGui::PushID(m_invitation_number);
     if (ImGui::InputTextWithHint("##invitation", "Paste it here", &m_invitation_text)) {
-        take_invitation();
+        take_invitation(Invitation_input::typing);
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        take_invitation(Invitation_input::whole);
     }
     erhe::imgui::set_item_debug_label("Invitation");
     ImGui::PopID();
@@ -286,7 +297,7 @@ void Join_window::form_imgui(const bool is_open)
     if (push_button("Paste", ImVec2{paste_width - ImGui::GetStyle().ItemInnerSpacing.x, 0.0f})) {
         const char* const clipboard = ImGui::GetClipboardText();
         m_invitation_text = (clipboard != nullptr) ? clipboard : "";
-        take_invitation();
+        take_invitation(Invitation_input::whole);
         ++m_invitation_number; // the field forgets the text that it was edited with
     }
     end_row();

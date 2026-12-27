@@ -3091,6 +3091,16 @@ def check_touch_host(player):
     view = player.play(tap("Add Bot", window="Host Game"), {"wait": {"lobby_players": 2}})
     check(view["state"] == "lobby", "Add Bot opens the lobby and adds the bot")
     check_item_sizes(view, "Host Game", ["Back", "Remove", "Close Lobby", "Start"], "lobby of chosen settings")
+    check_item_sizes(view, "Host Game", ["Copy Invitation", "Share Invitation"], "lobby that is open to all")
+    path = player._path("open_invitation.txt")
+    for label in ("Copy Invitation", "Share Invitation"):
+        with open(path, "w", encoding="utf-8") as file:
+            file.write("other")
+        player.play({"load_clipboard": path}, tap(label, window="Host Game"), {"save_clipboard": path})
+        with open(path, encoding="utf-8") as file:
+            text = file.read()
+        check(re.fullmatch(r"hextiles [0-9.]+:[0-9]+", text) is not None, f"{label} of an open lobby gives the address and the port, here to the clipboard: {text}")
+    view = player.play()
     player.screenshot("74_touch_lobby")
     view = player.play(tap("Start", window="Host Game"), {"wait": {"own_turn": True}})
     check(view["touch"]["page"] is None and view["is_own_turn"], "Host Game, Add Bot and Start begin a game")
@@ -3138,6 +3148,13 @@ def check_touch_join(player):
     check(str(port) in remembered, "Paste fills in the address and the port of an invitation")
     check(view["end"] != "none" and view["end_text"] != "" and view["touch"]["page"] == "Join Game", f"a refusal is told on the page: {view['end_text']}")
     check_item_sizes(view, "Join Game", ["Connect"], "Join Game page after a refusal")
+    port = find_free_port()
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(f"hextiles {LOOPBACK}:{port}\n")
+    player.play({"load_clipboard": path}, tap("Paste", window="Join Game"), tap("Connect", window="Join Game"), {"wait": {"state": "closed"}})
+    with open(os.path.join(player.working_directory, "state", "hextiles", "connection.json"), encoding="utf-8") as file:
+        remembered = json.dumps(json.load(file))
+    check(str(port) in remembered, "Paste takes the invitation of an open game too, which has no key")
     player.screenshot("75_touch_join_refused")
 
 

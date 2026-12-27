@@ -72,6 +72,8 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U15 (user, 2026-12-27): "Make the next / prev buttons always iterate through units only, and cities whish
   are done with product/pause", also on the City tab; the Units and Cities tables have Back in the line of
   their headers, so that no height is wasted; the Cities table changes the product and the pause in the row.
+- U16 (user, 2026-12-27): "I dont see a way to copy / shate invitation on the android app": every lobby has
+  Copy Invitation and Share Invitation, and the clipboard works on Android.
 
 ## Floor
 

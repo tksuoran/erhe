@@ -4,6 +4,7 @@
 #include "game/join_window.hpp"
 #include "game/ui_style.hpp"
 #include "listen_address.hpp"
+#include "share_text.hpp"
 #include "map.hpp"
 #include "map_editor/map_editor.hpp"
 #include "menu_window.hpp"
@@ -25,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <chrono>
 #include <cstddef>
 #include <random>
@@ -951,13 +953,9 @@ void Host_window::addresses_imgui()
 {
     const std::optional<erhe::net::Shared_key>& key = m_game.get_host_session()->get_key();
     const char* const heading = key.has_value() ? "Invitations for the Others" : "What the Others Enter in Join Game";
-    ImGui::SeparatorText(!is_page() ? heading : (key.has_value() ? "Invitations" : "Addresses")); // a column is narrow with a large font
+    ImGui::SeparatorText(!is_page() ? heading : "Invitations"); // a column is narrow with a large font
     for (const std::string& address : m_addresses) {
-        if (key.has_value()) {
-            static_cast<void>(invitation_imgui(address, get_shown_port(), key.value()));
-        } else {
-            address_text(is_page() ? 1.375f : 1.0f, address, get_shown_port());
-        }
+        static_cast<void>(invitation_imgui(address, get_shown_port(), key));
     }
     if (m_addresses.empty()) {
         ImGui::TextColored(warning_color, "This computer has no network address");
@@ -970,24 +968,42 @@ void Host_window::addresses_imgui()
     }
 }
 
-auto Host_window::invitation_imgui(const std::string& address, const int port, const erhe::net::Shared_key& key) -> bool
+auto Host_window::invitation_imgui(const std::string& address, const int port, const std::optional<erhe::net::Shared_key>& key) -> bool
 {
-    const std::string place = make_place_text(address, port);
+    const std::string place  = make_place_text(address, port);
+    bool              is_copied = false;
+    bool              is_shared = false;
     ImGui::PushID(address.c_str());
     address_text(is_page() ? 1.375f : 1.0f, address, port);
-    same_line_for(get_push_button_width("Copy Invitation"));
-    const bool is_pressed = push_button("Copy Invitation");
-    if (is_pressed) {
-        ImGui::SetClipboardText(make_invitation_text(Invitation{.address = address, .port = port, .key = key}).c_str());
-        m_invited_place = place;
+    if (is_page()) {
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const float half    = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - spacing));
+        const float width   = std::max({half, get_push_button_width("Copy Invitation"), get_push_button_width("Share Invitation")});
+        is_copied = push_button("Copy Invitation", ImVec2{width, 0.0f});
+        same_line_for(width);
+        is_shared = push_button("Share Invitation", ImVec2{width, 0.0f});
+    } else {
+        same_line_for(get_push_button_width("Copy Invitation"));
+        is_copied = push_button("Copy Invitation");
+        ImGui::SetItemTooltip("Copies one line with the address, the port and the key if there is one, which the others paste in Join Game");
     }
-    ImGui::SetItemTooltip("Copies one line with the address, the port and the key, which the others paste in Join Game");
+    if (is_copied || is_shared) {
+        const std::string text = key.has_value()
+            ? make_invitation_text(Invitation{.address = address, .port = port, .key = key.value()})
+            : make_open_invitation_text(address, port);
+        if (is_copied || !share_text(text)) { // without a list of programs to send it with it is copied
+            ImGui::SetClipboardText(text.c_str());
+            m_invited_place = place;
+        }
+    }
     if (place == m_invited_place) {
-        ImGui::SameLine();
+        if (!is_page()) {
+            ImGui::SameLine();
+        }
         ImGui::TextColored(good_color, "Copied");
     }
     ImGui::PopID();
-    return is_pressed;
+    return is_copied || is_shared;
 }
 
 void Host_window::internet_imgui(const erhe::net::Shared_key& key)

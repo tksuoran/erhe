@@ -135,7 +135,7 @@ private:
     void internet_imgui  (const erhe::net::Shared_key& key);
     void forwarded_imgui (const Public_address& public_address, const erhe::net::Shared_key& key);
     void router_imgui    (const erhe::net::Shared_key& key);
-    auto invitation_imgui(const std::string& address, int port, const erhe::net::Shared_key& key) -> bool; // a line with the button; true when it is pressed
+    auto invitation_imgui(const std::string& address, int port, const std::optional<erhe::net::Shared_key>& key) -> bool; // with its buttons; true when it is copied or shared; without a key of an open game
     [[nodiscard]] auto is_generated() const -> bool; // the map is made from the seed
     void roll_seed(); // and the land map of it, when there is one
     void make_land_map   ();

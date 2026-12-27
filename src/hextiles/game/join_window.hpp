@@ -29,6 +29,12 @@ void lobby_players_imgui(Tile_renderer& tile_renderer, const Lobby_state& lobby,
 void own_definitions_imgui(const Game& game);
 void own_definitions_note (const Game& game); // the same in one short line
 
+// How the text came into the field: while it is typed, that of an open game can be the begin of one with a key
+enum class Invitation_input : unsigned int {
+    typing = 0,
+    whole
+};
+
 class Join_window : public Page_window
 {
 public:
@@ -55,7 +61,7 @@ private:
     void rejoin_imgui();
     void check_name  (); // after a change of the name
     void invitation_imgui();
-    void take_invitation ();
+    void take_invitation (Invitation_input input);
     void key_imgui       (const char* label);
     void page_imgui      ();
     void form_imgui      (bool is_open); // the fields of the page

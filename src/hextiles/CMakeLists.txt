@@ -133,6 +133,8 @@ erhe_target_sources_grouped(
     page_window.hpp
     settings_window.cpp
     settings_window.hpp
+    share_text.cpp
+    share_text.hpp
     svg_icons.cpp
     svg_icons.hpp
     terrain_set_watcher.cpp

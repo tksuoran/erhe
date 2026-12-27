@@ -113,6 +113,20 @@ TEST(Invitation, what_is_no_invitation_is_refused)
     EXPECT_TRUE(parse_invitation("10.0.0.1:5" + key).has_value());
 }
 
+TEST(Invitation, one_of_an_open_game_has_no_key)
+{
+    const Public_address place{.address = "192.168.1.5", .port = 34567};
+    EXPECT_EQ(make_open_invitation_text("192.168.1.5", 34567), "hextiles 192.168.1.5:34567");
+    for (const char* const text : {"hextiles 192.168.1.5:34567", " Hextiles\t192.168.1.5:34567\r\n", "192.168.1.5:34567"}) {
+        EXPECT_TRUE(parse_open_invitation(text) == place) << text;
+        EXPECT_FALSE(parse_invitation(text).has_value()) << text;
+    }
+    for (const char* const text : {"", "hextiles", "192.168.1.5", "hextiles 192.168.1.5", "hextiles 192.168.1.5:0", "hextiles 192.168.1.5:34567 0123", "see http://192.168.1.5:34567", "hextiles 192.168.1:5"}) {
+        EXPECT_FALSE(parse_open_invitation(text).has_value()) << text;
+    }
+    EXPECT_FALSE(parse_open_invitation("hextiles 192.168.1.5:34567 0123-4567-89AB-CDEF-GHJK-MNPQ-RR").has_value());
+}
+
 TEST(Public_address, is_a_name_or_an_ipv4_address_with_or_without_a_port)
 {
     EXPECT_TRUE(parse_public_address("203.0.113.7") == (Public_address{.address = "203.0.113.7"}));

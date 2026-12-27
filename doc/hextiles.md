@@ -341,12 +341,13 @@ each player from that moment on and is empty before; only `make_full_view()` has
 
 ## Invitations
 
-Host Game has the option Require Invitation, off at first and stored with the name and the port. The lobby then shows Copy Invitation beside each of its addresses: one line of text with the
-address, the port and a key, for the clipboard.
+The lobby has Copy Invitation beside each of its addresses: one line of text for the clipboard. The touch interface has Share Invitation too, which opens the list of programs of Android that can send a text (`share_text()`,
+`HextilesActivity.shareText()`); on a desktop it copies. Host Game has the option Require Invitation, off at first and stored with the name and the port. With it the line has the address, the port and a key:
 
     hextiles 192.168.1.5:34567 0123-4567-89AB-CDEF-GHJK-MNPQ-RR
 
-Send it to the players by a way that others can not read. Join Game takes it in the field Invitation, which fills in the address, the port and the key. Who has the invitation can join, so it is as secret as the
+Without it the line is `hextiles 192.168.1.5:34567`, which only saves the typing: all in the network can join. Join Game takes this one from the Paste button or when the field is left, since it can be the begin of one with a
+key (`parse_open_invitation()`). Send one with a key to the players by a way that others can not read. Join Game takes it in the field Invitation, which fills in the address, the port and the key. Who has the invitation can join, so it is as secret as the
 game is meant to be. For a person who can only hear it, each field can be filled in by hand: capitals, spaces and hyphens do not matter, the letters I and L count as 1 and O as 0, and the key has no U.
 
 - `Host_session::open()` makes a key of 128 random bits for each lobby (`Host_settings::access`, `get_key()`), and a game that goes on gets a new one. Every connection to it is encrypted and needs the key

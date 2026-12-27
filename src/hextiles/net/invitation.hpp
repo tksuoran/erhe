@@ -61,4 +61,8 @@ public:
 // Takes any text; empty when it is no complete invitation
 [[nodiscard]] auto parse_invitation(std::string_view text) -> std::optional<Invitation>;
 
+// The same of a game that is open to all in the network: "hextiles <address>:<port>"
+[[nodiscard]] auto make_open_invitation_text(const std::string& address, int port) -> std::string;
+[[nodiscard]] auto parse_open_invitation    (std::string_view text) -> std::optional<Public_address>; // always with a port; "<address>:<port>" alone is enough
+
 } // namespace hextiles
