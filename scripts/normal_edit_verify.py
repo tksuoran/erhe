@@ -99,14 +99,21 @@ FLAT_TOLERANCE   = 1e-3  # |t| that counts as 0
 WAIT_TIMEOUT_S = 120.0  # only a hung editor or a condition that never holds reaches it
 
 
+DEFAULT_SHAPES = {"tetrahedron", "octahedron", "icosahedron", "dodecahedron", "cuboctahedron", "cube"}  # they stand between the camera and the box
+TOOLBAR_TOOLS = {"set_mesh_component_mode", "select_mesh_components", "clear_mesh_component_selection", "set_transform_mode", "undo", "redo", "key_press", "imgui_click"}
+
+
 class Editor:
     """One scene of the editor the script drives."""
 
     def __init__(self, client):
         self.c = client
         self.scene = ""
+        self.toolbar_changes = 0  # the toolbar above the viewport image can have more or fewer rows after each
 
     def call(self, tool, args=None):
+        if tool in TOOLBAR_TOOLS:
+            self.toolbar_changes += 1
         return self.c.call(tool, args or {})
 
     def scene_call(self, tool, args=None):
@@ -1119,14 +1126,25 @@ class Corner_view:
 
     def __init__(self, editor, node):
         self.e, self.node = editor, node
-        self.viewport = editor.call("get_viewports")["viewports"][0]
+        self.read_viewport()
         editor.call("set_window_visibility", {"title": self.viewport["title"], "visible": True, "focus": True})
         editor.call("wait_frames", {"frames": 3})
-        self.viewport = editor.call("get_viewports")["viewports"][0]
+        self.read_viewport()
         m = self.viewport["camera_world_from_camera"]
         self.eye, self.axes = m[12:15], [normalized(m[0:3]), normalized(m[4:7]), normalized(m[8:11])]
         self.positions = editor.positions(node)
         self.place([-2.6 * a for a in self.axes[2]])
+
+    def read_viewport(self):
+        self.measured_viewport = self.e.call("get_viewports")["viewports"][0]
+        self.toolbar_changes   = self.e.toolbar_changes
+
+    @property
+    def viewport(self):
+        if self.toolbar_changes != self.e.toolbar_changes:
+            self.e.call("wait_frames", {"frames": 2})
+            self.read_viewport()
+        return self.measured_viewport
 
     def place(self, offset):
         self.translation = [a + b for a, b in zip(self.eye, offset)]
@@ -5005,8 +5023,10 @@ def sphere_roots(e, pointer, view, box, ball):
     e.call("clear_mesh_component_selection")
     for cosine in (0.6, 0.35, 0.2, 0.1):
         vertex, group = ball_point(view, ball, cosine)
-        pixel = view.window_of(ball.world(ball.positions[vertex]))
-        pointer.move(pixel)
+        pixel  = view.window_of(ball.world(ball.positions[vertex]))
+        inside = view.window_of(ball.world([0.0, 0.0, 0.0]))
+        # A point of the outline is not under the pointer at its own pixel.
+        pointer.move([p + 3.0 * (c - p) / math.dist(pixel, inside) for p, c in zip(pixel, inside)])
         vector = next(v for v in pointer.vectors(ball, kind="normal", strength="hovered"))
         image  = view.shot(f"frame_sphere_root_{cosine}")
         a, b   = view.window_of(vector["start"]), vector["tip_in_window"]
@@ -5022,6 +5042,9 @@ def sphere_roots(e, pointer, view, box, ball):
 def ring_scene(e):
     """The view, the pointer and the meshes of the groups frame_gizmo and frame_sphere, in Rotate Normals."""
     e.scene = e.scene_names()[0]  # the scene the first viewport shows
+    in_the_way = [node["id"] for node in e.scene_call("get_scene_nodes")["nodes"] if node["name"] in DEFAULT_SHAPES]
+    if in_the_way:
+        e.scene_call("delete_nodes", {"ids": in_the_way})
     e.scene_call("create_shape", {"shape": "box", "name": RING_BOX, "steps": [0, 0, 0], "motion_mode": "none"})
     e.scene_call("create_shape", {"shape": "box", "name": RING_BARE, "steps": [0, 0, 0], "motion_mode": "none"})
     e.scene_call("create_shape", {"shape": "uv_sphere", "slice_count": 12, "stack_count": 8, "motion_mode": "none", "name": RING_BALL})
