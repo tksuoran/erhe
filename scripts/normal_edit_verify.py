@@ -2542,6 +2542,7 @@ def run_display(e):
     box, ball = Vector_mesh(e, VECTOR_BOX), Vector_mesh(e, VECTOR_BALL)
     ball.place([0.0, 500.0, 0.0])
     box.place(view.translation, view.rotation)
+    view.leave()  # another group may have left the pointer over the box, whose hovered vectors are drawn too
     vector_modes(e, view, box, ball)
     vector_settings(e, view, box)
     vector_updates(e, view, box)
