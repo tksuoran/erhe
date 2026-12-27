@@ -94,6 +94,8 @@ TEST(Touch_layout, usual_screen)
     EXPECT_LT  (layout.commands[10].position.y, layout.direction_buttons[5].position.y);
     EXPECT_LT  (layout.commands[8].position.x,  layout.direction_buttons[4].position.x); // Go To beyond south west
     EXPECT_GT  (layout.commands[8].bottom(),    layout.direction_buttons[4].bottom());
+    EXPECT_GT  (layout.commands[9].position.y,  layout.commands[10].position.y); // Capture between the two
+    EXPECT_LT  (layout.commands[9].position.y,  layout.commands[8].position.y);
     EXPECT_NEAR(layout.info.size.y,            216.0f, 0.01f);
     EXPECT_EQ  (layout.previous.size,          (glm::vec2{layout.next.size.x, 40.0f}));
     EXPECT_NEAR(layout.previous.position.x,    928.0f,  0.01f);
@@ -346,12 +348,12 @@ TEST(Touch_layout, upright_screens)
 
         std::vector<Dp_rectangle> hexagons{layout.previous, layout.skip, layout.next, layout.center};
         hexagons.insert(hexagons.end(), layout.direction_buttons.begin(), layout.direction_buttons.end());
-        for (const std::size_t i : {2, 3, 4, 5, 7, 8, 9, 10, 11}) { // the others share the place of one of these
+        for (const std::size_t i : {0, 2, 3, 5, 7, 8, 9, 10, 11}) { // the others share the place of one of these
             hexagons.push_back(layout.commands[i]);
         }
         EXPECT_EQ(layout.commands[1].position, layout.commands[2].position);
-        EXPECT_EQ(layout.commands[0].position, layout.commands[4].position);
-        EXPECT_EQ(layout.commands[6].position, layout.commands[4].position);
+        EXPECT_EQ(layout.commands[4].position, layout.commands[9].position);
+        EXPECT_EQ(layout.commands[6].position, layout.commands[0].position);
         for (const Dp_rectangle& hexagon : hexagons) { // north is the highest one, Disband and Skip are the lowest
             EXPECT_GE(hexagon.position.y, layout.direction_buttons[0].position.y - 0.01f);
             EXPECT_LE(hexagon.bottom(),   layout.commands[disband_place].bottom()           + 0.01f);
@@ -363,7 +365,7 @@ TEST(Touch_layout, upright_screens)
         for (const Dp_rectangle& command : layout.commands) { // none straight above or below the directions
             EXPECT_GT(std::abs(command.position.x + (0.5f * command.size.x) - middle.x), 0.5f * command.size.x);
         }
-        for (const Dp_rectangle& button : {layout.commands[3], layout.commands[9]}) { // Field and Plain are straight beside them
+        for (const Dp_rectangle& button : {layout.commands[3], layout.commands[9]}) { // Field and Capture are straight beside them
             EXPECT_NEAR(button.position.y + (0.5f * button.size.y), middle.y, 0.01f);
         }
         EXPECT_EQ  (layout.previous.size,        layout.commands[10].size);
@@ -411,8 +413,8 @@ TEST(Touch_layout, corners_of_an_upright_honeycomb_meet)
     const Dp_rectangle& north_east = layout.direction_buttons[1];
     const Dp_rectangle& south_east = layout.direction_buttons[2];
     expect_meet(corner(north_east,         0.5f, -1.0f), corner(layout.commands[2],  -1.0f,  0.0f)); // Road
-    expect_meet(corner(south_east,         0.5f,  1.0f), corner(layout.commands[4],  -1.0f,  0.0f)); // Capture
-    expect_meet(corner(layout.commands[4], 1.0f,  0.0f), corner(layout.commands[disband_place], -0.5f, -1.0f)); // Disband
+    expect_meet(corner(south_east,         0.5f,  1.0f), corner(layout.commands[0],  -1.0f,  0.0f)); // Fortress
+    expect_meet(corner(layout.commands[0], 1.0f,  0.0f), corner(layout.commands[disband_place], -0.5f, -1.0f)); // Disband
     expect_meet(corner(layout.commands[2], 1.0f,  0.0f), corner(layout.next, -0.5f, -1.0f));
 }
 
@@ -426,7 +428,7 @@ TEST(Touch_layout, commands_of_an_upright_screen_stay_at_their_places)
         }
         return fill_command_slots(layout, homes);
     };
-    for (const std::vector<std::size_t>& shown : std::vector<std::vector<std::size_t>>{{0, 2, 3, 5, 7, 8, 9, 10, 11}, {1, 5, 8, 10, 11}, {4, 5, 7, 8, 10, 11}, {6, 7, 8, 10, 11}}) {
+    for (const std::vector<std::size_t>& shown : std::vector<std::vector<std::size_t>>{{0, 2, 3, 4, 5, 7, 8, 10, 11}, {1, 5, 8, 10, 11}, {5, 7, 8, 9, 10, 11}, {6, 7, 8, 10, 11}}) {
         const Command_rectangles places = fill(shown);
         for (const std::size_t i : shown) {
             EXPECT_EQ(places[i].value().position, layout.commands[i].position) << i;
@@ -435,7 +437,7 @@ TEST(Touch_layout, commands_of_an_upright_screen_stay_at_their_places)
     const Command_rectangles all = fill({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}); // as only other rules can have
     for (std::size_t i = 0; i < all.size(); ++i) {
         for (std::size_t j = i + 1; j < all.size(); ++j) {
-            EXPECT_TRUE((all[i].value().position != all[j].value().position) || (j == 6)) << i << " and " << j; // 11 places
+            EXPECT_TRUE((all[i].value().position != all[j].value().position) || (j == 9)) << i << " and " << j; // 11 places
         }
     }
 }

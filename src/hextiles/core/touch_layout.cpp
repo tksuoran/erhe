@@ -188,16 +188,16 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
     constexpr glm::vec2 choose{151.26f, -40.0f}; // from the outer corner of upper
     constexpr glm::vec2 spare {151.26f,  40.0f}; // the mirror image of choose, usually empty
     constexpr std::array<glm::vec2, touch_command_count> command_offsets{{
-        { side  .x, side  .y}, // Fortress: not on a city, where a unit captures
+        { side  .x, side  .y}, // Fortress
         { upper .x, upper .y}, // Bridge: on water, where no road is built
         { upper .x, upper .y}, // Road
         { beside.x, beside.y}, // Field
-        { side  .x, side  .y}, // Capture
+        {-beside.x, beside.y}, // Plain: not on a city, where a unit captures
         { notch .x, notch .y}, // Demolish, Fire At: who builds does not fire
-        { side  .x, side  .y}, // Unload: a carried unit captures and builds nothing
+        { side  .x, side  .y}, // Unload: a carried unit builds nothing
         {-notch .x, notch .y}, // Hide, Load
         {-side  .x, side  .y}, // Go To
-        {-beside.x, beside.y}, // Plain
+        {-beside.x, beside.y}, // Capture
         {-upper .x, upper .y}, // Sentry
         { corner.x, corner.y}  // Disband
     }};

@@ -24,14 +24,14 @@ constexpr std::array<Command_place, unit_command_count - 1> c_places{{
     {.command = Unit_command::bridge,      .place =  1},
     {.command = Unit_command::road,        .place =  2},
     {.command = Unit_command::field,       .place =  3},
-    {.command = Unit_command::capture,     .place =  4},
+    {.command = Unit_command::plain,       .place =  4},
     {.command = Unit_command::demolish,    .place =  5},
     {.command = Unit_command::fire,        .place =  5}, // who builds does not fire
     {.command = Unit_command::unload,      .place =  6},
     {.command = Unit_command::change_mode, .place =  7},
     {.command = Unit_command::load,        .place =  7}, // no carrier has a low mode
     {.command = Unit_command::go_to,       .place =  8},
-    {.command = Unit_command::plain,       .place =  9},
+    {.command = Unit_command::capture,     .place =  9}, // between Go To and Sentry
     {.command = Unit_command::sentry,      .place = 10},
     {.command = Unit_command::disband,     .place = disband_place}
 }};

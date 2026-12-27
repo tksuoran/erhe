@@ -2895,7 +2895,7 @@ DRAFT_REGIONS = {
 }
 DIRECTIONS = ("North", "North East", "South East", "South", "South West", "North West")
 # Of the Engineers, who have one at each place, clockwise from the north; Disband is in the lower right corner of the panel
-COMMANDS = ("Fortress", "Bridge", "Road", "Field", "Capture", "Demolish", "Unload", "Hide", "Go To", "Plain", "Sentry", "Disband")
+COMMANDS = ("Fortress", "Bridge", "Road", "Field", "Plain", "Demolish", "Unload", "Hide", "Go To", "Capture", "Sentry", "Disband")
 DRAFT_ITEMS = {
     "Menu": "menu", "Prev": "previous", "Next": "next", "End Turn": "end_turn", "Skip": "skip",
     **{label: ("tabs", index) for index, label in enumerate(("Unit", "City", "Reports", "Game"))},
@@ -3249,7 +3249,7 @@ def check_upright_commands(view, name):
     middle = (x + width / 2, y + height / 2)
     beside = [name for name, region in zip(COMMANDS, regions["commands"]) if abs(region[1] + region[3] / 2 - middle[1]) < 1]
     above = [region for region in regions["commands"] if region[0] < middle[0] < region[0] + region[2]]
-    check(beside == ["Field", "Plain"] and not above, f"{name}: Plain and Field are straight beside the directions, and no command is straight above or below them: {beside}, {above}")
+    check(beside == ["Field", "Plain", "Capture"] and not above, f"{name}: Plain, Capture and Field are straight beside the directions, and no command is straight above or below them: {beside}, {above}")
     homes = dict(zip(COMMANDS, regions["commands"]))
     moved = [item["label"] for item in panel if item["label"] in homes and abs(item["position"][0] / view["touch"]["scale"] - homes[item["label"]][0]) > 1]
     check(not moved, f"{name}: each command is at its own place: {moved}")
