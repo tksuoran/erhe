@@ -1,5 +1,6 @@
 #include "erhe_scene_renderer/render_pipeline_batch.hpp"
 #include "erhe_scene_renderer/scene_renderer_log.hpp"
+#include "erhe_scene_renderer/shader_variant_cache.hpp"
 
 #include "erhe_profile/profile.hpp"
 #include "erhe_task/task.hpp"
@@ -15,6 +16,11 @@ IRender_pipeline_requester::~IRender_pipeline_requester() noexcept = default;
 Render_pipeline_batch::Render_pipeline_batch(Pipeline_build_executor executor)
     : m_executor{std::move(executor)}
 {
+}
+
+void Render_pipeline_batch::set_shader_variant_cache(Shader_variant_cache* const shader_variant_cache)
+{
+    m_shader_variant_cache = shader_variant_cache;
 }
 
 void Render_pipeline_batch::add_requester(IRender_pipeline_requester& requester)
@@ -70,9 +76,50 @@ auto Render_pipeline_batch::create() -> Render_pipeline_batch_result
     };
 }
 
+void Render_pipeline_batch::build_frame_shader_variants()
+{
+    ERHE_PROFILE_FUNCTION();
+    if ((m_shader_variant_cache == nullptr) || m_requesters.empty() || !m_executor) {
+        return;
+    }
+    tf::Executor* const executor = m_executor();
+    if (executor == nullptr) {
+        return; // the walk below builds its misses in turn, as a collect pass would
+    }
+    // A collect of another thread (a scene's prewarm walk) leaves the misses to the walk below.
+    if (!m_shader_variant_cache->try_begin_collect(Shader_variant_collect_mode::generic_keys)) {
+        return;
+    }
+    // The collect pass: the requesters' walks record their misses; their hits add pipelines, which the walk below keeps.
+    for (IRender_pipeline_requester* const requester : m_requesters) {
+        requester->request_render_pipelines(*this);
+    }
+    const std::vector<Shader_variant_request> requests = m_shader_variant_cache->end_collect();
+    const std::size_t count = requests.size();
+    if (count == 0) {
+        return;
+    }
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    const auto build_one = [this, &requests](const std::size_t index) -> void {
+        m_shader_variant_cache->build_request(requests[index]);
+    };
+    if (count > 1) {
+        erhe::task::for_each_index(*executor, count, build_one);
+    } else {
+        build_one(0);
+    }
+    log_draw_list->info(
+        "{} shader variant(s) of a frame built {} in {:.1f} ms",
+        count,
+        (count > 1) ? "together" : "alone",
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()
+    );
+}
+
 void Render_pipeline_batch::create_frame_pipelines()
 {
     ERHE_PROFILE_FUNCTION();
+    build_frame_shader_variants();
     for (IRender_pipeline_requester* const requester : m_requesters) {
         requester->request_render_pipelines(*this);
     }

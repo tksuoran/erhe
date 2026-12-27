@@ -13,6 +13,8 @@ namespace tf {
 
 namespace erhe::scene_renderer {
 
+class Shader_variant_cache;
+
 // Returns the executor a batch's render pipelines are created on together; a null result creates them on the calling thread.
 using Pipeline_build_executor = std::function<tf::Executor*()>;
 
@@ -46,6 +48,10 @@ public:
     Render_pipeline_batch(const Render_pipeline_batch&) = delete;
     void operator=       (const Render_pipeline_batch&) = delete;
 
+    // The frame's missing shader variants of this cache build in parallel before its pipelines
+    // (doc/erhe/shader_variants.md "Edit frames").
+    void set_shader_variant_cache(Shader_variant_cache* shader_variant_cache);
+
     // Pre-execute hook of the requester's node: request_frame_pipelines() calls it this frame.
     void add_requester(IRender_pipeline_requester& requester);
 
@@ -61,6 +67,8 @@ public:
     void create_frame_pipelines();
 
 private:
+    void build_frame_shader_variants();
+
     class Request
     {
     public:
@@ -70,6 +78,7 @@ private:
     };
 
     Pipeline_build_executor                  m_executor;
+    Shader_variant_cache*                    m_shader_variant_cache{nullptr};
     std::vector<IRender_pipeline_requester*> m_requesters;
     std::vector<Request>                     m_requests;
 };

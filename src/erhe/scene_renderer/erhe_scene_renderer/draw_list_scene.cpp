@@ -2722,6 +2722,9 @@ auto Draw_list_scene::resolve_color_stages(
     ERHE_VERIFY(!reads_record_pass_fields(key));
 
     const Shader_variant_resolution variant_resolution = m_shader_variant_cache.acquire(key, &vertex_input.vertex_format);
+    if ((variant_resolution.variant == nullptr) && m_shader_variant_cache.is_collecting()) {
+        return {}; // a collected miss: the walk after the collect pass resolves it
+    }
     if (variant_resolution.stages == nullptr) {
         if (!resolutions.color_failed) {
             log_draw_list->warn("No color shader variant for draw list: {}", draw_list.key.describe());
@@ -2798,6 +2801,9 @@ auto Draw_list_scene::resolve_shadow_stages(
     ERHE_VERIFY(!reads_record_pass_fields(key));
     const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(draw_list.key.buffer_set.vertex_input_key);
     const Shader_variant_resolution resolution = m_shader_variant_cache.acquire(key, &vertex_input.vertex_format);
+    if ((resolution.variant == nullptr) && m_shader_variant_cache.is_collecting()) {
+        return {}; // a collected miss: the walk after the collect pass resolves it
+    }
     if (resolution.stages == nullptr) {
         if (!resolutions.shadow_failed) {
             log_draw_list->warn("No shadow shader variant ({}) for draw list: {}", c_str(sub_variant), draw_list.key.describe());
@@ -4848,8 +4854,32 @@ void Draw_list_scene::create_draw_pipelines(const erhe::graphics::Base_render_pi
     );
 }
 
+auto Draw_list_scene::begin_collect_request(const uint64_t frame_index, const uint64_t selection_hash) -> bool
+{
+    // As begin_pipeline_request() decides for the walk after this collect pass, which has not begun its frame yet.
+    const bool walk_began = (frame_index == m_pipeline_request_frame);
+    if (frame_index != m_collect_request_frame) {
+        m_collect_request_frame = frame_index;
+        m_collect_request_index = 0;
+        const Draw_list_slot& slot = get_published_slot(frame_index);
+        const uint64_t list_serial = erhe::hash::hash(slot.flag_serial, slot.entry_layout_serial);
+        m_collect_request_all =
+            (list_serial != m_pipeline_walk_list_serial) ||
+            (m_resolution_serial != m_pipeline_walk_resolution_serial);
+    }
+    const std::vector<uint64_t>& previous = walk_began ? m_previous_pipeline_request_hashes : m_pipeline_request_hashes;
+    const std::size_t index = m_collect_request_index++;
+    return
+        m_collect_request_all ||
+        (index >= previous.size()) ||
+        (previous[index] != selection_hash);
+}
+
 auto Draw_list_scene::begin_pipeline_request(const uint64_t frame_index, const uint64_t selection_hash) -> bool
 {
+    if (m_shader_variant_cache.is_collecting()) {
+        return begin_collect_request(frame_index, selection_hash);
+    }
     if (frame_index != m_pipeline_request_frame) {
         m_pipeline_request_frame = frame_index;
         std::swap(m_pipeline_request_hashes, m_previous_pipeline_request_hashes);
@@ -4872,6 +4902,9 @@ auto Draw_list_scene::begin_pipeline_request(const uint64_t frame_index, const u
 
 void Draw_list_scene::end_pipeline_walk(const uint64_t frame_index)
 {
+    if (m_shader_variant_cache.is_collecting()) {
+        return;
+    }
     const Draw_list_slot& slot = get_published_slot(frame_index);
     m_pipeline_walk_list_serial       = erhe::hash::hash(slot.flag_serial, slot.entry_layout_serial);
     m_pipeline_walk_resolution_serial = m_resolution_serial;

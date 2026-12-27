@@ -1189,6 +1189,20 @@ needed after the walk resolves on the path as usual. On `generic_only`
 every collected key is a `generic` request, since that path exists to
 measure the generic shaders.
 
+### Edit frames
+
+A frame's render pipeline batch (`Render_pipeline_batch`, given the cache
+with `set_shader_variant_cache()`) builds the keys its draws miss together
+before it creates their pipelines. `create_frame_pipelines()` first runs
+the requesters as a collect pass (`try_begin_collect()`): the draw-list
+walks record their misses, store no resolution for them and leave the
+walk gate's state to the walk after them. The recorded requests build in
+parallel on the batch's executor (`build_request()`), then the requesters
+run again and resolve every key on a built entry. An edit that needs
+several new keys (a light added, a preset change) builds them in about
+the time of one. Without an executor, or while another thread collects
+(a scene's prewarm walk), the walk builds its misses in turn.
+
 ### Build failures
 
 The cache builds every entry, generic and specialized, synchronous and in

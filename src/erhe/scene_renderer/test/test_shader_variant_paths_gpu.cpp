@@ -178,6 +178,31 @@ private:
 };
 
 // The warnings and errors one logger writes while this lives.
+// A requester that hands one draw-list selection to a frame's batch.
+class Selection_requester : public IRender_pipeline_requester
+{
+public:
+    Selection_requester(Draw_list_scene& draw_list_scene, const Draw_list_renderer::Pass_selection& selection, const uint64_t frame_index)
+        : m_draw_list_scene{draw_list_scene}
+        , m_selection      {selection}
+        , m_frame_index    {frame_index}
+    {
+    }
+
+    void request_render_pipelines(Render_pipeline_batch& batch) override
+    {
+        ++request_count;
+        Draw_list_renderer::request_pipelines(m_draw_list_scene, m_selection, m_frame_index, batch);
+    }
+
+    std::size_t request_count{0};
+
+private:
+    Draw_list_scene&                         m_draw_list_scene;
+    const Draw_list_renderer::Pass_selection m_selection;
+    uint64_t                                 m_frame_index;
+};
+
 class Log_capture
 {
 public:
@@ -509,7 +534,8 @@ protected:
     }
 
     // frame_batch: the frame's pipelines are requested and created before the draw (m_frame_batch_count).
-    enum class Frame_pipelines : unsigned int { at_draw, frame_batch };
+    // frame_shaders: as frame_batch, through create_frame_pipelines() with the cache, which builds the missing keys first.
+    enum class Frame_pipelines : unsigned int { at_draw, frame_batch, frame_shaders };
 
     // One frame: publishes the lists and draws them; returns the center texel.
     [[nodiscard]] auto draw_frame(const std::size_t expected_entry_count = 1, const Frame_pipelines frame_pipelines = Frame_pipelines::at_draw) -> std::array<uint8_t, 4>
@@ -575,6 +601,13 @@ protected:
                         Render_pipeline_batch batch{[this]() { return m_executor.get(); }};
                         Draw_list_renderer::request_pipelines(*m_draw_list_scene, selection, frame_index, batch);
                         m_frame_batch_count = batch.create().count;
+                    } else if (frame_pipelines == Frame_pipelines::frame_shaders) {
+                        Render_pipeline_batch batch{[this]() { return m_executor.get(); }};
+                        batch.set_shader_variant_cache(m_cache.get());
+                        Selection_requester requester{*m_draw_list_scene, selection, frame_index};
+                        batch.add_requester(requester);
+                        batch.create_frame_pipelines();
+                        m_frame_request_count = requester.request_count;
                     }
                     erhe::graphics::Render_command_encoder   encoder = graphics_device.make_render_command_encoder(command_buffer);
                     const erhe::graphics::Scoped_render_pass scoped{render_pass, command_buffer};
@@ -632,6 +665,7 @@ protected:
     std::unique_ptr<Cull_frame_registry>                  m_cull_frame_registry;
     std::unique_ptr<Draw_list_scene>                      m_draw_list_scene;
     std::size_t                                           m_frame_batch_count{0};
+    std::size_t                                           m_frame_request_count{0};
     std::unique_ptr<erhe::graphics::Base_render_pipeline> m_draw_pipeline;
     std::shared_ptr<erhe::primitive::Material>            m_mesh_material;
     std::unique_ptr<Test_scene_host>                      m_scene_host;
@@ -839,6 +873,34 @@ TEST_F(Shader_variant_paths, draw_list_pipelines_in_one_frame_batch)
     EXPECT_EQ(m_draw_list_scene->get_pipeline_request_walk_count(), walks) << "nothing changed: no walk";
     EXPECT_EQ(observer.total(), 2u);
     device().remove_render_pipeline_observer(observer);
+}
+
+// A frame's missing keys are collected, built together, then resolved by the walk; the next frame builds nothing.
+TEST_F(Shader_variant_paths, frame_builds_its_missing_keys_together)
+{
+    make_draw_list_scene(m_executor.get());
+    // A second quad with a material of another key: a list and a key of its own.
+    const std::shared_ptr<erhe::primitive::Material> other_material = std::make_shared<erhe::primitive::Material>(std::string_view{"brushed"});
+    other_material->set_use_circular_brushed_metal(true);
+    const std::shared_ptr<erhe::scene::Mesh> other = std::make_shared<erhe::scene::Mesh>("other quad");
+    other->add_primitive(m_mesh->get_primitives().front().primitive, other_material);
+    other->set_parent_from_node(glm::translate(glm::mat4{1.0f}, glm::vec3{0.0f, 0.0f, -1.0f}));
+    other->set_parent(m_scene_host->scene.get_root_node());
+    m_draw_list_scene->enqueue_register(Draw_list_object_create_info{.mesh = other});
+
+    const std::array<uint8_t, 4> texel = draw_frame(2, Frame_pipelines::frame_shaders);
+    EXPECT_NE(texel, c_clear_rgba8);
+    EXPECT_EQ(m_frame_request_count, 2u) << "the collect pass and the walk";
+    Shader_variant_counts counts = m_cache->get_counts();
+    EXPECT_EQ(counts.published, 2u) << "both keys built before the draw";
+    EXPECT_EQ(counts.failed,    0u);
+    const std::size_t walks = m_draw_list_scene->get_pipeline_request_walk_count();
+    EXPECT_EQ(walks, 1u) << "the collect pass leaves the walk state";
+
+    EXPECT_EQ(draw_frame(2, Frame_pipelines::frame_shaders), texel);
+    counts = m_cache->get_counts();
+    EXPECT_EQ(counts.published, 2u) << "the next frame builds nothing";
+    EXPECT_EQ(m_draw_list_scene->get_pipeline_request_walk_count(), walks) << "nothing changed: no walk";
 }
 
 // Going to specialized_only drops the resolutions of stand-ins with no built variant; the next draw resolves them

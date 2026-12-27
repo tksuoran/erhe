@@ -1491,6 +1491,7 @@ private:
     // Whether request_*_pipelines() walks for a selection of this hash (the gate of "One pipeline batch per frame").
     [[nodiscard]] auto begin_pipeline_request(uint64_t frame_index, uint64_t selection_hash) -> bool;
     void end_pipeline_walk(uint64_t frame_index);
+    [[nodiscard]] auto begin_collect_request(uint64_t frame_index, uint64_t selection_hash) -> bool;
     void note_resolutions_changed() { ++m_resolution_serial; }
     auto resolve_pvs_stages   (Draw_list_resolutions& resolutions, const Draw_list& draw_list, Pvs_sub_variant sub_variant) -> Shader_variant_resolution;
     // A draw of a stand-in stamps its entry (doc/erhe/shader_variants.md "Build queue").
@@ -2294,6 +2295,10 @@ private:
     std::vector<uint64_t>                                            m_previous_pipeline_request_hashes;
     uint64_t                                                         m_pipeline_walk_resolution_serial{~uint64_t{0}};
     uint64_t                                                         m_pipeline_walk_list_serial    {~uint64_t{0}};
+    // The gate of a collect pass, which leaves the state above to the walk after it.
+    uint64_t                                                         m_collect_request_frame        {~uint64_t{0}};
+    std::size_t                                                      m_collect_request_index        {0};
+    bool                                                             m_collect_request_all          {false};
     std::size_t                                                      m_pipeline_request_walk_count  {0};
     std::unique_ptr<Pvs_page_streamer>                               m_pvs_page_streamer;
     uint32_t                                                         m_pvs_read_page{Pvs_residency::no_page};

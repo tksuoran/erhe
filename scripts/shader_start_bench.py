@@ -164,6 +164,11 @@ def use_side(side):
     WORK_DIR = side.work_dir
 
 
+def source_root():
+    """The tree of the side that runs; the clone for a caller that runs no side (shader_variant_verify.py)."""
+    return SIDE.root if SIDE is not None else REPO_ROOT
+
+
 def read_text(path):
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as handle:
@@ -241,7 +246,7 @@ def edit_json(relative_path, edit):
 
 def editor_settings_version():
     """The struct version of Editor_settings_config: the editor reads a field only from a file of its version or later."""
-    path = os.path.join(SIDE.root, "src", "editor", "config", "definitions", "editor_settings_config.py")
+    path = os.path.join(source_root(), "src", "editor", "config", "definitions", "editor_settings_config.py")
     match = re.search(r"version=(\d+)", read_text(path))
     if match is None:
         raise RuntimeError(f"no version in {path}")
@@ -249,7 +254,7 @@ def editor_settings_version():
 
 
 def threading_config_version():
-    path = os.path.join(SIDE.root, "src", "editor", "config", "definitions", "threading_config.py")
+    path = os.path.join(source_root(), "src", "editor", "config", "definitions", "threading_config.py")
     match = re.search(r"version=(\d+)", read_text(path))
     if match is None:
         raise RuntimeError(f"no version in {path}")

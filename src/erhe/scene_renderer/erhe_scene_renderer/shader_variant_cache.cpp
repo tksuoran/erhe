@@ -135,6 +135,25 @@ void Shader_variant_cache::begin_collect(const Shader_variant_collect_mode mode)
     m_collected_keys.clear();
 }
 
+auto Shader_variant_cache::try_begin_collect(const Shader_variant_collect_mode mode) -> bool
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    if (m_collect_thread != std::thread::id{}) {
+        return false;
+    }
+    m_collect_thread = std::this_thread::get_id();
+    m_collect_mode   = mode;
+    m_collected.clear();
+    m_collected_keys.clear();
+    return true;
+}
+
+auto Shader_variant_cache::is_collecting() const -> bool
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    return m_collect_thread == std::this_thread::get_id();
+}
+
 auto Shader_variant_cache::end_collect() -> std::vector<Shader_variant_request>
 {
     const std::lock_guard<std::mutex> lock{m_mutex};

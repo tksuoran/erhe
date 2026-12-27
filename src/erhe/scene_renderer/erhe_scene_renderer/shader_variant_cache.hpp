@@ -264,6 +264,10 @@ public:
     // Until end_collect(), a resolution on the calling thread that would build records its key and returns null
     // (doc/editor/prewarm.md); on a generic path each generic key is recorded once, unless mode says otherwise.
     void begin_collect(Shader_variant_collect_mode mode = Shader_variant_collect_mode::generic_keys);
+    // As begin_collect(); false, collecting nothing, while another thread collects.
+    [[nodiscard]] auto try_begin_collect(Shader_variant_collect_mode mode) -> bool;
+    // Whether the calling thread collects: its resolutions that would build return null.
+    [[nodiscard]] auto is_collecting() const -> bool;
     // The distinct requests recorded since begin_collect(), in the order first asked.
     [[nodiscard]] auto end_collect() -> std::vector<Shader_variant_request>;
     // Any thread: builds what the request names; a generic shader is built without an entry for its key, a

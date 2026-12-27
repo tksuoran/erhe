@@ -1321,3 +1321,24 @@ pipeline batch of the first run):
   `erhe_graphics_gpu_tests` cases) passed its checks with no validation
   message; a driver whose library compile is cheaper than its whole
   pipeline (Mesa, mobile) is where it could pay, and is not measured here.
+
+### Edit frames (implementation step 20f)
+
+The frame's missing keys collected, built together, then resolved
+(`doc/erhe/shader_variants.md` "Edit frames"). Longest tick of the edit,
+ms, median (min-max) of 3 warm rounds, Release NVIDIA, default scene,
+`specialized_only`, `shader_start_bench.py --edit --edits
+light,cluster,preset,material --until rest`; A before the change, B after.
+
+| edit | keys | A | B | B shader builds | pipeline batch |
+|---|---|---|---|---|---|
+| material edit | 1 | 110.1 (101.2-111.5) | 104.1 (103.6-114.3) | 1 alone, 92 ms | 1 in 18 - 22 ms |
+| preset change | 3 | 147.2 (137.3-150.1) | 114.9 (104.6-116.4) | 3 together, 24 - 27 ms | 3 in 88 - 94 ms |
+| light add | 3 | 150.5 (149.6-156.5) | 114.6 (106.8-115.9) | 3 together, 24 - 26 ms | 3 in 91 - 95 ms |
+| cluster up | 3 | 169.5 (160.7-170.1) | 137.0 (136.3-147.7) | 3 together, 23 - 26 ms | 3 in 111 - 114 ms |
+
+- Each edit of several keys is 32 - 36 ms shorter; a one-key edit is
+  unchanged. The pipeline batch is what remains of these edit frames.
+- Start (`--quick`, cold, 3 rounds): A 1.71 s, B 1.68 s, no regression.
+  The collect pass runs the frame's requesters a second time; a frame
+  that changes nothing passes their gates without walking a list.

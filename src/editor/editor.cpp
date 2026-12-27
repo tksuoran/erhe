@@ -3561,6 +3561,7 @@ public:
                     [this]() { return m_app_context.foreground_executor; }
 #endif
                 );
+                m_frame_pipeline_batch->set_shader_variant_cache(m_shader_variant_cache.get());
                 erhe::scene_renderer::Render_pipeline_batch* const frame_pipeline_batch = m_frame_pipeline_batch.get();
                 m_rendergraph->set_pre_execute_callback(
                     [cull_frame_registry, frame_pipeline_batch](erhe::graphics::Command_buffer& command_buffer) {

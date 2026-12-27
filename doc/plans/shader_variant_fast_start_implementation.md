@@ -84,11 +84,9 @@ Orchestrator's ruling (2026-12-27, for user review): not fixed now; the
 options are no debug info in Release builds or emitting only the defines
 a shader uses.
 
-20f. **Edit frames.** Graphics pipeline libraries were measured and
-    reverted in step 20e (NVIDIA compiles the fragment library at the cost
-    of the whole pipeline; requirements "Graphics pipeline libraries"). (1) A frame's missing keys compile in
-    parallel, as 20b does for pipelines (default light add: five 22 ms
-    compiles in a row). (2) Generic pipelines stay expensive, so
+20g. **Stand-ins built ahead (edit frames).** Step 20f compiles a frame's
+    missing keys together (3-key edits 32 - 36 ms shorter); the edit frame
+    is now mostly its pipeline batch (88 - 114 ms for 3 pipelines). Generic pipelines stay expensive (step 20e), so
     on `specialized_only`, after the drain, the scene's color keys'
     generic shaders and pipelines build in the background, so a light
     count edit draws on a stand-in (2.1 ms against 229 ms). Steps 17 and
@@ -110,7 +108,7 @@ a shader uses.
     of 2026-12-27 ("could we use more shader branching to reduce that
     number"). Model: opus.
 
-**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20f: R18 as measured, the
+**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20g: R18 as measured, the
 pipeline states of 20b against the draws, what the default flip changes
 for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
 
@@ -154,7 +152,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
   step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 3b, 8,
-  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e, 20f), 26. A sonnet step whose coder reports a design
+  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e, 20f, 20g), 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources
   itself.
