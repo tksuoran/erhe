@@ -84,6 +84,24 @@ no define.
   unroll loops in any shader; there is no `WORKAROUND_*` define because no
   shader code branches on it.
 
+### `Device_info::workaround_no_varying_component_aliasing` (`WORKAROUND_NO_VARYING_COMPONENT_ALIASING`)
+
+- **Limitation**: the NVIDIA OpenGL driver (620.x on Linux, RTX 5070 Laptop)
+  fails to link a program whose stages pass two flat varyings at one location
+  through component qualifiers (`layout(location = 7) flat out uint a;` and
+  `layout(location = 7, component = 1) flat out uvec2 b;`), with "Type
+  mismatch between variables ... matched by location". The generic forms of
+  `standard.vert` / `standard.frag` pass `v_primitive_axes` beside
+  `v_material_index` this way. Mesa (zink) links the same sources.
+- **Device flag**: set in `gl_device.cpp` for `Vendor::Nvidia`.
+- **Shader side**: the generic forms declare one `flat uvec3
+  v_material_index_and_primitive_axes` at location 7 and name its `x` and
+  `yz` `v_material_index` and `v_primitive_axes` with macros; every other
+  driver keeps the two component-qualified varyings.
+- **Reproduce**: start the OpenGL editor on `generic_then_specialized` without
+  the flag; about half of the generic shaders fail to link and draw the error
+  shader until their specialized variants publish.
+
 ### `Device_info::workaround_view_mipmap_generation_ignores_view_min_level` (C++ only)
 
 - **Limitation**: the AMD OpenGL driver on Windows (Radeon 890M, driver

@@ -192,6 +192,10 @@ Device_impl::Device_impl(Device& device, const Surface_create_info& surface_crea
     if (m_info.workaround_unrolled_runtime_array_index_out_of_bounds) {
         log_startup->info("Workaround: shaders disable loop unrolling (unrolled runtime-sized array index fails to link)");
     }
+    m_info.workaround_no_varying_component_aliasing = (m_info.vendor == Vendor::Nvidia);
+    if (m_info.workaround_no_varying_component_aliasing) {
+        log_startup->info("Workaround: shaders pack varyings into one variable instead of sharing a location by components");
+    }
     m_info.workaround_debug_group_message_length_limit = (m_info.vendor == Vendor::Nvidia);
     if (m_info.workaround_debug_group_message_length_limit) {
         log_startup->info("Workaround: debug group messages are cut below GL_MAX_DEBUG_MESSAGE_LENGTH");

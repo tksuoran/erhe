@@ -445,6 +445,11 @@ public:
     // "#pragma optionNV(unroll none)" (doc/erhe/shader_workarounds.md).
     bool workaround_unrolled_runtime_array_index_out_of_bounds{false};
 
+    // NVIDIA OpenGL driver (620.x, Linux): two flat varyings sharing a location through component
+    // qualifiers fail to link ("Type mismatch ... matched by location"). Emits
+    // WORKAROUND_NO_VARYING_COMPONENT_ALIASING (doc/erhe/shader_workarounds.md).
+    bool workaround_no_varying_component_aliasing{false};
+
     // NVIDIA Vulkan driver (595.x, Linux X11): with VkSwapchainPresentScalingCreateInfoKHR,
     // a present after the window resized fails internally ("Failed to initialize scaled
     // swapchain images (-2)"). C++ only: swapchains are created without present scaling.

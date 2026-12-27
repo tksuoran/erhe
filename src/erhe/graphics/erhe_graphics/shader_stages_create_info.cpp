@@ -352,6 +352,9 @@ auto Shader_stages_create_info::final_source(
     if (graphics_device.get_info().workaround_no_compute_storage_image_read) {
         sb << "#define WORKAROUND_NO_COMPUTE_STORAGE_IMAGE_READ 1\n";
     }
+    if (graphics_device.get_info().workaround_no_varying_component_aliasing) {
+        sb << "#define WORKAROUND_NO_VARYING_COMPONENT_ALIASING 1\n";
+    }
 
     // Gate shader code that uses gl_ClipDistance / user clip planes. On
     // Vulkan this corresponds to the shaderClipDistance device feature

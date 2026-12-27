@@ -164,12 +164,18 @@ layout(location = 27) out vec3     v_position_scale_only;
 
 // TODO In the future we might have alpha test which would need material_index
 //      to be passed to fragment shader
-#if !defined(ERHE_VARIANT_POSITION_PASS)
+// The draw's run-time axes (doc/erhe/shader_variants.md "Primitive words") share location 7 with the material index.
+#if defined(ERHE_GENERIC) && !defined(ERHE_VARIANT_POSITION_PASS) && defined(WORKAROUND_NO_VARYING_COMPONENT_ALIASING) && !defined(ERHE_VARIANT_SDF_RAYMARCH)
+layout(location = 7) flat out uvec3 v_material_index_and_primitive_axes;
+#  define v_material_index v_material_index_and_primitive_axes.x
+#  define v_primitive_axes v_material_index_and_primitive_axes.yz
+#else
+#  if !defined(ERHE_VARIANT_POSITION_PASS)
 layout(location = 7) flat out uint v_material_index;
-#endif
-// The draw's run-time axes (doc/erhe/shader_variants.md "Primitive words").
-#if defined(ERHE_GENERIC) && !defined(ERHE_VARIANT_POSITION_PASS)
+#  endif
+#  if defined(ERHE_GENERIC) && !defined(ERHE_VARIANT_POSITION_PASS)
 layout(location = 7, component = 1) flat out uvec2 v_primitive_axes; // beside v_material_index: a new location would pass 128 output components
+#  endif
 #endif
 
 #if defined(ERHE_USE_LAYER_MATERIALS) && !defined(ERHE_VARIANT_POSITION_PASS)

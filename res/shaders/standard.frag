@@ -4,7 +4,12 @@
 // skips them entirely).
 #include "erhe_standard_variant.glsl"
 // The draw's run-time axes, ERHE_PRIMITIVE_AXES_* (erhe_standard_variant.glsl); ahead of the includes that read them.
-#if defined(ERHE_GENERIC) && !defined(ERHE_VARIANT_POSITION_PASS)
+#if defined(ERHE_GENERIC) && !defined(ERHE_VARIANT_POSITION_PASS) && defined(WORKAROUND_NO_VARYING_COMPONENT_ALIASING) && !defined(ERHE_VARIANT_SDF_RAYMARCH)
+layout(location = 7) flat in uvec3 v_material_index_and_primitive_axes;
+#  define v_material_index v_material_index_and_primitive_axes.x
+#  define v_primitive_axes v_material_index_and_primitive_axes.yz
+#  define ERHE_PACKED_MATERIAL_INDEX
+#elif defined(ERHE_GENERIC) && !defined(ERHE_VARIANT_POSITION_PASS)
 layout(location = 7, component = 1) flat in uvec2 v_primitive_axes; // beside v_material_index: a new location would pass 128 output components
 #endif
 #if ERHE_OVERDRAW != 0
@@ -311,10 +316,8 @@ const float erhe_terrain_uv_scale = 1.0;
 
 // TODO In the future we might have alpha test which would need material_index
 //      to be passed to fragment shader
-#if !defined(ERHE_VARIANT_SDF_RAYMARCH)
-#if !defined(ERHE_VARIANT_POSITION_PASS)
+#if !defined(ERHE_VARIANT_SDF_RAYMARCH) && !defined(ERHE_VARIANT_POSITION_PASS) && !defined(ERHE_PACKED_MATERIAL_INDEX)
 layout(location = 7) flat in uint v_material_index;
-#endif
 #endif
 
 #if defined(ERHE_USE_LAYER_MATERIALS) && !defined(ERHE_VARIANT_POSITION_PASS)
