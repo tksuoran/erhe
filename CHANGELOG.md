@@ -99,6 +99,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 
 ### Changed
 
+- `erhe_scene_renderer`: `Shadow_renderer::prewarm_pipelines()` takes `Shadow_occluder_keys` (no default for `shadow_tint` either): `every_format` requests the draw-list occluder keys of every caster vertex format, `given_meshes` those of the given meshes alone; `make_shadow_occluder_key()` (`erhe_scene_renderer/shader_key.hpp`) is the occluder key both the draw lists and the prewarm derive.
 - `erhe_scene_renderer`: `BXDF_MODEL` and `MATERIAL_BLENDING_MODE` are run-time axes of class `primitive`: a generic shader reads them from the primitive record. `make_generic_key()` keeps the alpha-tested class of the blending mode on every key, and `get_defines()` of a generic key emits `ERHE_MATERIAL_ALPHA_TESTED_CLASS` and admits the modes of that class alone in `ERHE_HAS_MATERIAL_BLENDING_MODE()`. `Shader_variant_pipeline_use::blending_class` is `blend`, the class of the state the pipeline was created on.
 - `erhe_scene_renderer`: `Shader_variant_cache::build_request()` of a `specialized` request makes the key's entry without a generic shader on every path.
 - `erhe_scene_renderer`: a failed synchronous specialized build resolves to its entry with null stages (`Shader_variant_resolution::variant` set), so `acquire()` counts a holder; the frame boundary that applies a source change to a failed entry without a generic shader (or on `specialized_only`) sends a `dropped` change.

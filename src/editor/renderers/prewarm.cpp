@@ -241,8 +241,12 @@ void walk_scene_root(
     const erhe::scene_renderer::Shadow_tint shadow_tint_casters = settings.shadow_tint
         ? erhe::scene_renderer::Shadow_tint::enabled
         : erhe::scene_renderer::Shadow_tint::disabled;
+    // A scene walk takes the occluder keys of the scene's meshes; the init walk also those of formats no mesh has yet.
+    const erhe::scene_renderer::Shadow_occluder_keys occluder_keys = (walk_scope == Walk_scope::scene)
+        ? erhe::scene_renderer::Shadow_occluder_keys::given_meshes
+        : erhe::scene_renderer::Shadow_occluder_keys::every_format;
     if (shadow_nodes.empty() || (walk_scope == Walk_scope::scene)) {
-        context.shadow_renderer->prewarm_pipelines({}, shadow_mesh_spans, settings.shadow_cull_mode, shadow_tint_casters);
+        context.shadow_renderer->prewarm_pipelines({}, shadow_mesh_spans, settings.shadow_cull_mode, shadow_tint_casters, occluder_keys);
         if (walk_pass == Walk_pass::collect) {
             ++stats.shadow_calls;
         }
@@ -251,7 +255,7 @@ void walk_scene_root(
             if (!shadow_node) {
                 continue;
             }
-            context.shadow_renderer->prewarm_pipelines(shadow_node->get_render_passes(), shadow_mesh_spans, settings.shadow_cull_mode, shadow_tint_casters);
+            context.shadow_renderer->prewarm_pipelines(shadow_node->get_render_passes(), shadow_mesh_spans, settings.shadow_cull_mode, shadow_tint_casters, occluder_keys);
             if (walk_pass == Walk_pass::collect) {
                 ++stats.shadow_calls;
             }

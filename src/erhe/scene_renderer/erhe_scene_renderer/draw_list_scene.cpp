@@ -161,13 +161,6 @@ public:
                 result.key = Shader_key{}.derive(material, &vertex_input_entry.vertex_format, vertex_space, vertex_motion);
                 break;
             }
-            const Shader_key full = Shader_key{}.derive(nullptr, &vertex_input_entry.vertex_format, vertex_space, vertex_motion);
-            result.key = Shader_key{};
-            result.key.set(Shader_bool::USE_SKINNING,         full.get(Shader_bool::USE_SKINNING));
-            result.key.set(Shader_bool::WORLD_SPACE_VERTICES, full.get(Shader_bool::WORLD_SPACE_VERTICES));
-            result.key.set(Shader_bool::USE_WIND,             full.get(Shader_bool::USE_WIND));
-            result.key.set(Shader_bool::USE_WIND_VERTEX_STREAM, full.get(Shader_bool::USE_WIND_VERTEX_STREAM));
-            result.key.set(Shader_bool::USE_LAYER_WEIGHT_STREAM, full.get(Shader_bool::USE_LAYER_WEIGHT_STREAM));
             // Derived from buffer_mesh->vertex_input_key, while the variant is
             // compiled against buffer_set.vertex_input_key (the *expanded* format
             // for solid wireframe). Those agree for every mode even with the
@@ -178,7 +171,7 @@ public:
             // formats are both float3 (encoding 0). A variant whose non-fill
             // modes could bind a differently-encoded format would have to derive
             // from the bound key instead.
-            result.key.set(Shader_int::VERTEX_POSITION_ENCODING, full.get(Shader_int::VERTEX_POSITION_ENCODING));
+            result.key = make_shadow_occluder_key(&vertex_input_entry.vertex_format, vertex_space, vertex_motion);
             break;
         }
         default: {

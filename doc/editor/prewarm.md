@@ -127,8 +127,8 @@ the walk gives it (`doc/erhe/shader_variants.md` "Build queue"):
 
 | Keys | Need |
 |---|---|
-| the buckets of a scene root's meshes in each composition pass (`Prewarm_parameters::need`), and the shadow caster buckets of `Shadow_renderer::prewarm_pipelines` | `scene` |
-| the content library materials (`extra_materials`) against the fallback vertex formats, the previews (`Scene_preview::prewarm_variants`), and the fixed depth-only shadow set of `prewarm_pipelines` | `library` |
+| the buckets of a scene root's meshes in each composition pass (`Prewarm_parameters::need`), the shadow caster buckets of `Shadow_renderer::prewarm_pipelines`, and on a scene walk the draw-list occluder keys of the scene's meshes (`Shadow_occluder_keys::given_meshes`) | `scene` |
+| the content library materials (`extra_materials`) against the fallback vertex formats, the previews (`Scene_preview::prewarm_variants`), and on the init walk the draw-list occluder keys of every caster vertex format (`Shadow_occluder_keys::every_format`) | `library` |
 
 Under `specialized_only` a tag changes nothing. The tags stay current
 until `Shader_variant_cache::reset_walk_needs()`, which
@@ -178,11 +178,16 @@ over the scene's draws alone:
   scene's library holds every material of the file (Bistro: a walk with
   them collected 205 keys, without them 55). The pass filters cut
   Bistro's collect pass from about 65 ms to about 25 ms.
+- Its shadow casters' draw-list keys are the occluder keys of the scene's
+  meshes (`Shadow_occluder_keys::given_meshes`), in the three shadow
+  techniques; the init walk takes those of every caster vertex format
+  (`every_format`), formats no mesh has yet included. Bistro: 22 keys
+  against 55 with every format, 11 of them drawn.
 - It collects with `Shader_variant_collect_mode::specialized_keys`: on
   `generic_then_specialized` every key is built specialized, a key under
   a generic shader that an earlier walk built excepted
   (`doc/erhe/shader_variants.md` "Collect modes"). A scene's batch
-  is short (Bistro: 55 keys in about 80 ms on 24 threads), while each
+  is short (Bistro: 22 keys in about 45 ms on 24 threads), while each
   generic stand-in costs its own pipelines at the first draw (Bistro: 5
   generic shaders added about 1.4 s of pipeline builds and 0.45 s to the
   cold start).
@@ -195,7 +200,7 @@ over the scene's draws alone:
 The walk runs inside the operation or load step, on the main thread in the
 prepare phase, and blocks until its keys are built: like the load that
 precedes it, that frame is a load frame outside the frame budget (Bistro
-cold: the walk takes about 100 ms of a 190 ms main thread tick, against a
+cold: the walk takes about 70 - 100 ms of the load tick, against a
 first-draw render phase of about 1.0 - 1.2 s that is mostly pipeline
 builds; warm: about 30 ms of a 170 ms tick). A background batch that the first draw waited on would
 save nothing: the first draw needs every key of the batch. A scene whose

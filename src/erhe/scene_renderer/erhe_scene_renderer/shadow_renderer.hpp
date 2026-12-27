@@ -79,6 +79,13 @@ enum class Shadow_cull_mode : unsigned int
 };
 inline constexpr std::size_t shadow_cull_mode_count = 3;
 
+// The draw-list occluder keys Shadow_renderer::prewarm_pipelines() requests.
+enum class Shadow_occluder_keys : unsigned int
+{
+    every_format = 0, // every caster vertex format, also those no mesh has yet
+    given_meshes = 1  // the formats of the given meshes alone
+};
+
 // What the draw-list path of one Shadow_renderer::render() drew and culled,
 // per shadow pass: one entry per 2D shadow layer (indexed by
 // Light_projection_transforms::shadow_index), one per point cube (by
@@ -571,7 +578,8 @@ public:
         Shadow_cull_mode                                                         cull_mode,
         // enabled: also the tint casters' variants of mesh_spans (all three
         // techniques) and their pipelines for render_passes.
-        Shadow_tint                                                              shadow_tint = Shadow_tint::disabled
+        Shadow_tint                                                              shadow_tint,
+        Shadow_occluder_keys                                                     occluder_keys
     );
 
 private:

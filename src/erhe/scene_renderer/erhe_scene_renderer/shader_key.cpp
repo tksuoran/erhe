@@ -1171,6 +1171,24 @@ auto make_sdf_raymarch_caster_key(const Shadow_extra_caster_map map) -> Shader_k
     return key;
 }
 
+auto make_shadow_occluder_key(
+    const erhe::dataformat::Vertex_format* vertex_format,
+    const Vertex_space                     vertex_space,
+    const Vertex_motion                    vertex_motion
+) -> Shader_key
+{
+    // Derived with no material, so no material bit leaks in.
+    const Shader_key full = Shader_key{}.derive(nullptr, vertex_format, vertex_space, vertex_motion);
+    Shader_key key{};
+    key.set(Shader_bool::USE_SKINNING,            full.get(Shader_bool::USE_SKINNING));
+    key.set(Shader_bool::WORLD_SPACE_VERTICES,    full.get(Shader_bool::WORLD_SPACE_VERTICES));
+    key.set(Shader_bool::USE_WIND,                full.get(Shader_bool::USE_WIND));
+    key.set(Shader_bool::USE_WIND_VERTEX_STREAM,  full.get(Shader_bool::USE_WIND_VERTEX_STREAM));
+    key.set(Shader_bool::USE_LAYER_WEIGHT_STREAM, full.get(Shader_bool::USE_LAYER_WEIGHT_STREAM));
+    key.set(Shader_int::VERTEX_POSITION_ENCODING, full.get(Shader_int::VERTEX_POSITION_ENCODING));
+    return key;
+}
+
 auto make_sdf_raymarch_id_key() -> Shader_key
 {
     // As the mesh id keys: no environment axis; the fragment writes the draw's id.

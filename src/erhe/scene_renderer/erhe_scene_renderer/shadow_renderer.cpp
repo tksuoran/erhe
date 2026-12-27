@@ -1950,7 +1950,8 @@ void Shadow_renderer::prewarm_pipelines(
     std::span<const std::unique_ptr<erhe::graphics::Render_pass>>           render_passes,
     const std::vector<std::span<const std::shared_ptr<erhe::scene::Mesh>>>& mesh_spans,
     const Shadow_cull_mode                                                  cull_mode,
-    const Shadow_tint                                                       shadow_tint
+    const Shadow_tint                                                       shadow_tint,
+    const Shadow_occluder_keys                                              occluder_keys
 )
 {
     ERHE_PROFILE_FUNCTION();
@@ -2058,16 +2059,54 @@ void Shadow_renderer::prewarm_pipelines(
     // be snorm16 (doc/erhe/meshoptimizer_integration.md, requirements 9-10), so the
     // optimized formats are warmed beside the content ones. When quantization
     // is off both derive the same key and the extra gets are cache hits.
-    {
-        // All three sub-variants (depth-only, depth-only + distance, cube) x
-        // {node, node with wind, node with the wind stream, world-space, skinned, layer weights} x {content, optimized}: neither the distance
-        // technique, the first point light, nor the first optimized-variant
-        // caster compiles on the draw-list path.
-        const Shader_bool_mask sub_variant_masks[] = {
-            make_shader_bool_mask(Shader_bool::VARIANT_DEPTH_ONLY),
-            make_shader_bool_mask(Shader_bool::VARIANT_DEPTH_ONLY) | make_shader_bool_mask(Shader_bool::VARIANT_SHADOW_DISTANCE),
-            make_shader_bool_mask(Shader_bool::VARIANT_SHADOW_CUBE)
-        };
+    // All three sub-variants (depth-only, depth-only + distance, cube): neither the distance
+    // technique nor the first point light compiles on the draw-list path.
+    const Shader_bool_mask sub_variant_masks[] = {
+        make_shader_bool_mask(Shader_bool::VARIANT_DEPTH_ONLY),
+        make_shader_bool_mask(Shader_bool::VARIANT_DEPTH_ONLY) | make_shader_bool_mask(Shader_bool::VARIANT_SHADOW_DISTANCE),
+        make_shader_bool_mask(Shader_bool::VARIANT_SHADOW_CUBE)
+    };
+    if (occluder_keys == Shadow_occluder_keys::given_meshes) {
+        // The keys the draw lists of these meshes resolve (classify_primitive() in draw_list_scene.cpp).
+        std::vector<Shader_key> occluder_key_set;
+        for (const std::span<const std::shared_ptr<erhe::scene::Mesh>>& meshes : mesh_spans) {
+            for (const std::shared_ptr<erhe::scene::Mesh>& mesh : meshes) {
+                if (!mesh || !shadow_filter(mesh->get_flag_bits())) {
+                    continue;
+                }
+                const Vertex_space  vertex_space  = get_vertex_space(*mesh);
+                const Vertex_motion vertex_motion = get_vertex_motion(*mesh);
+                for (const erhe::scene::Mesh_primitive& mesh_primitive : mesh->get_primitives()) {
+                    const erhe::primitive::Primitive* primitive = mesh_primitive.primitive.get();
+                    if ((primitive == nullptr) || (primitive->render_shape == nullptr)) {
+                        continue;
+                    }
+                    if (get_shadow_caster_class(mesh_primitive.material.get(), shadow_tint) != Shadow_caster_class::occluder) {
+                        continue;
+                    }
+                    const erhe::primitive::Buffer_mesh* buffer_mesh = primitive->get_resolved_renderable_mesh(
+                        erhe::primitive::Mesh_variant::optimized, erhe::primitive::Primitive_mode::polygon_fill
+                    ).second;
+                    if (buffer_mesh == nullptr) {
+                        continue;
+                    }
+                    const Vertex_input_entry& vertex_input = m_mesh_memory.get_vertex_input(buffer_mesh->vertex_input_key);
+                    const Shader_key          occluder_key = make_shadow_occluder_key(&vertex_input.vertex_format, vertex_space, vertex_motion);
+                    if (std::find(occluder_key_set.begin(), occluder_key_set.end(), occluder_key) != occluder_key_set.end()) {
+                        continue;
+                    }
+                    occluder_key_set.push_back(occluder_key);
+                    for (const Shader_bool_mask mask : sub_variant_masks) {
+                        Shader_key key = occluder_key;
+                        key.bool_mask |= mask;
+                        static_cast<void>(m_shader_variant_cache.request(key, &vertex_input.vertex_format, Shader_variant_need::scene));
+                    }
+                }
+            }
+        }
+    } else {
+        // x {node, node with wind, node with the wind stream, world-space, skinned, layer weights} x {content, optimized}:
+        // the first optimized-variant caster does not compile either.
         // Derive the position encoding from the very format each variant is
         // compiled against, so the two can never disagree. Shader_variant_cache
         // keys its map on the Shader_key alone, so an encoding-0 key prewarmed

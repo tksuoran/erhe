@@ -809,3 +809,74 @@ color keys too: only the generic shaders of alpha-tested keys discard.
   blended, screen-door and alpha-test modes in the shadow tint render, and
   every value of the 12 run-time axes drawn through a generic shader, now
   counted from the entries each `generic_only` render stamps.
+
+### Drift attribution (implementation step 15b)
+
+The setup of step 3, path `specialized_only`, editors of the step 3b commit
+(570afdfce), step 14a (d2c323401), step 14b (f25a2ffb1) and HEAD (step
+15a), each run with its own `res/`, `config/` and bench script. One run per
+case and editor in turn, five rounds, so the machine's drift reaches every
+editor alike; a cell is the median start in seconds with the range, and the
+summed render pipeline time.
+
+Round A, step 3b against HEAD before the fix:
+
+| scene | case | 3b | HEAD |
+|---|---|---|---|
+| default | cold | 2.31 (2.24-2.58) | 2.30 (2.30-2.32) |
+| default | warm | 0.96 (0.95-0.96) | 0.98 (0.97-0.98) |
+| Bistro | cold | 4.35 (4.34-4.41), 1035 ms | 4.54 (4.52-4.59), 1258 ms |
+| Bistro | warm | 2.50 (2.47-2.54) | 2.56 (2.53-2.60) |
+
+Round B, Bistro, the bisection:
+
+| case | 3b | 14a | 14b | HEAD |
+|---|---|---|---|---|
+| cold | 4.46 (4.30-4.49), 1093 ms | 4.44 (4.32-4.57), 1073 ms | 4.48 (4.29-4.49), 1243 ms | 4.53 (4.33-4.54), 1250 ms |
+| warm | 2.49 (2.45-2.51) | 2.48 (2.46-2.52) | 2.54 (2.53-2.59) | 2.54 (2.51-2.57) |
+
+Rounds C and D, with the fix (D also with the experiment below):
+
+| scene | case | 3b | 14b | HEAD with the fix | serial scene walk |
+|---|---|---|---|---|---|
+| Bistro | cold (C) | 4.39 (4.35-4.58), 1036 ms | 4.56 (4.47-4.64), 1275 ms | 4.47 (4.40-4.51), 1251 ms | |
+| Bistro | warm (C) | 2.51 (2.42-2.53) | 2.56 (2.49-2.57) | 2.55 (2.53-2.56) | |
+| Bistro | cold (D) | 4.47 (4.30-4.50), 1092 ms | | 4.42 (4.30-4.49), 1222 ms | 4.70 (4.55-4.80), 1132 ms |
+| Bistro | warm (D) | 2.49 (2.49-2.52) | | 2.54 (2.48-2.56) | 2.51 (2.49-2.57) |
+| default | cold (C) | 2.31 (2.28-2.34) | 2.29 (2.26-2.50) | 2.32 (2.30-2.43) | |
+| default | warm (C) | 0.95 (0.95-0.97) | 0.98 (0.97-0.99) | 0.98 (0.98-1.01) | |
+
+- The earlier medians (Bistro warm 2.38 s after step 3b, 2.54 s after step
+  15) came from separate invocations: interleaved, step 3b starts Bistro
+  warm in 2.49 - 2.51 s, and the drift is 0.05 s warm and 0.1 - 0.2 s cold.
+  The default scene's cold start does not drift; its warm start is 0.02 -
+  0.03 s later from step 14b on (render pipelines from the pipeline cache:
+  26 against 12 ms), outside this step.
+- The cause is the scene walk of step 14b; step 14a equals step 3b. Up to
+  the scene's homed tools the phases agree within 0.03 s; the walk then took 120 -
+  140 ms cold (collect 40 - 47 ms, build 80 - 94 ms) and 42 - 48 ms warm
+  (collect 34 - 39 ms), and the first draw's 16 pipelines took about 0.2 s
+  longer than in step 3b.
+- Of the walk's 55 keys, 11 were drawn (held by the draw lists, the 11 keys
+  step 3b compiled at the first draw). 34 of the other 44 were the fixed
+  draw-list occluder set of `Shadow_renderer::prewarm_pipelines()`, every
+  shadow technique for every caster vertex format and both position
+  encodings, which the scene walk requested beside the init walk; the
+  others are the color keys without `USE_SHADOW_TINT` (5), the bucket
+  path's depth-only caster keys (3) and the distance technique's tint
+  keys (2).
+- The fix: a scene walk requests the occluder keys of the scene's meshes
+  alone (`Shadow_occluder_keys::given_meshes`, `make_shadow_occluder_key()`,
+  the key the draw lists derive); the init walk keeps every format. Bistro's
+  walk collects 22 keys (11 drawn, no compile at the first draw), 157
+  SPIR-V compiles against 223, and takes 67 - 98 ms cold (collect 25 - 45
+  ms, build 42 - 53 ms) and 30 - 39 ms warm. Bistro cold is back within
+  step 3b's spread (rounds C and D).
+- The first draw's pipelines stay 0.1 - 0.2 s above step 3b. With the walk
+  building its keys serially (round D, an experiment, not kept) they take
+  1132 ms against 1222 ms after the parallel build: the all-core burst just
+  before the first draw slows the serial pipeline builds that follow, while
+  the serial build costs 0.3 s more. Step 20b, which builds those pipelines
+  in parallel, takes this term.
+- Warm Bistro keeps 0.03 - 0.05 s: the walk's collect pass, serial on the
+  main thread, and its build (4 - 6 ms).

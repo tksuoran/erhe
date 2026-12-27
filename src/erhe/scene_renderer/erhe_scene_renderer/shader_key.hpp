@@ -757,6 +757,14 @@ enum class Shadow_extra_caster_map : unsigned int;
 // VARIANT_DEPTH_ONLY for a 2D map, with VARIANT_SHADOW_CUBE for a point cube face. No material axis.
 [[nodiscard]] auto make_sdf_raymarch_caster_key(Shadow_extra_caster_map map) -> Shader_key;
 
+// The primitive part of an occluder shadow caster's key (doc/erhe/draw_list_renderer.md R4): the axes that
+// reach a position (skinning, world space, wind, the wind and layer weight streams, the position encoding).
+[[nodiscard]] auto make_shadow_occluder_key(
+    const erhe::dataformat::Vertex_format* vertex_format,
+    Vertex_space                           vertex_space,
+    Vertex_motion                          vertex_motion
+) -> Shader_key;
+
 // The key of a raymarched SDF in the id pass (doc/erhe/shader_variants.md "SDF raymarch"): VARIANT_SDF_RAYMARCH with
 // VARIANT_ID_RENDER. No environment or material axis.
 [[nodiscard]] auto make_sdf_raymarch_id_key() -> Shader_key;

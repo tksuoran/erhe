@@ -76,13 +76,6 @@ feed. Orchestrator's ruling (2026-12-27, for user review): not scheduled;
 the id-buffer and tint comparisons cover the alpha-test and screen-door
 discards on both paths.
 
-15b. **Attribute the `specialized_only` drift.** Bistro warm went from
-    2.38 s (step 3b) to 2.54 s (step 15) with ranges apart. One
-    interleaved bench invocation of the step 3b commit against HEAD,
-    Bistro and the default scene, warm and cold, `specialized_only`;
-    bisect if it reproduces, and fix the cause (candidates: the scene
-    walk, the `last_write_time` calls per source lookup and per
-    dependency, the three define forms per axis). Model: opus.
 20b. **Parallel first-draw render pipelines.** The walk's build pass, at
     init and at scene open, on both paths, also creates in parallel the
     render pipelines the first draw will look up, with their exact states
@@ -90,7 +83,11 @@ discards on both paths.
     `create_pipeline_like()`). Expected: about -0.3 s default cold, -0.8
     to -1.0 s Bistro cold, and Bistro's 1.0 - 1.2 s first-draw frame
     gone. Verify: the bench table; render pipelines at first draw near 0;
-    `shader_variant_verify.py --only-images --only-switch`. Model: opus.
+    `shader_variant_verify.py --only-images --only-switch`. Step 15b
+    found the first-draw pipelines slowed by the compile burst just
+    before them, and the default scene's warm pipeline cache loads at
+    26 ms against 12 ms since step 14b (requirements "Drift
+    attribution"); both are in scope here. Model: opus.
 20c. **Compute programs the first frame does not use build in the
     background.** DDGI, radiance cascades, ray trace, lightmap baker: built
     on the background executor, their users waiting for them at first use
