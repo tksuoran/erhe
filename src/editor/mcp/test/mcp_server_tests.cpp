@@ -7786,7 +7786,17 @@ public:
                 root_width = window.value("width", 0.0f);
             }
         }
-        viewport_width = first_viewport(client).width;
+        // The window and not the image in it, which a scrollbar beside a toolbar of many rows makes narrower.
+        const Viewport_rect viewport = first_viewport(client);
+        for (const json& window : windows.payload["windows"]) {
+            const float x     = window.value("x",     0.0f);
+            const float width = window.value("width", 0.0f);
+            const bool  holds_viewport = (x <= viewport.x) && ((viewport.x + viewport.width) <= (x + width + 1.0f));
+            if (window.value("visible", true) && holds_viewport && (window.value("name", "").find("###Viewport") != std::string::npos)) {
+                viewport_width = width;
+                break;
+            }
+        }
     }
 
     float root_width     {0.0f};
