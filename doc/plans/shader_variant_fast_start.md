@@ -1708,12 +1708,26 @@ No value is better, so both defaults stay (0: one build per background worker;
 reload and failure groups. Of the images group 38 renders of the materials
 scene are above 4/256: 337 of 153600 pixels with the default settings, largest
 difference 87. The Metal backend differs at the same number of pixels by the
-same amount (that render alone was compared there). The pixels lie on
-triangle edges of the spheres, where the shadow lookup's receiver plane
-differs: its input `v_view_relative_position` is bit-identical in both shaders
-and its screen-space derivative is not. Both images show shadow acne there, on
-different pixels; with the normal offset bias, which takes no such plane, 7
-pixels differ. The cause and what was ruled out are in
+same amount (that render alone was compared there). There are two kinds:
+
+- Shadow acne, most of the pixels. They lie on triangle edges of the spheres,
+  where the shadow lookup's receiver plane differs: its input
+  `v_view_relative_position` is bit-identical in both shaders and its
+  screen-space derivative is not. Both images show acne there, on different
+  pixels.
+- 3 to 14 single pixels that differ without a shadow lookup too: `no_shadows`
+  (14, largest difference 142), `lights_0` (8, largest 39), `debug_35`,
+  `debug_39`, and the 7 left with the normal offset bias. Many are the same
+  pixels in each of these renders. The cause is not traced; other shading that
+  uses screen-space derivatives (texture level selection, the normal map)
+  would fit.
+
+The cause of the acne, as far as known, and what was ruled out are in
 `doc/plans/shadow_robustness.md` "Metal". Open decision for the user (D21.3):
 whether this blocks the generic default on Metal 4. Recommendation: it does
-not, since the acne is in both forms and needs a fix of its own there.
+not, since the acne is in both forms and needs a fix of its own there, and the
+other pixels are few.
+
+The images group runs on the Release tree on Metal 4: a Debug render of the
+`lightmap` scene builds its specialized shaders one by one for over 10 s, and
+the MCP server drops the request.
