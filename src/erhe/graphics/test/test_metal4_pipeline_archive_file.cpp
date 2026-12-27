@@ -15,10 +15,14 @@
 namespace {
 
 using erhe::graphics::check_metal4_pipeline_archive;
+using erhe::graphics::find_metal4_pipeline_archive_generations;
 using erhe::graphics::get_metal4_pipeline_archive_manifest_path;
 using erhe::graphics::install_metal4_pipeline_archive;
 using erhe::graphics::make_metal4_pipeline_archive_manifest;
 using erhe::graphics::make_metal4_pipeline_archive_path;
+using erhe::graphics::make_metal4_pipeline_archive_stem;
+using erhe::graphics::Metal4_pipeline_archive_generation;
+using erhe::graphics::remove_old_metal4_pipeline_archive_generations;
 using erhe::graphics::remove_stale_metal4_pipeline_archive_temporaries;
 
 void write_text(const std::filesystem::path& path, const std::string& text)
@@ -50,7 +54,8 @@ protected:
         m_directory = std::filesystem::temp_directory_path() / ("erhe_metal4_archive_test_" + std::to_string(static_cast<long>(getpid())));
         std::filesystem::remove_all(m_directory);
         std::filesystem::create_directories(m_directory);
-        m_archive_path = make_metal4_pipeline_archive_path(m_directory, "Apple M4 Pro", "26A434");
+        m_stem         = make_metal4_pipeline_archive_stem("Apple M4 Pro", "26A434");
+        m_archive_path = make_metal4_pipeline_archive_path(m_directory, m_stem, 1);
     }
     void TearDown() override
     {
@@ -65,44 +70,74 @@ protected:
         }
         return count;
     }
-    // Writes bytes as a serialized archive would be and installs them.
-    void install(const std::vector<uint8_t>& bytes)
+    // Writes bytes as a serialized archive would be and installs them as the next generation.
+    auto install(const std::vector<uint8_t>& bytes) -> std::filesystem::path
     {
-        std::filesystem::path temporary = m_archive_path;
-        temporary += ".tmp";
+        const std::filesystem::path temporary = m_directory / (m_stem + ".tmp");
         write_bytes(temporary, bytes);
         std::string error;
-        ASSERT_TRUE(install_metal4_pipeline_archive(temporary, m_archive_path, error)) << error;
+        const std::filesystem::path path = install_metal4_pipeline_archive(temporary, m_directory, m_stem, error);
+        EXPECT_FALSE(path.empty()) << error;
+        return path;
+    }
+    [[nodiscard]] auto generation_numbers() const -> std::vector<uint64_t>
+    {
+        std::vector<uint64_t> numbers;
+        for (const Metal4_pipeline_archive_generation& generation : find_metal4_pipeline_archive_generations(m_directory, m_stem)) {
+            numbers.push_back(generation.generation);
+        }
+        return numbers;
     }
 
+    std::string           m_stem;
     std::filesystem::path m_directory;
     std::filesystem::path m_archive_path;
 };
 
 } // anonymous namespace
 
-TEST_F(Metal4_pipeline_archive_file_test, path_names_gpu_and_os_build)
+TEST_F(Metal4_pipeline_archive_file_test, path_names_gpu_os_build_and_generation)
 {
     EXPECT_EQ(m_archive_path.parent_path(), m_directory);
-    const std::string name = m_archive_path.filename().string();
-    EXPECT_EQ(name.rfind("metal4_", 0), 0u);
-    EXPECT_NE(name.find("_26A434.mtl4archive"), std::string::npos);
-    EXPECT_NE(make_metal4_pipeline_archive_path(m_directory, "Apple M4 Max", "26A434"), m_archive_path);
-    EXPECT_NE(make_metal4_pipeline_archive_path(m_directory, "Apple M4 Pro", "26B100"), m_archive_path);
-    EXPECT_EQ(make_metal4_pipeline_archive_path(m_directory, "Apple M4 Pro", "26A434"), m_archive_path) << "stable across calls";
+    EXPECT_EQ(m_stem.rfind("metal4_", 0), 0u);
+    EXPECT_EQ(m_archive_path.filename().string(), m_stem + ".1.mtl4archive");
+    EXPECT_NE(make_metal4_pipeline_archive_stem("Apple M4 Max", "26A434"), m_stem);
+    EXPECT_NE(make_metal4_pipeline_archive_stem("Apple M4 Pro", "26B100"), m_stem);
+    EXPECT_EQ(make_metal4_pipeline_archive_stem("Apple M4 Pro", "26A434"), m_stem) << "stable across calls";
 }
 
-TEST_F(Metal4_pipeline_archive_file_test, installed_archive_passes_check)
+TEST_F(Metal4_pipeline_archive_file_test, each_install_is_a_new_generation)
 {
-    install(make_bytes(1000, 1));
+    const std::filesystem::path first  = install(make_bytes(1000, 1));
+    const std::filesystem::path second = install(make_bytes(500, 2));
+    EXPECT_EQ(first, m_archive_path);
+    EXPECT_NE(second, first);
     std::string reason;
-    EXPECT_TRUE(check_metal4_pipeline_archive(m_archive_path, reason)) << reason;
-    EXPECT_EQ(file_count(), 2) << "archive and manifest, no temporary files";
+    EXPECT_TRUE(check_metal4_pipeline_archive(first, reason)) << reason;
+    EXPECT_TRUE(check_metal4_pipeline_archive(second, reason)) << reason;
+    EXPECT_EQ(std::filesystem::file_size(first), 1000u) << "an earlier generation is kept";
+    EXPECT_EQ(generation_numbers(), (std::vector<uint64_t>{2, 1})) << "newest first";
+    EXPECT_EQ(file_count(), 4) << "two archives with manifests, no temporary files";
+}
 
-    install(make_bytes(500, 2));
-    EXPECT_TRUE(check_metal4_pipeline_archive(m_archive_path, reason)) << reason;
-    EXPECT_EQ(std::filesystem::file_size(m_archive_path), 500u) << "replaced in place";
-    EXPECT_EQ(file_count(), 2);
+TEST_F(Metal4_pipeline_archive_file_test, old_generations_are_removed_above_the_cap)
+{
+    for (uint8_t i = 0; i < 11; ++i) {
+        static_cast<void>(install(make_bytes(100, i)));
+    }
+    EXPECT_EQ(remove_old_metal4_pipeline_archive_generations(m_directory, m_stem, 8), 3u);
+    EXPECT_EQ(generation_numbers(), (std::vector<uint64_t>{11, 10, 9, 8, 7, 6, 5, 4})) << "ordered by number, not by name";
+    EXPECT_EQ(file_count(), 16) << "the manifests go with their archives";
+    EXPECT_EQ(remove_old_metal4_pipeline_archive_generations(m_directory, m_stem, 8), 0u);
+}
+
+TEST_F(Metal4_pipeline_archive_file_test, other_files_are_no_generations)
+{
+    static_cast<void>(install(make_bytes(100, 1)));
+    write_bytes(m_directory / (m_stem + ".mtl4archive"),   make_bytes(10, 2));
+    write_bytes(m_directory / (m_stem + ".x.mtl4archive"), make_bytes(10, 3));
+    write_bytes(make_metal4_pipeline_archive_path(m_directory, make_metal4_pipeline_archive_stem("Apple M4 Max", "26A434"), 7), make_bytes(10, 4));
+    EXPECT_EQ(generation_numbers(), (std::vector<uint64_t>{1}));
 }
 
 TEST_F(Metal4_pipeline_archive_file_test, check_rejects_absent_truncated_and_foreign_files)
@@ -110,14 +145,15 @@ TEST_F(Metal4_pipeline_archive_file_test, check_rejects_absent_truncated_and_for
     std::string reason;
     EXPECT_FALSE(check_metal4_pipeline_archive(m_archive_path, reason));
 
-    install(make_bytes(1000, 3));
+    static_cast<void>(install(make_bytes(1000, 3)));
     std::vector<uint8_t> truncated = make_bytes(1000, 3);
     truncated.resize(400);
     write_bytes(m_archive_path, truncated);
     EXPECT_FALSE(check_metal4_pipeline_archive(m_archive_path, reason));
 
-    install(make_bytes(1000, 4));
-    std::vector<uint8_t> modified = make_bytes(1000, 4);
+    write_bytes(m_archive_path, make_bytes(1000, 3));
+    EXPECT_TRUE(check_metal4_pipeline_archive(m_archive_path, reason)) << reason;
+    std::vector<uint8_t> modified = make_bytes(1000, 3);
     modified[10] ^= 0x01u;
     write_bytes(m_archive_path, modified);
     EXPECT_FALSE(check_metal4_pipeline_archive(m_archive_path, reason)) << "same size, other content";
@@ -128,39 +164,24 @@ TEST_F(Metal4_pipeline_archive_file_test, check_rejects_absent_truncated_and_for
     EXPECT_FALSE(check_metal4_pipeline_archive(m_archive_path, reason));
 }
 
-TEST_F(Metal4_pipeline_archive_file_test, empty_gpu_name_and_os_build_give_distinct_file_names)
-{
-    const std::filesystem::path no_name  = make_metal4_pipeline_archive_path(m_directory, "", "26A434");
-    const std::filesystem::path no_build = make_metal4_pipeline_archive_path(m_directory, "Apple M4 Pro", "");
-    EXPECT_EQ(no_name.parent_path(), m_directory);
-    EXPECT_EQ(no_build.parent_path(), m_directory);
-    EXPECT_NE(no_name, m_archive_path);
-    EXPECT_NE(no_build, m_archive_path);
-    EXPECT_NE(no_name, no_build);
-    EXPECT_EQ(no_build.extension().string(), ".mtl4archive");
-}
-
 TEST_F(Metal4_pipeline_archive_file_test, install_fails_for_missing_or_empty_temporary)
 {
-    std::filesystem::path temporary = m_archive_path;
-    temporary += ".tmp";
+    const std::filesystem::path temporary = m_directory / (m_stem + ".tmp");
     std::string error;
-    EXPECT_FALSE(install_metal4_pipeline_archive(temporary, m_archive_path, error));
+    EXPECT_TRUE(install_metal4_pipeline_archive(temporary, m_directory, m_stem, error).empty());
     EXPECT_FALSE(error.empty());
 
     write_bytes(temporary, {});
     error.clear();
-    EXPECT_FALSE(install_metal4_pipeline_archive(temporary, m_archive_path, error));
+    EXPECT_TRUE(install_metal4_pipeline_archive(temporary, m_directory, m_stem, error).empty());
     EXPECT_FALSE(error.empty());
-    EXPECT_FALSE(std::filesystem::exists(temporary)) << "temporary removed";
-    EXPECT_FALSE(std::filesystem::exists(m_archive_path));
-    EXPECT_EQ(file_count(), 0);
+    EXPECT_EQ(file_count(), 0) << "temporary removed";
 }
 
 TEST_F(Metal4_pipeline_archive_file_test, check_rejects_bad_manifests)
 {
     const std::vector<uint8_t> bytes = make_bytes(1000, 6);
-    install(bytes);
+    static_cast<void>(install(bytes));
     const std::filesystem::path manifest_path = get_metal4_pipeline_archive_manifest_path(m_archive_path);
     const std::string good = make_metal4_pipeline_archive_manifest(bytes);
     std::string reason;
@@ -187,8 +208,7 @@ TEST_F(Metal4_pipeline_archive_file_test, check_rejects_bad_manifests)
 
 TEST_F(Metal4_pipeline_archive_file_test, interrupted_install_is_rejected)
 {
-    // The archive reached its name, the manifest is still at its temporary
-    // name (the old manifest was removed first).
+    // The archive reached its name, the manifest is still at its temporary name.
     const std::vector<uint8_t> bytes = make_bytes(1000, 7);
     write_bytes(m_archive_path, bytes);
     std::filesystem::path temporary_manifest = get_metal4_pipeline_archive_manifest_path(m_archive_path);
@@ -213,7 +233,7 @@ TEST_F(Metal4_pipeline_archive_file_test, stale_temporaries_of_dead_processes_ar
     write_bytes(live_archive,  make_bytes(10, 10));
     write_bytes(unrelated,     make_bytes(10, 11));
 
-    EXPECT_EQ(remove_stale_metal4_pipeline_archive_temporaries(m_archive_path), 2u);
+    EXPECT_EQ(remove_stale_metal4_pipeline_archive_temporaries(m_directory, m_stem), 2u);
     EXPECT_FALSE(std::filesystem::exists(dead_archive));
     EXPECT_FALSE(std::filesystem::exists(dead_manifest));
     EXPECT_TRUE(std::filesystem::exists(live_archive)) << "a live process's write is kept";

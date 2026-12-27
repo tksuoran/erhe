@@ -1,10 +1,13 @@
 #pragma once
 
+#include <condition_variable>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace MTL  { class ComputePipelineState; }
 namespace MTL  { class Device; }
@@ -22,13 +25,37 @@ namespace erhe::graphics {
 
 class Build_statistics_accumulator;
 
+// A library the compiler compiles on a thread of its own (Pipeline_compiler::start_library()).
+class Library_build final
+{
+public:
+    Library_build() = default;
+    ~Library_build() noexcept;
+    Library_build (const Library_build&) = delete;
+    void operator=(const Library_build&) = delete;
+
+    void complete(MTL::Library* library, std::string&& error, double milliseconds); // on the compiler's thread
+
+    // Waits for complete(); the caller owns the library, nullptr with out_error set on failure.
+    [[nodiscard]] auto take(std::string& out_error) -> MTL::Library*;
+    [[nodiscard]] auto get_milliseconds() -> double;
+
+private:
+    std::mutex              m_mutex;
+    std::condition_variable m_completed_condition;
+    MTL::Library*           m_library     {nullptr};
+    std::string             m_error;
+    double                  m_milliseconds{0.0};
+    bool                    m_completed   {false};
+};
+
 // The device's MTL4::Compiler (doc/erhe/metal4_backend.md "Shaders and
 // pipelines"). Every library and pipeline state of the backend is created
-// here. Pipelines are compiled with the archive loaded at creation as the
-// lookup archive, and the compiler's pipeline data set serializer captures
-// every pipeline it creates (archive hits included), so write_archive()
-// persists the binaries of all pipelines this run created
-// (metal4_pipeline_archive_file.hpp: file name, manifest).
+// here. Pipelines are compiled with the archive generations loaded at creation
+// as the lookup archives, and the compiler's pipeline data set serializer
+// captures every pipeline it creates (archive hits included), so
+// write_archive() persists the binaries of all pipelines this run created
+// (metal4_pipeline_archive_file.hpp: file names, manifest).
 //
 // Thread safe: MTL4::Compiler and MTL4::Archive are thread-safe protocols
 // (NS_SWIFT_SENDABLE in the Metal headers), m_options is written only in
@@ -54,6 +81,11 @@ public:
         std::string_view label,
         std::string&     out_error
     ) -> MTL::Library*;
+
+    // new_library() in two halves: the compiler compiles between them, so one
+    // thread has several libraries compile at the same time.
+    [[nodiscard]] auto start_library(std::string_view msl_source, std::string_view label) -> std::shared_ptr<Library_build>;
+    [[nodiscard]] auto finish_library(Library_build& build, std::string& out_error) -> MTL::Library*;
 
     // Retained descriptor naming a function of the library; nullptr when the
     // library has no function of that name.
@@ -81,26 +113,26 @@ public:
     ) -> MTL::ComputePipelineState*;
 
     // Logs the startup summary line once: pipelines created, how many of
-    // them the archive held, compile time. Counting archive hits probes the
-    // archive before each compile, which only the startup window pays for:
-    // after this call pipelines are compiled without the probe.
+    // them an archive held, compile time.
     void log_startup_summary();
 
-    // Serializes the captured pipelines to the archive file (atomically:
-    // temporary file, then rename). Called once, at device destruction.
+    // Serializes the captured pipelines as the next archive generation when this
+    // run compiled a pipeline no archive held. Called once, at device destruction.
     void write_archive();
 
 private:
     enum class Pipeline_source : unsigned int { compiled, archive };
     void note_pipeline(Pipeline_source source, double milliseconds);
+    void open_archives();
 
     Build_statistics_accumulator&    m_build_statistics;
     MTL::Device*                     m_device    {nullptr};
     MTL4::PipelineDataSetSerializer* m_serializer{nullptr};
     MTL4::Compiler*                  m_compiler  {nullptr};
-    MTL4::Archive*                   m_archive   {nullptr};
+    std::vector<MTL4::Archive*>      m_archives; // newest generation first
     MTL4::CompilerTaskOptions*       m_options   {nullptr};
-    std::filesystem::path            m_archive_path;
+    std::filesystem::path            m_archive_directory;
+    std::string                      m_archive_stem;
 
     std::mutex                       m_statistics_mutex;
     bool                             m_startup_window      {true};

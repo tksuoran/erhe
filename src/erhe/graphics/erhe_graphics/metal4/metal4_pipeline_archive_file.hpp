@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace erhe::graphics {
 
@@ -18,15 +19,36 @@ namespace erhe::graphics {
 // beside it names its exact size and content hash: a file that is absent,
 // truncated, partially replaced or not written by erhe is ignored.
 
-// <directory>/metal4_<FNV-1a 64 of the GPU name, hex>_<OS build>.mtl4archive:
-// one archive per GPU and OS build (the OS build names the Metal compiler
-// the GPU binaries came from), so an archive of another GPU or OS is never
-// opened.
+// metal4_<FNV-1a 64 of the GPU name, hex>_<OS build>: the OS build names the
+// Metal compiler, so an archive of another GPU or OS is never opened.
+[[nodiscard]] auto make_metal4_pipeline_archive_stem(std::string_view gpu_name, std::string_view os_build) -> std::string;
+
+// <directory>/<stem>.<generation>.mtl4archive (doc/erhe/metal4_backend.md "Pipeline archive")
 [[nodiscard]] auto make_metal4_pipeline_archive_path(
     const std::filesystem::path& directory,
-    std::string_view             gpu_name,
-    std::string_view             os_build
+    std::string_view             stem,
+    uint64_t                     generation
 ) -> std::filesystem::path;
+
+class Metal4_pipeline_archive_generation
+{
+public:
+    uint64_t              generation{0};
+    std::filesystem::path path;
+};
+
+// The archive files of the stem, valid or not, newest generation first.
+[[nodiscard]] auto find_metal4_pipeline_archive_generations(
+    const std::filesystem::path& directory,
+    std::string_view             stem
+) -> std::vector<Metal4_pipeline_archive_generation>;
+
+// Removes the oldest generations above keep_count; returns the number removed.
+[[nodiscard]] auto remove_old_metal4_pipeline_archive_generations(
+    const std::filesystem::path& directory,
+    std::string_view             stem,
+    std::size_t                  keep_count
+) -> std::size_t;
 
 // <archive path>.manifest
 [[nodiscard]] auto get_metal4_pipeline_archive_manifest_path(const std::filesystem::path& archive_path) -> std::filesystem::path;
@@ -41,21 +63,22 @@ namespace erhe::graphics {
     std::string&                 out_reason
 ) -> bool;
 
-// Moves a freshly serialized archive into place and writes its manifest:
-// the old manifest goes first, so an interrupted install leaves an archive
-// without a matching manifest (ignored at the next start), never a
-// mismatched pair that would be opened. Returns false with out_error set
-// on failure (the temporary file is removed).
+// Installs a freshly serialized archive as the next generation and returns
+// its path. The archive comes before its manifest, so an interrupted install
+// leaves an archive that is ignored. Empty with out_error set on failure.
+// The temporary file is removed either way.
 [[nodiscard]] auto install_metal4_pipeline_archive(
     const std::filesystem::path& temporary_archive_path,
-    const std::filesystem::path& archive_path,
+    const std::filesystem::path& directory,
+    std::string_view             stem,
     std::string&                 out_error
-) -> bool;
+) -> std::filesystem::path;
 
-// Removes the temporary files a crashed write left beside the archive
-// (<archive or manifest file name>.<pid>.tmp) whose process no longer runs;
-// the files of a live process (another editor writing at the same time)
-// are kept. Returns the number removed.
-[[nodiscard]] auto remove_stale_metal4_pipeline_archive_temporaries(const std::filesystem::path& archive_path) -> std::size_t;
+// Removes the temporary files of the stem (<stem>.*.<pid>.tmp) whose process
+// no longer runs. Returns the number removed.
+[[nodiscard]] auto remove_stale_metal4_pipeline_archive_temporaries(
+    const std::filesystem::path& directory,
+    std::string_view             stem
+) -> std::size_t;
 
 } // namespace erhe::graphics

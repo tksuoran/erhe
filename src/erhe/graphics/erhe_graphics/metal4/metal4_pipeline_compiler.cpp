@@ -14,10 +14,13 @@
 
 #include <chrono>
 #include <system_error>
+#include <utility>
 
 namespace erhe::graphics {
 
 namespace {
+
+constexpr std::size_t c_max_archive_generations = 8;
 
 // kern.osversion, the OS build ("25A354"); "unknown" when unavailable.
 auto get_os_build() -> std::string
@@ -59,11 +62,8 @@ Pipeline_compiler::Pipeline_compiler(MTL::Device* const device, Build_statistics
     ERHE_VERIFY(m_device != nullptr);
     Scoped_transient_object_pool object_pool{};
 
-    m_archive_path = make_metal4_pipeline_archive_path(
-        std::filesystem::path{"pipeline_cache"},
-        std::string_view{m_device->name()->utf8String()},
-        get_os_build()
-    );
+    m_archive_directory = std::filesystem::path{"pipeline_cache"};
+    m_archive_stem      = make_metal4_pipeline_archive_stem(std::string_view{m_device->name()->utf8String()}, get_os_build());
 
     MTL4::PipelineDataSetSerializerDescriptor* const serializer_descriptor = MTL4::PipelineDataSetSerializerDescriptor::alloc()->init();
     serializer_descriptor->setConfiguration(MTL4::PipelineDataSetSerializerConfigurationCaptureBinaries);
@@ -88,31 +88,42 @@ Pipeline_compiler::Pipeline_compiler(MTL::Device* const device, Build_statistics
 
     m_options = MTL4::CompilerTaskOptions::alloc()->init();
 
-    std::error_code ec;
-    std::string     reason;
-    if (!std::filesystem::exists(m_archive_path, ec)) {
-        log_startup->info("Metal 4 pipeline archive {}: none, pipelines are compiled", m_archive_path.string());
-    } else if (!check_metal4_pipeline_archive(m_archive_path, reason)) {
-        // newArchive crashes on a file that is not an archive: only an
-        // archive its manifest vouches for is opened. Everything compiles,
-        // and the file is replaced at device destruction.
-        log_startup->warn("Metal 4 pipeline archive {} ignored ({}); it is rewritten at exit", m_archive_path.string(), reason);
-    } else {
-        NS::URL* const url = NS::URL::fileURLWithPath(make_ns_string(m_archive_path.string()));
-        error = nullptr;
-        m_archive = m_device->newArchive(url, &error);
-        if (m_archive == nullptr) {
-            log_startup->warn(
-                "Metal 4 pipeline archive {} ignored (not readable: {}); it is rewritten at exit",
-                m_archive_path.string(), error_string(error)
-            );
-        } else {
-            const std::uintmax_t size = std::filesystem::file_size(m_archive_path, ec);
-            log_startup->info("Metal 4 pipeline archive {}: {} bytes loaded", m_archive_path.string(), ec ? 0 : size);
-            const MTL4::Archive* const archives[1]{m_archive};
-            m_options->setLookupArchives(NS::Array::array(reinterpret_cast<const NS::Object* const*>(archives), 1));
+    open_archives();
+}
+
+void Pipeline_compiler::open_archives()
+{
+    const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
+    const std::vector<Metal4_pipeline_archive_generation> generations = find_metal4_pipeline_archive_generations(m_archive_directory, m_archive_stem);
+    std::uintmax_t total_size = 0;
+    for (const Metal4_pipeline_archive_generation& generation : generations) {
+        // newArchive crashes on a file that is not an archive: only an archive its manifest vouches for is opened.
+        std::string reason;
+        if (!check_metal4_pipeline_archive(generation.path, reason)) {
+            log_startup->warn("Metal 4 pipeline archive {} ignored ({})", generation.path.string(), reason);
+            continue;
         }
+        NS::URL* const       url     = NS::URL::fileURLWithPath(make_ns_string(generation.path.string()));
+        NS::Error*           error   = nullptr;
+        MTL4::Archive* const archive = m_device->newArchive(url, &error);
+        if (archive == nullptr) {
+            log_startup->warn("Metal 4 pipeline archive {} ignored (not readable: {})", generation.path.string(), error_string(error));
+            continue;
+        }
+        m_archives.push_back(archive);
+        std::error_code      ec;
+        const std::uintmax_t size = std::filesystem::file_size(generation.path, ec);
+        total_size += ec ? 0 : size;
     }
+    if (m_archives.empty()) {
+        log_startup->info("Metal 4 pipeline archives {}: none, pipelines are compiled", m_archive_stem);
+        return;
+    }
+    m_options->setLookupArchives(NS::Array::array(reinterpret_cast<const NS::Object* const*>(m_archives.data()), m_archives.size()));
+    log_startup->info(
+        "Metal 4 pipeline archives {}: {} generations, {} bytes loaded in {:.1f} ms",
+        m_archive_stem, m_archives.size(), total_size, elapsed_ms(begin)
+    );
 }
 
 Pipeline_compiler::~Pipeline_compiler() noexcept
@@ -121,10 +132,10 @@ Pipeline_compiler::~Pipeline_compiler() noexcept
         m_options->release();
         m_options = nullptr;
     }
-    if (m_archive != nullptr) {
-        m_archive->release();
-        m_archive = nullptr;
+    for (MTL4::Archive* const archive : m_archives) {
+        archive->release();
     }
+    m_archives.clear();
     if (m_compiler != nullptr) {
         m_compiler->release();
         m_compiler = nullptr;
@@ -141,7 +152,13 @@ auto Pipeline_compiler::new_library(
     std::string&           out_error
 ) -> MTL::Library*
 {
+    return finish_library(*start_library(msl_source, label), out_error);
+}
+
+auto Pipeline_compiler::start_library(const std::string_view msl_source, const std::string_view label) -> std::shared_ptr<Library_build>
+{
     Scoped_transient_object_pool object_pool{};
+    const std::shared_ptr<Library_build>        build = std::make_shared<Library_build>();
     const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
 
     MTL4::LibraryDescriptor* const descriptor = MTL4::LibraryDescriptor::alloc()->init();
@@ -149,19 +166,57 @@ auto Pipeline_compiler::new_library(
     descriptor->setSource (make_ns_string(msl_source));
     descriptor->setName   (make_ns_string(label));
     descriptor->setOptions(options);
-    NS::Error* error = nullptr;
-    MTL::Library* const library = m_compiler->newLibrary(descriptor, &error);
+    const MTL::NewLibraryCompletionHandlerFunction on_completed = [build, begin](MTL::Library* const library, NS::Error* const error) {
+        build->complete(library, (library != nullptr) ? std::string{} : error_string(error), elapsed_ms(begin));
+    };
+    m_compiler->newLibrary(descriptor, on_completed);
     options->release();
     descriptor->release();
-    if (library == nullptr) {
-        out_error = error_string(error);
-        return nullptr;
+    return build;
+}
+
+auto Pipeline_compiler::finish_library(Library_build& build, std::string& out_error) -> MTL::Library*
+{
+    MTL::Library* const library = build.take(out_error);
+    if (library != nullptr) {
+        const std::lock_guard<std::mutex> lock{m_statistics_mutex};
+        ++m_library_count;
+        m_library_time_ms += build.get_milliseconds();
     }
-    const double milliseconds = elapsed_ms(begin);
-    const std::lock_guard<std::mutex> lock{m_statistics_mutex};
-    ++m_library_count;
-    m_library_time_ms += milliseconds;
     return library;
+}
+
+Library_build::~Library_build() noexcept
+{
+    if (m_library != nullptr) {
+        m_library->release();
+    }
+}
+
+void Library_build::complete(MTL::Library* const library, std::string&& error, const double milliseconds)
+{
+    {
+        const std::lock_guard<std::mutex> lock{m_mutex};
+        m_library      = (library != nullptr) ? library->retain() : nullptr;
+        m_error        = std::move(error);
+        m_milliseconds = milliseconds;
+        m_completed    = true;
+    }
+    m_completed_condition.notify_all();
+}
+
+auto Library_build::take(std::string& out_error) -> MTL::Library*
+{
+    std::unique_lock<std::mutex> lock{m_mutex};
+    m_completed_condition.wait(lock, [this]() { return m_completed; });
+    out_error = m_error;
+    return std::exchange(m_library, nullptr);
+}
+
+auto Library_build::get_milliseconds() -> double
+{
+    const std::lock_guard<std::mutex> lock{m_mutex};
+    return m_milliseconds;
 }
 
 auto Pipeline_compiler::new_function_descriptor(
@@ -206,21 +261,16 @@ auto Pipeline_compiler::new_render_pipeline(
 {
     Scoped_transient_object_pool object_pool{};
     const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
-    bool probe = false;
-    {
-        const std::lock_guard<std::mutex> lock{m_statistics_mutex};
-        probe = m_startup_window && (m_archive != nullptr);
-    }
+    // The archives alone answer whether they hold the pipeline; the compiler
+    // below serves it from them (lookupArchives) and so captures it.
     Pipeline_source source = Pipeline_source::compiled;
-    if (probe) {
-        // The archive alone answers whether it holds the pipeline; the
-        // compiler below serves it from the same archive (lookupArchives) and
-        // so captures it for the next archive.
+    for (MTL4::Archive* const archive : m_archives) {
         NS::Error* probe_error = nullptr;
-        MTL::RenderPipelineState* const probed = m_archive->newRenderPipelineState(descriptor, &probe_error);
+        MTL::RenderPipelineState* const probed = archive->newRenderPipelineState(descriptor, &probe_error);
         if (probed != nullptr) {
             source = Pipeline_source::archive;
             probed->release();
+            break;
         }
     }
     NS::Error* error = nullptr;
@@ -241,18 +291,14 @@ auto Pipeline_compiler::new_compute_pipeline(
 {
     Scoped_transient_object_pool object_pool{};
     const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
-    bool probe = false;
-    {
-        const std::lock_guard<std::mutex> lock{m_statistics_mutex};
-        probe = m_startup_window && (m_archive != nullptr);
-    }
     Pipeline_source source = Pipeline_source::compiled;
-    if (probe) {
+    for (MTL4::Archive* const archive : m_archives) {
         NS::Error* probe_error = nullptr;
-        MTL::ComputePipelineState* const probed = m_archive->newComputePipelineState(descriptor, &probe_error);
+        MTL::ComputePipelineState* const probed = archive->newComputePipelineState(descriptor, &probe_error);
         if (probed != nullptr) {
             source = Pipeline_source::archive;
             probed->release();
+            break;
         }
     }
     NS::Error* error = nullptr;
@@ -311,42 +357,48 @@ void Pipeline_compiler::write_archive()
     if (m_serializer == nullptr) {
         return;
     }
+    uint64_t pipeline_count = 0;
+    uint64_t compiled_count = 0;
+    {
+        const std::lock_guard<std::mutex> lock{m_statistics_mutex};
+        pipeline_count = m_pipeline_count;
+        compiled_count = m_pipeline_count - m_archive_hit_count;
+    }
+    if (compiled_count == 0) {
+        log_context->info("Metal 4 pipeline archives {}: hold all {} pipelines of this run, nothing written", m_archive_stem, pipeline_count);
+        return;
+    }
     Scoped_transient_object_pool object_pool{};
     const std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
     std::error_code ec;
-    std::filesystem::create_directories(m_archive_path.parent_path(), ec);
+    std::filesystem::create_directories(m_archive_directory, ec);
     if (ec) {
-        log_context->warn("Metal 4 pipeline archive {} not written: {}", m_archive_path.string(), ec.message());
+        log_context->warn("Metal 4 pipeline archive {} not written: {}", m_archive_stem, ec.message());
         return;
     }
-    const std::size_t stale_count = remove_stale_metal4_pipeline_archive_temporaries(m_archive_path);
+    const std::size_t stale_count = remove_stale_metal4_pipeline_archive_temporaries(m_archive_directory, m_archive_stem);
     if (stale_count > 0) {
         log_context->info("Metal 4 pipeline archive: removed {} temporary files of interrupted writes", stale_count);
     }
-    std::filesystem::path temporary_path = m_archive_path;
-    temporary_path += fmt::format(".{}.tmp", static_cast<long>(getpid()));
+    const std::filesystem::path temporary_path = m_archive_directory / fmt::format("{}.{}.tmp", m_archive_stem, static_cast<long>(getpid()));
     NS::URL* const url = NS::URL::fileURLWithPath(make_ns_string(temporary_path.string()));
     NS::Error* error = nullptr;
     if (!m_serializer->serializeAsArchiveAndFlushToURL(url, &error)) {
-        // "Nothing to serialize" when the run created no pipeline.
-        log_context->warn("Metal 4 pipeline archive {} not written: {}", m_archive_path.string(), error_string(error));
+        log_context->warn("Metal 4 pipeline archive {} not written: {}", m_archive_stem, error_string(error));
         std::filesystem::remove(temporary_path, ec);
         return;
     }
     std::string install_error;
-    if (!install_metal4_pipeline_archive(temporary_path, m_archive_path, install_error)) {
-        log_context->warn("Metal 4 pipeline archive {} not written: {}", m_archive_path.string(), install_error);
+    const std::filesystem::path archive_path = install_metal4_pipeline_archive(temporary_path, m_archive_directory, m_archive_stem, install_error);
+    if (archive_path.empty()) {
+        log_context->warn("Metal 4 pipeline archive {} not written: {}", m_archive_stem, install_error);
         return;
     }
-    const std::uintmax_t size = std::filesystem::file_size(m_archive_path, ec);
-    uint64_t pipeline_count = 0;
-    {
-        const std::lock_guard<std::mutex> lock{m_statistics_mutex};
-        pipeline_count = m_pipeline_count;
-    }
+    const std::size_t    removed_count = remove_old_metal4_pipeline_archive_generations(m_archive_directory, m_archive_stem, c_max_archive_generations);
+    const std::uintmax_t size          = std::filesystem::file_size(archive_path, ec);
     log_context->info(
-        "Metal 4 pipeline archive {}: wrote {} bytes ({} pipeline creations this run) in {:.1f} ms",
-        m_archive_path.string(), ec ? 0 : size, pipeline_count, elapsed_ms(begin)
+        "Metal 4 pipeline archive {}: wrote {} bytes ({} pipeline creations this run, {} compiled; {} old generations removed) in {:.1f} ms",
+        archive_path.string(), ec ? 0 : size, pipeline_count, compiled_count, removed_count, elapsed_ms(begin)
     );
 }
 

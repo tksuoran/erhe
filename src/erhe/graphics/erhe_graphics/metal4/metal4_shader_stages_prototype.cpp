@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <optional>
 #include <unordered_set>
 
@@ -24,19 +25,26 @@ namespace erhe::graphics {
 
 namespace {
 
-auto compile_spirv_to_mtl_function(
+// One stage between the start of its library's compile and finish_stage().
+class Stage_build
+{
+public:
+    std::string                    msl;
+    std::shared_ptr<Library_build> library_build; // nullptr: no such stage, or its MSL failed
+};
+
+auto start_stage(
     Device&                          device,
     Pipeline_compiler&               pipeline_compiler,
     std::span<const unsigned int>    spirv,
     const std::string&               shader_name,
     const char*                      stage_name,
     const Bind_group_layout*         bind_group_layout,
-    MTL::Library*&                   out_library,
     std::array<uint32_t, 3>*         out_workgroup_size = nullptr
-) -> MTL4::LibraryFunctionDescriptor*
+) -> Stage_build
 {
     if (spirv.empty()) {
-        return nullptr;
+        return {};
     }
 
     spirv_cross::CompilerMSL compiler(spirv.data(), spirv.size());
@@ -168,7 +176,7 @@ auto compile_spirv_to_mtl_function(
                         const std::string error_msg = fmt::format("SPIR-V -> MSL {} compilation failed for '{}': texture heap sampler '{}' is used in the vertex stage; the Metal texture heap is bound for the fragment and compute stages only", stage_name, shader_name, resource_ptr->name);
                         log_program->error("{}", error_msg);
                         device.shader_error(error_msg, "");
-                        return nullptr;
+                        return {};
                     }
                     continue;
                 }
@@ -211,7 +219,7 @@ auto compile_spirv_to_mtl_function(
                         const std::string error_msg = fmt::format("SPIR-V -> MSL {} compilation failed for '{}': sampler '{}' is declared for the fragment stage only", stage_name, shader_name, resource_ptr->name);
                         log_program->error("{}", error_msg);
                         device.shader_error(error_msg, "");
-                        return nullptr;
+                        return {};
                     }
                 } else {
                     // Dedicated sampler: keep in discrete set 0 with a direct
@@ -252,7 +260,7 @@ auto compile_spirv_to_mtl_function(
                     );
                     log_program->error("{}", error_msg);
                     device.shader_error(error_msg, "");
-                    return nullptr;
+                    return {};
                 }
             }
         }
@@ -315,7 +323,7 @@ auto compile_spirv_to_mtl_function(
             const std::string error_msg = fmt::format("SPIR-V -> MSL {} compilation failed for '{}': the Metal backend has no push constants", stage_name, shader_name);
             log_program->error("{}", error_msg);
             device.shader_error(error_msg, "");
-            return nullptr;
+            return {};
         }
 
         // The fragment argument buffer -> fixed index 15
@@ -346,11 +354,11 @@ auto compile_spirv_to_mtl_function(
         std::string error_msg = fmt::format("SPIR-V -> MSL {} compilation failed for '{}': {}", stage_name, shader_name, e.what());
         log_program->error("{}", error_msg);
         device.shader_error(error_msg, "");
-        return nullptr;
+        return {};
     }
 
     if (msl.empty()) {
-        return nullptr;
+        return {};
     }
 
     log_program->info("{} MSL for '{}' compiled successfully ({} bytes):\n{}", stage_name, shader_name, msl.size(), msl);
@@ -377,12 +385,28 @@ auto compile_spirv_to_mtl_function(
     // The MSL compiles with default MTL::CompileOptions, as the Metal 3
     // backend's newLibrary does (doc/erhe/metal_backend.md "Precise
     // arithmetic": the fp pragmas are in the source).
+    std::shared_ptr<Library_build> library_build = pipeline_compiler.start_library(msl, shader_name);
+    return Stage_build{.msl = std::move(msl), .library_build = std::move(library_build)};
+}
+
+auto finish_stage(
+    Device&            device,
+    Pipeline_compiler& pipeline_compiler,
+    const Stage_build& stage,
+    const std::string& shader_name,
+    const char*        stage_name,
+    MTL::Library*&     out_library
+) -> MTL4::LibraryFunctionDescriptor*
+{
+    if (!stage.library_build) {
+        return nullptr;
+    }
     std::string error;
-    out_library = pipeline_compiler.new_library(msl, shader_name, error);
+    out_library = pipeline_compiler.finish_library(*stage.library_build, error);
     if (out_library == nullptr) {
         std::string error_msg = fmt::format("MTL {} library compilation failed for '{}': {}", stage_name, shader_name, error);
         log_program->error("{}", error_msg);
-        device.shader_error(error_msg, msl);
+        device.shader_error(error_msg, stage.msl);
         return nullptr;
     }
 
@@ -499,38 +523,16 @@ auto Shader_stages_prototype_impl::link_program() -> bool
 
     Pipeline_compiler& pipeline_compiler = m_device.get_impl().get_pipeline_compiler();
 
-    // Compile each stage into its own MTL::Library
+    // Each stage is its own MTL::Library; the stages compile at the same time.
     const std::chrono::steady_clock::time_point shader_objects_begin = std::chrono::steady_clock::now();
-    m_vertex_function = compile_spirv_to_mtl_function(
-        m_device,
-        pipeline_compiler,
-        m_glslang_shader_stages.get_spirv_binary(Shader_type::vertex_shader),
-        m_create_info.name,
-        "Vertex",
-        m_create_info.bind_group_layout,
-        m_vertex_library
-    );
-
-    m_fragment_function = compile_spirv_to_mtl_function(
-        m_device,
-        pipeline_compiler,
-        m_glslang_shader_stages.get_spirv_binary(Shader_type::fragment_shader),
-        m_create_info.name,
-        "Fragment",
-        m_create_info.bind_group_layout,
-        m_fragment_library
-    );
-
-    m_compute_function = compile_spirv_to_mtl_function(
-        m_device,
-        pipeline_compiler,
-        m_glslang_shader_stages.get_spirv_binary(Shader_type::compute_shader),
-        m_create_info.name,
-        "Compute",
-        m_create_info.bind_group_layout,
-        m_compute_library,
-        &m_compute_workgroup_size
-    );
+    const std::string&             name   = m_create_info.name;
+    const Bind_group_layout* const layout = m_create_info.bind_group_layout;
+    const Stage_build vertex   = start_stage(m_device, pipeline_compiler, m_glslang_shader_stages.get_spirv_binary(Shader_type::vertex_shader),   name, "Vertex",   layout);
+    const Stage_build fragment = start_stage(m_device, pipeline_compiler, m_glslang_shader_stages.get_spirv_binary(Shader_type::fragment_shader), name, "Fragment", layout);
+    const Stage_build compute  = start_stage(m_device, pipeline_compiler, m_glslang_shader_stages.get_spirv_binary(Shader_type::compute_shader),  name, "Compute",  layout, &m_compute_workgroup_size);
+    m_vertex_function   = finish_stage(m_device, pipeline_compiler, vertex,   name, "Vertex",   m_vertex_library);
+    m_fragment_function = finish_stage(m_device, pipeline_compiler, fragment, name, "Fragment", m_fragment_library);
+    m_compute_function  = finish_stage(m_device, pipeline_compiler, compute,  name, "Compute",  m_compute_library);
 
     m_device.get_build_statistics_accumulator().add(
         Build_kind::shader_object,

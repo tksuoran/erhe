@@ -454,7 +454,9 @@ completion handlers drained at the end) are unaffected.
   into an `MTL4::LibraryDescriptor` with default `MTL::CompileOptions`, the
   options of the Metal 3 backend's `newLibrary`, so the `precise` helpers
   keep their source pragmas ("Precise arithmetic" there), and
-  `compiler->newLibrary` compiles it. Each stage keeps an
+  `compiler->newLibrary` compiles it, through its completion handler: the
+  stages of a program compile at the same time (`start_library()`,
+  `finish_library()`), and `link_program()` waits for them. Each stage keeps an
   `MTL4::LibraryFunctionDescriptor` naming `main0` (it retains its library)
   where Metal 3 keeps an `MTL::Function`.
 - Render pipelines: `MTL4::RenderPipelineDescriptor` and
@@ -513,36 +515,43 @@ preset), and the image gates match.
 
 ### Pipeline archive
 
-The compiler descriptor carries an `MTL4::PipelineDataSetSerializer`
-configured to capture binaries, which keeps the GPU binaries of every
-pipeline the compiler creates. Every creation passes `MTL4::CompilerTaskOptions`
-whose `lookupArchives` holds the archive loaded at device creation, so a
-pipeline the archive holds is not compiled again; such a pipeline is still
-captured (one created by `MTL4::Archive::newRenderPipelineState` directly is
-not, measured). `~Device_impl` serializes the capture with
-`serializeAsArchiveAndFlushToURL`. The archive therefore holds the pipelines
-of the last run: pipelines only an earlier run used are dropped.
-
-The file is `<cwd>/pipeline_cache/metal4_<FNV-1a 64 of the GPU name>_<OS
-build>.mtl4archive` (`kern.osversion`, which names the Metal compiler that
-produced the binaries), beside the Vulkan backend's `vk_*.bin`
+The archive is a set of generation files in `<cwd>/pipeline_cache/`,
+`metal4_<FNV-1a 64 of the GPU name>_<OS build>.<generation>.mtl4archive`
+(`kern.osversion`, which names the Metal compiler that produced the
+binaries), beside the Vulkan backend's `vk_*.bin`
 (`doc/erhe/vulkan_backend.md` "Pipeline cache persistence") and gitignored
-with it. A `.manifest` file beside it holds the archive's size and FNV-1a
-64 content hash (`metal4_pipeline_archive_file.hpp`), and the archive is
-opened only when the manifest matches: `MTL::Device::newArchive` returns an
-error for a truncated archive but crashes (SIGSEGV inside Metal) on a file
-that is not an archive at all, measured with 5 bytes and with 4 KiB of
-random data. An absent, truncated, modified or foreign file is ignored with
-the warning `Metal 4 pipeline archive <path> ignored (<reason>); it is
-rewritten at exit`, every pipeline compiles, and the file is replaced at
-exit. The archive and manifest are installed from temporary files, the old
-manifest removed first, so an interrupted write leaves an archive without a
-matching manifest; the next write removes the temporary files a crashed
-write left (`<name>.<pid>.tmp` of a process that no longer runs). Editors
-running at the same time (the `mcp_server_tests` fixtures) each write the
-whole file; whichever pair is installed last wins, and a mixed pair fails
-the manifest check and is rebuilt. The file functions take no Metal objects and are tested
-in `erhe_graphics_tests` (`test_metal4_pipeline_archive_file.cpp`).
+with it.
+
+- Device creation opens every valid generation and passes them all, newest
+  first, as the `lookupArchives` of the `MTL4::CompilerTaskOptions` every
+  creation takes. The compiler serves a pipeline from any of them.
+- The compiler descriptor carries an `MTL4::PipelineDataSetSerializer`
+  configured to capture binaries, which keeps the GPU binaries of every
+  pipeline the compiler creates, those served from an archive included (one
+  created by `MTL4::Archive::newRenderPipelineState` directly is not
+  captured, measured).
+- `~Device_impl` serializes the capture with `serializeAsArchiveAndFlushToURL`
+  as the next generation when the run compiled a pipeline that no archive
+  held, and writes nothing otherwise. The archives are asked for each
+  pipeline before its creation to tell the two apart.
+- After a write the oldest generations above 8 are removed. A run removes no
+  earlier run's pipelines in any other way, whatever its shader variant path
+  and however it ends.
+
+A `.manifest` file beside each archive holds its size and FNV-1a 64 content
+hash (`metal4_pipeline_archive_file.hpp`), and an archive is opened only when
+its manifest matches: `MTL::Device::newArchive` returns an error for a
+truncated archive but crashes (SIGSEGV inside Metal) on a file that is not an
+archive at all, measured with 5 bytes and with 4 KiB of random data. A
+truncated, modified or foreign file is ignored with the warning `Metal 4
+pipeline archive <path> ignored (<reason>)` and leaves with the cap. An
+archive is installed before its manifest, so an interrupted write leaves an
+archive that is ignored; the next write removes the temporary files of
+processes that no longer run. The install is a hard link, which fails for a
+name that exists, so editors that exit at the same time (the
+`mcp_server_tests` fixtures) each write their own generation. The file
+functions take no Metal objects and are tested in `erhe_graphics_tests`
+(`test_metal4_pipeline_archive_file.cpp`).
 
 Pipelines are keyed by content: with one fragment shader edited (a constant
 in `text.frag`), a warm start of the default scene reported 59 created, 58
@@ -557,11 +566,9 @@ count is of distinct pipelines:
 Metal 4 pipelines at startup: <n> created, <k> from archive, <t> ms pipeline compile; <m> libraries, <u> ms library compile
 ```
 
-"from archive" counts the creations the loaded archive held, found by
-asking the archive itself before the compile; only creations before the
-summary pay that probe (about 0.06 ms each in a standalone check). The write logs `Metal 4
+"from archive" counts the creations an archive held. The write logs `Metal 4
 pipeline archive <path>: wrote <bytes> bytes (<n> pipeline creations this
-run) in <t> ms`.
+run, <m> compiled; <r> old generations removed) in <t> ms`.
 
 Measured (M4 Pro, macOS 27, default scene, editor started from the
 repo root, time from launch to `Main loop: completed frame 12`):
@@ -573,8 +580,9 @@ repo root, time from launch to `Main loop: completed frame 12`):
 
 The archive is 2.9 MB; checking it at start takes under 25 ms (Debug),
 writing it 90 - 140 ms. The 282 libraries compile in about 8 ms in every run
-because the system's Metal shader cache serves the MSL compile; it does not
-serve MTL4 pipeline compiles (a standalone check: unique pipelines take
+of this table because the system's Metal shader cache serves the MSL compile
+(a start without it is in `doc/plans/shader_variant_fast_start.md` "Metal 4");
+it does not serve MTL4 pipeline compiles (a standalone check: unique pipelines take
 about 8 ms each on every run without the archive, 0.06 ms with it).
 
 Pipelines are created synchronously, at `Render_pipeline` construction or
