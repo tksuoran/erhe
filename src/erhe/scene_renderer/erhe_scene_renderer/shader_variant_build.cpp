@@ -45,6 +45,8 @@ auto Shader_variant_cache::build_stages(
     const erhe::dataformat::Vertex_format* vertex_format
 ) -> Built_stages
 {
+    // Any thread compiles: a resolution (get(), acquire()) or a frame batch's build_request() on a worker thread.
+    const erhe::graphics::Scoped_worker_context worker_context{m_graphics_device};
     // On the compiling thread: the build's errors go into the cache's log line, not the device's callback (D13.3).
     const erhe::graphics::Shader_error_capture error_capture{m_graphics_device};
     erhe::graphics::Shader_stages_prototype prototype = m_program_interface.make_prototype(make_create_info(key, vertex_format));

@@ -279,8 +279,9 @@ public:
     [[nodiscard]] auto is_collecting() const -> bool;
     // The distinct requests recorded since begin_collect(), in the order first asked.
     [[nodiscard]] auto end_collect() -> std::vector<Shader_variant_request>;
-    // Any thread: builds what the request names; a generic shader is built without an entry for its key, a
-    // specialized request makes an entry without a generic shader, whatever the path.
+    // Any thread (OpenGL: a worker thread needs the device's worker contexts): builds what the request names; a
+    // generic shader is built without an entry for its key, a specialized request makes an entry without a generic
+    // shader, whatever the path.
     void build_request(const Shader_variant_request& request);
 
     // Render thread (Render_pipeline_batch), before a frame's pipelines: the generic shaders of the specialized
