@@ -1309,6 +1309,7 @@ void Player_control::update_preview(const Unit& unit)
             }
             break;
         }
+        case Order_mode::load: // has no target
         case Order_mode::none: {
             break;
         }
