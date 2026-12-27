@@ -1,7 +1,7 @@
 from erhe_codegen import *
 
 struct("Editor_settings_config",
-    version=29,
+    version=30,
     short_desc="Editor settings",
     long_desc="Runtime-editable settings saved to editor_settings.json.",
     developer=False,
@@ -127,14 +127,15 @@ struct("Editor_settings_config",
             developer=False
         ),
         # doc/erhe/shader_variants.md "Resolution paths"; applied by
-        # Shader_variant_service at startup and at an edit.
+        # Shader_variant_service at startup and at an edit. added_in=30: a
+        # version 29 file pinned generic_then_specialized on every backend.
         field(
             "shader_variant_path",
             EnumRef("Shader_variant_path_setting"),
-            added_in=29,
-            default="Shader_variant_path_setting::generic_then_specialized",
+            added_in=30,
+            default="Shader_variant_path_setting::backend_default",
             short_desc="Shader Variant Path",
-            long_desc="How the standard shader's keys resolve: each key's specialized variant built before its first draw, a generic shader first and the specialized variant built in the background, or the generic shaders alone. A change takes effect at the next frame.",
+            long_desc="How the standard shader's keys resolve: each key's specialized variant built before its first draw, a generic shader first and the specialized variant built in the background, the generic shaders alone, or the backend's default (generic, then specialized on Vulkan and Metal 4; specialized only on OpenGL and Metal). A change takes effect at the next frame.",
             visible=True,
             developer=False
         ),

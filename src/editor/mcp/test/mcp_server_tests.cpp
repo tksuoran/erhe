@@ -12301,7 +12301,7 @@ protected:
     {
         // The editor is shared: the other tests run on the default path.
         if (Mcp_env::get().connected()) {
-            Mcp_env::get().client().call_tool("set_graphics_settings", json{{"shader_variant_path", "specialized_only"}});
+            Mcp_env::get().client().call_tool("set_graphics_settings", json{{"shader_variant_path", "backend_default"}});
             advance_frames(Mcp_env::get().client(), 2);
         }
     }

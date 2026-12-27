@@ -1346,7 +1346,8 @@ cause, and nothing changes.
 Set app-wide graphics settings that no graphics preset holds:
 `headlight_when_unlit`, `sky_enabled`, `grid_visible` (booleans) and
 `shader_variant_path` (`specialized_only`, `generic_then_specialized`,
-`generic_only`; `doc/erhe/shader_variants.md` "Resolution paths"). They hold
+`generic_only`, `backend_default`; `doc/erhe/shader_variants.md` "Resolution
+paths"; the reply names the resolved path). They hold
 for the rest of the editor run and none is written to `editor_settings.json`,
 which keeps its stored `shader_variant_path`. A path takes effect at the next frame; a script that needs
 the specialized variants built waits for `get_async_status`

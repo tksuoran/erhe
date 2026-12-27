@@ -265,12 +265,15 @@ void Settings_window::imgui()
         if ((m_context.shader_variant_service == nullptr) || (m_context.editor_settings == nullptr)) {
             return;
         }
-        Shader_variant_path_setting path = static_cast<Shader_variant_path_setting>(m_context.shader_variant_service->get_path());
+        // The stored setting while it is in effect, else the session path (backend_default never is a path).
+        const erhe::scene_renderer::Shader_variant_path in_effect = m_context.shader_variant_service->get_path();
+        const Shader_variant_path_setting               stored    = m_context.editor_settings->shader_variant_path;
+        Shader_variant_path_setting path = (resolve_shader_variant_path(stored) == in_effect) ? stored : static_cast<Shader_variant_path_setting>(in_effect);
         if (imgui_enum_combo("##", path)) {
             m_context.editor_settings->shader_variant_path = path;
-            m_context.shader_variant_service->set_path(static_cast<erhe::scene_renderer::Shader_variant_path>(path));
+            m_context.shader_variant_service->set_path(resolve_shader_variant_path(path));
         }
-    }, "How the standard shader's keys resolve: specialized variants built before their first draw, generic shaders first with the specialized variants built in the background, or generic shaders alone. Takes effect at the next frame.");
+    }, "How the standard shader's keys resolve: specialized variants built before their first draw, generic shaders first with the specialized variants built in the background, generic shaders alone, or the backend's default (generic first on Vulkan and Metal 4, specialized only on OpenGL and Metal). Takes effect at the next frame.");
 
     // The present calibration (doc/erhe/graphics.md "Present calibration
     // cache"): where it came from, and an explicit re-measure - deleting the

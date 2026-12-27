@@ -173,9 +173,9 @@ auto Mcp_server::action_set_graphics_settings(const json& args) -> std::string
         const json&                 value = args["shader_variant_path"];
         Shader_variant_path_setting path{};
         if (!value.is_string() || !from_string(value.get<std::string>(), path)) {
-            return make_error_content("shader_variant_path must be one of: specialized_only, generic_then_specialized, generic_only");
+            return make_error_content("shader_variant_path must be one of: specialized_only, generic_then_specialized, generic_only, backend_default");
         }
-        m_context.shader_variant_service->set_path(static_cast<erhe::scene_renderer::Shader_variant_path>(path));
+        m_context.shader_variant_service->set_path(resolve_shader_variant_path(path));
     }
     json result = {
         {"headlight_when_unlit", graphics.headlight_when_unlit},

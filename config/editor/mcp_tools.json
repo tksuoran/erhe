@@ -17127,7 +17127,7 @@
     }
   },
   {
-    "description": "Set app-wide graphics settings that are not part of a graphics preset. 'headlight_when_unlit' (default true) lights a scene whose light layer is empty with one white directional light along each viewport camera's axis, the way usdview lights a stage that authors no light; false renders such a scene black. 'sky_enabled' and 'grid_visible' (both default true) turn the editor's own sky background and grid off for the rest of this editor run, which is how automated capture flows get an image holding only what the scene file authors; they are session-only and leave the stored settings untouched. 'shader_variant_path' selects how the standard shader's keys resolve (doc/erhe/shader_variants.md \"Resolution paths\"): specialized_only builds each key's specialized variant before its first draw, generic_then_specialized draws a key with its generic shader until its specialized variant, built in the background, is published, generic_only draws the generic shaders alone. It takes effect at the next frame and is session-only (editor_settings.json keeps the stored path); wait for get_async_status background_idle (owner shader_variants) for the specialized variants. Returns the values in effect after the call, the path as requested.",
+    "description": "Set app-wide graphics settings that are not part of a graphics preset. 'headlight_when_unlit' (default true) lights a scene whose light layer is empty with one white directional light along each viewport camera's axis, the way usdview lights a stage that authors no light; false renders such a scene black. 'sky_enabled' and 'grid_visible' (both default true) turn the editor's own sky background and grid off for the rest of this editor run, which is how automated capture flows get an image holding only what the scene file authors; they are session-only and leave the stored settings untouched. 'shader_variant_path' selects how the standard shader's keys resolve (doc/erhe/shader_variants.md \"Resolution paths\"): specialized_only builds each key's specialized variant before its first draw, generic_then_specialized draws a key with its generic shader until its specialized variant, built in the background, is published, generic_only draws the generic shaders alone, backend_default is the editor default of the backend (generic_then_specialized on Vulkan and Metal 4, specialized_only on OpenGL and Metal). It takes effect at the next frame and is session-only (editor_settings.json keeps the stored path); wait for get_async_status background_idle (owner shader_variants) for the specialized variants. Returns the values in effect after the call, the path resolved.",
     "inputSchema": {
       "properties": {
         "headlight_when_unlit": {
@@ -17143,11 +17143,12 @@
           "type": "boolean"
         },
         "shader_variant_path": {
-          "description": "How the standard shader's keys resolve (session only): specialized_only, generic_then_specialized or generic_only",
+          "description": "How the standard shader's keys resolve (session only): specialized_only, generic_then_specialized, generic_only or backend_default (generic_then_specialized on Vulkan and Metal 4, specialized_only on OpenGL and Metal)",
           "enum": [
             "specialized_only",
             "generic_then_specialized",
-            "generic_only"
+            "generic_only",
+            "backend_default"
           ],
           "type": "string"
         }

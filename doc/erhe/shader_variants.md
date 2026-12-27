@@ -1150,8 +1150,8 @@ allocates nothing.
 
 | Path | A key draws with |
 |---|---|
-| `specialized_only` (the cache's default) | its specialized variant, built synchronously at the first resolution |
-| `generic_then_specialized` (the editor's default) | its generic shader (the stand-in) until its specialized variant, built in the background, is published |
+| `specialized_only` (the cache's default; the editor's on OpenGL and Metal) | its specialized variant, built synchronously at the first resolution |
+| `generic_then_specialized` (the editor's default on Vulkan and Metal 4) | its generic shader (the stand-in) until its specialized variant, built in the background, is published |
 | `generic_only` | its generic shader |
 
 `set_path()` stores the path; the next `frame_boundary()` applies it. On
@@ -1484,9 +1484,13 @@ cache. The constructor, on the main thread:
    the switch limit of `threading.shader_variant_switch_limit` with
    `set_switch_limit()` (0 or less is no limit; the default 64). Both are
    read at startup and logged in its `Shader variants: path ...` line;
-2. sets the path of `Editor_settings_config::shader_variant_path` (default
-   `generic_then_specialized`), after the executor, so the entries the prewarm
-   resolves are queued as they are made;
+2. sets the path of `Editor_settings_config::shader_variant_path`, after the
+   executor, so the entries the prewarm resolves are queued as they are made.
+   The setting's default `backend_default` resolves in
+   `resolve_shader_variant_path()` (`shader_variant_service.cpp`) to
+   `generic_then_specialized` on Vulkan and Metal 4 and to `specialized_only`
+   on OpenGL and Metal; `config/editor/openxr_editor_settings.json` (Quest)
+   stores `specialized_only`;
 3. calls `frame_boundary()` once, which applies the path before
    `prewarm_all()` walks, so the walk builds for that path.
 
@@ -1512,11 +1516,12 @@ use). A frame with nothing to
 do costs the cache's early-out.
 
 `set_path()` stores the path; the next frame boundary applies it. The
-Settings window's Graphics group row "Shader Variant Path" shows the path
-of the latest `set_path()` and, at an edit, writes
-`Editor_settings_config::shader_variant_path` and calls `set_path()`. MCP
-`set_graphics_settings` `shader_variant_path` calls `set_path()` for the
-session and leaves the stored value.
+Settings window's Graphics group row "Shader Variant Path" shows the stored
+setting while it resolves to the path of the latest `set_path()`, else that
+path, and, at an edit, writes `Editor_settings_config::shader_variant_path`
+and calls `set_path()` with the resolved path. MCP `set_graphics_settings`
+`shader_variant_path` (`backend_default` included) calls `set_path()` for
+the session and leaves the stored value.
 
 The service owns the `Background_work_owner` `shader_variants`: `queued` and
 `running` are the cache's `queued` and `building` counts, and `ready` its

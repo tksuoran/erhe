@@ -17,6 +17,34 @@ namespace editor {
 
 using erhe::scene_renderer::Shader_variant_path;
 
+namespace {
+
+// Scope S3 of doc/plans/shader_variant_fast_start.md: OpenGL and classic Metal keep specialized_only.
+#if defined(ERHE_GRAPHICS_API_METAL4)
+constexpr Shader_variant_path c_backend_default_path = Shader_variant_path::generic_then_specialized;
+#elif defined(ERHE_GRAPHICS_API_METAL) || defined(ERHE_GRAPHICS_API_OPENGL)
+constexpr Shader_variant_path c_backend_default_path = Shader_variant_path::specialized_only;
+#else
+constexpr Shader_variant_path c_backend_default_path = Shader_variant_path::generic_then_specialized;
+#endif
+
+static_assert(static_cast<unsigned int>(Shader_variant_path_setting::specialized_only)         == static_cast<unsigned int>(Shader_variant_path::specialized_only));
+static_assert(static_cast<unsigned int>(Shader_variant_path_setting::generic_then_specialized) == static_cast<unsigned int>(Shader_variant_path::generic_then_specialized));
+static_assert(static_cast<unsigned int>(Shader_variant_path_setting::generic_only)             == static_cast<unsigned int>(Shader_variant_path::generic_only));
+
+} // anonymous namespace
+
+auto resolve_shader_variant_path(const Shader_variant_path_setting setting) -> Shader_variant_path
+{
+    switch (setting) {
+        case Shader_variant_path_setting::specialized_only:         return Shader_variant_path::specialized_only;
+        case Shader_variant_path_setting::generic_then_specialized: return Shader_variant_path::generic_then_specialized;
+        case Shader_variant_path_setting::generic_only:             return Shader_variant_path::generic_only;
+        case Shader_variant_path_setting::backend_default:          return c_backend_default_path;
+        default:                                                    return c_backend_default_path;
+    }
+}
+
 Shader_variant_service::Shader_variant_service(
     erhe::scene_renderer::Shader_variant_cache& shader_variant_cache,
     erhe::graphics::Device&                     graphics_device,

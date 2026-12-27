@@ -1,5 +1,5 @@
 {
-    "_version": 29,
+    "_version": 30,
     "camera_controls": {
         "invert_x": false,
         "invert_y": false,
@@ -756,7 +756,7 @@
     "mouse_wheel_direction": "platform_default",
     "post_processing": true,
     "use_draw_lists": true,
-    "shader_variant_path": "generic_then_specialized",
+    "shader_variant_path": "backend_default",
     "exclude_unlit_primitives": true,
     "geometry_edit_mode": "fork",
     "transform_mode": "extrude_group_normal",

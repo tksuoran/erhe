@@ -3,6 +3,8 @@
 #include "app_message.hpp"
 #include "background_work.hpp"
 
+#include "config/generated/shader_variant_path_setting.hpp"
+
 #include "erhe_message_bus/message_bus.hpp"
 
 #include <cstdint>
@@ -18,6 +20,9 @@ namespace editor {
 
 class App_message_bus;
 class Executor_status;
+
+// The path a setting selects; backend_default is the one place the per-backend default is chosen.
+[[nodiscard]] auto resolve_shader_variant_path(Shader_variant_path_setting setting) -> erhe::scene_renderer::Shader_variant_path;
 
 // Gives the editor's Shader_variant_cache its background builds, its path and its frame boundary
 // (doc/erhe/shader_variants.md "Editor wiring").

@@ -3348,16 +3348,13 @@ public:
                     *m_program_interface.get()
                 );
                 // Before anything resolves a key: the prewarm walk builds for the path it applies.
-                static_assert(static_cast<unsigned int>(Shader_variant_path_setting::specialized_only)         == static_cast<unsigned int>(erhe::scene_renderer::Shader_variant_path::specialized_only));
-                static_assert(static_cast<unsigned int>(Shader_variant_path_setting::generic_then_specialized) == static_cast<unsigned int>(erhe::scene_renderer::Shader_variant_path::generic_then_specialized));
-                static_assert(static_cast<unsigned int>(Shader_variant_path_setting::generic_only)             == static_cast<unsigned int>(erhe::scene_renderer::Shader_variant_path::generic_only));
                 m_shader_variant_service = std::make_unique<Shader_variant_service>(
                     *m_shader_variant_cache.get(),
                     *m_graphics_device.get(),
                     *m_background_executor.get(),
                     *m_executor_status.get(),
                     *m_app_message_bus.get(),
-                    static_cast<erhe::scene_renderer::Shader_variant_path>(m_editor_settings.shader_variant_path),
+                    resolve_shader_variant_path(m_editor_settings.shader_variant_path),
                     m_editor_settings.threading.shader_variant_build_count,
                     m_editor_settings.threading.shader_variant_switch_limit
                 );
