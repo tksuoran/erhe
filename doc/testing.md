@@ -737,6 +737,10 @@ The same job then builds `hextiles` and runs `scripts/hextiles_verify.py --vulka
 ("The Vulkan floor"). That check has no JUnit file, so its failure fails the job, and the logs of its programs are
 uploaded as `hextiles-floor-logs`.
 
+Lavapipe converts between sRGB and linear light with approximate formulas (`lp_bld_format_srgb.c` of Mesa, which states an error
+of up to 0.42 levels of 255 for a value that is read and written). `--only-zoom` therefore allows the pixels of a fractional zoom
+0.92 levels there, rounding included, in place of 0.85: `LLVMPIPE_LEVEL_ERROR`, for that driver alone.
+
 ### What runs when
 
 - A push to `main` and a pull request run the fast jobs of `build.yml`: Linux

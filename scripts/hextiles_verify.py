@@ -5476,6 +5476,8 @@ ZOOM_SHOWN = (4.83, (0.0, 0.0))
 # WEIGHT_ERROR is a margin on the weights, times the contrast of the texels in linear light, from when a bilinear sample of
 # the device with weights in steps of 1/256 did it
 LEVEL_ERROR = 0.85
+# Mesa's llvmpipe converts with formulas that are off by up to 0.42 levels (doc/testing.md "The Vulkan floor")
+LLVMPIPE_LEVEL_ERROR = 0.92
 # At the knee of the sRGB curve the Apple GPU stays on level 10 until the exact value is 11.2 (pairs of the texel levels 10 and 22)
 DARK_LEVEL_ERROR = 1.2
 DARK_LEVELS = 16  # the output levels that DARK_LEVEL_ERROR is for
@@ -5538,17 +5540,22 @@ def average(image, x_spans, y_spans):
     return result, WEIGHT_ERROR * (contrast_x + contrast_y) + FLOAT_ERROR
 
 
-def check_average(image, expected, tolerance, text, inner):
+def get_level_error(player):
+    with open(player.log, encoding="utf-8", errors="replace") as file:
+        return LLVMPIPE_LEVEL_ERROR if "VK_DRIVER_ID_MESA_LLVMPIPE" in file.read() else LEVEL_ERROR
+
+
+def check_average(image, expected, tolerance, text, inner, color_level_error):
     """A pixel is right when a value within the tolerance, in linear light, can become its level."""
     import numpy
     levels = image[inner].astype(numpy.float64)
-    level_error = numpy.where(levels <= DARK_LEVELS, DARK_LEVEL_ERROR, LEVEL_ERROR)
+    level_error = numpy.where(levels <= DARK_LEVELS, DARK_LEVEL_ERROR, color_level_error)
     low, high = to_linear(numpy.maximum(levels - level_error, 0.0)), to_linear(numpy.minimum(levels + level_error, 255.0))
     outside = numpy.maximum(numpy.maximum(low - expected[inner], expected[inner] - high), 0.0)
     level_difference = abs(levels - to_levels(expected[inner]))
     check(bool((outside <= tolerance[inner]).all()),
           f"{text}: largest difference {level_difference.max():.2f} levels of 255, mean {level_difference.mean():.3f}; "
-          f"{outside.max():.5f} of linear light beyond {LEVEL_ERROR} levels ({DARK_LEVEL_ERROR} up to level {DARK_LEVELS}), {(outside / tolerance[inner]).max():.2f} of the limit")
+          f"{outside.max():.5f} of linear light beyond {color_level_error} levels ({DARK_LEVEL_ERROR} up to level {DARK_LEVELS}), {(outside / tolerance[inner]).max():.2f} of the limit")
 
 
 def compare_with_enlarged(image, reference, zoom):
@@ -5638,6 +5645,7 @@ def check_wheel(player):
 def check_drawing(player):
     import numpy
     from PIL import Image
+    level_error = get_level_error(player)
     player.play(click("Map Editor", "Menu"), {"key": "g"}, click("Elevation", "Map Generator"))  # the pointer leaves the map
     reference = map_image(player, "30_zoom_1", map_view(1.0))
     linear = to_linear(reference)
@@ -5662,7 +5670,7 @@ def check_drawing(player):
         image = map_image(player, f"32_zoom_{zoom}_{index}", map_view(zoom, offset))
         (x, wx), (y, wy) = texel_spans(width, center[0], zoom, offset[0]), texel_spans(height, center[1], zoom, offset[1])
         expected, tolerance = average(linear, (x + center[0], wx), (y + center[1], wy))
-        check_average(image, expected, tolerance, f"zoom {zoom} offset {offset}", inner)
+        check_average(image, expected, tolerance, f"zoom {zoom} offset {offset}", inner, level_error)
 
     # Tiles over the map. These two have tiles of other colors on all sides in the tileset
     tileset = numpy.array(Image.open(os.path.join(REPO_ROOT, "res", "hextiles", "hextiles.png")).convert("RGBA"))
@@ -5688,7 +5696,7 @@ def check_drawing(player):
             # Half a level of the background is lost in its screenshot
             tolerance += color_tolerance[..., :3] + color_tolerance[..., 3:] + (color[..., 3:] > 0) * (to_linear(to_levels(expected) + 0.5) - expected)
             expected = expected * (1.0 - opacity * color[..., 3:]) + opacity * color[..., :3]
-        check_average(image, expected, tolerance, f"two tiles over the map at zoom {zoom}, one with opacity 0.4, nothing of their neighbors in the tileset", inner)
+        check_average(image, expected, tolerance, f"two tiles over the map at zoom {zoom}, one with opacity 0.4, nothing of their neighbors in the tileset", inner, level_error)
         check(bool((image != to_levels(background).round().astype(int)).any()), "and they are there")
     print(f"     {player._path('33_sprites_4.83.png')}", flush=True)
     player.play({"map_sprites": []})
@@ -5929,9 +5937,12 @@ def check_tileset_game(classic, enlarged):
     parameters = dict(PARAMETERS, starting_technology=66, production_factor=1)
     views = []
     for player in (classic, enlarged):
+        # The time of the animation stands still from before the game, so the selected unit is at the same place of its pulse in both, here in the middle of
+        # the part with full opacity
+        player.play({"presentation_time": 0.0})
         player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": parameters}}, {"wait": {"state": "lobby"}})
         player.play(click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
-        views.append(player.play({"presentation_time": 2.0}))
+        views.append(player.play({"presentation_time": 2.35}))
     same = views[0]["own_units"] == views[1]["own_units"] and views[0]["selected_hex"] == views[1]["selected_hex"]
     check(same, "the game starts alike in both processes")
     if same:
@@ -6161,12 +6172,16 @@ def check_icon_cache(executable, base_directory):
     remove(cache)
 
 
-def zoom_map(host, client, players):
+def zoom_map(host, client_directory, players):
     check_icon_cache(host.executable, host.working_directory)
     check_drawing(host)
     check_wheel(host)
     check_editor(host)
     host.play(click("Back to Menu", "Map Tool"), {"wait": {"item": {"item": "Host Game"}}})
+    # Only now: on a software renderer the checks above take longer than a process waits for its first steps
+    make_working_directory(client_directory)
+    client = Player("client", host.executable, client_directory, "hextiles_verify_zoom")
+    players.append(client)
     start_short_game(host, client)
     check_edges(host, 4.83, (3.3, 7.6), "click_map", lambda view: view["selected_hex"], "a click selects the hex at zoom 4.83")
     city = cities(host.view)[0]
@@ -7887,7 +7902,7 @@ def main():
     if runs_all or args.only_replay:
         groups.append(("hextiles_verify_replay", replay, 2))
     if runs_all or args.only_zoom:
-        groups.append(("hextiles_verify_zoom", zoom_map, 2))
+        groups.append(("hextiles_verify_zoom", lambda host, players: zoom_map(host, client_directory, players), 1))
     if runs_all or args.only_tileset:
         groups.append(("hextiles_verify_tileset", lambda players: check_tileset(executable, host_directory, players), 0))
     if runs_all or args.only_touch:
