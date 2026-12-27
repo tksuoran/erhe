@@ -190,6 +190,9 @@ auto Lan_search::take(const erhe::net::Datagram& datagram, const std::chrono::st
         m_lobbies.push_back(Found_lobby{.notice = std::move(notice.value()), .address = datagram.address, .last_heard = now});
         return true;
     }
+    if (i->address != datagram.address) {
+        return false; // another address of the host, or somebody else who knows the id
+    }
     const bool has_changed = i->notice != notice.value();
     i->notice     = std::move(notice.value());
     i->last_heard = now;

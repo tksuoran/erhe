@@ -239,6 +239,12 @@ auto Game::tap_hex(const Tile_coordinate position, const int tap_count) -> Tap_u
     if (aim.mode == Order_mode::load) {
         m_control.cancel_aim();
     }
+    if (is_commanding() && m_control.is_aiming_demolition()) { // by the key, without a second tap
+        m_touch_ui.vibrate();
+        m_map_presenter.get_animation().finish();
+        m_control.demolish_at(position);
+        return Tap_use::taken;
+    }
     if (is_commanding() && (aim.mode != Order_mode::none) && (aim.mode != Order_mode::attack)) {
         m_touch_ui.vibrate();
         m_map_presenter.get_animation().finish();

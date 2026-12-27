@@ -110,7 +110,7 @@ SDL sends a second `down` of a finger only after a `cancel`, except when its dev
 
 ## Background
 
-Android takes the native window away from an application that is not in front. `is_paused()` is true from then until it is in front again, and no surface may be used meanwhile.
+Android takes the native window away from an application that is not in front. `is_paused()` is true from then until it is in front again, and no surface may be used meanwhile. `has_native_window()` tells whether a new surface can be made at once: `create_vulkan_surface()` waits for a window when there is none.
 `consume_swapchain_dirty()` is true once after the return: the surface has to be made again (`doc/android.md` "Surface recreate on resume"). Both follow the events of SDL, which it sends inside
 `poll_events()`, on the thread that calls it. When the application goes away the window cancels the fingers and forgets held modifier keys.
 

@@ -24,7 +24,7 @@ from pathlib import Path
 from PIL import Image
 
 import hextiles_verify
-from hextiles_verify import cities, click, click_hex, distance, find_free_port, own_unit, units_of_type
+from hextiles_verify import SEARCH_PORT_VARIABLE, cities, click, click_hex, distance, find_free_port, find_free_search_port, own_unit, units_of_type
 
 ROOT           = Path(__file__).resolve().parent.parent
 SOURCE         = ROOT / "doc" / "hextiles_manual.md"
@@ -58,11 +58,11 @@ class Seen:
 class Program(hextiles_verify.Player):
     """One hextiles without a window. Every answer adds to what was seen."""
 
-    def __init__(self, seen, executable, directory, name):
+    def __init__(self, seen, executable, directory, name, environment=None):
         hextiles_verify.make_working_directory(str(directory))
         (Path(directory) / "doc").mkdir(exist_ok=True)
         (Path(directory) / "doc" / "manual.html").touch() # so that the item of the menu is as in a package
-        super().__init__(name, str(executable), str(directory), "manual", environment={"TZ": "UTC", "ERHE_DETERMINISTIC_CLOCK": "1"})
+        super().__init__(name, str(executable), str(directory), "manual", environment={"TZ": "UTC", "ERHE_DETERMINISTIC_CLOCK": "1", **(environment or {})})
         self.seen = seen
 
     def receive(self):
@@ -250,9 +250,10 @@ def pictures_of_first_game(new_program):
 
 
 def pictures_of_battle(new_program):
-    ann, bob = new_program("battle_ann"), new_program("battle_bob")
+    network  = {SEARCH_PORT_VARIABLE: str(find_free_search_port())} # Join Game lists the lobby
+    ann, bob = new_program("battle_ann", environment=network), new_program("battle_bob", environment=network)
     port = ann.host(**BATTLE)
-    bob.play(click("Join Game", "Menu"), {"wait": {"item": "Connect"}}, {"enter": {"item": "Your Name", "text": "Bob"}},
+    bob.play(click("Join Game", "Menu"), {"wait": {"item": "Join"}}, {"enter": {"item": "Your Name", "text": "Bob"}},
              {"enter": {"item": "Address of the Host", "text": SHOWN_PLACE["addresses"][0]}}, CORNER)
     bob.picture("join", "Join Game")
     bob.play({"join": {"name": "Bob", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "lobby"}})
@@ -471,8 +472,8 @@ def take_pictures(executable, work, groups=None):
     def run(group):
         programs = []
 
-        def new_program(name, directory=None):
-            program = Program(seen, executable, work / (directory or name), name)
+        def new_program(name, directory=None, environment=None):
+            program = Program(seen, executable, work / (directory or name), name, environment)
             programs.append(program)
             return program
         try:

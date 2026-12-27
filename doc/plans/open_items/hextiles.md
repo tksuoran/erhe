@@ -21,6 +21,13 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
   for the MVP.
 - Events sent into a connection that was already dead (up to 30 s) are lost as reports; the view has their effects.
   Keeping them needs acknowledgements. Reports that arrive with a rejoin show the current turn, not their own.
+- From the last review of the touch interface: the widths of the lists in `units_window.cpp` and `cities_window.cpp` and the "1/3" of
+  `find_stack_place()` are computed in each drawn frame; `update_preview()` can end an armed Fire At without a message; five new functions take
+  a `bool` (`form_imgui`, `switch_row`, `touch_list_row`, `report_shown`, `row_selectable`).
+- `Lan_beacon` answers each question of a local address with a text four times as long, without a limit per sender, and 16 invented lobbies fill the
+  list of `Lan_search`.
+- Android: a window that is lost between `has_native_window()` and `create_vulkan_surface()` still makes the game wait for the next one; the
+  editor needs that wait, since it asks for a new surface only once.
 - From review 5 of the touch interface: `Draw_texture_parameters::debug_label` of `erhe::imgui` allocates for each image drawn (a `std::string_view`
   would not); the page Host Game with an open lobby and `Game_window::away_imgui()` format strings each frame; with `--draw-on-demand` on a
   desktop the state of the router in Host Game shows only after the next input.

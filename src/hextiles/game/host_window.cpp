@@ -29,6 +29,7 @@
 #include <cmath>
 #include <chrono>
 #include <cstddef>
+#include <iterator>
 #include <random>
 
 namespace hextiles {
@@ -128,6 +129,13 @@ void address_text(const float scale, const std::string& address, const int port)
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
     ImGui::Text("Address %s   Port %d", address.c_str(), port);
     ImGui::PopFont();
+}
+
+constexpr float footer_gap = 16.0f; // dp
+
+[[nodiscard]] auto get_footer_button_width(const float footer_width) -> float // dp
+{
+    return std::min(240.0f, 0.5f * (footer_width - footer_gap));
 }
 
 // Of Map_water::from_seed, which tells the share that the seed gives
@@ -588,9 +596,13 @@ void Host_window::page_imgui()
     const Dp_rectangle&   body          = get_page_layout().wide_page_body;
     const Footer_message  message       = make_footer_message();
     const bool            is_single     = get_page_columns(body, button_height).is_single();
-    const float           message_height = (is_single && !message.text.empty()) // over the buttons, which leave no room between them
-        ? std::ceil(ImGui::CalcTextSize(message.text.c_str(), nullptr, false, dp(body.size.x)).y / get_pixels_per_dp()) + 8.0f
-        : 0.0f;
+    const auto            get_height    = [&message](const float width) -> float {
+        const char* const begin = message.text.data();
+        return std::ceil(ImGui::CalcTextSize(begin, begin + message.text.size(), false, dp(std::max(1.0f, width))).y / get_pixels_per_dp());
+    };
+    const float           room_width    = body.size.x - (2.0f * (get_footer_button_width(body.size.x) + footer_gap)); // between the buttons
+    const bool            is_above      = !message.text.empty() && (is_single || (get_height(room_width) > button_height));
+    const float           message_height = is_above ? (get_height(body.size.x) + 8.0f) : 0.0f;
     const Page_columns    columns       = get_page_columns(body, button_height + message_height);
     const auto            settings      = [this, &columns]() -> void {
         if (begin_region("##left", columns.left)) {
@@ -805,24 +817,28 @@ void Host_window::page_players_imgui()
 }
 
 // Close Lobby at the left and what goes on at the right, with the reason between them when it does not work
-auto Host_window::make_footer_message() const -> Footer_message
+auto Host_window::make_footer_message() -> Footer_message
 {
+    m_footer_text.clear();
     const bool is_open    = is_lobby_open();
     const int  open_count = get_open_seat_count();
     if (!m_is_name_valid) {
-        return {&warning_color, fmt::format("A name has 1 to {} characters and no space at its ends", max_name_length)};
+        fmt::format_to(std::back_inserter(m_footer_text), "A name has 1 to {} characters and no space at its ends", max_name_length);
+        return {&warning_color, m_footer_text};
     }
     if (!is_open && !is_reach_ok()) {
         return {&warning_color, "Enter the public address, or choose Own Network"};
     }
     if (!m_definition_error.empty()) {
-        return {&bad_color, fmt::format("These definitions cannot be hosted: {}", m_definition_error)};
+        fmt::format_to(std::back_inserter(m_footer_text), "These definitions cannot be hosted: {}", m_definition_error);
+        return {&bad_color, m_footer_text};
     }
     if (m_host_result != Host_result::ok) {
         return {&bad_color, (m_host_result == Host_result::setup_failed) ? c_str(m_game.get_host_session()->get_setup_result()) : c_str(m_host_result)};
     }
     if (is_open && is_continued() && (open_count > 0)) {
-        return {&waiting_color, fmt::format("Waiting for {} player{}", open_count, (open_count == 1) ? "" : "s")};
+        fmt::format_to(std::back_inserter(m_footer_text), "Waiting for {} player{}", open_count, (open_count == 1) ? "" : "s");
+        return {&waiting_color, m_footer_text};
     }
     if (is_open && !is_continued() && (m_layout_result != Setup_result::ok)) { // a game that goes on has its map
         return {&bad_color, c_str(m_layout_result)};
@@ -846,8 +862,8 @@ void Host_window::page_footer_imgui(const Dp_rectangle& footer, const float mess
     Touch_place  place{footer};
     const ImVec2 message_start{place.min};
     place.min.y += dp(message_height);
-    const float  gap     = dp(16.0f);
-    const ImVec2 button_size{std::min(dp(240.0f), std::floor(0.5f * (place.get_size().x - gap))), place.get_size().y};
+    const float  gap     = dp(footer_gap);
+    const ImVec2 button_size{std::floor(dp(get_footer_button_width(footer.size.x))), place.get_size().y};
     const bool   is_open = is_lobby_open();
 
     if (is_open) {
@@ -881,7 +897,7 @@ void Host_window::page_footer_imgui(const Dp_rectangle& footer, const float mess
     ImGui::SetCursorScreenPos(is_above ? message_start : ImVec2{place.min.x + button_size.x + gap, place.min.y});
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(1.0f, width));
     ImGui::PushStyleColor(ImGuiCol_Text, *message.color);
-    ImGui::TextUnformatted(message.text.c_str());
+    ImGui::TextUnformatted(message.text.data(), message.text.data() + message.text.size());
     ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();
 }

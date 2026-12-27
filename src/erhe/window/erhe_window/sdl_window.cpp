@@ -1299,6 +1299,16 @@ Context_window::~Context_window() noexcept
     }
 }
 
+auto Context_window::has_native_window() const -> bool
+{
+#if defined(ERHE_OS_ANDROID)
+    SDL_Window* const window = reinterpret_cast<SDL_Window*>(m_sdl_window);
+    return (window != nullptr) && (SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr) != nullptr);
+#else
+    return true;
+#endif
+}
+
 #if defined(ERHE_GRAPHICS_API_VULKAN)
 auto Context_window::get_required_vulkan_instance_extensions() -> const std::vector<std::string>&
 {
@@ -1314,8 +1324,7 @@ auto Context_window::create_vulkan_surface(void* vulkan_instance) -> void*
 
 #if defined(ERHE_OS_ANDROID)
     // An application in the background has no native window; SDL takes back the last one before it tells of the pause.
-    const SDL_PropertiesID properties = SDL_GetWindowProperties(window);
-    while ((SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr) == nullptr) && !SDL_HasEvent(SDL_EVENT_QUIT)) {
+    while (!has_native_window() && !SDL_HasEvent(SDL_EVENT_QUIT)) {
         SDL_PumpEvents(); // waits while the application is paused, 0.1 s with Background_polling::running
     }
 #endif

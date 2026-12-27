@@ -363,7 +363,7 @@ game is meant to be. For a person who can only hear it, each field can be filled
 ### Open games in the local network
 
 Join Game lists the open lobbies of the local network (`net/lan_search.hpp`). While the page is shown without a session, `Lan_search` sends a question every 2 s to the broadcast address of each own network and to the own computer, by UDP port
-34567, and forgets a lobby that was silent for 7 s. `Lan_beacon` of a host answers while its lobby is open and requires no invitation: protocol version, TCP port, name of the first player, seats and the turn of a game that goes on. It answers
+34567, and forgets a lobby that was silent for 7 s. A host answers from the address of each network; the list keeps the address that answered first and ignores the others. `Lan_beacon` of a host answers while its lobby is open and requires no invitation: protocol version, TCP port, name of the first player, seats and the turn of a game that goes on. It answers
 private addresses only. A full lobby and one of another version are listed and can not be joined. The list says when this computer is in no network.
 
 - A second host on one computer is not found, since the first one has the UDP port. A network that keeps its devices apart (a guest network) lets nothing be found.
@@ -1591,7 +1591,7 @@ The tab shows the own city of the selected hex, also while another unit of the h
 - The image of the product beside what the city makes, the progress as a bar and the turns left; a city that makes nothing says so in the warning color.
 - The fields (rule R24) and the terrain defense.
 
-Prev and Next are those of the Unit tab (`Touch_panel::select_next()`): from any city they go on to the next unit that can act or city that makes nothing and has no pause, in the order of the ids. A city that has finished a unit for this turn and goes on with the same product is one of them until its production changes: Next, and Skip with what it goes on to, come to it once in a turn (`Unit_orders::look_at()`), and Prev goes back to it. Any other city that has a product
+Prev and Next are those of the Unit tab (`Touch_panel::select_next()`): from any city they go on to the next unit that can act or city that makes nothing and has no pause, in the order of the ids. A city that has finished a unit for this turn and goes on with the same product is one of them until its production changes: Next, and Skip with what it goes on to, come to it once in a turn (`Unit_orders::look_at()`), and Prev goes back to it. After a rejoin or Continue Game the news of the turn are gone, and every city with a product and no progress counts as one that has finished a unit. Any other city that has a product
 or a pause is reached by a tap on the map or on the Cities page. When nothing else waits, the notice says so. The place of Skip, which is an order of a unit, is empty.
 
 `products` has one button for None and for each type that a city can make, in three columns: None, then the types that the city can make now in the order of the types, then the others, grey. A button
@@ -1781,7 +1781,7 @@ Android takes the window away from a program that is not in front. `Context_wind
 
 - **When it goes** (`Game::suspend()`): fingers are canceled, the sound device stops, no explosion is kept for later, and view settings that a held slider has changed are stored. Nothing else has to be:
   a recording has each command when it is given, and the connection, the rejoin files and the settings are written when they change.
-- **When it comes back** (`Game::resume()`): a new surface is made, with the size and rotation of the new window, for which the touch interface is laid out again; when that fails each update tries again. The sound device starts, with the loop of the
+- **When it comes back** (`Game::resume()`): a new surface is made, with the size and rotation of the new window, for which the touch interface is laid out again; each update tries it until there is a window (`Context_window::has_native_window()`), and the game goes on meanwhile. The sound device starts, with the loop of the
   selected unit. The time of the animation and of the gestures stood still, so nothing jumps and no tap or long press spans the pause. The page that was open is still open, and a press of the back key from before the pause does nothing.
 - **A client that has lost its connection** rejoins by itself (`Resume_rejoin`): at once, then every 2 s, when the loss is noticed within 60 s after the return. A choice of the player ends that
   for good, also for later returns, until the player is in a game again.

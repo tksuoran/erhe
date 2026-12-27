@@ -71,6 +71,7 @@ public:
     [[nodiscard]] auto is_fullscreen() const -> bool;
     [[nodiscard]] auto is_session_locked() const -> bool;
     [[nodiscard]] auto is_paused              () const -> bool;
+    [[nodiscard]] auto has_native_window      () const -> bool;
     [[nodiscard]] auto consume_swapchain_dirty() -> bool;
     void inject_application_place(Application_place place); // for a test, as Android tells it; SDL window only
     [[nodiscard]] auto get_display_refresh_rate() const -> float;

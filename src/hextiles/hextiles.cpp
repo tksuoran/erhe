@@ -416,7 +416,7 @@ public:
     // The old one belonged to a window that Android has taken back. False when there is none: the next update tries again.
     [[nodiscard]] auto ensure_surface() -> bool
     {
-        if (m_needs_surface && m_graphics_device.recreate_surface_for_new_window()) {
+        if (m_needs_surface && m_window.has_native_window() && m_graphics_device.recreate_surface_for_new_window()) {
             m_needs_surface          = false;
             m_request_resize_pending = true; // the size and the rotation can be others
             m_last_window_width      = m_window.get_width();

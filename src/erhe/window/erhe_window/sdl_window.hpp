@@ -144,6 +144,7 @@ public:
     // Of an application in the background, set inside poll_events() (doc/erhe/window.md "Background"):
     // nothing is drawn while it is paused, and a dirty swapchain needs a new surface first.
     [[nodiscard]] auto is_paused              () const -> bool;
+    [[nodiscard]] auto has_native_window      () const -> bool; // without one create_vulkan_surface() waits
     [[nodiscard]] auto consume_swapchain_dirty() -> bool;
     void inject_application_place(Application_place place); // for a test, as Android tells it; SDL window only
 

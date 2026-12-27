@@ -1175,6 +1175,7 @@ auto Context_window::is_fullscreen() const -> bool { return false; }
 auto Context_window::is_session_locked() const -> bool { return false; }
 void Context_window::turn_emulated_screen() {}
 auto Context_window::is_paused() const -> bool { return false; }
+auto Context_window::has_native_window() const -> bool { return true; }
 auto Context_window::consume_swapchain_dirty() -> bool { return false; }
 void Context_window::inject_application_place(Application_place) {}
 auto Context_window::get_display_refresh_rate() const -> float { return 0.0f; }

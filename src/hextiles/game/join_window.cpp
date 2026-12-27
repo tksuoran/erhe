@@ -475,7 +475,7 @@ void Join_window::open_lobbies_imgui()
             notice.name, notice.name.empty() ? "" : ": ", notice.player_count, notice.player_limit,
             is_other_version ? ", another version of the program" : is_full ? ", full" : (notice.turn > 0) ? ", goes on" : ""
         );
-        ImGui::PushID(&lobby);
+        ImGui::PushID(static_cast<int>(notice.id)); // the list can change while a finger is down
         ImGui::BeginDisabled(is_full || is_other_version || !m_is_name_valid);
         const bool is_pressed = push_button("Join", is_page() ? ImVec2{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())} : ImVec2{0.0f, 0.0f});
         ImGui::EndDisabled();

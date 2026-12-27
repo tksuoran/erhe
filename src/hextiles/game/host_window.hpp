@@ -58,8 +58,8 @@ enum class Map_water : unsigned int {
 class Footer_message
 {
 public:
-    const ImVec4* color{nullptr};
-    std::string   text;
+    const ImVec4*    color{nullptr};
+    std::string_view text;
 };
 
 class Host_window : public Page_window
@@ -131,7 +131,7 @@ private:
     void page_map_imgui      ();
     void page_more_imgui     (); // what is seldom changed
     void page_players_imgui  ();
-    [[nodiscard]] auto make_footer_message() const -> Footer_message;
+    [[nodiscard]] auto make_footer_message() -> Footer_message; // the text is valid until the next call
     [[nodiscard]] auto get_open_seat_count() const -> int;
     void page_footer_imgui  (const Dp_rectangle& footer, float message_height, const Footer_message& message);
     void layout_imgui    ();
@@ -181,6 +181,7 @@ private:
     Host_result     m_host_result{Host_result::ok}; // of the last attempt to open the lobby or start the game
 
     std::string     m_definition_error; // of the last attempt to open the lobby
+    std::string     m_footer_text;      // scratch
     std::string     m_continued_file;
 
     std::vector<std::string> m_addresses; // of this computer, when the lobby was opened

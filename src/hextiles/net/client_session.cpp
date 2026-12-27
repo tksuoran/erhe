@@ -207,7 +207,7 @@ auto Client_session::get_end_text() const -> const char*
     if (m_network_state == erhe::net::Network_state::other_network) {
         return (m_end == Session_end::connection_lost)
             ? "The connection to the host was lost: this device is no longer in the same network. Check its Wi-Fi."
-            : "The host was not found: this device is not in the same network. Check its Wi-Fi.";
+            : "The host was not found. This device is in another network than that address. Check its Wi-Fi, the address and the port.";
     }
     if (m_has_key && (m_end == Session_end::connect_failed)) {
         return "No connection to the host: the address, the port or the key can be wrong, or the host has no game open";
