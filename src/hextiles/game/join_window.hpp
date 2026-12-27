@@ -13,9 +13,11 @@ namespace erhe::imgui { class Imgui_windows; }
 namespace hextiles {
 
 class Client_session;
+class Found_lobby;
 class Game;
 class Lobby_state;
 class Menu_window;
+class Rejoin_ticket;
 class Tile_renderer;
 
 constexpr int default_port = 34567;
@@ -53,19 +55,33 @@ public:
 
     void open       (); // shows the window with the games the player can come back to
     void set_address(const std::string& address, int port, const std::string& player_name, const std::optional<erhe::net::Shared_key>& key);
+    void set_ticket (const Rejoin_ticket& ticket); // of a game that is being joined again
     void connect    ();
 
 private:
+    // Where the last try to join began: its row or the fields tell how it ended
+    enum class Attempt : unsigned int {
+        fields = 0,
+        lobby,
+        ticket
+    };
+
     void lobby_imgui(const Lobby_state& lobby, int own_player);
-    void end_imgui  (const Client_session& client);
+    void end_imgui  ();
     void rejoin_imgui();
     void open_lobbies_imgui(); // of the local network
+    void search_state_imgui(); // when none is found
+    void games_imgui       (); // both in one list, for the page
+    void other_game_imgui  (); // the page: an invitation, or the fields
+    void join_lobby        (const Found_lobby& lobby);
+    [[nodiscard]] auto is_attempt(Attempt attempt, const std::string& address, int port) const -> bool;
     void check_name  (); // after a change of the name
     void invitation_imgui();
     void take_invitation (Invitation_input input);
     void key_imgui       (const char* label);
     void page_imgui      ();
-    void form_imgui      (bool is_open); // the fields of the page
+    void name_imgui      (); // on the page
+    void form_imgui      (); // the fields of the page
     [[nodiscard]] auto can_connect() const -> bool;
     void set_key     (const std::optional<erhe::net::Shared_key>& key);
 
@@ -77,6 +93,10 @@ private:
     std::string m_address    {"127.0.0.1"};
     int         m_port       {default_port};
     bool        m_is_name_valid{true};
+    Attempt     m_attempt    {Attempt::fields};
+    std::string m_attempt_name; // of the player, for Attempt::ticket
+    bool        m_is_form_open     {false}; // on the page
+    bool        m_scrolls_to_form  {false};
 
     std::string m_invitation_text;        // empty again as soon as it was understood
     int         m_invitation_number{0};   // how many were

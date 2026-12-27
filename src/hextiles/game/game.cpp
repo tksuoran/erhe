@@ -841,7 +841,7 @@ void Game::carry_out(const Rejoin_request& request)
     Client_session&      client       = make_client_session(get_program_definitions());
     m_control.mark_messages_read(read_number);
     m_ticket = ticket;
-    m_join_window.set_address(ticket.address, ticket.port, ticket.player_name, ticket.key);
+    m_join_window.set_ticket(ticket);
     m_join_window.show_window();
     static_cast<void>(client.rejoin(ticket.address, ticket.port, ticket.token, ticket.key)); // the session has the reason when it fails
 }
@@ -963,6 +963,10 @@ auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_ses
 void Game::save_ticket()
 {
     m_ticket.value().token = m_client_session->get_token();
+    const Lobby_state& lobby = m_client_session->get_lobby();
+    if ((lobby.host_role == Host_role::player) && !lobby.player_names.empty()) {
+        m_ticket.value().host_name = lobby.player_names.front();
+    }
     m_rejoin_store.save(m_ticket.value());
 }
 

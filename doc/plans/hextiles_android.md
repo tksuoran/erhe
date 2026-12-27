@@ -92,6 +92,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U27 (user, 2026-12-27): Settings "should have vibration enable/disable and strength"; on the tablet "both duration and strength could be less", on the phone none was noticed: its touch feedback is off in the system. The vibration is that of a game, which this does not turn off: "in-app setting will be enough for users", so the page needs no hint and no way to the settings of the device.
 - U28 (user, 2026-12-27): End Turn over the map has the "same size as hamburger menu button", and both are "higher up closer to display corners". Next "really visits cities that complete production", also when the product goes on; Skip and Prev "the same".
 - U29 (user, 2026-12-27, after trying both devices): End Turn "needs more consistent location": it is "right of the hamburger menu button in all layouts". This replaces the places of U11 and U25. The corner buttons, the vibration, Next / Skip / Prev and hosting in the background are "ok".
+- U30 (user, 2026-12-27): Join Game "has confusing ui, 3 buttons: Connect, Join, Rejoin". The user approved one list of games with Join for all, and the fields behind Enter Address.
 
 ## Floor
 

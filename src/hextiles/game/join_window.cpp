@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <span>
 
 namespace hextiles {
@@ -183,6 +184,7 @@ void Join_window::open()
     m_port        = last.port       .value_or(m_port);
     check_name();
     m_game.get_rejoin_store().load();
+    m_is_form_open = false;
     show_window();
 }
 
@@ -239,8 +241,18 @@ void Join_window::check_name()
     m_is_name_valid = is_valid_player_name(m_player_name);
 }
 
+void Join_window::set_ticket(const Rejoin_ticket& ticket)
+{
+    m_address = ticket.address;
+    m_port    = ticket.port;
+    set_key(ticket.key);
+    m_attempt      = Attempt::ticket;
+    m_attempt_name = ticket.player_name; // the name for other games stays
+}
+
 void Join_window::connect()
 {
+    m_attempt = Attempt::fields;
     m_game.request_join(m_address, m_port, m_player_name, m_key);
 }
 
@@ -267,23 +279,34 @@ auto Join_window::get_page_body(const Touch_layout& layout) const -> const Dp_re
     return layout.wide_page_body;
 }
 
-void Join_window::form_imgui(const bool is_open)
+namespace {
+
+// Of the fields of a row; each one's label is that of the desktop
+void begin_field(const char* const label)
 {
-    // Of the fields of a row; each one's label is that of the desktop
-    const auto field = [](const char* const label, const float button_width) -> void {
-        const float width = get_row_field_width();
-        begin_row(label, ImVec2{width, ImGui::GetFrameHeight()});
-        ImGui::SetNextItemWidth(width - button_width);
-    };
-    ImGui::BeginDisabled(is_open);
-    field("Your Name", 0.0f);
+    const float width = get_row_field_width();
+    begin_row(label, ImVec2{width, ImGui::GetFrameHeight()});
+    ImGui::SetNextItemWidth(width);
+}
+
+}
+
+void Join_window::name_imgui()
+{
+    begin_field("Your Name");
     if (ImGui::InputText("##name", &m_player_name)) {
         check_name();
     }
     erhe::imgui::set_item_debug_label("Your Name");
     end_row();
-    const float paste_width = std::max(dp(80.0f), get_push_button_width("Paste")) + ImGui::GetStyle().ItemInnerSpacing.x;
-    field("Invitation", paste_width);
+    if (!m_is_name_valid) {
+        ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
+    }
+}
+
+void Join_window::form_imgui()
+{
+    begin_field("Invitation");
     ImGui::PushID(m_invitation_number);
     if (ImGui::InputTextWithHint("##invitation", "Paste it here", &m_invitation_text)) {
         take_invitation(Invitation_input::typing);
@@ -293,33 +316,178 @@ void Join_window::form_imgui(const bool is_open)
     }
     erhe::imgui::set_item_debug_label("Invitation");
     ImGui::PopID();
-    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-    if (push_button("Paste", ImVec2{paste_width - ImGui::GetStyle().ItemInnerSpacing.x, 0.0f})) {
-        const char* const clipboard = ImGui::GetClipboardText();
-        m_invitation_text = (clipboard != nullptr) ? clipboard : "";
-        take_invitation(Invitation_input::whole);
-        ++m_invitation_number; // the field forgets the text that it was edited with
-    }
     end_row();
     if (!m_invitation_text.empty()) {
         ImGui::TextColored(warning_color, "This is not a complete invitation");
     }
-    field("Address of the Host", 0.0f);
+    begin_field("Address of the Host");
     ImGui::InputText("##address", &m_address);
     erhe::imgui::set_item_debug_label("Address of the Host");
     end_row();
-    field("Port", 0.0f);
+    begin_field("Port");
     ImGui::InputInt("##port", &m_port, 0, 0);
     erhe::imgui::set_item_debug_label("Port");
     end_row();
-    field("Key", 0.0f);
+    begin_field("Key");
     key_imgui("##key");
     erhe::imgui::set_item_debug_label("Key");
     end_row();
-    ImGui::EndDisabled();
+    if (!m_is_key_valid) {
+        ImGui::TextColored(warning_color, "This is not a complete key");
+    }
 }
 
-// The fields and Connect with the reason beside it at the left, the lobby or the games to come back to at the right
+namespace {
+
+[[nodiscard]] auto get_join_button_size() -> ImVec2
+{
+    return ImVec2{std::max(dp(112.0f), get_push_button_width("Join")), std::max(dp(56.0f), ImGui::GetFrameHeight())};
+}
+
+void format_ticket(std::span<char> text, const Rejoin_ticket& ticket)
+{
+    if (ticket.host_name.empty()) {
+        *fmt::format_to_n(text.data(), text.size() - 1, "Your game at {} port {}, as {}", ticket.address, ticket.port, ticket.player_name).out = '\0';
+    } else {
+        *fmt::format_to_n(text.data(), text.size() - 1, "Your game with {}, as {}", ticket.host_name, ticket.player_name).out = '\0';
+    }
+}
+
+void format_lobby(std::span<char> text, const Lobby_notice& notice)
+{
+    *fmt::format_to_n(
+        text.data(), text.size() - 1, "{}{}{} of {} players{}",
+        notice.name, notice.name.empty() ? "" : ": ", notice.player_count, notice.player_limit,
+        (notice.version != protocol_version) ? ", another version of the program" : (notice.player_count >= notice.player_limit) ? ", full" : (notice.turn > 0) ? ", goes on" : ""
+    ).out = '\0';
+}
+
+[[nodiscard]] auto can_join(const Lobby_notice& notice) -> bool
+{
+    return (notice.version == protocol_version) && (notice.player_count < notice.player_limit);
+}
+
+}
+
+auto Join_window::is_attempt(const Attempt attempt, const std::string& address, const int port) const -> bool
+{
+    return (m_attempt == attempt) && (m_address == address) && (m_port == port);
+}
+
+void Join_window::join_lobby(const Found_lobby& lobby)
+{
+    m_address = lobby.address;
+    m_port    = lobby.notice.port;
+    m_invitation_text.clear();
+    set_key(std::nullopt);
+    connect();
+    m_attempt = Attempt::lobby;
+}
+
+// The own games first; one whose lobby is open again is there once
+void Join_window::games_imgui()
+{
+    const std::span<const Rejoin_ticket> tickets = m_game.get_rejoin_store().get_tickets();
+    const std::span<const Found_lobby>   lobbies = m_game.get_lan_search().get_lobbies();
+    const ImVec2                         size    = get_join_button_size();
+    std::array<char, 160>                text;
+    bool                                 is_told = m_attempt == Attempt::fields;
+    const auto tell_end = [this, &is_told](const Attempt attempt, const std::string& address, const int port) -> void {
+        if (!is_told && is_attempt(attempt, address, port)) {
+            is_told = true;
+            end_imgui();
+        }
+    };
+    ImGui::SeparatorText("Games");
+    for (const Rejoin_ticket& ticket : tickets) {
+        format_ticket(text, ticket);
+        begin_row(text.data(), size);
+        ImGui::PushID(&ticket);
+        const bool is_pressed = primary_button("Join", size);
+        erhe::imgui::set_item_debug_label("Join Your Game");
+        ImGui::PopID();
+        end_row();
+        if (is_pressed) {
+            m_game.request_rejoin(ticket);
+        }
+        if (ticket.player_name == m_attempt_name) {
+            tell_end(Attempt::ticket, ticket.address, ticket.port);
+        }
+    }
+    for (const Found_lobby& lobby : lobbies) {
+        const bool is_own = (lobby.notice.turn > 0) && std::any_of(
+            tickets.begin(), tickets.end(),
+            [&lobby](const Rejoin_ticket& ticket) -> bool { return (ticket.address == lobby.address) && (ticket.port == lobby.notice.port); }
+        );
+        if (is_own) {
+            continue;
+        }
+        format_lobby(text, lobby.notice);
+        begin_row(text.data(), size);
+        ImGui::PushID(static_cast<int>(lobby.notice.id)); // the list can change while a finger is down
+        ImGui::BeginDisabled(!can_join(lobby.notice) || !m_is_name_valid);
+        const bool is_pressed = primary_button("Join", size);
+        ImGui::EndDisabled();
+        ImGui::PopID();
+        end_row();
+        if (is_pressed) {
+            join_lobby(lobby);
+        }
+        tell_end(Attempt::lobby, lobby.address, lobby.notice.port);
+    }
+    if (!is_told) { // its row is gone
+        end_imgui();
+    }
+    search_state_imgui();
+}
+
+void Join_window::other_game_imgui()
+{
+    const float gap   = ImGui::GetStyle().ItemSpacing.x;
+    const float width = std::floor(0.5f * (ImGui::GetContentRegionAvail().x - gap));
+    const bool  is_in_line = width >= std::max(get_push_button_width("Paste Invitation"), get_push_button_width("Enter Address"));
+    const ImVec2 size{is_in_line ? width : ImGui::GetContentRegionAvail().x, get_join_button_size().y};
+    ImGui::SeparatorText("Game Not Listed?");
+    explanation("Ask the host for the invitation, or for the address and the port.");
+    if (push_button("Paste Invitation", size)) {
+        const char* const clipboard = ImGui::GetClipboardText();
+        m_invitation_text = (clipboard != nullptr) ? clipboard : "";
+        take_invitation(Invitation_input::whole);
+        ++m_invitation_number; // the field forgets the text that it was edited with
+        m_is_form_open    = true;
+        m_scrolls_to_form = true;
+    }
+    if (is_in_line) {
+        ImGui::SameLine();
+    }
+    if (push_button(m_is_form_open ? "Hide Address###address_fields" : "Enter Address###address_fields", size)) {
+        m_is_form_open    = !m_is_form_open;
+        m_scrolls_to_form = m_is_form_open;
+    }
+    if (!m_is_form_open) {
+        if (m_attempt == Attempt::fields) {
+            end_imgui();
+        }
+        return;
+    }
+    form_imgui();
+    ImGui::BeginDisabled(!can_connect());
+    const bool is_pressed = primary_button("Join##address", get_join_button_size());
+    erhe::imgui::set_item_debug_label("Join Address");
+    ImGui::EndDisabled();
+    if (m_scrolls_to_form) {
+        m_scrolls_to_form = false;
+        ImGui::SetScrollHereY(1.0f);
+    }
+    if (is_pressed) {
+        connect();
+    }
+    if (m_attempt == Attempt::fields) {
+        end_imgui();
+    }
+}
+
+// The name and the games at the left, what a game that is not among them needs at the right; in a lobby that is at the right
 void Join_window::page_imgui()
 {
     const Client_session* const client  = m_game.get_client_session();
@@ -327,60 +495,40 @@ void Join_window::page_imgui()
     const bool                  is_open = state != Session_state::closed;
     const Page_columns          columns = get_page_columns(get_page_layout().wide_page_body, 0.0f);
 
-    const auto form = [&]() -> void {
+    const auto left = [&]() -> void {
         if (begin_region("##left", columns.left)) {
-            form_imgui(is_open);
-            const ImVec2 button_size{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())};
-            if (is_open) {
-                if (push_button("Cancel", button_size)) {
+            ImGui::BeginDisabled(is_open);
+            name_imgui();
+            ImGui::EndDisabled();
+            if (!is_open) {
+                games_imgui();
+            } else {
+                if (push_button("Cancel", ImVec2{dp(160.0f), get_join_button_size().y})) {
                     m_game.request_leave();
                 }
-            } else {
-                ImGui::BeginDisabled(!can_connect());
-                if (primary_button("Connect", button_size)) {
-                    connect();
+                if (state == Session_state::connecting) {
+                    ImGui::TextColored(waiting_color, "Connecting...");
                 }
-                ImGui::EndDisabled();
             }
-            if (!columns.is_single()) {
-                ImGui::SameLine();
-            }
-            ImGui::BeginGroup();
-            if (!m_is_name_valid) {
-                ImGui::TextColored(warning_color, "A name has 1 to %d characters and no space at its ends", max_name_length);
-            }
-            if (!m_is_key_valid) {
-                ImGui::TextColored(warning_color, "This is not a complete key");
-            }
-            if (state == Session_state::connecting) {
-                ImGui::TextColored(waiting_color, "Connecting...");
-            } else if (!is_open && (client != nullptr)) {
-                end_imgui(*client);
-            }
-            ImGui::EndGroup();
         }
         end_region();
     };
-    const auto games = [&]() -> void {
+    const auto right = [&]() -> void {
         if (begin_region(columns.right_name, columns.right)) {
             if (state == Session_state::lobby) {
                 lobby_imgui(client->get_lobby(), client->get_player());
             } else if (!is_open) {
-                open_lobbies_imgui();
-                rejoin_imgui();
-                if (m_game.get_rejoin_store().get_tickets().empty()) {
-                    ImGui::TextWrapped("For a game that is not listed, ask the host for the invitation, or for the address and the port. A game that you were in and can come back to is listed here too.");
-                }
+                other_game_imgui();
             }
         }
         end_region();
     };
-    if (columns.is_single()) { // a listed game needs no form
-        games();
-        form();
+    if (columns.is_single() && (state == Session_state::lobby)) { // it begins with the players
+        right();
+        left();
     } else {
-        form();
-        games();
+        left();
+        right();
     }
 }
 
@@ -425,9 +573,10 @@ void Join_window::content_imgui()
         }
     } else {
         ImGui::BeginDisabled(!can_connect());
-        if (sized_button("Connect", button_width)) {
+        if (sized_button("Join##address", button_width)) {
             connect();
         }
+        erhe::imgui::set_item_debug_label("Join Address");
         ImGui::EndDisabled();
     }
     ImGui::SameLine();
@@ -441,9 +590,7 @@ void Join_window::content_imgui()
     } else if (state == Session_state::lobby) {
         lobby_imgui(client->get_lobby(), client->get_player());
     } else if (state == Session_state::closed) {
-        if (client != nullptr) {
-            end_imgui(*client);
-        }
+        end_imgui();
         open_lobbies_imgui();
         rejoin_imgui();
     }
@@ -456,40 +603,37 @@ void Join_window::open_lobbies_imgui()
         return;
     }
     ImGui::SeparatorText("Open Games in Your Network");
+    search_state_imgui();
+    std::array<char, 160> text;
+    for (const Found_lobby& lobby : search.get_lobbies()) {
+        format_lobby(text, lobby.notice);
+        ImGui::PushID(static_cast<int>(lobby.notice.id));
+        ImGui::BeginDisabled(!can_join(lobby.notice) || !m_is_name_valid);
+        const bool is_pressed = ImGui::Button("Join");
+        ImGui::EndDisabled();
+        ImGui::PopID();
+        ImGui::SameLine();
+        ImGui::TextUnformatted(text.data());
+        if (is_pressed) {
+            join_lobby(lobby);
+        }
+    }
+}
+
+void Join_window::search_state_imgui()
+{
+    const Lan_search& search = m_game.get_lan_search();
+    if (!search.is_active()) {
+        return;
+    }
     if (!search.has_network()) {
         ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
         ImGui::TextWrapped("This device has no network connection. Check its Wi-Fi.");
         ImGui::PopStyleColor();
     } else if (search.get_lobbies().empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, waiting_color);
-        ImGui::TextWrapped("Searching... A game that requires an invitation is not found.");
+        ImGui::TextWrapped("Searching your network... A game that requires an invitation is not found.");
         ImGui::PopStyleColor();
-    }
-    for (const Found_lobby& lobby : search.get_lobbies()) {
-        const Lobby_notice& notice           = lobby.notice;
-        const bool          is_full          = notice.player_count >= notice.player_limit;
-        const bool          is_other_version = notice.version != protocol_version;
-        std::array<char, 160> text{};
-        fmt::format_to_n(
-            text.data(), text.size() - 1, "{}{}{} of {} players{}",
-            notice.name, notice.name.empty() ? "" : ": ", notice.player_count, notice.player_limit,
-            is_other_version ? ", another version of the program" : is_full ? ", full" : (notice.turn > 0) ? ", goes on" : ""
-        );
-        ImGui::PushID(static_cast<int>(notice.id)); // the list can change while a finger is down
-        ImGui::BeginDisabled(is_full || is_other_version || !m_is_name_valid);
-        const bool is_pressed = push_button("Join", is_page() ? ImVec2{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())} : ImVec2{0.0f, 0.0f});
-        ImGui::EndDisabled();
-        ImGui::PopID();
-        ImGui::SameLine();
-        align_text_to_row();
-        ImGui::TextUnformatted(text.data());
-        if (is_pressed) {
-            m_address = lobby.address;
-            m_port    = notice.port;
-            m_invitation_text.clear();
-            set_key(std::nullopt);
-            connect();
-        }
     }
 }
 
@@ -500,15 +644,18 @@ void Join_window::rejoin_imgui()
         return;
     }
     ImGui::SeparatorText("Games You Can Come Back To");
+    std::array<char, 160> text;
     for (const Rejoin_ticket& ticket : tickets) {
         ImGui::PushID(&ticket);
-        if (push_button("Rejoin", is_page() ? ImVec2{dp(160.0f), std::max(dp(56.0f), ImGui::GetFrameHeight())} : ImVec2{0.0f, 0.0f})) {
-            m_game.request_rejoin(ticket);
-        }
+        const bool is_pressed = ImGui::Button("Join");
+        erhe::imgui::set_item_debug_label("Join Your Game");
         ImGui::PopID();
         ImGui::SameLine();
-        align_text_to_row();
-        ImGui::Text("%s at %s port %d", ticket.player_name.c_str(), ticket.address.c_str(), ticket.port);
+        format_ticket(text, ticket);
+        ImGui::TextUnformatted(text.data());
+        if (is_pressed) {
+            m_game.request_rejoin(ticket);
+        }
     }
 }
 
@@ -542,14 +689,15 @@ void Join_window::lobby_imgui(const Lobby_state& lobby, const int own_player)
     ImGui::TextColored(waiting_color, "Waiting for the host to start the game");
 }
 
-void Join_window::end_imgui(const Client_session& client)
+void Join_window::end_imgui()
 {
-    if ((client.get_end() == Session_end::none) || (client.get_end() == Session_end::closed_by_user)) {
+    const Client_session* const client = m_game.get_client_session();
+    if ((client == nullptr) || (client->get_end() == Session_end::none) || (client->get_end() == Session_end::closed_by_user)) {
         return;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, bad_color);
-    ImGui::TextWrapped("%s", client.get_end_text());
-    for (const std::string& name : client.get_free_names()) {
+    ImGui::TextWrapped("%s", client->get_end_text());
+    for (const std::string& name : client->get_free_names()) {
         ImGui::BulletText("%s is free", name.c_str());
     }
     ImGui::PopStyleColor();

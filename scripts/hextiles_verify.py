@@ -614,9 +614,9 @@ def open_lobby(host, client, port):
           f"a second Ann is refused: {view['refusal']}")
     client.screenshot("01_refused")
     view = client.play({"enter": {"item": "Your Name", "text": "Bob"}}, {"enter": {"item": "Port", "text": str(find_free_port())}},
-                       click("Connect", "Join Game"), {"wait": {"state": "closed"}})
+                       click("Join Address", "Join Game"), {"wait": {"state": "closed"}})
     check((view["end"], view["refusal"]) == ("The host was not found", "The host refused the connection"), f"Connect to another port fails: {view['end']}")
-    view = client.play({"enter": {"item": "Port", "text": str(port)}}, click("Connect", "Join Game"), {"wait": {"state": "lobby"}})
+    view = client.play({"enter": {"item": "Port", "text": str(port)}}, click("Join Address", "Join Game"), {"wait": {"state": "lobby"}})
     check(view["lobby"] == ["Ann", "Bob"], "Bob joins through the window")
     view = host.play({"wait": {"lobby_players": 2}})
     check(view["lobby"] == ["Ann", "Bob"], "the host sees Bob")
@@ -880,7 +880,7 @@ def close_lobby(host, client):
         check(addresses == [LOOPBACK], f"the lobby of a test listens at {LOOPBACK} alone: {addresses}")
     view = host.play({"wait": {"lobby_players": 2}}, click("Close Lobby", "Host Game"), {"wait": {"state": "closed", "item": {"item": "Open Lobby"}}})
     check(view["state"] == "closed", "Close Lobby closes the session and the window stays")
-    view = client.play({"wait": {"state": "closed", "item": {"item": "Connect"}}})
+    view = client.play({"wait": {"state": "closed", "item": {"item": "Join Address"}}})
     check(view["refusal"] == HOST_LEFT, f"the client in the lobby is told: {view['refusal']}")
     client.screenshot("13_lobby_closed")
     for player in (host, client):
@@ -1114,8 +1114,8 @@ def kill_client(host, client):
 
 def rejoin(client):
     """The newest game is the first in the list."""
-    return client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Rejoin"}}}, {"screenshot": client._path("20_rejoin_list.png")},
-                       click("Rejoin", "Join Game"), {"wait": {"state": "playing", "away_players": 0}}, {"wait": {"min_turn": 1}})
+    return client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Join Your Game"}}}, {"screenshot": client._path("20_rejoin_list.png")},
+                       click("Join Your Game", "Join Game"), {"wait": {"state": "playing", "away_players": 0}}, {"wait": {"min_turn": 1}})
 
 
 def play_rejoin_games(host, client, players):
@@ -1156,7 +1156,7 @@ def play_rejoin_games(host, client, players):
     check(view["winner"] == 0 and view["players"][1]["eliminated"], "the host resigns the player who is away and has won")
     client = Player("third client", client.executable, client.working_directory, "hextiles_verify_rejoin_3")
     players.append(client)
-    view = client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Rejoin"}}}, click("Rejoin", "Join Game"), {"wait": {"game_over": True}})
+    view = client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Join Your Game"}}}, click("Join Your Game", "Join Game"), {"wait": {"game_over": True}})
     check(view["winner"] == 0 and view["own_units"] == [], "Bob comes back and sees that the game is over")
     check(not any(ticket["port"] == port for ticket in rejoin_tickets(client)), "the place in a finished game is forgotten")
     stored = last_connection(host)
@@ -1169,8 +1169,8 @@ def play_rejoin_games(host, client, players):
     host.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
     client.play(click("Back to Menu", "Game Over"), {"wait": {"item": {"item": "Host Game"}}})
 
-    start_short_game_at(host, port, client, click("Join Game", "Menu"), {"wait": {"item": {"item": "Connect"}}},
-                        {"screenshot": client._path("24_remembered.png")}, click("Connect", "Join Game"))
+    start_short_game_at(host, port, client, click("Join Game", "Menu"), {"wait": {"item": {"item": "Join Address"}}},
+                        {"screenshot": client._path("24_remembered.png")}, click("Join Address", "Join Game"))
     check(client.view["lobby"] == ["Ann", "Bob"], "a new process joins with the name, the address and the port of the last time")
     view = client.play(click("Resign", "Game"), {"screenshot": client._path("24_resign.png")}, click("Give Up"), {"wait": {"game_over": True}})
     check(view["winner"] == 0 and view["own_units"] == [], "a player resigns on the turn of another")
@@ -1196,7 +1196,7 @@ def play_rejoin_games(host, client, players):
     client.screenshot("25_look_at_the_map")
     view = client.play(click_hex(cities(view)[0]["location"]))
     check(view["selected_unit"] not in (0, before["selected_unit"]), "a click still selects the next unit of the hex")
-    view = client.play(click("Rejoin", "Game"), {"wait": {"state": "closed", "item": {"item": "Rejoin", "window": "Join Game"}}})
+    view = client.play(click("Rejoin", "Game"), {"wait": {"state": "closed", "item": {"item": "Join Your Game", "window": "Join Game"}}})
     check("own_units" not in view and view["reports"] == [], "Rejoin clears them")
     check(view["end"] == "The host was not found", f"Rejoin without a host says: {view['end']}")
     client.screenshot("26_no_host")
@@ -1320,12 +1320,12 @@ def meet_in_lobby(host, bob, cid, dora, eve):
     view = eve.play({"join": {"name": "Eve", "address": "127.0.0.1", "port": port}}, {"wait": {"state": "closed"}})
     check(view["refusal"] == "The game has no free place", f"a fifth player is refused: {view['refusal']}")
 
-    view = bob.play(click("Cancel", "Join Game"), {"wait": {"state": "closed", "item": {"item": "Connect"}}})
+    view = bob.play(click("Cancel", "Join Game"), {"wait": {"state": "closed", "item": {"item": "Join Address"}}})
     check(view["state"] == "closed", "Bob leaves the lobby")
     all_play((host, cid, dora), {"wait": {"lobby_players": 3}})
     check(all(player.view["lobby"] == ["Ann", "Cid", "Dora"] for player in (host, cid, dora)), "the others see that Bob is gone and move up")
     host.screenshot("02_bob_has_left")
-    eve.play(click("Connect", "Join Game"), {"wait": {"state": "lobby"}})
+    eve.play(click("Join Address", "Join Game"), {"wait": {"state": "lobby"}})
     names = ["Ann", "Cid", "Dora", "Eve"]
     all_play((host, cid, dora, eve), {"wait": {"lobby_players": 4}})
     check(all(player.view["lobby"] == names for player in (host, cid, dora, eve)), "Eve takes the free place")
@@ -1335,7 +1335,7 @@ def meet_in_lobby(host, bob, cid, dora, eve):
     players = (host, cid, dora, eve)
     check([player.view["player"] for player in players] == [0, 1, 2, 3], "each has the place the lobby showed")
     check(all([p["name"] for p in player.view["players"]] == names for player in players), "all see the same names in the game")
-    view = bob.play(click("Connect", "Join Game"), {"wait": {"state": "closed"}})
+    view = bob.play(click("Join Address", "Join Game"), {"wait": {"state": "closed"}})
     check(view["refusal"] == "The game has started already", f"Bob is too late: {view['refusal']}")
     check(bob.quit() == 0, "Bob quits")
     return port
@@ -2867,7 +2867,7 @@ def check_touch_pages(player):
     view = player.play({"key": "back"})
     check(view["touch"]["page"] == "Menu" and player.process.poll() is None, "which does nothing on the Menu")
 
-    for button, page, expected in (("Host Game", "Host Game", ["Your Name", "Players +", "New Seed", "More Settings", "Add Bot", "Open Lobby"]), ("Join Game", "Join Game", ["Your Name", "Paste", "Connect"]),
+    for button, page, expected in (("Host Game", "Host Game", ["Your Name", "Players +", "New Seed", "More Settings", "Add Bot", "Open Lobby"]), ("Join Game", "Join Game", ["Your Name", "Paste Invitation", "Enter Address"]),
                                    ("Continue Game", "Replays", ["Refresh"]), ("Replays", "Replays", ["Refresh"])):
         view = player.play(tap(button, window="Menu"))
         check(view["touch"]["page"] == page, f"a tap on {button} opens its page")
@@ -3174,25 +3174,25 @@ def check_touch_join(player):
     path = player._path("invitation.txt")
     with open(path, "w", encoding="utf-8") as file:
         file.write(f"hextiles {LOOPBACK}:{port} 0123-4567-89AB-CDEF-GHJK-MNPQ-RR")
-    view = player.play(tap("Join Game", window="Menu"), {"load_clipboard": path}, tap("Paste", window="Join Game"))
-    check_item_sizes(view, "Join Game", ["Back", "Your Name", "Invitation", "Paste", "Address of the Host", "Port", "Key", "Connect"])
-    view = player.play(tap("Connect", window="Join Game"), {"wait": {"state": "closed"}})
+    view = player.play(tap("Join Game", window="Menu"), {"load_clipboard": path}, tap("Paste Invitation", window="Join Game"))
+    check_item_sizes(view, "Join Game", ["Back", "Your Name", "Paste Invitation", "Hide Address", "Invitation", "Address of the Host", "Port", "Key", "Join Address"])
+    view = player.play(tap("Join Address", window="Join Game"), {"wait": {"state": "closed"}})
     with open(os.path.join(player.working_directory, "state", "hextiles", "connection.json"), encoding="utf-8") as file:
         remembered = json.dumps(json.load(file))
     check(str(port) in remembered, "Paste fills in the address and the port of an invitation")
     check(view["end"] != "none" and view["end_text"] != "" and view["touch"]["page"] == "Join Game", f"a refusal is told on the page: {view['end_text']}")
-    check_item_sizes(view, "Join Game", ["Connect"], "Join Game page after a refusal")
+    check_item_sizes(view, "Join Game", ["Join Address"], "Join Game page after a refusal")
     port = find_free_port()
     with open(path, "w", encoding="utf-8") as file:
         file.write(f"hextiles {LOOPBACK}:{port}\n")
-    player.play({"load_clipboard": path}, tap("Paste", window="Join Game"), tap("Connect", window="Join Game"), {"wait": {"state": "closed"}})
+    player.play({"load_clipboard": path}, tap("Paste Invitation", window="Join Game"), tap("Join Address", window="Join Game"), {"wait": {"state": "closed"}})
     with open(os.path.join(player.working_directory, "state", "hextiles", "connection.json"), encoding="utf-8") as file:
         remembered = json.dumps(json.load(file))
     check(str(port) in remembered, "Paste takes the invitation of an open game too, which has no key")
     player.screenshot("75_touch_join_refused")
     with open(path, "w", encoding="utf-8") as file:
         file.write(f"hextiles 240.0.0.1:{port}\n")  # reserved: no computer has it
-    view = player.play({"load_clipboard": path}, tap("Paste", window="Join Game"), tap("Connect", window="Join Game"), {"wait": {"state": "closed"}})
+    view = player.play({"load_clipboard": path}, tap("Paste Invitation", window="Join Game"), tap("Join Address", window="Join Game"), {"wait": {"state": "closed"}})
     check(view["end"] == "The host was not found" and "Check its Wi-Fi" in view["end_text"], f"for a host in another network the page says so: {view['end_text']}")
     player.screenshot("110_touch_join_other_network")
 
@@ -3330,13 +3330,13 @@ def check_touch_upright(player, setting):
     check(view["touch"]["regions"]["panel"] == before["touch"]["regions"]["panel"] and view["touch"]["tab"] == "unit", "turned back, everything is where it was")
 
 
-def check_touch_search(executable, base_directory):
+def check_touch_search(executable, base_directory, name="touch_search", tablet="1280x800@1.5"):
     """Join Game finds the open lobby of another program of this computer, and joins it with one tap."""
     environment = {SEARCH_PORT_VARIABLE: str(find_free_search_port())}
-    player = start_touch_player(executable, base_directory, "touch_search", "1280x800@1.5", environment=environment)
-    directory = f"{base_directory}_touch_search_host"
+    player = start_touch_player(executable, base_directory, name, tablet, environment=environment)
+    directory = f"{base_directory}_{name}_host"
     make_working_directory(directory)
-    host = Player("Bob", executable, directory, "hextiles_verify_touch_search_host", environment={"ERHE_DETERMINISTIC_CLOCK": "1", **environment})
+    host = Player("Bob", executable, directory, f"hextiles_verify_{name}_host", environment={"ERHE_DETERMINISTIC_CLOCK": "1", **environment})
 
     def wait_for_lobbies(count):
         deadline = time.monotonic() + 30
@@ -3356,6 +3356,27 @@ def check_touch_search(executable, base_directory):
         view = player.play()
         check_item_sizes(view, "Join Game", ["Join"], "Join Game page with an open game")
         player.screenshot("112_touch_search_found")
+        # A game to come back to, whose host is gone, is in the same list
+        directory = os.path.join(player.working_directory, "state", "hextiles", "rejoin")
+        os.makedirs(directory, exist_ok=True)
+        with open(os.path.join(directory, "test.json"), "w", encoding="utf-8") as file:
+            json.dump({"address": LOOPBACK, "port": find_free_port(), "name": "Carl", "token": "0" * 32, "host": "Ann"}, file)
+        go_back(player, "Join Game")
+        player.play(tap("Join Game", window="Menu"))
+        wait_for_lobbies(1)
+        view = player.play()
+        check_item_sizes(view, "Join Game", ["Join", "Join Your Game", "Paste Invitation", "Enter Address"], "Join Game page with an own game too")
+        check("Join Address" not in item_labels(view, "Join Game"), "the fields are closed until they are asked for")
+        player.screenshot("123_touch_join_both")
+        view = player.play(tap("Join Your Game", window="Join Game"), {"wait": {"state": "closed"}})
+        check(view["end"] == "The host was not found", f"an own game without its host tells it: {view['end']}")
+        player.screenshot("124_touch_join_own_failed")
+        view = player.play(tap("Enter Address", window="Join Game"))
+        view = player.play()
+        check_item_sizes(view, "Join Game", ["Invitation", "Address of the Host", "Port", "Key", "Join Address"], "opened fields")
+        player.screenshot("125_touch_join_address")
+        player.play(tap("Hide Address", window="Join Game"))
+        wait_for_lobbies(1)
         view = player.play(tap("Join", window="Join Game"), {"wait": {"state": "lobby"}})
         check(view["lobby"] == ["Bob", "Player 2"] and view["open_lobbies"] == [], f"a tap on Join joins it: {view['lobby']}")
         player.play(tap("Cancel", window="Join Game"))
@@ -3745,6 +3766,7 @@ def check_touch(executable, base_directory):
     for name, tablet, font_size in (("touch_lists", "1280x800@1.5", None), ("touch_lists_small", "1024x600@1", None), ("touch_lists_large", "1024x600@1", 24.0)):
         jobs.append((name, (run_lists, name, tablet, font_size)))
     jobs.append(("touch_search",  (check_touch_search, executable, base_directory)))
+    jobs.append(("touch_search_phone", (check_touch_search, executable, base_directory, "touch_search_phone", "360x740@3")))
     jobs.append(("touch_tiles",   (run_prepared, "touch_tiles",   make_touch_tiles_directory,   check_touch_tiles)))
     jobs.append(("touch_unknown", (run_prepared, "touch_unknown", make_touch_unknown_directory, check_touch_unknown)))
     for name, tablet, font_size in (("touch_play", "1280x800@1.5", None), ("touch_play_large", "1024x600@1", 24.0)):
@@ -6978,7 +7000,7 @@ def find_key(directories, key):
 
 
 def play_invited_games(host, client, players):
-    connect = click("Connect", "Join Game")
+    connect = click("Join Address", "Join Game")
     rejoin_directory = os.path.join("state", "hextiles", "rejoin")
     port = find_free_port()
     stored_path = os.path.join(host.working_directory, "state", "hextiles", "connection.json")
@@ -7044,7 +7066,7 @@ def play_invited_games(host, client, players):
     host.screenshot("05_continued")
     invitation = copy_invitation(host, "continued")
     check(invitation.split()[-1] != key, "a game that goes on has a key of its own")
-    client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Connect"}}}, {"enter": {"item": "Your Name", "text": "Bob"}})
+    client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Join Address"}}}, {"enter": {"item": "Your Name", "text": "Bob"}})
     view = paste_invitation(client, invitation, connect, {"wait": {"state": "lobby"}})
     host.play({"wait": {"open_seats": 0}}, click("Start", "Host Game"), {"wait": {"min_turn": 2}})
     view = client.play({"wait": {"own_turn": True}})
@@ -7104,8 +7126,8 @@ def play_forwarded_games(start_host, client, players, router, port):
     # The client takes the place of a player elsewhere: the rule of the router leads it to this computer
     client = Player("client elsewhere", client.executable, client.working_directory, "hextiles_verify_internet_client_2")
     players.append(client)
-    client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Connect"}}}, {"enter": {"item": "Your Name", "text": "Bob"}})
-    view = paste_invitation(client, invitation.replace(f"{FORWARDED_ADDRESS}:40000", f"127.0.0.1:{port}"), click("Connect", "Join Game"), {"wait": {"state": "lobby"}})
+    client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Join Address"}}}, {"enter": {"item": "Your Name", "text": "Bob"}})
+    view = paste_invitation(client, invitation.replace(f"{FORWARDED_ADDRESS}:40000", f"127.0.0.1:{port}"), click("Join Address", "Join Game"), {"wait": {"state": "lobby"}})
     check(view["lobby"][-1] == "Bob", "its key lets a player in")
     host.play({"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
     finish_turn(host, client)
@@ -7179,8 +7201,8 @@ def play_internet_games(host, client, players):
 
         # The client takes the place of a player elsewhere: the router leads it to this computer
         forwarded = invitation.replace(f"{PUBLIC_ADDRESS}:{port + 1}", f"127.0.0.1:{port}")
-        client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Connect"}}}, {"enter": {"item": "Your Name", "text": "Bob"}})
-        view = paste_invitation(client, forwarded, click("Connect", "Join Game"), {"wait": {"state": "lobby"}})
+        client.play(click("Join Game", "Menu"), {"wait": {"item": {"item": "Join Address"}}}, {"enter": {"item": "Your Name", "text": "Bob"}})
+        view = paste_invitation(client, forwarded, click("Join Address", "Join Game"), {"wait": {"state": "lobby"}})
         check(view["lobby"][-1] == "Bob", "its key lets a player in")
 
         # The address is shared by the provider for a while, then it is another one

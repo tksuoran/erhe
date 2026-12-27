@@ -19,6 +19,7 @@ public:
     std::string player_name;
     std::string token;
     std::optional<erhe::net::Shared_key> key; // of a game that requires an invitation
+    std::string host_name; // to show it; empty when it is not known
 
     auto operator==(const Rejoin_ticket& other) const -> bool = default;
 };

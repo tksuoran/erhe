@@ -324,8 +324,8 @@ def pictures_of_battle(new_program):
     ann.play(click("Keep Waiting"), CORNER)
     ann.picture("away", "Game")
     bob = new_program("battle_bob_again", directory="battle_bob")
-    bob.play(click("Join Game", "Menu"), {"wait": {"item": "Rejoin"}}, CORNER)
-    bob.play(click("Rejoin", "Join Game"), {"wait": {"state": "playing"}}, CORNER)
+    bob.play(click("Join Game", "Menu"), {"wait": {"item": "Join Your Game"}}, CORNER)
+    bob.play(click("Join Your Game", "Join Game"), {"wait": {"state": "playing"}}, CORNER)
     bob.play(click("Resign", "Game"), {"wait": {"item": "Play On"}}, click("Play On"))
     bob.play(click("Leave Game", "Game"), {"wait": {"item": "Leave"}}, click("Leave"), {"wait": {"item": "Join Game"}})
 

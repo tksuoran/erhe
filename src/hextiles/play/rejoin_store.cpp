@@ -56,7 +56,8 @@ public:
         .port        = json["port"   ].get<int>(),
         .player_name = json["name"   ].get<std::string>(),
         .token       = json["token"  ].get<std::string>(),
-        .key         = key
+        .key         = key,
+        .host_name   = (json.contains("host") && json["host"].is_string()) ? json["host"].get<std::string>() : std::string{}
     };
 }
 
@@ -101,6 +102,9 @@ void Rejoin_store::save(const Rejoin_ticket& ticket)
     nlohmann::json json{{"address", ticket.address}, {"port", ticket.port}, {"name", ticket.player_name}, {"token", ticket.token}};
     if (ticket.key.has_value()) {
         json["key"] = make_key_text(ticket.key.value());
+    }
+    if (!ticket.host_name.empty()) {
+        json["host"] = ticket.host_name;
     }
     // Closed to others before the first token is in it; does not restrict access on Windows (doc/hextiles.md)
     std::error_code error;

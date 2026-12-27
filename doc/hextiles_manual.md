@@ -552,7 +552,7 @@ computer.
    addresses, such as 192.168.1.5, and a port.
 2. Each of the other players chooses **Join Game**. When the window lists the game as an open one in your network,
    they enter a name and click **Join** beside it. Otherwise each enters a name, one of these addresses, and the port,
-   and clicks **Connect**.
+   and clicks **Join**.
 3. When everybody is in the lobby, the host clicks **Start**. After that, no new player can join.
 
 <!-- picture: join: Bob joins the game at the address that the host's lobby shows. -->
@@ -568,7 +568,7 @@ connection is then encrypted. Without an invitation it is not, so play that way 
 
 The lobby has a **Copy Invitation** button beside each address. Click the button, and paste the text into a
 message to your friends. They paste it into the **Invitation** field of their **Join Game** window, which fills in
-everything else, and click **Connect**. Anyone who has the text can join, so send it only to the players.
+everything else, and click **Join**. Anyone who has the text can join, so send it only to the players.
 
 ### Players elsewhere
 
@@ -603,8 +603,8 @@ it is that player's turn.
 
 <!-- picture: away: Bob is away. The host can wait or, if Bob stays away, remove Bob's units and cities with **Resign Bob**. -->
 
-To come back, click **Rejoin** in the **Game** window. If you have started Hextiles again, you find **Rejoin** in the
-**Join Game** window. Your units are as you left them, but orders to go somewhere and sentry duty are forgotten.
+To come back, use the rejoin button of the **Game** window. If you have started Hextiles again, you find the game in the
+**Join Game** window: click **Join** beside it. Your units are as you left them, but orders to go somewhere and sentry duty are forgotten.
 
 When the host leaves, the game stops for everybody. It is saved on the host's computer, and the host can continue it
 later.
