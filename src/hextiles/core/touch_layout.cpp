@@ -38,10 +38,9 @@ constexpr float narrow_info_height      = 72.0f;  // a compact card with four va
 constexpr float narrow_city_info_height = 108.0f; // and one with the production and the fields
 constexpr float least_wide_height       = 300.0f; // enough for the products and the reports
 
-// Previous and Next at the left and the right of the directions, the commands above and below these two (at the scale 1)
+// Previous and Next at the left and the right of the directions, the commands around them (at the scale 1)
 constexpr float upright_honeycomb_width   = 352.0f;
-constexpr float upright_honeycomb_top     = 128.0f; // from the middle of the directions up
-constexpr float upright_honeycomb_bottom  = 102.0f;
+constexpr float upright_honeycomb_height  = 244.0f;
 constexpr float upright_direction_pitch   = 66.0f;
 constexpr float upright_command_height    = 48.0f;
 constexpr float upright_next_width        = 93.0f;  // its point is in the notch between two directions
@@ -104,6 +103,7 @@ void place_honeycomb(Touch_layout& layout, const float x, const float width, con
     for (std::size_t i = 0; i < layout.commands.size(); ++i) {
         layout.commands[i] = make_hexagon(center + ((((i % 2) == 0) ? even_distance : odd_distance) * get_ring_offset(i)), command_height);
     }
+    layout.field = layout.commands[6];
 }
 
 // The top is that of the outer columns
@@ -173,34 +173,33 @@ void place_products(Touch_layout& layout, const float x, const float width, cons
 }
 
 // Nothing is straight above or below the directions, and only Previous and Next are straight beside them.
-// The orders are at the left and what engineers build at the right, as in the ring; what is given most is near the left thumb.
+// Skip and the commands of most units are neighbors of the directions, as many at the left as at the right; three of what engineers build are in the corners.
 void place_upright_honeycomb(Touch_layout& layout, const float x, const float width, const float bottom)
 {
-    // Three columns of hexagons at each side, the middle one half a hexagon lower
-    constexpr float outer_x  = 148.3f;
-    constexpr float middle_x = 103.3f;
-    constexpr float inner_x  = 58.2f;
-    constexpr float step     = 26.0f;
+    // From the middle of the directions, with hexagon_gap to the neighbors
+    constexpr glm::vec2 notch { 53.1f, 92.0f}; // between the upper or lower direction and the one beside it
+    constexpr glm::vec2 side  {108.3f, 62.5f}; // on the outer side of that one
+    constexpr glm::vec2 corner{148.3f, 97.6f}; // beyond side
     constexpr std::array<glm::vec2, touch_command_count> command_offsets{{
-        {-inner_x,  -4.0f * step}, // Capture
-        { inner_x,  -4.0f * step}, // Fortress
-        { outer_x,  -4.0f * step}, // Bridge
-        { outer_x,  -2.0f * step}, // Road
-        { outer_x,   2.0f * step}, // Plain
-        { middle_x,  3.0f * step}, // Demolish
-        { middle_x, -3.0f * step}, // Fire At, Field
-        {-middle_x,  3.0f * step}, // Go To
-        {-outer_x,  -2.0f * step}, // Sentry
-        {-middle_x, -3.0f * step}, // Hide, Load
-        {-outer_x,  -4.0f * step}, // Disband
-        {-inner_x,  -4.0f * step}  // Unload: a carried unit captures nothing
+        { notch .x, -notch .y}, // Capture
+        { notch .x, -notch .y}, // Fortress: not on a city, where a unit captures
+        {-corner.x, -corner.y}, // Bridge
+        { side  .x,  side  .y}, // Road: who builds does not fire
+        {-corner.x,  corner.y}, // Plain
+        { notch .x,  notch .y}, // Demolish
+        { side  .x,  side  .y}, // Fire At
+        {-notch .x,  notch .y}, // Go To
+        {-side  .x, -side  .y}, // Sentry
+        {-notch .x, -notch .y}, // Hide, Load
+        { side  .x, -side  .y}, // Disband
+        { notch .x, -notch .y}  // Unload: a carried unit captures nothing
     }};
     const float     scale     = std::min(width, largest_upright_width) / upright_honeycomb_width;
-    const glm::vec2 center    {x + (0.5f * width), bottom - (scale * upright_honeycomb_bottom)};
+    const glm::vec2 center    {x + (0.5f * width), bottom - (0.5f * scale * upright_honeycomb_height)};
     const float     half      = 0.5f * scale * upright_honeycomb_width;
     const float     direction = scale * (upright_direction_pitch - hexagon_gap);
     const float     command   = scale * upright_command_height;
-    layout.honeycomb = make_rectangle(center.x - half, center.y - (scale * upright_honeycomb_top), 2.0f * half, scale * (upright_honeycomb_top + upright_honeycomb_bottom));
+    layout.honeycomb = make_rectangle(center.x - half, center.y - (0.5f * scale * upright_honeycomb_height), 2.0f * half, scale * upright_honeycomb_height);
     layout.center    = make_hexagon(center, direction);
     for (std::size_t i = 0; i < layout.direction_buttons.size(); ++i) {
         layout.direction_buttons[i] = make_hexagon(center + (scale * upright_direction_pitch * get_ring_offset(2 * i)), direction);
@@ -208,16 +207,18 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
     for (std::size_t i = 0; i < layout.commands.size(); ++i) {
         layout.commands[i] = make_hexagon(center + (scale * command_offsets[i]), command);
     }
+    layout.field         = make_hexagon(center + (scale * corner), command);
+    layout.spare_command = make_hexagon(center + (scale * glm::vec2{corner.x, -corner.y}), command);
     const float next_width = scale * upright_next_width;
     layout.previous = make_rectangle(center.x - half,              center.y - (0.5f * command), next_width, command);
     layout.next     = make_rectangle(center.x + half - next_width, center.y - (0.5f * command), next_width, command);
-    layout.skip     = make_hexagon(center + (scale * glm::vec2{-outer_x, 2.0f * step}), command);
+    layout.skip     = make_hexagon(center + (scale * glm::vec2{-side.x, side.y}), command);
     layout.command_display = Command_display::possible;
 }
 
 [[nodiscard]] auto get_upright_honeycomb_height(const float width) -> float
 {
-    return (upright_honeycomb_top + upright_honeycomb_bottom) * std::min(width, largest_upright_width) / upright_honeycomb_width;
+    return upright_honeycomb_height * std::min(width, largest_upright_width) / upright_honeycomb_width;
 }
 
 // A tablet: the info regions at the left, the buttons or the products at the right

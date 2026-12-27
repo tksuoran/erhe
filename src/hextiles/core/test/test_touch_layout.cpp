@@ -333,7 +333,7 @@ TEST(Touch_layout, upright_screens)
         expect_inside(layout.end_turn, layout.map);
         expect_apart({layout.menu_button, layout.end_turn, layout.map_notices});
         if (is_phone) { // the thumb needs nothing in the lower right corner
-            EXPECT_LE  (layout.panel.size.y,     390.0f);
+            EXPECT_LE  (layout.panel.size.y,     410.0f);
             EXPECT_NEAR(layout.tabs[0].size.y,   32.0f, 0.01f);
         }
         EXPECT_GE  (layout.info.size.x,          264.0f);
@@ -341,7 +341,13 @@ TEST(Touch_layout, upright_screens)
 
         std::vector<Dp_rectangle> hexagons{layout.previous, layout.skip, layout.next, layout.center};
         hexagons.insert(hexagons.end(), layout.direction_buttons.begin(), layout.direction_buttons.end());
-        hexagons.insert(hexagons.end(), layout.commands.begin(), layout.commands.end() - 1); // the last one has the place of the first
+        for (const std::size_t i : {0, 2, 4, 5, 6, 7, 8, 9, 10}) { // the others share the place of one of these
+            hexagons.push_back(layout.commands[i]);
+        }
+        hexagons.insert(hexagons.end(), {layout.field, layout.spare_command});
+        EXPECT_EQ(layout.commands[1].position,  layout.commands[0].position);
+        EXPECT_EQ(layout.commands[11].position, layout.commands[0].position);
+        EXPECT_EQ(layout.commands[3].position,  layout.commands[6].position);
         const glm::vec2 middle = layout.center.position + (0.5f * layout.center.size);
         for (const Dp_rectangle& command : layout.commands) { // none straight above, below or beside the directions
             const glm::vec2 offset = glm::abs(command.position + (0.5f * command.size) - middle);
@@ -352,7 +358,14 @@ TEST(Touch_layout, upright_screens)
             EXPECT_NEAR(button.position.y + (0.5f * button.size.y), middle.y, 0.01f);
         }
         EXPECT_GE  (layout.skip.position.y,      layout.previous.bottom());
-        EXPECT_NEAR(layout.skip.position.x,      layout.previous.position.x, 0.1f);
+        // Skip and the commands of a unit without buildings touch a direction
+        for (const Dp_rectangle& button : {layout.skip, layout.commands[0], layout.commands[5], layout.commands[6], layout.commands[7], layout.commands[8], layout.commands[9], layout.commands[10]}) {
+            float least = 1000.0f;
+            for (const Dp_rectangle& direction : layout.direction_buttons) {
+                least = std::min(least, get_gap(button, direction));
+            }
+            EXPECT_NEAR(least, 4.0f * layout.center.size.y / 62.0f, 0.15f);
+        }
         for (std::size_t i = 0; i < hexagons.size(); ++i) {
             expect_inside(hexagons[i], layout.panel);
             expect_apart({hexagons[i], layout.info});

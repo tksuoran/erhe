@@ -96,6 +96,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U31 (user, 2026-12-27): the notice of the recap "covers map area with a message box. Instead show the reports page in side/bottom panel".
 - U32 (user, 2026-12-27): "The report message texts should not have background nor rectangle."
 - U33 (user, 2026-12-27): portrait has "only command buttons that apply to unit": those that are not possible now have none. No command is "straight to left or right" of the middle of the move buttons, where Prev and Next are, nor "straight up or down" from it; commands are "above new prev and next buttons". It replaces the place of Skip of U25: it is below Prev.
+- U34 (user, 2026-12-27): in portrait the buttons are "neighbors to move buttons" and balanced "to all available slots": Sentry beside a move button, Disband on the right, Go To and Demolish down and "towards center", in the notches.
 
 ## Floor
 

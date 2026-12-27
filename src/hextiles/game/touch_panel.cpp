@@ -762,12 +762,19 @@ void Touch_panel::direction_button(const Dp_rectangle& region, const direction_t
 
 void Touch_panel::commands_imgui(const Touch_layout& layout)
 {
+    std::array<glm::vec2, touch_command_count> used; // the places, which commands share that are not possible together
+    std::size_t                                used_count = 0;
     ImGui::BeginDisabled(m_game.get_recap().is_holding());
     for (std::size_t i = 0; i < m_commands.size(); ++i) {
-        const bool is_shown = (layout.command_display == Command_display::all) || (m_commands[i].reason == nullptr);
-        if ((m_commands[i].command != Unit_command::none) && is_shown) {
-            command_button(layout.commands[i], m_commands[i]);
+        const Command_state& state    = m_commands[i];
+        const bool           is_shown = (layout.command_display == Command_display::all) || (state.reason == nullptr);
+        if ((state.command == Unit_command::none) || !is_shown) {
+            continue;
         }
+        const Dp_rectangle& place   = (state.command == Unit_command::field) ? layout.field : layout.commands[i];
+        const bool          is_used = std::find(used.begin(), used.begin() + used_count, place.position) != (used.begin() + used_count);
+        used[used_count++] = place.position;
+        command_button(is_used ? layout.spare_command : place, state); // only with other rules
     }
     ImGui::EndDisabled();
 }
