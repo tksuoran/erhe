@@ -559,7 +559,7 @@ Every game is saved as it is played. A recording without a winner goes on where 
 
 1. The host chooses Menu > Continue Game and Continue beside the game (Menu > Replays has the button too), or starts the program with `--continue <file>`. This opens a lobby at the port of the last hosted game (`--port <p>` with the option), with the old
    players and the turn. Who has not come back yet is marked. The host has its old seat, or observes when it observed; the bots are there by themselves.
-2. The others choose Join Game with their old name. Another name is refused with the names that are free. An agent takes its seat in the same way.
+2. The others choose their game in the list of Join Game, or join with their old name. The tokens are not in the recording, so the host refuses the one of a ticket (`bad_token`) and tells the names that are free; when that of the ticket is among them the program joins with it at once (`Game::Take_seat_request`). Another name is refused with the names that are free. An agent takes its seat in the same way.
 3. Drop stops the wait for a player. The seat starts away, as a lost connection leaves it ("Away players"), and its player can still take it later with Join Game and the old name. Who was out of the game is not waited for.
 4. Start, when nobody is waited for. Without a window (`--headless --continue`) the game starts by itself then, and a file that can not go on ends the program with the reason.
 

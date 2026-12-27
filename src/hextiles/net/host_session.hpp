@@ -233,6 +233,7 @@ private:
     [[nodiscard]] auto find_seat       (erhe::net::Connection_id connection) const -> std::optional<int>;
     [[nodiscard]] auto get_seat_state  (int player) const -> Seat_state;
     [[nodiscard]] auto is_free_for     (int player, Seat_kind kind) const -> bool; // in a game that goes on
+    [[nodiscard]] auto get_free_names    (Seat_kind kind) const -> std::vector<std::string>; // of a game that goes on
     [[nodiscard]] auto get_player_count() const -> int;
     [[nodiscard]] auto is_local        (int player) const -> bool; // the host's own player
 

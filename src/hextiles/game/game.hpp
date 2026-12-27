@@ -253,6 +253,11 @@ private:
     public:
         Rejoin_ticket ticket;
     };
+    class Take_seat_request // with the name of the ticket, whose token is of the game before it went on
+    {
+    public:
+        Rejoin_ticket ticket;
+    };
 
     class Leave_request
     {
@@ -295,12 +300,13 @@ private:
     };
 
     using Session_request = std::variant<
-        Host_request, Join_request, Rejoin_request, Leave_request, Add_bot_request, Remove_bot_request, Observe_request, Open_recording_request, Continue_request, Start_request
+        Host_request, Join_request, Rejoin_request, Take_seat_request, Leave_request, Add_bot_request, Remove_bot_request, Observe_request, Open_recording_request, Continue_request, Start_request
     >;
 
     void carry_out  (const Host_request&   request);
     void carry_out  (const Join_request&   request);
     void carry_out  (const Rejoin_request& request);
+    void carry_out  (const Take_seat_request& request);
     void carry_out  (const Leave_request&  request);
     void carry_out  (const Add_bot_request& request);
     void carry_out  (const Remove_bot_request& request);

@@ -869,6 +869,15 @@ void Game::carry_out(const Rejoin_request& request)
     static_cast<void>(client.rejoin(ticket.address, ticket.port, ticket.token, ticket.key)); // the session has the reason when it fails
 }
 
+void Game::carry_out(const Take_seat_request& request)
+{
+    const Rejoin_ticket& ticket = request.ticket;
+    Client_session&      client = make_client_session(get_program_definitions());
+    m_ticket = ticket;
+    m_ticket.value().token.clear(); // the host gives a new one
+    static_cast<void>(client.connect(ticket.address, ticket.port, ticket.player_name, Seat_kind::human, ticket.key));
+}
+
 void Game::carry_out(const Leave_request&)
 {
     leave();
@@ -970,7 +979,12 @@ auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_ses
     m_client_session->set_end_handler(
         [this](const Session_end end) -> void {
             const Refusal_reason refusal = m_client_session->get_refusal();
-            if ((end == Session_end::refused) && ((refusal == Refusal_reason::bad_token) || (refusal == Refusal_reason::game_ended))) {
+            const std::span<const std::string> free_names = m_client_session->get_free_names();
+            const bool has_free_seat = m_ticket.has_value() && (std::find(free_names.begin(), free_names.end(), m_ticket.value().player_name) != free_names.end());
+            if ((end == Session_end::refused) && (refusal == Refusal_reason::bad_token) && has_free_seat) {
+                log_new_game->info("The game goes on from its recording: joining with the name");
+                m_request = Take_seat_request{.ticket = m_ticket.value()};
+            } else if ((end == Session_end::refused) && ((refusal == Refusal_reason::bad_token) || (refusal == Refusal_reason::game_ended))) {
                 drop_ticket();
             }
             if (is_lost()) {

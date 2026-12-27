@@ -6845,8 +6845,9 @@ def play_continued_games(host, client, players):
     view = join_again(client, "Cid", port, {"wait": {"state": "closed"}})
     check("no free place has this name" in view["refusal"] and view["free_names"] == ["Bob"], f"another name is refused with the one that is free: {view['refusal']}")
     client.screenshot("12_refused")
-    view = join_again(client, "Bob", port, {"wait": {"state": "lobby"}})
-    check(view["lobby_turn"] == turn, "Bob has his place")
+    old_tokens = [ticket["token"] for ticket in rejoin_tickets(client) if ticket["port"] == port]
+    view = client.play(click("Back to Menu", "Join Game"), click("Join Game", "Menu"), {"wait": {"item": {"item": "Join Your Game"}}}, click("Join Your Game", "Join Game"), {"wait": {"state": "lobby"}})
+    check(len(old_tokens) == 1 and view["lobby_turn"] == turn, "one click on the own game of the list gives Bob his place, though his token is of the game before")
     client.screenshot("13_lobby_of_bob")
     host.play({"wait": {"open_seats": 0}})
     host.screenshot("14_lobby_complete")

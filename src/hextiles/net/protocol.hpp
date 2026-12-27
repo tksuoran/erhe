@@ -238,7 +238,7 @@ class Refusal_message
 {
 public:
     Refusal_reason           reason{Refusal_reason::unknown};
-    std::vector<std::string> free_names; // of no_seat
+    std::vector<std::string> free_names; // of no_seat, and of bad_token in a game that goes on
 };
 
 using Host_message = std::variant<

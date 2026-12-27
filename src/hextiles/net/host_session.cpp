@@ -670,16 +670,22 @@ auto Host_session::is_free_for(const int player, const Seat_kind kind) const -> 
     return is_fitting && is_possible && (get_seat_state(player) != Seat_state::taken);
 }
 
+auto Host_session::get_free_names(const Seat_kind kind) const -> std::vector<std::string>
+{
+    std::vector<std::string> names;
+    for (int player = 0; player < get_player_count(); ++player) {
+        if (is_free_for(player, kind)) {
+            names.push_back(m_seats[player].name);
+        }
+    }
+    return names;
+}
+
 void Host_session::take_seat(Peer& peer, const Join_message& message)
 {
-    std::vector<std::string> free_names;
     for (int player = 0; player < get_player_count(); ++player) {
         Seat& seat = m_seats[player];
-        if (!is_free_for(player, message.kind)) {
-            continue;
-        }
-        if (seat.name != message.name) {
-            free_names.push_back(seat.name);
+        if (!is_free_for(player, message.kind) || (seat.name != message.name)) {
             continue;
         }
         peer.has_joined = true;
@@ -703,7 +709,7 @@ void Host_session::take_seat(Peer& peer, const Join_message& message)
         return;
     }
     if (m_session_state == Session_state::lobby) {
-        refuse(peer, Refusal_reason::no_seat, free_names);
+        refuse(peer, Refusal_reason::no_seat, get_free_names(message.kind));
     } else {
         refuse(peer, Refusal_reason::game_running);
     }
@@ -729,7 +735,8 @@ void Host_session::handle(Peer& peer, const Rejoin_message& message)
     }
     const std::optional<int> player = (m_session_state == Session_state::playing) ? find_seat(message.token) : std::nullopt;
     if (!player.has_value()) {
-        refuse(peer, Refusal_reason::bad_token);
+        // The tokens are not in the recording: one who has the token of the game before can come back with the name
+        refuse(peer, Refusal_reason::bad_token, m_is_continued ? get_free_names(Seat_kind::human) : std::vector<std::string>{});
         return;
     }
     // The old connection can look open long after the player lost it

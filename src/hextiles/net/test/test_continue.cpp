@@ -323,6 +323,7 @@ TEST_F(Continue, only_old_names_have_a_seat)
     Client_session& ticket = add_rejoin("");
     ASSERT_TRUE(poll_until([&ticket]() -> bool { return ticket.get_session_state() == Session_state::closed; }));
     EXPECT_EQ(ticket.get_refusal(), Refusal_reason::bad_token);
+    EXPECT_EQ((std::vector<std::string>{ticket.get_free_names().begin(), ticket.get_free_names().end()}), (std::vector<std::string>{"Client 2"})); // to come back by name
 
     // One who leaves the lobby frees the seat
     clients[0]->close();
@@ -350,6 +351,7 @@ TEST_F(Continue, a_dropped_seat_is_away_and_its_player_can_still_come)
     Client_session& no_ticket = add_rejoin("");
     ASSERT_TRUE(poll_until([&no_ticket]() -> bool { return no_ticket.get_session_state() == Session_state::closed; }));
     EXPECT_EQ(no_ticket.get_refusal(), Refusal_reason::bad_token) << "an empty token opens no seat";
+    EXPECT_EQ((std::vector<std::string>{no_ticket.get_free_names().begin(), no_ticket.get_free_names().end()}), (std::vector<std::string>{"Client 2"}));
 
     Client_session& late = add_client("Client 2");
     ASSERT_TRUE(poll_until([this, &late]() -> bool { return !host.is_away(2) && (late.get_view() != nullptr) && !late.get_view()->own_units.empty(); }));
