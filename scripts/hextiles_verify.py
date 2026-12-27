@@ -264,37 +264,42 @@ LOOPBACK = "127.0.0.1"  # the lobbies of the tests listen there: no other comput
 ALL_INTERFACES = "0.0.0.0"
 
 
+def reserve_port(address):
+    """The number of a port that is free for UDP and TCP, with the bound sockets of both."""
+    start = os.getpid() * 16 % len(PORTS)
+    for port in (*PORTS[start:], *PORTS[:start]):
+        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            for s in (udp, tcp):
+                if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows shares a port otherwise
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            udp.bind(("127.0.0.1", port))
+            tcp.bind((address, port))
+        except OSError:
+            udp.close()
+            tcp.close()
+            continue
+        return port, udp, tcp
+    raise RuntimeError(f"no port of {PORTS} is free")
+
+
 def find_free_port(address=LOOPBACK):
     """A TCP port that is free, and that no other caller, in this process or another, gets while this process runs.
 
     The UDP port of the same number, which nothing but find_free_search_port() uses, is held as the sign of it. The address is where the
     host of the port listens; "" is all interfaces."""
-    start = os.getpid() * 16 % len(PORTS)
-    for port in (*PORTS[start:], *PORTS[:start]):
-        reservation = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-                for s in (reservation, probe):
-                    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows shares a port otherwise
-                        s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-                reservation.bind(("127.0.0.1", port))
-                probe.bind((address, port))
-        except OSError:
-            reservation.close()
-            continue
-        port_reservations.append(reservation)
-        return port
-    raise RuntimeError(f"no port of {PORTS} is free")
+    port, udp, tcp = reserve_port(address)
+    port_reservations.append(udp)
+    tcp.close()
+    return port
 
 
 def find_free_search_port():
-    """A UDP port for the search for open lobbies: the reservation is given up, and the TCP port of the number is held in its place."""
-    port = find_free_port()
-    reservation = port_reservations.pop()
-    holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    holder.bind((LOOPBACK, port))
-    reservation.close()
-    port_reservations.append(holder)
+    """A UDP port for the search for open lobbies: the TCP port of the number is held as the sign of it."""
+    port, udp, tcp = reserve_port(LOOPBACK)
+    port_reservations.append(tcp)
+    udp.close()
     return port
 
 
