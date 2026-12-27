@@ -1188,6 +1188,11 @@ class Corner_view:
         point = self.world(self.positions[topology.corner_vertex[corner]])
         return min(0.35, MARK_INSET * math.dist(self.eye, point) / math.dist(point, self.world(self.center(topology, topology.corner_facet[corner]))))
 
+    def is_clear(self, pixel):
+        """Whether a window pixel is inside the image and above the HUD, which is at the bottom."""
+        view = self.viewport
+        return (10.0 < pixel[0] - view["x"] < view["width"] - 10.0) and (10.0 < pixel[1] - view["y"] < view["height"] - 120.0)
+
     def pixels(self, size):
         """The pixels of a length given as a fraction of the distance to the eye."""
         return size * self.viewport["height"] / (2.0 * math.tan(0.5 * self.viewport["camera_fov_y"]))
@@ -2294,9 +2299,7 @@ def shown_marks(e, view, topology, name, points):
     if points is not None:
         return {v: mark_at(image, view.window(view.positions[v]), view.pixels(MARK_SIZE)) for v in points}
     centers = {c: view.near_corner(topology, c, view.mark_amount(topology, c)) for c in topology.corner_vertex if view.facing(topology, topology.corner_facet[c]) > 0.2}
-    # The HUD is at the bottom.
-    inside  = lambda p: (10.0 < p[0] - view.viewport["x"] < view.viewport["width"] - 10.0) and (10.0 < p[1] - view.viewport["y"] < view.viewport["height"] - 120.0)
-    return {c: mark_at(image, center, view.pixels(UNSELECTED_MARK * MARK_SIZE)) for c, center in centers.items() if inside(center)}
+    return {c: mark_at(image, center, view.pixels(UNSELECTED_MARK * MARK_SIZE)) for c, center in centers.items() if view.is_clear(center)}
 
 
 def vector_marks(e, view, box):
@@ -4776,15 +4779,20 @@ def sphere_corner_marks(e, pointer, view, box, ball):
     print("\n[frame_sphere] the three colors of the corner marks")
     ball.place([0.0, 910.0, 0.0])
     box.place(view.translation, view.rotation)
-    corner = view_corner(view, box.topology)
-    hover, rest = [c for c in box.topology.facets[box.topology.corner_facet[corner]][0] if c != corner][:2]
     e.call("set_mesh_component_mode", {"mode": "corner"})
+    view.positions = e.positions(box.node)
+    # The corner marks of a shown face that are in the image: the box, this near, has points outside of it.
+    vertex  = box.topology.corner_vertex[view_corner(view, box.topology)]
+    marks   = lambda c: view.near_corner(box.topology, c, view.mark_amount(box.topology, c))
+    faces   = [[c for c in corners if view.is_clear(marks(c))] for corners, vertices in box.topology.facets if vertex in vertices]
+    corners = max(faces, key=len)
+    corner  = next(c for c in corners if box.topology.corner_vertex[c] == vertex)
+    hover, rest = [c for c in corners if c != corner][:2]
     select(e, box.node, "corner", {corner})
     set_vectors(e, normals=False)
-    view.positions = e.positions(box.node)
     pointer.move(view.near_corner(box.topology, hover, 0.35))
     image = view.shot("frame_corner_marks")
-    kinds = [mark_color(image.getpixel(tuple(int(x) for x in view.near_corner(box.topology, c, view.mark_amount(box.topology, c))))) for c in (rest, corner, hover)]
+    kinds = [mark_color(image.getpixel(tuple(int(x) for x in marks(c)))) for c in (rest, corner, hover)]
     check_true("unselected half cyan, selected orange, hovered white", kinds == [UNSELECTED, SELECTED, HOVERED], str(kinds))
     set_vectors(e, normals=True)
     e.call("set_mesh_component_mode", {"mode": "vertex"})
