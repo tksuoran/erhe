@@ -1503,3 +1503,27 @@ Bistro; old: the binary of step 20j.
 - Bistro follow-up: 9 generics and 2 twins, 87 ms warm, 4.0 s cold on one
   worker. Longest tick between the start and the drain, cold: default 3.7
   ms, Bistro 3.3 ms (rest median 1.6 and 1.4 ms).
+
+### Late pipeline states (implementation step 20l)
+
+A pipeline state first drawn after its generic shader was stored, or after a
+twin copied the generic's states, reached no generic, so cluster down still
+created one generic pipeline in its frame. Such a state is now recorded on the
+stored generic and on its `LIGHT_SHADING_CLUSTERED` twin, and its pipeline is
+created in the background (`doc/erhe/shader_variants.md` "Drain follow-up").
+Longest tick of the edit, ms, median (min - max) of 3 warm rounds, Release
+NVIDIA; old: the binary of step 20k.
+
+| scene | edit | old | new |
+|---|---|---|---|
+| Bistro | cluster down | 339.4 (338.6 - 340.5) | 2.3 (2.1 - 3.3) |
+| Bistro | material edit (unlit) | 15.8 | 15.9 |
+| Bistro | texture assign | 5.8 | 6.1 |
+| Bistro | light add / remove | 3.2 / 2.3 | 2.7 / 2.1 |
+| Bistro | cluster up | 2.7 | 2.5 |
+| default | cluster down | 3.4 | 2.6 |
+| default | other edits | 1.8 - 2.9 | 1.7 - 3.1 |
+
+- Start (`--quick`, cold, generic path, old / new): default 1.82 / 1.79 s,
+  Bistro 3.48 / 3.48 s (under the 0.05 s threshold). Warm Bistro start
+  2.51 / 2.48 s, drain 2.58 / 2.63 s.

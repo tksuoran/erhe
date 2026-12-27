@@ -500,13 +500,14 @@ auto Shader_variant_cache::ensure_generic(
         log_startup->trace("Shader_variant_cache miss key:\n{}", generic_key.describe());
     }
     Built_stages built = build_stages(generic_key, vertex_format);
-    return store_generic(generic_key, vertex_format, std::move(built)).first;
+    return store_generic(generic_key, vertex_format, std::move(built), Generic_origin::synchronous_build).first;
 }
 
 auto Shader_variant_cache::store_generic(
     const Shader_key&                        generic_key,
     const erhe::dataformat::Vertex_format*   vertex_format,
-    Built_stages                             built
+    Built_stages                             built,
+    const Generic_origin                     origin
 ) -> std::pair<Shader_variant_generic*, bool>
 {
     erhe::graphics::Reloadable_shader_stages* monitor_stages = nullptr;
@@ -520,9 +521,23 @@ auto Shader_variant_cache::store_generic(
         const auto [it, inserted_here] = m_generics.try_emplace(generic_key);
         inserted = inserted_here;
         std::vector<Shader_variant_pipeline_use> uses;
+        std::size_t                              created_count = 0; // of uses, the leading ones whose pipelines exist
         const auto background = m_background_generics.find(generic_key);
         if (background != m_background_generics.end()) {
             uses = std::move(background->second.created);
+            if (origin == Generic_origin::background_build) {
+                // Uses recorded after its build's last pipeline get theirs created on the stored generic.
+                created_count = uses.size();
+                for (const Shader_variant_pipeline_use& use : background->second.uses) {
+                    const bool known = std::any_of(
+                        uses.begin(), uses.end(),
+                        [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
+                    );
+                    if (!known) {
+                        uses.push_back(use);
+                    }
+                }
+            }
             m_background_generics.erase(background); // its build, when it runs, finds it gone and stops
         }
         if (inserted) {
@@ -533,6 +548,10 @@ auto Shader_variant_cache::store_generic(
                 it->second->uses = std::move(uses);
             }
             store_generic_stages_locked(*it->second, std::move(built.stages));
+            if (!failed_here && (origin == Generic_origin::background_build)) {
+                it->second->created_use_count = created_count;
+                queue_generic_pipelines_locked(*it->second);
+            }
             // Covers the builds of its entries from their start, before they know their own paths.
             std::tie(read_watch, new_watch) = add_generic_watch_locked(*it->second, built.dependency_paths);
         } else if (built.stages) {
@@ -1198,26 +1217,21 @@ void Shader_variant_cache::on_render_pipeline_created(
         static_cast<uint8_t>(use.blend),
         erhe::hash::hash(static_cast<uint64_t>(reinterpret_cast<std::uintptr_t>(&base)), use.create_info.get_hash())
     );
-    std::vector<Shader_variant_pipeline_use>* uses_ptr = nullptr;
     if (owner.generic != nullptr) {
-        uses_ptr = &owner.generic->uses;
-    } else {
-        if (m_background_generics.empty()) {
-            return;
+        std::vector<Shader_variant_pipeline_use>& uses = owner.generic->uses;
+        const bool known = std::any_of(
+            uses.begin(), uses.end(),
+            [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
+        );
+        if (!known) {
+            uses.push_back(use);
+            record_twin_use_locked(owner.generic->key, use);
         }
-        const auto background = m_background_generics.find(make_generic_key(owner.variant->key, owner.variant->vertex_format));
-        if (background == m_background_generics.end()) {
-            return;
-        }
-        uses_ptr = &background->second.uses;
+        return;
     }
-    std::vector<Shader_variant_pipeline_use>& uses = *uses_ptr;
-    const bool known = std::any_of(
-        uses.begin(), uses.end(),
-        [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
-    );
-    if (!known) {
-        uses.push_back(std::move(use));
+    const Shader_key generic_key = make_generic_key(owner.variant->key, owner.variant->vertex_format);
+    if (record_generic_use_locked(generic_key, use)) {
+        record_twin_use_locked(generic_key, use);
     }
 }
 

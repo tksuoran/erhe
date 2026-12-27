@@ -84,15 +84,6 @@ Orchestrator's ruling (2026-12-27, for user review): not fixed now; the
 options are no debug info in Release builds or emitting only the defines
 a shader uses.
 
-20l. **Pipeline states recorded after a follow-up starts.** Step 20k
-    put Bistro's edits on stand-ins (material 110 -> 15.6 ms, texture 175
-    -> 5.8 ms), but cluster down still creates one generic pipeline in
-    the edit frame (338 ms): a pipeline state first recorded after the
-    follow-up started lands on no generic (a stored generic has no
-    background entry; the twin copied its states at the trigger). Record
-    late states on the stored generic and its twin, and let the drain
-    follow-up treat a generic that gains states as drawn. Model: opus.
-
 19b. **Branching against pipeline cost after the frame batch.** The
     rulings that keep the scene walk's keys specialized (step 14b) and
     the light shading and shadow axes compile-time (step 14) were

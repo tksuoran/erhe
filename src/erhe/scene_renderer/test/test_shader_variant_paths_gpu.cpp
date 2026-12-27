@@ -1049,6 +1049,43 @@ TEST_F(Shader_variant_paths, scene_walk_follow_up_builds_drawn_generic_and_twin)
     EXPECT_EQ(twin_count, 1u);
 }
 
+// A pipeline state first drawn after the generic shader was stored gets its pipeline on it and on its twin in the background.
+TEST_F(Shader_variant_paths, late_pipeline_use_is_created_on_stored_generic_and_twin)
+{
+    use_generic_then_specialized();
+    const Shader_variant_request request{
+        .key           = make_key(),
+        .vertex_format = &vertex_input().vertex_format,
+        .kind          = Shader_variant_request_kind::specialized
+    };
+    m_cache->build_request(request);
+    m_cache->queue_scene_walk_generics(std::span<const Shader_variant_request>{&request, 1});
+    m_cache->frame_boundary(1);
+    m_cache->wait_for_builds();
+    const erhe::graphics::Reloadable_shader_stages* const specialized = m_cache->get(make_key(), &vertex_input().vertex_format);
+    ASSERT_NE(draw_pipeline(specialized), nullptr);
+    m_cache->frame_boundary(2);
+    m_cache->wait_for_builds();
+
+    // The specialized variant draws with a pipeline state no generic shader has.
+    std::unique_ptr<erhe::graphics::Base_render_pipeline> other_pipeline = make_base_pipeline("shader variant paths late");
+    Pipeline_recording_observer observer;
+    device().add_render_pipeline_observer(observer);
+    ASSERT_NE(draw_pipeline_on(*other_pipeline, specialized), nullptr);
+    m_cache->wait_for_builds();
+    device().remove_render_pipeline_observer(observer);
+
+    EXPECT_EQ(observer.total(), 3u) << "the draw's pipeline, then the generic shader's and its twin's in the background";
+    std::size_t generic_count = 0;
+    m_cache->for_each_generic(
+        [&](const Shader_variant_generic_info& info) {
+            ++generic_count;
+            EXPECT_EQ(info.pipeline_uses.size(), 2u);
+        }
+    );
+    EXPECT_EQ(generic_count, 2u);
+}
+
 // A frame's collect resolves a new key under a built generic shader to its stand-in and queues its specialized variant.
 TEST_F(Shader_variant_paths, frame_collect_uses_built_generic_as_stand_in)
 {

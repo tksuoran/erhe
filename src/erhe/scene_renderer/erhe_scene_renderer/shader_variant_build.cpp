@@ -424,6 +424,59 @@ void Shader_variant_cache::start_scene_walk_generics_locked()
     start_background_task_locked();
 }
 
+auto Shader_variant_cache::record_generic_use_locked(const Shader_key& generic_key, const Shader_variant_pipeline_use& use) -> bool
+{
+    const auto is_known = [&use](const std::vector<Shader_variant_pipeline_use>& uses) -> bool {
+        return std::any_of(
+            uses.begin(), uses.end(),
+            [&use](const Shader_variant_pipeline_use& other) -> bool { return other.hash == use.hash; }
+        );
+    };
+    // Its build creates the pipelines of uses by index until it stores the generic.
+    const auto background = m_background_generics.find(generic_key);
+    if (background != m_background_generics.end()) {
+        if (is_known(background->second.uses)) {
+            return false;
+        }
+        background->second.uses.push_back(use);
+        return true;
+    }
+    if ((m_path != Shader_variant_path::generic_then_specialized) || (m_executor == nullptr) || m_stopped) {
+        return false;
+    }
+    const auto stored = m_generics.find(generic_key);
+    if ((stored == m_generics.end()) || !stored->second->stages || is_known(stored->second->uses)) {
+        return false;
+    }
+    stored->second->uses.push_back(use);
+    queue_generic_pipelines_locked(*stored->second);
+    return true;
+}
+
+void Shader_variant_cache::record_twin_use_locked(const Shader_key& generic_key, const Shader_variant_pipeline_use& use)
+{
+    if (!shades_lights(generic_key)) {
+        return;
+    }
+    Shader_key twin_key = generic_key;
+    twin_key.set(Shader_bool::LIGHT_SHADING_CLUSTERED, !generic_key.get(Shader_bool::LIGHT_SHADING_CLUSTERED));
+    static_cast<void>(record_generic_use_locked(twin_key, use));
+}
+
+void Shader_variant_cache::queue_generic_pipelines_locked(Shader_variant_generic& generic)
+{
+    if ((m_path != Shader_variant_path::generic_then_specialized) || (m_executor == nullptr) || m_stopped) {
+        return;
+    }
+    // A generic in create_generic_pipelines() takes the uses added meanwhile.
+    if (generic.pipelines_queued || (m_generic_pipelines_in_build == &generic) || (generic.created_use_count >= generic.uses.size())) {
+        return;
+    }
+    generic.pipelines_queued = true;
+    m_generic_pipeline_work.push_back(&generic);
+    start_background_task_locked();
+}
+
 auto Shader_variant_cache::take_generic_pipelines_locked() -> Shader_variant_generic*
 {
     m_generic_pipelines_in_build = nullptr;
@@ -458,6 +511,7 @@ void Shader_variant_cache::create_generic_pipelines(Shader_variant_generic& gene
             const std::lock_guard<std::mutex> lock{m_mutex};
             index = generic.created_use_count;
             if (m_stopped || !generic.stages || (index >= generic.uses.size())) {
+                m_generic_pipelines_in_build = nullptr; // a use recorded from here on queues the generic again
                 break;
             }
             use    = generic.uses[index];
@@ -602,7 +656,7 @@ void Shader_variant_cache::build_background_generic(const Shader_key& generic_ke
         }
         return;
     }
-    const std::pair<Shader_variant_generic*, bool> stored = store_generic(generic_key, vertex_format, std::move(built));
+    const std::pair<Shader_variant_generic*, bool> stored = store_generic(generic_key, vertex_format, std::move(built), Generic_origin::background_build);
     log_startup->info(
         "Shader_variant_cache: background generic variant (key {:016x}) and {} pipeline(s) built in {:.1f} ms{}",
         generic_key.get_hash(),

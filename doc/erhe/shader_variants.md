@@ -1264,6 +1264,15 @@ recorded, adds the `LIGHT_SHADING_CLUSTERED` twins of the lit ones and
 starts the background task; an edit of the scene then draws on a stand-in
 with its pipeline.
 
+A pipeline state first drawn after these hand-offs is recorded where it
+belongs (`on_render_pipeline_created()`): a specialized entry's state goes
+to its generic key's background generic, or on `generic_then_specialized`
+to its stored generic, and a state new to a lit generic also goes to its
+`LIGHT_SHADING_CLUSTERED` twin, background or stored. A stored generic
+that gains a state queues it on the background task
+(`queue_generic_pipelines_locked()`). A background build stores its
+generic with the states recorded after its last pipeline still to create.
+
 ### Build failures
 
 The cache builds every entry, generic and specialized, synchronous and in

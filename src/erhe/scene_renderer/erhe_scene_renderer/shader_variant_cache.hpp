@@ -369,7 +369,13 @@ private:
     [[nodiscard]] auto ensure_generic     (const Shader_key& generic_key, const erhe::dataformat::Vertex_format* vertex_format) -> Shader_variant_generic*;
     // Stores a built generic shader unless the key has one, with the pipelines of its background generic, which it
     // ends; returns the key's entry and whether it stored.
-    [[nodiscard]] auto store_generic(const Shader_key& generic_key, const erhe::dataformat::Vertex_format* vertex_format, Built_stages built) -> std::pair<Shader_variant_generic*, bool>;
+    enum class Generic_origin : unsigned int { synchronous_build, background_build };
+    [[nodiscard]] auto store_generic(
+        const Shader_key&                      generic_key,
+        const erhe::dataformat::Vertex_format* vertex_format,
+        Built_stages                           built,
+        Generic_origin                         origin
+    ) -> std::pair<Shader_variant_generic*, bool>;
 
     // m_mutex held
     [[nodiscard]] auto uses_generic_locked(const Shader_key& key) const -> bool;
@@ -422,6 +428,12 @@ private:
     // (doc/erhe/shader_variants.md "Drain follow-up").
     void queue_drawn_generics_locked();
     void start_background_task_locked();
+    // A pipeline state drawn after its generic was queued or stored: recorded on it, its pipeline created in the
+    // background (doc/erhe/shader_variants.md "Drain follow-up"). Returns whether the use is new to it.
+    auto record_generic_use_locked(const Shader_key& generic_key, const Shader_variant_pipeline_use& use) -> bool;
+    // Records the use on the other light shading twin of a lit generic key.
+    void record_twin_use_locked(const Shader_key& generic_key, const Shader_variant_pipeline_use& use);
+    void queue_generic_pipelines_locked(Shader_variant_generic& generic);
     // At the first frame boundary after the walked scene drew: drops its undrawn generics, adds the lit ones' twins.
     void start_scene_walk_generics_locked();
     // Takes the next generic of the pipeline work; null: none, or the builds stop.
