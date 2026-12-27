@@ -12344,7 +12344,7 @@ TEST_F(Mcp_Shader_variants, get_shader_variants_reports_counts_entries_and_axes)
         return json::object();
     };
     EXPECT_EQ(find_axis("USE_NORMAL_TEXTURE").value("value_count", 0), 2);
-    EXPECT_EQ(find_axis("BXDF_MODEL")        .value("class", ""),      "compile_time");
+    EXPECT_EQ(find_axis("BXDF_MODEL")        .value("class", ""),      "primitive"); // doc/erhe/shader_variants.md "Primitive words"
     EXPECT_EQ(find_axis("BXDF_MODEL")        .value("value_count", 0), 6);
 
     const json published = get_shader_variants(client, json{{"state", "published"}, {"limit", 1}, {"describe", true}});
