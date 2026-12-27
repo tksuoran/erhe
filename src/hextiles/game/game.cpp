@@ -1034,6 +1034,9 @@ void Game::show_recap()
     show_source(m_recap, nullptr);
     m_map_presenter.start();
     m_recap.start();
+    if (m_touch_panel) {
+        m_touch_panel->begin_recap();
+    }
 }
 
 void Game::order_selected(const Tile_coordinate target)
@@ -1107,6 +1110,15 @@ void Game::show_now()
     }
 }
 
+void Game::end_recap()
+{
+    show_now();
+    const Unit* const unit = m_control.get_selected_unit();
+    if ((unit != nullptr) && m_control.is_own_turn() && m_touch_panel && (m_touch_panel->get_tab() != Touch_tab::reports)) {
+        m_control.pick_unit(unit->id); // the map goes to it, as at the start of a turn
+    }
+}
+
 auto Game::is_computer_turn() const -> bool
 {
     if (!m_control.is_playing() || m_control.is_own_turn()) {
@@ -1132,6 +1144,9 @@ void Game::show_present()
     m_map_presenter.start();
     m_shown_hex = m_control.get_selected_hex();
     m_control.show_again();
+    if (m_touch_panel) {
+        m_touch_panel->end_recap();
+    }
 }
 
 // The steps and what they show have the same pace

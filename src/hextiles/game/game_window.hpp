@@ -40,7 +40,7 @@ public:
     // For the touch interface, which has its own places for them (doc/hextiles.md "Touch interface")
     void game_tab_imgui  (); // all but the commands of the turn
     void questions_imgui (); // the popups, in the window that also calls end_turn()
-    void map_notices_imgui(const Dp_rectangle& map); // windows over the map: a recap that is shown, and unread messages
+    void map_notices_imgui(const Dp_rectangle& map); // a window over the map: unread messages
     void leave_game_imgui(const ImVec2& button_size = ImVec2{0.0f, 0.0f});
     void end_turn        (); // asks first when a city produces nothing
 

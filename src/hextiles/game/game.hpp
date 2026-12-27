@@ -187,6 +187,7 @@ public:
     [[nodiscard]] auto get_recap_end() const -> std::size_t; // the count of its steps, also before it is shown
     void show_recap(); // paused at its end; does nothing when it is shown
     void show_now  (); // the own game again; does nothing when it is shown
+    void end_recap (); // Now of the panel: also to the selected unit, unless the player was on the Reports tab before
 
     // The orders of the map and the keys to the selected unit. With Fuel_warning::on, one that loses the way back to fuel waits for the answer.
     void order_selected(Tile_coordinate target);

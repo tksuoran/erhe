@@ -3650,14 +3650,14 @@ def check_touch_play(host, player, setting):
     view = player.play(tap("|<", window="Panel"), tap("Play", window="Panel"), {"wait": {"recap_playing": True}})
     moved = places(view)
     check(moved["Pause"] == before["Play"] and all(moved[label] == before[label] for label in moved if label != "Pause"), "Play is Pause now, and the buttons keep their places")
-    check_item_sizes(view, "Recap Notice", ["Skip Recap"], f"notice of the recap at {setting}")
+    check(not [window for window in view["windows"] if "Recap" in window], f"nothing about the recap covers the map at {setting}: {view['windows']}")
     player.screenshot("90_touch_recap")
     view = player.play(tap("Pause", window="Panel"))
     position = view["recap"]["position"]
     view = player.play({"wait": {"updates": 200}})
     check(not view["recap"]["is_playing"] and view["recap"]["position"] == position, f"Pause stops it at step {position}")
     view = player.play(tap("Now", window="Panel"))
-    check(not view["recap"]["is_shown"] and "Recap Notice" not in view["windows"], "Now ends it, and the notice is gone")
+    check(not view["recap"]["is_shown"] and view["touch"]["tab"] == "reports", "Now ends it, and the Reports tab stays, from where it was started")
 
     player.play(tap("Menu", window="Map Menu"), tap("Settings", window="Menu"))
     player.play(tap("Play Recap When My Turn Starts", window="Settings"), {"key": "back"}, {"key": "back"})
@@ -3667,10 +3667,10 @@ def check_touch_play(host, player, setting):
     select_unit(host, own_unit(host.view, gun["id"]))
     host.play(click_hex(target, "right"), {"wait": {"animating": False}})
     # Sent before the turn ends, since the recap is soon over; the tap finds its button only while it is shown
-    player.send({"wait": {"item": {"window": "Recap Notice", "item": "Skip Recap"}}}, tap("Skip Recap", window="Recap Notice"))
+    player.send({"wait": {"item": {"window": "Panel", "item": "Pause"}}}, {"screenshot": player._path("126_touch_recap_at_turn_start.png")}, tap("Now", window="Panel"))
     host.play(*press_end_round(host.view))
     view = player.receive()
-    check(not view["recap"]["is_shown"] and view["is_own_turn"] and "Recap Notice" not in view["windows"], "the recap plays when the turn starts, over whatever tab is shown, and one tap skips it")
+    check(not view["recap"]["is_shown"] and view["is_own_turn"] and view["touch"]["tab"] in ("unit", "city"), f"the recap plays on the Reports tab when the turn starts, and Now goes back to the tab of the selection: {view['touch']['tab']}")
     unit = own_unit(view, view["selected_unit"])
     check(unit is not None and view["map_window"]["center_tile"] == unit["location"], "and the map is at the unit that can act")
 

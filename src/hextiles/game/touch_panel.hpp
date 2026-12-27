@@ -110,6 +110,8 @@ public:
     void end            (); // the game is left: nothing of it stays on the buttons
     void show_tab       (Touch_tab tab);
     void show_selection (); // the player has pointed at a hex
+    void begin_recap    (); // the Reports tab has it
+    void end_recap      (); // back to the tab from before, unless the player has chosen another one
     void end_turn       (); // as the Game window does: the question about idle cities belongs to this window
     void end_turn_imgui (const Dp_rectangle& region); // the button, in Touch_end_turn
     void on_change      (); // of the view or the selection: the Unit and the City tab follow it, the others stay
@@ -170,6 +172,7 @@ private:
     Selection_window& m_selection_window;
     const Touch_ui&   m_touch_ui;
     Touch_tab         m_tab       {Touch_tab::unit};
+    std::optional<Touch_tab> m_tab_before_recap; // while it is shown
     unit_id_t         m_shown_unit{no_unit_id};
     unit_id_t         m_shown_city{no_unit_id}; // the same one when it is a city: a unit that captures keeps its id
     bool              m_is_direction_hovered{false}; // in this frame

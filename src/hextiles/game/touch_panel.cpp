@@ -175,6 +175,7 @@ auto Touch_panel::is_available() const -> bool
 void Touch_panel::start()
 {
     m_tab        = Touch_tab::unit;
+    m_tab_before_recap.reset();
     m_shown_unit = no_unit_id;
     m_shown_city = no_unit_id;
     m_renamed_city = no_unit_id;
@@ -210,6 +211,29 @@ void Touch_panel::show_tab(const Touch_tab tab)
 void Touch_panel::show_selection()
 {
     show_tab((m_selection_window.get_selected_city() != nullptr) ? Touch_tab::city : Touch_tab::unit);
+}
+
+void Touch_panel::begin_recap()
+{
+    m_tab_before_recap = m_tab;
+    show_tab(Touch_tab::reports);
+}
+
+void Touch_panel::end_recap()
+{
+    if (!m_tab_before_recap.has_value()) {
+        return; // the map was only held
+    }
+    const Touch_tab before = m_tab_before_recap.value();
+    m_tab_before_recap.reset();
+    if (m_tab != Touch_tab::reports) {
+        return;
+    }
+    if ((before == Touch_tab::unit) || (before == Touch_tab::city)) {
+        show_selection();
+    } else {
+        show_tab(before);
+    }
 }
 
 void Touch_panel::on_change()

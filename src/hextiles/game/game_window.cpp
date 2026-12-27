@@ -170,37 +170,17 @@ void Game_window::questions_imgui()
 
 void Game_window::map_notices_imgui(const Dp_rectangle& map)
 {
-    const Turn_recap& recap        = m_game.get_recap();
-    const bool        is_recap     = recap.is_open() && !recap.is_holding();
-    const int         unread_count = m_game.get_control().get_unread_message_count();
+    const int unread_count = m_game.get_control().get_unread_message_count();
     constexpr ImGuiWindowFlags flags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNavInputs;
     const float top    = dp(map.position.y + 8.0f);
     const float height = std::max(dp(52.0f), ImGui::GetFrameHeight());
 
-    if (is_recap) {
-        ImGui::SetNextWindowPos(ImVec2{dp(map.position.x + (0.5f * map.size.x)), top}, ImGuiCond_Always, ImVec2{0.5f, 0.0f});
-        if (ImGui::Begin("Recap Notice", nullptr, flags)) {
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(new_color, "Looking back at what the others did");
-            if (push_button("Skip Recap", ImVec2{-1.0f, height})) {
-                m_game.show_now();
-                Player_control&   control = m_game.get_control();
-                const Unit* const unit    = control.get_selected_unit();
-                if ((unit != nullptr) && control.is_own_turn()) {
-                    control.pick_unit(unit->id); // the map goes to it, as at the start of a turn
-                }
-            }
-        }
-        ImGui::End();
-    }
-
     if ((unread_count > 0) && (get_own_view() != nullptr)) {
         std::array<char, 32> label;
         *fmt::format_to_n(label.data(), label.size() - 1, "{} new message{}###unread", unread_count, (unread_count == 1) ? "" : "s").out = '\0';
         ImGui::SetNextWindowPos(ImVec2{dp(map.right() - 8.0f), top}, ImGuiCond_Always, ImVec2{1.0f, 0.0f});
-        // Narrower than what is left of the notice of the recap
         if (ImGui::Begin("Unread Messages", nullptr, flags)) {
             if (push_button(label.data(), ImVec2{0.0f, height})) {
                 m_game.get_messages_window().open();

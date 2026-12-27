@@ -4,6 +4,7 @@
 #include "game/ui_style.hpp"
 #include "map_view_source.hpp"
 #include "map_window.hpp"
+#include "page_parts.hpp"
 #include "player_view.hpp"
 #include "report.hpp"
 #include "ui_scale.hpp"
@@ -289,8 +290,8 @@ void Reports_window::touch_recap_imgui()
     ImGui::EndDisabled();
     ImGui::SameLine(0.0f, gap);
     ImGui::BeginDisabled(!is_shown);
-    if (push_button("Now", size)) {
-        m_game.show_now();
+    if (is_shown ? primary_button("Now", size) : push_button("Now", size)) {
+        m_game.end_recap();
     }
     ImGui::EndDisabled();
 

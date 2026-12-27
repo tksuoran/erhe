@@ -1680,8 +1680,9 @@ The Reports tab of an own turn has the recap on top ("The turn recap"): `|<`, `<
 whether the map shows the past. Each report is a row of 56 dp or more, in the order of the desktop: the turns of the other players from the newest to the oldest, the events of a turn in the order they
 happened. A row has a mark for the kind of the event (`Report::event`), the text, and the turn, the player and the place; a new one is tinted and has a dot. A tap goes to the place on the map.
 
-While the recap is shown, also when it plays by itself at the start of a turn, a notice at the top of the map says so, with Skip Recap. With messages that are not read, a button at the top right of the map tells
-how many and opens the Messages page. Both are `Game_window::map_notices_imgui()`, small windows over the map.
+While the recap is shown, also when it plays by itself at the start of a turn, the panel has the Reports tab (`Touch_panel::begin_recap()`), whose Now, in the color of a main button, ends it and brings the map to the selected unit when another tab was shown before (`Game::end_recap()`). Nothing about it covers
+the map. At its end the tab from before is there again, Unit or City as the selection says, unless the player has chosen another one meanwhile (`end_recap()`). With messages that are not read, a button at the top right of the map tells
+how many and opens the Messages page (`Game_window::map_notices_imgui()`).
 
 The question at the end of a game shows who has won, a table of the cities and units of each player, Back to Menu and Look at the Map.
 
