@@ -55,8 +55,8 @@ constexpr std::array<Direction_sample, 7> c_directions{{
     {{.use = Direction_use::attack, .win = 0.65},                    "Red with swords: attacks; the number is the chance to win.", true},
     {{.use = Direction_use::blocked},                                "Dark red: an enemy that the unit can not attack now.", true},
     {{.use = Direction_use::blocked},                                "Grey: not possible. Tap it to be told why."},
-    {{.use = Direction_use::move, .risk = Step_risk::fuel},          "Fuel?: after this move the fuel does not bring the unit back."},
-    {{.use = Direction_use::move, .risk = Step_risk::terrain_damage}, "Risk: the terrain can take hit points."},
+    {{.use = Direction_use::move, .risk = Step_risk::fuel},          "Purple, Fuel?: after this move the fuel does not bring the unit back."},
+    {{.use = Direction_use::move, .risk = Step_risk::terrain_damage}, "Orange red, Risk: the terrain can take hit points."},
     {{.use = Direction_use::load},                                   "Load or Unload: into or out of a carrier."}
 }};
 

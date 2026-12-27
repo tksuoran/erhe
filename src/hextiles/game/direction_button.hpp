@@ -34,10 +34,12 @@ public:
 };
 
 enum class Direction_look : unsigned int {
-    grey = 0, // not possible
-    yellow,   // a step
-    red,      // an attack
-    dark_red  // an enemy that can not be attacked now
+    grey = 0,   // not possible
+    yellow,     // a step
+    orange_red, // a step to terrain that can take hit points
+    purple,     // a step after which the fuel does not bring the unit back
+    red,        // an attack
+    dark_red    // an enemy that can not be attacked now
 };
 
 [[nodiscard]] auto get_look(const Direction_drawing& drawing) -> Direction_look;

@@ -19,6 +19,8 @@ namespace {
 
 constexpr ImVec4        patch_color   {0.020f, 0.027f, 0.039f, 0.80f}; // behind an arrow or a text on a city
 constexpr Button_colors enemy_colors  {{0.290f, 0.063f, 0.059f, 1.0f}, {0.600f, 0.255f, 0.235f, 1.0f}, {0.540f, 0.520f, 0.560f, 1.0f}, {0.540f, 0.520f, 0.560f, 1.0f}}; // that can not be attacked now
+constexpr Button_colors damage_colors {{0.950f, 0.300f, 0.030f, 1.0f}, {1.000f, 0.510f, 0.240f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}};
+constexpr Button_colors fuel_colors   {{0.560f, 0.170f, 0.900f, 1.0f}, {0.800f, 0.560f, 1.000f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}};
 constexpr Button_colors waiting_colors{{1.000f, 0.290f, 0.251f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}};
 
 // Where things stand, in heights of the button from its middle; mirrored for the western directions
@@ -63,19 +65,23 @@ constexpr float only_units_height = 0.62f;
 auto get_look(const Direction_drawing& drawing) -> Direction_look
 {
     return
-        (drawing.use == Direction_use::attack)  ? Direction_look::red      :
-        drawing.has_enemy                       ? Direction_look::dark_red :
-        (drawing.use == Direction_use::blocked) ? Direction_look::grey     : Direction_look::yellow;
+        (drawing.use == Direction_use::attack)      ? Direction_look::red        :
+        drawing.has_enemy                           ? Direction_look::dark_red   :
+        (drawing.use == Direction_use::blocked)     ? Direction_look::grey       :
+        (drawing.risk == Step_risk::fuel)           ? Direction_look::purple     :
+        (drawing.risk == Step_risk::terrain_damage) ? Direction_look::orange_red : Direction_look::yellow;
 }
 
 auto c_str(const Direction_look look) -> const char*
 {
     switch (look) {
-        case Direction_look::grey:     return "grey";
-        case Direction_look::yellow:   return "yellow";
-        case Direction_look::red:      return "red";
-        case Direction_look::dark_red: return "dark_red";
-        default:                       return "?";
+        case Direction_look::grey:       return "grey";
+        case Direction_look::yellow:     return "yellow";
+        case Direction_look::orange_red: return "orange_red";
+        case Direction_look::purple:     return "purple";
+        case Direction_look::red:        return "red";
+        case Direction_look::dark_red:   return "dark_red";
+        default:                         return "?";
     }
 }
 
@@ -86,15 +92,19 @@ void draw_direction_button(Tile_renderer& tile_renderer, const Touch_place& plac
     const bool           is_waiting  = drawing.emphasis == Direction_emphasis::waiting;
     const bool           is_held     = drawing.emphasis == Direction_emphasis::held;
     const bool           is_possible = use != Direction_use::blocked;
+    const bool           is_risky    = (look == Direction_look::orange_red) || (look == Direction_look::purple);
     const Button_colors  colors      =
-        (look == Direction_look::red)      ? ((is_waiting || is_held) ? waiting_colors : attack_colors) :
-        (look == Direction_look::dark_red) ? enemy_colors :
+        (look == Direction_look::red)        ? ((is_waiting || is_held) ? waiting_colors : attack_colors) :
+        (look == Direction_look::dark_red)   ? enemy_colors  :
+        (look == Direction_look::orange_red) ? damage_colors :
+        (look == Direction_look::purple)     ? fuel_colors   :
         get_group_colors(Key_group::move, !is_possible ? Button_look::disabled : (is_held ? Button_look::selected : Button_look::normal));
     const Tile_look      tile_look   =
         (is_possible && (is_waiting || is_held)) ? Tile_look::filled  :
         (look == Direction_look::dark_red)       ? Tile_look::blocked_enemy :
         !is_possible                             ? Tile_look::blocked :
-        (look == Direction_look::red)            ? Tile_look::attack  : Tile_look::possible;
+        (look == Direction_look::red)            ? Tile_look::attack  :
+        is_risky                                 ? Tile_look::tinted  : Tile_look::possible;
     const bool                       has_city  = drawing.units.has_value() && drawing.units.value().is_city;
     const bool                       has_units = drawing.units.has_value() && !has_city;
     const std::optional<unit_tile_t> city_tile = has_city ? std::optional<unit_tile_t>{drawing.units.value().unit_tile} : std::nullopt;

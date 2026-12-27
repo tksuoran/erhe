@@ -1633,8 +1633,9 @@ button red. The terrain and the units are there in the turn of another player an
 | Button | A tap (`Game::tap_direction()`) |
 | --- | --- |
 | Yellow, an arrow alone | moves, as the keys do |
-| Yellow with Fuel? or Risk | moves; the way back to fuel is lost, which the "Low on fuel" question asks about first, or the terrain can take hit points |
-| Yellow with Load or Unload | loads into the carrier there, when the unit can not enter the hex itself, or unloads there. On terrain that both can enter the arrow moves the unit beside the carrier, and Load takes it aboard |
+| Orange red with Risk | moves; the terrain can take hit points |
+| Purple with Fuel? | moves; the way back to fuel is lost, which the "Low on fuel" question asks about first. It goes before orange red when both are true |
+| Yellow with Load or Unload | loads into the carrier there, when the unit can not enter the hex itself, or unloads there, with the color of a risk when there is one. On terrain that both can enter the arrow moves the unit beside the carrier, and Load takes it aboard |
 | Red with crossed swords and a percentage, the chance to win | shows the odds, and the button says Attack; a second tap on it attacks. A press on anything else of the panel, or a tap on the map, drops it |
 | Dark red with a dim arrow, without swords and percentage: an enemy that the unit can not attack now | does nothing and tells why |
 | Grey | does nothing and tells why |

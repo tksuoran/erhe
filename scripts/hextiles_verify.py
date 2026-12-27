@@ -3368,7 +3368,12 @@ def check_touch_play(host, player, setting):
     view = player.play({"wait": {"min_messages": 2}})
     check(view["messages"][-1]["receiver"] == -1 and message_texts(host.play({"wait": {"min_messages": 2}})) == ["To you alone", "To all of you"], "and one to all, which the other player has")
     for number in range(9):
-        view = send_by_touch(player, f"more {number}")
+        send_by_touch(player, f"more {number}")
+        view = player.play({"wait": {"min_messages": min(3 + number, 10)}})
+    for _ in range(200):  # the host is another program, and its answer has no wait of its own
+        if view["message_error"]:
+            break
+        view = player.play({"wait": {"updates": 1}})
     check(len(view["messages"]) == 10 and view["message_error"].endswith("Not sent: more 8"), f"the eleventh message of a turn is refused with its reason: {view['message_error']}")
     player.screenshot("86_touch_messages_refused")
     go_back(player, "Messages")
@@ -3519,6 +3524,8 @@ def check_touch(executable, base_directory):
         ("touch_cargo",  "1280x800@1.5", check_touch_cargo),
         ("touch_city",   "1280x800@1.5", check_touch_city),
         ("touch_capture", "1280x800@1.5", check_touch_capture),
+        ("touch_risk_damage", "1280x800@1.5", lambda player: check_touch_risk(player, "Infantry", "terrain_damage", "108_touch_risk_damage")),
+        ("touch_risk_fuel",   "1280x800@1.5", lambda player: check_touch_risk(player, "Fighter", "fuel", "109_touch_risk_fuel")),
         ("touch_huge",   "1280x800@1.5", check_touch_huge_font),
     ]
     jobs = [(part[0], (run, *part)) for part in parts]
@@ -3881,6 +3888,40 @@ def check_touch_capture(player):
     check(own_unit(view, arrived["id"])["production"] == "Infantry", "a tap chooses it")
 
 
+def check_touch_risk(player, type_name, risk, picture):
+    """A new unit goes away from its city by taps, until a direction button has the color of the risk."""
+    host_bot_game(player, dict(TOUCH_CAPTURE_PARAMETERS, production_factor=1))
+    tap_production(player, type_name)
+    for _ in range(10):
+        if units_of_type(player.view, type_name):
+            break
+        tap_end_turn(player)
+        player.play({"wait": {"own_turn": True}})
+    unit_id = units_of_type(player.view, type_name)[0]["id"]
+    tap_own_unit(player, own_unit(player.view, unit_id))
+    visited = []
+    states = []
+    for _ in range(60):
+        view = tap_panel(player, "Unit")
+        states = view["touch"]["directions"]
+        if any(state["risk"] == risk for state in states):
+            break
+        moves = [index for index, state in enumerate(states) if state["use"] == "move"]
+        if not moves:
+            tap_end_turn(player)
+            player.play({"wait": {"own_turn": True}})
+            tap_own_unit(player, own_unit(player.view, unit_id))
+            continue
+        visited.append(own_unit(view, unit_id)["location"])
+        index = max(moves, key=lambda i: (-visited.count(states[i]["position"]), nearest_city_distance(view, states[i]["position"])))
+        player.play(tap(DIRECTIONS[index], window="Panel"), {"wait": {"animating": False}})
+    looks = [state["look"] for state in states if state["risk"] == risk]
+    check(looks and set(looks) == {RISK_LOOKS[risk]}, f"{type_name}: the buttons of the hexes with the risk {risk} are {RISK_LOOKS[risk]}: {[(state['use'], state['risk'], state['look']) for state in states]}")
+    check_direction_units(player, f"{type_name} with the risk {risk}")
+    player.play(map_view(6.0, center=own_unit(player.view, unit_id)["location"]))
+    player.screenshot(picture)
+
+
 def find_direction(view, use):
     return next((index for index, state in enumerate(view["touch"]["directions"]) if state["use"] == use), None)
 
@@ -3987,6 +4028,9 @@ def check_direction_terrain(player, text):
     check(shown == on_map and None not in shown, f"{text}: each direction button shows the terrain that the map has there: {[state['terrain'] for state in states]}")
 
 
+RISK_LOOKS = {"none": "yellow", "terrain_damage": "orange_red", "fuel": "purple"}
+
+
 def check_direction_units(player, text, *looks):
     """Each direction button shows the units that the player sees in its hex, and an enemy makes it red; looks: which of them have to be there, with units."""
     view = player.view
@@ -3995,7 +4039,7 @@ def check_direction_units(player, text, *looks):
         enemies = [unit for unit in view["enemy_units"] if unit["location"] == state["position"]]
         own = [unit for unit in view["own_units"] if unit["location"] == state["position"] and not unit["carrier"]]
         units = state["units"]
-        look = "red" if state["use"] == "attack" else ("dark_red" if enemies else ("grey" if state["use"] == "blocked" else "yellow"))
+        look = "red" if state["use"] == "attack" else ("dark_red" if enemies else ("grey" if state["use"] == "blocked" else RISK_LOOKS[state["risk"]]))
         is_right = (units is None) if not enemies and not own else (units is not None and units["is_enemy"] == bool(enemies) and units["player"] == (1 if enemies else 0))
         if not is_right or state["look"] != look:
             wrong.append(state)

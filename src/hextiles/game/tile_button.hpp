@@ -15,6 +15,7 @@ enum class Tile_look : unsigned int {
     blocked,
     blocked_enemy,
     attack,
+    tinted, // the fill shows through the terrain
     filled // pressed, armed, or an attack that waits
 };
 
