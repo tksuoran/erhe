@@ -81,6 +81,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   to putline and arrow", so the terrain keeps its colors.
 - U19 (user, 2026-12-27, after the tablet had lost its Wi-Fi): "Game should probably show a dialog or message
   when there is no network connection": Join Game and the Disconnected question say it.
+- U20 (approved by the user, 2026-12-27): hosting goes on in the background, with a notification.
 
 ## Floor
 
@@ -129,10 +130,8 @@ one: the work uses the recommendations, and the user may change them.
   release first; Google Play later. Play needs target API 36 (required for new apps since
   2026-08-31), a release key, an app bundle, and at target API 37 the run-time permission
   `ACCESS_LOCAL_NETWORK` for every game in a local network.
-- D7. A host whose app goes to the background stops the game for everybody after 30 s of
-  silence. Recommendation for the first version: accept it, warn in the lobby, and let
-  the others rejoin when the host returns; a foreground service that keeps the host
-  running is a later step.
+- D7. A host whose app goes to the background keeps the game running with a foreground
+  service (approved 2026-12-27; `doc/hextiles.md` "In the background").
 - D8. Left out of the tablet version (recommendation): the map editor and "Map from the
   Map Editor", the map generator window, the type editors, the Developer menu, docking,
   the Battle Oracle matrix (the odds of an attack stay), "Open to the Internet" by UPnP

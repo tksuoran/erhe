@@ -15,6 +15,7 @@
 #include "game/touch_panel.hpp"
 #include "game/units_window.hpp"
 
+#include "android_activity.hpp"
 #include "bot_player.hpp"
 #include "client_session.hpp"
 #include "connection_store.hpp"
@@ -163,6 +164,7 @@ public:
     [[nodiscard]] auto get_recording_directory() const -> const std::filesystem::path&;
 
     [[nodiscard]] auto get_session       () -> Session*;        // nullptr before the first one
+    [[nodiscard]] auto get_background_hosting() const -> Background_hosting;
     [[nodiscard]] auto get_host_session  () -> Host_session*;   // nullptr when this computer does not host
     [[nodiscard]] auto get_client_session() -> Client_session*;
     [[nodiscard]] auto get_control       () -> Player_control&;
@@ -317,6 +319,8 @@ private:
     void hold_map         (); // the map stays as it is while a computer plays; the recap shows what it did
     void show_present     (); // closes the recap or the hold
     void report_change();
+    void update_background_hosting(); // after a request and when the hosted game starts
+    [[nodiscard]] auto has_others_to_host() const -> bool; // a lobby is open, or a player other than the own bots has a seat
     void rejoin_after_resume();
     [[nodiscard]] auto is_lost() const -> bool; // the connection of the client session, which can come back
     [[nodiscard]] auto is_computer_turn() const -> bool; // of a bot or an AI agent, while this player is in the game
@@ -362,6 +366,7 @@ private:
     Turn_recap                m_recap;        // after the control, whose recording it shows
     Map_view_source*          m_source       {&m_control};
     int                       m_bot_count    {0}; // joined so far, for their seeds
+    Background_hosting        m_background_hosting{Background_hosting::off};
     int                       m_host_port    {0}; // of the own host session; the bots use it too
     std::optional<Public_address> m_public_address; // of the own host session, while its port is forwarded by hand
     Start_policy              m_start_policy {Start_policy::by_hand};

@@ -356,6 +356,7 @@ void Game::update(const double time_s)
         m_request.reset();
         m_resume_rejoin.stop();
         std::visit([this](const auto& concrete_request) -> void { carry_out(concrete_request); }, request);
+        update_background_hosting();
         report_change();
     }
     if (m_session) {
@@ -368,6 +369,33 @@ void Game::update(const double time_s)
     if (m_is_playing) {
         m_map_presenter.update_sprites();
     }
+}
+
+auto Game::has_others_to_host() const -> bool
+{
+    if ((m_host_session == nullptr) || (m_host_session->get_session_state() == Session_state::closed)) {
+        return false;
+    }
+    if (m_host_session->get_session_state() == Session_state::lobby) {
+        return true;
+    }
+    const Lobby_state& lobby       = m_host_session->get_lobby();
+    const int          other_count = static_cast<int>(lobby.player_names.size()) - ((lobby.host_role == Host_role::observer) ? 0 : 1);
+    return other_count > static_cast<int>(m_bots.size());
+}
+
+void Game::update_background_hosting()
+{
+    const Background_hosting hosting = has_others_to_host() ? Background_hosting::on : Background_hosting::off;
+    if (hosting != m_background_hosting) {
+        m_background_hosting = hosting;
+        set_background_hosting(hosting);
+    }
+}
+
+auto Game::get_background_hosting() const -> Background_hosting
+{
+    return m_background_hosting;
 }
 
 void Game::suspend()
@@ -617,6 +645,7 @@ auto Game::get_listen_address() const -> const std::string&
 
 void Game::on_hosted_game_started()
 {
+    update_background_hosting();
     if (is_observer()) {
         m_request = Observe_request{};
     }

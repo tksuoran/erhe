@@ -10,6 +10,11 @@
 
     <!-- A game against bots listens on a socket too -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- HostService -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- adjustPan: the on-screen keyboard moves the window so that the text field stays in sight (doc/hextiles.md "Touch style") -->
     <!-- appCategory game: Android 16 keeps the orientation of a game on a large screen, and of no other application -->
@@ -38,6 +43,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name="org.erhe.hextiles.HostService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Hosts a multiplayer game that the other players are connected to" />
+        </service>
     </application>
 
 </manifest>

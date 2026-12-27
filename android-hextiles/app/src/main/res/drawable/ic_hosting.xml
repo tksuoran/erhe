@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notification of HostService: the system uses only the shape -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M6.5,2.5L17.5,2.5L23,12L17.5,21.5L6.5,21.5L1,12ZM8,5L4,12L8,19L16,19L20,12L16,5ZM10,8.5L14,8.5L16,12L14,15.5L10,15.5L8,12Z" />
+</vector>

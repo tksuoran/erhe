@@ -114,6 +114,8 @@ erhe_target_sources_grouped(
     game/unit_marks.hpp
     game/units_window.cpp
     game/units_window.hpp
+    android_activity.cpp
+    android_activity.hpp
     help_window.cpp
     help_window.hpp
     key_group.cpp
@@ -133,8 +135,6 @@ erhe_target_sources_grouped(
     page_window.hpp
     settings_window.cpp
     settings_window.hpp
-    share_text.cpp
-    share_text.hpp
     svg_icons.cpp
     svg_icons.hpp
     terrain_set_watcher.cpp

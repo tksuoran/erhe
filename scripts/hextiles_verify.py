@@ -2923,9 +2923,11 @@ def check_touch_game(player):
 
     player.play(tap("Host Game", window="Menu"), tap("Add Bot", window="Host Game"))
     view = player.play({"wait": {"lobby_players": 2}})
+    check(view["is_background_hosting"], "a lobby is kept open in the background, where others can join")
     check_item_sizes(view, "Host Game", ["Back", "Remove", "Style", "Close Lobby", "Start"], "lobby")
     player.play(tap("Start", window="Host Game"))
     view = player.play({"wait": {"own_turn": True}})
+    check(not view["is_background_hosting"], "a game with the own bots alone is not")
     touch = view["touch"]
     check(touch["page"] is None and touch["tab"] == "unit" and set(view["windows"]) >= {"Panel", "Map Menu", "Lists"}, f"taps host a game, which starts on the Unit tab: {touch['page']}, {touch['tab']}")
     check(not set(view["windows"]) & {"Game", "Reports", "Selection", "Hex Info"}, f"without the windows of the desktop: {view['windows']}")

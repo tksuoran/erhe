@@ -341,7 +341,7 @@ each player from that moment on and is empty before; only `make_full_view()` has
 
 ## Invitations
 
-The lobby has Copy Invitation beside each of its addresses: one line of text for the clipboard. The touch interface has Share Invitation too, which opens the list of programs of Android that can send a text (`share_text()`,
+The lobby has Copy Invitation beside each of its addresses: one line of text for the clipboard. The touch interface has Share Invitation too, which opens the list of programs of Android that can send a text (`share_text()` of `android_activity.hpp`,
 `HextilesActivity.shareText()`); on a desktop it copies. Host Game has the option Require Invitation, off at first and stored with the name and the port. With it the line has the address, the port and a key:
 
     hextiles 192.168.1.5:34567 0123-4567-89AB-CDEF-GHJK-MNPQ-RR
@@ -1757,7 +1757,7 @@ for events: 1/30 s with a session or a replay, else 1 s. The log has the frames 
 ### In the background
 
 Android takes the window away from a program that is not in front. `Context_window::is_paused()` tells it, and the program goes on without drawing, about ten updates a second, as long as Android lets it run
-(`Background_polling::running`): the sockets stay open, bots play and the game of a host goes on. Android stops such a program after some minutes, or ends it.
+(`Background_polling::running`): bots play and the game goes on. Android stops such a program after some minutes, or ends it.
 
 - **When it goes** (`Game::suspend()`): fingers are canceled, the sound device stops, no explosion is kept for later, and view settings that a held slider has changed are stored. Nothing else has to be:
   a recording has each command when it is given, and the connection, the rejoin files and the settings are written when they change.
@@ -1765,8 +1765,11 @@ Android takes the window away from a program that is not in front. `Context_wind
   selected unit. The time of the animation and of the gestures stood still, so nothing jumps and no tap or long press spans the pause. The page that was open is still open, and a press of the back key from before the pause does nothing.
 - **A client that has lost its connection** rejoins by itself (`Resume_rejoin`): at once, then every 2 s, when the loss is noticed within 60 s after the return. A choice of the player ends that
   for good, also for later returns, until the player is in a game again.
+- **A host with others in its game** (`Game::has_others_to_host()`: an open lobby, or a seat of anyone but the own bots) goes on in the background. Some seconds after a program has left the front Android
+  closes the network to it: its port still listens, and nobody reaches it. `set_background_hosting()` starts the foreground service `HostService` of the package while the host needs it, which keeps the network and shows
+  a notification that leads back. The program asks once for the permission to show it; the service works without. With the screen off the activity keeps the processor awake for the first hour. The service ends with the game, or when the program is swiped away.
 - **A host that Android had stopped** (no update for more than 1 s) does not count that time as time of the turn (`Host_session::add_standstill()`). After 30 s of silence the clients have lost it; they
-  rejoin when it is back. The lobby says so in the touch interface.
+  rejoin when it is back.
 - **A program that Android has ended** starts anew at the menu. A host, also one alone with bots, goes on with Continue Game; a client finds its game under Rejoin in Join Game. Skipped units, sentries,
   move-to orders and the time of the turn are gone, as after every restart.
 

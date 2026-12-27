@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Hextiles</string>
+    <string name="hosting_channel">Hosting a game</string>
+    <string name="hosting_title">You are hosting a game</string>
+    <string name="hosting_text">It goes on for the other players. Tap to come back.</string>
 </resources>

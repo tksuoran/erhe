@@ -3,8 +3,8 @@
 #include "game/game.hpp"
 #include "game/join_window.hpp"
 #include "game/ui_style.hpp"
+#include "android_activity.hpp"
 #include "listen_address.hpp"
-#include "share_text.hpp"
 #include "map.hpp"
 #include "map_editor/map_editor.hpp"
 #include "menu_window.hpp"
@@ -883,11 +883,11 @@ void Host_window::fixed_settings_imgui()
     ImGui::SetItemTooltip("Close the lobby to change these");
 }
 
-// Android can stop a program that is not in front (D7 of doc/plans/hextiles_android.md)
+// doc/hextiles.md "In the background"
 void Host_window::background_imgui()
 {
     if (get_ui_mode() == Ui_mode::touch) {
-        ImGui::TextWrapped("Keep this program in front: in the background Android can stop it, and then the game stops for all players.");
+        ImGui::TextWrapped("You can use other programs while you host: a notification shows that the game stays open. It stops for all players when you close this program.");
     }
 }
 
