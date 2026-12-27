@@ -242,11 +242,11 @@ TEST_P(Pnanovdb, sample_matches_grid)
         };
         {
             // D12: final_source() resolves the includes of a string source as of a file.
-            std::vector<std::filesystem::path> paths;
-            const std::string final_source = shader_create_info.final_source(device(), shader_create_info.shaders.front(), &paths);
+            std::vector<erhe::graphics::Shader_dependency> dependencies;
+            const std::string final_source = shader_create_info.final_source(device(), shader_create_info.shaders.front(), &dependencies);
             EXPECT_NE(final_source.find("float erhe_pnanovdb_sample("), std::string::npos);
             EXPECT_NE(final_source.find("void pnanovdb_readaccessor_init("), std::string::npos);
-            EXPECT_EQ(paths.size(), 2u);
+            EXPECT_EQ(dependencies.size(), 2u);
         }
         erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(device(), shader_create_info);
         ASSERT_TRUE(prototype.is_valid());
