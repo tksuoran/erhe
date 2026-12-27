@@ -7,9 +7,6 @@
 #   include <jni.h>
 
 #   include <functional>
-#else
-#   include <cstdlib>
-#   include <string_view>
 #endif
 
 namespace hextiles {
@@ -65,22 +62,14 @@ void vibrate_for_press(const int strength_percent)
     );
 }
 
-auto get_device_vibration() -> Device_vibration
+auto has_vibration_motor() -> bool
 {
-    jint       state{0};
+    jboolean   has_motor{JNI_FALSE};
     const bool is_ok = call_activity(
-        "getVibrationState", "()I",
-        [&state](JNIEnv& env, const jobject activity, const jmethodID method) -> void { state = env.CallIntMethod(activity, method); }
+        "hasVibrator", "()Z",
+        [&has_motor](JNIEnv& env, const jobject activity, const jmethodID method) -> void { has_motor = env.CallBooleanMethod(activity, method); }
     );
-    return is_ok ? static_cast<Device_vibration>(state) : Device_vibration::no_motor;
-}
-
-auto open_device_vibration_settings() -> bool
-{
-    return call_activity(
-        "openVibrationSettings", "()V",
-        [](JNIEnv& env, const jobject activity, const jmethodID method) -> void { env.CallVoidMethod(activity, method); }
-    );
+    return is_ok && (has_motor == JNI_TRUE);
 }
 
 void set_background_hosting(const Background_hosting hosting)
@@ -103,15 +92,9 @@ void vibrate_for_press(const int)
 {
 }
 
-auto get_device_vibration() -> Device_vibration
+auto has_vibration_motor() -> bool
 {
-    const char* const value = std::getenv("ERHE_HEXTILES_DEVICE_VIBRATION");
-    return ((value != nullptr) && (std::string_view{value} == "off")) ? Device_vibration::turned_off : Device_vibration::possible;
-}
-
-auto open_device_vibration_settings() -> bool
-{
-    return false;
+    return true;
 }
 
 void set_background_hosting(const Background_hosting)

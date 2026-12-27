@@ -12,7 +12,6 @@ namespace erhe::imgui { class Imgui_windows; }
 namespace hextiles {
 
 class Game;
-enum class Device_vibration : int;
 class Hextiles_settings;
 class Map_window;
 class Tile_renderer;
@@ -61,7 +60,6 @@ public:
     // Implements Page_window
     void content_imgui() override;
     void on_page_opened() override;
-    void update_device_vibration(); // the user can have changed the settings of the device
     [[nodiscard]] auto get_page_body(const Touch_layout& layout) const -> const Dp_rectangle& override;
 
     void set_tile_set(const std::string& name); // stores it and requests the switch, as the widget does
@@ -82,7 +80,7 @@ private:
     Tile_renderer&     m_tile_renderer;
     Map_window&        m_map_window;
     Number_entry       m_entry;
-    Device_vibration    m_device_vibration{}; // possible
+    bool               m_has_motor{true};
 };
 
 } // namespace hextiles

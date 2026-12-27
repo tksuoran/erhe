@@ -91,12 +91,7 @@ void Settings_window::store(const View_settings& settings)
 void Settings_window::on_page_opened()
 {
     m_entry.reset();
-    update_device_vibration();
-}
-
-void Settings_window::update_device_vibration()
-{
-    m_device_vibration = get_device_vibration();
+    m_has_motor = has_vibration_motor();
 }
 
 auto Settings_window::get_page_body(const Touch_layout& layout) const -> const Dp_rectangle&
@@ -212,15 +207,7 @@ void Settings_window::vibration_imgui()
     ImGui::SeparatorText("Vibration");
     View_settings settings = m_game.get_view_settings();
     const bool    is_on    = settings.press_vibration == Press_vibration::on;
-    if (m_device_vibration == Device_vibration::turned_off) {
-        ImGui::PushStyleColor(ImGuiCol_Text, warning_color);
-        ImGui::TextWrapped("Touch vibration is turned off in the settings of this device.");
-        ImGui::PopStyleColor();
-        if (push_button("Open Device Settings", ImVec2{ImGui::GetContentRegionAvail().x, 0.0f})) {
-            static_cast<void>(open_device_vibration_settings());
-        }
-    }
-    ImGui::BeginDisabled(m_device_vibration != Device_vibration::possible);
+    ImGui::BeginDisabled(!m_has_motor);
     if (switch_row(c_vibration_label, is_on)) {
         settings.press_vibration = is_on ? Press_vibration::off : Press_vibration::on;
         store(settings);
@@ -231,7 +218,7 @@ void Settings_window::vibration_imgui()
     }
     ImGui::EndDisabled();
     ImGui::EndDisabled();
-    if (m_device_vibration == Device_vibration::no_motor) {
+    if (!m_has_motor) {
         explanation("This device has no motor for it");
     }
 }

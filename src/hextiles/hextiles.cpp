@@ -404,7 +404,6 @@ public:
         if (!is_paused && was_paused) {
             m_gesture_recognizer.forget_tap();
             m_menu_window.get_game().resume();
-            m_menu_window.get_settings_window().update_device_vibration();
         }
         if (has_new_surface) {
             m_frame_demand.request();

@@ -1639,7 +1639,7 @@ tells why in the notice when it is tapped (`Command_state::reason`, made by `Tou
 
 `Button_look::go` (End Turn and the main button of a page) is light cyan text on dark cyan with a bright outline. Its text and the dark letters on a bright button (a held or armed one) are semibold: `fitted_text()` chooses the font by the color (`set_strong_text_font()`).
 
-A button that a finger has pressed answers with a short vibration (`Touch_ui::answer_press()`, `vibrate_for_press()`) when the device has a motor. Settings has its switch and its strength; it is touch feedback for the system, so nothing vibrates when the settings of the device turn that off: Settings then says so, has its own controls disabled and a button that opens the sound settings of the device (`get_device_vibration()`, read when the page opens and when the program comes back to the front). A motor that can only be on or off gets a shorter time in place of a lower strength. A drag, a tap
+A button that a finger has pressed answers with a short vibration (`Touch_ui::answer_press()`, `vibrate_for_press()`) when the device has a motor. Settings has its switch and its strength; for the system it is the vibration of a game and not touch feedback, so only that switch decides, also on a device that has touch feedback turned off. A motor that can only be on or off gets a shorter time in place of a lower strength. A drag, a tap
 on the map and a text field do not.
 
 #### Orders by touch

@@ -3321,24 +3321,6 @@ def check_touch_upright(player, setting):
     check(view["touch"]["regions"]["panel"] == before["touch"]["regions"]["panel"] and view["touch"]["tab"] == "unit", "turned back, everything is where it was")
 
 
-def check_touch_vibration_off(executable, base_directory):
-    """With touch vibration turned off in the device, Settings says so, leads to its settings and has the own ones disabled."""
-    player = start_touch_player(executable, base_directory, "touch_vibration", "360x740@3", environment={"ERHE_HEXTILES_DEVICE_VIBRATION": "off"})
-    try:
-        view = player.play(tap("Settings", window="Menu"))
-        x, y, width, height = (value * view["touch"]["scale"] for value in view["touch"]["regions"]["wide_page"])
-        view = player.play({"drag_finger": {"x": x + 0.5 * width, "y": y + 0.9 * height, "by": [0, -5000]}})
-        check_item_sizes(view, "Settings", ["Open Device Settings", "Vibrate on Press"], "Settings page with vibration turned off in the device")
-        strength = view["touch"]["press_vibration"]
-        item = next(item for item in view["item_rects"] if item["label"] == "Vibrate on Press")
-        view = player.play(tap({"x": item["position"][0] + 100, "y": item["position"][1] + 40}))
-        check(view["touch"]["press_vibration"] == strength, "and a tap on the switch changes nothing")
-        player.screenshot("123_touch_vibration_off")
-        check(player.quit() == 0, "the script of touch_vibration ends without a failure")
-    finally:
-        player.stop()
-
-
 def check_touch_search(executable, base_directory):
     """Join Game finds the open lobby of another program of this computer, and joins it with one tap."""
     environment = {SEARCH_PORT_VARIABLE: str(find_free_search_port())}
@@ -3752,7 +3734,6 @@ def check_touch(executable, base_directory):
     jobs = [(part[0], (run, *part)) for part in parts]
     for name, tablet, font_size in (("touch_lists", "1280x800@1.5", None), ("touch_lists_small", "1024x600@1", None), ("touch_lists_large", "1024x600@1", 24.0)):
         jobs.append((name, (run_lists, name, tablet, font_size)))
-    jobs.append(("touch_vibration", (check_touch_vibration_off, executable, base_directory)))
     jobs.append(("touch_search",  (check_touch_search, executable, base_directory)))
     jobs.append(("touch_tiles",   (run_prepared, "touch_tiles",   make_touch_tiles_directory,   check_touch_tiles)))
     jobs.append(("touch_unknown", (run_prepared, "touch_unknown", make_touch_unknown_directory, check_touch_unknown)))

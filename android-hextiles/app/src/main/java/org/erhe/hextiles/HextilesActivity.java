@@ -1,7 +1,6 @@
 package org.erhe.hextiles;
 
 import android.Manifest;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -12,7 +11,6 @@ import android.os.PowerManager;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.provider.Settings;
 import android.util.Log;
 
 import org.libsdl.app.ErheActivity;
@@ -47,48 +45,25 @@ public class HextilesActivity extends ErheActivity {
         });
     }
 
-    // As touch feedback, which the system leaves out when its settings turn that off
+    // As the vibration of a game and not as touch feedback: the switch in Settings decides, also where the system has touch feedback turned off
     public void vibrateForPress(final int strengthPercent) {
         runOnUiThread(() -> {
-            Vibrator vibrator = getSystemService(Vibrator.class);
-            if ((vibrator == null) || !vibrator.hasVibrator()) {
+            if (!hasVibrator()) {
                 return;
             }
-            VibrationEffect effect = makePressEffect(vibrator, strengthPercent);
+            Vibrator        vibrator = getSystemService(Vibrator.class);
+            VibrationEffect effect   = makePressEffect(vibrator, strengthPercent);
             if (Build.VERSION.SDK_INT >= 33) {
-                vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+                vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA));
             } else {
-                vibrator.vibrate(effect, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build());
+                vibrator.vibrate(effect, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build());
             }
         });
     }
 
-    // The values of Device_vibration in android_activity.hpp
-    public int getVibrationState() {
+    public boolean hasVibrator() {
         Vibrator vibrator = getSystemService(Vibrator.class);
-        if ((vibrator == null) || !vibrator.hasVibrator()) {
-            return 2;
-        }
-        return (isSettingZero(Settings.System.HAPTIC_FEEDBACK_ENABLED) || isSettingZero("haptic_feedback_intensity") || isSettingZero("vibrate_on")) ? 1 : 0;
-    }
-
-    // Not every device has each of them, and some let no program read them
-    private boolean isSettingZero(final String name) {
-        try {
-            return Settings.System.getInt(getContentResolver(), name, 1) == 0;
-        } catch (RuntimeException exception) {
-            return false;
-        }
-    }
-
-    public void openVibrationSettings() {
-        runOnUiThread(() -> {
-            try {
-                startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS)); // no public action leads to the vibration alone
-            } catch (ActivityNotFoundException exception) {
-                startActivity(new Intent(Settings.ACTION_SETTINGS));
-            }
-        });
+        return (vibrator != null) && vibrator.hasVibrator();
     }
 
     private static VibrationEffect makePressEffect(final Vibrator vibrator, final int strengthPercent) {

@@ -89,7 +89,7 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U24 (user, 2026-12-27): on an upright phone the "bottom pane needs to be less tall", with a "more compact" info area and lower tabs; the "bottom right corner shall not be used as it is hard to reach with thumb", so Skip is "left from Hide". And "try some other colors" for End Turn: the user had a sheet of eight and chose cyan (U25).
 - U25 (user, 2026-12-27): "cyan buttons with white / light cyan text"; in portrait End Turn is in the "top right corner" of the display, "over map like hamburger menu", and Skip in the "bottom left corner" of the panel, in place of left of Hide.
 - U26 (user, 2026-12-27): "The unit info area must not have scrolling" (upright phone): what does not fit is behind a button that goes through the units of the hex, one that stops a move, and the whole panel for the choice of Load.
-- U27 (user, 2026-12-27): Settings "should have vibration enable/disable and strength"; on the tablet "both duration and strength could be less", on the phone none was noticed: its touch feedback is off in the system. Then the page "should let user know", have the controls disabled and a button "which opens related device settings".
+- U27 (user, 2026-12-27): Settings "should have vibration enable/disable and strength"; on the tablet "both duration and strength could be less", on the phone none was noticed: its touch feedback is off in the system. The vibration is that of a game, which this does not turn off: "in-app setting will be enough for users", so the page needs no hint and no way to the settings of the device.
 
 ## Floor
 
