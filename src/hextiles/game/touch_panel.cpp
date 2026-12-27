@@ -3,11 +3,13 @@
 #include "game/direction_button.hpp"
 #include "game/game.hpp"
 #include "game/game_window.hpp"
+#include "game/cities_window.hpp"
 #include "game/city_view.hpp"
 #include "game/reports_window.hpp"
 #include "game/selection_window.hpp"
 #include "game/tile_button.hpp"
 #include "game/ui_style.hpp"
+#include "game/units_window.hpp"
 #include "building.hpp"
 #include "key_group.hpp"
 #include "tile_renderer.hpp"
@@ -449,7 +451,7 @@ void Touch_panel::imgui()
     }
     m_selection_window.questions_imgui();
     m_game_window     .questions_imgui();
-    m_game_window     .map_notices_imgui(layout.map);
+    m_game_window     .map_notices_imgui(layout.map_notices);
     rename_imgui();
 }
 
@@ -893,6 +895,50 @@ void Touch_menu::imgui()
         const float y = center.y + dp(offset);
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2{center.x - half_width, y - half_height}, ImVec2{center.x + half_width, y + half_height}, ImGui::GetColorU32(get_text_color()));
     }
+}
+
+Touch_lists::Touch_lists(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows, Game& game, const Touch_ui& touch_ui)
+    : Imgui_window{imgui_renderer, imgui_windows, "Lists", "touch_lists"}
+    , m_game      {game}
+    , m_touch_ui  {touch_ui}
+{
+    clear_initial_placement();
+    set_min_size(1.0f, 1.0f);
+    hide_window();
+}
+
+// In front of the map, as Touch_menu
+auto Touch_lists::flags() -> ImGuiWindowFlags
+{
+    return get_touch_window_flags() & ~ImGuiWindowFlags_NoBringToFrontOnFocus;
+}
+
+void Touch_lists::on_begin()
+{
+    place_next_window(m_touch_ui.get_layout().lists_window);
+}
+
+auto Touch_lists::has_close_button() const -> bool
+{
+    return false;
+}
+
+auto Touch_lists::is_available() const -> bool
+{
+    return m_touch_ui.get_page() == nullptr;
+}
+
+void Touch_lists::imgui()
+{
+    const Touch_layout& layout = m_touch_ui.get_layout();
+    ImGui::BeginDisabled(m_game.get_view_source().get_view() == nullptr);
+    if (region_button("Units", layout.lists[0], Button_look::normal, "Units")) {
+        m_game.get_units_window().show_window();
+    }
+    if (region_button("Cities", layout.lists[1], Button_look::normal, "Cities")) {
+        m_game.get_cities_window().show_window();
+    }
+    ImGui::EndDisabled();
 }
 
 } // namespace hextiles

@@ -397,7 +397,8 @@ private:
 
     // Only in touch mode, in place of the windows of a game
     std::unique_ptr<Touch_panel> m_touch_panel;
-    std::unique_ptr<Touch_menu>   m_touch_menu;
+    std::unique_ptr<Touch_menu>  m_touch_menu;
+    std::unique_ptr<Touch_lists> m_touch_lists;
 
     std::vector<std::unique_ptr<Game_key_command>> m_key_commands;
 };

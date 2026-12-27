@@ -20,6 +20,7 @@ public:
 };
 
 constexpr std::size_t touch_tab_count     = 4;
+constexpr std::size_t touch_list_count    = 2;
 constexpr std::size_t touch_command_count = 12;
 constexpr int         product_column_count = 3;
 
@@ -38,6 +39,9 @@ public:
     Dp_rectangle panel_window;
     Dp_rectangle panel;
     std::array<Dp_rectangle, touch_tab_count> tabs;
+    Dp_rectangle lists_window; // over the map, left of the tabs and in their row
+    std::array<Dp_rectangle, touch_list_count> lists; // Units and Cities
+    Dp_rectangle map_notices;  // the map below that row
     Dp_rectangle end_turn;     // in the lower left corner of every tab
     Dp_rectangle info;         // of the unit
     Dp_rectangle previous;

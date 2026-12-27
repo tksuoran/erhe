@@ -692,6 +692,7 @@ auto make_touch_summary(const Touch_ui& touch_ui, Game& game, const ImGuiContext
             regions[name].push_back(to_array(rectangle));
         }
     };
+    add_all("lists", layout.lists);
     add_all("tabs",              layout.tabs);
     add_all("direction_buttons", layout.direction_buttons);
     add_all("commands",          layout.commands);

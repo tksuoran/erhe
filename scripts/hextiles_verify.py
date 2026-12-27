@@ -2680,9 +2680,10 @@ def png_size(path):
 
 TOUCH_SIZE_DP = 48
 COMPACT_SIZE_DP = 40  # of the seldom used tabs and of Prev, Skip and Next (ruling U12)
-COMPACT_ITEMS = {("Panel", label) for label in ("Unit", "City", "Reports", "Game", "Prev", "Skip", "Next")}
+COMPACT_ITEMS = {("Panel", label) for label in ("Unit", "City", "Reports", "Game", "Prev", "Skip", "Next")} | {("Lists", "Units"), ("Lists", "Cities")}
 # Items with an id that no finger presses, by (page, label), with the reason
 NOT_PRESSED = {("Panel", "Your turn"), ("Panel", "You have won!"), ("Panel", "You have lost"), ("Panel", "No city selected"),
+               ("Lists", "Lists"),  # the window around its two buttons
                ("Game Over", "Victory!"), ("Game Over", "Defeat")}  # texts
 
 
@@ -2858,6 +2859,7 @@ COMMANDS = ("Capture", "Fortress", "Bridge", "Road", "Plain", "Demolish", "Field
 DRAFT_ITEMS = {
     "Menu": "menu", "Prev": "previous", "Next": "next", "End Turn": "end_turn", "Skip": "skip",
     **{label: ("tabs", index) for index, label in enumerate(("Unit", "City", "Reports", "Game"))},
+    "Units": ("lists", 0), "Cities": ("lists", 1),
     **{label: ("commands", index) for index, label in enumerate(COMMANDS)},
     **{label: ("direction_buttons", index) for index, label in enumerate(DIRECTIONS)},
 }
@@ -2897,13 +2899,13 @@ def check_draft_regions(view):
     check(not wrong, "the regions have the sizes and the places of the draft" + (f": {wrong}" if wrong else ""))
     moved = []
     for item in view["item_rects"]:
-        place = DRAFT_ITEMS.get(item["label"]) if item["window"] in ("Panel", "Map Menu") else None
+        place = DRAFT_ITEMS.get(item["label"]) if item["window"] in ("Panel", "Map Menu", "Lists") else None
         if place is not None:
             region = regions[place] if isinstance(place, str) else regions[place[0]][place[1]]
             rectangle = [item["position"][0] / scale, item["position"][1] / scale, *item["size_dp"]]
             if any(abs(a - b) > 1.0 for a, b in zip(rectangle, region)):
                 moved.append(f"{item['label']}: {rectangle}, not {region}")
-    seen = {item["label"] for item in view["item_rects"] if item["window"] in ("Panel", "Map Menu")}
+    seen = {item["label"] for item in view["item_rects"] if item["window"] in ("Panel", "Map Menu", "Lists")}
     missing = sorted(set(DRAFT_ITEMS) - seen)
     check(not moved and not missing, "every button is in its region" + (f": {moved}, missing {missing}" if moved or missing else ""))
 
@@ -2919,7 +2921,7 @@ def check_touch_game(player):
     player.play(tap("Start", window="Host Game"))
     view = player.play({"wait": {"own_turn": True}})
     touch = view["touch"]
-    check(touch["page"] is None and touch["tab"] == "unit" and set(view["windows"]) >= {"Panel", "Map Menu"}, f"taps host a game, which starts on the Unit tab: {touch['page']}, {touch['tab']}")
+    check(touch["page"] is None and touch["tab"] == "unit" and set(view["windows"]) >= {"Panel", "Map Menu", "Lists"}, f"taps host a game, which starts on the Unit tab: {touch['page']}, {touch['tab']}")
     check(not set(view["windows"]) & {"Game", "Reports", "Selection", "Hex Info"}, f"without the windows of the desktop: {view['windows']}")
     size = view["map_window"]["size"]
     check(size == [1380, 1200], f"the map takes the rest: {size}")
@@ -2930,7 +2932,7 @@ def check_touch_game(player):
     check(unit is not None and view["touch"]["tab"] == "unit", "Next selects a unit")
     check_draft_regions(view)
     check_honeycomb(view, "1280 x 800 dp")
-    check_item_sizes(view, "Panel", [label for label in DRAFT_ITEMS if label != "Menu"], "Unit tab")
+    check_item_sizes(view, "Panel", [label for label in DRAFT_ITEMS if label not in ("Menu", "Units", "Cities")], "Unit tab")
     for direction in DIRECTIONS:
         view = player.play(tap(direction, window="Panel"), {"wait": {"animating": False}})
         moved = own_unit(view, unit["id"])
@@ -2959,9 +2961,9 @@ def check_touch_game(player):
     check(own_unit(view, home["id"])["production"] != home["production"], "a tap on a product sets the production")
     player.screenshot("73_touch_city")
     check_item_sizes(show_tab("Reports"), "Panel", [], "Reports tab")
-    check_item_sizes(show_tab("Game"), "Panel", ["Units", "Cities", "Messages", "Resign", "Leave Game"], "Game tab")
+    check_item_sizes(show_tab("Game"), "Panel", ["Messages", "Resign", "Leave Game"], "Game tab")
     for page, expected in (("Messages", ["Send"]), ("Units", []), ("Cities", [])):
-        view = player.play(tap(page, window="Panel"))
+        view = player.play(tap(page, window="Panel" if page == "Messages" else "Lists"))
         check(view["touch"]["page"] == page and "Panel" not in {item["window"] for item in view["item_rects"]}, f"{page} opens over the map and the panel")
         check_item_sizes(view, page, ["Back", *expected])
         view = go_back(player, page)
@@ -2977,7 +2979,8 @@ def check_touch_game(player):
     view = player.play({"key": "back"})
     check(view["touch"]["page"] is None and view["is_own_turn"] and player.process.poll() is None, "with nothing on top it neither leaves the game nor ends the program")
 
-    check_item_sizes(view, "Map Menu", ["Menu"], "bar")
+    check_item_sizes(view, "Map Menu", ["Menu"], "menu button over the map")
+    check_item_sizes(view, "Lists", ["Units", "Cities"], "buttons of the lists")
     for tab in ("Unit", "City", "Reports", "Game"):
         turn = show_tab(tab)["turn"]
         view = player.play(tap("End Turn", window="Panel"))
@@ -3206,7 +3209,7 @@ def check_touch_lists(player, setting):
     view = player.play(tap(name))
     check(view["selected_unit"] == idle[name]["id"] and view["touch"]["tab"] == "city" and view["turn"] == turn and not any(item["label"] == "End Anyway" for item in view["item_rects"]),
           f"a tap on a row goes to that city and its City tab, and the turn goes on: {view['selected_unit']}, {view['touch']['tab']}")
-    view = player.play(tap("Game", window="Panel"), tap("Units", window="Panel"))
+    view = player.play(tap("Units", window="Lists"))
     check_item_sizes(view, "Units", ["Back", "Unit", "HP", "Moves", *by_hex], f"Units page at {setting}")
     print(f"     columns of Units at {setting}: {[label for label in item_labels(view, 'Units') if label and '/' not in label and label not in ('Back', 'Units') and label not in by_hex]}", flush=True)
     player.screenshot("80_touch_units")
@@ -3221,7 +3224,7 @@ def check_touch_lists(player, setting):
     check_picked(view, by_hex[target], "unit")
 
     by_name = {city["name"]: city for city in owned}
-    view = player.play(tap("Game", window="Panel"), tap("Cities", window="Panel"))
+    view = player.play(tap("Cities", window="Lists"))
     check_item_sizes(view, "Cities", ["Back", "City", "Makes", "Ready in", *by_name], f"Cities page at {setting}")
     print(f"     columns of Cities at {setting}: {[label for label in item_labels(view, 'Cities') if label and '/' not in label and label not in ('Back', 'Cities') and label not in by_name]}", flush=True)
     player.screenshot("81_touch_cities_idle")
@@ -3231,7 +3234,7 @@ def check_touch_lists(player, setting):
     name = next(name for name, city in by_name.items() if city["id"] != view["selected_unit"])
     view = player.play(tap(name, window="Cities"))
     check_picked(view, by_name[name], "city")
-    view = player.play(tap("Infantry", window="Panel"), tap("Game", window="Panel"), tap("Cities", window="Panel"))
+    view = player.play(tap("Infantry", window="Panel"), tap("Cities", window="Lists"))
     check(own_unit(view, by_name[name]["id"])["production"] == "Infantry", "its products are on the City tab")
     check_item_sizes(view, "Cities", ["Makes", name], f"Cities page with a product at {setting}")
     player.screenshot("82_touch_cities")

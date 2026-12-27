@@ -215,4 +215,22 @@ private:
     erhe::imgui::Imgui_window& m_menu;
 };
 
+// Units and Cities, which open their pages: the row of the tabs goes on over the map
+class Touch_lists : public erhe::imgui::Imgui_window
+{
+public:
+    Touch_lists(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows, Game& game, const Touch_ui& touch_ui);
+
+    // Implements Imgui_window
+    void imgui           () override;
+    auto flags           () -> ImGuiWindowFlags override;
+    void on_begin        () override;
+    auto has_close_button() const -> bool override;
+    [[nodiscard]] auto is_available() const -> bool override; // not while a page covers it
+
+private:
+    Game&           m_game;
+    const Touch_ui& m_touch_ui;
+};
+
 } // namespace hextiles

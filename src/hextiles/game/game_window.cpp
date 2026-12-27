@@ -145,7 +145,6 @@ void Game_window::game_tab_imgui()
     if (view != nullptr) {
         turn_imgui(*view);
         players_imgui(*view);
-        lists_imgui();
         messages_imgui();
         away_players_imgui(*view);
     }

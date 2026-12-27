@@ -203,6 +203,14 @@ auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area
     place_panel(layout);
     layout.menu_button = make_rectangle(safe_area.position.x + narrow_margin, safe_area.position.y + narrow_margin, menu_button_size, menu_button_size);
     layout.map         = make_rectangle(0.0f, 0.0f, panel_x, screen_size.y);
+
+    const glm::vec2 tab_size = layout.tabs[0].size;
+    layout.lists_window = make_rectangle(panel_x - (static_cast<float>(touch_list_count) * tab_size.x), layout.panel.position.y, static_cast<float>(touch_list_count) * tab_size.x, tab_size.y);
+    for (std::size_t i = 0; i < touch_list_count; ++i) {
+        layout.lists[i] = make_rectangle(layout.lists_window.position.x + (static_cast<float>(i) * tab_size.x), layout.lists_window.position.y, tab_size.x, tab_size.y);
+    }
+    const float notices_y = layout.lists_window.bottom();
+    layout.map_notices = make_rectangle(0.0f, notices_y, panel_x, screen_size.y - notices_y);
     place_page(layout, screen_size, safe_area);
     return layout;
 }

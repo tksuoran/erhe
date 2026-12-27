@@ -66,6 +66,9 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
   1, 2 or 3 turns to be repaired, without losing the progress of its product (rule R29 in
   `doc/hextiles.md`); a tap on the unit in the middle of the move buttons centers the map on it; the
   largest zoom shows the height of 6 hexes.
+- U14 (user, 2026-12-27): the attack and defense values are not shown in the side panel, where they did not
+  fit; the buttons Units and Cities stand to the left of the tabs, "so that the side panel sort of expands
+  to left only on the top button row", and no longer on the Game tab.
 
 ## Floor
 

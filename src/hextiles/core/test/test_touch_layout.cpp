@@ -83,6 +83,9 @@ TEST(Touch_layout, usual_screen)
         expect_place(layout.tabs[i], 920.0f + (90.0f * static_cast<float>(i)), 0.0f, 90.0f, 40.0f);
     }
     EXPECT_NEAR(layout.honeycomb.size.x,       352.0f, 0.1f); // the whole width
+    expect_place(layout.lists[0],    740.0f, 0.0f,  90.0f,  40.0f); // the row of the tabs goes on to the left
+    expect_place(layout.lists[1],    830.0f, 0.0f,  90.0f,  40.0f);
+    expect_place(layout.map_notices, 0.0f,   40.0f, 920.0f, 760.0f);
     expect_place(layout.end_turn, 924.0f, 732.0f, 73.9f, 64.0f);
     EXPECT_NEAR(layout.commands[3].right(),    1276.0f, 0.3f);
     EXPECT_NEAR(layout.commands[9].position.x, 924.0f, 0.3f);
@@ -263,6 +266,7 @@ TEST(Touch_layout, regions_are_apart_and_large_enough)
                 expect_inside(button, layout.honeycomb);
             }
             expect_inside(layout.menu_button, layout.map);
+            expect_apart({layout.menu_button, layout.lists_window, layout.panel});
             for (const Dp_rectangle& region : {layout.list, layout.info, layout.city_info, layout.products}) {
                 expect_apart({layout.end_turn, region});
             }
@@ -291,6 +295,7 @@ TEST(Touch_layout, narrow_screen_has_a_smaller_scale)
     const Touch_layout layout = get_layout(640.0f / scale, 1200.0f / scale);
     EXPECT_LT(scale, 1.5f);
     EXPECT_GE(layout.map.size.x, 279.0f);
+    expect_apart({layout.menu_button, layout.lists_window, layout.panel});
 }
 
 TEST(Touch_layout, safe_area)
@@ -298,7 +303,7 @@ TEST(Touch_layout, safe_area)
     const Dp_rectangle safe_area{.position = glm::vec2{30.0f, 10.0f}, .size = glm::vec2{1280.0f - 54.0f, 800.0f - 26.0f}};
     const Touch_layout layout = get_touch_layout(glm::vec2{1280.0f, 800.0f}, safe_area);
     std::vector<Dp_rectangle> regions = get_unit_tab_regions(layout);
-    regions.insert(regions.end(), {layout.menu_button, layout.end_turn, layout.page_back, layout.page_title, layout.page_body, layout.wide_page_body});
+    regions.insert(regions.end(), {layout.menu_button, layout.lists_window, layout.end_turn, layout.page_back, layout.page_title, layout.page_body, layout.wide_page_body});
     for (const Dp_rectangle& region : regions) {
         expect_inside(region, safe_area);
     }

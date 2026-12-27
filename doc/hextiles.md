@@ -1512,20 +1512,21 @@ shows either a game or a page, never both. `core/touch_layout.hpp` has every len
 `Touch_ui` (`touch_ui.hpp`) keeps the result. The program computes it again when the window, the scale of the display or the safe area changes. Nothing but the
 backgrounds is outside of the safe area.
 
-A game has three windows with fixed places:
+A game has four windows with fixed places:
 
 | Window | Class | Regions |
 | --- | --- | --- |
 | Map Menu, 56 dp, over the map | `Touch_menu` | the menu button at the top left |
+| Lists, over the map | `Touch_lists` | the buttons Units and Cities, which open their pages: they go on with the row of the tabs to the left of the panel and are there on every tab |
 | Panel, 360 dp wide at the right | `Touch_panel` | the tabs Unit, City, Reports and Game at the top, below them the regions of the tab, and End Turn in the lower left corner, which says whose turn it is while the others play |
-| Map | `Map_window` | all the rest, over the whole height; only the menu button covers it, and it keeps its size when the tab changes |
+| Map | `Map_window` | all the rest, over the whole height; only the menu button and Lists cover it, and it keeps its size when the tab changes |
 
 | Tab | Regions from top to bottom | Content |
 | --- | --- | --- |
 | Unit | `info`, Prev, Skip and Next, `honeycomb` | the card of the unit, the units of the hex and the other values ("The unit card"), at the lower end of `info` the notice of "Orders by touch"; the directions and the commands of the unit |
 | City | `city_info`, `first_product` between `city_previous` and `city_next`, `products` | the card of the city, its production and the products ("The City tab") |
 | Reports | `list` | the recap and the reports ("Reports, messages and the end of a game") |
-| Game | `list` | the state of the turn, the players, Units, Cities, Messages, Resign, Leave Game |
+| Game | `list` | the state of the turn, the players, Messages, Resign, Leave Game |
 
 The tabs are 40 dp high. The turn and the technology are on the Game tab, and the Reports tab has the count of new reports in its text ("Reports 3").
 The Unit and the City tab follow the selection; Reports and Game stay until a tab or a hex of the map is tapped.
@@ -1562,6 +1563,7 @@ the count of units that can still act, and a line with the state (building, on i
 For an enemy it has what the player knows: hit points only with Enemy_health::shown, and whose it is; for a hex without a unit the terrain or the city.
 
 Below it are the units of the hex, when there are several, in rows of 52 dp: a tap selects the unit, the cargo is indented under its carrier, and a row of an enemy stack shows that unit in the card. Then come the other values.
+The attack and defense values of the type are not there; the odds of an attack tell what they lead to, and the Selection window of the desktop has them.
 The bars and two rows are in sight without scrolling on a screen of 1280 x 800 dp, one row for a type with fuel or ammunition; a drag reaches the others.
 
 #### The City tab

@@ -253,11 +253,7 @@ void Selection_window::unit_info_imgui()
         return;
     }
     card_rows_imgui(*view, position.value());
-    const Unit* const       unit  = m_source->get_selected_unit();
-    const Enemy_unit* const enemy = (unit == nullptr) ? find_shown_enemy(*view, position.value()) : nullptr;
-    if (enemy != nullptr) {
-        strength_imgui(enemy->type);
-    }
+    const Unit* const unit = m_source->get_selected_unit();
     if (unit == nullptr) {
         return;
     }
@@ -274,7 +270,6 @@ void Selection_window::unit_info_imgui()
     }
     unit_values_imgui(*unit);
     fuel_imgui(*unit);
-    strength_imgui(unit->type);
 }
 
 auto Selection_window::get_card() const -> const Unit_card&
