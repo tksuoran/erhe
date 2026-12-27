@@ -45,3 +45,6 @@ target_compile_definitions(${_target} PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_CLIPBO
 target_include_directories(${_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/imgui)
 target_include_directories(${_target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(${_target} PUBLIC glm::glm-header-only)
+# ImGui calls erhe::imgui back: ImGui_ImplErhe_assert_user_error() and the item hooks. Linkers that read
+# static libraries in order (GNU ld) need this direction too; nothing of it is needed to compile.
+target_link_libraries(${_target} INTERFACE $<LINK_ONLY:erhe::imgui>)

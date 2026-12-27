@@ -34,6 +34,7 @@ management system that tracks, registers, and dispatches input events to ImGui w
 - `erhe::math` -- `Viewport`
 - `erhe::dataformat` -- vertex format for ImGui geometry
 - External: Dear ImGui, glm, nlohmann_json (the steps of `Input_script`)
+- Dear ImGui (`src/imgui`) calls this library back, for `ImGui_ImplErhe_assert_user_error()` and the item hooks. `src/imgui/CMakeLists.txt` links it for that, so that linkers that read static libraries in order find both.
 
 ## Notes
 - Each `Imgui_host` has its own `ImGuiContext`, enabling multiple independent ImGui viewports (e.g., main window + VR render targets).

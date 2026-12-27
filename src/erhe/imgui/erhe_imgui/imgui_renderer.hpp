@@ -418,5 +418,3 @@ private:
 
 } // namespace erhe::imgui
 
-void ImGui_ImplErhe_assert_user_error(const bool condition, const char* message);
-
