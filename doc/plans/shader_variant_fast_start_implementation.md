@@ -183,6 +183,24 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   opens an image only to settle a review question. The Vulkan validation
   layer is on in every Debug verification run, and a validation message
   fails the step.
+- Step speed (user goal of 2026-12-27: an order of magnitude faster
+  steps; steps 15a - 20e took 35 - 175 min each):
+  - Probe first: an optimization step starts with a probe of at most 10
+    minutes that bounds its gain from one run's phase breakdown or a
+    throwaway prototype; under about 0.05 s of start (or the step's own
+    target) it stops there and reports.
+  - Bench: `--quick` (start only, cold, A/B alternating within one
+    binary by settings where the change has a switch, adaptive rounds);
+    a full grid only where the step's decision needs it.
+  - Builds: the Release tree only inside a step; validation runs use it
+    with the layer on. The Debug, OpenGL and sample-program builds run
+    once per batch of commits, in the orchestrator's background build,
+    and in the final pass.
+  - Verify: only the group of the behavior changed, on the Release tree.
+  - Briefs: self-contained (numbers and file names given), no full read
+    of the plan documents; a time box with a progress note at its middle.
+    The report is a table and the decision; a step's Measured subsection
+    is a short table, the prose goes to the commit message.
 - Step for the user: 25 (windowed test). Steps for a
   macOS session: 22 - 24. Everything else runs on the session's machine.
 
