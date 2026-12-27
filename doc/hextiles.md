@@ -1803,7 +1803,7 @@ Android takes the window away from a program that is not in front. `Context_wind
   closes the network to it: its port still listens, and nobody reaches it. `set_background_hosting()` starts the foreground service `HostService` of the package while the host needs it, which keeps the network and shows
   a notification that leads back. The program asks once for the permission to show it; the service works without. With the screen off the activity keeps the processor awake for the first hour. The service ends with the game, or when the program is swiped away.
 - **A host that Android had stopped** (no update for more than 1 s) does not count that time as time of the turn (`Host_session::add_standstill()`). After 30 s of silence the clients have lost it; they
-  rejoin when it is back.
+  rejoin when it is back. For the host it is no silence of the others either, so it keeps its own bots. The host of a game with only its own bots has no service, so Android stops it after about a minute.
 - **A program that Android has ended** starts anew at the menu. A host, also one alone with bots, goes on with Continue Game; a client finds its game in the list of Join Game. The orders
   of the units come back ("Orders that are kept"); the time of the turn is gone, as after every restart.
 

@@ -424,6 +424,20 @@ TEST_F(Rejoin, a_player_who_is_silent_is_away)
     EXPECT_TRUE(got_signs);
 }
 
+TEST_F(Rejoin, time_in_which_the_program_stood_still_is_no_silence)
+{
+    alive_timing = Alive_timing{};
+    open(Host_settings{});
+    ASSERT_NO_FATAL_FAILURE(start_game(make_fast_parameters(1), 0, Raw_player::last));
+    advance_clock(std::chrono::minutes{3});
+    host.add_standstill(std::chrono::minutes{3});
+    host.poll(0);
+    host.poll(0);
+    EXPECT_FALSE(host.is_away(1));
+    advance_clock(std::chrono::minutes{3}); // the time after it is
+    EXPECT_TRUE(poll_until([this]() -> bool { return host.is_away(1); }));
+}
+
 TEST_F(Rejoin, a_host_that_is_silent_is_lost)
 {
     host.close();

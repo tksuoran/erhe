@@ -134,7 +134,7 @@ public:
     // For a player who does not come back (rule R14); the next poll() does it
     [[nodiscard]] auto resign_away_player(int player) -> Host_result;
 
-    // The program did not run for this long, so nobody could play: it does not count as time of the turn
+    // The program did not run for this long, so nobody could play or be heard: it counts neither as time of the turn nor as silence
     void add_standstill(std::chrono::steady_clock::duration duration);
 
     // Implements Session

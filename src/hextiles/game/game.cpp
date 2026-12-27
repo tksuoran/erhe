@@ -596,8 +596,9 @@ void Game::poll_bots()
             if (client.get_session_state() != Session_state::closed) {
                 return false;
             }
-            // A process that stood still for too long loses the connection to itself
-            const bool can_return = (m_session->get_session_state() == Session_state::playing) && (client.get_end() == Session_end::connection_lost);
+            // A process that stood still for too long loses the connection to itself, at either end of it
+            const bool is_lost    = (client.get_end() == Session_end::connection_lost) || (client.get_end() == Session_end::closed_by_host);
+            const bool can_return = is_lost && (m_session->get_session_state() == Session_state::playing);
             const std::string token = client.get_token();
             return !can_return || !bot->rejoin(get_own_host_address(m_listen_address), m_host_port, token, m_host_session->get_key());
         }

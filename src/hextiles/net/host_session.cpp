@@ -1003,6 +1003,10 @@ auto Host_session::now() const -> std::chrono::steady_clock::time_point
 void Host_session::add_standstill(const std::chrono::steady_clock::duration duration)
 {
     m_turn_began += duration;
+    for (Peer& peer : m_peers) { // nobody was heard in that time
+        peer.last_heard    += duration;
+        peer.join_deadline += duration;
+    }
 }
 
 auto Host_session::has_limit(const int player) const -> bool

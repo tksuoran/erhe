@@ -5000,6 +5000,56 @@ def check_rejoin_after_background(host, client):
         proxy.close()
 
 
+FROZEN_TIME_S = 34  # the host gives up a connection after 30 s of silence
+
+
+def start_background_bot_game(player):
+    player.play({"host": {"name": "Ann", "port": find_free_port(), "player_limit": 2, "parameters": SHORT_GAME_PARAMETERS}}, {"wait": {"state": "lobby"}},
+                {"drag_finger": {"x": 960, "y": 900, "by": [0, -2000]}},
+                click("Add Bot", "Host Game"), {"wait": {"lobby_players": 2}}, click("Start", "Host Game"), {"wait": {"own_turn": True}})
+
+
+def check_frozen_with_bot(executable, base_directory, arguments):
+    """The system freezes a program (Android in the background); the bot of the program plays on after it."""
+    players = {}
+    try:
+        # A program in front, as on a computer that slept, does not take the time as a standstill: the host drops the bot, which rejoins
+        for name, is_background in (("in the background", True), ("in front", False)):
+            directory = f"{base_directory}_background_{name.replace(' ', '_')}"
+            make_working_directory(directory)
+            shutil.rmtree(os.path.join(directory, "state"), ignore_errors=True)
+            players[name] = Player("Ann", executable, directory, "hextiles_verify_background_frozen", arguments=arguments)
+            start_background_bot_game(players[name])
+            players[name].play(*([{"background": True}] if is_background else []), {"wait": {"updates": 30}})
+        closed_before = read_log(players["in front"]).count("connection close detected")
+        for player in players.values():
+            player.process.send_signal(signal.SIGSTOP)
+        time.sleep(FROZEN_TIME_S)  # a stopped program reports nothing: this time is what is tested
+        for player in players.values():
+            player.process.send_signal(signal.SIGCONT)
+        for name, player in players.items():
+            before = player.view["turn"]
+            view = player.play(*([{"background": False}] if name == "in the background" else []), {"wait": {"updates": 90}})
+            check(view["away_players"] == [], f"the bot of a program {name} is there after it was frozen: away {view['away_players']}")
+            question = [tap("End Anyway")] if any(item["label"] == "End Anyway" for item in player.play(tap("End Turn", window="Map End Turn"))["item_rects"]) else []
+            view = player.play(*question, {"wait": {"own_turn": True, "min_turn": before + 1}})
+            check(view["turn"] == before + 1 and view["away_players"] == [], f"and plays its turn: turn {view['turn']}")
+        # The one in the background rejoins too when it was frozen in the middle of an update
+        closed_count = read_log(players["in front"]).count("connection close detected") - closed_before
+        check(closed_count == 1, f"the bot in front has lost its connection and is back: {closed_count}")
+        check(all(player.quit() == 0 for player in players.values()), "the scripts end without a failure")
+    finally:
+        for player in players.values():
+            if player.process.poll() is None:
+                player.process.send_signal(signal.SIGCONT)
+            player.stop()
+
+
+def read_log(player):
+    with open(player.log, encoding="utf-8", errors="replace") as file:
+        return file.read()
+
+
 def check_background(executable, base_directory):
     """Drawing on demand, and the program in the background as Android tells it."""
     directory = base_directory + "_background"
@@ -5022,6 +5072,8 @@ def check_background(executable, base_directory):
         check(player.quit() == 0, "the script ends without a failure")
     finally:
         player.stop()
+    if hasattr(signal, "SIGSTOP"):
+        check_frozen_with_bot(executable, base_directory, touch)
     client_directory = directory + "_client"
     make_working_directory(client_directory)
     host   = Player("Ann", executable, directory, "hextiles_verify_background_host")
