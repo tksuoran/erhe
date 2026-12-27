@@ -1184,7 +1184,8 @@ public:
 };
 
 // Two threads ask for ever new values while the main thread runs edit(state) for the states 2, 3, 2, ... and checks what
-// it gets after each. Each product has one state in both nodes, and that of its own values.
+// it gets after each. Each product has one state in both nodes, and that of its own values. The edits go on until each
+// thread has had one begin while it evaluated.
 void expect_whole_states(Kit_shape_instances_holder& instances, const Kit_shape_definition& shape, const std::function<void(int state)>& edit)
 {
     constexpr std::size_t thread_count = 2;
@@ -1192,7 +1193,8 @@ void expect_whole_states(Kit_shape_instances_holder& instances, const Kit_shape_
     std::mutex            mutex;
     bool                  is_done = false;
     std::array<std::size_t, thread_count> torn_counts{};
-    std::array<std::size_t, thread_count> call_counts{};
+    int                                   begun_edit_count = 0;    // guarded by mutex
+    std::array<bool, thread_count>        has_overlap{};           // guarded by mutex
     const auto is_whole = [](const Kit_shape_products& products, const float height) {
         Kit_mesh_builder builder;
         run_kit_part_list(*products.mesh, builder);
@@ -1208,21 +1210,35 @@ void expect_whole_states(Kit_shape_instances_holder& instances, const Kit_shape_
     for (std::size_t t = 0; t < thread_count; ++t) {
         threads[t] = std::thread{[&, t]() {
             for (std::size_t i = 0; ; ++i) {
+                int edit_count_before = 0;
                 {
                     const std::lock_guard<std::mutex> lock{mutex};
                     if (is_done) {
                         return;
                     }
+                    edit_count_before = begun_edit_count;
                 }
                 const float height = 1.0f + (0.25f * static_cast<float>((i * (t + 1)) % 7));
-                torn_counts[t] += is_whole(*instances.evaluate(make_values(shape, 1.0f, height, 1.0f)), height) ? 0 : 1;
-                ++call_counts[t];
+                const std::shared_ptr<const Kit_shape_products> products = instances.evaluate(make_values(shape, 1.0f, height, 1.0f));
+                {
+                    const std::lock_guard<std::mutex> lock{mutex};
+                    has_overlap[t] = has_overlap[t] || (begun_edit_count != edit_count_before);
+                }
+                torn_counts[t] += is_whole(*products, height) ? 0 : 1;
             }
         }};
     }
     const Kit_parameter_values values = make_values(shape, 1.0f, 1.0f, 1.0f);
     std::size_t                stale_count = 0;
-    for (int i = 0; i < edit_count; ++i) {
+    const auto begin_edit = [&](const int index) -> bool {
+        const std::lock_guard<std::mutex> lock{mutex};
+        if ((index >= edit_count) && has_overlap[0] && has_overlap[1]) {
+            return false;
+        }
+        ++begun_edit_count;
+        return true;
+    };
+    for (int i = 0; begin_edit(i); ++i) {
         const int state = 2 + (i % 2);
         edit(state);
         const std::shared_ptr<const Kit_shape_products> products = instances.evaluate(values);
@@ -1237,7 +1253,6 @@ void expect_whole_states(Kit_shape_instances_holder& instances, const Kit_shape_
     }
     EXPECT_EQ(stale_count, 0u);
     EXPECT_EQ(torn_counts, (std::array<std::size_t, thread_count>{}));
-    EXPECT_GT(call_counts[0] + call_counts[1], 0u);
 }
 
 } // anonymous namespace
