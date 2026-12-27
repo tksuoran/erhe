@@ -330,6 +330,9 @@ Device_impl::Device_impl(Device& device, const Surface_create_info& surface_crea
     }
 
     init_frame_pacing(surface_create_info.context_window);
+
+    // Before any shader stages exist: Shader_monitor::add() registers nothing while the monitor is not running.
+    m_shader_monitor.begin(graphics_config.shader_monitor_enabled);
 }
 
 void Device_impl::init_frame_pacing(erhe::window::Context_window* const context_window)
