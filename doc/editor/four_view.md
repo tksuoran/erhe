@@ -44,6 +44,12 @@ and its tab siblings into the bottom-right cell. A floating (undocked) source
 window leaves the new windows undocked. The cross splitter is described in
 `doc/erhe/imgui.md`.
 
+The bottom-right cell is the central node of the dockspace, which ImGui shows
+also when it is empty. When the scene of a four view closes, viewport windows
+that stay and are docked in another node move there if nothing else is in it,
+and the three orthographic windows lose their saved places, so a later window
+of the same number docks beside the other viewports.
+
 ## Linking
 
 `Four_view` (`src/editor/scene/four_view.hpp`) holds the shared state: focus

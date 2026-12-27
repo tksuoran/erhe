@@ -254,6 +254,7 @@ private:
     std::vector<std::shared_ptr<Viewport_window>>       m_viewport_windows;
     std::vector<std::shared_ptr<Viewport_scene_view>>   m_viewport_scene_views;
     std::vector<std::unique_ptr<Four_view>>             m_four_views;
+    std::vector<int> m_four_view_slots; // windows that open_four_view() docked
     std::vector<std::shared_ptr<Post_processing_node>>  m_post_processing_nodes;
     // Overlay nodes for post-processing viewports (issue #230). One per viewport
     // that has post-processing enabled; owns the after-post-processing overlay

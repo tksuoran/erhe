@@ -1198,6 +1198,16 @@ TEST_F(Mcp_test, scene_close_closes_its_viewports_and_keeps_one_empty_without_sh
 
     using Scenes = std::vector<std::string>;
     ASSERT_EQ(shown_scenes(), Scenes{first});
+    const auto shown_width = [&client]() -> int {
+        const json viewports = client.call_tool("get_viewports", json::object()).payload;
+        for (const json& viewport : viewports.value("viewports", json::array())) {
+            if (viewport.value("kind", "") == "window") {
+                return viewport.value("width", 0);
+            }
+        }
+        return 0;
+    };
+    const int width = shown_width();
     const Mcp_client::Tool_result four_view = client.call_tool("open_four_view", json::object());
     ASSERT_FALSE(four_view.is_error) << four_view.text;
     advance_frames(client, 4);
@@ -1226,6 +1236,8 @@ TEST_F(Mcp_test, scene_close_closes_its_viewports_and_keeps_one_empty_without_sh
     std::string third;
     ASSERT_NO_FATAL_FAILURE(create_scene(third));
     EXPECT_EQ(shown_scenes(), Scenes{third});
+    advance_frames(client, 4);
+    EXPECT_EQ(shown_width(), width) << "no window docks in a cell of the closed four view";
     // A scene without meshes assigns no light slots.
     const Mcp_client::Tool_result box = client.call_tool("create_shape", json{
         {"scene_name", third}, {"shape", "box"}, {"name", "shadow box"}, {"motion_mode", "none"}

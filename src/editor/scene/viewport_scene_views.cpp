@@ -106,6 +106,36 @@ void queue_four_view_dock_operation(
     );
 }
 
+// After a four view has closed (doc/editor/four_view.md "Docking").
+void queue_four_view_undock_operation(
+    erhe::imgui::Window_imgui_host& window_imgui_host,
+    std::vector<std::string>        closed_titles,
+    std::vector<std::string>        closed_cell_titles,
+    std::vector<std::string>        open_titles
+)
+{
+    window_imgui_host.queue_dock_operation(
+        [closed_titles = std::move(closed_titles), closed_cell_titles = std::move(closed_cell_titles), open_titles = std::move(open_titles)](erhe::imgui::Window_imgui_host& host) {
+            const ImGuiDockNode* const central_node = ImGui::DockBuilderGetCentralNode(host.get_root_dock_id());
+            const auto is_closed = [&closed_titles](const ImGuiWindow* const window) -> bool {
+                return std::any_of(closed_titles.begin(), closed_titles.end(), [window](const std::string& title) { return ImGui::FindWindowByName(title.c_str()) == window; });
+            };
+            // ImGui shows an empty central node; the other cells vanish with their last window.
+            if ((central_node != nullptr) && std::all_of(central_node->Windows.begin(), central_node->Windows.end(), is_closed)) {
+                for (const std::string& title : open_titles) {
+                    const ImGuiWindow* const window = ImGui::FindWindowByName(title.c_str());
+                    if ((window != nullptr) && (window->DockNode != nullptr) && (ImGui::DockNodeGetRootNode(window->DockNode)->ID == host.get_root_dock_id())) {
+                        ImGui::DockBuilderDockWindow(title.c_str(), central_node->ID);
+                    }
+                }
+            }
+            for (const std::string& title : closed_cell_titles) {
+                ImGui::ClearWindowSettings(title.c_str());
+            }
+        }
+    );
+}
+
 } // anonymous namespace
 
 #pragma region Commands
@@ -415,9 +445,24 @@ void Scene_views::close_viewports_of_scene(const std::shared_ptr<Scene_root>& sc
             closing.push_back(window);
         }
     }
+    std::vector<std::string> closed_titles;
+    std::vector<std::string> closed_cell_titles;
     for (std::shared_ptr<Viewport_window>& window : closing) {
+        closed_titles.push_back(window->get_title());
+        if (std::erase(m_four_view_slots, window->get_window_slot()) > 0) {
+            closed_cell_titles.push_back(window->get_title());
+        }
         destroy_viewport_scene_view(window->viewport_scene_view());
         destroy_viewport_window(std::move(window));
+    }
+    if (!closed_cell_titles.empty()) {
+        std::vector<std::string> open_titles;
+        for (const std::shared_ptr<Viewport_window>& window : m_viewport_windows) {
+            open_titles.push_back(window->get_title());
+        }
+        queue_four_view_undock_operation(
+            *m_app_context.imgui_windows->get_window_imgui_host(), std::move(closed_titles), std::move(closed_cell_titles), std::move(open_titles)
+        );
     }
     log_scene_view->info(
         "Closed {} viewport window(s) with scene '{}', {} left{}",
@@ -1067,6 +1112,7 @@ auto Scene_views::open_four_view() -> Four_view*
             "Viewport"
         );
         window_titles[i] = viewport_window->get_title();
+        m_four_view_slots.push_back(viewport_window->get_window_slot());
     }
 
     // Dock the four windows as a 2 x 2 grid with a cross splitter.
