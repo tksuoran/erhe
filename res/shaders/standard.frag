@@ -848,9 +848,12 @@ void main()
 #endif
 #endif
 
-#ifdef ERHE_USE_BASE_COLOR_TEXTURE
-    uvec2 base_color_texture = material.base_color_texture;
-    vec4  base_color_sample  = ERHE_SAMPLE_MATERIAL_TEXTURE(base_color_texture, ERHE_SELECT_TEXCOORD(ERHE_BASE_COLOR_TEXGEN_MODE), vec4(material.base_color_rotation_scale), vec2(material.base_color_offset));
+#if ERHE_HAS_USE_BASE_COLOR_TEXTURE
+    vec4 base_color_sample = vec4(1.0);
+    if (ERHE_IS_USE_BASE_COLOR_TEXTURE) {
+        uvec2 base_color_texture = material.base_color_texture;
+        base_color_sample = ERHE_SAMPLE_MATERIAL_TEXTURE(base_color_texture, ERHE_SELECT_TEXCOORD(ERHE_BASE_COLOR_TEXGEN_MODE), vec4(material.base_color_rotation_scale), vec2(material.base_color_offset));
+    }
 #endif
 
     // material.input_sources.x names where the base color comes from. With
@@ -892,8 +895,10 @@ void main()
 #if defined(ERHE_USE_VERTEX_VARYING_COLOR) && !defined(ERHE_USE_DETAIL_BLEND)
         base_color *= mat_vec3(v_color.rgb);
 #endif
-#if defined(ERHE_USE_BASE_COLOR_TEXTURE) && !defined(ERHE_USE_LAYER_MATERIALS)
-        base_color *= mat_vec3(base_color_sample.rgb);
+#if ERHE_HAS_USE_BASE_COLOR_TEXTURE && !defined(ERHE_USE_LAYER_MATERIALS)
+        if (ERHE_IS_USE_BASE_COLOR_TEXTURE) {
+            base_color *= mat_vec3(base_color_sample.rgb);
+        }
 #endif
     }
 #if defined(ERHE_USE_MACRO_VARIATION)
@@ -923,8 +928,10 @@ void main()
 #if defined(ERHE_USE_VERTEX_VARYING_COLOR) && !defined(ERHE_USE_DETAIL_BLEND) && !defined(ERHE_USE_LAYER_WETNESS)
         sampled_alpha *= v_color.a;
 #endif
-#ifdef ERHE_USE_BASE_COLOR_TEXTURE
-        sampled_alpha *= texture_channel_value(base_color_sample, material.texture_channels.w);
+#if ERHE_HAS_USE_BASE_COLOR_TEXTURE
+        if (ERHE_IS_USE_BASE_COLOR_TEXTURE) {
+            sampled_alpha *= texture_channel_value(base_color_sample, material.texture_channels.w);
+        }
 #endif
     }
 
@@ -1151,7 +1158,12 @@ void main()
     mat_float metallic    = mat_float(layer_metallic);
     mat_float roughness_x = max(mat_float(layer_roughness.x), mat_float(c_roughness_floor));
     mat_float roughness_y = max(mat_float(layer_roughness.y), mat_float(c_roughness_floor));
-#  elif defined(ERHE_USE_METALLIC_ROUGHNESS_TEXTURE)
+#  else
+    mat_float metallic    = mat_float(float(material.metallic));
+    mat_float roughness_x = mat_float(float(material.roughness.x));
+    mat_float roughness_y = mat_float(float(material.roughness.y));
+#    if ERHE_HAS_USE_METALLIC_ROUGHNESS_TEXTURE
+    if (ERHE_IS_USE_METALLIC_ROUGHNESS_TEXTURE) {
     vec4 metallic_roughness = ERHE_SAMPLE_MATERIAL_TEXTURE(material.metallic_roughness_texture, ERHE_SELECT_TEXCOORD(ERHE_METALLIC_ROUGHNESS_TEXGEN_MODE), vec4(material.metallic_roughness_rotation_scale), vec2(material.metallic_roughness_offset));
     // material.texture_channels holds the component index each scalar input
     // reads: (metallic, roughness, occlusion, opacity). glTF's fixed packing
@@ -1163,16 +1175,14 @@ void main()
     // multiplied by one and keeps its factor.
     float mr_metallic  = texture_channel_value(metallic_roughness, material.texture_channels.x);
     float mr_roughness = texture_channel_value(metallic_roughness, material.texture_channels.y);
-    mat_float metallic    = mat_float(float(material.metallic) * mr_metallic);
-    mat_float roughness_x = max(mat_float(float(material.roughness.x) * mr_roughness), mat_float(c_roughness_floor));
-    mat_float roughness_y = max(mat_float(float(material.roughness.y) * mr_roughness), mat_float(c_roughness_floor));
-#  else
-    mat_float metallic    = mat_float(float(material.metallic));
-    // Apply the same floor on the no-texture path so the BRDF
-    // math (which divides by roughness terms) does not explode
-    // at 0.
-    mat_float roughness_x = max(mat_float(float(material.roughness.x)), mat_float(c_roughness_floor));
-    mat_float roughness_y = max(mat_float(float(material.roughness.y)), mat_float(c_roughness_floor));
+    metallic    = mat_float(float(material.metallic) * mr_metallic);
+    roughness_x = mat_float(float(material.roughness.x) * mr_roughness);
+    roughness_y = mat_float(float(material.roughness.y) * mr_roughness);
+    }
+#    endif
+    // The floor keeps the BRDF math (which divides by roughness terms) finite at 0.
+    roughness_x = max(roughness_x, mat_float(c_roughness_floor));
+    roughness_y = max(roughness_y, mat_float(c_roughness_floor));
 #  endif
     // B6: collapse roughness_y to roughness_x when anisotropy_strength
     // drops to 0 (the circular-brush singularity falls back to
@@ -1180,10 +1190,12 @@ void main()
     // roughness.y is used unchanged.
     roughness_y = mix(roughness_x, roughness_y, mat_float(anisotropy_strength));
 
-#  ifdef ERHE_USE_NORMAL_TEXTURE
+#  if ERHE_HAS_USE_NORMAL_TEXTURE
 #    if defined(ERHE_VARIANT_SDF_RAYMARCH)
     // A material of the draw that binds no normal map keeps the marched normal.
-    if (material.normal_texture.x != max_u32)
+    if (ERHE_IS_USE_NORMAL_TEXTURE && (material.normal_texture.x != max_u32))
+#    else
+    if (ERHE_IS_USE_NORMAL_TEXTURE)
 #    endif
     {
         // The texels become a tangent space normal as
@@ -1234,19 +1246,25 @@ void main()
     // semantic is intentional and matches glTF
     // KHR_materials_emissive_strength.
     vec3 emissive = vec3(material.emissive.rgb);
-#  ifdef ERHE_USE_EMISSION_TEXTURE
-    emissive *= ERHE_SAMPLE_MATERIAL_TEXTURE(material.emissive_texture, ERHE_SELECT_TEXCOORD(ERHE_EMISSIVE_TEXGEN_MODE), vec4(material.emissive_rotation_scale), vec2(material.emissive_offset)).rgb;
+#  if ERHE_HAS_USE_EMISSION_TEXTURE
+    if (ERHE_IS_USE_EMISSION_TEXTURE) {
+        emissive *= ERHE_SAMPLE_MATERIAL_TEXTURE(material.emissive_texture, ERHE_SELECT_TEXCOORD(ERHE_EMISSIVE_TEXGEN_MODE), vec4(material.emissive_rotation_scale), vec2(material.emissive_offset)).rgb;
+    }
 #  endif
 
-#  ifdef ERHE_USE_OCCLUSION_TEXTURE
-    mat_float occlusion = mat_float(texture_channel_value(
-        ERHE_SAMPLE_MATERIAL_TEXTURE(material.occlusion_texture, ERHE_SELECT_TEXCOORD(ERHE_OCCLUSION_TEXGEN_MODE), vec4(material.occlusion_rotation_scale), vec2(material.occlusion_offset)),
-        material.texture_channels.z
-    ));
-    // glTF occlusionTexture.strength: 1 + strength * (texel - 1).
-    occlusion = mat_float(1.0) + mat_float(material.occlusion_texture_strength) * (occlusion - mat_float(1.0));
-    // The share of the occlusion that also darkens direct light (Godot's AO light affect).
-    const mat_float direct_occlusion = mix(mat_float(1.0), occlusion, mat_float(material.occlusion_direct_strength));
+#  if ERHE_HAS_USE_OCCLUSION_TEXTURE
+    mat_float occlusion        = mat_float(1.0);
+    mat_float direct_occlusion = mat_float(1.0);
+    if (ERHE_IS_USE_OCCLUSION_TEXTURE) {
+        occlusion = mat_float(texture_channel_value(
+            ERHE_SAMPLE_MATERIAL_TEXTURE(material.occlusion_texture, ERHE_SELECT_TEXCOORD(ERHE_OCCLUSION_TEXGEN_MODE), vec4(material.occlusion_rotation_scale), vec2(material.occlusion_offset)),
+            material.texture_channels.z
+        ));
+        // glTF occlusionTexture.strength: 1 + strength * (texel - 1).
+        occlusion = mat_float(1.0) + mat_float(material.occlusion_texture_strength) * (occlusion - mat_float(1.0));
+        // The share of the occlusion that also darkens direct light (Godot's AO light affect).
+        direct_occlusion = mix(mat_float(1.0), occlusion, mat_float(material.occlusion_direct_strength));
+    }
 #  else
     const mat_float occlusion = mat_float(1.0);
 #  endif
@@ -1524,7 +1542,7 @@ void main()
         if (!lightmap_valid) {
 
         // Direct light gathers apart from the ambient term when the occlusion texture also darkens it.
-#  if defined(ERHE_USE_OCCLUSION_TEXTURE)
+#  if ERHE_HAS_USE_OCCLUSION_TEXTURE
         acc_vec3 direct_light = acc_vec3(0.0);
 #    define ERHE_DIRECT_LIGHT direct_light
 #  else
@@ -1740,7 +1758,7 @@ void main()
 #  undef ERHE_POINT_LIGHT_TRANSMISSION_ACC
 #  undef ERHE_SHADOW_RECORD_COUNT
 #  undef ERHE_LIGHT_REACHES
-#  if defined(ERHE_USE_OCCLUSION_TEXTURE)
+#  if ERHE_HAS_USE_OCCLUSION_TEXTURE
         color += direct_light * acc_float(direct_occlusion);
 #  endif
 #  undef ERHE_DIRECT_LIGHT
@@ -1880,7 +1898,9 @@ void main()
         // The stored texels, fetched with the ray differentials.
         out_color.rgb = srgb_to_linear(ERHE_SAMPLE_MATERIAL_TEXTURE(material.normal_texture, ERHE_SELECT_TEXCOORD(ERHE_NORMAL_TEXGEN_MODE), vec4(material.normal_rotation_scale), vec2(material.normal_offset)).rgb);
 #    else
-#    ifdef ERHE_USE_NORMAL_TEXTURE
+#    if ERHE_HAS_USE_NORMAL_TEXTURE
+        out_color.rgb = vec3(0.5);
+        if (ERHE_IS_USE_NORMAL_TEXTURE) {
 #      if ERHE_NORMALMAP_IS_TWO_CHANNEL(ERHE_NORMAL_TEXTURE_ENCODING)
         // Reconstruct the conventional RGB visualization from the X+Y map.
 #        if ERHE_NORMALMAP_IS_XY_IN_RG(ERHE_NORMAL_TEXTURE_ENCODING)
@@ -1892,6 +1912,7 @@ void main()
 #      else
         out_color.rgb = srgb_to_linear(sample_texture(material.normal_texture, ERHE_SELECT_TEXCOORD(ERHE_NORMAL_TEXGEN_MODE)).rgb);
 #      endif
+        }
 #    else
         out_color.rgb = vec3(0.5);
 #    endif
@@ -1919,8 +1940,8 @@ void main()
         }
 #    endif
 #  elif ERHE_SHADER_DEBUG == 9 // base_color_texture
-#    ifdef ERHE_USE_BASE_COLOR_TEXTURE
-        out_color.rgb = srgb_to_linear(base_color);
+#    if ERHE_HAS_USE_BASE_COLOR_TEXTURE
+        out_color.rgb = ERHE_IS_USE_BASE_COLOR_TEXTURE ? srgb_to_linear(base_color) : vec3(0.0);
 #    else
         out_color.rgb = vec3(0.0);
 #    endif

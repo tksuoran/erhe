@@ -764,8 +764,15 @@ six light counts, `SHADER_MULTIVIEW_COUNT`, `OVERDRAW_WEIGHT`).
 
 The run-time axes are, of class `environment`, the six light counts,
 `SHADOW_DEPTH_BITS`, `USE_SHADOW_TINT`, `USE_DDGI` and `USE_LIGHTMAP`
-("Environment words"), and of class `primitive`, `BXDF_MODEL` and
-`MATERIAL_BLENDING_MODE` ("Primitive words"). Every other axis is
+("Environment words"), and of class `primitive`, `BXDF_MODEL`,
+`MATERIAL_BLENDING_MODE` and the five texture axes `USE_BASE_COLOR_TEXTURE`,
+`USE_METALLIC_ROUGHNESS_TEXTURE`, `USE_NORMAL_TEXTURE`,
+`USE_OCCLUSION_TEXTURE` and `USE_EMISSION_TEXTURE` ("Primitive words"). A
+generic shader carries every texture fetch and skips the unbound ones, so a
+texture assigned to an empty slot keeps the generic key and draws on its
+stand-in; the texgen modes and `NORMAL_TEXTURE_ENCODING` stay in the key.
+The texture axes raised no measured startup cost (cold, NVIDIA: default
+1.81 / 1.78 s, Bistro 3.47 / 3.47 s, render pipelines unchanged). Every other axis is
 `compile_time`, among them eight axes whose uses have the two forms all the
 same, so that each is the edit of its class token (design D2.3):
 
@@ -788,7 +795,10 @@ same, so that each is the edit of its class token (design D2.3):
   either scene, and the brushed metal block with its texgen selection and
   every kernel mode in every generic shader raised the generic shaders'
   pipeline builds (Bistro on `generic_only`: 2.02 s against 1.81 s with
-  them literal).
+  them literal). `SPECULAR_ANTI_ALIASING` of class `environment` keeps the
+  generic key of a material set unlit, but its draw then needs a new
+  pipeline on the generic shader (348 ms on NVIDIA) where the specialized
+  unlit variant's pipeline takes 18 - 22 ms, so it stays `compile_time`.
 
 `c_shader_axis_table` (a `Shader_axis_table`, built at compile time by
 `make_shader_axis_table()`) holds per axis its class, its value count and, for
@@ -936,8 +946,14 @@ vertex output components of the variants with the most varyings;
 doc/erhe/gpu_coding_rules.md "Varying locations"). `standard.frag` declares
 it ahead of the includes that read the axes (`erhe_shadow_tint.glsl`).
 
-The primitive bits fit word 0: `BXDF_MODEL` bits 0 - 2,
-`MATERIAL_BLENDING_MODE` bits 3 - 5. On the generic shader of a color key:
+The primitive bits fit word 0: the five texture axes bits 0 - 4 (in their
+`ERHE_SHADER_BOOL` order), `BXDF_MODEL` bits 5 - 7, `MATERIAL_BLENDING_MODE`
+bits 8 - 10. On the generic shader of a color key:
+
+- each texture fetch of `standard.frag` runs where its `ERHE_IS_USE_*_TEXTURE`
+  is true and leaves its input at the material's factor otherwise;
+  `make_generic_key()` turns the texture coordinate and node position
+  varyings on where the format has them;
 
 - every model the varyings allow is compiled and `BXDF_CALL` selects the
   draw's (the anisotropic models fall back to the isotropic BRDF without

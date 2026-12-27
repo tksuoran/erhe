@@ -147,11 +147,11 @@ inline constexpr const char* c_shader_debug_strings[] = {
 // The variant axes (doc/erhe/shader_variants.md "Axis classes"): X(NAME, CLASS) for a bool axis,
 // X(NAME, CLASS, VALUE_COUNT) for an int axis, VALUE_COUNT 0 for a count.
 #define ERHE_SHADER_BOOL(X) \
-    X(USE_BASE_COLOR_TEXTURE,           compile_time) \
-    X(USE_METALLIC_ROUGHNESS_TEXTURE,   compile_time) \
-    X(USE_NORMAL_TEXTURE,               compile_time) \
-    X(USE_OCCLUSION_TEXTURE,            compile_time) \
-    X(USE_EMISSION_TEXTURE,             compile_time) \
+    X(USE_BASE_COLOR_TEXTURE,           primitive)    \
+    X(USE_METALLIC_ROUGHNESS_TEXTURE,   primitive)    \
+    X(USE_NORMAL_TEXTURE,               primitive)    \
+    X(USE_OCCLUSION_TEXTURE,            primitive)    \
+    X(USE_EMISSION_TEXTURE,             primitive)    \
     X(USE_DETAIL_BLEND,                 compile_time) \
     X(USE_DETAIL_BLEND_TEXTURE,         compile_time) \
     X(USE_DETAIL_BLEND_NOISE,           compile_time) \

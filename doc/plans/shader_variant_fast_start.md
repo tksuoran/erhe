@@ -1406,3 +1406,39 @@ before the change.
 - Start (`--quick`, cold, generic path): 1.79 s old, 1.78 s new; no
   background generic builds at start.
 
+
+### Edits on stand-ins (implementation step 20i)
+
+The generic key axes each edit changes on the default scene: the material
+edit (set unlit) `SPECULAR_ANTI_ALIASING` (zero on keys that are not
+anisotropic), the preset change `SHADOW_FILTER`, the texture assign
+(emissive into an empty slot) `USE_EMISSION_TEXTURE` with the texture
+coordinate varying, cluster up `LIGHT_SHADING_CLUSTERED`. The five texture
+axes are class `primitive` now (`doc/erhe/shader_variants.md` "Axis
+classes"). Longest tick of the edit, ms, median (min - max) of 3 warm
+rounds, Release NVIDIA, default scene, same invocation as step 20h; old:
+the binary before the change.
+
+| edit | old | new |
+|---|---|---|
+| material edit | 103.2 (102.5 - 110.2) | 106.3 (105.5 - 107.7) |
+| preset change | 125.7 (125.5 - 126.9) | 126.2 (120.2 - 129.2) |
+| texture assign | 122.1 (119.9 - 125.4) | 1.9 (1.9 - 2.3) |
+| light add | 2.5 | 1.8 |
+| cluster up | 183.2 (177.9 - 184.9) | 177.6 (165.6 - 180.4) |
+
+- Start (`--quick`, cold, generic path, old / new): default 1.81 / 1.78 s,
+  Bistro 3.47 / 3.47 s; render pipelines 461 / 465 ms and 1494 / 1492 ms.
+  GPU at rest: viewport 0.727 ms both (the specialized variants draw).
+- `SPECULAR_ANTI_ALIASING` as class `environment` put the unlit material
+  on its generic shader, but its draw needed a new pipeline on it: the
+  material edit took 349.6 ms against 101.1 ms, so the axis stays
+  `compile_time`. `SHADOW_FILTER` and `LIGHT_SHADING_CLUSTERED` stay
+  `compile_time` by the earlier pipeline cost measurement (Bistro 14.0 s).
+- The step 20h rise of texture assign and cluster up is run-to-run spread:
+  the same binary measured texture assign 108 ms (1 run) and 122 ms (3
+  runs) in two invocations, and the old side of this table built its
+  texture pipeline in 94 - 100 ms with no background build running (the
+  drain waits for them). The cluster frame's pipelines took 143 - 151 ms on
+  the old side, where the pipeline cache writer's write (about 5 MB) came
+  just before them, and 131 - 143 ms on the new side, where it came after.
