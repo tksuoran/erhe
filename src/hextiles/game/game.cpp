@@ -35,6 +35,7 @@ namespace {
 constexpr float       game_start_zoom    = 3.0f;
 constexpr float       observer_zoom      = 2.0f; // the land map of the host window fits
 constexpr const char* c_rejoin_directory = "state/hextiles/rejoin";
+constexpr const char* c_unit_order_path = "state/hextiles/unit_orders.json";
 constexpr const char* c_host_key_directory = "state/hextiles/host_keys";
 constexpr const char* c_read_message_path = "state/hextiles/read_messages.json";
 constexpr const char* c_connection_path  = "state/hextiles/connection.json";
@@ -91,6 +92,7 @@ Game::Game(
     , m_host_key_store  {c_host_key_directory}
     , m_read_message_store{c_read_message_path}
     , m_rejoin_store    {c_rejoin_directory}
+    , m_unit_order_store{c_unit_order_path}
     , m_connection_store{c_connection_path, settings_repair}
     , m_recording_directory{c_recording_path}
     , m_sound_player    {sound_device}
@@ -113,6 +115,8 @@ Game::Game(
         m_touch_lists = std::make_unique<Touch_lists>(imgui_renderer, imgui_windows, *this, touch_ui);
         m_touch_end_turn = std::make_unique<Touch_end_turn>(imgui_renderer, imgui_windows, *m_touch_panel, touch_ui);
     }
+    m_control       .set_first_view_handler([this]() -> void { restore_orders(); });
+    m_control       .set_orders_handler([this]() -> void { save_orders(); });
     m_control       .set_read_handler  ([this](const int number) -> void { on_messages_read(number); });
     m_control       .set_change_handler([this](const Control_change change) -> void { on_control_change(change); });
     m_recap         .set_change_handler([this](const Control_change change) -> void { on_change(change); });
@@ -623,16 +627,55 @@ void Game::set_session(std::unique_ptr<Session> session)
     m_session->set_change_handler([this]() -> void { report_change(); });
     m_session->set_message_handler([this](const Player_message& message) -> void { on_message(message); });
     m_read_mark = 0;
+    m_saved_orders = Saved_game_orders{};
     m_next_join.reset();
     m_ticket.reset();
 }
 
+auto Game::is_game_going_on() const -> bool
+{
+    const Lobby_state& lobby           = m_session->get_lobby();
+    const bool         is_after_rejoin = lobby.max_player_count == 0; // it has no lobby
+    return is_after_rejoin || (lobby.turn > 0);
+}
+
+void Game::restore_orders()
+{
+    if (!is_game_going_on()) {
+        return;
+    }
+    const Player_view& view = *m_control.get_view();
+    m_unit_order_store.load();
+    const Saved_game_orders* const game = m_unit_order_store.find(get_players_hash(m_session->get_lobby().player_names, view.player), m_control.get_known_state(), view.player);
+    if (game != nullptr) {
+        m_saved_orders = *game;
+        m_control.restore_orders(m_saved_orders.orders, (m_saved_orders.turn == view.turn) ? Skip_rule::restore : Skip_rule::drop);
+    }
+}
+
+void Game::save_orders()
+{
+    const Player_view& view    = *m_control.get_view();
+    const bool         is_over = (view.winner != no_player) || view.players[static_cast<std::size_t>(view.player)].eliminated;
+    m_control.save_orders(m_new_orders.orders);
+    if (is_over) {
+        m_new_orders.orders.clear();
+    }
+    const bool has_skips = std::any_of(m_new_orders.orders.begin(), m_new_orders.orders.end(), [](const Saved_order& order) -> bool { return order.is_skipped; });
+    if ((m_new_orders.orders == m_saved_orders.orders) && (!has_skips || (m_saved_orders.turn == view.turn))) {
+        return;
+    }
+    m_new_orders.id      = m_saved_orders.id;
+    m_new_orders.players = get_players_hash(m_session->get_lobby().player_names, view.player);
+    m_new_orders.turn    = view.turn;
+    m_new_orders.id      = m_unit_order_store.save(m_new_orders);
+    m_saved_orders       = m_new_orders;
+}
+
 void Game::on_message(const Player_message& message)
 {
-    const Lobby_state& lobby            = m_session->get_lobby();
-    const bool         is_after_rejoin  = lobby.max_player_count == 0; // it has no lobby
-    const bool         is_game_going_on = is_after_rejoin || (lobby.turn > 0);
-    if (is_game_going_on && m_read_message_store.has(get_read_mark(lobby.player_names, m_session->get_player(), message))) {
+    const Lobby_state& lobby = m_session->get_lobby();
+    if (is_game_going_on() && m_read_message_store.has(get_read_mark(lobby.player_names, m_session->get_player(), message))) {
         m_control.mark_messages_read(message.number);
     }
 }

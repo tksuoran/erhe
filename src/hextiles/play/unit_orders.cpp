@@ -206,6 +206,58 @@ void Unit_orders::update(const Tiles& tiles, const Game_state& state, const int 
     );
 }
 
+auto fits(const Saved_order& order, const Game_state& state, const int player) -> bool
+{
+    const Unit* const unit = state.find_unit(order.unit);
+    return (unit != nullptr) && (unit->player == player) && (unit->type == order.type) && (unit->location == order.location);
+}
+
+void Unit_orders::save(const Game_state& state, const int player, std::vector<Saved_order>& out_orders) const
+{
+    out_orders.clear();
+    for (const Unit& unit : state.units) {
+        if (unit.player != player) {
+            continue;
+        }
+        const auto move_to = std::find_if(
+            m_move_tos.begin(), m_move_tos.end(),
+            [&unit](const Move_to& order) -> bool { return (order.unit == unit.id) && (order.rule == Target_rule::stop_when_taken); }
+        );
+        Saved_order order{.unit = unit.id, .type = unit.type, .location = unit.location, .is_skipped = is_skipped(unit.id), .is_on_sentry = is_on_sentry(unit.id)};
+        if (move_to != m_move_tos.end()) {
+            order.target          = move_to->target;
+            order.hit_points      = move_to->hit_points;
+            order.terrain_defense = move_to->terrain_defense;
+            order.near_enemies    = move_to->near_enemies;
+        }
+        if (order.is_skipped || order.is_on_sentry || order.target.has_value()) {
+            out_orders.push_back(std::move(order));
+        }
+    }
+}
+
+void Unit_orders::restore(const Game_state& state, const int player, const std::span<const Saved_order> orders, const Skip_rule skip_rule)
+{
+    for (const Saved_order& order : orders) {
+        if (!fits(order, state, player)) {
+            continue;
+        }
+        if (order.is_skipped && (skip_rule == Skip_rule::restore)) {
+            skip(order.unit);
+        }
+        if (order.is_on_sentry) {
+            set_sentry(order.unit);
+        }
+        if (order.target.has_value() && state.map.contains(order.target.value()) && (state.find_unit(order.unit)->carrier == no_unit_id)) {
+            set_move_to(state, order.unit, order.target.value());
+            Move_to& move_to = m_move_tos.back();
+            move_to.hit_points      = std::min(move_to.hit_points,      order.hit_points);
+            move_to.terrain_defense = std::min(move_to.terrain_defense, order.terrain_defense);
+            move_to.near_enemies    = order.near_enemies; // one that has come since stops the unit
+        }
+    }
+}
+
 void Unit_orders::skip(const unit_id_t unit)
 {
     if (!is_skipped(unit)) {

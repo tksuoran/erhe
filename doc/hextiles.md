@@ -258,9 +258,15 @@ whose program or computer stops can not tell: the others lose the connection and
 After a lost connection the map, Selection and Reports stay as they were, to look at only, until the player leaves or
 rejoins.
 
-The player gets the whole view again and what happened in the meantime as New reports, at most the latest 256. Reports,
-move-to orders and sentries from before are gone. A command without an answer was executed or not, which the view shows;
+The player gets the whole view again and what happened in the meantime as New reports, at most the latest 256. Reports
+from before are gone, the orders of the units are not ("Orders that are kept"). A command without an answer was executed or not, which the view shows;
 it is never sent again. Events that were on their way when the connection broke are lost, their effects are in the view.
+
+### Orders that are kept
+
+Skips, sentries and move-to orders are known to the program of the player alone, not to the host. `Unit_order_store` keeps them in `state/hextiles/unit_orders.json` for the newest 16 games, each time they change (`Player_control::set_orders_handler()`, not between the steps of a unit), with the type and the place of the unit. When a player comes
+back to a game, also with a new start of the program or after Continue Game, `Game::restore_orders()` gives each unit its orders again that has the same type and stands where it was; a skip only in the same turn. A move-to order goes on by its usual rules, and an enemy that has come next to the unit
+in the meantime stops it. The entry of a game is found by the names of the players, and among several by the units that fit. A finished game has none. Agents and bots keep nothing.
 
 Resign gives up the game: the units and cities of the player are removed. The host has a button to resign a player who
 is away and does not come back.
@@ -563,7 +569,7 @@ Every game is saved as it is played. A recording without a winner goes on where 
 3. Drop stops the wait for a player. The seat starts away, as a lost connection leaves it ("Away players"), and its player can still take it later with Join Game and the old name. Who was out of the game is not waited for.
 4. Start, when nobody is waited for. Without a window (`--headless --continue`) the game starts by itself then, and a file that can not go on ends the program with the reason.
 
-The turn goes on at the last command. What the state does not hold starts again: skips, sentries, move-to orders, the messages of the turn, the time of the turn, and what a bot remembered of its enemies. The messages of the old
+The turn goes on at the last command. What the state does not hold starts again: the messages of the turn, the time of the turn, and what a bot remembered of its enemies. The messages of the old
 game are there again, and the counts of notes and messages of a whole game go on.
 
 `load_continued_game()` (`net/continued_game.hpp`) reads the file and replays it to its end. It refuses one that is still being played, has other rules, has definitions that can not be read, has a command or a state hash that does not fit, or has a winner, also when the
@@ -1798,8 +1804,8 @@ Android takes the window away from a program that is not in front. `Context_wind
   a notification that leads back. The program asks once for the permission to show it; the service works without. With the screen off the activity keeps the processor awake for the first hour. The service ends with the game, or when the program is swiped away.
 - **A host that Android had stopped** (no update for more than 1 s) does not count that time as time of the turn (`Host_session::add_standstill()`). After 30 s of silence the clients have lost it; they
   rejoin when it is back.
-- **A program that Android has ended** starts anew at the menu. A host, also one alone with bots, goes on with Continue Game; a client finds its game in the list of Join Game. Skipped units, sentries,
-  move-to orders and the time of the turn are gone, as after every restart.
+- **A program that Android has ended** starts anew at the menu. A host, also one alone with bots, goes on with Continue Game; a client finds its game in the list of Join Game. The orders
+  of the units come back ("Orders that are kept"); the time of the turn is gone, as after every restart.
 
 A window without the focus (a call, the notification shade, the other half of a split screen) is no pause: it is drawn, at most 30 times a second, and the fingers are canceled.
 

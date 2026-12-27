@@ -27,6 +27,7 @@
 #include "host_key_store.hpp"
 #include "read_message_store.hpp"
 #include "rejoin_store.hpp"
+#include "unit_order_store.hpp"
 #include "resume_rejoin.hpp"
 #include "replay_control.hpp"
 #include "turn_recap.hpp"
@@ -342,6 +343,9 @@ private:
     void rejoin_after_resume();
     void on_message         (const Player_message& message); // one that was read before the player came back is not new
     void on_messages_read   (int number);
+    void restore_orders     (); // in the first view of a game that goes on
+    void save_orders        (); // when they have changed
+    [[nodiscard]] auto is_game_going_on() const -> bool; // the session came to it after its start
     [[nodiscard]] auto is_lost() const -> bool; // the connection of the client session, which can come back
     [[nodiscard]] auto is_computer_turn() const -> bool; // of a bot or an AI agent, while this player is in the game
     void start_play ();
@@ -402,6 +406,9 @@ private:
     Read_message_store        m_read_message_store;
     uint64_t                  m_read_mark    {0}; // of the session, in the store
     Rejoin_store              m_rejoin_store;
+    Unit_order_store          m_unit_order_store;
+    Saved_game_orders         m_saved_orders; // of the session, as in the store
+    Saved_game_orders         m_new_orders;   // scratch
     Resume_rejoin             m_resume_rejoin;
     std::function<void()>     m_change_handler;
     Connection_store          m_connection_store; // the windows fill in what was used last

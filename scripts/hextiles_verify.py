@@ -1118,10 +1118,45 @@ def rejoin(client):
                        click("Join Your Game", "Join Game"), {"wait": {"state": "playing", "away_players": 0}}, {"wait": {"min_turn": 1}})
 
 
+def unit_orders(view):
+    return {unit["id"]: (unit["location"], unit["is_on_sentry"], unit["move_to"], unit["is_waiting"]) for unit in view["own_units"]}
+
+
+def give_order(player, kind):
+    """The Engineers get a sentry, a way of several turns or a skip in place of what they had; returns what the view tells of all units."""
+    engineers = units_of_type(player.view, "Engineers")[0]
+    select_unit(player, engineers)
+    if engineers["is_on_sentry"]:
+        player.play({"key": "f"})
+    x, y = engineers["location"]
+    if kind == "sentry":
+        view = player.play({"key": "f"})
+    elif kind == "skip":
+        view = player.play({"key": "space"})
+    else:
+        for by in ((0, -9), (0, 9), (9, 0), (7, 5), (7, -5), (0, -6), (0, 6), (6, 0), (4, 3), (4, -3), (0, 4), (0, -4), (4, 0)):
+            if y + by[1] < 0:
+                continue
+            view = player.play(click_hex([x + by[0], y + by[1]], "right"), {"wait": {"animating": False}})
+            if own_unit(view, engineers["id"])["move_to"] is not None:
+                break
+    view = player.play({"wait": {"animating": False}})
+    unit = own_unit(view, engineers["id"])
+    is_given = {"sentry": unit["is_on_sentry"], "skip": not unit["is_waiting"] and not unit["is_on_sentry"] and unit["move_to"] is None, "way": unit["move_to"] is not None}
+    check(is_given[kind], f"the Engineers have a {kind}: {unit_orders(view)[unit['id']]}")
+    return unit_orders(view)
+
+
+def check_orders(view, given, text):
+    now = unit_orders(view)
+    check(now == given, f"{text}: {[(order, now.get(unit)) for unit, order in given.items() if now.get(unit) != order]}")
+
+
 def play_rejoin_games(host, client, players):
     port = start_short_game(host, client)
     finish_turn(host, client)
     set_production(client, cities(client.view)[0], "Infantry")
+    given = give_order(client, "sentry")
     write_message(host, "Read before the restart")
     check(client.play({"wait": {"min_messages": 1}})["unread_message_count"] == 1, "a message of Ann is new")
     write_message(client, "Read")
@@ -1141,6 +1176,7 @@ def play_rejoin_games(host, client, players):
     players.append(client)
     view = rejoin(client)
     check(view["is_own_turn"] and view["player"] == 1, "a new process comes back to its own turn")
+    check_orders(view, given, "the unit is still on sentry in the new process")
     view = client.play({"wait": {"min_messages": 2}})
     check(view["unread_message_count"] == 0, f"what was read before the restart is not new: {view['unread_message_count']}")
     check(known_units(view) == known_units(before), "with the units, and the production it had chosen")
@@ -1152,18 +1188,24 @@ def play_rejoin_games(host, client, players):
     finish_turn(host, client)
     check(client.view["turn"] == before["turn"] + 1, "the game goes on")
 
+    given = give_order(client, "way")
     client.play(click("Leave Game", "Game"), {"screenshot": client._path("22_leave.png")}, click("Leave"), {"wait": {"item": {"item": "Host Game"}}})
     host.play({"wait": {"away_players": 1}})
     write_message(host, "Written while Bob is away")
     host.play({"wait": {"min_messages": 3}})
     view = rejoin(client)
     check(view["is_own_turn"], "a player who left comes back through the menu")
+    check_orders(view, given, "and the unit is still on its way")
     view = client.play({"wait": {"min_messages": 3}})
     check(view["unread_message_count"] == 1, f"only the message that came meanwhile is new: {view['unread_message_count']}")
+    finish_turn(client, host)
+    finish_turn(host, client)
+    given = give_order(client, "skip")
     leave_game(client)
     host.play({"wait": {"away_players": 1}})
     view = join_again(client, "Bob", port, {"wait": {"state": "playing", "min_turn": 1}})
     check(view["is_own_turn"] and view["player"] == 1, "one who joins with the address and the name comes back to the place too")
+    check_orders(view, given, "and the unit still skips the turn")
 
     host.play({"wait": {"away_players": 0}})
     kill_client(host, client)
@@ -6830,6 +6872,7 @@ def play_continued_games(host, client, players):
     for _ in range(3):
         finish_turn(host, client)
         finish_turn(client, host)
+    given = give_order(host, "sentry")
     before = {player.name: known_units(player.view) for player in (host, client)}
     turn = host.view["turn"]
     messages = len(host.view["messages"])
@@ -6861,6 +6904,7 @@ def play_continued_games(host, client, players):
     host.play(click("Start", "Host Game"), {"wait": {"own_turn": True}})
     client.play({"wait": {"own_turn": False, "min_messages": messages}})
     check(known_units(host.view) == before["host"] and known_units(client.view) == before["client"] and host.view["turn"] == turn, "both have their units as they were, and the turn begins where it was")
+    check_orders(host.view, given, "the unit of the host is still on sentry after Continue Game")
     check(len(host.view["messages"]) == messages and host.view["messages"][0]["text"] == HOSTILE_MESSAGE, "the messages are there too")
     check((host.view["unread_message_count"], client.view["unread_message_count"]) == unread, f"and those that were read are not new: {unread}")
     finish_turn(host, client)

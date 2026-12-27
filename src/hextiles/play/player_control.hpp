@@ -143,6 +143,12 @@ public:
     // Messages (rule R20), to one player or to all (no_player), at any time. Returns the request of the answer, or no_request.
     auto send_message(int receiver, const std::string& text) -> uint32_t;
     void mark_messages_read(int number); // up to this one; a new session has none read
+    // Called in the first view of a session, before the units take steps: the time for restore_orders()
+    void set_first_view_handler(std::function<void()> handler);
+    void restore_orders    (std::span<const Saved_order> orders, Skip_rule skip_rule);
+    void set_orders_handler(std::function<void()> handler); // called when the orders can have changed, not between the steps of a unit
+    void save_orders       (std::vector<Saved_order>& out_orders) const;
+
     void set_read_handler  (std::function<void(int number)> handler); // called when more messages are read
     [[nodiscard]] auto get_messages            () const -> std::span<const Player_message>; // the oldest first
     [[nodiscard]] auto get_read_message_number () const -> int;
@@ -257,6 +263,8 @@ private:
     uint32_t       m_pending_message    {0}; // 0 is none
     int            m_read_message_number{0};
     std::function<void(int number)> m_read_handler;
+    std::function<void()>           m_first_view_handler;
+    std::function<void()>           m_orders_handler;
 
     uint32_t  m_pending_request{0};          // 0 is none
     unit_id_t m_stepping_unit  {no_unit_id}; // the pending command is a step of its move-to order

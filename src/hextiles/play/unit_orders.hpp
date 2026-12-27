@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,31 @@ public:
     std::string     reason; // why the unit stopped on its way; empty when it arrived
 };
 
+// The orders of one unit, to give them again when the player comes back to the game
+class Saved_order
+{
+public:
+    unit_id_t                      unit{no_unit_id};
+    unit_t                         type{0};
+    Tile_coordinate                location;
+    bool                           is_skipped  {false};
+    bool                           is_on_sentry{false};
+    std::optional<Tile_coordinate> target; // of a move-to order of the player; the next ones are of it too
+    int                            hit_points     {0};
+    int                            terrain_defense{0};
+    std::vector<unit_id_t>         near_enemies;
+
+    auto operator==(const Saved_order& other) const -> bool = default;
+};
+
+// The unit is there, belongs to the player and stands where it was
+[[nodiscard]] auto fits(const Saved_order& order, const Game_state& state, int player) -> bool;
+
+enum class Skip_rule : unsigned int {
+    restore = 0,
+    drop // the turn is another one
+};
+
 // What the player has told its units beyond single commands: the host and the rules know nothing of it
 class Unit_orders
 {
@@ -64,6 +90,10 @@ public:
 
     // Finds the units that can move, attack or fire and do not build; state is of a Known_state
     void update(const Tiles& tiles, const Game_state& state, int player);
+
+    // Clears and fills out_orders, in the order of the unit ids. Those of agents (set_move_toward()) are left out.
+    void save   (const Game_state& state, int player, std::vector<Saved_order>& out_orders) const;
+    void restore(const Game_state& state, int player, std::span<const Saved_order> orders, Skip_rule skip_rule); // those that fit; after update()
 
     void skip          (unit_id_t unit);
     void set_sentry    (unit_id_t unit);

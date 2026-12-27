@@ -111,6 +111,26 @@ void Player_control::mark_messages_read(const int number)
     }
 }
 
+void Player_control::set_first_view_handler(std::function<void()> handler)
+{
+    m_first_view_handler = std::move(handler);
+}
+
+void Player_control::restore_orders(const std::span<const Saved_order> orders, const Skip_rule skip_rule)
+{
+    m_orders.restore(m_known.get_state(), get_view()->player, orders, skip_rule);
+}
+
+void Player_control::set_orders_handler(std::function<void()> handler)
+{
+    m_orders_handler = std::move(handler);
+}
+
+void Player_control::save_orders(std::vector<Saved_order>& out_orders) const
+{
+    m_orders.save(m_known.get_state(), get_view()->player, out_orders);
+}
+
 void Player_control::set_read_handler(std::function<void(int number)> handler)
 {
     m_read_handler = std::move(handler);
@@ -274,6 +294,7 @@ auto Player_control::check(const Game_command& command) -> Command_result
 
 void Player_control::on_view(const Player_view& view)
 {
+    const bool is_first      = !m_has_view;
     const bool is_mine       = view.current_player == view.player;
     const bool was_mine      = m_current_player == view.player;
     const bool turn_started  = is_mine && (!was_mine || (m_turn != view.turn)) && (view.winner == no_player);
@@ -315,6 +336,9 @@ void Player_control::on_view(const Player_view& view)
         }
     }
     m_orders.update(*m_tiles, m_known.get_state(), view.player);
+    if (is_first && m_first_view_handler) {
+        m_first_view_handler();
+    }
 
     const Unit* const unit = view.find_own_unit(m_selected_unit);
     if (unit != nullptr) {
@@ -674,6 +698,9 @@ void Player_control::update_hints()
     m_move_area.edges.clear();
     m_path.clear();
     m_waiting_count = m_orders.get_waiting_count();
+    if (m_orders_handler && !is_busy() && (get_view() != nullptr)) {
+        m_orders_handler();
+    }
     check_aim();
     update_odds();
 
