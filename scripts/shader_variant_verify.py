@@ -67,6 +67,8 @@ BRUSHED_TEXGEN_MODES = ["Uv 0", "Uv 2", "World XY", "World XZ", "World YZ", "Nod
 
 # The values of the sparse enumerated axes (design D2.1); every other enumerated axis has 0 .. value_count - 1.
 SPARSE_AXIS_VALUES = {"SHADOW_FILTER": {0, 2, 4, 6}, "SHADOW_DEPTH_BITS": {0, 16, 24, 32}}
+if sys.platform == "darwin":
+    SPARSE_AXIS_VALUES["SHADOW_DEPTH_BITS"] = {0, 16, 32}  # Apple GPUs have no 24-bit depth format
 
 LOG_SYNC_BUILD        = "new specialized variant (entries now"
 LOG_BACKGROUND_BUILD  = "new specialized variant (key "
