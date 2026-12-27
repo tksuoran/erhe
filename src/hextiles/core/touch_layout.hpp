@@ -59,14 +59,13 @@ public:
     Dp_rectangle info;         // of the unit
     Info_density info_density{Info_density::usual}; // of info and city_info
     Dp_rectangle previous;
-    Dp_rectangle skip;         // half a hexagon higher than the two beside it; on an upright screen below previous
+    Dp_rectangle skip;         // half a hexagon higher than the two beside it; on an upright screen in the lower left corner
     Dp_rectangle next;
     Dp_rectangle honeycomb;    // around the directions and the commands, hexagons whose rectangles overlap
     Dp_rectangle center;       // the hexagon in the middle, for the image of the unit
     std::array<Dp_rectangle, direction_count>     direction_buttons; // by direction_t
     std::array<Dp_rectangle, touch_command_count> commands;          // the ring around them, clockwise from the north; on an upright screen beside them (place_upright_honeycomb())
     Dp_rectangle field;        // of the command Field, which has the place of Fire At in the ring
-    Dp_rectangle spare_command; // on an upright screen, for a command whose place another one has
     Command_display command_display{Command_display::all};
     Dp_rectangle city_info;    // on the City tab, in place of info
     Dp_rectangle city_previous;

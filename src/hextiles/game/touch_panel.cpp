@@ -89,6 +89,19 @@ public:
     return (get_building(command) != Building::none) ? Key_group::engineers : Key_group::orders;
 }
 
+// Of Disband: red as a warning, unlike the group of the orders
+[[nodiscard]] auto get_disband_colors(const Button_look look) -> Button_colors
+{
+    constexpr ImVec4 red     {0.930f, 0.230f, 0.220f, 1.0f};
+    constexpr ImVec4 dark_red{0.270f, 0.050f, 0.055f, 1.0f};
+    constexpr ImVec4 light   {1.000f, 0.930f, 0.920f, 1.0f};
+    switch (look) {
+        case Button_look::disabled: return get_group_colors(Key_group::orders, look);
+        case Button_look::selected: return Button_colors{red, red, light, light};
+        default:                    return Button_colors{dark_red, red, light, light};
+    }
+}
+
 // What an armed order waits for
 [[nodiscard]] auto get_target_text(const Order_mode mode) -> const char*
 {
@@ -764,6 +777,9 @@ void Touch_panel::commands_imgui(const Touch_layout& layout)
 {
     std::array<glm::vec2, touch_command_count> used; // the places, which commands share that are not possible together
     std::size_t                                used_count = 0;
+    const auto is_used = [&used, &used_count](const Dp_rectangle& place) -> bool {
+        return std::find(used.begin(), used.begin() + used_count, place.position) != (used.begin() + used_count);
+    };
     ImGui::BeginDisabled(m_game.get_recap().is_holding());
     for (std::size_t i = 0; i < m_commands.size(); ++i) {
         const Command_state& state    = m_commands[i];
@@ -771,10 +787,13 @@ void Touch_panel::commands_imgui(const Touch_layout& layout)
         if ((state.command == Unit_command::none) || !is_shown) {
             continue;
         }
-        const Dp_rectangle& place   = (state.command == Unit_command::field) ? layout.field : layout.commands[i];
-        const bool          is_used = std::find(used.begin(), used.begin() + used_count, place.position) != (used.begin() + used_count);
-        used[used_count++] = place.position;
-        command_button(is_used ? layout.spare_command : place, state); // only with other rules
+        const Dp_rectangle* place = (state.command == Unit_command::field) ? &layout.field : &layout.commands[i];
+        if (is_used(*place)) { // only with other rules
+            const auto free_place = std::find_if(layout.commands.begin(), layout.commands.end(), [&is_used](const Dp_rectangle& other) -> bool { return !is_used(other); });
+            place = (free_place != layout.commands.end()) ? &*free_place : place;
+        }
+        used[used_count++] = place->position;
+        command_button(*place, state);
     }
     ImGui::EndDisabled();
 }
@@ -791,9 +810,8 @@ void Touch_panel::command_button(const Dp_rectangle& region, const Command_state
     const Command_look    look      = get_look(state.command);
     const Touch_place     place     {region};
     const Hexagon_state   item      = hexagon_item(look.label, place);
-    const Button_colors   colors    = get_group_colors(
-        get_group(state.command), (is_armed || item.is_held) ? Button_look::selected : ((reason != nullptr) ? Button_look::disabled : Button_look::normal)
-    );
+    const Button_look     button_look = (is_armed || item.is_held) ? Button_look::selected : ((reason != nullptr) ? Button_look::disabled : Button_look::normal);
+    const Button_colors   colors    = (state.command == Unit_command::disband) ? get_disband_colors(button_look) : get_group_colors(get_group(state.command), button_look);
     const Tile_look       tile_look = (is_armed || item.is_held) ? Tile_look::filled : ((reason != nullptr) ? Tile_look::blocked : Tile_look::possible);
     draw_tile_hexagon(m_selection_window.get_tile_renderer(), place, state.terrain_tile, tile_look, colors, 1.5f);
 
