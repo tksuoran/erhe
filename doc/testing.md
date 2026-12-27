@@ -345,7 +345,8 @@ fails for a value of a run-time axis of `get_shader_variants` that no generic
 shader drew (an entry counts when its `used_frame` moved during the
 `generic_only` render and it drew through its generic shader; the viewport
 windows are hidden so they stamp nothing; it also lists the candidate axes
-drawn with fewer than two values), for a shadow tint render without generic
+drawn with fewer than two values; a shadow depth bit count that the device has
+no format for is named and not required), for a shadow tint render without generic
 tint casters of the blended, screen-door and alpha-test modes, and for a
 generic shader that failed to build;
 `--only-switch` drains a cold `generic_then_specialized` start and checks the

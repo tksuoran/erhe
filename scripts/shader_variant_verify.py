@@ -74,6 +74,7 @@ LOG_GENERIC_BUILD     = "compiling new generic variant"
 LOG_DRAINED           = "Shader variants: queue drained"
 LOG_STALE             = re.compile(r"sources changed, (\d+) specialized variants stale")
 LOG_RELOAD_OK         = "Shader program reload OK"
+LOG_SHADOW_DEPTH      = re.compile(r"requested depth bits = (\d+) -> format = \w+, ERHE_SHADOW_DEPTH_BITS = (\d+)")
 LOG_SPECIALIZED_ERROR = "specialized variant failed to build"
 LOG_GENERIC_ERROR     = "generic variant failed to build"
 
@@ -563,7 +564,18 @@ def preset_variants():
     return variants
 
 
-def check_axis_coverage(checks, axes):
+def substituted_depth_bits(log):
+    """The shadow depth bit counts the device has no format for: every logged request for one got another."""
+    given = {}
+    for requested, axis_value in LOG_SHADOW_DEPTH.findall(log):
+        given.setdefault(int(requested), set()).add(int(axis_value))
+    return {requested for requested, values in given.items() if requested not in values}
+
+
+def check_axis_coverage(checks, axes, log):
+    unavailable = {"SHADOW_DEPTH_BITS": substituted_depth_bits(log)}
+    if unavailable["SHADOW_DEPTH_BITS"]:
+        print(f"  no shadow depth format on this device, not required: {sorted(unavailable['SHADOW_DEPTH_BITS'])} bits")
     run_time = [axis for axis in axes if axis["class"] != "compile_time"]
     missing = []
     for axis in run_time:
@@ -576,6 +588,7 @@ def check_axis_coverage(checks, axes):
                 wanted.add(">1")
         else:
             wanted = SPARSE_AXIS_VALUES.get(axis["name"], set(range(axis["value_count"]))) - seen
+            wanted -= unavailable.get(axis["name"], set())
         if wanted:
             missing.append(f"{axis['name']}: {sorted(wanted, key=str)}")
     check(f"images: every value of the {len(run_time)} run-time axes is drawn", not missing, "; ".join(missing))
@@ -684,7 +697,7 @@ def group_images(args):
         checks.compare(materials, MATERIALS_CAMERA, "lightmap")
         s.call("lightmap_set_render", {"enabled": False})
 
-        check_axis_coverage(checks, axes)
+        check_axis_coverage(checks, axes, s.log())
         check("images: every generic shader built", LOG_GENERIC_ERROR not in s.log())
         for scene, largest in checks.largest.items():
             print(f"  largest difference in {scene}: {largest}")
