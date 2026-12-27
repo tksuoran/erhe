@@ -141,15 +141,17 @@ void Lan_beacon::poll(const Host_session& session, const int port)
 void Lan_search::start(const std::string& listen_address, const int search_port)
 {
     stop();
+    m_is_active   = true;
     m_is_loopback = listen_address == c_loopback;
     m_search_port = search_port;
     if (search_port != 0) {
-        static_cast<void>(m_socket.open(m_is_loopback ? c_loopback : c_all_ipv4_interfaces, 0)); // without it nothing is found
+        m_has_network = m_socket.open(m_is_loopback ? c_loopback : c_all_ipv4_interfaces, 0); // without it nothing is found
     }
 }
 
 void Lan_search::stop()
 {
+    m_is_active = false;
     m_socket.close();
     m_lobbies.clear();
     m_has_network   = true;
@@ -158,7 +160,7 @@ void Lan_search::stop()
 
 auto Lan_search::is_active() const -> bool
 {
-    return m_socket.is_open();
+    return m_is_active;
 }
 
 void Lan_search::ask()
@@ -201,7 +203,7 @@ auto Lan_search::take(const erhe::net::Datagram& datagram, const std::chrono::st
 
 auto Lan_search::poll(const std::chrono::steady_clock::time_point now) -> bool
 {
-    if (!is_active()) {
+    if (!m_socket.is_open()) {
         return false;
     }
     const bool had_network = m_has_network;

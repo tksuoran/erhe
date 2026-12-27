@@ -31,6 +31,11 @@ Read first: `doc/plans/hextiles_mvp.md` (rulings, rules, design, the steps that 
 - From review 5 of the touch interface: `Draw_texture_parameters::debug_label` of `erhe::imgui` allocates for each image drawn (a `std::string_view`
   would not); the page Host Game with an open lobby and `Game_window::away_imgui()` format strings each frame; with `--draw-on-demand` on a
   desktop the state of the router in Host Game shows only after the next input.
+- From the review of the interface before main (2026-12-27): `Game::save_orders()` writes and syncs the order file on the main thread at each
+  change, and fills a list only to compare it (a flag set by the changes of `Unit_orders` would not); `HextilesActivity.getTopEdge()` reads the
+  window insets on the thread of the game, not on the UI thread.
+- Android: any app can start the game with command-line options, since the launcher activity takes them from the intent extra `args`
+  (`ErheActivity.getArguments()`); decide before a published package whether a release build ignores it.
 - `send_by_touch()` of `scripts/hextiles_verify.py` waits 10 updates for the answer of the host, so "the eleventh message of a turn"
   can fail on a busy machine (once in 5 runs of `--only-touch`); it needs a wait for the reported state.
 - `get_local_addresses()` of `erhe::net` is not compiled on Windows and Android yet.

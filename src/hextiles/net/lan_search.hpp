@@ -82,6 +82,7 @@ private:
     erhe::net::Datagram_socket m_socket;
     erhe::net::Datagram        m_datagram; // scratch
     std::vector<Found_lobby>   m_lobbies;  // in the order in which they were found
+    bool                       m_is_active  {false}; // from start() to stop(), also when the socket did not open
     bool                       m_is_loopback{false};
     bool                       m_has_network{true};
     int                        m_search_port{0};

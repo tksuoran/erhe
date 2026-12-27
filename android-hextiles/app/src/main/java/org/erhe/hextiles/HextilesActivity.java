@@ -101,6 +101,9 @@ public class HextilesActivity extends ErheActivity {
 
     public void setHosting(final boolean hosting) {
         runOnUiThread(() -> {
+            if (isDestroyed()) { // onDestroy() has stopped the service
+                return;
+            }
             isHosting = hosting;
             if (hosting) {
                 startHostService();

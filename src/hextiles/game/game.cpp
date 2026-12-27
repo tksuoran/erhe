@@ -912,11 +912,12 @@ void Game::carry_out(const Join_request& request)
     const auto stored = std::find_if(
         tickets.begin(), tickets.end(),
         [&request](const Rejoin_ticket& ticket) -> bool {
-            return (ticket.address == request.address) && (ticket.port == request.port) && (ticket.player_name == request.player_name);
+            // With another key it is the ticket of another game
+            return (ticket.address == request.address) && (ticket.port == request.port) && (ticket.player_name == request.player_name) && (ticket.key == request.key);
         }
     );
     if ((request.ticket_use == Ticket_use::first) && (stored != tickets.end())) {
-        m_ticket.value().token = stored->token;
+        m_ticket = *stored;
         m_next_join = request;
         m_next_join.value().ticket_use = Ticket_use::none;
         static_cast<void>(client.rejoin(request.address, request.port, stored->token, request.key));
@@ -1046,7 +1047,8 @@ auto Game::make_client_session(std::shared_ptr<const Tiles> tiles) -> Client_ses
         [this](const Session_end end) -> void {
             const Refusal_reason refusal = m_client_session->get_refusal();
             const std::span<const std::string> free_names = m_client_session->get_free_names();
-            const bool has_free_seat = m_ticket.has_value() && (std::find(free_names.begin(), free_names.end(), m_ticket.value().player_name) != free_names.end());
+            const bool was_rejoin    = m_ticket.has_value() && !m_ticket.value().token.empty(); // else the name was tried already
+            const bool has_free_seat = was_rejoin && (std::find(free_names.begin(), free_names.end(), m_ticket.value().player_name) != free_names.end());
             if ((end == Session_end::refused) && (refusal == Refusal_reason::bad_token) && has_free_seat) {
                 log_new_game->info("The game goes on from its recording: joining with the name");
                 m_request = Take_seat_request{.ticket = m_ticket.value()};

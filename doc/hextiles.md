@@ -280,7 +280,7 @@ life every 5 seconds and give up a connection that was silent for 30 (`Alive_tim
 the connection of the player, also when the host still takes the old one for open; every token that gives no place in a
 running game gets the same refusal. The token is a secret and is in no log. The program keeps it with the address, the port,
 the name and the key of an invitation in `state/hextiles/rejoin/` of its working directory (`Rejoin_store`) as soon as the game starts, also with
-`--headless`: one file for each address, port and name, removed when the game is over or the host has ended it. Who joins with the address, the port and the name of such a file is taken for the one who comes back, and joins as new when the host does not know the token (`Game::Ticket_use`). On Linux
+`--headless`: one file for each address, port and name, removed when the game is over or the host has ended it. Who joins with the address, the port, the name and the key of such a file (or without a key when it has none) is taken for the one who comes back, and joins as new when the host does not know the token (`Game::Ticket_use`). On Linux
 and macOS only the user can read the directory. On Windows the program sets no access rights: the directory has those of
 the one it is in, so anyone who can read the working directory can read the tokens.
 
@@ -565,7 +565,7 @@ Every game is saved as it is played. A recording without a winner goes on where 
 
 1. The host chooses Menu > Continue Game and Continue beside the game (Menu > Replays has the button too), or starts the program with `--continue <file>`. This opens a lobby at the port of the last hosted game (`--port <p>` with the option), with the old
    players and the turn. Who has not come back yet is marked. The host has its old seat, or observes when it observed; the bots are there by themselves.
-2. The others choose their game in the list of Join Game, or join with their old name. The tokens are not in the recording, so the host refuses the one of a ticket (`bad_token`) and tells the names that are free; when that of the ticket is among them the program joins with it at once (`Game::Take_seat_request`). Another name is refused with the names that are free. An agent takes its seat in the same way.
+2. The others choose their game in the list of Join Game, or join with their old name. The tokens are not in the recording, so the host refuses the one of a ticket (`bad_token`) and tells the names that are free; when that of the ticket is among them the program joins with it at once (`Game::Take_seat_request`). Another name is refused with the names that are free. An agent takes its seat in the same way. In an open game the free names are told to anyone who asks, and a seat belongs to whoever comes first with its name; a game with Require Invitation tells them only to those who have the key.
 3. Drop stops the wait for a player. The seat starts away, as a lost connection leaves it ("Away players"), and its player can still take it later with Join Game and the old name. Who was out of the game is not waited for.
 4. Start, when nobody is waited for. Without a window (`--headless --continue`) the game starts by itself then, and a file that can not go on ends the program with the reason.
 
