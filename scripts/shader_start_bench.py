@@ -2,18 +2,42 @@
 """Editor start, drain and frame times around shader variant builds
 (doc/plans/shader_variant_fast_start_design.md D21.1, D21.3).
 
-    python3 scripts/shader_start_bench.py --editor <tree>/bin/editor [--runs 5] [--case both|cold|warm]
-        [--scene <file>] [--edit [--edits <list>]] [--path <path>] [--draw-lists on|off] [--validation] [--vk-driver-files <icd.json>]
-        [--vk-layers-disable <filter>]
+    python3 scripts/shader_start_bench.py --editor <tree>/bin/editor [--rounds 5] [--case both|cold|warm]
+        [--until start|drain|rest] [--scene <file>|default ...] [--edit [--edits <list>]] [--path <path>]
+        [--draw-lists on|off] [--set [file:]key=value ...] [--env NAME=VALUE ...] [--phases] [--validation]
+        [--vk-driver-files <icd.json>] [--vk-layers-disable <filter>]
+    python3 scripts/shader_start_bench.py --quick --editor <a> [--editor <b>] [--b-set [file:]key=value ...]
+        [--env-b NAME=VALUE ...] [--scene <file>|default ...]
     python3 scripts/shader_start_bench.py --editor <tree>/bin/editor --key-census [--scene <file>]
 
-The editor runs --headless from logs/shader_start_bench/work/ (its own config/ copy, logs/, spirv_cache/
-and pipeline_cache/; res/ linked), so the caches and settings of the clone stay as they are. It runs on the
-wall clock: wall time is what is measured, so ERHE_DETERMINISTIC_CLOCK is removed from its environment.
+The editor runs --headless from logs/shader_start_bench/work/ (work_a/ and work_b/ for two editors; each its
+own config/ copy from the editor's tree, logs/, spirv_cache/ and pipeline_cache/; the tree's res/ linked), so
+the caches and settings of the clone stay as they are. The editor's tree is the nearest parent of the executable
+with config/editor/ and src/editor/. It runs on the wall clock: wall time is what is measured, so
+ERHE_DETERMINISTIC_CLOCK is removed from its environment.
 
 Cases. cold: no spirv_cache/ or pipeline_cache/, and the driver's own disk cache off through both
-__GL_SHADER_DISK_CACHE=0 (NVIDIA) and MESA_SHADER_CACHE_DISABLE=true (Mesa). warm: one priming run waits
-for the drain, then each measured run starts with the caches the run before it left, driver cache on.
+__GL_SHADER_DISK_CACHE=0 (NVIDIA) and MESA_SHADER_CACHE_DISABLE=true (Mesa). warm: one priming run per editor
+waits until every background work owner is idle (the statistics jobs store into spirv_cache/ too) and its
+caches are kept in <work>/primed/; each measured run starts with hard links of them, driver cache on, so every
+warm run starts from the same complete caches whatever the run before it wrote or left unfinished.
+
+--until says what a measured run waits for before the editor exits through request_exit: start (the start
+time below, the builds logged by then and the frame times up to the start), drain (also the drain and the frame
+times up to it; DRAIN_IGNORED_OWNERS are not waited for) or rest (default: also every owner idle and the
+--rest-frames window). --scene may be given more than once (default the default scene; "default" names it).
+
+Two editors (--editor twice, or --editor-b; or one editor with --env-b or --b-set, which make editor B the
+same executable with that environment or those settings): each round runs both, A first in even rounds and
+B first in odd ones, and a comparison table prints, per scene, case and time, both medians (min-max) and B - A.
+--until-separated [THRESHOLD_S] stops after 3 rounds once each compared time is decided (min-max ranges apart,
+or medians closer than THRESHOLD_S), else after a later round that decides it or after --max-rounds.
+--set / --b-set write [file:]dotted.key=value into the side's config/ copy (file relative to config/, default
+editor/editor_settings.json; value JSON, else a string), after --path and the other options; --env / --env-b
+add to the side's environment. --phases prints, for the first run of each case and editor, the startup phase
+lines of its log up to the start (init, shader program builds, prewarm, first frames, pipeline batches, scene
+load stages) with their time; every JSON holds them under "phases". --quick is --until start, --case cold
+unless given, --rounds 3, --until-separated with two editors, and --phases.
 
 Per run: the start time (end of tick 12; with --scene, of the 12th tick from the first of the loaded,
 idle scene), the drain time (first get_async_status reply that reads idle with no background work outside
@@ -32,14 +56,14 @@ drain first; its window also counts the variant builds and the pipeline batches 
 table prints one line per edit with its longest tick against the R18 budget (10 ms over the rest median tick).
 --path sets shader_variant_path (specialized_only, generic_then_specialized, generic_only) in the run's
 editor_settings.json copy, and --draw-lists sets use_draw_lists there (on: the draw-list renderer, off: the bucket
-path); the copy's
-_version is raised to the editor's, which reads a field only from a file of the field's version or later.
+path); the copy's _version, and that of its threading section, is raised to the editor's, which reads a field only
+from a file of the field's version or later (--set raises no other _version). --edit needs --until rest.
 --build-count, --switch-limit and --background-threads set threading.shader_variant_build_count,
 shader_variant_switch_limit and background_thread_count there.
 --validation sets vulkan_validation_layers in the run's config/ copy (the layer must be installed and found by
 the loader); its messages land in the editor log, and its cost is in every time measured.
-Writes one JSON and the editor log per run to logs/shader_start_bench/ and prints one table line per case
-(median and min-max over the runs).
+Writes one JSON and the editor log per run to logs/shader_start_bench/ and prints one table line per case and
+editor (median and min-max over the runs, with the wall time of a run) and the wall time of the invocation.
 
 --key-census makes one cold run with erhe.scene_renderer.startup at trace level and prints, from the
 "Shader_variant_cache miss key" blocks, how many distinct keys remain with the varying axes and each
@@ -70,7 +94,7 @@ from erhe_mcp import McpClient  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR   = os.path.join(REPO_ROOT, "logs", "shader_start_bench")
-WORK_DIR  = os.path.join(OUT_DIR, "work")
+WORK_DIR  = os.path.join(OUT_DIR, "work")  # of the side that runs; use_side() sets it
 LOG_FILE  = os.path.join("logs", "log.txt")
 CACHES    = ("spirv_cache", "pipeline_cache")
 
@@ -106,6 +130,40 @@ UNGROUPED_CANDIDATES = ["FLAT_DRAW_COLOR"]
 VARYING_PREFIX = "USE_VERTEX_VARYING_"
 
 
+class Side:
+    """One editor of the run: its executable, the tree its config/ and res/ come from, the environment it gets on
+    top of the measurement environment, and its own working directory (so each keeps its own caches)."""
+
+    def __init__(self, label, editor, environment, settings, work_dir):
+        self.label = label
+        self.settings = settings  # (config file, dotted key, value) of --set / --b-set
+        self.editor = os.path.abspath(editor if os.path.isabs(editor) else os.path.join(REPO_ROOT, editor))
+        self.root = tree_root(self.editor)
+        self.environment = environment
+        self.work_dir = work_dir
+
+
+def tree_root(editor):
+    """The clone or worktree the editor was built from: the nearest parent with config/editor/ and src/editor/."""
+    directory = os.path.dirname(editor)
+    while True:
+        if os.path.isdir(os.path.join(directory, "config", "editor")) and os.path.isdir(os.path.join(directory, "src", "editor")):
+            return directory
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            return REPO_ROOT
+        directory = parent
+
+
+SIDE = None  # the Side that runs; use_side() sets it
+
+
+def use_side(side):
+    global SIDE, WORK_DIR
+    SIDE = side
+    WORK_DIR = side.work_dir
+
+
 def read_text(path):
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as handle:
@@ -121,17 +179,36 @@ def prepare_work_directory(args, *, clear_caches):
     os.makedirs(os.path.join(WORK_DIR, "logs"), exist_ok=True)
     config = os.path.join(WORK_DIR, "config")
     shutil.rmtree(config, ignore_errors=True)
-    shutil.copytree(os.path.join(REPO_ROOT, "config"), config)
+    shutil.copytree(os.path.join(SIDE.root, "config"), config)
     if clear_caches:
         for name in CACHES:
             shutil.rmtree(os.path.join(WORK_DIR, name), ignore_errors=True)
     prepare_resources(copy_shaders=args.edit)
 
 
+def snapshot_caches():
+    """Keeps the primed caches in <work>/primed/; restore_caches() gives each warm run that same state."""
+    primed = os.path.join(WORK_DIR, "primed")
+    shutil.rmtree(primed, ignore_errors=True)
+    for name in CACHES:
+        if os.path.isdir(os.path.join(WORK_DIR, name)):
+            shutil.copytree(os.path.join(WORK_DIR, name), os.path.join(primed, name))
+
+
+def restore_caches():
+    """Hard links of the primed files: the editor replaces a cache file by renaming a new one over it
+    (erhe::file::write_file_via_temp), so a run never changes the snapshot's files."""
+    for name in CACHES:
+        shutil.rmtree(os.path.join(WORK_DIR, name), ignore_errors=True)
+        primed = os.path.join(WORK_DIR, "primed", name)
+        if os.path.isdir(primed):
+            shutil.copytree(primed, os.path.join(WORK_DIR, name), copy_function=os.link)
+
+
 def prepare_resources(*, copy_shaders):
-    """res/ is a link to the clone's; --edit writes a shader, so then res/ holds its own copy of shaders/."""
+    """res/ is a link to the tree's; --edit writes a shader, so then res/ holds its own copy of shaders/."""
     res = os.path.join(WORK_DIR, "res")
-    source = os.path.join(REPO_ROOT, "res")
+    source = os.path.join(SIDE.root, "res")
     if editor_build.is_link(res):
         os.remove(res)
     elif os.path.isdir(res):
@@ -164,7 +241,7 @@ def edit_json(relative_path, edit):
 
 def editor_settings_version():
     """The struct version of Editor_settings_config: the editor reads a field only from a file of its version or later."""
-    path = os.path.join(REPO_ROOT, "src", "editor", "config", "definitions", "editor_settings_config.py")
+    path = os.path.join(SIDE.root, "src", "editor", "config", "definitions", "editor_settings_config.py")
     match = re.search(r"version=(\d+)", read_text(path))
     if match is None:
         raise RuntimeError(f"no version in {path}")
@@ -172,7 +249,7 @@ def editor_settings_version():
 
 
 def threading_config_version():
-    path = os.path.join(REPO_ROOT, "src", "editor", "config", "definitions", "threading_config.py")
+    path = os.path.join(SIDE.root, "src", "editor", "config", "definitions", "threading_config.py")
     match = re.search(r"version=(\d+)", read_text(path))
     if match is None:
         raise RuntimeError(f"no version in {path}")
@@ -198,6 +275,13 @@ def configure(args, *, trace_keys):
         edit_json(os.path.join("config", "editor", "erhe_graphics.json"), lambda d: d.update(shader_monitor_enabled=True))
     if args.validation:
         edit_json(os.path.join("config", "editor", "erhe_graphics.json"), lambda d: d["vulkan"].update(vulkan_validation_layers=True))
+    for file, key, value in SIDE.settings:
+        def set_value(d, key=key, value=value):
+            *parents, leaf = key.split(".")
+            for name in parents:
+                d = d.setdefault(name, {})
+            d[leaf] = value
+        edit_json(os.path.join("config", file), set_value)
     if trace_keys:
         edit_json(os.path.join("config", "editor", "logging.json"), lambda d: d["loggers"].update({TRACE_LOGGER: "trace"}))
     if args.scene:
@@ -222,6 +306,7 @@ def make_environment(args, case):
         env["VK_DRIVER_FILES"] = args.vk_driver_files
     if args.vk_layers_disable:
         env["VK_LOADER_LAYERS_DISABLE"] = args.vk_layers_disable
+    env.update(SIDE.environment)
     return env
 
 
@@ -233,8 +318,10 @@ class Editor_run:
     def __init__(self, args, env):
         extra = ["--commands", "config/editor/commands_bench_scene.json"] if args.scene else []
         self.timeout = args.timeout
+        self.launched = time.monotonic()
+        self.wall_s = None
         self.process, port = editor_build.launch_editor(
-            args.editor, extra, working_directory=WORK_DIR, environment=env, timeout_s=args.timeout,
+            SIDE.editor, extra, working_directory=WORK_DIR, environment=env, timeout_s=args.timeout,
             mode_arguments=["--headless"], user_directory=WORK_DIR)
         self.client = McpClient(port)
         self.ticks = {}  # tick -> dict of the get_frame_ticks columns
@@ -336,6 +423,13 @@ class Editor_run:
         return result
 
     def stop(self):
+        self.wall_s = None
+        try:
+            self.stop_process()
+        finally:
+            self.wall_s = time.monotonic() - self.launched
+
+    def stop_process(self):
         if self.process.poll() is not None:
             self.exit = self.exit or f"exited {self.process.returncode}"
             return
@@ -528,6 +622,46 @@ EDIT_FUNCTIONS = {
 
 # --- Measuring ----------------------------------------------------------------------------------------
 
+# Log lines that mark a startup phase or report its duration; log_phases() lists them with their time.
+PHASE_LINES = re.compile(
+    r"Kit shape files: \d+|Init: run_startup_script$|Init: Prewarming shader variants"
+    r"|\] prewarm |Init: editor ready|Main loop: completed frame (?:1|2|12)$|programs: \d+ builds done|Library shader variants:"
+    r"|render pipeline\(s\) of a (?:frame|draw) created|queued async load|async parse_gltf|\] Open '.*editor asset"
+    r"|build_imported_buffer_meshes|async load '.*' resident|finalize_imported_meshes|Scene loaded:"
+    r"|Startup builds:|Session builds:")
+LOG_LINE = re.compile(r"^\[(\d\d):(\d\d):(\d\d\.\d+)\] \[\w\] \[([^\]]+)\] (.*)$")
+
+
+def log_phases(log):
+    """[ms after the first log line, logger, message] of each PHASE_LINES line."""
+    phases = []
+    first_s = None
+    for line in log.splitlines():
+        match = LOG_LINE.match(line)
+        if match is None:
+            continue
+        hours, minutes, seconds, logger, message = match.groups()
+        time_s = (int(hours) * 3600) + (int(minutes) * 60) + float(seconds)
+        if first_s is None:
+            first_s = time_s
+        if PHASE_LINES.search(f"] {message}"):
+            phases.append([round((time_s - first_s) * 1000.0, 1), logger, message])
+    return phases
+
+
+def print_phases(result):
+    """The phase lines of one run up to its start (and the builds line), with the time since the line before."""
+    print(f"\nphases: {result['scene']} {result['case']} {result['side'] or ''} (start {result['start_s']:.3f} s; "
+          "ms after the first log line, ms since the line before)".replace("  ", " "))
+    previous_ms = 0.0
+    for time_ms, logger, message in result["phases"]:
+        builds = message.startswith(("Startup builds:", "Session builds:"))
+        if (time_ms > (result["start_s"] * 1000.0) + 100.0) and not builds:
+            continue
+        print(f"  {time_ms:8.1f} {time_ms - previous_ms:+8.1f}  [{logger}] {message[:170]}")
+        previous_ms = time_ms
+
+
 def parse_startup_builds(log, label="Startup builds"):
     match = re.search(
         label + r": SPIR-V compiles (\d+) \(([\d.]+) ms\), SPIR-V cache hits (\d+) \(([\d.]+) ms\), "
@@ -571,42 +705,70 @@ def start_time(editor, args, drain_tick):
     return editor.ticks[first_idle + 11]["end_s"], first_idle + 11
 
 
+def start_time_without_drain(editor, args):
+    """start_time() of --until start: with --scene, the first idle tick after a tick of the load in flight."""
+    if not args.scene:
+        return start_time(editor, args, 12)
+    deadline = time.monotonic() + editor.timeout
+    loading_seen = False
+    tick = 1
+    while True:
+        while tick <= editor.latest_tick:
+            if tick in editor.ticks:
+                if editor.ticks[tick]["scene_idle"] == 0:
+                    loading_seen = True
+                elif loading_seen:
+                    editor.collect_until(tick + 11)
+                    return editor.ticks[tick + 11]["end_s"], tick + 11
+            tick += 1
+        if time.monotonic() > deadline:
+            raise RuntimeError("the scene did not load")
+        editor.collect()
+
+
 def measure_run(args, case):
-    """One measured editor run."""
+    """One measured editor run, up to --until."""
     env = make_environment(args, case)
     prepare_work_directory(args, clear_caches=(case == "cold"))
+    if case == "warm":
+        restore_caches()
     configure(args, trace_keys=False)
     editor = Editor_run(args, env)
+    result = {
+        "case":          case,
+        "scene":         scene_name(args),
+        "side":          SIDE.label,
+        "until":         args.until,
+        "path":          next((value for file, key, value in SIDE.settings if key == "shader_variant_path"), args.path),
+        "build_count":   args.build_count,
+        "switch_limit":  args.switch_limit,
+        "background_threads": args.background_threads,
+        "draw_lists":    args.draw_lists,
+    }
     try:
-        drain_tick, drain_s = editor.wait_drained()
-        start_s, start_tick = start_time(editor, args, drain_tick)
-        editor.wait_all_drained()
-        rest_first = editor.latest_tick + 1
-        samples = {}
-        for _ in range(args.rest_frames):
-            for timer in editor.call("get_gpu_timers")["timers"]:
-                samples.setdefault(timer["label"], []).append(timer["ms"])
-        editor.collect()
-        result = {
-            "case":          case,
-            "scene":         scene_name(args),
-            "path":          args.path,
-            "build_count":   args.build_count,
-            "switch_limit":  args.switch_limit,
-            "background_threads": args.background_threads,
-            "draw_lists":    args.draw_lists,
-            "start_s":       start_s,
-            "start_tick":    start_tick,
-            "drain_s":       drain_s,
-            "drain_tick":    drain_tick,
-            "owner_drain_s": dict(editor.owner_drain_s),
-            "owner_busy_s":  dict(editor.owner_busy_s),
-            "startup":       editor.frame_times(1, drain_tick),
-            # R18: the frames between the start and the drain.
-            "after_start":   editor.frame_times(start_tick + 1, drain_tick) if drain_tick > start_tick else None,
-            "rest":          editor.frame_times(rest_first, editor.latest_tick),
-            "gpu_median_ms": {label: statistics.median(values) for label, values in samples.items()},
-        }
+        if args.until == "start":
+            start_s, start_tick = start_time_without_drain(editor, args)
+            result.update(start_s=start_s, start_tick=start_tick, startup=editor.frame_times(1, start_tick))
+        else:
+            drain_tick, drain_s = editor.wait_drained()
+            start_s, start_tick = start_time(editor, args, drain_tick)
+            result.update(
+                start_s=start_s, start_tick=start_tick, drain_s=drain_s, drain_tick=drain_tick,
+                startup=editor.frame_times(1, drain_tick),
+                # R18: the frames between the start and the drain.
+                after_start=editor.frame_times(start_tick + 1, drain_tick) if drain_tick > start_tick else None)
+        if args.until == "rest":
+            editor.wait_all_drained()
+            rest_first = editor.latest_tick + 1
+            samples = {}
+            for _ in range(args.rest_frames):
+                for timer in editor.call("get_gpu_timers")["timers"]:
+                    samples.setdefault(timer["label"], []).append(timer["ms"])
+            editor.collect()
+            result.update(
+                rest=editor.frame_times(rest_first, editor.latest_tick),
+                gpu_median_ms={label: statistics.median(values) for label, values in samples.items()})
+        result.update(owner_drain_s=dict(editor.owner_drain_s), owner_busy_s=dict(editor.owner_busy_s))
         if args.edit:
             result["edits"] = []
             for edit in args.edit_list:
@@ -614,19 +776,25 @@ def measure_run(args, case):
     finally:
         editor.stop()
     log = read_text(os.path.join(WORK_DIR, LOG_FILE))
-    # With --scene the scene loads after frame 12: its builds are in the line the editor logs at exit.
+    # With --scene the scene loads after frame 12: its builds are in the line the editor logs at exit
+    # (with --until start or drain, those up to the exit).
     result["builds"] = parse_startup_builds(log, "Session builds" if args.scene else "Startup builds")
     result["builds_at_frame_12"] = parse_startup_builds(log)
     result["machine"] = f"{cpu_name()} / {log_value(log, 'Device name')}"
     result["driver"] = f"{log_value(log, 'Driver name')} {log_value(log, 'Driver info')}"
     result["driver_cache_switches"] = {name: env[name] for name in DRIVER_CACHE_SWITCHES if name in env}
-    result["editor"] = os.path.relpath(editor_path(args), REPO_ROOT)
+    result["editor"] = os.path.relpath(SIDE.editor, REPO_ROOT)
+    result["environment"] = dict(SIDE.environment)
+    result["settings"] = [f"{file}:{key}={json.dumps(value)}" for file, key, value in SIDE.settings]
+    result["phases"] = log_phases(log)
     result["exit"] = editor.exit
+    result["wall_s"] = editor.wall_s
     return result, log
 
 
 def prime_warm(args):
-    """A run that waits for the drain and exits, leaving its caches."""
+    """A run that waits for every owner to drain and exits, leaving complete caches; snapshot_caches() keeps them.
+    Returns the run's wall time."""
     env = make_environment(args, "warm")
     prepare_work_directory(args, clear_caches=True)
     configure(args, trace_keys=False)
@@ -637,23 +805,23 @@ def prime_warm(args):
     finally:
         editor.stop()
     if editor.exit != "exited 0":
-        raise RuntimeError(f"the priming run of the warm case: {editor.exit}")
-
-
-def editor_path(args):
-    return args.editor if os.path.isabs(args.editor) else os.path.join(REPO_ROOT, args.editor)
+        raise RuntimeError(f"the priming run of the warm case ({SIDE.label}): {editor.exit}")
+    snapshot_caches()
+    return editor.wall_s
 
 
 def write_result(result, log, index):
     os.makedirs(OUT_DIR, exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    stem = os.path.join(OUT_DIR, f"{stamp}_{result['scene']}_{result['case']}_{index}")
+    side = f"_{result['side']}" if result["side"] else ""
+    stem = os.path.join(OUT_DIR, f"{stamp}_{result['scene']}_{result['case']}{side}_{index}")
     with open(stem + ".json", "w", encoding="utf-8") as handle:
         json.dump(result, handle, indent=2)
         handle.write("\n")
     with open(stem + ".log", "w", encoding="utf-8") as handle:
         handle.write(log)
-    print(f"written: {os.path.relpath(stem, REPO_ROOT)}.json", flush=True)
+    print(f"written: {os.path.relpath(stem, REPO_ROOT)}.json (start {result['start_s']:.3f} s, "
+          f"run {result['wall_s']:.1f} s)", flush=True)
 
 
 def spread(results, get):
@@ -666,6 +834,8 @@ def table_line(results):
     switches = " ".join(f"{k}={v}" for k, v in first["driver_cache_switches"].items()) or "driver cache on"
 
     def times(window):
+        if first.get(window) is None:
+            return "- | -"
         return (f"{spread(results, lambda r: r[window]['main_ms']['median'])} / "
                 f"{spread(results, lambda r: r[window]['main_ms']['max'])} | "
                 f"{spread(results, lambda r: r[window]['render_ms']['median'])} / "
@@ -679,23 +849,67 @@ def table_line(results):
                 f"({statistics.median(r['builds'][ms] for r in results):.0f} ms)")
 
     cells = [
-        first["machine"], first["driver"], switches, first["case"], first["scene"], first["path"], str(len(results)),
-        spread(results, lambda r: r["start_s"]), spread(results, lambda r: r["drain_s"]),
+        first["machine"], first["driver"], switches, first["case"], first["scene"], first["path"],
+        first["side"] or "-", first["until"], str(len(results)),
+        spread(results, lambda r: r["start_s"]),
+        spread(results, lambda r: r["drain_s"]) if "drain_s" in first else "-",
         times("startup"), times("rest"),
-        f"{gpu(lambda label: label == 'Viewport window'):.3f} / {gpu(lambda label: label.startswith('Shadow ')):.3f}",
+        (f"{gpu(lambda label: label == 'Viewport window'):.3f} / {gpu(lambda label: label.startswith('Shadow ')):.3f}"
+         if "gpu_median_ms" in first else "-"),
         builds("spirv_compiles", "spirv_compile_ms"), builds("spirv_cache_hits", "spirv_cache_hit_ms"),
         builds("shader_objects", "shader_object_ms"), builds("render_pipelines", "render_pipeline_ms"),
         builds("compute_pipelines", "compute_pipeline_ms"),
         f"{statistics.median(r['builds']['prewarm_all_ms'] for r in results):.0f}",
+        spread(results, lambda r: r["wall_s"]),
     ]
     return "| " + " | ".join(cells) + " |"
 
 
 def table_header():
-    cells = ["machine", "driver", "driver cache", "case", "scene", "path", "runs", "start s", "drain s",
+    cells = ["machine", "driver", "driver cache", "case", "scene", "path", "editor", "until", "runs", "start s", "drain s",
              "to drain: main ms med / max", "to drain: render ms med / max",
              "rest: main ms med / max", "rest: render ms med / max", "GPU ms viewport / shadows",
-             "SPIR-V compiles", "SPIR-V cache hits", "shader objects", "render pipelines", "compute pipelines", "prewarm_all ms"]
+             "SPIR-V compiles", "SPIR-V cache hits", "shader objects", "render pipelines", "compute pipelines", "prewarm_all ms",
+             "run wall s"]
+    return "| " + " | ".join(cells) + " |\n|" + "---|" * len(cells)
+
+
+def compared_metrics(args):
+    return ["start_s"] + ([] if args.until == "start" else ["drain_s"])
+
+
+def separated(values_a, values_b, threshold_s):
+    """Decided: the min-max ranges do not overlap, or the medians differ by less than threshold_s."""
+    apart = (max(values_a) < min(values_b)) or (max(values_b) < min(values_a))
+    return apart or (abs(statistics.median(values_b) - statistics.median(values_a)) < threshold_s)
+
+
+def comparison_lines(results_a, results_b, args):
+    """One line per measured time of a case: both editors' median (min-max) and the difference B - A."""
+    lines = []
+    first = results_a[0]
+    for metric in compared_metrics(args):
+        values_a = [r[metric] for r in results_a]
+        values_b = [r[metric] for r in results_b]
+        difference = statistics.median(values_b) - statistics.median(values_a)
+        if (max(values_a) < min(values_b)) or (max(values_b) < min(values_a)):
+            verdict = "ranges apart"
+        elif abs(difference) < (args.until_separated or 0.0):
+            verdict = "under threshold"
+        else:
+            verdict = "overlap"
+        lines.append("| " + " | ".join([
+            first["scene"], first["case"],
+            first["path"] if first["path"] == results_b[0]["path"] else f"{first['path']} / {results_b[0]['path']}",
+            metric, str(len(values_a)),
+            spread(results_a, lambda r, m=metric: r[m]), spread(results_b, lambda r, m=metric: r[m]),
+            f"{difference:+.3f}", f"{100.0 * difference / statistics.median(values_a):+.1f} %", verdict]) + " |")
+    return lines
+
+
+def comparison_header(args):
+    cells = ["scene", "case", "path", "time", "rounds", f"{args.label_a} (A) s", f"{args.label_b} (B) s", "B - A s", "B - A",
+             f"decided (threshold {args.until_separated or 0.0:g} s)"]
     return "| " + " | ".join(cells) + " |\n|" + "---|" * len(cells)
 
 
@@ -788,6 +1002,7 @@ def print_census(keys, args):
 
 
 def run_census(args):
+    use_side(args.sides[0])
     env = make_environment(args, "cold")
     prepare_work_directory(args, clear_caches=True)
     configure(args, trace_keys=True)
@@ -810,12 +1025,95 @@ def run_census(args):
     print_census(keys, args)
 
 
+MIN_SEPARATED_ROUNDS = 3
+DEFAULT_SEPARATION_S = 0.05
+
+
+def parse_environment(parser, values):
+    environment = {}
+    for value in values:
+        name, equals, setting = value.partition("=")
+        if not equals or not name:
+            parser.error(f"--env / --env-b takes NAME=VALUE, not {value!r}")
+        environment[name] = setting
+    return environment
+
+
+def parse_settings(parser, values):
+    """[file:]dotted.key=value: file is relative to config/ (default editor/editor_settings.json), value JSON or a string."""
+    settings = []
+    for value in values:
+        target, equals, text = value.partition("=")
+        if not equals or not target:
+            parser.error(f"--set / --b-set takes [file:]key=value, not {value!r}")
+        file, colon, key = target.rpartition(":")
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            parsed = text
+        settings.append((file if colon else os.path.join("editor", "editor_settings.json"), key, parsed))
+    return settings
+
+
+def make_sides(parser, args):
+    editors = list(args.editor)
+    if args.editor_b is not None:
+        editors.append(args.editor_b)
+    if len(editors) > 2:
+        parser.error("at most two editors (--editor twice, or --editor and --editor-b)")
+    if (len(editors) == 1) and (args.env_b or args.b_set):
+        editors.append(editors[0])  # A/B of one editor in two environments or settings
+    env_a = parse_environment(parser, args.env)
+    set_a = parse_settings(parser, args.set)
+    if len(editors) == 1:
+        return [Side("", editors[0], env_a, set_a, WORK_DIR)]
+    env_b = parse_environment(parser, args.env_b)
+    set_b = parse_settings(parser, args.b_set)
+    return [Side(args.label_a, editors[0], env_a, set_a, os.path.join(OUT_DIR, "work_a")),
+            Side(args.label_b, editors[1], env_b, set_b, os.path.join(OUT_DIR, "work_b"))]
+
+
+def rounds_done(args, sides, results, rounds):
+    if len(sides) == 1 or args.until_separated is None:
+        return rounds >= args.rounds
+    if rounds < MIN_SEPARATED_ROUNDS:
+        return False
+    a, b = (results[side.label] for side in sides)
+    decided = all(separated([r[m] for r in a], [r[m] for r in b], args.until_separated) for m in compared_metrics(args))
+    return decided or (rounds >= args.max_rounds)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--editor", required=True, help="editor executable (relative to the repo root or absolute)")
-    parser.add_argument("--runs", type=int, default=5, help="measured runs per case")
-    parser.add_argument("--case", choices=("both", "cold", "warm"), default="both")
-    parser.add_argument("--scene", default=None, help="scene file a startup script opens (default: the default scene)")
+    parser.add_argument("--editor", required=True, action="append",
+                        help="editor executable (relative to the repo root or absolute); twice for an A/B comparison")
+    parser.add_argument("--editor-b", default=None, help="the second editor of an A/B comparison")
+    parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="environment of editor A")
+    parser.add_argument("--env-b", action="append", default=[], metavar="NAME=VALUE",
+                        help="environment of editor B (alone: B is editor A with this environment)")
+    parser.add_argument("--set", action="append", default=[], metavar="[FILE:]KEY=VALUE",
+                        help="a setting of editor A's config/ copy: FILE relative to config/ (default editor/editor_settings.json), "
+                             "KEY dotted, VALUE JSON or a string")
+    parser.add_argument("--b-set", action="append", default=[], metavar="[FILE:]KEY=VALUE",
+                        help="a setting of editor B (alone: B is editor A with these settings)")
+    parser.add_argument("--quick", action="store_true",
+                        help=f"--until start, --case cold unless given, --rounds {MIN_SEPARATED_ROUNDS}, --until-separated "
+                             "with two editors, --phases")
+    parser.add_argument("--phases", action="store_true",
+                        help="print the startup phases of the first run of each case and editor from its log")
+    parser.add_argument("--label-a", default="A", help="name of editor A in the tables and file names")
+    parser.add_argument("--label-b", default="B", help="name of editor B in the tables and file names")
+    parser.add_argument("--rounds", "--runs", dest="rounds", type=int, default=None,
+                        help="measured runs per case and editor (A/B: rounds, each one run of each editor; default 5)")
+    parser.add_argument("--until", choices=("start", "drain", "rest"), default=None,
+                        help="what a measured run waits for before the editor exits (default: rest)")
+    parser.add_argument("--until-separated", type=float, nargs="?", const=DEFAULT_SEPARATION_S, default=None, metavar="THRESHOLD_S",
+                        help=f"A/B: stop after {MIN_SEPARATED_ROUNDS} rounds or later once every time compared is decided "
+                             f"(ranges apart, or medians closer than THRESHOLD_S; default {DEFAULT_SEPARATION_S:g})")
+    parser.add_argument("--max-rounds", type=int, default=7, help="the last round of --until-separated")
+    parser.add_argument("--case", choices=("both", "cold", "warm"), default=None, help="default: both (--quick: cold)")
+    parser.add_argument("--scene", action="append", default=None,
+                        help="scene file a startup script opens, or 'default' for the default scene (repeatable; default: the default scene)")
     parser.add_argument("--edit", action="store_true", help="also measure the frames after the edits of --edits")
     parser.add_argument("--edits", default=DEFAULT_EDITS,
                         help=f"comma separated edits of --edit, made in the order {','.join(EDITS)} (default: {DEFAULT_EDITS})")
@@ -836,8 +1134,26 @@ def main():
     parser.add_argument("--vk-layers-disable", default=None, help="VK_LOADER_LAYERS_DISABLE of the editor")
     parser.add_argument("--timeout", type=float, default=900.0, help="seconds to wait for startup and for the drain")
     args = parser.parse_args()
-    if args.scene and not os.path.isfile(args.scene):
-        parser.error(f"no scene file {args.scene}")
+    args.scenes = [None if scene == "default" else scene for scene in (args.scene or ["default"])]
+    for scene in args.scenes:
+        if scene and not os.path.isfile(scene):
+            parser.error(f"no scene file {scene}")
+    args.scene = args.scenes[0]
+    args.sides = make_sides(parser, args)
+    if args.quick:
+        args.until = args.until or "start"
+        args.case = args.case or "cold"
+        args.rounds = args.rounds or MIN_SEPARATED_ROUNDS
+        args.phases = True
+        if (len(args.sides) == 2) and (args.until_separated is None):
+            args.until_separated = DEFAULT_SEPARATION_S
+    args.until = args.until or "rest"
+    args.case = args.case or "both"
+    args.rounds = args.rounds or 5
+    if args.edit and args.until != "rest":
+        parser.error("--edit needs --until rest")
+    if (args.until_separated is not None) and len(args.sides) != 2:
+        parser.error("--until-separated compares two editors")
     chosen = [edit.strip() for edit in args.edits.split(",") if edit.strip()]
     if unknown := [edit for edit in chosen if edit not in EDITS]:
         parser.error(f"unknown edits {unknown}; known: {','.join(EDITS)}")
@@ -848,18 +1164,36 @@ def main():
         run_census(args)
         return 0
 
+    invocation_started = time.monotonic()
+    sides = args.sides
     lines = []
     edit_lines = []
-    for case in (("cold", "warm") if args.case == "both" else (args.case,)):
-        if case == "warm":
-            prime_warm(args)
-        results = []
-        for index in range(args.runs):
-            result, log = measure_run(args, case)
-            write_result(result, log, index)
-            results.append(result)
-        lines.append(table_line(results))
-        edit_lines += edit_table_lines(results)
+    comparisons = []
+    for scene in args.scenes:
+        args.scene = scene
+        for case in (("cold", "warm") if args.case == "both" else (args.case,)):
+            if case == "warm":
+                for side in sides:
+                    use_side(side)
+                    print(f"primed: {scene_name(args)} {side.label or 'warm'} in {prime_warm(args):.1f} s", flush=True)
+            results = {side.label: [] for side in sides}
+            rounds = 0
+            while not rounds_done(args, sides, results, rounds):
+                for side in (sides if (rounds % 2) == 0 else list(reversed(sides))):
+                    use_side(side)
+                    result, log = measure_run(args, case)
+                    write_result(result, log, rounds)
+                    if result["exit"] != "exited 0":
+                        raise RuntimeError(f"measured run {side.label} {case}: {result['exit']}")
+                    results[side.label].append(result)
+                    if args.phases and (rounds == 0):
+                        print_phases(result)
+                rounds += 1
+            for side in sides:
+                lines.append(table_line(results[side.label]))
+                edit_lines += edit_table_lines(results[side.label])
+            if len(sides) == 2:
+                comparisons += comparison_lines(results[sides[0].label], results[sides[1].label], args)
     print()
     print(table_header())
     print("\n".join(lines), flush=True)
@@ -867,6 +1201,16 @@ def main():
         print()
         print(edit_table_header())
         print("\n".join(edit_lines), flush=True)
+    if comparisons:
+        print()
+        for side in sides:
+            environment = " ".join(f"{k}={v}" for k, v in side.environment.items())
+            settings = " ".join(f"{file}:{key}={json.dumps(value)}" for file, key, value in side.settings)
+            print(f"{side.label}: {os.path.relpath(side.editor, REPO_ROOT)} {environment} {settings}".rstrip())
+        print()
+        print(comparison_header(args))
+        print("\n".join(comparisons), flush=True)
+    print(f"\ninvocation: {time.monotonic() - invocation_started:.0f} s", flush=True)
     return 0
 
 

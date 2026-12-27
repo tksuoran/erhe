@@ -302,7 +302,7 @@ a headless editor's start time (frame 12), the time until it is idle with no
 background work, its `Startup builds:` counts (with `--scene`, the
 `Session builds:` counts, which hold the scene's builds), `main_ms` / `render_ms` and GPU
 timers, in `cold` cases (no `spirv_cache/` or `pipeline_cache/`, driver disk
-cache off) and `warm` cases (the caches a drained run left), `--runs` times each
+cache off) and `warm` cases (the caches a drained run left), `--rounds` times each
 (5 by default), and prints one table line per case; `--scene <file>` opens that
 scene from a startup script, `--edit` adds the frames after the edits
 `--edits` names (default a material edit, a graphics preset change and a shader
@@ -311,10 +311,23 @@ automatic clustered light shading threshold crossed and back), one table line
 per edit with its builds and its longest tick against the R18 budget, and `--key-census` prints how
 many distinct shader keys remain with each candidate run-time axis and each
 conversion group removed
-(`doc/plans/shader_variant_fast_start_design.md` D21). The editor runs from a
-scratch directory under `logs/shader_start_bench/`, which also receives one
-JSON and one editor log per run. A timing run is made with a Release editor and
-nothing else running on the machine.
+(`doc/plans/shader_variant_fast_start_design.md` D21). `--until start|drain|rest`
+says what a run waits for before the editor exits (default `rest`, the whole
+list above; `start` ends a run at the start time, a few seconds instead of up
+to 17). Two editors (`--editor` twice), or one editor with `--b-set
+[file:]key=value` settings or `--env-b NAME=VALUE` for its second side, run
+alternately, A first in even rounds and B first in odd ones, and a comparison
+table prints both medians and B - A; `--until-separated` stops after 3 rounds
+once the two are decided and runs up to `--max-rounds` otherwise. `--phases`
+prints the startup phase lines of a run's log with their times, and `--quick`
+is `--until start`, cold only, 3 rounds, `--until-separated` and `--phases`:
+a two-editor comparison of the default scene and Bistro (`--scene` given
+twice, `default` naming the default scene) takes about 40 s. Warm runs start
+from the caches of one priming run per editor that waited for all background
+work. The editor runs from a scratch directory under `logs/shader_start_bench/`
+(`work/`, or `work_a/` and `work_b/`), which also receives one JSON and one
+editor log per run. A timing run is made with a Release editor and nothing else
+running on the machine.
 
 `scripts/shader_variant_verify.py` checks the shader variant paths
 (`doc/plans/shader_variant_fast_start_design.md` D22.2), one headless editor per
