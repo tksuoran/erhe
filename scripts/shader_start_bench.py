@@ -54,7 +54,7 @@ light and removes it, cluster crosses the automatic clustered light shading thre
 shader appends a line to standard.frag (--edit turns the shader monitor on for the run). Each edit waits for the
 drain first; its window also counts the variant builds and the pipeline batches the log records, and a second
 table prints one line per edit with its longest tick against the R18 budget (10 ms over the rest median tick).
---path sets shader_variant_path (specialized_only, generic_then_specialized, generic_only) in the run's
+--path sets shader_variant_path (specialized_only, generic_then_specialized: the default and the editor's, generic_only) in the run's
 editor_settings.json copy, and --draw-lists sets use_draw_lists there (on: the draw-list renderer, off: the bucket
 path); the copy's _version, and that of its threading section, is raised to the editor's, which reads a field only
 from a file of the field's version or later (--set raises no other _version). --edit needs --until rest.
@@ -1125,7 +1125,7 @@ def main():
     parser.add_argument("--key-census", action="store_true", help="print the shader key census of one cold run")
     parser.add_argument("--rest-frames", type=int, default=300, help="frames at rest after the drain")
     parser.add_argument("--edit-frames", type=int, default=60, help="frames measured after each edit")
-    parser.add_argument("--path", choices=PATHS, default="specialized_only", help="the editor's shader_variant_path")
+    parser.add_argument("--path", choices=PATHS, default="generic_then_specialized", help="the editor's shader_variant_path (default: the editor default)")
     parser.add_argument("--draw-lists", choices=("on", "off"), default=None,
                         help="use_draw_lists: render through the draw lists or the bucket path (default: as config/ has it)")
     parser.add_argument("--build-count", type=int, default=None,

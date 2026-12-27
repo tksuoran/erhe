@@ -468,6 +468,10 @@ void Viewport_scene_view::request_render_pipelines(erhe::scene_renderer::Render_
     context.render_pass = m_render_target.get_render_pass();
     ERHE_VERIFY(context.render_pass != nullptr);
     m_context.app_rendering->request_composer_pipelines(context, Composer_pass_set{.content = true, .overlay = !m_post_processing_enabled}, batch);
+    // render_overlay_pass() seeds the overlay render pass with the post-processed image.
+    if (m_post_processing_enabled && m_overlay_render_pass && (m_context.post_processing != nullptr)) {
+        m_context.post_processing->request_overlay_copy_pipeline(*m_overlay_render_pass, batch);
+    }
     if (m_context.library_prewarm != nullptr) {
         m_context.library_prewarm->on_scene_view_pipelines_requested();
     }

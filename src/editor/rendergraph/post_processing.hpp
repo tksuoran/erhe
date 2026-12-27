@@ -15,6 +15,7 @@
 #include "erhe_graphics/shader_stages.hpp"
 #include "erhe_graphics/state/vertex_input_state.hpp"
 #include "erhe_rendergraph/rendergraph_node.hpp"
+#include "erhe_scene_renderer/render_pipeline_batch.hpp"
 #include "erhe_utility/debug_label.hpp"
 
 #include <mutex>
@@ -109,7 +110,9 @@ enum class Post_processing_output : unsigned int {
     image  = 1  // an SDR image: a scene image capture, a Rendertarget_imgui_host
 };
 
-class Post_processing_node : public erhe::rendergraph::Rendergraph_node
+class Post_processing_node
+    : public erhe::rendergraph::Rendergraph_node
+    , public erhe::scene_renderer::IRender_pipeline_requester
 {
 public:
     Post_processing_node(
@@ -126,7 +129,11 @@ public:
 
     // Implements Rendergraph_node
     auto get_type_name() const -> std::string_view override { return "Post_processing_node"; }
+    void pre_execute_rendergraph_node(erhe::graphics::Command_buffer& command_buffer) override;
     void execute_rendergraph_node(erhe::graphics::Command_buffer& command_buffer) override;
+
+    // Implements IRender_pipeline_requester
+    void request_render_pipelines(erhe::scene_renderer::Render_pipeline_batch& batch) override;
 
     // Override so that we return post processing output
     auto get_producer_output_texture(int key, int depth = 0) const -> std::shared_ptr<erhe::graphics::Texture> override;
@@ -241,6 +248,13 @@ public:
     [[nodiscard]] auto get_nodes() -> const std::vector<std::shared_ptr<Post_processing_node>>&;
     void post_process(Post_processing_node& node, erhe::graphics::Command_buffer& command_buffer);
 
+    // Render phase: adds the frame's requester of a node sized for its input (the frame's pipeline batch).
+    void add_pipeline_requester(Post_processing_node& node);
+    // Render phase: adds the pipelines post_process() binds for the node's pyramid.
+    void request_pipelines(const Post_processing_node& node, erhe::scene_renderer::Render_pipeline_batch& batch);
+    // Render phase: adds the pipeline composite_input() binds in render_pass.
+    void request_overlay_copy_pipeline(const erhe::graphics::Render_pass& render_pass, erhe::scene_renderer::Render_pipeline_batch& batch);
+
     // Fullscreen 1:1 copy of input_texture into the currently-bound render pass.
     // Used by the post-processing overlay pass to seed its (multisampled) color
     // buffer with the post-processed image before tool / rendertarget overlay
@@ -271,6 +285,18 @@ private:
         const std::string&      fs_path,
         unsigned int            flags
     ) -> erhe::graphics::Shader_stages_create_info;
+
+    [[nodiscard]] auto get_downsample_pipeline(
+        const Post_processing_node&                        node,
+        std::size_t                                        source_level,
+        erhe::graphics::Render_pipeline_variant_arguments& arguments
+    ) -> erhe::graphics::Base_render_pipeline&;
+    [[nodiscard]] auto get_upsample_pipeline(
+        const Post_processing_node&                        node,
+        std::size_t                                        source_level,
+        erhe::graphics::Render_pipeline_variant_arguments& arguments
+    ) -> erhe::graphics::Base_render_pipeline&;
+    [[nodiscard]] auto get_overlay_copy_arguments(const erhe::graphics::Render_pass& render_pass) const -> erhe::graphics::Render_pipeline_variant_arguments;
 
     struct Shader_stages {
         erhe::graphics::Reloadable_shader_stages downsample_with_lowpass_input;

@@ -512,6 +512,20 @@ auto Post_processing_node::get_producer_output_texture(const int key, int) const
     return {};
 }
 
+void Post_processing_node::pre_execute_rendergraph_node(erhe::graphics::Command_buffer& command_buffer)
+{
+    static_cast<void>(command_buffer);
+    // The producer sized the input in its pre-execute hook; the pyramid's render passes follow before the frame's pipeline batch.
+    if (update_size()) {
+        m_post_processing.add_pipeline_requester(*this);
+    }
+}
+
+void Post_processing_node::request_render_pipelines(erhe::scene_renderer::Render_pipeline_batch& batch)
+{
+    m_post_processing.request_pipelines(*this, batch);
+}
+
 void Post_processing_node::execute_rendergraph_node(erhe::graphics::Command_buffer& command_buffer)
 {
     ERHE_PROFILE_FUNCTION();
@@ -850,8 +864,6 @@ void Post_processing::post_process(Post_processing_node& node, erhe::graphics::C
 
     m_texture_heap->reset_heap(command_buffer);
 
-    const erhe::scene_renderer::Vertex_input_entry& empty_vertex_input = m_context.mesh_memory->get_empty_vertex_input();
-
     // Downsample passes. Each pass reads pyramid level source_level and
     // writes pyramid level source_level+1 into its own dedicated texture:
     // - source_level == 0: reads input_texture, writes downsample_textures[0].
@@ -879,21 +891,9 @@ void Post_processing::post_process(Post_processing_node& node, erhe::graphics::C
             binding_point
         );
         {
-            const bool is_first_downsample_pass = (source_level == 0);
-            const bool use_lowpass = !is_first_downsample_pass && (source_level < static_cast<std::size_t>(std::max(0, node.get_render_parameters().lowpass_count)));
-            erhe::graphics::Base_render_pipeline& pipeline =
-                is_first_downsample_pass ? m_pipelines.downsample_with_lowpass_input :
-                use_lowpass              ? m_pipelines.downsample_with_lowpass :
-                                           m_pipelines.downsample;
-            erhe::graphics::Render_pipeline* p = pipeline.get_pipeline_for(
-                render_pass->get_descriptor(),
-                nullptr,
-                is_first_downsample_pass ? &m_shader_stages.downsample_with_lowpass_input.shader_stages :
-                use_lowpass              ? &m_shader_stages.downsample_with_lowpass.shader_stages :
-                                           &m_shader_stages.downsample.shader_stages,
-                empty_vertex_input.vertex_input.get(),
-                &empty_vertex_input.vertex_format
-            );
+            erhe::graphics::Render_pipeline_variant_arguments arguments{};
+            erhe::graphics::Base_render_pipeline& pipeline = get_downsample_pipeline(node, source_level, arguments);
+            erhe::graphics::Render_pipeline* p = pipeline.get_pipeline_for(arguments);
             if (p != nullptr) {
                 encoder.set_render_pipeline(*p);
             }
@@ -941,19 +941,9 @@ void Post_processing::post_process(Post_processing_node& node, erhe::graphics::C
         const bool is_first_upsample_pass = (source_level == node.upsample_source_levels.front());
         const bool is_last_upsample_pass  = (source_level == node.upsample_source_levels.back());
         {
-            erhe::graphics::Base_render_pipeline& pipeline =
-                is_first_upsample_pass ? m_pipelines.upsample_first :
-                is_last_upsample_pass  ? m_pipelines.upsample_last  :
-                                         m_pipelines.upsample;
-            erhe::graphics::Render_pipeline* p = pipeline.get_pipeline_for(
-                render_pass->get_descriptor(),
-                nullptr,
-                is_first_upsample_pass ? &m_shader_stages.upsample_first.shader_stages :
-                is_last_upsample_pass  ? &m_shader_stages.upsample_last.shader_stages  :
-                                         &m_shader_stages.upsample.shader_stages,
-                empty_vertex_input.vertex_input.get(),
-                &empty_vertex_input.vertex_format
-            );
+            erhe::graphics::Render_pipeline_variant_arguments arguments{};
+            erhe::graphics::Base_render_pipeline& pipeline = get_upsample_pipeline(node, source_level, arguments);
+            erhe::graphics::Render_pipeline* p = pipeline.get_pipeline_for(arguments);
             if (p != nullptr) {
                 encoder.set_render_pipeline(*p);
             }
@@ -1006,20 +996,103 @@ void Post_processing::post_process(Post_processing_node& node, erhe::graphics::C
     m_texture_heap->unbind(command_buffer);
 }
 
+auto Post_processing::get_downsample_pipeline(
+    const Post_processing_node&                        node,
+    const std::size_t                                  source_level,
+    erhe::graphics::Render_pipeline_variant_arguments& arguments
+) -> erhe::graphics::Base_render_pipeline&
+{
+    const erhe::scene_renderer::Vertex_input_entry& empty_vertex_input = m_context.mesh_memory->get_empty_vertex_input();
+    const bool is_first_downsample_pass = (source_level == 0);
+    const bool use_lowpass = !is_first_downsample_pass && (source_level < static_cast<std::size_t>(std::max(0, node.get_render_parameters().lowpass_count)));
+    arguments = erhe::graphics::Render_pipeline_variant_arguments{
+        .render_pass_desc = &node.downsample_render_passes.at(source_level)->get_descriptor(),
+        .shader_stages    =
+            is_first_downsample_pass ? &m_shader_stages.downsample_with_lowpass_input.shader_stages :
+            use_lowpass              ? &m_shader_stages.downsample_with_lowpass.shader_stages :
+                                       &m_shader_stages.downsample.shader_stages,
+        .vertex_input     = empty_vertex_input.vertex_input.get(),
+        .vertex_format    = &empty_vertex_input.vertex_format
+    };
+    return
+        is_first_downsample_pass ? m_pipelines.downsample_with_lowpass_input :
+        use_lowpass              ? m_pipelines.downsample_with_lowpass :
+                                   m_pipelines.downsample;
+}
+
+auto Post_processing::get_upsample_pipeline(
+    const Post_processing_node&                        node,
+    const std::size_t                                  source_level,
+    erhe::graphics::Render_pipeline_variant_arguments& arguments
+) -> erhe::graphics::Base_render_pipeline&
+{
+    const erhe::scene_renderer::Vertex_input_entry& empty_vertex_input = m_context.mesh_memory->get_empty_vertex_input();
+    const bool is_first_upsample_pass = (source_level == node.upsample_source_levels.front());
+    const bool is_last_upsample_pass  = (source_level == node.upsample_source_levels.back());
+    arguments = erhe::graphics::Render_pipeline_variant_arguments{
+        .render_pass_desc = &node.upsample_render_passes.at(source_level - 1)->get_descriptor(),
+        .shader_stages    =
+            is_first_upsample_pass ? &m_shader_stages.upsample_first.shader_stages :
+            is_last_upsample_pass  ? &m_shader_stages.upsample_last.shader_stages  :
+                                     &m_shader_stages.upsample.shader_stages,
+        .vertex_input     = empty_vertex_input.vertex_input.get(),
+        .vertex_format    = &empty_vertex_input.vertex_format
+    };
+    return
+        is_first_upsample_pass ? m_pipelines.upsample_first :
+        is_last_upsample_pass  ? m_pipelines.upsample_last  :
+                                 m_pipelines.upsample;
+}
+
+auto Post_processing::get_overlay_copy_arguments(const erhe::graphics::Render_pass& render_pass) const -> erhe::graphics::Render_pipeline_variant_arguments
+{
+    const erhe::scene_renderer::Vertex_input_entry& empty_vertex_input = m_context.mesh_memory->get_empty_vertex_input();
+    return erhe::graphics::Render_pipeline_variant_arguments{
+        .render_pass_desc = &render_pass.get_descriptor(),
+        .shader_stages    = &m_overlay_copy_shader.shader_stages,
+        .vertex_input     = empty_vertex_input.vertex_input.get(),
+        .vertex_format    = &empty_vertex_input.vertex_format
+    };
+}
+
+void Post_processing::add_pipeline_requester(Post_processing_node& node)
+{
+    erhe::utility::Thread_roles::assert_render_thread();
+    if (m_context.frame_pipeline_batch != nullptr) {
+        m_context.frame_pipeline_batch->add_requester(node);
+    }
+}
+
+void Post_processing::request_pipelines(const Post_processing_node& node, erhe::scene_renderer::Render_pipeline_batch& batch)
+{
+    ERHE_PROFILE_FUNCTION();
+    erhe::utility::Thread_roles::assert_render_thread();
+    // The gates execute_rendergraph_node() draws under.
+    if (!node.is_sized_for_input() || node.downsample_textures.empty() || node.upsample_textures.empty()) {
+        return;
+    }
+    erhe::graphics::Render_pipeline_variant_arguments arguments{};
+    for (const std::size_t source_level : node.downsample_source_levels) {
+        erhe::graphics::Base_render_pipeline& pipeline = get_downsample_pipeline(node, source_level, arguments);
+        batch.add(pipeline, arguments);
+    }
+    for (const std::size_t source_level : node.upsample_source_levels) {
+        erhe::graphics::Base_render_pipeline& pipeline = get_upsample_pipeline(node, source_level, arguments);
+        batch.add(pipeline, arguments);
+    }
+}
+
+void Post_processing::request_overlay_copy_pipeline(const erhe::graphics::Render_pass& render_pass, erhe::scene_renderer::Render_pipeline_batch& batch)
+{
+    batch.add(m_overlay_copy_pipeline, get_overlay_copy_arguments(render_pass));
+}
+
 void Post_processing::composite_input(
     erhe::graphics::Render_command_encoder& encoder,
     const erhe::graphics::Render_pass&      render_pass,
     const erhe::graphics::Texture&          input_texture)
 {
-    const erhe::scene_renderer::Vertex_input_entry& empty_vertex_input = m_context.mesh_memory->get_empty_vertex_input();
-
-    erhe::graphics::Render_pipeline* pipeline = m_overlay_copy_pipeline.get_pipeline_for(
-        render_pass.get_descriptor(),
-        nullptr,
-        &m_overlay_copy_shader.shader_stages,
-        empty_vertex_input.vertex_input.get(),
-        &empty_vertex_input.vertex_format
-    );
+    erhe::graphics::Render_pipeline* pipeline = m_overlay_copy_pipeline.get_pipeline_for(get_overlay_copy_arguments(render_pass));
     if (pipeline == nullptr) {
         return;
     }

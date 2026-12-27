@@ -1648,7 +1648,8 @@ one parallel batch creates every missing one:
 
 1. In its pre-execute hook a rendergraph node that draws adds itself to the
    frame's `Render_pipeline_batch` as an `IRender_pipeline_requester` (the
-   editor: `Viewport_scene_view` and `Shadow_render_node`; the batch is
+   editor: `Viewport_scene_view`, `Shadow_render_node` and
+   `Post_processing_node`; the batch is
    `App_context::frame_pipeline_batch`).
 2. The rendergraph's pre-execute callback runs the frame's culling
    classification, then `Render_pipeline_batch::create_frame_pipelines()`:

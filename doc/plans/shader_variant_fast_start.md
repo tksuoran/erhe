@@ -1552,3 +1552,36 @@ batch from 121 ms to 452 ms (start 2.10 s). Start, s, `--quick` cold, median
 - Edits, generic path, default scene, 3 warm rounds, longest tick median:
   material 2.2, texture 2.0, light add / remove 2.0 / 3.0, cluster up / down
   2.4 / 2.5 ms.
+
+### Format survey (implementation step 21)
+
+Render pipelines of a cold session (generic path, Release NVIDIA), from a
+temporary log in `vkCreateGraphicsPipelines()`; ms is one creation:
+
+| pipeline | color / depth, samples | count default / Bistro | ms each | created |
+|---|---|---|---|---|
+| Polygon Fill (standard) | rgba16f / d32s8, 4 | 2 / 5 + 1 | 115 - 220 (Bistro later one 330) | frame batch, its critical path |
+| Grid, Sky, Occlusion test | rgba16f / d32s8, 4 | 1 each | 56, 30, 13 - 20 | frame batch |
+| Shadow Renderer / Shadow Tint (standard) | r11g11b10 + r32f (2 or 3 attachments) / d24s8, 1 | 1 - 5 / 7 | 13 - 39 | init prewarm, frame batch |
+| Shadow front-face / depth clamp twins, ImGui rgba twin | as their first | 3 + 1 | 0.01 | same shader modules |
+| Post-processing (6) | rgba16f / -, 1 | 6 | 7 - 14 | serial in the draw (before) |
+| Overlay copy | rgba16f / d32s8, 4 | 1 | 7 - 10 | serial in the draw (before) |
+| ImGui, Text | bgra8 srgb / -, 1 | 1 each | 13 - 18 | serial, frame 1 and init |
+
+- No pipeline pair differs only by render pass format, sample count or
+  dynamic-able state and costs a compile: such twins share their shader
+  modules and NVIDIA creates the second in 0.01 ms. Unifying formats or
+  making cull / depth / stencil state dynamic removes nothing here; every
+  costly pipeline has its own shader modules, and the batch is bounded by
+  the standard shader's Polygon Fill compile.
+- The serial post-processing pipelines and the overlay copy (default scene
+  about 70 ms after frame 2's batch) now join the frame batch: the
+  post-processing node sizes its pyramid in its pre-execute hook and
+  requests them. Default frame 2: 12 pipelines together in 117 ms, where
+  5 in 121 ms plus 70 ms serial were. On Bistro the post-processing set is
+  created on frame 2 before the scene loads, so only the overlay copy
+  (about 8 ms) left the critical path.
+- Start, s, `--quick` cold, generic path, A = HEAD, B = this step:
+  default 1.69 (1.68 - 1.70) / 1.63 (1.61 - 1.64), -0.059 (ranges apart);
+  Bistro 3.34 (3.34 - 3.38) / 3.35 (3.29 - 3.46), under the 0.05 s
+  threshold.

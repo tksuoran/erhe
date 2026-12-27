@@ -257,6 +257,16 @@ All passes use a fullscreen triangle (3 vertices, no vertex buffers):
 - Color blend: disabled
 - Topology: triangle
 
+The pipelines are created in the frame's pipeline batch
+(`doc/erhe/draw_list_renderer.md` "One pipeline batch per frame"): the
+node's pre-execute hook sizes the pyramid (`update_size()`, after the
+viewport sized its render targets in its own hook) and adds the node as a
+requester; `Post_processing::request_pipelines()` adds the pass pipelines
+through `get_downsample_pipeline()` and `get_upsample_pipeline()`, the
+functions `post_process()` binds with. `Viewport_scene_view` requests the
+overlay copy pipeline of its overlay render pass
+(`request_overlay_copy_pipeline()`).
+
 ## Output peak
 
 The last upsample pass tonemaps with `PBRNeutralToneMapping(color, output_peak)`

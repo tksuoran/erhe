@@ -91,13 +91,6 @@ every frame even when no requester would walk.
 
 ### Part D: pipeline bringup techniques, Metal 4
 
-21. **Vulkan bringup techniques (measures M4).** (d) The format survey
-    (D23.5) first; then (a) extended dynamic state (D23.2) only if the
-    survey shows pipelines differing by dynamic state alone; (b)
-    graphics pipeline libraries are step 20e. Each adopted or reverted by
-    D21.6. Verify per part: `erhe_graphics_gpu_tests` cases of the
-    changed pipeline state, `shader_variant_verify.py --only-images
-    --only-switch`, the bench table. Model: opus.
 22. **Metal 4 baseline and defaults (macOS session; measures R22, M1,
     M2, M3 on Metal 4).** First measures whether pipeline creation
     dominates there too; then steps 1 - 3's measurements and the
