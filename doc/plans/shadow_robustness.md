@@ -28,6 +28,20 @@ agree bit for bit (`shadows.md` "The distance technique"). Pass: every case
 passes, as on Vulkan and OpenGL, and the device's depth convention is recorded
 in `shadows.md` "Verified backends".
 
+Known: tessellated spheres show acne at triangle edges on both Metal backends
+(M4 Pro, macOS 27.3; the materials scene of `scripts/shader_variant_verify.py`,
+dark single pixels on the lit side). The receiver plane of
+`get_receiver_geometric_normal()` is wrong there. Compared bit for bit between
+two shaders that draw the same mesh, `v_view_relative_position` is equal at
+every pixel, its `dfdx` / `dfdy` are not, and a difference taken by hand with
+`subgroupQuadSwapHorizontal()` / `Vertical()` equals `dfdx`: the neighbor
+pixel of the quad holds another value. This fits a quad shared by two triangles
+of the mesh, chosen per shader; that explanation is not confirmed. Ruled out:
+fast math (`MathModeSafe`), contraction (`precise` on the lookup), the missing
+fine derivative of MSL (the quad swap above) and a read of `gl_PrimitiveID`.
+The normal offset bias takes no such plane and shows almost none of it. A fix
+gives the lookup a plane that does not come from screen-space derivatives.
+
 ## 2. Forward pass cost: profiling and optimization
 
 The hardened path costs a median of +12 % forward pass GPU time against the
