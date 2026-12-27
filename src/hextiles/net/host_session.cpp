@@ -207,6 +207,11 @@ auto Host_session::get_connection_count() const -> std::size_t
     return m_server.get_client_count();
 }
 
+auto Host_session::has_waiting_update(const int player) const -> bool
+{
+    return !is_away(player) && m_seats[player].update_pending;
+}
+
 auto Host_session::get_seat_state(const int player) const -> Seat_state
 {
     const Seat& seat = m_seats[player];

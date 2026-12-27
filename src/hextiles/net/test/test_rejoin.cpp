@@ -55,9 +55,7 @@ protected:
     // Player 2 is out and reads nothing, player 1 and the host play on until no update fits into its queue
     void fill_the_queue_of_raw()
     {
-        // The queue holds 4 MiB and the system some more
-        constexpr std::size_t lobby_bytes = 3584 * 1024;
-        constexpr std::size_t all_bytes   = 8704 * 1024;
+        constexpr std::size_t lobby_bytes = 3584 * 1024; // the queue holds 4 MiB, and one that is full ends the connection in the lobby
 
         const Map       map = make_map(8, 8, Terrain_default);
         Game_parameters parameters;
@@ -83,32 +81,44 @@ protected:
         }
         ASSERT_EQ(host.start_game(), Host_result::ok);
         raw->send(encode(Command_message{.request = 1, .command = Resign_command{}})); // the others play on, and it gets the updates
-        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{300}; // Debug of MSVC takes 20 s, and 70 s beside the other suites
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
         while (!host.get_view()->players[2].eliminated || (clients[0]->get_session_state() != Session_state::playing)) {
             ASSERT_LT(std::chrono::steady_clock::now(), deadline);
             host.poll(0);
             clients[0]->poll(0);
         }
 
-        const std::size_t update_size  = encode(View_update{}).size(); // the smallest there is
-        std::size_t       sent_count   = 0;
-        std::size_t       answer_count = 0;
-        const auto        count_end    = [this, &answer_count](uint32_t, const Command_result result) -> void {
+        ASSERT_NO_FATAL_FAILURE(play_until_the_queue_is_full());
+    }
+
+    // How much the system takes before the queue grows differs: the queue is full when the update of raw has waited while turns ended
+    void play_until_the_queue_is_full()
+    {
+        constexpr std::size_t waiting_end_count = 64;
+
+        const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds{300}; // Debug of MSVC takes 6 s, and several times that beside the other suites
+        std::size_t full_end_count = end_count; // when the update began to wait
+        std::size_t sent_count     = 0;
+        std::size_t answer_count   = 0;
+        const auto  is_full        = [this, &full_end_count]() -> bool { return (end_count - full_end_count) >= waiting_end_count; };
+        const auto  count_end      = [this, &answer_count](uint32_t, const Command_result result) -> void {
             ++answer_count;
             end_count += (result == Command_result::ok) ? 1 : 0;
         };
         host       .set_result_handler(count_end);
         clients[0]->set_result_handler(count_end);
-        while (((sent_bytes + (end_count * update_size)) < all_bytes) || (answer_count < sent_count)) {
+        while (!is_full() || (answer_count < sent_count)) {
             ASSERT_LT(std::chrono::steady_clock::now(), deadline);
             for (Session* const session : {static_cast<Session*>(&host), static_cast<Session*>(clients[0].get())}) {
-                const Player_view& view    = *session->get_view();
-                const bool         goes_on = (sent_bytes + (end_count * update_size)) < all_bytes;
+                const Player_view& view = *session->get_view();
                 // One at a time: only the first of a turn can succeed
-                if (goes_on && (view.current_player == view.player) && (session->send_command(End_round_command{}) != no_request)) {
+                if (!is_full() && (view.current_player == view.player) && (session->send_command(End_round_command{}) != no_request)) {
                     ++sent_count;
                 }
                 session->poll(0);
+            }
+            if (!host.has_waiting_update(2)) {
+                full_end_count = end_count;
             }
         }
         host       .set_result_handler({});
@@ -579,10 +589,27 @@ TEST_F(Rejoin, only_so_many_results_wait)
 {
     ASSERT_NO_FATAL_FAILURE(fill_the_queue_of_raw());
     const std::size_t connection_count = host.get_connection_count();
-    for (uint32_t i = 0; i <= static_cast<uint32_t>(max_pending_commands); ++i) {
-        send_raw_command(100 + i);
+    const auto        is_dropped       = [this, connection_count]() -> bool { return host.get_connection_count() < connection_count; };
+    bool              has_note         = false;
+    uint32_t          first_request    = 100;
+    host.set_recording_handler([&has_note]() -> void { has_note = true; });
+    for (;;) {
+        ASSERT_TRUE(host.has_waiting_update(2));
+        has_note = false;
+        for (uint32_t i = 0; i <= static_cast<uint32_t>(max_pending_commands); ++i) {
+            send_raw_command(first_request + i);
+        }
+        raw->send(encode(Note_message{.text = "sent"})); // the host reads it after the commands
+        ASSERT_TRUE(poll_host_until([&has_note, &is_dropped]() -> bool { return has_note || is_dropped(); }));
+        if (is_dropped()) {
+            break;
+        }
+        // The results may go only when the system took more from the queue meanwhile
+        ASSERT_FALSE(host.has_waiting_update(2)) << "more results wait than may";
+        first_request += static_cast<uint32_t>(max_pending_commands) + 1;
+        ASSERT_NO_FATAL_FAILURE(play_until_the_queue_is_full());
     }
-    ASSERT_TRUE(poll_host_until([this, connection_count]() -> bool { return host.get_connection_count() < connection_count; })) << "more results wait than may";
+    host.set_recording_handler({});
     ASSERT_TRUE(
         poll_until(
             [this]() -> bool {
@@ -591,9 +618,9 @@ TEST_F(Rejoin, only_so_many_results_wait)
             }
         )
     );
-    // The result of the resignation arrives only when the system took it before the queue was dropped
+    // Older results arrive when the system took them before the queue was dropped
     for (const Raw_result& result : raw_results) {
-        EXPECT_EQ(result.request, 1u) << "a waiting result was sent";
+        EXPECT_LT(result.request, first_request) << "a waiting result was sent";
     }
 }
 

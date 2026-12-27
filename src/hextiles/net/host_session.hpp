@@ -127,6 +127,8 @@ public:
 
     [[nodiscard]] auto get_connection_count() const -> std::size_t; // joined or not, without those that the host has ended
 
+    [[nodiscard]] auto has_waiting_update(int player) const -> bool; // its last changes did not fit into the queue of its connection
+
     // Why the recording of the game is not written to a file, or empty; the game goes on
     [[nodiscard]] auto get_recording_error() const -> const std::string&;
     [[nodiscard]] auto get_recording_path () const -> const std::filesystem::path&; // of the game that runs or ran last; empty when none
