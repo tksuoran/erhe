@@ -6922,6 +6922,42 @@ TEST_F(Mcp_test, get_imgui_items_lists_the_entries_of_a_commands_submenu)
     EXPECT_TRUE(camera_entries().empty()) << "the menu stayed open";
 }
 
+// A window that loses the pointer, as a minimized one does, also loses ImGui's position: the next click brings it back.
+TEST_F(Mcp_test, imgui_click_at_the_place_of_the_last_one_works_after_the_pointer_left)
+{
+    Mcp_client& client = Mcp_env::get().client();
+    const auto click_commands = [&]() -> void {
+        Mcp_client::Tool_result click = client.call_tool("imgui_click", json{{"window", "##MainMenuBar"}, {"label", "Commands"}});
+        ASSERT_FALSE(click.is_error) << click.text;
+        advance_frames(client, 3);
+    };
+    const auto is_menu_open = [&]() -> bool {
+        Mcp_client::Tool_result items = client.call_tool("get_imgui_items", json{{"window", "Commands"}, {"label_contains", "Create"}});
+        EXPECT_FALSE(items.is_error) << items.text;
+        return !items.is_error && !items.payload["items"].empty();
+    };
+    for (const json& loss : {
+        json{{"type", "cursor_enter"}, {"entered", 0}},
+        json{{"type", "window_focus"}, {"focused", false}}
+    }) {
+        ASSERT_NO_FATAL_FAILURE(click_commands());
+        ASSERT_TRUE(is_menu_open());
+        ASSERT_NO_FATAL_FAILURE(click_commands());
+        ASSERT_FALSE(is_menu_open());
+
+        Mcp_client::Tool_result lost = client.call_tool("inject_input_events", json{{"events", json::array({loss})}});
+        ASSERT_FALSE(lost.is_error) << lost.text;
+        advance_frames(client, 3);
+        const json state = client.call_tool("get_input_state", json::object()).payload;
+        EXPECT_FALSE(state["pointer"].value("known", true)) << loss.dump() << state.dump();
+
+        ASSERT_NO_FATAL_FAILURE(click_commands());
+        EXPECT_TRUE(is_menu_open()) << "the click after " << loss.dump() << " did nothing";
+        ASSERT_NO_FATAL_FAILURE(click_commands());
+        ASSERT_FALSE(is_menu_open());
+    }
+}
+
 // A clone has no doc/manual.html.
 TEST_F(Mcp_test, get_server_info_reports_no_manual_in_the_clone)
 {

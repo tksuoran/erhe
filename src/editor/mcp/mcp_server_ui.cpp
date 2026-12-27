@@ -496,9 +496,14 @@ public:
                 m_modifier_mask = event.u.key_event.modifier_mask;
                 break;
             }
-            case erhe::window::Input_event_type::cursor_enter_event:
+            case erhe::window::Input_event_type::cursor_enter_event: {
+                m_entered       = (event.u.cursor_enter_event.entered != 0);
+                m_pointer_known = m_pointer_known && m_entered; // ImGui forgets the position of a pointer that leaves
+                break;
+            }
             case erhe::window::Input_event_type::window_focus_event: {
-                m_entered = true;
+                m_entered       = true;
+                m_pointer_known = m_pointer_known && event.u.window_focus_event.focused; // the same
                 break;
             }
             default: break;
@@ -559,6 +564,24 @@ auto Mcp_server::would_chain_as_double_click(const erhe::window::Input_event& pr
     return ((dx * dx) + (dy * dy)) < (io.MouseDoubleClickMaxDist * io.MouseDoubleClickMaxDist);
 }
 
+// What the window itself reports (leave, focus loss, the user's mouse) also changes what ImGui has.
+void Mcp_server::follow_imgui_pointer()
+{
+    const ImGuiContext* const imgui_context = desktop_imgui_context();
+    if (imgui_context == nullptr) {
+        return;
+    }
+    ImVec2 position = imgui_context->IO.MousePos;
+    for (const ImGuiInputEvent& event : imgui_context->InputEventsQueue) {
+        if (event.Type == ImGuiInputEventType_MousePos) {
+            position = ImVec2{event.MousePos.PosX, event.MousePos.PosY};
+        }
+    }
+    Input_pointer_state& state = m_input_pointer_state;
+    state.position_known = state.position_known && (position.x == ImFloor(state.x)) && (position.y == ImFloor(state.y));
+    state.entered        = state.entered && m_context.imgui_windows->get_window_imgui_host()->has_cursor();
+}
+
 auto Mcp_server::input_gesture_preamble() -> std::optional<std::string>
 {
     if (m_input_gesture_steps.request != nullptr) {
@@ -575,6 +598,7 @@ auto Mcp_server::input_gesture_preamble() -> std::optional<std::string>
     // A fresh recording: whatever the previous gesture reported beside its
     // event counts is gone.
     m_input_gesture_extra = nlohmann::json::object();
+    follow_imgui_pointer();
     return std::nullopt;
 }
 
@@ -1292,6 +1316,9 @@ auto Mcp_server::query_input_state(const nlohmann::json& args) -> std::string
 
     const Input_gesture_steps& steps = m_input_gesture_steps;
     const bool                 active = (steps.request != nullptr);
+    if (!active) {
+        follow_imgui_pointer();
+    }
 
     erhe::commands::Command* const active_mouse_command =
         (m_context.commands != nullptr) ? m_context.commands->get_active_mouse_command() : nullptr;

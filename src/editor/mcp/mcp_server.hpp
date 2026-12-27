@@ -786,6 +786,7 @@ private:
     [[nodiscard]] auto step_input_gesture    () -> std::string;
     [[nodiscard]] auto would_chain_as_double_click(const erhe::window::Input_event& press) const -> bool;
     [[nodiscard]] auto desktop_imgui_context      () const -> const ImGuiContext*;
+    void follow_imgui_pointer(); // m_input_pointer_state forgets a position that ImGui no longer has
     [[nodiscard]] auto desktop_imgui_time         () const -> double;
     auto action_open_four_view                (const nlohmann::json& args) -> std::string;
     auto query_four_views                     (const nlohmann::json& args) -> std::string;

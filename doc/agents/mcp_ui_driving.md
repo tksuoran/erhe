@@ -165,6 +165,11 @@ these rather than clicking at a guessed offset. See
   gesture a drag, and an `erhe::commands` click binding then never fires. The
   gesture tools keep the pointer still across a click; a hand-built
   `inject_input_events` sequence must too.
+- **The pointer keeps its place between gestures.** A gesture that starts
+  where the pointer is sends no move. The place is the one ImGui has: when
+  the window loses the pointer or the focus (a minimize) or the user moves
+  the mouse, `get_input_state` reports the pointer as not `known` and the
+  next gesture moves it again.
 - **Put the pointer over a viewport before a viewport key command.** Keyboard
   commands reach `erhe::commands` only while ImGui does not capture the
   keyboard. `mouse_click` inside the viewport rectangle first, then
