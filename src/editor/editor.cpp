@@ -3450,9 +3450,20 @@ public:
             }
             ERHE_INIT_STEP_END
 
+            // Builds the programs a step needs before it ends (doc/editor/prewarm.md "Renderer programs").
+            const auto build_programs = [this](const std::size_t count, const std::function<void(std::size_t)>& build) {
+#if defined(ERHE_GRAPHICS_API_OPENGL)
+                for (std::size_t index = 0; index < count; ++index) { // the GL driver compiles on the thread with the current context
+                    build(index);
+                }
+#else
+                erhe::task::for_each_index(*m_foreground_executor.get(), count, build);
+#endif
+            };
+
             ERHE_INIT_STEP_BEGIN("Debug_renderer")
             {
-                m_debug_renderer = std::make_unique<erhe::renderer::Debug_renderer>(*m_graphics_device.get(), xr_view_count);
+                m_debug_renderer = std::make_unique<erhe::renderer::Debug_renderer>(*m_graphics_device.get(), xr_view_count, build_programs);
                 Debug_visualizations::apply_debug_renderer_style(*m_debug_renderer, m_editor_settings.debug_visualizations_style);
             }
             ERHE_INIT_STEP_END
@@ -3666,22 +3677,39 @@ public:
                     return std::make_unique<Shader_stages>(*m_graphics_device, std::move(prototype));
                 };
                 const bool have_skinned = (line_interface.skinned_bind_group_layout != nullptr);
-                m_content_wide_line_stages             = build_line_stages("content_line_ribbon",             Line_stage_motion::rest,        0);
-                m_content_wide_line_stages_wind        = build_line_stages("content_line_ribbon_wind",        Line_stage_motion::wind,        0);
-                m_content_wide_line_stages_wind_stream = build_line_stages("content_line_ribbon_wind_stream", Line_stage_motion::wind_stream, 0);
-                m_content_wide_line_stages_indexed     = build_line_stages("content_line_ribbon_indexed",     Line_stage_motion::indexed,     0);
+
+                class Line_program
+                {
+                public:
+                    std::unique_ptr<Shader_stages>* target;
+                    const char*                     name;
+                    Line_stage_motion               motion;
+                    int                             view_count;
+                };
+                std::vector<Line_program> line_programs;
+                line_programs.push_back({&m_content_wide_line_stages,             "content_line_ribbon",             Line_stage_motion::rest,        0});
+                line_programs.push_back({&m_content_wide_line_stages_wind,        "content_line_ribbon_wind",        Line_stage_motion::wind,        0});
+                line_programs.push_back({&m_content_wide_line_stages_wind_stream, "content_line_ribbon_wind_stream", Line_stage_motion::wind_stream, 0});
+                line_programs.push_back({&m_content_wide_line_stages_indexed,     "content_line_ribbon_indexed",     Line_stage_motion::indexed,     0});
                 if (have_skinned) {
-                    m_content_wide_line_stages_skinned = build_line_stages("content_line_ribbon_skinned", Line_stage_motion::skinned, 0);
+                    line_programs.push_back({&m_content_wide_line_stages_skinned, "content_line_ribbon_skinned", Line_stage_motion::skinned, 0});
                 }
                 if (xr_view_count >= 2) {
-                    m_content_wide_line_multiview_stages             = build_line_stages("content_line_ribbon_multiview",             Line_stage_motion::rest,        xr_view_count);
-                    m_content_wide_line_multiview_stages_wind        = build_line_stages("content_line_ribbon_multiview_wind",        Line_stage_motion::wind,        xr_view_count);
-                    m_content_wide_line_multiview_stages_wind_stream = build_line_stages("content_line_ribbon_multiview_wind_stream", Line_stage_motion::wind_stream, xr_view_count);
-                    m_content_wide_line_multiview_stages_indexed     = build_line_stages("content_line_ribbon_multiview_indexed",     Line_stage_motion::indexed,     xr_view_count);
+                    line_programs.push_back({&m_content_wide_line_multiview_stages,             "content_line_ribbon_multiview",             Line_stage_motion::rest,        xr_view_count});
+                    line_programs.push_back({&m_content_wide_line_multiview_stages_wind,        "content_line_ribbon_multiview_wind",        Line_stage_motion::wind,        xr_view_count});
+                    line_programs.push_back({&m_content_wide_line_multiview_stages_wind_stream, "content_line_ribbon_multiview_wind_stream", Line_stage_motion::wind_stream, xr_view_count});
+                    line_programs.push_back({&m_content_wide_line_multiview_stages_indexed,     "content_line_ribbon_multiview_indexed",     Line_stage_motion::indexed,     xr_view_count});
                     if (have_skinned) {
-                        m_content_wide_line_multiview_stages_skinned = build_line_stages("content_line_ribbon_multiview_skinned", Line_stage_motion::skinned, xr_view_count);
+                        line_programs.push_back({&m_content_wide_line_multiview_stages_skinned, "content_line_ribbon_multiview_skinned", Line_stage_motion::skinned, xr_view_count});
                     }
                 }
+                build_programs(
+                    line_programs.size(),
+                    [&line_programs, &build_line_stages](const std::size_t index) {
+                        const Line_program& program = line_programs[index];
+                        *program.target = build_line_stages(program.name, program.motion, program.view_count);
+                    }
+                );
 
                 m_content_wide_line_renderer = erhe::scene_renderer::make_content_wide_line_renderer(
                     *m_graphics_device,
@@ -3737,7 +3765,7 @@ public:
 
             ERHE_INIT_STEP_BEGIN("Post_processing")
             {
-                m_post_processing = std::make_unique<Post_processing>(*m_graphics_device.get(), *m_app_context.current_command_buffer, m_app_context);
+                m_post_processing = std::make_unique<Post_processing>(*m_graphics_device.get(), *m_app_context.current_command_buffer, m_app_context, startup_builds);
                 m_post_processing->set_window_hdr_headroom(m_window->get_hdr_state().hdr_headroom);
                 m_window->register_hdr_state_changed_callback([this]() { on_window_hdr_state_changed(); });
                 m_sky_renderer = std::make_unique<Sky_renderer>(

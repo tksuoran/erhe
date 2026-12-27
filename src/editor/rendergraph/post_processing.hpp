@@ -25,6 +25,7 @@
 
 namespace erhe::graphics       { class Command_buffer; class Gpu_timer; class Render_command_encoder; class Render_pass; class Texture; class Texture_heap; }
 namespace erhe::scene_renderer { class Program_interface; }
+namespace erhe::task           { class Parallel_batch; }
 
 namespace editor {
 
@@ -232,7 +233,13 @@ public:
         std::size_t padding0             {0}; // float
     };
 
-    Post_processing(erhe::graphics::Device& graphics_device, erhe::graphics::Command_buffer& init_command_buffer, App_context& context);
+    // The shader programs build in startup_builds.
+    Post_processing(
+        erhe::graphics::Device&         graphics_device,
+        erhe::graphics::Command_buffer& init_command_buffer,
+        App_context&                    context,
+        erhe::task::Parallel_batch&     startup_builds
+    );
     ~Post_processing() noexcept;
 
     // Public API

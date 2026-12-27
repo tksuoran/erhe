@@ -62,6 +62,7 @@ rule for adding entries is in `doc/README.md` ("Changelog").
 - `erhe::imgui`: `Window_imgui_host::get_time_to_next_frame()` for a program that draws on demand, `Finger_mouse::is_busy()`, `set_pending_time()`
   and `on_frame_missed()`, `get_time_to_cursor_blink()`, `Imgui_host::is_item_recording_requested()` (`doc/erhe/imgui.md` "Drawing on demand").
 - `erhe::graphics`: `Device_info::workaround_no_varying_component_aliasing` (NVIDIA OpenGL) emits `WORKAROUND_NO_VARYING_COMPONENT_ALIASING`; the generic standard shaders then pass the material index and the primitive axes in one varying.
+- `erhe::renderer`: `Program_build_loop`, an optional constructor argument of `Debug_renderer` and `Debug_renderer_program_interface`: the caller's loop builds their shader programs, in parallel if it wants; without it they build one by one.
 - `erhe::window`: `open_file_in_browser()` opens a file in the browser of the system (SDL; other window libraries report that
   they can not) and `make_file_url()` makes its `file:` address (`erhe_window/browser.hpp`).
 - `erhe::imgui`: `Window_imgui_host::enable_ui_scaling()` lets the style and the layout follow the UI font size;

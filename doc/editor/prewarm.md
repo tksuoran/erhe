@@ -299,13 +299,16 @@ batch"), which `editor.cpp` declares before `Gpu_cull_classifier` and runs
 in the init step `Renderer programs (build)` after `Lightmap_baker`, with
 `run()` on the foreground executor (`run_on_calling_thread()` on OpenGL).
 Its entries: `Gpu_cull_classifier`, `Overdraw_counter` and
-`Light_cluster_gpu_binner` (`doc/erhe/scene_renderer.md` "Startup builds")
-and `Sky_renderer` - 7 of the 33 compute pipelines of a start, about 0.14 s
-cold, most of it the `cull_classify` pipeline. The other renderers build in
-the background ("Background renderer programs"). `Debug_renderer`
-(`compute_before_line`) and the graphics programs of the other renderers
-(ImGui, text, debug lines, content line ribbons, post processing) still
-build in their constructors, about 0.2 s cold. Each constructor creates its
+`Light_cluster_gpu_binner` (`doc/erhe/scene_renderer.md` "Startup builds"),
+`Sky_renderer` - 7 of the 33 compute pipelines of a start, about 0.14 s
+cold, most of it the `cull_classify` pipeline - and the graphics programs of
+`Post_processing`. The other renderers build in the background ("Background
+renderer programs"). `Debug_renderer` and the content line ribbons need their
+programs before their init step ends and build them in one parallel pass
+there (`build_programs` in `editor.cpp`); the ImGui and text renderers build
+their one program each in their constructors. A program costs about 60 ms on
+Metal 4 without the system's shader cache, so one built on the main thread
+alone delays a cold start by that much. Each constructor creates its
 blocks, bind group layouts, buffers and samplers on the main thread and
 adds one entry per program: the build compiles the stages and creates the
 compute pipeline on them; the finish, on the main thread after every build,

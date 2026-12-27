@@ -25,8 +25,9 @@
 namespace erhe::renderer {
 
 Debug_renderer_program_interface::Debug_renderer_program_interface(
-    erhe::graphics::Device& graphics_device,
-    const int               view_count_arg
+    erhe::graphics::Device&   graphics_device,
+    const int                 view_count_arg,
+    const Program_build_loop& build_loop
 )
     : view_count{std::max(1, view_count_arg)}
     , fragment_outputs{
@@ -81,6 +82,14 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
         .constant = { c_hidden_dim, c_hidden_dim, c_hidden_dim, c_hidden_dim },
     }
 {
+    class Program
+    {
+    public:
+        erhe::graphics::Shader_stages_create_info       create_info;
+        std::unique_ptr<erhe::graphics::Shader_stages>* target;
+    };
+    std::vector<Program> programs; // built together at the end
+
     // Line vertex struct defines the per-vertex data layout: position (xyz + width) and color.
     // Used as SSBO struct in compute path, and matches the vertex buffer layout in simple line path.
     line_vertex_struct = std::make_unique<erhe::graphics::Shader_resource>(graphics_device, "line_vertex");
@@ -243,13 +252,7 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
                 .bind_group_layout = bind_group_layout.get(),
             };
 
-            Shader_stages_prototype prototype = build_shader_stages(graphics_device, create_info);
-            if (prototype.is_valid()) {
-                compute_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(prototype));
-                graphics_device.get_shader_monitor().add(create_info, compute_shader_stages.get());
-            } else {
-                log_startup->error("Unable to load compute_before_line shader - check working directory '{}'", std::filesystem::current_path().string());
-            }
+            programs.push_back(Program{.create_info = std::move(create_info), .target = &compute_shader_stages});
         }
         // Triangle rendering shaders (read triangle vertices produced by the
         // compute shader). Variants of line_after_compute.{vert,frag}:
@@ -328,13 +331,7 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
                 std::unique_ptr<erhe::graphics::Shader_stages>& target =
                     line_shader_stage_variants[variant.hidden ? 1 : 0][variant.fringe ? 1 : 0][variant.clip_by_quads ? 2 : (variant.multiview ? 1 : 0)];
 
-                Shader_stages_prototype prototype = build_shader_stages(graphics_device, create_info);
-                if (prototype.is_valid()) {
-                    target = std::make_unique<Shader_stages>(graphics_device, std::move(prototype));
-                    graphics_device.get_shader_monitor().add(create_info, target.get());
-                } else {
-                    log_startup->error("Unable to load {} shader - check working directory '{}'", variant.name, std::filesystem::current_path().string());
-                }
+                programs.push_back(Program{.create_info = std::move(create_info), .target = &target});
             }
         }
     }
@@ -359,13 +356,7 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
             .bind_group_layout = bind_group_layout.get(),
         };
 
-        Shader_stages_prototype prototype = build_shader_stages(graphics_device, create_info);
-        if (prototype.is_valid()) {
-            line_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(prototype));
-            graphics_device.get_shader_monitor().add(create_info, line_shader_stages.get());
-        } else {
-            log_startup->error("Unable to load line_simple shader - check working directory '{}'", std::filesystem::current_path().string());
-        }
+        programs.push_back(Program{.create_info = create_info, .target = &line_shader_stages});
 
         // Multiview variant for the direct path (triangle / thin-line
         // buckets in the headset pass). Same sources; ERHE_MULTIVIEW makes
@@ -377,32 +368,42 @@ Debug_renderer_program_interface::Debug_renderer_program_interface(
             multiview_create_info.name       = "line_simple_multiview";
             multiview_create_info.view_count = view_count;
 
-            Shader_stages_prototype multiview_prototype = build_shader_stages(graphics_device, multiview_create_info);
-            if (multiview_prototype.is_valid()) {
-                multiview_line_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(multiview_prototype));
-                graphics_device.get_shader_monitor().add(multiview_create_info, multiview_line_shader_stages.get());
-            } else {
-                log_startup->error("Unable to load multiview line_simple shader");
-            }
+            programs.push_back(Program{.create_info = multiview_create_info, .target = &multiview_line_shader_stages});
 
             Shader_stages_create_info clip_create_info = multiview_create_info;
             clip_create_info.name = "line_simple_multiview_clip";
             clip_create_info.defines.push_back({"ERHE_CLIP_BY_QUADS", "1"});
 
-            Shader_stages_prototype clip_prototype = build_shader_stages(graphics_device, clip_create_info);
-            if (clip_prototype.is_valid()) {
-                multiview_clip_line_shader_stages = std::make_unique<Shader_stages>(graphics_device, std::move(clip_prototype));
-                graphics_device.get_shader_monitor().add(clip_create_info, multiview_clip_line_shader_stages.get());
-            } else {
-                log_startup->error("Unable to load multiview clip line_simple shader");
-            }
+            programs.push_back(Program{.create_info = std::move(clip_create_info), .target = &multiview_clip_line_shader_stages});
+        }
+    }
+
+    const auto build = [&graphics_device, &programs](const std::size_t index) {
+        Program& program = programs[index];
+        erhe::graphics::Shader_stages_prototype prototype = erhe::graphics::build_shader_stages(graphics_device, program.create_info);
+        if (prototype.is_valid()) {
+            *program.target = std::make_unique<erhe::graphics::Shader_stages>(graphics_device, std::move(prototype));
+        }
+    };
+    if (build_loop) {
+        build_loop(programs.size(), build);
+    } else {
+        for (std::size_t index = 0, end = programs.size(); index < end; ++index) {
+            build(index);
+        }
+    }
+    for (const Program& program : programs) {
+        if (*program.target) {
+            graphics_device.get_shader_monitor().add(program.create_info, program.target->get());
+        } else {
+            log_startup->error("Unable to load {} shader - check working directory '{}'", program.create_info.name, std::filesystem::current_path().string());
         }
     }
 }
 
-Debug_renderer::Debug_renderer(erhe::graphics::Device& graphics_device, const int view_count)
+Debug_renderer::Debug_renderer(erhe::graphics::Device& graphics_device, const int view_count, const Program_build_loop& build_loop)
     : m_graphics_device   {graphics_device}
-    , m_program_interface {graphics_device, view_count}
+    , m_program_interface {graphics_device, view_count, build_loop}
     , m_line_vertex_input{
         graphics_device,
         erhe::graphics::Vertex_input_state_data::make(m_program_interface.line_vertex_format)

@@ -21,6 +21,7 @@
 #include "erhe_hash/hash.hpp"
 #include "erhe_profile/profile.hpp"
 #include "erhe_scene_renderer/mesh_memory.hpp"
+#include "erhe_task/parallel_batch.hpp"
 #include "erhe_utility/align.hpp"
 #include "erhe_utility/thread_roles.hpp"
 #include "erhe_verify/verify.hpp"
@@ -598,7 +599,12 @@ auto Post_processing::make_program(
         };
 }
 
-Post_processing::Post_processing(erhe::graphics::Device& d, erhe::graphics::Command_buffer& init_command_buffer, App_context& app_context)
+Post_processing::Post_processing(
+    erhe::graphics::Device&         d,
+    erhe::graphics::Command_buffer& init_command_buffer,
+    App_context&                    app_context,
+    erhe::task::Parallel_batch&     startup_builds
+)
     : m_context         {app_context}
     , m_fragment_outputs{erhe::graphics::Fragment_output{.name = "out_color", .type = erhe::graphics::Glsl_type::float_vec4, .location = 0}}
     , m_dummy_texture   {d.create_dummy_texture(init_command_buffer, erhe::dataformat::Format::format_16_vec4_float)}
@@ -684,12 +690,12 @@ Post_processing::Post_processing(erhe::graphics::Device& d, erhe::graphics::Comm
     , m_offsets           {m_parameter_block}
     , m_shader_path{erhe::file::get_resource_path("res/editor/shaders")}
     , m_shader_stages{
-        .downsample_with_lowpass_input{d, make_program(d, "downsample_lowpass", "downsample_lowpass.frag", flag_source_input)},
-        .downsample_with_lowpass      {d, make_program(d, "downsample_lowpass", "downsample_lowpass.frag", flag_source_downsample)},
-        .downsample                   {d, make_program(d, "downsample",         "downsample.frag",         flag_source_downsample)},
-        .upsample_first               {d, make_program(d, "upsample",           "upsample.frag",           flag_first_pass | flag_source_downsample)},
-        .upsample                     {d, make_program(d, "upsample",           "upsample.frag",           flag_source_upsample)},
-        .upsample_last                {d, make_program(d, "upsample",           "upsample.frag",           flag_last_pass | flag_source_upsample)}
+        .downsample_with_lowpass_input {d, "downsample_with_lowpass_input-not_loaded"},
+        .downsample_with_lowpass       {d, "downsample_with_lowpass-not_loaded"},
+        .downsample                    {d, "downsample-not_loaded"},
+        .upsample_first                {d, "upsample_first-not_loaded"},
+        .upsample                      {d, "upsample-not_loaded"},
+        .upsample_last                 {d, "upsample_last-not_loaded"}
     }
     , m_pipelines{
         .downsample_with_lowpass_input = erhe::graphics::Base_render_pipeline{
@@ -759,8 +765,32 @@ Post_processing::Post_processing(erhe::graphics::Device& d, erhe::graphics::Comm
             .uses_texture_heap = false
         }
     }
-    , m_overlay_copy_shader{
+    , m_overlay_copy_shader{d, "overlay_copy-not_loaded"}
+    , m_overlay_copy_pipeline{
         d,
+        erhe::graphics::Base_render_pipeline_create_info{
+            .debug_label    = erhe::utility::Debug_label{"Overlay copy"},
+            .input_assembly = erhe::graphics::Input_assembly_state::triangle,
+            .rasterization  = erhe::graphics::Rasterization_state::cull_mode_none,
+            .depth_stencil  = erhe::graphics::Depth_stencil_state::depth_test_disabled_stencil_test_disabled
+        }
+    }
+{
+    const auto add_program = [&d, &startup_builds](erhe::graphics::Reloadable_shader_stages& program, erhe::graphics::Shader_stages_create_info&& create_info) {
+        program.create_info = std::move(create_info);
+        startup_builds.add(
+            [&d, &program]() { program.shader_stages.reload(erhe::graphics::build_shader_stages(d, program.create_info)); },
+            [&d, &program]() { d.get_shader_monitor().add(program); }
+        );
+    };
+    add_program(m_shader_stages.downsample_with_lowpass_input, make_program(d, "downsample_lowpass", "downsample_lowpass.frag", flag_source_input));
+    add_program(m_shader_stages.downsample_with_lowpass,       make_program(d, "downsample_lowpass", "downsample_lowpass.frag", flag_source_downsample));
+    add_program(m_shader_stages.downsample,                    make_program(d, "downsample",         "downsample.frag",         flag_source_downsample));
+    add_program(m_shader_stages.upsample_first,                make_program(d, "upsample",           "upsample.frag",           flag_first_pass | flag_source_downsample));
+    add_program(m_shader_stages.upsample,                      make_program(d, "upsample",           "upsample.frag",           flag_source_upsample));
+    add_program(m_shader_stages.upsample_last,                 make_program(d, "upsample",           "upsample.frag",           flag_last_pass | flag_source_upsample));
+    add_program(
+        m_overlay_copy_shader,
         erhe::graphics::Shader_stages_create_info{
             .name                = "overlay_copy",
             .defines             =
@@ -778,23 +808,7 @@ Post_processing::Post_processing(erhe::graphics::Device& d, erhe::graphics::Comm
             },
             .bind_group_layout   = &m_overlay_copy_bind_group_layout
         }
-    }
-    , m_overlay_copy_pipeline{
-        d,
-        erhe::graphics::Base_render_pipeline_create_info{
-            .debug_label    = erhe::utility::Debug_label{"Overlay copy"},
-            .input_assembly = erhe::graphics::Input_assembly_state::triangle,
-            .rasterization  = erhe::graphics::Rasterization_state::cull_mode_none,
-            .depth_stencil  = erhe::graphics::Depth_stencil_state::depth_test_disabled_stencil_test_disabled
-        }
-    }
-{
-    d.get_shader_monitor().add(m_shader_stages.downsample_with_lowpass_input);
-    d.get_shader_monitor().add(m_shader_stages.downsample_with_lowpass      );
-    d.get_shader_monitor().add(m_shader_stages.downsample                   );
-    d.get_shader_monitor().add(m_shader_stages.upsample                     );
-    d.get_shader_monitor().add(m_shader_stages.upsample_last                );
-    d.get_shader_monitor().add(m_overlay_copy_shader                        );
+    );
 
     m_texture_heap = std::make_unique<erhe::graphics::Texture_heap>(
         d,

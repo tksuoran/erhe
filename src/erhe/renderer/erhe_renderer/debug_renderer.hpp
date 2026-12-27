@@ -15,7 +15,9 @@
 
 #include <etl/vector.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -37,6 +39,9 @@ namespace erhe::scene {
 
 namespace erhe::renderer {
 
+// Calls build(0) .. build(count - 1) once each, on any threads, and returns when every call has returned.
+using Program_build_loop = std::function<void(std::size_t count, const std::function<void(std::size_t)>& build)>;
+
 class Debug_renderer_program_interface
 {
 public:
@@ -46,9 +51,11 @@ public:
     // = 1 at runtime; multiview callers populate all N entries.
     // Mirrors Content_wide_line_renderer; see
     // doc/erhe/debug_renderer_multiview.md for the full layout.
+    // Without a build_loop the programs build one by one on the calling thread.
     explicit Debug_renderer_program_interface(
-        erhe::graphics::Device& graphics_device,
-        int                     view_count = 1
+        erhe::graphics::Device&   graphics_device,
+        int                       view_count = 1,
+        const Program_build_loop& build_loop = {}
     );
 
     int                                              view_count{1};
@@ -199,8 +206,9 @@ public:
     // Default 1 keeps single-view callers unchanged; pass >= 2 for
     // stereo / OpenXR multiview. See doc/erhe/debug_renderer_multiview.md.
     explicit Debug_renderer(
-        erhe::graphics::Device& graphics_device,
-        int                     view_count = 1
+        erhe::graphics::Device&   graphics_device,
+        int                       view_count = 1,
+        const Program_build_loop& build_loop = {}
     );
     ~Debug_renderer() noexcept;
 
