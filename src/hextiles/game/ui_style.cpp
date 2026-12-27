@@ -141,7 +141,7 @@ auto push_button(const char* const label, const ImVec2 size, const Button_look l
     const bool          is_go = look == Button_look::go;
     Button_colors       held  = get_button_colors(is_go ? Button_look::go : Button_look::selected);
     if (is_go) {
-        held.fill = held.border;
+        held.fill = ImVec4{0.680f, 0.440f, 0.050f, 1.0f}; // brighter, and still dark enough for the text
     }
     return hexagon_button(label, place, get_button_colors(look), held, text.data());
 }

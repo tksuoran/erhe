@@ -1636,7 +1636,7 @@ without an end shows one from north to south. The tile is a bit dimmed, and dark
 A building has its turns on the button. Load takes the unit aboard when there is one; with several it waits like the armed orders, with the units as rows in `info`. A command that is not possible now
 tells why in the notice when it is tapped (`Command_state::reason`, made by `Touch_panel::update_orders()` when the view or the selection changes).
 
-Dark letters on a bright button (`Button_look::go`, a held or armed one) are semibold, since they look thinner than bright ones on a dark button: `fitted_text()` chooses the font by the color (`set_dark_text_font()`).
+`Button_look::go` (End Turn and the main button of a page) is light yellow text on dark amber with a yellow outline. Its text and the dark letters on a bright button (a held or armed one) are semibold: `fitted_text()` chooses the font by the color (`set_strong_text_font()`).
 
 A button that a finger has pressed answers with the slight vibration of the keys of the on-screen keyboard (`Touch_ui::answer_press()`, `vibrate_for_press()`), when the device has a motor and its own setting for touch vibration is on. A drag, a tap
 on the map and a text field do not.

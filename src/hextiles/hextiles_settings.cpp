@@ -83,7 +83,7 @@ void Hextiles_settings::apply_ui_font(erhe::imgui::Imgui_renderer& imgui_rendere
     if ((get_ui_mode() == Ui_mode::touch) && (style != nullptr)) {
         apply_touch_style(*style, imgui.scale_factor * imgui.font_size);
         apply_touch_colors(*style);
-        set_dark_text_font(imgui_renderer.strong_font());
+        set_strong_text_font(imgui_renderer.strong_font());
     }
 }
 

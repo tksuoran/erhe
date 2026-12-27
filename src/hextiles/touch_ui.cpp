@@ -38,19 +38,24 @@ constexpr ImVec4 disabled_fill  {0.118f, 0.145f, 0.184f, 1.0f};
 constexpr ImVec4 disabled_border{0.227f, 0.271f, 0.333f, 1.0f};
 constexpr ImVec4 disabled_text  {0.455f, 0.514f, 0.596f, 1.0f};
 constexpr ImVec4 dark_text      {0.030f, 0.024f, 0.012f, 1.0f};
+constexpr ImVec4 go_fill        {0.500f, 0.310f, 0.020f, 1.0f};
+constexpr ImVec4 go_border      {0.910f, 0.720f, 0.200f, 1.0f};
+constexpr ImVec4 go_text        {1.000f, 0.950f, 0.720f, 1.0f};
 
-ImFont* dark_text_font{nullptr};
+ImFont* strong_text_font{nullptr};
 
-[[nodiscard]] auto is_dark(const ImVec4& color) -> bool
+[[nodiscard]] auto is_strong(const ImVec4& color) -> bool
 {
-    return (color.x + color.y + color.z) < 0.9f;
+    const bool is_dark = (color.x + color.y + color.z) < 0.9f;
+    const bool is_go   = (color.x == go_text.x) && (color.y == go_text.y) && (color.z == go_text.z);
+    return is_dark || is_go;
 }
 
 }
 
-void set_dark_text_font(ImFont* const font)
+void set_strong_text_font(ImFont* const font)
 {
-    dark_text_font = font;
+    strong_text_font = font;
 }
 
 auto get_button_colors(const Button_look look) -> Button_colors
@@ -61,7 +66,7 @@ auto get_button_colors(const Button_look look) -> Button_colors
     switch (look) {
         case Button_look::disabled: return Button_colors{disabled_fill, disabled_border, disabled_text, disabled_text};
         case Button_look::selected: return Button_colors{colors[ImGuiCol_ButtonActive], ImVec4{0.56f, 0.76f, 1.00f, 1.0f}, text, text};
-        case Button_look::go:       return Button_colors{ImVec4{0.91f, 0.72f, 0.20f, 1.0f}, ImVec4{1.00f, 0.87f, 0.49f, 1.0f}, dark_text, dark_text};
+        case Button_look::go:       return Button_colors{go_fill, go_border, go_text, go_text};
         case Button_look::flat:     return Button_colors{none, none, text, text};
         default:                    return Button_colors{colors[ImGuiCol_Button], colors[ImGuiCol_Border], text, text};
     }
@@ -172,7 +177,7 @@ void place_next_window(const Dp_rectangle& rectangle)
 
 void fitted_text(const Touch_place& place, const float font_size_dp, const ImVec2 align, const ImVec4& color, const char* const text)
 {
-    ImFont* const font        = (is_dark(color) && (dark_text_font != nullptr)) ? dark_text_font : ImGui::GetFont();
+    ImFont* const font        = (is_strong(color) && (strong_text_font != nullptr)) ? strong_text_font : ImGui::GetFont();
     const float   wanted_size = ImGui::GetFontSize() * font_size_dp / usual_font_size;
     const ImVec2  wanted      = font->CalcTextSizeA(wanted_size, FLT_MAX, 0.0f, text);
     const ImVec2  room        = place.get_size();

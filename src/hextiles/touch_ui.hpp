@@ -108,10 +108,10 @@ void draw_hexagon(const Touch_place& place, const ImVec4& fill, const ImVec4& bo
 // One character of an icon font, with its middle at the center
 void draw_icon(ImFont* icon_font, ImVec2 center, float size, const ImVec4& color, const char* icon);
 
-// In one line, smaller when it does not fit; font_size_dp is that with the usual font of 16
-// Dark letters on a bright button look thinner than bright ones on a dark one: fitted_text() draws them with this heavier font, nullptr for the usual one
-void set_dark_text_font(ImFont* font);
+// The heavier font of fitted_text() for dark letters and those of Button_look::go; nullptr for the usual one
+void set_strong_text_font(ImFont* font);
 
+// In one line, smaller when it does not fit; font_size_dp is that with the usual font of 16
 void fitted_text(const Touch_place& place, float font_size_dp, ImVec2 align, const ImVec4& color, const char* text);
 
 // An arrow that points up, turned clockwise
