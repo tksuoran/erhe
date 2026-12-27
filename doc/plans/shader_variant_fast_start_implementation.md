@@ -84,17 +84,16 @@ Orchestrator's ruling (2026-12-27, for user review): not fixed now; the
 options are no debug info in Release builds or emitting only the defines
 a shader uses.
 
-20g. **Stand-ins built ahead (edit frames).** Step 20f compiles a frame's
-    missing keys together (3-key edits 32 - 36 ms shorter); the edit frame
-    is now mostly its pipeline batch (88 - 114 ms for 3 pipelines). Generic pipelines stay expensive (step 20e), so
-    on `specialized_only`, after the drain, the scene's color keys'
-    generic shaders and pipelines build in the background, so a light
-    count edit draws on a stand-in (2.1 ms against 229 ms). Steps 17 and
-    18 are not done: run-time texture and surface axes cannot shorten an
-    edit frame that builds synchronously (orchestrator's ruling of
-    2026-12-27, for user review). R18 for edit frames with a synchronous
-    build is open for the user (one unlit specialized key costs 45 -
-    55 ms). Model: opus.
+20h. **Generic shaders of new keys built in the background.** Step 20g
+    made `generic_then_specialized` the default and builds an edit's keys
+    without a built generic shader specialized in the edit frame (material
+    edit 372 -> 102 ms, preset 385 -> 115 ms, cluster 589 -> 166 ms), so
+    a light count edit after such an edit has no stand-in (2.4 -> 141 ms).
+    After an edit that keys new generic keys, their generic shaders and
+    pipelines (states as the draws use them) build in the background, so
+    the next run-time-axis edit draws on a stand-in. Longest tick while
+    they build within R18. Steps 17 and 18 are not done (orchestrator's
+    ruling of 2026-12-27, for user review). Model: opus.
 
 19b. **Branching against pipeline cost after the frame batch.** The
     rulings that keep the scene walk's keys specialized (step 14b) and
@@ -108,7 +107,7 @@ a shader uses.
     of 2026-12-27 ("could we use more shader branching to reduce that
     number"). Model: opus.
 
-**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20g: R18 as measured, the
+**Review 3** (Fable, medium) on steps 15a - 19b and 20b - 20h: R18 as measured, the
 pipeline states of 20b against the draws, what the default flip changes
 for `src/example`, `hello_swap`, `hextiles` and `bfxr` (S5).
 
@@ -152,7 +151,7 @@ diff (`git diff <first commit>^..HEAD`), before the final pass.
   step in the requirements document and removes the done step here.
 - Coders (`doc/agents/orchestration_harness.md` "Roles"): the model each
   step names. `sonnet`: steps 1, 2, 5, 6, 7, 12, 13. `opus`: steps 3, 3a, 3b, 8,
-  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e, 20f, 20g), 26. A sonnet step whose coder reports a design
+  9, 10, 11, 14 - 24 (with 15a, 15b, 19a, 19b, 20b, 20c, 20d, 20e, 20f, 20g, 20h), 26. A sonnet step whose coder reports a design
   question it could not settle from the design goes back as an opus
   brief; the orchestrator does not answer it by reading the sources
   itself.

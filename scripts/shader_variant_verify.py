@@ -15,7 +15,8 @@ group. One PASS / FAIL line per check, exit code 1 when any check fails.
                   run-time axis of get_shader_variants must have been drawn.
   --only-switch   cold caches, generic_then_specialized: the queue drains, every entry is published; each path set
                   over MCP has its counts and one image.
-  --only-edit     a material edit that changes a key builds no specialized variant synchronously; the new entry is
+  --only-edit     a material edit that changes a key builds no generic shader: a key under a built generic shader is
+                  built in the background, any other is built specialized in the edit frame; the new entry is
                   published after the drain.
   --only-reload   an edit of standard.frag reloads the generic shaders, marks the specialized variants stale and
                   rebuilds them.
@@ -69,6 +70,7 @@ SPARSE_AXIS_VALUES = {"SHADOW_FILTER": {0, 2, 4, 6}, "SHADOW_DEPTH_BITS": {0, 16
 
 LOG_SYNC_BUILD        = "new specialized variant (entries now"
 LOG_BACKGROUND_BUILD  = "new specialized variant (key "
+LOG_GENERIC_BUILD     = "compiling new generic variant"
 LOG_DRAINED           = "Shader variants: queue drained"
 LOG_STALE             = re.compile(r"sources changed, (\d+) specialized variants stale")
 LOG_RELOAD_OK         = "Shader program reload OK"
@@ -751,7 +753,7 @@ def edit_until_new_key(s):
 
 
 def group_edit(args):
-    print("\n== --only-edit: a material edit builds nothing synchronously ==")
+    print("\n== --only-edit: a material edit builds no generic shader ==")
     s = Session(args, "edit", GENERIC_THEN)
     try:
         s.wait_idle()
@@ -762,10 +764,15 @@ def group_edit(args):
             return
         s.wait_variants_rest()
         text = s.log()[offset:]
-        check("edit: no specialized variant is built synchronously", LOG_SYNC_BUILD not in text)
-        missing = [key for key in new if f"{LOG_BACKGROUND_BUILD}{key})" not in text]
-        check("edit: each new key is built in the background", not missing, str(missing))
         entries = entries_by_hash(s.variants())
+        check("edit: no generic shader is built", LOG_GENERIC_BUILD not in text)
+        # A key under a built generic shader has a stand-in; any other has no generic shader (Edit frames).
+        background = [key for key in new if entries[key]["generic_key_hash"] is not None]
+        missing = [key for key in background if f"{LOG_BACKGROUND_BUILD}{key})" not in text]
+        check("edit: each new key with a stand-in is built in the background", not missing, str(missing))
+        synchronous = len(new) - len(background)
+        check("edit: each new key without a stand-in is built in the edit frame",
+              text.count(LOG_SYNC_BUILD) == synchronous, f"{text.count(LOG_SYNC_BUILD)} built, {synchronous} expected")
         states = {key: (entries[key]["state"], entries[key]["path"]) for key in new}
         check("edit: each new entry is published after the drain",
               all(value == ("published", "specialized") for value in states.values()), str(states))

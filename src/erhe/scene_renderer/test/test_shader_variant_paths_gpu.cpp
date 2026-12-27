@@ -903,6 +903,53 @@ TEST_F(Shader_variant_paths, frame_builds_its_missing_keys_together)
     EXPECT_EQ(m_draw_list_scene->get_pipeline_request_walk_count(), walks) << "nothing changed: no walk";
 }
 
+// On generic_then_specialized a frame builds a key whose generic shader is not built specialized, never its generic.
+TEST_F(Shader_variant_paths, frame_builds_missing_generic_key_specialized)
+{
+    make_draw_list_scene(m_executor.get());
+    use_generic_then_specialized();
+    const std::array<uint8_t, 4> texel = draw_frame(1, Frame_pipelines::frame_shaders);
+    EXPECT_NE(texel, c_clear_rgba8);
+    m_cache->frame_boundary(1);
+    m_cache->wait_for_builds();
+    const Shader_variant_counts counts = m_cache->get_counts();
+    EXPECT_EQ(counts.generic,   0u) << "no generic shader built in the frame";
+    EXPECT_EQ(counts.published, 1u) << "the specialized variant drawn at once";
+    EXPECT_EQ(counts.stand_in,  0u);
+    EXPECT_EQ(counts.queued + counts.building + counts.built, 0u) << "no background build";
+    EXPECT_EQ(draw_frame(1, Frame_pipelines::frame_shaders), texel);
+}
+
+// A frame's collect resolves a new key under a built generic shader to its stand-in and queues its specialized variant.
+TEST_F(Shader_variant_paths, frame_collect_uses_built_generic_as_stand_in)
+{
+    use_generic_then_specialized();
+    m_cache->begin_collect(Shader_variant_collect_mode::generic_keys);
+    EXPECT_EQ(m_cache->get(make_key(), &vertex_input().vertex_format), nullptr);
+    const std::vector<Shader_variant_request> requests = m_cache->end_collect();
+    ASSERT_EQ(requests.size(), 1u);
+    m_cache->build_request(requests[0]);
+    ASSERT_EQ(m_cache->get_counts().generic, 1u);
+
+    // A light count edit: the key differs in a run-time axis only.
+    Shader_key edited_key = make_key();
+    edited_key.set(Shader_int::LIGHT_COUNT_POINT_NOT_SHADOWMAPPED, 1u);
+    ASSERT_TRUE(make_generic_key(make_key(), &vertex_input().vertex_format) == make_generic_key(edited_key, &vertex_input().vertex_format));
+    ASSERT_TRUE(m_cache->try_begin_collect(Shader_variant_collect_mode::specialized_keys));
+    const Shader_variant_resolution resolution = m_cache->acquire(edited_key, &vertex_input().vertex_format);
+    EXPECT_TRUE(m_cache->end_collect().empty()) << "nothing to build in the frame";
+    ASSERT_NE(resolution.stages, nullptr);
+    EXPECT_TRUE(resolution.stand_in);
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::queued);
+
+    m_cache->frame_boundary(1);
+    m_cache->wait_for_builds();
+    m_cache->frame_boundary(2);
+    EXPECT_EQ(m_cache->get_state(*resolution.variant), Shader_variant_state::published);
+    EXPECT_EQ(m_cache->get_counts().generic, 1u);
+    m_cache->release(resolution.variant);
+}
+
 // Going to specialized_only drops the resolutions of stand-ins with no built variant; the next draw resolves them
 // again, building the specialized variant synchronously.
 TEST_F(Shader_variant_paths, draw_list_resolves_again_on_specialized_only)

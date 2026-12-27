@@ -24,7 +24,7 @@ that ties them together live in `erhe::scene_renderer`.
 - **`Shader_variant_cache`** (`shader_variant_cache.{hpp,cpp}`,
   `shader_variant_build.cpp`): `get(key, vertex_format)` returns the
   `Reloadable_shader_stages*` a key draws with now ("Resolution paths").
-  On the default path, `specialized_only`, a miss compiles and links the
+  On `specialized_only` (the cache's default path) a miss compiles and links the
   key's variant synchronously; on link failure the entry becomes `failed`
   ("Build failures"), `get` returns `nullptr` and the renderer falls back
   to its error shader. The render phase and
@@ -1140,8 +1140,8 @@ allocates nothing.
 
 | Path | A key draws with |
 |---|---|
-| `specialized_only` (the default) | its specialized variant, built synchronously at the first resolution |
-| `generic_then_specialized` | its generic shader (the stand-in) until its specialized variant, built in the background, is published |
+| `specialized_only` (the cache's default) | its specialized variant, built synchronously at the first resolution |
+| `generic_then_specialized` (the editor's default) | its generic shader (the stand-in) until its specialized variant, built in the background, is published |
 | `generic_only` | its generic shader |
 
 `set_path()` stores the path; the next `frame_boundary()` applies it. On
@@ -1173,7 +1173,8 @@ records the keys it would build; what it records on
   request, whatever the count of specialized keys under it. Every key the
   walk asks for then draws its generic shader at the first frame and is
   queued for its specialized variant.
-- `specialized_keys` (the scene walk): every key as a `specialized`
+- `specialized_keys` (the scene walk, a frame's collect pass): every key
+  as a `specialized`
   request. Its build (`build_request()`) resolves the key as
   `specialized_only` does, whatever the path: the entry has no generic
   entry, is published at the build and is never queued. Its later
@@ -1202,6 +1203,15 @@ run again and resolve every key on a built entry. An edit that needs
 several new keys (a light added, a preset change) builds them in about
 the time of one. Without an executor, or while another thread collects
 (a scene's prewarm walk), the walk builds its misses in turn.
+
+The frame's collect pass uses `specialized_keys` ("Collect modes"). An edit
+whose new key falls under a built generic shader (a light count change)
+draws that stand-in at once, on its existing pipeline, and queues the
+specialized variant. An edit that needs a new generic key (a material,
+preset or texture edit, a cluster threshold crossing) builds the specialized
+variants, not the generic shader: a generic pipeline costs several times a
+specialized one (requirements R10, R11). Such keys have no stand-in, as the
+scene walk's keys.
 
 ### Build failures
 
@@ -1401,7 +1411,7 @@ cache. The constructor, on the main thread:
    `set_switch_limit()` (0 or less is no limit; the default 64). Both are
    read at startup and logged in its `Shader variants: path ...` line;
 2. sets the path of `Editor_settings_config::shader_variant_path` (default
-   `specialized_only`), after the executor, so the entries the prewarm
+   `generic_then_specialized`), after the executor, so the entries the prewarm
    resolves are queued as they are made;
 3. calls `frame_boundary()` once, which applies the path before
    `prewarm_all()` walks, so the walk builds for that path.

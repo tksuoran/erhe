@@ -87,7 +87,8 @@ void Render_pipeline_batch::build_frame_shader_variants()
         return; // the walk below builds its misses in turn, as a collect pass would
     }
     // A collect of another thread (a scene's prewarm walk) leaves the misses to the walk below.
-    if (!m_shader_variant_cache->try_begin_collect(Shader_variant_collect_mode::generic_keys)) {
+    // specialized_keys: an edit's new generic key costs more as a generic pipeline than as the specialized variant.
+    if (!m_shader_variant_cache->try_begin_collect(Shader_variant_collect_mode::specialized_keys)) {
         return;
     }
     // The collect pass: the requesters' walks record their misses; their hits add pipelines, which the walk below keeps.

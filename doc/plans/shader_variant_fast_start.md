@@ -196,8 +196,11 @@ compiles synchronously on the frame that needs it and stalls that frame.
   frame is bounded so that R18 holds.
 - R10. A key first needed after startup (material edit, preset change,
   debug mode) draws with its generic shader on that frame and is queued
-  for its specialized variant in the class R8 gives it; the frame that
-  first needs it builds at most the generic shader of its generic key.
+  for its specialized variant in the class R8 gives it, when its generic
+  shader is built; a key whose generic shader is not built builds its
+  specialized variant in that frame instead, with the frame's other new
+  keys in parallel (step 20g: a generic pipeline costs 290-345 ms, a
+  specialized variant 18-166 ms).
   The keys of a scene opened after init are the exception: its scene walk
   builds their specialized variants in parallel before the scene's first
   draw, and they draw no generic shader (step 14b, measured in "Need walk
@@ -206,7 +209,7 @@ compiles synchronously on the frame that needs it and stalls that frame.
 - R11. A specialized variant whose build fails keeps its draws on the
   generic shader, and the failure is logged once with the key. A hot
   reload (R14) queues it again. A key without a generic shader - a key of
-  a scene walk (R10) or one that resolves as under `specialized_only`
+  a scene walk or an edit frame (R10) or one that resolves as under `specialized_only`
   (R1) - has no stand-in: a failed build draws the error shader, as on
   `specialized_only`, until an edit that fixes the source builds it again.
   Ruling (orchestrator, 2026-12-27, for the user's review): the scene
@@ -242,10 +245,10 @@ compiles synchronously on the frame that needs it and stalls that frame.
 - R15. A setting of the editor's graphics settings selects the path:
   `generic_then_specialized`, `generic_only`, `specialized_only`
   (synchronous build before use, prewarm before the first frame; the
-  default on every backend and of `Shader_variant_cache` itself). M3
-  measured `generic_then_specialized` slower to start than
-  `specialized_only` on Vulkan ("Concurrency and default path"), so the
-  generic path is not the default there; Metal 4 is not measured yet. The setting is readable and
+  default of `Shader_variant_cache` itself). The editor's default is
+  `generic_then_specialized` (user ruling 2026-12-27: edit stalls come
+  before its slower start, measured in M3 "Concurrency and default
+  path"); Metal 4 is not measured yet. The setting is readable and
   writable over MCP, and a change takes effect on the next frame:
   `generic_only` empties the queue, `specialized_only` builds the keys in
   use synchronously.
@@ -1342,3 +1345,32 @@ light,cluster,preset,material --until rest`; A before the change, B after.
 - Start (`--quick`, cold, 3 rounds): A 1.71 s, B 1.68 s, no regression.
   The collect pass runs the frame's requesters a second time; a frame
   that changes nothing passes their gates without walking a list.
+
+### Generic path as the default, edit frames without generic builds (implementation step 20g)
+
+The editor's default path is `generic_then_specialized` (user ruling
+2026-12-27); a frame's collect pass records a key whose generic shader is
+not built as a specialized request (`doc/erhe/shader_variants.md` "Edit
+frames"). Longest tick of the edit, ms, median of 3 warm rounds, Release
+NVIDIA, default scene, `--edit --edits light,cluster,material,preset,texture
+--until rest` (edits run in the table's order and are not undone); old: the
+binary before the change.
+
+| edit | old `specialized_only` | old generic | new generic |
+|---|---|---|---|
+| material edit | 104.2 | 372.6 | 102.4 |
+| preset change | 114.4 | 385.2 | 115.3 |
+| texture assign | 98.7 | 354.9 | 97.9 |
+| light add | 136.5 | 2.4 | 141.3 |
+| cluster up | 169.3 | 589.0 | 165.5 |
+
+- Every edit that needs a new generic key now costs what it costs on
+  `specialized_only`; none builds a generic shader.
+- Light add after the preset change regresses from 2.4 to 141 ms: the
+  preset change moved every key to generic keys that are now not built, so
+  the light count edit has no stand-in either. A following run-time edit
+  stays cheap only once the new generic shaders and their pipelines exist,
+  built in the background after the edit (not done).
+- Start (`--quick`, cold, 7 rounds): `specialized_only` 1.68 s,
+  generic default 1.79 s (+0.10 s, accepted by the ruling). Warm start and
+  drain unchanged against the old generic binary (1.00 / 1.10 s).

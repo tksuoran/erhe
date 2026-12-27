@@ -57,7 +57,7 @@ enum class Shader_variant_request_kind : uint8_t {
 // What a collect records on generic_then_specialized (doc/erhe/shader_variants.md "Collect modes").
 enum class Shader_variant_collect_mode : uint8_t {
     generic_keys     = 0, // each generic key once (the init walk)
-    specialized_keys = 1  // every key specialized, except a key whose generic shader is built (the scene walk)
+    specialized_keys = 1  // every key specialized, except a key whose generic shader is built (a scene walk, a frame collect)
 };
 
 // A key a resolution would build, with the vertex format it was asked with.
