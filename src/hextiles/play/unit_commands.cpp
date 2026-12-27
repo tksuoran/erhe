@@ -20,10 +20,10 @@ public:
 
 // The same side and height as on an upright screen (place_upright_honeycomb()), where some share a place
 constexpr std::array<Command_place, unit_command_count - 1> c_places{{
-    {.command = Unit_command::field,       .place =  0},
+    {.command = Unit_command::fortress,    .place =  0},
     {.command = Unit_command::bridge,      .place =  1},
     {.command = Unit_command::road,        .place =  2},
-    {.command = Unit_command::fortress,    .place =  3},
+    {.command = Unit_command::field,       .place =  3},
     {.command = Unit_command::capture,     .place =  4},
     {.command = Unit_command::demolish,    .place =  5},
     {.command = Unit_command::fire,        .place =  5}, // who builds does not fire

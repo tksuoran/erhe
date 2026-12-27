@@ -1534,8 +1534,8 @@ A game has four windows with fixed places:
 
 A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button. Where the safe area leaves out a strip at the top for a camera, the menu button and End Turn go up beside the camera together, as near to the corner as its rounding allows (`get_top_edge()`, `place_corner_buttons()`).
 From 640 dp of width on, a tablet, the info regions stand at the left and the buttons or the products in a column of 360 to 428 dp at the right. A narrower screen, a phone, has an info region of 72 dp over the buttons, and tabs of 32 dp. The panel is as low as the buttons allow: 327 dp at a width of 360 dp.
-Both have the buttons of `place_upright_honeycomb()`. Prev and Next are straight at the left and the right of the directions, with their points in the notches; nothing is straight above or below, higher than the direction north, or lower than the corners. Neighbors of a direction are, from the top, Sentry, Go To, and Hide or Load at
-the left, and Road or Bridge, then Capture, Unload or Fortress, and Demolish or Fire At at the right. The corners meet as in one honeycomb, though the commands are smaller than the directions: a side begins where that of the neighbor does, 4 dp away. Skip has the lower left corner and Disband the lower right one, always, in one row with Hide or Load and Demolish. Go To and Sentry have places that no other command gets. Plain and Field take what is free beside the directions, on their own side first, and are above Prev and Next at the outside only when nothing is (`fill_command_slots()`). All of it grows with the width, up to 420 dp. A command that is not possible now has no button (`Command_display::possible`). All but Plain and Field are always at the same place; commands share one when the rules never allow both: a carried unit captures and builds nothing, no fortress is built on a city, who builds does not fire, and where a bridge can be built no road can. With other rules the second one goes to a place that is free.
+Both have the buttons of `place_upright_honeycomb()`. Nothing is straight above or below the directions, higher than the direction north, or lower than the corners. Each command has one place, and all but Disband are neighbors of a direction: from the top Sentry, Plain, Go To, and Hide or Load at
+the left, and Road or Bridge, Field, then Capture, Unload or Fortress, and Demolish or Fire At at the right. The corners meet as in one honeycomb, though the commands are smaller than the directions: a side begins where that of the neighbor does, 4 dp away. Prev and Next are beyond Sentry and Road, one step lower; Skip has the lower left corner and Disband the lower right one, in one row with Hide or Load and Demolish. All of it grows with the width, up to 420 dp. A command that is not possible now has no button (`Command_display::possible`), and no other one takes its place. Commands share a place when the rules never allow both: a carried unit captures and builds nothing, no fortress is built on a city, who builds does not fire, and where a bridge can be built no road can. With other rules the second one goes to a place that is free (`fill_command_slots()`).
 The card there is `Info_density::compact`: the place beside the name, two bars in a line, and on the City tab the production in one line. A page narrower than 640 dp has one column with the content of both (`Page_columns::is_single()`): a lobby begins with the players, and Join Game with the open games.
 The program lays everything out anew when the screen is turned (`Screen_orientation::any`); the rotation lock of the device decides whether it is.
 
@@ -1622,8 +1622,8 @@ button goes to the first own city that makes nothing, when there is one.
 
 | Place, clockwise from the north | Command |
 | --- | --- |
-| 0 | Field |
-| 1 to 3 | Bridge, Road, Fortress |
+| 0 | Fortress |
+| 1 to 3 | Bridge, Road, Field |
 | 4 | Capture; the city keeps its name, and the City tab shows it |
 | 5 | Demolish, or Fire At: no type of the usual rules has both |
 | 6 | Unload |

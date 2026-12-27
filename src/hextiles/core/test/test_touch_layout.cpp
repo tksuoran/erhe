@@ -346,11 +346,11 @@ TEST(Touch_layout, upright_screens)
 
         std::vector<Dp_rectangle> hexagons{layout.previous, layout.skip, layout.next, layout.center};
         hexagons.insert(hexagons.end(), layout.direction_buttons.begin(), layout.direction_buttons.end());
-        for (const std::size_t i : {0, 2, 4, 5, 7, 8, 9, 10, 11}) { // the others share the place of one of these
+        for (const std::size_t i : {2, 3, 4, 5, 7, 8, 9, 10, 11}) { // the others share the place of one of these
             hexagons.push_back(layout.commands[i]);
         }
         EXPECT_EQ(layout.commands[1].position, layout.commands[2].position);
-        EXPECT_EQ(layout.commands[3].position, layout.commands[4].position);
+        EXPECT_EQ(layout.commands[0].position, layout.commands[4].position);
         EXPECT_EQ(layout.commands[6].position, layout.commands[4].position);
         for (const Dp_rectangle& hexagon : hexagons) { // north is the highest one, Disband and Skip are the lowest
             EXPECT_GE(hexagon.position.y, layout.direction_buttons[0].position.y - 0.01f);
@@ -360,17 +360,18 @@ TEST(Touch_layout, upright_screens)
             EXPECT_NEAR(button.position.y, layout.commands[disband_place].position.y, 0.01f);
         }
         const glm::vec2 middle = layout.center.position + (0.5f * layout.center.size);
-        for (const Dp_rectangle& command : layout.commands) { // none straight above, below or beside the directions
-            const glm::vec2 offset = glm::abs(command.position + (0.5f * command.size) - middle);
-            EXPECT_GT(offset.x, 0.5f * command.size.x);
-            EXPECT_GT(offset.y, 0.5f * command.size.y);
+        for (const Dp_rectangle& command : layout.commands) { // none straight above or below the directions
+            EXPECT_GT(std::abs(command.position.x + (0.5f * command.size.x) - middle.x), 0.5f * command.size.x);
         }
-        for (const Dp_rectangle& button : {layout.previous, layout.next}) {
+        for (const Dp_rectangle& button : {layout.commands[3], layout.commands[9]}) { // Field and Plain are straight beside them
             EXPECT_NEAR(button.position.y + (0.5f * button.size.y), middle.y, 0.01f);
         }
+        EXPECT_EQ  (layout.previous.size,        layout.commands[10].size);
+        EXPECT_NEAR(layout.previous.position.x,  layout.skip.position.x, 0.01f); // one column
+        EXPECT_NEAR(layout.previous.position.y,  layout.next.position.y, 0.01f);
         EXPECT_GE  (layout.skip.position.y,      layout.previous.bottom());
-        // The commands that are given most touch a direction
-        for (const Dp_rectangle& button : {layout.commands[2], layout.commands[4], layout.commands[5], layout.commands[7], layout.commands[8], layout.commands[10]}) {
+        for (std::size_t i = 0; i < disband_place; ++i) { // all but Disband touch a direction
+            const Dp_rectangle& button = layout.commands[i];
             float least = 1000.0f;
             for (const Dp_rectangle& direction : layout.direction_buttons) {
                 least = std::min(least, get_gap(button, direction));
@@ -412,10 +413,10 @@ TEST(Touch_layout, corners_of_an_upright_honeycomb_meet)
     expect_meet(corner(north_east,         0.5f, -1.0f), corner(layout.commands[2],  -1.0f,  0.0f)); // Road
     expect_meet(corner(south_east,         0.5f,  1.0f), corner(layout.commands[4],  -1.0f,  0.0f)); // Capture
     expect_meet(corner(layout.commands[4], 1.0f,  0.0f), corner(layout.commands[disband_place], -0.5f, -1.0f)); // Disband
-    expect_meet(corner(layout.commands[2], 1.0f,  0.0f), corner(layout.commands[0], -0.5f, -1.0f));
+    expect_meet(corner(layout.commands[2], 1.0f,  0.0f), corner(layout.next, -0.5f, -1.0f));
 }
 
-TEST(Touch_layout, commands_fill_the_slots_at_the_directions_first)
+TEST(Touch_layout, commands_of_an_upright_screen_stay_at_their_places)
 {
     const Touch_layout layout = get_layout(411.0f, 891.0f);
     const auto         fill   = [&layout](const std::vector<std::size_t>& shown) -> Command_rectangles {
@@ -425,28 +426,18 @@ TEST(Touch_layout, commands_fill_the_slots_at_the_directions_first)
         }
         return fill_command_slots(layout, homes);
     };
-    const auto get_far_count = [&layout](const Command_rectangles& places) -> int {
-        int count = 0;
-        for (std::size_t i = 0; i < places.size(); ++i) {
-            for (std::size_t j = i + 1; (j < places.size()) && places[i].has_value(); ++j) {
-                EXPECT_FALSE(places[j].has_value() && (places[j].value().position == places[i].value().position)) << i << " and " << j;
-            }
-            for (std::size_t slot = upright_near_slot_count; (slot < upright_slot_count) && places[i].has_value(); ++slot) {
-                count += (places[i].value().position == layout.command_slots[slot].position) ? 1 : 0;
-            }
+    for (const std::vector<std::size_t>& shown : std::vector<std::vector<std::size_t>>{{0, 2, 3, 5, 7, 8, 9, 10, 11}, {1, 5, 8, 10, 11}, {4, 5, 7, 8, 10, 11}, {6, 7, 8, 10, 11}}) {
+        const Command_rectangles places = fill(shown);
+        for (const std::size_t i : shown) {
+            EXPECT_EQ(places[i].value().position, layout.commands[i].position) << i;
         }
-        return count;
-    };
-    const Command_rectangles places = fill({2, 3, 5, 8, 9, 10, 11}); // Plain has the place of Hide
-    EXPECT_EQ(get_far_count(places), 0);
-    EXPECT_EQ(places[9].value().position, layout.commands[7].position);
-    for (const std::size_t i : {2, 3, 5, 8, 10, 11}) { // the others stay at home
-        EXPECT_EQ(places[i].value().position, layout.commands[i].position);
     }
-    EXPECT_EQ(get_far_count(fill({0, 2, 3, 5, 8, 9, 10, 11})),    1);
-    EXPECT_EQ(get_far_count(fill({0, 2, 3, 5, 7, 8, 9, 10, 11})), 2);
-    EXPECT_EQ(get_far_count(fill({0, 2, 5, 8, 9, 10, 11})),       0);
-    EXPECT_EQ(get_far_count(fill({3, 4, 8, 10, 11})),             0); // two with one home, as other rules can have
+    const Command_rectangles all = fill({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}); // as only other rules can have
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        for (std::size_t j = i + 1; j < all.size(); ++j) {
+            EXPECT_TRUE((all[i].value().position != all[j].value().position) || (j == 6)) << i << " and " << j; // 11 places
+        }
+    }
 }
 
 // A strip over the whole width is no safe area, but only the camera in its middle takes room

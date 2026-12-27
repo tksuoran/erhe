@@ -24,8 +24,7 @@ constexpr std::size_t touch_tab_count     = 4;
 constexpr std::size_t touch_list_count    = 2;
 constexpr std::size_t touch_command_count = 12;
 constexpr std::size_t disband_place       = 11; // of the commands: in the lower right corner of the panel, not in the ring
-constexpr std::size_t upright_slot_count      = 6;
-constexpr std::size_t upright_near_slot_count = 4; // the first ones touch a direction
+constexpr std::size_t upright_slot_count  = 8;
 constexpr int         product_column_count = 3;
 
 // A hexagon with a flat top fills its rectangle; in a wide rectangle its two points keep the angle of a regular one.
@@ -98,7 +97,7 @@ constexpr float touch_least_upright_height = 680.0f; // the lowest panel and a m
 constexpr float touch_wide_panel_width     = 640.0f; // from here on what is told stands left of the buttons
 
 // Where the commands of an upright screen are, by their places in the ring; without a value: not shown.
-// One whose home is taken or touches no direction gets a free slot that does, on its own side when there is one.
+// Each is at its home. Only with other rules can two have the same one; the second gets a free slot.
 using Command_rectangles = std::array<std::optional<Dp_rectangle>, touch_command_count>;
 [[nodiscard]] auto fill_command_slots(const Touch_layout& layout, const Command_rectangles& homes) -> Command_rectangles;
 

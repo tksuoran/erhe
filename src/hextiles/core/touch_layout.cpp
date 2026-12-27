@@ -44,10 +44,7 @@ constexpr float upright_honeycomb_top     = 97.0f;  // from the middle of the di
 constexpr float upright_honeycomb_bottom  = 116.0f;
 constexpr float upright_direction_pitch   = 66.0f;
 constexpr float upright_command_height    = 48.0f;
-constexpr float upright_above_height      = 40.0f;  // of the two commands over Previous and Next
 constexpr float upright_edge              = 1.0f;   // of the panel: only the points of hexagons come so close
-constexpr float upright_next_height       = 40.0f;
-constexpr float upright_next_width        = 96.0f;  // its point is in the notch between two directions
 constexpr float largest_upright_width     = 420.0f; // the buttons grow with the panel up to here
 constexpr float least_wide_info_width     = 280.0f;
 
@@ -177,7 +174,7 @@ void place_products(Touch_layout& layout, const float x, const float width, cons
     layout.products      = make_rectangle(x, products_y, width, bottom - products_y);
 }
 
-// Nothing is straight above or below the directions, and only Previous and Next are straight beside them.
+// Nothing is straight above or below the directions. Each command has one place, and all of them are neighbors of a direction.
 // No button is higher than the direction north or lower than Skip and Disband in the lower corners.
 void place_upright_honeycomb(Touch_layout& layout, const float x, const float width, const float bottom)
 {
@@ -187,18 +184,20 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
     constexpr glm::vec2 side  {106.23f,  66.0f}; // from the outer corner of that direction
     constexpr glm::vec2 corner{151.26f,  92.0f}; // from the outer corner of side
     constexpr glm::vec2 upper {106.23f, -66.0f}; // side at the top
-    constexpr glm::vec2 above {149.0f,  -44.0f}; // from the outer corner of upper, over Previous or Next, which leave it less height
+    constexpr glm::vec2 beside{106.23f,   0.0f}; // in the notch between the two directions of a side
+    constexpr glm::vec2 choose{151.26f, -40.0f}; // from the outer corner of upper
+    constexpr glm::vec2 spare {151.26f,  40.0f}; // the mirror image of choose, usually empty
     constexpr std::array<glm::vec2, touch_command_count> command_offsets{{
-        { above .x, above .y}, // Field
+        { side  .x, side  .y}, // Fortress: not on a city, where a unit captures
         { upper .x, upper .y}, // Bridge: on water, where no road is built
         { upper .x, upper .y}, // Road
-        { side  .x, side  .y}, // Fortress: not on a city, where a unit captures
+        { beside.x, beside.y}, // Field
         { side  .x, side  .y}, // Capture
         { notch .x, notch .y}, // Demolish, Fire At: who builds does not fire
         { side  .x, side  .y}, // Unload: a carried unit captures and builds nothing
         {-notch .x, notch .y}, // Hide, Load
         {-side  .x, side  .y}, // Go To
-        {-above .x, above .y}, // Plain
+        {-beside.x, beside.y}, // Plain
         {-upper .x, upper .y}, // Sentry
         { corner.x, corner.y}  // Disband
     }};
@@ -213,18 +212,16 @@ void place_upright_honeycomb(Touch_layout& layout, const float x, const float wi
         layout.direction_buttons[i] = make_hexagon(center + (scale * upright_direction_pitch * get_ring_offset(2 * i)), direction);
     }
     for (std::size_t i = 0; i < layout.commands.size(); ++i) {
-        const bool is_above = command_offsets[i].y == above.y;
-        layout.commands[i] = make_hexagon(center + (scale * command_offsets[i]), is_above ? (scale * upright_above_height) : command);
+        layout.commands[i] = make_hexagon(center + (scale * command_offsets[i]), command);
     }
     constexpr std::array<glm::vec2, upright_slot_count> slot_offsets{{ // those that touch a direction first
-        {side.x, side.y}, {upper.x, upper.y}, {-notch.x, notch.y}, {notch.x, notch.y}, {-above.x, above.y}, {above.x, above.y}
+        side, upper, beside, notch, {-notch.x, notch.y}, {-beside.x, beside.y}, spare, {-spare.x, spare.y}
     }};
     for (std::size_t i = 0; i < slot_offsets.size(); ++i) {
-        layout.command_slots[i] = make_hexagon(center + (scale * slot_offsets[i]), (i < upright_near_slot_count) ? command : (scale * upright_above_height));
+        layout.command_slots[i] = make_hexagon(center + (scale * slot_offsets[i]), command);
     }
-    const glm::vec2 next_size = scale * glm::vec2{upright_next_width, upright_next_height};
-    layout.previous = make_rectangle(center.x - half,               center.y - (0.5f * next_size.y), next_size.x, next_size.y);
-    layout.next     = make_rectangle(center.x + half - next_size.x, center.y - (0.5f * next_size.y), next_size.x, next_size.y);
+    layout.previous = make_hexagon(center + (scale * glm::vec2{-choose.x, choose.y}), command);
+    layout.next     = make_hexagon(center + (scale * choose), command);
     layout.skip     = make_hexagon(center + (scale * glm::vec2{-corner.x, corner.y}), command);
     layout.command_display = Command_display::possible;
 }
@@ -346,33 +343,19 @@ auto is_in_hexagon(const glm::vec2 position, const glm::vec2 size, const glm::ve
 auto fill_command_slots(const Touch_layout& layout, const Command_rectangles& homes) -> Command_rectangles
 {
     Command_rectangles out;
-    const auto is_taken = [&out](const Dp_rectangle& slot) -> bool {
-        return std::any_of(out.begin(), out.end(), [&slot](const std::optional<Dp_rectangle>& other) -> bool { return other.has_value() && (other.value().position == slot.position); });
-    };
-    const auto is_far = [&layout](const Dp_rectangle& place) -> bool {
-        return std::any_of(layout.command_slots.begin() + upright_near_slot_count, layout.command_slots.end(), [&place](const Dp_rectangle& slot) -> bool { return slot.position == place.position; });
+    const auto is_free = [&out](const Dp_rectangle& place) -> bool {
+        return std::none_of(out.begin(), out.end(), [&place](const std::optional<Dp_rectangle>& other) -> bool { return other.has_value() && (other.value().position == place.position); });
     };
     for (std::size_t i = 0; i < homes.size(); ++i) {
-        if (homes[i].has_value() && !is_far(homes[i].value()) && !is_taken(homes[i].value())) {
+        if (homes[i].has_value() && is_free(homes[i].value())) {
             out[i] = homes[i];
         }
     }
-    const float middle = layout.center.position.x;
     for (std::size_t i = 0; i < homes.size(); ++i) {
-        if (!homes[i].has_value() || out[i].has_value()) {
-            continue;
+        if (homes[i].has_value() && !out[i].has_value()) {
+            const auto slot = std::find_if(layout.command_slots.begin(), layout.command_slots.end(), is_free);
+            out[i] = (slot != layout.command_slots.end()) ? *slot : homes[i].value();
         }
-        const bool                 is_left = homes[i].value().position.x < middle;
-        const Dp_rectangle*        best    = nullptr;
-        for (const bool wants_near : {true, false}) {
-            for (const bool wants_side : {true, false}) { // its own side first
-                for (const Dp_rectangle& slot : layout.command_slots) {
-                    const bool is_match = (is_far(slot) != wants_near) && (((slot.position.x < middle) == is_left) == wants_side);
-                    best = ((best == nullptr) && is_match && !is_taken(slot)) ? &slot : best;
-                }
-            }
-        }
-        out[i] = (best != nullptr) ? *best : homes[i].value();
     }
     return out;
 }

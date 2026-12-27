@@ -657,9 +657,12 @@ auto Touch_panel::choose_button(const char* const label, const Dp_rectangle& reg
     const bool           is_pressed{hexagon_button(label, place, colors, held, nullptr)};
     const Button_colors& shown     {ImGui::IsItemActive() ? held : colors};
     ImFont* const        icon_font {m_imgui_renderer.material_design_font()};
-    if ((icon != nullptr) && (region.size.x < (1.5f * region.size.y))) { // as a command: the icon over the text
-        if (icon_font != nullptr) {
-            draw_icon(icon_font, ImVec2{place.get_center().x, place.min.y + (0.32f * place.get_size().y)}, 0.38f * place.get_size().y, shown.symbol, icon);
+    if (region.size.x < (1.5f * region.size.y)) { // as a command: the symbol over the text
+        const ImVec2 symbol_center{place.get_center().x, place.min.y + (0.32f * place.get_size().y)};
+        if (icon == nullptr) {
+            draw_arrow(symbol_center, 0.36f * place.get_size().y, (side == Symbol_side::left) ? -90.0f : 90.0f, shown.symbol);
+        } else if (icon_font != nullptr) {
+            draw_icon(icon_font, symbol_center, 0.38f * place.get_size().y, shown.symbol, icon);
         }
         fitted_text(get_hexagon_line_place(place, 0.67f, 0.26f), 14.0f, ImVec2{0.5f, 0.5f}, shown.text, label);
         return is_pressed;
