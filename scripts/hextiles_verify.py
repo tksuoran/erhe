@@ -3212,7 +3212,10 @@ def check_touch_upright(player, setting):
     regions = view["touch"]["regions"]
     screen_width = view["map_window"]["size"][0] / scale
     check(abs(regions["panel"][2] - screen_width) < 1 and abs(regions["panel"][1] * scale - view["map_window"]["size"][1]) < 2, f"the map has the whole width above the panel {setting}: {regions['panel']}, {view['map_window']['size']}")
-    check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", "End Turn", "Unit", "City", "Reports", "Game", *COMMANDS], f"Unit tab {setting}")
+    check_item_sizes(view, "Panel", ["Prev", "Next", "Skip", "Unit", "City", "Reports", "Game", *COMMANDS], f"Unit tab {setting}")
+    end_turn = [item for item in view["item_rects"] if item["label"] == "End Turn"]
+    x, y, width, height = regions["end_turn"]
+    check([item["window"] for item in end_turn] == ["Map End Turn"] and abs(x + width + 4 - screen_width) < 1 and abs(y - 4) < 1 and height >= TOUCH_SIZE_DP, f"End Turn is over the map at the top right {setting}: {regions['end_turn']}")
     check_item_sizes(view, "Lists", ["Units", "Cities"], f"lists {setting}")
     player.screenshot("114_touch_upright_unit")
     view = tap_panel(player, "Go To")
@@ -3243,7 +3246,7 @@ def check_touch_upright(player, setting):
         view = player.play(tap(page, window="Lists"))
         check_item_sizes(view, page, ["Back"], f"{page} page {setting}")
         go_back(player, page)
-    view = tap_panel(player, "End Turn")
+    view = player.play(tap("End Turn", window="Map End Turn"))
     check({"End Anyway", "Go Back"} <= {item["label"] for item in view["item_rects"]}, f"End Turn asks about the idle cities {setting}")
     player.screenshot("116_touch_upright_question")
     player.play(tap("Go Back"))

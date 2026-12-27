@@ -106,6 +106,7 @@ Game::Game(
         m_touch_panel = std::make_unique<Touch_panel>(imgui_renderer, imgui_windows, *this, m_game_window, m_reports_window, m_selection_window, touch_ui);
         m_touch_menu  = std::make_unique<Touch_menu> (imgui_renderer, imgui_windows, touch_ui, menu_window);
         m_touch_lists = std::make_unique<Touch_lists>(imgui_renderer, imgui_windows, *this, touch_ui);
+        m_touch_end_turn = std::make_unique<Touch_end_turn>(imgui_renderer, imgui_windows, *m_touch_panel, touch_ui);
     }
     m_control       .set_change_handler([this](const Control_change change) -> void { on_control_change(change); });
     m_recap         .set_change_handler([this](const Control_change change) -> void { on_change(change); });
@@ -1213,6 +1214,7 @@ void Game::hide_touch_windows()
         m_touch_panel->end();
         m_touch_menu ->hide_window();
         m_touch_lists->hide_window();
+        m_touch_end_turn->hide_window();
     }
 }
 
@@ -1249,6 +1251,7 @@ void Game::start_play()
         m_touch_panel->start();
         m_touch_menu ->show_window();
         m_touch_lists->show_window();
+        m_touch_end_turn->show_window();
     } else {
         m_reports_window  .show_window();
         m_selection_window.show_window();

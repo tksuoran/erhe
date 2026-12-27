@@ -111,6 +111,7 @@ public:
     void show_tab       (Touch_tab tab);
     void show_selection (); // the player has pointed at a hex
     void end_turn       (); // as the Game window does: the question about idle cities belongs to this window
+    void end_turn_imgui (const Dp_rectangle& region); // the button, in this window or in Touch_end_turn
     void on_change      (); // of the view or the selection: the Unit and the City tab follow it, the others stay
     void cancel_waiting (); // the change of a product that waits for its second tap
 
@@ -146,7 +147,6 @@ private:
     void rename_imgui     ();
     void reports_imgui   (const Dp_rectangle& region);
     void game_imgui      (const Dp_rectangle& region);
-    void end_turn_imgui  (const Dp_rectangle& region);
 
     // Above Prev and Next: what waits, or why something did not happen. Returns its height in dp, 0 without one.
     [[nodiscard]] auto notice_imgui(const Dp_rectangle& region, const Notice& notice, Notice_press& out_press) -> float;
@@ -200,6 +200,24 @@ public:
 private:
     const Touch_ui&            m_touch_ui;
     erhe::imgui::Imgui_window& m_menu;
+};
+
+// End Turn over the map of an upright screen
+class Touch_end_turn : public erhe::imgui::Imgui_window
+{
+public:
+    Touch_end_turn(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows, Touch_panel& panel, const Touch_ui& touch_ui);
+
+    // Implements Imgui_window
+    void imgui           () override;
+    auto flags           () -> ImGuiWindowFlags override;
+    void on_begin        () override;
+    auto has_close_button() const -> bool override;
+    [[nodiscard]] auto is_available() const -> bool override; // not while a page covers it or the panel has the button
+
+private:
+    Touch_panel&    m_panel;
+    const Touch_ui& m_touch_ui;
 };
 
 // Units and Cities, which open their pages: the row of the tabs goes on over the map

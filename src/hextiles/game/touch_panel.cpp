@@ -438,7 +438,9 @@ void Touch_panel::imgui()
             break;
         }
     }
-    end_turn_imgui(layout.end_turn);
+    if (layout.end_turn_place == End_turn_place::panel) {
+        end_turn_imgui(layout.end_turn);
+    }
     if (m_ends_turn) {
         m_ends_turn = false;
         m_game_window.end_turn();
@@ -913,6 +915,42 @@ void Touch_menu::imgui()
         const float y = center.y + dp(offset);
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2{center.x - half_width, y - half_height}, ImVec2{center.x + half_width, y + half_height}, ImGui::GetColorU32(get_text_color()));
     }
+}
+
+Touch_end_turn::Touch_end_turn(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows, Touch_panel& panel, const Touch_ui& touch_ui)
+    : Imgui_window{imgui_renderer, imgui_windows, "Map End Turn", "touch_end_turn"}
+    , m_panel     {panel}
+    , m_touch_ui  {touch_ui}
+{
+    clear_initial_placement();
+    set_min_size(1.0f, 1.0f);
+    hide_window();
+}
+
+// In front of the map, as Touch_menu
+auto Touch_end_turn::flags() -> ImGuiWindowFlags
+{
+    return (get_touch_window_flags() & ~ImGuiWindowFlags_NoBringToFrontOnFocus) | ImGuiWindowFlags_NoBackground;
+}
+
+void Touch_end_turn::on_begin()
+{
+    place_next_window(m_touch_ui.get_layout().end_turn);
+}
+
+auto Touch_end_turn::has_close_button() const -> bool
+{
+    return false;
+}
+
+auto Touch_end_turn::is_available() const -> bool
+{
+    return (m_touch_ui.get_page() == nullptr) && (m_touch_ui.get_layout().end_turn_place == End_turn_place::map);
+}
+
+void Touch_end_turn::imgui()
+{
+    m_panel.end_turn_imgui(m_touch_ui.get_layout().end_turn);
 }
 
 Touch_lists::Touch_lists(erhe::imgui::Imgui_renderer& imgui_renderer, erhe::imgui::Imgui_windows& imgui_windows, Game& game, const Touch_ui& touch_ui)

@@ -38,9 +38,9 @@ constexpr ImVec4 disabled_fill  {0.118f, 0.145f, 0.184f, 1.0f};
 constexpr ImVec4 disabled_border{0.227f, 0.271f, 0.333f, 1.0f};
 constexpr ImVec4 disabled_text  {0.455f, 0.514f, 0.596f, 1.0f};
 constexpr ImVec4 dark_text      {0.030f, 0.024f, 0.012f, 1.0f};
-constexpr ImVec4 go_fill        {0.360f, 0.230f, 0.680f, 1.0f};
-constexpr ImVec4 go_border      {0.720f, 0.620f, 1.000f, 1.0f};
-constexpr ImVec4 go_text        {1.000f, 1.000f, 1.000f, 1.0f};
+constexpr ImVec4 go_fill        {0.000f, 0.420f, 0.500f, 1.0f};
+constexpr ImVec4 go_border      {0.300f, 0.880f, 0.960f, 1.0f};
+constexpr ImVec4 go_text        {0.900f, 1.000f, 1.000f, 1.0f};
 
 ImFont* strong_text_font{nullptr};
 

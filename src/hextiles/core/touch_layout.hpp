@@ -29,6 +29,12 @@ constexpr int         product_column_count = 3;
 [[nodiscard]] auto get_hexagon_point_width(glm::vec2 size) -> float; // of the triangle at the left and at the right end
 [[nodiscard]] auto is_in_hexagon          (glm::vec2 position, glm::vec2 size, glm::vec2 point) -> bool;
 
+enum class End_turn_place : unsigned int
+{
+    panel,
+    map // on an upright screen, in a window of its own
+};
+
 enum class Info_density : unsigned int
 {
     usual,
@@ -47,12 +53,13 @@ public:
     std::array<Dp_rectangle, touch_tab_count> tabs;
     Dp_rectangle lists_window; // left of the tabs and in their row: over the map, or over the begin of a panel at the bottom
     std::array<Dp_rectangle, touch_list_count> lists; // Units and Cities
-    Dp_rectangle map_notices;  // the map below that row, or below the menu button
-    Dp_rectangle end_turn;     // in the lower left corner of every tab
+    Dp_rectangle map_notices;  // the map below that row, or below the menu button and End Turn
+    Dp_rectangle end_turn;     // in the lower left corner of every tab, or over the map at the top right
+    End_turn_place end_turn_place{End_turn_place::panel};
     Dp_rectangle info;         // of the unit
     Info_density info_density{Info_density::usual}; // of info and city_info
     Dp_rectangle previous;
-    Dp_rectangle skip;         // half a hexagon higher than the two beside it; on a phone held upright left of the western command
+    Dp_rectangle skip;         // half a hexagon higher than the two beside it; on a phone held upright in the lower left corner
     Dp_rectangle next;
     Dp_rectangle honeycomb;    // around the directions and the commands, hexagons whose rectangles overlap
     Dp_rectangle center;       // the hexagon in the middle, for the image of the unit

@@ -1531,9 +1531,9 @@ A game has four windows with fixed places:
 | Panel, 360 dp wide at the right | `Touch_panel` | the tabs Unit, City, Reports and Game at the top, below them the regions of the tab, and End Turn in the lower left corner, which says whose turn it is while the others play |
 | Map | `Map_window` | all the rest, over the whole height; only the menu button and Lists cover it, and it keeps its size when the tab changes |
 
-A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button.
-From 640 dp of width on, a tablet, the info regions and End Turn stand at the left and the buttons or the products in a column of 360 dp at the right. A narrower screen, a phone, has a low panel of 426 dp on every screen (`place_narrow_upright_panel()`): tabs of 32 dp, an info region of 72 dp and the honeycomb, whose upper corners have
-Prev and Next and the lower left one End Turn. The lower right corner is empty, since the thumb of the right hand does not reach it; Skip stands left of Hide, and the honeycomb gives way to the right for it.
+A screen that is higher than wide has the panel at the bottom, over the whole width, and the map above it (`place_upright_panel()`). Units, Cities and the four tabs share one row, and the notices of the map are below the menu button. End Turn is over the map in the top right corner (`Touch_end_turn`), across from the menu button.
+From 640 dp of width on, a tablet, the info regions stand at the left and the buttons or the products in a column of 360 dp at the right. A narrower screen, a phone, has a low panel of 426 dp on every screen (`place_narrow_upright_panel()`): tabs of 32 dp, an info region of 72 dp and the honeycomb, whose upper corners have
+Prev and Next and the lower left one Skip. The lower right corner is empty, since the thumb of the right hand does not reach it.
 The card there is `Info_density::compact`: the place beside the name, two bars in a line, and on the City tab the production in one line. A page narrower than 640 dp has one column with the content of both (`Page_columns::is_single()`): a lobby begins with the players, and Join Game with the open games.
 The program lays everything out anew when the screen is turned (`Screen_orientation::any`); the rotation lock of the device decides whether it is.
 
@@ -1546,7 +1546,7 @@ The program lays everything out anew when the screen is turned (`Screen_orientat
 
 The tabs are 40 dp high. The turn and the technology are on the Game tab, and the Reports tab has the count of new reports in its text ("Reports 3").
 The Unit and the City tab follow the selection, also when the selected unit captures a city and becomes it, which shows the City tab; Reports and Game stay until a tab or a hex of the map is tapped.
-End Turn is there on every tab, and `products` and `list` end 6 dp above it; its question about idle cities is a popup of the panel (`Touch_panel::end_turn()`).
+End Turn is there on every tab, and `products` and `list` end 6 dp above it when it is in the panel; its question about idle cities is a popup of the panel (`Touch_panel::end_turn()`).
 
 `honeycomb` has the image of the selected unit in the middle, where a tap centers the map on the unit (`Game::center_map()`), the six `direction_buttons` around it as the neighbors of a hex, and around these the twelve `commands`, clockwise from the north. The
 directions are the large ones, about 78 dp from side to side on 1280 x 800 dp: a command is 0.74 of their pitch and 48 dp or more. The gap between the rings is 12 dp and the one between two directions 4 dp.
@@ -1637,7 +1637,7 @@ without an end shows one from north to south. The tile is a bit dimmed, and dark
 A building has its turns on the button. Load takes the unit aboard when there is one; with several it waits like the armed orders, with the units as rows in `info`. A command that is not possible now
 tells why in the notice when it is tapped (`Command_state::reason`, made by `Touch_panel::update_orders()` when the view or the selection changes).
 
-`Button_look::go` (End Turn and the main button of a page) is white text on violet with a light outline. Its text and the dark letters on a bright button (a held or armed one) are semibold: `fitted_text()` chooses the font by the color (`set_strong_text_font()`).
+`Button_look::go` (End Turn and the main button of a page) is light cyan text on dark cyan with a bright outline. Its text and the dark letters on a bright button (a held or armed one) are semibold: `fitted_text()` chooses the font by the color (`set_strong_text_font()`).
 
 A button that a finger has pressed answers with the slight vibration of the keys of the on-screen keyboard (`Touch_ui::answer_press()`, `vibrate_for_press()`), when the device has a motor and its own setting for touch vibration is on. A drag, a tap
 on the map and a text field do not.

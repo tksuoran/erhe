@@ -410,6 +410,7 @@ private:
     std::unique_ptr<Touch_panel> m_touch_panel;
     std::unique_ptr<Touch_menu>  m_touch_menu;
     std::unique_ptr<Touch_lists> m_touch_lists;
+    std::unique_ptr<Touch_end_turn> m_touch_end_turn;
 
     std::vector<std::unique_ptr<Game_key_command>> m_key_commands;
 };

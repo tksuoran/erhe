@@ -43,7 +43,7 @@ constexpr float narrow_honeycomb_height = 312.0f; // small enough that its corne
 constexpr float corner_drop             = 4.0f;   // of the lower corner buttons below the honeycomb
 constexpr float corner_button_width     = 96.0f;
 constexpr float corner_button_height    = 48.0f;
-constexpr float narrow_skip_width       = 52.0f;
+constexpr float narrow_skip_height      = 56.0f;
 constexpr float wide_honeycomb_height   = 388.0f; // the largest one of a column as wide as the panel at the right
 
 constexpr float page_title_x     = 76.0f;
@@ -172,7 +172,7 @@ void place_products(Touch_layout& layout, const float x, const float width, cons
     layout.products      = make_rectangle(x, products_y, width, bottom - products_y);
 }
 
-// A tablet: the info regions and End Turn at the left, the buttons at the right as in the panel at the right
+// A tablet: the info regions at the left, the buttons at the right as in the panel at the right
 void place_wide_upright_panel(Touch_layout& layout, const float top, const float bottom)
 {
     const float column_x     = layout.panel.right() - touch_panel_width;
@@ -186,14 +186,14 @@ void place_wide_upright_panel(Touch_layout& layout, const float top, const float
     place_honeycomb(layout, column_x + narrow_margin, touch_panel_width - (2.0f * narrow_margin), honeycomb_top, honeycomb_top, bottom - narrow_margin, 0.0f);
 
     const float info_x      = layout.panel.position.x + margin;
-    const float info_height = layout.end_turn.position.y - end_turn_distance - top;
+    const float info_height = bottom - margin - top;
     layout.info      = make_rectangle(info_x, top, column_x - info_x, info_height);
     layout.city_info = layout.info;
     place_products(layout, x, width, top + info_gap, bottom - margin);
 }
 
-// A phone: the info region over the honeycomb, whose upper corners have Previous and Next and the lower left one End Turn.
-// The thumb of the right hand does not reach the lower right one. Skip stands left of the western command, and the honeycomb gives way to the right.
+// A phone: the info region over the honeycomb, whose upper corners have Previous and Next and the lower left one Skip.
+// The thumb of the right hand does not reach the lower right one.
 void place_narrow_upright_panel(Touch_layout& layout, const float top, const float bottom)
 {
     const float left        = layout.panel.position.x + narrow_margin;
@@ -202,25 +202,13 @@ void place_narrow_upright_panel(Touch_layout& layout, const float top, const flo
     const float width       = layout.panel.size.x - (2.0f * margin);
     const float buttons_top = bottom - corner_drop - narrow_honeycomb_height;
     place_honeycomb(layout, left, right - left, buttons_top, buttons_top, bottom - corner_drop, 0.0f);
-    const float shift = left + narrow_skip_width + hexagon_gap - layout.honeycomb.position.x;
-    if (shift > 0.0f) {
-        place_honeycomb(layout, left + shift, right - left, buttons_top, buttons_top, bottom - corner_drop, 0.0f);
-    }
-    const Dp_rectangle& west = layout.commands[9];
-    layout.skip     = make_rectangle(west.position.x - hexagon_gap - narrow_skip_width, west.position.y + (0.5f * (west.size.y - corner_button_height)), narrow_skip_width, corner_button_height);
     layout.previous = make_rectangle(left, buttons_top, corner_button_width, corner_button_height);
-
-    // The slanted side of Next is hexagon_gap or more from that of the command beside it
-    const Dp_rectangle& neighbor   = layout.commands[1];
-    const float         corner_x   = neighbor.right() - get_hexagon_point_width(neighbor.size);
-    const float         rise       = neighbor.position.y - (buttons_top + (0.5f * corner_button_height));
-    const float         next_x     = corner_x + ((hexagon_gap - (0.5f * rise)) / sine_60);
-    const float         next_width = std::min(corner_button_width, right - next_x);
-    layout.next     = make_rectangle(right - next_width, buttons_top, next_width, corner_button_height);
+    layout.next     = make_rectangle(right - corner_button_width, buttons_top, corner_button_width, corner_button_height);
+    layout.skip     = make_rectangle(left, bottom - narrow_margin - narrow_skip_height, narrow_skip_height / sine_60, narrow_skip_height);
     layout.info     = make_rectangle(x, top, width, buttons_top - info_gap - top);
 
     layout.city_info = make_rectangle(x, top, width, narrow_city_info_height);
-    place_products(layout, x, width, layout.city_info.bottom() + info_gap, layout.end_turn.position.y - end_turn_distance);
+    place_products(layout, x, width, layout.city_info.bottom() + info_gap, bottom - margin);
 }
 
 // All six tabs and lists share the width in one row
@@ -247,8 +235,10 @@ void place_upright_panel(Touch_layout& layout, const Dp_rectangle& safe_area)
     }
     const float top    = y + row_height;
     const float bottom = layout.panel.bottom();
-    layout.end_turn = make_rectangle(layout.panel.position.x + narrow_margin, bottom - narrow_margin - end_turn_height, end_turn_height / sine_60, end_turn_height);
-    layout.list     = make_rectangle(layout.panel.position.x + margin, top, layout.panel.size.x - (2.0f * margin), layout.end_turn.position.y - end_turn_distance - top);
+    const float end_turn_width = end_turn_height / sine_60;
+    layout.end_turn_place = End_turn_place::map;
+    layout.end_turn = make_rectangle(safe_area.right() - narrow_margin - end_turn_width, safe_area.position.y + narrow_margin, end_turn_width, end_turn_height);
+    layout.list     = make_rectangle(layout.panel.position.x + margin, top, layout.panel.size.x - (2.0f * margin), bottom - margin - top);
     if (is_wide) {
         place_wide_upright_panel(layout, top, bottom);
     } else {
@@ -338,7 +328,7 @@ auto get_touch_layout(const glm::vec2 screen_size, const Dp_rectangle& safe_area
     if (is_upright(safe_area.size)) {
         place_upright_panel(layout, safe_area);
         const float panel_y = layout.panel.position.y;
-        const float below   = layout.menu_button.bottom();
+        const float below   = std::max(layout.menu_button.bottom(), layout.end_turn.bottom());
         layout.panel_window = make_rectangle(0.0f, panel_y, screen_size.x, screen_size.y - panel_y);
         layout.map          = make_rectangle(0.0f, 0.0f, screen_size.x, panel_y);
         layout.map_notices  = make_rectangle(0.0f, below, screen_size.x, panel_y - below);

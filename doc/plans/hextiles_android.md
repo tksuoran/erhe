@@ -86,7 +86,8 @@ Where to read: "Rulings" and "Open decisions" first, "Graphics" for the recommen
 - U22 (user, 2026-12-27): "Support portrait layout and rotation, side panel becomes bottom panel. Also add slight
   haptic feedback for ui buttons". It replaces "landscape only" (D9).
 - U23 (user, 2026-12-27): the "thin black text" on yellow buttons "can be a bit hard to read": it is semibold. That was "still not visible enough": these buttons are "darker amber" with "light yellow" text.
-- U24 (user, 2026-12-27): on an upright phone the "bottom pane needs to be less tall", with a "more compact" info area and lower tabs; the "bottom right corner shall not be used as it is hard to reach with thumb", so Skip is "left from Hide". And "try some other colors" for End Turn: violet with white text is the first one, the user has a sheet of eight.
+- U24 (user, 2026-12-27): on an upright phone the "bottom pane needs to be less tall", with a "more compact" info area and lower tabs; the "bottom right corner shall not be used as it is hard to reach with thumb", so Skip is "left from Hide". And "try some other colors" for End Turn: the user had a sheet of eight and chose cyan (U25).
+- U25 (user, 2026-12-27): "cyan buttons with white / light cyan text"; in portrait End Turn is in the "top right corner" of the display, "over map like hamburger menu", and Skip in the "bottom left corner" of the panel, in place of left of Hide.
 
 ## Floor
 

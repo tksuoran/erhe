@@ -331,17 +331,21 @@ TEST(Touch_layout, upright_screens)
         EXPECT_EQ  (is_phone, screen.x < 640.0f);
         EXPECT_GE  (layout.info.size.y,          is_phone ? 71.99f : 100.0f);
         EXPECT_GE  (layout.city_info.size.y,     is_phone ? 87.99f : 100.0f);
-        if (is_phone) { // Skip is left of Hide, and the thumb needs nothing in the lower right corner
+        EXPECT_EQ  (layout.end_turn_place, End_turn_place::map);
+        EXPECT_NEAR(layout.end_turn.right(),     screen.x - 4.0f, 0.01f);
+        EXPECT_NEAR(layout.end_turn.position.y,  4.0f, 0.01f);
+        expect_inside(layout.end_turn, layout.map);
+        expect_apart({layout.menu_button, layout.end_turn, layout.map_notices});
+        if (is_phone) { // the thumb needs nothing in the lower right corner
             EXPECT_LE  (layout.panel.size.y,     430.0f);
             EXPECT_NEAR(layout.tabs[0].size.y,   32.0f, 0.01f);
-            EXPECT_NEAR(layout.commands[9].position.x - layout.skip.right(), 4.0f, 0.01f);
-            EXPECT_NEAR(layout.skip.position.y + (0.5f * layout.skip.size.y), layout.commands[9].position.y + (0.5f * layout.commands[9].size.y), 0.01f);
-            EXPECT_GE  (layout.next.size.x,      72.0f);
+            EXPECT_NEAR(layout.skip.position.x,  4.0f, 0.01f);
+            EXPECT_NEAR(layout.skip.bottom(),    screen.y - 4.0f, 0.01f);
         }
         EXPECT_GE  (layout.info.size.x,          264.0f);
         expect_apart({layout.menu_button, layout.map_notices, layout.panel});
 
-        std::vector<Dp_rectangle> hexagons{layout.previous, layout.skip, layout.next, layout.center, layout.end_turn};
+        std::vector<Dp_rectangle> hexagons{layout.previous, layout.skip, layout.next, layout.center};
         hexagons.insert(hexagons.end(), layout.direction_buttons.begin(), layout.direction_buttons.end());
         hexagons.insert(hexagons.end(), layout.commands.begin(), layout.commands.end());
         for (std::size_t i = 0; i < hexagons.size(); ++i) {
